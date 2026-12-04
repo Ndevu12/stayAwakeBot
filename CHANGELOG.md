@@ -16,6 +16,8 @@ reader, not the mechanism or the weakness it closed.
 ### Security
 - `saw scan` is hardened against the repository it scans. Upgrade if you scan repositories you
   do not trust, locally or in CI.
+- `saw mcp` is hardened against the project your editor has open. Upgrade if you open projects
+  you do not trust.
 
 ## [0.19.0] - 2026-11-27
 
