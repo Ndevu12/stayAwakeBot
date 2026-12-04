@@ -1,5 +1,6 @@
 //! The stand-in runs the real git in its place on every system saw ships it for: git's output and
-//! exit code come back unchanged, and other names for the stand-in first on PATH are passed over.
+//! exit code come back unchanged, other names for the stand-in first on PATH are passed over, and a
+//! program in the folder it runs in is never taken for git.
 
 use std::ffi::OsString;
 use std::fs;
@@ -79,6 +80,20 @@ fn other_names_for_the_standin_first_on_path_are_passed_over() {
     through.env("SAW_STANDIN_TOOL", "git");
     let through = finished(through);
     let direct = finished(as_git(&git, &here, &path, &["--version"]));
+    assert!(through.status.success(), "{}", String::from_utf8_lossy(&through.stderr));
+    assert_eq!(through.stdout, direct.stdout);
+}
+
+#[test]
+fn a_git_in_the_folder_it_runs_in_is_never_run() {
+    let git = real_git();
+    let here = folder("planted");
+    fs::copy(std::env::current_exe().unwrap(), here.join(format!("git{}", std::env::consts::EXE_SUFFIX))).unwrap();
+    let path = path_of(&[Path::new(""), Path::new("."), git.parent().unwrap()]);
+    let mut through = as_git(Path::new(STANDIN), &here, &path, &["--version"]);
+    through.env("SAW_STANDIN_TOOL", "git");
+    let through = finished(through);
+    let direct = finished(as_git(&git, &here, &path_of(&[git.parent().unwrap()]), &["--version"]));
     assert!(through.status.success(), "{}", String::from_utf8_lossy(&through.stderr));
     assert_eq!(through.stdout, direct.stdout);
 }

@@ -272,7 +272,8 @@ class TestRunnerPersistence(unittest.TestCase):
                                  stdout="-\t0\tgh-token-monitor\n"
                                         "501\t0\tactions.runner.acme-app.buildbox\n")
             raise FileNotFoundError                       # no systemctl on macOS
-        with mock.patch.object(hygiene.subprocess, "run", side_effect=fake_run):
+        with mock.patch.object(hygiene.subprocess, "run", side_effect=fake_run), \
+                mock.patch.object(hygiene.runner.onpath, "resolved", side_effect=list):
             services = hygiene.runner._runner_services()
         self.assertIn("actions.runner.acme-app.buildbox", services)
         self.assertNotIn("gh-token-monitor", services)    # wiper is not a runner label

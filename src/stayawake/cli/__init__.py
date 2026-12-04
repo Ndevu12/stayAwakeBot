@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     """Run the saw command line. Takes the arguments (default: this process's own). Returns the
     exit status; a Ctrl-C ends saw with a one-line notice instead."""
     try:
-        _keep_python_path_off_the_working_directory()
+        _keep_search_paths_off_the_working_directory()
         from stayawake.cli.dispatch import main as run
 
         return run(argv)
@@ -71,20 +71,29 @@ def main(argv: list[str] | None = None) -> int:
         _end_on_ctrl_c()
 
 
-def _keep_python_path_off_the_working_directory() -> None:
-    """Remove PYTHONPATH entries that mean the folder saw runs in, so no program saw starts imports
-    from it, and say so: Python has already used them to start saw itself."""
+def _keep_search_paths_off_the_working_directory() -> None:
+    """Remove the PATH and PYTHONPATH entries that mean the folder saw runs in, so no program saw
+    starts is found there or imports from it, and say so: Python has already used PYTHONPATH to
+    start saw itself."""
     from pathlib import Path
 
     import stayawake
     from stayawake.utils import env
 
-    removed = env.python_path_off_the_working_directory(keep=str(Path(stayawake.__file__).resolve().parents[1]))
-    if removed:
-        shown = ", ".join(repr(entry) for entry in removed)
-        print(f"saw: PYTHONPATH names the folder saw runs in ({shown}), so Python may have loaded "
-              "code from it before saw started. saw removed it for every program it starts. Use "
-              "absolute folders in PYTHONPATH.", file=sys.stderr)
+    removed_path = env.path_off_the_working_directory()
+    if removed_path:
+        print(f"saw: PATH names the folder saw runs in ({_shown(removed_path)}). saw removed it for "
+              "every program it starts. Use absolute folders in PATH.", file=sys.stderr)
+    own_root = str(Path(stayawake.__file__).resolve().parents[1])
+    removed_python_path = env.python_path_off_the_working_directory(keep=own_root)
+    if removed_python_path:
+        print(f"saw: PYTHONPATH names the folder saw runs in ({_shown(removed_python_path)}), so "
+              "Python may have loaded code from it before saw started. saw removed it for every "
+              "program it starts. Use absolute folders in PYTHONPATH.", file=sys.stderr)
+
+
+def _shown(entries: list[str]) -> str:
+    return ", ".join(repr(entry) for entry in entries)
 
 
 def __getattr__(name: str):
