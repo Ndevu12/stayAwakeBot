@@ -10,6 +10,7 @@ from pathlib import Path
 
 from stayawake.bots.security import hookscript, schedule
 from stayawake.utils import pathsafe
+from stayawake.utils import onpath
 
 _PROBE_TIMEOUT = 5
 
@@ -45,7 +46,7 @@ class Attribution:
 
 def _run(argv: list[str]) -> subprocess.CompletedProcess | None:
     try:
-        return subprocess.run(argv, capture_output=True, text=True, errors="replace",
+        return subprocess.run(onpath.resolved(argv), capture_output=True, text=True, errors="replace",
                               timeout=_PROBE_TIMEOUT, check=False)
     except (OSError, subprocess.SubprocessError):
         return None

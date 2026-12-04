@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from stayawake.utils import pathsafe
+from stayawake.utils import onpath
 
 from . import provenance
 
@@ -358,7 +359,7 @@ def _text(raw: bytes) -> str:
 
 def _run(argv: list[str]):
     try:
-        return subprocess.run(argv, capture_output=True, text=True, errors="replace",
+        return subprocess.run(onpath.resolved(argv), capture_output=True, text=True, errors="replace",
                               timeout=_PROBE_TIMEOUT, check=False)
     except (OSError, subprocess.SubprocessError):
         return None

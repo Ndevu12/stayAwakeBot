@@ -1096,6 +1096,11 @@ fn which(program: &str, skip_dir: Option<&Path>) -> Option<PathBuf> {
     let skipped = skip_dir.and_then(|dir| platform::file_id(dir).ok());
     let names = platform::program_file_names(program);
     for dir in env::split_paths(&env::var_os("PATH").unwrap_or_default()) {
+        // An empty or relative entry means the folder this runs in, the project, which must never
+        // supply the program run in git's place.
+        if !dir.is_absolute() {
+            continue;
+        }
         if skipped.is_some() && platform::file_id(&dir).ok() == skipped {
             continue;
         }

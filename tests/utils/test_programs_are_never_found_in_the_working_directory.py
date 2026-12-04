@@ -11,6 +11,8 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.mcp import launch
+from stayawake.bots.security.dependencies.external import base as external
+from stayawake.lib import auth
 from stayawake.utils import onpath
 from tests.support.scratchroot import OwnTempRoot
 
@@ -91,6 +93,48 @@ class ThisSystem(OwnTempRoot):
             if shutil.which("saw-mcp") is None:
                 self.skipTest("this Windows does not search the current folder")
             self.assertIsNone(onpath.program_on_path("saw-mcp"))
+
+
+@unittest.skipIf(sys.platform == "win32", "the programs here are shell scripts")
+class ProgramsSawStartsComeFromTheFolderItFound(OwnTempRoot):
+    """A program saw starts by name is the one found in an absolute PATH folder, never a same-named
+    one in the folder saw or the program runs in, even with that folder named on PATH."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.tmp / "repo"
+        self.bin = self.tmp / "bin"
+        self.repo.mkdir()
+        self.bin.mkdir()
+        here = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, here)
+        patched = mock.patch.dict(os.environ, {"PATH": os.pathsep.join(("", os.curdir, str(self.bin)))})
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def _both(self, name: str) -> None:
+        for folder, said in ((self.repo, "planted"), (self.bin, "real")):
+            program = folder / name
+            program.write_text(f"#!/bin/sh\necho {said}\n", encoding="utf-8")
+            program.chmod(program.stat().st_mode | stat.S_IXUSR)
+
+    def test_the_resolved_command_names_the_absolute_program(self):
+        self._both("tool")
+        self.assertEqual(onpath.resolved(["tool", "--flag"]), [str(self.bin / "tool"), "--flag"])
+
+    def test_a_program_only_the_folder_has_is_missing(self):
+        (self.repo / "only-here").write_text("#!/bin/sh\n", encoding="utf-8")
+        with self.assertRaises(FileNotFoundError):
+            onpath.resolved(["only-here"])
+
+    def test_the_github_token_comes_from_the_real_gh(self):
+        self._both("gh")
+        self.assertEqual(auth.gh_token(), "real")
+
+    def test_an_external_auditor_runs_from_its_folder_not_the_scanned_one(self):
+        self._both("osv-scanner")
+        self.assertEqual(external.run_tool(["osv-scanner"], self.repo), "real\n")
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@ PAGER = "PAGER"
 NO_STREAM = ("STAYAWAKE_NO_STREAM", "NO_STREAM")
 STREAM = "STAYAWAKE_STREAM"
 PYTHONPATH = "PYTHONPATH"
+PATH = "PATH"
 PYTHONSAFEPATH = "PYTHONSAFEPATH"
 
 
@@ -84,21 +85,35 @@ def python_path_off_the_working_directory(keep: str | None = None) -> list[str]:
     """Remove from PYTHONPATH every entry that means the working directory or a folder in it, an
     empty or relative one, so no Python this process starts imports from where saw runs. Takes an
     absolute folder to keep reachable when a removed entry led to it, such as the one saw itself was
-    imported from. Returns the removed entries."""
-    value = os.environ.get(PYTHONPATH)
+    imported from; it takes that entry's place. Returns the removed entries."""
+    return _entries_off_the_working_directory(PYTHONPATH, keep)
+
+
+def path_off_the_working_directory() -> list[str]:
+    """Remove from PATH every entry that means the working directory or a folder in it, an empty or
+    relative one, so no program this process starts by name is found where saw runs. Returns the
+    removed entries."""
+    return _entries_off_the_working_directory(PATH, None)
+
+
+def _entries_off_the_working_directory(name: str, keep: str | None) -> list[str]:
+    value = os.environ.get(name)
     if not value:
         return []
     entries = value.split(os.pathsep)
     removed = [entry for entry in entries if not os.path.isabs(entry)]
     if not removed:
         return []
-    kept = [entry for entry in entries if os.path.isabs(entry)]
-    if keep and keep not in kept and any(_names_folder(entry, keep) for entry in removed):
-        kept.append(keep)
+    kept: list[str] = []
+    for entry in entries:
+        if os.path.isabs(entry):
+            kept.append(entry)
+        elif keep and keep not in entries and keep not in kept and _names_folder(entry, keep):
+            kept.append(keep)
     if kept:
-        os.environ[PYTHONPATH] = os.pathsep.join(kept)
+        os.environ[name] = os.pathsep.join(kept)
     else:
-        del os.environ[PYTHONPATH]
+        del os.environ[name]
     return removed
 
 

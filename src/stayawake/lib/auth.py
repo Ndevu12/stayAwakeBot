@@ -35,9 +35,10 @@ def gh_token(hostname: str = "github.com") -> str | None:
     Handles every edge case: gh not installed, gh present but not logged in (non-zero
     exit), empty output, a hung gh (timeout), an old gh without --hostname (retry
     plain), and OS-level spawn errors."""
-    if not gh_installed():
+    gh = gh_path()
+    if gh is None:
         return None
-    for argv in (["gh", "auth", "token", "--hostname", hostname], ["gh", "auth", "token"]):
+    for argv in ([gh, "auth", "token", "--hostname", hostname], [gh, "auth", "token"]):
         try:
             proc = subprocess.run(argv, capture_output=True, text=True,
                                   timeout=_GH_TIMEOUT, check=False)
