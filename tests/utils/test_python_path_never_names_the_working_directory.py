@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""PYTHONPATH entries that mean the folder saw runs in reach no program saw starts, and saw says so."""
+from __future__ import annotations
+
+import io
+import os
+import unittest
+from contextlib import redirect_stderr
+
+from stayawake import cli
+from stayawake.utils import env
+from tests.support.scratchroot import OwnTempRoot
+
+
+class PythonPathNeverNamesTheWorkingDirectory(OwnTempRoot):
+    def setUp(self):
+        super().setUp()
+        self.absolute = str(self.tmp / "lib")
+        here = os.getcwd()
+        os.chdir(self.tmp)
+        self.addCleanup(os.chdir, here)
+
+    def _keep_off(self, value: str, keep: str | None = None) -> tuple[list[str], str | None]:
+        with env.running_in({env.PYTHONPATH: value}):
+            removed = env.python_path_off_the_working_directory(keep=keep)
+            return removed, os.environ.get(env.PYTHONPATH)
+
+    def test_empty_and_relative_entries_are_removed(self):
+        value = os.pathsep.join(("", self.absolute, "src", os.curdir))
+        self.assertEqual(self._keep_off(value), (["", "src", os.curdir], self.absolute))
+
+    def test_only_absolute_entries_are_left_as_they_are(self):
+        self.assertEqual(self._keep_off(self.absolute), ([], self.absolute))
+
+    def test_nothing_left_unsets_it(self):
+        self.assertEqual(self._keep_off(os.pathsep), (["", ""], None))
+
+    def test_the_folder_saw_came_from_stays_reachable(self):
+        (self.tmp / "src").mkdir()
+        keep = str((self.tmp / "src").resolve())
+        self.assertEqual(self._keep_off("src", keep=keep), (["src"], keep))
+
+    def test_a_folder_no_removed_entry_named_is_not_added(self):
+        self.assertEqual(self._keep_off("src", keep=self.absolute), (["src"], None))
+
+    def test_saw_removes_them_and_says_so_before_any_command(self):
+        err = io.StringIO()
+        with env.running_in({env.PYTHONPATH: os.pathsep + self.absolute}), redirect_stderr(err):
+            cli._keep_python_path_off_the_working_directory()
+            self.assertEqual(os.environ.get(env.PYTHONPATH), self.absolute)
+        self.assertIn("PYTHONPATH names the folder saw runs in", err.getvalue())
+
+    def test_saw_says_nothing_when_there_is_nothing_to_remove(self):
+        err = io.StringIO()
+        with env.running_in({env.PYTHONPATH: self.absolute}), redirect_stderr(err):
+            cli._keep_python_path_off_the_working_directory()
+        self.assertEqual(err.getvalue(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

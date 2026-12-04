@@ -2,11 +2,11 @@
 """External-auditor adapter interface."""
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
+from stayawake.utils import onpath
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ class ExternalAuditor:
     name: str = ""
 
     def available(self) -> bool:
-        return bool(self.name) and shutil.which(self.name) is not None
+        return bool(self.name) and onpath.program_on_path(self.name) is not None
 
     def audit(self, root: str | Path,
               run: Callable[..., str | None] = run_tool) -> list[ExternalFinding]:

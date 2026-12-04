@@ -7,7 +7,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import sys
 import sysconfig
 from functools import partial
@@ -20,6 +19,7 @@ from stayawake.utils import atomicwrite, env, pathsafe
 from stayawake.lib import git as gitutil
 from stayawake.lib.git import runs_directly
 from stayawake.lib.git.exec_surface import HOOK_NAMES  # noqa: F401  (re-export)
+from stayawake.utils import onpath
 
 
 MARKER = "stayawake-scan-on-clone"
@@ -83,7 +83,7 @@ def saw_executable() -> str | None:
     """Return the path of a `saw` program that runs, or None when there is none."""
     beside_python = os.path.join(sysconfig.get_path("scripts") or "", "saw.exe" if os.name == "nt" else "saw")
     started_as = os.path.realpath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
-    for program in (shutil.which("saw") or "", beside_python, started_as):
+    for program in (onpath.program_on_path("saw") or "", beside_python, started_as):
         if program and runs(program):
             return program
     return None
@@ -549,7 +549,7 @@ def runs_as_git_runs_it(program: str, runs_in: Path | None) -> bool | None:
     if os.path.isabs(program):
         return runs(program)
     if not any(sep and sep in program for sep in (os.sep, os.altsep)):
-        return shutil.which(program) is not None
+        return onpath.program_on_path(program) is not None
     return runs(os.path.join(runs_in, program)) if runs_in is not None else None
 
 

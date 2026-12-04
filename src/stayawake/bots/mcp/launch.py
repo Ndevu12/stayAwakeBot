@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sys
+
+from stayawake.utils import onpath
 
 
 def _names() -> tuple[str, ...]:
@@ -36,7 +37,7 @@ def session_binary() -> str | None:
         if os.path.isfile(candidate):
             return candidate
     for name in _names():
-        found = shutil.which(name)
+        found = onpath.program_on_path(name)
         if found:
             return found
     return None
@@ -63,7 +64,7 @@ def standin_binary() -> str | None:
         if os.path.isfile(candidate):
             return candidate
     for name in _standin_names():
-        found = shutil.which(name)
+        found = onpath.program_on_path(name)
         if found:
             return found
     return None

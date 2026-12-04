@@ -2436,7 +2436,7 @@ class TestTheSawTheHooksRunIsAProgramThatRuns(unittest.TestCase):
         self.scripts.mkdir()
 
     def _found(self) -> str | None:
-        with mock.patch.object(hookscript.shutil, "which", return_value=None), \
+        with mock.patch.object(hookscript.onpath, "program_on_path", return_value=None), \
                 mock.patch.object(hookscript.sysconfig, "get_path", return_value=str(self.scripts)), \
                 mock.patch.object(hookscript.sys, "argv", [str(self.module), "watch", "run"]):
             return hookscript.saw_executable()

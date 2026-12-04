@@ -18,6 +18,8 @@ reader, not the mechanism or the weakness it closed.
   do not trust, locally or in CI.
 - `saw mcp` is hardened against the project your editor has open. Upgrade if you open projects
   you do not trust.
+- saw is hardened further against the folder it runs in, on every system. When `PYTHONPATH`
+  names that folder, saw now says so; use absolute folders in `PYTHONPATH`.
 
 ## [0.19.0] - 2026-11-27
 

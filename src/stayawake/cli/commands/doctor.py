@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 
 from stayawake.bots.security import records
 from stayawake.cli._meta import __version__
@@ -15,6 +14,7 @@ from stayawake.utils import exitcodes
 from stayawake.utils.json_documents import versioned
 from stayawake.utils.streaming import busy, say
 from stayawake.cli.argtypes import no_stream_requested
+from stayawake.utils import onpath
 
 
 def register(sub) -> None:
@@ -39,9 +39,9 @@ def register(sub) -> None:
 def run(a: argparse.Namespace) -> int:
     no_stream = no_stream_requested(a)
     with busy("checking install and credentials…", no_stream=no_stream):
-        saw_path = shutil.which("saw") or shutil.which("stayawake")
+        saw_path = onpath.program_on_path("saw") or onpath.program_on_path("stayawake")
         sess = resolve_session()
-        health = shutil.which("stayawake-health-check")
+        health = onpath.program_on_path("stayawake-health-check")
         guard = require(Intent.OPEN_GUARD_PR, session=sess)
         fix = require(Intent.OPEN_FIX_PR, session=sess)
         records_not_kept = records.not_kept()
