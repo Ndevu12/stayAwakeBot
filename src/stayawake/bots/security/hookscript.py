@@ -19,7 +19,7 @@ from stayawake.utils import atomicwrite, env, pathsafe
 from stayawake.lib import git as gitutil
 from stayawake.lib.git import runs_directly
 from stayawake.lib.git.exec_surface import HOOK_NAMES  # noqa: F401  (re-export)
-from stayawake.utils import onpath
+from stayawake.utils import onpath, own_command
 
 
 MARKER = "stayawake-scan-on-clone"
@@ -82,7 +82,8 @@ def runs(program: str) -> bool:
 def saw_executable() -> str | None:
     """Return the path of a `saw` program that runs, or None when there is none."""
     beside_python = os.path.join(sysconfig.get_path("scripts") or "", "saw.exe" if os.name == "nt" else "saw")
-    started_as = os.path.realpath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
+    started_from = own_command.started_from()
+    started_as = os.path.realpath(started_from) if started_from else ""
     for program in (onpath.program_on_path("saw") or "", beside_python, started_as):
         if program and runs(program):
             return program

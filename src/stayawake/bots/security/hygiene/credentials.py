@@ -16,6 +16,7 @@ from stayawake.bots.security import hookscript
 from stayawake.utils import docs_site
 from stayawake.lib.git.run import OPERATOR_CONFIG, run as git_run
 from stayawake.utils import textsafe
+from stayawake.utils import onpath
 from .models import HygieneIssue, _WIPER_NOTE
 
 CREDENTIAL_HYGIENE_DOC = docs_site.CREDENTIAL_HYGIENE
@@ -71,9 +72,11 @@ def _run(cmd: list[str], *, input_text: str | None = None, timeout: int = 10,
     try:
         env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
         if not capture:
-            return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            return subprocess.run(onpath.resolved(cmd), stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL,
                                   text=True, timeout=timeout, input=input_text, env=env)
-        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout,
+        return subprocess.run(onpath.resolved(cmd), capture_output=True, text=True, errors="replace",
+                              timeout=timeout,
                               input=input_text, env=env)
     except (FileNotFoundError, OSError, subprocess.SubprocessError):
         return None

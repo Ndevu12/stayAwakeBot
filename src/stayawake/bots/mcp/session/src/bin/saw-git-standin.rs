@@ -1096,6 +1096,11 @@ fn which(program: &str, skip_dir: Option<&Path>) -> Option<PathBuf> {
     let skipped = skip_dir.and_then(|dir| platform::file_id(dir).ok());
     let names = platform::program_file_names(program);
     for dir in env::split_paths(&env::var_os("PATH").unwrap_or_default()) {
+        // An empty or relative entry means the folder this runs in, the project, which must never
+        // supply the program run in git's place.
+        if !dir.is_absolute() {
+            continue;
+        }
         if skipped.is_some() && platform::file_id(&dir).ok() == skipped {
             continue;
         }
@@ -1246,6 +1251,14 @@ fn admin_install(saw: Option<String>) -> i32 {
         eprintln!("saw govern: turning the check on for every terminal is not available on this system yet; nothing changed.");
         return 1;
     }
+    // Only an absolute path to a saw that exists, checked before anything is placed: a bare name would be looked up from each terminal's current folder.
+    let Some(saw_path) = saw
+        .filter(|path| Path::new(path).is_absolute() && Path::new(path).is_file())
+        .or_else(|| real_saw().filter(|p| p.is_absolute()).map(|p| p.to_string_lossy().into_owned()))
+    else {
+        eprintln!("saw govern: cannot tell where saw is installed; run `saw govern install` from a saw on PATH.");
+        return 1;
+    };
     let me = match env::current_exe() {
         Ok(p) => p,
         Err(_) => {
@@ -1269,9 +1282,6 @@ fn admin_install(saw: Option<String>) -> i32 {
             placed.push(name);
         }
     }
-    let saw_path = saw
-        .or_else(|| real_saw().map(|p| p.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| "saw".into());
     if fs::write(&act, activate_text(&shim, &saw_path)).is_err() {
         eprintln!("saw govern: could not write {}", act.display());
         return 1;

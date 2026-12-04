@@ -32,7 +32,8 @@ def run_tool(argv: list[str], cwd: str | Path, *, timeout: int = 120) -> str | N
     crash). Auditors conventionally exit non-zero when they FIND vulnerabilities, so a non-zero exit
     is not treated as failure — the JSON on stdout is what matters. Never `shell=True`."""
     try:
-        proc = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(onpath.resolved(argv), cwd=str(cwd), capture_output=True, text=True,
+                              timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return None
     return proc.stdout or None
