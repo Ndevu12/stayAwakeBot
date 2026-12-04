@@ -14,6 +14,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
+from stayawake.utils import env
+
 PROCESS = "process"
 THREAD = "thread"
 
@@ -371,6 +373,14 @@ def _terminate_pool(ex) -> None:
 
 
 def _run_process(fn, work, workers, on_start, on_done) -> list[Outcome]:
+    """Run the work in a pool of worker processes. Each worker, and the process that tracks their
+    shared resources, starts without the working directory on its import path: saw often runs inside
+    the repository it scans, and a module there must not load into a worker in place of Python's own."""
+    with env.child_pythons_ignore_the_working_directory():
+        return _run_pool(fn, work, workers, on_start, on_done)
+
+
+def _run_pool(fn, work, workers, on_start, on_done) -> list[Outcome]:
     ctx = _WorkerContext()
     with _ctrl_c_held():
         start_q = ctx.Queue() if on_start else None

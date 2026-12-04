@@ -36,6 +36,7 @@ COLORTERM = "COLORTERM"
 PAGER = "PAGER"
 NO_STREAM = ("STAYAWAKE_NO_STREAM", "NO_STREAM")
 STREAM = "STAYAWAKE_STREAM"
+PYTHONSAFEPATH = "PYTHONSAFEPATH"
 
 
 def get(name: str, default: str | None = None) -> str | None:
@@ -60,6 +61,22 @@ def running_in(environment: Mapping[str, str]) -> Iterator[None]:
     finally:
         os.environ.clear()
         os.environ.update(before)
+
+
+@contextlib.contextmanager
+def child_pythons_ignore_the_working_directory() -> Iterator[None]:
+    """Within the block, every Python this process starts leaves its working directory off its
+    import path, so the folder saw runs in cannot supply the modules those Pythons load. The setting
+    this process had comes back when the block ends."""
+    before = os.environ.get(PYTHONSAFEPATH)
+    os.environ[PYTHONSAFEPATH] = "1"
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(PYTHONSAFEPATH, None)
+        else:
+            os.environ[PYTHONSAFEPATH] = before
 
 
 def any_set(names) -> bool:
