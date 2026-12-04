@@ -94,6 +94,14 @@ class ThisSystem(OwnTempRoot):
                 self.assertIsNone(own_command.started_from())
                 self.assertIsNone(launch._beside_saw(("saw-mcp",)))
 
+    def test_only_a_program_named_saw_is_the_saw_started_from(self):
+        module_file = self.tmp / "stayawake" / "__main__.py"
+        saw = self.bin / "saw"
+        for started_as, expected in ((str(module_file), None), (str(saw), str(saw)),
+                                     (str(self.bin / "stayawake"), str(self.bin / "stayawake"))):
+            with self.subTest(started_as=started_as), mock.patch.object(sys, "argv", [started_as]):
+                self.assertEqual(own_command.started_from(), expected)
+
     @unittest.skipUnless(sys.platform == "win32", "cmd.exe's current-folder search is Windows' own")
     def test_on_windows_a_pager_in_the_folder_is_never_run(self):
         marker = self.tmp / "paged"

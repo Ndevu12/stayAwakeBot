@@ -330,9 +330,8 @@ def run_trust(a: argparse.Namespace) -> int:
 
 
 def _this_saw() -> str | None:
-    """Name this saw by an absolute path: the program it was started from when that was absolute and
-    runs (`python -m stayawake` starts from a module file, which does not), else the saw the hooks
-    would run. Returns the path, or None when neither can be told."""
+    """Name this saw by an absolute path: the saw program it was started from when that runs, else
+    the saw the hooks would run. Returns the path, or None when neither can be told."""
     from stayawake.bots.security import hookscript
 
     started_from = own_command.started_from()
