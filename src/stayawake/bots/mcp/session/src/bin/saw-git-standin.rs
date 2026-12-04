@@ -1274,9 +1274,14 @@ fn admin_install(saw: Option<String>) -> i32 {
             placed.push(name);
         }
     }
-    let saw_path = saw
-        .or_else(|| real_saw().map(|p| p.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| "saw".into());
+    // Only an absolute path: a bare name would be looked up from each terminal's current folder.
+    let Some(saw_path) = saw
+        .filter(|path| Path::new(path).is_absolute())
+        .or_else(|| real_saw().filter(|p| p.is_absolute()).map(|p| p.to_string_lossy().into_owned()))
+    else {
+        eprintln!("saw govern: cannot tell where saw is installed; run `saw govern install` from a saw on PATH.");
+        return 1;
+    };
     if fs::write(&act, activate_text(&shim, &saw_path)).is_err() {
         eprintln!("saw govern: could not write {}", act.display());
         return 1;

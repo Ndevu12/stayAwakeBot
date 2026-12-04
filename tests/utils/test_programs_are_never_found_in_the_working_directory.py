@@ -160,6 +160,14 @@ class ProgramsSawStartsComeFromTheFolderItFound(OwnTempRoot):
         self.addCleanup(started.wait)
         self.assertEqual(started.args, [str(self.bin / "less"), "-R"])
 
+    def test_a_pager_named_from_the_folder_is_not_run_and_the_text_is_kept(self):
+        self._both("less")
+        for named in ("./less", "bin/less", "no-such-pager", 'less "unclosed'):
+            with self.subTest(pager=named), mock.patch.dict(os.environ, {"LINES": "5", "PAGER": named}):
+                out = io.StringIO()
+                pager.page("line\n" * 50, enabled=True, out=out)
+                self.assertEqual(out.getvalue(), "line\n" * 50)
+
     def test_an_external_auditor_runs_from_its_folder_not_the_scanned_one(self):
         self._both("osv-scanner")
         self.assertEqual(external.run_tool(["osv-scanner"], self.repo), "real\n")
