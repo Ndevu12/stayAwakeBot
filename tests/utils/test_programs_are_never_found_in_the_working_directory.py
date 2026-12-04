@@ -160,9 +160,9 @@ class ProgramsSawStartsComeFromTheFolderItFound(OwnTempRoot):
         self.addCleanup(started.wait)
         self.assertEqual(started.args, [str(self.bin / "less"), "-R"])
 
-    def test_a_pager_named_from_the_folder_is_not_run_and_the_text_is_kept(self):
-        self._both("less")
-        for named in ("./less", "bin/less", "no-such-pager", 'less "unclosed'):
+    def test_a_pager_that_cannot_run_keeps_the_text(self):
+        (self.bin / "not-runnable").write_text("#!/bin/sh\n", encoding="utf-8")
+        for named in ("no-such-pager", 'less "unclosed', str(self.bin / "not-runnable"), str(self.bin)):
             with self.subTest(pager=named), mock.patch.dict(os.environ, {"LINES": "5", "PAGER": named}):
                 out = io.StringIO()
                 pager.page("line\n" * 50, enabled=True, out=out)

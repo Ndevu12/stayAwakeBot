@@ -1276,7 +1276,7 @@ fn admin_install(saw: Option<String>) -> i32 {
     }
     // Only an absolute path: a bare name would be looked up from each terminal's current folder.
     let Some(saw_path) = saw
-        .filter(|path| Path::new(path).is_absolute())
+        .filter(|path| Path::new(path).is_absolute() && Path::new(path).is_file())
         .or_else(|| real_saw().filter(|p| p.is_absolute()).map(|p| p.to_string_lossy().into_owned()))
     else {
         eprintln!("saw govern: cannot tell where saw is installed; run `saw govern install` from a saw on PATH.");

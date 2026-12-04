@@ -19,7 +19,7 @@ from typing import TextIO
 from stayawake.utils import env, onpath
 
 _DEFAULT_PAGER = "less -R"
-_SHELL_FOUND_NO_PROGRAM = 127
+_SHELL_COULD_NOT_RUN_IT = (126, 127)
 
 
 def _start_pager(cmd: str, *, windows: bool) -> subprocess.Popen:
@@ -27,7 +27,8 @@ def _start_pager(cmd: str, *, windows: bool) -> subprocess.Popen:
     Returns the running pager. On Windows the command runs without cmd.exe, by the absolute path
     found for its program, as cmd.exe would look for the program in the current folder first.
     Elsewhere it runs through the shell, as git runs a pager, with PATH already kept off the current
-    folder, and a pager named by a relative path is refused. Raises OSError when it cannot start."""
+    folder; a PAGER that names a path is the operator's own choice. Raises OSError when it cannot
+    start."""
     try:
         argv = shlex.split(cmd, posix=not windows)
     except ValueError as unreadable:
@@ -37,8 +38,6 @@ def _start_pager(cmd: str, *, windows: bool) -> subprocess.Popen:
     if windows:
         argv[0] = argv[0].strip('"')
         return subprocess.Popen(onpath.resolved(argv), stdin=subprocess.PIPE, text=True)
-    if "/" in argv[0] and not argv[0].startswith("/"):
-        raise FileNotFoundError(f"the pager {argv[0]!r} is named from the current folder")
     return subprocess.Popen(cmd, shell=True, stdin=subprocess.PIPE, text=True)
 
 
@@ -68,8 +67,8 @@ def page(text: str, *, enabled: bool, out: TextIO | None = None) -> None:
     try:
         proc = _start_pager(cmd, windows=sys.platform == "win32")
         proc.communicate(text)
-        if proc.returncode == _SHELL_FOUND_NO_PROGRAM:
-            raise FileNotFoundError(f"the pager {cmd!r} was not found")
+        if proc.returncode in _SHELL_COULD_NOT_RUN_IT:
+            raise FileNotFoundError(f"the pager {cmd!r} could not be run")
     except (OSError, BrokenPipeError):                   # no pager / it died → don't lose output
         try:
             out.write(text)
