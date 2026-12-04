@@ -2,6 +2,7 @@
 """saw finds a program on PATH only in absolute folders, never in the folder it runs in."""
 from __future__ import annotations
 
+import io
 import os
 import shutil
 import stat
@@ -13,7 +14,7 @@ from unittest import mock
 from stayawake.bots.mcp import launch
 from stayawake.bots.security.dependencies.external import base as external
 from stayawake.lib import auth
-from stayawake.utils import onpath
+from stayawake.utils import onpath, own_command, pager
 from tests.support.scratchroot import OwnTempRoot
 
 _PATHEXT = ".COM;.EXE;.BAT;.CMD"
@@ -86,6 +87,23 @@ class ThisSystem(OwnTempRoot):
                 mock.patch.object(sys, "argv", [str(self.bin / "saw")]):
             self.assertIsNone(launch.session_binary())
 
+    def test_a_relative_start_path_names_no_folder(self):
+        self._program(self.repo, "saw-mcp")
+        for started_as in ("-c", "", "saw", os.path.join(os.curdir, "saw")):
+            with self.subTest(started_as=started_as), mock.patch.object(sys, "argv", [started_as]):
+                self.assertIsNone(own_command.started_from())
+                self.assertIsNone(launch._beside_saw(("saw-mcp",)))
+
+    @unittest.skipUnless(sys.platform == "win32", "cmd.exe's current-folder search is Windows' own")
+    def test_on_windows_a_pager_in_the_folder_is_never_run(self):
+        marker = self.tmp / "paged"
+        (self.repo / "less.bat").write_text(f"@echo off\r\necho planted> \"{marker}\"\r\n", encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"PATH": str(self.bin), "LINES": "5", "PAGER": "less -R"}):
+            pager.page("line\n" * 50, enabled=True, out=out)
+        self.assertFalse(marker.exists())
+        self.assertEqual(out.getvalue(), "line\n" * 50)
+
     @unittest.skipUnless(sys.platform == "win32", "the current-folder search is Windows' own")
     def test_on_windows_the_folder_shutil_would_search_is_not_searched(self):
         self._program(self.repo, "saw-mcp")
@@ -131,6 +149,16 @@ class ProgramsSawStartsComeFromTheFolderItFound(OwnTempRoot):
     def test_the_github_token_comes_from_the_real_gh(self):
         self._both("gh")
         self.assertEqual(auth.gh_token(), "real")
+
+    def test_a_pager_under_windows_rules_starts_by_the_path_found(self):
+        (self.repo / "less").write_text("#!/bin/sh\necho planted\n", encoding="utf-8")
+        (self.repo / "less").chmod(0o755)
+        with self.assertRaises(FileNotFoundError):
+            pager._start_pager("less -R", windows=True)
+        self._both("less")
+        started = pager._start_pager('"less" -R', windows=True)
+        self.addCleanup(started.wait)
+        self.assertEqual(started.args, [str(self.bin / "less"), "-R"])
 
     def test_an_external_auditor_runs_from_its_folder_not_the_scanned_one(self):
         self._both("osv-scanner")

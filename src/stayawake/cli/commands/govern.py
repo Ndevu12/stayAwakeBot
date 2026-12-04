@@ -16,7 +16,7 @@ from stayawake.cli.commands import govern_classify_serve
 from stayawake.cli.argtypes import add_deadline_arg, add_progress_arg, progress_requested
 from stayawake.cli.helptext import add_command
 from stayawake.lib.git import settings_fingerprint
-from stayawake.utils import env, exitcodes
+from stayawake.utils import env, exitcodes, own_command
 from stayawake.utils.progress_events import covering
 from stayawake.utils.json_documents import versioned
 from stayawake.utils.streaming import say
@@ -335,8 +335,8 @@ def _standin_environment() -> dict:
     Returns the environment."""
     environment = {key: value for key, value in os.environ.items()
                    if key not in (env.SAW_GOVERN_HOLDING, env.SAW_GOVERN_DECISION, "SAW_STANDIN_TOOL")}
-    own = os.path.abspath(sys.argv[0])
-    if os.path.isfile(own) and os.access(own, os.X_OK):
+    own = own_command.started_from()
+    if own and os.path.isfile(own) and os.access(own, os.X_OK):
         environment["SAW_BIN"] = own
     return environment
 
@@ -369,4 +369,5 @@ def _run_placement(action: str) -> int:
     if not binary:
         print("saw govern: the stand-in is not available on this machine yet.", file=sys.stderr)
         return exitcodes.DID_NOT_RUN
-    return subprocess.run([binary, action, "--saw", os.path.abspath(sys.argv[0])]).returncode
+    own = own_command.started_from()
+    return subprocess.run([binary, action, *(["--saw", own] if own else [])]).returncode

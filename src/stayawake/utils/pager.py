@@ -9,15 +9,30 @@ or a user who didn't ask for a pager.
 """
 from __future__ import annotations
 
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
 from typing import TextIO
 
-from stayawake.utils import env
+from stayawake.utils import env, onpath
 
 _DEFAULT_PAGER = "less -R"
+
+
+def _start_pager(cmd: str, *, windows: bool) -> subprocess.Popen:
+    """Start the pager `cmd` reading from a pipe. Takes the command and whether this is Windows.
+    Returns the running pager. On Windows the command runs without cmd.exe, by the absolute path
+    found for its program, as cmd.exe would look for the program in the current folder first.
+    Elsewhere it runs through the shell, as git runs a pager, with PATH already kept off the
+    current folder. Raises OSError when it cannot start."""
+    if windows:
+        argv = shlex.split(cmd, posix=False)
+        if argv:
+            argv[0] = argv[0].strip('"')
+        return subprocess.Popen(onpath.resolved(argv), stdin=subprocess.PIPE, text=True)
+    return subprocess.Popen(cmd, shell=True, stdin=subprocess.PIPE, text=True)
 
 
 def page(text: str, *, enabled: bool, out: TextIO | None = None) -> None:
@@ -44,7 +59,7 @@ def page(text: str, *, enabled: bool, out: TextIO | None = None) -> None:
     except (ValueError, OSError):
         prev = None
     try:
-        proc = subprocess.Popen(cmd, shell=True, stdin=subprocess.PIPE, text=True)
+        proc = _start_pager(cmd, windows=sys.platform == "win32")
         proc.communicate(text)
     except (OSError, BrokenPipeError):                   # no pager / it died → don't lose output
         try:

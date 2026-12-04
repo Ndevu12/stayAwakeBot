@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import sys
 
-from stayawake.utils import onpath
+from stayawake.utils import onpath, own_command
 
 
 def _names() -> tuple[str, ...]:
@@ -27,8 +27,8 @@ def _beside_saw(names: tuple[str, ...]) -> str | None:
     """Find a program in the folder the running saw was started from. Returns its path, or None.
     Only an absolute start path names that folder: a relative one, or `-c`, would name the folder
     saw runs in."""
-    started_as = sys.argv[0] if sys.argv else ""
-    if not os.path.isabs(started_as):
+    started_as = own_command.started_from()
+    if started_as is None:
         return None
     folder = os.path.dirname(started_as)
     for name in names:
