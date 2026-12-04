@@ -13,6 +13,10 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Security
+- `saw scan` is hardened against the repository it scans. Upgrade if you scan repositories you
+  do not trust, locally or in CI.
+
 ## [0.19.0] - 2026-11-27
 
 ### Added
