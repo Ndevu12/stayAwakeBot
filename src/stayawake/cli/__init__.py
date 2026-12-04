@@ -63,11 +63,28 @@ def main(argv: list[str] | None = None) -> int:
     """Run the saw command line. Takes the arguments (default: this process's own). Returns the
     exit status; a Ctrl-C ends saw with a one-line notice instead."""
     try:
+        _keep_python_path_off_the_working_directory()
         from stayawake.cli.dispatch import main as run
 
         return run(argv)
     except KeyboardInterrupt:
         _end_on_ctrl_c()
+
+
+def _keep_python_path_off_the_working_directory() -> None:
+    """Remove PYTHONPATH entries that mean the folder saw runs in, so no program saw starts imports
+    from it, and say so: Python has already used them to start saw itself."""
+    from pathlib import Path
+
+    import stayawake
+    from stayawake.utils import env
+
+    removed = env.python_path_off_the_working_directory(keep=str(Path(stayawake.__file__).resolve().parents[1]))
+    if removed:
+        shown = ", ".join(repr(entry) for entry in removed)
+        print(f"saw: PYTHONPATH names the folder saw runs in ({shown}), so Python may have loaded "
+              "code from it before saw started. saw removed it for every program it starts. Use "
+              "absolute folders in PYTHONPATH.", file=sys.stderr)
 
 
 def __getattr__(name: str):

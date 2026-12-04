@@ -90,32 +90,32 @@ class TestResolveToken(unittest.TestCase):
 
 class TestGhToken(unittest.TestCase):
     def test_not_installed(self):
-        with mock.patch.object(auth.shutil, "which", return_value=None):
+        with mock.patch.object(auth.onpath, "program_on_path", return_value=None):
             self.assertIsNone(auth.gh_token())
 
     def test_logged_in_returns_stripped_token(self):
-        with mock.patch.object(auth.shutil, "which", return_value="/usr/bin/gh"), \
+        with mock.patch.object(auth.onpath, "program_on_path", return_value="/usr/bin/gh"), \
              mock.patch.object(auth.subprocess, "run", return_value=_cp(0, "tok123\n")):
             self.assertEqual(auth.gh_token(), "tok123")
 
     def test_not_logged_in_returns_none(self):
-        with mock.patch.object(auth.shutil, "which", return_value="/usr/bin/gh"), \
+        with mock.patch.object(auth.onpath, "program_on_path", return_value="/usr/bin/gh"), \
              mock.patch.object(auth.subprocess, "run", return_value=_cp(1, "", "no oauth token")):
             self.assertIsNone(auth.gh_token())
 
     def test_empty_output_returns_none(self):
-        with mock.patch.object(auth.shutil, "which", return_value="/usr/bin/gh"), \
+        with mock.patch.object(auth.onpath, "program_on_path", return_value="/usr/bin/gh"), \
              mock.patch.object(auth.subprocess, "run", return_value=_cp(0, "  \n")):
             self.assertIsNone(auth.gh_token())
 
     def test_timeout_returns_none(self):
-        with mock.patch.object(auth.shutil, "which", return_value="/usr/bin/gh"), \
+        with mock.patch.object(auth.onpath, "program_on_path", return_value="/usr/bin/gh"), \
              mock.patch.object(auth.subprocess, "run",
                                side_effect=subprocess.TimeoutExpired("gh", 10)):
             self.assertIsNone(auth.gh_token())
 
     def test_os_error_returns_none(self):
-        with mock.patch.object(auth.shutil, "which", return_value="/usr/bin/gh"), \
+        with mock.patch.object(auth.onpath, "program_on_path", return_value="/usr/bin/gh"), \
              mock.patch.object(auth.subprocess, "run", side_effect=OSError("spawn failed")):
             self.assertIsNone(auth.gh_token())
 

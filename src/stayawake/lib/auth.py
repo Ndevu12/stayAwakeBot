@@ -2,11 +2,11 @@
 """GitHub credential resolution."""
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 
 from stayawake.utils import env
+from stayawake.utils import onpath
 
 ENV_VARS = (env.GH_SECURITY_TOKEN, env.GITHUB_TOKEN)
 _GH_TIMEOUT = 10
@@ -14,7 +14,7 @@ _GH_TIMEOUT = 10
 
 def gh_path() -> str | None:
     """Absolute path to the GitHub CLI, or None if it isn't installed / on PATH."""
-    return shutil.which("gh")
+    return onpath.program_on_path("gh")
 
 
 def gh_installed() -> bool:

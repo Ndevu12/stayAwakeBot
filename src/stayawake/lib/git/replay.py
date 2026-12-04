@@ -24,6 +24,7 @@ from stayawake.lib.git.write.branch import update_refs
 from stayawake.lib.git.write.working_tree import uncommitted_paths
 from stayawake.lib.git.index_copy import copy_index
 from stayawake.utils import pathsafe
+from stayawake.utils import onpath
 
 NETWORK = frozenset({"pull", "fetch"})
 READS_STANDARD_INPUT = "a command that reads what you type cannot be checked"
@@ -857,7 +858,7 @@ def _pull_ff(work: Path, args: list[str]) -> list[str]:
 def _run_gh(work: Path, args: list[str]) -> tuple[bool, tuple[str, str]]:
     """Run a gh command in the holding work tree. Takes the work tree and the arguments. Returns
     whether it finished and what it wrote."""
-    program = shutil.which("gh")
+    program = onpath.program_on_path("gh")
     if not program:
         return False, ("", "gh was not found")
     try:

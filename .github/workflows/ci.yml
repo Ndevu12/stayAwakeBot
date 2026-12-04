@@ -118,6 +118,7 @@ jobs:
           tests.bots.security.test_harden_holds_on_windows
           tests.utils.test_reading_without_following_on_windows
           tests.utils.test_windows_denial
+          tests.utils.test_programs_are_never_found_in_the_working_directory
 
   session:
     runs-on: ubuntu-latest

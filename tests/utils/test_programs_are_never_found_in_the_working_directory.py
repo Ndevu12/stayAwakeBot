@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""saw finds a program on PATH only in absolute folders, never in the folder it runs in."""
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from stayawake.bots.mcp import launch
+from stayawake.utils import onpath
+from tests.support.scratchroot import OwnTempRoot
+
+_PATHEXT = ".COM;.EXE;.BAT;.CMD"
+
+
+def _windows_lookup(name: str, path: str, present: set[str]) -> str | None:
+    """Look `name` up under Windows' rules, where file names match whatever their case."""
+    files = {candidate.casefold() for candidate in present}
+    found = onpath.find_program(name, path, windows=True, pathext=_PATHEXT,
+                                runnable=lambda candidate: candidate.casefold() in files)
+    return found.casefold() if found else None
+
+
+class WindowsRules(unittest.TestCase):
+    """Windows' rules, checked on any system."""
+
+    def test_a_folder_that_depends_on_where_saw_runs_is_skipped(self):
+        for folder in ("", ".", ".\\bin", "bin", "C:bin"):
+            with self.subTest(folder=folder):
+                present = {folder.rstrip("\\/") + "\\saw-mcp.exe"}
+                self.assertIsNone(_windows_lookup("saw-mcp", folder, present))
+
+    def test_an_absolute_folder_is_searched_with_each_extension(self):
+        present = {"C:\\Tools\\saw-mcp.exe"}
+        self.assertEqual(_windows_lookup("saw-mcp", ".;C:\\Tools;", present), "c:\\tools\\saw-mcp.exe")
+        self.assertEqual(_windows_lookup("saw-mcp.exe", '"C:\\Tools"', present), "c:\\tools\\saw-mcp.exe")
+        self.assertEqual(_windows_lookup("gh", "\\\\server\\share", {"\\\\server\\share\\gh.exe"}),
+                         "\\\\server\\share\\gh.exe")
+
+    def test_a_relative_path_is_refused_and_an_absolute_one_is_checked(self):
+        self.assertIsNone(_windows_lookup(".\\saw-mcp", "C:\\Tools", {".\\saw-mcp.exe"}))
+        self.assertEqual(_windows_lookup("C:\\Tools\\saw-mcp", "", {"C:\\Tools\\saw-mcp.exe"}),
+                         "c:\\tools\\saw-mcp.exe")
+
+
+class ThisSystem(OwnTempRoot):
+    """The lookup saw runs, on the system the test runs on."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.tmp / "repo"
+        self.bin = self.tmp / "bin"
+        self.repo.mkdir()
+        self.bin.mkdir()
+        here = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, here)
+
+    def _program(self, folder: Path, name: str) -> Path:
+        program = folder / (name + (".exe" if sys.platform == "win32" else ""))
+        program.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        program.chmod(program.stat().st_mode | stat.S_IXUSR)
+        return program
+
+    def test_a_program_in_the_folder_saw_runs_in_is_not_found(self):
+        self._program(self.repo, "saw-mcp")
+        for path in ("", os.pathsep, os.curdir, str(self.bin)):
+            with self.subTest(path=path), mock.patch.dict(os.environ, {"PATH": path}):
+                self.assertIsNone(onpath.program_on_path("saw-mcp"))
+
+    def test_a_program_in_an_absolute_folder_is_found(self):
+        program = self._program(self.bin, "saw-mcp")
+        with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(("", str(self.bin)))}):
+            self.assertEqual(Path(onpath.program_on_path("saw-mcp")), program)
+
+    def test_the_session_binary_is_never_taken_from_the_folder(self):
+        self._program(self.repo, "saw-mcp")
+        with mock.patch.dict(os.environ, {"PATH": str(self.bin)}), \
+                mock.patch.object(launch, "_packaged", return_value=None), \
+                mock.patch.object(sys, "argv", [str(self.bin / "saw")]):
+            self.assertIsNone(launch.session_binary())
+
+    @unittest.skipUnless(sys.platform == "win32", "the current-folder search is Windows' own")
+    def test_on_windows_the_folder_shutil_would_search_is_not_searched(self):
+        self._program(self.repo, "saw-mcp")
+        with mock.patch.dict(os.environ, {"PATH": str(self.bin)}):
+            if shutil.which("saw-mcp") is None:
+                self.skipTest("this Windows does not search the current folder")
+            self.assertIsNone(onpath.program_on_path("saw-mcp"))
+
+
+if __name__ == "__main__":
+    unittest.main()
