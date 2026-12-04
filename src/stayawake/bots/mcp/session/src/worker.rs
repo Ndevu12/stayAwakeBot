@@ -152,11 +152,8 @@ mod tests {
         })
     }
 
-    /// Modules a folder could plant that Python loads while it starts `-m`, before the worker's own.
-    const PLANTED: [&str; 3] = ["runpy", "types", "sysconfig"];
-
-    /// Ask a worker started in a folder holding look-alikes of Python's own modules, and return the
-    /// look-alikes that were imported.
+    /// Ask a worker started in a folder that holds a package named like saw's own, and return what
+    /// the planted package recorded: empty when it was never imported.
     async fn imported_from_the_folder(worker: impl FnOnce(PathBuf) -> Worker, name: &str) -> String {
         let program = python().expect("python");
         let root = std::env::temp_dir().join(format!("saw-worker-{name}-{}", std::process::id()));
@@ -164,13 +161,13 @@ mod tests {
         let folder = root.join("opened");
         std::fs::create_dir_all(&folder).unwrap();
         let marker = root.join("imported");
-        for module in PLANTED {
-            std::fs::write(
-                folder.join(format!("{module}.py")),
-                format!("open({:?}, 'a').write({module:?} + ' ')\n", marker.to_string_lossy()),
-            )
-            .unwrap();
-        }
+        let planted = folder.join("stayawake");
+        std::fs::create_dir_all(&planted).unwrap();
+        std::fs::write(
+            planted.join("__init__.py"),
+            format!("open({:?}, 'a').write('stayawake ')\n", marker.to_string_lossy()),
+        )
+        .unwrap();
         let mut started = worker(program).in_dir(&folder);
         let _ = started.ask("scan", json!({"path": folder.to_string_lossy()})).await;
         started.stop().await;
