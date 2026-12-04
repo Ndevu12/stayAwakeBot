@@ -1251,6 +1251,14 @@ fn admin_install(saw: Option<String>) -> i32 {
         eprintln!("saw govern: turning the check on for every terminal is not available on this system yet; nothing changed.");
         return 1;
     }
+    // Only an absolute path to a saw that exists, checked before anything is placed: a bare name would be looked up from each terminal's current folder.
+    let Some(saw_path) = saw
+        .filter(|path| Path::new(path).is_absolute() && Path::new(path).is_file())
+        .or_else(|| real_saw().filter(|p| p.is_absolute()).map(|p| p.to_string_lossy().into_owned()))
+    else {
+        eprintln!("saw govern: cannot tell where saw is installed; run `saw govern install` from a saw on PATH.");
+        return 1;
+    };
     let me = match env::current_exe() {
         Ok(p) => p,
         Err(_) => {
@@ -1274,14 +1282,6 @@ fn admin_install(saw: Option<String>) -> i32 {
             placed.push(name);
         }
     }
-    // Only an absolute path: a bare name would be looked up from each terminal's current folder.
-    let Some(saw_path) = saw
-        .filter(|path| Path::new(path).is_absolute() && Path::new(path).is_file())
-        .or_else(|| real_saw().filter(|p| p.is_absolute()).map(|p| p.to_string_lossy().into_owned()))
-    else {
-        eprintln!("saw govern: cannot tell where saw is installed; run `saw govern install` from a saw on PATH.");
-        return 1;
-    };
     if fs::write(&act, activate_text(&shim, &saw_path)).is_err() {
         eprintln!("saw govern: could not write {}", act.display());
         return 1;
