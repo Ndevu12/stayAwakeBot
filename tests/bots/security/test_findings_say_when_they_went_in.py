@@ -97,15 +97,33 @@ class AMatchedText(_Dated):
 
 
 class AFindingOnALine(_Dated):
-    def test_gets_the_commit_that_wrote_its_line_not_the_files_last_change(self):
+    def setUp(self):
+        super().setUp()
         self.write(self.repo, "app.js", "one\ntwo\n")
         self.commit(self.repo, "first")
         self.write(self.repo, "app.js", "one\nTWO\n")
-        wrote = self.commit(self.repo, "writes line 2")
+        self.wrote = self.commit(self.repo, "writes line 2")
         self.write(self.repo, "app.js", "ONE\nTWO\n")
         self.commit(self.repo, "later, line 1")
-        self.assertEqual(History(self.repo).of_line("app.js", 2),
-                         went_in_module.WentIn(wrote, "2026-11-02", LINE))
+
+    def _without_the_search(self, text: str, line: int):
+        with mock.patch.object(History, "_first_added", return_value=None):
+            return History(self.repo).of_text("app.js", text, line)
+
+    def test_when_the_search_cannot_tell_gets_the_commit_that_wrote_the_line(self):
+        self.assertEqual(self._without_the_search("TWO", 2),
+                         went_in_module.WentIn(self.wrote, "2026-11-02", LINE))
+
+    def test_a_line_that_does_not_hold_the_text_is_not_used(self):
+        for line in (1, 3, 99, 0, None, True):
+            with self.subTest(line=line):
+                self.assertEqual(self._without_the_search("TWO", line).how, FILES)
+
+    def test_text_the_committed_bytes_do_not_hold_is_not_searched_for(self):
+        with mock.patch.object(went_in_module, "run", wraps=went_in_module.run) as run:
+            went_in = History(self.repo).of_text("app.js", "T\ufffdO", 2)
+        self.assertEqual(went_in.how, FILES)
+        self.assertFalse([c for c in run.call_args_list if any(a.startswith("-S") for a in c.args[1])])
 
     def test_in_a_scanned_subfolder_is_dated_too(self):
         self.write(self.repo, "web/app.js", f"{loader_line()}\n")
@@ -205,10 +223,8 @@ class WhatCannotBeToldGetsNoDate(_Dated):
         for path in ("/etc/passwd", "../app.js", "./app.js", "-L1,1:app.js", "a\nb", "", None):
             with self.subTest(path=path):
                 self.assertIsNone(history.of_files([path]))
-                self.assertIsNone(history.of_line(path, 1))
+                self.assertIsNone(history.of_text(path, "x", 1))
         self.assertIsNone(history.of_commit("HEAD"))
-        self.assertIsNone(history.of_line("app.js", 0))
-        self.assertIsNone(history.of_line("app.js", True))
 
     @unittest.skipIf(os.name == "nt", "symbolic links need privileges on Windows")
     def test_a_link_is_not_dated_even_when_its_target_holds_its_text(self):
@@ -235,7 +251,6 @@ class WhatCannotBeToldGetsNoDate(_Dated):
                 self.commit(self.repo, "odd name")
                 history = History(self.repo)
                 self.assertIsNone(history.of_files([name]))
-                self.assertIsNone(history.of_line(name, 1))
                 self.assertIsNone(history.of_text(name, "x", 1))
 
     def test_a_modified_file_whose_name_ends_in_a_carriage_return_is_not_dated(self):
@@ -267,15 +282,17 @@ class WhatCannotBeToldGetsNoDate(_Dated):
                                   wraps=went_in_module.stdout_bytes_fed) as fed:
             history = History(self.repo)
             history.of_text("app.js", loader_line(), 2)
-            history.of_line("app.js", 2)
             history.of_files(["app.js"])
             history.of_commit(self.rev(self.repo))
         calls = [c.args[1] for c in (*run.call_args_list, *fed.call_args_list)]
         self.assertTrue(fed.call_args_list)
         self.assertTrue(all(args[:2] == ["-c", "core.commitGraph=false"] for args in calls), calls)
 
-    def test_a_line_git_cannot_follow_falls_back_to_the_file(self):
-        self.assertEqual(History(self.repo).of_line("app.js", 99).how, FILES)
+    def test_a_path_with_a_colon_is_not_dated_by_line(self):
+        self.write(self.repo, "a:b.js", f"{loader_line()}\n")
+        self.commit(self.repo, "colon")
+        with mock.patch.object(History, "_first_added", return_value=None):
+            self.assertEqual(History(self.repo).of_text("a:b.js", loader_line(), 1).how, FILES)
 
 
 class DatingIsBounded(_Dated):
@@ -349,6 +366,60 @@ class AFolderThatIsNotARepository(_Dated):
         self.assertTrue(result.findings)
         self.assertEqual({repr(f.went_in) for f in result.findings}, {"None"})
         self.assertFalse([n for n in result.notes if "no date" in n or "shallow" in n], result.notes)
+
+
+class WhatWentUndatedIsSaid(_Dated):
+    def setUp(self):
+        super().setUp()
+        self.write(self.repo, "app.js", f"{loader_line()}\n")
+        self.commit(self.repo, "brings the loader")
+
+    def test_git_not_answering(self):
+        real = went_in_module.run
+
+        def stalls_on_log(repo, args, **kw):
+            return None if "log" in args else real(repo, args, **kw)
+        with mock.patch.object(went_in_module, "run", side_effect=stalls_on_log):
+            result = self.scan()
+        self.assertIsNone(self.found(result, "loader-global-bang").went_in)
+        self.assertTrue(any("git did not answer" in n for n in result.notes), result.notes)
+
+    def test_a_path_history_cannot_be_asked_about(self):
+        from stayawake.bots.security.models import Finding, Severity
+        from stayawake.bots.security.went_in import date_findings
+        inside = Finding("s", "c", Severity.HIGH, ".git/hooks/post-checkout", "d")
+        notes = date_findings([inside], self.repo)
+        self.assertIsNone(inside.went_in)
+        self.assertTrue(any("inside .git" in n for n in notes), notes)
+
+
+class ABareRepository(_Dated):
+    def test_dates_what_head_holds(self):
+        from stayawake.bots.security.targets.bare import BareTreeTarget
+        self.write(self.repo, "app.js", "clean\n")
+        self.commit(self.repo, "first")
+        self.write(self.repo, "app.js", f"clean\n{loader_line()}\n")
+        brought = self.commit(self.repo, "brings the loader")
+        bare = self.root / "bare.git"
+        self.git(self.root, "clone", "-q", "--bare", str(self.repo), str(bare))
+        result = scan_target(BareTreeTarget(bare, str(bare), ScanOptions(date_findings=True)),
+                             load_signatures(), [])
+        finding = self.found(result, "loader-global-bang")
+        self.assertEqual((finding.went_in["commit"], finding.went_in["how"]), (brought, ADDED))
+        self.assertFalse([n for n in result.notes if "no date" in n], result.notes)
+
+
+class OnlyFindingsCarryADate(_Dated):
+    def test_advisories_and_informational_say_nothing_about_dates(self):
+        from stayawake.bots.security.models import Finding, Severity
+        result = ScanResult(target="t", source="local")
+        result.advisories.append(Finding("a", "c", Severity.LOW, "package-lock.json", "d"))
+        result.informational.append(Finding("i", "c", Severity.LOW, ".git/config", "d"))
+        result.findings.append(Finding("f", "c", Severity.HIGH, "app.js", "d"))
+        payload = result.to_dict()
+        self.assertNotIn("went_in", payload["advisories"][0])
+        self.assertNotIn("went_in", payload["informational"][0])
+        self.assertIn("went_in", payload["findings"][0])
 
 
 class JoiningTwoScansKeepsEachFindingOnce(_Dated):

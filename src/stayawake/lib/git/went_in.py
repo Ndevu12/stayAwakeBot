@@ -47,17 +47,21 @@ class History:
     A question git cannot answer for certain gets None, never a guess: a shallow clone, a file
     that differs from the last commit or was never committed, a link, anything inside `.git`, or
     git failing. Each question is asked once; questions about at most `FILES_AT_MOST` files and
-    commits are asked, within `SECONDS_AT_MOST` in all. `unasked` and `uncommitted` count what went
-    undated and why."""
+    commits are asked, within `SECONDS_AT_MOST` in all. In a bare repository, what was scanned is
+    HEAD's own files, so each is taken as committed. `unasked`, `unanswered`, `not_asked` and
+    `uncommitted` count what went undated and why."""
 
     def __init__(self, repo: Path):
         self._repo = repo
         self._answers: dict[tuple, WentIn | None] = {}
         self._subjects: set = set()
         self._committed: dict[str, bool] = {}
+        self._heads: dict[str, tuple[str, int]] = {}
         self._deadline = time.monotonic() + SECONDS_AT_MOST
-        self._complete: bool | None = None
+        self._kind: tuple[str, str] | None = None
         self.unasked = 0
+        self.unanswered = 0
+        self.not_asked = 0
         self.uncommitted: set[str] = set()
 
     @property
@@ -68,14 +72,23 @@ class History:
     def _history(self) -> str | None:
         """`false` for a full history, `true` for a shallow one, None when git cannot say (not a
         repository, or git not answering)."""
-        if self._complete is None:
-            said = self._git(["rev-parse", "--is-shallow-repository"])
-            self._complete = (said or "").strip() if (said or "").strip() in ("true", "false") else ""
-        return self._complete or None
+        return self._repository()[0] or None
+
+    def _bare(self) -> bool:
+        return self._repository()[1] == "true"
+
+    def _repository(self) -> tuple[str, str]:
+        if self._kind is None:
+            said = (self._git(["rev-parse", "--is-shallow-repository", "--is-bare-repository"])
+                    or "").split()
+            known = len(said) == 2 and all(word in ("true", "false") for word in said)
+            self._kind = (said[0], said[1]) if known else ("", "")
+        return self._kind
 
     def of_commit(self, commit: str) -> WentIn | None:
         """A commit's own date. Takes its full id."""
         if not _COMMIT_ID.fullmatch(commit):
+            self.not_asked += 1
             return None
         return self._ask(commit, ("commit", commit),
                          lambda: _parsed(self._git(["show", "-s", _FORMAT, commit, "--"]), COMMIT))
@@ -83,33 +96,31 @@ class History:
     def of_text(self, path: str, text: str, line: int | None) -> WentIn | None:
         """The commit that added a text to a file as it stands: the newest commit whose parent's
         version of the file did not hold it. Takes the path, relative to the repository folder, the
-        text, and its 1-based line. Falls back to the line, then the file, when git cannot tell."""
+        text, and its 1-based line. The text and line are a scanner's reading of the file, so each
+        is used only once the file's committed bytes are shown to hold the text, on that line.
+        Falls back to the last commit that wrote the line, then the file's last change."""
         if not _plain(path):
+            self.not_asked += 1
             return None
         if not _searchable(text):
-            return self.of_line(path, line) if line is not None else self.of_files([path])
-        return self._ask(path, ("added", path, text, line), lambda: self._added(path, text, line))
-
-    def of_line(self, path: str, line: int) -> WentIn | None:
-        """The last commit that wrote one line of a file as it stands. Takes the path and the
-        1-based line. Falls back to the file's last change when git cannot follow the line."""
-        if not _plain(path) or not isinstance(line, int) or isinstance(line, bool) or line < 1:
-            return None
-        if ":" in path:  # `-L n,n:<path>` cannot name such a path
             return self.of_files([path])
-        return self._ask(path, ("line", path, line), lambda: self._line(path, line))
+        return self._ask(path, ("added", path, text, line), lambda: self._added(path, text, line))
 
     def of_files(self, paths: list[str]) -> WentIn | None:
         """The last commit that changed any of the files, as they stand. Takes the paths, relative
         to the repository folder."""
         named = tuple(sorted(set(paths)))
         if not named or not all(_plain(p) for p in named):
+            self.not_asked += 1
             return None
         return self._ask(named, ("files", named), lambda: self._files(named))
 
     def _added(self, path: str, text: str, line: int | None) -> WentIn | None:
         if not self._as_committed([path]):
             return None
+        content = self._committed_bytes(path)
+        if content is None or text.encode() not in content:
+            return self._files((path,))
         # A merge is searched against its first parent, so text a merge brings in is dated to it.
         said = self._git(["log", "--diff-merges=first-parent", "-s", f"-n{_CANDIDATES_AT_MOST}",
                           f"-S{text}", _FORMAT, "HEAD", "--", path])
@@ -118,7 +129,7 @@ class History:
             added = self._first_added(candidates, path, text.encode())
             if added is not None:
                 return added
-        if line is not None and isinstance(line, int) and line > 0 and ":" not in path:
+        if ":" not in path and _on_line(content, text.encode(), line):  # `-L n,n:<path>` can't name a ':'
             return self._line(path, line)
         return self._files((path,))
 
@@ -127,7 +138,7 @@ class History:
         Takes the candidates, newest first, the path and the text. Returns None when git cannot
         tell, or a parent's version is too large to read."""
         sizes = self._git(["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
-                          "".join(f"{c.commit}^:./{path}\n" for c in candidates))
+                          "".join(f"{c.commit}^:{self._in_tree(path)}\n" for c in candidates))
         rows = (sizes or "").splitlines()
         if sizes is None or len(rows) != len(candidates):
             return None
@@ -176,16 +187,31 @@ class History:
             return False
         unknown = [p for p in paths if p not in self._committed]
         if unknown:
-            said = self._git(["cat-file", "--batch-check=%(objectname) %(objecttype)"],
-                             "".join(f"HEAD:./{p}\n" for p in unknown))
+            said = self._git(["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+                             "".join(f"HEAD:{self._in_tree(p)}\n" for p in unknown))
             rows = (said or "").splitlines()
             for at, path in enumerate(unknown):
                 head = rows[at].split(" ") if said is not None and len(rows) == len(unknown) else []
-                self._committed[path] = (len(head) == 2 and head[1] == "blob"
-                                         and _standing_matches(self._repo, path, head[0]))
+                if len(head) == 3 and head[1] == "blob" and head[2].isdigit():
+                    self._heads[path] = (head[0], int(head[2]))
+                self._committed[path] = path in self._heads and (
+                    self._bare() or _standing_bytes(self._repo, path, head[0]) is not None)
                 if not self._committed[path]:
                     self.uncommitted.add(path)
         return all(self._committed[p] for p in paths)
+
+    def _committed_bytes(self, path: str) -> bytes | None:
+        """A committed file's bytes as they stand, read again: from the repository in a bare one,
+        otherwise from disk, as long as they still are the committed blob."""
+        blob, size = self._heads[path]
+        if size > _READ_AT_MOST:
+            return None
+        return self._blob(blob, size) if self._bare() else _standing_bytes(self._repo, path, blob)
+
+    def _in_tree(self, path: str) -> str:
+        """How a commit names a path: relative to the scanned folder in a checkout, from the top of
+        the tree in a bare repository, which has no folder to be relative to."""
+        return path if self._bare() else f"./{path}"
 
     def _ask(self, subject, key: tuple, ask) -> WentIn | None:
         """Answer a question once. Takes the file or commit it is about, the question, and how to
@@ -197,7 +223,15 @@ class History:
                 return None
             self._subjects.add(subject)
             self._answers[key] = ask()
+            if self._answers[key] is None and self._answerable(subject):
+                self.unanswered += 1
         return self._answers[key]
+
+    def _answerable(self, subject) -> bool:
+        """Whether history should have answered about a file or commit: a full history, and files
+        that are as committed."""
+        paths = subject if isinstance(subject, tuple) else (subject,)
+        return self._history() == "false" and not any(p in self.uncommitted for p in paths)
 
     def _git(self, args: list[str], fed: str | None = None) -> str | None:
         left = self._deadline - time.monotonic()
@@ -230,25 +264,40 @@ def _searchable(text: object) -> bool:
             and "%(" not in text)
 
 
-def _standing_matches(repo: Path, path: str, committed: str) -> bool:
-    """Whether a file on disk is the committed blob: a regular file inside the repository folder
-    whose bytes, or its bytes with Windows line endings made plain, have the blob's id."""
+def _standing_bytes(repo: Path, path: str, committed: str) -> bytes | None:
+    """The committed blob's bytes, when the file on disk is that blob: a regular file inside the
+    repository folder whose bytes, or its bytes with Windows line endings made plain, have the
+    blob's id. Returns None otherwise."""
     try:
         where = repo / path
         if not stat.S_ISREG(os.lstat(where).st_mode):
-            return False
+            return None
         if not os.path.realpath(where).startswith(os.path.realpath(repo).rstrip(os.sep) + os.sep):
-            return False
+            return None
         if os.path.getsize(where) > _READ_AT_MOST:
-            return False
+            return None
         data = where.read_bytes()
     except (OSError, ValueError):
-        return False
+        return None
     algorithm = {40: hashlib.sha1, 64: hashlib.sha256}.get(len(committed))
     if algorithm is None:
+        return None
+    return next((content for content in (data, data.replace(b"\r\n", b"\n"))
+                 if algorithm(b"blob %d\0" % len(content) + content).hexdigest() == committed), None)
+
+
+def _on_line(content: bytes, wanted: bytes, line: object) -> bool:
+    """Whether the text starts on the given 1-based line of the bytes."""
+    if not isinstance(line, int) or isinstance(line, bool) or line < 1:
         return False
-    return any(algorithm(b"blob %d\0" % len(content) + content).hexdigest() == committed
-               for content in (data, data.replace(b"\r\n", b"\n")))
+    start = 0
+    for _ in range(line - 1):
+        start = content.find(b"\n", start) + 1
+        if start == 0:
+            return False
+    end = content.find(b"\n", start)
+    found = content.find(wanted, start)
+    return found != -1 and found <= (end if end != -1 else len(content))
 
 
 def _parsed(said: str | None, how: str) -> WentIn | None:

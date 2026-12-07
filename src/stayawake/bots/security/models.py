@@ -119,6 +119,12 @@ def confirmed_for_removal(finding) -> bool:
     return getattr(finding, "confidence", None) == CONFIRMED and not reported_only(finding)
 
 
+def _undated(item: dict[str, Any]) -> dict[str, Any]:
+    """An advisory or informational finding as reported: neither is dated, so neither says so."""
+    del item["went_in"]
+    return item
+
+
 @dataclass
 class ScanResult:
     """All findings for one target (one repository)."""
@@ -216,11 +222,11 @@ class ScanResult:
             "error": self.error,
             "summary": self.summary(),
             "findings": [f.to_dict() for f in self.findings],
-            "advisories": [a.to_dict() for a in self.advisories],
+            "advisories": [_undated(a.to_dict()) for a in self.advisories],
             "notes": list(self.notes),
         }
         if self.informational:
-            out["informational"] = [i.to_dict() for i in self.informational]
+            out["informational"] = [_undated(i.to_dict()) for i in self.informational]
         if self.stored_payload:
             out["stored_payload"] = self.stored_payload
         return out
