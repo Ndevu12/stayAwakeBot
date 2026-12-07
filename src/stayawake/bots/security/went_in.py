@@ -6,7 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from stayawake.lib.git.allowlist import GitRefused
-from stayawake.lib.git.went_in import QUESTIONS_AT_MOST, SECONDS_AT_MOST, History
+from stayawake.lib.git.went_in import History
 
 
 def date_findings(findings, repo: Path) -> list[str]:
@@ -28,8 +28,8 @@ def date_findings(findings, repo: Path) -> list[str]:
         return [f"Findings have no date: dating them failed ({type(error).__name__})."]
     notes = []
     if history.unasked:
-        notes.append(f"{history.unasked} finding(s) have no date: saw asks git at most "
-                     f"{QUESTIONS_AT_MOST} questions, within {SECONDS_AT_MOST}s, to date findings.")
+        notes.append(f"{history.unasked} finding(s) have no date: there were too many to date in "
+                     f"time.")
     undated = [f for f in findings if f.went_in is None and not f.commit_sha]
     if undated and history.shallow:
         notes.append("Findings in files have no date: the clone is shallow, so its history is "

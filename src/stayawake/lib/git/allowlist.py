@@ -115,8 +115,6 @@ def _positionals_before_separator(rest: list[str]) -> list[str]:
 
 def _reads_signatures(rest: list[str]) -> bool:
     for arg in rest:
-        if arg == "--":  # what follows names paths, never a format
-            break
         if arg.startswith(("--format=", "--pretty=")) and "%G" in arg:
             return True
         if "%(signature" in arg:

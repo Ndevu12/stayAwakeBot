@@ -37,7 +37,8 @@ class _Dated(GitSandbox):
 
     def scan(self, root: Path | None = None):
         root = root or self.repo
-        return scan_target(LocalRepoTarget(root, str(root), ScanOptions()), load_signatures(), [])
+        return scan_target(LocalRepoTarget(root, str(root), ScanOptions(date_findings=True)),
+                           load_signatures(), [])
 
     def found(self, result, signature: str):
         hits = [f for f in result.findings if f.signature_id == signature]
@@ -66,6 +67,20 @@ class AMatchedText(_Dated):
         self.write(self.repo, "app.js", f"clean\n{loader_line()}\n{loader_line()}\n")
         self.commit(self.repo, "a second copy")
         self.assertEqual(self.found(self.scan(), "loader-global-bang").went_in["commit"], back)
+
+    def test_text_a_merge_brings_back_gets_the_merge(self):
+        self.write(self.repo, "app.js", f"{loader_line()}\n")
+        self.commit(self.repo, "brings the loader")
+        self.write(self.repo, "app.js", "clean\n")
+        self.commit(self.repo, "removes it")
+        self.git(self.repo, "checkout", "-q", "-b", "side")
+        self.write(self.repo, "side.txt", "x\n")
+        self.commit(self.repo, "side work")
+        self.git(self.repo, "checkout", "-q", "main")
+        self.git(self.repo, "merge", "-q", "--no-ff", "--no-commit", "side")
+        self.write(self.repo, "app.js", f"clean\n{loader_line()}\n")
+        merge = self.commit(self.repo, "a merge that brings it back")
+        self.assertEqual(self.found(self.scan(), "loader-global-bang").went_in["commit"], merge)
 
     def test_the_matched_text_is_never_reported(self):
         self.write(self.repo, "app.js", f"{loader_line()}\n")
@@ -114,7 +129,7 @@ class AFindingThatReadsTwoFiles(_Dated):
 class AFindingInACommit(_Dated):
     def test_gets_its_own_commit(self):
         repo, merge = self.evil_merge_repo()
-        result = scan_target(LocalRepoTarget(repo, str(repo), ScanOptions()),
+        result = scan_target(LocalRepoTarget(repo, str(repo), ScanOptions(date_findings=True)),
                              {"git-history": load_signatures()["git-history"]}, [])
         merges = [f for f in result.findings if f.commit_sha == merge]
         self.assertTrue(merges, "the forged merge was not found")
@@ -213,12 +228,40 @@ class WhatCannotBeToldGetsNoDate(_Dated):
         os.symlink(self.root / "elsewhere", self.repo / "out")
         self.assertIsNone(History(self.repo).of_files(["out/f.js"]))
 
-    def test_a_file_named_like_a_git_format_is_dated(self):
-        self.write(self.repo, "%(signature).js", "x\n")
-        self.commit(self.repo, "odd name")
-        self.assertEqual(History(self.repo).of_files(["%(signature).js"]).how, FILES)
+    def test_a_file_named_like_a_git_format_or_with_a_control_character(self):
+        for name in ("%(signature).js", "app.js\r", "tab\there.js"):
+            with self.subTest(name=repr(name)):
+                self.write(self.repo, name, "x\n")
+                self.commit(self.repo, "odd name")
+                history = History(self.repo)
+                self.assertIsNone(history.of_files([name]))
+                self.assertIsNone(history.of_line(name, 1))
+                self.assertIsNone(history.of_text(name, "x", 1))
+
+    def test_a_modified_file_whose_name_ends_in_a_carriage_return_is_not_dated(self):
+        self.write(self.repo, "app.js\r", "harmless\n")
+        self.commit(self.repo, "a second file")
+        self.write(self.repo, "app.js\r", f"{loader_line()}\n")
+        found = [f for f in self.scan().findings if f.path == "app.js\r"]
+        self.assertTrue(found)
+        self.assertEqual({repr(f.went_in) for f in found}, {"None"})
+
+    def test_a_parent_version_too_large_to_read_is_not_read(self):
+        self.write(self.repo, "big.js", "x" * 2000 + "\n")
+        self.commit(self.repo, "big")
+        self.write(self.repo, "big.js", f"{loader_line()}\n")
+        self.commit(self.repo, "replaces it with the loader")
+        with mock.patch.object(went_in_module, "_READ_AT_MOST", 1000), \
+                mock.patch.object(went_in_module, "stdout_bytes_fed") as fed:
+            went_in = History(self.repo).of_text("big.js", loader_line(), 1)
+        fed.assert_not_called()
+        self.assertEqual(went_in.how, LINE)
 
     def test_every_question_reads_history_without_the_repositorys_commit_graph(self):
+        self.write(self.repo, "app.js", "clean\n")
+        self.commit(self.repo, "removes it")
+        self.write(self.repo, "app.js", f"const a = 1;\n{loader_line()}\n")
+        self.commit(self.repo, "brings it back")
         with mock.patch.object(went_in_module, "run", wraps=went_in_module.run) as run, \
                 mock.patch.object(went_in_module, "stdout_bytes_fed",
                                   wraps=went_in_module.stdout_bytes_fed) as fed:
@@ -242,7 +285,7 @@ class DatingIsBounded(_Dated):
         self.commit(self.repo, "brings the loader")
 
     def test_past_its_question_cap_a_finding_gets_no_date_and_a_note(self):
-        with mock.patch.object(went_in_module, "QUESTIONS_AT_MOST", 0):
+        with mock.patch.object(went_in_module, "FILES_AT_MOST", 0):
             result = self.scan()
         self.assertIsNone(self.found(result, "loader-global-bang").went_in)
         self.assertTrue(any("have no date" in note for note in result.notes), result.notes)
@@ -252,8 +295,15 @@ class DatingIsBounded(_Dated):
                 mock.patch.object(went_in_module, "run") as run:
             history = History(self.repo)
             self.assertIsNone(history.of_files(["app.js"]))
-            self.assertTrue(history.shallow)  # git could not say, so the history is not trusted
+            self.assertIsNone(history.of_commit(self.rev(self.repo)))
+            self.assertFalse(history.shallow)  # asked of git directly, past the time: not asked
         run.assert_not_called()
+
+    def test_every_match_in_one_file_counts_once_against_the_cap(self):
+        with mock.patch.object(went_in_module, "FILES_AT_MOST", 1):
+            found = [f for f in self.scan().findings if f.path == "app.js" and f.line]
+        self.assertGreater(len(found), 1)
+        self.assertTrue(all(f.went_in for f in found), [f.signature_id for f in found])
 
     def test_a_dating_failure_never_costs_a_finding(self):
         with mock.patch.object(History, "of_text", side_effect=RuntimeError("boom")):
@@ -261,6 +311,44 @@ class DatingIsBounded(_Dated):
         self.assertIsNone(result.error)
         self.assertIsNone(self.found(result, "loader-global-bang").went_in)
         self.assertTrue(any("dating them failed (RuntimeError)" in n for n in result.notes))
+
+
+class OnlyAJsonReportIsDated(_Dated):
+    def setUp(self):
+        super().setUp()
+        self.write(self.repo, "app.js", f"{loader_line()}\n")
+        self.write(self.repo, "new.js", f"{loader_line()}\n")
+        self.git(self.repo, "add", "app.js")
+        self.git(self.repo, "commit", "-qm", "brings the loader")
+
+    def test_a_scan_that_shows_no_dates_asks_git_for_none(self):
+        with mock.patch.object(History, "__init__", side_effect=AssertionError("dated")):
+            result = scan_target(LocalRepoTarget(self.repo, str(self.repo), ScanOptions()),
+                                 load_signatures(), [])
+        self.assertTrue(result.findings)
+        self.assertEqual({repr(f.went_in) for f in result.findings}, {"None"})
+        self.assertFalse([n for n in result.notes if "no date" in n], result.notes)
+
+    def test_saw_scan_json_dates_findings(self):
+        from io import StringIO
+        from stayawake.bots.security import service
+        with mock.patch("sys.stdout", new_callable=StringIO) as out, mock.patch("sys.stderr"):
+            service.scan(None, paths=[str(self.repo)], json_out=True, no_stream=True)
+        findings = [f for r in json.loads(out.getvalue())["results"] for f in r["findings"]]
+        dated = {f["path"]: f["went_in"] for f in findings if f["signature_id"] == "loader-global-bang"}
+        self.assertEqual(dated["app.js"]["how"], ADDED)
+        self.assertIsNone(dated["new.js"])
+        self.assertNotIn("matched_text", findings[0])
+
+
+class AFolderThatIsNotARepository(_Dated):
+    def test_gets_no_date_and_no_note(self):
+        folder = self.root / "plain"
+        self.write(folder, "app.js", f"{loader_line()}\n")
+        result = self.scan(folder)
+        self.assertTrue(result.findings)
+        self.assertEqual({repr(f.went_in) for f in result.findings}, {"None"})
+        self.assertFalse([n for n in result.notes if "no date" in n or "shallow" in n], result.notes)
 
 
 class JoiningTwoScansKeepsEachFindingOnce(_Dated):

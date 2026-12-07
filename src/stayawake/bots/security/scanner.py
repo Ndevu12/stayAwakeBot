@@ -203,7 +203,8 @@ def finalize(display: str, source: str, by_matcher: dict[str, list[Finding]],
             note = _history_scope_note(root)
             if note:
                 result.notes.append(note)
-            result.notes.extend(date_findings(result.findings, Path(root)))
+            if getattr(opts, "date_findings", False):
+                result.notes.extend(date_findings(result.findings, Path(root)))
     return result
 
 
