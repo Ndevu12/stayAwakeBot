@@ -1519,9 +1519,11 @@ def amend_repo(repo: Path, opts, signatures, allowlist, token: str | None = None
 
 @dataclass
 class _Found:
-    """What the history pass learned that the checkout pass acts on."""
+    """What the history pass learned that the checkout pass acts on, and the merge commits its scan
+    left unchecked."""
 
     confirmed: bool = False
+    merges_left_unchecked: str = ""
 
 
 def amend_outcome(repo: Path, display: str, opts, signatures, allowlist, token, *,
@@ -1556,6 +1558,8 @@ def amend_outcome(repo: Path, display: str, opts, signatures, allowlist, token, 
             keep_operator_changes=operator_checkout, found=found, read_older=False),
             [Reason(Cause.PAYLOAD_NEEDS_MANUAL_RECOVERY, str(len(blocked.names)),
                     names_that_fit(blocked.names))])
+    if found.merges_left_unchecked:
+        outcome = with_reasons(outcome, [Reason(Cause.MERGES_LEFT_UNCHECKED, found.merges_left_unchecked)])
     if not operator_checkout or not gitutil.is_git_repo(repo):
         return outcome
     checkout = live.clean_checkout(repo, opts, signatures, allowlist,
@@ -1637,11 +1641,12 @@ def _history_outcome(repo: Path, display: str, opts, signatures, allowlist, toke
     unread: list[str] = []
 
     scan = scan_target(LocalRepoTarget(repo, str(repo), opts), signatures, allowlist)
-    if scan.error is not None:
+    if scan.error_besides_unchecked_merges is not None:
         return _refuse(Cause.SCAN_DID_NOT_FINISH)
+    found.merges_left_unchecked = scan.merges_left_unchecked or ""
     if gitamend.is_dirty(repo):
         committed = _committed_scan(repo, opts, signatures, allowlist)
-        if committed is None or committed.error is not None:
+        if committed is None or committed.error_besides_unchecked_merges is not None:
             return _refuse(Cause.SCAN_DID_NOT_FINISH)
         _add_file_findings(scan, committed)
     found.confirmed = any(confirmed_for_removal(f)

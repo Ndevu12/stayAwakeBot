@@ -41,6 +41,9 @@ reader, not the mechanism or the weakness it closed.
   `saw scan --json`. When only saw's own fix branches carry it, the report says so and gives the
   `saw discard --branch` command to run once the base branch is clean. `saw fix --pr` names a fix
   branch it pushed without a pull request, or an earlier one it passed over, with the same step.
+- `saw scan` no longer reads as complete when a repository has more merge commits than it checks;
+  it says how many it left unchecked. `saw fix` and `saw fix amend` still remove what they confirm
+  there, then name those merges and leave the repository for review.
 
 ## [0.19.0] - 2026-11-27
 
