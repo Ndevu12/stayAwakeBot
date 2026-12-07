@@ -148,6 +148,27 @@ class APackageBundledInALockedParent(_PnpmInstall):
         self.manifest(f"{self.parent}/node_modules/child", {"name": "child", "version": "2.0.0"})
         self.assertEqual(self.off_lockfile(), {f"{self.parent}/node_modules/child"})
 
+    def test_a_manifest_that_only_claims_to_be_the_parent_does_not_vouch(self):
+        for forged in ("node_modules/evil", f"{_STORE}/other@1.0.0/node_modules/other/node_modules/zz",
+                       f"{_STORE}/parent@1.0.0/node_modules/evil"):
+            with self.subTest(forged=forged):
+                self.manifest(forged, {"name": "parent", "version": "1.0.0"})
+                self.manifest(f"{forged}/node_modules/child", {"name": "child", "version": "6.6.6"})
+                self.assertIn(f"{forged}/node_modules/child", self.off_lockfile())
+
+    def test_a_parent_copied_out_of_the_store_does_not_vouch(self):
+        os.unlink(self.project / "node_modules" / "parent")
+        self.manifest("node_modules/parent", {"name": "parent", "version": "1.0.0"})
+        self.manifest("node_modules/parent/node_modules/@scope/kid", {"name": "@scope/kid", "version": "0.0.1"})
+        self.assertIn("node_modules/parent/node_modules/@scope/kid", self.off_lockfile())
+
+    def test_a_scoped_parent_in_the_store_vouches(self):
+        scoped = self.install("@s/parent", "1.0.0")
+        self.lockfile(_BUNDLES_CHILD + "  '@s/parent@1.0.0':\n    resolution: {integrity: sha512-DDDD}\n"
+                      "    bundledDependencies:\n      - child\n")
+        self.manifest(f"{scoped}/node_modules/child", {"name": "child", "version": "2.0.0"})
+        self.assertNotIn(f"{scoped}/node_modules/child", self.off_lockfile())
+
     def test_a_parent_the_lockfile_lists_at_another_version_does_not_vouch(self):
         forged = self.install("parent", "9.9.9")
         self.manifest(f"{forged}/node_modules/child", {"name": "child", "version": "2.0.0"})

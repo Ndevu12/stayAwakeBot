@@ -124,13 +124,28 @@ class _Lockfiles:
 
 
 def _bundling_parent(pkg, by_path: dict):
-    """The installed package a package sits directly inside, in that package's own `node_modules`.
-    Takes the package and the installed packages by path. Returns the parent, or None."""
+    """The installed package a package sits directly inside, in that package's own `node_modules`,
+    where the parent is where pnpm stores it: `.pnpm/<name>@<version>/node_modules/<name>`, named
+    as its manifest names it. Takes the package and the installed packages by path. Returns the
+    parent, or None."""
     folder = pkg.path.removesuffix("/package.json")
     inside = f"/node_modules/{pkg.name}"
     if folder == pkg.path or not folder.endswith(inside):
         return None
-    return by_path.get(f"{folder.removesuffix(inside)}/package.json")
+    parent = by_path.get(f"{folder.removesuffix(inside)}/package.json")
+    return parent if parent is not None and _stored_by_pnpm(parent) else None
+
+
+def _stored_by_pnpm(pkg) -> bool:
+    """Whether a package sits where pnpm stores that name at that version, so its folder, not only
+    its manifest, says what it is. Takes the package."""
+    if not pkg.version:
+        return False
+    _, _, rest = f"/{pkg.path.removesuffix('/package.json')}".rpartition("/node_modules/.pnpm/")
+    entry, _, name = rest.partition("/node_modules/")
+    held = f"{pkg.name.replace('/', '+')}@{pkg.version}"
+    return (bool(rest) and name == pkg.name and entry.startswith(held)
+            and entry[len(held):][:1] in ("", "_", "("))
 
 
 _OWNER_FILES = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml")
