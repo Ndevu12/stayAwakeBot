@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from stayawake.bots.security.models import Finding, Severity
@@ -46,13 +46,15 @@ class InstalledPackageAuditMatcher(Matcher):
                 if owner is not None and installed and tree.ghost_reconcilable and not locked.listed:
                     locked = self._locked(tree.ecosystem, target)
                     place = None
+                by_path = {pkg.path: pkg for pkg in installed}
                 for pkg in installed:
                     where = folder if folder is not None else tree.install_folder(pkg.path)
                     advisory = (store.advisory_for(Purl(tree.ecosystem, pkg.name, pkg.version))
                                 if (pkg.version and not store.is_empty()) else None)
                     if advisory is not None:
                         findings.append(_malicious(advisory, pkg))
-                    elif tree.ghost_reconcilable and not locked.lists(pkg, where):
+                    elif (tree.ghost_reconcilable and not locked.lists(pkg, where)
+                          and not locked.bundled_in(_bundling_parent(pkg, by_path), pkg.name, where)):
                         findings.append(_ghost(by_id.get("ghost-package"), pkg,
                                                locked.versions_of(pkg, where), place))
                     if hook_patterns and pkg.hooks:
@@ -74,12 +76,16 @@ class InstalledPackageAuditMatcher(Matcher):
         """Collect what each folder's lockfiles list. Takes the ecosystem and the target. Returns
         each folder mapped to the packages listed there and the versions they are listed at."""
         listed: dict[str, dict[str, set]] = {}
+        bundled: dict[str, dict[tuple[str, str], frozenset[str]]] = {}
         for r in self._resolvers:
             if getattr(r, "ecosystem", None) == ecosystem:
                 for dep in r.resolve(target):
                     folder = str(PurePosixPath(dep.source_path).parent)
                     listed.setdefault(folder, {}).setdefault(dep.purl.name, set()).add(dep.purl.version)
-        return _Lockfiles(listed)
+                for lockfile, name, version, names in getattr(r, "bundled", lambda _t: ())(target):
+                    held = bundled.setdefault(str(PurePosixPath(lockfile).parent), {})
+                    held[(name, version)] = held.get((name, version), frozenset()) | names
+        return _Lockfiles(listed, bundled)
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,17 @@ class _Lockfiles:
     """The packages each folder's lockfiles list, with the versions they are listed at."""
 
     listed: dict[str, dict[str, set]]
+    bundled: dict[str, dict[tuple[str, str], frozenset[str]]] = field(default_factory=dict)
+
+    def bundled_in(self, parent, name: str, folder: str) -> bool:
+        """Tell whether a package is one its parent ships inside its own tarball: a lockfile in or
+        above the folder has an entry for the parent at the version installed that names the package
+        as bundled. Takes the installed parent (or None), the package's name and its folder. Returns
+        the answer."""
+        if parent is None or not parent.version:
+            return False
+        return any(name in names.get((parent.name, parent.version), ())
+                   for listed_in, names in self.bundled.items() if _at_or_above(listed_in, folder))
 
     def lists(self, pkg, folder: str) -> bool:
         """Tell whether a lockfile in the folder a package belongs to, or above it, lists it at the
@@ -104,6 +121,16 @@ class _Lockfiles:
         found = [names[pkg.name] for listed_in, names in self.listed.items()
                  if pkg.name in names and _at_or_above(listed_in, folder)]
         return set().union(*found) if found else None
+
+
+def _bundling_parent(pkg, by_path: dict):
+    """The installed package a package sits directly inside, in that package's own `node_modules`.
+    Takes the package and the installed packages by path. Returns the parent, or None."""
+    folder = pkg.path.removesuffix("/package.json")
+    inside = f"/node_modules/{pkg.name}"
+    if folder == pkg.path or not folder.endswith(inside):
+        return None
+    return by_path.get(f"{folder.removesuffix(inside)}/package.json")
 
 
 _OWNER_FILES = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml")
