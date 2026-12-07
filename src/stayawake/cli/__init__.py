@@ -72,13 +72,15 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _keep_search_paths_off_the_working_directory() -> None:
-    """Remove the PATH and PYTHONPATH entries that mean the folder saw runs in, so no program saw
-    starts is found there or imports from it, and say so: Python has already used PYTHONPATH to
-    start saw itself."""
+    """Remove the PATH and PYTHONPATH entries and the Python folder settings that mean the folder
+    saw runs in, for every program saw starts and for saw's own later imports, and report each
+    removal."""
+    import os
+    import site
     from pathlib import Path
 
     import stayawake
-    from stayawake.utils import env
+    from stayawake.utils import env, own_imports
 
     removed_path = env.path_off_the_working_directory()
     if removed_path:
@@ -87,9 +89,20 @@ def _keep_search_paths_off_the_working_directory() -> None:
     own_root = str(Path(stayawake.__file__).resolve().parents[1])
     removed_python_path = env.python_path_off_the_working_directory(keep=own_root)
     if removed_python_path:
+        own_imports.forget_folders([os.path.abspath(entry or os.curdir) for entry in removed_python_path],
+                                   keep=own_root)
         print(f"saw: PYTHONPATH names the folder saw runs in ({_shown(removed_python_path)}), so "
               "Python may have loaded code from it before saw started. saw removed it for every "
-              "program it starts. Use absolute folders in PYTHONPATH.", file=sys.stderr)
+              "program it starts. Use absolute folders outside the one saw runs in, in PYTHONPATH.",
+              file=sys.stderr)
+    for name, value in env.python_folder_settings_off_the_working_directory().items():
+        if name == env.PYTHONUSERBASE and site.USER_SITE:
+            own_imports.forget_folders([site.USER_SITE], keep=own_root)
+        if name == env.PYTHONPYCACHEPREFIX:
+            own_imports.stop_reading_the_bytecode_cache_folder()
+        print(f"saw: {name} names the folder saw runs in ({value!r}), so Python may have loaded code "
+              "from it before saw started. saw removed it for every program it starts. Set "
+              f"{name} to an absolute folder outside the one saw runs in.", file=sys.stderr)
 
 
 def _shown(entries: list[str]) -> str:

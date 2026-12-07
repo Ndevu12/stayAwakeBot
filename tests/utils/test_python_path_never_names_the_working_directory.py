@@ -18,8 +18,10 @@ class PythonPathNeverNamesTheWorkingDirectory(OwnTempRoot):
     def setUp(self):
         super().setUp()
         self.absolute = str(self.tmp / "lib")
+        self.work = self.tmp / "work"
+        self.work.mkdir()
         here = os.getcwd()
-        os.chdir(self.tmp)
+        os.chdir(self.work)
         self.addCleanup(os.chdir, here)
 
     def _keep_off(self, value: str, keep: str | None = None) -> tuple[list[str], str | None]:
@@ -38,15 +40,15 @@ class PythonPathNeverNamesTheWorkingDirectory(OwnTempRoot):
         self.assertEqual(self._keep_off(os.pathsep), (["", ""], None))
 
     def test_the_folder_saw_came_from_takes_the_place_of_the_entry_that_led_to_it(self):
-        (self.tmp / "src").mkdir()
-        keep = str((self.tmp / "src").resolve())
+        (self.work / "src").mkdir()
+        keep = str((self.work / "src").resolve())
         other = str(self.tmp / "other")
         value = os.pathsep.join((self.absolute, "src", other))
         self.assertEqual(self._keep_off(value, keep=keep)[1], os.pathsep.join((self.absolute, keep, other)))
 
     def test_the_folder_saw_came_from_stays_reachable(self):
-        (self.tmp / "src").mkdir()
-        keep = str((self.tmp / "src").resolve())
+        (self.work / "src").mkdir()
+        keep = str((self.work / "src").resolve())
         self.assertEqual(self._keep_off("src", keep=keep), (["src"], keep))
 
     def test_a_folder_no_removed_entry_named_is_not_added(self):
@@ -127,6 +129,35 @@ class PythonPathNeverNamesTheWorkingDirectory(OwnTempRoot):
         with env.running_in({env.PATH: os.pathsep.join(("\\tools", self.absolute))}):
             self.assertEqual(env.path_off_the_working_directory(), ["\\tools"])
             self.assertEqual(os.environ.get(env.PATH), self.absolute)
+
+    def test_an_absolute_entry_that_is_the_working_folder_is_removed(self):
+        here = str(self.work.resolve())
+        self.assertEqual(self._keep_off(os.pathsep.join((here, self.absolute))), ([here], self.absolute))
+
+    def test_an_absolute_entry_inside_the_working_folder_is_removed(self):
+        (self.work / "src").mkdir()
+        inside = str((self.work / "src").resolve())
+        self.assertEqual(self._keep_off(os.pathsep.join((inside, self.absolute))), ([inside], self.absolute))
+
+    def test_the_folder_saw_came_from_stays_inside_the_working_folder(self):
+        (self.work / "src").mkdir()
+        keep = str((self.work / "src").resolve())
+        self.assertEqual(self._keep_off(keep, keep=keep), ([], keep))
+
+    def test_run_from_the_home_folder_only_the_home_folder_itself_is_removed(self):
+        here = str(self.work.resolve())
+        (self.work / "lib").mkdir()
+        mine = str((self.work / "lib").resolve())
+        home = {"HOME": here, "USERPROFILE": here}
+        with env.running_in({env.PYTHONPATH: os.pathsep.join((here, mine)), **home}):
+            removed = env.python_path_off_the_working_directory()
+            self.assertEqual((removed, os.environ.get(env.PYTHONPATH)), ([here], mine))
+
+    def test_by_windows_rules_a_bare_share_root_is_not_a_folder(self):
+        with env.running_in({env.PATH: ";".join(("\\\\", "C:\\tools", "//", "///", "\\\\server\\share"))}):
+            removed = env.path_off_the_working_directory(windows=True)
+            left = os.environ.get(env.PATH)
+        self.assertEqual((removed, left), (["\\\\", "//", "///"], "C:\\tools;\\\\server\\share"))
 
     def test_saw_says_nothing_when_there_is_nothing_to_remove(self):
         err = io.StringIO()
