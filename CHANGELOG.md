@@ -26,6 +26,9 @@ reader, not the mechanism or the weakness it closed.
   you do not trust.
 - saw is hardened further against the folder it runs in, on every system. When `PATH` or
   `PYTHONPATH` names that folder, saw now says so; use absolute folders in both.
+- saw's git hooks and its git stand-in are hardened against the folder git runs in. After
+  upgrading, run `saw hook repair`. The stand-in uses `SAW_BIN`, `SAW_REAL_GIT` and `SAW_REAL_GH`
+  only when they hold a full path, and says when one does not.
 
 ### Fixed
 - `saw fix` lists a forged merge commit once for manual review, and its count of confirmed
