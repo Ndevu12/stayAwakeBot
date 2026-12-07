@@ -75,7 +75,7 @@ class TestPager(unittest.TestCase):
         with mock.patch.dict("os.environ", without_pager, clear=True), \
              mock.patch.object(pager.subprocess, "Popen",
                                side_effect=lambda cmd, **kw: captured.update(cmd=cmd)
-                               or mock.Mock(communicate=lambda text: None)):
+                               or mock.Mock(returncode=0)):
             pager.page(big, enabled=True, out=io.StringIO())
         self.assertIn("less", captured["cmd"])
         self.assertIn("-R", captured["cmd"])
@@ -86,7 +86,7 @@ class TestPager(unittest.TestCase):
         # Ctrl+C must quit the pager, not kill us mid-run (or the post-report pointer is lost).
         before, seen = signal.getsignal(signal.SIGINT), {}
         def fake_popen(cmd, **kw):
-            return mock.Mock(communicate=lambda text:
+            return mock.Mock(returncode=0, wait=lambda:
                              seen.__setitem__("during", signal.getsignal(signal.SIGINT)))
         with mock.patch.object(pager.subprocess, "Popen", side_effect=fake_popen):
             pager.page("x\n" * 1000, enabled=True, out=io.StringIO())
