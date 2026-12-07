@@ -32,6 +32,9 @@ reader, not the mechanism or the weakness it closed.
   only when they hold a full path, and says when one does not.
 
 ### Fixed
+- `saw scan --pager` writes the report to the terminal itself when the pager is killed or closes
+  without reading it, instead of losing it. A report you read to the end in the pager is shown
+  once.
 - `saw fix` lists a forged merge commit once for manual review, and its count of confirmed
   findings counts each such commit once.
 - A finding in a commit names the branches that carry it, in the report and as `refs` in
