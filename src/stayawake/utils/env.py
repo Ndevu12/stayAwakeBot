@@ -7,6 +7,8 @@ import os
 import sys
 from typing import Iterator, Mapping
 
+from stayawake.utils.onpath import search_folder
+
 GH_SECURITY_TOKEN = "GH_SECURITY_TOKEN"
 GITHUB_TOKEN = "GITHUB_TOKEN"
 GITHUB_REPOSITORY = "GITHUB_REPOSITORY"
@@ -82,53 +84,71 @@ def child_pythons_ignore_the_working_directory() -> Iterator[None]:
             os.environ[PYTHONSAFEPATH] = before
 
 
-def python_path_off_the_working_directory(keep: str | None = None) -> list[str]:
+def python_path_off_the_working_directory(keep: str | None = None, *,
+                                          windows: bool | None = None) -> list[str]:
     """Remove from PYTHONPATH every entry that means the working directory or a folder in it, an
-    empty or relative one, so no Python this process starts imports from where saw runs. Takes an
-    absolute folder to keep reachable when a removed entry led to it, such as the one saw itself was
-    imported from; it takes that entry's place. Returns the removed entries."""
-    return _entries_off_the_working_directory(PYTHONPATH, keep)
+    empty or relative one. Takes an absolute folder to keep reachable when a removed entry led to
+    it, such as the one saw itself was imported from, which takes that entry's place, and whether
+    to read it by Windows' rules, or None for this system's. Returns the removed entries."""
+    return _entries_off_the_working_directory(PYTHONPATH, keep, windows=_windows(windows))
 
 
-def path_off_the_working_directory() -> list[str]:
+def path_off_the_working_directory(*, windows: bool | None = None) -> list[str]:
     """Remove from PATH every entry that means the working directory or a folder in it, an empty or
-    relative one, so no program this process starts by name is found where saw runs. A PATH that is
-    set but empty counts as one empty entry. When no absolute entry is left, PATH becomes the
-    system's own program folders. Returns the removed entries."""
-    return _entries_off_the_working_directory(PATH, None, empty_value_is_an_entry=True,
-                                              when_none_is_left=system_program_folders())
+    relative one. An entry stays exactly when the program lookup searches it. A PATH that is set but
+    empty counts as one empty entry. When no absolute entry is left, PATH becomes the system's own
+    program folders. Takes whether to read it by Windows' rules, or None for this system's. Returns
+    the removed entries."""
+    windows = _windows(windows)
+    return _entries_off_the_working_directory(PATH, None, windows=windows, empty_value_is_an_entry=True,
+                                              when_none_is_left=system_program_folders(windows=windows))
 
 
-def system_program_folders() -> str | None:
+def system_program_folders(*, windows: bool | None = None) -> str | None:
     """Name the system's own program folders: the absolute folders of Python's default search path,
-    or on Windows the system folder and the Windows folder. Returns them joined as PATH holds them,
-    or None when there are none."""
-    if sys.platform == "win32":
-        windows_folder = os.environ.get("SystemRoot", "")
-        folders = [os.path.join(windows_folder, "System32"), windows_folder] if windows_folder else []
+    or on Windows the system folder and the Windows folder. Takes whether to name Windows' folders,
+    or None for this system's. Returns them joined as PATH holds them, or None when there are none."""
+    windows = _windows(windows)
+    if windows:
+        windows_folder = os.environ.get("SystemRoot", "").rstrip("\\/")
+        folders = [windows_folder + "\\System32", windows_folder] if windows_folder else []
     else:
         folders = os.defpath.split(os.pathsep)
-    return os.pathsep.join(folder for folder in folders if os.path.isabs(folder)) or None
+    kept = [folder for folder in folders if search_folder(folder, windows=windows) is not None]
+    return _separator(windows).join(kept) or None
 
 
-def _entries_off_the_working_directory(name: str, keep: str | None, *,
+def _windows(windows: bool | None) -> bool:
+    """Tell whether Windows' rules apply. Takes the caller's choice, or None for this system's.
+    Returns the answer."""
+    return sys.platform == "win32" if windows is None else windows
+
+
+def _separator(windows: bool) -> str:
+    """Name the character that separates search path entries. Takes whether the rules are
+    Windows'. Returns it."""
+    return ";" if windows else ":"
+
+
+def _entries_off_the_working_directory(name: str, keep: str | None, *, windows: bool,
                                        empty_value_is_an_entry: bool = False,
                                        when_none_is_left: str | None = None) -> list[str]:
     value = os.environ.get(name)
     if value is None or (not value and not empty_value_is_an_entry):
         return []
-    entries = value.split(os.pathsep)
-    removed = [entry for entry in entries if not os.path.isabs(entry)]
+    entries = value.split(_separator(windows))
+    stays = {entry: search_folder(entry, windows=windows) is not None for entry in entries}
+    removed = [entry for entry in entries if not stays[entry]]
     if not removed:
         return []
     kept: list[str] = []
     for entry in entries:
-        if os.path.isabs(entry):
+        if stays[entry]:
             kept.append(entry)
         elif keep and keep not in entries and keep not in kept and _names_folder(entry, keep):
             kept.append(keep)
     if kept:
-        os.environ[name] = os.pathsep.join(kept)
+        os.environ[name] = _separator(windows).join(kept)
     elif when_none_is_left:
         os.environ[name] = when_none_is_left
     else:

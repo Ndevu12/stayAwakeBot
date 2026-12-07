@@ -44,9 +44,9 @@ def find_program(name: str, path: str, *, windows: bool, pathext: str,
             return None
         return next((candidate for candidate in _names(name, windows, pathext) if runnable(candidate)), None)
     separator = ";" if windows else ":"
-    for folder in path.split(separator):
-        folder = folder.strip('"') if windows else folder
-        if not _is_absolute(folder, windows):
+    for entry in path.split(separator):
+        folder = search_folder(entry, windows=windows)
+        if folder is None:
             continue
         for candidate_name in _names(name, windows, pathext):
             if windows:
@@ -56,6 +56,14 @@ def find_program(name: str, path: str, *, windows: bool, pathext: str,
             if runnable(candidate):
                 return candidate
     return None
+
+
+def search_folder(entry: str, *, windows: bool) -> str | None:
+    """Read one PATH entry the way the lookup does. Takes the entry and whether the rules are
+    Windows'. Returns the folder it names from any current folder, or None when it is empty or
+    relative."""
+    folder = entry.strip('"') if windows else entry
+    return folder if _is_absolute(folder, windows) else None
 
 
 def _is_absolute(folder: str, windows: bool) -> bool:
