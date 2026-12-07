@@ -15,6 +15,10 @@ RUNS_A_PROGRAM = "runs a program"
 UPDATES_SUBMODULES = "updates submodules"
 SETS_THE_UPSTREAM = "sets the upstream"
 NAMES_AN_OPTION_AS_A_REFSPEC = "names an option as a repository or refspec"
+_C_SPACE = " \t\n\v\f\r"
+_DIGITS_IN_BASE = {8: "01234567", 10: "0123456789", 16: "0123456789abcdefABCDEF"}
+_UNITS = {"": 1, "k": 1 << 10, "K": 1 << 10, "m": 1 << 20, "M": 1 << 20, "g": 1 << 30, "G": 1 << 30}
+_INT_MIN, _INT_MAX = -(1 << 31), (1 << 31) - 1
 REBASE_FALSE = "false"
 REBASE_TRUE = "true"
 REBASE_MERGES = "merges"
@@ -95,19 +99,24 @@ def parse_maybe_bool(value: "str | None") -> "bool | None":
 
 
 def _integer(text: str) -> "int | None":
-    """Read an integer the way git reads one in a setting. Takes the text. Returns the number, or
-    None for text that is not one."""
-    body = text.strip()
-    sign = -1 if body.startswith("-") else 1
+    """Read an integer the way git reads one in a setting: C `strtoimax` in base 0, then an optional
+    k, m or g, within the range of a C int. Takes the text. Returns the number, or None for text
+    git refuses."""
+    body = text.lstrip(_C_SPACE)
+    sign = -1 if body[:1] == "-" else 1
     body = body[1:] if body[:1] in ("-", "+") else body
-    unit = {"k": 1 << 10, "m": 1 << 20, "g": 1 << 30}.get(body[-1:].lower(), 1) if body else 1
-    body = body[:-1] if unit != 1 else body
-    base = 16 if body.lower().startswith("0x") else (8 if body.startswith("0") and len(body) > 1 else 10)
-    digits = body[2:] if base == 16 else body
-    try:
-        return sign * int(digits, base) * unit if digits else None
-    except ValueError:
+    if body[:2] in ("0x", "0X") and len(body) > 2 and body[2] in _DIGITS_IN_BASE[16]:
+        base, body = 16, body[2:]
+    else:
+        base = 8 if body[:1] == "0" else 10
+    count = 0
+    while count < len(body) and body[count] in _DIGITS_IN_BASE[base]:
+        count += 1
+    unit = _UNITS.get(body[count:])
+    if count == 0 or unit is None:
         return None
+    number = sign * int(body[:count], base) * unit
+    return number if _INT_MIN <= number <= _INT_MAX else None
 
 
 def parse_rebase(value: "str | None") -> "str | None":

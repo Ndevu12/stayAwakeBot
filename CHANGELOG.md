@@ -49,7 +49,8 @@ reader, not the mechanism or the weakness it closed.
   effect, it follows `pull.rebase` and `pull.ff` from your global settings too, and it stops where
   git stops. A pull that would also set the branch's upstream or update submodules asks you
   first, and so does any governed command whose settings name a merge strategy git does not
-  include.
+  include, and a merge or pull whose settings choose its merge options or strategy. A pull reads
+  numbers in its settings exactly as git does.
 
 ## [0.19.0] - 2026-11-27
 

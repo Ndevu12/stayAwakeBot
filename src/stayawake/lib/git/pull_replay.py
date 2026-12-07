@@ -82,11 +82,14 @@ class _Pull:
         reading = self.reading
         rebase_autostash = self._switch("rebase.autostash") or False
         pull_autostash = self._switch("pull.autostash") if self._changed_since("pull.autostash") else None
+        updates_submodules = self._switch("submodule.recurse")
         if reading.refused:
             raise _Stopped(reading.refused)
         newer = reading.taken_only_after(self.version)
         if newer:
             raise _Stopped(f"error: unknown option `{newer[2:]}'")
+        if updates_submodules and reading.value("recurse_submodules") is None:
+            return pull_options.UPDATES_SUBMODULES
         cleanup = reading.value("cleanup")
         if cleanup is not None and cleanup not in _CLEANUP_MODES:
             raise _Stopped(f"fatal: Invalid cleanup mode {cleanup}")

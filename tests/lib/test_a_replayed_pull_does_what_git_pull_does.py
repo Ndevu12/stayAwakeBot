@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 from unittest import mock
 
-from stayawake.lib.git import git_version, replay, typed_command
+from stayawake.lib.git import git_version, pull_options, replay, typed_command
 from tests.support.gitrepo import GitSandbox
 from tests.support.local_remotes import allow_local_remotes
 
@@ -75,6 +75,7 @@ class _TwinPulls(GitSandbox):
         in the holding copy with saw's replay, and assert both end alike."""
         known = self._known()
         twin = self.root / "twin"
+        shutil.rmtree(twin, ignore_errors=True)
         shutil.copytree(self.open, twin, symlinks=True)
         done = self.git_may_fail(twin, *(word for setting in settings for word in ("-c", setting)), "pull", *args)
         result = self._replayed(*args, settings=settings)
@@ -345,6 +346,26 @@ class APullThatGitStops(_TwinPulls):
         self.git(self.open, "config", "pull.rebase", "sometimes")
         self.assert_pulls_as_git_does()
 
+    def test_a_pull_whose_setting_is_a_number_git_refuses(self):
+        self.upstream_moves()
+        self.open_moves()
+        for value in ("1_0", "\uff11", "1 ", "08", "0x", "2g", "2147483648"):
+            for key in ("pull.rebase", "pull.ff"):
+                with self.subTest(key=key, value=value):
+                    self.assert_pulls_as_git_does(settings=(f"{key}={value}",))
+
+
+class ASettingIsReadAsGitReadsIt(_TwinPulls):
+
+    def test_each_boolean_or_number_git_takes_or_refuses(self):
+        for value in ("1", "0", "-1", "+1", " 1", "1 ", "1_0", "\uff11", "0x10", "0X1f", "0x", "0xg", "08",
+                      "010", "1k", "1K", "2g", "1kb", "2147483647", "2147483648", "-2147483648",
+                      "-2147483649", "99999999999999999999", "", "k", "- 1", "TRUE", "Off", "maybe"):
+            with self.subTest(value=value):
+                done = self.git_may_fail(self.open, "-c", f"pull.rebase={value}", "config", "--type=bool",
+                                         "--get", "pull.rebase")
+                self.assertEqual(pull_options.parse_maybe_bool(value) is not None, done.returncode == 0)
+
 
 class APullWithAnOptionAReplayCannotHonourIsAsked(_TwinPulls):
 
@@ -374,6 +395,64 @@ class APullWithAnOptionAReplayCannotHonourIsAsked(_TwinPulls):
                      ["origin", "--", "main", "-t"]):
             with self.subTest(args=args):
                 self.assert_asked(*args)
+
+    def test_merge_options_given_for_a_branch_on_the_command_line(self):
+        self.upstream_moves()
+        self.open_moves()
+        for value in ("-s evil", "--no-ff"):
+            with self.subTest(value=value):
+                self.assert_asked("--no-rebase", settings=(f"branch.main.mergeOptions={value}",))
+                command = typed_command.read(["-c", f"branch.main.mergeoptions={value}", "merge", "origin/main"])
+                self.assertEqual(replay.refusal(command), replay.MERGE_OPTIONS_SET)
+
+    def test_merge_options_set_for_a_branch_in_the_folder_or_the_operators_settings(self):
+        self.upstream_moves()
+        self.open_moves()
+        self.git(self.open, "config", "branch.main.mergeOptions", "--no-ff")
+        self.assertEqual(self._replayed(), replay.MERGE_OPTIONS_SET)
+        self.assertEqual(self._merged("origin/main"), replay.MERGE_OPTIONS_SET)
+        self.git(self.open, "config", "--unset", "branch.main.mergeOptions")
+        settings = self.root / "global.gitconfig"
+        settings.write_text('[branch "main"]\n\tmergeOptions = --no-ff\n', encoding="utf-8")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
+            self.assertEqual(self._replayed(), replay.MERGE_OPTIONS_SET)
+            self.assertEqual(self._merged("origin/main"), replay.MERGE_OPTIONS_SET)
+
+    def test_a_merge_strategy_set_in_the_folder_or_the_operators_settings(self):
+        self.upstream_moves()
+        self.open_moves()
+        for key in ("pull.twohead", "pull.octopus"):
+            with self.subTest(key=key):
+                self.git(self.open, "config", key, "ours")
+                self.assertEqual(self._replayed(), replay.MERGE_OPTIONS_SET)
+                self.assertEqual(self._merged("origin/main"), replay.MERGE_OPTIONS_SET)
+                self.git(self.open, "config", "--unset", key)
+        settings = self.root / "global.gitconfig"
+        settings.write_text("[pull]\n\ttwohead = custom\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
+            self.assertEqual(self._replayed(), replay.MERGE_OPTIONS_SET)
+            self.assertEqual(self._merged("origin/main"), replay.MERGE_OPTIONS_SET)
+
+    def test_a_pull_whose_settings_update_submodules(self):
+        self.upstream_moves()
+        self.git(self.open, "config", "submodule.recurse", "true")
+        self.assert_asked()
+        self.git(self.open, "config", "--unset", "submodule.recurse")
+        self.assert_asked(settings=("submodule.recurse=true",))
+
+    def test_a_pull_that_turns_off_the_submodule_updates_its_settings_ask_for(self):
+        self.upstream_moves()
+        self.git(self.open, "config", "submodule.recurse", "true")
+        self.assert_pulls_as_git_does("--no-recurse-submodules")
+
+    def _merged(self, *args: str):
+        self.git(self.open, "fetch", "-q")
+        command = typed_command.read(["merge", *args])
+        location = replay.locate(self.open, command)
+        holding = replay.reproduce(location, self.into, command, with_files=True)
+        if isinstance(holding, str):
+            return holding
+        return replay.replay(holding, command, ())
 
     def test_an_interactive_rebase_its_settings_ask_for(self):
         self.upstream_moves()

@@ -39,6 +39,7 @@ NO_REMOTE = "the repository has no remote to fetch from"
 FETCH_HEAD_NOT_COPIED = "the repository's FETCH_HEAD could not be copied for the check"
 FETCH_HEAD_UNREAD = "a fetch whose FETCH_HEAD cannot be read cannot be checked"
 SETTINGS_UNREAD = "a pull whose settings cannot be read cannot be checked"
+MERGE_OPTIONS_SET = "a merge or pull whose settings choose its merge options or strategy cannot be checked"
 RECURSION_KEYS = frozenset({"submodule.recurse", "fetch.recursesubmodules"})
 _RAW = b"* -text -eol -ident -filter -working-tree-encoding\n"
 _STATE_FILES = ("MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD")
@@ -75,7 +76,8 @@ _WHAT_A_PULL_CANNOT_HONOUR = {pull_options.RUNS_A_PROGRAM: RUNS_OTHER_COMMANDS,
 _TAKES_A_STRATEGY = frozenset({"merge", "pull", "rebase"})
 _BUILT_IN_STRATEGIES = frozenset({"ort", "recursive", "resolve", "octopus", "ours", "subtree"})
 _STRATEGY_SETTINGS = frozenset({"pull.twohead", "pull.octopus"})
-_SETTINGS_A_PULL_READS = r"^(pull|branch|rebase|merge)\."
+_SETTINGS_A_PULL_READS = r"^(pull|branch|rebase|merge)\.|^submodule\.recurse$"
+_SETTINGS_A_MERGE_READS = r"^branch\..+\.mergeoptions$|^pull\.(twohead|octopus)$"
 
 
 @dataclass(frozen=True)
@@ -200,6 +202,8 @@ def refusal(command: TypedCommand) -> str:
             continue
         if lowered in _STRATEGY_SETTINGS and names_a_strategy_git_does_not_build_in(value):
             return RUNS_OTHER_COMMANDS
+        if sets_merge_options(key):
+            return MERGE_OPTIONS_SET
         if (exec_keys.rule_for(key) is not None or lowered in KEYS_A_CALLER_MAY_NOT_SET
                 or lowered.startswith(KEY_PREFIXES_A_CALLER_MAY_NOT_SET)):
             return RUNS_OTHER_COMMANDS
@@ -233,6 +237,22 @@ def names_a_strategy_git_does_not_build_in(value: "str | None") -> bool:
     """Tell whether a strategy setting's value names a merge strategy git does not include. Takes
     the value, None for a setting given with no value. Returns the answer."""
     return any(name not in _BUILT_IN_STRATEGIES for name in (value or "").split())
+
+
+def sets_merge_options(key: str) -> bool:
+    """Tell whether a setting key names a branch's merge options, which git's merge reads as options
+    of its own. Takes the key. Returns the answer."""
+    section, _, rest = key.partition(".")
+    subsection, _, name = rest.rpartition(".")
+    return section.lower() == "branch" and bool(subsection) and name.lower() == "mergeoptions"
+
+
+def _chooses_how_to_merge(listed: tuple) -> bool:
+    """Tell whether settings listed from a folder or the operator's configuration set a branch's
+    merge options or a merge strategy, which git's merge reads and a replay does not carry. Takes the
+    lists. Returns the answer."""
+    return any(sets_merge_options(key) or key.lower() in _STRATEGY_SETTINGS
+               for settings in listed for key, _value in settings)
 
 
 def runs_other_commands(sub: str, args: list[str]) -> bool:
@@ -715,6 +735,12 @@ def replay(holding: Holding, command: TypedCommand, signing: tuple[str, ...], gh
     elif command.sub in NETWORK:
         return _replay_what_fetches(holding, command, signing)
     else:
+        if command.sub == "merge":
+            listed = _settings_listed(holding.location, command, _SETTINGS_A_MERGE_READS)
+            if isinstance(listed, str):
+                return listed
+            if _chooses_how_to_merge(listed):
+                return MERGE_OPTIONS_SET
         namespace = [f"--namespace={command.namespace}"] if command.namespace else []
         finished, output = _ran(run(where, [*signing, *_settings_given(command), "--no-literal-pathspecs",
                                             *command.flags, *namespace, command.sub, *command.rest],
@@ -746,9 +772,11 @@ def _replay_what_fetches(holding: Holding, command: TypedCommand, signing: tuple
     except OSError:
         return _read_result(holding, False, ("", FETCH_HEAD_NOT_COPIED))
     if command.sub == "pull":
-        read = _settings_a_pull_reads(holding.location, command)
+        read = _settings_listed(holding.location, command, _SETTINGS_A_PULL_READS)
         if isinstance(read, str):
             return read
+        if _chooses_how_to_merge(read):
+            return MERGE_OPTIONS_SET
         copy = pull_replay.Copy(holding.work, holding.bare, holding.location.object_format,
                                 (*signing, *_settings_given(command)))
         pulled = pull_replay.replay(copy, list(command.rest), _setting_reader(command, *read),
@@ -766,14 +794,14 @@ def _replay_what_fetches(holding: Holding, command: TypedCommand, signing: tuple
     return _read_result(holding, finished, output, after if after != before else None)
 
 
-def _settings_a_pull_reads(location: Location, command: TypedCommand
-                           ) -> "tuple[list[tuple[str, str | None]], list[tuple[str, str | None]]] | str":
-    """Read the settings a pull reads from the command's repository and from the operator's own
-    configuration. Takes the location and the command. Returns both lists, or a sentence when
-    either cannot be read."""
-    folder = run(location.folder, [*command.location_options(), "config", "--null", "--get-regexp",
-                                   _SETTINGS_A_PULL_READS], env=_location_env(command), context=UNTRUSTED)
-    operator = run(None, ["config", "--null", "--get-regexp", _SETTINGS_A_PULL_READS], context=OPERATOR_CONFIG)
+def _settings_listed(location: Location, command: TypedCommand, keys: str
+                     ) -> "tuple[list[tuple[str, str | None]], list[tuple[str, str | None]]] | str":
+    """Read the settings whose keys match a pattern from the command's repository and from the
+    operator's own configuration. Takes the location, the command and the pattern. Returns both
+    lists, or a sentence when either cannot be read."""
+    folder = run(location.folder, [*command.location_options(), "config", "--null", "--get-regexp", keys],
+                 env=_location_env(command), context=UNTRUSTED)
+    operator = run(None, ["config", "--null", "--get-regexp", keys], context=OPERATOR_CONFIG)
     if any(done is None or done.returncode not in (0, 1) for done in (folder, operator)):
         return SETTINGS_UNREAD
     return tuple(listed_settings(done.stdout.encode(errors="surrogateescape")) if done.returncode == 0 else []
