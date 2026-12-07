@@ -24,8 +24,9 @@ reader, not the mechanism or the weakness it closed.
   do not trust, locally or in CI.
 - `saw mcp` is hardened against the project your editor has open. Upgrade if you open projects
   you do not trust.
-- saw is hardened further against the folder it runs in, on every system. When `PATH` or
-  `PYTHONPATH` names that folder, saw now says so; use absolute folders in both.
+- saw is hardened further against the folder it runs in, on every system. When `PATH`,
+  `PYTHONPATH`, `PYTHONHOME`, `PYTHONUSERBASE` or `PYTHONPYCACHEPREFIX` names that folder, saw now
+  says so; use absolute folders outside it.
 - saw's git hooks and its git stand-in are hardened against the folder git runs in. After
   upgrading, run `saw hook repair`. The stand-in uses `SAW_BIN`, `SAW_REAL_GIT` and `SAW_REAL_GH`
   only when they hold a full path, and says when one does not.
