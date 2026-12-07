@@ -229,46 +229,63 @@ def _read_input_as_earlier(name: str) -> str:
     return f'{name}="$(cat)"\n'
 
 
-def _chain_text(lfs_missing: str) -> str:
+_SET_PATH_TO_ITS_ABSOLUTE_FOLDERS = (
+    '_saw_given_path="$PATH"; _saw_path=; _saw_ifs="$IFS"\n'
+    'set -f; IFS=:\n'
+    'for _saw_dir in $PATH; do case "$_saw_dir" in /*) _saw_path="${_saw_path:+$_saw_path:}$_saw_dir";; esac; done\n'
+    'IFS="$_saw_ifs"; set +f\n'
+    'PATH="${_saw_path:-/usr/bin:/bin}"; export PATH\n')
+_RUN_OWN_HOOK_WITH_THE_GIVEN_PATH = 'PATH="$_saw_given_path" "$_local" "$@"'
+_RUN_OWN_HOOK_AS_EARLIER = '"$_local" "$@"'
+_AS_EARLIER = {"set_path": "", "run_own_hook": _RUN_OWN_HOOK_AS_EARLIER}
+_LFS_MISSING = ("This repository uses Git LFS, but git-lfs was not found on your path. Install Git LFS, "
+                "then push again.")
+_LFS_MISSING_WITHOUT_INSTALL_ADVICE = "This repository uses Git LFS, but git-lfs was not found on your path."
+
+
+def _chain_text(lfs_missing: str, run_own_hook: str) -> str:
     return ('_feed() { [ -z "$_refs" ] || printf \'%s\\n\' "$_refs"; }\n'
             '_chain() {\n'
-            'if [ -x "$_local" ]; then "$_local" "$@"; return $?; fi\n'
+            f'if [ -x "$_local" ]; then {run_own_hook}; return $?; fi\n'
             'git config --local --get lfs.repositoryformatversion >/dev/null 2>&1 || { cat >/dev/null; return 0; }\n'
             f'command -v git-lfs >/dev/null 2>&1 || {{ echo "{lfs_missing}" >&2; return 2; }}\n'
             'git lfs pre-push "$@"\n'
             '}\n')
 
 
-_CHAIN = _chain_text("This repository uses Git LFS, but git-lfs was not found on your path. Install Git LFS, "
-                     "then push again.")
-_CHAIN_WITHOUT_INSTALL_ADVICE = _chain_text("This repository uses Git LFS, but git-lfs was not found on your path.")
 _FEED_PAIRS = '_feed() { [ -z "$_pairs" ] || printf \'%s\\n\' "$_pairs"; }\n'
-_CHAIN_PAIRS = 'if [ -x "$_local" ]; then _feed | "$_local" "$@"; fi\n'
 
 
-def _inbound_script(head: str, local: str, run_saw: str) -> str:
+def _inbound_script(head: str, local: str, run_saw: str, set_path: str = _SET_PATH_TO_ITS_ABSOLUTE_FOLDERS,
+                    run_own_hook: str = _RUN_OWN_HOOK_WITH_THE_GIVEN_PATH) -> str:
     return (head
+            + set_path
             + f'{run_saw} "$@" </dev/null || true\n'
             + local
-            + '[ -x "$_local" ] && "$_local" "$@" || true\n'
+            + f'[ -x "$_local" ] && {run_own_hook} || true\n'
             + "exit 0\n")
 
 
-def _rewrite_script(head: str, local: str, run_saw: str, read: Callable[[str], str] = _read_input) -> str:
+def _rewrite_script(head: str, local: str, run_saw: str, read: Callable[[str], str] = _read_input,
+                    set_path: str = _SET_PATH_TO_ITS_ABSOLUTE_FOLDERS,
+                    run_own_hook: str = _RUN_OWN_HOOK_WITH_THE_GIVEN_PATH) -> str:
     return (head
+            + set_path
             + local
             + _FEED_PAIRS
             + read("_pairs")
             + f'_feed | {run_saw} "$@" || true\n'
-            + _CHAIN_PAIRS
+            + f'if [ -x "$_local" ]; then _feed | {run_own_hook}; fi\n'
             + "exit 0\n")
 
 
-def _push_script(head: str, local: str, run_saw: str, chain: str = _CHAIN,
-                 read: Callable[[str], str] = _read_input) -> str:
+def _push_script(head: str, local: str, run_saw: str, lfs_missing: str = _LFS_MISSING,
+                 read: Callable[[str], str] = _read_input, set_path: str = _SET_PATH_TO_ITS_ABSOLUTE_FOLDERS,
+                 run_own_hook: str = _RUN_OWN_HOOK_WITH_THE_GIVEN_PATH) -> str:
     return (head
+            + set_path
             + local
-            + chain
+            + _chain_text(lfs_missing, run_own_hook)
             + read("_refs")
             + f'_feed | {run_saw} "$@" || true\n'
             + '_feed | _chain "$@"\n'
@@ -276,14 +293,19 @@ def _push_script(head: str, local: str, run_saw: str, chain: str = _CHAIN,
 
 
 _SCRIPTS_NEWEST_FIRST: dict[str, tuple[Callable[[str, str, str], str], ...]] = {
-    "post-checkout": (_inbound_script,),
-    "post-merge": (_inbound_script,),
+    "post-checkout": (_inbound_script,
+                      partial(_inbound_script, **_AS_EARLIER)),
+    "post-merge": (_inbound_script,
+                   partial(_inbound_script, **_AS_EARLIER)),
     "post-rewrite": (_rewrite_script,
-                     partial(_rewrite_script, read=_read_input_as_earlier),
-                     _inbound_script),
+                     partial(_rewrite_script, **_AS_EARLIER),
+                     partial(_rewrite_script, read=_read_input_as_earlier, **_AS_EARLIER),
+                     partial(_inbound_script, **_AS_EARLIER)),
     "pre-push": (_push_script,
-                 partial(_push_script, read=_read_input_as_earlier),
-                 partial(_push_script, chain=_CHAIN_WITHOUT_INSTALL_ADVICE, read=_read_input_as_earlier)),
+                 partial(_push_script, **_AS_EARLIER),
+                 partial(_push_script, read=_read_input_as_earlier, **_AS_EARLIER),
+                 partial(_push_script, lfs_missing=_LFS_MISSING_WITHOUT_INSTALL_ADVICE, read=_read_input_as_earlier,
+                         **_AS_EARLIER)),
 }
 
 
