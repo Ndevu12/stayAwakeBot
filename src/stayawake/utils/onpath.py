@@ -7,6 +7,7 @@ a repository it does not trust, so a program found that way could be one the rep
 """
 from __future__ import annotations
 
+import errno
 import os
 import sys
 from typing import Callable
@@ -18,6 +19,16 @@ def program_on_path(name: str) -> str | None:
     """Find the program `name` in an absolute folder on PATH. Returns its path, or None."""
     return find_program(name, os.environ.get("PATH", os.defpath), windows=sys.platform == "win32",
                         pathext=os.environ.get("PATHEXT", _DEFAULT_PATHEXT), runnable=_runnable)
+
+
+def resolved(argv: list[str]) -> list[str]:
+    """`argv` with its program named by the absolute path `program_on_path` finds, so the system
+    never searches for it again (Windows would look in the current folder first). Raises
+    FileNotFoundError when it is not found, as starting a missing program does."""
+    program = program_on_path(argv[0]) if argv else None
+    if program is None:
+        raise FileNotFoundError(errno.ENOENT, "not found in an absolute PATH folder", argv[0] if argv else "")
+    return [program, *argv[1:]]
 
 
 def find_program(name: str, path: str, *, windows: bool, pathext: str,
@@ -38,7 +49,10 @@ def find_program(name: str, path: str, *, windows: bool, pathext: str,
         if not _is_absolute(folder, windows):
             continue
         for candidate_name in _names(name, windows, pathext):
-            candidate = (folder.rstrip("\\/") + "\\" + candidate_name) if windows else os.path.join(folder, candidate_name)
+            if windows:
+                candidate = folder.rstrip("\\/") + "\\" + candidate_name
+            else:
+                candidate = os.path.join(folder, candidate_name)
             if runnable(candidate):
                 return candidate
     return None
