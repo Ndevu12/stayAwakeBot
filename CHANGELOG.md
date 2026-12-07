@@ -13,6 +13,12 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+- When nothing could be fixed and confirmed findings need a person, `saw fix --pr --json` now says
+  so: `cause` is `needs-manual-review` on the `issue` record, and `blocked_by` names what a person
+  must handle, `history` for a forged merge commit and `file` for a file to remove or restore by
+  hand.
+
 ### Security
 - `saw scan` is hardened against the repository it scans. Upgrade if you scan repositories you
   do not trust, locally or in CI.
