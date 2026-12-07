@@ -26,7 +26,7 @@ from stayawake.bots.security.pr.fix_verdict import (
     Arrivals, BaseFix, BaseState, Checkout, CheckoutDetail, FixVerdict, History, checkout_of)
 from stayawake.bots.security.pr.render import (
     PARTIAL_MARK, manual_review_lines, computed_review_lines, suspicious_review_lines,
-    _issue_spec, _pr_body, _render_submit)
+    _issue_spec, _pr_body, _render_submit, passed_over_lines)
 
 class _Frozen:
     """A finding whose `confidence` is read once."""
@@ -636,7 +636,8 @@ def submit_fix_pr(repo: Path, opts, signatures, allowlist, token: str,
             opened = res.number is not None and res.kind in ("pr", "fork-pr")
             if opened:
                 _reconcile_partial_label(owner, name, res.number, partial, token)
-            text = _render_submit(res, slug=slug, base=base, partial=partial)
+            text = (_render_submit(res, slug=slug, base=base, partial=partial, branch=fix.branch)
+                    + passed_over_lines(slug=slug, base=base, branch=fix.branch))
         state = (BaseState.PR_FAILED if not opened
                  else BaseState.PARTIAL if partial else BaseState.PR_OPENED)
         remediation, cause = _remediation_of(res)

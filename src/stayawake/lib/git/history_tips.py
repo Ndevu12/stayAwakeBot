@@ -8,6 +8,7 @@ from stayawake.lib.git.run import UNTRUSTED, answer, run
 
 
 _PER_CHECKOUT = ("refs/bisect/", "refs/worktree/", "refs/rewritten/")
+_BRANCHES_AND_TAGS = ("refs/heads/", "refs/remotes/", "refs/tags/")
 _PSEUDO_REFS = ("ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
                 "REBASE_HEAD", "BISECT_HEAD", "AUTO_MERGE")
 
@@ -33,12 +34,15 @@ def _pseudo_refs_in(repo: Path, gitdir: Path) -> list[tuple[str, str]] | None:
     return out
 
 
-def _refs_in(repo: Path, patterns: list[str], gitdir: Path | None = None) -> list[tuple[str, str]] | None:
+def _refs_in(repo: Path, patterns: list[str], gitdir: Path | None = None, *,
+             contains: str | None = None) -> list[tuple[str, str]] | None:
     """List refs with their tips, leaving out a symbolic ref whose target is listed in its own right.
-    Takes the repo, the ref patterns, and the directory git keeps one checkout's refs in when those
-    are the ones asked for. Returns `(name, tip)` pairs, or None when git could not list them."""
+    Takes the repo, the ref patterns, the directory git keeps one checkout's refs in when those
+    are the ones asked for, and a commit every listed ref must reach, or None for every ref.
+    Returns `(name, tip)` pairs, or None when git could not list them."""
     pinned = [f"--git-dir={gitdir}"] if gitdir is not None else []
-    named = answer(repo, [*pinned, "for-each-ref",
+    reaching = ["--contains", contains] if contains is not None else []
+    named = answer(repo, [*pinned, "for-each-ref", *reaching,
                            "--format=%(refname)%00%(objectname)%00%(symref)", *patterns])
     if named is None:
         return None
@@ -46,6 +50,24 @@ def _refs_in(repo: Path, patterns: list[str], gitdir: Path | None = None) -> lis
             if len(parts) == 3 and parts[1]]
     listed = {name for name, _tip, _target in rows}
     return [(name, tip) for name, tip, target in rows if target not in listed]
+
+
+def _short_name(ref: str) -> str:
+    """Shorten a ref's name the way a person names it. Takes the full name. Returns `main` for a
+    branch, `origin/main` for a fetched branch and `tags/v1` for a tag."""
+    for prefix in _BRANCHES_AND_TAGS[:2]:
+        if ref.startswith(prefix):
+            return ref[len(prefix):]
+    return ref.removeprefix("refs/")
+
+
+def refs_containing(repo: Path, commit: str) -> list[str] | None:
+    """Name the branches, fetched branches and tags whose history holds a commit. Takes the repo
+    and the commit. Returns each one's short name, or None when git could not answer."""
+    held = _refs_in(repo, list(_BRANCHES_AND_TAGS), contains=commit)
+    if held is None:
+        return None
+    return [_short_name(name) for name, _tip in held]
 
 
 def _checkout_dirs(repo: Path) -> list[tuple[str, Path]] | None:

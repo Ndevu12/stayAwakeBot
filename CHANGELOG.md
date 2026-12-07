@@ -30,6 +30,10 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - `saw fix` lists a forged merge commit once for manual review, and its count of confirmed
   findings counts each such commit once.
+- A finding in a commit names the branches that carry it, in the report and as `refs` in
+  `saw scan --json`. When only saw's own fix branches carry it, the report says so and gives the
+  `saw discard --branch` command to run once the base branch is clean. `saw fix --pr` names a fix
+  branch it pushed without a pull request, or an earlier one it passed over, with the same step.
 
 ## [0.19.0] - 2026-11-27
 

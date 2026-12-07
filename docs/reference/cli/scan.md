@@ -49,6 +49,11 @@ saw scan --json > report.json             # machine-readable, full evidence
 saw scan -d /tmp/saw-reports              # opt-in redacted latest.json + latest.md
 ```
 
+A finding in a commit names the branches and tags that carry it, in a line under the finding
+(`on: main, dev`) and as `refs` in `--json`. When only saw's own fix branches carry it, the line
+reads `only on:` and gives the `saw discard --branch` command for that repository: once the base
+branch is clean, run it to remove them, and the finding goes with them.
+
 On a terminal, a long sweep streams each target as it completes. A large sweep keeps the terminal to
 a bounded dashboard and moves per-finding evidence into a written report, whose path is printed on
 stderr — nothing is lost to scrollback, and you are never dropped into a pager. See
