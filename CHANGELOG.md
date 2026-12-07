@@ -21,6 +21,10 @@ reader, not the mechanism or the weakness it closed.
 - saw is hardened further against the folder it runs in, on every system. When `PYTHONPATH`
   names that folder, saw now says so; use absolute folders in `PYTHONPATH`.
 
+### Fixed
+- `saw fix` lists a forged merge commit once for manual review, and its count of confirmed
+  findings counts each such commit once.
+
 ## [0.19.0] - 2026-11-27
 
 ### Added
