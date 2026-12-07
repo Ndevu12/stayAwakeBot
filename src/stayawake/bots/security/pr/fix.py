@@ -521,13 +521,21 @@ def _stopped_verdict(label: str, stop: _Stopped) -> FixVerdict:
     return _verdict(label, BaseFix(stop.state, f"{label}: {stop.text}", stop.base), stop.checkout)
 
 
+def _blocked_by(manual) -> tuple[str, ...]:
+    """Name the kinds of confirmed finding left for a person. Takes the manual-review entries.
+    Returns `file` for a file left for a person and `history` for a forged merge in history,
+    sorted."""
+    return tuple(sorted({"history" if m.reason == "evil-merge" else "file" for m in manual}))
+
+
 def _not_fixed(label: str, fix: _Fix, text: str, *, published: bool, remediation: str = "",
                cause: str = "") -> FixVerdict:
     """The verdict when nothing was auto-fixable: heuristic findings only, or confirmed ones that
     need a person."""
     state = BaseState.MANUAL if fix.manual else BaseState.SUSPICIOUS_ONLY
     return _verdict(label, BaseFix(state, text, fix.base, published=published,
-                                   remediation=remediation, cause=cause), fix.checkout,
+                                   remediation=remediation, cause=cause,
+                                   blocked_by=_blocked_by(fix.manual)), fix.checkout,
                     review=_left(fix))
 
 
@@ -610,7 +618,8 @@ def submit_fix_pr(repo: Path, opts, signatures, allowlist, token: str,
                 f"{slug}: ABORTED — nothing auto-fixable; {len(fix.manual)} confirmed finding(s) "
                 f"need manual review{note}") + manual_review_lines(fix.manual)
                 + suspicious_review_lines(fix.suspicious), published=True,
-                remediation="issue" if issue else "failed", cause="" if issue else "issue-not-filed")
+                remediation="issue" if issue else "failed",
+                cause="needs-manual-review" if issue else "issue-not-filed")
         base = fix.base
 
         with status(f"opening PR for {slug}…", enabled=spin):
