@@ -92,11 +92,11 @@ class _TwinPulls(GitSandbox):
                 self.assertEqual(found[part], expected[part])
         return done, result
 
-    def assert_asked(self, *args: str) -> None:
-        command = typed_command.read(["pull", *args])
+    def assert_asked(self, *args: str, settings: tuple[str, ...] = ()) -> None:
+        command = typed_command.read([*(word for setting in settings for word in ("-c", setting)), "pull", *args])
         why = replay.refusal(command)
         if not why:
-            why = self._replayed(*args)
+            why = self._replayed(*args, settings=settings)
         self.assertIsInstance(why, str, f"pull {args} was replayed")
         self.assertTrue(why, f"pull {args} was replayed")
 
@@ -226,6 +226,32 @@ class APullThatGitFinishes(_TwinPulls):
         with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
             self.assert_pulls_as_git_does()
 
+    def test_a_pull_that_follows_pull_rebase_written_with_no_value(self):
+        self.upstream_moves()
+        self.open_moves()
+        with (self.open / ".git" / "config").open("a", encoding="utf-8") as config:
+            config.write("[pull]\n\trebase\n")
+        self.assert_pulls_as_git_does()
+
+    def test_a_pull_that_follows_pull_ff_written_with_no_value(self):
+        self.upstream_moves()
+        with (self.open / ".git" / "config").open("a", encoding="utf-8") as config:
+            config.write("[pull]\n\tff\n")
+        self.assert_pulls_as_git_does()
+
+    def test_a_pull_that_follows_pull_rebase_written_with_no_value_in_the_global_settings(self):
+        self.upstream_moves()
+        self.open_moves()
+        settings = self.root / "global.gitconfig"
+        settings.write_text("[pull]\n\trebase\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
+            self.assert_pulls_as_git_does()
+
+    def test_a_pull_whose_strategy_setting_names_a_built_in_strategy(self):
+        self.upstream_moves()
+        self.open_moves()
+        self.assert_pulls_as_git_does("--no-rebase", settings=("pull.twohead=ours",))
+
     def test_a_pull_that_stashes_by_its_pull_autostash_setting(self):
         self.upstream_moves()
         self.open_moves()
@@ -327,6 +353,25 @@ class APullWithAnOptionAReplayCannotHonourIsAsked(_TwinPulls):
         for args in (["--edit"], ["--upload-pack=git-upload-pack"], ["--verify-signatures"],
                      ["--recurse-submodules"], ["--recurse-submodules=on-demand"], ["--set-upstream"],
                      ["--rebase=interactive"], ["-ri"], ["-s", "custom"]):
+            with self.subTest(args=args):
+                self.assert_asked(*args)
+
+    def test_a_strategy_setting_that_names_a_strategy_git_does_not_build_in(self):
+        self.upstream_moves()
+        for setting in ("pull.twohead=custom", "pull.octopus=custom", "pull.twohead=ort custom",
+                        "Pull.TwoHead=custom"):
+            with self.subTest(setting=setting):
+                self.assert_asked("--no-rebase", settings=(setting,))
+
+    def test_a_merge_given_a_strategy_setting_git_does_not_build_in(self):
+        command = typed_command.read(["-c", "pull.twohead=custom", "merge", "origin/main"])
+        self.assertEqual(replay.refusal(command), replay.RUNS_OTHER_COMMANDS)
+
+    def test_words_after_a_double_dash_that_the_fetch_reads_as_options(self):
+        self.upstream_moves()
+        for args in (["origin", "--", "--upload-pack=git-upload-pack"], ["origin", "--", "--set-upstream"],
+                     ["origin", "--", "--recurse-submodules"], ["--", "--upload-pack=git-upload-pack"],
+                     ["origin", "--", "main", "-t"]):
             with self.subTest(args=args):
                 self.assert_asked(*args)
 

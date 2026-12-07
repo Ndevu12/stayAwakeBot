@@ -124,7 +124,7 @@ cherry-picks, reverts or stages files, saw checks what the command would write b
 folder you are working in, the same as in the editor. Any other git command that can bring files into the
 folder, such as an alias, a mistyped command, `git clone` or `git worktree add`, asks you first, the
 same as an update that cannot be checked. So does a command that would also update submodules, a
-pull that would also set the branch's upstream, one that writes a file it names, such as `git diff --output`, one that fetches through a remote it adds
+pull that would also set the branch's upstream or names an option where its repository or refspec goes, one whose settings name a merge strategy git does not include, one that writes a file it names, such as `git diff --output`, one that fetches through a remote it adds
 or updates, a `git maintenance` that fetches or schedules runs, and a push into a repository with
 files on this machine or one that names a program to run. A command that points git at files in a working tree to run, such as setting
 `core.hooksPath` on its command line or in a configuration file its environment names, that lets a push change your folder's files, or that copies hooks from a folder in

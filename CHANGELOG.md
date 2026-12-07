@@ -48,7 +48,8 @@ reader, not the mechanism or the weakness it closed.
   `--no-ff`, merge strategies and their options, `--signoff` and the merge message all take
   effect, it follows `pull.rebase` and `pull.ff` from your global settings too, and it stops where
   git stops. A pull that would also set the branch's upstream or update submodules asks you
-  first.
+  first, and so does any governed command whose settings name a merge strategy git does not
+  include.
 
 ## [0.19.0] - 2026-11-27
 

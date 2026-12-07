@@ -34,9 +34,11 @@ RUNS_OTHER_COMMANDS = "a command that runs other commands cannot be checked"
 NOT_REPLAYED = "that command cannot be checked"
 UPDATES_SUBMODULES = "a command that also updates submodules cannot be checked"
 SETS_THE_UPSTREAM = "a pull that also sets the branch's upstream cannot be checked"
+OPTION_AS_A_REFSPEC = "a pull that names an option as its repository or refspec cannot be checked"
 NO_REMOTE = "the repository has no remote to fetch from"
 FETCH_HEAD_NOT_COPIED = "the repository's FETCH_HEAD could not be copied for the check"
 FETCH_HEAD_UNREAD = "a fetch whose FETCH_HEAD cannot be read cannot be checked"
+SETTINGS_UNREAD = "a pull whose settings cannot be read cannot be checked"
 RECURSION_KEYS = frozenset({"submodule.recurse", "fetch.recursesubmodules"})
 _RAW = b"* -text -eol -ident -filter -working-tree-encoding\n"
 _STATE_FILES = ("MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD")
@@ -68,9 +70,12 @@ _LONG_OPTIONS_THAT_RUN_A_PROGRAM = {
 _SHORT_OPTIONS_THAT_RUN_A_PROGRAM = {"rebase": "xi", "merge": "e", "add": "pie", "stage": "pie"}
 _WHAT_A_PULL_CANNOT_HONOUR = {pull_options.RUNS_A_PROGRAM: RUNS_OTHER_COMMANDS,
                               pull_options.UPDATES_SUBMODULES: UPDATES_SUBMODULES,
-                              pull_options.SETS_THE_UPSTREAM: SETS_THE_UPSTREAM}
+                              pull_options.SETS_THE_UPSTREAM: SETS_THE_UPSTREAM,
+                              pull_options.NAMES_AN_OPTION_AS_A_REFSPEC: OPTION_AS_A_REFSPEC}
 _TAKES_A_STRATEGY = frozenset({"merge", "pull", "rebase"})
 _BUILT_IN_STRATEGIES = frozenset({"ort", "recursive", "resolve", "octopus", "ours", "subtree"})
+_STRATEGY_SETTINGS = frozenset({"pull.twohead", "pull.octopus"})
+_SETTINGS_A_PULL_READS = r"^(pull|branch|rebase|merge)\."
 
 
 @dataclass(frozen=True)
@@ -189,10 +194,12 @@ def refusal(command: TypedCommand) -> str:
     not_honoured = pulled.cannot_be_replayed() if pulled is not None else ""
     if not_honoured:
         return _WHAT_A_PULL_CANNOT_HONOUR[not_honoured]
-    for key, _value in command.settings:
+    for key, value in command.settings:
         lowered = key.lower()
         if lowered in RECURSION_KEYS:
             continue
+        if lowered in _STRATEGY_SETTINGS and names_a_strategy_git_does_not_build_in(value):
+            return RUNS_OTHER_COMMANDS
         if (exec_keys.rule_for(key) is not None or lowered in KEYS_A_CALLER_MAY_NOT_SET
                 or lowered.startswith(KEY_PREFIXES_A_CALLER_MAY_NOT_SET)):
             return RUNS_OTHER_COMMANDS
@@ -220,6 +227,12 @@ def _split(rest: list[str]) -> tuple[list[str], list[tuple[str, "str | None"]]]:
         else:
             words.append(arg)
     return words, options
+
+
+def names_a_strategy_git_does_not_build_in(value: "str | None") -> bool:
+    """Tell whether a strategy setting's value names a merge strategy git does not include. Takes
+    the value, None for a setting given with no value. Returns the answer."""
+    return any(name not in _BUILT_IN_STRATEGIES for name in (value or "").split())
 
 
 def runs_other_commands(sub: str, args: list[str]) -> bool:
@@ -648,11 +661,7 @@ def _carry_tracking(location: Location, command: TypedCommand, copy: Path) -> bo
     holding repository. Returns whether every value was written."""
     listed = _listed(location, command, ["config", "--local", "--null", "--get-regexp",
                                          r"^(remote|branch|pull|user)\."])
-    carried: list[tuple[str, str]] = []
-    for entry in (listed or b"").decode(errors="surrogateescape").split("\0"):
-        key, _, value = entry.partition("\n")
-        if key and _carried(key):
-            carried.append((key, value))
+    carried = [(key, value) for key, value in listed_settings(listed or b"") if _carried(key)]
     present = {key.lower() for key, _ in carried}
     for key in _IDENTITY_KEYS:
         if key not in present:
@@ -667,12 +676,14 @@ def _carry_tracking(location: Location, command: TypedCommand, copy: Path) -> bo
     return True
 
 
-def _config_lines(key: str, value: str) -> str:
+def _config_lines(key: str, value: "str | None") -> str:
     """Write one setting the way git's configuration file holds it. Takes the key, in the form git
-    lists it, and the value. Returns the lines."""
+    lists it, and the value, None for a key written with no value. Returns the lines."""
     section, _, rest = key.partition(".")
     subsection, _, name = rest.rpartition(".")
     header = f'[{section} "{_quoted(subsection, quote_controls=False)}"]' if subsection else f"[{section}]"
+    if value is None:
+        return f"{header}\n\t{name}\n"
     return f'{header}\n\t{name} = "{_quoted(value, quote_controls=True)}"\n'
 
 
@@ -735,9 +746,12 @@ def _replay_what_fetches(holding: Holding, command: TypedCommand, signing: tuple
     except OSError:
         return _read_result(holding, False, ("", FETCH_HEAD_NOT_COPIED))
     if command.sub == "pull":
+        read = _settings_a_pull_reads(holding.location, command)
+        if isinstance(read, str):
+            return read
         copy = pull_replay.Copy(holding.work, holding.bare, holding.location.object_format,
                                 (*signing, *_settings_given(command)))
-        pulled = pull_replay.replay(copy, list(command.rest), _setting_reader(holding.location, command),
+        pulled = pull_replay.replay(copy, list(command.rest), _setting_reader(command, *read),
                                     git_version.running())
         if isinstance(pulled, str):
             return _WHAT_A_PULL_CANNOT_HONOUR.get(pulled, pulled)
@@ -752,21 +766,41 @@ def _replay_what_fetches(holding: Holding, command: TypedCommand, signing: tuple
     return _read_result(holding, finished, output, after if after != before else None)
 
 
-def _setting_reader(location: Location, command: TypedCommand):
+def _settings_a_pull_reads(location: Location, command: TypedCommand
+                           ) -> "tuple[list[tuple[str, str | None]], list[tuple[str, str | None]]] | str":
+    """Read the settings a pull reads from the command's repository and from the operator's own
+    configuration. Takes the location and the command. Returns both lists, or a sentence when
+    either cannot be read."""
+    folder = run(location.folder, [*command.location_options(), "config", "--null", "--get-regexp",
+                                   _SETTINGS_A_PULL_READS], env=_location_env(command), context=UNTRUSTED)
+    operator = run(None, ["config", "--null", "--get-regexp", _SETTINGS_A_PULL_READS], context=OPERATOR_CONFIG)
+    if any(done is None or done.returncode not in (0, 1) for done in (folder, operator)):
+        return SETTINGS_UNREAD
+    return tuple(listed_settings(done.stdout.encode(errors="surrogateescape")) if done.returncode == 0 else []
+                 for done in (folder, operator))
+
+
+def listed_settings(listed: bytes) -> list[tuple[str, "str | None"]]:
+    """Read the settings `git config --null --get-regexp` lists. Takes its output. Returns each key
+    with its value, None for a key written with no value, in the order git lists them."""
+    settings = []
+    for entry in listed.decode(errors="surrogateescape").split("\0"):
+        key, separator, value = entry.partition("\n")
+        if key:
+            settings.append((key, value if separator else None))
+    return settings
+
+
+def _setting_reader(command: TypedCommand, folder: list, operator: list):
     """Build a reader of the settings a command sees: those it gives git itself, then those of its
-    repository, then the operator's own. Takes the location and the command. Returns the reader,
-    which takes a key and returns whether it is set and its value, None for a key set with no
-    value."""
+    repository, then the operator's own. Takes the command and the settings listed in its repository
+    and in the operator's configuration. Returns the reader, which takes a key and returns whether
+    it is set and its value, None for a key set with no value."""
     def read(key: str) -> "tuple[bool, str | None]":
-        given = [value for name, value in command.settings if _same_key(name, key)]
-        if given:
-            return True, given[-1]
-        own = _listed(location, command, ["config", "--get", key])
-        if own is not None:
-            return True, own.decode(errors="surrogateescape").removesuffix("\n")
-        operator = run(None, ["config", "--get", key], context=OPERATOR_CONFIG)
-        if operator is not None and operator.returncode == 0:
-            return True, operator.stdout.removesuffix("\n")
+        for listed in (command.settings, folder, operator):
+            found = [value for name, value in listed if _same_key(name, key)]
+            if found:
+                return True, found[-1]
         return False, None
     return read
 

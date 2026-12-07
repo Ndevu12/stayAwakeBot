@@ -14,6 +14,7 @@ TABLE_FILE = Path(__file__).resolve().parent.parent / "data" / "git_pull_forward
 RUNS_A_PROGRAM = "runs a program"
 UPDATES_SUBMODULES = "updates submodules"
 SETS_THE_UPSTREAM = "sets the upstream"
+NAMES_AN_OPTION_AS_A_REFSPEC = "names an option as a repository or refspec"
 REBASE_FALSE = "false"
 REBASE_TRUE = "true"
 REBASE_MERGES = "merges"
@@ -183,7 +184,10 @@ class PullReading:
 
     def cannot_be_replayed(self) -> str:
         """Say what a replay cannot honour in these options. Returns runs a program, updates
-        submodules or sets the upstream, or "" when it honours them all."""
+        submodules, sets the upstream or names an option as a repository or refspec, or "" when it
+        honours them all."""
+        if any(word.startswith("-") for word in self.words):
+            return NAMES_AN_OPTION_AS_A_REFSPEC
         for name, kind in TABLE.asks_when_on.items():
             if _is_on(TABLE.settings[name], self.values.get(name)):
                 return kind
