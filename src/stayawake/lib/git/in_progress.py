@@ -320,6 +320,40 @@ def branch_named(files: dict[str, bytes]) -> str:
     return files.get(f"{_REBASE_STATE}/head-name", b"").decode().strip()
 
 
+def stage_versions(work: Path, stopped: Stopped) -> "tuple[tuple[str, tuple[str, ...]], ...] | None":
+    """Write a tree of the blobs each conflict stage of a stop holds. Takes the holding work tree
+    and the stop. Returns (tree, paths) pairs, one per stage, or None when one cannot be written."""
+    versions = []
+    for stage in ("1", "2", "3"):
+        entries = [(path, mode, oid) for path, mode, oid, at in stopped.stages if at == stage]
+        if not entries:
+            continue
+        tree = _tree_of(work, entries)
+        if not tree:
+            return None
+        versions.append((tree, tuple(path for path, _, _ in entries)))
+    return tuple(versions)
+
+
+def _tree_of(work: Path, entries: list[tuple[str, str, str]]) -> str:
+    """Write a tree holding each blob at its path. Takes the holding work tree and the (path, mode,
+    object) entries. Returns the tree id, or ""."""
+    private = scratch.new_file("the index of one side of a conflict")
+    try:
+        private.unlink()
+        env = {"GIT_INDEX_FILE": str(private)}
+        feed = b"".join(b"%s %s\t%s\0" % (mode.encode(), oid.encode(), os.fsencode(path))
+                        for path, mode, oid in entries)
+        if stdout_bytes_fed(work, ["update-index", "-z", "--index-info"], feed, env=env, context=SAW_OWNED) is None:
+            return ""
+        written = run(work, ["write-tree"], env=env, context=SAW_OWNED)
+        return written.stdout.strip() if written is not None and written.returncode == 0 else ""
+    except OSError:
+        return ""
+    finally:
+        scratch.release_path(private)
+
+
 def trees_named(files: dict[str, bytes]) -> set[str]:
     """Collect every tree the operation's files name. Takes the files. Returns the tree ids."""
     return {_id_in(data) for place, data in files.items() if _form_of(place) == _ONE_TREE}

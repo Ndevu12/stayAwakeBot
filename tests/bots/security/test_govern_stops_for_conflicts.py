@@ -181,11 +181,11 @@ class AnUpdateThatStopsForConflicts(_StopsForConflicts):
         self.assertEqual((self.open / "kept.txt").read_text(encoding="utf-8"), "mine, and more\n")
         self.assertFalse((self.open / ".git" / "MERGE_HEAD").exists())
 
-    def test_a_merge_git_refuses_answers_with_what_git_said_and_leaves_the_folder(self):
+    def test_a_failure_that_is_not_a_conflict_answers_as_before(self):
         answer, code = self._prepare("merge", "no-such-branch")
         self.assertEqual(code, exitcodes.INCOMPLETE)
         self.assertTrue(answer["reason"].startswith(govern.GIT_STOPPED), answer)
-        self.assertEqual(answer["decision"]["choices"], ["leave-unchanged"])
+        self.assertEqual(answer["decision"]["choices"], ["run-as-typed", "leave-unchanged"])
         self.assertEqual(answer["refused"], {"exit": 1})
         self.assertIn("no-such-branch", answer["output"]["stderr"])
         self.assertNotIn("scan", answer)

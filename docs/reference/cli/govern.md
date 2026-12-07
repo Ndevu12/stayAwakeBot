@@ -27,8 +27,9 @@ inside a repository or holding files saw did not put there, and leaves that fold
 
 `saw govern apply` writes exactly what was checked into your open folder, without fetching again.
 The extension calls it only when the verdict was clean or residue. When git refuses the command, for
-example because it would overwrite uncommitted work or cannot fast-forward, saw shows what git says,
-the folder is not changed, and the command fails as it does with git.
+example because it would overwrite uncommitted work or cannot fast-forward, saw shows git's own
+message and the folder is not changed. Whether to run the command as typed is then yours to decide,
+as below.
 
 `saw govern prepare --json` gives the update it checked a `state_id`. Pass it to
 `saw govern apply --expect <state_id>` and saw brings in exactly that update; if another check of
@@ -82,8 +83,9 @@ never push and never open a pull request.
 
 A merge, rebase, cherry-pick or revert that stops for conflicts, or that stops before committing,
 such as `git merge --no-commit`, `git cherry-pick -n` or `git merge --squash`, is checked like any
-other update: every file as it will reach your folder, conflict markers included, and every file
-the incoming commit changes, as that commit has it. The answer from `prepare` lists the files left
+other update: every file as it will reach your folder, conflict markers included, every version of
+a conflicted file that git keeps for you to resolve it, and every file the incoming commit changes,
+as that commit has it. The answer from `prepare` lists the files left
 to resolve under `conflicts`.
 
 `saw govern apply` then brings in exactly what was checked, without fetching again, and leaves your

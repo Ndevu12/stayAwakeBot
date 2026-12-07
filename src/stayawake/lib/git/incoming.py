@@ -113,6 +113,8 @@ def arrived_in_progress(work: Path, holding: Path, base: str, kind: str, finishe
     if versions is not None and merged and merged != stopped.landed:
         merged_names = files_brought(work, base, merged, context=SAW_OWNED)
         versions = None if merged_names is None else (*versions, (merged, merged_names))
+    staged = in_progress.stage_versions(work, stopped)
+    versions = None if versions is None or staged is None else (*versions, *staged)
     if names is None or versions is None:
         return "the files the update brings could not be listed"
     return Arrived(work, names, IN_PROGRESS, stopped.incoming or stopped.landed, base, _head_text(holding), (),

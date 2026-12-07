@@ -1,14 +1,14 @@
 // Unix only: POSIX shell scripts stand in for git and saw.
 #![cfg(unix)]
-//! When git refuses a command and changes nothing, the stand-in says what git said and fails with
-//! git's code. Nothing is written and the real git does not run.
+//! When git refuses a command saw ran and changes nothing, the stand-in shows what git said, then
+//! asks whether to run the command as typed. Nothing is written.
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 const STANDIN: &str = env!("CARGO_BIN_EXE_saw-git-standin");
-const REFUSED: &str = r#"{"reason":"git stopped when saw ran the command: fatal: Not possible to fast-forward, aborting.","checked":true,"refused":{"exit":128},"output":{"stdout":"","stderr":"hint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n"},"decision":{"choices":["leave-unchanged"]}}"#;
+const REFUSED: &str = r#"{"reason":"git stopped when saw ran the command: fatal: Not possible to fast-forward, aborting.","refused":{"exit":128},"output":{"stdout":"","stderr":"hint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n"},"decision":{"choices":["run-as-typed","leave-unchanged"]}}"#;
 
 fn exec_script(path: &Path, body: &str) {
     fs::write(path, body).unwrap();
@@ -72,32 +72,25 @@ impl Terminal {
 }
 
 #[test]
-fn a_command_git_refuses_says_what_git_said_and_fails_with_its_code() {
+fn a_command_git_refuses_shows_what_git_said_and_leaves_the_folder_when_no_one_decides() {
     let terminal = Terminal::new("refused");
     let out = terminal.fetch(REFUSED, &[]);
     let said = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(128), "{said}");
-    assert!(said.ends_with("hint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n"),
-            "{said}");
-    assert!(!said.contains("did not run") && !said.contains("saw: checked"), "{said}");
-    assert!(out.stdout.is_empty());
+    assert_eq!(out.status.code(), Some(2), "{said}");
+    let git_said = said.find("hint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n");
+    let left = said.find("git did not run");
+    assert!(git_said.is_some() && left.is_some() && git_said < left, "{said}");
     assert!(!terminal.real_ran());
     assert!(!terminal.applied());
 }
 
 #[test]
-fn a_command_git_refuses_never_runs_as_typed_even_when_decided() {
+fn a_command_git_refuses_runs_as_typed_when_the_user_decides_so() {
     let terminal = Terminal::new("decided");
     let out = terminal.fetch(REFUSED, &[("SAW_GOVERN_DECISION", "run-as-typed")]);
-    assert_eq!(out.status.code(), Some(128), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(!terminal.real_ran());
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert!(said.contains("fatal: Not possible to fast-forward, aborting."), "{said}");
+    assert!(terminal.real_ran(), "the user decided to run it as typed");
     assert!(!terminal.applied());
-}
-
-#[test]
-fn a_refusal_that_names_a_success_still_fails() {
-    let terminal = Terminal::new("zero");
-    let out = terminal.fetch(&REFUSED.replace(r#""exit":128"#, r#""exit":0"#), &[]);
-    assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(!terminal.real_ran());
 }

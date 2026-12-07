@@ -48,8 +48,8 @@ reader, not the mechanism or the weakness it closed.
   revert or rebase in progress, such as `git merge --no-commit`, `git cherry-pick -n`,
   `git merge --squash` or one that stops for conflicts. saw checks the update and leaves the folder
   as git would, with the next git command to run. When git refuses a command, such as
-  `git merge --ff-only` that cannot fast-forward, saw shows what git says and the command fails as
-  it does with git.
+  `git merge --ff-only` that cannot fast-forward, saw shows git's own message before asking whether
+  to run it as typed.
 
 ## [0.19.0] - 2026-11-27
 

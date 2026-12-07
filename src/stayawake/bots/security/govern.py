@@ -188,13 +188,12 @@ def _refused_by_git(result: "replay.Replayed") -> bool:
 
 
 def _git_refused(repo: str, result: "replay.Replayed") -> tuple[dict, int]:
-    """Answer a command git refused with what git said and the code it ended with. Takes the open
-    folder and what the replay changed. Returns the answer and INCOMPLETE."""
-    reason = GIT_STOPPED + (f": {result.said}" if result.said else "")
-    govern_status.write(repo, "finished", reasons=[reason])
-    return {"reason": reason, "checked": True, "refused": {"exit": result.exit_code},
-            "output": {"stdout": result.output[0], "stderr": result.output[1]},
-            "decision": {"choices": [LEAVE_UNCHANGED]}}, exitcodes.INCOMPLETE
+    """Answer a command git refused with what git said and the code it ended with, leaving the
+    decision to the user. Takes the open folder and what the replay changed. Returns the answer and
+    INCOMPLETE."""
+    answer, code = _unchecked(repo, GIT_STOPPED + (f": {result.said}" if result.said else ""))
+    return {**answer, "refused": {"exit": result.exit_code},
+            "output": {"stdout": result.output[0], "stderr": result.output[1]}}, code
 
 
 def _folder_holds(holding: "replay.Holding", paths: list[str], let_in_commit: str

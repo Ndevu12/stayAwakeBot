@@ -283,12 +283,12 @@ class AnOperationThatStopsForConflicts(_Conflicting):
 
 class ACommandGitRefuses(_Divergent):
 
-    def test_it_says_what_git_said_and_the_folder_is_left_as_git_leaves_it(self):
+    def test_it_shows_what_git_said_and_leaves_the_folder_yours_to_decide(self):
         ran = self._both("merge", "--ff-only", "origin/main")
         self.assertEqual(ran.plain.returncode, 128)
         self.assertEqual(ran.code, exitcodes.INCOMPLETE)
         self.assertEqual(ran.answer["refused"], {"exit": 128})
-        self.assertEqual(ran.answer["decision"]["choices"], ["leave-unchanged"])
+        self.assertEqual(ran.answer["decision"]["choices"], ["run-as-typed", "leave-unchanged"])
         self.assertEqual(ran.answer["output"]["stderr"].strip().splitlines()[-1],
                          ran.plain.stderr.strip().splitlines()[-1])
         self.assertNotIn("state_id", ran.answer)
@@ -335,6 +335,44 @@ class AFindingLeftInASequenceOfPicks(_Conflicting):
         ran = self._held("cherry-pick", "origin/main~1", "origin/main")
         self.assertTrue((ran.theirs / ".git" / "sequencer").is_dir())
         self.assertFalse((ran.theirs / "loader.js").exists())
+
+
+class AFindingOnlyOneSideOfAConflictHolds(_BothWays):
+    """An upstream branch whose first commit adds a.js holding the payload and whose second makes it
+    clean, and a folder that committed its own a.js."""
+
+    def arrange(self) -> None:
+        self.git(self.upstream, "checkout", "-q", "-b", "evil")
+        self.write(self.upstream, "a.js", _PAYLOAD)
+        self.commit(self.upstream, "a payload")
+        self.write(self.upstream, "a.js", "theirs clean\n")
+        self.commit(self.upstream, "theirs clean")
+        self.git(self.upstream, "checkout", "-q", "main")
+        self.write(self.open, "a.js", "mine\n")
+        self.commit(self.open, "mine")
+
+    def _only_the_index_holds_the_payload(self, ran: _Ran, stage: str) -> None:
+        entry = next(line for line in self.git(ran.theirs, "ls-files", "-s", "a.js").splitlines()
+                     if line.endswith(f" {stage}\ta.js"))
+        self.assertEqual(self.git(ran.theirs, "cat-file", "blob", entry.split()[1]), _PAYLOAD)
+        self.assertNotIn(_PAYLOAD.encode(), (ran.theirs / "a.js").read_bytes())
+
+    def test_a_payload_in_the_base_a_cherry_pick_leaves_in_the_index_is_never_written(self):
+        ran = self._held("cherry-pick", "origin/evil")
+        self._only_the_index_holds_the_payload(ran, "1")
+
+    def test_a_payload_in_the_commit_a_revert_undoes_is_never_written(self):
+        ran = self._held("revert", "--no-edit", "origin/evil~1")
+        self._only_the_index_holds_the_payload(ran, "1")
+
+    def test_a_payload_in_the_side_a_staged_cherry_pick_brings_is_never_written(self):
+        self._held("cherry-pick", "-n", "origin/evil~1")
+
+    def test_a_payload_git_merges_as_binary_and_leaves_only_in_the_index_is_never_written(self):
+        self.write(self.open, ".gitattributes", "a.js binary\n")
+        self.commit(self.open, "a.js merges as binary")
+        ran = self._held("cherry-pick", "-n", "origin/evil~1")
+        self._only_the_index_holds_the_payload(ran, "3")
 
 
 if __name__ == "__main__":
