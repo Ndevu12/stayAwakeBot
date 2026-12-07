@@ -27,6 +27,7 @@ WRITE_LEFT_PART_WAY = ("the update could not be written into the open folder, an
 PUT_BACK_LEFT_PART_WAY = "the folder could not be put back, and it may have changed; check it with git status"
 IN_PROGRESS = "in-progress"
 UNCARRIED = "uncarried-in-progress"
+CONFLICT_VERSIONS_UNREAD = "the versions of conflicted files the update leaves could not be read"
 
 
 @dataclass(frozen=True)
@@ -102,9 +103,12 @@ def arrived_in_progress(work: Path, holding: Path, base: str, kind: str, finishe
     tree, its git directory, the open folder's commit, the command's kind and whether git finished
     the command. Returns what arrived: what to carry into the folder, or an update to check that
     stays out of it. Returns a sentence when neither can be described."""
+    staged = in_progress.stage_versions(work)
+    if staged is None:
+        return CONFLICT_VERSIONS_UNREAD
     stopped = in_progress.read(work, holding, base)
     if isinstance(stopped, str):
-        return _arrived_uncarried(work, holding, base, kind, stopped)
+        return _arrived_uncarried(work, holding, base, kind, stopped, staged)
     changed = files_brought(work, base, stopped.landed, context=SAW_OWNED)
     names = None if changed is None else tuple(dict.fromkeys((*changed, *stopped.conflicts)))
     incoming = (stopped.incoming,) if stopped.incoming else ()
@@ -113,33 +117,33 @@ def arrived_in_progress(work: Path, holding: Path, base: str, kind: str, finishe
     if versions is not None and merged and merged != stopped.landed:
         merged_names = files_brought(work, base, merged, context=SAW_OWNED)
         versions = None if merged_names is None else (*versions, (merged, merged_names))
-    staged = in_progress.stage_versions(work, stopped)
-    versions = None if versions is None or staged is None else (*versions, *staged)
     if names is None or versions is None:
         return "the files the update brings could not be listed"
     return Arrived(work, names, IN_PROGRESS, stopped.incoming or stopped.landed, base, _head_text(holding), (),
-                   versions=versions, stopped=stopped, finished=finished)
+                   versions=(*versions, *staged), stopped=stopped, finished=finished)
 
 
-def _arrived_uncarried(work: Path, holding: Path, base: str, kind: str, why: str) -> "Arrived | str":
+def _arrived_uncarried(work: Path, holding: Path, base: str, kind: str, why: str,
+                       staged: tuple[tuple[str, tuple[str, ...]], ...]) -> "Arrived | str":
     """Describe a stop that cannot be carried into the folder: an update to check that stays out of
-    it, with the commits it brings and those a sequence of picks or reverts has yet to apply. Takes
-    the holding work tree, its git directory, the open folder's commit, the command's kind and why
-    it stays out. Returns what arrived, or that reason when none of those commits can be read."""
+    it, with the commits it brings, those a sequence of picks or reverts has yet to apply and each
+    version of a conflicted file it leaves. Takes the holding work tree, its git directory, the
+    open folder's commit, the command's kind, why it stays out and those versions. Returns what
+    arrived, or that reason when none of them can be read."""
     operation, incoming = in_progress.incoming_commits(holding)
     sequence = in_progress.sequence_left(work, holding)
     head = stdout(work, ["rev-parse", "--verify", "--quiet", "HEAD"], context=SAW_OWNED).strip()
     if sequence is None or not head:
         return why
     sequenced, left = sequence
-    if not (incoming or left):
+    if not (incoming or left or staged):
         return why
     versions = in_progress.versions_brought(work, base, operation or sequenced, incoming, head, left)
     if versions is None:
         return why
     bring_in = (in_progress.operation_in(holding), incoming[0]) if kind == "pull" and incoming else ()
     return Arrived(work, (), UNCARRIED, incoming[0] if incoming else head, base, _head_text(holding), (),
-                   versions=versions, bring_in=bring_in, left_out=why)
+                   versions=(*versions, *staged), bring_in=bring_in, left_out=why)
 
 
 def _apply_in_progress(repo: Path, bare: Path, arrived: Arrived) -> str:

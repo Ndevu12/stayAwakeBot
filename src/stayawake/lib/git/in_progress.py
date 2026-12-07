@@ -320,34 +320,48 @@ def branch_named(files: dict[str, bytes]) -> str:
     return files.get(f"{_REBASE_STATE}/head-name", b"").decode().strip()
 
 
-def stage_versions(work: Path, stopped: Stopped) -> "tuple[tuple[str, tuple[str, ...]], ...] | None":
-    """Write a tree of the blobs each conflict stage of a stop holds. Takes the holding work tree
-    and the stop. Returns (tree, paths) pairs, one per stage, or None when one cannot be written."""
+def stage_versions(work: Path) -> "tuple[tuple[str, tuple[str, ...]], ...] | None":
+    """Write a tree of the objects each conflict stage of the holding copy's index holds. Takes the
+    holding work tree. Returns (tree, paths) pairs, one per stage, or None for a stage whose tree
+    misses an entry."""
+    stages = unmerged_entries(work)
+    if stages is None:
+        return None
     versions = []
-    for stage in ("1", "2", "3"):
-        entries = [(path, mode, oid) for path, mode, oid, at in stopped.stages if at == stage]
+    for stage in (b"1", b"2", b"3"):
+        entries = sorted((path, mode, oid) for path, listed in stages.items()
+                         for mode, oid, at in listed if at == stage)
         if not entries:
             continue
         tree = _tree_of(work, entries)
         if not tree:
             return None
-        versions.append((tree, tuple(path for path, _, _ in entries)))
+        versions.append((tree, tuple(os.fsdecode(path) for path, _, _ in entries)))
     return tuple(versions)
 
 
-def _tree_of(work: Path, entries: list[tuple[str, str, str]]) -> str:
-    """Write a tree holding each blob at its path. Takes the holding work tree and the (path, mode,
-    object) entries. Returns the tree id, or ""."""
+def _tree_of(work: Path, entries: list[tuple[bytes, bytes, bytes]]) -> str:
+    """Write a tree holding each object at its path. Takes the holding work tree and the (path,
+    mode, object) entries. Returns the tree id, or "" for a tree that misses an entry."""
     private = scratch.new_file("the index of one side of a conflict")
     try:
         private.unlink()
         env = {"GIT_INDEX_FILE": str(private)}
-        feed = b"".join(b"%s %s\t%s\0" % (mode.encode(), oid.encode(), os.fsencode(path))
-                        for path, mode, oid in entries)
+        feed = b"".join(b"%s %s\t%s\0" % (mode, oid, path) for path, mode, oid in entries)
         if stdout_bytes_fed(work, ["update-index", "-z", "--index-info"], feed, env=env, context=SAW_OWNED) is None:
             return ""
         written = run(work, ["write-tree"], env=env, context=SAW_OWNED)
-        return written.stdout.strip() if written is not None and written.returncode == 0 else ""
+        tree = written.stdout.strip() if written is not None and written.returncode == 0 else ""
+        listed = stdout_bytes(work, ["ls-tree", "-r", "-z", "--full-tree", tree], context=SAW_OWNED) if tree else None
+        if listed is None:
+            return ""
+        held = set()
+        for record in listed.split(b"\0"):
+            described, _, path = record.partition(b"\t")
+            parts = described.split(b" ")
+            if len(parts) == 3:
+                held.add((path, parts[0], parts[2]))
+        return tree if held == set(entries) else ""
     except OSError:
         return ""
     finally:

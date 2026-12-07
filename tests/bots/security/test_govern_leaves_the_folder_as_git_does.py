@@ -6,12 +6,14 @@ file git keeps for an operation in progress."""
 from __future__ import annotations
 
 import itertools
+import os
 import shutil
 import subprocess
 from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.security import govern
+from stayawake.lib.git import in_progress, owned
 from stayawake.utils import exitcodes
 from tests.bots.security.test_govern_replays_a_tracking_checkout import _TrackingCheckout
 from tests.support import samples
@@ -368,11 +370,58 @@ class AFindingOnlyOneSideOfAConflictHolds(_BothWays):
     def test_a_payload_in_the_side_a_staged_cherry_pick_brings_is_never_written(self):
         self._held("cherry-pick", "-n", "origin/evil~1")
 
+    def test_a_payload_in_the_base_a_sequence_of_picks_leaves_in_the_index_is_never_written(self):
+        ran = self._held("cherry-pick", "origin/evil", "origin/main")
+        self.assertTrue((ran.theirs / ".git" / "sequencer").is_dir())
+        self._only_the_index_holds_the_payload(ran, "1")
+
     def test_a_payload_git_merges_as_binary_and_leaves_only_in_the_index_is_never_written(self):
         self.write(self.open, ".gitattributes", "a.js binary\n")
         self.commit(self.open, "a.js merges as binary")
         ran = self._held("cherry-pick", "-n", "origin/evil~1")
         self._only_the_index_holds_the_payload(ran, "3")
+
+
+class AFindingInAConflictThatStaysOutOfTheFolder(_BothWays):
+    """An upstream branch whose first commit adds a.js holding the payload and whose second makes it
+    clean, each pointing the link `link` somewhere else, and a folder with its own a.js and link."""
+
+    def _link(self, repo: Path, target: str) -> None:
+        link = self.owned(repo) / "link"
+        if os.path.lexists(link):
+            link.unlink()
+        os.symlink(target, link)
+
+    def arrange(self) -> None:
+        self.git(self.upstream, "checkout", "-q", "-b", "evil")
+        self.write(self.upstream, "a.js", _PAYLOAD)
+        self._link(self.upstream, "first")
+        self.commit(self.upstream, "a payload")
+        self.write(self.upstream, "a.js", "theirs clean\n")
+        self._link(self.upstream, "second one")
+        self.commit(self.upstream, "theirs clean")
+        self.git(self.upstream, "checkout", "-q", "main")
+        self.write(self.open, "a.js", "mine\n")
+        self._link(self.open, "the folder's own")
+        self.commit(self.open, "mine")
+
+    def test_a_payload_in_the_base_of_a_stop_left_out_of_the_folder_is_never_written(self):
+        ran = self._held("cherry-pick", "origin/evil")
+        self.assertFalse((ran.theirs / ".git" / "sequencer").exists())
+        self.assertIn("120000", self.git(ran.theirs, "ls-files", "-u", "link"))
+        self.assertIn(" 1\ta.js", self.git(ran.theirs, "ls-files", "-u", "a.js"))
+
+
+class ATreeOfOneSideOfAConflict(_BothWays):
+
+    def test_a_side_whose_entries_git_cannot_all_hold_in_one_tree_is_not_written(self):
+        owned.own(self.open)
+        self.addCleanup(owned.disown, self.open)
+        self.write(self.open, "one.txt", "one\n")
+        self.write(self.open, "two.txt", "two\n")
+        one, two = (self.git(self.open, "hash-object", "-w", name).strip().encode() for name in ("one.txt", "two.txt"))
+        self.assertTrue(in_progress._tree_of(self.open, [(b"d", b"100644", one)]))
+        self.assertEqual(in_progress._tree_of(self.open, [(b"d", b"100644", one), (b"d/y", b"100644", two)]), "")
 
 
 if __name__ == "__main__":
