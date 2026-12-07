@@ -257,8 +257,8 @@ def _scan_one_target_inner(scope, display: str, opts, sigs, allowlist, workers: 
         scanner.attach_history_note(result, str(scope.root), opts, sigs, allowlist)
     if not scope.is_repo and not files and not result.findings:
         result.error = scan_workers.NOTHING_TO_READ
-    elif not result.error:
-        result.error = scan_workers.unsure_reason(scope, sigs)
+    else:
+        result.keep_first_error(scan_workers.unsure_reason(scope, sigs))
     result.notes.extend(scan_workers.notes_for(scope, set(reader.pruned_dirs)))
     return result
 

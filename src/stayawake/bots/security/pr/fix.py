@@ -329,7 +329,7 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
             remove_lockfiles=not installed.lockfile_stays(),
             choose_dependencies=choose_dependencies)
         chosen_dependencies = choose_dependencies(findings)
-        if _removable(findings) and not scan.remediation_blocker:
+        if _removable(findings) and not scan.error_besides_unchecked_merges:
             lockfiles_removed = list(
                 getattr(checkout.report, "removed_lockfiles", None) or ())
             if not installed.lockfile_stays():
@@ -337,8 +337,11 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
                     wt, keep=getattr(opts, "keep_dirs", ()) or ())
             lockfile_changes = _lockfile_changes(wt, lockfiles_removed)
         state, detail = checkout_of(checkout)
-        seen = _CheckoutSeen(state, detail, held.history_holds(
-            repo, checkout.cleared, baseref, signatures, allowlist, opts, fix_branch=branch),
+        history = held.history_holds(repo, checkout.cleared, baseref, signatures, allowlist, opts,
+                                     fix_branch=branch)
+        if scan.merges_left_unchecked:
+            history = replace(history, merges_left_unchecked=scan.merges_left_unchecked)
+        seen = _CheckoutSeen(state, detail, history,
             arrivals_for_fix.arrivals_beside(repo, checkout.cleared, findings, signatures,
                                              allowlist, opts, resolver=resolver, baseref=baseref,
                                              fix_branch=branch),
@@ -347,7 +350,7 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
 
         def stopped(text: str) -> tuple[_Stopped, Path]:
             return _Stopped(BaseState.ABORTED, text, base, seen), wt
-        if not scan.remediation_blocker:
+        if not scan.error_besides_unchecked_merges:
             applied = (lockfile_changes + _manifest_changes(wt, findings, chosen_dependencies)
                        + remediation.apply(wt, remediation.plan(findings), rollback))
             taken_out, not_taken = _take_out_arrivals(wt, seen.arrivals.take_out, rollback)
@@ -420,7 +423,7 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
 
             rescan = _scan()
             auto = []
-            if not rescan.remediation_blocker:
+            if not rescan.error_besides_unchecked_merges:
                 auto = [f for f in _blocking(_freeze(rescan.findings)) if remediation.is_auto_fixable(f)]
             if auto:
                 applied += remediation.remove_residual(wt, auto, rollback)
@@ -489,7 +492,7 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
             if suspicious:
                 return _Fix(base, branch, [], (), suspicious, findings, advisories, (),
                             checkout=seen), wt
-            if scan.error or done.error:
+            if scan.error_besides_unchecked_merges or done.error_besides_unchecked_merges:
                 return stopped("ABORTED — scan did not finish")
             if seen.arrivals.undecided:
                 text = f"'{base}' has no confirmed finding left"

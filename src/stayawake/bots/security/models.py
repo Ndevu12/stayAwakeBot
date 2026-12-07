@@ -124,13 +124,19 @@ class ScanResult:
     merges_left_unchecked: str | None = None
 
     @property
-    def remediation_blocker(self) -> str | None:
-        """Name what keeps saw from removing anything on this result's findings. Returns the error, or
-        None when there is no error or it names nothing but merge commits the history check left
-        unchecked."""
+    def error_besides_unchecked_merges(self) -> str | None:
+        """Name why the scan is incomplete, apart from merge commits the history check left unchecked.
+        Returns the error, None when it names nothing else."""
         if self.error is None or self.error == self.merges_left_unchecked:
             return None
         return self.error
+
+    def keep_first_error(self, reason: str | None) -> None:
+        """Record why the scan is incomplete, keeping any earlier reason and naming unchecked merge
+        commits after it. Takes the reason, None for none."""
+        if not reason or reason == self.merges_left_unchecked or self.error_besides_unchecked_merges:
+            return
+        self.error = "; ".join(filter(None, (reason, self.merges_left_unchecked)))
 
     @property
     def verdict(self) -> str:

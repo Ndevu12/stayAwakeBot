@@ -6,12 +6,16 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.bots.security import pr
+from stayawake.bots.security import pr, scanner
 from stayawake.bots.security.matchers import git_history
 from stayawake.bots.security.models import Finding, ScanResult, Severity
+from stayawake.bots.security.pr import amend
+from stayawake.bots.security.pr.fix_verdict import Grade
+from stayawake.bots.security.pr.outcome import AmendOutcome, Cause
 from stayawake.bots.security.remediation import Change, installed, live
 from stayawake.bots.security.resolution import REPOSITORY, LocalTarget
 from stayawake.bots.security.scanner import scan_target
+from stayawake.bots.security import kept_copies
 from stayawake.bots.security.service import run
 from stayawake.bots.security.signatures import load_signatures
 from stayawake.bots.security.targets import LocalRepoTarget, ScanOptions
@@ -92,7 +96,15 @@ class ScanSaysWhenMergesAreLeftUnchecked(GitSandbox):
                                           False, {"parallel_min_files": 0})
         self.assertTrue(ran)
         self.assertEqual(result.error, "1 of 3 merge commits were not checked")
-        self.assertIsNone(result.remediation_blocker)
+        self.assertIsNone(result.error_besides_unchecked_merges)
+
+    def test_a_history_reading_never_calls_stored_versions_unread_for_unchecked_merges(self):
+        repo, _ = self._repository_with_merges(["one", "two", "three"])
+        result = ScanResult(target="repo", source="local")
+        with mock.patch.object(git_history, "MOST_MERGES_CHECKED", 2):
+            scanner.attach_history_note(result, str(repo), ScanOptions(history=True), load_signatures(), [])
+        self.assertTrue(result.notes)
+        self.assertFalse(any("could not be read at all" in note for note in result.notes), result.notes)
 
     def test_the_checkout_is_still_cleared_when_merges_are_left_unchecked(self):
         repo, _ = self._repository_with_merges(["one", "two", "three"])
@@ -105,47 +117,101 @@ class ScanSaysWhenMergesAreLeftUnchecked(GitSandbox):
         self.assertFalse((repo / installed.INSTALLED_DIR).exists(), "the installed tree was left")
 
 
+_LEFT = "1 of 3 merge commits were not checked"
+
+
 class SawFixPrStillRemovesWhenMergesAreLeftUnchecked(unittest.TestCase):
-    def test_the_fix_is_applied_and_proposed(self):
-        left = "1 of 3 merge commits were not checked"
-        finding = Finding("x", "code-loader", Severity.CRITICAL, "postcss.config.mjs", "loader",
-                          remediation="strip-appended-payload")
-        infected = ScanResult("owner/repo", "local", [finding], error=left, merges_left_unchecked=left)
-        clean = ScanResult("owner/repo", "local", [], error=left, merges_left_unchecked=left)
+    def _submit(self, *first_findings):
+        """Run `saw fix --pr` over scans that leave merges unchecked. Takes the findings of the first
+        scan. Returns the verdict, the removal mock and the pull request mock."""
+        infected = ScanResult("owner/repo", "local", list(first_findings), error=_LEFT,
+                              merges_left_unchecked=_LEFT)
+        clean = ScanResult("owner/repo", "local", [], error=_LEFT, merges_left_unchecked=_LEFT)
         scans = [infected, clean, clean]
         change = Change("strip-payload", "postcss.config.mjs")
         with _patch_git(), _checkout_reads(scans[0]), \
                 mock.patch.object(pr.fix, "scan_target",
                                   side_effect=lambda *a, **k: scans.pop(0) if scans else clean), \
-                mock.patch.object(pr.remediation, "plan", return_value=[change]), \
-                mock.patch.object(pr.remediation, "apply", return_value=[change]) as apply, \
+                mock.patch.object(pr.remediation, "plan", return_value=[change] if first_findings else []), \
+                mock.patch.object(pr.remediation, "apply",
+                                  return_value=[change] if first_findings else []) as apply, \
                 mock.patch.object(pr.github_api, "list_open_pulls", return_value=[]), \
                 mock.patch.object(pr.github_api, "add_labels"), \
                 mock.patch.object(pr.github_api, "remove_label"), \
                 mock.patch.object(pr.github_api, "create_pull",
                                   return_value=ApiRead(value={"number": 99, "html_url": "u"})) as create:
-            outcome = _line(pr.submit_fix_pr(Path("/repo"), object(), {}, [], token="t"))
+            verdict = pr.submit_fix_pr(Path("/repo"), object(), {}, [], token="t")
+        return verdict, apply, create
+
+    def test_the_fix_is_applied_and_proposed(self):
+        finding = Finding("x", "code-loader", Severity.CRITICAL, "postcss.config.mjs", "loader",
+                          remediation="strip-appended-payload")
+        verdict, apply, create = self._submit(finding)
         apply.assert_called_once()
         create.assert_called_once()
-        self.assertIn("opened PR #99", outcome)
+        self.assertIn("opened PR #99", _line(verdict))
+
+    def test_a_fix_that_removed_something_still_names_the_unchecked_merges(self):
+        finding = Finding("x", "code-loader", Severity.CRITICAL, "postcss.config.mjs", "loader",
+                          remediation="strip-appended-payload")
+        verdict, _, _ = self._submit(finding)
+        self.assertIs(verdict.grade, Grade.NEEDS_REVIEW)
+        self.assertIn(f"{_LEFT}, so your history is not called clean", _line(verdict))
+
+    def test_nothing_to_fix_still_names_the_unchecked_merges(self):
+        verdict, apply, create = self._submit()
+        create.assert_not_called()
+        self.assertNotIn("scan did not finish", _line(verdict))
+        self.assertIs(verdict.grade, Grade.NEEDS_REVIEW)
+        self.assertIn(f"{_LEFT}, so your history is not called clean", _line(verdict))
+
+
+class AmendNamesTheUncheckedMerges(unittest.TestCase):
+    def test_the_outcome_carries_the_unchecked_merges_and_needs_review(self):
+        def history_outcome(*args, found, **kwargs):
+            found.merges_left_unchecked = _LEFT
+            return AmendOutcome("o/r", False)
+
+        with mock.patch.object(amend, "_history_outcome", side_effect=history_outcome):
+            outcome = amend.amend_outcome(Path("/repo"), "o/r", ScanOptions(), {}, [], "t")
+        self.assertIn(Cause.MERGES_LEFT_UNCHECKED, [reason.cause for reason in outcome.reasons])
+        self.assertTrue(outcome.needs_review)
 
 
 class RemediationBlocker(unittest.TestCase):
     def test_merges_left_unchecked_alone_never_block_removal(self):
         left = "1 of 3 merge commits were not checked"
         result = ScanResult(target="t", source="local", error=left, merges_left_unchecked=left)
-        self.assertIsNone(result.remediation_blocker)
+        self.assertIsNone(result.error_besides_unchecked_merges)
 
     def test_any_other_error_still_blocks_removal(self):
         left = "1 of 3 merge commits were not checked"
         both = ScanResult(target="t", source="local", error=f"1 path(s) unreadable: a.js; {left}",
                           merges_left_unchecked=left)
-        self.assertEqual(both.remediation_blocker, both.error)
+        self.assertEqual(both.error_besides_unchecked_merges, both.error)
         failed = ScanResult(target="t", source="local", error="scan worker failed: OSError")
-        self.assertEqual(failed.remediation_blocker, "scan worker failed: OSError")
+        self.assertEqual(failed.error_besides_unchecked_merges, "scan worker failed: OSError")
 
     def test_a_result_with_no_error_has_no_blocker(self):
-        self.assertIsNone(ScanResult(target="t", source="local").remediation_blocker)
+        self.assertIsNone(ScanResult(target="t", source="local").error_besides_unchecked_merges)
+
+    def test_a_later_reason_is_kept_beside_unchecked_merges(self):
+        result = ScanResult(target="t", source="local", error=_LEFT, merges_left_unchecked=_LEFT)
+        result.keep_first_error("a.js could not be read")
+        self.assertEqual(result.error, f"a.js could not be read; {_LEFT}")
+        self.assertEqual(result.error_besides_unchecked_merges, result.error)
+
+    def test_an_earlier_reason_still_wins_over_a_later_one(self):
+        result = ScanResult(target="t", source="local", error="first")
+        result.keep_first_error("second")
+        self.assertEqual(result.error, "first")
+
+    def test_kept_copies_git_cannot_list_still_block_removal_past_unchecked_merges(self):
+        result = ScanResult(target="t", source="local", error=_LEFT, merges_left_unchecked=_LEFT)
+        with mock.patch.object(kept_copies, "proven", return_value=None):
+            scanner._grade_kept_copies(result, Path("/repo"))
+        self.assertIsNotNone(result.error_besides_unchecked_merges)
+        self.assertIn(_LEFT, result.error)
 
 
 if __name__ == "__main__":

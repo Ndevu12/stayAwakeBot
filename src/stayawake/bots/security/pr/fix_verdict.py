@@ -111,11 +111,13 @@ class HistoryHold:
 class History:
     """What the history still stores at the paths the run cleared from the checkout.
 
-    `unread` names why git could not answer, "" when it could.
+    `unread` names why git could not answer, "" when it could. `merges_left_unchecked` names the
+    merge commits the scan's history check did not reach, "" when it reached them all.
     """
 
     holds: tuple[HistoryHold, ...] = ()
     unread: str = ""
+    merges_left_unchecked: str = ""
 
 
 @dataclass(frozen=True)
@@ -165,7 +167,7 @@ class FixVerdict:
         """Grade the remaining work, anything not known to be settled needing review. Returns the
         grade."""
         if (self.checkout not in (Checkout.CLEAN, Checkout.CLEANED) or self.history.unread
-                or self.arrivals.undecided or self.kept_packages
+                or self.history.merges_left_unchecked or self.arrivals.undecided or self.kept_packages
                 or not isinstance(self.base_fix, BaseFix) or self.base_fix.state not in _SETTLED):
             return Grade.NEEDS_REVIEW
         if self.history.holds or self.arrivals.taken_out_held:
@@ -346,6 +348,13 @@ def _arrival_lines(found: Arrivals, detail: bool) -> list[str]:
     return lines
 
 
+def _unchecked_merges_line(history: History) -> str:
+    """Say that the history check did not reach every merge commit. Takes the history. Returns the
+    sentence."""
+    return (f"{textsafe.plain(history.merges_left_unchecked, 200)}, so your history is not called "
+            "clean")
+
+
 def render_fix_verdict(verdict: FixVerdict, detail: bool = False) -> str:
     """Render the operator's account of one repository's run. Takes the verdict and whether paths
     may be named. Returns the text."""
@@ -360,6 +369,8 @@ def render_fix_verdict(verdict: FixVerdict, detail: bool = False) -> str:
     if verdict.history.unread:
         lines.append(_INDENT + "git could not say what your history holds, so it is not called "
                      "clean")
+    if verdict.history.merges_left_unchecked:
+        lines.append(_INDENT + _unchecked_merges_line(verdict.history))
     lines += _taken_out_lines(verdict.arrivals, verdict.base_fix, detail)
     lines += [_INDENT + line for line in _arrival_lines(verdict.arrivals, detail)]
     if verdict.kept_packages:
@@ -394,6 +405,8 @@ def _left_for_review(verdict: "FixVerdict") -> list[str]:
     items += [line.strip() for line in _taken_out_lines(verdict.arrivals, verdict.base_fix, False)]
     if verdict.history.unread:
         items.append("git could not say what your history holds, so it is not called clean")
+    if verdict.history.merges_left_unchecked:
+        items.append(_unchecked_merges_line(verdict.history))
     items += _arrival_lines(verdict.arrivals, False)
     if verdict.kept_packages:
         items.append("your project still declares known-malicious packages; to remove them:")

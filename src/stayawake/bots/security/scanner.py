@@ -130,7 +130,7 @@ def joined(first: ScanResult, second: ScanResult) -> ScanResult:
         seen = [item.to_dict() for item in kept]
         kept.extend(item for item in added if item.to_dict() not in seen)
     first.notes.extend(note for note in second.notes if note not in first.notes)
-    first.error = first.error or second.error
+    first.keep_first_error(second.error)
     first.stored_payload = first.stored_payload or second.stored_payload
     return first
 
@@ -216,8 +216,7 @@ def _grade_kept_copies(result: ScanResult, root: Path) -> None:
     git could not say which copies are kept."""
     copies = kept_copies.proven(root)
     if copies is None:
-        result.error = result.error or (f"git could not say what {ROLLBACK_DIR}/ holds; run "
-                                        "`saw scan` again")
+        result.keep_first_error(f"git could not say what {ROLLBACK_DIR}/ holds; run `saw scan` again")
         return
     if not copies:
         return
@@ -370,7 +369,7 @@ def _history_residue_note(root, opts, signatures, allowlist) -> HistoryReading:
         result = scan_target(target, signatures, allowlist)
         hits += [f for f in result.findings if f.confidence == CONFIRMED and not f.commit_sha]
         unread |= set(target.read_errors)
-        if result.error:
+        if result.error_besides_unchecked_merges:
             unread |= set(target.iter_files()) - {f.path for f in result.findings}
         elsewhere |= target.kept_elsewhere
     beyond = sum(max(len(v) - _HISTORY_ROUNDS, 0) for v in versions.values())
