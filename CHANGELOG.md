@@ -36,6 +36,10 @@ reader, not the mechanism or the weakness it closed.
   only when they hold a full path, and says when one does not.
 
 ### Fixed
+- A pnpm 12 install no longer reports its locked packages as off the lockfile (`ghost-package`).
+  saw now reads every YAML document of a `pnpm-lock.yaml`, so the dependency advisory audit covers
+  those projects again, and a package bundled inside a locked parent counts as the parent's own when
+  the parent's lockfile entry names it. (#2082)
 - `saw scan --pager` writes the report to the terminal itself when the pager is killed or closes
   without reading it, instead of losing it. Quitting the pager, after reading all of the report
   or part of it, writes nothing more.
