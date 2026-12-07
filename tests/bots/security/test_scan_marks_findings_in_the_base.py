@@ -8,8 +8,12 @@ import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from stayawake.bots.security import service
+from stayawake.bots.security.service import workers as scan_workers
+from stayawake.bots.security.signatures import load_signatures
+from stayawake.bots.security.targets import LocalRepoTarget, ScanOptions
 from stayawake.bots.security.sinks.render import render_markdown, render_terminal
 from tests.support.gitrepo import GitSandbox
 from tests.support.samples import loader_line
@@ -98,6 +102,32 @@ class AFindingInAFile(GitSandbox):
             self.assertEqual(len(marked), in_base)
             self.assertTrue(all(base[:10] in text for text in marked), report)
         self.assertIn(line, render_terminal(payload))
+
+
+class ARemoteTarget(GitSandbox):
+    def test_a_fetched_base_marks_the_clones_findings(self):
+        repo = self.new_repo()
+        self.write(repo, "app.js", LOADER)
+        base = self.commit(repo, "base")
+        self.write(repo, "new.js", LOADER)
+        self.commit(repo, "head")
+
+        class Fetched(LocalRepoTarget):
+            def __init__(self, slug, opts, token=None):
+                super().__init__(repo, slug, opts)
+
+            def clone(self):
+                return True
+
+            def cleanup(self):
+                return None
+
+        job = scan_workers.RemoteScanJob("your-org/repo", ScanOptions(), None, load_signatures(), [], base)
+        with mock.patch.object(scan_workers, "RemoteRepoTarget", Fetched):
+            result = scan_workers.scan_remote(job).result
+        self.assertEqual(result.base, base)
+        self.assertEqual({(finding.path, finding.in_base) for finding in result.findings},
+                         {("app.js", True), ("new.js", False)})
 
 
 class AFindingInACommit(GitSandbox):
