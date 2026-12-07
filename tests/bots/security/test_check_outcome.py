@@ -164,6 +164,13 @@ class TestTheRunnerDiscriminatorReadsWhatTheCheckReads(unittest.TestCase):
     re-implemented the parse with a weaker test — "contains a dot" — so it passed over a live
     registration while the extractor read a column of file paths."""
 
+    def setUp(self):
+        super().setUp()
+        # These cases feed the runner a manager's output; finding the manager is not what they test.
+        found = mock.patch.object(runner.onpath, "resolved", side_effect=list)
+        found.start()
+        self.addCleanup(found.stop)
+
     def _launchctl(self, stdout, rc=0):
         def fake(cmd, **_kw):
             if cmd[0] == "launchctl":

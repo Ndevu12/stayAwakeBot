@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import os
-import shutil
 import sys
+
+from stayawake.utils import onpath, own_command
 
 
 def _names() -> tuple[str, ...]:
@@ -22,6 +23,21 @@ def _packaged(names: tuple[str, ...]) -> str | None:
             return candidate
     return None
 
+def _beside_saw(names: tuple[str, ...]) -> str | None:
+    """Find a program in the folder the running saw was started from. Returns its path, or None.
+    Only an absolute start path names that folder: a relative one, or `-c`, would name the folder
+    saw runs in."""
+    started_as = own_command.started_from()
+    if started_as is None:
+        return None
+    folder = os.path.dirname(started_as)
+    for name in names:
+        candidate = os.path.join(folder, name)
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
 def session_binary() -> str | None:
     """Find the program an editor keeps open. Returns its path, or None when it is not installed."""
     named = os.environ.get("SAW_MCP_BIN", "").strip()
@@ -30,13 +46,11 @@ def session_binary() -> str | None:
     packaged = _packaged(_names())
     if packaged:
         return packaged
-    folder = os.path.dirname(os.path.abspath(sys.argv[0]))
+    beside = _beside_saw(_names())
+    if beside:
+        return beside
     for name in _names():
-        candidate = os.path.join(folder, name)
-        if os.path.isfile(candidate):
-            return candidate
-    for name in _names():
-        found = shutil.which(name)
+        found = onpath.program_on_path(name)
         if found:
             return found
     return None
@@ -57,13 +71,11 @@ def standin_binary() -> str | None:
     packaged = _packaged(_standin_names())
     if packaged:
         return packaged
-    folder = os.path.dirname(os.path.abspath(sys.argv[0]))
+    beside = _beside_saw(_standin_names())
+    if beside:
+        return beside
     for name in _standin_names():
-        candidate = os.path.join(folder, name)
-        if os.path.isfile(candidate):
-            return candidate
-    for name in _standin_names():
-        found = shutil.which(name)
+        found = onpath.program_on_path(name)
         if found:
             return found
     return None

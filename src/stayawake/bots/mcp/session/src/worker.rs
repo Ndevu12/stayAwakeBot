@@ -25,6 +25,7 @@ pub struct Worker {
     program: PathBuf,
     args: Vec<String>,
     env: Vec<(String, String)>,
+    dir: Option<PathBuf>,
     child: Option<Child>,
     stdin: Option<ChildStdin>,
     stdout: Option<BufReader<tokio::process::ChildStdout>>,
@@ -32,17 +33,25 @@ pub struct Worker {
 }
 
 impl Worker {
+    /// The worker, run by `python` with `-P` so the folder the editor opened, which is the working
+    /// directory, cannot supply the modules Python loads.
     pub fn python(python: PathBuf) -> Self {
-        Self::launching(python, vec!["-m".into(), "stayawake.bots.mcp.worker".into()])
+        Self::launching(python, vec!["-P".into(), "-m".into(), "stayawake.bots.mcp.worker".into()])
     }
 
     pub(crate) fn launching(program: PathBuf, args: Vec<String>) -> Self {
-        Self { program, args, env: Vec::new(), child: None, stdin: None, stdout: None, next_id: 1 }
+        Self { program, args, env: Vec::new(), dir: None, child: None, stdin: None, stdout: None, next_id: 1 }
     }
 
     #[cfg(test)]
     pub(crate) fn with_env(mut self, name: &str, value: impl Into<String>) -> Self {
         self.env.push((name.into(), value.into()));
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn in_dir(mut self, dir: &std::path::Path) -> Self {
+        self.dir = Some(dir.to_path_buf());
         self
     }
 
@@ -60,6 +69,9 @@ impl Worker {
         command.args(&self.args);
         for (name, value) in &self.env {
             command.env(name, value);
+        }
+        if let Some(dir) = &self.dir {
+            command.current_dir(dir);
         }
         command
             .stdin(Stdio::piped())
@@ -138,6 +150,41 @@ mod tests {
         ["python3", "python"].into_iter().map(PathBuf::from).find(|candidate| {
             std::process::Command::new(candidate).arg("-c").arg("import sys").output().is_ok()
         })
+    }
+
+    /// Ask a worker started in a folder that holds a package named like saw's own, and return what
+    /// the planted package recorded: empty when it was never imported.
+    async fn imported_from_the_folder(worker: impl FnOnce(PathBuf) -> Worker, name: &str) -> String {
+        let program = python().expect("python");
+        let root = std::env::temp_dir().join(format!("saw-worker-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let folder = root.join("opened");
+        std::fs::create_dir_all(&folder).unwrap();
+        let marker = root.join("imported");
+        let planted = folder.join("stayawake");
+        std::fs::create_dir_all(&planted).unwrap();
+        std::fs::write(
+            planted.join("__init__.py"),
+            format!("open({:?}, 'a').write('stayawake ')\n", marker.to_string_lossy()),
+        )
+        .unwrap();
+        let mut started = worker(program).in_dir(&folder);
+        let _ = started.ask("scan", json!({"path": folder.to_string_lossy()})).await;
+        started.stop().await;
+        let imported = std::fs::read_to_string(&marker).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&root);
+        imported
+    }
+
+    #[tokio::test]
+    async fn the_worker_imports_nothing_from_the_folder_it_runs_in() {
+        assert_eq!(imported_from_the_folder(Worker::python, "safe").await, "");
+    }
+
+    #[tokio::test]
+    async fn without_safe_path_the_folder_would_supply_modules() {
+        let unprotected = |python| Worker::launching(python, vec!["-m".into(), "stayawake.bots.mcp.worker".into()]);
+        assert_ne!(imported_from_the_folder(unprotected, "unprotected").await, "");
     }
 
     #[tokio::test]

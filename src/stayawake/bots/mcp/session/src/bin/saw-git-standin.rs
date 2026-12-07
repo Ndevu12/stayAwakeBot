@@ -18,7 +18,7 @@ use std::fs;
 use std::io::{self, BufRead, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::{exit, Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use saw_mcp::editor_questions::{self, Asked, Question, QuestionsFolder};
 use saw_mcp::folder_guard::{self, kept_settings, Fingerprint, RunWith};
@@ -1065,28 +1065,42 @@ fn run_then_scan(real: &Path, saw: &Path, args: &[String], folder: &str) -> i32 
     code
 }
 
+/// Find saw: the placer's full path to it, else the first on PATH.
 fn real_saw() -> Option<PathBuf> {
-    if let Some(p) = env::var_os("SAW_BIN") {
-        let p = PathBuf::from(p);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    which("saw", None)
+    placed_program("SAW_BIN", "saw").or_else(|| which("saw", None))
 }
 
-/// The real program, never this stand-in. Prefer the placer's explicit path, else search PATH
+/// The real program, never this stand-in. Prefer the placer's full path to it, else search PATH
 /// skipping this executable's own directory.
 fn real_tool(tool: &str) -> Option<PathBuf> {
     let var = if tool == "git" { "SAW_REAL_GIT" } else { "SAW_REAL_GH" };
-    if let Some(p) = env::var_os(var) {
-        let p = PathBuf::from(p);
-        if p.is_file() {
-            return Some(p);
-        }
+    placed_program(var, tool).or_else(|| {
+        let me = env::current_exe().ok();
+        which(tool, me.as_deref().and_then(|p| p.parent()))
+    })
+}
+
+/// Read the path to a program the placer set in the environment. Takes the setting's name and the
+/// program's. Returns the path when it is a full path to a file. A path that is not a full one is
+/// not used and is named once on stderr.
+fn placed_program(setting: &'static str, program: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(env::var_os(setting).filter(|value| !value.is_empty())?);
+    if !path.is_absolute() {
+        say_once_not_a_full_path(setting, program);
+        return None;
     }
-    let me = env::current_exe().ok();
-    which(tool, me.as_deref().and_then(|p| p.parent()))
+    path.is_file().then_some(path)
+}
+
+/// Say on stderr, once for each setting, that it names a program by a path that is not a full one
+/// and was not used. Takes the setting's name and the program's.
+fn say_once_not_a_full_path(setting: &'static str, program: &str) {
+    static SAID: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut said = SAID.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if !said.contains(&setting) {
+        said.push(setting);
+        eprintln!("saw: {setting} is not a full path and was not used; looking for {program} on PATH instead.");
+    }
 }
 
 /// Find a program on PATH, never this stand-in. Takes its name and a folder to pass over. Returns
@@ -1096,6 +1110,11 @@ fn which(program: &str, skip_dir: Option<&Path>) -> Option<PathBuf> {
     let skipped = skip_dir.and_then(|dir| platform::file_id(dir).ok());
     let names = platform::program_file_names(program);
     for dir in env::split_paths(&env::var_os("PATH").unwrap_or_default()) {
+        // An empty or relative entry means the folder this runs in, the project, which must never
+        // supply the program run in git's place.
+        if !dir.is_absolute() {
+            continue;
+        }
         if skipped.is_some() && platform::file_id(&dir).ok() == skipped {
             continue;
         }
@@ -1246,6 +1265,14 @@ fn admin_install(saw: Option<String>) -> i32 {
         eprintln!("saw govern: turning the check on for every terminal is not available on this system yet; nothing changed.");
         return 1;
     }
+    // Only an absolute path to a saw that exists, checked before anything is placed: a bare name would be looked up from each terminal's current folder.
+    let Some(saw_path) = saw
+        .filter(|path| Path::new(path).is_absolute() && Path::new(path).is_file())
+        .or_else(|| real_saw().filter(|p| p.is_absolute()).map(|p| p.to_string_lossy().into_owned()))
+    else {
+        eprintln!("saw govern: cannot tell where saw is installed; run `saw govern install` from a saw on PATH.");
+        return 1;
+    };
     let me = match env::current_exe() {
         Ok(p) => p,
         Err(_) => {
@@ -1269,9 +1296,6 @@ fn admin_install(saw: Option<String>) -> i32 {
             placed.push(name);
         }
     }
-    let saw_path = saw
-        .or_else(|| real_saw().map(|p| p.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| "saw".into());
     if fs::write(&act, activate_text(&shim, &saw_path)).is_err() {
         eprintln!("saw govern: could not write {}", act.display());
         return 1;

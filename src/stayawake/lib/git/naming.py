@@ -23,7 +23,19 @@ def choose_branch(name: str, *, exists, fast_forwardable, limit: int = 20) -> st
     if not exists(name) or fast_forwardable(name):
         return name
     for n in range(2, limit + 1):
-        candidate = f"{name}-{n}"
+        candidate = _sibling(name, n)
         if not exists(candidate) or fast_forwardable(candidate):
             return candidate
     return name
+
+
+def _sibling(name: str, number: int) -> str:
+    """Name the numbered sibling of a branch. Takes the branch and the number. Returns the name."""
+    return f"{name}-{number}"
+
+
+def passed_over(name: str, chosen: str, *, limit: int = 20) -> list[str]:
+    """Name the branches `choose_branch` passed over to reach `chosen`. Takes the name it was given,
+    the one it chose and its limit. Returns them in the order they were tried."""
+    tried = [name] + [_sibling(name, n) for n in range(2, limit + 1)]
+    return tried[:tried.index(chosen)] if chosen in tried else []

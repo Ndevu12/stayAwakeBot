@@ -164,6 +164,9 @@ def render_terminal(payload: dict[str, Any], *, color: bool = False,
                     ev = _shown_evidence(f["evidence"], textsafe.quoted,
                                          composed=f.get("composed_evidence", False))
                     out.append(f"        found: {ev}")
+                if f.get("refs"):
+                    discard = f"`{textsafe.plain(_discard_command(r))}`"
+                    out.append(f"        {_carried_by(f['refs'], discard, textsafe.plain)}")
                 if f.get("fix_advice"):                          # actionable remediation
                     out.append(f"        {MARKER['detail']} fix: {textsafe.plain(f['fix_advice'])}")
                 if f.get("reference"):
@@ -279,6 +282,26 @@ def _named(targets: list[str]) -> str:
     return ", ".join(targets[:3]) + (f" and {more} more" if more > 0 else "")
 
 
+def _carried_by(refs, discard: str, encode) -> str:
+    """Say which branches carry a finding in history. Takes their short names, the command that
+    removes saw's fix branches as the surface shows it, and the surface's escaping. Returns the
+    line, naming that command when only saw's own fix branches carry it."""
+    from stayawake.bots.security.pr.branches import is_fix_branch
+    named = _named([encode(ref) for ref in refs])
+    if not all(is_fix_branch(ref) for ref in refs):
+        return f"on: {named}"
+    which = "saw's own fix branch; once the base branch is clean, remove it" if len(refs) == 1 \
+        else "saw's own fix branches; once the base branch is clean, remove them"
+    return f"only on: {named} — {which} with {discard}"
+
+
+def _discard_command(result: dict[str, Any]) -> str:
+    """Build the command that removes saw's fix branches from one target. Takes the target's
+    result. Returns the command."""
+    remote = " --remote" if result.get("source") == "remote" else ""
+    return f"saw discard --branch{remote} {result.get('target') or '.'}"
+
+
 _LOC_LIMIT = 300          # textsafe's own default; named here because `_loc` budgets against it
 
 _URL_SAFE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -359,6 +382,9 @@ def render_markdown(payload: dict[str, Any]) -> str:
                 ev = _fmt_evidence(f["evidence"], textsafe.code,
                                    composed=f.get("composed_evidence", False))
                 out.append(f"  - evidence: {ev}")
+            if f.get("refs"):
+                discard = textsafe.code(_discard_command(r))
+                out.append(f"  - {_carried_by(f['refs'], discard, textsafe.code)}")
             if f.get("fix_advice"):                              # actionable remediation
                 # code-span the advice: it embeds an unvalidated package name, and a bare Markdown
                 # string would let `x](http://evil)` render as an active link (textsafe.code contract).

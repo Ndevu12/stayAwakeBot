@@ -11,6 +11,7 @@ from stayawake.bots.security.matchers.base import Matcher, build_confirmed_loade
 from stayawake.bots.security.matchers.content import matching_signatures
 from stayawake.bots.security.matchers.npm_manifest import lifecycle_scripts
 from stayawake.bots.security.dependencies.installed import stated_at
+from stayawake.lib.git.history_tips import refs_containing
 from stayawake.lib.git.merge import ReadBudget
 from stayawake.lib.git.merge.liveness import (introduced_liveness, describe,
                                               PRESENT, CHANGED, GONE, UNKNOWN)
@@ -151,6 +152,10 @@ class GitHistoryMatcher(Matcher):
             if merges is None:
                 target.read_errors.append("the merge commits could not be listed")
                 return findings
+            if len(merges) > MOST_MERGES_CHECKED:
+                left = getattr(target, "merges_left_unchecked", target.read_errors)
+                left.append(f"{len(merges) - MOST_MERGES_CHECKED} of {len(merges)} merge commits were not "
+                            "checked")
             for sha in merges[:MOST_MERGES_CHECKED]:
                 try:
                     read = gitutil.merge_evidence(target.repo_root, sha, content_sig,
@@ -169,6 +174,8 @@ class GitHistoryMatcher(Matcher):
                     findings.append(self._finding(target, sha, read.flagged, loader_sig, heuristic_sig))
                 elif read.unread and heuristic_sig is not None:
                     findings.append(self._unchecked_finding(target, sha, read.unread, heuristic_sig))
+        for finding in findings:
+            finding.refs = tuple(refs_containing(target.repo_root, finding.commit_sha) or ())
         return findings
 
     @staticmethod

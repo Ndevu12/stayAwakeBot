@@ -923,7 +923,7 @@ def _scan_copies(copies: "blob_copies.BlobCopies", policy) -> ScanResult:
     if result is None:
         result = _scan_files(scratch.new_dir("the files an update brought in"), (), policy)
     if copies.not_copied:
-        result.error = result.error or unreadable(copies.not_copied)
+        result.keep_first_error(unreadable(copies.not_copied))
     return result
 
 

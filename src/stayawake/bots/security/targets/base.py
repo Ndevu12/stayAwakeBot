@@ -139,6 +139,7 @@ class Target:
         self._walk_cache: list[str] | None = None
         self.read_errors: list[str] = []
         self.coverage_notes: list[str] = []
+        self.merges_left_unchecked: list[str] = []
         self.pruned_dirs: set[str] = set()
 
     @property

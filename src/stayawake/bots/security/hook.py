@@ -1551,14 +1551,14 @@ def _operator_scan(root: Path, include, config_path: str | None, display: str, m
         return result
     head = gitutil.stdout(root, ["rev-parse", "--verify", "--quiet", "HEAD"]).strip()
     if not head:
-        result.error = result.error or unreadable(include)
+        result.keep_first_error(unreadable(include))
         return result
     copies = blob_copies.copy_out_as_written(root, root, head, include, "the files git just wrote")
     for folder, names in copies.folders:
         with LocalRepoTarget(str(folder), display, policy.opts, include_only=names) as target:
             result = joined(result, scan_target(target, policy.signatures, policy.allowlist))
     if copies.not_copied:
-        result.error = result.error or unreadable(copies.not_copied)
+        result.keep_first_error(unreadable(copies.not_copied))
     return result
 
 

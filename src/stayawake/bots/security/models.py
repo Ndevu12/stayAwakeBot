@@ -78,6 +78,7 @@ class Finding:
     related_paths: tuple[str, ...] = ()
     payload_paths: tuple[str, ...] = ()
     commit_sha: str | None = None
+    refs: tuple[str, ...] = ()
     # Did saw compose this sentence, or is it bytes from the scanned file? Default False so the
     # report fingerprints unless told otherwise: an opt-in flag was one forgotten call from a leak.
     composed_evidence: bool = False
@@ -120,6 +121,22 @@ class ScanResult:
     notes: list[str] = field(default_factory=list)
     informational: list[Finding] = field(default_factory=list)
     stored_payload: str | None = None
+    merges_left_unchecked: str | None = None
+
+    @property
+    def error_besides_unchecked_merges(self) -> str | None:
+        """Name why the scan is incomplete, apart from merge commits the history check left unchecked.
+        Returns the error, None when it names nothing else."""
+        if self.error is None or self.error == self.merges_left_unchecked:
+            return None
+        return self.error
+
+    def keep_first_error(self, reason: str | None) -> None:
+        """Record why the scan is incomplete, keeping any earlier reason and naming unchecked merge
+        commits after it. Takes the reason, None for none."""
+        if not reason or reason == self.merges_left_unchecked or self.error_besides_unchecked_merges:
+            return
+        self.error = "; ".join(filter(None, (reason, self.merges_left_unchecked)))
 
     @property
     def verdict(self) -> str:

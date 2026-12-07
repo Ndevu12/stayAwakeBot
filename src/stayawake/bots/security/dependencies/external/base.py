@@ -2,11 +2,11 @@
 """External-auditor adapter interface."""
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
+from stayawake.utils import onpath
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,8 @@ def run_tool(argv: list[str], cwd: str | Path, *, timeout: int = 120) -> str | N
     crash). Auditors conventionally exit non-zero when they FIND vulnerabilities, so a non-zero exit
     is not treated as failure — the JSON on stdout is what matters. Never `shell=True`."""
     try:
-        proc = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(onpath.resolved(argv), cwd=str(cwd), capture_output=True, text=True,
+                              timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return None
     return proc.stdout or None
@@ -44,7 +45,7 @@ class ExternalAuditor:
     name: str = ""
 
     def available(self) -> bool:
-        return bool(self.name) and shutil.which(self.name) is not None
+        return bool(self.name) and onpath.program_on_path(self.name) is not None
 
     def audit(self, root: str | Path,
               run: Callable[..., str | None] = run_tool) -> list[ExternalFinding]:

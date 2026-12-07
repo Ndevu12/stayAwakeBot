@@ -9,10 +9,13 @@ import os
 from pathlib import Path
 import queue
 import signal
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
+
+from stayawake.utils import env
 
 PROCESS = "process"
 THREAD = "thread"
@@ -125,6 +128,8 @@ def run_ordered(fn: Callable[[Any], Any], items: Iterable[Any], *, jobs: int,
     if backend == THREAD:
         return _run_threaded(fn, work, workers, on_start, on_done)
     if backend == PROCESS:
+        if not _workers_can_ignore_the_working_directory():
+            return _run_inline(fn, work, on_start, on_done)
         return _run_process(fn, work, workers, on_start, on_done)
     raise ValueError(f"unknown backend {backend!r} (expected {PROCESS!r} or {THREAD!r})")
 
@@ -370,7 +375,23 @@ def _terminate_pool(ex) -> None:
             pass
 
 
+def _workers_can_ignore_the_working_directory() -> bool:
+    """True when a worker this process starts can be kept from importing from the working directory.
+    A worker takes this process's interpreter options: under `-E` it ignores the setting that would
+    keep the directory off its import path, unless this process runs with `-P` (or `-I`), which
+    every worker then takes too. When it cannot, the work runs here instead, with the same results."""
+    return bool(sys.flags.safe_path) or not sys.flags.ignore_environment
+
+
 def _run_process(fn, work, workers, on_start, on_done) -> list[Outcome]:
+    """Run the work in a pool of worker processes. Each worker, and the process that tracks their
+    shared resources, starts without the working directory on its import path: saw often runs inside
+    the repository it scans, and a module there must not load into a worker in place of Python's own."""
+    with env.child_pythons_ignore_the_working_directory():
+        return _run_pool(fn, work, workers, on_start, on_done)
+
+
+def _run_pool(fn, work, workers, on_start, on_done) -> list[Outcome]:
     ctx = _WorkerContext()
     with _ctrl_c_held():
         start_q = ctx.Queue() if on_start else None

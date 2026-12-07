@@ -126,7 +126,8 @@ class TestWhatEachFixCameTo(unittest.TestCase):
         record = self._record(BaseFix(BaseState.PR_OPENED, "", pull_request=4, published=True,
                                       remediation="pr", pull_request_url="u"))
         self.assertEqual(record, {"repository": "o/r", "remediation": "pr", "cause": "",
-                                  "pull_request": 4, "url": "u", "partial": False, "branch": "",
+                                  "blocked_by": [], "pull_request": 4, "url": "u",
+                                  "partial": False, "branch": "",
                                   "base": "", "removed": [], "history_holds_payload": False,
                                   "needs_review": [], "decisions": []})
 
@@ -214,7 +215,7 @@ class TestAFixRunRecordsItsSubmission(unittest.TestCase):
         verdict = self._submit(ApiRead(value={"number": 99, "html_url": "u"}))
         self.assertEqual(remediation_record("owner/repo", verdict),
                          {"repository": "owner/repo", "remediation": "pr", "cause": "",
-                          "pull_request": 99, "url": "u", "partial": False,
+                          "blocked_by": [], "pull_request": 99, "url": "u", "partial": False,
                           "branch": "security/auto-clean-main", "base": "main", "removed": [],
                           "history_holds_payload": False, "decisions": [],
                           "needs_review": [
@@ -229,10 +230,15 @@ class TestAFixRunRecordsItsSubmission(unittest.TestCase):
                          ("failed", "actions-may-not-open-pull-requests"))
         self.assertIn(_SETTING, _line(verdict))
 
-    def _manual(self, filed: str | None):
-        finding = Finding("x", "exfil", Severity.CRITICAL, "telemetry.js", "exfil",
-                          remediation="manual")
-        infected = ScanResult("owner/repo", "local", [finding])
+    _FILE = Finding("x", "exfil", Severity.CRITICAL, "telemetry.js", "exfil", remediation="manual")
+    _MERGE_COMMIT = "96dcbd397c4e1f0a2b3c5d6e7f8091a2b3c4d5e6"
+    _FORGED_MERGE = Finding("evil-merge-loader", "evil-merge", Severity.CRITICAL,
+                            _MERGE_COMMIT[:10], "smuggled loader", remediation="manual",
+                            vector="evil-merge", related_paths=("tailwind.config.js",),
+                            commit_sha=_MERGE_COMMIT)
+
+    def _manual(self, filed: str | None, findings=(_FILE,)):
+        infected = ScanResult("owner/repo", "local", list(findings))
         with _patch_git(), _checkout_reads(infected), \
              mock.patch.object(pr.fix, "scan_target", return_value=infected), \
              mock.patch.object(pr.remediation, "plan", return_value=[]), \
@@ -242,9 +248,32 @@ class TestAFixRunRecordsItsSubmission(unittest.TestCase):
                                       pr.submit_fix_pr(Path("/repo"), object(), {}, [], token="t"))
 
     def test_findings_that_need_a_person_are_recorded_as_an_issue_when_one_is_filed(self):
-        self.assertEqual(self._manual("opened issue #3 (u)")["remediation"], "issue")
+        record = self._manual("opened issue #3 (u)")
+        self.assertEqual((record["remediation"], record["cause"]), ("issue", "needs-manual-review"))
         record = self._manual(None)
         self.assertEqual((record["remediation"], record["cause"]), ("failed", "issue-not-filed"))
+
+    def test_each_record_names_what_a_person_must_handle(self):
+        left = {"history": ([self._FORGED_MERGE], ["history"]),
+                "file": ([self._FILE], ["file"]),
+                "both": ([self._FILE, self._FORGED_MERGE], ["file", "history"])}
+        filing = {"opened issue #3 (u)": ("issue", "needs-manual-review"),
+                  None: ("failed", "issue-not-filed")}
+        for name, (findings, kinds) in left.items():
+            for filed, (remediation, cause) in filing.items():
+                with self.subTest(name, filed=filed):
+                    record = self._manual(filed, findings)
+                    self.assertEqual(
+                        (record["remediation"], record["cause"], record["blocked_by"]),
+                        (remediation, cause, kinds))
+
+    def test_a_refused_push_that_filed_an_issue_keeps_the_push_reason(self):
+        refused = SubmitResult("floor", issue_note="filed issue #3", push_reason="forbidden")
+        with mock.patch.object(proposal, "submit_change_pr", return_value=refused):
+            verdict = self._submit(ApiRead(value={"number": 99, "html_url": "u"}))
+        record = remediation_record("owner/repo", verdict)
+        self.assertEqual((record["remediation"], record["cause"], record["blocked_by"]),
+                         ("issue", "forbidden", []))
 
 
 class TestSawFixJson(unittest.TestCase):
@@ -266,10 +295,11 @@ class TestSawFixJson(unittest.TestCase):
         _rc, out, err = self._fix(outcomes)
         self.assertEqual(json.loads(out)["results"], [
             {"repository": "o/r", "remediation": "failed",
-             "cause": "actions-may-not-open-pull-requests", "pull_request": None, "url": "",
+             "cause": "actions-may-not-open-pull-requests", "blocked_by": [],
+             "pull_request": None, "url": "",
              "partial": False, "branch": "security/x", "base": "", "removed": [],
              "history_holds_payload": False, "needs_review": [], "decisions": []},
-            {"repository": "o/s", "remediation": "failed", "cause": "error",
+            {"repository": "o/s", "remediation": "failed", "cause": "error", "blocked_by": [],
              "pull_request": None, "url": "", "partial": False, "branch": "", "base": "",
              "removed": [], "history_holds_payload": False, "needs_review": [],
              "decisions": []}])

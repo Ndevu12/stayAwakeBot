@@ -9,6 +9,7 @@ from stayawake.bots.security import remediation
 from stayawake.bots.security.dependencies.remediation import (
     WHAT_THEY_CHANGE_MARKDOWN, dependency_actions, markdown_lines)
 from stayawake.core import proposal
+from stayawake.bots.security.pr.branches import passed_over_fix_branches
 from stayawake.bots.security.pr.constants import ISSUE_LABEL
 from stayawake.bots.security.found import confirmed_first, left_out_line
 
@@ -96,12 +97,47 @@ def _issue_spec(owner: str, name: str, findings) -> proposal.IssueSpec:
         body=_issue_body(f"{owner}/{name}", findings), label=ISSUE_LABEL)
 
 
-def _render_submit(res: proposal.SubmitResult, *, slug: str, base: str, partial: bool) -> str:
+def _render_submit(res: proposal.SubmitResult, *, slug: str, base: str, partial: bool,
+                   branch: str = "") -> str:
     """Render a `proposal.SubmitResult` into `saw fix`'s exact operator outcome — the fix-domain
     wording (the PARTIAL tag, the 'auto-clean' framing) lives HERE, never in the shared seam. A
-    partial fix is marked on every path. The grade is not read from this text."""
+    partial fix is marked on every path. The grade is not read from this text. A branch pushed
+    with no pull request is named with the command that removes it."""
     text, marked = _submit_text(res, slug=slug, base=base, partial=partial)
+    text = text + _left_without_a_pull_request(res, slug=slug, base=base, branch=branch)
     return text if marked or not partial else text + PARTIAL_MARK
+
+
+def _discard_step(base: str, holder: str, *, several: bool = False) -> str:
+    """Name the step that removes saw's fix branches once the base is clean. Takes the base, the
+    repository that holds them and whether there are several. Returns the clause."""
+    them = "them" if several else "it"
+    return f"once '{base}' is clean, remove {them} with `saw discard --branch --remote {holder}`"
+
+
+def _left_without_a_pull_request(res: proposal.SubmitResult, *, slug: str, base: str,
+                                 branch: str) -> str:
+    """Name the fix branch a submit pushed but opened no pull request for. Takes the submit
+    result, the repository, the base and the branch. Returns the clause, empty when a pull request
+    was opened or nothing was pushed."""
+    if not branch or res.kind not in ("pr-create-failed", "fork-pr-create-failed"):
+        return ""
+    holder = res.fork_slug if res.kind == "fork-pr-create-failed" and res.fork_slug else slug
+    return (f"; '{branch}' stays on {holder} with no pull request and carries the history of '{base}'; "
+            + _discard_step(base, holder))
+
+
+def passed_over_lines(*, slug: str, base: str, branch: str) -> str:
+    """Name saw's earlier fix branches for a base that no longer fit it, which the fix passed over
+    for `branch`. Takes the repository, the base and the branch the fix went to. Returns the
+    review line, empty when none was passed over."""
+    passed = passed_over_fix_branches(base, branch)
+    if not passed:
+        return ""
+    named = ", ".join(f"'{name}'" for name in passed)
+    fits = "no longer fits" if len(passed) == 1 else "no longer fit"
+    return (f"\n    {named} {fits} '{base}', so the fix went to '{branch}'; "
+            + _discard_step(base, slug, several=True))
 
 
 def _submit_text(res: proposal.SubmitResult, *, slug: str, base: str,

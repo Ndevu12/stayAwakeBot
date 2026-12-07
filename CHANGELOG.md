@@ -13,6 +13,38 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+- When nothing could be fixed and confirmed findings need a person, `saw fix --pr --json` now says
+  so: `cause` is `needs-manual-review` on the `issue` record, and `blocked_by` names what a person
+  must handle, `history` for a forged merge commit and `file` for a file to remove or restore by
+  hand.
+
+### Security
+- `saw scan` is hardened against the repository it scans. Upgrade if you scan repositories you
+  do not trust, locally or in CI.
+- `saw mcp` is hardened against the project your editor has open. Upgrade if you open projects
+  you do not trust.
+- saw is hardened further against the folder it runs in, on every system. When `PATH`,
+  `PYTHONPATH`, `PYTHONHOME`, `PYTHONUSERBASE` or `PYTHONPYCACHEPREFIX` names that folder, saw now
+  says so; use absolute folders outside it.
+- saw's git hooks and its git stand-in are hardened against the folder git runs in. After
+  upgrading, run `saw hook repair`. The stand-in uses `SAW_BIN`, `SAW_REAL_GIT` and `SAW_REAL_GH`
+  only when they hold a full path, and says when one does not.
+
+### Fixed
+- `saw scan --pager` writes the report to the terminal itself when the pager is killed or closes
+  without reading it, instead of losing it. Quitting the pager, after reading all of the report
+  or part of it, writes nothing more.
+- `saw fix` lists a forged merge commit once for manual review, and its count of confirmed
+  findings counts each such commit once.
+- A finding in a commit names the branches that carry it, in the report and as `refs` in
+  `saw scan --json`. When only saw's own fix branches carry it, the report says so and gives the
+  `saw discard --branch` command to run once the base branch is clean. `saw fix --pr` names a fix
+  branch it pushed without a pull request, or an earlier one it passed over, with the same step.
+- `saw scan` no longer reads as complete when a repository has more merge commits than it checks;
+  it says how many it left unchecked. `saw fix` and `saw fix amend` still remove what they confirm
+  there, then name those merges and leave the repository for review.
+
 ## [0.19.0] - 2026-11-27
 
 ### Added
