@@ -96,9 +96,13 @@ class Finding:
     # When the content went in: {"commit", "date", "how"} from the repository's history, or None
     # when saw cannot tell. See `bots.security.went_in`.
     went_in: dict[str, str] | None = None
+    # The exact text the signature matched, so history can be asked when it was added. Never
+    # reported: it is the file's own bytes, which a redacted report must not carry.
+    matched_text: str | None = field(default=None, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        del d["matched_text"]
         d["severity"] = self.severity.label()
         return d
 

@@ -19,8 +19,8 @@ reader, not the mechanism or the weakness it closed.
   must handle, `history` for a forged merge commit and `file` for a file to remove or restore by
   hand.
 - `saw scan --json` says when each finding went in: `went_in` gives the commit, its date, and
-  whether that commit is the finding's own, the last to write its line, or the last to change a
-  file it reads. A finding saw reads across two files, such as a package script an editor task
+  whether that commit is the finding's own, the one that added the text it matched, the last to
+  write its line, or the last to change a file it reads. A finding saw reads across two files, such as a package script an editor task
   runs, names the other in `also_reads`. (#2114)
 
 ### Security

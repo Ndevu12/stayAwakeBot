@@ -2,6 +2,7 @@
 """When something in a repository went in: the commit, read from the repository's own history."""
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import stat
@@ -9,25 +10,31 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from stayawake.lib.git.run import LOCAL_TIMEOUT, run
+from stayawake.lib.git.run import LOCAL_TIMEOUT, run, stdout_bytes_fed
 
 COMMIT = "commit"
+ADDED = "added"
 LINE = "line"
 FILES = "files"
 
 QUESTIONS_AT_MOST = 200
 SECONDS_AT_MOST = 120
+_TEXT_AT_MOST = 2000          # longer matched text is not searched for
+_CANDIDATES_AT_MOST = 50      # commits that changed the text's count, newest first
+_READ_AT_MOST = 64 << 20      # a larger file is not compared with its commit
 
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _ANSWER = re.compile(r"([0-9a-f]{40}|[0-9a-f]{64}) (\d{4}-\d{2}-\d{2})")
 _FORMAT = "--format=%H %cs"
+# A commit-graph file is a cache the repository supplies; a forged one rewrites what history says.
+_HISTORY_AS_STORED = ["-c", "core.commitGraph=false"]
 
 
 @dataclass(frozen=True)
 class WentIn:
     """The commit something went in with, its committer date (YYYY-MM-DD), and how saw knows:
-    `commit` for a commit itself, `line` for the last commit that wrote a line, `files` for the
-    last commit that changed any of a set of files."""
+    `commit` for a commit itself, `added` for the commit that added a text to a file, `line` for the
+    last commit that wrote a line, `files` for the last commit that changed any of a set of files."""
 
     commit: str
     date: str
@@ -38,15 +45,18 @@ class History:
     """Asks one repository's history when things went in.
 
     A question git cannot answer for certain gets None, never a guess: a shallow clone, a file
-    that differs from the last commit or was never committed, or git failing. Each question is
-    asked once; at most `QUESTIONS_AT_MOST` are asked, within `SECONDS_AT_MOST` in all."""
+    that differs from the last commit or was never committed, a link, anything inside `.git`, or
+    git failing. Each question is asked once; at most `QUESTIONS_AT_MOST` are asked, within
+    `SECONDS_AT_MOST` in all. `unasked` and `uncommitted` count what went undated and why."""
 
     def __init__(self, repo: Path):
         self._repo = repo
         self._answers: dict[tuple, WentIn | None] = {}
+        self._committed: dict[str, bool] = {}
         self._deadline = time.monotonic() + SECONDS_AT_MOST
         self._shallow: bool | None = None
         self.unasked = 0
+        self.uncommitted: set[str] = set()
 
     @property
     def shallow(self) -> bool:
@@ -63,10 +73,19 @@ class History:
         return self._ask(("commit", commit),
                          lambda: _parsed(self._git(["show", "-s", _FORMAT, commit, "--"]), COMMIT))
 
+    def of_text(self, path: str, text: str, line: int | None) -> WentIn | None:
+        """The commit that added a text to a file as it stands: the newest commit whose parent's
+        version of the file did not hold it. Takes the path, relative to the repository folder, the
+        text, and its 1-based line. Falls back to the line, then the file, when git cannot tell."""
+        if not _plain(path):
+            return None
+        if not _searchable(text):
+            return self.of_line(path, line) if line is not None else self.of_files([path])
+        return self._ask(("added", path, text, line), lambda: self._added(path, text, line))
+
     def of_line(self, path: str, line: int) -> WentIn | None:
-        """The last commit that wrote one line of a file as it stands. Takes the path, relative to
-        the repository folder, and the 1-based line. Falls back to the file's last change when git
-        cannot follow the line."""
+        """The last commit that wrote one line of a file as it stands. Takes the path and the
+        1-based line. Falls back to the file's last change when git cannot follow the line."""
         if not _plain(path) or not isinstance(line, int) or isinstance(line, bool) or line < 1:
             return None
         if ":" in path:  # `-L n,n:<path>` cannot name such a path
@@ -81,6 +100,46 @@ class History:
             return None
         return self._ask(("files", named), lambda: self._files(named))
 
+    def _added(self, path: str, text: str, line: int | None) -> WentIn | None:
+        if not self._as_committed([path]):
+            return None
+        said = self._git(["log", f"-n{_CANDIDATES_AT_MOST}", f"-S{text}", _FORMAT, "HEAD", "--", path])
+        candidates = [_parsed(row, ADDED) for row in (said or "").splitlines()]
+        if said and all(candidates):
+            held = self._held_before([c.commit for c in candidates], path, text.encode())
+            for candidate, parent_held in zip(candidates, held or ()):
+                if parent_held is False:
+                    return candidate
+        if line is not None and isinstance(line, int) and line > 0 and ":" not in path:
+            return self._line(path, line)
+        return self._files((path,))
+
+    def _held_before(self, commits: list[str], path: str, wanted: bytes) -> list[bool | None] | None:
+        """Whether each commit's first parent held the text in the file. Takes the commits, newest
+        first, the path and the text. Returns True or False per commit (False when the parent had
+        no such file), None for one git could not say, or None for all when git did not answer."""
+        if time.monotonic() >= self._deadline:
+            return None
+        fed = "".join(f"{commit}^:./{path}\n" for commit in commits).encode()
+        out = stdout_bytes_fed(self._repo, [*_HISTORY_AS_STORED, "cat-file", "--batch"], fed)
+        if out is None:
+            return None
+        held: list[bool | None] = []
+        at = 0
+        for _commit in commits:
+            end = out.find(b"\n", at)
+            header = out[at:end].split(b" ") if end >= 0 else []
+            if header[-1:] == [b"missing"]:
+                held.append(False)
+                at = end + 1
+                continue
+            if len(header) != 3 or not header[2].isdigit():
+                return held + [None] * (len(commits) - len(held))
+            size = int(header[2])
+            held.append(wanted in out[end + 1:end + 1 + size] if header[1] == b"blob" else None)
+            at = end + 1 + size + 1
+        return held
+
     def _line(self, path: str, line: int) -> WentIn | None:
         if not self._as_committed([path]):
             return None
@@ -93,20 +152,22 @@ class History:
         return _parsed(self._git(["log", "-1", _FORMAT, "HEAD", "--", *paths]), FILES)
 
     def _as_committed(self, paths) -> bool:
-        """Whether every file is in the last commit exactly as it stands, so that commit's history
-        speaks for it."""
-        if self.shallow or not all(_regular_file(self._repo, p) for p in paths):
+        """Whether every file is in the last commit as it stands, so that commit's history speaks
+        for it. A file checked out with Windows line endings counts as it stands."""
+        if self.shallow:
             return False
-        paths = list(paths)
-        committed = self._git(["cat-file", "--batch-check=%(objectname) %(objecttype)"],
-                              "".join(f"HEAD:./{p}\n" for p in paths))
-        standing = self._git(["hash-object", "--no-filters", "--", *paths])
-        if committed is None or standing is None:
-            return False
-        in_head = [line.split(" ") for line in committed.splitlines()]
-        on_disk = standing.split()
-        return (len(in_head) == len(on_disk) == len(paths)
-                and all(head == [now, "blob"] for head, now in zip(in_head, on_disk)))
+        unknown = [p for p in paths if p not in self._committed]
+        if unknown:
+            said = self._git(["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+                             "".join(f"HEAD:./{p}\n" for p in unknown))
+            rows = (said or "").splitlines()
+            for at, path in enumerate(unknown):
+                head = rows[at].split(" ") if said is not None and len(rows) == len(unknown) else []
+                self._committed[path] = (len(head) == 2 and head[1] == "blob"
+                                         and _standing_matches(self._repo, path, head[0]))
+                if not self._committed[path]:
+                    self.uncommitted.add(path)
+        return all(self._committed[p] for p in paths)
 
     def _ask(self, key: tuple, ask) -> WentIn | None:
         if key not in self._answers:
@@ -120,27 +181,51 @@ class History:
         left = self._deadline - time.monotonic()
         if left <= 0:
             return None
-        res = run(self._repo, args, timeout=min(LOCAL_TIMEOUT, max(1, int(left))), input_text=fed)
+        res = run(self._repo, [*_HISTORY_AS_STORED, *args],
+                  timeout=min(LOCAL_TIMEOUT, max(1, int(left))), input_text=fed)
         return None if res is None or res.returncode != 0 else (res.stdout or "")
 
 
 def _plain(path: object) -> bool:
-    """Whether a path is a plain relative one git can be asked about."""
+    """Whether a path is a plain relative one git can be asked about. Nothing inside a `.git`
+    folder is: git never checks it out, so no commit speaks for it."""
     return (isinstance(path, str) and bool(path) and not path.startswith(("/", "-"))
             and "\0" not in path and "\n" not in path
-            and all(part not in ("", ".", "..") for part in path.split("/")))
+            and all(part not in ("", ".", "..") and not _names_git(part) for part in path.split("/")))
 
 
-def _regular_file(repo: Path, path: str) -> bool:
-    """Whether a path is a regular file inside the repository folder, so reading it cannot wait on a
-    device or a pipe, or leave the folder through a link."""
+def _names_git(part: str) -> bool:
+    """Whether a path part names a `.git` folder on some system: any case, with the trailing dots
+    and spaces Windows drops, or as its short name `git~1`."""
+    return part.casefold().rstrip(". ") in (".git", "git~1")
+
+
+def _searchable(text: object) -> bool:
+    """Whether a matched text can be searched for in history: not empty, not too long, and nothing
+    git's argument checks would refuse."""
+    return (isinstance(text, str) and 0 < len(text) <= _TEXT_AT_MOST and "\0" not in text
+            and "%(" not in text)
+
+
+def _standing_matches(repo: Path, path: str, committed: str) -> bool:
+    """Whether a file on disk is the committed blob: a regular file inside the repository folder
+    whose bytes, or its bytes with Windows line endings made plain, have the blob's id."""
     try:
-        if not stat.S_ISREG(os.lstat(repo / path).st_mode):
+        where = repo / path
+        if not stat.S_ISREG(os.lstat(where).st_mode):
             return False
-        inside = os.path.realpath(repo)
-        return os.path.realpath(repo / path).startswith(inside.rstrip(os.sep) + os.sep)
+        if not os.path.realpath(where).startswith(os.path.realpath(repo).rstrip(os.sep) + os.sep):
+            return False
+        if os.path.getsize(where) > _READ_AT_MOST:
+            return False
+        data = where.read_bytes()
     except (OSError, ValueError):
         return False
+    algorithm = {40: hashlib.sha1, 64: hashlib.sha256}.get(len(committed))
+    if algorithm is None:
+        return False
+    return any(algorithm(b"blob %d\0" % len(content) + content).hexdigest() == committed
+               for content in (data, data.replace(b"\r\n", b"\n")))
 
 
 def _parsed(said: str | None, how: str) -> WentIn | None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -12,7 +13,9 @@ from stayawake.bots.security.scanner import scan_target
 from stayawake.bots.security.signatures import load_signatures
 from stayawake.bots.security.targets import LocalRepoTarget, ScanOptions
 from stayawake.lib.git import went_in as went_in_module
-from stayawake.lib.git.went_in import COMMIT, FILES, LINE, History
+from stayawake.bots.security.models import ScanResult
+from stayawake.bots.security.scanner import joined as join_scans
+from stayawake.lib.git.went_in import ADDED, COMMIT, FILES, LINE, History
 from tests.support.gitrepo import GitSandbox
 from tests.support.samples import joined, loader_line
 
@@ -42,16 +45,52 @@ class _Dated(GitSandbox):
         return hits[0]
 
 
-class AFindingOnALine(_Dated):
-    def test_gets_the_commit_that_wrote_its_line_not_the_files_last_change(self):
+class AMatchedText(_Dated):
+    def test_gets_the_commit_that_added_it_not_a_later_edit_of_its_line_or_file(self):
         self.write(self.repo, "app.js", "const a = 1;\n")
         self.commit(self.repo, "first")
         self.write(self.repo, "app.js", f"const a = 1;\n{loader_line()}\n")
         brought = self.commit(self.repo, "brings the loader")
-        self.write(self.repo, "app.js", f"const a = 2;\n{loader_line()}\n")
-        self.commit(self.repo, "later, unrelated")
+        self.write(self.repo, "app.js", f"const a = 2;\n{loader_line()} ;\n")
+        self.commit(self.repo, "later: edits the same line and another")
         finding = self.found(self.scan(), "loader-global-bang")
-        self.assertEqual(finding.went_in, {"commit": brought, "date": "2026-11-02", "how": LINE})
+        self.assertEqual(finding.went_in, {"commit": brought, "date": "2026-11-02", "how": ADDED})
+
+    def test_removed_and_brought_back_gets_the_commit_that_brought_it_back(self):
+        self.write(self.repo, "app.js", f"{loader_line()}\n")
+        self.commit(self.repo, "brings the loader")
+        self.write(self.repo, "app.js", "clean\n")
+        self.commit(self.repo, "removes it")
+        self.write(self.repo, "app.js", f"clean\n{loader_line()}\n")
+        back = self.commit(self.repo, "brings it back")
+        self.write(self.repo, "app.js", f"clean\n{loader_line()}\n{loader_line()}\n")
+        self.commit(self.repo, "a second copy")
+        self.assertEqual(self.found(self.scan(), "loader-global-bang").went_in["commit"], back)
+
+    def test_the_matched_text_is_never_reported(self):
+        self.write(self.repo, "app.js", f"{loader_line()}\n")
+        self.commit(self.repo, "brings the loader")
+        finding = self.found(self.scan(), "loader-global-bang")
+        self.assertTrue(finding.matched_text)
+        self.assertNotIn("matched_text", finding.to_dict())
+
+    def test_a_file_checked_out_with_windows_line_endings_is_dated(self):
+        self.write(self.repo, "app.js", f"const a = 1;\n{loader_line()}\n")
+        brought = self.commit(self.repo, "brings the loader")
+        (self.repo / "app.js").write_bytes(f"const a = 1;\r\n{loader_line()}\r\n".encode())
+        self.assertEqual(self.found(self.scan(), "loader-global-bang").went_in["commit"], brought)
+
+
+class AFindingOnALine(_Dated):
+    def test_gets_the_commit_that_wrote_its_line_not_the_files_last_change(self):
+        self.write(self.repo, "app.js", "one\ntwo\n")
+        self.commit(self.repo, "first")
+        self.write(self.repo, "app.js", "one\nTWO\n")
+        wrote = self.commit(self.repo, "writes line 2")
+        self.write(self.repo, "app.js", "ONE\nTWO\n")
+        self.commit(self.repo, "later, line 1")
+        self.assertEqual(History(self.repo).of_line("app.js", 2),
+                         went_in_module.WentIn(wrote, "2026-11-02", LINE))
 
     def test_in_a_scanned_subfolder_is_dated_too(self):
         self.write(self.repo, "web/app.js", f"{loader_line()}\n")
@@ -92,11 +131,44 @@ class WhatCannotBeToldGetsNoDate(_Dated):
         self.write(self.repo, "app.js", f"const a = 2;\n{loader_line()}\n")
         self.assertIsNone(self.found(self.scan(), "loader-global-bang").went_in)
 
-    def test_a_file_never_committed(self):
+    def test_a_file_never_committed_and_a_note_names_it(self):
         self.write(self.repo, "new.js", f"{loader_line()}\n")
-        found = [f for f in self.scan().findings if f.path == "new.js"]
+        result = self.scan()
+        found = [f for f in result.findings if f.path == "new.js"]
         self.assertTrue(found)
         self.assertEqual({repr(f.went_in) for f in found}, {"None"})
+        self.assertTrue(any("never committed have no date: new.js" in n for n in result.notes),
+                        result.notes)
+
+    def _committed_as_is(self, path: str, text: str) -> None:
+        """Write a file and forge HEAD's tree to hold it at that path, which `git add` refuses."""
+        where = self.repo / path
+        where.parent.mkdir(parents=True, exist_ok=True)
+        where.write_text(text)
+        blob = self.git(self.repo, "hash-object", "-w", str(where)).strip()
+        *folders, name = path.split("/")
+        entry = f"100644 blob {blob}\t{name}\n"
+        for folder in reversed(folders):
+            tree = self.git_input(entry, "mktree")
+            entry = f"040000 tree {tree}\t{folder}\n"
+        listed = self.git(self.repo, "ls-tree", "HEAD")
+        root = self.git_input(listed + entry, "mktree")
+        commit = self.git(self.repo, "commit-tree", root, "-p", "HEAD", "-m", "forged").strip()
+        self.git(self.repo, "update-ref", "HEAD", commit)
+
+    def git_input(self, text: str, *args: str) -> str:
+        return subprocess.run(["git", "-C", str(self.repo), *args], input=text, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def test_anything_inside_a_git_folder_even_when_a_commit_holds_it(self):
+        for path in (".git/saw-test", ".GIT/config", "sub/.git/config", ".git./x", "GIT~1/config"):
+            with self.subTest(path=path):
+                self._committed_as_is(path, "x\n")
+                history = History(self.repo)
+                self.assertIsNone(history.of_files([path]))
+                self.assertIsNone(history.of_text(path, "x", 1))
+        self._committed_as_is("plain/config", "x\n")
+        self.assertEqual(History(self.repo).of_files(["plain/config"]).how, FILES)
 
     def test_a_shallow_clone(self):
         self.write(self.repo, "other.js", "x\n")
@@ -124,16 +196,40 @@ class WhatCannotBeToldGetsNoDate(_Dated):
         self.assertIsNone(history.of_line("app.js", True))
 
     @unittest.skipIf(os.name == "nt", "symbolic links need privileges on Windows")
-    def test_a_link_or_a_file_behind_a_linked_folder_is_not_read(self):
-        os.symlink(os.devnull, self.repo / "endless")
-        os.symlink(self.root, self.repo / "out")
-        self.write(self.root, "elsewhere.js", "x\n")
-        self.commit(self.repo, "links")
-        with mock.patch.object(went_in_module, "run", wraps=went_in_module.run) as run:
+    def test_a_link_is_not_dated_even_when_its_target_holds_its_text(self):
+        os.symlink("target.txt", self.repo / "link")
+        self.write(self.repo, "target.txt", "target.txt")
+        self.commit(self.repo, "a link whose target holds the link's own text")
+        self.assertIsNone(History(self.repo).of_files(["link"]))
+        self.assertEqual(History(self.repo).of_files(["target.txt"]).how, FILES)
+
+    @unittest.skipIf(os.name == "nt", "symbolic links need privileges on Windows")
+    def test_a_file_reached_through_a_linked_folder_is_not_dated(self):
+        self.write(self.repo, "out/f.js", "same\n")
+        self.commit(self.repo, "a folder")
+        self.write(self.root, "elsewhere/f.js", "same\n")
+        (self.repo / "out" / "f.js").unlink()
+        (self.repo / "out").rmdir()
+        os.symlink(self.root / "elsewhere", self.repo / "out")
+        self.assertIsNone(History(self.repo).of_files(["out/f.js"]))
+
+    def test_a_file_named_like_a_git_format_is_dated(self):
+        self.write(self.repo, "%(signature).js", "x\n")
+        self.commit(self.repo, "odd name")
+        self.assertEqual(History(self.repo).of_files(["%(signature).js"]).how, FILES)
+
+    def test_every_question_reads_history_without_the_repositorys_commit_graph(self):
+        with mock.patch.object(went_in_module, "run", wraps=went_in_module.run) as run, \
+                mock.patch.object(went_in_module, "stdout_bytes_fed",
+                                  wraps=went_in_module.stdout_bytes_fed) as fed:
             history = History(self.repo)
-            self.assertIsNone(history.of_files(["endless"]))
-            self.assertIsNone(history.of_files(["out/elsewhere.js"]))
-        self.assertFalse([c for c in run.call_args_list if "hash-object" in c.args[1]])
+            history.of_text("app.js", loader_line(), 2)
+            history.of_line("app.js", 2)
+            history.of_files(["app.js"])
+            history.of_commit(self.rev(self.repo))
+        calls = [c.args[1] for c in (*run.call_args_list, *fed.call_args_list)]
+        self.assertTrue(fed.call_args_list)
+        self.assertTrue(all(args[:2] == ["-c", "core.commitGraph=false"] for args in calls), calls)
 
     def test_a_line_git_cannot_follow_falls_back_to_the_file(self):
         self.assertEqual(History(self.repo).of_line("app.js", 99).how, FILES)
@@ -160,11 +256,24 @@ class DatingIsBounded(_Dated):
         run.assert_not_called()
 
     def test_a_dating_failure_never_costs_a_finding(self):
-        with mock.patch.object(History, "of_line", side_effect=RuntimeError("boom")):
+        with mock.patch.object(History, "of_text", side_effect=RuntimeError("boom")):
             result = self.scan()
         self.assertIsNone(result.error)
         self.assertIsNone(self.found(result, "loader-global-bang").went_in)
         self.assertTrue(any("dating them failed (RuntimeError)" in n for n in result.notes))
+
+
+class JoiningTwoScansKeepsEachFindingOnce(_Dated):
+    def test_a_dated_and_an_undated_copy_are_one_finding(self):
+        self.write(self.repo, "app.js", f"{loader_line()}\n")
+        self.commit(self.repo, "brings the loader")
+        dated = self.scan()
+        undated = ScanResult(target=dated.target, source=dated.source)
+        for finding in self.scan().findings:
+            finding.went_in = None
+            undated.findings.append(finding)
+        count = len(dated.findings)
+        self.assertEqual(len(join_scans(dated, undated).findings), count)
 
 
 class TheJsonReportCarriesIt(_Dated):
