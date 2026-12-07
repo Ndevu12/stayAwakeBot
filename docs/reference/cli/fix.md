@@ -86,6 +86,13 @@ other files with no finding of their own, saw never removes them by itself.
   repositories, `--remote` — the run removes none of them, names them, and is not called done or
   clean. Several repositories and `--remote` are not asked even with `--ask=jsonl`.
 
+**A fix branch left without a pull request is named.** When `--pr` pushed the fix branch but no
+pull request could be opened, the run names the branch: it carries the base branch's history, so a
+scan keeps reporting what that history holds while the branch exists. When an earlier fix branch
+no longer fits the base and the fix goes to a numbered branch instead, the run names the earlier
+one. In both cases, once the base branch is clean, remove them with the
+[`saw discard --branch --remote`](discard.md) command the run prints.
+
 `fix` cleans your working tree and records that as a new commit. What the repository already
 stored stays stored: the payload is still there in the earlier commit, and one `git show` puts it
 back on disk. Anyone who cloned or forked the repository still has it too, and nothing you do to
