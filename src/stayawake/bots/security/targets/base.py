@@ -120,6 +120,7 @@ class ScanOptions:
     confirm_remote_read: object = None
     deep: bool = False
     history: bool = False        # also read what the repository still stores on other refs
+    date_findings: bool = False  # say when each finding went in; only `--json` shows it
 
     def __post_init__(self):
         self.exclude_dirs = set(self.exclude_dirs) - {SAW_DIR}

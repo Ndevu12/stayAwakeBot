@@ -14,6 +14,7 @@ from fnmatch import fnmatch
 from typing import Any
 
 from stayawake.utils import textsafe
+from stayawake.bots.security.went_in import date_findings
 from stayawake.bots.security.models import (CONFIRMED, HEURISTIC, INFORMATIONAL, RESIDUE,
                                             ROLLBACK_DIR, Finding, ScanResult, Severity,
                                             reported_only)
@@ -122,13 +123,19 @@ def run_matchers(target, matcher_names: list[str],
     return out
 
 
+def _undated(finding) -> dict:
+    """A finding as `joined` compares it: without when it went in, which a scan of copies outside
+    the repository cannot know."""
+    return {key: value for key, value in finding.to_dict().items() if key != "went_in"}
+
+
 def joined(first: ScanResult, second: ScanResult) -> ScanResult:
     """Join a second scan of the same update into the first. Takes both results. Returns the first,
     now holding each finding, advisory, note and error of both once."""
     for kept, added in ((first.findings, second.findings), (first.advisories, second.advisories),
                         (first.informational, second.informational)):
-        seen = [item.to_dict() for item in kept]
-        kept.extend(item for item in added if item.to_dict() not in seen)
+        seen = [_undated(item) for item in kept]
+        kept.extend(item for item in added if _undated(item) not in seen)
     first.notes.extend(note for note in second.notes if note not in first.notes)
     first.keep_first_error(second.error)
     first.stored_payload = first.stored_payload or second.stored_payload
@@ -196,6 +203,8 @@ def finalize(display: str, source: str, by_matcher: dict[str, list[Finding]],
             note = _history_scope_note(root)
             if note:
                 result.notes.append(note)
+            if getattr(opts, "date_findings", False):
+                result.notes.extend(date_findings(result.findings, Path(root)))
     return result
 
 

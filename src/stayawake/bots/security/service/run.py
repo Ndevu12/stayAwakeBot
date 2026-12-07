@@ -317,6 +317,7 @@ def scan(config_path: str | None = None, *, remote: bool = False,
     settings = cfg.get("settings", {})
     opts = _options(settings, no_advisories=no_advisories, external_audit=external_audit,
                     deep=deep, history=history)
+    opts.date_findings = json_out
     sigs = load_signatures(settings.get("signatures_path"))
     allowlist = cfg.get("allowlist") or []
 

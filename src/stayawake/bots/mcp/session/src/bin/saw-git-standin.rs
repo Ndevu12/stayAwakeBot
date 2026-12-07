@@ -726,6 +726,9 @@ fn govern_with(saw: &Path, tool: &str, args: &[String], holding: &Path, holding_
     if answer.get("passthrough").and_then(serde_json::Value::as_bool) == Some(true) {
         return Checked::RunsAsTyped;
     }
+    if refused_by_git(&answer) {
+        relay_output(&answer);
+    }
     if offers_let_in(&answer) {
         let held = prepared.code().filter(|code| *code != 0).unwrap_or(1);
         return Checked::Ended(let_in_or_leave(saw, tool, args, &answer, held, holding_is_temporary));
@@ -788,6 +791,11 @@ fn apply_checked(saw: &Path, tool: &str, repo: &str, holding: &Path, answer: &se
 /// code, `None` when it has none. Returns a code that is never 0.
 fn failed(code: Option<i32>) -> i32 {
     code.filter(|code| *code != 0).unwrap_or(2)
+}
+
+/// Whether saw's answer says git refused the command when saw ran it and changed nothing.
+fn refused_by_git(answer: &serde_json::Value) -> bool {
+    answer.get("refused").is_some_and(serde_json::Value::is_object)
 }
 
 /// Write what git wrote when saw ran the command, to the same streams.
