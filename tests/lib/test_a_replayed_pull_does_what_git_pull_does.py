@@ -253,6 +253,16 @@ class APullThatGitFinishes(_TwinPulls):
         self.open_moves()
         self.assert_pulls_as_git_does("--no-rebase", settings=("pull.twohead=ours",))
 
+    def test_a_pull_that_follows_merge_ff_from_the_settings(self):
+        self.upstream_moves()
+        self.git(self.open, "config", "merge.ff", "false")
+        self.assert_pulls_as_git_does()
+
+    def test_a_conflicting_pull_that_follows_merge_conflictstyle_from_the_settings(self):
+        self.both_edit_kept()
+        self.git(self.open, "config", "merge.conflictStyle", "diff3")
+        self.assert_pulls_as_git_does("--no-rebase")
+
     def test_a_pull_that_stashes_by_its_pull_autostash_setting(self):
         self.upstream_moves()
         self.open_moves()

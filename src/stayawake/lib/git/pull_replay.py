@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from stayawake.lib.git import pull_options
+from stayawake.lib.git import carried_settings, pull_options
 from stayawake.lib.git.pull_options import (FETCH, MERGE, REBASE, REBASE_FALSE, REBASE_INTERACTIVE, TABLE,
                                             PullReading, parse_maybe_bool, parse_rebase)
 from stayawake.lib.git.run import LOCAL_TIMEOUT, OPERATOR_PUSH, SAW_OWNED, run
@@ -19,7 +19,6 @@ UNKNOWN_GIT_VERSION = "the version of git could not be read"
 _EMPTY_TREE = {"sha1": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
                "sha256": "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"}
 _CLEANUP_MODES = frozenset({"default", "verbatim", "whitespace", "strip", "scissors"})
-_AUTOSTASH_KEYS = ("rebase.autostash", "merge.autostash")
 _FETCH_HEAD = "FETCH_HEAD"
 _LARGEST_FETCH_HEAD = 16 << 20
 _NOT_FOR_MERGE = b"\tnot-for-merge\t"
@@ -74,7 +73,7 @@ class _Pull:
         self.env = {**os.environ, "GIT_REFLOG_ACTION": " ".join(["pull", *args])}
         self.output: list[str] = []
         self.errors: list[str] = []
-        self.settings = (*self._autostash_settings(), *copy.settings)
+        self.settings = (*carried_settings.settings_given(read_setting), *copy.settings)
 
     def run(self) -> "tuple[bool, tuple[str, str]] | str":
         """Run the pull the way git's cmd_pull does. Returns whether it finished and what it wrote,
@@ -164,16 +163,6 @@ class _Pull:
         """Tell whether the version of git has a change the pull table names. Takes the change.
         Returns the answer."""
         return self.version >= TABLE.changed_in[change]
-
-    def _autostash_settings(self) -> list[str]:
-        """List the `-c` settings that give the merge and rebase a pull runs the operator's autostash
-        settings."""
-        settings = []
-        for key in _AUTOSTASH_KEYS:
-            found, value = self.read_setting(key)
-            if found:
-                settings += ["-c", key if value is None else f"{key}={value}"]
-        return settings
 
     def _git(self, args: list[str], *, recorded: bool = False):
         """Run a git command in the copy. Takes its arguments and whether what it writes is the

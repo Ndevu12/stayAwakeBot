@@ -14,8 +14,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from stayawake.lib.git import (exec_keys, git_version, holding_directory, owned, pull_options, pull_replay,
-                               subcommand_options)
+from stayawake.lib.git import (carried_settings, exec_keys, git_version, holding_directory, owned, pull_options,
+                               pull_replay, subcommand_options)
 from stayawake.lib.git.borrowed import carried_attributes, write_alternates
 from stayawake.lib.git.contexts import KEY_PREFIXES_A_CALLER_MAY_NOT_SET, KEYS_A_CALLER_MAY_NOT_SET
 from stayawake.lib.git.run import (LOCAL_TIMEOUT, OPERATOR_CONFIG, OPERATOR_PUSH, SAW_OWNED, UNTRUSTED, run,
@@ -38,7 +38,7 @@ OPTION_AS_A_REFSPEC = "a pull that names an option as its repository or refspec 
 NO_REMOTE = "the repository has no remote to fetch from"
 FETCH_HEAD_NOT_COPIED = "the repository's FETCH_HEAD could not be copied for the check"
 FETCH_HEAD_UNREAD = "a fetch whose FETCH_HEAD cannot be read cannot be checked"
-SETTINGS_UNREAD = "a pull whose settings cannot be read cannot be checked"
+SETTINGS_UNREAD = "a command whose settings cannot be read cannot be checked"
 MERGE_OPTIONS_SET = "a merge or pull whose settings choose its merge options or strategy cannot be checked"
 RECURSION_KEYS = frozenset({"submodule.recurse", "fetch.recursesubmodules"})
 _RAW = b"* -text -eol -ident -filter -working-tree-encoding\n"
@@ -79,6 +79,7 @@ _BUILT_IN_STRATEGIES = frozenset({"ort", "recursive", "resolve", "octopus", "our
 _STRATEGY_SETTINGS = frozenset({"pull.twohead", "pull.octopus"})
 _SETTINGS_A_PULL_READS = r"^(pull|branch|rebase|merge)\.|^submodule\.recurse$"
 _SETTINGS_A_MERGE_READS = r"^branch\..+\.mergeoptions$|^pull\.(twohead|octopus)$"
+_SETTINGS_A_REPLAY_READS = f"{_SETTINGS_A_MERGE_READS}|{carried_settings.LISTED}"
 
 
 @dataclass(frozen=True)
@@ -756,14 +757,14 @@ def replay(holding: Holding, command: TypedCommand, signing: tuple[str, ...], gh
     elif command.sub in NETWORK:
         return _replay_what_fetches(holding, command, signing)
     else:
-        if command.sub == "merge":
-            listed = _settings_listed(holding.location, command, _SETTINGS_A_MERGE_READS)
-            if isinstance(listed, str):
-                return listed
-            if _chooses_how_to_merge(listed):
-                return MERGE_OPTIONS_SET
+        listed = _settings_listed(holding.location, command, _SETTINGS_A_REPLAY_READS)
+        if isinstance(listed, str):
+            return listed
+        if command.sub == "merge" and _chooses_how_to_merge(listed):
+            return MERGE_OPTIONS_SET
+        carried = carried_settings.settings_given(_setting_reader(command, *listed))
         namespace = [f"--namespace={command.namespace}"] if command.namespace else []
-        done = run(where, [*signing, *_settings_given(command), "--no-literal-pathspecs", *command.flags,
+        done = run(where, [*signing, *carried, *_settings_given(command), "--no-literal-pathspecs", *command.flags,
                            *namespace, command.sub, *command.rest], context=SAW_OWNED, timeout=LOCAL_TIMEOUT * 5)
         finished, output = _ran(done)
         return _read_result(holding, finished, output, exit_code=done.returncode if done is not None else None)
