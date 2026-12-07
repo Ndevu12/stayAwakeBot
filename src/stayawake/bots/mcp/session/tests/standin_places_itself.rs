@@ -12,13 +12,20 @@ const STANDIN: &str = env!("CARGO_BIN_EXE_saw-git-standin");
 fn sandbox(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("saw-place-{}-{}", std::process::id(), name));
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
+    fs::create_dir_all(dir.join("bin")).unwrap();
+    fs::write(saw(&dir), "#!/bin/sh\n").unwrap();
     dir
+}
+
+/// The saw `install` is told about: a real file, as the stand-in records only a saw that exists.
+fn saw(home: &Path) -> PathBuf {
+    home.join("bin/saw")
 }
 
 fn admin(home: &Path, sub: &str) -> Output {
     Command::new(STANDIN)
-        .args([sub, "--saw", "/opt/saw/bin/saw"])
+        .args([sub, "--saw"])
+        .arg(saw(home))
         .env_clear()
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join(".config"))
@@ -44,7 +51,7 @@ fn install_places_the_shim_and_turns_it_on_then_uninstall_takes_it_back() {
     assert_eq!(fs::read_link(shim(&home).join("git")).unwrap(), PathBuf::from(STANDIN));
     let act = fs::read_to_string(activate(&home)).unwrap();
     assert!(act.contains("SAW_GOVERN_SYSTEM=1"));
-    assert!(act.contains("SAW_BIN='/opt/saw/bin/saw'"));
+    assert!(act.contains(&format!("SAW_BIN='{}'", saw(&home).display())));
     let rc = fs::read_to_string(home.join(".zshrc")).unwrap();
     assert!(rc.contains("export FOO=1"), "the operator's own lines are kept");
     assert!(rc.contains("# >>> saw govern >>>"));
@@ -63,6 +70,25 @@ fn installing_twice_leaves_one_block_and_creates_profile_when_none_exists() {
     assert!(admin(&home, "install").status.success());
     let rc = fs::read_to_string(home.join(".profile")).unwrap(); // created when no rc exists
     assert_eq!(rc.matches("# >>> saw govern >>>").count(), 1);
+}
+
+#[test]
+fn install_naming_no_saw_that_exists_changes_nothing() {
+    let home = sandbox("no-saw");
+    let refused = Command::new(STANDIN)
+        .args(["install", "--saw"])
+        .arg(home.join("bin/missing-saw"))
+        .env_clear()
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("cannot tell where saw is installed"));
+    assert!(!shim(&home).exists(), "no link is placed");
+    assert!(!activate(&home).exists(), "no terminal is turned on");
+    assert!(!home.join(".profile").exists());
 }
 
 #[test]

@@ -33,6 +33,18 @@ def saw_command(started_as: str | None = None, interpreter: str | None = None) -
     return "saw"
 
 
+def started_from() -> str | None:
+    """Name the saw program this saw was started from, when it was started by an absolute path to a
+    program named saw. A relative one, or `-c`, would be read from the folder saw runs in, and
+    `python -m stayawake` starts from a module file, which is no saw. Returns the path, or None."""
+    started_as = sys.argv[0] if sys.argv else ""
+    if not os.path.isabs(started_as):
+        return None
+    name = os.path.basename(started_as)
+    stem = name[:-4] if name.lower().endswith(".exe") else name
+    return started_as if stem in _SAW_NAMES else None
+
+
 def saw_through_sudo() -> str:
     """Return the command that runs this saw as an administrator, through sudo, without arguments."""
     return f"sudo {saw_command()}"

@@ -16,7 +16,7 @@ from stayawake.cli.commands import govern_classify_serve
 from stayawake.cli.argtypes import add_deadline_arg, add_progress_arg, progress_requested
 from stayawake.cli.helptext import add_command
 from stayawake.lib.git import settings_fingerprint
-from stayawake.utils import env, exitcodes
+from stayawake.utils import env, exitcodes, own_command
 from stayawake.utils.progress_events import covering
 from stayawake.utils.json_documents import versioned
 from stayawake.utils.streaming import say
@@ -329,14 +329,25 @@ def run_trust(a: argparse.Namespace) -> int:
     return exitcodes.CLEAN
 
 
+def _this_saw() -> str | None:
+    """Name this saw by an absolute path: the saw program it was started from when that runs, else
+    the saw the hooks would run. Returns the path, or None when neither can be told."""
+    from stayawake.bots.security import hookscript
+
+    started_from = own_command.started_from()
+    if started_from and hookscript.runs(started_from):
+        return started_from
+    return hookscript.saw_executable()
+
+
 def _standin_environment() -> dict:
     """Build the stand-in's environment from this process's: no placer's holding directory, no tool
     override, no decision made ahead, and `SAW_BIN` naming this saw when it is a program that runs.
     Returns the environment."""
     environment = {key: value for key, value in os.environ.items()
                    if key not in (env.SAW_GOVERN_HOLDING, env.SAW_GOVERN_DECISION, "SAW_STANDIN_TOOL")}
-    own = os.path.abspath(sys.argv[0])
-    if os.path.isfile(own) and os.access(own, os.X_OK):
+    own = _this_saw()
+    if own and os.path.isfile(own) and os.access(own, os.X_OK):
         environment["SAW_BIN"] = own
     return environment
 
@@ -369,4 +380,9 @@ def _run_placement(action: str) -> int:
     if not binary:
         print("saw govern: the stand-in is not available on this machine yet.", file=sys.stderr)
         return exitcodes.DID_NOT_RUN
-    return subprocess.run([binary, action, "--saw", os.path.abspath(sys.argv[0])]).returncode
+    own = _this_saw()
+    if action == "install" and not own:
+        print("saw govern: cannot tell where this saw is installed; start it by its full path, or "
+              "put its folder on PATH.", file=sys.stderr)
+        return exitcodes.DID_NOT_RUN
+    return subprocess.run([binary, action, *(["--saw", own] if own else [])]).returncode
