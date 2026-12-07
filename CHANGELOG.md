@@ -24,8 +24,9 @@ reader, not the mechanism or the weakness it closed.
   do not trust, locally or in CI.
 - `saw mcp` is hardened against the project your editor has open. Upgrade if you open projects
   you do not trust.
-- saw is hardened further against the folder it runs in, on every system. When `PATH` or
-  `PYTHONPATH` names that folder, saw now says so; use absolute folders in both.
+- saw is hardened further against the folder it runs in, on every system. When `PATH`,
+  `PYTHONPATH`, `PYTHONHOME`, `PYTHONUSERBASE` or `PYTHONPYCACHEPREFIX` names that folder, saw now
+  says so; use absolute folders outside it.
 
 ### Fixed
 - `saw fix` lists a forged merge commit once for manual review, and its count of confirmed

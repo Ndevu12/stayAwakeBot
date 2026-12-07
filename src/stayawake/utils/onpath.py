@@ -72,7 +72,7 @@ def _is_absolute(folder: str, windows: bool) -> bool:
         return False
     if windows:
         drive_rooted = len(folder) >= 3 and folder[0].isalpha() and folder[1] == ":" and folder[2] in "\\/"
-        unc = folder.startswith(("\\\\", "//"))
+        unc = len(folder) > 2 and folder[0] in "\\/" and folder[1] in "\\/" and folder[2] not in "\\/"
         return drive_rooted or unc
     return folder.startswith("/")
 
