@@ -121,6 +121,16 @@ class ScanResult:
     notes: list[str] = field(default_factory=list)
     informational: list[Finding] = field(default_factory=list)
     stored_payload: str | None = None
+    merges_left_unchecked: str | None = None
+
+    @property
+    def remediation_blocker(self) -> str | None:
+        """Name what keeps saw from removing anything on this result's findings. Returns the error, or
+        None when there is no error or it names nothing but merge commits the history check left
+        unchecked."""
+        if self.error is None or self.error == self.merges_left_unchecked:
+            return None
+        return self.error
 
     @property
     def verdict(self) -> str:

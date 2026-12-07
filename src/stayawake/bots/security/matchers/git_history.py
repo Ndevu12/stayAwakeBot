@@ -153,8 +153,9 @@ class GitHistoryMatcher(Matcher):
                 target.read_errors.append("the merge commits could not be listed")
                 return findings
             if len(merges) > MOST_MERGES_CHECKED:
-                target.read_errors.append(f"{len(merges) - MOST_MERGES_CHECKED} of {len(merges)} merge "
-                                          "commits were not checked")
+                left = getattr(target, "merges_left_unchecked", target.read_errors)
+                left.append(f"{len(merges) - MOST_MERGES_CHECKED} of {len(merges)} merge commits were not "
+                            "checked")
             for sha in merges[:MOST_MERGES_CHECKED]:
                 try:
                     read = gitutil.merge_evidence(target.repo_root, sha, content_sig,

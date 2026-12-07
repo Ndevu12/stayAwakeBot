@@ -329,7 +329,7 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
             remove_lockfiles=not installed.lockfile_stays(),
             choose_dependencies=choose_dependencies)
         chosen_dependencies = choose_dependencies(findings)
-        if _removable(findings) and not scan.error:
+        if _removable(findings) and not scan.remediation_blocker:
             lockfiles_removed = list(
                 getattr(checkout.report, "removed_lockfiles", None) or ())
             if not installed.lockfile_stays():
@@ -347,7 +347,7 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
 
         def stopped(text: str) -> tuple[_Stopped, Path]:
             return _Stopped(BaseState.ABORTED, text, base, seen), wt
-        if not scan.error:
+        if not scan.remediation_blocker:
             applied = (lockfile_changes + _manifest_changes(wt, findings, chosen_dependencies)
                        + remediation.apply(wt, remediation.plan(findings), rollback))
             taken_out, not_taken = _take_out_arrivals(wt, seen.arrivals.take_out, rollback)
@@ -420,7 +420,7 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
 
             rescan = _scan()
             auto = []
-            if not rescan.error:
+            if not rescan.remediation_blocker:
                 auto = [f for f in _blocking(_freeze(rescan.findings)) if remediation.is_auto_fixable(f)]
             if auto:
                 applied += remediation.remove_residual(wt, auto, rollback)

@@ -146,7 +146,8 @@ def unreadable(names) -> str:
 def finalize(display: str, source: str, by_matcher: dict[str, list[Finding]],
              matcher_order: list[str], read_errors: list[str], coverage_notes: list[str],
              opts, root, allowlist: list[dict[str, Any]] | None,
-             all_sigs: list[dict[str, Any]], is_repo: bool = True) -> ScanResult:
+             all_sigs: list[dict[str, Any]], is_repo: bool = True, *,
+             merges_left_unchecked: list[str] | None = None) -> ScanResult:
     """Turn raw per-matcher findings into a finished ScanResult. This is the SINGLE post-processing
     path shared by a sequential scan and a merged parallel scan — so a `-j` run is byte-identical to
     `-j 1`. Findings are consumed in `matcher_order` (the signatures' matcher order), preserving the
@@ -178,6 +179,9 @@ def finalize(display: str, source: str, by_matcher: dict[str, list[Finding]],
     # readable files are kept; the target is still marked errored.
     if read_errors and not result.error:
         result.error = unreadable(read_errors)
+    if merges_left_unchecked:
+        result.merges_left_unchecked = "; ".join(dict.fromkeys(merges_left_unchecked))
+        result.error = "; ".join(filter(None, (result.error, result.merges_left_unchecked)))
     result.notes.extend(coverage_notes or [])
     result.notes.extend(note for note in unread_rule_notes(allowlist) if note not in result.notes)
     note = _payload_merge_note(result.findings)
@@ -469,7 +473,8 @@ def _scan_target(target, signatures_by_matcher, allowlist, all_sigs, order) -> S
                         getattr(target, "read_errors", None) or [],
                         getattr(target, "coverage_notes", None) or [],
                         getattr(target, "opts", None), root,
-                        allowlist, all_sigs, getattr(target, "is_repo", True))
+                        allowlist, all_sigs, getattr(target, "is_repo", True),
+                        merges_left_unchecked=getattr(target, "merges_left_unchecked", None) or [])
     except Exception as exc:  # never let one bad repo abort the whole sweep
         return ScanResult(target=target.display, source=target.source,
                           error=f"{type(exc).__name__}: {exc}")

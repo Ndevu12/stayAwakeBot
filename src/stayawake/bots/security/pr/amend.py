@@ -1637,11 +1637,11 @@ def _history_outcome(repo: Path, display: str, opts, signatures, allowlist, toke
     unread: list[str] = []
 
     scan = scan_target(LocalRepoTarget(repo, str(repo), opts), signatures, allowlist)
-    if scan.error is not None:
+    if scan.remediation_blocker is not None:
         return _refuse(Cause.SCAN_DID_NOT_FINISH)
     if gitamend.is_dirty(repo):
         committed = _committed_scan(repo, opts, signatures, allowlist)
-        if committed is None or committed.error is not None:
+        if committed is None or committed.remediation_blocker is not None:
             return _refuse(Cause.SCAN_DID_NOT_FINISH)
         _add_file_findings(scan, committed)
     found.confirmed = any(confirmed_for_removal(f)

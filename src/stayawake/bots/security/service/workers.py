@@ -217,6 +217,7 @@ class RawPartial:
     read_errors: list[str] = field(default_factory=list)
     coverage_notes: list[str] = field(default_factory=list)
     diagnostics: str = ""
+    merges_left_unchecked: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -239,4 +240,4 @@ def collect_partial(job: MatcherJob) -> RawPartial:
         target = read_as(job.scope, job.display, job.opts, include_only=job.include)
         by_matcher = run_matchers(target, list(job.matcher_names), job.signatures, job.all_sigs)
     return RawPartial(by_matcher, list(target.read_errors), list(target.coverage_notes),
-                      buf.getvalue())
+                      buf.getvalue(), list(target.merges_left_unchecked))

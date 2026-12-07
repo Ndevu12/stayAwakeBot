@@ -227,6 +227,7 @@ def _scan_one_target_inner(scope, display: str, opts, sigs, allowlist, workers: 
     merged: dict[str, list] = {}
     read_errors: list[str] = []
     coverage_notes: list[str] = []
+    merges_left_unchecked: list[str] = []
     diagnostics: list[str] = []
     worker_error: str | None = None
     for outcome in outcomes:
@@ -238,6 +239,7 @@ def _scan_one_target_inner(scope, display: str, opts, sigs, allowlist, workers: 
             merged.setdefault(name, []).extend(found)
         read_errors.extend(partial.read_errors)
         coverage_notes.extend(partial.coverage_notes)
+        merges_left_unchecked.extend(partial.merges_left_unchecked)
         if partial.diagnostics:
             diagnostics.append(partial.diagnostics)
     for text in diagnostics:                     # replay captured worker output after the spinner
@@ -245,7 +247,8 @@ def _scan_one_target_inner(scope, display: str, opts, sigs, allowlist, workers: 
     if worker_error is not None:
         return ScanResult(target=display, source="local", error=f"scan worker failed: {worker_error}")
     result = scanner.finalize(display, "local", merged, order, read_errors, coverage_notes,
-                              opts, scope.scan_root, allowlist, all_sigs, scope.is_repo)
+                              opts, scope.scan_root, allowlist, all_sigs, scope.is_repo,
+                              merges_left_unchecked=merges_left_unchecked)
     # The other local path — one small target, and every target of a fleet scan — goes through
     # `workers.scan_local`, which attaches this itself. This branch is the one it does not reach.
     if scope.is_repo:
