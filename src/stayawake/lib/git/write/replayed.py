@@ -22,8 +22,8 @@ CHANGED_SINCE = "the open folder changed while the update was checked"
 NOT_WRITTEN = "the update could not be written into the open folder"
 LEFT_PART_WAY = ("the update could not be written into the open folder, and the folder may have changed; "
                  "check it with git status")
-_REMOVABLE_STATE = frozenset({"MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "AUTO_MERGE", "CHERRY_PICK_HEAD",
-                              "REVERT_HEAD", "REBASE_HEAD"})
+_REMOVABLE_STATE = frozenset({"MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "SQUASH_MSG", "AUTO_MERGE",
+                              "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD"})
 _STASH_LOG = Path("logs") / "refs" / "stash"
 _PSEUDO_REFS = frozenset({"ORIG_HEAD", "AUTO_MERGE"})
 _LARGEST_STATE_FILE = 16 << 20
@@ -35,8 +35,8 @@ class Written:
     the commit holding the files as written, each changed file as (path, mode, blob) with its state
     before and the digest it must hold, each changed index path with its entries before and after,
     the refs as (ref, new, old), HEAD before and after, the operation state removed, the stash's new
-    log, the commit the folder was on, the commits `ORIG_HEAD` and the like name, and what a fetch
-    wrote to `FETCH_HEAD`."""
+    log, the commit the folder was on, the objects `ORIG_HEAD` and the like name ("" for one the
+    command removed), and what a fetch wrote to `FETCH_HEAD`."""
 
     top: Path
     git_dir: Path
@@ -110,18 +110,19 @@ def write(result: Written) -> str:
             saved.release()
     if head and head != result.head_before.strip() and not _write_text(git_dir / "HEAD", head + "\n"):
         return LEFT_PART_WAY
-    for name in result.state_removed:
-        if name in _REMOVABLE_STATE:
-            try:
-                (git_dir / name).unlink()
-            except FileNotFoundError:
-                pass
-            except OSError:
-                return LEFT_PART_WAY
+    removed = [name for name in result.state_removed if name in _REMOVABLE_STATE]
+    removed += [name for name, named in result.pseudo_refs if name in _PSEUDO_REFS and not named]
+    for name in removed:
+        try:
+            (git_dir / name).unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return LEFT_PART_WAY
     if result.stash_log is not None and not _write_bytes(_common_dir(top) / _STASH_LOG, result.stash_log):
         return LEFT_PART_WAY
-    for name, commit in result.pseudo_refs:
-        if name in _PSEUDO_REFS and _is_object_id(commit) and not _write_text(git_dir / name, commit + "\n"):
+    for name, named in result.pseudo_refs:
+        if name in _PSEUDO_REFS and _is_object_id(named) and not _write_text(git_dir / name, named + "\n"):
             return LEFT_PART_WAY
     if result.fetch_head is not None and not _write_bytes(git_dir / "FETCH_HEAD", result.fetch_head):
         return LEFT_PART_WAY

@@ -26,9 +26,9 @@ inside a repository or holding files saw did not put there, and leaves that fold
 `--deadline SECONDS` stops the check in time; an unfinished check is yours to decide, as below.
 
 `saw govern apply` writes exactly what was checked into your open folder, without fetching again.
-The extension calls it only when the verdict was clean or residue. When git would refuse the command
-in your folder, for example because it would overwrite uncommitted work, saw says what git says and
-the folder is not changed.
+The extension calls it only when the verdict was clean or residue. When git refuses the command, for
+example because it would overwrite uncommitted work or cannot fast-forward, saw shows what git says,
+the folder is not changed, and the command fails as it does with git.
 
 `saw govern prepare --json` gives the update it checked a `state_id`. Pass it to
 `saw govern apply --expect <state_id>` and saw brings in exactly that update; if another check of
@@ -78,31 +78,38 @@ typed, then scan the folder with `saw scan`, or leave the folder as it is. A com
 run other programs, such as `git rebase --exec` or an interactive rebase, is one of these. These commands
 never push and never open a pull request.
 
-## An update that stops for conflicts
+## An update git leaves in progress
 
-A pull, merge or rebase that stops for conflicts is checked like any other update: every file as it
-will reach your folder, conflict markers included, and every file the incoming commit changes, as
-that commit has it. The answer from `prepare` lists the files left to resolve under `conflicts`.
+A merge, rebase, cherry-pick or revert that stops for conflicts, or that stops before committing,
+such as `git merge --no-commit`, `git cherry-pick -n` or `git merge --squash`, is checked like any
+other update: every file as it will reach your folder, conflict markers included, and every file
+the incoming commit changes, as that commit has it. The answer from `prepare` lists the files left
+to resolve under `conflicts`.
 
-`saw govern apply` then brings in exactly what was checked, without fetching again, and leaves the
-merge or rebase in progress in your folder, as git would. Its answer says so:
+`saw govern apply` then brings in exactly what was checked, without fetching again, and leaves your
+folder as git would: the files, what is staged, and the merge, rebase, cherry-pick or revert still
+in progress. Its answer says so:
 
 ```json
 {"applied": true, "conflicts": ["src/app.js"], "next_steps": ["The update is in the folder and stops for conflicts in src/app.js. Resolve them, then run `git commit`."]}
 ```
 
-Resolve the conflicts, then run `git commit` for a merge or a pull that merges, or
-`git rebase --continue` for a rebase. In a terminal, saw prints that next step, and the command
-does not report success, so a command chained after it with `&&` does not run. A held update that
-stops for conflicts is let in the same way, with `--accept` and, for an infected one, `--confirm`.
+Resolve the conflicts, then run `git commit` for a merge or a pull that merges,
+`git rebase --continue` for a rebase, or `git cherry-pick --continue` or `git revert --continue`.
+In a terminal, saw prints that next step, and the command does not report success, so a command
+chained after it with `&&` does not run. An update that stops before committing, with nothing to
+resolve, succeeds as it does with git; `next_steps` names the command that finishes it. A held
+update git leaves in progress is let in the same way, with `--accept` and, for an infected one,
+`--confirm`.
 For a rebase, every commit it has yet to replay is checked too. Continuing a rebase saw brought in,
 with `git rebase --continue` or `--skip`, runs as typed when what is left is what saw checked.
 Anything else left is checked first; when the check finds something or cannot finish, the folder is
 left as it is and the answer says how to leave the rebase. Continuing a rebase saw did not bring in
 gets the answer starting it would get.
 
-When the conflicts cannot be brought into the folder, the update is still checked. A clean one
-brings that reason and the same decision as an update that cannot be checked, except for a pull,
+When what git leaves in progress cannot be brought into the folder, such as a cherry-pick or revert
+of several commits, the update is still checked, every commit it has yet to apply included. A clean
+one brings that reason and the same decision as an update that cannot be checked, except for a pull,
 where the only choice is to leave the folder as it is and `next_steps` names the command that brings
 in exactly the commit saw checked. One saw holds stays out of the folder, and there is no way to let
 it in.

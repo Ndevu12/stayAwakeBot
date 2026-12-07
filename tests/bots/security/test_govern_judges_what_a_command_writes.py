@@ -183,7 +183,11 @@ class EverySpellingIsJudgedByWhatItWrites(_Fetched):
                      ["update-index", "--add", "--cacheinfo", f"100644,{infected},loader.js"]):
             with self.subTest(args=args):
                 self._held(*args)
-        self._asked("update-index", "--add", f"--cacheinfo=100644,{infected},loader.js")
+        answer, code = self._prepare("update-index", "--add", f"--cacheinfo=100644,{infected},loader.js")
+        self.assertEqual(code, exitcodes.INCOMPLETE, answer)
+        self.assertEqual((answer["decision"]["choices"], answer["refused"]), (["leave-unchanged"], {"exit": 129}))
+        self.assertFalse(govern.apply(str(self.open), str(self.into))[0]["applied"])
+        self._untouched()
 
 
 class AMovedHeadIsNeverTakenAsJudged(_Fetched):

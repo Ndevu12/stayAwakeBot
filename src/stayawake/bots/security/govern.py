@@ -24,7 +24,7 @@ from stayawake.bots.security.scanner import joined, scan_target, unreadable
 from stayawake.bots.security.found import described
 from stayawake.bots.security.sinks.json_sink import _in_plain_words
 from stayawake.bots.security.targets.local import LocalRepoTarget
-from stayawake.lib.git import (blob_copies, command_line, conflicted, folder_guard, holding_directory, incoming,
+from stayawake.lib.git import (blob_copies, command_line, folder_guard, holding_directory, in_progress, incoming,
                                query, replay, runs_directly, runs_from_the_folder, typed_command)
 from stayawake.lib.git.run import SAW_OWNED, UNTRUSTED, stdout, stdout_bytes
 from stayawake.lib.git.write import replayed as replayed_writer
@@ -45,6 +45,8 @@ _BUSY = "another saw run is using this holding folder"
 _LEFT_PART_WAY = frozenset({incoming.WRITE_LEFT_PART_WAY, replayed_writer.LEFT_PART_WAY})
 REPLAYED = "replayed"
 GIT_STOPPED = "git stopped when saw ran the command"
+_WHAT_IS_LEFT = {in_progress.MERGE: "the merge", in_progress.REBASE: "the rebase",
+                 in_progress.CHERRY_PICK: "the cherry-pick", in_progress.REVERT: "the revert"}
 _GITLINK = b"160000"
 
 TOOLS = ("gh", "git")
@@ -142,9 +144,11 @@ def _prepare_held(repo: str, into: str, holding_refusal: str, tool: str, args: l
     result = replay.replay(holding, command, signing, list(args) if tool == "gh" else None)
     if isinstance(result, str):
         return _unchecked(repo, result)
-    stopped = _stop_to_carry(result, command)
-    if stopped is not None:
-        return _judge_arrived(repo, into, stopped, config, deadline)
+    left = _left_in_progress(result, command)
+    if left is not None:
+        return _judge_arrived(repo, into, left, config, deadline, result.output)
+    if _refused_by_git(result):
+        return _git_refused(repo, result)
     if not result.finished and result.changes_nothing_but_refs and not result.refs:
         return _unchecked(repo, GIT_STOPPED + (f": {result.said}" if result.said else ""))
     return _judge_replayed(repo, into, result, config, deadline)
@@ -164,19 +168,33 @@ def _answered_before_replay(repo: str, before: "govern_command.Answer", config: 
     return _unchecked(repo, before.reason, before.created)
 
 
-def _stop_to_carry(result: "replay.Replayed", command: "typed_command.TypedCommand"
-                   ) -> "incoming.Arrived | str | None":
-    """Describe a merge or rebase the replay stopped for conflicts, to carry into the folder. Takes
-    what the replay changed and the command. Returns what arrived, a sentence when it cannot be
-    described, or None when the replay did not stop for conflicts it started."""
+def _left_in_progress(result: "replay.Replayed", command: "typed_command.TypedCommand"
+                      ) -> "incoming.Arrived | str | None":
+    """Describe what the replay left in progress, to carry into the folder. Takes what the replay
+    changed and the command. Returns what arrived, a sentence saying why it cannot be described, or
+    None for nothing to carry."""
     holding = result.holding
-    if result.finished or not holding.location.writable:
+    if not result.state_left or not holding.location.writable:
         return None
-    if not {"MERGE_HEAD", "rebase-merge", "rebase-apply"} & set(result.state_left):
-        return None
-    if not conflicted.stopped_for_conflicts(holding.work, holding.bare):
-        return None
-    return incoming.arrived_with_conflicts(holding.work, holding.bare, holding.base, command.sub or "gh")
+    return incoming.arrived_in_progress(holding.work, holding.bare, holding.base, command.sub or "gh",
+                                        result.finished)
+
+
+def _refused_by_git(result: "replay.Replayed") -> bool:
+    """Tell whether git refused the command and changed nothing, in a copy that holds every
+    operation state the folder holds. Takes what the replay changed. Returns the answer."""
+    return (not result.finished and result.exit_code is not None and result.exit_code > 0 and result.unchanged
+            and result.holding.holds_the_operation_state)
+
+
+def _git_refused(repo: str, result: "replay.Replayed") -> tuple[dict, int]:
+    """Answer a command git refused with what git said and the code it ended with. Takes the open
+    folder and what the replay changed. Returns the answer and INCOMPLETE."""
+    reason = GIT_STOPPED + (f": {result.said}" if result.said else "")
+    govern_status.write(repo, "finished", reasons=[reason])
+    return {"reason": reason, "checked": True, "refused": {"exit": result.exit_code},
+            "output": {"stdout": result.output[0], "stderr": result.output[1]},
+            "decision": {"choices": [LEAVE_UNCHANGED]}}, exitcodes.INCOMPLETE
 
 
 def _folder_holds(holding: "replay.Holding", paths: list[str], let_in_commit: str
@@ -376,10 +394,10 @@ def _write_replayed_state(into: Path, result: "replay.Replayed", releasable: boo
 
 
 def _judge_arrived(repo: str, into: str, arrived: "incoming.Arrived | str", config: str | None,
-                   deadline: float | None) -> tuple[dict, int]:
-    """Scan what an update that stopped for conflicts brings and answer the way a carried stop is
-    answered. Takes the open folder, the holding directory, what arrived, the config and the
-    deadline. Returns the answer and its exit."""
+                   deadline: float | None, said: tuple[str, str] = ("", "")) -> tuple[dict, int]:
+    """Scan what a command that left an operation in progress brings and answer the way a carried
+    stop is answered. Takes the open folder, the holding directory, what arrived, the config, the
+    deadline and what git wrote to its output and errors. Returns the answer and its exit."""
     if isinstance(arrived, str):
         return _unchecked(repo, arrived)
     current().step("scan", "scanning what arrived")
@@ -403,8 +421,9 @@ def _judge_arrived(repo: str, into: str, arrived: "incoming.Arrived | str", conf
     verdict = _verdict(payload) or "incomplete"
     current().step("verdict", "verdict: %s" % verdict)
     scanned_clean = code == exitcodes.CLEAN and _verdict(payload) in {CLEAN, RESIDUE_VERDICT}
-    if arrived.mode == incoming.UNCARRIED_CONFLICTS or (arrived.stopped and code == exitcodes.INCOMPLETE):
-        left_out = dataclasses.replace(arrived, mode=incoming.UNCARRIED_CONFLICTS, stopped=None)
+    if arrived.mode == incoming.UNCARRIED or (arrived.stopped and code == exitcodes.INCOMPLETE):
+        left_out = dataclasses.replace(arrived, mode=incoming.UNCARRIED, stopped=None,
+                                       left_out=arrived.left_out or _cannot_carry(arrived.stopped))
         return _checked_and_left_out(repo, into, left_out, payload, code, already_there, scanned_clean)
     strictly_clean = code == exitcodes.CLEAN and _verdict(payload) == CLEAN and not already_there
     lands_whole = arrived.stopped is None
@@ -426,19 +445,41 @@ def _judge_arrived(repo: str, into: str, arrived: "incoming.Arrived | str", conf
     findings = (payload.get("results") or [{}])[0].get("findings") or []
     steps = govern_held.next_steps(verdict, findings, already_there, arrived.commit)
     if arrived.stopped:
-        answer["conflicts"] = list(arrived.stopped.conflicts)
-        steps.append(f"The update stops for conflicts in {_listed(arrived.stopped.conflicts)}. Once it is "
-                     f"in the folder, resolve them, then run `{_finish(arrived.stopped)}`.")
+        if arrived.stopped.conflicts:
+            answer["conflicts"] = list(arrived.stopped.conflicts)
+        steps.append(_what_is_left(arrived.stopped, in_the_folder=False))
     if asks:
         steps.append(f"The update changes {', '.join(hooks or ('the folder git runs hooks from',))}, which "
                      f"git runs as a hook in this folder. Check it, then let {arrived.commit[:12]} in.")
     if steps:
         answer["next_steps"] = steps
+    if releasable:
+        answer["output"] = {"stdout": said[0], "stderr": said[1]}
     if not releasable and (asks or verdict in govern_held.HELD_VERDICTS):
         answer["decision"] = govern_held.decision(repo, into, arrived.commit, verdict)
     elif not releasable:
         answer["decision"] = _unchecked(repo, "")[0]["decision"]
     return answer, code
+
+
+def _cannot_carry(stopped: "in_progress.Stopped | None") -> str:
+    """Say why a stop stays out of the folder. Takes the stop. Returns the sentence."""
+    return in_progress.CANNOT_CARRY if stopped is None or stopped.conflicts else in_progress.CANNOT_CARRY_IN_PROGRESS
+
+
+def _what_is_left(stopped: "in_progress.Stopped", *, in_the_folder: bool) -> str:
+    """Say what the command leaves in progress and the git command that finishes it. Takes the stop
+    and whether it is in the folder now. Returns the sentence."""
+    finish = in_progress.FINISH_COMMAND[stopped.operation]
+    if stopped.conflicts:
+        left, then = f"stops for conflicts in {_listed(stopped.conflicts)}", f"resolve them, then run `{finish}`"
+    elif stopped.operation == in_progress.STAGED:
+        left, then = "stages its changes without committing them", f"run `{finish}` to commit them"
+    else:
+        left, then = f"stops before committing {_WHAT_IS_LEFT[stopped.operation]}", f"run `{finish}` to finish it"
+    if in_the_folder:
+        return f"The update is in the folder and {left}. {then[:1].upper()}{then[1:]}."
+    return f"The update {left}. Once it is in the folder, {then}."
 
 
 def _checked_and_left_out(repo: str, into: str, arrived: "incoming.Arrived", payload: dict, code: int,
@@ -452,18 +493,18 @@ def _checked_and_left_out(repo: str, into: str, arrived: "incoming.Arrived", pay
     verdict = _verdict(payload) or "incomplete"
     _write_state(Path(into), arrived, False, verdict=verdict)
     if clean and arrived.bring_in:
-        answer, unchecked_code = _unchecked(repo, conflicted.CANNOT_CARRY)
+        answer, unchecked_code = _unchecked(repo, arrived.left_out)
         answer["decision"] = {"choices": [LEAVE_UNCHANGED]}
         step = f"To bring in exactly the commit saw checked, run `git {' '.join(arrived.bring_in)}`."
         return {"scan": payload, **answer, "next_steps": [step]}, unchecked_code
     if clean:
-        answer, unchecked_code = _unchecked(repo, conflicted.CANNOT_CARRY)
+        answer, unchecked_code = _unchecked(repo, arrived.left_out)
         return {"scan": payload, **answer}, unchecked_code
     govern_status.write(repo, "held", verdict=verdict,
                         reasons=["the update was not applied; the open folder is unchanged"])
     findings = (payload.get("results") or [{}])[0].get("findings") or []
     steps = govern_held.next_steps(verdict, findings, already_there, arrived.commit, can_let_in=False)
-    steps.append("The update stops for conflicts that cannot be brought into the folder.")
+    steps.append(f"{arrived.left_out[:1].upper()}{arrived.left_out[1:]}.")
     answer: dict = {"scan": payload, "next_steps": steps}
     if already_there:
         answer["pre_existing"] = already_there
@@ -558,8 +599,8 @@ def _apply_held(repo: str, into: str, accept: str | None, confirm: str | None,
         return _applied(False, refused, HOLDING_UNUSABLE)
     if expect is not None and state.get("state_id") != expect:
         return _replaced()
-    if state.get("mode") == incoming.UNCARRIED_CONFLICTS:
-        return _applied(False, conflicted.CANNOT_CARRY, NOT_BROUGHT_IN)
+    if state.get("mode") == incoming.UNCARRIED:
+        return _applied(False, state.get("left_out") or in_progress.CANNOT_CARRY, NOT_BROUGHT_IN)
     accepted_verdict = None
     if not state.get("releasable"):
         refused = _refuse_let_in(repo, state, accept, confirm)
@@ -575,7 +616,8 @@ def _apply_held(repo: str, into: str, accept: str | None, confirm: str | None,
             commit=state["commit"], base=state["base"], head=state["head"],
             refs=tuple(tuple(item) for item in state["refs"]),
             written=tuple((state.get("written") or {}).items()),
-            stopped=conflicted.Stopped.from_record(stopped) if stopped else None)
+            stopped=in_progress.Stopped.from_record(stopped) if stopped else None,
+            finished=bool(state.get("finished")))
     except (KeyError, TypeError):
         return _applied(False, "the checked update could not be read", NOT_BROUGHT_IN)
     current().step("apply", "applying the checked update")
@@ -586,7 +628,7 @@ def _apply_held(repo: str, into: str, accept: str | None, confirm: str | None,
     if reason:
         return _not_brought_in(repo, reason)
     if arrived.stopped:
-        return _left_to_resolve(repo, state, arrived.stopped, accepted_verdict)
+        return _left_in_the_folder(repo, state, arrived, accepted_verdict)
     if accepted_verdict:
         clean_ledger.remember_accepted(Path(repo), state["commit"], accepted_verdict)
         govern_status.write(repo, "applied", verdict=accepted_verdict,
@@ -668,22 +710,24 @@ def _files_at(arrived: "incoming.Arrived") -> str:
     return arrived.stopped.landed if arrived.stopped else arrived.commit
 
 
-def _left_to_resolve(repo: str, state: dict, stopped: "conflicted.Stopped",
-                     accepted_verdict: str | None) -> tuple[dict, int]:
-    """Answer an update now in the folder that stops for conflicts. Takes the open folder, the
-    recorded check, the stop and the verdict the user let in, if any. Returns the answer and
-    INCOMPLETE."""
-    step = (f"The update is in the folder and stops for conflicts in {_listed(stopped.conflicts)}. "
-            f"Resolve them, then run `{_finish(stopped)}`.")
+def _left_in_the_folder(repo: str, state: dict, arrived: "incoming.Arrived",
+                        accepted_verdict: str | None) -> tuple[dict, int]:
+    """Answer an update now in the folder with an operation left in progress. Takes the open
+    folder, the recorded check, what arrived and the verdict the user let in, if any. Returns the
+    answer and its exit."""
+    stopped = arrived.stopped
+    step = _what_is_left(stopped, in_the_folder=True)
     reasons = [step]
-    if stopped.operation == conflicted.REBASE and not govern_carried.remember(repo, stopped.incoming, stopped.picks):
+    if stopped.operation == in_progress.REBASE and not govern_carried.remember(repo, stopped.incoming, stopped.picks):
         reasons.append("the rebase brought in could not be recorded")
     if accepted_verdict:
         clean_ledger.remember_accepted(Path(repo), state["commit"], accepted_verdict)
         reasons.append(f"you let in an update saw found {accepted_verdict}")
     govern_status.write(repo, "applied", verdict=state.get("verdict"), reasons=reasons)
-    return ({"applied": True, "outcome": BROUGHT_IN, "conflicts": list(stopped.conflicts), "next_steps": [step]},
-            exitcodes.INCOMPLETE)
+    answer: dict = {"applied": True, "outcome": BROUGHT_IN, "next_steps": [step]}
+    if stopped.conflicts:
+        answer["conflicts"] = list(stopped.conflicts)
+    return answer, exitcodes.CLEAN if arrived.finished else exitcodes.INCOMPLETE
 
 
 def _continuing_a_rebase(repo: str, config: str | None, deadline: float | None) -> tuple[dict, int]:
@@ -708,7 +752,7 @@ def _continuing_a_rebase(repo: str, config: str | None, deadline: float | None) 
     cannot = "the rest of this rebase could not be checked"
     sides = []
     for pick in picks:
-        changed = conflicted.changed_by(Path(repo), pick)
+        changed = in_progress.changed_by(Path(repo), pick)
         if changed is None:
             return _rebase_held(repo, cannot, {}, exitcodes.INCOMPLETE, []) if carried_here else _unchecked(repo, cannot)
         sides.append((blob_copies.copy_out_as_written(Path(repo).resolve(), Path(repo), pick, changed,
@@ -744,11 +788,6 @@ def _listed(paths: tuple[str, ...]) -> str:
     """Name up to three paths and count the rest. Takes the paths. Returns the words."""
     shown = ", ".join(paths[:3])
     return shown if len(paths) <= 3 else f"{shown} and {len(paths) - 3} more"
-
-
-def _finish(stopped: "conflicted.Stopped") -> str:
-    """Return the git command that finishes the stopped operation. Takes the stop."""
-    return conflicted.FINISH_COMMAND[stopped.operation]
 
 
 def _paths_between(repo: Path, base: str | None, commit: str | None) -> set[bytes] | None:
@@ -952,6 +991,7 @@ def _write_state(into: Path, arrived: "incoming.Arrived", releasable: bool,
             "paths": list(arrived.paths), "mode": arrived.mode, "commit": arrived.commit,
             "base": arrived.base, "head": arrived.head, "refs": [list(i) for i in arrived.refs],
             "stopped": arrived.stopped.record() if arrived.stopped else None,
+            "finished": arrived.finished, "left_out": arrived.left_out,
             "clean_mark": clean_mark, "applied_mark": applied_mark, "verdict": verdict,
             "written": written or {}, "asks": asks}
     path = Path(into) / _STATE
