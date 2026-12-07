@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import io
 import os
+import sys
 import unittest
 from contextlib import redirect_stderr
 
 from stayawake import cli
-from stayawake.utils import env
+from stayawake.utils import env, onpath
 from tests.support.scratchroot import OwnTempRoot
 
 
@@ -94,6 +95,38 @@ class PythonPathNeverNamesTheWorkingDirectory(OwnTempRoot):
         with env.running_in({env.PYTHONPATH: "", env.PATH: self.absolute}), redirect_stderr(err):
             cli._keep_search_paths_off_the_working_directory()
         self.assertEqual(err.getvalue(), "")
+
+    _WINDOWS_ENTRIES = ("\\tools", "C:\\tools", "\\\\server\\share", "C:tools",
+                        '"C:\\Program Files\\Git\\cmd"', "")
+
+    def test_by_windows_rules_path_keeps_exactly_the_entries_the_lookup_searches(self):
+        with env.running_in({env.PATH: ";".join(self._WINDOWS_ENTRIES)}):
+            removed = env.path_off_the_working_directory(windows=True)
+            left = os.environ.get(env.PATH).split(";")
+        self.assertEqual(removed, ["\\tools", "C:tools", ""])
+        for entry in self._WINDOWS_ENTRIES:
+            searched: list[str] = []
+            onpath.find_program("git", entry, windows=True, pathext=".EXE",
+                                runnable=lambda candidate: searched.append(candidate) or False)
+            with self.subTest(entry=entry):
+                self.assertEqual(entry in left, bool(searched))
+
+    def test_by_windows_rules_python_path_keeps_only_drive_and_network_folders(self):
+        with env.running_in({env.PYTHONPATH: ";".join(("\\lib", "C:lib", "C:\\lib"))}):
+            removed = env.python_path_off_the_working_directory(windows=True)
+            self.assertEqual((removed, os.environ.get(env.PYTHONPATH)), (["\\lib", "C:lib"], "C:\\lib"))
+
+    def test_by_windows_rules_the_system_program_folders_come_from_the_windows_folder(self):
+        with env.running_in({"SystemRoot": "C:\\Windows"}):
+            self.assertEqual(env.system_program_folders(windows=True), "C:\\Windows\\System32;C:\\Windows")
+        with env.running_in({"SystemRoot": "\\Windows"}):
+            self.assertIsNone(env.system_program_folders(windows=True))
+
+    @unittest.skipUnless(sys.platform == "win32", "reads PATH by this system's own rules")
+    def test_on_windows_a_folder_rooted_on_the_current_drive_is_removed(self):
+        with env.running_in({env.PATH: os.pathsep.join(("\\tools", self.absolute))}):
+            self.assertEqual(env.path_off_the_working_directory(), ["\\tools"])
+            self.assertEqual(os.environ.get(env.PATH), self.absolute)
 
     def test_saw_says_nothing_when_there_is_nothing_to_remove(self):
         err = io.StringIO()
