@@ -63,8 +63,9 @@ class BaseFix:
 
     `summary` is the operator's account of it, led by the repository. `branch` is set when a fix
     branch was made, `pull_request` when a pull request holds it, and `published` when the run was
-    asked to open one. `remediation` and `cause` say what publishing came to and why, and
-    `pull_request_url` links the pull request.
+    asked to open one. `remediation` and `cause` say what publishing came to and why,
+    `pull_request_url` links the pull request, and `blocked_by` names the kinds of confirmed
+    finding left for a person when nothing could be fixed: `history` and `file`.
     """
 
     state: BaseState
@@ -76,6 +77,7 @@ class BaseFix:
     remediation: str = ""
     cause: str = ""
     pull_request_url: str = ""
+    blocked_by: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -405,12 +407,12 @@ def remediation_record(repository: str, verdict: "FixVerdict | None",
     """Describe what one repository's fix did, for a machine to read. Takes the repository and its
     verdict, or None when the run stopped before reaching one, and the choices the operator made.
     Returns the record: `remediation` (pr, fork-pr, patch, issue, prepared, skipped or failed), its
-    `cause`, the pull request, the branches, what was removed, what is left for the operator, and
-    those choices."""
+    `cause`, the kinds of confirmed finding left for a person, the pull request, the branches, what
+    was removed, what is left for the operator, and those choices."""
     if verdict is None:
         return {"repository": repository, "remediation": "failed", "cause": "error",
-                "pull_request": None, "url": "", "partial": False, "branch": "", "base": "",
-                "removed": [], "history_holds_payload": False, "needs_review": [],
+                "blocked_by": [], "pull_request": None, "url": "", "partial": False, "branch": "",
+                "base": "", "removed": [], "history_holds_payload": False, "needs_review": [],
                 "decisions": list(decisions or [])}
     fix = verdict.base_fix
     if fix.remediation:
@@ -422,7 +424,8 @@ def remediation_record(repository: str, verdict: "FixVerdict | None",
     else:
         remediation, cause = "failed", fix.state.value
     record = {"repository": verdict.repository or repository, "remediation": remediation,
-              "cause": cause, "pull_request": fix.pull_request, "url": fix.pull_request_url,
+              "cause": cause, "blocked_by": list(fix.blocked_by),
+              "pull_request": fix.pull_request, "url": fix.pull_request_url,
               "partial": fix.state is BaseState.PARTIAL,
               "branch": _shown(fix.branch, 120), "base": _shown(fix.base, 120),
               "removed": [_shown(path, 200) for path in verdict.removed],

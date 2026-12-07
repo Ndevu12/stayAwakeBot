@@ -26,7 +26,7 @@ from stayawake.bots.security.pr.fix_verdict import (
     Arrivals, BaseFix, BaseState, Checkout, CheckoutDetail, FixVerdict, History, checkout_of)
 from stayawake.bots.security.pr.render import (
     PARTIAL_MARK, manual_review_lines, computed_review_lines, suspicious_review_lines,
-    _issue_spec, _pr_body, _render_submit)
+    _issue_spec, _pr_body, _render_submit, passed_over_lines)
 
 class _Frozen:
     """A finding whose `confidence` is read once."""
@@ -180,6 +180,13 @@ def _merge_sha(finding) -> str | None:
     if getattr(finding, "vector", None) != "evil-merge":
         return None
     return getattr(finding, "commit_sha", None) or getattr(finding, "path", None)
+
+
+def _review_identity(finding) -> tuple[str, str]:
+    """Name what a confirmed finding is reviewed as. Takes a finding. Returns `("merge", commit)`
+    with the full commit for a forged merge, else `("file", path)`."""
+    commit = _merge_sha(finding)
+    return ("merge", commit) if commit else ("file", finding.path)
 
 
 def _present_related(repo: Path | None, sha: str | None, paths) -> tuple[str, ...]:
@@ -457,21 +464,23 @@ def _build_fix(repo: Path, opts, signatures, allowlist, *, base: str | None = No
         residual = _blocking(fs)
         suspicious = [f for f in fs if not _is_blocking(f)]
         manual: list = []
-        for path in sorted({f.path for f in residual}):
-            m = manual_reviews.get(path)
+        have: set[tuple[str, str]] = set()
+        for identity in sorted({_review_identity(f) for f in residual}, key=lambda i: (i[1], i[0])):
+            kind, location = identity
+            m = manual_reviews.get(location) if kind == "file" else None
             if m is None:
-                f0 = next(f for f in residual if f.path == path)
-                m = _manual_for(f0, path, repo=wt)
+                f0 = next(f for f in residual if _review_identity(f) == identity)
+                m = _manual_for(f0, location, repo=wt)
             manual.append(m)
-        have = {m.path for m in manual}
+            have.add(identity)
         for f in findings:
-            if getattr(f, "confidence", None) != CONFIRMED:
+            if getattr(f, "confidence", None) != CONFIRMED or not _merge_sha(f):
                 continue
-            sha = _merge_sha(f)
-            if not sha or sha in have:
+            identity = _review_identity(f)
+            if identity in have:
                 continue
-            manual.append(_manual_for(f, sha, repo=wt))
-            have.add(sha)
+            manual.append(_manual_for(f, identity[1], repo=wt))
+            have.add(identity)
 
         if not applied and not computed:
             if residual:
@@ -512,13 +521,21 @@ def _stopped_verdict(label: str, stop: _Stopped) -> FixVerdict:
     return _verdict(label, BaseFix(stop.state, f"{label}: {stop.text}", stop.base), stop.checkout)
 
 
+def _blocked_by(manual) -> tuple[str, ...]:
+    """Name the kinds of confirmed finding left for a person. Takes the manual-review entries.
+    Returns `file` for a file left for a person and `history` for a forged merge in history,
+    sorted."""
+    return tuple(sorted({"history" if m.reason == "evil-merge" else "file" for m in manual}))
+
+
 def _not_fixed(label: str, fix: _Fix, text: str, *, published: bool, remediation: str = "",
                cause: str = "") -> FixVerdict:
     """The verdict when nothing was auto-fixable: heuristic findings only, or confirmed ones that
     need a person."""
     state = BaseState.MANUAL if fix.manual else BaseState.SUSPICIOUS_ONLY
     return _verdict(label, BaseFix(state, text, fix.base, published=published,
-                                   remediation=remediation, cause=cause), fix.checkout,
+                                   remediation=remediation, cause=cause,
+                                   blocked_by=_blocked_by(fix.manual)), fix.checkout,
                     review=_left(fix))
 
 
@@ -601,7 +618,8 @@ def submit_fix_pr(repo: Path, opts, signatures, allowlist, token: str,
                 f"{slug}: ABORTED — nothing auto-fixable; {len(fix.manual)} confirmed finding(s) "
                 f"need manual review{note}") + manual_review_lines(fix.manual)
                 + suspicious_review_lines(fix.suspicious), published=True,
-                remediation="issue" if issue else "failed", cause="" if issue else "issue-not-filed")
+                remediation="issue" if issue else "failed",
+                cause="needs-manual-review" if issue else "issue-not-filed")
         base = fix.base
 
         with status(f"opening PR for {slug}…", enabled=spin):
@@ -618,7 +636,8 @@ def submit_fix_pr(repo: Path, opts, signatures, allowlist, token: str,
             opened = res.number is not None and res.kind in ("pr", "fork-pr")
             if opened:
                 _reconcile_partial_label(owner, name, res.number, partial, token)
-            text = _render_submit(res, slug=slug, base=base, partial=partial)
+            text = (_render_submit(res, slug=slug, base=base, partial=partial, branch=fix.branch)
+                    + passed_over_lines(slug=slug, base=base, branch=fix.branch))
         state = (BaseState.PR_FAILED if not opened
                  else BaseState.PARTIAL if partial else BaseState.PR_OPENED)
         remediation, cause = _remediation_of(res)

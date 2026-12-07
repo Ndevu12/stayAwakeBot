@@ -13,6 +13,12 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+- When nothing could be fixed and confirmed findings need a person, `saw fix --pr --json` now says
+  so: `cause` is `needs-manual-review` on the `issue` record, and `blocked_by` names what a person
+  must handle, `history` for a forged merge commit and `file` for a file to remove or restore by
+  hand.
+
 ### Security
 - `saw scan` is hardened against the repository it scans. Upgrade if you scan repositories you
   do not trust, locally or in CI.
@@ -20,6 +26,14 @@ reader, not the mechanism or the weakness it closed.
   you do not trust.
 - saw is hardened further against the folder it runs in, on every system. When `PATH` or
   `PYTHONPATH` names that folder, saw now says so; use absolute folders in both.
+
+### Fixed
+- `saw fix` lists a forged merge commit once for manual review, and its count of confirmed
+  findings counts each such commit once.
+- A finding in a commit names the branches that carry it, in the report and as `refs` in
+  `saw scan --json`. When only saw's own fix branches carry it, the report says so and gives the
+  `saw discard --branch` command to run once the base branch is clean. `saw fix --pr` names a fix
+  branch it pushed without a pull request, or an earlier one it passed over, with the same step.
 
 ## [0.19.0] - 2026-11-27
 
