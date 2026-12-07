@@ -244,6 +244,15 @@ class TestPartialFix(unittest.TestCase):
         self.assertEqual(r.outcome.count("(evil-merge)"), 1)
         self.assertIn(self._MERGE_COMMIT, r.outcome)
 
+    def test_a_file_named_after_a_forged_merge_does_not_hide_it(self):
+        # A confirmed file whose path is the merge's full commit is a second entry, never a stand-in.
+        planted = Finding("x", "exfil", Severity.CRITICAL, self._MERGE_COMMIT,
+                          samples.WORM_NAME.lower(), remediation="manual")
+        r = self._run(residual=[planted, self._EVIL_MERGE], applied=())
+        self.assertIn("2 confirmed finding(s) need manual review", r.outcome)
+        self.assertEqual(r.outcome.count("(evil-merge)"), 1)
+        self.assertIn("does not change past commits", r.outcome)
+
     def test_evil_merge_gone_from_tree_is_history_only(self):
         from stayawake.lib.git.merge.liveness import GONE
         with mock.patch.object(pr.fix, "introduced_liveness", return_value=GONE), \
