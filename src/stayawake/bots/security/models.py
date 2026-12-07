@@ -90,9 +90,19 @@ class Finding:
     package: str | None = None
     package_name: str | None = None
     reference: str | None = None
+    # Other files whose content made this a finding, such as the editor task that runs the script.
+    # Reported only: nothing that removes findings acts on them.
+    also_reads: tuple[str, ...] = ()
+    # When the content went in: {"commit", "date", "how"} from the repository's history, or None
+    # when saw cannot tell. See `bots.security.went_in`.
+    went_in: dict[str, str] | None = None
+    # The exact text the signature matched, so history can be asked when it was added. Never
+    # reported: it is the file's own bytes, which a redacted report must not carry.
+    matched_text: str | None = field(default=None, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        del d["matched_text"]
         d["severity"] = self.severity.label()
         return d
 
@@ -107,6 +117,12 @@ def confirmed_for_removal(finding) -> bool:
     """Tell whether a finding is confirmed evidence that saw's removal acts on. Takes the finding.
     Returns the answer: confirmed, and not one saw only reports."""
     return getattr(finding, "confidence", None) == CONFIRMED and not reported_only(finding)
+
+
+def _undated(item: dict[str, Any]) -> dict[str, Any]:
+    """An advisory or informational finding as reported: neither is dated, so neither says so."""
+    del item["went_in"]
+    return item
 
 
 @dataclass
@@ -206,11 +222,11 @@ class ScanResult:
             "error": self.error,
             "summary": self.summary(),
             "findings": [f.to_dict() for f in self.findings],
-            "advisories": [a.to_dict() for a in self.advisories],
+            "advisories": [_undated(a.to_dict()) for a in self.advisories],
             "notes": list(self.notes),
         }
         if self.informational:
-            out["informational"] = [i.to_dict() for i in self.informational]
+            out["informational"] = [_undated(i.to_dict()) for i in self.informational]
         if self.stored_payload:
             out["stored_payload"] = self.stored_payload
         return out

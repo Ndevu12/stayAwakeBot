@@ -243,17 +243,19 @@ def run_ok(repo: str | Path | None, args: list[str], *, env: dict | None = None,
 
 
 def stdout_bytes_fed(repo: str | Path | None, args: list[str], stdin: bytes, *,
-                     env: dict | None = None, context: Context = UNTRUSTED) -> bytes | None:
-    """Run a git command with `stdin` written to it. Returns its raw stdout, or None on any failure."""
+                     env: dict | None = None, context: Context = UNTRUSTED,
+                     timeout: int = LOCAL_TIMEOUT) -> bytes | None:
+    """Run a git command with `stdin` written to it, within `timeout` seconds. Returns its raw
+    stdout, or None on any failure."""
     prepared = _prepare(repo, args, env, context)
     if prepared is None or _not_answering(repo, args):
         return None
     argv, child, cwd = prepared
     try:
-        res = subprocess.run(argv, input=stdin, capture_output=True, timeout=LOCAL_TIMEOUT,
+        res = subprocess.run(argv, input=stdin, capture_output=True, timeout=timeout,
                              env=child, cwd=cwd)
     except subprocess.TimeoutExpired:
-        _stalled(args, LOCAL_TIMEOUT)
+        _stalled(args, timeout)
         return None
     except (OSError, subprocess.SubprocessError):
         return None
