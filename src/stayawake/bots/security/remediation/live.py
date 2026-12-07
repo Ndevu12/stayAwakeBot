@@ -153,7 +153,7 @@ def clean_checkout(repo: Path, opts, signatures, allowlist, *, scan=None, keep=(
     reads = [scan(LocalRepoTarget(repo, str(repo), opts), signatures, allowlist)]
     reads += [scan(_directory(repo, opts, d), payload, allowlist) for d in [*kept_dirs, *first]]
     scan_error = ("your checkout was not read in full, so it is not clean"
-                  if any(read.error for read in reads) else "")
+                  if any(read.error_besides_unchecked_merges for read in reads) else "")
     copies_removed, copies_left = kept_copies.remove_fixed(repo)
     findings = list({(f.path, getattr(f, "signature_id", None)): f
                      for read in reads for f in read.findings
@@ -194,7 +194,7 @@ def clean_checkout(repo: Path, opts, signatures, allowlist, *, scan=None, keep=(
     skipped = ([d for d in _skipped_within(repo, opts, kept_dirs) if d not in first]
                if report is not None and not failure else [])
     later = [scan(_directory(repo, opts, d), payload, allowlist) for d in skipped]
-    if any(read.error for read in later):
+    if any(read.error_besides_unchecked_merges for read in later):
         scan_error = "your checkout was not read in full, so it is not clean"
     findings += [f for f in {(f.path, getattr(f, "signature_id", None)): f
                              for read in later for f in read.findings
