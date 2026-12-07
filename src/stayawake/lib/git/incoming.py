@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Carry an update that stopped for conflicts in saw's holding copy into the open folder, and put the
-open folder back on a tree saw let in.
+"""Carry what a command left in progress in saw's holding copy into the open folder, and put the open
+folder back on a tree saw let in.
 
 The open folder is not written until `apply`. The git saw runs here uses the contexts that keep a
 repository's hooks, filters and configuration from deciding what runs.
@@ -11,7 +11,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from stayawake.lib.git import conflicted, holding_directory, owned, subcommand_options
+from stayawake.lib.git import holding_directory, in_progress, owned, subcommand_options
 from stayawake.lib.git.query import files_brought
 from stayawake.lib.git.run import SAW_OWNED, UNTRUSTED, run_ok, stdout
 from stayawake.lib.git.typed_command import TypedCommand
@@ -25,16 +25,19 @@ from stayawake.utils import pathsafe
 WRITE_LEFT_PART_WAY = ("the update could not be written into the open folder, and the folder may have "
                        "changed; check it with git status")
 PUT_BACK_LEFT_PART_WAY = "the folder could not be put back, and it may have changed; check it with git status"
-UNCARRIED_CONFLICTS = "uncarried-conflicts"
+IN_PROGRESS = "in-progress"
+UNCARRIED = "uncarried-in-progress"
+CONFLICT_VERSIONS_UNREAD = "the versions of conflicted files the update leaves could not be read"
 
 
 @dataclass(frozen=True)
 class Arrived:
     """What a command produced outside the open folder. `written` holds the sha256 each file it
     writes into the folder must hold, by path. `versions` names other versions of files the update
-    brings, as (commit, paths), and `stopped` the merge or rebase that stopped for conflicts, when
-    it did. `bring_in` is the git subcommand and commit that bring in exactly the checked commit,
-    for a pull that stopped for conflicts that cannot be carried."""
+    brings, as (commit, paths), and `stopped` what the command left in progress, when it did.
+    `finished` is whether git finished the command. `bring_in` is the git subcommand and commit
+    that bring in exactly the checked commit, for a pull that stopped in a way that cannot be
+    carried, and `left_out` says why such a stop stays out of the folder."""
 
     root: Path
     paths: tuple[str, ...]
@@ -45,8 +48,10 @@ class Arrived:
     refs: tuple[tuple[str, str, str], ...]
     written: tuple[tuple[str, str], ...] = ()
     versions: tuple[tuple[str, tuple[str, ...]], ...] = ()
-    stopped: "conflicted.Stopped | None" = None
+    stopped: "in_progress.Stopped | None" = None
     bring_in: tuple[str, ...] = ()
+    finished: bool = False
+    left_out: str = ""
 
 
 def continues_a_rebase(command: TypedCommand) -> bool:
@@ -71,7 +76,7 @@ def rebase_left(repo: Path) -> "tuple[str, tuple[str, ...], bool] | str | None":
     todo = pathsafe.read_regular_no_follow(gitdir / "rebase-merge" / "git-rebase-todo", 64 << 20)
     if onto is None or todo is None:
         return "the rest of this rebase cannot be checked"
-    return onto.decode(errors="replace").strip(), conflicted.picks_in(todo), conflicted.only_picks(todo)
+    return onto.decode(errors="replace").strip(), in_progress.picks_in(todo), in_progress.only_picks(todo)
 
 
 def claim(into: Path) -> None:
@@ -83,54 +88,70 @@ def claim(into: Path) -> None:
 
 
 def apply(repo: Path, into: Path, arrived: Arrived) -> str:
-    """Carry an update that stopped for conflicts into `repo`. Takes the open folder, the holding
+    """Carry what a command left in progress into `repo`. Takes the open folder, the holding
     directory and what prepare stored. Returns "" when the folder holds it, else a sentence that
     also names a folder that may have changed."""
     repo = Path(repo).resolve()
     claim(into)
-    if arrived.mode != "conflicts":
-        return conflicted.CANNOT_CARRY
-    return _apply_conflicts(repo, Path(into) / holding_directory.REPOSITORY, arrived)
+    if arrived.mode != IN_PROGRESS:
+        return arrived.left_out or in_progress.CANNOT_CARRY
+    return _apply_in_progress(repo, Path(into) / holding_directory.REPOSITORY, arrived)
 
 
-def arrived_with_conflicts(work: Path, holding: Path, base: str, kind: str) -> "Arrived | str":
-    """Describe what a merge or rebase stopped for conflicts in the holding copy brings. Takes the
-    holding work tree, its git directory, the open folder's commit and the command's kind. Returns
-    what arrived: the conflicts to carry into the folder, or an update to check that stays out of
-    it. Returns a sentence when neither can be described."""
-    stopped = conflicted.read(work, holding, base)
+def arrived_in_progress(work: Path, holding: Path, base: str, kind: str, finished: bool) -> "Arrived | str":
+    """Describe what a command left in progress in the holding copy brings. Takes the holding work
+    tree, its git directory, the open folder's commit, the command's kind and whether git finished
+    the command. Returns what arrived: what to carry into the folder, or an update to check that
+    stays out of it. Returns a sentence when neither can be described."""
+    staged = in_progress.stage_versions(work)
+    if staged is None:
+        return CONFLICT_VERSIONS_UNREAD
+    stopped = in_progress.read(work, holding, base)
     if isinstance(stopped, str):
-        return _arrived_uncarried(work, holding, base, kind)
+        return _arrived_uncarried(work, holding, base, kind, stopped, staged)
     changed = files_brought(work, base, stopped.landed, context=SAW_OWNED)
     names = None if changed is None else tuple(dict.fromkeys((*changed, *stopped.conflicts)))
-    versions = conflicted.versions_brought(work, base, (stopped.incoming,), stopped.head, stopped.picks)
+    incoming = (stopped.incoming,) if stopped.incoming else ()
+    versions = in_progress.versions_brought(work, base, stopped.operation, incoming, stopped.head, stopped.picks)
+    merged = stopped.merged_tree
+    if versions is not None and merged and merged != stopped.landed:
+        merged_names = files_brought(work, base, merged, context=SAW_OWNED)
+        versions = None if merged_names is None else (*versions, (merged, merged_names))
     if names is None or versions is None:
         return "the files the update brings could not be listed"
-    return Arrived(work, names, "conflicts", stopped.incoming, base, _head_text(holding), (),
-                   versions=versions, stopped=stopped)
+    return Arrived(work, names, IN_PROGRESS, stopped.incoming or stopped.landed, base, _head_text(holding), (),
+                   versions=(*versions, *staged), stopped=stopped, finished=finished)
 
 
-def _arrived_uncarried(work: Path, holding: Path, base: str, kind: str) -> "Arrived | str":
-    """Describe a stop whose conflicts cannot be carried into the folder: an update to check that
-    stays out of it. Takes the holding work tree, its git directory, the open folder's commit and
-    the command's kind. Returns what arrived, or a sentence when its incoming commits cannot be
-    read."""
-    incoming = conflicted.incoming_commits(holding)
+def _arrived_uncarried(work: Path, holding: Path, base: str, kind: str, why: str,
+                       staged: tuple[tuple[str, tuple[str, ...]], ...]) -> "Arrived | str":
+    """Describe a stop that cannot be carried into the folder: an update to check that stays out of
+    it, with the commits it brings, those a sequence of picks or reverts has yet to apply and each
+    version of a conflicted file it leaves. Takes the holding work tree, its git directory, the
+    open folder's commit, the command's kind, why it stays out and those versions. Returns what
+    arrived, or that reason when none of them can be read."""
+    operation, incoming = in_progress.incoming_commits(holding)
+    sequence = in_progress.sequence_left(work, holding)
     head = stdout(work, ["rev-parse", "--verify", "--quiet", "HEAD"], context=SAW_OWNED).strip()
-    versions = conflicted.versions_brought(work, base, incoming, head) if incoming and head else None
+    if sequence is None or not head:
+        return why
+    sequenced, left = sequence
+    if not (incoming or left or staged):
+        return why
+    versions = in_progress.versions_brought(work, base, operation or sequenced, incoming, head, left)
     if versions is None:
-        return conflicted.CANNOT_CARRY
-    bring_in = (conflicted.operation_in(holding), incoming[0]) if kind == "pull" else ()
-    return Arrived(work, (), UNCARRIED_CONFLICTS, incoming[0], base, _head_text(holding), (), versions=versions,
-                   bring_in=bring_in)
+        return why
+    bring_in = (in_progress.operation_in(holding), incoming[0]) if kind == "pull" and incoming else ()
+    return Arrived(work, (), UNCARRIED, incoming[0] if incoming else head, base, _head_text(holding), (),
+                   versions=(*versions, *staged), bring_in=bring_in, left_out=why)
 
 
-def _apply_conflicts(repo: Path, bare: Path, arrived: Arrived) -> str:
-    """Carry a merge or rebase that stopped for conflicts into `repo`: the checked files, the
-    conflicted index entries and the operation's state. Takes the open folder, the holding
-    repository and what prepare stored. Returns "" when the folder holds it,
-    else a sentence that also names a folder that may have changed."""
-    stopped = conflicted.read(arrived.root, bare, arrived.base)
+def _apply_in_progress(repo: Path, bare: Path, arrived: Arrived) -> str:
+    """Carry what a command left in progress into `repo`: the checked files, the index entries
+    including conflicted ones, and the operation's state. Takes the open folder, the holding
+    repository and what prepare stored. Returns "" when the folder holds it, else a sentence that
+    also names a folder that may have changed."""
+    stopped = in_progress.read(arrived.root, bare, arrived.base)
     if isinstance(stopped, str) or stopped != arrived.stopped:
         return "the holding directory no longer holds the checked update. Run the command again"
     if stdout(repo, ["rev-parse", "--verify", "--quiet", "HEAD"], context=UNTRUSTED).strip() != arrived.base:
@@ -139,13 +160,16 @@ def _apply_conflicts(repo: Path, bare: Path, arrived: Arrived) -> str:
     if gitdir is None:
         return "the open folder is not a git checkout"
     head = _head_text(repo)
-    if stopped.operation == conflicted.REBASE and conflicted.branch_named(stopped.files) != (
+    if stopped.operation == in_progress.REBASE and in_progress.branch_named(stopped.files) != (
             head.removeprefix("ref: ").strip() if head.startswith("ref: ") else "detached HEAD"):
         return "the open folder changed while the update was checked"
-    why = adopt_objects(repo, bare, [stopped.incoming, stopped.landed, stopped.head], [arrived.base])
+    trees = in_progress.trees_named(stopped.files)
+    tips = [tip for tip in (stopped.incoming, stopped.landed, stopped.head, *sorted(trees)) if tip]
+    why = adopt_objects(repo, bare, tips, [arrived.base])
     if why:
         return f"the update could not be copied into the open folder: {why}"
-    if not conflicted.all_commits(repo, conflicted.commits_named(stopped.files) | {stopped.head}):
+    if not (in_progress.every_object_is(repo, in_progress.commits_named(stopped.files) | {stopped.head}, "commit")
+            and in_progress.every_object_is(repo, trees, "tree")):
         return "the update could not be copied into the open folder"
     stages = stopped.entries_by_path()
     if missing_objects(repo, [oid.decode() for entries in stages.values() for _, oid, _ in entries]) != []:
@@ -161,12 +185,12 @@ def _apply_conflicts(repo: Path, bare: Path, arrived: Arrived) -> str:
     if not move.prepare():
         move.release()
         return "the update could not be written into the open folder"
-    placed = conflicted.place(gitdir, stopped.files)
+    placed = in_progress.place(gitdir, stopped.files)
     if placed is None:
         move.release()
         return "the update could not be written into the open folder"
     expected = {os.fsencode(rel): digest for rel, digest in arrived.written}
-    if move.apply(expected) and (stopped.operation == conflicted.MERGE or _write_head(gitdir, stopped.head)):
+    if move.apply(expected) and (stopped.operation != in_progress.REBASE or _write_head(gitdir, stopped.head)):
         move.release()
         return ""
     move.release()
