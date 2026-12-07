@@ -14,6 +14,7 @@ from fnmatch import fnmatch
 from typing import Any
 
 from stayawake.utils import textsafe
+from stayawake.bots.security.went_in import date_findings
 from stayawake.bots.security.models import (CONFIRMED, HEURISTIC, INFORMATIONAL, RESIDUE,
                                             ROLLBACK_DIR, Finding, ScanResult, Severity,
                                             reported_only)
@@ -194,6 +195,9 @@ def finalize(display: str, source: str, by_matcher: dict[str, list[Finding]],
         if is_repo:
             _grade_kept_copies(result, Path(root))
             note = _history_scope_note(root)
+            if note:
+                result.notes.append(note)
+            note = date_findings(result.findings, Path(root))
             if note:
                 result.notes.append(note)
     return result

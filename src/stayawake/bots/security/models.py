@@ -90,6 +90,12 @@ class Finding:
     package: str | None = None
     package_name: str | None = None
     reference: str | None = None
+    # Other files whose content made this a finding, such as the editor task that runs the script.
+    # Reported only: nothing that removes findings acts on them.
+    also_reads: tuple[str, ...] = ()
+    # When the content went in: {"commit", "date", "how"} from the repository's history, or None
+    # when saw cannot tell. See `bots.security.went_in`.
+    went_in: dict[str, str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)

@@ -54,6 +54,21 @@ A finding in a commit names the branches and tags that carry it, in a line under
 reads `only on:` and gives the `saw discard --branch` command for that repository: once the base
 branch is clean, run it to remove them, and the finding goes with them.
 
+In `--json`, each finding says when what it matched went in, as `went_in`: the `commit`, its
+committer `date` and `how` saw knows it.
+
+| `how` | The commit |
+| --- | --- |
+| `commit` | The finding is in that commit. |
+| `line` | The last commit that wrote the finding's line. |
+| `files` | The last commit that changed the finding's file, or any other file it reads (`also_reads`, `related_paths`, `payload_paths`). |
+
+`went_in` is `null` when the history cannot tell: a file that differs from the last commit or was
+never committed, a shallow clone (check out with full history, such as `fetch-depth: 0` on GitHub
+Actions), or git not answering. It is the last commit to touch the content, which may be a later
+edit, not the first that brought it. saw asks git at most 200 questions, within two minutes, and
+says so in a note when findings are left without a date.
+
 On a terminal, a long sweep streams each target as it completes. A large sweep keeps the terminal to
 a bounded dashboard and moves per-finding evidence into a written report, whose path is printed on
 stderr — nothing is lost to scrollback, and you are never dropped into a pager. See
