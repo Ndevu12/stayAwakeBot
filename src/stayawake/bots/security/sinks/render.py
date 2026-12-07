@@ -24,6 +24,8 @@ from stayawake.bots.security.signatures import runs_on_this_machine
 from stayawake.utils.render import MARKER, SEVERITY, STATUS, paint, rule
 from stayawake.utils import textsafe
 
+_SHORT_ID_LENGTH = 10
+
 # A note is tool-authored text that may QUOTE committer-chosen paths, so it is longer
 # than a single field but still never printed raw.
 _NOTE_LIMIT = 2000
@@ -167,6 +169,8 @@ def render_terminal(payload: dict[str, Any], *, color: bool = False,
                 if f.get("refs"):
                     discard = f"`{textsafe.plain(_discard_command(r))}`"
                     out.append(f"        {_carried_by(f['refs'], discard, textsafe.plain)}")
+                if f.get("in_base"):
+                    out.append(f"        {_already_in_base(r, textsafe.plain)}")
                 if f.get("fix_advice"):                          # actionable remediation
                     out.append(f"        {MARKER['detail']} fix: {textsafe.plain(f['fix_advice'])}")
                 if f.get("reference"):
@@ -282,6 +286,12 @@ def _named(targets: list[str]) -> str:
     return ", ".join(targets[:3]) + (f" and {more} more" if more > 0 else "")
 
 
+def _already_in_base(result: dict, encode) -> str:
+    """Say a finding is already in the base commit. Takes its target's result and the encoder for
+    the commit id. Returns the line."""
+    return f"already in the base ({encode((result.get('base') or '')[:_SHORT_ID_LENGTH])})"
+
+
 def _carried_by(refs, discard: str, encode) -> str:
     """Say which branches carry a finding in history. Takes their short names, the command that
     removes saw's fix branches as the surface shows it, and the surface's escaping. Returns the
@@ -385,6 +395,8 @@ def render_markdown(payload: dict[str, Any]) -> str:
             if f.get("refs"):
                 discard = textsafe.code(_discard_command(r))
                 out.append(f"  - {_carried_by(f['refs'], discard, textsafe.code)}")
+            if f.get("in_base"):
+                out.append(f"  - {_already_in_base(r, textsafe.code)}")
             if f.get("fix_advice"):                              # actionable remediation
                 # code-span the advice: it embeds an unvalidated package name, and a bare Markdown
                 # string would let `x](http://evil)` render as an active link (textsafe.code contract).

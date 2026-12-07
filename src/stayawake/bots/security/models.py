@@ -90,10 +90,13 @@ class Finding:
     package: str | None = None
     package_name: str | None = None
     reference: str | None = None
+    in_base: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["severity"] = self.severity.label()
+        if self.in_base is None:
+            del d["in_base"]
         return d
 
 
@@ -121,6 +124,7 @@ class ScanResult:
     notes: list[str] = field(default_factory=list)
     informational: list[Finding] = field(default_factory=list)
     stored_payload: str | None = None
+    base: str | None = None
 
     @property
     def verdict(self) -> str:
@@ -197,6 +201,8 @@ class ScanResult:
             out["informational"] = [i.to_dict() for i in self.informational]
         if self.stored_payload:
             out["stored_payload"] = self.stored_payload
+        if self.base:
+            out["base"] = self.base
         return out
 
 

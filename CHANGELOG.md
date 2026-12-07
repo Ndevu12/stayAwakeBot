@@ -18,6 +18,9 @@ reader, not the mechanism or the weakness it closed.
   so: `cause` is `needs-manual-review` on the `issue` record, and `blocked_by` names what a person
   must handle, `history` for a forged merge commit and `file` for a file to remove or restore by
   hand.
+- `saw scan --base COMMIT` marks each finding a repository already holds at that commit, such as a
+  pull request's base branch: `in_base` in `--json` and an `already in the base` line under the
+  finding. The verdict and the findings stay the same.
 
 ### Security
 - `saw scan` is hardened against the repository it scans. Upgrade if you scan repositories you

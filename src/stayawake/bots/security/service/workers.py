@@ -8,6 +8,7 @@ import stat as _stat
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
 
+from stayawake.bots.security import in_base
 from stayawake.bots.security.models import Finding, ScanResult
 from stayawake.bots.security.scanner import attach_history_note, run_matchers, scan_target
 from stayawake.bots.security.targets import LocalRepoTarget, RemoteRepoTarget, Target
@@ -49,6 +50,7 @@ class RemoteScanJob:
     token: str | None
     signatures: dict
     allowlist: list = field(default_factory=list)
+    base: str | None = None
 
 
 NOTHING_TO_READ = (
@@ -191,8 +193,12 @@ def scan_remote(job: RemoteScanJob) -> WorkerScan:
     with redirect_stdout(buf), redirect_stderr(buf):
         target = RemoteRepoTarget(job.slug, job.opts, job.token)
         try:
-            result = (scan_target(target, job.signatures, job.allowlist) if target.clone()
+            cloned = target.clone()
+            result = (scan_target(target, job.signatures, job.allowlist) if cloned
                       else ScanResult(target=job.slug, source="remote", error="clone failed"))
+            if cloned and job.base is not None:
+                in_base.mark_findings_in_base(result, target.root, job.base, job.opts, job.signatures,
+                                              job.allowlist)
         finally:
             target.cleanup()
     return WorkerScan(result, buf.getvalue())

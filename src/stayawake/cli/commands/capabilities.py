@@ -149,6 +149,8 @@ def capabilities(commands: dict[str, argparse.ArgumentParser]) -> dict:
         features.append("scan.plan")
     if "scan" in commands and _takes(commands["scan"], "--deadline"):
         features.append("scan.deadline")
+    if "scan" in commands and _takes(commands["scan"], "--base"):
+        features.append("scan.base")
     features.extend(govern_features(commands))
     features.extend(name for name in ("serve", "mcp") if name in commands)
     return versioned("capabilities", {

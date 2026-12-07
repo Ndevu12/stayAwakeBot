@@ -69,6 +69,9 @@ def register(sub) -> None:
                    help="also read what the repository still stores on other branches, tags and "
                         "earlier commits. Reported as coverage; never changes the verdict, "
                         "because nothing stored there runs on clone or on build.")
+    p.add_argument("--base", default=None, metavar="COMMIT",
+                   help="mark each finding the repository already holds at COMMIT, such as a pull "
+                        "request's base branch; never changes the verdict or the findings")
     p.add_argument("--require-db", action="store_true", dest="require_db",
                    help="fail if the advisory DB is absent, was saved by an older saw, or fails "
                         "its integrity check, instead of falling back to the inline malware seed — "
@@ -119,4 +122,4 @@ def _scan(a: argparse.Namespace) -> int:
                         alert=a.alert, no_stream=no_stream_requested(a), pager=a.pager,
                         no_advisories=a.no_advisories, external_audit=a.external_audit,
                         deep=a.deep, history=a.history, require_db=a.require_db, jobs=a.jobs,
-                        deadline=a.deadline)
+                        deadline=a.deadline, base=a.base)

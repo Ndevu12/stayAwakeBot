@@ -150,7 +150,7 @@ class TestCapabilities(unittest.TestCase):
                          {**SCHEMA_VERSION_OF_EACH_DOCUMENT, "fix-ask": 1})
         self.assertEqual(printed["features"],
                          [".".join(command_of(d)) + ".json" for d in SCHEMA_VERSION_OF_EACH_DOCUMENT]
-                         + ["progress.jsonl", "fix.ask.json", "stream", "scan.plan", "scan.deadline",
+                         + ["progress.jsonl", "fix.ask.json", "stream", "scan.plan", "scan.deadline", "scan.base",
                             "govern.progress.jsonl", "govern.decision", "govern.held.decision", "govern.passthrough",
                             "govern.conflicts", "govern.status.held_details", "govern.questions", "govern.deadline",
                             "govern.apply.outcome", "govern.lock", "govern.apply.expect",

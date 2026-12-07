@@ -15,7 +15,7 @@ a scan that could not complete never reports clean. [`saw fix`](fix.md) removes 
 ```text
 saw scan [TARGETS...] [-r] [--user U] [--org O] [-c FILE] [-p PATH] [-j N]
          [--json] [--progress=jsonl] [--deadline SECONDS] [--sarif FILE] [--alert] [-d DIR] [--stream] [--no-stream] [--pager]
-         [--no-advisories] [-x | --external] [--deep] [--require-db]
+         [--no-advisories] [-x | --external] [--deep] [--require-db] [--base COMMIT]
 ```
 
 | Option | Description |
@@ -39,6 +39,7 @@ saw scan [TARGETS...] [-r] [--user U] [--org O] [-c FILE] [-p PATH] [-j N]
 | `-x`, `--external` | **Opt-in; the only flag that leaves the offline sandbox.** Also runs *installed* external auditors (`osv-scanner`, …) and folds their vulnerabilities into the advisory tier — such a tool may send your dependency list to its own servers. Absent tools are skipped; the verdict never changes. |
 | `--deep` | **Opt-in, npm only:** also examine the contents of installed npm packages. Reading every dependency file adds roughly 10–60s on a large `node_modules`; the run stays offline and deterministic. |
 | `--history` | Also read what the repository still **stores** — other branches, tags, earlier commits, every stash entry and what each of its checkouts holds. A file cleaned from your folder is still there and one command away (`git show`, `git clone --branch`). A payload it still stores is shown under its own heading, **Stored in history**, and as `stored_payload` in `--json`; it never changes the verdict, because nothing stored there runs on clone or on build. Slow: it reads every stored version, not the current one. |
+| `--base COMMIT` | Mark each finding the repository already holds at `COMMIT`, such as a pull request's base branch. See [Findings already in the base](#findings-already-in-the-base). |
 | `--require-db` | Fail the run when the [advisory database](../advisory-db.md) is absent, was saved by an older saw, or fails its integrity check, instead of continuing without it — for CI that must not lose advisory coverage silently. |
 
 ```bash
@@ -53,6 +54,24 @@ A finding in a commit names the branches and tags that carry it, in a line under
 (`on: main, dev`) and as `refs` in `--json`. When only saw's own fix branches carry it, the line
 reads `only on:` and gives the `saw discard --branch` command for that repository: once the base
 branch is clean, run it to remove them, and the finding goes with them.
+
+## Findings already in the base
+
+`saw scan --base COMMIT` tells the findings a change brought apart from the ones it found waiting.
+Each finding the repository already holds at `COMMIT` gets a line under it, `already in the base`
+with the commit's short id, and `in_base: true` in `--json`; every other finding has
+`in_base: false`, and each target's result names the commit as `base`. A finding in a commit is
+in the base when that commit is part of the base's history; a finding in a file is in the base
+when the base commit holds the same finding in the same file. The verdict, the findings and how
+each is graded do not change, so a gate decides for itself what to do with each one.
+
+Dependency advisories carry no `in_base`. When `COMMIT` cannot be read in a target, saw says so
+once on stderr and marks no finding there. A remote target is a shallow clone, so its base is read
+only when `COMMIT` is among the commits fetched.
+
+```bash
+saw scan --base origin/main --json .     # a pull request's checkout, against its base branch
+```
 
 On a terminal, a long sweep streams each target as it completes. A large sweep keeps the terminal to
 a bounded dashboard and moves per-finding evidence into a written report, whose path is printed on

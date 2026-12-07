@@ -24,7 +24,7 @@ from stayawake.utils.progress_events import current
 from stayawake.utils.streaming import Streamer, status, stream_enabled
 from stayawake.utils.sweep import run_sweep
 from stayawake.utils.timeutil import now_iso
-from stayawake.bots.security import scanner
+from stayawake.bots.security import in_base, scanner
 from stayawake.bots.security.matchers import REGISTRY
 from stayawake.bots.security.signatures import every_signature, load_signatures
 from stayawake.bots.security.models import ScanResult, ScanReport
@@ -173,6 +173,16 @@ def _balanced_chunks(root, files: list[str], nchunks: int) -> list[list[str]]:
     return [b for b in buckets if b]              # drop any empty bucket
 
 
+def _mark_in_base(results: list[ScanResult], local_scopes: dict, base: str, opts, sigs, allowlist) -> None:
+    """Mark each local target's findings as already in the base commit or not. Takes the results,
+    each local target's scope by its label, the base commit's name, and the options, signatures and
+    allowlist the targets were scanned with."""
+    for result in results:
+        scope = local_scopes.get(result.target)
+        if scope is not None and result.base is None:
+            in_base.mark_findings_in_base(result, scope.root, base, opts, sigs, allowlist)
+
+
 def _scan_one_target(scope, display: str, opts, sigs, allowlist, workers: int,
                      progress_on: bool, settings: dict, pace: Pace | None = None) -> ScanResult:
     """Scan ONE local target. Above the file-count floor and with >1 worker, split its files into
@@ -295,7 +305,7 @@ def scan(config_path: str | None = None, *, remote: bool = False,
          no_stream: bool = False, pager: bool = False,
          no_advisories: bool = False, external_audit: bool = False,
          deep: bool = False, history: bool = False, require_db: bool = False,
-         jobs: int | None = None, deadline: float | None = None) -> int:
+         jobs: int | None = None, deadline: float | None = None, base: str | None = None) -> int:
     """Scan targets (READ-ONLY) and deliver the result through sinks. Scope is LOCAL by
     default — explicit `paths`, the configured local globs, or the current repo. With
     remote=True (`saw scan --remote`) it scans GitHub repos resolved by the ladder:
@@ -328,6 +338,7 @@ def scan(config_path: str | None = None, *, remote: bool = False,
     pace = Pace(events, deadline)
     kept: dict[int, ScanResult] = {}
     planned: dict[str, list[str]] = {"labels": [], "sources": []}
+    local_scopes: dict = {}
     with pace:
         try:
             if remote:
@@ -343,7 +354,7 @@ def scan(config_path: str | None = None, *, remote: bool = False,
                           f"({_remote_scope(cfg, users, orgs, slugs)}, via {source or 'anonymous'}).",
                           file=sys.stderr)
                 if resolved:
-                    jobs_batch = [scan_workers.RemoteScanJob(slug, opts, token, sigs, allowlist)
+                    jobs_batch = [scan_workers.RemoteScanJob(slug, opts, token, sigs, allowlist, base)
                                   for slug in resolved]
                     planned.update(labels=list(resolved), sources=["remote"] * len(resolved))
                     pace.begin("", "targets", len(resolved))
@@ -383,6 +394,7 @@ def scan(config_path: str | None = None, *, remote: bool = False,
                     display = str(found[0].label).replace(home, "~")
                     events.target(str(found[0].root), index=1, of=1)
                     planned.update(labels=[display], sources=["local"])
+                    local_scopes = {display: found[0]}
                     results = [_scan_one_target(found[0], display, opts, sigs, allowlist,
                                                 _file_workers(jobs_pref), progress_on, settings, pace)]
                 elif repos:
@@ -391,6 +403,7 @@ def scan(config_path: str | None = None, *, remote: bool = False,
                     jobs_batch = [scan_workers.LocalScanJob(t, labels[i], opts, sigs, allowlist)
                                   for i, t in enumerate(found)]
                     planned.update(labels=labels, sources=["local"] * len(repos))
+                    local_scopes = dict(zip(labels, found))
                     pace.begin("", "targets", len(repos))
                     results = _scan_targets(jobs_batch, labels, ["local"] * len(repos),
                                             scan_workers.scan_local,
@@ -401,6 +414,8 @@ def scan(config_path: str | None = None, *, remote: bool = False,
                 raise
             results = _results_at_deadline(planned, kept, paths)
 
+    if base is not None:
+        _mark_in_base(results, local_scopes, base, opts, sigs, allowlist)
     report = ScanReport(generated_at=now_iso(), results=results)
 
     detail_units = sum(len(r.findings) + len(r.advisories) for r in results)
@@ -433,6 +448,8 @@ def scan(config_path: str | None = None, *, remote: bool = False,
         _print_report_pointer(report_path, spilled=spill, reason=reason)
     if not events.enabled:
         _print_dependency_actions(results)
+    if base is not None and any(r.base is None for r in results):
+        print(in_base.base_not_read_line(base, [r.target for r in results if r.base is None]), file=sys.stderr)
 
     if report.any_infected:
         return 1
