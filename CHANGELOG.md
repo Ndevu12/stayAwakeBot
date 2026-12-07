@@ -48,6 +48,13 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` no longer reads as complete when a repository has more merge commits than it checks;
   it says how many it left unchecked. `saw fix` and `saw fix amend` still remove what they confirm
   there, then name those merges and leave the repository for review.
+- A governed `git pull` now leaves the folder as git's own pull does: `--no-commit`, `--squash`,
+  `--no-ff`, merge strategies and their options, `--signoff` and the merge message all take
+  effect, it follows `pull.rebase` and `pull.ff` from your global settings too, and it stops where
+  git stops. A pull that would also set the branch's upstream or update submodules asks you
+  first, and so does any governed command whose settings name a merge strategy git does not
+  include, and a merge or pull whose settings choose its merge options or strategy. A pull reads
+  numbers in its settings exactly as git does.
 
 ## [0.19.0] - 2026-11-27
 
