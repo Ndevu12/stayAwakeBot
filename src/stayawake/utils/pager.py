@@ -24,6 +24,7 @@ from stayawake.utils import env, onpath
 
 _DEFAULT_PAGER = "less -R"
 _SHELL_COULD_NOT_RUN_IT = (126, 127)
+_SHELL_STATUS_OF_A_KILLED_CHILD_ABOVE = 128
 _WAIT_FOR_ROOM_SECONDS = 0.05
 
 
@@ -45,13 +46,13 @@ def _start_pager(cmd: str, *, windows: bool, stdin: int = subprocess.PIPE) -> su
     return subprocess.Popen(cmd, shell=True, stdin=stdin, text=True)
 
 
-def _pager_took_it(returncode: int, *, everything_went_in: bool, nothing_was_read: bool) -> bool:
-    """Judge whether a pager that has ended took the text. Takes its exit status, whether all of the
-    text went into its pipe and whether the pager read none of it. Returns False when the pager
-    ended by a signal, could not be run, ended before all of the text went in, or read none of it."""
-    ended_by_a_signal = returncode < 0
-    return not (ended_by_a_signal or returncode in _SHELL_COULD_NOT_RUN_IT
-                or not everything_went_in or nothing_was_read)
+def _pager_took_it(returncode: int, *, went_in: int, left_unread: int) -> bool:
+    """Judge whether a pager that has ended took the text, from the pipe saw read back. Takes its exit
+    status, how many bytes went into its pipe and how many it left unread. Returns False when the
+    pager ended by a signal, could not be run, or read none of the text. A pager that ended on its
+    own after reading part of the text took it."""
+    ended_by_a_signal = returncode < 0 or returncode > _SHELL_STATUS_OF_A_KILLED_CHILD_ABOVE
+    return not (ended_by_a_signal or returncode in _SHELL_COULD_NOT_RUN_IT or left_unread == went_in)
 
 
 def _bytes_left_unread(read_end: int) -> int:
@@ -102,28 +103,23 @@ def _shown_through_a_pipe_saw_reads_back(cmd: str, data: bytes) -> bool:
         left_unread = _bytes_left_unread(read_end)
     finally:
         os.close(read_end)
-    return _pager_took_it(pager.returncode, everything_went_in=went_in == len(data),
-                          nothing_was_read=left_unread == went_in)
+    return _pager_took_it(pager.returncode, went_in=went_in, left_unread=left_unread)
 
 
 def _shown_through_the_pagers_own_pipe(cmd: str, text: str, *, windows: bool) -> bool:
     """Hand `text` to the pager `cmd` on the pipe it is started with. Takes the command, the text and
-    whether this is Windows. Returns whether the pager took the text, judged without reading the
-    pipe back. Raises OSError when the pager cannot start."""
+    whether this is Windows. Returns whether the pager took the text: True when it ended with
+    status 0, even when its pipe closed part way. Raises OSError when the pager cannot start."""
     pager = _start_pager(cmd, windows=windows)
-    everything_went_in = True
     try:
         pager.stdin.write(text)
         pager.stdin.close()
     except OSError:
-        everything_went_in = False
         try:
             pager.stdin.close()
         except OSError:
             pass
-    pager.wait()
-    return _pager_took_it(pager.returncode, everything_went_in=everything_went_in,
-                          nothing_was_read=False)
+    return pager.wait() == 0
 
 
 def _shown_by_the_pager(cmd: str, text: str) -> bool:
