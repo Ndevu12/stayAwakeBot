@@ -135,6 +135,7 @@ class AnUpdateThatStopsForConflicts(_StopsForConflicts):
         self.assertEqual((self.open / "kept.txt").read_text(encoding="utf-8"), "resolved\n")
 
     def test_a_pull_brings_only_the_commit_it_checked(self):
+        self.git(self.open, "config", "pull.rebase", "false")
         answer, code = self._prepare("pull")
         self.assertEqual(code, exitcodes.CLEAN, answer)
         self.assertEqual(answer["conflicts"], ["kept.txt"])
@@ -243,6 +244,7 @@ class APullWhoseConflictsStayOut(_TrackingCheckout):
         os.remove(self.open / "link")
         os.symlink("b", self.open / "link")
         self.commit(self.open, "mine")
+        self.git(self.open, "config", "pull.rebase", "false")
         answer, code = govern.prepare(str(self.open), str(self.into), "git", ["pull"])
         self.assertEqual(code, exitcodes.INCOMPLETE, answer)
         self.assertEqual(answer["scan"]["results"][0]["verdict"], "clean", answer)

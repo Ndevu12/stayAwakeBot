@@ -14,7 +14,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from stayawake.lib.git import exec_keys, holding_directory, owned, subcommand_options
+from stayawake.lib.git import (exec_keys, git_version, holding_directory, owned, pull_options, pull_replay,
+                               subcommand_options)
 from stayawake.lib.git.borrowed import carried_attributes, write_alternates
 from stayawake.lib.git.contexts import KEY_PREFIXES_A_CALLER_MAY_NOT_SET, KEYS_A_CALLER_MAY_NOT_SET
 from stayawake.lib.git.run import (LOCAL_TIMEOUT, OPERATOR_CONFIG, OPERATOR_PUSH, SAW_OWNED, UNTRUSTED, run,
@@ -31,9 +32,14 @@ READS_STANDARD_INPUT = "a command that reads what you type cannot be checked"
 WRITES_ELSEWHERE = "a command that writes outside the folder's repository cannot be checked"
 RUNS_OTHER_COMMANDS = "a command that runs other commands cannot be checked"
 NOT_REPLAYED = "that command cannot be checked"
+UPDATES_SUBMODULES = "a command that also updates submodules cannot be checked"
+SETS_THE_UPSTREAM = "a pull that also sets the branch's upstream cannot be checked"
+OPTION_AS_A_REFSPEC = "a pull that names an option as its repository or refspec cannot be checked"
 NO_REMOTE = "the repository has no remote to fetch from"
 FETCH_HEAD_NOT_COPIED = "the repository's FETCH_HEAD could not be copied for the check"
 FETCH_HEAD_UNREAD = "a fetch whose FETCH_HEAD cannot be read cannot be checked"
+SETTINGS_UNREAD = "a pull whose settings cannot be read cannot be checked"
+MERGE_OPTIONS_SET = "a merge or pull whose settings choose its merge options or strategy cannot be checked"
 RECURSION_KEYS = frozenset({"submodule.recurse", "fetch.recursesubmodules"})
 _RAW = b"* -text -eol -ident -filter -working-tree-encoding\n"
 _STATE_FILES = ("MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "SQUASH_MSG", "CHERRY_PICK_HEAD", "REVERT_HEAD",
@@ -61,12 +67,18 @@ _LONG_OPTIONS_THAT_RUN_A_PROGRAM = {
     "add": ("--patch", "--interactive", "--edit"),
     "stage": ("--patch", "--interactive", "--edit"),
     "merge": ("--edit",),
-    "pull": ("--edit", "--upload-pack"),
     "fetch": ("--upload-pack",),
 }
-_SHORT_OPTIONS_THAT_RUN_A_PROGRAM = {"rebase": "xi", "merge": "e", "pull": "e", "add": "pie", "stage": "pie"}
+_SHORT_OPTIONS_THAT_RUN_A_PROGRAM = {"rebase": "xi", "merge": "e", "add": "pie", "stage": "pie"}
+_WHAT_A_PULL_CANNOT_HONOUR = {pull_options.RUNS_A_PROGRAM: RUNS_OTHER_COMMANDS,
+                              pull_options.UPDATES_SUBMODULES: UPDATES_SUBMODULES,
+                              pull_options.SETS_THE_UPSTREAM: SETS_THE_UPSTREAM,
+                              pull_options.NAMES_AN_OPTION_AS_A_REFSPEC: OPTION_AS_A_REFSPEC}
 _TAKES_A_STRATEGY = frozenset({"merge", "pull", "rebase"})
 _BUILT_IN_STRATEGIES = frozenset({"ort", "recursive", "resolve", "octopus", "ours", "subtree"})
+_STRATEGY_SETTINGS = frozenset({"pull.twohead", "pull.octopus"})
+_SETTINGS_A_PULL_READS = r"^(pull|branch|rebase|merge)\.|^submodule\.recurse$"
+_SETTINGS_A_MERGE_READS = r"^branch\..+\.mergeoptions$|^pull\.(twohead|octopus)$"
 
 
 @dataclass(frozen=True)
@@ -196,10 +208,18 @@ def refusal(command: TypedCommand) -> str:
     rest = list(command.rest)
     if runs_other_commands(command.sub, rest):
         return RUNS_OTHER_COMMANDS
-    for key, _value in command.settings:
+    pulled = pull_options.read(rest) if command.sub == "pull" else None
+    not_honoured = pulled.cannot_be_replayed() if pulled is not None else ""
+    if not_honoured:
+        return _WHAT_A_PULL_CANNOT_HONOUR[not_honoured]
+    for key, value in command.settings:
         lowered = key.lower()
         if lowered in RECURSION_KEYS:
             continue
+        if lowered in _STRATEGY_SETTINGS and names_a_strategy_git_does_not_build_in(value):
+            return RUNS_OTHER_COMMANDS
+        if sets_merge_options(key):
+            return MERGE_OPTIONS_SET
         if (exec_keys.rule_for(key) is not None or lowered in KEYS_A_CALLER_MAY_NOT_SET
                 or lowered.startswith(KEY_PREFIXES_A_CALLER_MAY_NOT_SET)):
             return RUNS_OTHER_COMMANDS
@@ -229,6 +249,28 @@ def _split(rest: list[str]) -> tuple[list[str], list[tuple[str, "str | None"]]]:
     return words, options
 
 
+def names_a_strategy_git_does_not_build_in(value: "str | None") -> bool:
+    """Tell whether a strategy setting's value names a merge strategy git does not include. Takes
+    the value, None for a setting given with no value. Returns the answer."""
+    return any(name not in _BUILT_IN_STRATEGIES for name in (value or "").split())
+
+
+def sets_merge_options(key: str) -> bool:
+    """Tell whether a setting key names a branch's merge options, which git's merge reads as options
+    of its own. Takes the key. Returns the answer."""
+    section, _, rest = key.partition(".")
+    subsection, _, name = rest.rpartition(".")
+    return section.lower() == "branch" and bool(subsection) and name.lower() == "mergeoptions"
+
+
+def _chooses_how_to_merge(listed: tuple) -> bool:
+    """Tell whether settings listed from a folder or the operator's configuration set a branch's
+    merge options or a merge strategy, which git's merge reads and a replay does not carry. Takes the
+    lists. Returns the answer."""
+    return any(sets_merge_options(key) or key.lower() in _STRATEGY_SETTINGS
+               for settings in listed for key, _value in settings)
+
+
 def runs_other_commands(sub: str, args: list[str]) -> bool:
     """Tell whether a git command, as typed, would have git run another program or an editor: an
     exec line, an interactive edit, a merge strategy git does not build in, or a program to fetch
@@ -240,12 +282,13 @@ def runs_other_commands(sub: str, args: list[str]) -> bool:
     reading = subcommand_options.resolve(sub, args)
     if reading is None:
         return True
+    if sub == "pull":
+        pulled = pull_options.read(args)
+        if pulled is None or pulled.cannot_be_replayed() == pull_options.RUNS_A_PROGRAM:
+            return True
     for option in reading.options:
         name, value = option.name, option.value
-        interactive = (value or "").lower().startswith("i")
         if name in long_options or (len(name) == 2 and name[1] in short_options):
-            return True
-        if sub == "pull" and name in ("--rebase", "-r") and interactive:
             return True
         if sub in _TAKES_A_STRATEGY and name in ("--strategy", "-s") and value not in _BUILT_IN_STRATEGIES:
             return True
@@ -659,11 +702,7 @@ def _carry_tracking(location: Location, command: TypedCommand, copy: Path) -> bo
     holding repository. Returns whether every value was written."""
     listed = _listed(location, command, ["config", "--local", "--null", "--get-regexp",
                                          r"^(remote|branch|pull|user)\."])
-    carried: list[tuple[str, str]] = []
-    for entry in (listed or b"").decode(errors="surrogateescape").split("\0"):
-        key, _, value = entry.partition("\n")
-        if key and _carried(key):
-            carried.append((key, value))
+    carried = [(key, value) for key, value in listed_settings(listed or b"") if _carried(key)]
     present = {key.lower() for key, _ in carried}
     for key in _IDENTITY_KEYS:
         if key not in present:
@@ -678,12 +717,14 @@ def _carry_tracking(location: Location, command: TypedCommand, copy: Path) -> bo
     return True
 
 
-def _config_lines(key: str, value: str) -> str:
+def _config_lines(key: str, value: "str | None") -> str:
     """Write one setting the way git's configuration file holds it. Takes the key, in the form git
-    lists it, and the value. Returns the lines."""
+    lists it, and the value, None for a key written with no value. Returns the lines."""
     section, _, rest = key.partition(".")
     subsection, _, name = rest.rpartition(".")
     header = f'[{section} "{_quoted(subsection, quote_controls=False)}"]' if subsection else f"[{section}]"
+    if value is None:
+        return f"{header}\n\t{name}\n"
     return f'{header}\n\t{name} = "{_quoted(value, quote_controls=True)}"\n'
 
 
@@ -708,40 +749,121 @@ def replay(holding: Holding, command: TypedCommand, signing: tuple[str, ...], gh
            ) -> "Replayed | str":
     """Run a command in its holding copy and read what it changed. Takes the copy, the command, the
     signing settings for commits it makes and, for a gh command, its arguments. Returns what changed,
-    or a sentence for a fetch whose `FETCH_HEAD` could not be read."""
+    or a sentence for a fetch whose `FETCH_HEAD` could not be read or a pull a replay cannot honour."""
     where = holding.work / holding.location.prefix if holding.location.work_tree else holding.work
     if gh_args is not None:
         finished, output = _run_gh(holding.work, gh_args)
-    elif command.sub == "pull":
-        finished, output = _pull(holding.work, list(command.rest), signing)
-    elif command.sub == "fetch":
-        if not stdout(holding.work, ["remote"], context=SAW_OWNED).strip():
-            return _read_result(holding, False, ("", NO_REMOTE))
-        held = holding.location.git_dir / _FETCH_HEAD
-        before = pathsafe.read_regular_no_follow(held, _LARGEST_STATE_FILE)
-        unread = before is None and os.path.lexists(held)
-        before = _IN_PLACE_OF_AN_UNREAD_FETCH_HEAD if unread else before
-        try:
-            if before is not None:
-                (holding.bare / _FETCH_HEAD).write_bytes(before)
-        except OSError:
-            return _read_result(holding, False, ("", FETCH_HEAD_NOT_COPIED))
-        finished, output = _ran(run(holding.work, ["fetch", *command.rest], context=OPERATOR_PUSH))
-        after = pathsafe.read_regular_no_follow(holding.bare / _FETCH_HEAD, _LARGEST_STATE_FILE)
-        if after is None and os.path.lexists(holding.bare / _FETCH_HEAD):
-            return FETCH_HEAD_UNREAD
-        if unread and after is not None and after != before and after.startswith(before):
-            return FETCH_HEAD_UNREAD
-        return _read_result(holding, finished, output, after if after != before else None)
+    elif command.sub in NETWORK:
+        return _replay_what_fetches(holding, command, signing)
     else:
-        settings = [arg for key, value in command.settings if key.lower() not in RECURSION_KEYS
-                    for arg in ("-c", key if value is None else f"{key}={value}")]
+        if command.sub == "merge":
+            listed = _settings_listed(holding.location, command, _SETTINGS_A_MERGE_READS)
+            if isinstance(listed, str):
+                return listed
+            if _chooses_how_to_merge(listed):
+                return MERGE_OPTIONS_SET
         namespace = [f"--namespace={command.namespace}"] if command.namespace else []
-        done = run(where, [*signing, *settings, "--no-literal-pathspecs", *command.flags, *namespace,
-                           command.sub, *command.rest], context=SAW_OWNED, timeout=LOCAL_TIMEOUT * 5)
+        done = run(where, [*signing, *_settings_given(command), "--no-literal-pathspecs", *command.flags,
+                           *namespace, command.sub, *command.rest], context=SAW_OWNED, timeout=LOCAL_TIMEOUT * 5)
         finished, output = _ran(done)
         return _read_result(holding, finished, output, exit_code=done.returncode if done is not None else None)
     return _read_result(holding, finished, output)
+
+
+def _settings_given(command: TypedCommand) -> list[str]:
+    """List the `-c` settings a command gives git, without those that recurse into submodules. Takes
+    the command. Returns the arguments."""
+    return [arg for key, value in command.settings if key.lower() not in RECURSION_KEYS
+            for arg in ("-c", key if value is None else f"{key}={value}")]
+
+
+def _replay_what_fetches(holding: Holding, command: TypedCommand, signing: tuple[str, ...]) -> "Replayed | str":
+    """Run a fetch or a pull in its holding copy, from the `FETCH_HEAD` the folder holds, and read what
+    it changed. Takes the copy, the command and the signing settings for commits a pull makes.
+    Returns what changed, or a sentence for a `FETCH_HEAD` that could not be read or a pull a replay
+    cannot honour."""
+    if not stdout(holding.work, ["remote"], context=SAW_OWNED).strip():
+        return _read_result(holding, False, ("", NO_REMOTE))
+    held = holding.location.git_dir / _FETCH_HEAD
+    before = pathsafe.read_regular_no_follow(held, _LARGEST_STATE_FILE)
+    unread = before is None and os.path.lexists(held)
+    before = _IN_PLACE_OF_AN_UNREAD_FETCH_HEAD if unread else before
+    try:
+        if before is not None:
+            (holding.bare / _FETCH_HEAD).write_bytes(before)
+    except OSError:
+        return _read_result(holding, False, ("", FETCH_HEAD_NOT_COPIED))
+    if command.sub == "pull":
+        read = _settings_listed(holding.location, command, _SETTINGS_A_PULL_READS)
+        if isinstance(read, str):
+            return read
+        if _chooses_how_to_merge(read):
+            return MERGE_OPTIONS_SET
+        copy = pull_replay.Copy(holding.work, holding.bare, holding.location.object_format,
+                                (*signing, *_settings_given(command)))
+        pulled = pull_replay.replay(copy, list(command.rest), _setting_reader(command, *read),
+                                    git_version.running())
+        if isinstance(pulled, str):
+            return _WHAT_A_PULL_CANNOT_HONOUR.get(pulled, pulled)
+        finished, output = pulled
+    else:
+        finished, output = _ran(run(holding.work, ["fetch", *command.rest], context=OPERATOR_PUSH))
+    after = pathsafe.read_regular_no_follow(holding.bare / _FETCH_HEAD, _LARGEST_STATE_FILE)
+    if after is None and os.path.lexists(holding.bare / _FETCH_HEAD):
+        return FETCH_HEAD_UNREAD
+    if unread and after is not None and after != before and after.startswith(before):
+        return FETCH_HEAD_UNREAD
+    return _read_result(holding, finished, output, after if after != before else None)
+
+
+def _settings_listed(location: Location, command: TypedCommand, keys: str
+                     ) -> "tuple[list[tuple[str, str | None]], list[tuple[str, str | None]]] | str":
+    """Read the settings whose keys match a pattern from the command's repository and from the
+    operator's own configuration. Takes the location, the command and the pattern. Returns both
+    lists, or a sentence when either cannot be read."""
+    folder = run(location.folder, [*command.location_options(), "config", "--null", "--get-regexp", keys],
+                 env=_location_env(command), context=UNTRUSTED)
+    operator = run(None, ["config", "--null", "--get-regexp", keys], context=OPERATOR_CONFIG)
+    if any(done is None or done.returncode not in (0, 1) for done in (folder, operator)):
+        return SETTINGS_UNREAD
+    return tuple(listed_settings(done.stdout.encode(errors="surrogateescape")) if done.returncode == 0 else []
+                 for done in (folder, operator))
+
+
+def listed_settings(listed: bytes) -> list[tuple[str, "str | None"]]:
+    """Read the settings `git config --null --get-regexp` lists. Takes its output. Returns each key
+    with its value, None for a key written with no value, in the order git lists them."""
+    settings = []
+    for entry in listed.decode(errors="surrogateescape").split("\0"):
+        key, separator, value = entry.partition("\n")
+        if key:
+            settings.append((key, value if separator else None))
+    return settings
+
+
+def _setting_reader(command: TypedCommand, folder: list, operator: list):
+    """Build a reader of the settings a command sees: those it gives git itself, then those of its
+    repository, then the operator's own. Takes the command and the settings listed in its repository
+    and in the operator's configuration. Returns the reader, which takes a key and returns whether
+    it is set and its value, None for a key set with no value."""
+    def read(key: str) -> "tuple[bool, str | None]":
+        for listed in (command.settings, folder, operator):
+            found = [value for name, value in listed if _same_key(name, key)]
+            if found:
+                return True, found[-1]
+        return False, None
+    return read
+
+
+def _same_key(one: str, other: str) -> bool:
+    """Tell whether two setting keys name the same setting, their section and name read without case.
+    Takes both. Returns the answer."""
+    one_section, _, one_rest = one.partition(".")
+    other_section, _, other_rest = other.partition(".")
+    one_subsection, _, one_name = one_rest.rpartition(".")
+    other_subsection, _, other_name = other_rest.rpartition(".")
+    return (one_section.lower() == other_section.lower() and one_subsection == other_subsection
+            and one_name.lower() == other_name.lower())
 
 
 def _ran(done) -> tuple[bool, tuple[str, str]]:
@@ -822,60 +944,6 @@ def _read_text(path: Path) -> str:
     """Read a small text file without following a link. Takes the path. Returns its text, or ""."""
     data = pathsafe.read_regular_no_follow(path, 4096)
     return data.decode(errors="replace") if data is not None else ""
-
-
-def _pull(work: Path, args: list[str], signing: tuple[str, ...] = ()) -> tuple[bool, tuple[str, str]]:
-    """Fetch, then merge or rebase the way a pull does, in the holding copy. Takes the holding work tree,
-    the pull's arguments and the signing settings. Returns whether it finished and what git wrote."""
-    if not stdout(work, ["remote"], context=SAW_OWNED).strip():
-        return False, ("", NO_REMOTE)
-    reading = subcommand_options.resolve("pull", args)
-    if reading is None:
-        return False, ("", "the pull gives an option git does not list")
-    positionals = list(reading.words)
-    fetched = run(work, ["fetch", *positionals[:1]], context=OPERATOR_PUSH)
-    if fetched is None or fetched.returncode != 0:
-        return False, ("", "the fetch did not finish")
-    onto = [f"{positionals[0]}/{positionals[1]}"] if len(positionals) >= 2 else ["@{upstream}"]
-    rebase = _pull_rebases(work, args)
-    if rebase:
-        command = ["rebase", *(["--rebase-merges"] if rebase == "merges" else []), *onto]
-    else:
-        command = ["merge", *_pull_ff(work, args), *onto]
-    return _ran(run(work, [*signing, *command], context=SAW_OWNED, timeout=LOCAL_TIMEOUT * 5))
-
-
-def _pull_rebases(work: Path, args: list[str]) -> str:
-    """Return how a pull rebases. Takes the holding checkout and the pull's arguments. Returns ""
-    when it merges, else the rebase mode."""
-    for arg in reversed(args):
-        if arg in ("--rebase", "-r"):
-            return "true"
-        if arg.startswith("--rebase="):
-            return _rebase_mode(arg.split("=", 1)[1])
-        if arg == "--no-rebase":
-            return ""
-    branch = stdout(work, ["symbolic-ref", "--quiet", "--short", "HEAD"], context=SAW_OWNED).strip()
-    for key in ([f"branch.{branch}.rebase"] if branch else []) + ["pull.rebase"]:
-        value = stdout(work, ["config", "--get", key], context=SAW_OWNED).strip()
-        if value:
-            return _rebase_mode(value)
-    return ""
-
-
-def _rebase_mode(value: str) -> str:
-    """Return the rebase mode a `pull.rebase`-style value names, or "" for no rebase."""
-    lowered = value.strip().lower()
-    return "" if lowered in ("false", "no", "off", "0") else ("true" if lowered in ("yes", "on", "1") else lowered)
-
-
-def _pull_ff(work: Path, args: list[str]) -> list[str]:
-    """Return the fast-forward option a pull's merge takes, or none."""
-    for arg in reversed(args):
-        if arg in ("--ff-only", "--no-ff", "--ff"):
-            return [arg]
-    value = stdout(work, ["config", "--get", "pull.ff"], context=SAW_OWNED).strip().lower()
-    return {"only": ["--ff-only"], "false": ["--no-ff"]}.get(value, [])
 
 
 def _run_gh(work: Path, args: list[str]) -> tuple[bool, tuple[str, str]]:

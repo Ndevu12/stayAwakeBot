@@ -18,6 +18,10 @@ reader, not the mechanism or the weakness it closed.
   so: `cause` is `needs-manual-review` on the `issue` record, and `blocked_by` names what a person
   must handle, `history` for a forged merge commit and `file` for a file to remove or restore by
   hand.
+- `saw scan --json` says when each finding went in: `went_in` gives the commit, its date, and
+  whether that commit is the finding's own, the one that added the text it matched, the last to
+  write its line, or the last to change a file it reads. A finding saw reads across two files, such as a package script an editor task
+  runs, names the other in `also_reads`. (#2114)
 
 ### Security
 - `saw scan` is hardened against the repository it scans. Upgrade if you scan repositories you
@@ -50,6 +54,13 @@ reader, not the mechanism or the weakness it closed.
   as git would, with the next git command to run. When git refuses a command, such as
   `git merge --ff-only` that cannot fast-forward, saw shows git's own message before asking whether
   to run it as typed.
+- A governed `git pull` now leaves the folder as git's own pull does: `--no-commit`, `--squash`,
+  `--no-ff`, merge strategies and their options, `--signoff` and the merge message all take
+  effect, it follows `pull.rebase` and `pull.ff` from your global settings too, and it stops where
+  git stops. A pull that would also set the branch's upstream or update submodules asks you
+  first, and so does any governed command whose settings name a merge strategy git does not
+  include, and a merge or pull whose settings choose its merge options or strategy. A pull reads
+  numbers in its settings exactly as git does.
 
 ## [0.19.0] - 2026-11-27
 
