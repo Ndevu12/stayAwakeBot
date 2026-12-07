@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import sys
 from typing import Iterator, Mapping
 
 GH_SECURITY_TOKEN = "GH_SECURITY_TOKEN"
@@ -91,14 +92,30 @@ def python_path_off_the_working_directory(keep: str | None = None) -> list[str]:
 
 def path_off_the_working_directory() -> list[str]:
     """Remove from PATH every entry that means the working directory or a folder in it, an empty or
-    relative one, so no program this process starts by name is found where saw runs. Returns the
-    removed entries."""
-    return _entries_off_the_working_directory(PATH, None)
+    relative one, so no program this process starts by name is found where saw runs. A PATH that is
+    set but empty counts as one empty entry. When no absolute entry is left, PATH becomes the
+    system's own program folders. Returns the removed entries."""
+    return _entries_off_the_working_directory(PATH, None, empty_value_is_an_entry=True,
+                                              when_none_is_left=system_program_folders())
 
 
-def _entries_off_the_working_directory(name: str, keep: str | None) -> list[str]:
+def system_program_folders() -> str | None:
+    """Name the system's own program folders: the absolute folders of Python's default search path,
+    or on Windows the system folder and the Windows folder. Returns them joined as PATH holds them,
+    or None when there are none."""
+    if sys.platform == "win32":
+        windows_folder = os.environ.get("SystemRoot", "")
+        folders = [os.path.join(windows_folder, "System32"), windows_folder] if windows_folder else []
+    else:
+        folders = os.defpath.split(os.pathsep)
+    return os.pathsep.join(folder for folder in folders if os.path.isabs(folder)) or None
+
+
+def _entries_off_the_working_directory(name: str, keep: str | None, *,
+                                       empty_value_is_an_entry: bool = False,
+                                       when_none_is_left: str | None = None) -> list[str]:
     value = os.environ.get(name)
-    if not value:
+    if value is None or (not value and not empty_value_is_an_entry):
         return []
     entries = value.split(os.pathsep)
     removed = [entry for entry in entries if not os.path.isabs(entry)]
@@ -112,6 +129,8 @@ def _entries_off_the_working_directory(name: str, keep: str | None) -> list[str]
             kept.append(keep)
     if kept:
         os.environ[name] = os.pathsep.join(kept)
+    elif when_none_is_left:
+        os.environ[name] = when_none_is_left
     else:
         del os.environ[name]
     return removed

@@ -39,8 +39,9 @@ class PythonPathNeverNamesTheWorkingDirectory(OwnTempRoot):
     def test_the_folder_saw_came_from_takes_the_place_of_the_entry_that_led_to_it(self):
         (self.tmp / "src").mkdir()
         keep = str((self.tmp / "src").resolve())
-        value = os.pathsep.join((self.absolute, "src", "/opt/other"))
-        self.assertEqual(self._keep_off(value, keep=keep)[1], os.pathsep.join((self.absolute, keep, "/opt/other")))
+        other = str(self.tmp / "other")
+        value = os.pathsep.join((self.absolute, "src", other))
+        self.assertEqual(self._keep_off(value, keep=keep)[1], os.pathsep.join((self.absolute, keep, other)))
 
     def test_the_folder_saw_came_from_stays_reachable(self):
         (self.tmp / "src").mkdir()
@@ -63,6 +64,36 @@ class PythonPathNeverNamesTheWorkingDirectory(OwnTempRoot):
             cli._keep_search_paths_off_the_working_directory()
             self.assertEqual(os.environ.get(env.PATH), self.absolute)
         self.assertIn("PATH names the folder saw runs in", err.getvalue())
+
+    def test_an_empty_python_path_is_left_as_it_is(self):
+        self.assertEqual(self._keep_off(""), ([], ""))
+
+    def _path_off(self, value: str) -> tuple[list[str], str | None]:
+        with env.running_in({env.PATH: value}):
+            removed = env.path_off_the_working_directory()
+            return removed, os.environ.get(env.PATH)
+
+    def test_an_empty_path_is_removed(self):
+        self.assertEqual(self._path_off("")[0], [""])
+
+    def test_a_path_with_no_absolute_entry_left_becomes_the_system_program_folders(self):
+        for value in ("", os.curdir, os.pathsep.join(("src", ""))):
+            with self.subTest(value=value):
+                left = self._path_off(value)[1]
+                self.assertEqual(left, env.system_program_folders())
+                self.assertTrue(left and all(os.path.isabs(folder) for folder in left.split(os.pathsep)))
+
+    def test_an_empty_path_is_reported_before_any_command(self):
+        err = io.StringIO()
+        with env.running_in({env.PATH: ""}), redirect_stderr(err):
+            cli._keep_search_paths_off_the_working_directory()
+        self.assertIn("PATH names the folder saw runs in", err.getvalue())
+
+    def test_an_empty_python_path_is_not_reported(self):
+        err = io.StringIO()
+        with env.running_in({env.PYTHONPATH: "", env.PATH: self.absolute}), redirect_stderr(err):
+            cli._keep_search_paths_off_the_working_directory()
+        self.assertEqual(err.getvalue(), "")
 
     def test_saw_says_nothing_when_there_is_nothing_to_remove(self):
         err = io.StringIO()
