@@ -13,6 +13,8 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
 ### Added
 - When nothing could be fixed and confirmed findings need a person, `saw fix --pr --json` now says
   so: `cause` is `needs-manual-review` on the `issue` record, and `blocked_by` names what a person
@@ -63,8 +65,8 @@ reader, not the mechanism or the weakness it closed.
   effect, it follows `pull.rebase` and `pull.ff` from your global settings too, and it stops where
   git stops. A pull that would also set the branch's upstream or update submodules asks you
   first, and so does any governed command whose settings name a merge strategy git does not
-  include, and a merge or pull whose settings choose its merge options or strategy. A pull reads
-  numbers in its settings exactly as git does.
+  include, and a merge or pull when merge options are set for a branch or your configuration
+  chooses its merge strategy. A pull reads numbers in its settings exactly as git does.
 
 ## [0.19.0] - 2026-11-27
 
@@ -2286,7 +2288,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.1...v0.18.2
