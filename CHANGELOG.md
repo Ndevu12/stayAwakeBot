@@ -13,6 +13,8 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
 ### Added
 - When nothing could be fixed and confirmed findings need a person, `saw fix --pr --json` now says
   so: `cause` is `needs-manual-review` on the `issue` record, and `blocked_by` names what a person
@@ -2255,7 +2257,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.1...v0.18.2
