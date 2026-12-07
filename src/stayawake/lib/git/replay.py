@@ -42,7 +42,8 @@ SETTINGS_UNREAD = "a pull whose settings cannot be read cannot be checked"
 MERGE_OPTIONS_SET = "a merge or pull whose settings choose its merge options or strategy cannot be checked"
 RECURSION_KEYS = frozenset({"submodule.recurse", "fetch.recursesubmodules"})
 _RAW = b"* -text -eol -ident -filter -working-tree-encoding\n"
-_STATE_FILES = ("MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD")
+_STATE_FILES = ("MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "SQUASH_MSG", "CHERRY_PICK_HEAD", "REVERT_HEAD",
+                "REBASE_HEAD")
 PSEUDO_REFS = ("ORIG_HEAD", "AUTO_MERGE")
 _STATE_FOLDERS = ("rebase-merge", "rebase-apply", "sequencer")
 _STASH_LOG = Path("logs") / "refs" / "stash"
@@ -150,6 +151,12 @@ class Holding:
     location: Location
     symbolic_refs: dict = field(default_factory=dict)
 
+    @property
+    def holds_the_operation_state(self) -> bool:
+        """Tell whether the copy holds every operation state file and folder the command's
+        repository holds. Returns the answer."""
+        return all(data is not None for data in self.state.values())
+
 
 @dataclass(frozen=True)
 class Replayed:
@@ -159,8 +166,9 @@ class Replayed:
     before and after, each a (mode, blob, stage). `refs` lists (ref, new, old). `state_left` and
     `state_removed` name operation state files the command left or removed, and `pseudo_refs` the
     commits it pointed `ORIG_HEAD` and the like at. `finished` is whether git finished the command,
-    `said` the end of what it said, `output` what it wrote to its output and to its errors, and
-    `fetch_head` what a fetch wrote to `FETCH_HEAD`."""
+    `said` the end of what it said, `output` what it wrote to its output and to its errors,
+    `fetch_head` what a fetch wrote to `FETCH_HEAD`, and `exit_code` the code git ended with, for a
+    command saw runs with git as typed (None for a pull, a fetch or a gh command)."""
 
     holding: Holding
     finished: bool
@@ -176,11 +184,19 @@ class Replayed:
     pseudo_refs: tuple[tuple[str, str], ...] = ()
     output: tuple[str, str] = ("", "")
     fetch_head: "bytes | None" = None
+    exit_code: "int | None" = None
 
     @property
     def changes_nothing_but_refs(self) -> bool:
         """Tell whether the command changes no file, no index entry and no operation state."""
         return not (self.files or self.index or self.state_left or self.state_removed)
+
+    @property
+    def unchanged(self) -> bool:
+        """Tell whether the command changes nothing: no file, index entry, ref, operation state,
+        stash log or `FETCH_HEAD`, and HEAD where it was."""
+        return (self.changes_nothing_but_refs and not self.refs and self.stash_log is None
+                and self.fetch_head is None and self.head == self.holding.head.strip())
 
 
 def refusal(command: TypedCommand) -> str:
@@ -510,7 +526,12 @@ def _reproduce_files(location: Location, work: Path, files_index: Path, entries:
     changed = uncommitted_paths(own)
     if changed is None:
         return "the folder's uncommitted work could not be read"
-    return _overlay(top, work, changed)
+    overlaid = _overlay(top, work, changed)
+    if overlaid:
+        return overlaid
+    if not run_ok(work, ["update-index", "-q", "--refresh"], env=env, context=SAW_OWNED):
+        return "the folder's files could not be copied for the check"
+    return None
 
 
 def _overlay(top: Path, work: Path, changed: list[bytes]) -> "str | None":
@@ -742,9 +763,10 @@ def replay(holding: Holding, command: TypedCommand, signing: tuple[str, ...], gh
             if _chooses_how_to_merge(listed):
                 return MERGE_OPTIONS_SET
         namespace = [f"--namespace={command.namespace}"] if command.namespace else []
-        finished, output = _ran(run(where, [*signing, *_settings_given(command), "--no-literal-pathspecs",
-                                            *command.flags, *namespace, command.sub, *command.rest],
-                                    context=SAW_OWNED, timeout=LOCAL_TIMEOUT * 5))
+        done = run(where, [*signing, *_settings_given(command), "--no-literal-pathspecs", *command.flags,
+                           *namespace, command.sub, *command.rest], context=SAW_OWNED, timeout=LOCAL_TIMEOUT * 5)
+        finished, output = _ran(done)
+        return _read_result(holding, finished, output, exit_code=done.returncode if done is not None else None)
     return _read_result(holding, finished, output)
 
 
@@ -853,10 +875,10 @@ def _ran(done) -> tuple[bool, tuple[str, str]]:
 
 
 def _read_result(holding: Holding, finished: bool, output: tuple[str, str],
-                 fetch_head: "bytes | None" = None) -> Replayed:
+                 fetch_head: "bytes | None" = None, *, exit_code: "int | None" = None) -> Replayed:
     """Read what a replay changed in its holding copy. Takes the copy, whether git finished, what
-    it wrote to its output and errors, and what a fetch wrote to `FETCH_HEAD`. Returns what
-    changed."""
+    it wrote to its output and errors, what a fetch wrote to `FETCH_HEAD` and the code git ended
+    with. Returns what changed."""
     bare, work = holding.bare, holding.work
     after_entries = _entries(stdout_bytes(work, ["ls-files", "-s", "-z"], context=SAW_OWNED)) or {}
     index = tuple((os.fsdecode(path), holding.index.get(path, ()), after_entries.get(path, ()))
@@ -893,7 +915,7 @@ def _read_result(holding: Holding, finished: bool, output: tuple[str, str],
     before_log = pathsafe.read_regular_no_follow(holding.location.common_dir / _STASH_LOG, _LARGEST_STATE_FILE)
     said = (output[1] or output[0]).strip()[-600:]
     return Replayed(holding, finished, said, tuple(files), commit, index, refs, head, left, removed,
-                    log if log != before_log else None, pseudo, output, fetch_head)
+                    log if log != before_log else None, pseudo, output, fetch_head, exit_code)
 
 
 def _holding_refs(bare: Path) -> tuple[dict, dict]:

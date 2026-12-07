@@ -48,6 +48,12 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` no longer reads as complete when a repository has more merge commits than it checks;
   it says how many it left unchecked. `saw fix` and `saw fix amend` still remove what they confirm
   there, then name those merges and leave the repository for review.
+- Governed git no longer asks to run a command as typed when git leaves a merge, cherry-pick,
+  revert or rebase in progress, such as `git merge --no-commit`, `git cherry-pick -n`,
+  `git merge --squash` or one that stops for conflicts. saw checks the update and leaves the folder
+  as git would, with the next git command to run. When git refuses a command, such as
+  `git merge --ff-only` that cannot fast-forward, saw shows git's own message before asking whether
+  to run it as typed.
 - A governed `git pull` now leaves the folder as git's own pull does: `--no-commit`, `--squash`,
   `--no-ff`, merge strategies and their options, `--signoff` and the merge message all take
   effect, it follows `pull.rebase` and `pull.ff` from your global settings too, and it stops where

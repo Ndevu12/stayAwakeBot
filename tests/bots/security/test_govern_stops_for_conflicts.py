@@ -68,7 +68,7 @@ class AnUpdateThatStopsForConflicts(_StopsForConflicts):
         self.assertTrue(any("stops for conflicts in kept.txt" in step for step in answer["next_steps"]))
         self.assertNotIn("decision", answer)
         state = self._state()
-        self.assertEqual((state["mode"], state["commit"], state["base"]), ("conflicts", self.incoming, self.base))
+        self.assertEqual((state["mode"], state["commit"], state["base"]), ("in-progress", self.incoming, self.base))
         self.assertIsNone(state["clean_mark"])
         self.assertIsNone(state["applied_mark"])
         self._untouched()
@@ -187,6 +187,8 @@ class AnUpdateThatStopsForConflicts(_StopsForConflicts):
         self.assertEqual(code, exitcodes.INCOMPLETE)
         self.assertTrue(answer["reason"].startswith(govern.GIT_STOPPED), answer)
         self.assertEqual(answer["decision"]["choices"], ["run-as-typed", "leave-unchanged"])
+        self.assertEqual(answer["refused"], {"exit": 1})
+        self.assertIn("no-such-branch", answer["output"]["stderr"])
         self.assertNotIn("scan", answer)
         self._untouched()
 
@@ -340,7 +342,7 @@ class ARebaseThatStopsWithCommitsLeft(_TrackingCheckout):
         with mock.patch.object(govern.blob_copies, "copy_out_as_written", side_effect=unreadable_for_the_last_commit):
             answer, _code = govern.prepare(str(self.open), str(self.into), "git", ["rebase", "origin/main"])
         self.assertNotIn("decision", answer)
-        self.assertEqual(self._state()["mode"], "uncarried-conflicts")
+        self.assertEqual(self._state()["mode"], "uncarried-in-progress")
         self.assertFalse(govern.apply(str(self.open), str(self.into), self.rev(self.open, "origin/main"))[0]["applied"])
         self.assertFalse((self.open / ".git" / "rebase-merge").exists())
 
