@@ -2,6 +2,7 @@
 
 pub mod allowlist;
 pub mod contexts;
+pub mod program;
 pub mod waiting;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -10,6 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 pub use contexts::Context;
+pub use program::{is_standin, real_git};
 
 use crate::programs::{self, Finished, Invocation, RunError};
 
@@ -29,6 +31,8 @@ pub enum GitError {
     Failed(Finished),
     /// git was not run: every git command in this repository would wait on its configuration.
     WouldWait(PathBuf),
+    /// git was not run: PATH holds no git apart from a git stand-in.
+    NoGit,
 }
 
 impl std::fmt::Display for GitError {
@@ -38,6 +42,7 @@ impl std::fmt::Display for GitError {
             GitError::NotRun(error) => write!(f, "git {error}"),
             GitError::Failed(done) => write!(f, "git exited with {:?}", done.code),
             GitError::WouldWait(repo) => write!(f, "every git command would wait on the configuration of {}", repo.display()),
+            GitError::NoGit => write!(f, "no git was found on PATH apart from a git stand-in, so saw ran no git command."),
         }
     }
 }
@@ -83,6 +88,7 @@ pub struct Request<'a> {
     pub args: Vec<String>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<String, String>>,
+    pub operator_repository_variables: Option<&'a BTreeMap<String, String>>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
 }
@@ -90,13 +96,13 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request. Takes the context, the repository or none, and the arguments. Returns the request.
     pub fn new(context: Context, repo: Option<&'a Path>, args: &[&str]) -> Self {
-        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), env: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
-/// Prepare one request to run. Takes the request, the git program, saw's folders and the inherited
-/// environment. Returns the invocation, or why it is refused.
-pub fn prepare(request: &Request, git: &Path, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Invocation, GitError> {
+/// Prepare one request to run. Takes the request, the git program or none, saw's folders and the
+/// inherited environment. Returns the invocation, or why it does not run.
+pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Invocation, GitError> {
     let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
     let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
     match (request.context.place(), request.repo) {
@@ -117,6 +123,7 @@ pub fn prepare(request: &Request, git: &Path, folders: &Folders, inherited: &BTr
     if matches!(request.context, Context::Untrusted | Context::SawOwned) && allowlist::DIFF_SUBCOMMANDS.contains(&sub.as_str()) {
         rest.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
     }
+    let Some(git) = git else { return Err(GitError::NoGit) };
     let mut args = Vec::new();
     if let Some(repo) = request.repo {
         args.extend(["-C".to_string(), repo.display().to_string()]);
@@ -129,7 +136,7 @@ pub fn prepare(request: &Request, git: &Path, folders: &Folders, inherited: &BTr
     args.extend(rest);
     let scopes = verdict.reads_configuration.then_some(true);
     let neutral = request.repo.is_none().then_some(folders.neutral.as_path());
-    let env = contexts::child_env(request.context, inherited, request.env, scopes, neutral);
+    let env = contexts::child_env(request.context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
     Ok(Invocation {
         program: git.to_path_buf(),
         args,
@@ -140,37 +147,44 @@ pub fn prepare(request: &Request, git: &Path, folders: &Folders, inherited: &BTr
     })
 }
 
-/// Run one git command. Takes the request, the git program, saw's folders and the inherited
+/// Run one git command. Takes the request, the git program or none, saw's folders and the inherited
 /// environment. Returns what git did, whatever its exit code, or why it gave no answer.
-pub fn run(request: &Request, git: &Path, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Finished, GitError> {
+pub fn run(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Finished, GitError> {
     let invocation = prepare(request, git, folders, inherited)?;
     programs::run(&invocation).map_err(GitError::NotRun)
 }
 
 /// Run one git command that must succeed. Takes the same as `run`. Returns its standard output, or
 /// why there is none.
-pub fn output(request: &Request, git: &Path, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Vec<u8>, GitError> {
+pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Vec<u8>, GitError> {
     let done = run(request, git, folders, inherited)?;
     if done.succeeded() { Ok(done.stdout) } else { Err(GitError::Failed(done)) }
 }
 
-/// The git program, saw's folders and the inherited environment.
+/// The git program, none when PATH holds only git stand-ins, saw's folders and the inherited
+/// environment.
 #[derive(Debug, Clone)]
 pub struct Git {
-    pub program: PathBuf,
+    pub program: Option<PathBuf>,
     pub folders: Folders,
     pub inherited: BTreeMap<String, String>,
 }
 
 impl Git {
+    /// Build the git handle. Takes saw's folders and the inherited environment. Returns the handle,
+    /// with the git saw runs found on that environment's PATH.
+    pub fn new(folders: Folders, inherited: BTreeMap<String, String>) -> Self {
+        Git { program: real_git(&inherited), folders, inherited }
+    }
+
     /// Run one command. Takes the request. Returns what git did, or why it gave no answer.
     pub fn run(&self, request: &Request) -> Result<Finished, GitError> {
-        run(request, &self.program, &self.folders, &self.inherited)
+        run(request, self.program.as_deref(), &self.folders, &self.inherited)
     }
 
     /// Run one command that must succeed. Takes the request. Returns its standard output, or why there is none.
     pub fn output(&self, request: &Request) -> Result<Vec<u8>, GitError> {
-        output(request, &self.program, &self.folders, &self.inherited)
+        output(request, self.program.as_deref(), &self.folders, &self.inherited)
     }
 
     /// Run one command within a pass. Takes the pass and the request. Returns what git did, or why

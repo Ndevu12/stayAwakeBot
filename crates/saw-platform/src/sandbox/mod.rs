@@ -24,7 +24,7 @@ pub struct Sandbox {
 impl Sandbox {
     /// Make the sandbox for an environment. Takes the environment. Returns the sandbox.
     pub fn new(env: Environment) -> Sandbox {
-        let scratch = Scratch::new(scratch::temp_folder(&env));
+        let scratch = Scratch::new(scratch::temp_folder(&env), Stores::new(&env).kept_reports());
         Sandbox { env, scratch }
     }
 
