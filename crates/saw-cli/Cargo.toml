@@ -11,10 +11,14 @@ path = "src/main.rs"
 
 [dependencies]
 saw-model = { path = "../saw-model" }
+saw-platform = { path = "../saw-platform" }
 saw-engine = { path = "../saw-engine" }
 saw-domains = { path = "../saw-domains" }
 saw-act = { path = "../saw-act" }
 saw-present = { path = "../saw-present" }
+
+[dev-dependencies]
+serde_json = "1"
 
 [lints]
 workspace = true

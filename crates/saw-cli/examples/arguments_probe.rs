@@ -1,0 +1,40 @@
+//! Read command lines as JSON lines and print, for each, what the parser makes of it. Used to
+//! compare with `main`.
+
+use std::io::{self, BufRead, Write};
+
+use saw_cli::arguments::{self, Outcome, Value};
+use saw_cli::commands;
+use serde_json::{json, Map};
+
+fn value_json(value: &Value) -> serde_json::Value {
+    match value {
+        Value::Missing => serde_json::Value::Null,
+        Value::Flag(given) => json!(given),
+        Value::Text(text) => json!(text),
+        Value::Whole(count) => json!(count),
+        Value::Number(number) if number.is_finite() => json!(number),
+        Value::Number(number) => json!(number.to_string()),
+        Value::List(words) => json!(words),
+    }
+}
+
+fn main() -> Result<(), String> {
+    let root = commands::root();
+    let mut out = io::stdout();
+    for line in io::stdin().lock().lines() {
+        let line = line.map_err(|e| e.to_string())?;
+        let argv: Vec<String> = serde_json::from_str(&line).map_err(|e| e.to_string())?;
+        let answer = match arguments::parse(&root, &argv) {
+            Ok(Outcome::Run(parsed)) => {
+                let values: Map<String, serde_json::Value> = parsed.values.iter().map(|(k, v)| (k.clone(), value_json(v))).collect();
+                json!({"outcome": "run", "values": values})
+            }
+            Ok(Outcome::Help(_)) => json!({"outcome": "help"}),
+            Ok(Outcome::Version) => json!({"outcome": "version"}),
+            Err(refused) => json!({"outcome": "error", "prog": refused.prog, "message": refused.message}),
+        };
+        writeln!(out, "{answer}").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}

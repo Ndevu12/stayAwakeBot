@@ -114,7 +114,9 @@ dependencies = [
  "saw-domains",
  "saw-engine",
  "saw-model",
+ "saw-platform",
  "saw-present",
+ "serde_json",
 ]
 
 [[package]]
