@@ -7,7 +7,7 @@ const GLOBAL_OPTIONS_WITH_VALUE: &[&str] = &["-c", "-C", "--git-dir", "--work-tr
 pub const UNTRUSTED_SUBCOMMANDS: &[&str] = &[
     "cat-file", "ls-tree", "rev-list", "rev-parse", "for-each-ref", "show-ref", "merge-base", "diff", "diff-tree",
     "log", "show", "ls-files", "hash-object", "read-tree", "write-tree", "update-index", "commit-tree", "mktree",
-    "update-ref", "config", "symbolic-ref", "remote", "tag", "worktree", "check-attr",
+    "update-ref", "config", "symbolic-ref", "remote", "tag", "worktree", "check-attr", "ls-remote",
 ];
 pub const DIFF_SUBCOMMANDS: &[&str] = &["diff", "diff-tree", "log", "show"];
 pub const NETWORK_SUBCOMMANDS: &[&str] = &["push", "fetch", "ls-remote", "clone", "pull"];
@@ -44,6 +44,7 @@ fn required_one_of(sub: &str) -> &'static [&'static str] {
         "update-index" => &["--cacheinfo", "--index-info", "--force-remove", "--remove"],
         "config" => &["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"],
         "tag" => &["-l", "--list", "--points-at", "--contains", "--no-contains", "--merged", "--no-merged"],
+        "ls-remote" => &["--get-url"],
         _ => &[],
     }
 }
