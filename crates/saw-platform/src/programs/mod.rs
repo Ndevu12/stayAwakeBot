@@ -1,6 +1,7 @@
 //! Runs the programs saw calls.
 
 pub mod git;
+pub mod on_path;
 
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
@@ -63,10 +64,14 @@ impl std::error::Error for RunError {}
 
 const POLL: Duration = Duration::from_millis(5);
 
+fn program_to_start(invocation: &Invocation) -> Result<PathBuf, RunError> {
+    on_path::resolved(&invocation.program, &crate::env::Environment::from_process()).map_err(RunError::NotStarted)
+}
+
 /// Run one program on saw's terminal. Takes the invocation. Returns the exit code, none when a
 /// signal ended it, or why it did not finish.
 pub fn run_on_terminal(invocation: &Invocation) -> Result<Option<i32>, RunError> {
-    let mut command = Command::new(&invocation.program);
+    let mut command = Command::new(program_to_start(invocation)?);
     command.args(&invocation.args).env_clear().envs(&invocation.env);
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
@@ -119,7 +124,7 @@ pub fn process_id() -> u32 {
 
 /// Run one program to completion. Takes the invocation. Returns what it did, or why it did not finish.
 pub fn run(invocation: &Invocation) -> Result<Finished, RunError> {
-    let mut command = Command::new(&invocation.program);
+    let mut command = Command::new(program_to_start(invocation)?);
     command.args(&invocation.args).env_clear().envs(&invocation.env);
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);

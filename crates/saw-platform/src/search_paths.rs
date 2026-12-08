@@ -15,14 +15,14 @@ pub const PYTHONPYCACHEPREFIX: &str = "PYTHONPYCACHEPREFIX";
 pub const PYTHON_FOLDER_SETTINGS: &[&str] = &[PYTHONHOME, PYTHONUSERBASE, PYTHONPYCACHEPREFIX];
 
 #[cfg(windows)]
-const HOST_DEFAULT_PATH: &str = ".;C:\\bin";
+pub const HOST_DEFAULT_PATH: &str = ".;C:\\bin";
 #[cfg(not(windows))]
-const HOST_DEFAULT_PATH: &str = "/bin:/usr/bin";
+pub const HOST_DEFAULT_PATH: &str = "/bin:/usr/bin";
 
 #[cfg(windows)]
-const HOST_PATH_SEPARATOR: char = ';';
+pub const HOST_PATH_SEPARATOR: char = ';';
 #[cfg(not(windows))]
-const HOST_PATH_SEPARATOR: char = ':';
+pub const HOST_PATH_SEPARATOR: char = ':';
 
 /// The folder saw runs in, the home folder, and whether a search setting is read by Windows' rules.
 #[derive(Debug, Clone)]
@@ -57,6 +57,12 @@ fn key_of(variables: &BTreeMap<String, String>, name: &str) -> Option<String> {
     variables.contains_key(name).then(|| name.to_string())
 }
 
+/// Read one variable as given, by this system's rules for names. Takes the variables and the
+/// name. Returns the value, or none when it is unset.
+pub fn variable<'a>(variables: &'a BTreeMap<String, String>, name: &str) -> Option<&'a str> {
+    key_of(variables, name).and_then(|key| variables.get(&key)).map(String::as_str)
+}
+
 /// Read one search-path entry the way a program lookup does. Takes the entry and whether the rules
 /// are Windows'. Returns the absolute folder it names, or none.
 pub fn search_folder(entry: &str, windows: bool) -> Option<&str> {
@@ -64,7 +70,9 @@ pub fn search_folder(entry: &str, windows: bool) -> Option<&str> {
     is_absolute(folder, windows).then_some(folder)
 }
 
-fn is_absolute(folder: &str, windows: bool) -> bool {
+/// Tell whether a folder names the same place from any working folder. Takes it and whether the
+/// rules are Windows'. Returns the answer.
+pub fn is_absolute(folder: &str, windows: bool) -> bool {
     if folder.is_empty() {
         return false;
     }

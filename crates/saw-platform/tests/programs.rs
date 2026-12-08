@@ -52,3 +52,23 @@ fn only_the_environment_saw_chose_is_seen() {
     let done = run(&sh("echo \"[$HOME]\"", Duration::from_secs(5))).unwrap();
     assert_eq!(done.stdout, b"[]\n");
 }
+
+#[test]
+fn a_program_named_through_the_working_folder_is_never_started() {
+    use std::os::unix::fs::PermissionsExt;
+    let sandbox = saw_platform::sandbox::Isolated::new("working-folder-program").unwrap();
+    let repository = sandbox.folder("repository").unwrap();
+    let planted = repository.join("planted");
+    std::fs::write(&planted, "#!/bin/sh\ntouch ran\n").unwrap();
+    std::fs::set_permissions(&planted, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let invocation = Invocation { program: "./planted".into(), cwd: Some(repository.clone()), timeout: Duration::from_secs(5), ..Invocation::default() };
+    assert!(matches!(run(&invocation), Err(RunError::NotStarted(error)) if error.kind() == std::io::ErrorKind::NotFound));
+    assert!(!repository.join("ran").exists());
+}
+
+#[test]
+fn a_program_given_by_name_starts_from_an_absolute_path_folder() {
+    let mut by_name = sh("exit 3", Duration::from_secs(5));
+    by_name.program = "sh".into();
+    assert_eq!(run(&by_name).unwrap().code, Some(3));
+}
