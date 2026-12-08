@@ -61,7 +61,7 @@ class ScratchMatchesMain(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.work, True)
 
     def run_side(self, argv: list[str], temp: Path) -> tuple:
-        env = {**os.environ, "TMPDIR": str(temp), "PYTHONPATH": str(REPO_ROOT / "src")}
+        env = {**os.environ, "TMPDIR": str(temp), "XDG_STATE_HOME": str(temp / "state"), "PYTHONPATH": str(REPO_ROOT / "src")}
         temp.mkdir()
         side = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         self.assertEqual(side.stdout.readline().strip(), "made")
@@ -76,15 +76,10 @@ class ScratchMatchesMain(unittest.TestCase):
                 rust = self.run_side([str(self.tool), str(self.work / f"rust-{keep}"), keep], self.work / f"rust-{keep}")
                 self.assertEqual(rust[0], main[0])
                 self.assertEqual(rust[1].replace(str(self.work / f"rust-{keep}"), "TMP"), main[1].replace(str(self.work / f"main-{keep}"), "TMP"))
-                self.assertIn("Not a directory", " ".join(main[2][:-1]))
-                self.assertEqual(rust[2], ["0"])
-                self.assertEqual(main[2][-1], "0")
-                only_main, only_rust = sorted(set(main[3]) - set(rust[3])), sorted(set(rust[3]) - set(main[3]))
-                if keep == "keep":
-                    self.assertEqual(only_main, [("saw-run-*/a-key", "folder", 0o700), ("saw-run-*/a-key/tmp*.pem", "file", 0o700)])
-                    self.assertEqual(only_rust, [("saw-run-*/a-key", "folder", 0o755)])
-                else:
-                    self.assertEqual((only_main, only_rust), ([], []))
+                self.assertEqual(rust[2], main[2])
+                self.assertEqual(main[2], ["0"])
+                self.assertEqual(rust[3], main[3])
+                self.assertEqual(any(entry[0].startswith("state/saw/reports/") for entry in main[3]), keep == "keep")
 
     def test_purposes_name_the_same_folders(self):
         from stayawake.utils import scratch

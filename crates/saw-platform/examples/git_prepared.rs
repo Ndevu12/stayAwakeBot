@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use saw_platform::programs::git::{self, Context, Folders, Request};
@@ -35,15 +35,17 @@ fn main() -> Result<(), String> {
             }
         }
         let callers = map("env");
+        let repository_variables = map("named");
         let inherited = map("inherited").unwrap_or_default();
         let args: Vec<String> = case["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect();
-        let request = Request { context: context(&text("context")), repo: repo.as_deref(), args, env: callers.as_ref(), stdin: None, timeout: Duration::from_secs(1) };
-        let answer = match git::prepare(&request, Path::new("git"), &folders, &inherited) {
+        let request = Request { context: context(&text("context")), repo: repo.as_deref(), args, env: callers.as_ref(), operator_repository_variables: repository_variables.as_ref(), stdin: None, timeout: Duration::from_secs(1) };
+        let answer = match git::prepare(&request, git::real_git(&inherited).as_deref(), &folders, &inherited) {
             Ok(invocation) => {
-                let argv: Vec<String> = std::iter::once("git".to_string()).chain(invocation.args).collect();
+                let argv: Vec<String> = std::iter::once(invocation.program.display().to_string()).chain(invocation.args).collect();
                 let cwd = invocation.cwd.map(|p| p.display().to_string());
                 serde_json::json!({"argv": argv, "env": invocation.env, "cwd": cwd})
             }
+            Err(git::GitError::NoGit) => serde_json::json!({"no_git": true}),
             Err(error) => serde_json::json!({"refused": error.to_string()}),
         };
         if let Some(repo) = &repo {

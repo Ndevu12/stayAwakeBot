@@ -27,7 +27,7 @@ fn main() -> Result<(), String> {
             "push_record": shown(stores.push_record(Path::new(&key("git_dir")))),
             "set_aside_hooks": shown(stores.set_aside_hooks()), "watch_install": shown(stores.watch_install()),
             "live_code": shown(stores.live_code()), "agent_approvals": shown(stores.agent_approvals()),
-            "editor_changes": shown(stores.editor_changes()), "captured": shown(stores.captured()),
+            "editor_changes": shown(stores.editor_changes()), "captured": shown(stores.captured()), "kept_reports": shown(stores.kept_reports()),
             "govern_status": shown(stores.govern_status()), "autorun_baseline": shown(stores.autorun_baseline()),
             "amend_state": shown(stores.amend_state(&key("slug"))), "advisories": shown(stores.advisories()),
             "github_app": shown(stores.github_app()), "github_app_earlier": shown(stores.github_app_earlier()),
