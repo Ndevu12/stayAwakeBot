@@ -1,0 +1,139 @@
+//! What several matchers share: the evidence window around a match, a signature's file globs, and
+//! the content fingerprint checks.
+
+use saw_platform::shell_pattern;
+
+use crate::data_value::Value;
+use crate::matchers::content::{Corroborators, corroborated_whole};
+use crate::patterns::{Pattern, PatternError, is_word_character};
+use crate::signatures::Signature;
+
+const EVIDENCE_WIDTH: usize = 80;
+const LEAD_IN: usize = 12;
+
+/// Cut the window of scanned text around a match. Takes the text and the match's start and end
+/// in bytes. Returns the window, newlines written as spaces, cut at 80 characters with an
+/// ellipsis.
+pub fn evidence(text: &str, start: usize, end: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let start = text[..start].chars().count();
+    let end = text[..end].chars().count();
+    let opens = lead_in_start(&chars, start);
+    let closes = (end + EVIDENCE_WIDTH).min(chars.len()).max(opens);
+    let snippet: String = chars[opens..closes].iter().map(|ch| if *ch == '\n' { ' ' } else { *ch }).collect();
+    if snippet.chars().count() > EVIDENCE_WIDTH {
+        format!("{}…", snippet.chars().take(EVIDENCE_WIDTH).collect::<String>())
+    } else {
+        snippet
+    }
+}
+
+/// Find where an evidence window opens before a match. Takes the text's characters and the
+/// match's start. Returns the first word start within the lead-in, or the match's own start.
+fn lead_in_start(chars: &[char], start: usize) -> usize {
+    let opens = start.saturating_sub(LEAD_IN);
+    if opens == 0 || !(is_word_character(chars[opens - 1]) && chars.get(opens).copied().is_some_and(is_word_character)) {
+        return opens;
+    }
+    (opens..start).find(|at| !is_word_character(chars[*at])).map_or(start, |at| at + 1)
+}
+
+/// Tell whether a name matches a shell pattern as main's `fnmatch` compares them on this system.
+/// Takes the name and the pattern. Returns the answer.
+pub fn name_matches(name: &str, pattern: &str) -> bool {
+    if cfg!(windows) { shell_pattern::matches_windows(name, pattern) } else { shell_pattern::matches(name, pattern) }
+}
+
+/// Tell whether a signature's `file_globs` let it apply to a file. Takes the relative path and the
+/// signature. Returns the answer.
+pub fn globs_ok(path: &str, signature: &Signature) -> bool {
+    let globs: Vec<String> = match signature.get("file_globs") {
+        None => return true,
+        Some(globs) if !globs.is_truthy() => return true,
+        Some(Value::List(items)) => items.iter().map(Value::python_str).collect(),
+        Some(Value::Text(text)) => text.chars().map(String::from).collect(),
+        Some(_) => return false,
+    };
+    let base = path.rsplit('/').next().unwrap_or(path);
+    globs.iter().any(|glob| name_matches(path, glob) || name_matches(base, glob))
+}
+
+/// Which categories a content check compiles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Categories {
+    CodeLoaderOnly,
+    Every,
+}
+
+/// A check of text against content fingerprints, returning the first that fires.
+pub struct ContentCheck {
+    patterns: Vec<(String, Pattern, Option<String>)>,
+    corroborated: bool,
+}
+
+impl ContentCheck {
+    /// Compile the content fingerprints. Takes the signatures, whether heuristic ones are left out,
+    /// whether each is held to its declared corroborator, and which categories to compile. Returns
+    /// the check, or why a pattern does not compile.
+    pub fn new(signatures: &[Signature], confirmed_only: bool, corroborated: bool, categories: Categories) -> Result<ContentCheck, PatternError> {
+        let mut patterns = Vec::new();
+        for signature in signatures {
+            let Some(pattern) = signature.non_empty_text("pattern") else { continue };
+            if categories == Categories::CodeLoaderOnly && signature.text("category") != Some("code-loader") {
+                continue;
+            }
+            if confirmed_only && signature.text("confidence") == Some("heuristic") {
+                continue;
+            }
+            patterns.push((signature.id(), Pattern::ignoring_case(pattern)?, signature.non_empty_text("corroborate").map(String::from)));
+        }
+        Ok(ContentCheck { patterns, corroborated })
+    }
+
+    /// Check text and its newline-free form. Takes the text and the corroborators. Returns the id
+    /// of the first fingerprint that fires, or None.
+    pub fn check(&self, text: &str, corroborators: &Corroborators) -> Option<String> {
+        let flat: String = text.chars().filter(|ch| *ch != '\n' && *ch != '\r').collect();
+        for (id, pattern, needs) in &self.patterns {
+            if !(pattern.is_match(text) || pattern.is_match(&flat)) {
+                continue;
+            }
+            if self.corroborated
+                && let Some(needs) = needs
+                && !corroborated_whole(corroborators, needs, text)
+                && !corroborated_whole(corroborators, needs, &flat)
+            {
+                continue;
+            }
+            return Some(id.clone());
+        }
+        None
+    }
+}
+
+/// Build the check over confirmed code-loader fingerprints. Takes the signatures. Returns the
+/// check, or why a pattern does not compile.
+pub fn build_confirmed_loader_check(signatures: &[Signature]) -> Result<ContentCheck, PatternError> {
+    ContentCheck::new(signatures, true, false, Categories::CodeLoaderOnly)
+}
+
+/// Build the check over confirmed code-loader fingerprints, each held to its declared
+/// corroborator. Takes the signatures. Returns the check, or why a pattern does not compile.
+pub fn build_corroborated_loader_check(signatures: &[Signature]) -> Result<ContentCheck, PatternError> {
+    ContentCheck::new(signatures, true, true, Categories::CodeLoaderOnly)
+}
+
+/// Build the check over code-loader fingerprints of every confidence. Takes the signatures. Returns
+/// the check, or why a pattern does not compile.
+pub fn build_any_loader_check(signatures: &[Signature]) -> Result<ContentCheck, PatternError> {
+    ContentCheck::new(signatures, false, false, Categories::CodeLoaderOnly)
+}
+
+/// Build the check over confirmed fingerprints of every category. Takes the signatures and whether
+/// only fingerprints that hold anywhere are kept, each then held to its corroborator. Returns the
+/// check, or why a pattern does not compile.
+pub fn build_any_payload_check(signatures: &[Signature], holding_anywhere: bool) -> Result<ContentCheck, PatternError> {
+    let kept: Vec<Signature> =
+        signatures.iter().filter(|signature| !holding_anywhere || !signature.get("file_globs").is_some_and(Value::is_truthy)).cloned().collect();
+    ContentCheck::new(&kept, true, holding_anywhere, Categories::Every)
+}

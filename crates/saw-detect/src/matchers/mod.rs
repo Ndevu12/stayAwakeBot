@@ -1,0 +1,121 @@
+//! The matchers: one detection technique each, named by the `matcher` field of the signatures it
+//! serves.
+
+pub mod base;
+pub mod content;
+pub mod destructive;
+pub mod filename;
+pub mod heuristic;
+pub mod npm_manifest;
+pub mod obfuscation;
+
+use saw_model::finding::{Confidence, Finding, Remediation};
+
+use crate::patterns::PatternError;
+use crate::signatures::Signature;
+
+/// The name of every matcher a signature may name, in the order main registers them.
+pub const MATCHER_NAMES: [&str; 15] = [
+    "content",
+    "filename",
+    "structural-json",
+    "heuristic",
+    "git-history",
+    "obfuscation",
+    "destructive",
+    "npm-manifest",
+    "workflow-yaml",
+    "dependency-audit",
+    "installed-package-audit",
+    "symlink",
+    "git-exec-surface",
+    "task-package-script",
+    "config-secret",
+];
+
+/// What a matcher reads: the files of one scanned folder and their text.
+pub trait Target {
+    /// List the files to scan. Returns their paths, relative to the scanned folder and written with
+    /// `/`.
+    fn files(&self) -> Vec<String>;
+
+    /// Read a file as text. Takes its relative path. Returns the text, or None for a file not read.
+    fn read_text(&self, path: &str) -> Option<String>;
+
+    /// Read a file for the content checks. Takes its relative path. Returns each window of its text
+    /// with the count of lines before it.
+    fn source_windows(&self, path: &str) -> Vec<(u64, String)>;
+
+    /// Read a file's bytes. Takes its relative path and the most bytes to read, None for the whole
+    /// file within the scan's size limit. Returns the bytes, or None for a file not read.
+    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>>;
+
+    /// Tell whether build outputs are inspected for packed code. Returns the answer.
+    fn scan_build_outputs(&self) -> bool;
+}
+
+/// A finding and the exact text its signature matched, when it matched text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchedFinding {
+    pub finding: Finding,
+    pub matched_text: Option<String>,
+}
+
+/// One detection technique.
+pub trait Matcher {
+    /// Return the `matcher` name the signatures this matcher serves carry. Returns it.
+    fn handles(&self) -> &'static str;
+
+    /// Tell whether the matcher may scan a folder in separate parts. Returns the answer.
+    fn partitionable(&self) -> bool;
+
+    /// Scan a folder. Takes what to read and the signatures this matcher serves. Returns the
+    /// findings in the order they were found, or why a signature's pattern does not compile.
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError>;
+}
+
+/// Read a remediation verb. Takes the verb. Returns the remediation, manual when the verb names none.
+pub fn remediation_of(verb: &str) -> Remediation {
+    match verb {
+        "recover" => Remediation::Recover,
+        "remove-file" => Remediation::RemoveFile,
+        "remove-foreign-vscode" => Remediation::RemoveForeignVscode,
+        "strip-gitignore-markers" => Remediation::StripGitignoreMarkers,
+        "remove-git-exec-payload" => Remediation::RemoveGitExecPayload,
+        "report" => Remediation::Report,
+        _ => Remediation::Manual,
+    }
+}
+
+/// Start a finding of a signature at a path, every other field at its default. Takes the signature
+/// and the relative path. Returns the finding.
+pub fn finding_of(signature: &Signature, path: &str) -> Finding {
+    Finding {
+        signature_id: signature.id(),
+        category: signature.category(),
+        severity: signature.severity(),
+        path: path.to_string(),
+        description: signature.description(),
+        remediation: remediation_of(&signature.remediation()),
+        line: None,
+        evidence: None,
+        vector: None,
+        confidence: Confidence::Confirmed,
+        related_paths: Vec::new(),
+        payload_paths: Vec::new(),
+        commit_sha: None,
+        refs: Vec::new(),
+        composed_evidence: false,
+        advisory_only: false,
+        fix_advice: None,
+        fixed_version: None,
+        dependency_state: None,
+        fix_command: None,
+        package: None,
+        package_name: None,
+        reference: None,
+        also_reads: Vec::new(),
+        went_in: Some(None),
+        pre_existing: None,
+    }
+}
