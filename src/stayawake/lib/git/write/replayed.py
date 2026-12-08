@@ -11,7 +11,6 @@ from pathlib import Path
 
 from stayawake.lib.git.run import UNTRUSTED, stdout_bytes, stdout_bytes_fed
 from stayawake.lib.git.write.branch import update_refs
-from stayawake.lib.git.write.checkouts import checkouts
 from stayawake.lib.git.write.transfer import adopt_objects, missing_objects
 from stayawake.lib.git.write.working_tree import write_files, written_digest
 from stayawake.lib.git.index_copy import copy_index
@@ -89,9 +88,6 @@ def write(result: Written) -> str:
     why = adopt_objects(top, result.holding, tips, [result.base] if result.base else [])
     if why:
         return f"the update could not be copied into the open folder: {why}"
-    refs = _not_checked_out_elsewhere(top, git_dir, result.refs)
-    if refs is None:
-        return NOT_WRITTEN
     blobs = sorted({oid.decode() for _rel, _before, after in result.index for _m, oid, _s in _entries(after)})
     if missing_objects(top, blobs) != []:
         return "the update could not be copied into the open folder"
@@ -105,10 +101,10 @@ def write(result: Written) -> str:
             paths = [os.fsencode(rel) for rel, _mode, _oid in result.files]
             if not (write_files(top, top, result.files_after, paths) and _hold_digests(top, result)):
                 return NOT_WRITTEN if saved.put_back() else LEFT_PART_WAY
-            if not update_refs(top, refs):
+            if not update_refs(top, list(result.refs)):
                 return CHANGED_SINCE if saved.put_back() else LEFT_PART_WAY
             if not lock.swap():
-                update_refs(top, [(ref, old, new) for ref, new, old in refs])
+                update_refs(top, [(ref, old, new) for ref, new, old in result.refs])
                 return NOT_WRITTEN if saved.put_back() else LEFT_PART_WAY
         finally:
             saved.release()
@@ -131,22 +127,6 @@ def write(result: Written) -> str:
     if result.fetch_head is not None and not _write_bytes(git_dir / "FETCH_HEAD", result.fetch_head):
         return LEFT_PART_WAY
     return ""
-
-
-def _not_checked_out_elsewhere(top: Path, git_dir: Path, refs) -> "list[tuple[str, str, str]] | None":
-    """Drop the changes to branches that only another checkout of the folder's repository has checked
-    out. Takes the folder, its git directory and the ref changes. Returns the changes left, or None
-    when the checkouts cannot be read."""
-    try:
-        listed = checkouts(top)
-    except OSError:
-        return None
-    own = git_dir.resolve()
-    held_here = {head[len("ref: "):] for checkout, head in listed
-                 if head.startswith("ref: ") and Path(checkout.gitdir).resolve() == own}
-    held_elsewhere = {head[len("ref: "):] for checkout, head in listed
-                      if head.startswith("ref: ") and Path(checkout.gitdir).resolve() != own}
-    return [change for change in refs if change[0] in held_here or change[0] not in held_elsewhere]
 
 
 def _is_object_id(text: str) -> bool:

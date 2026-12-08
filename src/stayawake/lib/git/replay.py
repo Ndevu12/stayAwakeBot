@@ -11,7 +11,7 @@ import os
 import shutil
 import stat
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from stayawake.lib.git import (carried_settings, exec_keys, git_version, holding_directory, owned, pull_options,
@@ -22,6 +22,7 @@ from stayawake.lib.git.run import (LOCAL_TIMEOUT, OPERATOR_CONFIG, OPERATOR_PUSH
                                   run_ok, stdout, stdout_bytes, stdout_bytes_fed)
 from stayawake.lib.git.typed_command import TypedCommand
 from stayawake.lib.git.write.branch import update_refs
+from stayawake.lib.git.write.checkouts import checkouts
 from stayawake.lib.git.write.working_tree import uncommitted_paths
 from stayawake.lib.git.index_copy import copy_index
 from stayawake.utils import pathsafe
@@ -39,6 +40,8 @@ NO_REMOTE = "the repository has no remote to fetch from"
 FETCH_HEAD_NOT_COPIED = "the repository's FETCH_HEAD could not be copied for the check"
 FETCH_HEAD_UNREAD = "a fetch whose FETCH_HEAD cannot be read cannot be checked"
 SETTINGS_UNREAD = "a command whose settings cannot be read cannot be checked"
+CHECKED_OUT_ELSEWHERE = "a command that moves a branch another worktree has checked out cannot be checked"
+CHECKOUTS_UNREAD = "a command whose repository's worktrees cannot be read cannot be checked"
 MERGE_OPTIONS_SET = "a merge or pull whose settings choose its merge options or strategy cannot be checked"
 RECURSION_KEYS = frozenset({"submodule.recurse", "fetch.recursesubmodules"})
 _RAW = b"* -text -eol -ident -filter -working-tree-encoding\n"
@@ -767,8 +770,33 @@ def replay(holding: Holding, command: TypedCommand, signing: tuple[str, ...], gh
         done = run(where, [*signing, *carried, *_settings_given(command), "--no-literal-pathspecs", *command.flags,
                            *namespace, command.sub, *command.rest], context=SAW_OWNED, timeout=LOCAL_TIMEOUT * 5)
         finished, output = _ran(done)
-        return _read_result(holding, finished, output, exit_code=done.returncode if done is not None else None)
+        return _leaving_other_checkouts(holding, command, _read_result(
+            holding, finished, output, exit_code=done.returncode if done is not None else None))
     return _read_result(holding, finished, output)
+
+
+def _leaving_other_checkouts(holding: Holding, command: TypedCommand, result: Replayed) -> "Replayed | str":
+    """Hold a replay's result to the branches other worktrees of the folder's repository have checked
+    out: a rebase or a pull leaves them where they are, and any other command that moves one is
+    asked about. Takes the copy, the command and the result. Returns the result, or a sentence."""
+    moved = [change for change in result.refs if change[0].startswith("refs/heads/")]
+    if not moved:
+        return result
+    try:
+        listed = checkouts(holding.location.folder)
+    except OSError:
+        return CHECKOUTS_UNREAD
+    own = holding.location.git_dir.resolve()
+    held_here = {head[len("ref: "):] for checkout, head in listed
+                 if head.startswith("ref: ") and Path(checkout.gitdir).resolve() == own}
+    held_elsewhere = {head[len("ref: "):] for checkout, head in listed
+                      if head.startswith("ref: ") and Path(checkout.gitdir).resolve() != own} - held_here
+    if not any(ref in held_elsewhere for ref, _new, _old in moved):
+        return result
+    if command.sub not in ("rebase", "pull"):
+        return CHECKED_OUT_ELSEWHERE
+    return replace(result, refs=tuple(change for change in result.refs
+                                                  if change[0] not in held_elsewhere))
 
 
 def _settings_given(command: TypedCommand) -> list[str]:
@@ -814,7 +842,8 @@ def _replay_what_fetches(holding: Holding, command: TypedCommand, signing: tuple
         return FETCH_HEAD_UNREAD
     if unread and after is not None and after != before and after.startswith(before):
         return FETCH_HEAD_UNREAD
-    return _read_result(holding, finished, output, after if after != before else None)
+    return _leaving_other_checkouts(holding, command,
+                                    _read_result(holding, finished, output, after if after != before else None))
 
 
 def _settings_listed(location: Location, command: TypedCommand, keys: str

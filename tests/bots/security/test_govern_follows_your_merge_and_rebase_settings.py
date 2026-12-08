@@ -4,8 +4,10 @@ both ways: plain git and saw's check and apply leave the same folder."""
 from __future__ import annotations
 
 import os
+import unittest
 from unittest import mock
 
+from stayawake.bots.security import govern
 from tests.bots.security.test_govern_leaves_the_folder_as_git_does import _BothWays
 
 
@@ -90,3 +92,20 @@ class ARebaseOfStackedBranches(_InEachConfiguration):
         self.git(self.open, "worktree", "add", "-q", str(self.root / "part1-worktree"), "part1")
         self.assert_followed("rebase.updateRefs", "true", "rebase", "origin/main")
         self.assert_followed("rebase.updateRefs", "false", "rebase", "--update-refs", "origin/main")
+
+    def test_a_command_that_moves_a_branch_another_worktree_has_checked_out_is_asked_about(self):
+        self.git(self.open, "worktree", "add", "-q", str(self.root / "part1-worktree"), "part1")
+        for args in (["update-ref", "refs/heads/part1", "origin/main"], ["branch", "-f", "part1", "origin/main"]):
+            with self.subTest(args=args):
+                ran = self._both(*args)
+                self.assertIn("run-as-typed", (ran.answer.get("decision") or {}).get("choices", []), ran.answer)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a file whatever its mode")
+    def test_a_worktree_whose_head_cannot_be_read_is_asked_about(self):
+        self.git(self.open, "worktree", "add", "-q", str(self.root / "part1-worktree"), "part1")
+        self.git(self.open, "config", "rebase.updateRefs", "true")
+        head = self.open / ".git" / "worktrees" / "part1-worktree" / "HEAD"
+        head.chmod(0)
+        self.addCleanup(head.chmod, 0o644)
+        answer, _code = govern.prepare(str(self.open), str(self.root / "holding"), "git", ["rebase", "origin/main"])
+        self.assertIn("run-as-typed", (answer.get("decision") or {}).get("choices", []), answer)
