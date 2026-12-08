@@ -16,6 +16,8 @@ except ImportError:
 PREFIX = "saw-test-home-"
 REAL_HOME = Path.home().resolve()
 KEPT_FROM_THE_CALLER = ("SAW_ADVISORY_CACHE_DIR",)
+GIT_SETTINGS_VARIABLES = ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
+                          "GIT_CONFIG", "GIT_CONFIG_NOSYSTEM")
 TEST_IDENTITY = "[user]\n\tname = saw test\n\temail = saw-test@example.invalid\n"
 
 
@@ -30,8 +32,6 @@ def environment_for(home: Path) -> dict[str, str]:
         "XDG_CACHE_HOME": str(home / ".cache"),
         "XDG_STATE_HOME": str(home / ".local" / "state"),
         "XDG_DATA_HOME": str(home / ".local" / "share"),
-        "GIT_CONFIG_GLOBAL": str(home / ".gitconfig"),
-        "GIT_CONFIG_SYSTEM": os.devnull,
         "CARGO_HOME": os.environ.get("CARGO_HOME") or str(REAL_HOME / ".cargo"),
         "RUSTUP_HOME": os.environ.get("RUSTUP_HOME") or str(REAL_HOME / ".rustup"),
     }
@@ -100,8 +100,11 @@ def point_account_database_at(home: Path) -> None:
 
 
 def isolate(home: Path) -> None:
-    """Point the environment and the account database at `home`. Takes the home."""
+    """Point the environment and the account database at `home`, leaving no variable that names git
+    settings. Takes the home."""
     kept = {name: os.environ[name] for name in KEPT_FROM_THE_CALLER if name in os.environ}
+    for name in GIT_SETTINGS_VARIABLES:
+        os.environ.pop(name, None)
     os.environ.update({**environment_for(home), **kept})
     point_account_database_at(home)
 
