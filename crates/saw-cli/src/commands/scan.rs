@@ -1,0 +1,51 @@
+//! `saw scan`: the command line it accepts.
+
+use crate::arguments::{Command, Count, Opt, Positional};
+use crate::commands::shared_options;
+
+/// Return the `scan` command.
+pub fn command() -> Command {
+    let mut options = shared_options::streaming().to_vec();
+    options.extend([
+        Opt::repeated(Some("-p"), "--path", "extra_paths", Some("PATH"), "additional target (repeatable)"),
+        Opt::value(Some("-c"), "--config", "config", None, "config file (default: config/security.yml when present)"),
+        Opt::flag(Some("-r"), "--remote", "remote", "scan GitHub repos instead of local: ad-hoc --user/--org/owner-repo, else configured targets, else your own repos"),
+        Opt::repeated(None, "--user", "user", Some("USER"), "scan this GitHub user's repos (repeatable; implies --remote)"),
+        Opt::repeated(None, "--org", "org", Some("ORG"), "scan this GitHub org's repos (repeatable; implies --remote)"),
+        Opt::flag(None, "--no-advisories", "no_advisories", "suppress the dependency CVE-advisory section. A scan reports malware AND known CVEs (from the offline DB) by default; advisories never change the verdict, so this only quiets the output."),
+        Opt::flag(Some("-x"), "--external", "external_audit", "also run INSTALLED external auditors (osv-scanner, …) and fold their vulns into the advisory tier. OPT-IN — this leaves the offline sandbox: it spawns subprocesses and a tool may send your dependency list to its own servers. Absent tools are skipped; never changes the verdict."),
+        Opt::flag(None, "--deep", "deep", "also content-scan the CODE of installed npm dependency packages (node_modules), not just their entry points, for known loader fingerprints. Catches a payload buried in a non-entry file of a vendored package. OPT-IN — it reads every dependency source file, so a large node_modules adds 10–60s; FP-safe (confirmed fingerprints only, never the heuristics that flag minified code). Without it, the scan notes what it skipped."),
+        Opt::flag(None, "--history", "history", "also read what the repository still stores on other branches, tags and earlier commits. Reported as coverage; never changes the verdict, because nothing stored there runs on clone or on build."),
+        Opt::flag(None, "--require-db", "require_db", "fail if the advisory DB is absent, was saved by an older saw, or fails its integrity check, instead of falling back to the inline malware seed — for CI gates that must not silently lose coverage. Default is fail-open (degrade to the seed)."),
+        shared_options::deadline("stop the scan after SECONDS; the report keeps the targets it finished and marks the rest incomplete"),
+        shared_options::jobs_option("scan up to N targets concurrently (a multi-repo sweep). Default AUTO: one target runs sequentially, several use one worker per CPU core. Pass a number to cap it, `-j 1` to force sequential (reproducible / low-load), or `auto`."),
+        Opt::flag(None, "--pager", "pager", "page the report through $PAGER (less); off by default — the report prints straight through and a big sweep's full detail goes to a file"),
+        Opt::flag(None, "--json", "json", "emit machine-readable JSON to stdout (full evidence; progress on stderr)"),
+        shared_options::progress(),
+        Opt::value(None, "--sarif", "sarif", Some("FILE"), "write a SARIF 2.1.0 report to FILE for code-scanning (evidence redacted)"),
+        Opt::value(Some("-d"), "--reports-dir", "reports_dir", Some("DIR"), "also write latest.json + latest.md into DIR (evidence redacted)"),
+        Opt::flag(None, "--alert", "alert", "push the durable record in-pass: GitHub issue + Slack"),
+    ]);
+    Command {
+        name: "scan",
+        aliases: &["s", "sc"],
+        help: "hunt supply-chain worms (read-only)",
+        description: "Hunt supply-chain worms across repositories or directories. Read-only. The full report renders to the terminal, and its last line is the verdict; a scan that could not complete never reports clean. `saw fix` removes what it finds.",
+        examples: &[
+            ("saw scan", "the last line of the report is the verdict"),
+            ("saw scan ./svc-a ./svc-b", "specific local paths"),
+            ("saw scan src/app/loader.js", "one directory, or one file"),
+            ("saw scan --org your-org -j 8", "a whole org, 8 repos at once"),
+            ("saw scan --deep", "content-scan installed dependency code"),
+        ],
+        options,
+        positionals: vec![Positional {
+            dest: "paths",
+            count: Count::AnyNumber,
+            metavar: "TARGETS",
+            help: "local paths — a repository, a directory or a single file; or, with --remote, owner/repo slugs. Omit to scan configured targets, else every repository under your home folder; `.` is the folder you are in.",
+        }],
+        subcommands: Vec::new(),
+        subcommand_dest: "",
+    }
+}

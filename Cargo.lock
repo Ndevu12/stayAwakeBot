@@ -115,6 +115,7 @@ dependencies = [
  "saw-engine",
  "saw-model",
  "saw-present",
+ "serde_json",
 ]
 
 [[package]]

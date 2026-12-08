@@ -16,5 +16,8 @@ saw-domains = { path = "../saw-domains" }
 saw-act = { path = "../saw-act" }
 saw-present = { path = "../saw-present" }
 
+[dev-dependencies]
+serde_json = "1"
+
 [lints]
 workspace = true
