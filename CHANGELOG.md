@@ -13,12 +13,15 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-08
+
 ### Fixed
 - A governed merge, rebase or pull now follows the merge and rebase settings in your configuration
   and the folder's, as git does: `merge.ff`, `merge.autoStash` and `rebase.autoStash`,
   `merge.conflictStyle`, `rebase.updateRefs`, `rebase.rebaseMerges`, `rebase.forkPoint`,
   `rebase.backend`, `merge.log`, `merge.renames` and `merge.directoryRenames`. A rebase leaves a
-  branch another worktree has checked out where it is, as git does.
+  branch another worktree has checked out where it is, as git does, and any other governed command
+  that would move such a branch asks you first.
 
 ## [0.20.0] - 2026-12-07
 
@@ -2295,7 +2298,8 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.2...v0.18.3
