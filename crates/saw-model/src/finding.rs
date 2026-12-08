@@ -63,8 +63,6 @@ pub struct Finding {
     pub package_name: Option<String>,
     pub reference: Option<String>,
     pub also_reads: Vec<String>,
-    /// When what the finding matched went in: absent on an advisory or informational finding, null
-    /// when saw cannot tell.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub went_in: Option<Option<WentIn>>,
     /// Set by `saw govern` on a finding the folder already had before an update.

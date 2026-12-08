@@ -91,7 +91,6 @@ macro_rules! govern_fields {
             $($variant($value),)*
         }
 
-        /// Every key a `govern` answer may carry.
         pub const GOVERN_KEYS: &[&str] = &[$($key,)*];
 
         impl GovernField {
