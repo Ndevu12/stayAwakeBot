@@ -15,6 +15,7 @@ from stayawake.bots.security.harden import approvals, live, settings
 from stayawake.bots.security.hygiene.autorun import baseline
 from stayawake.bots.security.pr import arrival_record
 from stayawake.lib import github_app
+from stayawake.utils import scratch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,6 +35,7 @@ def _main(case: dict) -> dict:
             "set_aside_hooks": s(hookscript.set_aside_dir()), "watch_install": s(schedule.record_path()),
             "live_code": s(liveledger.ledger_path()), "agent_approvals": s(approvals.record_path()),
             "editor_changes": s(settings.record_path()), "captured": s(live.capture_path()),
+            "kept_reports": s(scratch.kept_home()),
             "govern_status": s(govern_status.status_dir()), "autorun_baseline": s(baseline.baseline_path()),
             "amend_state": s(arrival_record.state_dir(case["slug"])), "advisories": s(db.default_cache_dir()),
             "github_app": s(github_app.config_path()), "github_app_earlier": s(github_app.legacy_config_path()),

@@ -123,6 +123,11 @@ impl<'a> Stores<'a> {
         self.state("editor-changes.json")
     }
 
+    /// Return the folder saw keeps what it gives the operator in.
+    pub fn kept_reports(&self) -> PathBuf {
+        self.state("reports")
+    }
+
     /// Return the folder of captured processes.
     pub fn captured(&self) -> PathBuf {
         self.state("captured")
