@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 saw-model = { path = "../saw-model" }
+saw-platform = { path = "../saw-platform" }
 saw-engine = { path = "../saw-engine" }
 saw-domains = { path = "../saw-domains" }
 saw-act = { path = "../saw-act" }

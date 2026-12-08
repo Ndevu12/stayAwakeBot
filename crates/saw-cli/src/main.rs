@@ -1,10 +1,9 @@
 //! The `saw` command.
 
-use std::process::ExitCode;
-
 use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
 use saw_model::release::RELEASE;
+use saw_platform::programs::ExitCode;
 
 const REFUSED: u8 = 2;
 const NOT_PORTED: u8 = 3;

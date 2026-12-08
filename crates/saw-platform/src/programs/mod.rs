@@ -3,6 +3,8 @@
 pub mod git;
 pub mod on_path;
 
+pub use std::process::ExitCode;
+
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
