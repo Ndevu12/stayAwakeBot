@@ -17,7 +17,8 @@ reader, not the mechanism or the weakness it closed.
 - A governed merge, rebase or pull now follows the merge and rebase settings in your configuration
   and the folder's, as git does: `merge.ff`, `merge.autoStash` and `rebase.autoStash`,
   `merge.conflictStyle`, `rebase.updateRefs`, `rebase.rebaseMerges`, `rebase.forkPoint`,
-  `rebase.backend`, `merge.log`, `merge.renames`, `merge.directoryRenames` and `merge.renormalize`.
+  `rebase.backend`, `merge.log`, `merge.renames` and `merge.directoryRenames`. A rebase leaves a
+  branch another worktree has checked out where it is, as git does.
 
 ## [0.20.0] - 2026-12-07
 

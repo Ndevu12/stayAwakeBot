@@ -6,8 +6,8 @@ import re
 from typing import Callable
 
 CARRIED = ("merge.ff", "merge.autoStash", "merge.conflictStyle", "merge.log", "merge.renames",
-           "merge.directoryRenames", "merge.renormalize", "rebase.autoStash", "rebase.updateRefs",
-           "rebase.rebaseMerges", "rebase.forkPoint", "rebase.backend")
+           "merge.directoryRenames", "rebase.autoStash", "rebase.updateRefs", "rebase.rebaseMerges",
+           "rebase.forkPoint", "rebase.backend")
 LISTED = "^(" + "|".join(re.escape(key.lower()) for key in CARRIED) + ")$"
 
 

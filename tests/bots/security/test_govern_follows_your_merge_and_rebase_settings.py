@@ -85,3 +85,8 @@ class ARebaseOfStackedBranches(_InEachConfiguration):
 
     def test_rebase_updaterefs_moves_the_branches_it_rebases(self):
         self.assert_followed("rebase.updateRefs", "true", "rebase", "origin/main")
+
+    def test_rebase_updaterefs_leaves_a_branch_another_worktree_has_checked_out(self):
+        self.git(self.open, "worktree", "add", "-q", str(self.root / "part1-worktree"), "part1")
+        self.assert_followed("rebase.updateRefs", "true", "rebase", "origin/main")
+        self.assert_followed("rebase.updateRefs", "false", "rebase", "--update-refs", "origin/main")
