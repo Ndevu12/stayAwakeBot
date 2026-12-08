@@ -37,3 +37,19 @@ fn a_teardown_runs_before_its_area_is_removed() {
     assert!(ran.load(Ordering::SeqCst));
     assert!(!area.exists());
 }
+
+#[test]
+fn a_kept_folder_outlives_the_run_and_the_run_folder_does_not() {
+    let sandbox = Isolated::new("kept").unwrap();
+    let run = sandbox.sandbox().scratch();
+    let kept = run.kept_dir("Reports for you").unwrap();
+    let file = run.new_file("a key", ".pem", 0o600).unwrap();
+    let root = run.root().unwrap();
+    assert!(kept.starts_with(sandbox.sandbox().stores().kept_reports().join("reports-for-you")));
+    assert_eq!(fs::metadata(kept.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
+    assert_eq!(run.release_path(&file), "");
+    assert!(!file.exists());
+    assert!(run.release().is_empty());
+    assert!(kept.is_dir());
+    assert!(!root.exists());
+}
