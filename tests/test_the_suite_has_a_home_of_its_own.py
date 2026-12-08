@@ -9,6 +9,7 @@ from pathlib import Path
 from stayawake.bots.security import watchrecord
 from stayawake.bots.security.hygiene import mechanism
 from stayawake.bots.security.hygiene.autorun import provenance
+from stayawake.lib.git import runs_directly
 from tests.support import isolation
 
 try:
@@ -26,12 +27,15 @@ class TheSuiteHasAHomeOfItsOwn(unittest.TestCase):
         self.assertTrue(home.name.startswith(isolation.PREFIX), home)
         self.assertNotEqual(home, isolation.REAL_HOME)
         self.assertEqual(Path.home(), home)
-        for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "GIT_CONFIG_GLOBAL"):
+        for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
             self.assertTrue(Path(os.environ[name]).is_relative_to(home), name)
 
+    def test_no_variable_names_git_settings(self):
+        self.assertEqual(set(isolation.GIT_SETTINGS_VARIABLES), set(runs_directly.tables()["settings_variables"]))
+        self.assertEqual([name for name in isolation.GIT_SETTINGS_VARIABLES if name in os.environ], [])
+
     def test_a_global_git_setting_lands_in_the_test_home(self):
-        global_config = Path(os.environ.get("GIT_CONFIG_GLOBAL", isolation.REAL_HOME / ".gitconfig"))
-        if not global_config.is_relative_to(self._home()) or not self._home().name.startswith(isolation.PREFIX):
+        if "GIT_CONFIG_GLOBAL" in os.environ or not self._home().name.startswith(isolation.PREFIX):
             self.fail("git's global config is not in a test home, so this test does not write to it")
         subprocess.run(["git", "config", "--global", "saw.isolation", "held"], check=True)
         self.assertIn("held", (self._home() / ".gitconfig").read_text())
@@ -45,7 +49,7 @@ class TheSuiteHasAHomeOfItsOwn(unittest.TestCase):
     def test_the_home_holds_after_a_test_stops_every_patch(self):
         mock.patch.stopall()
         self.assertTrue(Path.home().name.startswith(isolation.PREFIX), Path.home())
-        self.assertTrue(Path(os.environ["GIT_CONFIG_GLOBAL"]).is_relative_to(self._home()))
+        self.assertNotIn("GIT_CONFIG_GLOBAL", os.environ)
         if pwd is not None:
             self.assertEqual(Path(pwd.getpwuid(os.getuid()).pw_dir), self._home())
 
