@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from stayawake.utils import atomicwrite, pathsafe
+from stayawake.utils import atomicwrite, folders, pathsafe
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -72,12 +72,8 @@ class SafeMovesMatchMain(unittest.TestCase):
             elif op == "move_into":
                 atomicwrite.move_into(r / "tree", r / "out", "moved")
             elif op == "copy tree":
-                origin, destination = pathsafe.open_folder(r), pathsafe.open_folder(r / "out")
-                try:
-                    return f"done {str(atomicwrite._copy_into(origin, 'tree', destination, 'copied')).lower()}"
-                finally:
-                    os.close(origin)
-                    os.close(destination)
+                with folders.open_folder(r) as origin, folders.open_folder(r / "out") as destination:
+                    return f"done {str(origin.copy_into('tree', destination, 'copied')).lower()}"
             elif op == "not one entry":
                 atomicwrite.rename_in(r, "file.txt", "../escaped.txt")
             return "done"

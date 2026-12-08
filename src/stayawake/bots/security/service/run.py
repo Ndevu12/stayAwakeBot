@@ -227,6 +227,7 @@ def _scan_one_target_inner(scope, display: str, opts, sigs, allowlist, workers: 
     merged: dict[str, list] = {}
     read_errors: list[str] = []
     coverage_notes: list[str] = []
+    merges_left_unchecked: list[str] = []
     diagnostics: list[str] = []
     worker_error: str | None = None
     for outcome in outcomes:
@@ -238,6 +239,7 @@ def _scan_one_target_inner(scope, display: str, opts, sigs, allowlist, workers: 
             merged.setdefault(name, []).extend(found)
         read_errors.extend(partial.read_errors)
         coverage_notes.extend(partial.coverage_notes)
+        merges_left_unchecked.extend(partial.merges_left_unchecked)
         if partial.diagnostics:
             diagnostics.append(partial.diagnostics)
     for text in diagnostics:                     # replay captured worker output after the spinner
@@ -245,7 +247,8 @@ def _scan_one_target_inner(scope, display: str, opts, sigs, allowlist, workers: 
     if worker_error is not None:
         return ScanResult(target=display, source="local", error=f"scan worker failed: {worker_error}")
     result = scanner.finalize(display, "local", merged, order, read_errors, coverage_notes,
-                              opts, scope.scan_root, allowlist, all_sigs, scope.is_repo)
+                              opts, scope.scan_root, allowlist, all_sigs, scope.is_repo,
+                              merges_left_unchecked=merges_left_unchecked)
     # The other local path — one small target, and every target of a fleet scan — goes through
     # `workers.scan_local`, which attaches this itself. This branch is the one it does not reach.
     if scope.is_repo:
@@ -254,8 +257,8 @@ def _scan_one_target_inner(scope, display: str, opts, sigs, allowlist, workers: 
         scanner.attach_history_note(result, str(scope.root), opts, sigs, allowlist)
     if not scope.is_repo and not files and not result.findings:
         result.error = scan_workers.NOTHING_TO_READ
-    elif not result.error:
-        result.error = scan_workers.unsure_reason(scope, sigs)
+    else:
+        result.keep_first_error(scan_workers.unsure_reason(scope, sigs))
     result.notes.extend(scan_workers.notes_for(scope, set(reader.pruned_dirs)))
     return result
 
@@ -314,6 +317,7 @@ def scan(config_path: str | None = None, *, remote: bool = False,
     settings = cfg.get("settings", {})
     opts = _options(settings, no_advisories=no_advisories, external_audit=external_audit,
                     deep=deep, history=history)
+    opts.date_findings = json_out
     sigs = load_signatures(settings.get("signatures_path"))
     allowlist = cfg.get("allowlist") or []
 

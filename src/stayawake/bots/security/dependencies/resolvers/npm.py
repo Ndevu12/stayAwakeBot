@@ -41,6 +41,15 @@ class NpmResolver(Resolver):
             for name, version in deps:
                 yield ResolvedDependency(Purl(self.ecosystem, name, version), rel)
 
+    def bundled(self, target) -> Iterator[tuple[str, str, str, frozenset[str]]]:
+        """Name the packages each pnpm lockfile says a locked package ships inside its own tarball.
+        Takes the target. Yields the lockfile's path, the package's name and version, and the names
+        it bundles."""
+        for rel in target.iter_files():
+            if rel.rsplit("/", 1)[-1] == "pnpm-lock.yaml":
+                for (name, version), names in self._pnpm_bundled(self._read_whole(target, rel)).items():
+                    yield rel, name, version, names
+
     # ── package.json — exact-pinned declared deps only (ranges defer to the lockfile) ──
     def _manifest_deps(self, text) -> list[tuple[str, str]]:
         data = load_jsonc(text or "")
@@ -109,21 +118,39 @@ class NpmResolver(Resolver):
 
     # ── pnpm-lock.yaml (`packages:` keyed by /name@version(peers) or /name/version_peer) ──
     def _pnpm_lock_deps(self, text) -> list[tuple[str, str]]:
-        try:
-            data = yaml.safe_load(text or "")
-        except yaml.YAMLError:
-            return []
-        if not isinstance(data, dict):
-            return []
         out: list[tuple[str, str]] = []
-        for section in ("packages", "snapshots"):        # v9 splits packages/snapshots
-            block = data.get(section)
-            if isinstance(block, dict):
-                for key in block:
-                    nv = _pnpm_key_name_version(key)
-                    if nv:
-                        out.append((_real_name(nv[0]), nv[1]))
+        for data in _pnpm_documents(text):
+            for section in ("packages", "snapshots"):        # v9 splits packages/snapshots
+                block = data.get(section)
+                if isinstance(block, dict):
+                    for key in block:
+                        nv = _pnpm_key_name_version(key)
+                        if nv:
+                            out.append((_real_name(nv[0]), nv[1]))
         return out
+
+    def _pnpm_bundled(self, text) -> dict[tuple[str, str], frozenset[str]]:
+        """The names each locked package bundles, by its name and version. Takes the lockfile."""
+        out: dict[tuple[str, str], frozenset[str]] = {}
+        for data in _pnpm_documents(text):
+            block = data.get("packages")
+            for key, entry in (block.items() if isinstance(block, dict) else ()):
+                nv = _pnpm_key_name_version(key)
+                names = entry.get("bundledDependencies") if isinstance(entry, dict) else None
+                if nv and isinstance(names, list):
+                    held = (_real_name(nv[0]), nv[1])
+                    out[held] = out.get(held, frozenset()) | {n for n in names if isinstance(n, str)}
+        return out
+
+
+def _pnpm_documents(text) -> list[dict]:
+    """Every document of a pnpm lockfile: pnpm 12 writes one for pnpm itself, then the project's.
+    Takes the text. Returns the documents that are mappings, or none when any does not parse."""
+    try:
+        documents = list(yaml.safe_load_all(text or ""))
+    except yaml.YAMLError:
+        return []
+    return [data for data in documents if isinstance(data, dict)]
 
 
 def _exact_version(spec: str) -> str | None:

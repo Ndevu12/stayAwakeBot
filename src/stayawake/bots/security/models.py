@@ -78,6 +78,7 @@ class Finding:
     related_paths: tuple[str, ...] = ()
     payload_paths: tuple[str, ...] = ()
     commit_sha: str | None = None
+    refs: tuple[str, ...] = ()
     # Did saw compose this sentence, or is it bytes from the scanned file? Default False so the
     # report fingerprints unless told otherwise: an opt-in flag was one forgotten call from a leak.
     composed_evidence: bool = False
@@ -89,9 +90,19 @@ class Finding:
     package: str | None = None
     package_name: str | None = None
     reference: str | None = None
+    # Other files whose content made this a finding, such as the editor task that runs the script.
+    # Reported only: nothing that removes findings acts on them.
+    also_reads: tuple[str, ...] = ()
+    # When the content went in: {"commit", "date", "how"} from the repository's history, or None
+    # when saw cannot tell. See `bots.security.went_in`.
+    went_in: dict[str, str] | None = None
+    # The exact text the signature matched, so history can be asked when it was added. Never
+    # reported: it is the file's own bytes, which a redacted report must not carry.
+    matched_text: str | None = field(default=None, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        del d["matched_text"]
         d["severity"] = self.severity.label()
         return d
 
@@ -108,6 +119,12 @@ def confirmed_for_removal(finding) -> bool:
     return getattr(finding, "confidence", None) == CONFIRMED and not reported_only(finding)
 
 
+def _undated(item: dict[str, Any]) -> dict[str, Any]:
+    """An advisory or informational finding as reported: neither is dated, so neither says so."""
+    del item["went_in"]
+    return item
+
+
 @dataclass
 class ScanResult:
     """All findings for one target (one repository)."""
@@ -120,6 +137,22 @@ class ScanResult:
     notes: list[str] = field(default_factory=list)
     informational: list[Finding] = field(default_factory=list)
     stored_payload: str | None = None
+    merges_left_unchecked: str | None = None
+
+    @property
+    def error_besides_unchecked_merges(self) -> str | None:
+        """Name why the scan is incomplete, apart from merge commits the history check left unchecked.
+        Returns the error, None when it names nothing else."""
+        if self.error is None or self.error == self.merges_left_unchecked:
+            return None
+        return self.error
+
+    def keep_first_error(self, reason: str | None) -> None:
+        """Record why the scan is incomplete, keeping any earlier reason and naming unchecked merge
+        commits after it. Takes the reason, None for none."""
+        if not reason or reason == self.merges_left_unchecked or self.error_besides_unchecked_merges:
+            return
+        self.error = "; ".join(filter(None, (reason, self.merges_left_unchecked)))
 
     @property
     def verdict(self) -> str:
@@ -189,11 +222,11 @@ class ScanResult:
             "error": self.error,
             "summary": self.summary(),
             "findings": [f.to_dict() for f in self.findings],
-            "advisories": [a.to_dict() for a in self.advisories],
+            "advisories": [_undated(a.to_dict()) for a in self.advisories],
             "notes": list(self.notes),
         }
         if self.informational:
-            out["informational"] = [i.to_dict() for i in self.informational]
+            out["informational"] = [_undated(i.to_dict()) for i in self.informational]
         if self.stored_payload:
             out["stored_payload"] = self.stored_payload
         return out

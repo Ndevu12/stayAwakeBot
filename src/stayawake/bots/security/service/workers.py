@@ -178,8 +178,8 @@ def scan_local(job: LocalScanJob) -> WorkerScan:
         # silently replaced it, which is how the note went missing for every repository scan.
         if nothing_to_read and not result.findings:
             result.error = NOTHING_TO_READ
-        elif not result.error:
-            result.error = unsure_reason(scope, job.signatures)
+        else:
+            result.keep_first_error(unsure_reason(scope, job.signatures))
         # Attached either way: a target where EVERYTHING was skipped is the one that owes the
         # operator the reason, and it was the one branch that dropped it.
         result.notes.extend(notes_for(scope, pruned))
@@ -217,6 +217,7 @@ class RawPartial:
     read_errors: list[str] = field(default_factory=list)
     coverage_notes: list[str] = field(default_factory=list)
     diagnostics: str = ""
+    merges_left_unchecked: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -239,4 +240,4 @@ def collect_partial(job: MatcherJob) -> RawPartial:
         target = read_as(job.scope, job.display, job.opts, include_only=job.include)
         by_matcher = run_matchers(target, list(job.matcher_names), job.signatures, job.all_sigs)
     return RawPartial(by_matcher, list(target.read_errors), list(target.coverage_notes),
-                      buf.getvalue())
+                      buf.getvalue(), list(target.merges_left_unchecked))

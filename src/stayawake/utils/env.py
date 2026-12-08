@@ -2,7 +2,12 @@
 """The one place stayawake reads the process environment."""
 from __future__ import annotations
 
+import contextlib
 import os
+import sys
+from typing import Iterator, Mapping
+
+from stayawake.utils.onpath import search_folder
 
 GH_SECURITY_TOKEN = "GH_SECURITY_TOKEN"
 GITHUB_TOKEN = "GITHUB_TOKEN"
@@ -17,6 +22,7 @@ SAW_AUTORUN_BASELINE = "SAW_AUTORUN_BASELINE"
 SAW_HOOK_DISABLED = "SAW_HOOK_DISABLED"
 SAW_GOVERN_SYSTEM = "SAW_GOVERN_SYSTEM"
 SAW_GOVERN_HOLDING = "SAW_GOVERN_HOLDING"
+SAW_GOVERN_DECISION = "SAW_GOVERN_DECISION"
 GOVERN_ACTIVATION = (SAW_GOVERN_SYSTEM, SAW_GOVERN_HOLDING)
 SAW_HOOK_TIMEOUT = "SAW_HOOK_TIMEOUT"
 NO_COLOR = "NO_COLOR"
@@ -33,6 +39,13 @@ COLORTERM = "COLORTERM"
 PAGER = "PAGER"
 NO_STREAM = ("STAYAWAKE_NO_STREAM", "NO_STREAM")
 STREAM = "STAYAWAKE_STREAM"
+PYTHONPATH = "PYTHONPATH"
+PATH = "PATH"
+PYTHONSAFEPATH = "PYTHONSAFEPATH"
+PYTHONHOME = "PYTHONHOME"
+PYTHONUSERBASE = "PYTHONUSERBASE"
+PYTHONPYCACHEPREFIX = "PYTHONPYCACHEPREFIX"
+PYTHON_FOLDER_SETTINGS = (PYTHONHOME, PYTHONUSERBASE, PYTHONPYCACHEPREFIX)
 
 
 def get(name: str, default: str | None = None) -> str | None:
@@ -43,6 +56,180 @@ def get(name: str, default: str | None = None) -> str | None:
         return default
     val = val.strip()
     return val or default
+
+
+@contextlib.contextmanager
+def running_in(environment: Mapping[str, str]) -> Iterator[None]:
+    """Within the block, make this process's environment exactly `environment`, and put the one it
+    had back when the block ends. Takes the environment."""
+    before = dict(os.environ)
+    try:
+        os.environ.clear()
+        os.environ.update(environment)
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(before)
+
+
+@contextlib.contextmanager
+def child_pythons_ignore_the_working_directory() -> Iterator[None]:
+    """Within the block, every Python this process starts leaves its working directory off its
+    import path, so the folder saw runs in cannot supply the modules those Pythons load. The setting
+    this process had comes back when the block ends."""
+    before = os.environ.get(PYTHONSAFEPATH)
+    os.environ[PYTHONSAFEPATH] = "1"
+    try:
+        yield
+    finally:
+        if before is None:
+            os.environ.pop(PYTHONSAFEPATH, None)
+        else:
+            os.environ[PYTHONSAFEPATH] = before
+
+
+def python_path_off_the_working_directory(keep: str | None = None, *,
+                                          windows: bool | None = None) -> list[str]:
+    """Remove from PYTHONPATH every entry that means the working directory or a folder in it: an
+    empty or relative one, or an absolute one there. Takes the absolute folder saw itself was
+    imported from, or None, which stays and takes the place of a removed entry that named it, and
+    whether to read the entries by Windows' rules, or None for this system's. Returns the removed
+    entries."""
+    return _entries_off_the_working_directory(PYTHONPATH, keep, windows=_windows(windows),
+                                              absolute_folders_there_count=True)
+
+
+def python_folder_settings_off_the_working_directory(*, windows: bool | None = None) -> dict[str, str]:
+    """Unset each of Python's folder settings, PYTHONHOME, PYTHONUSERBASE and PYTHONPYCACHEPREFIX,
+    that names the working directory or a folder in it: a relative folder, or an absolute one there.
+    An empty setting stays. Takes whether to read them by Windows' rules, or None for this
+    system's. Returns each unset setting's value by its name."""
+    windows = _windows(windows)
+    unset: dict[str, str] = {}
+    for name in PYTHON_FOLDER_SETTINGS:
+        value = os.environ.get(name)
+        if not value:
+            continue
+        folders = value.split(_separator(windows)) if name == PYTHONHOME else [value]
+        if any(names_the_working_folder(folder, windows=windows) for folder in folders):
+            unset[name] = value
+            del os.environ[name]
+    return unset
+
+
+def names_the_working_folder(entry: str, *, windows: bool | None = None) -> bool:
+    """Tell whether a search setting's entry names the working directory or a folder in it: an
+    empty or relative one, or an absolute one there. From the home folder or a folder above it, an
+    absolute entry counts if it is the working directory itself and no other. Takes the entry and whether to read it by Windows' rules, or None for this system's. Returns
+    the answer."""
+    folder = search_folder(entry, windows=_windows(windows))
+    if folder is None:
+        return True
+    return os.path.isabs(folder) and _is_the_working_folder_or_in_it(folder)
+
+
+def _is_the_working_folder_or_in_it(folder: str) -> bool:
+    """Tell whether the absolute `folder` is the working directory or a folder in it, counting only
+    the working directory itself when that is the home folder or a folder above it. Takes the
+    folder. Returns False when the working directory cannot be read."""
+    try:
+        working = os.path.normcase(os.path.realpath(os.getcwd()))
+    except OSError:
+        return False
+    place = os.path.normcase(os.path.realpath(folder))
+    home = os.path.expanduser("~")
+    above_home = not home.startswith("~") and _holds(working, os.path.normcase(os.path.realpath(home)))
+    if place == working or above_home:
+        return place == working
+    return _holds(working, place)
+
+
+def _holds(folder: str, path: str) -> bool:
+    """Tell whether `path` is `folder` or inside it. Takes both, normalised. Returns the answer."""
+    try:
+        return os.path.commonpath([folder, path]) == folder
+    except ValueError:
+        return False
+
+
+def path_off_the_working_directory(*, windows: bool | None = None) -> list[str]:
+    """Remove from PATH every entry that means the working directory or a folder in it, an empty or
+    relative one. An entry stays exactly when the program lookup searches it. A PATH that is set but
+    empty counts as one empty entry. When no absolute entry is left, PATH becomes the system's own
+    program folders. Takes whether to read it by Windows' rules, or None for this system's. Returns
+    the removed entries."""
+    windows = _windows(windows)
+    return _entries_off_the_working_directory(PATH, None, windows=windows, empty_value_is_an_entry=True,
+                                              when_none_is_left=system_program_folders(windows=windows))
+
+
+def system_program_folders(*, windows: bool | None = None) -> str | None:
+    """Name the system's own program folders: the absolute folders of Python's default search path,
+    or on Windows the system folder and the Windows folder. Takes whether to name Windows' folders,
+    or None for this system's. Returns them joined as PATH holds them, or None when there are none."""
+    windows = _windows(windows)
+    if windows:
+        windows_folder = os.environ.get("SystemRoot", "").rstrip("\\/")
+        folders = [windows_folder + "\\System32", windows_folder] if windows_folder else []
+    else:
+        folders = os.defpath.split(os.pathsep)
+    kept = [folder for folder in folders if search_folder(folder, windows=windows) is not None]
+    return _separator(windows).join(kept) or None
+
+
+def _windows(windows: bool | None) -> bool:
+    """Tell whether Windows' rules apply. Takes the caller's choice, or None for this system's.
+    Returns the answer."""
+    return sys.platform == "win32" if windows is None else windows
+
+
+def _separator(windows: bool) -> str:
+    """Name the character that separates search path entries. Takes whether the rules are
+    Windows'. Returns it."""
+    return ";" if windows else ":"
+
+
+def _entries_off_the_working_directory(name: str, keep: str | None, *, windows: bool,
+                                       absolute_folders_there_count: bool = False,
+                                       empty_value_is_an_entry: bool = False,
+                                       when_none_is_left: str | None = None) -> list[str]:
+    value = os.environ.get(name)
+    if value is None or (not value and not empty_value_is_an_entry):
+        return []
+    entries = value.split(_separator(windows))
+
+    def is_kept(entry: str) -> bool:
+        if search_folder(entry, windows=windows) is None:
+            return False
+        if not absolute_folders_there_count or (keep and _names_folder(entry, keep)):
+            return True
+        return not names_the_working_folder(entry, windows=windows)
+
+    stays = {entry: is_kept(entry) for entry in entries}
+    removed = [entry for entry in entries if not stays[entry]]
+    if not removed:
+        return []
+    kept: list[str] = []
+    for entry in entries:
+        if stays[entry]:
+            kept.append(entry)
+        elif keep and keep not in entries and keep not in kept and _names_folder(entry, keep):
+            kept.append(keep)
+    if kept:
+        os.environ[name] = _separator(windows).join(kept)
+    elif when_none_is_left:
+        os.environ[name] = when_none_is_left
+    else:
+        del os.environ[name]
+    return removed
+
+
+def _names_folder(entry: str, folder: str) -> bool:
+    """Tell whether the PYTHONPATH `entry` names `folder` from the working directory."""
+    try:
+        return os.path.samefile(os.path.abspath(entry or os.curdir), folder)
+    except OSError:
+        return False
 
 
 def any_set(names) -> bool:

@@ -152,7 +152,7 @@ class TaskPackageScriptMatcher(Matcher):
                             remediation=signature.get("remediation", "manual"),
                             evidence=f"task '{task.get('label', '?')}' in {tasks_rel} runs '{script}': "
                                      f"{command[:90]}",
-                            vector=signature["category"]))
+                            vector=signature["category"], also_reads=(tasks_rel,)))
                     if hops < _MOST_HOPS:
                         pending += [(nested, hops + 1) for nested in scripts_a_line_runs(command)]
         return out

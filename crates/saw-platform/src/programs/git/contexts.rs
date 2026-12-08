@@ -133,12 +133,14 @@ fn injects_config(key: &str) -> bool {
 }
 
 /// Build the environment git runs in. Takes the context, the inherited environment, the caller's
-/// environment or none, whether the command reads the operator's configuration, and saw's neutral
-/// folder or none. Returns the environment.
+/// environment or none, the variables the operator's own command names its repository with or
+/// none, whether the command reads the operator's configuration, and saw's neutral folder or none.
+/// Returns the environment.
 pub fn child_env(
     context: Context,
     inherited: &BTreeMap<String, String>,
     callers: Option<&BTreeMap<String, String>>,
+    operator_repository_variables: Option<&BTreeMap<String, String>>,
     operator_scopes: Option<bool>,
     neutral: Option<&Path>,
 ) -> BTreeMap<String, String> {
@@ -154,6 +156,11 @@ pub fn child_env(
         if explicit && !injects_config(key) && !ISOLATION_VARS.contains(&key.as_str()) {
             out.insert(key.clone(), value.clone());
         } else if scopes && !LOCATION_VARS.contains(&key.as_str()) && !injects_config(key) {
+            out.insert(key.clone(), value.clone());
+        }
+    }
+    for (key, value) in operator_repository_variables.into_iter().flatten() {
+        if !injects_config(key) && !ISOLATION_VARS.contains(&key.as_str()) {
             out.insert(key.clone(), value.clone());
         }
     }

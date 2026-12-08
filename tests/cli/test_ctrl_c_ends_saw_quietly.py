@@ -12,6 +12,10 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+_SAW_STARTS = b"saw is starting"
+_START_SAW = ("import sys; sys.stderr.write('saw is starting\\n'); sys.stderr.flush(); "
+              "from stayawake.cli import main; sys.exit(main())")
+_FILES_TO_OUTLAST_THE_INTERRUPT = 20_000
 
 
 @unittest.skipUnless(os.name == "posix", "needs POSIX process groups")
@@ -19,11 +23,11 @@ class CtrlCEndsSawQuietly(unittest.TestCase):
 
     def setUp(self):
         self.tree = Path(tempfile.mkdtemp(prefix="ctrl-c-"))
-        for index in range(1200):
+        for index in range(_FILES_TO_OUTLAST_THE_INTERRUPT):
             (self.tree / f"f{index}.js").write_text(f"module.exports = function f{index}(a) {{ return a + {index}; }};\n")
 
     def _interrupted(self, *, after_line: bytes | None, after_seconds: float) -> tuple[int, str]:
-        run = subprocess.Popen([sys.executable, "-m", "stayawake", "scan", str(self.tree), "--no-stream",
+        run = subprocess.Popen([sys.executable, "-c", _START_SAW, "scan", str(self.tree), "--no-stream",
                                 "--progress", "jsonl"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}, start_new_session=True)
         self.addCleanup(lambda: run.poll() is None and run.kill())
@@ -44,7 +48,7 @@ class CtrlCEndsSawQuietly(unittest.TestCase):
         return run.returncode, (seen + out + err).decode(errors="replace")
 
     def test_a_scan_with_workers_running_ends_with_one_line(self):
-        code, printed = self._interrupted(after_line=b"workers", after_seconds=1.0)
+        code, printed = self._interrupted(after_line=b"workers", after_seconds=0.2)
         self.assertNotIn("Traceback", printed)
         self.assertIn("saw: stopped.", printed)
         self.assertEqual(code, -signal.SIGINT)
@@ -55,9 +59,37 @@ class CtrlCEndsSawQuietly(unittest.TestCase):
     def test_a_ctrl_c_while_saw_is_still_starting_shows_no_traceback(self):
         for moment in (0.05, 0.2, 0.4):
             with self.subTest(moment=moment):
-                _code, printed = self._interrupted(after_line=None, after_seconds=moment)
+                _code, printed = self._interrupted(after_line=_SAW_STARTS, after_seconds=moment)
                 self.assertNotIn("Traceback", printed)
 
+class ACtrlCPythonSwallowsIsDeliveredAgain(unittest.TestCase):
+
+    def test_a_ctrl_c_raised_inside_a_callback_still_stops_saw(self):
+        swallowed_then_waited = (
+            "import time, weakref\n"
+            "import stayawake.cli\n"
+            "class Held:\n"
+            "    pass\n"
+            "def interrupted(_ref):\n"
+            "    raise KeyboardInterrupt\n"
+            "def wait():\n"
+            "    deadline = time.monotonic() + 10\n"
+            "    while time.monotonic() < deadline:\n"
+            "        pass\n"
+            "def run():\n"
+            "    held = Held()\n"
+            "    watcher = weakref.ref(held, interrupted)\n"
+            "    try:\n"
+            "        del held\n"
+            "        wait()\n"
+            "        print('not stopped', flush=True)\n"
+            "    except KeyboardInterrupt:\n"
+            "        print('stopped', flush=True)\n"
+            "run()\n")
+        run = subprocess.run([sys.executable, "-c", swallowed_then_waited], capture_output=True, text=True,
+                             timeout=60, env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")})
+        self.assertEqual(run.stdout.strip(), "stopped", run.stderr)
+        self.assertNotIn("Exception ignored", run.stderr)
 
 if __name__ == "__main__":
     unittest.main()

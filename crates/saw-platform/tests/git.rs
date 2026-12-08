@@ -34,7 +34,7 @@ impl GitFixture {
         for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "one"]] {
             let mut request = Request::new(Context::SawOwned, Some(&repo), args);
             request.env = Some(&env);
-            output(&request, Path::new("git"), &self.folders, &self.inherited).unwrap();
+            output(&request, real_git(&self.inherited).as_deref(), &self.folders, &self.inherited).unwrap();
         }
         repo
     }
@@ -49,7 +49,7 @@ impl GitFixture {
     }
 
     fn ask(&self, context: Context, repo: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
-        output(&Request::new(context, Some(repo), args), Path::new("git"), &self.folders, &self.inherited)
+        output(&Request::new(context, Some(repo), args), real_git(&self.inherited).as_deref(), &self.folders, &self.inherited)
     }
 
     fn marker_program(&self, name: &str) -> (PathBuf, PathBuf) {
@@ -96,7 +96,7 @@ fn a_hook_the_repository_holds_never_runs() {
     let env = sandbox.identity();
     let mut request = Request::new(Context::SawOwned, Some(&repo), &["commit", "-q", "--allow-empty", "-m", "two"]);
     request.env = Some(&env);
-    output(&request, Path::new("git"), &sandbox.folders, &sandbox.inherited).unwrap();
+    output(&request, real_git(&sandbox.inherited).as_deref(), &sandbox.folders, &sandbox.inherited).unwrap();
     assert!(!marker.exists(), "the repository's hook ran");
 }
 
@@ -116,7 +116,7 @@ fn a_program_the_repository_configures_never_runs() {
 }
 
 fn git_of(sandbox: &GitFixture) -> Git {
-    Git { program: PathBuf::from("git"), folders: sandbox.folders.clone(), inherited: sandbox.inherited.clone() }
+    Git::new(sandbox.folders.clone(), sandbox.inherited.clone())
 }
 
 #[test]

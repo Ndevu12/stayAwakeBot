@@ -1,3 +1,5 @@
+// Unix only: POSIX shell scripts stand in for git and saw.
+#![cfg(unix)]
 //! The git/gh stand-in: it holds a bringing-files command for `saw govern`, passes everything else
 //! straight through, and — this is load-bearing — never breaks git when saw cannot answer.
 use std::fs;
@@ -16,6 +18,7 @@ struct Fixture {
     dir: PathBuf,
     real_log: PathBuf,
     apply_log: PathBuf,
+    prepare_log: PathBuf,
     real_git: PathBuf,
     saw: PathBuf,
     holding: PathBuf,
@@ -28,6 +31,7 @@ impl Fixture {
         fs::create_dir_all(&dir).unwrap();
         let real_log = dir.join("real.log");
         let apply_log = dir.join("apply.log");
+        let prepare_log = dir.join("prepare.log");
         let real_git = dir.join("real-git");
         exec_script(&real_git, &format!("#!/bin/sh\necho \"$@\" >> {:?}\n", real_log));
         let saw = dir.join("fake-saw");
@@ -37,19 +41,24 @@ impl Fixture {
                 "#!/bin/sh\n\
                  if [ \"$1\" = scan ]; then echo scanned >> {:?}; exit 0; fi\n\
                  if [ \"$2\" = prepare ]; then\n\
+                 \tfor a in \"$@\"; do printf '[%s]' \"$a\"; done >> {:?}; echo >> {:?}\n\
                  \tif [ -n \"$SAW_FAKE_PASSTHROUGH\" ]; then echo '{{\"passthrough\":true,\"reason\":\"the command brings no files in\"}}'; exit 0; fi\n\
-                 \tif [ -n \"$SAW_FAKE_LET_IN\" ]; then echo '{{\"scan\":{{\"results\":[{{\"verdict\":\"suspicious\"}}]}},\"next_steps\":[\"Check .claude/settings.json\"],\"decision\":{{\"choices\":[\"let-in\",\"leave-unchanged\"],\"let_in\":[\"saw\",\"govern\",\"apply\",\"--accept\",\"c0ffee\"],\"confirm\":\"yes\"}}}}'; exit 0; fi\n\
-                 \tif [ -n \"$SAW_FAKE_UNCHECKED\" ]; then echo '{{\"reason\":\"the repository has no remote to fetch from\",\"decision\":{{}}}}'; exit 2; fi\n\
+                 \tif [ -n \"$SAW_FAKE_LET_IN\" ]; then later=''; case \"$*\" in *--no-one-to-ask*) later=',\"let_in_later\":[\"saw\",\"govern\",\"let-in\"]';; esac; printf '%s%s}}}}\\n' '{{\"scan\":{{\"results\":[{{\"verdict\":\"suspicious\"}}]}},\"next_steps\":[\"Check .claude/settings.json\"],\"decision\":{{\"choices\":[\"let-in\",\"leave-unchanged\"],\"let_in\":[\"saw\",\"govern\",\"apply\",\"--accept\",\"c0ffee\"],\"confirm\":\"yes\"' \"$later\"; exit 0; fi\n\
+                 \tif [ -n \"$SAW_FAKE_UNCHECKED\" ]; then echo '{{\"reason\":\"the repository has no remote to fetch from\",\"decision\":{{\"choices\":[\"run-as-typed\",\"leave-unchanged\"]}}}}'; exit 2; fi\n\
+                 \tif [ -n \"$SAW_FAKE_NO_CHOICES\" ]; then echo '{{\"reason\":\"the repository has no remote to fetch from\",\"decision\":{{}}}}'; exit 2; fi\n\
+                 \tif [ -n \"$SAW_FAKE_CHECKED_LEFT_OUT\" ]; then echo '{{\"scan\":{{\"any_error\":false,\"results\":[{{\"verdict\":\"clean\"}}]}},\"reason\":\"the update stops for conflicts that cannot be brought into the folder\",\"decision\":{{}}}}'; exit 2; fi\n\
+                 \tif [ -n \"$SAW_FAKE_UNFINISHED\" ]; then echo '{{\"scan\":{{\"any_error\":true,\"results\":[{{\"verdict\":\"clean\"}}]}},\"decision\":{{\"choices\":[\"run-as-typed\",\"leave-unchanged\"]}}}}'; exit 2; fi\n\
+                 \tif [ -n \"$SAW_FAKE_LEAVE_ONLY\" ]; then echo '{{\"scan\":{{\"any_error\":false,\"results\":[{{\"verdict\":\"clean\"}}]}},\"reason\":\"the update stops for conflicts that cannot be brought into the folder\",\"decision\":{{\"choices\":[\"leave-unchanged\"]}},\"next_steps\":[\"To bring in exactly the commit saw checked, run `git merge c0ffee`.\"]}}'; exit 2; fi\n\
                  \t[ -n \"$SAW_FAKE_HELD\" ] && exit 2\n\
                  \techo '{{\"schema_version\":1,\"scan\":{{}}}}'; exit 0\n\
                  fi\n\
                  if [ \"$2\" = apply ]; then echo applied >> {:?}; echo '{{\"applied\":true}}'; exit 0; fi\n\
                  exit 1\n",
-                apply_log, apply_log
+                apply_log, prepare_log, prepare_log, apply_log
             ),
         );
         let holding = dir.join("holding");
-        Fixture { dir: dir.clone(), real_log, apply_log, real_git, saw, holding }
+        Fixture { dir: dir.clone(), real_log, apply_log, prepare_log, real_git, saw, holding }
     }
 
     fn run(&self, args: &[&str], activated: bool, saw_present: bool, held: bool) -> std::process::ExitStatus {
@@ -182,6 +191,89 @@ fn system_mode_holds_an_infected_update_without_running_raw_git_and_cleans_up() 
     assert_eq!(fs::read_dir(&tmp).unwrap().count(), 0, "the held update's holding must be removed");
 }
 
+fn prepared(f: &Fixture) -> String {
+    fs::read_to_string(&f.prepare_log).unwrap_or_default()
+}
+
+#[test]
+fn system_mode_names_saws_let_in_for_a_held_update_with_no_one_to_ask() {
+    let f = Fixture::new("system-held-unattended");
+    let tmp = f.dir.join("systmp");
+    fs::create_dir_all(&tmp).unwrap();
+    let out = Command::new(STANDIN)
+        .args(["pull"])
+        .current_dir(&f.dir)
+        .env("SAW_STANDIN_TOOL", "git")
+        .env("SAW_REAL_GIT", &f.real_git)
+        .env("PATH", &f.dir)
+        .env("SAW_BIN", &f.saw)
+        .env("TMPDIR", &tmp)
+        .env("SAW_GOVERN_SYSTEM", "1")
+        .env_remove("SAW_GOVERN_HOLDING")
+        .env("SAW_FAKE_LET_IN", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_ne!(out.status.code(), Some(0));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("saw held this update for review and nothing changed. To review it and let it in: \
+                           saw govern let-in"), "{said}");
+    assert!(!said.contains("--into") && !said.contains("govern apply"), "it named a holding directory: {said}");
+    assert!(prepared(&f).contains("[--no-one-to-ask]"), "saw was not told no one can be asked");
+    assert_eq!(fs::read_dir(&tmp).unwrap().count(), 0, "the held update's holding must be removed");
+    assert!(!f.real_ran() && !f.applied());
+}
+
+/// Run the stand-in by its own name with `git` and the arguments, in a terminal saw does not cover.
+fn run_by_its_own_name(f: &Fixture, args: &[&str], saw: &Path, fake: &str) -> std::process::Output {
+    let plain = f.dir.join("plain");
+    fs::create_dir_all(&plain).unwrap();
+    let _ = std::os::unix::fs::symlink(&f.real_git, plain.join("git"));
+    Command::new(STANDIN)
+        .arg("git")
+        .args(args)
+        .current_dir(&f.dir)
+        .env("PATH", &plain)
+        .env("SAW_BIN", saw)
+        .env("TMPDIR", &f.dir)
+        .env(fake, "1")
+        .env_remove("SAW_STANDIN_TOOL")
+        .env_remove("SAW_GOVERN_SYSTEM")
+        .env_remove("SAW_GOVERN_HOLDING")
+        .env_remove("SAW_REAL_GIT")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn named_by_itself_it_has_saw_check_the_command_in_a_terminal_saw_does_not_cover() {
+    let f = Fixture::new("own-name-held");
+    let out = run_by_its_own_name(&f, &["pull"], &f.saw, "SAW_FAKE_LET_IN");
+    assert_ne!(out.status.code(), Some(0));
+    assert!(prepared(&f).contains("[--tool][git][--][pull]"), "saw was not asked: {}", prepared(&f));
+    assert!(!f.real_ran(), "the held update ran unchecked");
+    assert!(!f.applied(), "a held update was let in without the user");
+}
+
+#[test]
+fn named_by_itself_it_runs_the_real_git_on_the_path_when_saw_says_so() {
+    let f = Fixture::new("own-name-passthrough");
+    let out = run_by_its_own_name(&f, &["switch", "-c", "try"], &f.saw, "SAW_FAKE_PASSTHROUGH");
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(f.real_ran(), "the real git on the path did not run");
+}
+
+#[test]
+fn named_by_itself_it_never_runs_the_command_unchecked_when_saw_cannot_answer() {
+    let f = Fixture::new("own-name-no-saw");
+    let out = run_by_its_own_name(&f, &["pull"], &f.dir.join("no-such-saw"), "SAW_FAKE_LET_IN");
+    assert_ne!(out.status.code(), Some(0));
+    assert!(!f.real_ran(), "the command ran unchecked without saw");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("could not be checked"), "{said}");
+}
+
 #[test]
 fn without_either_activation_a_bringing_files_command_passes_through() {
     let f = Fixture::new("system-inert");
@@ -231,6 +323,75 @@ fn an_update_saw_could_not_check_stays_out_when_the_user_decides_so() {
 }
 
 #[test]
+fn a_checked_update_whose_conflicts_stay_out_says_it_was_checked() {
+    let f = Fixture::new("checked-left-out");
+    let out = Command::new(STANDIN)
+        .args(["rebase", "--apply", "main"])
+        .current_dir(&f.dir)
+        .env("SAW_STANDIN_TOOL", "git")
+        .env("SAW_REAL_GIT", &f.real_git)
+        .env("PATH", &f.dir)
+        .env("SAW_BIN", &f.saw)
+        .env("SAW_GOVERN_HOLDING", &f.holding)
+        .env("SAW_FAKE_CHECKED_LEFT_OUT", "1")
+        .env_remove("SAW_GOVERN_DECISION")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!f.real_ran(), "the command ran without the user deciding");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("checked this update: the update stops for conflicts"), "{said}");
+    assert!(!said.contains("cannot be checked"), "{said}");
+}
+
+fn run_with_answer(f: &Fixture, fake: &str, decision: Option<&str>) -> std::process::Output {
+    let mut c = Command::new(STANDIN);
+    c.args(["pull"])
+        .current_dir(&f.dir)
+        .env("SAW_STANDIN_TOOL", "git")
+        .env("SAW_REAL_GIT", &f.real_git)
+        .env("PATH", &f.dir)
+        .env("SAW_BIN", &f.saw)
+        .env("SAW_GOVERN_HOLDING", &f.holding)
+        .env(fake, "1")
+        .env_remove("SAW_GOVERN_DECISION")
+        .stdin(std::process::Stdio::null());
+    if let Some(choice) = decision {
+        c.env("SAW_GOVERN_DECISION", choice);
+    }
+    c.output().unwrap()
+}
+
+#[test]
+fn an_update_whose_check_did_not_finish_is_not_called_checked() {
+    let f = Fixture::new("unfinished");
+    let out = run_with_answer(&f, "SAW_FAKE_UNFINISHED", None);
+    assert_eq!(out.status.code(), Some(2));
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("cannot be checked"), "{said}");
+    assert!(!said.contains("checked this update"), "{said}");
+}
+
+#[test]
+fn a_decision_that_names_no_choices_is_never_run_as_typed() {
+    let f = Fixture::new("no-choices");
+    let out = run_with_answer(&f, "SAW_FAKE_NO_CHOICES", Some("run-as-typed"));
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!f.real_ran(), "a decision that offered nothing ran the command as typed");
+}
+
+#[test]
+fn a_checked_pull_that_stays_out_is_never_run_as_typed() {
+    let f = Fixture::new("leave-only");
+    let out = run_with_answer(&f, "SAW_FAKE_LEAVE_ONLY", Some("run-as-typed"));
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!f.real_ran(), "the pull ran again although only leaving the folder was offered");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("run `git merge c0ffee`"), "{said}");
+}
+
+#[test]
 fn a_held_update_is_never_let_in_from_the_environment() {
     let f = Fixture::new("held-env");
     let out = Command::new(STANDIN)
@@ -252,6 +413,7 @@ fn a_held_update_is_never_let_in_from_the_environment() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(said.contains("Check .claude/settings.json"), "{said}");
     assert!(said.contains("govern apply --accept c0ffee"), "{said}");
+    assert!(!prepared(&f).contains("[--no-one-to-ask]"), "a placer's check was kept for let-in");
 }
 
 #[test]
@@ -276,3 +438,18 @@ fn a_command_that_brings_no_files_runs_as_typed() {
     assert!(out.stderr.is_empty(), "{}", String::from_utf8_lossy(&out.stderr));
 }
 
+
+#[test]
+fn a_placers_holding_directory_and_what_it_holds_are_left_in_place() {
+    for held in [false, true] {
+        let f = Fixture::new(if held { "placer-held" } else { "placer-clean" });
+        fs::create_dir_all(&f.holding).unwrap();
+        fs::write(f.holding.join("notes.txt"), "notes\n").unwrap();
+        let _ = f.run(&["pull"], true, true, held);
+        assert_eq!(
+            fs::read_to_string(f.holding.join("notes.txt")).unwrap(),
+            "notes\n",
+            "the stand-in never removes a holding directory it did not make"
+        );
+    }
+}

@@ -37,9 +37,11 @@ def status_path(repo: str | Path) -> Path:
 
 
 def write(repo: str | Path, phase: str, *, verdict: str | None = None,
-          reasons: list[str] | None = None, step: str | None = None) -> None:
+          reasons: list[str] | None = None, step: str | None = None,
+          applying: dict | None = None) -> None:
     """Record where a check for `repo` is. Takes the open folder and the phase, with the verdict,
-    reasons and step text when there are any. A write that fails is skipped."""
+    reasons, step text and the update being applied when there are any. A write that fails is
+    skipped."""
     try:
         status_dir().mkdir(parents=True, exist_ok=True)
         body: dict = {"repo": os.path.abspath(repo), "phase": phase,
@@ -48,7 +50,22 @@ def write(repo: str | Path, phase: str, *, verdict: str | None = None,
             body["verdict"] = verdict
         if step:
             body["step"] = step
+        if applying:
+            body["applying"] = applying
         atomicwrite.replace(status_path(repo), json.dumps(body))
+    except OSError:
+        pass
+
+
+def add_held_details(repo: str | Path, details: dict) -> None:
+    """Add the details of a held update to the record for `repo` when the record says held. Takes
+    the open folder and the details. A record in another phase is left as it is, and a write that
+    fails is skipped."""
+    record = read(repo)
+    if not (isinstance(record, dict) and record.get("phase") == "held"):
+        return
+    try:
+        atomicwrite.replace(status_path(repo), json.dumps({**record, **details}))
     except OSError:
         pass
 

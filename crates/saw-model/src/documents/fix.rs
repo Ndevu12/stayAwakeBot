@@ -30,6 +30,7 @@ pub struct FixRecord {
     pub repository: String,
     pub remediation: String,
     pub cause: String,
+    pub blocked_by: Vec<String>,
     pub pull_request: Option<u64>,
     pub url: String,
     pub partial: bool,
