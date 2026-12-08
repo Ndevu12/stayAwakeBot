@@ -18,7 +18,9 @@ folder changes.
 into the folder and everything it would stage, whichever repository, index or objects the command
 or its environment names. It scans each of them exactly as it would be written and prints the
 verdict as the same document `saw scan --json` prints. Your open folder is not changed, and nothing
-from the incoming repository runs.
+from the incoming repository runs. A merge, rebase or pull follows the merge and rebase settings in
+your configuration and the folder's, such as `merge.ff`, `merge.autoStash`, `rebase.autoStash`,
+`merge.conflictStyle` and `rebase.updateRefs`, as git does.
 
 Name a new or empty folder outside every git repository as the holding directory. saw refuses one
 inside a repository or holding files saw did not put there, and leaves that folder as it is.
