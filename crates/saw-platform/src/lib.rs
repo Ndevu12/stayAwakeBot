@@ -14,3 +14,4 @@ pub mod windows_security;
 pub mod network;
 pub mod shell_pattern;
 pub mod search_paths;
+pub mod terminal;

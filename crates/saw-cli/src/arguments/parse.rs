@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use saw_present::command_line::help_option;
+
 use super::{Command, Count, Opt, Outcome, Parsed, Refused, Takes, Value};
 
 const TARGET_LISTS: [&str; 2] = ["paths", "targets"];
@@ -38,10 +40,6 @@ pub fn parse(root: &Command, argv: &[String]) -> Result<Outcome, Refused> {
         }
     }
     Ok(Outcome::Run(Parsed { command: path, values }))
-}
-
-fn help_option() -> Opt {
-    Opt::flag(Some("-h"), "--help", HELP, "show this help message and exit")
 }
 
 fn parse_level(
