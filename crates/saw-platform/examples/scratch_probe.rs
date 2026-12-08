@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
+use saw_platform::env::Environment;
 use saw_platform::sandbox::scratch::{Scratch, slug};
+use saw_platform::sandbox::stores::Stores;
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -15,7 +17,7 @@ fn main() -> Result<(), String> {
     }
     let temp = PathBuf::from(&args[0]);
     let keep = args.get(1).map(String::as_str) == Some("keep");
-    let run = Scratch::new(temp);
+    let run = Scratch::new(temp, Stores::new(&Environment::from_process()).kept_reports());
     run.new_dir("git outside any repository", None).map_err(|e| e.to_string())?;
     let file = run.new_file("a key", ".pem", 0o600).map_err(|e| e.to_string())?;
     if keep {

@@ -27,13 +27,15 @@ ARGS = [
     ["tag", "-l"], ["tag", "-a", "v1"], ["symbolic-ref", "HEAD"], ["symbolic-ref", "HEAD", "refs/heads/x"],
     ["remote", "get-url", "origin"], ["remote", "add", "x", "y"], ["worktree", "list"], ["worktree", "add", "x"],
     ["checkout", "x"], ["merge", "x"], ["fetch", "origin"], ["pull"], ["push", "origin", "main"], ["clone", "u", "d"],
-    ["ls-remote", "u"], ["credential", "fill"], ["credential", "approve"], ["version"],
+    ["ls-remote", "u"], ["ls-remote", "--get-url", "origin"], ["credential", "fill"], ["credential", "approve"], ["version"],
     ["-c", "core.pager=less", "log"], ["-c", "user.name=x", "log"], ["-c", "hook.pre-push.command=x", "log"],
     ["-c", "includeIf.x.path=y", "log"], ["--config-env=a.b=C", "log"], ["--literal-pathspecs", "ls-files"], ["-p"],
 ]
 ENVS = [None, {"PATH": "/usr/bin:/bin"},
         {"PATH": "/usr/bin", "GIT_DIR": "/elsewhere", "GIT_INDEX_FILE": "/tmp/index", "GIT_CONFIG_PARAMETERS": "'a.b'='c'",
          "GIT_CONFIG_GLOBAL": "/tmp/g", "GIT_AUTHOR_NAME": "a", "SAW_GOVERN_SYSTEM": "1", "SAW_GOVERN_HOLDING": "/h"}]
+NAMED = [None, {"GIT_DIR": "/repo/.git", "GIT_WORK_TREE": "/repo", "GIT_NAMESPACE": "n",
+                "GIT_CONFIG_PARAMETERS": "'a.b'='c'", "GIT_CONFIG_GLOBAL": "/tmp/g"}]
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
@@ -65,29 +67,67 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
         if case["owned"]:
             owned.own(repo)
         try:
-            argv, env, cwd = git_run._prepare(repo, list(case["args"]), case["env"], CONTEXTS[case["context"]])
+            with mock.patch.dict(os.environ, case["inherited"], clear=True):
+                prepared = git_run._prepare(repo, list(case["args"]), case["env"], CONTEXTS[case["context"]],
+                                            case["named"])
+            if prepared is None:
+                return {"no_git": True}
+            argv, env, cwd = prepared
             return {"argv": argv, "env": env, "cwd": cwd}
         except allowlist.GitRefused as refused:
             return {"refused": str(refused)}
         finally:
             owned.disown(repo) if repo else None
 
-    def test_every_case_is_prepared_as_main_prepares_it(self):
-        cases = [{"context": name, "repo": repo, "owned": owned_, "args": args, "env": env,
-                  "inherited": dict(os.environ), "hooks": str(self.hooks), "neutral": str(self.neutral)}
-                 for name in CONTEXTS for repo, owned_ in ((None, False), (str(self.repo), True), (str(self.repo), False))
-                 for args in ARGS for env in ENVS]
+    def _compare(self, cases: list[dict]) -> list[dict]:
         printed = subprocess.run([str(self.tool)], input="\n".join(json.dumps(c) for c in cases), capture_output=True,
                                  text=True, check=True).stdout.splitlines()
         self.assertEqual(len(printed), len(cases))
-        allowed = 0
+        answers = []
         for case, line in zip(cases, printed):
             with self.subTest(context=case["context"], repo=bool(case["repo"]), owned=case["owned"], args=case["args"],
-                              env=sorted(case["env"]) if case["env"] else None):
+                              env=sorted(case["env"]) if case["env"] else None, named=bool(case["named"]),
+                              path=case["inherited"].get("PATH")):
                 rust = json.loads(line)
                 self.assertEqual(rust, self._main(case))
-                allowed += "argv" in rust
+                answers.append(rust)
+        return answers
+
+    def test_every_case_is_prepared_as_main_prepares_it(self):
+        cases = [{"context": name, "repo": repo, "owned": owned_, "args": args, "env": env, "named": named,
+                  "inherited": dict(os.environ), "hooks": str(self.hooks), "neutral": str(self.neutral)}
+                 for name in CONTEXTS for repo, owned_ in ((None, False), (str(self.repo), True), (str(self.repo), False))
+                 for args in ARGS for env in ENVS for named in NAMED]
+        allowed = sum("argv" in answer for answer in self._compare(cases))
         self.assertGreater(allowed, 100)
+
+    @unittest.skipUnless(os.name == "posix" and git_run.real_git(), "builds git stand-ins with symbolic links")
+    def test_git_is_found_on_path_as_main_finds_it(self):
+        real = Path(git_run.real_git()).resolve()
+        folders = {name: self.work / "path" / name
+                   for name in ("named", "marked", "folder", "unrunnable", "dangling", "real")}
+        for folder in folders.values():
+            folder.mkdir(parents=True)
+        (folders["named"] / "saw-git-standin").write_text("#!/bin/sh\n")
+        (folders["named"] / "saw-git-standin").chmod(0o755)
+        (folders["named"] / "git").symlink_to(folders["named"] / "saw-git-standin")
+        (folders["marked"] / "git").write_bytes(b"#!/bin/sh\n# saw-govern-standin\n")
+        (folders["marked"] / "git").chmod(0o755)
+        (folders["folder"] / "git").mkdir()
+        (folders["unrunnable"] / "git").write_text("#!/bin/sh\n")
+        (folders["unrunnable"] / "git").chmod(0o644)
+        (folders["dangling"] / "git").symlink_to(self.work / "nowhere")
+        (folders["real"] / "git").symlink_to(real)
+        standins = [str(folders[name]) for name in ("named", "marked", "folder", "unrunnable", "dangling")]
+        paths = [os.pathsep.join(standins + [str(folders["real"])]), os.pathsep.join(standins),
+                 os.pathsep.join(["path/real", "", str(folders["marked"]), str(folders["real"])]),
+                 str(folders["real"]), "", None]
+        cases = [{"context": "OPERATOR_CONFIG", "repo": None, "owned": False, "args": ["version"], "env": None,
+                  "named": None, "inherited": {} if path is None else {"PATH": path},
+                  "hooks": str(self.hooks), "neutral": str(self.neutral)} for path in paths]
+        answers = self._compare(cases)
+        self.assertEqual(answers[0]["argv"][0], str(folders["real"] / "git"))
+        self.assertEqual(answers[1], {"no_git": True})
 
 
 if __name__ == "__main__":

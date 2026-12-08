@@ -11,7 +11,6 @@ use crate::env::Environment;
 
 pub const ROOT_PREFIX: &str = "saw-run-";
 pub const RECORD: &str = "run.json";
-pub const KEPT: &str = "reports";
 
 type Teardown = Box<dyn Fn(&Path) -> String + Send + Sync>;
 
@@ -25,6 +24,7 @@ struct Area {
 /// One run's folder and the areas it made in it.
 pub struct Scratch {
     temp: PathBuf,
+    kept_reports: PathBuf,
     root: Mutex<Option<PathBuf>>,
     areas: Mutex<Vec<Area>>,
 }
@@ -69,6 +69,16 @@ fn private_folder() -> DirBuilder {
     DirBuilder::new()
 }
 
+fn make_private_folder_in_place(folder: &Path) -> io::Result<()> {
+    if let Some(parent) = folder.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    match private_folder().create(folder) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && folder.is_dir() => Ok(()),
+        made => made,
+    }
+}
+
 /// Make a folder of its own under a base, named with a prefix and random letters. Takes the base
 /// and the prefix. Returns the folder, or why none was made.
 pub fn make_unique_folder(base: &Path, prefix: &str) -> io::Result<PathBuf> {
@@ -84,9 +94,10 @@ pub fn make_unique_folder(base: &Path, prefix: &str) -> io::Result<PathBuf> {
 }
 
 impl Scratch {
-    /// Make an empty run. Takes the system's temporary folder. Returns the run.
-    pub fn new(temp: PathBuf) -> Scratch {
-        Scratch { temp, root: Mutex::new(None), areas: Mutex::new(Vec::new()) }
+    /// Make an empty run. Takes the system's temporary folder and the folder saw keeps what it gives
+    /// the operator in. Returns the run.
+    pub fn new(temp: PathBuf, kept_reports: PathBuf) -> Scratch {
+        Scratch { temp, kept_reports, root: Mutex::new(None), areas: Mutex::new(Vec::new()) }
     }
 
     /// Return the folder this run puts everything under, making it on first use.
@@ -136,10 +147,12 @@ impl Scratch {
         Ok(made)
     }
 
-    /// Make a folder the operator is given, which the run does not remove. Takes what it is for.
-    /// Returns the path.
+    /// Make a folder the operator is given, in saw's own durable folder, which the run does not
+    /// remove. Takes what it is for. Returns the path.
     pub fn kept_dir(&self, purpose: &str) -> io::Result<PathBuf> {
-        let made = make_unique_folder(&self.base(&[KEPT, &slug(purpose)])?, &local_stamp())?;
+        let base = self.kept_reports.join(slug(purpose));
+        make_private_folder_in_place(&base)?;
+        let made = make_unique_folder(&base, &local_stamp())?;
         self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: true });
         Ok(made)
     }
@@ -210,17 +223,14 @@ fn remove_area(area: &Area) -> String {
             return why;
         }
     }
-    if fs::symlink_metadata(&area.path).is_err() {
-        return String::new();
+    let Ok(found) = fs::symlink_metadata(&area.path) else { return String::new() };
+    if found.is_dir() {
+        return remove_tree(&area.path);
     }
-    remove_tree(&area.path)
+    fs::remove_file(&area.path).err().map(|error| error.to_string()).unwrap_or_default()
 }
 
 fn drop_root(root: &Path) -> Vec<String> {
-    let kept = root.join(KEPT);
-    if fs::read_dir(&kept).is_ok_and(|mut entries| entries.next().is_some()) {
-        return Vec::new();
-    }
     let record = root.join(RECORD);
     if record.exists() {
         if let Err(error) = fs::remove_file(&record) {
