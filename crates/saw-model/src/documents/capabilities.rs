@@ -21,4 +21,12 @@ pub struct CapabilitiesDocument {
     pub schema_versions: Ordered<u32>,
     pub features: Vec<String>,
     pub platform: Platform,
+    pub programs: Programs,
+}
+
+/// Where the programs saw ships beside itself are installed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Programs {
+    pub git_standin: Option<String>,
 }

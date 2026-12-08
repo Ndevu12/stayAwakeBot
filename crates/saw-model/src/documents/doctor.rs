@@ -17,5 +17,6 @@ pub struct DoctorDocument {
     pub open_fix_pr: bool,
     pub open_guard_pr: bool,
     pub health_scripts_installed: bool,
+    pub records_kept: bool,
     pub version: String,
 }

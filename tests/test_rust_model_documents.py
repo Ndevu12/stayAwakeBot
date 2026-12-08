@@ -129,6 +129,8 @@ class _GovernAnswers(unittest.TestCase):
                 answers.append(govern.prepare(open_, into, "git", ["pull"])[0])
                 answers.append(govern.apply(open_, into)[0])
                 answers.append(govern.prepare(open_, into, "git", ["pull", "no-such-remote"])[0])
+                for args in (["status"], ["pull"], ["--no-such-option"]):
+                    answers.append(govern.classify(open_, "git", args)[0])
 
         result = unittest.TestResult()
         Updates().run(result)
@@ -147,3 +149,19 @@ class SawModelRewritesEveryGovernAnswer(_Rewriting, _GovernAnswers):
             with self.subTest(keys=list(answer)):
                 printed = json.dumps(versioned("govern", answer))
                 self.assertEqual(self.rewritten(printed, "govern", "line"), printed)
+
+    def test_a_classify_answer_that_echoes_the_request_id(self):
+        from stayawake.bots.security import govern
+        from stayawake.cli.commands import govern_classify_serve
+        from stayawake.utils.json_documents import versioned
+        for request_id in ("request-1", 7, {"nested": [1, "two"]}):
+            with self.subTest(request_id=request_id):
+                document = versioned("govern", govern.classify(str(REPO_ROOT), "git", ["status"])[0])
+                printed = json.dumps(govern_classify_serve._echoing_id(document, {"id": request_id}))
+                self.assertEqual(self.rewritten(printed, "govern", "line"), printed)
+
+    def test_an_answer_with_a_key_saw_does_not_write_is_refused(self):
+        printed = json.dumps({"schema_version": 1, "reason": "x", "no_such_key": True})
+        done = subprocess.run([str(self.rewrite), "govern", "line"], input=printed, capture_output=True, text=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("no_such_key", done.stderr)
