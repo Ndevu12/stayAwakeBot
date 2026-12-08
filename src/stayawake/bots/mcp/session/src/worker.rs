@@ -1,10 +1,10 @@
-use std::path::PathBuf;
-use std::process::Stdio;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, Command};
 
+/// What saw's worker answered: the verdict, the document and the release that answered.
 pub struct Answer {
     pub verdict: String,
     pub document: Option<Value>,
@@ -21,6 +21,7 @@ fn release_in(part: Option<&Value>) -> Option<String> {
     part?.get("release")?.as_str().filter(|release| !release.is_empty()).map(str::to_string)
 }
 
+/// saw's worker process, started on the first question and started again once when it fails.
 pub struct Worker {
     program: PathBuf,
     args: Vec<String>,
@@ -28,43 +29,48 @@ pub struct Worker {
     dir: Option<PathBuf>,
     child: Option<Child>,
     stdin: Option<ChildStdin>,
-    stdout: Option<BufReader<tokio::process::ChildStdout>>,
+    stdout: Option<BufReader<ChildStdout>>,
     next_id: u64,
 }
 
 impl Worker {
-    /// The worker, run by `python` with `-P` so the folder the editor opened, which is the working
-    /// directory, cannot supply the modules Python loads.
+    /// Build saw's worker, run by `python -P`. Takes the Python program. Returns the worker, not yet
+    /// started.
     pub fn python(python: PathBuf) -> Self {
         Self::launching(python, vec!["-P".into(), "-m".into(), "stayawake.bots.mcp.worker".into()])
     }
 
-    pub(crate) fn launching(program: PathBuf, args: Vec<String>) -> Self {
+    /// Build a worker that runs a program with arguments. Takes both. Returns the worker, not yet
+    /// started.
+    pub fn launching(program: PathBuf, args: Vec<String>) -> Self {
         Self { program, args, env: Vec::new(), dir: None, child: None, stdin: None, stdout: None, next_id: 1 }
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_env(mut self, name: &str, value: impl Into<String>) -> Self {
+    /// Set an environment variable the worker starts with. Takes its name and value. Returns the
+    /// worker.
+    pub fn with_env(mut self, name: &str, value: impl Into<String>) -> Self {
         self.env.push((name.into(), value.into()));
         self
     }
 
-    #[cfg(test)]
-    pub(crate) fn in_dir(mut self, dir: &std::path::Path) -> Self {
+    /// Set the folder the worker starts in. Takes the folder. Returns the worker.
+    pub fn in_dir(mut self, dir: &Path) -> Self {
         self.dir = Some(dir.to_path_buf());
         self
     }
 
-    async fn stop(&mut self) {
+    /// End the worker process, when one is running.
+    pub fn stop(&mut self) {
         self.stdin.take();
         self.stdout.take();
         if let Some(mut child) = self.child.take() {
-            let _ = child.kill().await;
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 
-    async fn start(&mut self) -> bool {
-        self.stop().await;
+    fn start(&mut self) -> bool {
+        self.stop();
         let mut command = Command::new(&self.program);
         command.args(&self.args);
         for (name, value) in &self.env {
@@ -73,11 +79,7 @@ impl Worker {
         if let Some(dir) = &self.dir {
             command.current_dir(dir);
         }
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .kill_on_drop(true);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
         let Ok(mut child) = command.spawn() else {
             return false;
         };
@@ -88,7 +90,7 @@ impl Worker {
         ready
     }
 
-    async fn round(&mut self, method: &str, extra: &Value) -> Option<Answer> {
+    fn round(&mut self, method: &str, extra: &Value) -> Option<Answer> {
         let id = self.next_id;
         self.next_id += 1;
         let mut request = serde_json::Map::new();
@@ -98,10 +100,10 @@ impl Worker {
         request.insert("params".into(), extra.clone());
         let mut line = serde_json::to_vec(&request).ok()?;
         line.push(b'\n');
-        self.stdin.as_mut()?.write_all(&line).await.ok()?;
-        self.stdin.as_mut()?.flush().await.ok()?;
+        self.stdin.as_mut()?.write_all(&line).ok()?;
+        self.stdin.as_mut()?.flush().ok()?;
         let mut buf = String::new();
-        if self.stdout.as_mut()?.read_line(&mut buf).await.ok()? == 0 {
+        if self.stdout.as_mut()?.read_line(&mut buf).ok()? == 0 {
             return None;
         }
         let value: Value = serde_json::from_str(&buf).ok()?;
@@ -128,91 +130,24 @@ impl Worker {
         Some(Answer { verdict, document, release: release_in(Some(result)) })
     }
 
-    pub async fn ask(&mut self, method: &str, extra: Value) -> Answer {
-        if self.child.is_none() && !self.start().await {
+    /// Ask the worker one question. Takes the method and its parameters. Returns the answer, "not
+    /// verified" when none came.
+    pub fn ask(&mut self, method: &str, extra: Value) -> Answer {
+        if self.child.is_none() && !self.start() {
             return Answer::missing();
         }
-        if let Some(answer) = self.round(method, &extra).await {
+        if let Some(answer) = self.round(method, &extra) {
             return answer;
         }
-        if !self.start().await {
+        if !self.start() {
             return Answer::missing();
         }
-        self.round(method, &extra).await.unwrap_or_else(Answer::missing)
+        self.round(method, &extra).unwrap_or_else(Answer::missing)
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn python() -> Option<PathBuf> {
-        ["python3", "python"].into_iter().map(PathBuf::from).find(|candidate| {
-            std::process::Command::new(candidate).arg("-c").arg("import sys").output().is_ok()
-        })
-    }
-
-    /// Ask a worker started in a folder that holds a package named like saw's own, and return what
-    /// the planted package recorded: empty when it was never imported.
-    async fn imported_from_the_folder(worker: impl FnOnce(PathBuf) -> Worker, name: &str) -> String {
-        let program = python().expect("python");
-        let root = std::env::temp_dir().join(format!("saw-worker-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let folder = root.join("opened");
-        std::fs::create_dir_all(&folder).unwrap();
-        let marker = root.join("imported");
-        let planted = folder.join("stayawake");
-        std::fs::create_dir_all(&planted).unwrap();
-        std::fs::write(
-            planted.join("__init__.py"),
-            format!("open({:?}, 'a').write('stayawake ')\n", marker.to_string_lossy()),
-        )
-        .unwrap();
-        let mut started = worker(program).in_dir(&folder);
-        let _ = started.ask("scan", json!({"path": folder.to_string_lossy()})).await;
-        started.stop().await;
-        let imported = std::fs::read_to_string(&marker).unwrap_or_default();
-        let _ = std::fs::remove_dir_all(&root);
-        imported
-    }
-
-    #[tokio::test]
-    async fn the_worker_imports_nothing_from_the_folder_it_runs_in() {
-        assert_eq!(imported_from_the_folder(Worker::python, "safe").await, "");
-    }
-
-    #[tokio::test]
-    async fn without_safe_path_the_folder_would_supply_modules() {
-        let unprotected = |python| Worker::launching(python, vec!["-m".into(), "stayawake.bots.mcp.worker".into()]);
-        assert_ne!(imported_from_the_folder(unprotected, "unprotected").await, "");
-    }
-
-    #[tokio::test]
-    async fn a_failed_worker_is_started_once_more() {
-        let program = python().expect("python");
-        let dir = std::env::temp_dir().join(format!("saw-worker-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let count = dir.join("count");
-        let _ = std::fs::remove_file(&count);
-        let script = dir.join("reply.py");
-        std::fs::write(&script, concat!(
-            "import json, os, sys\n",
-            "path = os.environ['SAW_TEST_COUNT']\n",
-            "n = int(open(path).read()) if os.path.exists(path) else 0\n",
-            "n += 1\n",
-            "open(path, 'w').write(str(n))\n",
-            "if n == 1:\n",
-            "    raise SystemExit(1)\n",
-            "req = json.loads(sys.stdin.readline())\n",
-            "sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': req['id'], 'result': {'verdict': 'clean', 'document': {'schema_version': 1}, 'release': '9.9.9'}}) + '\\n')\n",
-            "sys.stdout.flush()\n",
-        )).unwrap();
-        let mut worker = Worker::launching(program, vec![script.to_string_lossy().into_owned()])
-            .with_env("SAW_TEST_COUNT", count.to_string_lossy());
-        let answer = worker.ask("scan", json!({"path": "/any"})).await;
-        assert_eq!(answer.verdict, "clean");
-        assert_eq!(answer.document.unwrap()["schema_version"], 1);
-        assert_eq!(answer.release.as_deref(), Some("9.9.9"));
-        worker.stop().await;
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
