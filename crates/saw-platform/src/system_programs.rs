@@ -46,20 +46,31 @@ pub fn system_program(candidates: &[&str]) -> Option<PathBuf> {
     candidates.iter().find(|candidate| owned_by_the_system(candidate, &root)).map(PathBuf::from)
 }
 
+/// Tell whether this process may run a file. Takes its path. Returns the answer.
 #[cfg(unix)]
 #[allow(unsafe_code)]
-fn owned_by_the_system(candidate: &str, _root: &str) -> bool {
+pub fn is_runnable(path: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
+    let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return false };
+    // SAFETY: `name` is a NUL-terminated string that outlives the call.
+    unsafe { libc::access(name.as_ptr(), libc::X_OK) == 0 }
+}
+
+/// Tell whether this process may run a file. Takes its path. Returns the answer.
+#[cfg(windows)]
+pub fn is_runnable(path: &Path) -> bool {
+    path.exists()
+}
+
+#[cfg(unix)]
+fn owned_by_the_system(candidate: &str, _root: &str) -> bool {
     use std::os::unix::fs::MetadataExt;
     let path = Path::new(candidate);
     if !path.is_absolute() {
         return false;
     }
     let Ok(found) = std::fs::metadata(path) else { return false };
-    let Ok(name) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return false };
-    // SAFETY: `name` is a NUL-terminated string that outlives the call.
-    let runnable = unsafe { libc::access(name.as_ptr(), libc::X_OK) } == 0;
-    found.is_file() && runnable && found.uid() == 0 && found.mode() & 0o022 == 0
+    found.is_file() && is_runnable(path) && found.uid() == 0 && found.mode() & 0o022 == 0
 }
 
 #[cfg(windows)]
