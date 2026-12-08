@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../../assets/stayawakebot-app-icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -486,6 +486,8 @@
       
         
       
+        
+      
     
     
     
@@ -770,6 +772,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../how-to/verify-a-release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verify a release
   
 
     
@@ -1952,7 +1982,7 @@ summary and writes the full report for you (see below).
 <code>--json</code> carries the full evidence. Progress goes to stderr. The last line is the verdict, and
 a scan that could not complete never reports clean. <a href="../fix/"><code>saw fix</code></a> removes what it finds.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>saw scan [TARGETS...] [-r] [--user U] [--org O] [-c FILE] [-p PATH] [-j N]
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>         [--json] [--progress=jsonl] [--sarif FILE] [--alert] [-d DIR] [--stream] [--no-stream] [--pager]
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>         [--json] [--progress=jsonl] [--deadline SECONDS] [--sarif FILE] [--alert] [-d DIR] [--stream] [--no-stream] [--pager]
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>         [--no-advisories] [-x | --external] [--deep] [--require-db]
 </code></pre></div>
 <table>
@@ -1990,6 +2020,10 @@ a scan that could not complete never reports clean. <a href="../fix/"><code>saw 
 <tr>
 <td><code>--progress=jsonl</code></td>
 <td>Progress as one JSON event per line on stderr. The report stays on stdout. See <a href="../#progress-events">progress events</a>.</td>
+</tr>
+<tr>
+<td><code>--deadline SECONDS</code></td>
+<td>Stop after SECONDS. The report keeps the targets it finished and marks the rest incomplete.</td>
 </tr>
 <tr>
 <td><code>--sarif FILE</code></td>
@@ -2047,6 +2081,45 @@ a scan that could not complete never reports clean. <a href="../fix/"><code>saw 
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>saw<span class="w"> </span>scan<span class="w"> </span>--json<span class="w"> </span>&gt;<span class="w"> </span>report.json<span class="w">             </span><span class="c1"># machine-readable, full evidence</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>saw<span class="w"> </span>scan<span class="w"> </span>-d<span class="w"> </span>/tmp/saw-reports<span class="w">              </span><span class="c1"># opt-in redacted latest.json + latest.md</span>
 </code></pre></div>
+<p>A finding in a commit names the branches and tags that carry it, in a line under the finding
+(<code>on: main, dev</code>) and as <code>refs</code> in <code>--json</code>. When only saw's own fix branches carry it, the line
+reads <code>only on:</code> and gives the <code>saw discard --branch</code> command for that repository: once the base
+branch is clean, run it to remove them, and the finding goes with them.</p>
+<p>In <code>--json</code>, each finding says when what it matched went in, as <code>went_in</code>: the <code>commit</code>, its
+committer <code>date</code> and <code>how</code> saw knows it.</p>
+<table>
+<thead>
+<tr>
+<th><code>how</code></th>
+<th>The commit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>commit</code></td>
+<td>The finding is in that commit.</td>
+</tr>
+<tr>
+<td><code>added</code></td>
+<td>The commit that added the text the finding matched to its file. A later edit of the same line or file does not move it; if the text was removed and brought back, it is the commit that brought it back.</td>
+</tr>
+<tr>
+<td><code>line</code></td>
+<td>The last commit that wrote the finding's line, when saw has no matched text to search for.</td>
+</tr>
+<tr>
+<td><code>files</code></td>
+<td>The last commit that changed the finding's file, or any other file it reads (<code>also_reads</code>, <code>related_paths</code>, <code>payload_paths</code>).</td>
+</tr>
+</tbody>
+</table>
+<p><code>went_in</code> is <code>null</code> when the history cannot tell, and a note says why: a file that differs from
+the last commit or was never committed, a shallow clone (check out with full history, such as
+<code>fetch-depth: 0</code> on GitHub Actions), a link, anything inside <code>.git</code>, or too many findings to date
+in time. <code>line</code> and <code>files</code> name the last commit to touch the content, which may be a later edit.
+<code>went_in</code> says what the repository's stored history says. The <code>date</code> is the one recorded in the
+commit, which whoever made it can set, and history rewritten inside a local <code>.git</code> can name other
+commits: do not use either to decide whether a finding is new.</p>
 <p>On a terminal, a long sweep streams each target as it completes. A large sweep keeps the terminal to
 a bounded dashboard and moves per-finding evidence into a written report, whose path is printed on
 stderr — nothing is lost to scrollback, and you are never dropped into a pager. See
@@ -2090,7 +2163,7 @@ that file lands and how long it survives.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Dual-licensed AGPL-3.0-or-later or commercial — see COMMERCIAL-LICENSE.md
+      Copyright 2026 Jean Paul Elisa NIYOKWIZERWA — licensed under Apache-2.0
     </div>
   
   
@@ -2117,7 +2190,7 @@ that file lands and how long it survives.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.instant", "navigation.tracking", "navigation.sections", "navigation.top", "navigation.indexes", "content.action.edit", "content.code.copy", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

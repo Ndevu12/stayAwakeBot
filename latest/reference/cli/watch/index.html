@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../../assets/stayawakebot-app-icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -486,6 +486,8 @@
       
         
       
+        
+      
     
     
     
@@ -770,6 +772,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../how-to/verify-a-release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verify a release
   
 
     
@@ -1214,6 +1244,17 @@
     <span class="md-ellipsis">
       
         What it tells you
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#for-a-program" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        For a program
       
     </span>
   </a>
@@ -2052,6 +2093,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#for-a-program" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        For a program
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-it-runs-by-itself" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2126,7 +2178,7 @@ ends code saw has <strong>identified</strong>. It never asks for a password, and
 record so a later pass can tell something that has come back from something new. It stays in place
 until you take it back with <code>saw watch stop</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>saw watch [--no-stream]
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>saw watch status [--no-stream]
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>saw watch status [--json] [--no-stream]
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>saw watch stop [--no-stream]
 </code></pre></div>
 <p>It is deliberately narrower than <a href="../harden/"><code>saw harden</code></a>. Harden runs with you present: it ends
@@ -2186,6 +2238,12 @@ or could not be stopped.</p>
 they come from Script Editor; if none appears, allow notifications for Script Editor in System
 Settings. On Linux they go to your desktop's notification service. A notification that cannot be
 shown is tried again later.</p>
+<h2 id="for-a-program">For a program<a class="headerlink" href="#for-a-program" title="Permanent link">&para;</a></h2>
+<p><code>saw watch status --json</code> prints the same facts as one JSON object, for an editor extension or a
+script: the schedule, every matter still open, and what happened since the last report. It names
+no paths and no process numbers, as the sentences do. A program learns this saw prints it from
+<a href="../capabilities/"><code>saw capabilities</code></a>, which lists the <code>watch-status</code> document and the
+<code>watch.status.json</code> feature.</p>
 <h2 id="when-it-runs-by-itself">When it runs by itself<a class="headerlink" href="#when-it-runs-by-itself" title="Permanent link">&para;</a></h2>
 <p><a href="../harden/"><code>saw harden</code></a> puts this in place as part of hardening a machine, and <code>saw watch</code> is how
 you ask for it on its own, check it, or change your mind about it.</p>
@@ -2260,7 +2318,7 @@ same once after upgrading saw.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Dual-licensed AGPL-3.0-or-later or commercial — see COMMERCIAL-LICENSE.md
+      Copyright 2026 Jean Paul Elisa NIYOKWIZERWA — licensed under Apache-2.0
     </div>
   
   
@@ -2287,7 +2345,7 @@ same once after upgrading saw.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.instant", "navigation.tracking", "navigation.sections", "navigation.top", "navigation.indexes", "content.action.edit", "content.code.copy", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

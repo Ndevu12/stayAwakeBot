@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../../assets/stayawakebot-app-icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -486,6 +486,8 @@
       
         
       
+        
+      
     
     
     
@@ -770,6 +772,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../how-to/verify-a-release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verify a release
   
 
     
@@ -2016,6 +2046,12 @@ other files with no finding of their own, saw never removes them by itself.</p>
   repositories, <code>--remote</code> — the run removes none of them, names them, and is not called done or
   clean. Several repositories and <code>--remote</code> are not asked even with <code>--ask=jsonl</code>.</li>
 </ul>
+<p><strong>A fix branch left without a pull request is named.</strong> When <code>--pr</code> pushed the fix branch but no
+pull request could be opened, the run names the branch: it carries the base branch's history, so a
+scan keeps reporting what that history holds while the branch exists. When an earlier fix branch
+no longer fits the base and the fix goes to a numbered branch instead, the run names the earlier
+one. In both cases, once the base branch is clean, remove them with the
+<a href="../discard/"><code>saw discard --branch --remote</code></a> command the run prints.</p>
 <p><code>fix</code> cleans your working tree and records that as a new commit. What the repository already
 stored stays stored: the payload is still there in the earlier commit, and one <code>git show</code> puts it
 back on disk. Anyone who cloned or forked the repository still has it too, and nothing you do to
@@ -2045,7 +2081,7 @@ the branches that carried them. Read that page before you run it.</p>
 </tr>
 <tr>
 <td><code>--json</code></td>
-<td>Print what each repository's fix came to as JSON on stdout, one record per repository. <code>remediation</code> is <code>pr</code>, <code>fork-pr</code>, <code>patch</code>, <code>issue</code>, <code>prepared</code>, <code>skipped</code> or <code>failed</code>. <code>cause</code> says why it came to less than a pull request, such as <code>actions-may-not-open-pull-requests</code>, and <code>pull_request</code> and <code>url</code> name the pull request. <code>branch</code> and <code>base</code> name the clean-up branch and the branch it was made from. <code>partial</code> is true when the fix is only part of what was found. <code>removed</code> lists what was removed. <code>uncommitted</code>, when there was uncommitted work, names the branch that holds it, or why it could not be saved. <code>history_holds_payload</code> says whether history still holds what was removed. <code>needs_review</code> lists what the report leaves for you to decide. <code>decisions</code> lists the choices that were made, in order: the question kind, the path or the package name, and the action. A delivery choice includes the commit and the paths taken out. Progress stays on stderr. Not accepted with <code>amend</code>.</td>
+<td>Print what each repository's fix came to as JSON on stdout, one record per repository. <code>remediation</code> is <code>pr</code>, <code>fork-pr</code>, <code>patch</code>, <code>issue</code>, <code>prepared</code>, <code>skipped</code> or <code>failed</code>. <code>cause</code> says why it came to less than a pull request, such as <code>actions-may-not-open-pull-requests</code>. When nothing could be fixed and a person must review what was found, <code>cause</code> is <code>needs-manual-review</code> on an <code>issue</code>, and <code>issue-not-filed</code> when that issue could not be filed. <code>blocked_by</code> lists what a person must handle then: <code>history</code> for a forged merge commit, which <a href="../amend/"><code>saw fix amend</code></a> replaces, and <code>file</code> for a file to remove or restore by hand. It is empty otherwise. <code>pull_request</code> and <code>url</code> name the pull request. <code>branch</code> and <code>base</code> name the clean-up branch and the branch it was made from. <code>partial</code> is true when the fix is only part of what was found. <code>removed</code> lists what was removed. <code>uncommitted</code>, when there was uncommitted work, names the branch that holds it, or why it could not be saved. <code>history_holds_payload</code> says whether history still holds what was removed. <code>needs_review</code> lists what the report leaves for you to decide. <code>decisions</code> lists the choices that were made, in order: the question kind, the path or the package name, and the action. A delivery choice includes the commit and the paths taken out. Progress stays on stderr. Not accepted with <code>amend</code>.</td>
 </tr>
 <tr>
 <td><code>--ask=jsonl</code></td>
@@ -2099,7 +2135,7 @@ the branches that carried them. Read that page before you run it.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Dual-licensed AGPL-3.0-or-later or commercial — see COMMERCIAL-LICENSE.md
+      Copyright 2026 Jean Paul Elisa NIYOKWIZERWA — licensed under Apache-2.0
     </div>
   
   
@@ -2126,7 +2162,7 @@ the branches that carried them. Read that page before you run it.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.instant", "navigation.tracking", "navigation.sections", "navigation.top", "navigation.indexes", "content.action.edit", "content.code.copy", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

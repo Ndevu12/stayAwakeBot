@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../../assets/stayawakebot-app-icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -486,6 +486,8 @@
       
         
       
+        
+      
     
     
     
@@ -770,6 +772,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../how-to/verify-a-release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verify a release
   
 
     
@@ -1283,6 +1313,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#an-update-git-leaves-in-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An update git leaves in progress
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#covering-your-terminals" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1290,6 +1331,51 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Covering your terminals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#answering-from-an-editor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Answering from an editor
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#asking-how-saw-reads-a-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asking how saw reads a command
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Asking how saw reads a command">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#asking-about-many-commands-from-one-process" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asking about many commands from one process
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1997,6 +2083,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#an-update-git-leaves-in-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An update git leaves in progress
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#covering-your-terminals" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2004,6 +2101,51 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Covering your terminals">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#answering-from-an-editor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Answering from an editor
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#asking-how-saw-reads-a-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asking how saw reads a command
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Asking how saw reads a command">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#asking-about-many-commands-from-one-process" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Asking about many commands from one process
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2058,40 +2200,329 @@
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>saw govern prepare --repo &lt;open-folder&gt; --into &lt;holding-directory&gt; --tool git|gh -- &lt;arguments&gt;
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>saw govern apply   --repo &lt;open-folder&gt; --into &lt;holding-directory&gt;
 </code></pre></div>
-<p>For the editor extension. When you pull, fetch, check out, switch, merge, rebase, update a
-submodule, check out a pull request, sync a repository, or download a release or an Actions
-artifact, these commands check what arrives before your open folder changes.</p>
-<p><code>saw govern prepare</code> carries the update out into a holding directory saw owns, scans what arrived,
-and prints the verdict as the same document <code>saw scan --json</code> prints. Your open folder is not
-changed, and nothing from the incoming repository runs.</p>
-<p><code>saw govern apply</code> makes your open folder match the tree that was checked, without fetching again.
-The extension calls it only when the verdict was clean or residue, and your uncommitted work is
-kept — or the folder is not changed and saw says why.</p>
-<p>When the verdict is suspicious or infected, or the check could not finish, the update is held and
-your open folder stays as it was. These commands never push and never open a pull request.</p>
+<p>For the editor extension. When you pull, fetch, check out, switch, merge, rebase, reset, restore,
+stash, cherry-pick, revert, stage files, check out a pull request, sync a repository, or download a
+release or an Actions artifact, these commands check what the command would write before your open
+folder changes.</p>
+<p><code>saw govern prepare</code> works out, in a holding directory saw owns, every file the command would write
+into the folder and everything it would stage, whichever repository, index or objects the command
+or its environment names. It scans each of them exactly as it would be written and prints the
+verdict as the same document <code>saw scan --json</code> prints. Your open folder is not changed, and nothing
+from the incoming repository runs. A merge, rebase or pull follows the merge and rebase settings in
+your configuration and the folder's, such as <code>merge.ff</code>, <code>merge.autoStash</code>, <code>rebase.autoStash</code>,
+<code>merge.conflictStyle</code> and <code>rebase.updateRefs</code>, as git does.</p>
+<p>Name a new or empty folder outside every git repository as the holding directory. saw refuses one
+inside a repository or holding files saw did not put there, and leaves that folder as it is.</p>
+<p><code>--deadline SECONDS</code> stops the check in time; an unfinished check is yours to decide, as below.</p>
+<p><code>saw govern apply</code> writes exactly what was checked into your open folder, without fetching again.
+The extension calls it only when the verdict was clean or residue. When git refuses the command, for
+example because it would overwrite uncommitted work or cannot fast-forward, saw shows git's own
+message and the folder is not changed. Whether to run the command as typed is then yours to decide,
+as below.</p>
+<p><code>saw govern prepare --json</code> gives the update it checked a <code>state_id</code>. Pass it to
+<code>saw govern apply --expect &lt;state_id&gt;</code> and saw brings in exactly that update; if another check of
+the same folder has replaced it since, the folder is not changed and saw says so. One saw run at a
+time uses a holding directory: a second one waits for the first, then answers <code>busy</code>.</p>
+<p><code>saw govern apply --json</code> says what happened in <code>outcome</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>outcome</code></th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>brought_in</code></td>
+<td>The folder now has the checked update.</td>
+</tr>
+<tr>
+<td><code>not_brought_in</code></td>
+<td>The update was released but could not land; the folder is unchanged and <code>reason</code> says why.</td>
+</tr>
+<tr>
+<td><code>held</code></td>
+<td>saw held the update after its check; see <code>next_steps</code>.</td>
+</tr>
+<tr>
+<td><code>state_changed</code></td>
+<td>Another check replaced the update you released, so nothing was applied.</td>
+</tr>
+<tr>
+<td><code>nothing_to_apply</code></td>
+<td>No check has recorded an update in this holding directory.</td>
+</tr>
+<tr>
+<td><code>busy</code></td>
+<td>Another saw run is using the holding directory.</td>
+</tr>
+<tr>
+<td><code>holding_unusable</code></td>
+<td>The holding directory could not be used, so nothing was applied; <code>reason</code> says why.</td>
+</tr>
+<tr>
+<td><code>folder_may_have_changed</code></td>
+<td>This apply could not be written and the folder could not be put back, or an earlier apply of this folder did not finish; <code>matches</code> says whether the folder is on the update, on the tree it had before (<code>base</code>), or <code>neither</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>saw judges what the update brings against what it let into the folder before. A finding a changed
+file already had in a tree saw let in is listed under <code>pre_existing</code> and does not hold the update,
+unless it is confirmed. Anything else is judged in full, even when your branch already points at
+it. An update that
+changes a file in the folder git runs your hooks from is held until you let it in, even when
+nothing is found in it, and so is an update that changes a file a hook manager runs or reads, such as
+a husky, lefthook or pre-commit hook, a file any of those names, a package.json script or Makefile a
+hook runs and the files that script names, or a file your configuration has git run or include. What
+those files go on to load or run is checked by the scan like the rest of the update.</p>
+<p>When the verdict is suspicious or infected, the update is held and your open folder stays as it
+was. The answer says what to do in <code>next_steps</code>, and its <code>decision</code> lets you let the update in after
+you review it: <code>saw govern apply --repo &lt;folder&gt; --into &lt;dir&gt; --accept &lt;commit&gt;</code> applies exactly the
+commit saw checked. For an infected update, saw recommends leaving the folder unchanged; to let it in
+anyway, add <code>--confirm &lt;folder name&gt;</code>. <code>saw govern verdict</code> then answers that you let that tree in.
+A command that writes nothing into the folder or its index, such as creating a branch where the
+folder already is, is carried out by saw exactly as it was checked, and what git said is shown. A command that stages files your folder
+does not hold, such as <code>git reset</code> to a fetched commit or staging part of a file, is checked first:
+a clean result is staged exactly as checked, and a finding holds the command, with the folder and
+its index as they were.</p>
+<p>A command that names another repository, index or set of objects, on its command line or in its
+environment, is checked the same way. When what it would write is clean, running it is yours to
+decide, as below.</p>
+<p>When the update cannot be checked, you get the reason and the decision: run the command as
+typed, then scan the folder with <code>saw scan</code>, or leave the folder as it is. A command that has git
+run other programs, such as <code>git rebase --exec</code> or an interactive rebase, is one of these. These commands
+never push and never open a pull request.</p>
+<h2 id="an-update-git-leaves-in-progress">An update git leaves in progress<a class="headerlink" href="#an-update-git-leaves-in-progress" title="Permanent link">&para;</a></h2>
+<p>A merge, rebase, cherry-pick or revert that stops for conflicts, or that stops before committing,
+such as <code>git merge --no-commit</code>, <code>git cherry-pick -n</code> or <code>git merge --squash</code>, is checked like any
+other update: every file as it will reach your folder, conflict markers included, every version of
+a conflicted file that git keeps for you to resolve it, and every file the incoming commit changes,
+as that commit has it. The answer from <code>prepare</code> lists the files left
+to resolve under <code>conflicts</code>.</p>
+<p><code>saw govern apply</code> then brings in exactly what was checked, without fetching again, and leaves your
+folder as git would: the files, what is staged, and the merge, rebase, cherry-pick or revert still
+in progress. Its answer says so:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">"applied"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"conflicts"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"src/app.js"</span><span class="p">],</span><span class="w"> </span><span class="nt">"next_steps"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"The update is in the folder and stops for conflicts in src/app.js. Resolve them, then run `git commit`."</span><span class="p">]}</span>
+</code></pre></div>
+<p>Resolve the conflicts, then run <code>git commit</code> for a merge or a pull that merges,
+<code>git rebase --continue</code> for a rebase, or <code>git cherry-pick --continue</code> or <code>git revert --continue</code>.
+In a terminal, saw prints that next step, and the command does not report success, so a command
+chained after it with <code>&amp;&amp;</code> does not run. An update that stops before committing, with nothing to
+resolve, succeeds as it does with git; <code>next_steps</code> names the command that finishes it. A held
+update git leaves in progress is let in the same way, with <code>--accept</code> and, for an infected one,
+<code>--confirm</code>.
+For a rebase, every commit it has yet to replay is checked too. Continuing a rebase saw brought in,
+with <code>git rebase --continue</code> or <code>--skip</code>, runs as typed when what is left is what saw checked.
+Anything else left is checked first; when the check finds something or cannot finish, the folder is
+left as it is and the answer says how to leave the rebase. Continuing a rebase saw did not bring in
+gets the answer starting it would get.</p>
+<p>When what git leaves in progress cannot be brought into the folder, such as a cherry-pick or revert
+of several commits, the update is still checked, every commit it has yet to apply included. A clean
+one brings that reason and the same decision as an update that cannot be checked, except for a pull,
+where the only choice is to leave the folder as it is and <code>next_steps</code> names the command that brings
+in exactly the commit saw checked. One saw holds stays out of the folder, and there is no way to let
+it in.</p>
 <h2 id="covering-your-terminals">Covering your terminals<a class="headerlink" href="#covering-your-terminals" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>saw govern install
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>saw govern status
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>saw govern uninstall
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>saw govern install
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>saw govern status
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>saw govern uninstall
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>saw govern let-in [--repo &lt;folder&gt;]
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>saw govern trust [--repo &lt;folder&gt;] [--forget]
 </code></pre></div>
 <p>The editor extension checks updates for the folders you open in the editor. To check them in your
 terminals too, and in the shells coding agents run, run <code>saw govern install</code>. From then on, when a
-terminal pulls, fetches, checks out, switches, merges, or updates a submodule, saw checks what
-arrives before it reaches the folder you are working in, the same as in the editor. Open a new
-terminal, or source the file the command names, for it to take effect.</p>
+terminal pulls, fetches, checks out, switches, merges, rebases, resets, restores, stashes,
+cherry-picks, reverts or stages files, saw checks what the command would write before it reaches the
+folder you are working in, the same as in the editor. Any other git command that can bring files into the
+folder, such as an alias, a mistyped command, <code>git clone</code> or <code>git worktree add</code>, asks you first, the
+same as an update that cannot be checked. So does a command that would also update submodules, a
+pull that would also set the branch's upstream or names an option where its repository or refspec goes, one whose settings name a merge strategy git does not include, a merge or pull whose settings choose its merge options or strategy, one that writes a file it names, such as <code>git diff --output</code>, one that fetches through a remote it adds
+or updates, a <code>git maintenance</code> that fetches or schedules runs, and a push into a repository with
+files on this machine or one that names a program to run. A command that points git at files in a working tree to run, such as setting
+<code>core.hooksPath</code> on its command line or in a configuration file its environment names, that lets a push change your folder's files, or that copies hooks from a folder in
+a working tree into a new repository, asks you first too. A <code>gh</code> command that names its repository with <code>-R</code> is checked like any other. Open a new terminal, or
+source the file the command names, for it to take effect.
+On Windows, <code>saw govern install</code> does not cover terminals yet. An editor that puts saw's git
+stand-in in front of git gets the same checks there as on macOS and Linux.</p>
+<p>In a repository with no working tree, such as a bare repository or a mirror clone, git runs as
+typed: a fetch, <code>git fetch --prune</code>, <code>git remote update</code> or <code>git gc</code> there runs as it would without
+saw. A command that creates or writes a working tree from such a repository, such as
+<code>git worktree add</code>, a clone of it, or a command given a working tree with <code>--work-tree</code>, is checked
+as usual, and so is a command in such a repository when the repository lies among the files of a
+working tree.</p>
+<p>In a terminal, an update that cannot be checked brings a question: run the command as typed? Answer
+yes and the folder is scanned afterwards; after a clone or a new worktree, the folder it created is
+the one scanned. Where there is no one to ask, the folder is left as it is;
+set <code>SAW_GOVERN_DECISION=run-as-typed</code> or <code>SAW_GOVERN_DECISION=leave-unchanged</code> to decide ahead.
+Whenever git does not run and saw does not write what the command would, saw says so and the command
+does not report success, so a command chained after it with <code>&amp;&amp;</code> does not run.
+A held update prints what to do and asks whether to let it in: a yes for a suspicious update, the
+folder name for an infected one. That is never decided ahead; where there is no one to ask, such as
+a shell an agent runs, the folder is left as it is and saw says to run <code>saw govern let-in</code>.</p>
+<h3 id="answering-from-an-editor">Answering from an editor<a class="headerlink" href="#answering-from-an-editor" title="Permanent link">&para;</a></h3>
+<p>An editor that runs git with no terminal, such as a pull from its Git view, can answer these two
+questions itself. It sets <code>SAW_GOVERN_QUESTIONS</code> to a folder of its own for the git it starts: an
+absolute path to a folder, not a link, that you own, that only you can write to, and that lies
+outside every git repository. saw says why when it cannot use the folder, and answers as it would
+without it. A terminal still answers first, and <code>SAW_GOVERN_DECISION</code> still decides ahead for an
+update that cannot be checked.</p>
+<p>saw writes each question to the folder as <code>&lt;id&gt;.question.json</code>, written whole under that name:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>schema_version</code></td>
+<td><code>1</code>.</td>
+</tr>
+<tr>
+<td><code>id</code></td>
+<td>The question's id.</td>
+</tr>
+<tr>
+<td><code>kind</code></td>
+<td><code>cannot-check</code> for an update that cannot be checked, or <code>held</code> for an update saw held.</td>
+</tr>
+<tr>
+<td><code>choices</code></td>
+<td><code>run-as-typed</code> and <code>leave-unchanged</code>, or <code>let-in</code> and <code>leave-unchanged</code>.</td>
+</tr>
+<tr>
+<td><code>argv</code></td>
+<td>The command as typed, the tool first.</td>
+</tr>
+<tr>
+<td><code>folder</code></td>
+<td>The folder it ran in.</td>
+</tr>
+<tr>
+<td><code>reason</code>, <code>checked</code></td>
+<td>For <code>cannot-check</code>: why, and whether saw checked it.</td>
+</tr>
+<tr>
+<td><code>findings</code>, <code>next_steps</code></td>
+<td>For <code>held</code>: the findings, with the fields the status record gives them, and what to do.</td>
+</tr>
+<tr>
+<td><code>accept</code></td>
+<td>For <code>held</code>: the commit saw checked.</td>
+</tr>
+<tr>
+<td><code>confirm</code></td>
+<td>For <code>held</code>: true for an infected update.</td>
+</tr>
+</tbody>
+</table>
+<p>The editor answers by writing <code>&lt;id&gt;.answer.json</code> whole, for example by writing it under another
+name and renaming it:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;id&gt;"</span><span class="p">,</span><span class="w"> </span><span class="nt">"answer"</span><span class="p">:</span><span class="w"> </span><span class="s2">"let-in"</span><span class="p">,</span><span class="w"> </span><span class="nt">"accept"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;commit&gt;"</span><span class="p">,</span><span class="w"> </span><span class="nt">"confirm"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">}</span>
+</code></pre></div>
+<p><code>answer</code> is one of the question's <code>choices</code>. To let a held update in, <code>accept</code> is the question's
+<code>accept</code> exactly, and for an infected update <code>confirm</code> is true. saw lets in exactly the update it
+checked, as <code>saw govern apply --accept</code> does. saw waits 120 seconds for the answer;
+<code>SAW_GOVERN_QUESTIONS_WAIT</code> sets the seconds, at most 600. Any other answer, a link, a file you do
+not own, or no answer in time leaves the folder as it is, as with no one to ask. saw then removes
+both files. The question about keeping a folder's git settings, and the question when git cannot
+run without them, are still answered only by a person at a terminal.</p>
+<p><code>saw govern let-in</code> runs the held command again in your terminal, in the folder it ran in: saw checks
+it again and asks you whether to let the update in. Nothing is let in without your answer, it
+needs a person at a terminal, and <code>SAW_GOVERN_DECISION</code> does not apply to it. saw keeps only the command, the folder it ran in and when, never the
+files, and only the latest one for each repository. Run it from any folder in that repository, or
+add <code>--repo &lt;folder&gt;</code> from outside it.</p>
+<p>Your editor shows each check from the record saw keeps for the open folder. For a held update that
+record also carries what the terminal shows: <code>findings</code>, each with the <code>signature_id</code>, <code>severity</code>,
+<code>path</code> and <code>description</code> that <code>saw scan --json</code> gives it; <code>command</code>, the <code>argv</code> as typed and the
+<code>folder</code> it ran in; <code>next_steps</code>; and <code>let_in</code>, true when <code>saw govern let-in</code> reviews this update.
+An update that is not held carries none of them. <code>saw capabilities</code> lists
+<code>govern.status.held_details</code> when saw writes them.</p>
+<p>Commands saw does not check, such as <code>git status</code>, <code>git commit</code> and <code>git push</code>, run as typed. When
+the repository's own git settings start programs, such as its hooks, a filter like git-crypt's or
+fsmonitor, those programs run only once you keep them. In a terminal saw names them and asks once
+whether to keep them for this folder: answer yes and they run until they change. Answer no, or where
+there is no one to ask, and git runs without them, and saw prints the command that keeps them,
+<code>saw govern trust</code>. After a no, saw does not ask again until they change. <code>SAW_GOVERN_DECISION</code> never answers this question. An update saw checks and
+writes into the folder keeps kept settings kept. When git cannot run without one of those programs,
+saw asks whether to run the command as typed, and only a person answers that too.</p>
+<p><code>saw govern trust</code> names the programs the repository's own settings start and asks whether to keep
+them; it needs a person at a terminal. <code>saw govern trust --forget</code> stops keeping them. Run it from
+any folder in the repository, or add <code>--repo &lt;folder&gt;</code> from outside it.</p>
 <p><code>saw govern status</code> says whether your terminals are covered and whether the shell you are in is
-covered yet. <code>saw govern uninstall</code> takes it back out, and your editor is unaffected. saw always
-falls back to your real git and gh.</p>
+covered yet, and what to change when every check starts over. <code>saw govern uninstall</code> takes it back
+out, and your editor is unaffected. saw always falls back to your real git and gh.</p>
+<h2 id="asking-how-saw-reads-a-command">Asking how saw reads a command<a class="headerlink" href="#asking-how-saw-reads-a-command" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>saw govern classify --json --tool git|gh --repo &lt;folder&gt; -- &lt;arguments&gt;
+</code></pre></div>
+<p><code>saw govern classify</code> reads a git or gh command line the way the program does, without running it.
+It answers whether the line could be read (<code>readable</code>), the subcommand after aliases, the folder it
+acts on, whether it may bring files in (<code>brings_files</code>), and whether saw checks it before it runs
+(<code>checked</code>), exactly as saw's git stand-in decides in a terminal <code>saw govern</code> covers. A command the
+stand-in runs as typed answers <code>checked: false</code>; every other one, such as <code>git reset --hard</code> to a
+fetched commit or an alias, answers <code>checked: true</code>. An unreadable line, such as one with an
+unfamiliar option or an alias that runs a shell command, answers <code>readable: false</code> with the
+<code>reason</code>, and is checked. An editor uses it instead of reading git's options itself.</p>
+<p>A command runs as typed only when its options name no program to run, no file to write and no
+fetch. Programs and files named in your own environment, such as <code>GIT_EXTERNAL_DIFF</code>,
+<code>GIT_SSH_COMMAND</code>, <code>GIT_EDITOR</code>, <code>GIT_TRACE</code> or <code>GIT_INDEX_FILE</code>, are yours, and git uses them
+as you set them.</p>
+<p>For a git command saw does not check, the answer also carries <code>run_with</code>: how to run it so that no
+program the git settings of the repository it acts on name starts. Those are hooks, filters, diff and
+merge drivers, aliases, editors, pagers, credential helpers, signing, ssh and proxy commands, archive
+filters and the tools git hands work to. saw reads those settings, the worktrees' and submodules' and
+what they include, without running anything there. <code>run_with</code> holds:</p>
+<ul>
+<li><code>arguments</code>: git's own options to put right after <code>git</code> and before the command's arguments;</li>
+<li><code>environment</code>: variables to set for that command;</li>
+<li><code>settings</code>: each setting those options give, in order.</li>
+</ul>
+<p>Run git with <code>run_with</code> in the same environment you ran <code>saw govern classify</code> in.</p>
+<p>Your own settings stay in force. A setting the folder replaces goes back to your value, or to one
+that runs nothing when you have none, so a folder that sets its own editor or signing program makes
+that command fail rather than run it. Hooks run from your own hooks folder, or from an empty one saw
+keeps. A command that reaches another repository on this machine by its path fails rather than run
+that repository's programs. A command that only reads or writes settings, such as <code>git config --get</code>, gets no settings,
+so it reports what the folder says. A command that cannot be run safely this way, for example one
+naming a repository that cannot be read, is answered <code>checked: true</code> with the <code>reason</code> and no
+<code>run_with</code>.</p>
+<p>saw's git stand-in runs a command it does not check with these same settings in a repository
+whose own settings start programs you have not kept, and sends one it cannot run this way to saw
+first.</p>
+<h3 id="asking-about-many-commands-from-one-process">Asking about many commands from one process<a class="headerlink" href="#asking-about-many-commands-from-one-process" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>saw govern classify --serve
+</code></pre></div>
+<p><code>saw govern classify --serve</code> answers command after command without starting saw for each one. It
+reads one JSON request per line on stdin and writes one line for each, in order, until stdin ends:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span><span class="nt">"tool"</span><span class="p">:</span><span class="w"> </span><span class="s2">"git"</span><span class="p">,</span><span class="w"> </span><span class="nt">"repo"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/home/you/project"</span><span class="p">,</span><span class="w"> </span><span class="nt">"argv"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"pull"</span><span class="p">],</span><span class="w"> </span><span class="nt">"environment"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"HOME"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/home/you"</span><span class="p">,</span><span class="w"> </span><span class="nt">"PATH"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/usr/bin:/bin"</span><span class="p">},</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>tool</code>: <code>git</code> or <code>gh</code>;</li>
+<li><code>repo</code>: the folder the command runs in, by its full path;</li>
+<li><code>argv</code>: the command's arguments, without the program name;</li>
+<li><code>environment</code>: every variable the command runs with, as the terminal holds them;</li>
+<li><code>id</code>: optional; the answer carries it back unchanged.</li>
+</ul>
+<p>Each answer is the document <code>saw govern classify --json</code> prints for that command run in that
+environment, with <code>id</code> after <code>schema_version</code>. The repository's settings and yours are read again for
+every request, so a change made between two requests is in the next answer. A request that cannot
+be read, such as a line that is not JSON or one without an <code>environment</code>, is answered with only the
+<code>reason</code>, and the next line is still answered. <code>saw capabilities</code> lists <code>govern.classify.serve</code> when
+this saw offers it; an editor without it asks one command at a time.</p>
 <h2 id="asking-whether-a-tree-is-one-saw-let-in">Asking whether a tree is one saw let in<a class="headerlink" href="#asking-whether-a-tree-is-one-saw-let-in" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>saw govern verdict --repo &lt;open-folder&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>saw govern verdict --repo &lt;open-folder&gt;
 </code></pre></div>
 <p><code>saw govern verdict</code> answers whether the folder's current tree is one saw let in — scanned clean by
 a hook, or carried in by govern with the tree still matching. It answers <code>let-in</code>, <code>not-let-in</code> (an
-unknown commit, or a tree changed on top of one saw let in), or <code>could-not-answer</code>. It reads what saw
+unknown commit, a tree changed on top of one saw let in, or a held tree you let in yourself), or
+<code>could-not-answer</code>. It reads what saw
 already recorded, so it scans nothing and changes nothing. An editor uses it to tell a change saw let
 in from one that reached the folder another way.</p>
+<p>When an apply of the folder did not finish, the answer also carries <code>interrupted</code>, whose <code>matches</code>
+says whether the folder is on the update, on the tree it had before (<code>base</code>), or <code>neither</code>.</p>
 <h2 id="putting-the-open-folder-back">Putting the open folder back<a class="headerlink" href="#putting-the-open-folder-back" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>saw govern restore --repo &lt;open-folder&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>saw govern restore --repo &lt;open-folder&gt;
 </code></pre></div>
 <p><code>saw govern restore</code> puts the folder back on the commit saw let in, keeping your uncommitted work.
 The branch moves to that commit, so HEAD is not left detached, and nothing is fetched. Call it after
@@ -2135,7 +2566,7 @@ with unsaved changes.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Dual-licensed AGPL-3.0-or-later or commercial — see COMMERCIAL-LICENSE.md
+      Copyright 2026 Jean Paul Elisa NIYOKWIZERWA — licensed under Apache-2.0
     </div>
   
   
@@ -2162,7 +2593,7 @@ with unsaved changes.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.instant", "navigation.tracking", "navigation.sections", "navigation.top", "navigation.indexes", "content.action.edit", "content.code.copy", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

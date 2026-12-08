@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../../assets/stayawakebot-app-icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -486,6 +486,8 @@
       
         
       
+        
+      
     
     
     
@@ -770,6 +772,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../how-to/verify-a-release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verify a release
   
 
     
@@ -1952,7 +1982,8 @@ it open, so an agent can ask for a verdict before it installs or runs anything.<
 answer is the same document as <a href="../scan/"><code>saw scan --json</code></a>. An audit answer is the same document
 as <a href="../audit/"><code>saw audit --json</code></a>. The first line of each answer is the verdict: clean, infected,
 suspicious, residue, or not verified. An audit says safe, safe once you confirm the items it
-names, unsafe, or that it did not finish.</p>
+names, unsafe, or that it did not finish. The last line names the saw release that gave the
+answer, such as <code>saw 0.17.0</code>, so an answer from an older saw can be told apart.</p>
 <p>A later question about a folder that has not changed reuses that result. The first audit in a
 session stands until the agent asks for it again.</p>
 <p>This does not change files. If the session cannot start, nothing is verified. Ask before you
@@ -2000,7 +2031,7 @@ verdict without a person wiring it up first.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Dual-licensed AGPL-3.0-or-later or commercial — see COMMERCIAL-LICENSE.md
+      Copyright 2026 Jean Paul Elisa NIYOKWIZERWA — licensed under Apache-2.0
     </div>
   
   
@@ -2027,7 +2058,7 @@ verdict without a person wiring it up first.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.instant", "navigation.tracking", "navigation.sections", "navigation.top", "navigation.indexes", "content.action.edit", "content.code.copy", "search.highlight", "search.suggest", "toc.follow"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

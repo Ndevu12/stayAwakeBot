@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://saw-docs.ndevuspace.com/latest/reference/cli/">
       
       
-        <link rel="prev" href="../../how-to/gate-ci/">
+        <link rel="prev" href="../../how-to/verify-a-release/">
       
       
         <link rel="next" href="scan/">
@@ -25,7 +25,7 @@
       
       
       <link rel="icon" href="../../assets/stayawakebot-app-icon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -486,6 +486,8 @@
       
         
       
+        
+      
     
     
     
@@ -770,6 +772,34 @@
     
   
     Gate ci
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../how-to/verify-a-release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Verify a release
   
 
     
@@ -2238,6 +2268,14 @@ stderr. A program should ignore an event it does not recognise, so a later saw c
 <td>One repository or path, in <code>path</code>. <code>index</code> and <code>of</code>, when present, say which target this is.</td>
 </tr>
 <tr>
+<td><code>plan</code></td>
+<td><code>saw scan</code> and <code>saw govern prepare</code>, before a target is read: its <code>files</code>, <code>bytes</code> and <code>commits</code>, the <code>workers</code> reading it, <code>estimate_seconds</code> (saw's estimate) and <code>budget_seconds</code> (how long it may take before something is wrong; a good <code>--deadline</code>).</td>
+</tr>
+<tr>
+<td><code>progress</code></td>
+<td>At least every few seconds while a target is read: its <code>phase</code> (<code>files</code>, <code>repository</code>, <code>history</code>, or <code>targets</code> across several), <code>total</code>, and <code>done</code> when it is counted. While these arrive, the scan is alive.</td>
+</tr>
+<tr>
 <td><code>done</code></td>
 <td>The run finished.</td>
 </tr>
@@ -2325,7 +2363,7 @@ stderr. A program should ignore an event it does not recognise, so a later saw c
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Dual-licensed AGPL-3.0-or-later or commercial — see COMMERCIAL-LICENSE.md
+      Copyright 2026 Jean Paul Elisa NIYOKWIZERWA — licensed under Apache-2.0
     </div>
   
   
@@ -2352,7 +2390,7 @@ stderr. A program should ignore an event it does not recognise, so a later saw c
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.sections", "navigation.top", "navigation.indexes", "content.action.edit", "content.code.copy", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
