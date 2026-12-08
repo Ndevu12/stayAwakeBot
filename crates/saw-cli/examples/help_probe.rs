@@ -12,11 +12,10 @@ fn main() -> Result<(), String> {
     for line in io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
         let case: serde_json::Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
-        let name = case["command"].as_str().unwrap_or_default();
+        let path: Vec<String> = serde_json::from_value(case["path"].clone()).map_err(|e| e.to_string())?;
         let columns = case["columns"].as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or(80);
-        let command = root.subcommands.iter().find(|sub| sub.name == name).ok_or("unknown command")?;
-        let text = help::render(command, &format!("saw {name}"), columns);
-        writeln!(out, "{}", serde_json::json!({ "help": text })).map_err(|e| e.to_string())?;
+        let (command, prog) = commands::command_at(&root, &path);
+        writeln!(out, "{}", serde_json::json!({ "help": help::render(&command, &prog, columns) })).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

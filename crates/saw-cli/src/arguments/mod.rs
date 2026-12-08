@@ -1,10 +1,12 @@
 //! Parses a command line saw accepts.
 
 mod parse;
+mod quoting;
+mod word_kinds;
 pub mod value_types;
 
 pub use parse::parse;
-pub use saw_present::command_line::{Command, Convert, Count, Opt, Positional, Takes, Value};
+pub use saw_present::command_line::{Command, Convert, Count, Exclusive, Opt, Positional, Takes, Value};
 
 use std::collections::BTreeMap;
 
