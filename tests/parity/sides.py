@@ -37,6 +37,12 @@ def this_checkout() -> Side:
     return python_saw("this checkout", REPO_ROOT / "src")
 
 
+def rust_build() -> Side:
+    """Build the Rust saw in this checkout and return it."""
+    subprocess.run(["cargo", "build", "-q", "-p", "saw-cli"], cwd=REPO_ROOT, check=True)
+    return Side("the Rust saw", (str(REPO_ROOT / "target" / "debug" / "saw"),))
+
+
 def main_at(commit: str, cache: Path) -> Side:
     """Return main's saw at `commit`, unpacked once into `cache`. Takes the commit and the cache."""
     source = cache / f"main-{commit}"
