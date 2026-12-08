@@ -71,6 +71,9 @@ fn is_blank(chunk: &[char]) -> bool {
 fn break_long_word(chunks: &mut [Vec<char>], line: &mut Vec<Vec<char>>, length: usize, width: usize) {
     let space_left = if width < 1 { 1 } else { width - length };
     let Some(chunk) = chunks.last_mut() else { return };
+    if space_left == 0 {
+        return;
+    }
     let mut end = space_left;
     if chunk.len() > space_left {
         if let Some(hyphen) = chunk[..space_left].iter().rposition(|c| *c == '-') {
