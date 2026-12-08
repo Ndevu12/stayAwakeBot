@@ -89,6 +89,14 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Build saw's Rust programs as the Windows wheel does
+        working-directory: src/stayawake/bots/mcp/session
+        run: cargo build --locked --release --bin saw-mcp --bin saw-git-standin
+
+      - name: Run the git stand-in's tests that run on Windows
+        working-directory: src/stayawake/bots/mcp/session
+        run: cargo test --locked --release --test standin_runs_the_real_git_on_every_system --test platform_names_files_and_owners_alike
+
       - name: Scan a folder
         shell: bash
         run: |
@@ -97,6 +105,20 @@ jobs:
           dir="$(mktemp -d)"
           printf 'hello\n' > "$dir/readme.txt"
           saw scan "$(cygpath -w "$dir")" --json --no-stream --no-advisories
+
+      - name: Check every file an update brings on a case-insensitive disk
+        run: python -m unittest -v tests.bots.security.test_govern_checks_every_name
+
+      - name: Save saw's own files and harden on Windows
+        if: ${{ !cancelled() }}
+        run: >-
+          python -m unittest -v
+          tests.utils.test_saws_files_are_written_on_windows
+          tests.bots.security.test_harden_removes_a_kit_on_windows
+          tests.bots.security.test_harden_holds_on_windows
+          tests.utils.test_reading_without_following_on_windows
+          tests.utils.test_windows_denial
+          tests.utils.test_programs_are_never_found_in_the_working_directory
 
   session:
     runs-on: ubuntu-latest

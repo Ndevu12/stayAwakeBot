@@ -162,12 +162,12 @@ class TestPartialFix(unittest.TestCase):
                       "loader", remediation="strip-appended-payload")
     _EXFIL = Finding("x", "exfil", Severity.CRITICAL, "telemetry.js",
                      samples.WORM_NAME.lower(), remediation="manual")
-    # A confirmed evil-merge (#1360 PR2): keyed to a merge SHA (path), with the introduced files in
-    # `related_paths` — history guidance always names the commit; working-tree recovery is a
-    # separate act keyed to those files when they still carry the payload.
-    _EVIL_MERGE = Finding("evil-merge-loader", "evil-merge", Severity.CRITICAL, "96dcbd397c",
+    # A confirmed evil-merge (#1360 PR2) shaped like the history matcher's: `path` holds the
+    # merge's short id, `commit_sha` the full commit, `related_paths` the files it brought in.
+    _MERGE_COMMIT = "96dcbd397c4e1f0a2b3c5d6e7f8091a2b3c4d5e6"
+    _EVIL_MERGE = Finding("evil-merge-loader", "evil-merge", Severity.CRITICAL, _MERGE_COMMIT[:10],
                           "smuggled loader", remediation="manual", vector="evil-merge",
-                          related_paths=("tailwind.config.js",), commit_sha="96dcbd397c")
+                          related_paths=("tailwind.config.js",), commit_sha=_MERGE_COMMIT)
     _SAFE = Change("strip-gitignore", ".gitignore")
 
     def _run(self, *, residual, applied=(_SAFE,), existing_pulls=(),
@@ -236,6 +236,22 @@ class TestPartialFix(unittest.TestCase):
         self.assertNotIn("remove/recover manually", r.outcome)  # NOT the generic file action
         self.assertIn("do not treat the tree as clean", r.outcome)
         self.assertNotIn("the tree is clean but the commit persists", r.outcome)
+
+    def test_one_forged_merge_is_listed_once(self):
+        # #2098: one forged merge, named by its short id and by its full commit, is one entry.
+        r = self._run(residual=[self._EVIL_MERGE], applied=())
+        self.assertIn("1 confirmed finding(s) need manual review", r.outcome)
+        self.assertEqual(r.outcome.count("(evil-merge)"), 1)
+        self.assertIn(self._MERGE_COMMIT, r.outcome)
+
+    def test_a_file_named_after_a_forged_merge_does_not_hide_it(self):
+        # A confirmed file whose path is the merge's full commit is a second entry, never a stand-in.
+        planted = Finding("x", "exfil", Severity.CRITICAL, self._MERGE_COMMIT,
+                          samples.WORM_NAME.lower(), remediation="manual")
+        r = self._run(residual=[planted, self._EVIL_MERGE], applied=())
+        self.assertIn("2 confirmed finding(s) need manual review", r.outcome)
+        self.assertEqual(r.outcome.count("(evil-merge)"), 1)
+        self.assertIn("does not change past commits", r.outcome)
 
     def test_evil_merge_gone_from_tree_is_history_only(self):
         from stayawake.lib.git.merge.liveness import GONE

@@ -6,6 +6,7 @@ import argparse
 import json
 import sys
 
+from stayawake.bots.mcp import launch
 from stayawake.cli._meta import __version__
 from stayawake.cli.argtypes import no_stream_requested
 from stayawake.cli.helptext import add_command
@@ -87,8 +88,10 @@ def _subcommands(parser: argparse.ArgumentParser) -> dict[str, argparse.Argument
 def govern_features(commands: dict[str, argparse.ArgumentParser]) -> list[str]:
     """Features a program asks about by name for `govern`'s subcommands. Takes the top-level
     commands. Returns `govern.progress.jsonl` when `prepare` or `apply` writes progress events,
-    `govern.decision` when `prepare` exists, and `govern.verdict` and `govern.restore` when those
-    subcommands exist."""
+    `govern.decision`, `govern.conflicts`, `govern.status.held_details` and `govern.questions` when
+    `prepare` exists, `govern.apply.outcome`, `govern.lock` and `govern.apply.expect` for `apply`,
+    `govern.classify`, `govern.classify.run_with` and `govern.classify.serve` for `classify`, and
+    `govern.verdict`, `govern.restore` and `govern.trust` when those subcommands exist."""
     subs = _subcommands(commands["govern"]) if "govern" in commands else {}
     feats: list[str] = []
     if any(_takes_progress(subs[name]) for name in ("prepare", "apply") if name in subs):
@@ -97,9 +100,21 @@ def govern_features(commands: dict[str, argparse.ArgumentParser]) -> list[str]:
         feats.append("govern.decision")
         feats.append("govern.held.decision")
         feats.append("govern.passthrough")
+        feats.append("govern.conflicts")
+        feats.append("govern.status.held_details")
+        feats.append("govern.questions")
     if "prepare" in subs and _takes(subs["prepare"], "--deadline"):
         feats.append("govern.deadline")
-    feats += [f"govern.{name}" for name in ("verdict", "restore") if name in subs]
+    if "apply" in subs:
+        feats.append("govern.apply.outcome")
+        feats.append("govern.lock")
+    if "apply" in subs and _takes(subs["apply"], "--expect"):
+        feats.append("govern.apply.expect")
+    feats += [f"govern.{name}" for name in ("classify", "verdict", "restore", "trust") if name in subs]
+    if "classify" in subs:
+        feats.insert(feats.index("govern.classify") + 1, "govern.classify.run_with")
+    if "classify" in subs and _takes(subs["classify"], "--serve"):
+        feats.insert(feats.index("govern.classify.run_with") + 1, "govern.classify.serve")
     return feats
 
 
@@ -118,7 +133,8 @@ def prints_json(commands: dict[str, argparse.ArgumentParser], document: str) -> 
 
 def capabilities(commands: dict[str, argparse.ArgumentParser]) -> dict:
     """Describe what this saw supports. Takes the top-level commands by name. Returns the version,
-    each JSON document's schema version, the features and the platform."""
+    each JSON document's schema version, the features, the platform and where saw's git stand-in
+    is installed."""
     documents = {document: version for document, version in SCHEMA_VERSION_OF_EACH_DOCUMENT.items()
                  if prints_json(commands, document)}
     features = [".".join(command_of(document)) + ".json" for document in documents]
@@ -140,6 +156,7 @@ def capabilities(commands: dict[str, argparse.ArgumentParser]) -> dict:
         "schema_versions": documents,
         "features": features,
         "platform": {"os": sys.platform, "supported": saw_runs_here()},
+        "programs": {"git_standin": launch.standin_binary()},
     })
 
 
@@ -153,5 +170,6 @@ def run(a: argparse.Namespace, commands: dict[str, argparse.ArgumentParser]) -> 
              "JSON documents and their schema versions:"]
     lines += [f"  {document:<14}{version}" for document, version in held["schema_versions"].items()]
     lines.append("Features: " + ", ".join(held["features"]))
+    lines.append("Git stand-in: " + (held["programs"]["git_standin"] or "not installed"))
     say("\n".join(lines), no_stream=no_stream_requested(a))
     return exitcodes.CLEAN

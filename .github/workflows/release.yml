@@ -73,12 +73,23 @@ jobs:
           # as `stayawakebot==X` or, for a path install, `stayawakebot @ file://…`.
           /tmp/appenv/bin/pip freeze --exclude stayawakebot > /tmp/app-requirements.txt
 
+      - name: Lock the dependencies for every platform and Python saw supports
+        run: |
+          pip install "uv==0.13.7"
+          oldest=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["requires-python"].removeprefix(">="))')
+          uv pip compile pyproject.toml --universal --python-version "$oldest" --generate-hashes \
+            --no-header --no-annotate -o dependencies.lock
+          python3 .github/scripts/release_files.py pins dependencies.lock > /tmp/locked-pins.txt
+          cat /tmp/locked-pins.txt
+
       - name: Audit dependencies for known vulnerabilities (gate)
         run: |
           pip install pip-audit
-          # Fails the release on any advisory in the resolved deps. To ship past a vuln with
-          # no fix yet, add a scoped `--ignore-vuln GHSA-xxxx` here.
+          # Fails the release on any advisory in the resolved deps or in any version the lock
+          # pins for another platform or Python. To ship past a vuln with no fix yet, add a
+          # scoped `--ignore-vuln GHSA-xxxx` to both.
           pip-audit --strict --requirement /tmp/app-requirements.txt
+          pip-audit --strict --disable-pip --no-deps --requirement /tmp/locked-pins.txt
 
       - name: Generate CycloneDX SBOM
         run: |
@@ -90,6 +101,13 @@ jobs:
         with:
           name: sbom
           path: sbom.cdx.json
+          if-no-files-found: error
+
+      - name: Upload the dependency lock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: dependency-lock
+          path: dependencies.lock
           if-no-files-found: error
 
       - name: Upload the sdist
@@ -107,8 +125,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: macOS arm64, os: macos-14, slug: macos-arm64}
-          - {name: macOS x86_64, os: macos-14, slug: macos-x86_64, cross_target: x86_64-apple-darwin, wheel_plat: macosx_11_0_x86_64, macos_min: '11.0'}
+          - {name: macOS arm64, os: macos-15, slug: macos-arm64, wheel_plat: macosx_11_0_arm64, macos_min: '11.0'}
+          - {name: macOS x86_64, os: macos-15, slug: macos-x86_64, cross_target: x86_64-apple-darwin, wheel_plat: macosx_11_0_x86_64, macos_min: '11.0'}
           - {name: Windows x86_64, os: windows-latest, slug: windows-x86_64}
     runs-on: ${{ matrix.os }}
     steps:
@@ -121,12 +139,14 @@ jobs:
         with:
           python-version-file: .python-version
           check-latest: true
-      - name: Prepare the cross-compile (target, wheel platform, deployment target)
-        if: matrix.cross_target != ''
+      - name: Prepare the wheel platform, deployment target and any cross-compile
+        if: matrix.wheel_plat != ''
         run: |
-          rustup target add ${{ matrix.cross_target }}
+          if [ -n "${{ matrix.cross_target }}" ]; then
+            rustup target add ${{ matrix.cross_target }}
+            echo "SAW_WHEEL_TARGET=${{ matrix.cross_target }}" >> "$GITHUB_ENV"
+          fi
           {
-            echo "SAW_WHEEL_TARGET=${{ matrix.cross_target }}"
             echo "SAW_WHEEL_PLATFORM_TAG=${{ matrix.wheel_plat }}"
             echo "MACOSX_DEPLOYMENT_TARGET=${{ matrix.macos_min }}"
           } >> "$GITHUB_ENV"
@@ -144,6 +164,14 @@ jobs:
           bins = [n for n in names if "/bots/mcp/bin/" in n]
           print("bundled:", bins)
           sys.exit(0 if bins else "the Rust toolchain was missing on this runner")
+      - name: Fail if the wheel is not tagged for its platform
+        if: matrix.wheel_plat != ''
+        shell: python
+        run: |
+          import glob, sys
+          wheel = glob.glob("dist/*.whl")[0]
+          wanted = "-${{ matrix.wheel_plat }}.whl"
+          sys.exit(0 if wheel.endswith(wanted) else f"{wheel} is not tagged {wanted[1:-4]}")
       - name: Upload the wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
@@ -152,8 +180,18 @@ jobs:
           if-no-files-found: error
 
   wheels-linux:
-    name: Wheel — Linux x86_64 (manylinux)
-    runs-on: ubuntu-latest
+    name: Wheel — Linux ${{ matrix.arch }} (manylinux)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            image: quay.io/pypa/manylinux_2_28_x86_64@sha256:7e41b1c7fd64dfc69703a1124b43c404382973ee06ec5d764b85c34d2221fded
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: quay.io/pypa/manylinux_2_28_aarch64@sha256:54b271d9562a3686298880df05367909e949ed317e7b1b79b59c696d75f78676
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout (full history + tags for hatch-vcs versioning)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -161,26 +199,92 @@ jobs:
           fetch-depth: 0
       - name: Build in a manylinux container (old glibc), then tag the wheel manylinux
         # Build inside manylinux so the bundled binary runs on older glibc, then retag the
-        # py3-none-linux_x86_64 wheel to manylinux so PyPI accepts it. Pin the image by digest
-        # pinned by digest (manylinux_2_28, 2026.11.01-2); bump deliberately at review, like the
-        # SHA-pinned actions.
+        # py3-none-linux_<arch> wheel to manylinux so PyPI accepts it. Each image is pinned by digest
+        # (manylinux_2_28, 2026.11.01-2); bump deliberately at review, like the SHA-pinned actions.
         run: |
-          docker run --rm -v "$PWD":/io -w /io             quay.io/pypa/manylinux_2_28_x86_64@sha256:7e41b1c7fd64dfc69703a1124b43c404382973ee06ec5d764b85c34d2221fded bash -euo pipefail -c '
+          docker run --rm -v "$PWD":/io -w /io             ${{ matrix.image }} bash -euo pipefail -c '
               git config --global --add safe.directory /io
               curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
               . "$HOME/.cargo/env"
               PY=/opt/python/cp311-cp311/bin/python
               "$PY" -m pip install --upgrade pip build wheel "twine>=6.1"
               "$PY" -m build --wheel
-              "$PY" -m wheel tags --platform-tag manylinux_2_28_x86_64 --remove dist/*.whl
+              "$PY" -m wheel tags --platform-tag manylinux_2_28_${{ matrix.arch }} --remove dist/*.whl
               "$PY" -m twine check --strict dist/*.whl
               test -n "$(unzip -l dist/*.whl | grep bots/mcp/bin/ || true)"
             '
       - name: Upload the wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
-          name: wheel-linux
+          name: wheel-linux-${{ matrix.arch }}
           path: dist/*.whl
+          if-no-files-found: error
+
+  provenance:
+    name: Checksums and signed build provenance for every release file
+    needs: [build, wheels, wheels-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write          # keyless signing through Sigstore — no stored key
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the sdist
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: sdist
+          path: dist/
+      - name: Download the platform wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          pattern: wheel-*
+          path: dist/
+          merge-multiple: true
+      - name: Download SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: sbom
+          path: sbom/
+      - name: Download the dependency lock
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: dependency-lock
+          path: lock/
+      - name: Write the files clients read, and the checksums of every release file
+        run: |
+          python3 .github/scripts/release_files.py write dist lock/dependencies.lock CHANGELOG.md \
+            sbom/sbom.cdx.json client-files
+          (cd dist && sha256sum -- *) > SHA256SUMS
+          (cd client-files && sha256sum -- *) >> SHA256SUMS
+          cat SHA256SUMS
+      - name: Sign build provenance for every file the checksums name
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8   # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+      - name: Name the signed provenance and add it to the checksums
+        run: |
+          bundle="stayawakebot-${GITHUB_REF_NAME#v}.provenance.sigstore.json"
+          cp "${{ steps.attest.outputs.bundle-path }}" "$bundle"
+          sha256sum -- "$bundle" >> SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload the checksums and the signed provenance
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: provenance
+          path: |
+            SHA256SUMS
+            stayawakebot-*.provenance.sigstore.json
+          if-no-files-found: error
+      - name: Upload the files clients read
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: client-files
+          path: client-files/
           if-no-files-found: error
 
   self-scan:
@@ -199,7 +303,7 @@ jobs:
           # Pin the scanner to a known-good SHA, NEVER the commit under test: a compromised
           # release commit must not be able to certify itself. Bump after an intentional
           # scanner/signature update (kept in sync with saw-guard.yml).
-          sentinel-ref: 5f544537743c8a8494a637f8eeb4536525dac93c   # 5f544537743c — kept identical to saw-guard.yml
+          sentinel-ref: 69d475be6d6d22b6cf4a3da61515d9cb2bbc1ec1   # 69d475be6d6d — kept identical to saw-guard.yml
           fail-on-findings: 'true'
           # Pure exit-code gate: the job conclusion is the scan verdict, nothing else. This
           # commit is also scanned (and, when enabled, uploaded) by SAW Guard + security-sentinel,
@@ -212,7 +316,7 @@ jobs:
   publish-testpypi:
     name: Publish to TestPyPI (manual dry-run)
     if: github.event_name == 'workflow_dispatch'
-    needs: [build, wheels, wheels-linux, self-scan]
+    needs: [build, wheels, wheels-linux, self-scan, provenance]
     runs-on: ubuntu-latest
     environment: testpypi
     permissions:
@@ -241,7 +345,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, wheels, wheels-linux, self-scan]
+    needs: [build, wheels, wheels-linux, self-scan, provenance]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -289,23 +393,29 @@ jobs:
           pattern: wheel-*
           path: dist/
           merge-multiple: true
-      - name: Download SBOM
+      - name: Download the files clients read
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
         with:
-          name: sbom
-          path: sbom/
+          name: client-files
+          path: client-files/
+      - name: Download the checksums and the signed provenance
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: provenance
+          path: provenance/
       - name: Create release with auto-generated notes + artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          extras=(provenance/* client-files/*)
           # Idempotent: if the release was pre-created (e.g. by hand) the create call would
           # fail with "release already exists", so upload the artifacts to the existing
           # release instead. A fresh run still creates it with generated notes.
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             echo "Release ${GITHUB_REF_NAME} already exists — uploading artifacts to it."
-            gh release upload "${GITHUB_REF_NAME}" dist/* sbom/sbom.cdx.json --clobber
+            gh release upload "${GITHUB_REF_NAME}" dist/* "${extras[@]}" --clobber
           else
-            gh release create "${GITHUB_REF_NAME}" dist/* sbom/sbom.cdx.json \
+            gh release create "${GITHUB_REF_NAME}" dist/* "${extras[@]}" \
               --title "${GITHUB_REF_NAME}" \
               --generate-notes \
               --verify-tag
@@ -367,11 +477,16 @@ jobs:
       # Build the image locally first and gate it on a vulnerability scan BEFORE publishing,
       # so a fixable critical/high never reaches GHCR (no "published-but-failed"). The push
       # step below reuses this build from the buildx cache.
+      - name: Download the Linux wheel this release built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: wheel-linux-x86_64
+          path: dist/
+
       - name: Build image for scanning (load locally, no push yet)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
         with:
           context: .
-          build-args: VERSION=${{ env.VERSION }}
           load: true
           tags: ghcr.io/ndevu12/stayawakebot:${{ env.VERSION }}
 
@@ -408,7 +523,6 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
         with:
           context: .
-          build-args: VERSION=${{ env.VERSION }}
           push: true             # reuses the cached build above
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

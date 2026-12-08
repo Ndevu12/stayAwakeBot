@@ -13,10 +13,252 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-08
+
+### Fixed
+- A governed merge, rebase or pull now follows the merge and rebase settings in your configuration
+  and the folder's, as git does: `merge.ff`, `merge.autoStash` and `rebase.autoStash`,
+  `merge.conflictStyle`, `rebase.updateRefs`, `rebase.rebaseMerges`, `rebase.forkPoint`,
+  `rebase.backend`, `merge.log`, `merge.renames` and `merge.directoryRenames`. A rebase leaves a
+  branch another worktree has checked out where it is, as git does, and any other governed command
+  that would move such a branch asks you first.
+
+## [0.20.0] - 2026-12-07
+
+### Added
+- When nothing could be fixed and confirmed findings need a person, `saw fix --pr --json` now says
+  so: `cause` is `needs-manual-review` on the `issue` record, and `blocked_by` names what a person
+  must handle, `history` for a forged merge commit and `file` for a file to remove or restore by
+  hand.
+- `saw scan --json` says when each finding went in: `went_in` gives the commit, its date, and
+  whether that commit is the finding's own, the one that added the text it matched, the last to
+  write its line, or the last to change a file it reads. A finding saw reads across two files, such as a package script an editor task
+  runs, names the other in `also_reads`. (#2114)
+
+### Security
+- `saw scan` is hardened against the repository it scans. Upgrade if you scan repositories you
+  do not trust, locally or in CI.
+- `saw mcp` is hardened against the project your editor has open. Upgrade if you open projects
+  you do not trust.
+- saw is hardened further against the folder it runs in, on every system. When `PATH`,
+  `PYTHONPATH`, `PYTHONHOME`, `PYTHONUSERBASE` or `PYTHONPYCACHEPREFIX` names that folder, saw now
+  says so; use absolute folders outside it.
+- saw's git hooks and its git stand-in are hardened against the folder git runs in. After
+  upgrading, run `saw hook repair`. The stand-in uses `SAW_BIN`, `SAW_REAL_GIT` and `SAW_REAL_GH`
+  only when they hold a full path, and says when one does not.
+
+### Fixed
+- A pnpm 12 install no longer reports its locked packages as off the lockfile (`ghost-package`).
+  saw now reads every YAML document of a `pnpm-lock.yaml`, so the dependency advisory audit covers
+  those projects again, and a package bundled inside a locked parent counts as the parent's own when
+  the parent's lockfile entry names it. (#2082)
+- `saw scan --pager` writes the report to the terminal itself when the pager is killed or closes
+  without reading it, instead of losing it. Quitting the pager, after reading all of the report
+  or part of it, writes nothing more.
+- `saw fix` lists a forged merge commit once for manual review, and its count of confirmed
+  findings counts each such commit once.
+- A finding in a commit names the branches that carry it, in the report and as `refs` in
+  `saw scan --json`. When only saw's own fix branches carry it, the report says so and gives the
+  `saw discard --branch` command to run once the base branch is clean. `saw fix --pr` names a fix
+  branch it pushed without a pull request, or an earlier one it passed over, with the same step.
+- `saw scan` no longer reads as complete when a repository has more merge commits than it checks;
+  it says how many it left unchecked. `saw fix` and `saw fix amend` still remove what they confirm
+  there, then name those merges and leave the repository for review.
+- Governed git no longer asks to run a command as typed when git leaves a merge, cherry-pick,
+  revert or rebase in progress, such as `git merge --no-commit`, `git cherry-pick -n`,
+  `git merge --squash` or one that stops for conflicts. saw checks the update and leaves the folder
+  as git would, with the next git command to run. When git refuses a command, such as
+  `git merge --ff-only` that cannot fast-forward, saw shows git's own message before asking whether
+  to run it as typed.
+- A governed `git pull` now leaves the folder as git's own pull does: `--no-commit`, `--squash`,
+  `--no-ff`, merge strategies and their options, `--signoff` and the merge message all take
+  effect, it follows `pull.rebase` and `pull.ff` from your global settings too, and it stops where
+  git stops. A pull that would also set the branch's upstream or update submodules asks you
+  first, and so does any governed command whose settings name a merge strategy git does not
+  include, and a merge or pull when merge options are set for a branch or your configuration
+  chooses its merge strategy. A pull reads numbers in its settings exactly as git does.
+
+## [0.19.0] - 2026-11-27
+
+### Added
+- The record your editor reads about a `saw govern` check now carries, for a held update, what the
+  terminal shows: the findings, the command and the folder it ran in, the next steps, and whether
+  `saw govern let-in` reviews it. `saw capabilities` lists `govern.status.held_details`.
+- `saw capabilities --json` names where `saw-git-standin` is installed, in `programs.git_standin`.
+- `saw govern classify --serve` answers one command per line of JSON on stdin, each as `saw govern
+  classify --json` answers it, without starting saw for every command. `saw capabilities` lists
+  `govern.classify.serve`.
+- saw's git stand-in, `saw-git-standin`, now ships on Windows, so an editor can put it in front of
+  git there as on macOS and Linux. `saw govern install` does not cover Windows terminals yet.
+- An editor can answer saw's git stand-in when git runs with no terminal, such as a pull from its
+  Git view: it names a folder in `SAW_GOVERN_QUESTIONS`, and saw writes each question there and
+  waits a bounded time for the answer, to run a command that cannot be checked or to let in an
+  update saw held. With no answer the folder stays as it is. `saw capabilities` lists `govern.questions`.
+
+### Changed
+- `saw govern classify` answers faster, most of all in a repository with many worktrees. Its
+  answers are the same.
+
+## [0.18.3] - 2026-11-27
+
+### Fixed
+- saw's Windows build compiles again: the guard that runs git without the folder's own programs is
+  built on the systems its stand-in runs on.
+
+## [0.18.2] - 2026-11-27
+
+### Added
+- `saw govern trust` keeps the programs a repository's own git settings start, such as its hooks or
+  a git-crypt filter, after asking you in a terminal; `--forget` stops keeping them.
+
+### Fixed
+- saw's git stand-in runs a git command it does not check, such as `git status` or `git commit`,
+  with the programs a repository's own git settings start only once you keep them, and without them
+  until then.
+- `saw govern classify` gives a `git config` command that reads its settings from a blob the same
+  settings as any other git command it does not check, so a fetch git makes for that blob starts none
+  of the folder's programs.
+
+## [0.18.1] - 2026-11-27
+
+### Fixed
+- `saw govern classify` and `saw govern prepare` find the repository a command acts on when the
+  environment saw runs in names it, such as an inherited `GIT_DIR`.
+
+## [0.18.0] - 2026-11-27
+
+### Fixed
+- `saw govern` checks every file an update rewrites, also one rewritten with the same size in the
+  same second it prepared the check.
+
+### Added
+- `saw govern apply --expect <state_id>` brings in exactly the update its own `prepare` checked, one
+  saw run at a time per holding directory, and `--json` names what happened in `outcome`. `saw govern
+  verdict` says where a folder is after an apply that did not finish.
+- `saw govern classify --json` says how saw reads a git or gh command line: whether it could be
+  read, its subcommand after aliases, the folder it acts on and whether saw checks it before it
+  runs, exactly as saw's git stand-in decides.
+- `saw govern classify --json` also says how to run a git command it does not check so that no
+  program the folder's own git settings name starts, in `run_with`, while your own identity,
+  signing, hooks, credential helpers and transports keep working. `saw capabilities` names it as
+  `govern.classify.run_with`.
+- An allowlist entry can name a `commit` by its full id in place of `path_glob`, and then accepts
+  that signature's finding in that one commit only. A shortened id is refused.
+
+### Fixed
+- `saw govern` never deletes a folder named as its holding directory: it refuses one inside any git
+  repository or holding files it did not put there, and clears only what it put there.
+- `saw govern` asks before a `git grep` that opens the files it finds in a program (`-O` or
+  `--open-files-in-pager`).
+- `saw govern` asks before a `git push` or `git ls-remote` that names a program to run, however the
+  option is shortened, or that reaches a repository on this machine.
+- saw's git stand-in runs a command directly only when its options, read as git reads them, name no
+  program to run, no file to write, no fetch and no repository on this machine, however they are
+  shortened. A `git push` or `git ls-remote` runs directly only when every address git names for it,
+  from the command or from the remote it would use, is a network address. A command with an option git does not take, or a shortened option that could mean more
+  than one, goes to saw first. Options that start a program you set up,
+  such as signing or your diff tool, still run directly.
+- `saw govern classify` names the git command a line runs when an alias shares that command's name,
+  as git ignores such an alias.
+- saw keeps its records of what it checked and let in only outside every git repository. When it
+  cannot, every check starts over: saw says so once on such a run, and `saw doctor` and `saw govern
+  status` say what to change.
+- `saw govern verdict` answers `let-in` only for a tree whose submodule links saw let in before, so
+  an update that brings a new submodule link is not counted as one saw let in.
+- A governed `git fetch --append` adds to `FETCH_HEAD` as git does, instead of replacing what it held.
+- In a terminal `saw govern install` covers, an update saw holds where there is no one to ask, such
+  as in a shell an agent runs, can now be let in: run `saw govern let-in` in a terminal, and saw
+  checks the same command again and asks you. The command it printed before could not let it in.
+
+## [0.17.7] - 2026-11-26
+
+### Fixed
+- On Windows, a scan of a folder finds an editor task that runs a package.json script carrying a
+  payload, as it does on macOS and Linux.
+- `saw govern` checks every file an update brings, including names that differ only in case and
+  paths too long to read the usual way.
+- After a pull, merge, checkout or rebase, saw's git hook checks every file it brought, including
+  names that differ only in case and paths too long to read the usual way.
+- `saw govern` checks each file exactly as it will be written into your folder. A command that has
+  git run other programs, such as `git rebase --exec`, is left for you to decide on.
+- `saw govern` checks a checkout, switch, merge or pull however its options are written, such as
+  `git checkout -m <branch>` or `git merge -m --abort <branch>`.
+- `saw govern` holds an update that changes the folder git runs your hooks from until you let it in,
+  even when nothing is found in it.
+- In a terminal `saw govern` covers, every git command that can bring files into the folder is
+  checked or asks you first, however it is spelled, including `git reset --hard` to a fetched commit.
+- Staging files your folder has not had, such as `git reset` to a fetched commit, is checked before
+  the index changes, and so is staging part of a file in your editor. A `gh` command that names its
+  repository with `-R` is checked too, and after a clone or a new worktree you chose to run
+  unchecked, the folder it created is scanned.
+- `saw govern` judges a git command by what it would write into your folder and its index, whatever
+  repository, index or objects the command or its environment names, against what saw let into the
+  folder before, never against where your branch points. What saw holds stays out of
+  the folder, and a clean update is written exactly as it was checked.
+- An update that changes a file a hook manager runs or reads, such as a husky, lefthook or
+  pre-commit hook, a file any of those names, a package.json script or Makefile a hook runs, or a
+  file your git configuration has git run or include, is held until you let it in, even when nothing
+  is found in it. A command that
+  points git at files in a working tree to run, such as setting `core.hooksPath`, or that copies hooks
+  from a folder in a working tree into a new repository, asks you first.
+- A git command that writes a file it names, such as `git diff --output`, that fetches through a
+  remote it adds or updates or through `git maintenance`, or that pushes into a repository with files
+  on this machine, asks you first.
+- In a terminal `saw govern` covers, a pull, merge or rebase that stops for conflicts is checked like
+  any other update. When it is clean, saw brings in exactly what it checked and leaves the conflicts
+  for you to resolve.
+- In a terminal `saw govern` covers, git runs as typed in a repository with no working tree, such as
+  a mirror clone, and saw never reports success for a command git did not run.
+- saw removes each temporary file it makes as soon as it is done with it, not only when the run ends.
+- On Windows, saw saves its own files, such as hook records, settings and what `saw govern` and
+  `saw watch` keep, refusing any link on the way as it does on macOS and Linux, and `saw harden`
+  places its controls, moves aside what is in their way and removes a known worm's staging kit
+  there too.
+- Each release publishes its container image to GHCR again, built from the same Linux wheel as the
+  release on PyPI.
+- A Ctrl-C that lands while saw is loading stops it with its one line, instead of sometimes printing a
+  traceback and carrying on.
+- `saw hook status` reports a repository whose saw hooks call a program that cannot run, and
+  `saw hook repair` rewrites them.
+
+## [0.17.6] - 2026-11-25
+
+### Added
+- Each release on GitHub carries a platform manifest naming the wheel for each system and
+  architecture, a requirements lock that pins saw and every dependency by hash, and the SBOM under
+  the release's name. The release's signed build provenance covers all three. See "Verify a release"
+  in the docs to check a file and install with every dependency pinned.
+
+### Changed
+- Reports saw keeps for you now stay in one place and survive a restart: a full report too large for
+  the terminal, a SARIF log that could not be written where asked, and reports whose folder cannot be
+  written. saw gives the full path each time.
+
+### Fixed
+- When an update `saw govern` checked cannot be written into the folder, saw puts back what it had
+  already changed before saying the folder was not changed, and tells you to check the folder when it
+  cannot put it back. Putting a folder back with `saw govern restore` does the same.
+- saw runs the real git even in a terminal where an editor's git stand-in comes first, so its own
+  git work is not slowed down or given the stand-in's settings.
+- `saw govern` no longer lets an update in over uncommitted work on a file the update changes. It
+  leaves the folder as it was and says uncommitted work would be overwritten, as `git pull` does.
+- The macOS wheel for Apple silicon is tagged for Apple silicon on macOS 11 or later, so an Intel Mac
+  never installs it.
+- A clean update `saw govern` checked lands in the folder even when the system's temporary folder is on
+  another filesystem, as it is by default on Arch and Fedora. When an update cannot land, saw says why.
+
+## [0.17.5] - 2026-11-24
+
+### Added
+- A wheel for Linux on ARM (aarch64), so `pip install stayawakebot` there installs saw complete.
+- Every file of a release is listed in its `SHA256SUMS` and carries signed build provenance; check
+  downloads with `sha256sum -c SHA256SUMS` or `gh attestation verify`.
+
 ### Fixed
 - In a terminal `saw govern` covers, creating a branch with `git switch -c` or `git checkout -b`
-  runs as typed. A new branch from another commit, going back with `git checkout -`, and a pull,
-  fetch, merge or rebase with `-n` are checked.
+  runs as typed.
+- Pressing Ctrl-C while a scan is starting its workers ends it with saw's one line, never a Python
+  error.
 
 ## [0.17.4] - 2026-11-22
 
@@ -2056,7 +2298,17 @@ _No user-facing changes were recorded for this release._
 Initial public release: Health sentinel (uptime monitoring) and Security sentinel (supply-chain worm
 detection, remediation, prevention) under one `stayawake` package.
 
-[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.17.4...HEAD
+[Unreleased]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.20.0...v0.20.1
+[0.20.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.19.0...v0.20.0
+[0.19.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.3...v0.19.0
+[0.18.3]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.2...v0.18.3
+[0.18.2]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.1...v0.18.2
+[0.18.1]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.18.0...v0.18.1
+[0.18.0]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.17.7...v0.18.0
+[0.17.7]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.17.6...v0.17.7
+[0.17.6]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.17.5...v0.17.6
+[0.17.5]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.17.4...v0.17.5
 [0.17.4]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.17.3...v0.17.4
 [0.17.3]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.17.2...v0.17.3
 [0.17.2]: https://github.com/Ndevu12/stayAwakeBot/compare/v0.17.1...v0.17.2

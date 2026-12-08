@@ -3,6 +3,8 @@
 and attributes that decide which of them apply. Reads configuration as data and never runs it."""
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import dataclasses
 import os
 import stat
@@ -79,6 +81,33 @@ class ExecSurface:
 
 
 
+_LISTED: contextvars.ContextVar[dict | None] = contextvars.ContextVar("saw_config_files_listed", default=None)
+
+
+@contextlib.contextmanager
+def each_file_listed_once():
+    """Within the block, list each configuration file with git once, however its path is spelled,
+    and again after it changes. A block inside another shares the outer one's listings."""
+    if _LISTED.get() is not None:
+        yield
+        return
+    token = _LISTED.set({})
+    try:
+        yield
+    finally:
+        _LISTED.reset(token)
+
+
+def _unchanged_file(path: Path) -> tuple | None:
+    """Name a file and its state: its device and inode with its size and change times. Takes the
+    path. Returns them, or None when the file cannot be looked at."""
+    try:
+        found = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return found.st_dev, found.st_ino, found.st_size, found.st_mtime_ns, found.st_ctime_ns
+
+
 def list_config_file(path: Path) -> tuple[list[tuple[str, str | None]], str | None]:
     """Read one configuration file as data, without following its includes. Takes the file.
     Returns its `(key, value)` pairs in file order and None, or no pairs and why it was not read;
@@ -92,6 +121,21 @@ def list_config_file(path: Path) -> tuple[list[tuple[str, str | None]], str | No
             return [], "too large to read"
     except OSError as exc:
         return [], type(exc).__name__
+    listed = _LISTED.get()
+    state = _unchanged_file(path) if listed is not None else None
+    if state is not None and state in listed:
+        pairs, why = listed[state]
+        return list(pairs), why
+    pairs, why = _listed_by_git(path)
+    if why is None and state is not None and state == _unchanged_file(path):
+        listed[state] = (tuple(pairs), why)
+    return pairs, why
+
+
+def _listed_by_git(path: Path) -> tuple[list[tuple[str, str | None]], str | None]:
+    """List one configuration file with git, without following its includes. Takes the file.
+    Returns its `(key, value)` pairs in file order and None, or no pairs and why git did not read
+    it."""
     res = run(None, ["config", "--file", str(path), "--no-includes", "--list", "-z"],
               timeout=LOCAL_TIMEOUT)
     if res is None:
@@ -220,7 +264,7 @@ def links_to_no_git_directory(work_tree: Path) -> bool:
     return False
 
 
-def _common_dir_of(git_dir: Path) -> Path:
+def common_dir_of(git_dir: Path) -> Path:
     """Find where a git directory keeps what its worktrees share. Takes it. Returns that path."""
     text = pathsafe.read_regular_text(git_dir / "commondir")
     return _resolve(git_dir, text.strip()) if text and text.strip() else git_dir
@@ -589,7 +633,7 @@ def repository_views(work_tree: Path) -> list[Path]:
     git_dir = _git_dir_of(work_tree) or (work_tree if is_git_directory(work_tree) else None)
     if git_dir is None:
         return []
-    common_dir = _common_dir_of(git_dir)
+    common_dir = common_dir_of(git_dir)
     scratch_surface = ExecSurface(work_tree)
     main = _main_worktree(common_dir, _repo_config(git_dir, common_dir, scratch_surface))
     places: dict = {}
@@ -608,7 +652,7 @@ def _read_repository(surface: ExecSurface, tree: Path | None, git_dir: Path, ask
     asks git, the settings files already read in this pass, and whether it is a submodule. Returns the
     hooks directory of the view at `git_dir`, and the git directory of every submodule its views
     hold, each with its working tree when one is known."""
-    common_dir = _common_dir_of(git_dir)
+    common_dir = common_dir_of(git_dir)
     collected: set[str] = set()
     unsure: list[str] = []
     opened: list[ConfigEntry] = []
@@ -670,13 +714,17 @@ def _submodules_of(surface: ExecSurface, git_dir: Path | None,
     return found
 
 
-def read_exec_surface(work_tree: Path, ask=repository_settings) -> ExecSurface | None:
+def read_exec_surface(work_tree: Path, ask=repository_settings, *,
+                      git_dir: Path | None = None) -> ExecSurface | None:
     """Read what git would execute for a working tree: by parsing the repository's settings, and then
     with git for the repository and every submodule at any depth, each in every view of it. Takes the
-    tree, and the function that asks git which settings it reads. Returns the surface, with everything
-    that could not be read listed in `unexamined`, or None when it is not a git working tree."""
+    tree, the function that asks git which settings it reads, and the git directory git gives a
+    command there, if another than the tree's own. Returns the surface, with what could not be read
+    listed in `unexamined`, or None for a folder that is no git working tree."""
     root = Path(work_tree)
     files_read: dict = {}
+    if git_dir is not None:
+        return _read_with_git(root, ask, files_read, Path(git_dir))
     surface = _read_by_parsing(root, files_read)
     if surface is None and not is_git_directory(root):
         return None
@@ -703,7 +751,7 @@ def _read_by_parsing(work_tree: Path, files_read: dict) -> ExecSurface | None:
     git_dir = _git_dir_of(work_tree)
     if git_dir is None or links_to_no_git_directory(work_tree):
         return None
-    common_dir = _common_dir_of(git_dir)
+    common_dir = common_dir_of(git_dir)
     surface = ExecSurface(work_tree, git_dir, common_dir)
     try:
         if not git_dir.is_dir():
@@ -772,15 +820,16 @@ def _join(surface: ExecSurface, with_git: ExecSurface) -> None:
     surface.unexamined = list(dict.fromkeys([*surface.unexamined, *with_git.unexamined]))
 
 
-def _read_with_git(work_tree: Path, ask, files_read: dict) -> ExecSurface | None:
+def _read_with_git(work_tree: Path, ask, files_read: dict, given: Path | None = None) -> ExecSurface | None:
     """Read what git would execute for a working tree with git's own answer: for the repository and
     every submodule at any depth, each in every view of it. Takes the tree, the function that asks git
-    which settings it reads, and the settings files already read in this pass. Returns the surface,
-    or None when it is neither a git working tree nor a bare repository."""
-    git_dir = _git_dir_of(work_tree) or (work_tree if is_git_directory(work_tree) else None)
+    which settings it reads, the settings files already read in this pass, and the git directory to
+    read in place of the tree's own. Returns the surface, or None for a folder that is neither a git
+    working tree nor a bare repository."""
+    git_dir = given or _git_dir_of(work_tree) or (work_tree if is_git_directory(work_tree) else None)
     if git_dir is None:
         return None
-    common_dir = _common_dir_of(git_dir)
+    common_dir = common_dir_of(git_dir)
     surface = ExecSurface(work_tree, git_dir, common_dir)
     try:
         if not git_dir.is_dir():

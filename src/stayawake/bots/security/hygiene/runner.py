@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from stayawake.utils.pathsafe import grade
+from stayawake.utils import onpath
 
 from .models import HygieneIssue, _WIPER_NOTE, could_not_read
 
@@ -72,7 +73,8 @@ def _run_tool(cmd: list[str]) -> str | None:
     """The tool's stdout, or None when it is absent or refuses. One helper, and `errors="replace"`
     so a byte a locale cannot decode is not the difference between an answer and silence."""
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=10)
+        r = subprocess.run(onpath.resolved(cmd), capture_output=True, text=True, errors="replace",
+                           timeout=10)
     except (FileNotFoundError, OSError, subprocess.SubprocessError):
         return None
     return r.stdout if r.returncode == 0 else None

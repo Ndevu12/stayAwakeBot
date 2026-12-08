@@ -49,6 +49,29 @@ saw scan --json > report.json             # machine-readable, full evidence
 saw scan -d /tmp/saw-reports              # opt-in redacted latest.json + latest.md
 ```
 
+A finding in a commit names the branches and tags that carry it, in a line under the finding
+(`on: main, dev`) and as `refs` in `--json`. When only saw's own fix branches carry it, the line
+reads `only on:` and gives the `saw discard --branch` command for that repository: once the base
+branch is clean, run it to remove them, and the finding goes with them.
+
+In `--json`, each finding says when what it matched went in, as `went_in`: the `commit`, its
+committer `date` and `how` saw knows it.
+
+| `how` | The commit |
+| --- | --- |
+| `commit` | The finding is in that commit. |
+| `added` | The commit that added the text the finding matched to its file. A later edit of the same line or file does not move it; if the text was removed and brought back, it is the commit that brought it back. |
+| `line` | The last commit that wrote the finding's line, when saw has no matched text to search for. |
+| `files` | The last commit that changed the finding's file, or any other file it reads (`also_reads`, `related_paths`, `payload_paths`). |
+
+`went_in` is `null` when the history cannot tell, and a note says why: a file that differs from
+the last commit or was never committed, a shallow clone (check out with full history, such as
+`fetch-depth: 0` on GitHub Actions), a link, anything inside `.git`, or too many findings to date
+in time. `line` and `files` name the last commit to touch the content, which may be a later edit.
+`went_in` says what the repository's stored history says. The `date` is the one recorded in the
+commit, which whoever made it can set, and history rewritten inside a local `.git` can name other
+commits: do not use either to decide whether a finding is new.
+
 On a terminal, a long sweep streams each target as it completes. A large sweep keeps the terminal to
 a bounded dashboard and moves per-finding evidence into a written report, whose path is printed on
 stderr — nothing is lost to scrollback, and you are never dropped into a pager. See

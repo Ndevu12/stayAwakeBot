@@ -35,11 +35,14 @@ targets:
     include_forks: false
     include_archived: false
 
-# Findings to ignore. Each rule MUST name a `signature`, optionally scoped by `path_glob`;
-# a bare `path_glob` is ignored.
+# Findings to ignore. Each rule MUST name a `signature`, optionally scoped by `path_glob` or by
+# `commit`, a commit's full id; a bare `path_glob` is ignored.
 #
 # The rules below cover this repository's own test material and are scoped to it.
 allowlist:
+  - {signature: evil-merge, commit: f75d2b92d102e73ecc38f9d0da3d2dbf6b857df8}
+  - {signature: evil-merge, commit: 0d63c24db636be8fa8289d4d9b0b1777cc8e0020}
+  - {signature: evil-merge, commit: c9a0f19b74b6d5fff84fc072f0d94826e9e86e25}
   - {signature: fake-font-fa-solid-400, path_glob: "tests/**"}
   - {signature: fake-font-text-woff, path_glob: "tests/**"}
   - {signature: camouflage-blockchain-readme, path_glob: "tests/**"}

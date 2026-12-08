@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import concurrent.futures as cf
+import contextlib
 import multiprocessing as mp
 import os
 from pathlib import Path
 import queue
 import signal
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
+
+from stayawake.utils import env
 
 PROCESS = "process"
 THREAD = "thread"
@@ -124,6 +128,8 @@ def run_ordered(fn: Callable[[Any], Any], items: Iterable[Any], *, jobs: int,
     if backend == THREAD:
         return _run_threaded(fn, work, workers, on_start, on_done)
     if backend == PROCESS:
+        if not _workers_can_ignore_the_working_directory():
+            return _run_inline(fn, work, on_start, on_done)
         return _run_process(fn, work, workers, on_start, on_done)
     raise ValueError(f"unknown backend {backend!r} (expected {PROCESS!r} or {THREAD!r})")
 
@@ -232,10 +238,52 @@ _WORKER_START_Q = None
 _PARENT_CHECK_SECONDS = 0.5
 
 
+_STOP_SIGNALS = tuple(getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name))
+
+
+@contextlib.contextmanager
+def _ctrl_c_held():
+    """Hold Ctrl-C and the other stop signals off while the block runs, and deliver them after."""
+    arrived: list[int] = []
+    previous_handlers = {}
+    if threading.current_thread() is threading.main_thread():
+        for number in _STOP_SIGNALS:
+            previous_handlers[number] = signal.signal(number, lambda signum, _frame: arrived.append(signum))
+    previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT}) if hasattr(signal, "pthread_sigmask") else None
+    try:
+        yield
+    finally:
+        if previous_mask is not None:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+        for number, handler in previous_handlers.items():
+            signal.signal(number, handler)
+        for number in dict.fromkeys(arrived):
+            signal.raise_signal(number)
+
+
+_SPAWN = mp.get_context("spawn")
+
+
+class _WorkerProcess(_SPAWN.Process):
+    """A worker process that starts with Ctrl-C held off."""
+
+    def start(self) -> None:
+        with _ctrl_c_held():
+            super().start()
+
+
+class _WorkerContext(type(_SPAWN)):
+    """The spawn context, starting each worker with Ctrl-C held off."""
+
+    Process = _WorkerProcess
+
+
 def _worker_init(start_q, parent_pid: int | None = None) -> None:
     global _WORKER_START_Q
     _WORKER_START_Q = start_q
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    if hasattr(signal, "pthread_sigmask"):
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGINT})
     _leave_the_callers_streams()
     if parent_pid is not None:
         threading.Thread(target=_exit_when_the_parent_is_gone, args=(parent_pid,), daemon=True).start()
@@ -327,16 +375,36 @@ def _terminate_pool(ex) -> None:
             pass
 
 
+def _workers_can_ignore_the_working_directory() -> bool:
+    """True when a worker this process starts can be kept from importing from the working directory.
+    A worker takes this process's interpreter options: under `-E` it ignores the setting that would
+    keep the directory off its import path, unless this process runs with `-P` (or `-I`), which
+    every worker then takes too. When it cannot, the work runs here instead, with the same results."""
+    return bool(sys.flags.safe_path) or not sys.flags.ignore_environment
+
+
 def _run_process(fn, work, workers, on_start, on_done) -> list[Outcome]:
-    ctx = mp.get_context("spawn")
-    start_q = ctx.Queue() if on_start else None
+    """Run the work in a pool of worker processes. Each worker, and the process that tracks their
+    shared resources, starts without the working directory on its import path: saw often runs inside
+    the repository it scans, and a module there must not load into a worker in place of Python's own."""
+    with env.child_pythons_ignore_the_working_directory():
+        return _run_pool(fn, work, workers, on_start, on_done)
+
+
+def _run_pool(fn, work, workers, on_start, on_done) -> list[Outcome]:
+    ctx = _WorkerContext()
+    with _ctrl_c_held():
+        start_q = ctx.Queue() if on_start else None
     ex = cf.ProcessPoolExecutor(max_workers=workers, mp_context=ctx,
                                 initializer=_worker_init, initargs=(start_q, os.getpid()))
     interrupted = False
     restore_signals = _stop_signals_interrupt()
     try:
-        return _pump(lambda i, item: ex.submit(_process_task, fn, i, item),
-                     start_q, work, on_start, on_done)
+        def submit(index, item):
+            with _ctrl_c_held():
+                return ex.submit(_process_task, fn, index, item)
+
+        return _pump(submit, start_q, work, on_start, on_done)
     except KeyboardInterrupt as stopped:
         interrupted = True
         _terminate_pool(ex)                            # stop in-flight workers FIRST (shutdown nils _processes)

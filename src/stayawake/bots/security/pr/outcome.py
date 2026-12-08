@@ -85,6 +85,7 @@ class Cause(Enum):
     HISTORY_TOO_LARGE_TO_ENUMERATE = "history-too-large-to-enumerate"
     HISTORY_INCOMPLETE = "history-incomplete"
     HISTORY_UNREADABLE = "history-unreadable"
+    MERGES_LEFT_UNCHECKED = "merges-left-unchecked"
     BRANCH_NAMES_NO_COMMIT = "branch-names-no-commit"
     SAVED_WORK_CLEANED_HERE = "saved-work-cleaned-here"
     PAYLOAD_REACHABLE_FROM_OTHER_REFS = "payload-reachable-from-other-refs"
@@ -323,6 +324,7 @@ _PHRASE = {
         "this clone does not hold its whole history — fetch it in full, then run this again",
     Cause.HISTORY_UNREADABLE:
         "git could not read {detail} — check the repository with `git fsck`, then run this again",
+    Cause.MERGES_LEFT_UNCHECKED: "{detail}, so the history is not called clean",
     Cause.BRANCH_NAMES_NO_COMMIT:
         "{detail} names no commit this clone holds — repair or delete it, then run this again",
     Cause.ARRIVALS_UNDECIDED:

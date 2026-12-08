@@ -120,6 +120,7 @@ class ScanOptions:
     confirm_remote_read: object = None
     deep: bool = False
     history: bool = False        # also read what the repository still stores on other refs
+    date_findings: bool = False  # say when each finding went in; only `--json` shows it
 
     def __post_init__(self):
         self.exclude_dirs = set(self.exclude_dirs) - {SAW_DIR}
@@ -139,6 +140,7 @@ class Target:
         self._walk_cache: list[str] | None = None
         self.read_errors: list[str] = []
         self.coverage_notes: list[str] = []
+        self.merges_left_unchecked: list[str] = []
         self.pruned_dirs: set[str] = set()
 
     @property
@@ -172,7 +174,7 @@ class Target:
                 self.pruned_dirs.update(d for d in dirnames if d in self.opts.exclude_dirs)
                 dirnames[:] = [d for d in dirnames if d not in self.opts.exclude_dirs]
                 for fn in filenames:
-                    cache.append(str((Path(dirpath) / fn).relative_to(self.root)))
+                    cache.append((Path(dirpath) / fn).relative_to(self.root).as_posix())
             self._walk_cache = cache
         yield from self._walk_cache
 
@@ -184,7 +186,7 @@ class Target:
         """
         where = getattr(err, "filename", None) or "?"
         try:
-            where = str(Path(where).relative_to(self.root))
+            where = Path(where).relative_to(self.root).as_posix()
         except (ValueError, TypeError):
             where = str(where)
         self.read_errors.append(f"{where}/: {type(err).__name__}")

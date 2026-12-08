@@ -14,6 +14,7 @@ from fnmatch import fnmatch
 from typing import Any
 
 from stayawake.utils import textsafe
+from stayawake.bots.security.went_in import date_findings
 from stayawake.bots.security.models import (CONFIRMED, HEURISTIC, INFORMATIONAL, RESIDUE,
                                             ROLLBACK_DIR, Finding, ScanResult, Severity,
                                             reported_only)
@@ -22,6 +23,7 @@ from stayawake.bots.security.matchers import REGISTRY
 from stayawake.bots.security.dependencies.installed import stated_at
 from stayawake.bots.security.signatures import every_signature
 from stayawake.lib import git as gitutil
+from stayawake.lib.git.object_id import full_object_id
 from stayawake.lib.git.run import one_pass, stalls_recorded
 
 
@@ -41,27 +43,54 @@ def _accepts_all_signatures(matcher) -> bool:
         return False
 
 
-def _allowed(finding: Finding, allowlist: list[dict[str, Any]]) -> bool:
-    """True if a finding is suppressed by the allowlist.
+_RULE_KEYS = frozenset({"signature", "path_glob", "commit", "evidence"})
 
-    A rule must name a `signature` to suppress. A bare `path_glob` (no signature)
-    is intentionally NOT honored — it would blanket-suppress *every* signature on
-    that path, so a fresh payload dropped under e.g. a test-fixtures glob would slip
-    through silently. Fixture allowlisting therefore requires `signature` (+ optional
-    `path_glob` to scope it, and an optional exact `evidence` to name one finding)."""
+
+def _unknown_keys(rule: dict[str, Any]) -> list[str]:
+    """Name the unknown keys of an allowlist rule. Takes the rule. Returns the keys, sorted."""
+    return sorted(str(key) for key in rule if key not in _RULE_KEYS)
+
+
+def unread_rule_notes(allowlist: list[dict[str, Any]] | None) -> list[str]:
+    """Write one note for each allowlist rule with an unknown key. Takes the allowlist. Returns the
+    notes."""
+    notes = []
+    for rule in allowlist or []:
+        if isinstance(rule, dict) and _unknown_keys(rule):
+            notes.append(f"An allowlist rule for {rule.get('signature', 'no signature')} has an unknown key "
+                         f"({', '.join(_unknown_keys(rule))}) and accepts nothing. Correct the rule in your "
+                         "saw config.")
+    return notes
+
+
+def _allowed(finding: Finding, allowlist: list[dict[str, Any]]) -> bool:
+    """Match a finding against each allowlist rule by its signature and by each `path_glob`, `commit`
+    and `evidence` the rule gives. Takes the finding and the allowlist. Returns whether a rule
+    matches."""
     for rule in allowlist or []:
         if not isinstance(rule, dict):
             continue                       # defensive: skip a non-mapping rule (config is validated upstream)
+        if _unknown_keys(rule):
+            continue
         sig = rule.get("signature")
         glob = rule.get("path_glob")
         if not sig or sig != finding.signature_id:
             continue                       # path-only rules are too broad — ignored
         if glob and not fnmatch(finding.path, glob):
             continue
+        if "commit" in rule and not _same_commit(rule["commit"], finding.commit_sha):
+            continue
         if "evidence" in rule and rule["evidence"] != finding.evidence:
             continue
         return True
     return False
+
+
+def _same_commit(named, found) -> bool:
+    """Compare the commit a rule names with the commit a finding came from, by full id. Takes the
+    rule's commit and the finding's. Returns whether they are the same commit."""
+    named_id = full_object_id(named)
+    return named_id is not None and named_id == full_object_id(found)
 
 
 def run_matchers(target, matcher_names: list[str],
@@ -94,10 +123,38 @@ def run_matchers(target, matcher_names: list[str],
     return out
 
 
+def _undated(finding) -> dict:
+    """A finding as `joined` compares it: without when it went in, which a scan of copies outside
+    the repository cannot know."""
+    return {key: value for key, value in finding.to_dict().items() if key != "went_in"}
+
+
+def joined(first: ScanResult, second: ScanResult) -> ScanResult:
+    """Join a second scan of the same update into the first. Takes both results. Returns the first,
+    now holding each finding, advisory, note and error of both once."""
+    for kept, added in ((first.findings, second.findings), (first.advisories, second.advisories),
+                        (first.informational, second.informational)):
+        seen = [_undated(item) for item in kept]
+        kept.extend(item for item in added if _undated(item) not in seen)
+    first.notes.extend(note for note in second.notes if note not in first.notes)
+    first.keep_first_error(second.error)
+    first.stored_payload = first.stored_payload or second.stored_payload
+    return first
+
+
+def unreadable(names) -> str:
+    """Name the paths a scan could not read. Takes the paths. Returns the sentence a result carries
+    as its error."""
+    unique = sorted(set(names))
+    shown = ", ".join(unique[:5]) + (" …" if len(unique) > 5 else "")
+    return f"{len(unique)} path(s) unreadable: {shown}"
+
+
 def finalize(display: str, source: str, by_matcher: dict[str, list[Finding]],
              matcher_order: list[str], read_errors: list[str], coverage_notes: list[str],
              opts, root, allowlist: list[dict[str, Any]] | None,
-             all_sigs: list[dict[str, Any]], is_repo: bool = True) -> ScanResult:
+             all_sigs: list[dict[str, Any]], is_repo: bool = True, *,
+             merges_left_unchecked: list[str] | None = None) -> ScanResult:
     """Turn raw per-matcher findings into a finished ScanResult. This is the SINGLE post-processing
     path shared by a sequential scan and a merged parallel scan — so a `-j` run is byte-identical to
     `-j 1`. Findings are consumed in `matcher_order` (the signatures' matcher order), preserving the
@@ -128,10 +185,12 @@ def finalize(display: str, source: str, by_matcher: dict[str, list[Finding]],
     # run fails CLOSED (service.scan turns any errored target into a non-zero exit). Findings from the
     # readable files are kept; the target is still marked errored.
     if read_errors and not result.error:
-        unique = sorted(set(read_errors))
-        shown = ", ".join(unique[:5]) + (" …" if len(unique) > 5 else "")
-        result.error = f"{len(unique)} path(s) unreadable: {shown}"
+        result.error = unreadable(read_errors)
+    if merges_left_unchecked:
+        result.merges_left_unchecked = "; ".join(dict.fromkeys(merges_left_unchecked))
+        result.error = "; ".join(filter(None, (result.error, result.merges_left_unchecked)))
     result.notes.extend(coverage_notes or [])
+    result.notes.extend(note for note in unread_rule_notes(allowlist) if note not in result.notes)
     note = _payload_merge_note(result.findings)
     if note:
         result.notes.append(note)
@@ -144,6 +203,8 @@ def finalize(display: str, source: str, by_matcher: dict[str, list[Finding]],
             note = _history_scope_note(root)
             if note:
                 result.notes.append(note)
+            if getattr(opts, "date_findings", False):
+                result.notes.extend(date_findings(result.findings, Path(root)))
     return result
 
 
@@ -164,8 +225,7 @@ def _grade_kept_copies(result: ScanResult, root: Path) -> None:
     git could not say which copies are kept."""
     copies = kept_copies.proven(root)
     if copies is None:
-        result.error = result.error or (f"git could not say what {ROLLBACK_DIR}/ holds; run "
-                                        "`saw scan` again")
+        result.keep_first_error(f"git could not say what {ROLLBACK_DIR}/ holds; run `saw scan` again")
         return
     if not copies:
         return
@@ -318,7 +378,7 @@ def _history_residue_note(root, opts, signatures, allowlist) -> HistoryReading:
         result = scan_target(target, signatures, allowlist)
         hits += [f for f in result.findings if f.confidence == CONFIRMED and not f.commit_sha]
         unread |= set(target.read_errors)
-        if result.error:
+        if result.error_besides_unchecked_merges:
             unread |= set(target.iter_files()) - {f.path for f in result.findings}
         elsewhere |= target.kept_elsewhere
     beyond = sum(max(len(v) - _HISTORY_ROUNDS, 0) for v in versions.values())
@@ -421,7 +481,8 @@ def _scan_target(target, signatures_by_matcher, allowlist, all_sigs, order) -> S
                         getattr(target, "read_errors", None) or [],
                         getattr(target, "coverage_notes", None) or [],
                         getattr(target, "opts", None), root,
-                        allowlist, all_sigs, getattr(target, "is_repo", True))
+                        allowlist, all_sigs, getattr(target, "is_repo", True),
+                        merges_left_unchecked=getattr(target, "merges_left_unchecked", None) or [])
     except Exception as exc:  # never let one bad repo abort the whole sweep
         return ScanResult(target=target.display, source=target.source,
                           error=f"{type(exc).__name__}: {exc}")

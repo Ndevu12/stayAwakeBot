@@ -2,6 +2,8 @@
 """One root per run, its release, and what survives it."""
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import shutil
 import tempfile
@@ -69,6 +71,17 @@ class TestReleaseTakesTheRunWithIt(OwnTempRoot):
         scratch.release()
         self.assertEqual([], scratch.held())
 
+    def test_a_released_file_is_removed_at_once(self):
+        made = scratch.new_file("askpass")
+        self.assertEqual("", scratch.release_path(made))
+        self.assertFalse(os.path.lexists(made))
+
+    def test_a_released_file_is_removed_while_a_report_is_kept(self):
+        scratch.kept_dir("report")
+        made = scratch.new_file("askpass")
+        self.assertEqual("", scratch.release_path(made))
+        self.assertFalse(os.path.lexists(made))
+
     def test_releasing_twice_is_not_an_error(self):
         scratch.new_dir("rollback")
         scratch.release()
@@ -84,10 +97,13 @@ class TestWhatTheOperatorWasGivenSurvives(OwnTempRoot):
         scratch.release()
         self.assertEqual("# report", (report / "latest.md").read_text())
 
-    def test_the_root_survives_while_it_holds_one(self):
-        scratch.kept_dir("report")
+    def test_a_kept_area_is_in_saws_reports_home_and_the_root_still_goes(self):
+        report = scratch.kept_dir("the full report")
+        scratch.new_dir("rollback")
         scratch.release()
-        self.assertEqual(1, len(self._roots()))
+        self.assertEqual(report.parent, self.tmp / "state" / "saw" / "reports" / "the-full-report")
+        self.assertTrue(report.is_dir())
+        self.assertEqual([], self._roots())
 
     def test_the_root_goes_when_nothing_was_kept(self):
         scratch.new_dir("rollback")
@@ -121,3 +137,50 @@ class TestATeardownThatFailsIsReported(OwnTempRoot):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAnAreaSharesAFolderFilesystem(OwnTempRoot):
+    """Check that an area can be made on the filesystem of a given folder."""
+
+    def test_on_the_runs_filesystem_the_area_is_under_the_root(self):
+        folder = Path(tempfile.mkdtemp(dir=str(self.tmp))).resolve()
+        made = scratch.new_dir("handover", on_filesystem_of=folder)
+        self.assertIn(scratch.root(), made.parents)
+
+    def test_on_another_filesystem_the_area_is_made_in_the_folder_and_released(self):
+        folder = Path(tempfile.mkdtemp(dir=str(self.tmp))).resolve()
+        with mock.patch.object(scratch, "_same_filesystem", return_value=False):
+            made = scratch.new_dir("handover", on_filesystem_of=folder)
+            second = scratch.new_dir("handover", on_filesystem_of=folder)
+        self.assertEqual((made.parent, second.parent), (folder, folder))
+        self.assertTrue(made.name.startswith(f"{scratch.ROOT_PREFIX}handover-"))
+        self.assertIn(made, [area.path for area in scratch.held()])
+        self.assertEqual(scratch.release_path(made), "")
+        self.assertFalse(made.exists())
+        self.assertEqual(scratch.release(), [])
+        self.assertFalse(second.exists())
+        self.assertTrue(folder.is_dir())
+
+
+class TestADestinationIsTheNamedFolderOrOneSawKeeps(OwnTempRoot):
+    """Check where what the operator asked for is written."""
+
+    def test_a_writable_folder_is_the_destination_and_keeps_no_trace_of_the_check(self):
+        target = self.tmp / "reports"
+        self.assertEqual(scratch.destination_dir(target, "security reports"), target)
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_an_unwritable_folder_sends_it_to_saws_reports_home_and_says_so(self):
+        blocker = self.tmp / "blocker"
+        blocker.write_text("not a folder\n")
+        target = blocker / "security"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            got = scratch.destination_dir(target, "security reports")
+        self.assertEqual(got.parent, self.tmp / "state" / "saw" / "reports" / "security-reports")
+        self.assertTrue(got.is_dir())
+        self.assertIn(f"error: security reports directory {target} cannot be written", err.getvalue())
+        self.assertIn(f"saw wrote the security reports to {got} instead.", err.getvalue())
+        scratch.release()
+        self.assertTrue(got.is_dir())
+

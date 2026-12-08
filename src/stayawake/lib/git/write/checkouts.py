@@ -27,7 +27,7 @@ def _common_dir(repo: str | Path) -> Path | None:
 def _read(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8", errors="replace").strip()
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return ""
 
 
