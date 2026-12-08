@@ -3,6 +3,7 @@
 
     python -m tests.parity                  # main at the pinned commit against this checkout
     python -m tests.parity --actual main    # main against itself
+    python -m tests.parity --actual rust    # main against the Rust saw in this checkout
 
 Set SAW_PARITY_REPOSITORIES to a list of real repositories to add them to the corpus.
 """
@@ -53,12 +54,13 @@ def expected_answer(main: sides.Side, commit: str, variant: str, args: list[str]
 def main(argv: list[str] | None = None) -> int:
     """Run the comparison. Takes the command line. Returns 0 when every variant matches, else 1."""
     parser = argparse.ArgumentParser(prog="python -m tests.parity")
-    parser.add_argument("--actual", default="this", help="'this' (this checkout) or 'main'")
+    parser.add_argument("--actual", default="this", choices=("this", "main", "rust"),
+                        help="'this' (this checkout), 'main', or 'rust' (the Rust saw in this checkout)")
     options = parser.parse_args(argv)
     cache = cache_dir()
     commit = PIN.read_text().strip()
     main_saw = sides.main_at(commit, cache)
-    actual = main_saw if options.actual == "main" else sides.this_checkout()
+    actual = {"main": lambda: main_saw, "this": sides.this_checkout, "rust": sides.rust_build}[options.actual]()
     targets = [str(t) for t in corpus.build(cache / "corpus")]
     listing = real_repositories.list_path()
     if listing:
