@@ -18,6 +18,7 @@ fn data(value: &Value) -> Data {
         ("sz", v) => Data::Text(text(v)),
         ("dword", v) => Data::Number(v.as_u64().unwrap_or(0)),
         ("multi", v) => Data::Texts(v.as_array().into_iter().flatten().map(text).collect()),
+        ("binary", v) => Data::Bytes(v.as_array().into_iter().flatten().filter_map(|b| b.as_u64()).map(|b| b as u8).collect()),
         _ => Data::Empty,
     }
 }
