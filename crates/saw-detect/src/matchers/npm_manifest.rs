@@ -70,7 +70,7 @@ impl Matcher for NpmManifestMatcher {
             }
             let text = target.read_text(&path).unwrap_or_default();
             let span = object_spans(&text, "scripts").first().copied();
-            let scripts = all_scripts(&text).map_err(|error| MatcherError::Unreadable { path: path.clone(), error })?;
+            let scripts = all_scripts(&text).map_err(|error| MatcherError::Unreadable { path: path.clone(), error: error.into() })?;
             for (key, command) in scripts {
                 let lifecycle_key = key.as_str().is_some_and(|key| NPM_LIFECYCLE_KEYS.contains(&key));
                 let applicable: Vec<&(&Signature, Pattern)> = lifecycle.iter().filter(|_| lifecycle_key).chain(run.iter()).collect();

@@ -2,19 +2,28 @@
 //! serves.
 
 pub mod base;
+pub mod command_shape;
 pub mod content;
 pub mod destructive;
+pub mod editor_task;
 pub mod filename;
 pub mod heuristic;
 pub mod npm_manifest;
 pub mod obfuscation;
+pub mod payload_command;
+pub mod structural;
+pub mod symlink;
+pub mod task_package_script;
+pub mod workflow;
 
 use std::fmt;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_utils::json::reading::JsonError;
+use saw_utils::yaml::YamlError;
 
 use saw_utils::patterns::PatternError;
+use crate::matchers::symlink::Links;
 use crate::signatures::Signature;
 
 /// The name of every matcher a signature may name, in the order main registers them.
@@ -55,6 +64,9 @@ pub trait Target {
 
     /// Tell whether build outputs are inspected for packed code. Returns the answer.
     fn scan_build_outputs(&self) -> bool;
+
+    /// List the folder's symlinks, without following them. Returns them.
+    fn links(&self) -> Links;
 }
 
 /// A finding and the exact text its signature matched, when it matched text.
@@ -84,7 +96,35 @@ pub enum MatcherError {
     /// A pattern does not compile or ran past its step budget.
     Pattern(PatternError),
     /// A file raised an error main's reader lets through, named by its path in the folder.
-    Unreadable { path: String, error: JsonError },
+    Unreadable { path: String, error: FileError },
+}
+
+/// The error main's reader raises on a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileError {
+    Json(JsonError),
+    Yaml(YamlError),
+}
+
+impl From<JsonError> for FileError {
+    fn from(error: JsonError) -> FileError {
+        FileError::Json(error)
+    }
+}
+
+impl From<YamlError> for FileError {
+    fn from(error: YamlError) -> FileError {
+        FileError::Yaml(error)
+    }
+}
+
+impl fmt::Display for FileError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FileError::Json(error) => error.fmt(formatter),
+            FileError::Yaml(error) => error.fmt(formatter),
+        }
+    }
 }
 
 impl From<PatternError> for MatcherError {
