@@ -91,7 +91,7 @@ impl Signature {
 /// value names none.
 pub fn severity_of(stated: Option<&Value>) -> Severity {
     let written = stated.map_or_else(|| "None".to_string(), Value::python_str);
-    match written.trim_matches(crate::patterns::is_space).to_uppercase().as_str() {
+    match written.trim_matches(saw_model::python_text::characters::is_space).to_uppercase().as_str() {
         "LOW" => Severity::Low,
         "HIGH" => Severity::High,
         "CRITICAL" => Severity::Critical,

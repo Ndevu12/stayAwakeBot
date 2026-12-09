@@ -79,7 +79,7 @@ impl Matcher for NpmManifestMatcher {
                 }
                 let line = line_of_entry(&text, &key, &command, span);
                 for (signature, pattern) in applicable {
-                    if pattern.is_match(&command) {
+                    if pattern.is_match(&command)? {
                         let mut finding = finding_of(signature, &path);
                         finding.severity = severity_of(stated_at(signature, "severity", &path));
                         finding.line = line;

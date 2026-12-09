@@ -85,7 +85,7 @@ fn without_trailing_commas(code: &str) -> String {
             continue;
         }
         if bytes[index] == b',' {
-            let rest = code[index + 1..].trim_start_matches(crate::patterns::is_space);
+            let rest = code[index + 1..].trim_start_matches(saw_model::python_text::characters::is_space);
             if rest.starts_with('}') || rest.starts_with(']') {
                 kept.extend_from_slice(&bytes[kept_from..index]);
                 kept_from = index + 1;
