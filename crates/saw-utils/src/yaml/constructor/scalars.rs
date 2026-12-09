@@ -12,7 +12,7 @@ use crate::text_forms::quoted_text;
 use super::super::error::YamlError;
 use super::super::nodes::{NodeId, NodeValue};
 use super::super::scanner::Scanned;
-use crate::encodings::surrogate_text::SurrogateText;
+use crate::encodings::surrogate_text::{SurrogateText, replacing_surrogates};
 use super::{Constructor, MAX_VALUE_CHAIN, VALUE_TAG};
 use crate::read_error::ReadErrorKind;
 
@@ -66,7 +66,7 @@ impl Constructor<'_> {
     fn scalar_string(&mut self, node: NodeId) -> Scanned<String> {
         Ok(match self.scalar_text(node)? {
             SurrogateText::Text(text) => text,
-            SurrogateText::CodePoints(points) => points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect(),
+            SurrogateText::CodePoints(points) => replacing_surrogates(&points),
         })
     }
 

@@ -2,6 +2,7 @@
 
 use super::shared::write_once;
 use super::{Shared, Value};
+use crate::encodings::surrogate_text::replacing_surrogates;
 use crate::text_forms::{float_text, quoted_bytes, quoted_code_points, quoted_text};
 
 impl Value {
@@ -9,7 +10,7 @@ impl Value {
     pub fn display_text(&self) -> String {
         match self {
             Value::Text(text) => text.clone(),
-            Value::TextWithSurrogates(points) => points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect(),
+            Value::TextWithSurrogates(points) => replacing_surrogates(points),
             Value::Date(date) => date.display_text(),
             Value::DateTime(moment) => moment.display_text(),
             other => other.repr_text(),

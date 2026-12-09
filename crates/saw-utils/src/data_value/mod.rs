@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use crate::numbers::UnboundedInt;
-use crate::encodings::surrogate_text::SurrogateText;
+use crate::encodings::surrogate_text::{SurrogateText, replacing_surrogates};
 
 mod document;
 mod repr;
@@ -72,7 +72,7 @@ impl Value {
     pub fn as_text_replacing_surrogates(&self) -> Option<String> {
         match self {
             Value::Text(text) => Some(text.clone()),
-            Value::TextWithSurrogates(points) => Some(points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect()),
+            Value::TextWithSurrogates(points) => Some(replacing_surrogates(points)),
             _ => None,
         }
     }
