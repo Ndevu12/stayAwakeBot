@@ -146,6 +146,8 @@ dependencies = [
  "saw-detect",
  "saw-model",
  "saw-platform",
+ "saw-utils",
+ "serde_json",
 ]
 
 [[package]]
