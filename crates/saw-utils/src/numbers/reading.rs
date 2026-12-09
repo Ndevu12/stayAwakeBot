@@ -2,6 +2,7 @@
 
 use crate::text_forms::quoted_text;
 use super::UnboundedInt;
+use super::nearest_float::nearest_float;
 use crate::characters::{decimal_value, is_space};
 
 const MAX_DECIMAL_DIGITS: usize = 4300;
@@ -107,7 +108,10 @@ pub fn float_from_text(text: &str) -> Result<f64, NumberReadingError> {
     if previous == '_' || !is_float_form(&written) {
         return Err(invalid());
     }
-    written.parse::<f64>().map_err(|_| invalid())
+    if written.trim_start_matches(['+', '-']).starts_with(|ch: char| ch.is_ascii_alphabetic()) {
+        return written.parse::<f64>().map_err(|_| invalid());
+    }
+    nearest_float(&written).map_err(|_| invalid())
 }
 
 /// Tell whether text has the form Python's float reader takes: a decimal number with an

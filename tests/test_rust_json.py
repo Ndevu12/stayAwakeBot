@@ -7,7 +7,7 @@ import sys
 import unittest
 
 from tests.support.rust_probe import REPO_ROOT, ProbeCase
-from tests.support.json_corpus import BYTES, TEXTS
+from tests.support.json_corpus import BYTES, LONG_FLOATS, TEXTS
 from tests.support.typed_tree import typed
 
 FUZZ_SEED = 20261209
@@ -71,7 +71,8 @@ class JsonReadsAsMainReadsIt(ProbeCase):
         self.assert_same_as_main(raw + [data.decode("utf-8") for data in raw])
 
     def test_crafted_texts_read_as_main_reads_them(self):
-        self.assert_same_as_main(TEXTS + [f'{{"k": {text}}}' for text in TEXTS] + [f"[{text}]" for text in TEXTS])
+        crafted = TEXTS + LONG_FLOATS
+        self.assert_same_as_main(crafted + [f'{{"k": {text}}}' for text in crafted] + [f"[{text}]" for text in crafted])
 
     def test_crafted_bytes_read_as_main_reads_them(self):
         self.assert_same_as_main(BYTES + [text.encode(codec) for text in TEXTS[:60] for codec in

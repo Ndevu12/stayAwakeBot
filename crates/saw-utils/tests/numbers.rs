@@ -54,3 +54,18 @@ fn bad_utf8_is_named_as_main_names_it() {
     assert_eq!(decode_error_text(b"\xe2\x82A").as_deref(), Some("'utf-8' codec can't decode bytes in position 0-1: invalid continuation byte"));
     assert_eq!(decode_error_text(b"\xed\xa0\x80").as_deref(), Some("'utf-8' codec can't decode byte 0xed in position 0: invalid continuation byte"));
 }
+
+#[test]
+fn a_decimal_shift_and_an_exponent_of_any_length_combine_before_rounding() {
+    let zeros = "0".repeat(655_359);
+    assert_eq!(float_from_text(&format!("0.{zeros}1e655360")), Ok(1.0));
+    assert_eq!(float_from_text(&format!("1{zeros}0e-655360")), Ok(1.0));
+    assert!(float_from_text(&format!("-0.{zeros}e655360")).is_ok_and(|zero| zero == 0.0 && zero.is_sign_negative()));
+    assert_eq!(float_from_text("1e-655360"), Ok(0.0));
+    assert!(float_from_text("-1e-655360").is_ok_and(|zero| zero == 0.0 && zero.is_sign_negative()));
+    assert_eq!(float_from_text("1e655360"), Ok(f64::INFINITY));
+    assert_eq!(float_from_text("-1e99999999999999999999999"), Ok(f64::NEG_INFINITY));
+    assert_eq!(float_from_text(&format!("9007199254740993{}1e-1001", "0".repeat(1000))), Ok(9_007_199_254_740_994.0));
+    assert_eq!(float_from_text("9007199254740993"), Ok(9_007_199_254_740_992.0));
+    assert_eq!(float_from_text(&format!("0.{}17976931348623157e70309", "0".repeat(70_000))), Ok(f64::MAX));
+}

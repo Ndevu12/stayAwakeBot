@@ -10,7 +10,7 @@ import unittest
 import yaml
 
 from tests.support.rust_probe import REPO_ROOT, ProbeCase
-from tests.support.yaml_corpus import COLLECTIONS, DOCUMENT_STREAMS, MALFORMED, SCALARS
+from tests.support.yaml_corpus import COLLECTIONS, DOCUMENT_STREAMS, LONG_FLOATS, MALFORMED, SCALARS
 from tests.support.yaml_reference import REFERENCE_VERSION, main_answer
 
 FUZZ_SEED = 20261209
@@ -82,7 +82,7 @@ class YamlReadsAsMainReadsIt(ProbeCase):
         self.assert_same_as_main(texts)
 
     def test_every_scalar_style_resolves_and_constructs_as_main_does(self):
-        self.assert_same_as_main(SCALARS + [f"key: {scalar}\n" for scalar in SCALARS] + [f"[{s}]" for s in SCALARS])
+        self.assert_same_as_main(SCALARS + LONG_FLOATS + [f"key: {scalar}\n" for scalar in SCALARS] + [f"[{s}]" for s in SCALARS])
 
     def test_collections_anchors_merges_and_tags_construct_as_main_does(self):
         self.assert_same_as_main(COLLECTIONS)
