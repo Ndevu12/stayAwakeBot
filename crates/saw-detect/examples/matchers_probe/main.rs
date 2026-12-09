@@ -9,6 +9,7 @@ use std::path::Path;
 
 use serde_json::{Value as Json, json};
 
+use saw_detect::matchers::config_secret::ConfigSecretMatcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_detect::matchers::destructive::{DestructiveMatcher, WipeVerdict};
 use saw_detect::matchers::filename::FilenameMatcher;
@@ -61,6 +62,7 @@ fn scan_answer(request: &Json) -> Json {
         "symlink" => Box::new(SymlinkMatcher::new(Box::new(stand_in_dependency_cache))),
         "task-package-script" => Box::new(TaskPackageScriptMatcher::new(corroborators(), every)),
         "workflow-yaml" => Box::new(WorkflowMatcher),
+        "config-secret" => Box::new(ConfigSecretMatcher),
         "structural-json" => Box::new(StructuralMatcher::new(corroborators(), every)),
         "git-exec-surface" => {
             Box::new(GitExecSurfaceMatcher::new(corroborators(), every, git_exec::stand_in_saws_own_hooks(), Box::new(stand_in_analysis)))

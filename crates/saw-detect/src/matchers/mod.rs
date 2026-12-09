@@ -3,6 +3,7 @@
 
 pub mod base;
 pub mod command_shape;
+pub mod config_secret;
 pub mod content;
 pub mod destructive;
 pub mod editor_task;
