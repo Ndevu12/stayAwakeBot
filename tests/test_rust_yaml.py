@@ -41,7 +41,7 @@ def unescaped(match: re.Match) -> str:
     return chr(int(match[1][1:], 16)) if int(match[1][1:], 16) >= 0x80 else match[0]
 
 
-def read_differently_by_this_python(text: str, rust: dict, main: dict) -> bool:
+def read_differently_by_this_interpreter(text: str, rust: dict, main: dict) -> bool:
     """Tell whether a difference is one the running Python makes and Python 3.14 does not, or the
     known gap of saw's text repr: non-ASCII characters Python escapes. Takes the text and both
     answers. Returns the answer."""
@@ -63,7 +63,7 @@ class YamlReadsAsMainReadsIt(DetectProbeCase):
         answers = self.probe([{"utf8_hex": text.encode().hex(), "all": every_document} for text in texts])
         expected = [main_answer(text, every_document) for text in texts]
         differing = [(text, rust, main) for text, rust, main in zip(texts, answers, expected)
-                     if rust != main and not read_differently_by_this_python(text, rust, main)]
+                     if rust != main and not read_differently_by_this_interpreter(text, rust, main)]
         self.assertEqual(differing[:5], [], f"{len(differing)} of {len(texts)} texts read differently")
 
     def outcomes(self, texts: list[str]) -> list[str]:

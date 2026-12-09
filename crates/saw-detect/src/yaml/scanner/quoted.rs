@@ -2,7 +2,7 @@
 
 use super::super::error::{Mark, YamlError, quoted};
 use super::super::reader::{is_blank_or_end, is_break};
-use saw_model::python_text::surrogate_text::PythonTextBuilder;
+use saw_model::python_text::surrogate_text::SurrogateTextBuilder;
 use super::super::tokens::{Token, TokenKind};
 use super::{Scanned, Scanner};
 use saw_model::python_text::exception::PythonException;
@@ -37,7 +37,7 @@ fn escape_replacement(ch: char) -> Option<char> {
 
 impl Scanner {
     pub(super) fn scan_flow_scalar(&mut self, double: bool) -> Scanned<Token> {
-        let mut chunks = PythonTextBuilder::default();
+        let mut chunks = SurrogateTextBuilder::default();
         let start = self.reader.mark();
         let quote = self.reader.peek(0);
         self.reader.forward(1);
@@ -51,7 +51,7 @@ impl Scanner {
         Ok(Token::new(TokenKind::Scalar { value: chunks.finish(), plain: false, style }, start, self.reader.mark()))
     }
 
-    fn scan_flow_scalar_non_spaces(&mut self, double: bool, start: Mark, chunks: &mut PythonTextBuilder) -> Scanned<()> {
+    fn scan_flow_scalar_non_spaces(&mut self, double: bool, start: Mark, chunks: &mut SurrogateTextBuilder) -> Scanned<()> {
         loop {
             let mut length = 0;
             while !("'\"\\".contains(self.reader.peek(length)) || is_blank_or_end(self.reader.peek(length))) {
@@ -78,7 +78,7 @@ impl Scanner {
     }
 
     /// Read the escape after a backslash. Takes the scalar's mark and the text read before it.
-    fn scan_escape(&mut self, start: Mark, chunks: &mut PythonTextBuilder) -> Scanned<()> {
+    fn scan_escape(&mut self, start: Mark, chunks: &mut SurrogateTextBuilder) -> Scanned<()> {
         let ch = self.reader.peek(0);
         let digits = match ch {
             'x' => 2,
@@ -115,7 +115,7 @@ impl Scanner {
         Ok(())
     }
 
-    fn scan_flow_scalar_spaces(&mut self, start: Mark, chunks: &mut PythonTextBuilder) -> Scanned<()> {
+    fn scan_flow_scalar_spaces(&mut self, start: Mark, chunks: &mut SurrogateTextBuilder) -> Scanned<()> {
         let mut length = 0;
         while matches!(self.reader.peek(length), ' ' | '\t') {
             length += 1;

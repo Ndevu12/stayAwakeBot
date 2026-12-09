@@ -1,6 +1,6 @@
 //! Decides the tag of an untagged scalar from its text, as main's YAML 1.1 resolver does.
 
-use saw_model::python_text::surrogate_text::PythonText;
+use saw_model::python_text::surrogate_text::SurrogateText;
 
 pub const STR_TAG: &str = "tag:yaml.org,2002:str";
 pub const DEFAULT_SEQUENCE_TAG: &str = "tag:yaml.org,2002:seq";
@@ -52,7 +52,7 @@ impl Implicit {
 
 /// Decide the tag of a scalar with no tag or the '!' tag. Takes its text and whether it may be
 /// read like a plain scalar. Returns the tag.
-pub fn resolve_scalar(value: &PythonText, implicit: (bool, bool)) -> &'static str {
+pub fn resolve_scalar(value: &SurrogateText, implicit: (bool, bool)) -> &'static str {
     let Some(text) = value.as_str().filter(|_| implicit.0) else { return STR_TAG };
     let candidates: &[Implicit] = match text.chars().next() {
         None => &[Implicit::Null],

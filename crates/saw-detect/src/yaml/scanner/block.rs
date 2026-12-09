@@ -2,7 +2,7 @@
 
 use super::super::error::{Mark, quoted};
 use super::super::reader::{is_break, is_break_or_end, is_space_or_end};
-use saw_model::python_text::surrogate_text::PythonText;
+use saw_model::python_text::surrogate_text::SurrogateText;
 use super::super::tokens::{Token, TokenKind};
 use super::{Scanned, Scanner};
 
@@ -58,7 +58,7 @@ impl Scanner {
             chunks.push_str(&breaks.concat());
         }
         let style = Some(if folded { '>' } else { '|' });
-        Ok(Token::new(TokenKind::Scalar { value: PythonText::Text(chunks), plain: false, style }, start, end))
+        Ok(Token::new(TokenKind::Scalar { value: SurrogateText::Text(chunks), plain: false, style }, start, end))
     }
 
     /// Read the chomping and indentation indicators. Takes the scalar's mark. Returns whether to

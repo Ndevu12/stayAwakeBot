@@ -41,7 +41,7 @@ def mutated(document, pieces: list, chooser: random.Random):
     return document
 
 
-def read_differently_by_this_python(rust: dict, main: dict) -> bool:
+def read_differently_by_this_interpreter(rust: dict, main: dict) -> bool:
     """Tell whether a difference is one the running Python makes and Python 3.14 does not. Takes
     both answers. Returns the answer."""
     rust_error, main_error = rust.get("error", [""]), main.get("error", [""])
@@ -59,7 +59,7 @@ class JsonReadsAsMainReadsIt(DetectProbeCase):
                     {"utf8_hex": d.encode("utf-8", "surrogatepass").hex(), "format": "json"} for d in documents]
         answers = self.probe(requests)
         differing = [(document, rust, main) for document, rust, main in zip(documents, answers, map(main_answer, documents))
-                     if rust != main and not read_differently_by_this_python(rust, main)]
+                     if rust != main and not read_differently_by_this_interpreter(rust, main)]
         self.assertEqual(differing[:5], [], f"{len(differing)} of {len(documents)} documents read differently")
 
     def test_every_json_file_in_the_repository_reads_as_main_reads_it(self):

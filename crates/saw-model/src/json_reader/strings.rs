@@ -1,6 +1,6 @@
 //! Reads a JSON string as main's JSON scanner does in strict mode.
 
-use crate::python_text::surrogate_text::{PythonText, PythonTextBuilder};
+use crate::python_text::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
 use super::JsonError;
 
@@ -16,10 +16,10 @@ fn four_hex(points: &[u32], at: usize) -> Option<u32> {
 
 /// Read a string whose opening quote is just before a position. Takes the code points and the
 /// position. Returns the text and the position after the closing quote, or the error.
-pub fn scan_string(points: &[u32], start: usize) -> Result<(PythonText, usize), JsonError> {
+pub fn scan_string(points: &[u32], start: usize) -> Result<(SurrogateText, usize), JsonError> {
     let begin = start - 1;
     let length = points.len();
-    let mut text = PythonTextBuilder::default();
+    let mut text = SurrogateTextBuilder::default();
     let mut end = start;
     loop {
         let mut next = end;

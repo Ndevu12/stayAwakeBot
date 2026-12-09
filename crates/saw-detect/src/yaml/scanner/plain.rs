@@ -1,7 +1,7 @@
 //! Scans plain scalars, the unquoted ones whose type the resolver decides.
 
 use super::super::reader::{is_blank_or_end, is_break};
-use saw_model::python_text::surrogate_text::PythonText;
+use saw_model::python_text::surrogate_text::SurrogateText;
 use super::super::tokens::{Token, TokenKind};
 use super::Scanner;
 
@@ -39,7 +39,7 @@ impl Scanner {
                 break;
             }
         }
-        Token::new(TokenKind::Scalar { value: PythonText::Text(chunks), plain: true, style: None }, start, end)
+        Token::new(TokenKind::Scalar { value: SurrogateText::Text(chunks), plain: true, style: None }, start, end)
     }
 
     /// Take the spaces and line breaks after a piece of a plain scalar. Returns what they fold

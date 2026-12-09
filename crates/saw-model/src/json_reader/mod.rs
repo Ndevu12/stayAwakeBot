@@ -28,7 +28,7 @@ impl JsonError {
     }
 
     /// Build an error. Takes the exception and its text. Returns the error.
-    fn python(exception: PythonException, text: String) -> JsonError {
+    fn raised(exception: PythonException, text: String) -> JsonError {
         JsonError { exception, text }
     }
 
@@ -39,7 +39,7 @@ impl JsonError {
         let line = before.iter().filter(|point| **point == 0x0a).count() + 1;
         let column = before.iter().rposition(|point| *point == 0x0a).map_or(position + 1, |newline| position - newline);
         let text = format!("{message}: line {line} column {column} (char {position})");
-        JsonError::python(PythonException::JSONDecodeError, text)
+        JsonError::raised(PythonException::JSONDecodeError, text)
     }
 }
 
@@ -64,6 +64,6 @@ pub fn loads(text: &str) -> Result<Value, JsonError> {
 /// Read a JSON document from bytes as `json.loads` reads bytes, its encoding told from its first
 /// bytes. Takes the bytes. Returns the value, or the error main raises.
 pub fn loads_bytes(bytes: &[u8]) -> Result<Value, JsonError> {
-    let points = encoding::decoded(bytes).map_err(|text| JsonError::python(PythonException::UnicodeDecodeError, text))?;
+    let points = encoding::decoded(bytes).map_err(|text| JsonError::raised(PythonException::UnicodeDecodeError, text))?;
     parser::document(&points)
 }

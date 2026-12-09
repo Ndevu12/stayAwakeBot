@@ -2,37 +2,37 @@
 
 /// Text as Python holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PythonText {
+pub enum SurrogateText {
     Text(String),
     CodePoints(Vec<u32>),
 }
 
-impl PythonText {
+impl SurrogateText {
     /// Return the text when Rust text can hold it. Returns it, or None when it holds a lone surrogate.
     pub fn as_str(&self) -> Option<&str> {
         match self {
-            PythonText::Text(text) => Some(text),
-            PythonText::CodePoints(_) => None,
+            SurrogateText::Text(text) => Some(text),
+            SurrogateText::CodePoints(_) => None,
         }
     }
 
     /// Return the code points of the text. Returns them.
     pub fn code_points(&self) -> Vec<u32> {
         match self {
-            PythonText::Text(text) => text.chars().map(u32::from).collect(),
-            PythonText::CodePoints(points) => points.clone(),
+            SurrogateText::Text(text) => text.chars().map(u32::from).collect(),
+            SurrogateText::CodePoints(points) => points.clone(),
         }
     }
 }
 
 /// Text built a piece at a time, kept as Rust text until a lone surrogate arrives.
 #[derive(Default)]
-pub struct PythonTextBuilder {
+pub struct SurrogateTextBuilder {
     text: String,
     code_points: Option<Vec<u32>>,
 }
 
-impl PythonTextBuilder {
+impl SurrogateTextBuilder {
     /// Add text to the end. Takes it.
     pub fn push_str(&mut self, piece: &str) {
         match &mut self.code_points {
@@ -52,10 +52,10 @@ impl PythonTextBuilder {
     }
 
     /// Finish the text. Returns it.
-    pub fn finish(self) -> PythonText {
+    pub fn finish(self) -> SurrogateText {
         match self.code_points {
-            Some(points) => PythonText::CodePoints(points),
-            None => PythonText::Text(self.text),
+            Some(points) => SurrogateText::CodePoints(points),
+            None => SurrogateText::Text(self.text),
         }
     }
 }

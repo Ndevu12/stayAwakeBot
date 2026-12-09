@@ -11,7 +11,7 @@ use saw_model::data_value::{Value, python_text_repr};
 use super::super::error::YamlError;
 use super::super::nodes::{NodeId, NodeValue};
 use super::super::scanner::Scanned;
-use saw_model::python_text::surrogate_text::PythonText;
+use saw_model::python_text::surrogate_text::SurrogateText;
 use super::{Constructor, MAX_VALUE_CHAIN, VALUE_TAG};
 use saw_model::python_text::exception::PythonException;
 
@@ -39,7 +39,7 @@ fn signed(value: &str) -> Scanned<(bool, &str)> {
 impl Constructor<'_> {
     /// Return the text of a scalar, or of the '=' key's value in a mapping. Takes the node.
     /// Returns the text.
-    pub(super) fn scalar_text(&mut self, node: NodeId) -> Scanned<PythonText> {
+    pub(super) fn scalar_text(&mut self, node: NodeId) -> Scanned<SurrogateText> {
         let mut current = node;
         let mut followed = HashSet::new();
         loop {
@@ -64,8 +64,8 @@ impl Constructor<'_> {
     /// node. Returns the text.
     fn scalar_string(&mut self, node: NodeId) -> Scanned<String> {
         Ok(match self.scalar_text(node)? {
-            PythonText::Text(text) => text,
-            PythonText::CodePoints(points) => points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect(),
+            SurrogateText::Text(text) => text,
+            SurrogateText::CodePoints(points) => points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect(),
         })
     }
 

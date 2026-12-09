@@ -1,7 +1,7 @@
 //! The nodes of a document's graph, as main's composer builds them.
 
 use super::error::Mark;
-use saw_model::python_text::surrogate_text::PythonText;
+use saw_model::python_text::surrogate_text::SurrogateText;
 
 /// The index of a node in the graph.
 pub type NodeId = usize;
@@ -9,7 +9,7 @@ pub type NodeId = usize;
 /// What a node holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NodeValue {
-    Scalar(PythonText),
+    Scalar(SurrogateText),
     Sequence(Vec<NodeId>),
     Mapping(Vec<(NodeId, NodeId)>),
 }

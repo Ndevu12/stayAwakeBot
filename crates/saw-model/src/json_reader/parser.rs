@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use crate::data_value::Value;
 use crate::python_text::exception::PythonException;
-use crate::python_text::surrogate_text::PythonText;
+use crate::python_text::surrogate_text::SurrogateText;
 
 use super::numbers::match_number;
 use super::strings::scan_string;
@@ -69,8 +69,8 @@ fn read_key(points: &[u32], at: usize) -> Result<((ObjectKey, Value), usize), Fa
     }
     let (text, after) = scan_string(points, at + 1)?;
     let key = match text {
-        PythonText::Text(text) => (ObjectKey::Text(text.clone()), Value::Text(text)),
-        PythonText::CodePoints(points) => {
+        SurrogateText::Text(text) => (ObjectKey::Text(text.clone()), Value::Text(text)),
+        SurrogateText::CodePoints(points) => {
             let points: Rc<[u32]> = points.into();
             (ObjectKey::CodePoints(Rc::clone(&points)), Value::TextWithSurrogates(points))
         }
@@ -115,7 +115,7 @@ fn scan(points: &[u32], mut at: usize) -> Result<(Value, usize), Failure> {
             Some(0x7b | 0x5b) if open.len() >= MAX_NESTING => {
                 let kind = if points[at] == 0x7b { "object" } else { "array" };
                 let text = format!("maximum recursion depth exceeded while decoding a JSON {kind} from a unicode string");
-                return Err(JsonError::python(PythonException::RecursionError, text).into());
+                return Err(JsonError::raised(PythonException::RecursionError, text).into());
             }
             Some(0x7b) => {
                 let inside = skip_whitespace(points, at + 1);

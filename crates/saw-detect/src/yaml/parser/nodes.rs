@@ -3,7 +3,7 @@
 use saw_model::data_value::python_text_repr;
 
 use super::super::scanner::Scanned;
-use saw_model::python_text::surrogate_text::PythonText;
+use saw_model::python_text::surrogate_text::SurrogateText;
 use super::super::tokens::TokenKind;
 use super::{Event, EventKind, Parser, State};
 
@@ -87,7 +87,7 @@ impl Parser {
             (EventKind::MappingStart { anchor, tag }, State::BlockMappingFirstKey)
         } else if anchor.is_some() || tag.is_some() {
             self.pop_state();
-            let kind = EventKind::Scalar { anchor, tag, implicit: (implicit, false), value: PythonText::Text(String::new()) };
+            let kind = EventKind::Scalar { anchor, tag, implicit: (implicit, false), value: SurrogateText::Text(String::new()) };
             return Ok(Event { kind, start, end });
         } else {
             let token = self.token()?;

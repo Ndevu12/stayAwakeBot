@@ -57,7 +57,7 @@ pub fn match_number(points: &[u32], start: usize) -> Result<(Value, usize), Fail
         }
     }
     let text: String = points[start..at].iter().filter_map(|point| char::from_u32(*point)).collect();
-    let raised = |text: String| Failure::Raised(JsonError::python(PythonException::ValueError, text));
+    let raised = |text: String| Failure::Raised(JsonError::raised(PythonException::ValueError, text));
     let value = if is_float {
         Value::Float(float_from_text(&text).map_err(|error| raised(error.python_text(&text, python_text_repr)))?)
     } else {

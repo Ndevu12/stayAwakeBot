@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use crate::python_text::numbers::UnboundedInt;
-use crate::python_text::surrogate_text::PythonText;
+use crate::python_text::surrogate_text::SurrogateText;
 
 mod document;
 mod python_repr;
@@ -47,10 +47,10 @@ impl Value {
     }
 
     /// Build text. Takes it. Returns the value, text with surrogates when Rust text cannot hold it.
-    pub fn text(text: PythonText) -> Value {
+    pub fn text(text: SurrogateText) -> Value {
         match text {
-            PythonText::Text(text) => Value::Text(text),
-            PythonText::CodePoints(points) => Value::TextWithSurrogates(points.into()),
+            SurrogateText::Text(text) => Value::Text(text),
+            SurrogateText::CodePoints(points) => Value::TextWithSurrogates(points.into()),
         }
     }
 

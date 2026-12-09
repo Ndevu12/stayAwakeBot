@@ -1,7 +1,7 @@
 //! The tokens the scanner hands the parser.
 
 use super::error::Mark;
-use saw_model::python_text::surrogate_text::PythonText;
+use saw_model::python_text::surrogate_text::SurrogateText;
 
 /// What a directive says: the YAML version, a tag handle and its prefix, or nothing saw reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +33,7 @@ pub enum TokenKind {
     Alias(String),
     Anchor(String),
     Tag { handle: Option<String>, suffix: String },
-    Scalar { value: PythonText, plain: bool, style: Option<char> },
+    Scalar { value: SurrogateText, plain: bool, style: Option<char> },
 }
 
 /// A token with the marks where it starts and ends.

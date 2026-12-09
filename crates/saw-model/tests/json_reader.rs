@@ -12,7 +12,7 @@ fn a_repeated_key_keeps_its_first_place_and_takes_the_last_value() {
 }
 
 #[test]
-fn constants_big_numbers_and_lone_surrogates_read_as_python_reads_them() {
+fn constants_big_numbers_and_lone_surrogates_read_as_main_reads_them() {
     let value = loads(r#"[NaN, -Infinity, 123456789012345678901234567890, 1e400, "\ud800"]"#).unwrap();
     let items: Vec<Value> = value.as_list().unwrap().iter().collect();
     assert!(matches!(items[0], Value::Float(number) if number.is_nan()));
