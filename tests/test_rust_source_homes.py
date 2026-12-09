@@ -18,14 +18,17 @@ CAPABILITY_USES = {
         r"\bstd\s*::\s*net\b|\bnet\s*::|\buse\s+(?:::)?std\s*::\s*\{[^;]*\bnet\b"
         r"|\bTcpStream\b|\bTcpListener\b|\bUdpSocket\b|\bsocket\s*\("),
     "regex": re.compile(r"\bregex\s*::|\bRegex(?:Builder|Set|SetBuilder)?\s*::\s*new\b"),
+    "signature_loading": re.compile(r"(?<!fn )\b(?:load_signatures|signatures_from_text)\s*\("),
 }
 _LINE_COMMENT = re.compile(r"//[^\n]*")
 _BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 
 
-def _homes(root: Path) -> dict[str, Path]:
+def _homes(root: Path) -> dict[str, list[Path]]:
     with (root / "crates" / "layers.toml").open("rb") as handle:
-        return {capability: root / folder for capability, folder in tomllib.load(handle)["home"].items()}
+        homes = tomllib.load(handle)["home"]
+    return {capability: [root / folder for folder in ([folders] if isinstance(folders, str) else folders)]
+            for capability, folders in homes.items()}
 
 
 def _code(path: Path) -> str:
@@ -39,13 +42,14 @@ def home_problems(root: Path) -> list[str]:
     for source in sorted((root / "crates").rglob("*.rs")):
         code = _code(source)
         for capability, pattern in CAPABILITY_USES.items():
-            home = homes.get(capability)
-            if home is not None and source.is_relative_to(home):
+            home = homes.get(capability, [])
+            if any(source.is_relative_to(folder) for folder in home):
                 continue
+            named = " or ".join(str(folder.relative_to(root)) for folder in home) or "any home"
             for match in pattern.finditer(code):
                 line = code.count("\n", 0, match.start()) + 1
                 problems.append(f"{capability}: {source.relative_to(root)}:{line} uses {match.group(0).strip()!r} "
-                                f"outside {home.relative_to(root) if home else 'any home'}")
+                                f"outside {named}")
     return problems
 
 
@@ -101,6 +105,11 @@ class EachHomeCatchesItsViolation(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertTrue(self._caught(code), code)
 
+    def test_signatures_loaded_outside_the_policy_are_caught(self):
+        for code in ("fn f() { saw_detect::signatures::load_signatures(None); }", "fn f() { signatures_from_text(t); }"):
+            with self.subTest(code=code):
+                self.assertTrue(self._caught(code), code)
+
     def test_the_report_names_the_file_and_line(self):
         self.assertEqual(self._caught("//! doc\n\nuse std::process::Command;\n"),
                          ["external_programs: crates/saw-engine/src/lib.rs:3 uses 'std::process' "
@@ -110,6 +119,8 @@ class EachHomeCatchesItsViolation(unittest.TestCase):
         self._write("crates/saw-platform/src/programs/mod.rs", "use std::process::Command;\n")
         self._write("crates/saw-platform/src/network/mod.rs", "use std::net::TcpListener;\n")
         self._write("crates/saw-utils/src/patterns/mod.rs", "use regex::Regex;\n")
+        self._write("crates/saw-engine/src/policy/mod.rs", "fn f() { load_signatures(None); }\n")
+        self._write("crates/saw-detect/src/signatures/loading.rs", "pub fn load_signatures(p: P) {}\n")
         self.assertEqual(home_problems(self.root), [])
 
     def test_a_capability_in_another_home_is_caught(self):
