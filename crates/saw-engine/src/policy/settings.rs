@@ -39,15 +39,19 @@ pub(super) fn whole_number(value: &Value) -> Option<i64> {
 }
 
 /// Read a worker count. Takes the value. Returns the count, at least one, or None for as many as
-/// the machine allows: absent, "auto", empty or not a number.
-pub(super) fn worker_count(value: Option<&Value>) -> Option<u64> {
-    let value = value.filter(|value| !matches!(value, Value::Null))?;
+/// the machine allows: absent, "auto", empty or not a number. Returns an error for an infinite
+/// number, where main stops.
+pub(super) fn worker_count(value: Option<&Value>) -> Result<Option<u64>, ()> {
+    let Some(value) = value.filter(|value| !matches!(value, Value::Null)) else { return Ok(None) };
     if let Value::Text(text) = value
         && matches!(folded(text).as_str(), "auto" | "")
     {
-        return None;
+        return Ok(None);
     }
-    whole_number(value).map(|count| count.max(1) as u64)
+    if matches!(value, Value::Float(number) if number.is_infinite()) {
+        return Err(());
+    }
+    Ok(whole_number(value).map(|count| count.max(1) as u64))
 }
 
 /// Read a set of folder names as main's `set()` reads a setting: the items of a list or set, the

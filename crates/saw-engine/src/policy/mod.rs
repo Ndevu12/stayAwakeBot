@@ -100,15 +100,16 @@ fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Polic
     let setting = |name: &str| settings.as_ref().and_then(|settings| settings.get(name));
     let signatures_path = match setting("signatures_path").filter(Value::is_truthy) {
         None => None,
-        Some(Value::Text(path)) => Some(PathBuf::from(path)),
+        Some(Value::Text(path)) => Some(request.working_folder.join(path)),
         Some(_) => {
             notices.push(unusable(&read.path, "signatures_path"));
             return None;
         }
     };
     let signatures = load_signatures(signatures_path.as_deref()).map_err(|error| notices.push(format!("error: {}", error.0))).ok()?;
+    let jobs = worker_count(setting("jobs").as_ref()).map_err(|()| notices.push(unusable(&read.path, "jobs"))).ok()?;
     Some(Policy {
-        jobs: worker_count(setting("jobs").as_ref()),
+        jobs,
         requires_advisory_db: switch(setting("require_db").as_ref(), false),
         allowlist: read.contents.as_ref().and_then(|contents| contents.get("allowlist")).and_then(|rules| rules.as_list().map(|rules| rules.iter().collect())).unwrap_or_default(),
         config: read.path,

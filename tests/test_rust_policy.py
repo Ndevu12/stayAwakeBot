@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.security import config as main_config
+from stayawake.bots.security import hookscript
 from stayawake.bots.security.service.config import _as_bool, _options, jobs_setting
 from stayawake.bots.security.signatures import every_signature, load_signatures
 from tests.support.rust_probe import built_example
@@ -47,6 +48,10 @@ CONFIGS = {
     "settings that are a list": "settings: [deep]\n",
     "signatures of the operator's own": "settings:\n  signatures_path: SIGNATURES\n",
     "signatures named by a number": "settings:\n  signatures_path: 5\n",
+    "an infinite worker count": "settings:\n  jobs: .inf\n",
+    "a worker count that is not a number at all": "settings:\n  jobs: .nan\n",
+    "signatures whose ids are one number": "settings:\n  signatures_path: NUMBERS\n",
+    "signatures with a list for an id": "settings:\n  signatures_path: LISTED\n",
 }
 SWITCHES = {"no_advisories": True, "external_audit": True, "deep": True, "history": True}
 
@@ -66,14 +71,19 @@ class ThePolicyIsResolvedAsMainResolvesIt(unittest.TestCase):
         self.work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.work, ignore_errors=True)
         (self.work / "own.yml").write_text(SIGNATURES)
+        (self.work / "numbers.yml").write_text(SIGNATURES.replace("own-one", "1").replace("own-two", "1.0"))
+        (self.work / "listed.yml").write_text(SIGNATURES.replace("own-one", "[a]"))
 
     def config(self, name: str, text) -> str | None:
         """Write a case's config. Takes the case name and its text. Returns its path, None for none."""
         if text is None:
             return None
         path = self.work / f"{len(list(self.work.iterdir()))}.yml"
-        contents = text if isinstance(text, bytes) else text.replace("SIGNATURES", str(self.work / "own.yml")).encode()
-        path.write_bytes(contents)
+        if isinstance(text, str):
+            for word, name in (("SIGNATURES", "own.yml"), ("NUMBERS", "numbers.yml"), ("LISTED", "listed.yml")):
+                text = text.replace(word, str(self.work / name))
+            text = text.encode()
+        path.write_bytes(text)
         return str(path)
 
     def mains(self, request: dict) -> dict:
@@ -81,7 +91,7 @@ class ThePolicyIsResolvedAsMainResolvesIt(unittest.TestCase):
         notices = io.StringIO()
         installed = request["installed_with"]
         with contextlib.chdir(request["working_folder"]), contextlib.redirect_stderr(notices), \
-                mock.patch.object(main_config, "_installed_with", lambda: installed):
+                mock.patch.object(hookscript, "_record", lambda: installed and {"saw": "/usr/local/bin/saw", "config": installed}):
             try:
                 cfg = main_config.resolve_config(request["named"], act_on=request["acts_on"])
                 policy = None if cfg is None else self.mains_policy(cfg, request)
@@ -94,7 +104,9 @@ class ThePolicyIsResolvedAsMainResolvesIt(unittest.TestCase):
         """Read the policy main builds from a config. Takes the config and the request. Returns it."""
         settings = cfg.get("settings", {})
         opts = _options(settings, **request["switches"])
-        named = request["named"] or (request["installed_with"] if request["installed_with"] and Path(request["installed_with"]).is_file() else None)
+        installed = request["installed_with"]
+        named = request["named"] and str(Path(request["working_folder"]) / request["named"])
+        named = named or (installed if installed and Path(installed).is_absolute() and Path(installed).is_file() else None)
         return {"config": named, "exclude_dirs": folder_names(opts.exclude_dirs), "keep_dirs": folder_names(opts.keep_dirs),
                 "max_file_bytes": opts.max_file_bytes, "remote_clone_depth": opts.remote_clone_depth,
                 "scan_build_outputs": opts.scan_build_outputs, "deep": opts.deep, "history": opts.history,
@@ -118,6 +130,8 @@ class ThePolicyIsResolvedAsMainResolvesIt(unittest.TestCase):
             "the config the hooks were installed with": {**base, "named": None, "installed_with": installed},
             "an installed config that is gone": {**base, "named": None, "installed_with": str(self.work / "gone.yml")},
             "every switch given": {**base, "named": None, "switches": SWITCHES},
+            "a relative installed config": {**base, "named": None, "working_folder": str(folder), "installed_with": "config/security.yml"},
+            "a named config given from the working folder": {**base, "named": "config/security.yml", "working_folder": str(folder)},
             "a named config wins over the installed one": {**base, "named": made["rules saw applies"]["named"], "installed_with": installed},
         })
         return made

@@ -1,6 +1,6 @@
 //! Chooses the one config a run reads and reads it: the one named on the command line, else the
-//! one saw's hooks were installed with, else none. A config in the folder a run works in or in
-//! what it judges is never read.
+//! one saw's hooks were installed with, else none. A path the run names is read from the folder
+//! it works in.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,18 +29,19 @@ pub(super) fn read_config(named: Option<&Path>, installed_with: Option<&Path>, w
                     "note: {CONFIG_IN_A_FOLDER} in this directory was not read; saw reads only the config you name with -c, or the one you installed its hooks with."
                 ));
             }
-            match installed_with.filter(|path| path.is_file()) {
+            match installed_with.filter(|path| path.is_absolute() && path.is_file()) {
                 None => return Some(ConfigRead { path: None, contents: None }),
                 Some(path) => path,
             }
         }
-        Some(path) if !path.is_file() => {
+        Some(path) if !working_folder.join(path).is_file() => {
             notices.push(format!("error: config '{}' not found. Pass --config <path>, or omit it to act on {acts_on}.", path.display()));
             return None;
         }
         Some(path) => path,
     };
-    let Some(contents) = contents_of(path) else {
+    let found = working_folder.join(path);
+    let Some(contents) = contents_of(&found) else {
         notices.push(format!("error: config '{}' cannot be read. Correct it, or pass another with --config <path>.", path.display()));
         return None;
     };
@@ -53,7 +54,7 @@ pub(super) fn read_config(named: Option<&Path>, installed_with: Option<&Path>, w
     if let Some(count) = rules.as_ref().and_then(|rules| rules.as_list()).map(|rules| rules.iter().count()) {
         notices.push(format!("config: {} ({count} allowlist rule(s) in effect)", path.display()));
     }
-    Some(ConfigRead { path: Some(path.to_path_buf()), contents })
+    Some(ConfigRead { path: Some(found), contents })
 }
 
 fn contents_of(path: &Path) -> Option<Option<Value>> {
