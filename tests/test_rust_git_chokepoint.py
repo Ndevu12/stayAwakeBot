@@ -11,6 +11,7 @@ from unittest import mock
 
 from stayawake.lib.git import allowlist, contexts, owned
 import importlib
+from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
 
@@ -43,8 +44,7 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "git_prepared"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "git_prepared"
+        cls.tool = built_example("saw-platform", "git_prepared")
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="git-chokepoint-")).resolve()

@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from tests.parity import corpus, sides
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _STYLES = {"line": {}, "indented": {"indent": 2}, "compact": {"separators": (",", ":")}}
@@ -24,9 +25,7 @@ class _Rewriting(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-model", "--example", "rewrite_document"],
-                       cwd=REPO_ROOT, check=True)
-        cls.rewrite = REPO_ROOT / "target" / "debug" / "examples" / "rewrite_document"
+        cls.rewrite = built_example("saw-model", "rewrite_document")
 
     def rewritten(self, text: str, contract: str, style: str) -> str:
         done = subprocess.run([str(self.rewrite), contract, style], input=text, capture_output=True, text=True)

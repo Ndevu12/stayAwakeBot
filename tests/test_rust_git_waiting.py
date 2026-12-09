@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from stayawake.lib.git.exec_surface import config_waits
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -17,9 +18,7 @@ class WaitingConfigurationMatchesMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "git_config_waits"],
-                       cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "git_config_waits"
+        cls.tool = built_example("saw-platform", "git_config_waits")
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="git-waits-")).resolve()

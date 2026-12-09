@@ -9,6 +9,7 @@ from pathlib import Path
 
 from stayawake.bots.security.targets import base
 from stayawake.bots.security.targets.base import ScanOptions, Target
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,8 +19,7 @@ class FileReadingMatchesMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "files_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "files_probe"
+        cls.tool = built_example("saw-platform", "files_probe")
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="file-reading-")).resolve()

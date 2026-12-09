@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.utils import elevate, operator, systembin
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,8 +19,7 @@ class AccountAndElevationMatchMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "account_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "account_probe"
+        cls.tool = built_example("saw-platform", "account_probe")
 
     def ask(self, cases: list[dict]) -> list:
         printed = subprocess.run([str(self.tool)], input="\n".join(json.dumps(c) for c in cases), capture_output=True,
