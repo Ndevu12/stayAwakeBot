@@ -21,8 +21,11 @@ builds on its own until the rebuild promotes it.
 
 ## Where each capability lives
 
-Running an external program, reaching the network, and building a regular expression each have one
-home, named in `layers.toml`. Code anywhere else may not use them.
+Running an external program, reaching the network, building a regular expression and loading the
+signatures each have one home, named in `layers.toml`. Code anywhere else may not use them.
+
+Commands and renderers reach detection only through the engine, and renderers never judge:
+`layers.toml` names the crates each crate may never depend on.
 
 ## Outside crates
 
@@ -72,6 +75,7 @@ Python code:
 | --- | --- |
 | `tests/test_rust_workspace.py` | Layers, the dependency record and its count, licences, no C, `unsafe` only in the platform crate, no version in any manifest |
 | `tests/test_rust_source_homes.py` | Each confined capability used only in its home |
+| `tests/test_rust_boundaries.py` | No crate depends on a crate its boundary forbids |
 | `tests/test_rust_release.py` | The release comes only from the build, and `saw --version` has the Python `saw`'s form |
 | `tests/test_rust_locked_crates_advisories.py` | No locked crate has a known advisory (run `saw db update -e cargo` first) |
 
