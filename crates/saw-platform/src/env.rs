@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use saw_utils::characters::is_space;
+use saw_utils::numbers::{float_from_text, int_from_text};
 
 pub const GH_SECURITY_TOKEN: &str = "GH_SECURITY_TOKEN";
 pub const GITHUB_TOKEN: &str = "GITHUB_TOKEN";
@@ -46,35 +47,10 @@ fn truthy(value: Option<&str>) -> bool {
     !matches!(value.unwrap_or("").to_lowercase().as_str(), "" | "0" | "false" | "no" | "off")
 }
 
-/// Read a whole number as Python's `int` reads one that fits an account id. Takes the text.
-/// Returns the number, or none.
-pub fn python_int(text: &str) -> Option<u32> {
-    let trimmed = text.trim_matches(is_space);
-    let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
-    let bytes = digits.as_bytes();
-    if bytes.is_empty() || bytes[0] == b'_' || bytes[bytes.len() - 1] == b'_' || digits.contains("__") {
-        return None;
-    }
-    if !digits.chars().all(|c| c.is_ascii_digit() || c == '_') {
-        return None;
-    }
-    digits.replace('_', "").parse::<u32>().ok()
-}
-
-/// Read a number as Python's `float` reads it. Takes the text. Returns the number, or none.
-pub fn python_float(text: &str) -> Option<f64> {
-    let trimmed = text.trim_matches(is_space);
-    let bytes = trimmed.as_bytes();
-    for (index, byte) in bytes.iter().enumerate() {
-        if *byte == b'_' {
-            let digit_before = index > 0 && bytes[index - 1].is_ascii_digit();
-            let digit_after = bytes.get(index + 1).is_some_and(u8::is_ascii_digit);
-            if !(digit_before && digit_after) {
-                return None;
-            }
-        }
-    }
-    trimmed.replace('_', "").parse::<f64>().ok()
+/// Read an account id from text as Python's `int` reads it. Takes the text. Returns the id, or none
+/// when the text is not a whole number or the number is not an account id.
+pub fn account_id(text: &str) -> Option<u32> {
+    u32::try_from(int_from_text(text, 10).ok()?.to_i64()?).ok()
 }
 
 impl Environment {
@@ -181,7 +157,7 @@ impl Environment {
     pub fn hook_timeout(&self, event: Option<&str>) -> f64 {
         let default = if event == Some("pre-push") { 20.0 } else { 60.0 };
         let Some(raw) = self.get(SAW_HOOK_TIMEOUT) else { return default };
-        match python_float(&raw) {
+        match float_from_text(&raw).ok() {
             Some(value) if value > 0.0 => value,
             Some(_) => 0.0,
             None => default,

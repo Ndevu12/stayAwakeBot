@@ -37,6 +37,11 @@ COMMAND_LINES = [
     ["scan", "-x", "a", "--", "b"], ["scan", "--config"], ["scan", "--config", "--json"], ["-h"], [],
     ["scan", "--progress", "x\u00a0y"], ["scan", "--progress", "it's"], ["scan", "-j", "\u200b"],
     ["scan", "-j", "\x7f\U000e0001"], ["scan", "--deadline", "\u2028"],
+    ["scan", "-j", "10000000000000000000000"], ["scan", "-j", "\u0663"], ["scan", "-j", "1_0"], ["scan", "-j", "\x1c4"],
+    ["scan", "-j", "\u20034\u2003"], ["scan", "-j", "-0"], ["scan", "--deadline", "1_5"], ["scan", "--deadline", "\u0665"],
+    ["scan", "--deadline", "nan"], ["scan", "--deadline", "\x1c5"], ["db", "status", "--max-age-days", "99999999999999999999"],
+    ["db", "status", "--max-age-days", "\u0661\u0662"], ["db", "status", "--max-age-days", " -3 "],
+    ["db", "status", "--max-age-days", "\x1c3"],
 ]
 
 
@@ -81,6 +86,8 @@ REST_OF_LINE_NAMES = set() if leaves_the_rest_of_a_line_optional() else command_
 
 
 def as_json(value):
+    if isinstance(value, int) and not isinstance(value, bool) and not -2 ** 63 <= value < 2 ** 63:
+        return str(value)
     return str(value) if isinstance(value, float) and not math.isfinite(value) else value
 
 

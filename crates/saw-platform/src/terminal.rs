@@ -1,5 +1,7 @@
 //! Reads the width of the terminal saw prints to.
 
+use saw_utils::numbers::int_from_text;
+
 use crate::env::Environment;
 use crate::search_paths::variable;
 
@@ -9,9 +11,11 @@ const FALLBACK_COLUMNS: usize = 80;
 /// Return how many columns saw's output may use, read as Python's `shutil.get_terminal_size`
 /// reads them. Takes saw's environment. Returns the count.
 pub fn columns(env: &Environment) -> usize {
-    let given = variable(env.variables(), COLUMNS).and_then(|value| value.trim().parse::<i64>().ok()).unwrap_or(0);
+    let given = variable(env.variables(), COLUMNS)
+        .and_then(|value| int_from_text(&value, 10).ok())
+        .map_or(0, |number| number.to_i64().unwrap_or(if number.is_negative() { i64::MIN } else { i64::MAX }));
     if given > 0 {
-        return usize::try_from(given).unwrap_or(FALLBACK_COLUMNS);
+        return usize::try_from(given).unwrap_or(usize::MAX);
     }
     match standard_output_columns() {
         0 => FALLBACK_COLUMNS,
