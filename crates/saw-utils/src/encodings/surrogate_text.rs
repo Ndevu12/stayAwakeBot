@@ -25,6 +25,12 @@ impl SurrogateText {
     }
 }
 
+/// Write code points as Rust text, each lone surrogate as U+FFFD. Takes the code points. Returns the
+/// text.
+pub fn replacing_surrogates(points: &[u32]) -> String {
+    points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect()
+}
+
 /// Text built a piece at a time, kept as Rust text until a lone surrogate arrives.
 #[derive(Default)]
 pub struct SurrogateTextBuilder {
