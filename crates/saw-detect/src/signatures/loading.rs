@@ -49,6 +49,7 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
     };
     let mut groups: Vec<(String, Vec<Signature>)> = Vec::new();
     let mut seen = BTreeSet::new();
+    let mut seen_numbers = BTreeSet::new();
     for entry in entries.iter() {
         let signature = Signature::new(entry.clone());
         let missing: Vec<String> = REQUIRED.iter().filter(|field| signature.get(field).is_none()).map(|field| quoted_text(field)).collect();
@@ -56,8 +57,14 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
             let named = signature.get("id").map_or_else(|| entry.repr_text(), Value::display_text);
             return Err(SignatureError(format!("Signature missing [{}]: {named}", missing.join(", "))));
         }
+        let stated_id = signature.get("id").cloned().unwrap_or(Value::Null);
+        if matches!(stated_id, Value::List(_) | Value::Map(_) | Value::Set(_)) {
+            let kind = type_name(&stated_id);
+            return Err(SignatureError(format!("cannot use '{kind}' as a set element (unhashable type: '{kind}')")));
+        }
         let id = signature.id();
-        if !seen.insert(id.clone()) {
+        let same_number_seen = number_key(&stated_id).is_some_and(|key| !seen_numbers.insert(key));
+        if !seen.insert(id.clone()) || same_number_seen {
             return Err(SignatureError(format!("Duplicate signature id: {id}")));
         }
         let matcher = signature.matcher();
@@ -126,4 +133,15 @@ static RUNS_ON_THIS_MACHINE: LazyLock<Result<BTreeSet<String>, SignatureError>> 
 /// folder is opened, installed or built. Returns their ids, or why the packaged database is malformed.
 pub fn runs_on_this_machine() -> Result<&'static BTreeSet<String>, SignatureError> {
     RUNS_ON_THIS_MACHINE.as_ref().map_err(Clone::clone)
+}
+
+/// Read the number an id holds: 1, 1.0 and true all hold 1. Takes the id. Returns the number, or
+/// None for an id that is not a number.
+fn number_key(id: &Value) -> Option<i64> {
+    match id {
+        Value::Bool(on) => Some(i64::from(*on)),
+        Value::Integer(number) => Some(*number),
+        Value::Float(number) if number.is_finite() && number.fract() == 0.0 && number.abs() < 9.0e18 => Some(*number as i64),
+        _ => None,
+    }
 }
