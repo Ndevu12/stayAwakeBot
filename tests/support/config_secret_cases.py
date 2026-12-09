@@ -14,7 +14,8 @@ def _placeholders() -> str:
              f"  user: ${{USER_NAME:{REAL}}} ${{signing.key:{REAL}}} ${{db.password:{OTHER}}}",
              "  t: ${TOKEN:<your-token>} ${TOKEN:xxxxxxxxx} ${TOKEN:TRUE} ${TOKEN:localhost} ${TOKEN:Test-value-1}",
              f"  é: ${{Private-Key:{REAL}}} ${{PRIVATE_KEY:{REAL}}} ${{Signing_Key: {OTHER} }}",
-             f"  split: ${{TOKEN:{REAL}\n  rest}}", "  nothing: ${", f"  pass: ${{PASSWD:{REAL}}}${{pass:{OTHER}}}"]
+             f"  split: ${{TOKEN:{REAL}\n  rest}}", "  nothing: ${", f"  pass: ${{PASSWD:{REAL}}}${{pass:{OTHER}}}",
+             "  digits: ${API_KEY:\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078} ${API_KEY:\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668}"]
     return "\n".join(lines) + "\n"
 
 

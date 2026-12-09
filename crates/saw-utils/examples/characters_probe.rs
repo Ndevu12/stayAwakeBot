@@ -1,5 +1,6 @@
 //! Writes one JSON object: the code points each of Python's character rules holds for, in inclusive
-//! ranges, each range of decimal digits with the value of its first code point.
+//! ranges, each range of decimal digits with the value of its first code point, and what each
+//! character folds to.
 
 use serde_json::{Value as Json, json};
 
@@ -32,6 +33,19 @@ fn folds() -> Json {
     Json::Array(folds.map(|ch| json!([u32::from(ch), characters::other_cases(ch).iter().map(|other| u32::from(*other)).collect::<Vec<_>>()])).collect())
 }
 
+fn casefolds() -> Json {
+    let changed = (0..0x11_0000).filter_map(char::from_u32).filter(|ch| characters::casefold(&ch.to_string()) != ch.to_string());
+    Json::Array(changed.map(|ch| json!([u32::from(ch), characters::casefold(&ch.to_string()).chars().map(u32::from).collect::<Vec<_>>()])).collect())
+}
+
+fn starts_a_name(ch: char) -> bool {
+    characters::is_identifier(&ch.to_string())
+}
+
+fn continues_a_name(ch: char) -> bool {
+    characters::is_identifier(&format!("a{ch}"))
+}
+
 fn main() {
     let answers = json!({
         "space": holds(characters::is_space),
@@ -44,6 +58,10 @@ fn main() {
         "cased": holds(characters::is_cased),
         "lower": lowered(),
         "fold": folds(),
+        "digit": holds(characters::is_digit),
+        "identifier_start": holds(starts_a_name),
+        "identifier_continue": holds(continues_a_name),
+        "casefold": casefolds(),
     });
     println!("{answers}");
 }

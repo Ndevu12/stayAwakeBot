@@ -1,10 +1,10 @@
-//! Python's rules for single characters, as Python 3 answers them for `str`, read from the data file
-//! written from Python's own tables.
+//! Python's rules for characters, and the text rules built on them, as Python 3 answers them for
+//! `str`, read from the data file written from Python's own tables.
 
 mod case;
 mod table;
 
-pub use case::{ascii_lowercase, is_ascii_cased, is_cased, lowercase, other_cases};
+pub use case::{ascii_lowercase, casefold, is_ascii_cased, is_cased, lowercase, other_cases};
 
 use table::tables;
 
@@ -45,6 +45,23 @@ pub fn decimal_value(ch: char) -> Option<u32> {
 /// Returns the answer.
 pub fn is_decimal(ch: char) -> bool {
     decimal_value(ch).is_some()
+}
+
+/// Tell whether a character is a digit, as `str.isdigit` answers. Takes the character. Returns the
+/// answer.
+pub fn is_digit(ch: char) -> bool {
+    if ch.is_ascii() {
+        return ch.is_ascii_digit();
+    }
+    tables().digit.holds(u32::from(ch))
+}
+
+/// Tell whether text is a name Python accepts, as `str.isidentifier` answers. Takes the text.
+/// Returns the answer, false for empty text.
+pub fn is_identifier(text: &str) -> bool {
+    let mut chars = text.chars();
+    chars.next().is_some_and(|first| tables().identifier_start.holds(u32::from(first)))
+        && chars.all(|ch| tables().identifier_continue.holds(u32::from(ch)))
 }
 
 /// Tell whether a character is printable, as `str.isprintable` answers. Takes the character. Returns

@@ -29,6 +29,9 @@ RULES = {
     "printable": str.isprintable,
     "line_boundary": _line_boundary,
     "cased": lambda ch: _sre.unicode_iscased(ord(ch)),
+    "digit": str.isdigit,
+    "identifier_start": str.isidentifier,
+    "identifier_continue": lambda ch: ("a" + ch).isidentifier(),
 }
 
 
@@ -75,6 +78,11 @@ def lowercase_runs() -> list[tuple[int, int, int, int]]:
     return [tuple(run) for run in runs]
 
 
+def casefolds() -> list[tuple[int, tuple[int, ...]]]:
+    """List the characters `str.casefold` changes. Returns each with the code points it folds to."""
+    return [(code, tuple(map(ord, chr(code).casefold()))) for code in CODE_POINTS if chr(code).casefold() != chr(code)]
+
+
 def render() -> str:
     """Write the data file's text from the running interpreter. Returns the text."""
     version = sys.version.split()[0]
@@ -86,6 +94,7 @@ def render() -> str:
     lines += [f"lower {first:04X} {last:04X} {step} {shift}" for first, last, step, shift in lowercase_runs()]
     lines += [f"fold {key:04X} " + " ".join(f"{other:04X}" for other in others)
               for key, others in sorted(EXTRA_CASES.items())]
+    lines += [f"casefold {code:04X} " + " ".join(f"{folded:04X}" for folded in into) for code, into in casefolds()]
     return "\n".join(lines) + "\n"
 
 
@@ -93,7 +102,7 @@ def read_data(text: str) -> dict:
     """Read the data file's text. Takes the text. Returns its version lines and, for each rule, its
     set of code points, with `decimal` mapping each digit to its value."""
     data: dict = {name: set() for name in RULES}
-    data["decimal"], data["lower"], data["fold"] = {}, {}, {}
+    data["decimal"], data["lower"], data["fold"], data["casefold"] = {}, {}, {}, {}
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
@@ -101,8 +110,8 @@ def read_data(text: str) -> dict:
         if name in ("python", "unicode"):
             data[name] = fields[0]
             continue
-        if name == "fold":
-            data["fold"][int(fields[0], 16)] = tuple(int(field, 16) for field in fields[1:])
+        if name in ("fold", "casefold"):
+            data[name][int(fields[0], 16)] = tuple(int(field, 16) for field in fields[1:])
             continue
         first, last = int(fields[0], 16), int(fields[1], 16)
         if name == "lower":

@@ -1,7 +1,7 @@
 //! Resolves one command line into what it runs: the interpreter, the file it runs, the arguments
 //! that are code, and whether the program arrives on standard input.
 
-use crate::characters::{is_decimal, is_word};
+use crate::characters::{casefold, is_digit, is_word};
 
 /// The POSIX shells.
 pub const POSIX_SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
@@ -89,25 +89,13 @@ pub fn folder_of(path: &str) -> &str {
     if head.is_empty() || head.chars().all(|ch| ch == '/') { head } else { head.trim_end_matches('/') }
 }
 
-/// Fold a name's case for comparison with program names. Takes the name. Returns it folded.
-fn folded(name: &str) -> String {
-    name.chars()
-        .flat_map(char::to_lowercase)
-        .flat_map(|ch| match ch {
-            'ß' => vec!['s', 's'],
-            'ſ' => vec!['s'],
-            other => vec![other],
-        })
-        .collect()
-}
-
 /// Give a program path's comparable name: its base name with case folded, trailing version and
 /// executable suffixes dropped. Takes the path. Returns the name.
 pub fn program_name(arg: &str) -> String {
-    let mut name = folded(arg.rsplit('/').next().unwrap_or(arg));
+    let mut name = casefold(arg.rsplit('/').next().unwrap_or(arg));
     while let Some(dot) = name.rfind('.') {
         let suffix = &name[dot + 1..];
-        let digits = !suffix.is_empty() && suffix.chars().all(is_decimal);
+        let digits = !suffix.is_empty() && suffix.chars().all(is_digit);
         if !(digits || EXE_SUFFIXES.contains(&suffix)) {
             break;
         }

@@ -7,6 +7,7 @@ mod stages;
 
 use std::sync::LazyLock;
 
+use saw_utils::characters::is_identifier;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::shell_words::{Splitting, split};
 
@@ -59,13 +60,6 @@ pub fn name_of(token: &str) -> Result<String, PatternError> {
         Some(name) => name,
         None => base,
     })
-}
-
-/// Tell whether a word is a variable name: a letter or an underscore, then letters, numbers or
-/// underscores. Takes the word. Returns the answer.
-fn is_identifier(word: &str) -> bool {
-    let mut chars = word.chars();
-    chars.next().is_some_and(|ch| ch == '_' || ch.is_alphabetic()) && chars.all(|ch| ch == '_' || ch.is_alphanumeric())
 }
 
 /// Find the program a simple command runs and its arguments, a wrapper looked through to the first

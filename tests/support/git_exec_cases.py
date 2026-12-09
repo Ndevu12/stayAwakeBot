@@ -65,6 +65,8 @@ def _commands(work: Path, git: Path) -> list[Command]:
     found += [_command(git, "core.fsmonitor", "/tmp/fsmon", "/tmp/fsmon", own=True),
               _command(git, "core.fsmonitor", "x", "node -e 'x' && y", own=True),
               _command(git, "filter.lfs.process", "git-lfs filter-process", "git-lfs filter-process", own=True),
+              *[_command(git, "core.fsmonitor", line, line, own=True)
+                for line in ("\ufb01sh x", "node.\u00b2 -e x", "a\u00b9=1 curl -s x", "\u2e2f=1 make", "\u017fh -c x")],
               _command(git, "alias.x", "!node -e 'x'", "node -e 'x'"), _command(git, "Alias.Run", "!bash -c y", "bash -c y"),
               _command(git, "core.sshcommand", None, "make"),
               _command(git, "remote.origin.url", "ext::sh -c touch% /tmp/x", "sh -c touch /tmp/x", runs="ext-transport"),

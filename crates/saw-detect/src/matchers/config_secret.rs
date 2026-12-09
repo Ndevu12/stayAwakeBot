@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use saw_utils::characters::{is_decimal, is_space};
+use saw_utils::characters::{is_digit, is_space};
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::matchers::command_shape::compiled;
@@ -34,7 +34,7 @@ fn extension(path: &str) -> String {
 /// that is no secret. Takes the default. Returns the answer, or why a search stopped.
 fn is_real_default(value: &str) -> Result<bool, PatternError> {
     let value = value.trim_matches(is_space);
-    if value.chars().count() < SHORTEST_SECRET || value.starts_with("${") || value.chars().all(is_decimal) {
+    if value.chars().count() < SHORTEST_SECRET || value.starts_with("${") || value.chars().all(is_digit) {
         return Ok(false);
     }
     Ok(!compiled(&DUMMY)?.is_match_at_start(value)?)
