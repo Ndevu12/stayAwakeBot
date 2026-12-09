@@ -1,6 +1,4 @@
-//! Writes and reads JSON values as main's JSON library does.
-
-use saw_model::data_value::Value;
+//! Writes JSON strings as main's JSON library does.
 
 /// Quote text into a JSON string. Takes the text and whether to escape every character past ASCII.
 /// Returns the quoted string.
@@ -27,9 +25,4 @@ pub fn quoted(text: &str, ascii_only: bool) -> String {
     }
     written.push('"');
     written
-}
-
-/// Read a JSON document. Takes its text. Returns the value, or None when the text is not JSON.
-pub fn parse(text: &str) -> Option<Value> {
-    serde_json::from_str(text).ok()
 }
