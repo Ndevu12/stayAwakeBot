@@ -1,5 +1,5 @@
-//! The case rules Python's `re` module applies when a pattern ignores case: the lowercase it
-//! compares, whether a character has case, and the further characters it counts as the same letter.
+//! Python's `re` case rules for patterns that ignore case: lowering a character, telling whether
+//! it has case, and listing the other characters that match it.
 
 use super::table::tables;
 
@@ -21,7 +21,7 @@ pub fn is_cased(ch: char) -> bool {
     tables().cased.holds(u32::from(ch))
 }
 
-/// List the further characters sre counts as the same letter as a lowered character, from
+/// List the other characters that match a lowered character when sre ignores case, from
 /// `re._casefix`. Takes the lowered character. Returns them, empty when there are none.
 pub fn other_cases(lowered: char) -> &'static [char] {
     let other_cases = &tables().other_cases;
