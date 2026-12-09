@@ -23,6 +23,15 @@ impl SurrogateText {
             SurrogateText::CodePoints(points) => points.clone(),
         }
     }
+
+    /// Return the text with each lone surrogate written as U+FFFD. Returns it, one character for
+    /// each code point.
+    pub fn with_surrogates_replaced(&self) -> String {
+        match self {
+            SurrogateText::Text(text) => text.clone(),
+            SurrogateText::CodePoints(points) => points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect(),
+        }
+    }
 }
 
 /// Write code points as Rust text, each lone surrogate as U+FFFD. Takes the code points. Returns the

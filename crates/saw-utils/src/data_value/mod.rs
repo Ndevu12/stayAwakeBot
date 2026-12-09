@@ -67,6 +67,16 @@ impl Value {
         }
     }
 
+    /// Return the text any Python str holds. Returns it with its lone surrogates, or None for a
+    /// value of another type.
+    pub fn to_surrogate_text(&self) -> Option<SurrogateText> {
+        match self {
+            Value::Text(text) => Some(SurrogateText::Text(text.clone())),
+            Value::TextWithSurrogates(points) => Some(SurrogateText::CodePoints(points.to_vec())),
+            _ => None,
+        }
+    }
+
     /// Return the text any Python str holds, each lone surrogate written as U+FFFD. Returns it, or
     /// None for a value of another type.
     pub fn as_text_replacing_surrogates(&self) -> Option<String> {

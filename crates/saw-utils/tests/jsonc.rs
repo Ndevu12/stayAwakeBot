@@ -1,3 +1,4 @@
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::jsonc::{line_of_entry, load_jsonc, object_spans};
 use saw_utils::read_error::ReadErrorKind;
 
@@ -6,7 +7,8 @@ fn comments_and_trailing_commas_are_read_and_lines_found() {
     let text = "{\n  // a comment\n  \"scripts\": {\n    \"install\": \"bun i\",\n  },\n}\n";
     assert!(matches!(load_jsonc(text), Ok(Some(_))));
     let span = object_spans(text, "scripts").first().copied();
-    assert_eq!(line_of_entry(text, "install", "bun i", span), Some(4));
+    let (key, value) = (SurrogateText::Text("install".to_string()), SurrogateText::Text("bun i".to_string()));
+    assert_eq!(line_of_entry(text, &key, &value, span), Some(4));
 }
 
 #[test]

@@ -20,12 +20,13 @@ pub(crate) enum Lowering {
 }
 
 impl Lowering {
-    /// Lower a character. Takes the character. Returns it lowered.
-    pub(crate) fn lower(self, ch: char) -> char {
+    /// Lower a code point. Takes it. Returns it lowered, a lone surrogate unchanged.
+    pub(crate) fn lower(self, point: u32) -> u32 {
+        let Some(ch) = char::from_u32(point) else { return point };
         match self {
-            Lowering::Exact => ch,
-            Lowering::Ascii => ascii_lowercase(ch),
-            Lowering::Unicode => lowercase(ch),
+            Lowering::Exact => point,
+            Lowering::Ascii => u32::from(ascii_lowercase(ch)),
+            Lowering::Unicode => u32::from(lowercase(ch)),
         }
     }
 }
@@ -48,14 +49,15 @@ pub(crate) struct Unit {
 }
 
 impl Unit {
-    /// Tell whether a character passes. Takes the character. Returns the answer.
-    pub(crate) fn matches(&self, ch: char) -> bool {
-        let lowered = self.lowering.lower(ch);
+    /// Tell whether a code point passes. Takes the code point, which may be a lone surrogate.
+    /// Returns the answer.
+    pub(crate) fn matches(&self, point: u32) -> bool {
+        let lowered = self.lowering.lower(point);
         match &self.test {
-            CharTest::AnyButNewline => ch != '\n',
+            CharTest::AnyButNewline => point != u32::from('\n'),
             CharTest::Any => true,
-            CharTest::Literal(literal) => lowered == *literal,
-            CharTest::NotLiteral(literal) => lowered != *literal,
+            CharTest::Literal(literal) => lowered == u32::from(*literal),
+            CharTest::NotLiteral(literal) => lowered != u32::from(*literal),
             CharTest::Set(set) => set.contains(lowered),
         }
     }

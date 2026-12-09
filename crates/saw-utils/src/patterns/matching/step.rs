@@ -1,7 +1,7 @@
 //! Runs one instruction, as `_sre`'s match loop runs it.
 
 use super::frames::Frame;
-use super::text::{back_by, char_at};
+use super::text::{back_by, point_at};
 use super::{Flow, Machine, RepeatContext, Stop};
 use crate::patterns::program::Op;
 use crate::patterns::syntax::{Greed, MAX_REPEAT};
@@ -22,8 +22,8 @@ impl Machine<'_, '_> {
                 Flow::Return(true)
             }
             Op::At(position) => if self.at_position(*position, ptr) { Flow::Next(pc + 1, ptr) } else { Flow::Return(false) },
-            Op::Char(unit) => match char_at(self.text, ptr) {
-                Some(ch) if unit.matches(ch) => Flow::Next(pc + 1, ptr + ch.len_utf8()),
+            Op::Char(unit) => match point_at(self.text, ptr) {
+                Some((point, length)) if unit.matches(point) => Flow::Next(pc + 1, ptr + length),
                 _ => Flow::Return(false),
             },
             Op::Mark(index) => {
@@ -105,12 +105,13 @@ impl Machine<'_, '_> {
                 if at as isize >= self.lastmark || to < from {
                     return Ok(Flow::Return(false));
                 }
-                let mut here = ptr;
-                for wanted in self.text[from..to].chars() {
-                    match char_at(self.text, here) {
-                        Some(ch) if lowering.lower(ch) == lowering.lower(wanted) => here += ch.len_utf8(),
+                let (mut here, mut at) = (ptr, from);
+                while let Some((wanted, wanted_length)) = point_at(self.text, at).filter(|_| at < to) {
+                    match point_at(self.text, here) {
+                        Some((point, length)) if lowering.lower(point) == lowering.lower(wanted) => here += length,
                         _ => return Ok(Flow::Return(false)),
                     }
+                    at += wanted_length;
                 }
                 Flow::Next(pc + 1, here)
             }

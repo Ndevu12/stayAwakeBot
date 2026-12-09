@@ -10,6 +10,7 @@ use super::program::Program;
 use frames::Frame;
 
 pub(crate) use search::run;
+pub(crate) use text::generalized_utf8;
 
 /// Why matching stopped without an answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +41,7 @@ struct RepeatContext {
 /// The state of one search.
 struct Machine<'p, 't> {
     pub program: &'p Program,
-    pub text: &'t str,
+    pub text: &'t [u8],
     pub start: usize,
     pub ptr: usize,
     pub marks: Vec<Option<usize>>,

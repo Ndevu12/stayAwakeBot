@@ -9,6 +9,15 @@ pub struct Found<'t> {
     pub(super) groups: Vec<Option<(usize, usize)>>,
 }
 
+/// One match in text held as code points: where it and each numbered group start and end, in code
+/// points.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundPoints {
+    pub start: usize,
+    pub end: usize,
+    pub groups: Vec<Option<(usize, usize)>>,
+}
+
 /// The answer of a search and the steps it took.
 #[derive(Debug, Clone)]
 pub struct Searched<'t> {

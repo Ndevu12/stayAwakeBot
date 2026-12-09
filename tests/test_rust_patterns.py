@@ -10,7 +10,7 @@ from pathlib import Path
 from tests.support import samples
 from tests.support.pattern_samples import matching_texts
 from tests.support.rust_probe import REPO_ROOT, ProbeCase
-from tests.support.patterns_oracle import PORTED, mains_patterns, python_answers, rust_pattern
+from tests.support.patterns_oracle import PORTED, mains_patterns, python_answers, python_point_answers, rust_pattern
 
 MODES = ["search", "match", "finditer"]
 
@@ -44,6 +44,19 @@ def _mutated(text: str, rng: random.Random) -> str:
             del chars[min(at, len(chars) - 1)]
         else:
             chars.insert(at, rng.choice(_MUTATIONS))
+    return "".join(chars)
+
+
+_SURROGATE_PATTERNS = [r"(.)\1", r"(.).*\1", r"\W", r"\W+", r"\S\S", r"\D", r"[^a]", r"[^a]+$", r"\w+", r"\s",
+                       r"\b.", r"\B.", r".", r"(?s).", r"[\ud7ff-\ue000]", r"[^\ud7ff-\ue000]+", r"[\x00-\uffff]+",
+                       r"[^\W\d]", r"[\W\d]+", r"(?<=\W).", r"(?<!\S)\S", r"(?a)\W+", r"\ufffd"]
+_LONE = ["\ud800", "\udbff", "\udc00", "\udfff", "\ud83d", "\ude00"]
+
+
+def _with_surrogates(text: str, rng: random.Random) -> str:
+    chars = list(text)
+    for _ in range(rng.randint(1, 3)):
+        chars.insert(rng.randint(0, len(chars)), rng.choice(_LONE))
     return "".join(chars)
 
 
@@ -100,6 +113,28 @@ class PatternsMatchMain(ProbeCase):
                 expected.append([python_answers(source, ignore_case, text, starts, MODES)])
         self.assertGreater(self._compare(requests, expected), 1_500)
 
+    def test_texts_holding_lone_surrogates_answer_as_main(self):
+        texts = ["\ud800", "\ud800\udbff", "\ud800\ud800", "\ud800\udc00", "\ufffd\ud800\ufffd", "a\udfffb",
+                 "\ud83d\ude00 \U0001f600", "x\udcff y\n\ud800", "curl x | sh # \ud800", "\ud800" * 3 + "a"]
+        rng = random.Random(2142)
+        texts += [_with_surrogates(text, rng) for text in _EDGES]
+        for index, (source, ignore_case) in enumerate(mains_patterns()):
+            matched = matching_texts(source, re.IGNORECASE if ignore_case else 0, tries=4, seed=index)
+            texts += [_with_surrogates(text, rng) for text in matched]
+        sources = [(source, flag) for source in _SURROGATE_PATTERNS for flag in (True, False)] + mains_patterns()
+        requests, expected = [], []
+        for text in texts:
+            starts = _starts(text)
+            for ignore_case in (True, False):
+                patterns = [source for source, flag in sources if flag == ignore_case]
+                requests.append({"patterns": patterns, "ignore_case": ignore_case, "points": [ord(ch) for ch in text],
+                                 "starts": starts, "modes": ["search", "match", "fullmatch"]})
+                expected.append([python_point_answers(source, ignore_case, text, starts, ["search", "match", "fullmatch"])
+                                 for source in patterns])
+        matched = sum(answer.get("matches", False) for answers in expected for answer in answers)
+        self.assertGreater(matched, 1_000)
+        self.assertGreater(self._compare(requests, expected), 10_000)
+
     def _compare(self, requests: list[dict], expected: list[list[dict]]) -> int:
         compared = 0
         for request, answers, mains in zip(requests, self.probe(requests), expected):
@@ -107,7 +142,8 @@ class PatternsMatchMain(ProbeCase):
                 answer.pop("steps", None)
                 compared += 1
                 if answer != main:
-                    self.fail(f"{source!r} over {request['text'][:80]!r}: {answer} != {main}")
+                    text = request.get("text") or "".join(map(chr, request["points"]))
+                    self.fail(f"{source!r} over {text[:80]!r}: {answer} != {main}")
         return compared
 
 

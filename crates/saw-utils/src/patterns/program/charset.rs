@@ -23,13 +23,14 @@ pub(crate) struct CharSet {
     members: Vec<Member>,
 }
 
-/// Tell whether a character is in a class Python names by an escape. Takes the class, whether it
-/// reads Unicode and the character. Returns the answer.
-fn in_category(category: Category, unicode: bool, ch: char) -> bool {
-    let (digit, space, word) = if unicode {
-        (is_decimal(ch), is_space(ch), is_word(ch))
-    } else {
-        (ch.is_ascii_digit(), matches!(ch, '\t'..='\r' | ' '), ch.is_ascii_alphanumeric() || ch == '_')
+/// Tell whether a code point is in a class Python names by an escape. Takes the class, whether it
+/// reads Unicode and the code point. Returns the answer, a lone surrogate in no digit, space or word
+/// class.
+fn in_category(category: Category, unicode: bool, point: u32) -> bool {
+    let (digit, space, word) = match char::from_u32(point) {
+        None => (false, false, false),
+        Some(ch) if unicode => (is_decimal(ch), is_space(ch), is_word(ch)),
+        Some(ch) => (ch.is_ascii_digit(), matches!(ch, '\t'..='\r' | ' '), ch.is_ascii_alphanumeric() || ch == '_'),
     };
     match category {
         Category::Digit => digit,
@@ -49,15 +50,14 @@ impl CharSet {
         set
     }
 
-    /// Tell whether a character is in the class. Takes the character, already lowered when the
+    /// Tell whether a code point is in the class. Takes the code point, already lowered when the
     /// class compares lowered characters. Returns the answer.
-    pub(crate) fn contains(&self, ch: char) -> bool {
-        let code = u32::from(ch);
+    pub(crate) fn contains(&self, code: u32) -> bool {
         let index = self.ranges.partition_point(|(_, last)| *last < code);
         let found = self.ranges.get(index).is_some_and(|(first, _)| *first <= code)
             || self.members.iter().any(|member| match member {
                 Member::Range(first, last) => (*first..=*last).contains(&code),
-                Member::Category(category, unicode) => in_category(*category, *unicode, ch),
+                Member::Category(category, unicode) => in_category(*category, *unicode, code),
             });
         found != self.negated
     }

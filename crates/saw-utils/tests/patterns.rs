@@ -58,3 +58,24 @@ fn ignoring_case_folds_as_sre_folds() {
     assert!(!Pattern::new(r"fil").expect("compiles").is_match("f\u{130}l").expect("answers"));
     assert!(Pattern::ignoring_case("k").expect("compiles").is_match("\u{212a}").expect("answers"));
 }
+
+#[test]
+fn text_holding_lone_surrogates_is_matched_code_point_for_code_point() {
+    let points = [u32::from('x'), 0xd800, 0xdbff, u32::from('y')];
+    let repeated = Pattern::new(r"(.)\1").expect("compiles");
+    assert!(!repeated.is_match_code_points(&points).expect("answers"));
+    assert!(repeated.is_match_code_points(&[0xd800, 0xd800]).expect("answers"));
+    assert!(Pattern::new(r"[퟿-]").expect("compiles").is_match_code_points(&points).expect("answers"));
+    assert!(!Pattern::new(r"�").expect("compiles").is_match_code_points(&points).expect("answers"));
+    let found = Pattern::new(r"\W+").expect("compiles").run_code_points(&points, 0, Anchor::Search).expect("answers").expect("matches");
+    assert_eq!((found.start, found.end), (1, 3));
+}
+
+#[test]
+fn code_points_answer_as_the_same_text_does_and_a_point_past_unicode_is_an_error() {
+    let pattern = Pattern::ignoring_case(r"curl\b.*\|\s*sh").expect("compiles");
+    let text = "CURL \u{e9} | sh";
+    let points: Vec<u32> = text.chars().map(u32::from).collect();
+    assert_eq!(pattern.is_match_code_points(&points), pattern.is_match(text));
+    assert!(matches!(pattern.is_match_code_points(&[0x11_0000]), Err(PatternError::Invalid(_))));
+}

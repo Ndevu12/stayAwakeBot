@@ -1,7 +1,7 @@
 //! Runs the attempts of a search, moving the start one character at a time, and passes over starts
 //! where the program's first character test cannot pass.
 
-use super::text::{char_at, next_boundary};
+use super::text::{find_bytes, next_boundary, point_at};
 use super::{Anchoring, Machine, Span, Stop};
 use crate::patterns::program::{CharTest, Lowering, Op, Program, Unit};
 
@@ -21,16 +21,16 @@ fn first_unit(program: &Program) -> Option<&Unit> {
 
 /// Pass over starts whose character fails the first test. Takes the text, the start and the test.
 /// Returns the first start whose character passes, or the end.
-fn skip(text: &str, at: usize, unit: &Unit) -> usize {
+fn skip(text: &[u8], at: usize, unit: &Unit) -> usize {
     if let (CharTest::Literal(literal), Lowering::Exact) = (&unit.test, unit.lowering) {
-        return text[at..].find(*literal).map_or(text.len(), |found| at + found);
+        return find_bytes(text, at, literal.encode_utf8(&mut [0; 4]).as_bytes()).unwrap_or(text.len());
     }
     let mut at = at;
-    while let Some(ch) = char_at(text, at) {
-        if unit.matches(ch) {
+    while let Some((point, length)) = point_at(text, at) {
+        if unit.matches(point) {
             break;
         }
-        at += ch.len_utf8();
+        at += length;
     }
     at
 }
@@ -38,7 +38,7 @@ fn skip(text: &str, at: usize, unit: &Unit) -> usize {
 /// Run a program against text. Takes the program, the text, the byte position to start at, how
 /// the attempt is anchored, whether an empty match at the start is refused and the step budget.
 /// Returns the match or None, with the steps taken, or why matching stopped.
-pub(crate) fn run(program: &Program, text: &str, from: usize, anchoring: Anchoring, must_advance: bool, budget: u64) -> Result<(Option<Span>, u64), Stop> {
+pub(crate) fn run(program: &Program, text: &[u8], from: usize, anchoring: Anchoring, must_advance: bool, budget: u64) -> Result<(Option<Span>, u64), Stop> {
     let mut machine = Machine {
         program,
         text,

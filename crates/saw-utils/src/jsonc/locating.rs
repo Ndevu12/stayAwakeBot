@@ -1,6 +1,7 @@
 //! Finds where a key or a value sits in a JSON-with-comments document.
 
 use crate::data_value::Value;
+use crate::encodings::surrogate_text::SurrogateText;
 use crate::json::reading::loads;
 use crate::json::quoting;
 
@@ -83,10 +84,14 @@ pub fn object_spans(text: &str, key: &str) -> Vec<(usize, usize)> {
     spans
 }
 
-fn holds(code: &str, value: &str, at: usize, end: usize) -> bool {
-    let plain = quoting::quoted(value, false);
-    let escaped = quoting::quoted(value, true);
-    let forms = if plain == escaped { vec![plain] } else { vec![plain, escaped] };
+fn holds(code: &str, value: &SurrogateText, at: usize, end: usize) -> bool {
+    let forms = match value {
+        SurrogateText::Text(value) => {
+            let (plain, escaped) = (quoting::quoted(value, false), quoting::quoted(value, true));
+            if plain == escaped { vec![plain] } else { vec![plain, escaped] }
+        }
+        SurrogateText::CodePoints(points) => vec![quoting::quoted_code_points(points)],
+    };
     if forms.iter().any(|form| code.get(at..).is_some_and(|rest| rest.starts_with(form.as_str())) && at + form.len() <= end) {
         return true;
     }
@@ -98,7 +103,7 @@ fn holds(code: &str, value: &str, at: usize, end: usize) -> bool {
     if stop > end {
         return false;
     }
-    code.get(at..stop).and_then(|literal| loads(literal).ok()) == Some(Value::Text(value.to_string()))
+    code.get(at..stop).and_then(|literal| loads(literal).ok()) == Some(Value::text(value.clone()))
 }
 
 fn keys(code: &[u8], key: &str, start: usize, end: usize) -> Vec<(usize, usize)> {
@@ -121,9 +126,11 @@ fn line_at(text: &str, at: usize) -> u64 {
 }
 
 /// Find the line of a key's string value. Takes the document, the key, the value and the span to
-/// look in. Returns the 1-based line, or None when the span does not hold it.
-pub fn line_of_entry(text: &str, key: &str, value: &str, span: Option<(usize, usize)>) -> Option<u64> {
+/// look in. Returns the 1-based line, or None when the span does not hold the entry. A key holding a
+/// lone surrogate is never found.
+pub fn line_of_entry(text: &str, key: &SurrogateText, value: &SurrogateText, span: Option<(usize, usize)>) -> Option<u64> {
     let (start, end) = span?;
+    let key = key.as_str()?;
     let code = code_only(text);
     let end = end.min(code.len());
     keys(code.as_bytes(), key, start, end).into_iter().find(|(_, after)| holds(&code, value, *after, end)).map(|(_, after)| line_at(text, after))

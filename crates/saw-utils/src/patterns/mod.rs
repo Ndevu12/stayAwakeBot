@@ -6,7 +6,7 @@ mod matching;
 mod program;
 mod syntax;
 
-pub use found::{Found, Searched};
+pub use found::{Found, FoundPoints, Searched};
 
 use std::fmt;
 
@@ -22,7 +22,13 @@ pub const STEPS_PER_BYTE: u64 = 100;
 /// Give the step budget of one search. Takes the text. Returns the larger of `STEP_BUDGET` and
 /// `STEPS_PER_BYTE` for each byte of the text.
 pub fn step_budget(text: &str) -> u64 {
-    STEP_BUDGET.max(STEPS_PER_BYTE.saturating_mul(text.len() as u64))
+    budget_for(text.len())
+}
+
+/// Give the step budget of one search over text of a length. Takes its length in bytes of
+/// generalized UTF-8. Returns the larger of `STEP_BUDGET` and `STEPS_PER_BYTE` for each byte.
+fn budget_for(bytes: usize) -> u64 {
+    STEP_BUDGET.max(STEPS_PER_BYTE.saturating_mul(bytes as u64))
 }
 
 /// Why a pattern could not be built or could not answer.
@@ -130,7 +136,7 @@ impl Pattern {
     pub fn find_all<'t>(&self, text: &'t str) -> Result<Vec<Found<'t>>, PatternError> {
         let (mut found, mut from, mut advance) = (Vec::new(), 0, false);
         while from <= text.len() {
-            let (span, _) = matching::run(&self.program, text, from, Anchoring::Search, advance, step_budget(text)).map_err(|stop| self.stopped(stop))?;
+            let (span, _) = matching::run(&self.program, text.as_bytes(), from, Anchoring::Search, advance, step_budget(text)).map_err(|stop| self.stopped(stop))?;
             let Some(span) = span else { break };
             advance = span.0 == span.1;
             from = span.1;
@@ -146,13 +152,40 @@ impl Pattern {
         if !text.is_char_boundary(from.min(text.len())) {
             return Err(PatternError::Invalid(format!("position {from} is inside a character")));
         }
+        let (span, steps) = self.run_bytes(text.as_bytes(), from.min(text.len()), anchor, budget)?;
+        Ok(Searched { found: span.map(|span| self.found(text, span)), steps })
+    }
+
+    /// Tell whether the pattern matches anywhere in text held as code points, as Python's `re`
+    /// matches a `str` that holds lone surrogates. Takes the code points. Returns the answer, or why
+    /// the search stopped.
+    pub fn is_match_code_points(&self, points: &[u32]) -> Result<bool, PatternError> {
+        let text = encoded(points)?;
+        Ok(self.run_bytes(&text, 0, Anchor::Search, budget_for(text.len()))?.0.is_some())
+    }
+
+    /// Run one search or match over text held as code points, each lone surrogate one of them.
+    /// Takes the code points, the position in code points and how the attempt is anchored. Returns
+    /// the match with its spans in code points or None, or why the attempt stopped.
+    pub fn run_code_points(&self, points: &[u32], from: usize, anchor: Anchor) -> Result<Option<FoundPoints>, PatternError> {
+        let text = encoded(points)?;
+        let from = encoded_len(&points[..from.min(points.len())]);
+        let (span, _) = self.run_bytes(&text, from, anchor, budget_for(text.len()))?;
+        let at = |byte: usize| text[..byte].iter().filter(|unit| !(0x80..=0xbf).contains(*unit)).count();
+        Ok(span.map(|(start, end, groups)| FoundPoints {
+            start: at(start),
+            end: at(end),
+            groups: groups.into_iter().map(|group| group.map(|(start, end)| (at(start), at(end)))).collect(),
+        }))
+    }
+
+    fn run_bytes(&self, text: &[u8], from: usize, anchor: Anchor, budget: u64) -> Result<(Option<Span>, u64), PatternError> {
         let anchoring = match anchor {
             Anchor::Search => Anchoring::Search,
             Anchor::Match => Anchoring::Match,
             Anchor::FullMatch => Anchoring::FullMatch,
         };
-        let (span, steps) = matching::run(&self.program, text, from.min(text.len()), anchoring, false, budget).map_err(|stop| self.stopped(stop))?;
-        Ok(Searched { found: span.map(|span| self.found(text, span)), steps })
+        matching::run(&self.program, text, from, anchoring, false, budget).map_err(|stop| self.stopped(stop))
     }
 
     fn found<'t>(&self, text: &'t str, (start, end, groups): Span) -> Found<'t> {
@@ -165,4 +198,14 @@ impl Pattern {
             Stop::Internal(why) => PatternError::Exhausted(format!("{:?}: {why}", self.source)),
         }
     }
+}
+
+/// Write code points in the generalized UTF-8 the matcher reads. Takes them. Returns the bytes, or
+/// the error for a code point past U+10FFFF.
+fn encoded(points: &[u32]) -> Result<Vec<u8>, PatternError> {
+    matching::generalized_utf8(points).map_err(|point| PatternError::Invalid(format!("the code point {point:#x} is past U+10FFFF")))
+}
+
+fn encoded_len(points: &[u32]) -> usize {
+    points.iter().map(|point| char::from_u32(*point).map_or(3, char::len_utf8)).sum()
 }
