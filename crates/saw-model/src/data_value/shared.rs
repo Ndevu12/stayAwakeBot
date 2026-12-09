@@ -11,6 +11,7 @@ use super::document::Document;
 thread_local! {
     static COMPARING: RefCell<Vec<((usize, usize), (usize, usize))>> = const { RefCell::new(Vec::new()) };
     static WRITING: RefCell<Vec<(usize, usize)>> = const { RefCell::new(Vec::new()) };
+    static RELEASING: RefCell<Option<Vec<Value>>> = const { RefCell::new(None) };
 }
 
 /// What a collection holds: items of a list or set, or entries of a mapping.
@@ -24,6 +25,9 @@ pub trait Element: Clone + Sized {
     /// Read an element of a document's list. Takes the document, the list's position and the
     /// element's. Returns the element.
     fn read(document: &Rc<Document>, position: usize, index: usize) -> Option<Self>;
+
+    /// Hand over the values an element holds. Takes the element and where to put them.
+    fn into_values(self, values: &mut Vec<Value>);
 }
 
 impl Element for Value {
@@ -35,6 +39,10 @@ impl Element for Value {
 
     fn read(document: &Rc<Document>, position: usize, index: usize) -> Option<Self> {
         Document::sequence_item(document, position, index)
+    }
+
+    fn into_values(self, values: &mut Vec<Value>) {
+        values.push(self);
     }
 }
 
@@ -48,10 +56,15 @@ impl Element for (Value, Value) {
     fn read(document: &Rc<Document>, position: usize, index: usize) -> Option<Self> {
         Document::mapping_entry(document, position, index)
     }
+
+    fn into_values(self, values: &mut Vec<Value>) {
+        values.push(self.0);
+        values.push(self.1);
+    }
 }
 
 /// The items of a collection.
-pub enum Shared<E> {
+pub enum Shared<E: Element> {
     Own(Rc<Vec<E>>),
     InDocument(Rc<Document>, usize),
 }
@@ -112,7 +125,44 @@ impl<E: Element> Shared<E> {
     }
 }
 
-impl<E> Clone for Shared<E> {
+impl<E: Element> Drop for Shared<E> {
+    fn drop(&mut self) {
+        let Shared::Own(items) = self else { return };
+        let Some(items) = Rc::get_mut(items).filter(|items| !items.is_empty()) else { return };
+        let mut values = Vec::new();
+        for item in std::mem::take(items) {
+            item.into_values(&mut values);
+        }
+        release(values);
+    }
+}
+
+/// Drop values one at a time from one queue: the items of a value join the queue and are dropped
+/// after it, at any depth of nesting. Takes the values.
+fn release(values: Vec<Value>) {
+    let started = RELEASING.try_with(move |queue| {
+        let mut queue = queue.borrow_mut();
+        match queue.as_mut() {
+            Some(waiting) => {
+                waiting.extend(values);
+                false
+            }
+            None => {
+                *queue = Some(values);
+                true
+            }
+        }
+    });
+    if started != Ok(true) {
+        return;
+    }
+    while let Some(value) = RELEASING.try_with(|queue| queue.borrow_mut().as_mut().and_then(Vec::pop)).ok().flatten() {
+        drop(value);
+    }
+    let _ = RELEASING.try_with(|queue| *queue.borrow_mut() = None);
+}
+
+impl<E: Element> Clone for Shared<E> {
     fn clone(&self) -> Self {
         match self {
             Shared::Own(items) => Shared::Own(Rc::clone(items)),

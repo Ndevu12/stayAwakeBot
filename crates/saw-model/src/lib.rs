@@ -7,6 +7,7 @@ pub mod events;
 pub mod finding;
 pub mod judgement;
 pub mod json;
+pub mod json_reader;
 pub mod ordered;
 pub mod python_text;
 pub mod release;

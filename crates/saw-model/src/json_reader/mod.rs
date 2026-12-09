@@ -1,0 +1,69 @@
+//! Reads JSON exactly as main's `json.loads` reads it, from text or from bytes: the same values of
+//! the same types, the same documents refused, and the same error text.
+
+use std::fmt;
+
+use crate::data_value::Value;
+use crate::python_text::exception::PythonException;
+
+mod encoding;
+mod numbers;
+mod parser;
+mod strings;
+
+/// The deepest nesting read: above the deepest main reads when called at the top level.
+pub const MAX_NESTING: usize = 200_000;
+
+/// Why a JSON document could not be read, with the text of the exception main raises for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsonError {
+    exception: PythonException,
+    text: String,
+}
+
+impl JsonError {
+    /// Return the exception main raises. Returns it.
+    pub fn exception(&self) -> PythonException {
+        self.exception
+    }
+
+    /// Build an error. Takes the exception and its text. Returns the error.
+    fn python(exception: PythonException, text: String) -> JsonError {
+        JsonError { exception, text }
+    }
+
+    /// Build a JSONDecodeError, naming its place as Python does. Takes the message, the document's
+    /// code points and the position. Returns the error.
+    fn decode(message: &str, points: &[u32], position: usize) -> JsonError {
+        let before = &points[..position.min(points.len())];
+        let line = before.iter().filter(|point| **point == 0x0a).count() + 1;
+        let column = before.iter().rposition(|point| *point == 0x0a).map_or(position + 1, |newline| position - newline);
+        let text = format!("{message}: line {line} column {column} (char {position})");
+        JsonError::python(PythonException::JSONDecodeError, text)
+    }
+}
+
+impl fmt::Display for JsonError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for JsonError {}
+
+/// Read a JSON document from text as `json.loads` reads a str. Takes the text. Returns the value,
+/// or the error main raises.
+pub fn loads(text: &str) -> Result<Value, JsonError> {
+    let points: Vec<u32> = text.chars().map(u32::from).collect();
+    if points.first() == Some(&0xfeff) {
+        return Err(JsonError::decode("Unexpected UTF-8 BOM (decode using utf-8-sig)", &points, 0));
+    }
+    parser::document(&points)
+}
+
+/// Read a JSON document from bytes as `json.loads` reads bytes, its encoding told from its first
+/// bytes. Takes the bytes. Returns the value, or the error main raises.
+pub fn loads_bytes(bytes: &[u8]) -> Result<Value, JsonError> {
+    let points = encoding::decoded(bytes).map_err(|text| JsonError::python(PythonException::UnicodeDecodeError, text))?;
+    parser::document(&points)
+}
