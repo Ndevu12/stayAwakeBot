@@ -9,10 +9,10 @@ use saw_utils::data_value::Value;
 
 use super::Judgement;
 
-/// The grade each signature states, by signature id.
+/// The grade each signature states, keyed by the written signature id.
 pub(super) struct Grades<'s> {
-    stated: HashMap<&'s str, Confidence>,
-    when_installed: HashMap<&'s str, &'s Signature>,
+    stated: HashMap<String, Confidence>,
+    when_installed: HashMap<String, &'s Signature>,
 }
 
 impl<'s> Grades<'s> {
@@ -21,8 +21,8 @@ impl<'s> Grades<'s> {
     pub(super) fn of(signatures: &[&'s Signature]) -> Grades<'s> {
         let mut grades = Grades { stated: HashMap::new(), when_installed: HashMap::new() };
         for signature in signatures {
-            let Some(id) = signature.text("id") else { continue };
-            grades.stated.insert(id, grade(signature.get("confidence")));
+            let id = signature.id();
+            grades.stated.insert(id.clone(), grade(signature.get("confidence")));
             if signature.get("confidence_when_installed").is_some() {
                 grades.when_installed.insert(id, signature);
             }
