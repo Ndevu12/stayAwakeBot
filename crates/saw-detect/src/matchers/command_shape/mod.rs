@@ -11,7 +11,9 @@ use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::shell_words::{Splitting, split};
 
 pub use decoding::ansi_c_decoded;
-pub use downloads::{FETCH_OR_DECODE_THEN_RUN, feeds_a_download_to_a_runner, runs_downloaded_or_decoded_code};
+pub use downloads::{
+    FETCH_OR_DECODE_THEN_RUN, feeds_a_download_to_a_runner, fetches_or_decodes_then_runs, runs_downloaded_or_decoded_code, split_quotes_joined,
+};
 use stages::inline;
 
 /// The shells, and the words that run a file in the current shell.

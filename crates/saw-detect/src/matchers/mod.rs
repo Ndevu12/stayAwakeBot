@@ -7,6 +7,7 @@ pub mod content;
 pub mod destructive;
 pub mod editor_task;
 pub mod filename;
+pub mod git_exec_surface;
 pub mod heuristic;
 pub mod npm_manifest;
 pub mod obfuscation;
@@ -23,6 +24,7 @@ use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
 
 use saw_utils::patterns::PatternError;
+use crate::matchers::git_exec_surface::GitExecView;
 use crate::matchers::symlink::Links;
 use crate::signatures::Signature;
 
@@ -67,6 +69,13 @@ pub trait Target {
 
     /// List the folder's symlinks, without following them. Returns them.
     fn links(&self) -> Links;
+
+    /// Read what git runs for the folder, when the folder is a whole local repository. Returns it
+    /// with the disk the files it names are read from, or None.
+    fn git_exec_surface(&self) -> Option<GitExecView<'_>>;
+
+    /// Note a part of the folder the scan could not read. Takes why.
+    fn record_unread(&self, why: String);
 }
 
 /// A finding and the exact text its signature matched, when it matched text.
