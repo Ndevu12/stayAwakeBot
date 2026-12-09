@@ -18,6 +18,7 @@ TEXTS = [
     "{'a':1}", '{"a":1 "b":2}', '{"a":1', "{", '{"', '{"a', '{"a":', '{"\\ud800":1,"\\ud800":2}', '{"":0}', '{"a":{"b":{"c":[null]}}}',
     "﻿[1]", "﻿", "[1]﻿", "", " ", "1 2", "[1] x", "true false", "nul", "tru", "fals", "NaNa", "Infinit", "-Infinit",
     "[\n  1,\n  2\n  3\n]", '{\n  "a": 1,\n  "b": \n}', "\n\n\n  x", "[1,\n\n2,]", '"\n"', '[\r\n"\\q"]',
+    '"\\u0041', '"A', '"\\\\u0041', '[1, \n ]', '{"a": 1 ,\r\n}',
 ]
 BYTES = [
     b"[1]", b"\xef\xbb\xbf[1]", b"\xef\xbb\xbf\xef\xbb\xbf[1]", b"\xef\xbb\xbf", b"\xef\xbb", b'"\xed\xa0\x80"', b'"\xed\xa0"',

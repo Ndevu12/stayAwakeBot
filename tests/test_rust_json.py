@@ -1,6 +1,7 @@
 """saw-utils reads JSON exactly as main's json.loads does: the same values, refusals and error text."""
 import json
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,8 @@ from tests.support.typed_tree import typed
 FUZZ_SEED = 20261209
 FUZZ_CASES = 4000
 TEXT_PIECES = list(' \t\n\r\f[]{},:"\\/-+.eE0123456789abfnrtuxzNIé\x00\x1f ') + ["\\u", "\\ud800", "NaN", "null", "1e400"]
+ERROR_TEXT = re.compile(r"(.*): line \d+ column \d+ \(char (\d+)\)", re.S)
+HEX_DIGITS = re.compile(r"[0-9a-fA-F]{4}")
 BYTE_PIECES = [b"\x00", b"\xff", b"\xfe", b"\xef\xbb\xbf", b"\xed\xa0\x80", b"\xc3", b"\xd8", b"\xdc", b'"', b"[", b"]", b"1"]
 
 
@@ -41,13 +44,45 @@ def mutated(document, pieces: list, chooser: random.Random):
     return document
 
 
-def read_differently_by_this_interpreter(rust: dict, main: dict) -> bool:
-    """Tell whether a difference is one the running Python makes and Python 3.14 does not. Takes
-    both answers. Returns the answer."""
-    rust_error, main_error = rust.get("error", [""]), main.get("error", [""])
-    if sys.version_info < (3, 13) and rust_error[1].startswith(("Illegal trailing comma", "Unterminated string")):
-        return main_error[0] == "JSONDecodeError"
-    return sys.version_info < (3, 12) and rust_error[0] == main_error[0] == "ValueError"
+def decoded(document) -> str | None:
+    """Decode a document as main's json.loads decodes it. Takes its text or bytes. Returns the text,
+    or None when the bytes do not decode."""
+    if isinstance(document, str):
+        return document
+    try:
+        return document.decode(json.detect_encoding(document), "surrogatepass")
+    except (UnicodeDecodeError, LookupError):
+        return None
+
+
+def older_error(text: str, message: str, at: int) -> tuple[str, int] | None:
+    """Return the error Python 3.11 and 3.12 raise for a text where Python 3.13 and later raise
+    another. Takes the text and the later error's message and position. Returns the older message
+    and position, or None for an error every version raises alike."""
+    closing = at + 1 + len(text[at + 1:]) - len(text[at + 1:].lstrip(" \t\n\r"))
+    if message == "Illegal trailing comma before end of array" and text[at:at + 1] == "," and text[closing:closing + 1] == "]":
+        return "Expecting value", closing
+    if message == "Illegal trailing comma before end of object" and text[at:at + 1] == "," and text[closing:closing + 1] == "}":
+        return "Expecting property name enclosed in double quotes", closing
+    before = text[:-5]
+    backslashes = len(before) - len(before.rstrip("\\"))
+    if (message == "Unterminated string starting at" and text[at:at + 1] == '"' and text[-5:-4] == "u" and backslashes % 2 == 1
+            and HEX_DIGITS.fullmatch(text[-4:])):
+        return "Invalid \\uXXXX escape", len(text) - 5
+    return None
+
+
+def read_differently_by_this_interpreter(document, rust: dict, main: dict) -> bool:
+    """Tell whether a difference is one Python 3.11 and 3.12 make: main raises their exact error
+    where Python 3.13 and later raise the Rust's. Takes the document and both answers. Returns the
+    answer."""
+    if sys.version_info >= (3, 13) or "error" not in rust or "error" not in main or rust["error"][0] != "JSONDecodeError":
+        return False
+    text, found = decoded(document), ERROR_TEXT.fullmatch(rust["error"][1])
+    if text is None or found is None or rust["error"][1] != str(json.JSONDecodeError(found[1], text, int(found[2]))):
+        return False
+    older = older_error(text, found[1], int(found[2]))
+    return older is not None and main["error"] == ["JSONDecodeError", str(json.JSONDecodeError(older[0], text, older[1]))]
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
@@ -60,7 +95,7 @@ class JsonReadsAsMainReadsIt(ProbeCase):
                     {"utf8_hex": d.encode("utf-8", "surrogatepass").hex(), "format": "json"} for d in documents]
         answers = self.probe(requests)
         differing = [(document, rust, main) for document, rust, main in zip(documents, answers, map(main_answer, documents))
-                     if rust != main and not read_differently_by_this_interpreter(rust, main)]
+                     if rust != main and not read_differently_by_this_interpreter(document, rust, main)]
         self.assertEqual(differing[:5], [], f"{len(differing)} of {len(documents)} documents read differently")
 
     def test_every_json_file_in_the_repository_reads_as_main_reads_it(self):

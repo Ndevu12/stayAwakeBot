@@ -1,5 +1,6 @@
 //! Reads JSON exactly as main's `json.loads` reads it, from text or from bytes: the same values of
-//! the same types, the same documents refused, and the same error text.
+//! the same types, the same documents refused, and the same error text. The error text is the one
+//! Python 3.13 and later write.
 
 use std::fmt;
 
