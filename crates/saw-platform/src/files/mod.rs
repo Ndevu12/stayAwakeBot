@@ -5,6 +5,10 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+mod disk;
+
+pub use disk::{Disk, LocalDisk};
+
 /// Whether a read follows a link at the path's own name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Follow {

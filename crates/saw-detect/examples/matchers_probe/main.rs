@@ -1,59 +1,30 @@
 //! Answers requests read one per line in JSON: loads the signatures and runs the matchers over the
 //! files a request names.
 
-use std::collections::BTreeMap;
+mod git_exec;
+mod snapshot;
+
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
 use serde_json::{Value as Json, json};
 
+use saw_detect::matchers::config_secret::ConfigSecretMatcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_detect::matchers::destructive::{DestructiveMatcher, WipeVerdict};
 use saw_detect::matchers::filename::FilenameMatcher;
+use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::matchers::heuristic::HeuristicMatcher;
 use saw_detect::matchers::npm_manifest::NpmManifestMatcher;
 use saw_detect::matchers::obfuscation::ObfuscationMatcher;
 use saw_detect::matchers::structural::StructuralMatcher;
-use saw_detect::matchers::symlink::{LinkOnDisk, Links, SymlinkMatcher};
+use saw_detect::matchers::symlink::SymlinkMatcher;
 use saw_detect::matchers::task_package_script::TaskPackageScriptMatcher;
 use saw_detect::matchers::workflow::WorkflowMatcher;
-use saw_detect::matchers::{Matcher, Target};
+use saw_detect::matchers::Matcher;
 use saw_detect::signatures::load_signatures;
 
-struct Snapshot {
-    files: Vec<String>,
-    texts: BTreeMap<String, Option<String>>,
-    windows: BTreeMap<String, Vec<(u64, String)>>,
-    bytes: BTreeMap<(String, usize), Vec<u8>>,
-    scan_build_outputs: bool,
-    links: Links,
-}
-
-impl Target for Snapshot {
-    fn files(&self) -> Vec<String> {
-        self.files.clone()
-    }
-
-    fn read_text(&self, path: &str) -> Option<String> {
-        self.texts.get(path).cloned().flatten()
-    }
-
-    fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
-        self.windows.get(path).cloned().unwrap_or_default()
-    }
-
-    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
-        self.bytes.get(&(path.to_string(), limit.unwrap_or(0))).cloned()
-    }
-
-    fn scan_build_outputs(&self) -> bool {
-        self.scan_build_outputs
-    }
-
-    fn links(&self) -> Links {
-        self.links.clone()
-    }
-}
+use snapshot::snapshot;
 
 fn stand_in_wipe(text: &str) -> Option<WipeVerdict> {
     if text.contains("WIPE-SECURE") {
@@ -69,67 +40,6 @@ fn stand_in_analysis(text: &str, ext: &str, constructs_only: bool) -> Option<Str
 
 fn stand_in_dependency_cache(resolved: &str) -> bool {
     resolved.split('/').any(|part| part == "dependency-cache")
-}
-
-fn texts(value: &Json) -> Vec<String> {
-    value.as_array().into_iter().flatten().filter_map(|text| text.as_str().map(String::from)).collect()
-}
-
-fn links(request: &Json) -> Links {
-    let links = &request["links"];
-    if links["unresolved"].as_bool() == Some(true) {
-        return Links::RootUnresolved;
-    }
-    if let Some(stored) = links["stored"].as_object() {
-        return Links::Stored(stored.iter().map(|(path, raws)| (path.clone(), texts(raws))).collect());
-    }
-    let on_disk = links["links"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|link| LinkOnDisk {
-            path: link[0].as_str().unwrap_or_default().to_string(),
-            target: link[1].as_str().unwrap_or_default().to_string(),
-            resolved: link[2].as_str().unwrap_or_default().to_string(),
-            names_folder: link[3].as_bool() == Some(true),
-            name_left_out: link[4].as_bool() == Some(true),
-        })
-        .collect();
-    Links::OnDisk { root: links["root"].as_str().unwrap_or_default().to_string(), runs_from: texts(&links["runs_from"]), links: on_disk }
-}
-
-fn snapshot(request: &Json) -> Snapshot {
-    let files = request["files"].as_array().into_iter().flatten().filter_map(|path| path.as_str().map(String::from)).collect();
-    let texts = request["texts"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(path, text)| (path.clone(), text.as_str().map(String::from)))
-        .collect();
-    let windows = request["windows"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(path, windows)| {
-            let windows = windows
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|window| (window[0].as_u64().unwrap_or(0), window[1].as_str().unwrap_or_default().to_string()))
-                .collect();
-            (path.clone(), windows)
-        })
-        .collect();
-    let mut bytes = BTreeMap::new();
-    for (path, reads) in request["bytes"].as_object().into_iter().flatten() {
-        for (limit, hex) in reads.as_object().into_iter().flatten() {
-            if let Some(hex) = hex.as_str() {
-                let decoded = (0..hex.len() / 2).filter_map(|at| u8::from_str_radix(&hex[2 * at..2 * at + 2], 16).ok()).collect();
-                bytes.insert((path.clone(), limit.parse().unwrap_or(0)), decoded);
-            }
-        }
-    }
-    Snapshot { files, texts, windows, bytes, scan_build_outputs: request["scan_build_outputs"].as_bool() == Some(true), links: links(request) }
 }
 
 fn scan_answer(request: &Json) -> Json {
@@ -152,11 +62,16 @@ fn scan_answer(request: &Json) -> Json {
         "symlink" => Box::new(SymlinkMatcher::new(Box::new(stand_in_dependency_cache))),
         "task-package-script" => Box::new(TaskPackageScriptMatcher::new(corroborators(), every)),
         "workflow-yaml" => Box::new(WorkflowMatcher),
+        "config-secret" => Box::new(ConfigSecretMatcher),
         "structural-json" => Box::new(StructuralMatcher::new(corroborators(), every)),
+        "git-exec-surface" => {
+            Box::new(GitExecSurfaceMatcher::new(corroborators(), every, git_exec::stand_in_saws_own_hooks(), Box::new(stand_in_analysis)))
+        }
         other => return json!({"error": format!("no matcher {other}")}),
     };
     let served: Vec<_> = signatures.for_matcher(name).to_vec();
-    match matcher.scan(&snapshot(request), &served) {
+    let folder = snapshot(request);
+    let found = match matcher.scan(&folder, &served) {
         Ok(findings) => Json::Array(
             findings
                 .into_iter()
@@ -167,8 +82,9 @@ fn scan_answer(request: &Json) -> Json {
                 })
                 .collect(),
         ),
-        Err(error) => json!({"error": error.to_string()}),
-    }
+        Err(error) => return json!({"error": error.to_string()}),
+    };
+    if request["git_exec"].is_object() { json!({"findings": found, "unread": folder.unread.take()}) } else { found }
 }
 
 fn signatures_answer(request: &Json) -> Json {
