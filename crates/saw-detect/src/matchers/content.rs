@@ -3,7 +3,7 @@
 use std::sync::LazyLock;
 
 use crate::matchers::base::{evidence, globs_ok};
-use crate::matchers::{MatchedFinding, Matcher, Target, finding_of};
+use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::patterns::{Found, Pattern, PatternError};
 use crate::signatures::Signature;
 
@@ -112,7 +112,7 @@ impl Matcher for ContentMatcher {
         true
     }
 
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError> {
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let mut compiled = Vec::new();
         for signature in signatures {
             if let Some(pattern) = signature.non_empty_text("pattern") {

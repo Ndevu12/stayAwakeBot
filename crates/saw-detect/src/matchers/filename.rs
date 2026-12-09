@@ -1,8 +1,7 @@
 //! Matches signature patterns against file names and paths.
 
 use crate::matchers::base::name_matches;
-use crate::matchers::{MatchedFinding, Matcher, Target, finding_of};
-use crate::patterns::PatternError;
+use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
 
 /// The matcher of file names and paths.
@@ -17,7 +16,7 @@ impl Matcher for FilenameMatcher {
         true
     }
 
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError> {
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let mut findings = Vec::new();
         for path in target.files() {
             let base = path.rsplit('/').next().unwrap_or(&path);

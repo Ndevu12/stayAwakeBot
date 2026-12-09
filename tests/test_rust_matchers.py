@@ -141,6 +141,18 @@ class MatchersMatchMain(DetectProbeCase):
                  for name in PORTED}
         self.assertTrue(all(found.values()), found)
 
+    def test_a_package_json_mains_reader_raises_on_stops_the_scan_naming_the_file(self):
+        folder = self.work / "unreadable"
+        (folder / "app").mkdir(parents=True)
+        (folder / "app" / "package.json").write_text('{"scripts": {"build": "tsc"}, "n": ' + "1" * 4301 + "}")
+        target = Target(folder, folder.name, ScanOptions())
+        served = load_signatures().get("npm-manifest", [])
+        with self.assertRaises(ValueError) as raised:
+            _main_findings("npm-manifest", target, served, [], False, False)
+        request = {"kind": "scan", "matcher": "npm-manifest", "exec_sink": False, "ephemeral_runner": False,
+                   **dict(_snapshot(target), scan_build_outputs=False)}
+        self.assertEqual(self.probe([request]), [{"error": f"app/package.json: {raised.exception}"}])
+
 
 if __name__ == "__main__":
     unittest.main()

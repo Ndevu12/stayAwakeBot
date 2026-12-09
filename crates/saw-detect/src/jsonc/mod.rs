@@ -1,7 +1,8 @@
 //! Reads JSON with comments and trailing commas, and finds where a key or value sits in it.
 
 use saw_model::data_value::Value;
-use crate::json_text;
+use saw_model::json_reader::{JsonError, loads};
+use saw_model::python_text::exception::PythonException;
 
 const BYTE_ORDER_MARK: char = '\u{feff}';
 mod locating;
@@ -97,9 +98,16 @@ fn without_trailing_commas(code: &str) -> String {
     String::from_utf8(kept).unwrap_or_else(|_| code.to_string())
 }
 
-/// Read a JSON-with-comments document. Takes its text, which may open with a byte-order mark.
-/// Returns the value, or None when the text is not such a document.
-pub fn load_jsonc(text: &str) -> Option<Value> {
+/// Read a JSON-with-comments document as main does. Takes its text, which may open with a
+/// byte-order mark. Returns the value, None for text that is not such a document, or the error
+/// main raises past its JSONDecodeError handling.
+pub fn load_jsonc(text: &str) -> Result<Option<Value>, JsonError> {
     let text = text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(text);
-    json_text::parse(text).or_else(|| json_text::parse(&without_trailing_commas(&code_only(text))))
+    for attempt in [text.to_string(), without_trailing_commas(&code_only(text))] {
+        match loads(&attempt) {
+            Err(error) if error.exception() == PythonException::JSONDecodeError => {}
+            read => return read.map(Some),
+        }
+    }
+    Ok(None)
 }

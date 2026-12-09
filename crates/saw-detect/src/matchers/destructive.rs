@@ -1,8 +1,7 @@
 //! Matches code that wipes the home folder.
 
 use crate::extensions::{CODE_EXTS, extension_of};
-use crate::matchers::{MatchedFinding, Matcher, Target, finding_of};
-use crate::patterns::PatternError;
+use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
 
 const RUNNER_NOTE: &str =
@@ -41,7 +40,7 @@ impl Matcher for DestructiveMatcher {
         true
     }
 
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError> {
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let of_kind = |kind: &str| signatures.iter().rev().find(|signature| signature.get("kind").map(|value| value.python_str()).as_deref() == Some(kind));
         let plain = of_kind("destructive-home-wipe");
         let secure = of_kind("secure-home-wipe");

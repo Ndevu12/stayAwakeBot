@@ -8,7 +8,7 @@ use crate::extensions::extension_of;
 use crate::lines::split_lines;
 use crate::matchers::base::{ContentCheck, build_corroborated_loader_check, globs_ok};
 use crate::matchers::content::Corroborators;
-use crate::matchers::{MatchedFinding, Matcher, Target, finding_of};
+use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalyzeFile, is_generated_context};
 use saw_model::python_text::characters::is_space;
 
@@ -116,7 +116,7 @@ impl Matcher for HeuristicMatcher {
         true
     }
 
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError> {
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let kind = |signature: &&Signature| signature.get("kind").map(Value::python_str);
         let long_line = signatures.iter().find(|signature| kind(signature).as_deref() == Some("long-line"));
         let masquerade: Vec<&Signature> = signatures.iter().filter(|signature| kind(signature).as_deref() == Some("magic-byte-masquerade")).collect();
