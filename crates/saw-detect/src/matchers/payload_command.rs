@@ -4,6 +4,7 @@
 use std::sync::LazyLock;
 
 use saw_utils::characters::is_space;
+use saw_utils::data_value::Value;
 use saw_utils::invocation::resolve_invocation;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::shell_words::{Splitting, split};
@@ -11,6 +12,7 @@ use saw_utils::shell_words::{Splitting, split};
 use crate::matchers::base::ContentCheck;
 use crate::matchers::command_shape::{compiled, name_of, not_plain, runs_downloaded_or_decoded_code, simple_commands};
 use crate::matchers::content::Corroborators;
+use crate::signatures::Signature;
 
 const OUTPUT_OPTIONS: [&str; 5] = ["-o", "--out", "--output", "--out-file", "--output-file"];
 const CODE_TAKING_FLAGS: [&str; 10] = ["--eval", "--print", "--command", "--execute", "--exec", "--run", "--require", "--import", "--preload", "--loader"];
@@ -143,4 +145,17 @@ pub fn may_run_a_font(line: &str, font_tools: &[String], lifts: bool) -> Result<
 /// tools' names. Returns the answer, or why a search stopped.
 pub fn runs_a_payload(line: &str, loader_check: (&ContentCheck, &Corroborators), font_tools: &[String]) -> Result<bool, PatternError> {
     Ok(runs_downloaded_or_decoded_code(line)? || may_run_a_font(line, font_tools, true)? || loader_check.0.check(line, loader_check.1)?.is_some())
+}
+
+/// List the font tools every signature names. Takes the signatures. Returns their names in lower case.
+pub fn font_tools_of(signatures: &[Signature]) -> Vec<String> {
+    let mut tools = Vec::new();
+    for signature in signatures {
+        match signature.get("font_tools") {
+            Some(Value::List(items)) => tools.extend(items.iter().map(|name| name.display_text().to_lowercase())),
+            Some(Value::Text(names)) => tools.extend(names.chars().map(|name| name.to_lowercase().collect::<String>())),
+            _ => {}
+        }
+    }
+    tools
 }

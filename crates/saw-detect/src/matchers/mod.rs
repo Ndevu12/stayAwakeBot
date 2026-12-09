@@ -11,6 +11,7 @@ pub mod heuristic;
 pub mod npm_manifest;
 pub mod obfuscation;
 pub mod payload_command;
+pub mod structural;
 pub mod symlink;
 pub mod task_package_script;
 pub mod workflow;

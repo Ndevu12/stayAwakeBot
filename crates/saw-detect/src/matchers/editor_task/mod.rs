@@ -125,3 +125,12 @@ pub fn runs_when_the_folder_opens(task: &Value) -> bool {
         None => task.get("runOn") == Some(Value::Text("folderOpen".to_string())),
     }
 }
+
+/// List the tasks a task file holds. Takes the file's value. Returns each task that is a mapping.
+pub fn tasks_of(task_file: &Value) -> Vec<Value> {
+    match task_file.get("tasks") {
+        Some(Value::List(items)) => items.iter().filter(|task| task.as_map().is_some()).collect(),
+        Some(task @ Value::Map(_)) => vec![task],
+        _ => Vec::new(),
+    }
+}

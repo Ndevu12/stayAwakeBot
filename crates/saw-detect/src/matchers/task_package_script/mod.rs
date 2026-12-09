@@ -4,12 +4,11 @@
 mod script_names;
 
 use saw_utils::data_value::Value;
-use saw_utils::jsonc::load_jsonc;
 
-use crate::matchers::base::{ContentCheck, build_confirmed_loader_check};
+use crate::matchers::base::{ContentCheck, build_confirmed_loader_check, load_file};
 use crate::matchers::content::Corroborators;
-use crate::matchers::editor_task::{runs_when_the_folder_opens, text};
-use crate::matchers::payload_command::runs_a_payload;
+use crate::matchers::editor_task::{runs_when_the_folder_opens, tasks_of, text};
+use crate::matchers::payload_command::{font_tools_of, runs_a_payload};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
 
@@ -17,34 +16,6 @@ pub use script_names::{scripts_a_line_runs, task_scripts};
 
 const KIND: &str = "vscode-task-runs-payload-script";
 const MOST_HOPS: u32 = 4;
-
-/// Read a JSON-with-comments file of the target. Takes the target and the path. Returns the value,
-/// None for text that is not such a document, or the error main's reader raises.
-pub fn load_file(target: &dyn Target, path: &str) -> Result<Option<Value>, MatcherError> {
-    load_jsonc(&target.read_text(path).unwrap_or_default()).map_err(|error| MatcherError::Unreadable { path: path.to_string(), error: error.into() })
-}
-
-/// List the tasks a task file holds. Takes the file's value. Returns each task that is a mapping.
-pub fn tasks_of(task_file: &Value) -> Vec<Value> {
-    match task_file.get("tasks") {
-        Some(Value::List(items)) => items.iter().filter(|task| task.as_map().is_some()).collect(),
-        Some(task @ Value::Map(_)) => vec![task],
-        _ => Vec::new(),
-    }
-}
-
-/// List the font tools every signature names. Takes the signatures. Returns their names in lower case.
-pub fn font_tools_of(signatures: &[Signature]) -> Vec<String> {
-    let mut tools = Vec::new();
-    for signature in signatures {
-        match signature.get("font_tools") {
-            Some(Value::List(items)) => tools.extend(items.iter().map(|name| name.display_text().to_lowercase())),
-            Some(Value::Text(names)) => tools.extend(names.chars().map(|name| name.to_lowercase().collect::<String>())),
-            _ => {}
-        }
-    }
-    tools
-}
 
 /// What one task file's folder-open tasks are judged against.
 struct Judging<'a> {
