@@ -8,7 +8,6 @@ publish.workspace = true
 [dependencies]
 saw-utils = { path = "../saw-utils" }
 saw-model = { path = "../saw-model" }
-saw-engine = { path = "../saw-engine" }
 
 [lints]
 workspace = true
