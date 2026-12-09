@@ -1,0 +1,70 @@
+//! Answers requests read one per line in JSON: loads the YAML text a request carries in UTF-8 hex
+//! and writes the value in typed-tree form, or the error main's loader would raise.
+
+use std::collections::HashMap;
+use std::io::{self, BufRead, Write};
+
+use serde_json::{Value as Json, json};
+
+use saw_detect::data_value::Value;
+use saw_detect::yaml::{load, load_all};
+
+/// Write a value in typed-tree form, a shared collection numbered when first written and named
+/// by its number after.
+fn typed(value: &Value, numbers: &mut HashMap<usize, usize>) -> Json {
+    let mut numbered = |kind: &str, address: usize, write: &mut dyn FnMut(&mut HashMap<usize, usize>) -> Json| {
+        if let Some(number) = numbers.get(&address) {
+            return json!(["ref", number]);
+        }
+        let number = numbers.len();
+        numbers.insert(address, number);
+        json!([kind, number, write(numbers)])
+    };
+    match value {
+        Value::Null => json!(["none"]),
+        Value::Bool(value) => json!(["bool", value]),
+        Value::Integer(value) => json!(["int", value.to_string()]),
+        Value::UnboundedInteger(value) => json!(["int", value.decimal_text()]),
+        Value::Float(value) if value.is_nan() => json!(["float", "nan"]),
+        Value::Float(value) => json!(["float", format!("{:016x}", value.to_bits())]),
+        Value::Text(text) => json!(["str", text]),
+        Value::TextWithSurrogates(points) => json!(["surrogates", points.to_vec()]),
+        Value::Bytes(bytes) => json!(["bytes", bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>()]),
+        Value::Date(_) | Value::DateTime(_) => json!(["time", value.python_repr()]),
+        Value::Pair(pair) => json!(["tuple", [typed(&pair.0, numbers), typed(&pair.1, numbers)]]),
+        Value::List(items) => numbered("list", items.address(), &mut |numbers| items.iter().map(|item| typed(item, numbers)).collect()),
+        Value::Set(items) => numbered("set", items.address(), &mut |numbers| {
+            let mut written: Vec<Json> = items.iter().map(|item| typed(item, numbers)).collect();
+            written.sort_by_key(Json::to_string);
+            Json::Array(written)
+        }),
+        Value::Map(entries) => numbered("map", entries.address(), &mut |numbers| {
+            entries.iter().map(|(key, value)| json!([typed(key, numbers), typed(value, numbers)])).collect()
+        }),
+    }
+}
+
+/// Answer one request. Takes it. Returns the typed tree or the error.
+fn answer(request: &Json) -> Json {
+    let hex = request["utf8_hex"].as_str().unwrap_or_default();
+    let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|at| u8::from_str_radix(&hex[2 * at..2 * at + 2], 16).ok()).collect();
+    let Ok(text) = String::from_utf8(bytes) else { return json!({"error": ["probe", "not UTF-8"]}) };
+    let mut numbers = HashMap::new();
+    let loaded = if request["all"].as_bool() == Some(true) {
+        load_all(&text).map(|documents| Json::Array(documents.iter().map(|document| typed(document, &mut numbers)).collect()))
+    } else {
+        load(&text).map(|document| typed(&document, &mut numbers))
+    };
+    match loaded {
+        Ok(tree) => json!({"value": tree}),
+        Err(error) => json!({"error": [format!("{:?}", error.exception()), error.to_string()]}),
+    }
+}
+
+fn main() {
+    let mut out = io::stdout().lock();
+    for line in io::stdin().lock().lines().map_while(Result::ok) {
+        let request: Json = serde_json::from_str(&line).unwrap_or(Json::Null);
+        let _ = writeln!(out, "{}", answer(&request));
+    }
+}

@@ -15,11 +15,12 @@ NOT_EXPRESSIBLE = {"loader-require-escapes-esm"}
 class DetectProbeCase(unittest.TestCase):
     """A test case that sends requests to saw-detect's probe and reads its answers."""
 
+    example = "matchers_probe"
+
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-detect", "--example", "matchers_probe"], cwd=REPO_ROOT,
-                       check=True)
-        cls.tool = TARGET_DIR / "debug" / "examples" / "matchers_probe"
+        subprocess.run(["cargo", "build", "-q", "-p", "saw-detect", "--example", cls.example], cwd=REPO_ROOT, check=True)
+        cls.tool = TARGET_DIR / "debug" / "examples" / cls.example
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="matchers-")).resolve()
