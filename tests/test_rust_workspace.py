@@ -243,7 +243,7 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
                          ["saw-detect uses fancy-regex, which the dependency record does not name"])
 
     def test_a_renamed_unrecorded_crate_is_reported(self):
-        self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n",
+        self._edit("crates/saw-engine/Cargo.toml", "[dependencies]\n",
                    '[dependencies]\nregex = { package = "fancy-regex", version = "0.14" }\n')
         self.assertEqual(len(direct_dependency_problems(self.root)), 1)
 
@@ -253,10 +253,9 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
 
     def test_a_forbidden_feature_is_reported(self):
         self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n",
-                   '[dependencies]\nserde-saphyr = { version = "2.1", default-features = false, '
-                   'features = ["deserialize", "include_fs"] }\n')
+                   '[dependencies]\ntoml = { version = "1", default-features = false, features = ["std", "parse", "display"] }\n')
         self.assertEqual(direct_dependency_problems(self.root),
-                         ["saw-detect enables serde-saphyr feature 'include_fs', which the record does not allow"])
+                         ["saw-detect enables toml feature 'display', which the record does not allow"])
 
     def test_default_features_left_on_are_reported(self):
         self._edit("crates/saw-detect/Cargo.toml", "[dependencies]\n",

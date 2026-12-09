@@ -1,0 +1,128 @@
+//! Loads the signature database and groups it by the matcher each signature names.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::LazyLock;
+
+use saw_platform::files::{self, Follow};
+
+use saw_model::python_text::utf8::decode_error_text;
+
+use saw_model::data_value::{Value, python_text_repr};
+use crate::yaml;
+use crate::matchers::MATCHER_NAMES;
+
+use super::{Signature, SignatureError, Signatures};
+
+const PACKAGED: &str = include_str!("../../../../src/stayawake/bots/security/data/signatures.yml");
+const REQUIRED: [&str; 6] = ["id", "category", "severity", "matcher", "description", "confidence"];
+const CONFIDENCE_LEVELS: [&str; 4] = ["confirmed", "heuristic", "residue", "informational"];
+const REMEDIATION_VERBS: [&str; 7] =
+    ["manual", "recover", "remove-file", "remove-foreign-vscode", "strip-gitignore-markers", "remove-git-exec-payload", "report"];
+
+/// Load the signature database. Takes the path of a database file, or None for the packaged one.
+/// Returns the signatures grouped by matcher, or why the database is malformed.
+pub fn load_signatures(path: Option<&Path>) -> Result<Signatures, SignatureError> {
+    let (text, source) = match path {
+        Some(path) => {
+            let bytes = files::read_regular(path, u64::MAX, Follow::Links, None)
+                .map_err(|error| SignatureError(format!("{}: {error}", path.display())))?;
+            let text = String::from_utf8(bytes).map_err(|error| SignatureError(decode_error_text(error.as_bytes()).unwrap_or_default()))?;
+            (text.replace("\r\n", "\n").replace('\r', "\n"), path.display().to_string())
+        }
+        None => (PACKAGED.to_string(), "packaged default".to_string()),
+    };
+    signatures_from_text(&text, &source)
+}
+
+/// Read a signature database from its text. Takes the text and the name of where it came from.
+/// Returns the signatures grouped by matcher, or why the database is malformed.
+pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, SignatureError> {
+    let document = yaml::load(text).map_err(|error| SignatureError(error.to_string()))?;
+    if document.is_truthy() && document.as_map().is_none() {
+        return Err(SignatureError(format!("'{}' object has no attribute 'get'", python_type_name(&document))));
+    }
+    let entries = match document.get("signatures") {
+        Some(Value::List(entries)) if !entries.is_empty() => entries,
+        _ => return Err(SignatureError(format!("No signatures found in {source}"))),
+    };
+    let mut groups: Vec<(String, Vec<Signature>)> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for entry in entries.iter() {
+        let signature = Signature::new(entry.clone());
+        let missing: Vec<String> = REQUIRED.iter().filter(|field| signature.get(field).is_none()).map(|field| python_text_repr(field)).collect();
+        if !missing.is_empty() {
+            let named = signature.get("id").map_or_else(|| entry.python_repr(), Value::python_str);
+            return Err(SignatureError(format!("Signature missing [{}]: {named}", missing.join(", "))));
+        }
+        let id = signature.id();
+        if !seen.insert(id.clone()) {
+            return Err(SignatureError(format!("Duplicate signature id: {id}")));
+        }
+        let matcher = signature.matcher();
+        if !MATCHER_NAMES.contains(&matcher.as_str()) {
+            return Err(SignatureError(format!("Unknown matcher '{matcher}' in signature {id}")));
+        }
+        if let Some(remediation) = signature.get("remediation").filter(|value| **value != Value::Null) {
+            let verb = remediation.python_str();
+            if !REMEDIATION_VERBS.contains(&verb.as_str()) {
+                return Err(SignatureError(format!(
+                    "Signature {id}: unknown remediation '{verb}' (use one of {})",
+                    python_tuple(&REMEDIATION_VERBS)
+                )));
+            }
+        }
+        let confidence = signature.written("confidence");
+        if !CONFIDENCE_LEVELS.contains(&confidence.as_str()) {
+            return Err(SignatureError(format!(
+                "Signature {id}: invalid confidence '{confidence}' (use one of {})",
+                python_tuple(&CONFIDENCE_LEVELS)
+            )));
+        }
+        match groups.iter_mut().find(|(name, _)| *name == matcher) {
+            Some((_, group)) => group.push(signature),
+            None => groups.push((matcher, vec![signature])),
+        }
+    }
+    Ok(Signatures { groups })
+}
+
+/// Name the Python type of a value. Takes it. Returns the name.
+fn python_type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Integer(_) | Value::UnboundedInteger(_) => "int",
+        Value::Float(_) => "float",
+        Value::Text(_) | Value::TextWithSurrogates(_) => "str",
+        Value::Bytes(_) => "bytes",
+        Value::Date(_) => "datetime.date",
+        Value::DateTime(_) => "datetime.datetime",
+        Value::List(_) => "list",
+        Value::Map(_) => "dict",
+        Value::Set(_) => "set",
+        Value::Pair(_) => "tuple",
+    }
+}
+
+/// Write names as Python writes a tuple of strings. Takes the names. Returns the text.
+fn python_tuple(names: &[&str]) -> String {
+    format!("({})", names.iter().map(|name| python_text_repr(name)).collect::<Vec<_>>().join(", "))
+}
+
+static RUNS_ON_THIS_MACHINE: LazyLock<Result<BTreeSet<String>, SignatureError>> = LazyLock::new(|| {
+    load_signatures(None).map(|signatures| {
+        signatures
+            .every_signature()
+            .into_iter()
+            .filter(|signature| signature.get("runs_on_this_machine") == Some(&Value::Bool(true)))
+            .map(Signature::id)
+            .collect()
+    })
+});
+
+/// Name the packaged signatures whose confirmed finding is code that runs on this machine when its
+/// folder is opened, installed or built. Returns their ids, or why the packaged database is malformed.
+pub fn runs_on_this_machine() -> Result<&'static BTreeSet<String>, SignatureError> {
+    RUNS_ON_THIS_MACHINE.as_ref().map_err(Clone::clone)
+}

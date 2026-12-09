@@ -250,7 +250,7 @@ pub fn windows_proxies(values: &[(String, Data)]) -> SystemProxies {
 /// its port when it has one, and the list.
 pub fn windows_bypass(host: &str, overrides: &str) -> bool {
     let host = split_port(host);
-    overrides.split(';').map(|test| test.trim_matches(crate::env::is_python_space)).any(|test| {
+    overrides.split(';').map(|test| test.trim_matches(saw_model::python_text::characters::is_space)).any(|test| {
         if test == "<local>" {
             !host.contains('.')
         } else {

@@ -13,16 +13,10 @@ sys_crates_without_c = ["windows-sys", "js-sys", "core-foundation-sys", "linux-r
 cc = "Locked only through iana-time-zone-haiku, which is built on Haiku alone."
 
 # The crates a manifest may name, and what each is fixed to.
-[direct.regex]
-review = "M2"
 [direct.serde]
 review = "after the YAML review"
 [direct.serde_json]
 review = "after the YAML review"
-[direct.serde-saphyr]
-review = "after M2"
-default_features = false
-features = ["deserialize"]
 [direct.roxmltree]
 review = "M5"
 [direct.flate2]
