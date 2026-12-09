@@ -5,69 +5,19 @@ import re
 import shutil
 import subprocess
 import tempfile
-import tomllib
 import unittest
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-_DEPENDENCY_SECTIONS = ("dependencies", "dev-dependencies", "build-dependencies")
-
-
-def _load(path: Path) -> dict:
-    with path.open("rb") as handle:
-        return tomllib.load(handle)
-
-
-def _workspace(root: Path) -> dict:
-    return _load(root / "Cargo.toml")["workspace"]
-
-
-def member_manifests(root: Path) -> dict[str, Path]:
-    """Return each workspace member's package name with its manifest."""
-    members = {}
-    for pattern in _workspace(root).get("members", []):
-        for manifest in sorted(root.glob(f"{pattern}/Cargo.toml")):
-            members[_load(manifest)["package"]["name"]] = manifest
-    return members
-
-
-def separate_manifests(root: Path) -> dict[str, Path]:
-    """Return each crate built outside the workspace with its manifest."""
-    found = {}
-    for folder in _workspace(root).get("exclude", []):
-        manifest = root / folder / "Cargo.toml"
-        found[_load(manifest)["package"]["name"]] = manifest
-    return found
-
-
-def _dependency_tables(manifest: dict) -> list[dict]:
-    tables = [manifest.get(section, {}) for section in _DEPENDENCY_SECTIONS]
-    for target in manifest.get("target", {}).values():
-        tables += [target.get(section, {}) for section in _DEPENDENCY_SECTIONS]
-    return tables
-
-
-def _declared_dependencies(root: Path, manifest: dict) -> list[tuple[str, dict]]:
-    """Return each (crate name, spec) a manifest declares, with inherited specs filled in."""
-    shared = _workspace(root).get("dependencies", {})
-    declared = []
-    for table in _dependency_tables(manifest):
-        for key, spec in table.items():
-            spec = {"version": spec} if isinstance(spec, str) else dict(spec)
-            if spec.pop("workspace", False):
-                inherited = shared.get(key, {})
-                inherited = {"version": inherited} if isinstance(inherited, str) else inherited
-                spec = {**inherited, **spec}
-            declared.append((spec.get("package", key), spec))
-    return declared
+from tests.support.rust_workspace import (REPO_ROOT, copy_manifests, declared_dependencies, load_toml,
+                                          member_manifests, separate_manifests, workspace_table)
 
 
 def layering_problems(root: Path) -> list[str]:
-    layers = _load(root / "crates" / "layers.toml")["layer"]
+    layers = load_toml(root / "crates" / "layers.toml")["layer"]
     members = member_manifests(root)
     problems = [f"{name} has no layer in crates/layers.toml" for name in members if name not in layers]
     for name, path in members.items():
-        for dependency, spec in _declared_dependencies(root, _load(path)):
+        for dependency, spec in declared_dependencies(root, load_toml(path)):
             if "path" not in spec or name not in layers or dependency not in layers:
                 continue
             if layers[dependency] >= layers[name]:
@@ -77,11 +27,11 @@ def layering_problems(root: Path) -> list[str]:
 
 
 def direct_dependency_problems(root: Path) -> list[str]:
-    record = _load(root / "crates" / "dependencies.toml")["direct"]
+    record = load_toml(root / "crates" / "dependencies.toml")["direct"]
     problems = []
     manifests = {**member_manifests(root), **separate_manifests(root)}
     for name, path in manifests.items():
-        for dependency, spec in _declared_dependencies(root, _load(path)):
+        for dependency, spec in declared_dependencies(root, load_toml(path)):
             if "path" in spec:
                 continue
             entry = record.get(dependency)
@@ -112,12 +62,12 @@ def locked_outside_crates(root: Path) -> set[str]:
     names = set()
     for lock in locks:
         if lock.is_file():
-            names |= {package["name"] for package in _load(lock).get("package", []) if "source" in package}
+            names |= {package["name"] for package in load_toml(lock).get("package", []) if "source" in package}
     return names
 
 
 def locked_set_problems(root: Path) -> list[str]:
-    recorded = set(_load(root / "crates" / "dependencies.toml")["locked"]["crates"])
+    recorded = set(load_toml(root / "crates" / "dependencies.toml")["locked"]["crates"])
     locked = locked_outside_crates(root)
     problems = [f"{name} is locked but not in the dependency record" for name in sorted(locked - recorded)]
     problems += [f"{name} is no longer locked; remove it from the record so the count goes down"
@@ -126,10 +76,10 @@ def locked_set_problems(root: Path) -> list[str]:
 
 
 def c_build_problems(root: Path) -> list[str]:
-    record = _load(root / "crates" / "dependencies.toml")
+    record = load_toml(root / "crates" / "dependencies.toml")
     problems = []
     for name, path in member_manifests(root).items():
-        package = _load(path)["package"]
+        package = load_toml(path)["package"]
         if (path.parent / "build.rs").exists() or "build" in package or "links" in package:
             problems.append(f"{name} has a build script or links a system library")
     for name in sorted(locked_outside_crates(root)):
@@ -141,12 +91,12 @@ def c_build_problems(root: Path) -> list[str]:
 
 
 def unsafe_problems(root: Path) -> list[str]:
-    allowed_in = _load(root / "crates" / "layers.toml")["unsafe_allowed_in"]
+    allowed_in = load_toml(root / "crates" / "layers.toml")["unsafe_allowed_in"]
     problems = []
-    if _workspace(root).get("lints", {}).get("rust", {}).get("unsafe_code") != "forbid":
+    if workspace_table(root).get("lints", {}).get("rust", {}).get("unsafe_code") != "forbid":
         problems.append("the workspace does not forbid unsafe code")
     for name, path in member_manifests(root).items():
-        lints = _load(path).get("lints", {})
+        lints = load_toml(path).get("lints", {})
         if name == allowed_in:
             if lints.get("rust", {}).get("unsafe_code") != "deny":
                 problems.append(f"{name} must deny unsafe code outside the places it allows it")
@@ -157,10 +107,10 @@ def unsafe_problems(root: Path) -> list[str]:
 
 def version_problems(root: Path) -> list[str]:
     problems = []
-    if "version" in _workspace(root).get("package", {}):
+    if "version" in workspace_table(root).get("package", {}):
         problems.append("the workspace declares a version; the version is only the git tag")
     for name, path in member_manifests(root).items():
-        if "version" in _load(path)["package"]:
+        if "version" in load_toml(path)["package"]:
             problems.append(f"{name} declares a version; the version is only the git tag")
     return problems
 
@@ -215,7 +165,7 @@ def _outside_packages(manifest: Path) -> list[dict]:
 
 
 def licence_problems(root: Path) -> list[str]:
-    record = _load(root / "crates" / "dependencies.toml")
+    record = load_toml(root / "crates" / "dependencies.toml")
     licences, exceptions = set(record["licences"]), set(record["licence_exceptions"])
     problems = []
     for manifest in [root / "Cargo.toml", *separate_manifests(root).values()]:
@@ -259,13 +209,7 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
-        for source in [REPO_ROOT / "Cargo.toml", REPO_ROOT / "Cargo.lock",
-                       *REPO_ROOT.glob("crates/*.toml"), *REPO_ROOT.glob("crates/*/Cargo.toml"),
-                       *(path.parent / name for path in separate_manifests(REPO_ROOT).values()
-                         for name in ("Cargo.toml", "Cargo.lock"))]:
-            target = self.root / source.relative_to(REPO_ROOT)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+        copy_manifests(self.root)
 
     def _edit(self, relative: str, old: str, new: str) -> None:
         path = self.root / relative
