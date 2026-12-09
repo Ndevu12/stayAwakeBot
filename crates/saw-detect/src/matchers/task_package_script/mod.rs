@@ -21,7 +21,7 @@ const MOST_HOPS: u32 = 4;
 /// Read a JSON-with-comments file of the target. Takes the target and the path. Returns the value,
 /// None for text that is not such a document, or the error main's reader raises.
 pub fn load_file(target: &dyn Target, path: &str) -> Result<Option<Value>, MatcherError> {
-    load_jsonc(&target.read_text(path).unwrap_or_default()).map_err(|error| MatcherError::Unreadable { path: path.to_string(), error })
+    load_jsonc(&target.read_text(path).unwrap_or_default()).map_err(|error| MatcherError::Unreadable { path: path.to_string(), error: error.into() })
 }
 
 /// List the tasks a task file holds. Takes the file's value. Returns each task that is a mapping.
