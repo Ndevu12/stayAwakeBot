@@ -15,7 +15,7 @@ fn value_json(value: &Value) -> serde_json::Value {
         Value::Missing => serde_json::Value::Null,
         Value::Flag(given) => json!(given),
         Value::Text(text) => json!(text),
-        Value::Whole(count) => json!(count),
+        Value::Whole(count) => count.to_i64().map_or_else(|| json!(count.decimal_text()), |fits| json!(fits)),
         Value::Number(number) if number.is_finite() => json!(number),
         Value::Number(number) => json!(number.to_string()),
         Value::List(words) => json!(words),

@@ -181,7 +181,7 @@ pub fn acting_for_with(
     if effective == Some(0) {
         let named_by_uid = ESCALATION_UIDS.iter().find_map(|key| {
             let raw = variables.get(*key).filter(|v| !v.is_empty())?;
-            by_uid(crate::env::python_int(raw)?)
+            by_uid(crate::env::account_id(raw)?)
         });
         let named_by_name = ESCALATION_NAMES.iter().find_map(|key| by_name(variables.get(*key).filter(|v| !v.is_empty())?));
         if let (Some(a), Some(b)) = (&named_by_uid, &named_by_name) {
