@@ -11,7 +11,6 @@ use super::document::Document;
 thread_local! {
     static COMPARING: RefCell<Vec<((usize, usize), (usize, usize))>> = const { RefCell::new(Vec::new()) };
     static WRITING: RefCell<Vec<(usize, usize)>> = const { RefCell::new(Vec::new()) };
-    static RELEASING: RefCell<Option<Vec<Value>>> = const { RefCell::new(None) };
 }
 
 /// What a collection holds: items of a list or set, or entries of a mapping.
@@ -123,58 +122,6 @@ impl<E: Element> Shared<E> {
             Shared::InDocument(document, position) => (Rc::as_ptr(document) as usize, position * 2 + E::KIND),
         }
     }
-}
-
-impl<E: Element> Shared<E> {
-    /// Take the items out when this is their last owner. Takes where to put the values they hold.
-    fn take_values(&mut self, values: &mut Vec<Value>) {
-        let Shared::Own(items) = self else { return };
-        if Rc::strong_count(items) != 1 {
-            return;
-        }
-        let taken = match Rc::get_mut(items) {
-            Some(items) => std::mem::take(items),
-            None => Rc::into_inner(std::mem::take(items)).unwrap_or_default(),
-        };
-        for item in taken {
-            item.into_values(values);
-        }
-    }
-}
-
-impl<E: Element> Drop for Shared<E> {
-    fn drop(&mut self) {
-        let mut values = Vec::new();
-        self.take_values(&mut values);
-        if !values.is_empty() {
-            release(values);
-        }
-    }
-}
-
-/// Drop values one at a time from one queue: the items of a value join the queue and are dropped
-/// after it, at any depth of nesting. Takes the values.
-fn release(values: Vec<Value>) {
-    let started = RELEASING.try_with(move |queue| {
-        let mut queue = queue.borrow_mut();
-        match queue.as_mut() {
-            Some(waiting) => {
-                waiting.extend(values);
-                false
-            }
-            None => {
-                *queue = Some(values);
-                true
-            }
-        }
-    });
-    if started != Ok(true) {
-        return;
-    }
-    while let Some(value) = RELEASING.try_with(|queue| queue.borrow_mut().as_mut().and_then(Vec::pop)).ok().flatten() {
-        drop(value);
-    }
-    let _ = RELEASING.try_with(|queue| *queue.borrow_mut() = None);
 }
 
 impl<E: Element> Clone for Shared<E> {

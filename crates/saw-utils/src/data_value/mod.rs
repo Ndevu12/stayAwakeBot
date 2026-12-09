@@ -7,6 +7,7 @@ use crate::numbers::UnboundedInt;
 use crate::encodings::surrogate_text::{SurrogateText, replacing_surrogates};
 
 mod document;
+mod release;
 mod repr;
 mod serialization;
 mod shared;
