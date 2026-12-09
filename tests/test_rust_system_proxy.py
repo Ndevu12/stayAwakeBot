@@ -64,7 +64,7 @@ def windows_functions(values):
     def query(_key, name):
         for key, value in values.items():
             if key.lower() == name.lower():
-                return (value[1] if value[0] != "none" else None), 1
+                return (None if value[0] == "none" else bytes(value[1]) if value[0] == "binary" else value[1]), 1
         raise FileNotFoundError(name)
 
     fake.OpenKey = lambda *_: Key()
@@ -152,7 +152,11 @@ class SystemProxyMatchesMain(unittest.TestCase):
                       {"ProxyEnable": ["sz", "0"], "ProxyServer": ["sz", "p.test"], "ProxyOverride": ["sz", ""]},
                       {"ProxyEnable": ["dword", 1]}, {"ProxyEnable": ["dword", 1], "ProxyServer": ["dword", 5]},
                       {"ProxyEnable": ["dword", 1], "ProxyServer": ["sz", "p.test"], "ProxyOverride": ["none", None]},
-                      {"proxyenable": ["dword", 1], "PROXYSERVER": ["sz", "p.test"], "ProxyOverride": override}]
+                      {"proxyenable": ["dword", 1], "PROXYSERVER": ["sz", "p.test"], "ProxyOverride": override},
+                      {"ProxyEnable": ["dword", 1], "ProxyServer": ["multi", ["it's", "p.test\u00a0x"]]},
+                      {"ProxyEnable": ["dword", 1], "ProxyServer": ["multi", ["https=s.test:2", "x"]], "ProxyOverride": ["multi", ["a", "b"]]},
+                      {"ProxyEnable": ["dword", 1], "ProxyServer": ["binary", [104, 61, 104, 46, 116, 0, 39, 255]]},
+                      {"ProxyEnable": ["dword", 1], "ProxyServer": ["sz", "p.test"], "ProxyOverride": ["binary", [42, 59, 92]]}]
         rust = self.ask([{"ask_about": "windows", "values": r, "hosts": hosts} for r in registries])
         for registry, answer in zip(registries, rust):
             namespace, fake = windows_functions(registry)
