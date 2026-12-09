@@ -43,6 +43,8 @@ fn unbounded_ints_convert_and_add_exactly() {
     let big = int_from_text("123456789012345678901234567890", 10).unwrap_or_default();
     assert_eq!(big.plus(&UnboundedInt::from_i64(-1)).decimal_text(), "123456789012345678901234567889");
     assert_eq!(UnboundedInt::from_whole_float(1e20).map(|number| number.decimal_text()), Some("100000000000000000000".to_string()));
+    assert_eq!(UnboundedInt::from_whole_float(1.0), Some(UnboundedInt::from_i64(1)));
+    assert_eq!(UnboundedInt::from_whole_float(-0.0), Some(UnboundedInt::from_i64(0)));
     assert_eq!(UnboundedInt::from_i64(i64::MIN).to_i64(), Some(i64::MIN));
     assert_eq!(int_from_text("9007199254740993", 10).ok().and_then(|number| number.to_f64()), Some(9007199254740992.0));
     assert_eq!(int_from_text(&format!("1{}", "0".repeat(400)), 10).ok().and_then(|number| number.to_f64()), None);

@@ -48,7 +48,7 @@ impl UnboundedInt {
         let mantissa = (bits & ((1 << 52) - 1)) | (1 << 52);
         let shift = exponent - 1075;
         let base = if shift < 0 { mantissa >> (-shift) } else { mantissa };
-        let mut whole = UnboundedInt { negative: false, limbs: vec![base as u32, (base >> 32) as u32] };
+        let mut whole = UnboundedInt::from_i64(base as i64);
         for _ in 0..shift.max(0) {
             whole = whole.times_small_plus(2, 0);
         }
