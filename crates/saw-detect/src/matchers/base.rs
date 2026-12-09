@@ -54,6 +54,7 @@ pub fn globs_ok(path: &str, signature: &Signature) -> bool {
         Some(globs) if !globs.is_truthy() => return true,
         Some(Value::List(items)) => items.iter().map(|item| item.display_text()).collect(),
         Some(Value::Text(text)) => text.chars().map(String::from).collect(),
+        Some(Value::TextWithSurrogates(points)) => points.iter().filter_map(|point| char::from_u32(*point)).map(String::from).collect(),
         Some(_) => return false,
     };
     let base = path.rsplit('/').next().unwrap_or(path);
@@ -80,13 +81,13 @@ impl ContentCheck {
     pub fn new(signatures: &[Signature], confirmed_only: bool, corroborated: bool, categories: Categories) -> Result<ContentCheck, PatternError> {
         let mut patterns = Vec::new();
         for signature in signatures {
-            let Some(pattern) = signature.non_empty_text("pattern") else { continue };
             if categories == Categories::CodeLoaderOnly && signature.text("category") != Some("code-loader") {
                 continue;
             }
             if confirmed_only && signature.text("confidence") == Some("heuristic") {
                 continue;
             }
+            let Some(pattern) = signature.pattern()? else { continue };
             patterns.push((signature.id(), Pattern::ignoring_case(pattern)?, signature.non_empty_text("corroborate").map(String::from)));
         }
         Ok(ContentCheck { patterns, corroborated })

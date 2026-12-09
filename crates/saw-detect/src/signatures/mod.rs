@@ -6,6 +6,8 @@ use saw_model::finding::Severity;
 
 use saw_utils::data_value::Value;
 
+use saw_utils::patterns::PatternError;
+
 mod loading;
 
 pub use loading::{load_signatures, runs_on_this_machine, signatures_from_text};
@@ -51,6 +53,15 @@ impl Signature {
     /// Return the non-empty text a field holds. Takes the field name. Returns the text, or None.
     pub fn non_empty_text(&self, field: &str) -> Option<&str> {
         self.text(field).filter(|text| !text.is_empty())
+    }
+
+    /// Return the pattern the signature matches with. Returns it, None when the field is missing,
+    /// empty or not text, or the error for a pattern holding a lone surrogate.
+    pub fn pattern(&self) -> Result<Option<&str>, PatternError> {
+        match self.get("pattern") {
+            Some(Value::TextWithSurrogates(_)) => Err(PatternError::Unsupported(format!("a lone surrogate in the pattern of {}", self.id()))),
+            _ => Ok(self.non_empty_text("pattern")),
+        }
     }
 
     /// Return a field written as text. Takes the field name. Returns the text, empty when missing.

@@ -73,7 +73,7 @@ impl Matcher for NpmManifestMatcher {
         let mut lifecycle = Vec::new();
         let mut run = Vec::new();
         for signature in signatures {
-            let Some(pattern) = signature.non_empty_text("pattern") else { continue };
+            let Some(pattern) = signature.pattern()? else { continue };
             let compiled = (signature, Pattern::ignoring_case(pattern)?);
             if signature.text("scripts") == Some("run") { run.push(compiled) } else { lifecycle.push(compiled) }
         }

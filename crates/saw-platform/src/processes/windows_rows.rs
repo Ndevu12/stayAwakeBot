@@ -43,7 +43,8 @@ pub fn windows_start(value: &Value) -> i64 {
         Value::Integer(number) => *number,
         Value::UnboundedInteger(number) => if number.is_negative() { i64::MIN } else { i64::MAX },
         Value::Float(number) => number.trunc() as i64,
-        Value::Text(text) => {
+        Value::Text(_) | Value::TextWithSurrogates(_) => {
+            let text = value.as_text_replacing_surrogates().unwrap_or_default();
             let Some((_, after)) = text.split_once("/Date(") else { return 0 };
             let digits = after.split(')').next().unwrap_or("").split('+').next().unwrap_or("").split('-').next().unwrap_or("");
             if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
