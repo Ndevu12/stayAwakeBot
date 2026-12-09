@@ -2,7 +2,9 @@
 //! copies an older fix kept, and what a scan of the files checked out leaves to a history scan.
 
 use saw_model::finding::{Confidence, Finding};
-use saw_model::judgement::{Gap, GapKind, Judgement};
+use saw_model::judgement::{Gap, GapKind};
+
+use super::Judgement;
 
 const ROLLBACK_FOLDER: &str = ".saw/rollback";
 

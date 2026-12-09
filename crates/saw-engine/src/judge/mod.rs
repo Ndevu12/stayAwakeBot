@@ -4,18 +4,21 @@
 mod allowlist;
 mod checkout;
 mod grading;
+mod judgement;
 mod notes;
+mod result;
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use saw_detect::signatures::Signature;
 use saw_model::finding::Finding;
-use saw_model::judgement::{Gap, GapKind, Judgement, Source};
+use saw_model::judgement::{Gap, GapKind, Source};
 use saw_utils::data_value::Value;
 
 pub use allowlist::unread_rule_notes;
 pub use checkout::{CheckoutEvidence, KeptCopy, RepositoryEvidence};
+pub use judgement::Judgement;
 
 /// What an examination of one subject found, before it is judged.
 #[derive(Debug, Clone, PartialEq)]

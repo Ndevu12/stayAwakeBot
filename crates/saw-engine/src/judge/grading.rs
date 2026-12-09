@@ -5,8 +5,9 @@ use std::collections::HashMap;
 
 use saw_detect::signatures::Signature;
 use saw_model::finding::{Confidence, Finding};
-use saw_model::judgement::Judgement;
 use saw_utils::data_value::Value;
+
+use super::Judgement;
 
 /// The grade each signature states, by signature id.
 pub(super) struct Grades<'s> {
