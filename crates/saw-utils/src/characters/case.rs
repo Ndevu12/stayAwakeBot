@@ -39,3 +39,16 @@ pub fn ascii_lowercase(ch: char) -> char {
 pub fn is_ascii_cased(ch: char) -> bool {
     ch.is_ascii_alphabetic()
 }
+
+/// Fold the case of text as `str.casefold` does. Takes the text. Returns it folded.
+pub fn casefold(text: &str) -> String {
+    let casefolds = &tables().casefolds;
+    let mut folded = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match casefolds.binary_search_by_key(&ch, |(key, _)| *key) {
+            Ok(index) => folded.extend(casefolds[index].1.iter()),
+            Err(_) => folded.push(ch),
+        }
+    }
+    folded
+}

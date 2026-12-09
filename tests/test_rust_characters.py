@@ -16,6 +16,7 @@ from tests.support.rust_probe import REPO_ROOT, TARGET_DIR
 
 _SURROGATES = set(range(0xD800, 0xE000))
 _CASE_GAINED_IN = {(16, 0): {0x019B, 0x0264}, (17, 0): {0xA7D3, 0xA7D5}}
+_NAME_CONTINUING_GAINED_IN = {(15, 1): {0x200C, 0x200D, 0x30FB, 0xFF65}}
 
 
 def _unicode(version: str) -> tuple[int, int]:
@@ -37,6 +38,8 @@ def _python_answers() -> dict:
                           if unicodedata.decimal(chr(code), None) is not None}
     answers["isdecimal"] = set(answers["decimal"])
     answers["lower"] = {code: _sre.unicode_tolower(code) for code in range(0x110000) if _sre.unicode_tolower(code) != code}
+    answers["casefold"] = {code: tuple(map(ord, chr(code).casefold())) for code in range(0x110000)
+                           if chr(code).casefold() != chr(code)}
     return answers
 
 
@@ -62,9 +65,22 @@ class CharactersMatchPython(unittest.TestCase):
             self.assertEqual(sorted(residual - self.assigned_in_one_version), [], name)
 
     def test_each_rule_holds_where_python_says_it_does(self):
-        for name in ("space", "alnum", "word", "printable", "line_boundary", "isdecimal"):
+        for name in ("space", "alnum", "word", "printable", "line_boundary", "isdecimal", "digit", "identifier_start"):
             with self.subTest(rule=name):
                 self._assert_differs_only_where_assignment_does(name, _codes(self.rust[name]) ^ self.python[name])
+        continuing = _codes(self.rust["identifier_continue"]) ^ self.python["identifier_continue"]
+        gained = self._gained_between_versions(_NAME_CONTINUING_GAINED_IN)
+        self.assertEqual(sorted(continuing & gained), sorted(gained))
+        self._assert_differs_only_where_assignment_does("identifier_continue", continuing - gained)
+
+    def _gained_between_versions(self, gained_in: dict) -> set:
+        low, high = sorted((_unicode(self.data["unicode"]), _unicode(unicodedata.unidata_version)))
+        return set().union(*(codes for version, codes in gained_in.items() if low < version <= high))
+
+    def test_each_character_folds_as_python_folds_it(self):
+        rust, python = {code: tuple(into) for code, into in self.rust["casefold"]}, self.python["casefold"]
+        residual = {code for code in set(rust) | set(python) if rust.get(code) != python.get(code)}
+        self._assert_differs_only_where_assignment_does("casefold", residual)
 
     def test_each_decimal_digit_has_the_value_python_gives_it(self):
         rust, python = _values(self.rust["decimal"]), self.python["decimal"]
@@ -76,8 +92,7 @@ class CharactersMatchPython(unittest.TestCase):
         residual = {code for code in set(rust_lower) | set(python_lower) if rust_lower.get(code) != python_lower.get(code)}
         self._assert_differs_only_where_assignment_does("lower", residual)
         cased = _codes(self.rust["cased"]) ^ self.python["cased"]
-        low, high = sorted((_unicode(self.data["unicode"]), _unicode(unicodedata.unidata_version)))
-        gained = set().union(*(codes for version, codes in _CASE_GAINED_IN.items() if low < version <= high))
+        gained = self._gained_between_versions(_CASE_GAINED_IN)
         self.assertEqual(sorted(cased & gained), sorted(gained))
         self._assert_differs_only_where_assignment_does("cased", cased - gained)
 

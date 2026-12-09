@@ -117,11 +117,10 @@ fn join_real(mut path: PathBuf, rest: &Path, seen: &mut HashMap<PathBuf, Option<
 /// use for a bare `~`. Returns the path.
 pub fn expand_user(given: &str, home: &Path) -> PathBuf {
     let Some(rest) = given.strip_prefix('~') else { return PathBuf::from(given) };
-    let (user, tail) = rest.split_once('/').unwrap_or((rest, ""));
+    let (user, tail) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
     let found = if user.is_empty() { Some(home.to_path_buf()) } else { crate::account::home_of_user(user) };
-    match found {
-        Some(found) if tail.is_empty() => found,
-        Some(found) => found.join(tail),
-        None => PathBuf::from(given),
-    }
+    let Some(found) = found else { return PathBuf::from(given) };
+    let Some(found_text) = found.to_str() else { return found.join(tail.trim_start_matches('/')) };
+    let expanded = format!("{}{tail}", found_text.trim_end_matches('/'));
+    PathBuf::from(if expanded.is_empty() { "/".to_string() } else { expanded })
 }

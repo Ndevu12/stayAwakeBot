@@ -47,10 +47,22 @@ static SHELL_READS_DOWNLOAD: LazyLock<Result<Pattern, PatternError>> = LazyLock:
 });
 static SPLIT_QUOTES: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r#"''|""|\\(?=\w)"#));
 
+/// Remove the empty quotes and the backslashes before word characters that split a word. Takes the
+/// text. Returns it joined, or why a search stopped.
+pub fn split_quotes_joined(text: &str) -> Result<String, PatternError> {
+    compiled(&SPLIT_QUOTES)?.replace_all(text, &mut |_| String::new())
+}
+
+/// Tell whether a line pipes a download or a decode into a shell or an interpreter, or has a shell
+/// evaluate or read a download. Takes the line. Returns the answer, or why a search stopped.
+pub fn fetches_or_decodes_then_runs(line: &str) -> Result<bool, PatternError> {
+    compiled(&FETCH_OR_DECODE)?.is_match(line)
+}
+
 /// Tell whether a command line downloads or decodes code and runs it. Takes the text. Returns the
 /// answer, or why a search stopped.
 pub fn runs_downloaded_or_decoded_code(text: &str) -> Result<bool, PatternError> {
-    let joined = compiled(&SPLIT_QUOTES)?.replace_all(text, &mut |_| String::new())?;
+    let joined = split_quotes_joined(text)?;
     Ok(compiled(&FETCH_OR_DECODE)?.is_match(&joined)?
         || compiled(&DECODE_THEN_EVAL)?.is_match(&joined)?
         || compiled(&FETCH_THEN_EVAL)?.is_match(&joined)?

@@ -1,0 +1,143 @@
+//! Reads the folder a request describes: its files, their text and bytes, its symlinks and what git
+//! runs for it.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde_json::Value as Json;
+
+use saw_detect::matchers::Target;
+use saw_detect::matchers::git_exec_surface::{ExecSurface, GitExecView};
+use saw_detect::matchers::symlink::{LinkOnDisk, Links};
+use saw_platform::files::LocalDisk;
+
+use crate::git_exec;
+
+/// The folder a request describes.
+pub struct Snapshot {
+    files: Vec<String>,
+    texts: BTreeMap<String, Option<String>>,
+    windows: BTreeMap<String, Vec<(u64, String)>>,
+    bytes: BTreeMap<(String, usize), Vec<u8>>,
+    scan_build_outputs: bool,
+    links: Links,
+    git_exec: Option<(String, u64, ExecSurface)>,
+    disk: LocalDisk,
+    pub unread: RefCell<Vec<String>>,
+}
+
+impl Target for Snapshot {
+    fn files(&self) -> Vec<String> {
+        self.files.clone()
+    }
+
+    fn read_text(&self, path: &str) -> Option<String> {
+        self.texts.get(path).cloned().flatten()
+    }
+
+    fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
+        self.windows.get(path).cloned().unwrap_or_default()
+    }
+
+    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
+        self.bytes.get(&(path.to_string(), limit.unwrap_or(0))).cloned()
+    }
+
+    fn scan_build_outputs(&self) -> bool {
+        self.scan_build_outputs
+    }
+
+    fn links(&self) -> Links {
+        self.links.clone()
+    }
+
+    fn git_exec_surface(&self) -> Option<GitExecView<'_>> {
+        let (root, max_file_bytes, surface) = self.git_exec.clone()?;
+        Some(GitExecView { root, max_file_bytes, surface, disk: &self.disk })
+    }
+
+    fn record_unread(&self, why: String) {
+        self.unread.borrow_mut().push(why);
+    }
+}
+
+/// Read a list of texts. Takes the JSON value. Returns its texts.
+pub fn texts(value: &Json) -> Vec<String> {
+    value.as_array().into_iter().flatten().filter_map(|text| text.as_str().map(String::from)).collect()
+}
+
+fn links(request: &Json) -> Links {
+    let links = &request["links"];
+    if links["unresolved"].as_bool() == Some(true) {
+        return Links::RootUnresolved;
+    }
+    if let Some(stored) = links["stored"].as_object() {
+        return Links::Stored(stored.iter().map(|(path, raws)| (path.clone(), texts(raws))).collect());
+    }
+    let on_disk = links["links"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|link| LinkOnDisk {
+            path: link[0].as_str().unwrap_or_default().to_string(),
+            target: link[1].as_str().unwrap_or_default().to_string(),
+            resolved: link[2].as_str().unwrap_or_default().to_string(),
+            names_folder: link[3].as_bool() == Some(true),
+            name_left_out: link[4].as_bool() == Some(true),
+        })
+        .collect();
+    Links::OnDisk { root: links["root"].as_str().unwrap_or_default().to_string(), runs_from: texts(&links["runs_from"]), links: on_disk }
+}
+
+fn windows(request: &Json) -> BTreeMap<String, Vec<(u64, String)>> {
+    request["windows"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(path, windows)| {
+            let windows = windows
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|window| (window[0].as_u64().unwrap_or(0), window[1].as_str().unwrap_or_default().to_string()))
+                .collect();
+            (path.clone(), windows)
+        })
+        .collect()
+}
+
+fn bytes(request: &Json) -> BTreeMap<(String, usize), Vec<u8>> {
+    let mut bytes = BTreeMap::new();
+    for (path, reads) in request["bytes"].as_object().into_iter().flatten() {
+        for (limit, hex) in reads.as_object().into_iter().flatten() {
+            if let Some(hex) = hex.as_str() {
+                let decoded = (0..hex.len() / 2).filter_map(|at| u8::from_str_radix(&hex[2 * at..2 * at + 2], 16).ok()).collect();
+                bytes.insert((path.clone(), limit.parse().unwrap_or(0)), decoded);
+            }
+        }
+    }
+    bytes
+}
+
+/// Read the folder a request describes. Takes the request. Returns the folder.
+pub fn snapshot(request: &Json) -> Snapshot {
+    let files = texts(&request["files"]);
+    let texts = request["texts"].as_object().into_iter().flatten().map(|(path, text)| (path.clone(), text.as_str().map(String::from))).collect();
+    let git = &request["git_exec"];
+    let disk = LocalDisk::new(PathBuf::from(git["home"].as_str().unwrap_or("/")));
+    let git_exec = git["surface"]
+        .is_object()
+        .then(|| (git["root"].as_str().unwrap_or_default().to_string(), git["max_file_bytes"].as_u64().unwrap_or(0), git_exec::surface(&git["surface"])));
+    Snapshot {
+        files,
+        texts,
+        windows: windows(request),
+        bytes: bytes(request),
+        scan_build_outputs: request["scan_build_outputs"].as_bool() == Some(true),
+        links: links(request),
+        git_exec,
+        disk,
+        unread: RefCell::new(Vec::new()),
+    }
+}
