@@ -1,12 +1,8 @@
 use saw_utils::numbers::{NumberReadingError, UnboundedInt, float_from_text, int_from_text};
 use saw_utils::encodings::utf8::decode_error_text;
 
-fn repr(text: &str) -> String {
-    format!("'{text}'")
-}
-
 #[test]
-fn ints_read_as_python_reads_them() {
+fn ints_read_as_main_reads_them() {
     let read = |text: &str, base: u32| int_from_text(text, base).map(|number| number.decimal_text());
     assert_eq!(read(" -1_000 ", 10), Ok("-1000".to_string()));
     assert_eq!(read("0x_1f", 16), Ok("31".to_string()));
@@ -21,13 +17,13 @@ fn ints_read_as_python_reads_them() {
     assert_eq!(int_from_text(&long, 10), Err(NumberReadingError::TooManyDigits { digits: 4301 }));
     assert!(int_from_text(&"f".repeat(5000), 16).is_ok());
     assert_eq!(
-        NumberReadingError::InvalidInt { base: 8 }.python_text("x", repr),
+        NumberReadingError::InvalidInt { base: 8 }.message("x"),
         "invalid literal for int() with base 8: 'x'"
     );
 }
 
 #[test]
-fn floats_read_as_python_reads_them() {
+fn floats_read_as_main_reads_them() {
     assert_eq!(float_from_text(" 1_0.5e+1\n"), Ok(105.0));
     assert_eq!(float_from_text("-Infinity"), Ok(f64::NEG_INFINITY));
     assert!(float_from_text("nan").is_ok_and(f64::is_nan));
@@ -51,7 +47,7 @@ fn unbounded_ints_convert_and_add_exactly() {
 }
 
 #[test]
-fn bad_utf8_is_named_as_python_names_it() {
+fn bad_utf8_is_named_as_main_names_it() {
     assert_eq!(decode_error_text(b"ok"), None);
     assert_eq!(decode_error_text(b"a\xff").as_deref(), Some("'utf-8' codec can't decode byte 0xff in position 1: invalid start byte"));
     assert_eq!(decode_error_text(b"\xe2\x82").as_deref(), Some("'utf-8' codec can't decode bytes in position 0-1: unexpected end of data"));

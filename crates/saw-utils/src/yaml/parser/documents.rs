@@ -1,6 +1,6 @@
 //! Parses the stream's documents and the directives before each.
 
-use crate::data_value::python_text_repr;
+use crate::text_forms::quoted_text;
 
 use super::super::scanner::Scanned;
 use super::super::tokens::{DirectiveValue, TokenKind};
@@ -77,7 +77,7 @@ impl Parser {
                 }
                 ("TAG", DirectiveValue::Tag { handle, prefix }) => {
                     if self.tag_handles.iter().any(|(known, _)| *known == handle) {
-                        return Err(self.error(None, None, &format!("duplicate tag handle {}", python_text_repr(&handle)), token.start));
+                        return Err(self.error(None, None, &format!("duplicate tag handle {}", quoted_text(&handle)), token.start));
                     }
                     self.tag_handles.push((handle, prefix));
                 }

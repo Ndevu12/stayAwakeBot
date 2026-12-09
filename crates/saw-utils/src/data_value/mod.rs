@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use crate::numbers::UnboundedInt;
-use crate::encodings::surrogate_text::SurrogateText;
+use crate::encodings::surrogate_text::{SurrogateText, replacing_surrogates};
 
 mod document;
 mod repr;
@@ -72,7 +72,7 @@ impl Value {
     pub fn as_text_replacing_surrogates(&self) -> Option<String> {
         match self {
             Value::Text(text) => Some(text.clone()),
-            Value::TextWithSurrogates(points) => Some(points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect()),
+            Value::TextWithSurrogates(points) => Some(replacing_surrogates(points)),
             _ => None,
         }
     }
@@ -115,41 +115,4 @@ impl Value {
             Value::UnboundedInteger(_) | Value::Date(_) | Value::DateTime(_) | Value::Pair(_) => true,
         }
     }
-}
-
-/// Write a float as Python's `repr` writes it. Takes the float. Returns the text.
-fn python_float(value: f64) -> String {
-    if value.is_nan() {
-        return "nan".to_string();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "inf" } else { "-inf" }.to_string();
-    }
-    let written = format!("{value:?}");
-    if written.contains('e') && !written.contains("e-") {
-        return written.replacen('e', "e+", 1);
-    }
-    written
-}
-
-/// Write text as Python's `repr` writes a string. Takes the text. Returns the quoted text.
-pub fn python_text_repr(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') { '"' } else { '\'' };
-    let mut written = String::from(quote);
-    for ch in text.chars() {
-        match ch {
-            '\\' => written.push_str("\\\\"),
-            '\n' => written.push_str("\\n"),
-            '\r' => written.push_str("\\r"),
-            '\t' => written.push_str("\\t"),
-            ch if ch == quote => {
-                written.push('\\');
-                written.push(ch);
-            }
-            ch if (ch as u32) < 0x20 || ch as u32 == 0x7f => written.push_str(&format!("\\x{:02x}", ch as u32)),
-            ch => written.push(ch),
-        }
-    }
-    written.push(quote);
-    written
 }

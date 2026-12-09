@@ -41,7 +41,7 @@ impl Matcher for DestructiveMatcher {
     }
 
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
-        let of_kind = |kind: &str| signatures.iter().rev().find(|signature| signature.get("kind").map(|value| value.python_str()).as_deref() == Some(kind));
+        let of_kind = |kind: &str| signatures.iter().rev().find(|signature| signature.get("kind").map(|value| value.display_text()).as_deref() == Some(kind));
         let plain = of_kind("destructive-home-wipe");
         let secure = of_kind("secure-home-wipe");
         if plain.is_none() && secure.is_none() {

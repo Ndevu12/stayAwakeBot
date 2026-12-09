@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use crate::data_value::python_text_repr;
+use crate::text_forms::quoted_text;
 
 use super::error::{Mark, YamlError};
 use super::parser::{Event, EventKind, Parser};
@@ -93,13 +93,13 @@ impl Composer {
                         }
                         continue;
                     }
-                    None => return Err(self.error(None, None, &format!("found undefined alias {}", python_text_repr(name)), event.start)),
+                    None => return Err(self.error(None, None, &format!("found undefined alias {}", quoted_text(name)), event.start)),
                 },
                 EventKind::Scalar { anchor, .. } | EventKind::SequenceStart { anchor, .. } | EventKind::MappingStart { anchor, .. } => anchor.clone(),
                 _ => None,
             };
             if let Some(first) = anchor.as_ref().and_then(|name| self.anchors.get(name)) {
-                let context = format!("found duplicate anchor {}; first occurrence", python_text_repr(anchor.as_deref().unwrap_or_default()));
+                let context = format!("found duplicate anchor {}; first occurrence", quoted_text(anchor.as_deref().unwrap_or_default()));
                 return Err(self.error(Some(&context), Some(self.nodes[*first].start), "second occurrence", event.start));
             }
             let (tag, value, collection) = match event.kind {
@@ -125,7 +125,7 @@ impl Composer {
                     return Ok(done);
                 }
             } else if open.len() >= MAX_NESTING {
-                return Err(YamlError::python(ReadErrorKind::RecursionError, "maximum recursion depth exceeded".to_string()));
+                return Err(YamlError::raised(ReadErrorKind::RecursionError, "maximum recursion depth exceeded".to_string()));
             } else {
                 open.push(if is_mapping { Open::Mapping(node, None) } else { Open::Sequence(node) });
             }

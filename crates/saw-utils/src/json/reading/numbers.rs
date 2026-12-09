@@ -1,7 +1,7 @@
 //! Reads a JSON number as main's JSON scanner does: the longest number the grammar allows, read
 //! by Python's `int` or `float`.
 
-use crate::data_value::{Value, python_text_repr};
+use crate::data_value::Value;
 use crate::read_error::ReadErrorKind;
 use crate::numbers::{float_from_text, int_from_text};
 
@@ -59,9 +59,9 @@ pub fn match_number(points: &[u32], start: usize) -> Result<(Value, usize), Fail
     let text: String = points[start..at].iter().filter_map(|point| char::from_u32(*point)).collect();
     let raised = |text: String| Failure::Raised(JsonError::raised(ReadErrorKind::ValueError, text));
     let value = if is_float {
-        Value::Float(float_from_text(&text).map_err(|error| raised(error.python_text(&text, python_text_repr)))?)
+        Value::Float(float_from_text(&text).map_err(|error| raised(error.message(&text)))?)
     } else {
-        Value::integer(int_from_text(&text, 10).map_err(|error| raised(error.python_text(&text, python_text_repr)))?)
+        Value::integer(int_from_text(&text, 10).map_err(|error| raised(error.message(&text)))?)
     };
     Ok((value, at))
 }

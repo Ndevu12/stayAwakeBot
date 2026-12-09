@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use crate::data_value::{Document, Shared, Value, python_text_repr};
+use crate::data_value::{Document, Shared, Value};
+use crate::text_forms::quoted_text;
 
 use super::error::{Mark, YamlError};
 use super::nodes::{Node, NodeId, NodeValue};
@@ -130,7 +131,7 @@ impl<'graph> Constructor<'graph> {
                 Value::Map(Shared::in_document(&self.document, position))
             }
             _ => {
-                let problem = format!("could not determine a constructor for the tag {}", python_text_repr(&tag));
+                let problem = format!("could not determine a constructor for the tag {}", quoted_text(&tag));
                 return Err(self.error(None, None, &problem, self.nodes[node].start));
             }
         };
@@ -184,6 +185,6 @@ impl<'graph> Constructor<'graph> {
     }
 
     fn too_deep() -> YamlError {
-        YamlError::python(ReadErrorKind::RecursionError, "maximum recursion depth exceeded".to_string())
+        YamlError::raised(ReadErrorKind::RecursionError, "maximum recursion depth exceeded".to_string())
     }
 }

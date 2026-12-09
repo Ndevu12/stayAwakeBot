@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use saw_utils::text_forms::{quoted_bytes, quoted_text};
+
 use crate::registry::{self, Data, Hive};
 use crate::shell_pattern;
 
@@ -181,12 +183,14 @@ pub fn macos_bypass(host: &str, exclude_simple: bool, exceptions: &[String]) -> 
     false
 }
 
-fn python_text(data: &Data) -> String {
+/// Write a registry value as Python's `str` writes the value `winreg` returns. Takes the value.
+/// Returns the text.
+fn registry_value_text(data: &Data) -> String {
     match data {
         Data::Text(text) => text.clone(),
         Data::Number(number) => number.to_string(),
-        Data::Texts(items) => format!("[{}]", items.iter().map(|i| format!("'{i}'")).collect::<Vec<_>>().join(", ")),
-        Data::Bytes(bytes) => format!("b'{}'", bytes.iter().map(|b| format!("\\x{b:02x}")).collect::<String>()),
+        Data::Texts(items) => format!("[{}]", items.iter().map(|item| quoted_text(item)).collect::<Vec<_>>().join(", ")),
+        Data::Bytes(bytes) => quoted_bytes(bytes),
         Data::Empty => "None".into(),
     }
 }
@@ -212,13 +216,13 @@ fn has_scheme(address: &str) -> bool {
 /// Return the Windows proxy settings from the Internet Settings values. Takes the values.
 pub fn windows_proxies(values: &[(String, Data)]) -> SystemProxies {
     let enabled = value(values, "ProxyEnable").is_some_and(truthy);
-    let overrides = value(values, "ProxyOverride").map(python_text);
+    let overrides = value(values, "ProxyOverride").map(registry_value_text);
     let bypass = Bypass::Windows { enabled: value(values, "ProxyEnable").is_some() && enabled, overrides };
     let mut proxies = BTreeMap::new();
     if !enabled {
         return SystemProxies { proxies, bypass };
     }
-    let Some(server) = value(values, "ProxyServer").map(python_text) else { return SystemProxies { proxies, bypass } };
+    let Some(server) = value(values, "ProxyServer").map(registry_value_text) else { return SystemProxies { proxies, bypass } };
     let server = if !server.contains('=') && !server.contains(';') { format!("http={server};https={server};ftp={server}") } else { server };
     for part in server.split(';') {
         let Some((protocol, address)) = part.split_once('=') else { return SystemProxies { proxies, bypass } };

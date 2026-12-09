@@ -44,7 +44,7 @@ fn a_long_text_gets_a_budget_that_grows_with_it() {
 }
 
 #[test]
-fn classes_read_characters_as_python_reads_them() {
+fn classes_read_characters_as_main_reads_them() {
     assert!(Pattern::new(r"\s").expect("compiles").is_match("\x1c").expect("answers"));
     assert!(Pattern::new(r"\w").expect("compiles").is_match("\u{00b2}").expect("answers"));
     assert!(!Pattern::new(r"\w").expect("compiles").is_match("\u{0301}").expect("answers"));

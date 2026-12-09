@@ -5,6 +5,9 @@ use std::io;
 use serde::Serialize;
 use serde_json::ser::{CharEscape, Formatter, Serializer};
 
+use super::quoting::push_escaped;
+use crate::text_forms::float_text;
+
 /// How a document is laid out, as the arguments of Python's `json.dumps` name it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Style {
@@ -30,58 +33,31 @@ impl Style {
 /// Write a value as JSON. Takes the value and the style. Returns the text, without a final newline.
 pub fn to_string<T: Serialize + ?Sized>(value: &T, style: Style) -> Result<String, serde_json::Error> {
     let mut out = Vec::new();
-    let mut serializer = Serializer::with_formatter(&mut out, PythonFormatter::new(style));
+    let mut serializer = Serializer::with_formatter(&mut out, DumpsFormatter::new(style));
     value.serialize(&mut serializer)?;
     Ok(String::from_utf8(out).expect("the writer writes UTF-8"))
 }
 
-/// Write a float as Python's `repr` writes it. Takes the float. Returns the text.
-pub fn python_float(value: f64) -> String {
-    if value.is_nan() {
-        return "NaN".to_string();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
-    }
-    if value == 0.0 {
-        return if value.is_sign_negative() { "-0.0" } else { "0.0" }.to_string();
-    }
-    let scientific = format!("{value:e}");
-    let (mantissa, exponent) = scientific.split_once('e').expect("{:e} writes an exponent");
-    let exponent: i32 = exponent.parse().expect("{:e} writes a whole exponent");
-    let negative = mantissa.starts_with('-');
-    let digits: String = mantissa.trim_start_matches('-').chars().filter(|c| *c != '.').collect();
-    let body = if (-4..16).contains(&exponent) {
-        fixed(&digits, exponent)
-    } else {
-        let (first, rest) = digits.split_at(1);
-        let fraction = if rest.is_empty() { String::new() } else { format!(".{rest}") };
-        format!("{first}{fraction}e{}{:02}", if exponent < 0 { '-' } else { '+' }, exponent.abs())
-    };
-    if negative { format!("-{body}") } else { body }
-}
-
-fn fixed(digits: &str, exponent: i32) -> String {
-    if exponent < 0 {
-        return format!("0.{}{digits}", "0".repeat((-exponent - 1) as usize));
-    }
-    let whole = exponent as usize + 1;
-    if digits.len() <= whole {
-        format!("{digits}{}.0", "0".repeat(whole - digits.len()))
-    } else {
-        format!("{}.{}", &digits[..whole], &digits[whole..])
+/// Write a float as main's JSON library writes it: non-finite values as `NaN`, `Infinity` and
+/// `-Infinity`, every other value as Python's `repr` writes it. Takes the float. Returns the text.
+pub fn json_float_text(value: f64) -> String {
+    match value {
+        value if value.is_nan() => "NaN".to_string(),
+        f64::INFINITY => "Infinity".to_string(),
+        f64::NEG_INFINITY => "-Infinity".to_string(),
+        value => float_text(value),
     }
 }
 
-struct PythonFormatter {
+struct DumpsFormatter {
     style: Style,
     level: usize,
     has_value: bool,
 }
 
-impl PythonFormatter {
+impl DumpsFormatter {
     fn new(style: Style) -> Self {
-        PythonFormatter { style, level: 0, has_value: false }
+        DumpsFormatter { style, level: 0, has_value: false }
     }
 
     fn item_separator(&self) -> &'static [u8] {
@@ -118,9 +94,9 @@ impl PythonFormatter {
     }
 }
 
-impl Formatter for PythonFormatter {
+impl Formatter for DumpsFormatter {
     fn write_f64<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
-        writer.write_all(python_float(value).as_bytes())
+        writer.write_all(json_float_text(value).as_bytes())
     }
 
     fn write_f32<W: ?Sized + io::Write>(&mut self, writer: &mut W, value: f32) -> io::Result<()> {
@@ -128,35 +104,28 @@ impl Formatter for PythonFormatter {
     }
 
     fn write_string_fragment<W: ?Sized + io::Write>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()> {
-        if !self.style.ensure_ascii {
-            return writer.write_all(fragment.as_bytes());
+        let mut written = String::with_capacity(fragment.len());
+        for ch in fragment.chars() {
+            push_escaped(&mut written, ch, self.style.ensure_ascii);
         }
-        let mut units = [0u16; 2];
-        for character in fragment.chars() {
-            if (' '..='~').contains(&character) {
-                writer.write_all(character.encode_utf8(&mut [0; 4]).as_bytes())?;
-            } else {
-                for unit in character.encode_utf16(&mut units) {
-                    write!(writer, "\\u{unit:04x}")?;
-                }
-            }
-        }
-        Ok(())
+        writer.write_all(written.as_bytes())
     }
 
     fn write_char_escape<W: ?Sized + io::Write>(&mut self, writer: &mut W, escape: CharEscape) -> io::Result<()> {
-        let text: &[u8] = match escape {
-            CharEscape::Quote => b"\\\"",
-            CharEscape::ReverseSolidus => b"\\\\",
-            CharEscape::Solidus => b"/",
-            CharEscape::Backspace => b"\\b",
-            CharEscape::FormFeed => b"\\f",
-            CharEscape::LineFeed => b"\\n",
-            CharEscape::CarriageReturn => b"\\r",
-            CharEscape::Tab => b"\\t",
-            CharEscape::AsciiControl(byte) => return write!(writer, "\\u{byte:04x}"),
+        let ch = match escape {
+            CharEscape::Quote => '"',
+            CharEscape::ReverseSolidus => '\\',
+            CharEscape::Solidus => '/',
+            CharEscape::Backspace => '\x08',
+            CharEscape::FormFeed => '\x0c',
+            CharEscape::LineFeed => '\n',
+            CharEscape::CarriageReturn => '\r',
+            CharEscape::Tab => '\t',
+            CharEscape::AsciiControl(byte) => char::from(byte),
         };
-        writer.write_all(text)
+        let mut written = String::new();
+        push_escaped(&mut written, ch, self.style.ensure_ascii);
+        writer.write_all(written.as_bytes())
     }
 
     fn begin_array<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {

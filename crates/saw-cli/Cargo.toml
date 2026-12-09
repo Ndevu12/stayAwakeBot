@@ -10,6 +10,7 @@ name = "saw"
 path = "src/main.rs"
 
 [dependencies]
+saw-utils = { path = "../saw-utils" }
 saw-model = { path = "../saw-model" }
 saw-platform = { path = "../saw-platform" }
 saw-engine = { path = "../saw-engine" }

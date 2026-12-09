@@ -1,7 +1,7 @@
 //! Stores what each argument was given and follows a subcommand into its own command.
 
 use super::{Flow, Level, Reading, Slot, HELP, VERSION};
-use crate::arguments::quoting::python_quoted;
+use saw_utils::text_forms::quoted_text;
 use crate::arguments::{Convert, Outcome, Refused, Takes, Value};
 
 impl Level<'_> {
@@ -11,8 +11,8 @@ impl Level<'_> {
             None => Value::Text(word.to_string()),
         };
         if !choices.is_empty() && !choices.contains(&word) {
-            let listed: Vec<String> = choices.iter().map(|choice| python_quoted(choice)).collect();
-            return Err(self.refuse_argument(slot, format!("invalid choice: {} (choose from {})", python_quoted(word), listed.join(", "))));
+            let listed: Vec<String> = choices.iter().map(|choice| quoted_text(choice)).collect();
+            return Err(self.refuse_argument(slot, format!("invalid choice: {} (choose from {})", quoted_text(word), listed.join(", "))));
         }
         Ok(value)
     }
@@ -83,8 +83,8 @@ impl Level<'_> {
         let word = &arguments[0];
         let Some(sub) = self.command.subcommands.iter().find(|sub| sub.is_named(word)) else {
             let listed: Vec<String> =
-                self.command.subcommands.iter().flat_map(|sub| std::iter::once(sub.name).chain(sub.aliases.iter().copied())).map(python_quoted).collect();
-            return Err(self.refuse_argument(Slot::Subcommands, format!("invalid choice: {} (choose from {})", python_quoted(word), listed.join(", "))));
+                self.command.subcommands.iter().flat_map(|sub| std::iter::once(sub.name).chain(sub.aliases.iter().copied())).map(quoted_text).collect();
+            return Err(self.refuse_argument(Slot::Subcommands, format!("invalid choice: {} (choose from {})", quoted_text(word), listed.join(", "))));
         };
         reading.given.insert(Slot::Subcommands);
         reading.values.insert(self.command.subcommand_dest.to_string(), Value::Text(word.clone()));
