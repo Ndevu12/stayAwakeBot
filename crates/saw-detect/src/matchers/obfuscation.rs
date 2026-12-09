@@ -83,7 +83,7 @@ impl Matcher for ObfuscationMatcher {
             }
             let Some(source) = source else { continue };
             let Some(text) = target.read_text(&path).filter(|text| !text.is_empty()) else { continue };
-            if let Some(hit) = loader_check.check(&text, &self.corroborators) {
+            if let Some(hit) = loader_check.check(&text, &self.corroborators)? {
                 findings.push(emit(source, &path, format!("loader fingerprint on raw content: {hit}")));
                 continue;
             }

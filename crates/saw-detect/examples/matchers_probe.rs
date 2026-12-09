@@ -1,7 +1,7 @@
-//! Answers requests read one per line in JSON: loads the signatures, searches with patterns and runs
-//! the matchers over the files a request names.
+//! Answers requests read one per line in JSON: loads the signatures and runs the matchers over the
+//! files a request names.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
@@ -14,7 +14,6 @@ use saw_detect::matchers::heuristic::HeuristicMatcher;
 use saw_detect::matchers::npm_manifest::NpmManifestMatcher;
 use saw_detect::matchers::obfuscation::ObfuscationMatcher;
 use saw_detect::matchers::{Matcher, Target};
-use saw_detect::patterns::{Pattern, PatternError};
 use saw_detect::signatures::load_signatures;
 
 struct Snapshot {
@@ -59,45 +58,6 @@ fn stand_in_analysis(text: &str, ext: &str, constructs_only: bool) -> Option<Str
     text.contains("PACKED").then(|| format!("stand-in packed {ext} constructs_only={constructs_only}"))
 }
 
-fn chars_before(text: &str, at: usize) -> usize {
-    text[..at].chars().count()
-}
-
-fn byte_at(text: &str, chars: usize) -> usize {
-    text.char_indices().nth(chars).map_or(text.len(), |(at, _)| at)
-}
-
-fn compiled(cache: &mut HashMap<(String, bool), Result<Pattern, PatternError>>, source: &str, ignore_case: bool) -> Result<Pattern, PatternError> {
-    cache
-        .entry((source.to_string(), ignore_case))
-        .or_insert_with(|| if ignore_case { Pattern::ignoring_case(source) } else { Pattern::new(source) })
-        .clone()
-}
-
-fn search_answer(pattern: &Pattern, text: &str, start: usize) -> Json {
-    let from = byte_at(text, start);
-    let found = if from == 0 { pattern.search(text) } else { pattern.search_from(text, from) };
-    match found {
-        None => Json::Null,
-        Some(found) => {
-            let groups: Vec<Json> = (1..=pattern.group_count()).map(|number| found.group(number).map_or(Json::Null, |group| json!(group))).collect();
-            json!({"span": [chars_before(text, found.start()), chars_before(text, found.end())], "text": found.as_str(), "groups": groups})
-        }
-    }
-}
-
-fn pattern_answer(request: &Json, cache: &mut HashMap<(String, bool), Result<Pattern, PatternError>>) -> Json {
-    let ignore_case = request["ignore_case"].as_bool() == Some(true);
-    let text = request["text"].as_str().unwrap_or_default();
-    let starts: Vec<usize> = request["starts"].as_array().into_iter().flatten().filter_map(Json::as_u64).map(|start| start as usize).collect();
-    let answers = request["patterns"].as_array().into_iter().flatten().filter_map(Json::as_str).map(|source| match compiled(cache, source, ignore_case) {
-        Ok(pattern) => Json::Array(starts.iter().map(|start| search_answer(&pattern, text, *start)).collect()),
-        Err(PatternError::Invalid(why)) => json!({"error": "invalid", "why": why}),
-        Err(PatternError::Unsupported(why)) => json!({"error": "unsupported", "why": why}),
-    });
-    Json::Array(answers.collect())
-}
-
 fn snapshot(request: &Json) -> Snapshot {
     let files = request["files"].as_array().into_iter().flatten().filter_map(|path| path.as_str().map(String::from)).collect();
     let texts = request["texts"]
@@ -140,8 +100,7 @@ fn scan_answer(request: &Json) -> Json {
     };
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
     let corroborators = || Corroborators::new(Box::new(move |_| exec_sink));
-    let skipped: Vec<&str> = request["skip"].as_array().into_iter().flatten().filter_map(Json::as_str).collect();
-    let every: Vec<_> = signatures.every_signature().into_iter().filter(|signature| !skipped.contains(&signature.id().as_str())).cloned().collect();
+    let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();
     let name = request["matcher"].as_str().unwrap_or_default();
     let matcher: Box<dyn Matcher> = match name {
         "content" => Box::new(ContentMatcher::new(corroborators())),
@@ -152,7 +111,7 @@ fn scan_answer(request: &Json) -> Json {
         "heuristic" => Box::new(HeuristicMatcher::new(Box::new(stand_in_analysis), corroborators(), every)),
         other => return json!({"error": format!("no matcher {other}")}),
     };
-    let served: Vec<_> = signatures.for_matcher(name).iter().filter(|signature| !skipped.contains(&signature.id().as_str())).cloned().collect();
+    let served: Vec<_> = signatures.for_matcher(name).to_vec();
     match matcher.scan(&snapshot(request), &served) {
         Ok(findings) => Json::Array(
             findings
@@ -181,11 +140,9 @@ fn signatures_answer(request: &Json) -> Json {
 
 fn main() {
     let mut out = io::stdout().lock();
-    let mut cache = HashMap::new();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         let request: Json = serde_json::from_str(&line).unwrap_or(Json::Null);
         let answer = match request["kind"].as_str() {
-            Some("pattern") => pattern_answer(&request, &mut cache),
             Some("scan") => scan_answer(&request),
             Some("signatures") => signatures_answer(&request),
             _ => json!({"error": "unknown request"}),

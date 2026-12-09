@@ -15,20 +15,21 @@ static GENERATED_PATH: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|
         r"node_modules/|site-packages/|vendor/|third[_-]?party/|",
         r"dist/|build/|out/|coverage/|storybook-static/|\.output/|\.svelte-kit/|\.nuxt/|\.next/|",
         r"generated/|__generated__/|",
-        r"package-lock\.json\n?\Z|npm-shrinkwrap\.json\n?\Z|yarn\.lock\n?\Z|pnpm-lock\.yaml\n?\Z|",
-        r"composer\.lock\n?\Z|Cargo\.lock\n?\Z|poetry\.lock\n?\Z|Gemfile\.lock\n?\Z|go\.sum\n?\Z|bun\.lockb\n?\Z",
+        r"package-lock\.json$|npm-shrinkwrap\.json$|yarn\.lock$|pnpm-lock\.yaml$|",
+        r"composer\.lock$|Cargo\.lock$|poetry\.lock$|Gemfile\.lock$|go\.sum$|bun\.lockb$",
         r"))",
         r"|(?:",
-        r"\.pnp\.[cm]?js\n?\Z|\.min\.(?:js|css|mjs|cjs)\n?\Z|\.map\n?\Z|\.bundle\.js\n?\Z|",
-        r"\.generated\.|\.pb\.(?:js|ts)\n?\Z|\.graphql\.(?:js|ts)\n?\Z",
+        r"\.pnp\.[cm]?js$|\.min\.(?:js|css|mjs|cjs)$|\.map$|\.bundle\.js$|",
+        r"\.generated\.|\.pb\.(?:js|ts)$|\.graphql\.(?:js|ts)$",
         r")",
     ))
 });
 
 /// Tell whether a path is vendored, minified or generated code, where packed code is expected.
-/// Takes the path. Returns the answer, or why the path pattern does not compile.
+/// Takes the path. Returns the answer, or why the path pattern does not compile or its search
+/// stopped.
 pub fn is_generated_context(path: &str) -> Result<bool, PatternError> {
-    GENERATED_PATH.as_ref().map(|pattern| pattern.is_match(path)).map_err(Clone::clone)
+    GENERATED_PATH.as_ref().map_err(Clone::clone)?.is_match(path)
 }
 
 /// Analyses a file's text for packed code. Takes the text, its extension and whether only code

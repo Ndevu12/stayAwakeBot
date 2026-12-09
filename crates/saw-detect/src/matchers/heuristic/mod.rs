@@ -10,7 +10,9 @@ use crate::matchers::base::{ContentCheck, build_corroborated_loader_check, globs
 use crate::matchers::content::Corroborators;
 use crate::matchers::{MatchedFinding, Matcher, Target, finding_of};
 use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalyzeFile, is_generated_context};
-use crate::patterns::{Pattern, PatternError, is_space};
+use saw_model::python_text::characters::is_space;
+
+use crate::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
 mod magic_bytes;
 
@@ -18,7 +20,7 @@ const DEFAULT_THRESHOLD: i64 = 2000;
 const MIN_CONCEALED_CONTENT: usize = 4;
 
 static HIDDEN_WHITESPACE_RUN: LazyLock<Result<Pattern, PatternError>> =
-    LazyLock::new(|| Pattern::new(r"(?<![ \t ])(?P<run>[ \t ]{120,})(?P<hidden>\S.*)$"));
+    LazyLock::new(|| Pattern::new(r"(?<![ \t\u00A0])(?P<run>[ \t\u00A0]{120,}+)(?P<hidden>\S.*)$"));
 static CONCEALMENT_CHARACTER: LazyLock<Result<Pattern, PatternError>> =
     LazyLock::new(|| Pattern::new("[\u{200b}\u{2060}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}]"));
 
@@ -67,7 +69,7 @@ impl HeuristicMatcher {
         if is_generated_context(path)? {
             return Ok(None);
         }
-        if let Some(hit) = loader_check.check(&text, &self.corroborators) {
+        if let Some(hit) = loader_check.check(&text, &self.corroborators)? {
             return Ok(Some(emit(signature, path, format!("line {line}: {length} chars; loader fingerprint: {hit}"), Some(line))));
         }
         let ext = extension_of(path);
@@ -88,13 +90,13 @@ impl HeuristicMatcher {
         let concealment = compiled(&CONCEALMENT_CHARACTER)?;
         for (index, line) in split_lines(&text).into_iter().enumerate() {
             let number = index as u64 + 1;
-            if let Some(found) = hidden_run.search(line)
+            if let Some(found) = hidden_run.search(line)?
                 && found.group(2).unwrap_or_default().trim_matches(is_space).chars().count() >= MIN_CONCEALED_CONTENT
             {
                 let run = found.group(1).unwrap_or_default().chars().count();
                 return Ok(Some(emit(signature, path, format!("line {number}: {run}-char whitespace run hides content"), Some(number))));
             }
-            if let Some(found) = concealment.search(line)
+            if let Some(found) = concealment.search(line)?
                 && !line.trim_matches(is_space).is_empty()
             {
                 let code = found.as_str().chars().next().map_or(0, u32::from);

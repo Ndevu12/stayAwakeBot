@@ -13,8 +13,6 @@ sys_crates_without_c = ["windows-sys", "js-sys", "core-foundation-sys", "linux-r
 cc = "Locked only through iana-time-zone-haiku, which is built on Haiku alone."
 
 # The crates a manifest may name, and what each is fixed to.
-[direct.regex]
-review = "M2"
 [direct.serde]
 review = "after the YAML review"
 [direct.serde_json]
@@ -43,7 +41,6 @@ review = "M1"
 # Every outside crate in saw's lock files.
 [locked]
 crates = [
-  "aho-corasick",
   "block-buffer",
   "cfg-if",
   "const-oid",
@@ -56,9 +53,6 @@ crates = [
   "memchr",
   "proc-macro2",
   "quote",
-  "regex",
-  "regex-automata",
-  "regex-syntax",
   "serde",
   "serde_core",
   "serde_derive",

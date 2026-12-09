@@ -1,4 +1,4 @@
-"""Sends requests to saw-detect's probe and reads the Rust engine's answers."""
+"""Sends requests to saw-detect's probes and reads the Rust engine's answers."""
 import json
 import os
 import shutil
@@ -9,17 +9,17 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TARGET_DIR = Path(os.environ.get("CARGO_TARGET_DIR") or REPO_ROOT / "target")
-NOT_EXPRESSIBLE = {"loader-require-escapes-esm"}
 
 
 class DetectProbeCase(unittest.TestCase):
-    """A test case that sends requests to saw-detect's probe and reads its answers."""
+    """A test case that sends requests to one of saw-detect's probes and reads its answers."""
 
     example = "matchers_probe"
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-detect", "--example", cls.example], cwd=REPO_ROOT, check=True)
+        subprocess.run(["cargo", "build", "-q", "-p", "saw-detect", "--example", cls.example], cwd=REPO_ROOT,
+                       check=True)
         cls.tool = TARGET_DIR / "debug" / "examples" / cls.example
 
     def setUp(self):
