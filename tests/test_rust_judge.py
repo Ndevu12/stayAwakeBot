@@ -21,7 +21,7 @@ SIGNATURES = [
     {"id": "sig-installed", "matcher": "npm-manifest", "confidence": "heuristic", "confidence_when_installed": "confirmed"},
     {"id": "sig-commit", "matcher": "git-history"},
     {"id": "sig-evidence", "matcher": "content"},
-    {"id": "sig-heuristic", "matcher": "content", "confidence": "residue"},
+    {"id": 123, "matcher": "content", "confidence": "heuristic"},
 ]
 
 
@@ -60,6 +60,8 @@ RULES = [
 MERGED = [found("sig-commit", "m", commit_sha=sha, vector="evil-merge", remediation=how)
           for sha, how in ((COMMIT, "report"), (COMMIT, "report"), (OTHER_COMMIT, "report"), ("ef" * 20, "manual"))]
 CASES = {
+    "a heuristic finding alone is suspicious": {"by_matcher": {"content": [found("sig-heuristic", "h.js")]}, "order": ["content"]},
+    "a signature with a numeric id keeps its grade": {"by_matcher": {"content": [found(123, "n.js")]}, "order": ["content"]},
     "orders, grades and routes": {"by_matcher": ORDERED, "order": ["content", "filename", "dependency-audit", "absent"]},
     "the allowlist accepts by each field a rule gives": {"by_matcher": ALLOWED, "order": ["content", "git-history"],
                                                          "allowlist": RULES},
@@ -108,7 +110,15 @@ def mains_result(case: dict) -> dict:
                                   case.get("coverage_notes", []), SimpleNamespace(date_findings=False),
                                   None if checkout is None else "repo", case.get("allowlist", []), SIGNATURES,
                                   repository is not None, merges_left_unchecked=case.get("merges", []))
-    return json.loads(json.dumps(result.to_dict()))
+    return ids_as_text(json.loads(json.dumps(result.to_dict())))
+
+
+def ids_as_text(result: dict) -> dict:
+    """Turn each finding's signature id into text. Takes a result. Returns it."""
+    for kind in ("findings", "advisories", "informational"):
+        for finding in result.get(kind, []):
+            finding["signature_id"] = str(finding["signature_id"])
+    return result
 
 
 def request(case: dict) -> dict:
@@ -122,7 +132,8 @@ def request(case: dict) -> dict:
                         [{"path": path, "fix_committed": fixed} for path, fixed in repository["kept_copies"]],
                         "history_note": repository["history_note"]}}
     evidence = {"target": "repo", "source": "local", "matcher_order": case["order"],
-                "by_matcher": {name: [f.to_dict() for f in findings] for name, findings in case["by_matcher"].items()},
+                "by_matcher": {name: [{**f.to_dict(), "signature_id": str(f.signature_id)} for f in findings]
+                               for name, findings in case["by_matcher"].items()},
                 "read_errors": case.get("read_errors", []), "coverage_notes": case.get("coverage_notes", []),
                 "merges_left_unchecked": case.get("merges", []), "checkout": checkout}
     return {"evidence": evidence, "allowlist": case.get("allowlist", []), "signatures": SIGNATURES}
