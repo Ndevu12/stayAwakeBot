@@ -15,6 +15,7 @@ from pathlib import Path
 from stayawake.cli import dispatch
 from stayawake.utils import env
 from tests.support import command_tree
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HELP_COLUMNS = 100
@@ -124,9 +125,7 @@ def main_reads(argv: list[str]) -> dict:
 class CommandLinesAreReadAsMainReadsThem(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-cli", "--example", "arguments_probe"], cwd=REPO_ROOT,
-                       check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "arguments_probe"
+        cls.tool = built_example("saw-cli", "arguments_probe")
 
     def test_every_command_line_is_read_as_main_reads_it(self):
         lines = "".join(json.dumps(argv) + "\n" for argv in COMMAND_LINES)

@@ -10,6 +10,8 @@ import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tests.support.rust_probe import built_program
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -39,8 +41,7 @@ def this_checkout() -> Side:
 
 def rust_build() -> Side:
     """Build the Rust saw in this checkout and return it."""
-    subprocess.run(["cargo", "build", "-q", "-p", "saw-cli"], cwd=REPO_ROOT, check=True)
-    return Side("the Rust saw", (str(REPO_ROOT / "target" / "debug" / "saw"),))
+    return Side("the Rust saw", (str(built_program("saw-cli", "saw")),))
 
 
 def main_at(commit: str, cache: Path) -> Side:

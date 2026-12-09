@@ -14,6 +14,7 @@ from unittest import mock
 
 from stayawake.bots.security import schedule
 from stayawake.utils import sessionbus, winlock
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,8 +24,7 @@ class ServicesMatchMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "services_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "services_probe"
+        cls.tool = built_example("saw-platform", "services_probe")
 
     def ask(self, cases):
         printed = subprocess.run([str(self.tool)], input="\n".join(json.dumps(c) for c in cases), capture_output=True,

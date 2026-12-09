@@ -13,6 +13,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 from unittest import mock
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CURL = "/usr/bin/curl"
@@ -78,8 +79,7 @@ class NetworkMatchesMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "network_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "network_probe"
+        cls.tool = built_example("saw-platform", "network_probe")
 
     def ask(self, cases):
         printed = subprocess.run([str(self.tool)], input="\n".join(json.dumps(c) for c in cases), capture_output=True,

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from stayawake.utils import env, onpath
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,9 +30,7 @@ RUNNABLE = [
 class ProgramOnPathMatchesMain(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "program_on_path_probe"],
-                       cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "program_on_path_probe"
+        cls.tool = built_example("saw-platform", "program_on_path_probe")
 
     def _rust(self, cases: list[dict]) -> list:
         lines = "".join(json.dumps(case) + "\n" for case in cases)

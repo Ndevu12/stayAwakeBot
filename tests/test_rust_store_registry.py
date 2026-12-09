@@ -16,6 +16,7 @@ from stayawake.bots.security.hygiene.autorun import baseline
 from stayawake.bots.security.pr import arrival_record
 from stayawake.lib import github_app
 from stayawake.utils import scratch
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,8 +50,7 @@ class StoresAreWhereMainPutsThem(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "stores_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "stores_probe"
+        cls.tool = built_example("saw-platform", "stores_probe")
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="stores-")).resolve()

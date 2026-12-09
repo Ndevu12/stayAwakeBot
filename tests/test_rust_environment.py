@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.utils import env
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _WORDS = ["", " ", "1", "0", "off", "OFF", "False", "no", "yes", "on", "\x1c1\x1f", "\xa0off\xa0", "  0  ", "N"]
@@ -23,8 +24,7 @@ class TheEnvironmentMatchesMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "env_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "env_probe"
+        cls.tool = built_example("saw-platform", "env_probe")
 
     def homes(self) -> dict[str, str]:
         work = Path(tempfile.mkdtemp(prefix="env-homes-")).resolve()

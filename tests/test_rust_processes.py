@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.utils import elevate, procsnap, procstop
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,8 +24,7 @@ class ProcessesMatchMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "processes_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "processes_probe"
+        cls.tool = built_example("saw-platform", "processes_probe")
 
     def ask(self, cases):
         printed = subprocess.run([str(self.tool)], input="\n".join(json.dumps(c) for c in cases), capture_output=True,
