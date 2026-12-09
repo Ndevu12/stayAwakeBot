@@ -67,6 +67,16 @@ impl Value {
         }
     }
 
+    /// Return the text any Python str holds, each lone surrogate written as U+FFFD. Returns it, or
+    /// None for a value of another type.
+    pub fn as_text_replacing_surrogates(&self) -> Option<String> {
+        match self {
+            Value::Text(text) => Some(text.clone()),
+            Value::TextWithSurrogates(points) => Some(points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect()),
+            _ => None,
+        }
+    }
+
     /// Return the entries of a mapping. Returns them, or None when the value is not a mapping.
     pub fn as_map(&self) -> Option<&Shared<(Value, Value)>> {
         match self {

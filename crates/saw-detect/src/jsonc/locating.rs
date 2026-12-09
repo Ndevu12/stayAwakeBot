@@ -1,6 +1,7 @@
 //! Finds where a key or a value sits in a JSON-with-comments document.
 
 use saw_model::data_value::Value;
+use saw_model::json_reader::loads;
 use crate::json_text;
 
 use super::{code_only, find_text, string_end};
@@ -97,7 +98,7 @@ fn holds(code: &str, value: &str, at: usize, end: usize) -> bool {
     if stop > end {
         return false;
     }
-    code.get(at..stop).and_then(json_text::parse) == Some(Value::Text(value.to_string()))
+    code.get(at..stop).and_then(|literal| loads(literal).ok()) == Some(Value::Text(value.to_string()))
 }
 
 fn keys(code: &[u8], key: &str, start: usize, end: usize) -> Vec<(usize, usize)> {

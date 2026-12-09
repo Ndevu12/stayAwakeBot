@@ -1,5 +1,7 @@
 //! Reads Windows processes from the system's own process query.
 
+use saw_model::data_value::Value;
+use saw_model::json_reader::loads;
 use sha2::{Digest, Sha256};
 
 use super::identity::{Identity, Reading};
@@ -36,10 +38,12 @@ pub fn account_number(name: &str) -> i64 {
 }
 
 /// Return a process start in milliseconds, or 0 when there is none. Takes the query's value.
-pub fn windows_start(value: &serde_json::Value) -> i64 {
+pub fn windows_start(value: &Value) -> i64 {
     match value {
-        serde_json::Value::Number(number) => number.as_i64().or_else(|| number.as_f64().map(|f| f.trunc() as i64)).unwrap_or(0),
-        serde_json::Value::String(text) => {
+        Value::Integer(number) => *number,
+        Value::UnboundedInteger(number) => if number.is_negative() { i64::MIN } else { i64::MAX },
+        Value::Float(number) => number.trunc() as i64,
+        Value::Text(text) => {
             let Some((_, after)) = text.split_once("/Date(") else { return 0 };
             let digits = after.split(')').next().unwrap_or("").split('+').next().unwrap_or("").split('-').next().unwrap_or("");
             if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
@@ -52,30 +56,38 @@ pub fn windows_start(value: &serde_json::Value) -> i64 {
     }
 }
 
-fn whole_number(value: Option<&serde_json::Value>) -> Option<u32> {
-    value.filter(|v| v.is_i64() || v.is_u64()).and_then(|v| u32::try_from(v.as_i64()?).ok())
+/// Return the process number a Python int holds, bools included. Takes the value. Returns the
+/// number, or None for any other value and for an int past a process number's range.
+fn whole_number(value: Option<Value>) -> Option<u32> {
+    match value? {
+        Value::Bool(flag) => Some(u32::from(flag)),
+        Value::Integer(number) => u32::try_from(number).ok(),
+        _ => None,
+    }
 }
 
 /// Read process rows from the query's JSON document. Takes the document and the splitter for each
 /// command line. Returns the rows, or none when the document is not that JSON.
 pub fn rows_from_cim(text: &str, split: &dyn Fn(&str) -> Option<Vec<String>>) -> Option<Vec<Row>> {
-    let data: serde_json::Value = serde_json::from_str(text).ok()?;
-    let items = match data {
-        serde_json::Value::Array(items) => items,
-        other => vec![other],
+    let data = loads(text).ok()?;
+    let items: Vec<Value> = match &data {
+        Value::List(items) => items.iter().collect(),
+        other => vec![other.clone()],
     };
     let mut rows = Vec::new();
     for item in &items {
-        let Some(object) = item.as_object() else { continue };
-        let Some(pid) = whole_number(object.get("ProcessId")) else { continue };
-        let text_of = |key: &str| object.get(key).and_then(|v| v.as_str()).map(String::from);
+        if item.as_map().is_none() {
+            continue;
+        }
+        let Some(pid) = whole_number(item.get("ProcessId")) else { continue };
+        let text_of = |key: &str| item.get(key).and_then(|value| value.as_text_replacing_surrogates());
         let command = text_of("CommandLine").filter(|c| !c.is_empty());
         rows.push(Row {
             pid,
-            ppid: whole_number(object.get("ParentProcessId")).unwrap_or(0),
+            ppid: whole_number(item.get("ParentProcessId")).unwrap_or(0),
             argv: command.and_then(|c| split(&c)),
             path: text_of("ExecutablePath"),
-            start: windows_start(object.get("CreationDate").unwrap_or(&serde_json::Value::Null)),
+            start: windows_start(&item.get("CreationDate").unwrap_or(Value::Null)),
             uid: account_number(&text_of("User").unwrap_or_default()),
         });
     }
