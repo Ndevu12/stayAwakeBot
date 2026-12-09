@@ -8,7 +8,19 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TARGET_DIR = Path(os.environ.get("CARGO_TARGET_DIR") or REPO_ROOT / "target")
+TARGET_DIR = REPO_ROOT / (os.environ.get("CARGO_TARGET_DIR") or "target")
+
+
+def built_example(package: str, example: str) -> Path:
+    """Build one example of a crate. Takes the package and the example. Returns the built program's path."""
+    subprocess.run(["cargo", "build", "-q", "-p", package, "--example", example], cwd=REPO_ROOT, check=True)
+    return TARGET_DIR / "debug" / "examples" / example
+
+
+def built_program(package: str, program: str) -> Path:
+    """Build a crate's program. Takes the package and the program's name. Returns the built program's path."""
+    subprocess.run(["cargo", "build", "-q", "-p", package], cwd=REPO_ROOT, check=True)
+    return TARGET_DIR / "debug" / program
 
 
 class ProbeCase(unittest.TestCase):
@@ -19,9 +31,7 @@ class ProbeCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", cls.package, "--example", cls.example], cwd=REPO_ROOT,
-                       check=True)
-        cls.tool = TARGET_DIR / "debug" / "examples" / cls.example
+        cls.tool = built_example(cls.package, cls.example)
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="matchers-")).resolve()

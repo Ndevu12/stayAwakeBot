@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.support.rust_probe import built_example
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _PURPOSES = ["git outside any repository", "Reports for you", "---", "", "a/b c_d", "café ☃", "UPPER-case"]
 _MAIN = """
@@ -53,8 +55,7 @@ class ScratchMatchesMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "scratch_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "scratch_probe"
+        cls.tool = built_example("saw-platform", "scratch_probe")
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="scratch-")).resolve()

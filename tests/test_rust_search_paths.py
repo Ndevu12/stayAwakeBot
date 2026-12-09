@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from stayawake.utils import env
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -17,9 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 class SearchPathsMatchMain(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-platform", "--example", "search_paths_probe"], cwd=REPO_ROOT,
-                       check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "search_paths_probe"
+        cls.tool = built_example("saw-platform", "search_paths_probe")
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="search-paths-")).resolve()
