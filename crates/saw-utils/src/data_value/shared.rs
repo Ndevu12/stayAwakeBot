@@ -125,15 +125,30 @@ impl<E: Element> Shared<E> {
     }
 }
 
+impl<E: Element> Shared<E> {
+    /// Take the items out when this is their last owner. Takes where to put the values they hold.
+    fn take_values(&mut self, values: &mut Vec<Value>) {
+        let Shared::Own(items) = self else { return };
+        if Rc::strong_count(items) != 1 {
+            return;
+        }
+        let taken = match Rc::get_mut(items) {
+            Some(items) => std::mem::take(items),
+            None => Rc::into_inner(std::mem::take(items)).unwrap_or_default(),
+        };
+        for item in taken {
+            item.into_values(values);
+        }
+    }
+}
+
 impl<E: Element> Drop for Shared<E> {
     fn drop(&mut self) {
-        let Shared::Own(items) = self else { return };
-        let Some(items) = Rc::get_mut(items).filter(|items| !items.is_empty()) else { return };
         let mut values = Vec::new();
-        for item in std::mem::take(items) {
-            item.into_values(&mut values);
+        self.take_values(&mut values);
+        if !values.is_empty() {
+            release(values);
         }
-        release(values);
     }
 }
 
