@@ -47,7 +47,6 @@ review = "M1"
 # Every outside crate in saw's lock files.
 [locked]
 crates = [
-  "aho-corasick",
   "annotate-snippets",
   "anstyle",
   "arraydeque",
@@ -70,9 +69,6 @@ crates = [
   "num-traits",
   "proc-macro2",
   "quote",
-  "regex",
-  "regex-automata",
-  "regex-syntax",
   "rustversion",
   "scopeguard",
   "serde",
