@@ -8,6 +8,7 @@ pub mod filename;
 pub mod heuristic;
 pub mod npm_manifest;
 pub mod obfuscation;
+pub mod symlink;
 
 use std::fmt;
 
@@ -15,6 +16,7 @@ use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_utils::json::reading::JsonError;
 
 use saw_utils::patterns::PatternError;
+use crate::matchers::symlink::Links;
 use crate::signatures::Signature;
 
 /// The name of every matcher a signature may name, in the order main registers them.
@@ -55,6 +57,9 @@ pub trait Target {
 
     /// Tell whether build outputs are inspected for packed code. Returns the answer.
     fn scan_build_outputs(&self) -> bool;
+
+    /// List the folder's symlinks, without following them. Returns them.
+    fn links(&self) -> Links;
 }
 
 /// A finding and the exact text its signature matched, when it matched text.

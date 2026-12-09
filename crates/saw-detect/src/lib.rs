@@ -5,3 +5,4 @@ pub mod lines;
 pub mod matchers;
 pub mod obfuscation;
 pub mod signatures;
+pub mod write_sinks;
