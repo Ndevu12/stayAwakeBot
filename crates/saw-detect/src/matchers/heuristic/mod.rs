@@ -12,7 +12,7 @@ use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of}
 use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalyzeFile, is_generated_context};
 use saw_utils::characters::is_space;
 
-use crate::patterns::{Pattern, PatternError};
+use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
 mod magic_bytes;
 

@@ -1,7 +1,7 @@
 //! Builds a bracketed class as Python's `_optimize_charset` does, lowered characters and further
 //! cases included when the class ignores case, and tests a character against it.
 
-use saw_utils::characters::{ascii_lowercase, is_ascii_cased, is_cased, is_decimal, is_space, is_word, lowercase, other_cases};
+use crate::characters::{ascii_lowercase, is_ascii_cased, is_cased, is_decimal, is_space, is_word, lowercase, other_cases};
 
 use crate::patterns::PatternError;
 use crate::patterns::syntax::{Category, ClassItem, Flags};

@@ -7,7 +7,7 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{Value as Json, json};
 
-use saw_detect::patterns::{Anchor, Found, Pattern, PatternError, step_budget};
+use saw_utils::patterns::{Anchor, Found, Pattern, PatternError, step_budget};
 
 /// Converts byte positions of a text to character positions and back.
 struct Positions {

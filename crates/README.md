@@ -7,7 +7,7 @@ branches, the merges) are in the `rust-rebuild` skill. This page covers the work
 
 | Layer | Crate | Holds |
 | --- | --- | --- |
-| 0 | `saw-utils` | Pure helpers every crate shares: character and number rules, text encodings, and the JSON, JSON-with-comments and YAML readers and writer |
+| 0 | `saw-utils` | Pure helpers every crate shares: character and number rules, text encodings, the JSON, JSON-with-comments and YAML readers and writer, and the pattern engine |
 | 1 | `saw-model` | The shared vocabulary: requests, subjects, findings, verdicts, judgements |
 | 2 | `saw-platform` | Everything asked of the operating system, and the only `unsafe` code |
 | 3 | `saw-detect` | Matching content against the signatures |

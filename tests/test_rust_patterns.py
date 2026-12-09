@@ -1,4 +1,4 @@
-"""saw-detect matches every pattern main's ported detection code uses exactly as main's Python `re`
+"""saw-utils matches every pattern main's ported detection code uses exactly as main's Python `re`
 does: the same matches, spans and groups, from each start, over every test file and fixture."""
 import random
 import re
@@ -55,6 +55,7 @@ def _starts(text: str) -> list[int]:
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
 class PatternsMatchMain(ProbeCase):
 
+    package = "saw-utils"
     example = "patterns_probe"
 
     def test_each_ported_pattern_is_mains_text_with_mains_flags(self):

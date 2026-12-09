@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use crate::extensions::{BINARY_MAGIC, FONT_MAGIC};
 use crate::matchers::base::globs_ok;
 use crate::matchers::{MatchedFinding, Target};
-use crate::patterns::{Pattern, PatternError};
+use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
 
 use super::{HeuristicMatcher, compiled, emit};

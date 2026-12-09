@@ -4,7 +4,7 @@ use saw_utils::data_value::Value;
 use saw_utils::json::reading::JsonError;
 use saw_utils::jsonc::{line_of_entry, load_jsonc, object_spans};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
-use crate::patterns::Pattern;
+use saw_utils::patterns::Pattern;
 use crate::signatures::{Signature, severity_of};
 
 /// The scripts npm runs when a package is installed, in the order it runs them.
