@@ -9,6 +9,7 @@ from pathlib import Path
 
 from stayawake.utils import env
 from tests.support import command_tree
+from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COLUMNS = [20, 40, 60, 79, 80, 100, 120, 200]
@@ -24,8 +25,7 @@ def main_help(parser, columns: int) -> str:
 class HelpIsPrintedAsMainPrintsIt(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run(["cargo", "build", "-q", "-p", "saw-cli", "--example", "help_probe"], cwd=REPO_ROOT, check=True)
-        cls.tool = REPO_ROOT / "target" / "debug" / "examples" / "help_probe"
+        cls.tool = built_example("saw-cli", "help_probe")
 
     def test_every_command_help_matches_main_at_every_width(self):
         commands = command_tree.command_paths()
