@@ -1,6 +1,6 @@
 //! Compiles a parsed pattern into its program, making each choice Python's `_compile` makes.
 
-use saw_model::python_text::characters::{ascii_lowercase, is_ascii_cased, is_cased, lowercase, other_cases};
+use saw_utils::characters::{ascii_lowercase, is_ascii_cased, is_cased, lowercase, other_cases};
 
 use super::charset::build;
 use super::{CharSet, CharTest, Lowering, Op, Position, Program, Unit};

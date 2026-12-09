@@ -11,7 +11,7 @@ from stayawake.bots.security.matchers import REGISTRY, content, destructive, heu
 from stayawake.bots.security.signatures import every_signature, load_signatures
 from stayawake.bots.security.targets.base import ScanOptions, Target
 from tests.support import samples
-from tests.support.detect_probe import REPO_ROOT, DetectProbeCase
+from tests.support.rust_probe import REPO_ROOT, ProbeCase
 
 _GET_TX = samples.joined("eth_getTransaction", "ByHash")
 
@@ -109,7 +109,7 @@ def _write_cases(root: Path) -> None:
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
-class MatchersMatchMain(DetectProbeCase):
+class MatchersMatchMain(ProbeCase):
 
     def _targets(self) -> list[Target]:
         folders = sorted(p for p in (REPO_ROOT / "tests").rglob("fixtures") if p.is_dir())

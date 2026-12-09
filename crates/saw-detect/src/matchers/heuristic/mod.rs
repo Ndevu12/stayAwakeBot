@@ -3,14 +3,14 @@
 
 use std::sync::LazyLock;
 
-use saw_model::data_value::Value;
+use saw_utils::data_value::Value;
 use crate::extensions::extension_of;
 use crate::lines::split_lines;
 use crate::matchers::base::{ContentCheck, build_corroborated_loader_check, globs_ok};
 use crate::matchers::content::Corroborators;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalyzeFile, is_generated_context};
-use saw_model::python_text::characters::is_space;
+use saw_utils::characters::is_space;
 
 use crate::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;

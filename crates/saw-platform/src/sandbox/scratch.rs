@@ -113,15 +113,15 @@ impl Scratch {
     }
 
     fn write_record(&self, root: &Path) {
-        use saw_model::document::Document;
+        use saw_utils::json::document::Document;
         let uid = user_id().map(|id| Document::Number(u64::from(id).into())).unwrap_or(Document::Null);
-        let record = Document::Object(saw_model::ordered::Ordered(vec![
+        let record = Document::Object(saw_utils::json::ordered::Ordered(vec![
             ("version".to_string(), Document::Number(1u64.into())),
             ("pid".to_string(), Document::Number(u64::from(crate::programs::process_id()).into())),
             ("uid".to_string(), uid),
             ("tmp_root".to_string(), Document::String(self.temp.display().to_string())),
         ]));
-        if let Ok(text) = saw_model::json::to_string(&record, saw_model::json::Style::INDENTED) {
+        if let Ok(text) = saw_utils::json::writing::to_string(&record, saw_utils::json::writing::Style::INDENTED) {
             let _ = fs::write(root.join(RECORD), text + "\n");
         }
     }

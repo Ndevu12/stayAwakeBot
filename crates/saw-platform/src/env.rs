@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use saw_model::python_text::characters::is_space;
+use saw_utils::characters::is_space;
 
 pub const GH_SECURITY_TOKEN: &str = "GH_SECURITY_TOKEN";
 pub const GITHUB_TOKEN: &str = "GITHUB_TOKEN";

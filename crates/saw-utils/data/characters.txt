@@ -1,0 +1,2698 @@
+# Python's character rules, written by tests/support/characters.py from Python 3.14.7.
+python 3.14.7
+unicode 16.0.0
+assigned 0000 0377
+assigned 037A 037F
+assigned 0384 038A
+assigned 038C 038C
+assigned 038E 03A1
+assigned 03A3 052F
+assigned 0531 0556
+assigned 0559 058A
+assigned 058D 058F
+assigned 0591 05C7
+assigned 05D0 05EA
+assigned 05EF 05F4
+assigned 0600 070D
+assigned 070F 074A
+assigned 074D 07B1
+assigned 07C0 07FA
+assigned 07FD 082D
+assigned 0830 083E
+assigned 0840 085B
+assigned 085E 085E
+assigned 0860 086A
+assigned 0870 088E
+assigned 0890 0891
+assigned 0897 0983
+assigned 0985 098C
+assigned 098F 0990
+assigned 0993 09A8
+assigned 09AA 09B0
+assigned 09B2 09B2
+assigned 09B6 09B9
+assigned 09BC 09C4
+assigned 09C7 09C8
+assigned 09CB 09CE
+assigned 09D7 09D7
+assigned 09DC 09DD
+assigned 09DF 09E3
+assigned 09E6 09FE
+assigned 0A01 0A03
+assigned 0A05 0A0A
+assigned 0A0F 0A10
+assigned 0A13 0A28
+assigned 0A2A 0A30
+assigned 0A32 0A33
+assigned 0A35 0A36
+assigned 0A38 0A39
+assigned 0A3C 0A3C
+assigned 0A3E 0A42
+assigned 0A47 0A48
+assigned 0A4B 0A4D
+assigned 0A51 0A51
+assigned 0A59 0A5C
+assigned 0A5E 0A5E
+assigned 0A66 0A76
+assigned 0A81 0A83
+assigned 0A85 0A8D
+assigned 0A8F 0A91
+assigned 0A93 0AA8
+assigned 0AAA 0AB0
+assigned 0AB2 0AB3
+assigned 0AB5 0AB9
+assigned 0ABC 0AC5
+assigned 0AC7 0AC9
+assigned 0ACB 0ACD
+assigned 0AD0 0AD0
+assigned 0AE0 0AE3
+assigned 0AE6 0AF1
+assigned 0AF9 0AFF
+assigned 0B01 0B03
+assigned 0B05 0B0C
+assigned 0B0F 0B10
+assigned 0B13 0B28
+assigned 0B2A 0B30
+assigned 0B32 0B33
+assigned 0B35 0B39
+assigned 0B3C 0B44
+assigned 0B47 0B48
+assigned 0B4B 0B4D
+assigned 0B55 0B57
+assigned 0B5C 0B5D
+assigned 0B5F 0B63
+assigned 0B66 0B77
+assigned 0B82 0B83
+assigned 0B85 0B8A
+assigned 0B8E 0B90
+assigned 0B92 0B95
+assigned 0B99 0B9A
+assigned 0B9C 0B9C
+assigned 0B9E 0B9F
+assigned 0BA3 0BA4
+assigned 0BA8 0BAA
+assigned 0BAE 0BB9
+assigned 0BBE 0BC2
+assigned 0BC6 0BC8
+assigned 0BCA 0BCD
+assigned 0BD0 0BD0
+assigned 0BD7 0BD7
+assigned 0BE6 0BFA
+assigned 0C00 0C0C
+assigned 0C0E 0C10
+assigned 0C12 0C28
+assigned 0C2A 0C39
+assigned 0C3C 0C44
+assigned 0C46 0C48
+assigned 0C4A 0C4D
+assigned 0C55 0C56
+assigned 0C58 0C5A
+assigned 0C5D 0C5D
+assigned 0C60 0C63
+assigned 0C66 0C6F
+assigned 0C77 0C8C
+assigned 0C8E 0C90
+assigned 0C92 0CA8
+assigned 0CAA 0CB3
+assigned 0CB5 0CB9
+assigned 0CBC 0CC4
+assigned 0CC6 0CC8
+assigned 0CCA 0CCD
+assigned 0CD5 0CD6
+assigned 0CDD 0CDE
+assigned 0CE0 0CE3
+assigned 0CE6 0CEF
+assigned 0CF1 0CF3
+assigned 0D00 0D0C
+assigned 0D0E 0D10
+assigned 0D12 0D44
+assigned 0D46 0D48
+assigned 0D4A 0D4F
+assigned 0D54 0D63
+assigned 0D66 0D7F
+assigned 0D81 0D83
+assigned 0D85 0D96
+assigned 0D9A 0DB1
+assigned 0DB3 0DBB
+assigned 0DBD 0DBD
+assigned 0DC0 0DC6
+assigned 0DCA 0DCA
+assigned 0DCF 0DD4
+assigned 0DD6 0DD6
+assigned 0DD8 0DDF
+assigned 0DE6 0DEF
+assigned 0DF2 0DF4
+assigned 0E01 0E3A
+assigned 0E3F 0E5B
+assigned 0E81 0E82
+assigned 0E84 0E84
+assigned 0E86 0E8A
+assigned 0E8C 0EA3
+assigned 0EA5 0EA5
+assigned 0EA7 0EBD
+assigned 0EC0 0EC4
+assigned 0EC6 0EC6
+assigned 0EC8 0ECE
+assigned 0ED0 0ED9
+assigned 0EDC 0EDF
+assigned 0F00 0F47
+assigned 0F49 0F6C
+assigned 0F71 0F97
+assigned 0F99 0FBC
+assigned 0FBE 0FCC
+assigned 0FCE 0FDA
+assigned 1000 10C5
+assigned 10C7 10C7
+assigned 10CD 10CD
+assigned 10D0 1248
+assigned 124A 124D
+assigned 1250 1256
+assigned 1258 1258
+assigned 125A 125D
+assigned 1260 1288
+assigned 128A 128D
+assigned 1290 12B0
+assigned 12B2 12B5
+assigned 12B8 12BE
+assigned 12C0 12C0
+assigned 12C2 12C5
+assigned 12C8 12D6
+assigned 12D8 1310
+assigned 1312 1315
+assigned 1318 135A
+assigned 135D 137C
+assigned 1380 1399
+assigned 13A0 13F5
+assigned 13F8 13FD
+assigned 1400 169C
+assigned 16A0 16F8
+assigned 1700 1715
+assigned 171F 1736
+assigned 1740 1753
+assigned 1760 176C
+assigned 176E 1770
+assigned 1772 1773
+assigned 1780 17DD
+assigned 17E0 17E9
+assigned 17F0 17F9
+assigned 1800 1819
+assigned 1820 1878
+assigned 1880 18AA
+assigned 18B0 18F5
+assigned 1900 191E
+assigned 1920 192B
+assigned 1930 193B
+assigned 1940 1940
+assigned 1944 196D
+assigned 1970 1974
+assigned 1980 19AB
+assigned 19B0 19C9
+assigned 19D0 19DA
+assigned 19DE 1A1B
+assigned 1A1E 1A5E
+assigned 1A60 1A7C
+assigned 1A7F 1A89
+assigned 1A90 1A99
+assigned 1AA0 1AAD
+assigned 1AB0 1ACE
+assigned 1B00 1B4C
+assigned 1B4E 1BF3
+assigned 1BFC 1C37
+assigned 1C3B 1C49
+assigned 1C4D 1C8A
+assigned 1C90 1CBA
+assigned 1CBD 1CC7
+assigned 1CD0 1CFA
+assigned 1D00 1F15
+assigned 1F18 1F1D
+assigned 1F20 1F45
+assigned 1F48 1F4D
+assigned 1F50 1F57
+assigned 1F59 1F59
+assigned 1F5B 1F5B
+assigned 1F5D 1F5D
+assigned 1F5F 1F7D
+assigned 1F80 1FB4
+assigned 1FB6 1FC4
+assigned 1FC6 1FD3
+assigned 1FD6 1FDB
+assigned 1FDD 1FEF
+assigned 1FF2 1FF4
+assigned 1FF6 1FFE
+assigned 2000 2064
+assigned 2066 2071
+assigned 2074 208E
+assigned 2090 209C
+assigned 20A0 20C0
+assigned 20D0 20F0
+assigned 2100 218B
+assigned 2190 2429
+assigned 2440 244A
+assigned 2460 2B73
+assigned 2B76 2B95
+assigned 2B97 2CF3
+assigned 2CF9 2D25
+assigned 2D27 2D27
+assigned 2D2D 2D2D
+assigned 2D30 2D67
+assigned 2D6F 2D70
+assigned 2D7F 2D96
+assigned 2DA0 2DA6
+assigned 2DA8 2DAE
+assigned 2DB0 2DB6
+assigned 2DB8 2DBE
+assigned 2DC0 2DC6
+assigned 2DC8 2DCE
+assigned 2DD0 2DD6
+assigned 2DD8 2DDE
+assigned 2DE0 2E5D
+assigned 2E80 2E99
+assigned 2E9B 2EF3
+assigned 2F00 2FD5
+assigned 2FF0 303F
+assigned 3041 3096
+assigned 3099 30FF
+assigned 3105 312F
+assigned 3131 318E
+assigned 3190 31E5
+assigned 31EF 321E
+assigned 3220 A48C
+assigned A490 A4C6
+assigned A4D0 A62B
+assigned A640 A6F7
+assigned A700 A7CD
+assigned A7D0 A7D1
+assigned A7D3 A7D3
+assigned A7D5 A7DC
+assigned A7F2 A82C
+assigned A830 A839
+assigned A840 A877
+assigned A880 A8C5
+assigned A8CE A8D9
+assigned A8E0 A953
+assigned A95F A97C
+assigned A980 A9CD
+assigned A9CF A9D9
+assigned A9DE A9FE
+assigned AA00 AA36
+assigned AA40 AA4D
+assigned AA50 AA59
+assigned AA5C AAC2
+assigned AADB AAF6
+assigned AB01 AB06
+assigned AB09 AB0E
+assigned AB11 AB16
+assigned AB20 AB26
+assigned AB28 AB2E
+assigned AB30 AB6B
+assigned AB70 ABED
+assigned ABF0 ABF9
+assigned AC00 D7A3
+assigned D7B0 D7C6
+assigned D7CB D7FB
+assigned D800 FA6D
+assigned FA70 FAD9
+assigned FB00 FB06
+assigned FB13 FB17
+assigned FB1D FB36
+assigned FB38 FB3C
+assigned FB3E FB3E
+assigned FB40 FB41
+assigned FB43 FB44
+assigned FB46 FBC2
+assigned FBD3 FD8F
+assigned FD92 FDC7
+assigned FDCF FDCF
+assigned FDF0 FE19
+assigned FE20 FE52
+assigned FE54 FE66
+assigned FE68 FE6B
+assigned FE70 FE74
+assigned FE76 FEFC
+assigned FEFF FEFF
+assigned FF01 FFBE
+assigned FFC2 FFC7
+assigned FFCA FFCF
+assigned FFD2 FFD7
+assigned FFDA FFDC
+assigned FFE0 FFE6
+assigned FFE8 FFEE
+assigned FFF9 FFFD
+assigned 10000 1000B
+assigned 1000D 10026
+assigned 10028 1003A
+assigned 1003C 1003D
+assigned 1003F 1004D
+assigned 10050 1005D
+assigned 10080 100FA
+assigned 10100 10102
+assigned 10107 10133
+assigned 10137 1018E
+assigned 10190 1019C
+assigned 101A0 101A0
+assigned 101D0 101FD
+assigned 10280 1029C
+assigned 102A0 102D0
+assigned 102E0 102FB
+assigned 10300 10323
+assigned 1032D 1034A
+assigned 10350 1037A
+assigned 10380 1039D
+assigned 1039F 103C3
+assigned 103C8 103D5
+assigned 10400 1049D
+assigned 104A0 104A9
+assigned 104B0 104D3
+assigned 104D8 104FB
+assigned 10500 10527
+assigned 10530 10563
+assigned 1056F 1057A
+assigned 1057C 1058A
+assigned 1058C 10592
+assigned 10594 10595
+assigned 10597 105A1
+assigned 105A3 105B1
+assigned 105B3 105B9
+assigned 105BB 105BC
+assigned 105C0 105F3
+assigned 10600 10736
+assigned 10740 10755
+assigned 10760 10767
+assigned 10780 10785
+assigned 10787 107B0
+assigned 107B2 107BA
+assigned 10800 10805
+assigned 10808 10808
+assigned 1080A 10835
+assigned 10837 10838
+assigned 1083C 1083C
+assigned 1083F 10855
+assigned 10857 1089E
+assigned 108A7 108AF
+assigned 108E0 108F2
+assigned 108F4 108F5
+assigned 108FB 1091B
+assigned 1091F 10939
+assigned 1093F 1093F
+assigned 10980 109B7
+assigned 109BC 109CF
+assigned 109D2 10A03
+assigned 10A05 10A06
+assigned 10A0C 10A13
+assigned 10A15 10A17
+assigned 10A19 10A35
+assigned 10A38 10A3A
+assigned 10A3F 10A48
+assigned 10A50 10A58
+assigned 10A60 10A9F
+assigned 10AC0 10AE6
+assigned 10AEB 10AF6
+assigned 10B00 10B35
+assigned 10B39 10B55
+assigned 10B58 10B72
+assigned 10B78 10B91
+assigned 10B99 10B9C
+assigned 10BA9 10BAF
+assigned 10C00 10C48
+assigned 10C80 10CB2
+assigned 10CC0 10CF2
+assigned 10CFA 10D27
+assigned 10D30 10D39
+assigned 10D40 10D65
+assigned 10D69 10D85
+assigned 10D8E 10D8F
+assigned 10E60 10E7E
+assigned 10E80 10EA9
+assigned 10EAB 10EAD
+assigned 10EB0 10EB1
+assigned 10EC2 10EC4
+assigned 10EFC 10F27
+assigned 10F30 10F59
+assigned 10F70 10F89
+assigned 10FB0 10FCB
+assigned 10FE0 10FF6
+assigned 11000 1104D
+assigned 11052 11075
+assigned 1107F 110C2
+assigned 110CD 110CD
+assigned 110D0 110E8
+assigned 110F0 110F9
+assigned 11100 11134
+assigned 11136 11147
+assigned 11150 11176
+assigned 11180 111DF
+assigned 111E1 111F4
+assigned 11200 11211
+assigned 11213 11241
+assigned 11280 11286
+assigned 11288 11288
+assigned 1128A 1128D
+assigned 1128F 1129D
+assigned 1129F 112A9
+assigned 112B0 112EA
+assigned 112F0 112F9
+assigned 11300 11303
+assigned 11305 1130C
+assigned 1130F 11310
+assigned 11313 11328
+assigned 1132A 11330
+assigned 11332 11333
+assigned 11335 11339
+assigned 1133B 11344
+assigned 11347 11348
+assigned 1134B 1134D
+assigned 11350 11350
+assigned 11357 11357
+assigned 1135D 11363
+assigned 11366 1136C
+assigned 11370 11374
+assigned 11380 11389
+assigned 1138B 1138B
+assigned 1138E 1138E
+assigned 11390 113B5
+assigned 113B7 113C0
+assigned 113C2 113C2
+assigned 113C5 113C5
+assigned 113C7 113CA
+assigned 113CC 113D5
+assigned 113D7 113D8
+assigned 113E1 113E2
+assigned 11400 1145B
+assigned 1145D 11461
+assigned 11480 114C7
+assigned 114D0 114D9
+assigned 11580 115B5
+assigned 115B8 115DD
+assigned 11600 11644
+assigned 11650 11659
+assigned 11660 1166C
+assigned 11680 116B9
+assigned 116C0 116C9
+assigned 116D0 116E3
+assigned 11700 1171A
+assigned 1171D 1172B
+assigned 11730 11746
+assigned 11800 1183B
+assigned 118A0 118F2
+assigned 118FF 11906
+assigned 11909 11909
+assigned 1190C 11913
+assigned 11915 11916
+assigned 11918 11935
+assigned 11937 11938
+assigned 1193B 11946
+assigned 11950 11959
+assigned 119A0 119A7
+assigned 119AA 119D7
+assigned 119DA 119E4
+assigned 11A00 11A47
+assigned 11A50 11AA2
+assigned 11AB0 11AF8
+assigned 11B00 11B09
+assigned 11BC0 11BE1
+assigned 11BF0 11BF9
+assigned 11C00 11C08
+assigned 11C0A 11C36
+assigned 11C38 11C45
+assigned 11C50 11C6C
+assigned 11C70 11C8F
+assigned 11C92 11CA7
+assigned 11CA9 11CB6
+assigned 11D00 11D06
+assigned 11D08 11D09
+assigned 11D0B 11D36
+assigned 11D3A 11D3A
+assigned 11D3C 11D3D
+assigned 11D3F 11D47
+assigned 11D50 11D59
+assigned 11D60 11D65
+assigned 11D67 11D68
+assigned 11D6A 11D8E
+assigned 11D90 11D91
+assigned 11D93 11D98
+assigned 11DA0 11DA9
+assigned 11EE0 11EF8
+assigned 11F00 11F10
+assigned 11F12 11F3A
+assigned 11F3E 11F5A
+assigned 11FB0 11FB0
+assigned 11FC0 11FF1
+assigned 11FFF 12399
+assigned 12400 1246E
+assigned 12470 12474
+assigned 12480 12543
+assigned 12F90 12FF2
+assigned 13000 13455
+assigned 13460 143FA
+assigned 14400 14646
+assigned 16100 16139
+assigned 16800 16A38
+assigned 16A40 16A5E
+assigned 16A60 16A69
+assigned 16A6E 16ABE
+assigned 16AC0 16AC9
+assigned 16AD0 16AED
+assigned 16AF0 16AF5
+assigned 16B00 16B45
+assigned 16B50 16B59
+assigned 16B5B 16B61
+assigned 16B63 16B77
+assigned 16B7D 16B8F
+assigned 16D40 16D79
+assigned 16E40 16E9A
+assigned 16F00 16F4A
+assigned 16F4F 16F87
+assigned 16F8F 16F9F
+assigned 16FE0 16FE4
+assigned 16FF0 16FF1
+assigned 17000 187F7
+assigned 18800 18CD5
+assigned 18CFF 18D08
+assigned 1AFF0 1AFF3
+assigned 1AFF5 1AFFB
+assigned 1AFFD 1AFFE
+assigned 1B000 1B122
+assigned 1B132 1B132
+assigned 1B150 1B152
+assigned 1B155 1B155
+assigned 1B164 1B167
+assigned 1B170 1B2FB
+assigned 1BC00 1BC6A
+assigned 1BC70 1BC7C
+assigned 1BC80 1BC88
+assigned 1BC90 1BC99
+assigned 1BC9C 1BCA3
+assigned 1CC00 1CCF9
+assigned 1CD00 1CEB3
+assigned 1CF00 1CF2D
+assigned 1CF30 1CF46
+assigned 1CF50 1CFC3
+assigned 1D000 1D0F5
+assigned 1D100 1D126
+assigned 1D129 1D1EA
+assigned 1D200 1D245
+assigned 1D2C0 1D2D3
+assigned 1D2E0 1D2F3
+assigned 1D300 1D356
+assigned 1D360 1D378
+assigned 1D400 1D454
+assigned 1D456 1D49C
+assigned 1D49E 1D49F
+assigned 1D4A2 1D4A2
+assigned 1D4A5 1D4A6
+assigned 1D4A9 1D4AC
+assigned 1D4AE 1D4B9
+assigned 1D4BB 1D4BB
+assigned 1D4BD 1D4C3
+assigned 1D4C5 1D505
+assigned 1D507 1D50A
+assigned 1D50D 1D514
+assigned 1D516 1D51C
+assigned 1D51E 1D539
+assigned 1D53B 1D53E
+assigned 1D540 1D544
+assigned 1D546 1D546
+assigned 1D54A 1D550
+assigned 1D552 1D6A5
+assigned 1D6A8 1D7CB
+assigned 1D7CE 1DA8B
+assigned 1DA9B 1DA9F
+assigned 1DAA1 1DAAF
+assigned 1DF00 1DF1E
+assigned 1DF25 1DF2A
+assigned 1E000 1E006
+assigned 1E008 1E018
+assigned 1E01B 1E021
+assigned 1E023 1E024
+assigned 1E026 1E02A
+assigned 1E030 1E06D
+assigned 1E08F 1E08F
+assigned 1E100 1E12C
+assigned 1E130 1E13D
+assigned 1E140 1E149
+assigned 1E14E 1E14F
+assigned 1E290 1E2AE
+assigned 1E2C0 1E2F9
+assigned 1E2FF 1E2FF
+assigned 1E4D0 1E4F9
+assigned 1E5D0 1E5FA
+assigned 1E5FF 1E5FF
+assigned 1E7E0 1E7E6
+assigned 1E7E8 1E7EB
+assigned 1E7ED 1E7EE
+assigned 1E7F0 1E7FE
+assigned 1E800 1E8C4
+assigned 1E8C7 1E8D6
+assigned 1E900 1E94B
+assigned 1E950 1E959
+assigned 1E95E 1E95F
+assigned 1EC71 1ECB4
+assigned 1ED01 1ED3D
+assigned 1EE00 1EE03
+assigned 1EE05 1EE1F
+assigned 1EE21 1EE22
+assigned 1EE24 1EE24
+assigned 1EE27 1EE27
+assigned 1EE29 1EE32
+assigned 1EE34 1EE37
+assigned 1EE39 1EE39
+assigned 1EE3B 1EE3B
+assigned 1EE42 1EE42
+assigned 1EE47 1EE47
+assigned 1EE49 1EE49
+assigned 1EE4B 1EE4B
+assigned 1EE4D 1EE4F
+assigned 1EE51 1EE52
+assigned 1EE54 1EE54
+assigned 1EE57 1EE57
+assigned 1EE59 1EE59
+assigned 1EE5B 1EE5B
+assigned 1EE5D 1EE5D
+assigned 1EE5F 1EE5F
+assigned 1EE61 1EE62
+assigned 1EE64 1EE64
+assigned 1EE67 1EE6A
+assigned 1EE6C 1EE72
+assigned 1EE74 1EE77
+assigned 1EE79 1EE7C
+assigned 1EE7E 1EE7E
+assigned 1EE80 1EE89
+assigned 1EE8B 1EE9B
+assigned 1EEA1 1EEA3
+assigned 1EEA5 1EEA9
+assigned 1EEAB 1EEBB
+assigned 1EEF0 1EEF1
+assigned 1F000 1F02B
+assigned 1F030 1F093
+assigned 1F0A0 1F0AE
+assigned 1F0B1 1F0BF
+assigned 1F0C1 1F0CF
+assigned 1F0D1 1F0F5
+assigned 1F100 1F1AD
+assigned 1F1E6 1F202
+assigned 1F210 1F23B
+assigned 1F240 1F248
+assigned 1F250 1F251
+assigned 1F260 1F265
+assigned 1F300 1F6D7
+assigned 1F6DC 1F6EC
+assigned 1F6F0 1F6FC
+assigned 1F700 1F776
+assigned 1F77B 1F7D9
+assigned 1F7E0 1F7EB
+assigned 1F7F0 1F7F0
+assigned 1F800 1F80B
+assigned 1F810 1F847
+assigned 1F850 1F859
+assigned 1F860 1F887
+assigned 1F890 1F8AD
+assigned 1F8B0 1F8BB
+assigned 1F8C0 1F8C1
+assigned 1F900 1FA53
+assigned 1FA60 1FA6D
+assigned 1FA70 1FA7C
+assigned 1FA80 1FA89
+assigned 1FA8F 1FAC6
+assigned 1FACE 1FADC
+assigned 1FADF 1FAE9
+assigned 1FAF0 1FAF8
+assigned 1FB00 1FB92
+assigned 1FB94 1FBF9
+assigned 20000 2A6DF
+assigned 2A700 2B739
+assigned 2B740 2B81D
+assigned 2B820 2CEA1
+assigned 2CEB0 2EBE0
+assigned 2EBF0 2EE5D
+assigned 2F800 2FA1D
+assigned 30000 3134A
+assigned 31350 323AF
+assigned E0001 E0001
+assigned E0020 E007F
+assigned E0100 E01EF
+assigned F0000 FFFFD
+assigned 100000 10FFFD
+space 0009 000D
+space 001C 0020
+space 0085 0085
+space 00A0 00A0
+space 1680 1680
+space 2000 200A
+space 2028 2029
+space 202F 202F
+space 205F 205F
+space 3000 3000
+alnum 0030 0039
+alnum 0041 005A
+alnum 0061 007A
+alnum 00AA 00AA
+alnum 00B2 00B3
+alnum 00B5 00B5
+alnum 00B9 00BA
+alnum 00BC 00BE
+alnum 00C0 00D6
+alnum 00D8 00F6
+alnum 00F8 02C1
+alnum 02C6 02D1
+alnum 02E0 02E4
+alnum 02EC 02EC
+alnum 02EE 02EE
+alnum 0370 0374
+alnum 0376 0377
+alnum 037A 037D
+alnum 037F 037F
+alnum 0386 0386
+alnum 0388 038A
+alnum 038C 038C
+alnum 038E 03A1
+alnum 03A3 03F5
+alnum 03F7 0481
+alnum 048A 052F
+alnum 0531 0556
+alnum 0559 0559
+alnum 0560 0588
+alnum 05D0 05EA
+alnum 05EF 05F2
+alnum 0620 064A
+alnum 0660 0669
+alnum 066E 066F
+alnum 0671 06D3
+alnum 06D5 06D5
+alnum 06E5 06E6
+alnum 06EE 06FC
+alnum 06FF 06FF
+alnum 0710 0710
+alnum 0712 072F
+alnum 074D 07A5
+alnum 07B1 07B1
+alnum 07C0 07EA
+alnum 07F4 07F5
+alnum 07FA 07FA
+alnum 0800 0815
+alnum 081A 081A
+alnum 0824 0824
+alnum 0828 0828
+alnum 0840 0858
+alnum 0860 086A
+alnum 0870 0887
+alnum 0889 088E
+alnum 08A0 08C9
+alnum 0904 0939
+alnum 093D 093D
+alnum 0950 0950
+alnum 0958 0961
+alnum 0966 096F
+alnum 0971 0980
+alnum 0985 098C
+alnum 098F 0990
+alnum 0993 09A8
+alnum 09AA 09B0
+alnum 09B2 09B2
+alnum 09B6 09B9
+alnum 09BD 09BD
+alnum 09CE 09CE
+alnum 09DC 09DD
+alnum 09DF 09E1
+alnum 09E6 09F1
+alnum 09F4 09F9
+alnum 09FC 09FC
+alnum 0A05 0A0A
+alnum 0A0F 0A10
+alnum 0A13 0A28
+alnum 0A2A 0A30
+alnum 0A32 0A33
+alnum 0A35 0A36
+alnum 0A38 0A39
+alnum 0A59 0A5C
+alnum 0A5E 0A5E
+alnum 0A66 0A6F
+alnum 0A72 0A74
+alnum 0A85 0A8D
+alnum 0A8F 0A91
+alnum 0A93 0AA8
+alnum 0AAA 0AB0
+alnum 0AB2 0AB3
+alnum 0AB5 0AB9
+alnum 0ABD 0ABD
+alnum 0AD0 0AD0
+alnum 0AE0 0AE1
+alnum 0AE6 0AEF
+alnum 0AF9 0AF9
+alnum 0B05 0B0C
+alnum 0B0F 0B10
+alnum 0B13 0B28
+alnum 0B2A 0B30
+alnum 0B32 0B33
+alnum 0B35 0B39
+alnum 0B3D 0B3D
+alnum 0B5C 0B5D
+alnum 0B5F 0B61
+alnum 0B66 0B6F
+alnum 0B71 0B77
+alnum 0B83 0B83
+alnum 0B85 0B8A
+alnum 0B8E 0B90
+alnum 0B92 0B95
+alnum 0B99 0B9A
+alnum 0B9C 0B9C
+alnum 0B9E 0B9F
+alnum 0BA3 0BA4
+alnum 0BA8 0BAA
+alnum 0BAE 0BB9
+alnum 0BD0 0BD0
+alnum 0BE6 0BF2
+alnum 0C05 0C0C
+alnum 0C0E 0C10
+alnum 0C12 0C28
+alnum 0C2A 0C39
+alnum 0C3D 0C3D
+alnum 0C58 0C5A
+alnum 0C5D 0C5D
+alnum 0C60 0C61
+alnum 0C66 0C6F
+alnum 0C78 0C7E
+alnum 0C80 0C80
+alnum 0C85 0C8C
+alnum 0C8E 0C90
+alnum 0C92 0CA8
+alnum 0CAA 0CB3
+alnum 0CB5 0CB9
+alnum 0CBD 0CBD
+alnum 0CDD 0CDE
+alnum 0CE0 0CE1
+alnum 0CE6 0CEF
+alnum 0CF1 0CF2
+alnum 0D04 0D0C
+alnum 0D0E 0D10
+alnum 0D12 0D3A
+alnum 0D3D 0D3D
+alnum 0D4E 0D4E
+alnum 0D54 0D56
+alnum 0D58 0D61
+alnum 0D66 0D78
+alnum 0D7A 0D7F
+alnum 0D85 0D96
+alnum 0D9A 0DB1
+alnum 0DB3 0DBB
+alnum 0DBD 0DBD
+alnum 0DC0 0DC6
+alnum 0DE6 0DEF
+alnum 0E01 0E30
+alnum 0E32 0E33
+alnum 0E40 0E46
+alnum 0E50 0E59
+alnum 0E81 0E82
+alnum 0E84 0E84
+alnum 0E86 0E8A
+alnum 0E8C 0EA3
+alnum 0EA5 0EA5
+alnum 0EA7 0EB0
+alnum 0EB2 0EB3
+alnum 0EBD 0EBD
+alnum 0EC0 0EC4
+alnum 0EC6 0EC6
+alnum 0ED0 0ED9
+alnum 0EDC 0EDF
+alnum 0F00 0F00
+alnum 0F20 0F33
+alnum 0F40 0F47
+alnum 0F49 0F6C
+alnum 0F88 0F8C
+alnum 1000 102A
+alnum 103F 1049
+alnum 1050 1055
+alnum 105A 105D
+alnum 1061 1061
+alnum 1065 1066
+alnum 106E 1070
+alnum 1075 1081
+alnum 108E 108E
+alnum 1090 1099
+alnum 10A0 10C5
+alnum 10C7 10C7
+alnum 10CD 10CD
+alnum 10D0 10FA
+alnum 10FC 1248
+alnum 124A 124D
+alnum 1250 1256
+alnum 1258 1258
+alnum 125A 125D
+alnum 1260 1288
+alnum 128A 128D
+alnum 1290 12B0
+alnum 12B2 12B5
+alnum 12B8 12BE
+alnum 12C0 12C0
+alnum 12C2 12C5
+alnum 12C8 12D6
+alnum 12D8 1310
+alnum 1312 1315
+alnum 1318 135A
+alnum 1369 137C
+alnum 1380 138F
+alnum 13A0 13F5
+alnum 13F8 13FD
+alnum 1401 166C
+alnum 166F 167F
+alnum 1681 169A
+alnum 16A0 16EA
+alnum 16EE 16F8
+alnum 1700 1711
+alnum 171F 1731
+alnum 1740 1751
+alnum 1760 176C
+alnum 176E 1770
+alnum 1780 17B3
+alnum 17D7 17D7
+alnum 17DC 17DC
+alnum 17E0 17E9
+alnum 17F0 17F9
+alnum 1810 1819
+alnum 1820 1878
+alnum 1880 1884
+alnum 1887 18A8
+alnum 18AA 18AA
+alnum 18B0 18F5
+alnum 1900 191E
+alnum 1946 196D
+alnum 1970 1974
+alnum 1980 19AB
+alnum 19B0 19C9
+alnum 19D0 19DA
+alnum 1A00 1A16
+alnum 1A20 1A54
+alnum 1A80 1A89
+alnum 1A90 1A99
+alnum 1AA7 1AA7
+alnum 1B05 1B33
+alnum 1B45 1B4C
+alnum 1B50 1B59
+alnum 1B83 1BA0
+alnum 1BAE 1BE5
+alnum 1C00 1C23
+alnum 1C40 1C49
+alnum 1C4D 1C7D
+alnum 1C80 1C8A
+alnum 1C90 1CBA
+alnum 1CBD 1CBF
+alnum 1CE9 1CEC
+alnum 1CEE 1CF3
+alnum 1CF5 1CF6
+alnum 1CFA 1CFA
+alnum 1D00 1DBF
+alnum 1E00 1F15
+alnum 1F18 1F1D
+alnum 1F20 1F45
+alnum 1F48 1F4D
+alnum 1F50 1F57
+alnum 1F59 1F59
+alnum 1F5B 1F5B
+alnum 1F5D 1F5D
+alnum 1F5F 1F7D
+alnum 1F80 1FB4
+alnum 1FB6 1FBC
+alnum 1FBE 1FBE
+alnum 1FC2 1FC4
+alnum 1FC6 1FCC
+alnum 1FD0 1FD3
+alnum 1FD6 1FDB
+alnum 1FE0 1FEC
+alnum 1FF2 1FF4
+alnum 1FF6 1FFC
+alnum 2070 2071
+alnum 2074 2079
+alnum 207F 2089
+alnum 2090 209C
+alnum 2102 2102
+alnum 2107 2107
+alnum 210A 2113
+alnum 2115 2115
+alnum 2119 211D
+alnum 2124 2124
+alnum 2126 2126
+alnum 2128 2128
+alnum 212A 212D
+alnum 212F 2139
+alnum 213C 213F
+alnum 2145 2149
+alnum 214E 214E
+alnum 2150 2189
+alnum 2460 249B
+alnum 24EA 24FF
+alnum 2776 2793
+alnum 2C00 2CE4
+alnum 2CEB 2CEE
+alnum 2CF2 2CF3
+alnum 2CFD 2CFD
+alnum 2D00 2D25
+alnum 2D27 2D27
+alnum 2D2D 2D2D
+alnum 2D30 2D67
+alnum 2D6F 2D6F
+alnum 2D80 2D96
+alnum 2DA0 2DA6
+alnum 2DA8 2DAE
+alnum 2DB0 2DB6
+alnum 2DB8 2DBE
+alnum 2DC0 2DC6
+alnum 2DC8 2DCE
+alnum 2DD0 2DD6
+alnum 2DD8 2DDE
+alnum 2E2F 2E2F
+alnum 3005 3007
+alnum 3021 3029
+alnum 3031 3035
+alnum 3038 303C
+alnum 3041 3096
+alnum 309D 309F
+alnum 30A1 30FA
+alnum 30FC 30FF
+alnum 3105 312F
+alnum 3131 318E
+alnum 3192 3195
+alnum 31A0 31BF
+alnum 31F0 31FF
+alnum 3220 3229
+alnum 3248 324F
+alnum 3251 325F
+alnum 3280 3289
+alnum 32B1 32BF
+alnum 3400 4DBF
+alnum 4E00 A48C
+alnum A4D0 A4FD
+alnum A500 A60C
+alnum A610 A62B
+alnum A640 A66E
+alnum A67F A69D
+alnum A6A0 A6EF
+alnum A717 A71F
+alnum A722 A788
+alnum A78B A7CD
+alnum A7D0 A7D1
+alnum A7D3 A7D3
+alnum A7D5 A7DC
+alnum A7F2 A801
+alnum A803 A805
+alnum A807 A80A
+alnum A80C A822
+alnum A830 A835
+alnum A840 A873
+alnum A882 A8B3
+alnum A8D0 A8D9
+alnum A8F2 A8F7
+alnum A8FB A8FB
+alnum A8FD A8FE
+alnum A900 A925
+alnum A930 A946
+alnum A960 A97C
+alnum A984 A9B2
+alnum A9CF A9D9
+alnum A9E0 A9E4
+alnum A9E6 A9FE
+alnum AA00 AA28
+alnum AA40 AA42
+alnum AA44 AA4B
+alnum AA50 AA59
+alnum AA60 AA76
+alnum AA7A AA7A
+alnum AA7E AAAF
+alnum AAB1 AAB1
+alnum AAB5 AAB6
+alnum AAB9 AABD
+alnum AAC0 AAC0
+alnum AAC2 AAC2
+alnum AADB AADD
+alnum AAE0 AAEA
+alnum AAF2 AAF4
+alnum AB01 AB06
+alnum AB09 AB0E
+alnum AB11 AB16
+alnum AB20 AB26
+alnum AB28 AB2E
+alnum AB30 AB5A
+alnum AB5C AB69
+alnum AB70 ABE2
+alnum ABF0 ABF9
+alnum AC00 D7A3
+alnum D7B0 D7C6
+alnum D7CB D7FB
+alnum F900 FA6D
+alnum FA70 FAD9
+alnum FB00 FB06
+alnum FB13 FB17
+alnum FB1D FB1D
+alnum FB1F FB28
+alnum FB2A FB36
+alnum FB38 FB3C
+alnum FB3E FB3E
+alnum FB40 FB41
+alnum FB43 FB44
+alnum FB46 FBB1
+alnum FBD3 FD3D
+alnum FD50 FD8F
+alnum FD92 FDC7
+alnum FDF0 FDFB
+alnum FE70 FE74
+alnum FE76 FEFC
+alnum FF10 FF19
+alnum FF21 FF3A
+alnum FF41 FF5A
+alnum FF66 FFBE
+alnum FFC2 FFC7
+alnum FFCA FFCF
+alnum FFD2 FFD7
+alnum FFDA FFDC
+alnum 10000 1000B
+alnum 1000D 10026
+alnum 10028 1003A
+alnum 1003C 1003D
+alnum 1003F 1004D
+alnum 10050 1005D
+alnum 10080 100FA
+alnum 10107 10133
+alnum 10140 10178
+alnum 1018A 1018B
+alnum 10280 1029C
+alnum 102A0 102D0
+alnum 102E1 102FB
+alnum 10300 10323
+alnum 1032D 1034A
+alnum 10350 10375
+alnum 10380 1039D
+alnum 103A0 103C3
+alnum 103C8 103CF
+alnum 103D1 103D5
+alnum 10400 1049D
+alnum 104A0 104A9
+alnum 104B0 104D3
+alnum 104D8 104FB
+alnum 10500 10527
+alnum 10530 10563
+alnum 10570 1057A
+alnum 1057C 1058A
+alnum 1058C 10592
+alnum 10594 10595
+alnum 10597 105A1
+alnum 105A3 105B1
+alnum 105B3 105B9
+alnum 105BB 105BC
+alnum 105C0 105F3
+alnum 10600 10736
+alnum 10740 10755
+alnum 10760 10767
+alnum 10780 10785
+alnum 10787 107B0
+alnum 107B2 107BA
+alnum 10800 10805
+alnum 10808 10808
+alnum 1080A 10835
+alnum 10837 10838
+alnum 1083C 1083C
+alnum 1083F 10855
+alnum 10858 10876
+alnum 10879 1089E
+alnum 108A7 108AF
+alnum 108E0 108F2
+alnum 108F4 108F5
+alnum 108FB 1091B
+alnum 10920 10939
+alnum 10980 109B7
+alnum 109BC 109CF
+alnum 109D2 10A00
+alnum 10A10 10A13
+alnum 10A15 10A17
+alnum 10A19 10A35
+alnum 10A40 10A48
+alnum 10A60 10A7E
+alnum 10A80 10A9F
+alnum 10AC0 10AC7
+alnum 10AC9 10AE4
+alnum 10AEB 10AEF
+alnum 10B00 10B35
+alnum 10B40 10B55
+alnum 10B58 10B72
+alnum 10B78 10B91
+alnum 10BA9 10BAF
+alnum 10C00 10C48
+alnum 10C80 10CB2
+alnum 10CC0 10CF2
+alnum 10CFA 10D23
+alnum 10D30 10D39
+alnum 10D40 10D65
+alnum 10D6F 10D85
+alnum 10E60 10E7E
+alnum 10E80 10EA9
+alnum 10EB0 10EB1
+alnum 10EC2 10EC4
+alnum 10F00 10F27
+alnum 10F30 10F45
+alnum 10F51 10F54
+alnum 10F70 10F81
+alnum 10FB0 10FCB
+alnum 10FE0 10FF6
+alnum 11003 11037
+alnum 11052 1106F
+alnum 11071 11072
+alnum 11075 11075
+alnum 11083 110AF
+alnum 110D0 110E8
+alnum 110F0 110F9
+alnum 11103 11126
+alnum 11136 1113F
+alnum 11144 11144
+alnum 11147 11147
+alnum 11150 11172
+alnum 11176 11176
+alnum 11183 111B2
+alnum 111C1 111C4
+alnum 111D0 111DA
+alnum 111DC 111DC
+alnum 111E1 111F4
+alnum 11200 11211
+alnum 11213 1122B
+alnum 1123F 11240
+alnum 11280 11286
+alnum 11288 11288
+alnum 1128A 1128D
+alnum 1128F 1129D
+alnum 1129F 112A8
+alnum 112B0 112DE
+alnum 112F0 112F9
+alnum 11305 1130C
+alnum 1130F 11310
+alnum 11313 11328
+alnum 1132A 11330
+alnum 11332 11333
+alnum 11335 11339
+alnum 1133D 1133D
+alnum 11350 11350
+alnum 1135D 11361
+alnum 11380 11389
+alnum 1138B 1138B
+alnum 1138E 1138E
+alnum 11390 113B5
+alnum 113B7 113B7
+alnum 113D1 113D1
+alnum 113D3 113D3
+alnum 11400 11434
+alnum 11447 1144A
+alnum 11450 11459
+alnum 1145F 11461
+alnum 11480 114AF
+alnum 114C4 114C5
+alnum 114C7 114C7
+alnum 114D0 114D9
+alnum 11580 115AE
+alnum 115D8 115DB
+alnum 11600 1162F
+alnum 11644 11644
+alnum 11650 11659
+alnum 11680 116AA
+alnum 116B8 116B8
+alnum 116C0 116C9
+alnum 116D0 116E3
+alnum 11700 1171A
+alnum 11730 1173B
+alnum 11740 11746
+alnum 11800 1182B
+alnum 118A0 118F2
+alnum 118FF 11906
+alnum 11909 11909
+alnum 1190C 11913
+alnum 11915 11916
+alnum 11918 1192F
+alnum 1193F 1193F
+alnum 11941 11941
+alnum 11950 11959
+alnum 119A0 119A7
+alnum 119AA 119D0
+alnum 119E1 119E1
+alnum 119E3 119E3
+alnum 11A00 11A00
+alnum 11A0B 11A32
+alnum 11A3A 11A3A
+alnum 11A50 11A50
+alnum 11A5C 11A89
+alnum 11A9D 11A9D
+alnum 11AB0 11AF8
+alnum 11BC0 11BE0
+alnum 11BF0 11BF9
+alnum 11C00 11C08
+alnum 11C0A 11C2E
+alnum 11C40 11C40
+alnum 11C50 11C6C
+alnum 11C72 11C8F
+alnum 11D00 11D06
+alnum 11D08 11D09
+alnum 11D0B 11D30
+alnum 11D46 11D46
+alnum 11D50 11D59
+alnum 11D60 11D65
+alnum 11D67 11D68
+alnum 11D6A 11D89
+alnum 11D98 11D98
+alnum 11DA0 11DA9
+alnum 11EE0 11EF2
+alnum 11F02 11F02
+alnum 11F04 11F10
+alnum 11F12 11F33
+alnum 11F50 11F59
+alnum 11FB0 11FB0
+alnum 11FC0 11FD4
+alnum 12000 12399
+alnum 12400 1246E
+alnum 12480 12543
+alnum 12F90 12FF0
+alnum 13000 1342F
+alnum 13441 13446
+alnum 13460 143FA
+alnum 14400 14646
+alnum 16100 1611D
+alnum 16130 16139
+alnum 16800 16A38
+alnum 16A40 16A5E
+alnum 16A60 16A69
+alnum 16A70 16ABE
+alnum 16AC0 16AC9
+alnum 16AD0 16AED
+alnum 16B00 16B2F
+alnum 16B40 16B43
+alnum 16B50 16B59
+alnum 16B5B 16B61
+alnum 16B63 16B77
+alnum 16B7D 16B8F
+alnum 16D40 16D6C
+alnum 16D70 16D79
+alnum 16E40 16E96
+alnum 16F00 16F4A
+alnum 16F50 16F50
+alnum 16F93 16F9F
+alnum 16FE0 16FE1
+alnum 16FE3 16FE3
+alnum 17000 187F7
+alnum 18800 18CD5
+alnum 18CFF 18D08
+alnum 1AFF0 1AFF3
+alnum 1AFF5 1AFFB
+alnum 1AFFD 1AFFE
+alnum 1B000 1B122
+alnum 1B132 1B132
+alnum 1B150 1B152
+alnum 1B155 1B155
+alnum 1B164 1B167
+alnum 1B170 1B2FB
+alnum 1BC00 1BC6A
+alnum 1BC70 1BC7C
+alnum 1BC80 1BC88
+alnum 1BC90 1BC99
+alnum 1CCF0 1CCF9
+alnum 1D2C0 1D2D3
+alnum 1D2E0 1D2F3
+alnum 1D360 1D378
+alnum 1D400 1D454
+alnum 1D456 1D49C
+alnum 1D49E 1D49F
+alnum 1D4A2 1D4A2
+alnum 1D4A5 1D4A6
+alnum 1D4A9 1D4AC
+alnum 1D4AE 1D4B9
+alnum 1D4BB 1D4BB
+alnum 1D4BD 1D4C3
+alnum 1D4C5 1D505
+alnum 1D507 1D50A
+alnum 1D50D 1D514
+alnum 1D516 1D51C
+alnum 1D51E 1D539
+alnum 1D53B 1D53E
+alnum 1D540 1D544
+alnum 1D546 1D546
+alnum 1D54A 1D550
+alnum 1D552 1D6A5
+alnum 1D6A8 1D6C0
+alnum 1D6C2 1D6DA
+alnum 1D6DC 1D6FA
+alnum 1D6FC 1D714
+alnum 1D716 1D734
+alnum 1D736 1D74E
+alnum 1D750 1D76E
+alnum 1D770 1D788
+alnum 1D78A 1D7A8
+alnum 1D7AA 1D7C2
+alnum 1D7C4 1D7CB
+alnum 1D7CE 1D7FF
+alnum 1DF00 1DF1E
+alnum 1DF25 1DF2A
+alnum 1E030 1E06D
+alnum 1E100 1E12C
+alnum 1E137 1E13D
+alnum 1E140 1E149
+alnum 1E14E 1E14E
+alnum 1E290 1E2AD
+alnum 1E2C0 1E2EB
+alnum 1E2F0 1E2F9
+alnum 1E4D0 1E4EB
+alnum 1E4F0 1E4F9
+alnum 1E5D0 1E5ED
+alnum 1E5F0 1E5FA
+alnum 1E7E0 1E7E6
+alnum 1E7E8 1E7EB
+alnum 1E7ED 1E7EE
+alnum 1E7F0 1E7FE
+alnum 1E800 1E8C4
+alnum 1E8C7 1E8CF
+alnum 1E900 1E943
+alnum 1E94B 1E94B
+alnum 1E950 1E959
+alnum 1EC71 1ECAB
+alnum 1ECAD 1ECAF
+alnum 1ECB1 1ECB4
+alnum 1ED01 1ED2D
+alnum 1ED2F 1ED3D
+alnum 1EE00 1EE03
+alnum 1EE05 1EE1F
+alnum 1EE21 1EE22
+alnum 1EE24 1EE24
+alnum 1EE27 1EE27
+alnum 1EE29 1EE32
+alnum 1EE34 1EE37
+alnum 1EE39 1EE39
+alnum 1EE3B 1EE3B
+alnum 1EE42 1EE42
+alnum 1EE47 1EE47
+alnum 1EE49 1EE49
+alnum 1EE4B 1EE4B
+alnum 1EE4D 1EE4F
+alnum 1EE51 1EE52
+alnum 1EE54 1EE54
+alnum 1EE57 1EE57
+alnum 1EE59 1EE59
+alnum 1EE5B 1EE5B
+alnum 1EE5D 1EE5D
+alnum 1EE5F 1EE5F
+alnum 1EE61 1EE62
+alnum 1EE64 1EE64
+alnum 1EE67 1EE6A
+alnum 1EE6C 1EE72
+alnum 1EE74 1EE77
+alnum 1EE79 1EE7C
+alnum 1EE7E 1EE7E
+alnum 1EE80 1EE89
+alnum 1EE8B 1EE9B
+alnum 1EEA1 1EEA3
+alnum 1EEA5 1EEA9
+alnum 1EEAB 1EEBB
+alnum 1F100 1F10C
+alnum 1FBF0 1FBF9
+alnum 20000 2A6DF
+alnum 2A700 2B739
+alnum 2B740 2B81D
+alnum 2B820 2CEA1
+alnum 2CEB0 2EBE0
+alnum 2EBF0 2EE5D
+alnum 2F800 2FA1D
+alnum 30000 3134A
+alnum 31350 323AF
+printable 0020 007E
+printable 00A1 00AC
+printable 00AE 0377
+printable 037A 037F
+printable 0384 038A
+printable 038C 038C
+printable 038E 03A1
+printable 03A3 052F
+printable 0531 0556
+printable 0559 058A
+printable 058D 058F
+printable 0591 05C7
+printable 05D0 05EA
+printable 05EF 05F4
+printable 0606 061B
+printable 061D 06DC
+printable 06DE 070D
+printable 0710 074A
+printable 074D 07B1
+printable 07C0 07FA
+printable 07FD 082D
+printable 0830 083E
+printable 0840 085B
+printable 085E 085E
+printable 0860 086A
+printable 0870 088E
+printable 0897 08E1
+printable 08E3 0983
+printable 0985 098C
+printable 098F 0990
+printable 0993 09A8
+printable 09AA 09B0
+printable 09B2 09B2
+printable 09B6 09B9
+printable 09BC 09C4
+printable 09C7 09C8
+printable 09CB 09CE
+printable 09D7 09D7
+printable 09DC 09DD
+printable 09DF 09E3
+printable 09E6 09FE
+printable 0A01 0A03
+printable 0A05 0A0A
+printable 0A0F 0A10
+printable 0A13 0A28
+printable 0A2A 0A30
+printable 0A32 0A33
+printable 0A35 0A36
+printable 0A38 0A39
+printable 0A3C 0A3C
+printable 0A3E 0A42
+printable 0A47 0A48
+printable 0A4B 0A4D
+printable 0A51 0A51
+printable 0A59 0A5C
+printable 0A5E 0A5E
+printable 0A66 0A76
+printable 0A81 0A83
+printable 0A85 0A8D
+printable 0A8F 0A91
+printable 0A93 0AA8
+printable 0AAA 0AB0
+printable 0AB2 0AB3
+printable 0AB5 0AB9
+printable 0ABC 0AC5
+printable 0AC7 0AC9
+printable 0ACB 0ACD
+printable 0AD0 0AD0
+printable 0AE0 0AE3
+printable 0AE6 0AF1
+printable 0AF9 0AFF
+printable 0B01 0B03
+printable 0B05 0B0C
+printable 0B0F 0B10
+printable 0B13 0B28
+printable 0B2A 0B30
+printable 0B32 0B33
+printable 0B35 0B39
+printable 0B3C 0B44
+printable 0B47 0B48
+printable 0B4B 0B4D
+printable 0B55 0B57
+printable 0B5C 0B5D
+printable 0B5F 0B63
+printable 0B66 0B77
+printable 0B82 0B83
+printable 0B85 0B8A
+printable 0B8E 0B90
+printable 0B92 0B95
+printable 0B99 0B9A
+printable 0B9C 0B9C
+printable 0B9E 0B9F
+printable 0BA3 0BA4
+printable 0BA8 0BAA
+printable 0BAE 0BB9
+printable 0BBE 0BC2
+printable 0BC6 0BC8
+printable 0BCA 0BCD
+printable 0BD0 0BD0
+printable 0BD7 0BD7
+printable 0BE6 0BFA
+printable 0C00 0C0C
+printable 0C0E 0C10
+printable 0C12 0C28
+printable 0C2A 0C39
+printable 0C3C 0C44
+printable 0C46 0C48
+printable 0C4A 0C4D
+printable 0C55 0C56
+printable 0C58 0C5A
+printable 0C5D 0C5D
+printable 0C60 0C63
+printable 0C66 0C6F
+printable 0C77 0C8C
+printable 0C8E 0C90
+printable 0C92 0CA8
+printable 0CAA 0CB3
+printable 0CB5 0CB9
+printable 0CBC 0CC4
+printable 0CC6 0CC8
+printable 0CCA 0CCD
+printable 0CD5 0CD6
+printable 0CDD 0CDE
+printable 0CE0 0CE3
+printable 0CE6 0CEF
+printable 0CF1 0CF3
+printable 0D00 0D0C
+printable 0D0E 0D10
+printable 0D12 0D44
+printable 0D46 0D48
+printable 0D4A 0D4F
+printable 0D54 0D63
+printable 0D66 0D7F
+printable 0D81 0D83
+printable 0D85 0D96
+printable 0D9A 0DB1
+printable 0DB3 0DBB
+printable 0DBD 0DBD
+printable 0DC0 0DC6
+printable 0DCA 0DCA
+printable 0DCF 0DD4
+printable 0DD6 0DD6
+printable 0DD8 0DDF
+printable 0DE6 0DEF
+printable 0DF2 0DF4
+printable 0E01 0E3A
+printable 0E3F 0E5B
+printable 0E81 0E82
+printable 0E84 0E84
+printable 0E86 0E8A
+printable 0E8C 0EA3
+printable 0EA5 0EA5
+printable 0EA7 0EBD
+printable 0EC0 0EC4
+printable 0EC6 0EC6
+printable 0EC8 0ECE
+printable 0ED0 0ED9
+printable 0EDC 0EDF
+printable 0F00 0F47
+printable 0F49 0F6C
+printable 0F71 0F97
+printable 0F99 0FBC
+printable 0FBE 0FCC
+printable 0FCE 0FDA
+printable 1000 10C5
+printable 10C7 10C7
+printable 10CD 10CD
+printable 10D0 1248
+printable 124A 124D
+printable 1250 1256
+printable 1258 1258
+printable 125A 125D
+printable 1260 1288
+printable 128A 128D
+printable 1290 12B0
+printable 12B2 12B5
+printable 12B8 12BE
+printable 12C0 12C0
+printable 12C2 12C5
+printable 12C8 12D6
+printable 12D8 1310
+printable 1312 1315
+printable 1318 135A
+printable 135D 137C
+printable 1380 1399
+printable 13A0 13F5
+printable 13F8 13FD
+printable 1400 167F
+printable 1681 169C
+printable 16A0 16F8
+printable 1700 1715
+printable 171F 1736
+printable 1740 1753
+printable 1760 176C
+printable 176E 1770
+printable 1772 1773
+printable 1780 17DD
+printable 17E0 17E9
+printable 17F0 17F9
+printable 1800 180D
+printable 180F 1819
+printable 1820 1878
+printable 1880 18AA
+printable 18B0 18F5
+printable 1900 191E
+printable 1920 192B
+printable 1930 193B
+printable 1940 1940
+printable 1944 196D
+printable 1970 1974
+printable 1980 19AB
+printable 19B0 19C9
+printable 19D0 19DA
+printable 19DE 1A1B
+printable 1A1E 1A5E
+printable 1A60 1A7C
+printable 1A7F 1A89
+printable 1A90 1A99
+printable 1AA0 1AAD
+printable 1AB0 1ACE
+printable 1B00 1B4C
+printable 1B4E 1BF3
+printable 1BFC 1C37
+printable 1C3B 1C49
+printable 1C4D 1C8A
+printable 1C90 1CBA
+printable 1CBD 1CC7
+printable 1CD0 1CFA
+printable 1D00 1F15
+printable 1F18 1F1D
+printable 1F20 1F45
+printable 1F48 1F4D
+printable 1F50 1F57
+printable 1F59 1F59
+printable 1F5B 1F5B
+printable 1F5D 1F5D
+printable 1F5F 1F7D
+printable 1F80 1FB4
+printable 1FB6 1FC4
+printable 1FC6 1FD3
+printable 1FD6 1FDB
+printable 1FDD 1FEF
+printable 1FF2 1FF4
+printable 1FF6 1FFE
+printable 2010 2027
+printable 2030 205E
+printable 2070 2071
+printable 2074 208E
+printable 2090 209C
+printable 20A0 20C0
+printable 20D0 20F0
+printable 2100 218B
+printable 2190 2429
+printable 2440 244A
+printable 2460 2B73
+printable 2B76 2B95
+printable 2B97 2CF3
+printable 2CF9 2D25
+printable 2D27 2D27
+printable 2D2D 2D2D
+printable 2D30 2D67
+printable 2D6F 2D70
+printable 2D7F 2D96
+printable 2DA0 2DA6
+printable 2DA8 2DAE
+printable 2DB0 2DB6
+printable 2DB8 2DBE
+printable 2DC0 2DC6
+printable 2DC8 2DCE
+printable 2DD0 2DD6
+printable 2DD8 2DDE
+printable 2DE0 2E5D
+printable 2E80 2E99
+printable 2E9B 2EF3
+printable 2F00 2FD5
+printable 2FF0 2FFF
+printable 3001 303F
+printable 3041 3096
+printable 3099 30FF
+printable 3105 312F
+printable 3131 318E
+printable 3190 31E5
+printable 31EF 321E
+printable 3220 A48C
+printable A490 A4C6
+printable A4D0 A62B
+printable A640 A6F7
+printable A700 A7CD
+printable A7D0 A7D1
+printable A7D3 A7D3
+printable A7D5 A7DC
+printable A7F2 A82C
+printable A830 A839
+printable A840 A877
+printable A880 A8C5
+printable A8CE A8D9
+printable A8E0 A953
+printable A95F A97C
+printable A980 A9CD
+printable A9CF A9D9
+printable A9DE A9FE
+printable AA00 AA36
+printable AA40 AA4D
+printable AA50 AA59
+printable AA5C AAC2
+printable AADB AAF6
+printable AB01 AB06
+printable AB09 AB0E
+printable AB11 AB16
+printable AB20 AB26
+printable AB28 AB2E
+printable AB30 AB6B
+printable AB70 ABED
+printable ABF0 ABF9
+printable AC00 D7A3
+printable D7B0 D7C6
+printable D7CB D7FB
+printable F900 FA6D
+printable FA70 FAD9
+printable FB00 FB06
+printable FB13 FB17
+printable FB1D FB36
+printable FB38 FB3C
+printable FB3E FB3E
+printable FB40 FB41
+printable FB43 FB44
+printable FB46 FBC2
+printable FBD3 FD8F
+printable FD92 FDC7
+printable FDCF FDCF
+printable FDF0 FE19
+printable FE20 FE52
+printable FE54 FE66
+printable FE68 FE6B
+printable FE70 FE74
+printable FE76 FEFC
+printable FF01 FFBE
+printable FFC2 FFC7
+printable FFCA FFCF
+printable FFD2 FFD7
+printable FFDA FFDC
+printable FFE0 FFE6
+printable FFE8 FFEE
+printable FFFC FFFD
+printable 10000 1000B
+printable 1000D 10026
+printable 10028 1003A
+printable 1003C 1003D
+printable 1003F 1004D
+printable 10050 1005D
+printable 10080 100FA
+printable 10100 10102
+printable 10107 10133
+printable 10137 1018E
+printable 10190 1019C
+printable 101A0 101A0
+printable 101D0 101FD
+printable 10280 1029C
+printable 102A0 102D0
+printable 102E0 102FB
+printable 10300 10323
+printable 1032D 1034A
+printable 10350 1037A
+printable 10380 1039D
+printable 1039F 103C3
+printable 103C8 103D5
+printable 10400 1049D
+printable 104A0 104A9
+printable 104B0 104D3
+printable 104D8 104FB
+printable 10500 10527
+printable 10530 10563
+printable 1056F 1057A
+printable 1057C 1058A
+printable 1058C 10592
+printable 10594 10595
+printable 10597 105A1
+printable 105A3 105B1
+printable 105B3 105B9
+printable 105BB 105BC
+printable 105C0 105F3
+printable 10600 10736
+printable 10740 10755
+printable 10760 10767
+printable 10780 10785
+printable 10787 107B0
+printable 107B2 107BA
+printable 10800 10805
+printable 10808 10808
+printable 1080A 10835
+printable 10837 10838
+printable 1083C 1083C
+printable 1083F 10855
+printable 10857 1089E
+printable 108A7 108AF
+printable 108E0 108F2
+printable 108F4 108F5
+printable 108FB 1091B
+printable 1091F 10939
+printable 1093F 1093F
+printable 10980 109B7
+printable 109BC 109CF
+printable 109D2 10A03
+printable 10A05 10A06
+printable 10A0C 10A13
+printable 10A15 10A17
+printable 10A19 10A35
+printable 10A38 10A3A
+printable 10A3F 10A48
+printable 10A50 10A58
+printable 10A60 10A9F
+printable 10AC0 10AE6
+printable 10AEB 10AF6
+printable 10B00 10B35
+printable 10B39 10B55
+printable 10B58 10B72
+printable 10B78 10B91
+printable 10B99 10B9C
+printable 10BA9 10BAF
+printable 10C00 10C48
+printable 10C80 10CB2
+printable 10CC0 10CF2
+printable 10CFA 10D27
+printable 10D30 10D39
+printable 10D40 10D65
+printable 10D69 10D85
+printable 10D8E 10D8F
+printable 10E60 10E7E
+printable 10E80 10EA9
+printable 10EAB 10EAD
+printable 10EB0 10EB1
+printable 10EC2 10EC4
+printable 10EFC 10F27
+printable 10F30 10F59
+printable 10F70 10F89
+printable 10FB0 10FCB
+printable 10FE0 10FF6
+printable 11000 1104D
+printable 11052 11075
+printable 1107F 110BC
+printable 110BE 110C2
+printable 110D0 110E8
+printable 110F0 110F9
+printable 11100 11134
+printable 11136 11147
+printable 11150 11176
+printable 11180 111DF
+printable 111E1 111F4
+printable 11200 11211
+printable 11213 11241
+printable 11280 11286
+printable 11288 11288
+printable 1128A 1128D
+printable 1128F 1129D
+printable 1129F 112A9
+printable 112B0 112EA
+printable 112F0 112F9
+printable 11300 11303
+printable 11305 1130C
+printable 1130F 11310
+printable 11313 11328
+printable 1132A 11330
+printable 11332 11333
+printable 11335 11339
+printable 1133B 11344
+printable 11347 11348
+printable 1134B 1134D
+printable 11350 11350
+printable 11357 11357
+printable 1135D 11363
+printable 11366 1136C
+printable 11370 11374
+printable 11380 11389
+printable 1138B 1138B
+printable 1138E 1138E
+printable 11390 113B5
+printable 113B7 113C0
+printable 113C2 113C2
+printable 113C5 113C5
+printable 113C7 113CA
+printable 113CC 113D5
+printable 113D7 113D8
+printable 113E1 113E2
+printable 11400 1145B
+printable 1145D 11461
+printable 11480 114C7
+printable 114D0 114D9
+printable 11580 115B5
+printable 115B8 115DD
+printable 11600 11644
+printable 11650 11659
+printable 11660 1166C
+printable 11680 116B9
+printable 116C0 116C9
+printable 116D0 116E3
+printable 11700 1171A
+printable 1171D 1172B
+printable 11730 11746
+printable 11800 1183B
+printable 118A0 118F2
+printable 118FF 11906
+printable 11909 11909
+printable 1190C 11913
+printable 11915 11916
+printable 11918 11935
+printable 11937 11938
+printable 1193B 11946
+printable 11950 11959
+printable 119A0 119A7
+printable 119AA 119D7
+printable 119DA 119E4
+printable 11A00 11A47
+printable 11A50 11AA2
+printable 11AB0 11AF8
+printable 11B00 11B09
+printable 11BC0 11BE1
+printable 11BF0 11BF9
+printable 11C00 11C08
+printable 11C0A 11C36
+printable 11C38 11C45
+printable 11C50 11C6C
+printable 11C70 11C8F
+printable 11C92 11CA7
+printable 11CA9 11CB6
+printable 11D00 11D06
+printable 11D08 11D09
+printable 11D0B 11D36
+printable 11D3A 11D3A
+printable 11D3C 11D3D
+printable 11D3F 11D47
+printable 11D50 11D59
+printable 11D60 11D65
+printable 11D67 11D68
+printable 11D6A 11D8E
+printable 11D90 11D91
+printable 11D93 11D98
+printable 11DA0 11DA9
+printable 11EE0 11EF8
+printable 11F00 11F10
+printable 11F12 11F3A
+printable 11F3E 11F5A
+printable 11FB0 11FB0
+printable 11FC0 11FF1
+printable 11FFF 12399
+printable 12400 1246E
+printable 12470 12474
+printable 12480 12543
+printable 12F90 12FF2
+printable 13000 1342F
+printable 13440 13455
+printable 13460 143FA
+printable 14400 14646
+printable 16100 16139
+printable 16800 16A38
+printable 16A40 16A5E
+printable 16A60 16A69
+printable 16A6E 16ABE
+printable 16AC0 16AC9
+printable 16AD0 16AED
+printable 16AF0 16AF5
+printable 16B00 16B45
+printable 16B50 16B59
+printable 16B5B 16B61
+printable 16B63 16B77
+printable 16B7D 16B8F
+printable 16D40 16D79
+printable 16E40 16E9A
+printable 16F00 16F4A
+printable 16F4F 16F87
+printable 16F8F 16F9F
+printable 16FE0 16FE4
+printable 16FF0 16FF1
+printable 17000 187F7
+printable 18800 18CD5
+printable 18CFF 18D08
+printable 1AFF0 1AFF3
+printable 1AFF5 1AFFB
+printable 1AFFD 1AFFE
+printable 1B000 1B122
+printable 1B132 1B132
+printable 1B150 1B152
+printable 1B155 1B155
+printable 1B164 1B167
+printable 1B170 1B2FB
+printable 1BC00 1BC6A
+printable 1BC70 1BC7C
+printable 1BC80 1BC88
+printable 1BC90 1BC99
+printable 1BC9C 1BC9F
+printable 1CC00 1CCF9
+printable 1CD00 1CEB3
+printable 1CF00 1CF2D
+printable 1CF30 1CF46
+printable 1CF50 1CFC3
+printable 1D000 1D0F5
+printable 1D100 1D126
+printable 1D129 1D172
+printable 1D17B 1D1EA
+printable 1D200 1D245
+printable 1D2C0 1D2D3
+printable 1D2E0 1D2F3
+printable 1D300 1D356
+printable 1D360 1D378
+printable 1D400 1D454
+printable 1D456 1D49C
+printable 1D49E 1D49F
+printable 1D4A2 1D4A2
+printable 1D4A5 1D4A6
+printable 1D4A9 1D4AC
+printable 1D4AE 1D4B9
+printable 1D4BB 1D4BB
+printable 1D4BD 1D4C3
+printable 1D4C5 1D505
+printable 1D507 1D50A
+printable 1D50D 1D514
+printable 1D516 1D51C
+printable 1D51E 1D539
+printable 1D53B 1D53E
+printable 1D540 1D544
+printable 1D546 1D546
+printable 1D54A 1D550
+printable 1D552 1D6A5
+printable 1D6A8 1D7CB
+printable 1D7CE 1DA8B
+printable 1DA9B 1DA9F
+printable 1DAA1 1DAAF
+printable 1DF00 1DF1E
+printable 1DF25 1DF2A
+printable 1E000 1E006
+printable 1E008 1E018
+printable 1E01B 1E021
+printable 1E023 1E024
+printable 1E026 1E02A
+printable 1E030 1E06D
+printable 1E08F 1E08F
+printable 1E100 1E12C
+printable 1E130 1E13D
+printable 1E140 1E149
+printable 1E14E 1E14F
+printable 1E290 1E2AE
+printable 1E2C0 1E2F9
+printable 1E2FF 1E2FF
+printable 1E4D0 1E4F9
+printable 1E5D0 1E5FA
+printable 1E5FF 1E5FF
+printable 1E7E0 1E7E6
+printable 1E7E8 1E7EB
+printable 1E7ED 1E7EE
+printable 1E7F0 1E7FE
+printable 1E800 1E8C4
+printable 1E8C7 1E8D6
+printable 1E900 1E94B
+printable 1E950 1E959
+printable 1E95E 1E95F
+printable 1EC71 1ECB4
+printable 1ED01 1ED3D
+printable 1EE00 1EE03
+printable 1EE05 1EE1F
+printable 1EE21 1EE22
+printable 1EE24 1EE24
+printable 1EE27 1EE27
+printable 1EE29 1EE32
+printable 1EE34 1EE37
+printable 1EE39 1EE39
+printable 1EE3B 1EE3B
+printable 1EE42 1EE42
+printable 1EE47 1EE47
+printable 1EE49 1EE49
+printable 1EE4B 1EE4B
+printable 1EE4D 1EE4F
+printable 1EE51 1EE52
+printable 1EE54 1EE54
+printable 1EE57 1EE57
+printable 1EE59 1EE59
+printable 1EE5B 1EE5B
+printable 1EE5D 1EE5D
+printable 1EE5F 1EE5F
+printable 1EE61 1EE62
+printable 1EE64 1EE64
+printable 1EE67 1EE6A
+printable 1EE6C 1EE72
+printable 1EE74 1EE77
+printable 1EE79 1EE7C
+printable 1EE7E 1EE7E
+printable 1EE80 1EE89
+printable 1EE8B 1EE9B
+printable 1EEA1 1EEA3
+printable 1EEA5 1EEA9
+printable 1EEAB 1EEBB
+printable 1EEF0 1EEF1
+printable 1F000 1F02B
+printable 1F030 1F093
+printable 1F0A0 1F0AE
+printable 1F0B1 1F0BF
+printable 1F0C1 1F0CF
+printable 1F0D1 1F0F5
+printable 1F100 1F1AD
+printable 1F1E6 1F202
+printable 1F210 1F23B
+printable 1F240 1F248
+printable 1F250 1F251
+printable 1F260 1F265
+printable 1F300 1F6D7
+printable 1F6DC 1F6EC
+printable 1F6F0 1F6FC
+printable 1F700 1F776
+printable 1F77B 1F7D9
+printable 1F7E0 1F7EB
+printable 1F7F0 1F7F0
+printable 1F800 1F80B
+printable 1F810 1F847
+printable 1F850 1F859
+printable 1F860 1F887
+printable 1F890 1F8AD
+printable 1F8B0 1F8BB
+printable 1F8C0 1F8C1
+printable 1F900 1FA53
+printable 1FA60 1FA6D
+printable 1FA70 1FA7C
+printable 1FA80 1FA89
+printable 1FA8F 1FAC6
+printable 1FACE 1FADC
+printable 1FADF 1FAE9
+printable 1FAF0 1FAF8
+printable 1FB00 1FB92
+printable 1FB94 1FBF9
+printable 20000 2A6DF
+printable 2A700 2B739
+printable 2B740 2B81D
+printable 2B820 2CEA1
+printable 2CEB0 2EBE0
+printable 2EBF0 2EE5D
+printable 2F800 2FA1D
+printable 30000 3134A
+printable 31350 323AF
+printable E0100 E01EF
+line_boundary 000A 000D
+line_boundary 001C 001E
+line_boundary 0085 0085
+line_boundary 2028 2029
+cased 0041 005A
+cased 0061 007A
+cased 00B5 00B5
+cased 00C0 00D6
+cased 00D8 00F6
+cased 00F8 0137
+cased 0139 018C
+cased 018E 01A9
+cased 01AC 01B9
+cased 01BC 01BD
+cased 01BF 01BF
+cased 01C4 0220
+cased 0222 0233
+cased 023A 0254
+cased 0256 0257
+cased 0259 0259
+cased 025B 025C
+cased 0260 0261
+cased 0263 0266
+cased 0268 026C
+cased 026F 026F
+cased 0271 0272
+cased 0275 0275
+cased 027D 027D
+cased 0280 0280
+cased 0282 0283
+cased 0287 028C
+cased 0292 0292
+cased 029D 029E
+cased 0345 0345
+cased 0370 0373
+cased 0376 0377
+cased 037B 037D
+cased 037F 037F
+cased 0386 0386
+cased 0388 038A
+cased 038C 038C
+cased 038E 03A1
+cased 03A3 03D1
+cased 03D5 03F5
+cased 03F7 03FB
+cased 03FD 0481
+cased 048A 052F
+cased 0531 0556
+cased 0561 0587
+cased 10A0 10C5
+cased 10C7 10C7
+cased 10CD 10CD
+cased 10D0 10FA
+cased 10FD 10FF
+cased 13A0 13F5
+cased 13F8 13FD
+cased 1C80 1C8A
+cased 1C90 1CBA
+cased 1CBD 1CBF
+cased 1D79 1D79
+cased 1D7D 1D7D
+cased 1D8E 1D8E
+cased 1E00 1E9B
+cased 1E9E 1E9E
+cased 1EA0 1F15
+cased 1F18 1F1D
+cased 1F20 1F45
+cased 1F48 1F4D
+cased 1F50 1F57
+cased 1F59 1F59
+cased 1F5B 1F5B
+cased 1F5D 1F5D
+cased 1F5F 1F7D
+cased 1F80 1FB4
+cased 1FB6 1FBC
+cased 1FBE 1FBE
+cased 1FC2 1FC4
+cased 1FC6 1FCC
+cased 1FD0 1FD3
+cased 1FD6 1FDB
+cased 1FE0 1FEC
+cased 1FF2 1FF4
+cased 1FF6 1FFC
+cased 2126 2126
+cased 212A 212B
+cased 2132 2132
+cased 214E 214E
+cased 2160 217F
+cased 2183 2184
+cased 24B6 24E9
+cased 2C00 2C70
+cased 2C72 2C73
+cased 2C75 2C76
+cased 2C7E 2CE3
+cased 2CEB 2CEE
+cased 2CF2 2CF3
+cased 2D00 2D25
+cased 2D27 2D27
+cased 2D2D 2D2D
+cased A640 A66D
+cased A680 A69B
+cased A722 A72F
+cased A732 A76F
+cased A779 A787
+cased A78B A78D
+cased A790 A794
+cased A796 A7AE
+cased A7B0 A7CD
+cased A7D0 A7D1
+cased A7D6 A7DC
+cased A7F5 A7F6
+cased AB53 AB53
+cased AB70 ABBF
+cased FB00 FB06
+cased FB13 FB17
+cased FF21 FF3A
+cased FF41 FF5A
+cased 10400 1044F
+cased 104B0 104D3
+cased 104D8 104FB
+cased 10570 1057A
+cased 1057C 1058A
+cased 1058C 10592
+cased 10594 10595
+cased 10597 105A1
+cased 105A3 105B1
+cased 105B3 105B9
+cased 105BB 105BC
+cased 10C80 10CB2
+cased 10CC0 10CF2
+cased 10D50 10D65
+cased 10D70 10D85
+cased 118A0 118DF
+cased 16E40 16E7F
+cased 1E900 1E943
+decimal 0030 0039 0
+decimal 0660 0669 0
+decimal 06F0 06F9 0
+decimal 07C0 07C9 0
+decimal 0966 096F 0
+decimal 09E6 09EF 0
+decimal 0A66 0A6F 0
+decimal 0AE6 0AEF 0
+decimal 0B66 0B6F 0
+decimal 0BE6 0BEF 0
+decimal 0C66 0C6F 0
+decimal 0CE6 0CEF 0
+decimal 0D66 0D6F 0
+decimal 0DE6 0DEF 0
+decimal 0E50 0E59 0
+decimal 0ED0 0ED9 0
+decimal 0F20 0F29 0
+decimal 1040 1049 0
+decimal 1090 1099 0
+decimal 17E0 17E9 0
+decimal 1810 1819 0
+decimal 1946 194F 0
+decimal 19D0 19D9 0
+decimal 1A80 1A89 0
+decimal 1A90 1A99 0
+decimal 1B50 1B59 0
+decimal 1BB0 1BB9 0
+decimal 1C40 1C49 0
+decimal 1C50 1C59 0
+decimal A620 A629 0
+decimal A8D0 A8D9 0
+decimal A900 A909 0
+decimal A9D0 A9D9 0
+decimal A9F0 A9F9 0
+decimal AA50 AA59 0
+decimal ABF0 ABF9 0
+decimal FF10 FF19 0
+decimal 104A0 104A9 0
+decimal 10D30 10D39 0
+decimal 10D40 10D49 0
+decimal 11066 1106F 0
+decimal 110F0 110F9 0
+decimal 11136 1113F 0
+decimal 111D0 111D9 0
+decimal 112F0 112F9 0
+decimal 11450 11459 0
+decimal 114D0 114D9 0
+decimal 11650 11659 0
+decimal 116C0 116C9 0
+decimal 116D0 116D9 0
+decimal 116DA 116E3 0
+decimal 11730 11739 0
+decimal 118E0 118E9 0
+decimal 11950 11959 0
+decimal 11BF0 11BF9 0
+decimal 11C50 11C59 0
+decimal 11D50 11D59 0
+decimal 11DA0 11DA9 0
+decimal 11F50 11F59 0
+decimal 16130 16139 0
+decimal 16A60 16A69 0
+decimal 16AC0 16AC9 0
+decimal 16B50 16B59 0
+decimal 16D70 16D79 0
+decimal 1CCF0 1CCF9 0
+decimal 1D7CE 1D7D7 0
+decimal 1D7D8 1D7E1 0
+decimal 1D7E2 1D7EB 0
+decimal 1D7EC 1D7F5 0
+decimal 1D7F6 1D7FF 0
+decimal 1E140 1E149 0
+decimal 1E2F0 1E2F9 0
+decimal 1E4F0 1E4F9 0
+decimal 1E5F1 1E5FA 0
+decimal 1E950 1E959 0
+decimal 1FBF0 1FBF9 0
+lower 0041 005A 1 32
+lower 00C0 00D6 1 32
+lower 00D8 00DE 1 32
+lower 0100 012E 2 1
+lower 0130 0130 1 -199
+lower 0132 0136 2 1
+lower 0139 0147 2 1
+lower 014A 0176 2 1
+lower 0178 0178 1 -121
+lower 0179 017D 2 1
+lower 0181 0181 1 210
+lower 0182 0184 2 1
+lower 0186 0186 1 206
+lower 0187 0187 1 1
+lower 0189 018A 1 205
+lower 018B 018B 1 1
+lower 018E 018E 1 79
+lower 018F 018F 1 202
+lower 0190 0190 1 203
+lower 0191 0191 1 1
+lower 0193 0193 1 205
+lower 0194 0194 1 207
+lower 0196 0196 1 211
+lower 0197 0197 1 209
+lower 0198 0198 1 1
+lower 019C 019C 1 211
+lower 019D 019D 1 213
+lower 019F 019F 1 214
+lower 01A0 01A4 2 1
+lower 01A6 01A6 1 218
+lower 01A7 01A7 1 1
+lower 01A9 01A9 1 218
+lower 01AC 01AC 1 1
+lower 01AE 01AE 1 218
+lower 01AF 01AF 1 1
+lower 01B1 01B2 1 217
+lower 01B3 01B5 2 1
+lower 01B7 01B7 1 219
+lower 01B8 01B8 1 1
+lower 01BC 01BC 1 1
+lower 01C4 01C4 1 2
+lower 01C5 01C5 1 1
+lower 01C7 01C7 1 2
+lower 01C8 01C8 1 1
+lower 01CA 01CA 1 2
+lower 01CB 01DB 2 1
+lower 01DE 01EE 2 1
+lower 01F1 01F1 1 2
+lower 01F2 01F4 2 1
+lower 01F6 01F6 1 -97
+lower 01F7 01F7 1 -56
+lower 01F8 021E 2 1
+lower 0220 0220 1 -130
+lower 0222 0232 2 1
+lower 023A 023A 1 10795
+lower 023B 023B 1 1
+lower 023D 023D 1 -163
+lower 023E 023E 1 10792
+lower 0241 0241 1 1
+lower 0243 0243 1 -195
+lower 0244 0244 1 69
+lower 0245 0245 1 71
+lower 0246 024E 2 1
+lower 0370 0372 2 1
+lower 0376 0376 1 1
+lower 037F 037F 1 116
+lower 0386 0386 1 38
+lower 0388 038A 1 37
+lower 038C 038C 1 64
+lower 038E 038F 1 63
+lower 0391 03A1 1 32
+lower 03A3 03AB 1 32
+lower 03CF 03CF 1 8
+lower 03D8 03EE 2 1
+lower 03F4 03F4 1 -60
+lower 03F7 03F7 1 1
+lower 03F9 03F9 1 -7
+lower 03FA 03FA 1 1
+lower 03FD 03FF 1 -130
+lower 0400 040F 1 80
+lower 0410 042F 1 32
+lower 0460 0480 2 1
+lower 048A 04BE 2 1
+lower 04C0 04C0 1 15
+lower 04C1 04CD 2 1
+lower 04D0 052E 2 1
+lower 0531 0556 1 48
+lower 10A0 10C5 1 7264
+lower 10C7 10C7 1 7264
+lower 10CD 10CD 1 7264
+lower 13A0 13EF 1 38864
+lower 13F0 13F5 1 8
+lower 1C89 1C89 1 1
+lower 1C90 1CBA 1 -3008
+lower 1CBD 1CBF 1 -3008
+lower 1E00 1E94 2 1
+lower 1E9E 1E9E 1 -7615
+lower 1EA0 1EFE 2 1
+lower 1F08 1F0F 1 -8
+lower 1F18 1F1D 1 -8
+lower 1F28 1F2F 1 -8
+lower 1F38 1F3F 1 -8
+lower 1F48 1F4D 1 -8
+lower 1F59 1F5F 2 -8
+lower 1F68 1F6F 1 -8
+lower 1F88 1F8F 1 -8
+lower 1F98 1F9F 1 -8
+lower 1FA8 1FAF 1 -8
+lower 1FB8 1FB9 1 -8
+lower 1FBA 1FBB 1 -74
+lower 1FBC 1FBC 1 -9
+lower 1FC8 1FCB 1 -86
+lower 1FCC 1FCC 1 -9
+lower 1FD8 1FD9 1 -8
+lower 1FDA 1FDB 1 -100
+lower 1FE8 1FE9 1 -8
+lower 1FEA 1FEB 1 -112
+lower 1FEC 1FEC 1 -7
+lower 1FF8 1FF9 1 -128
+lower 1FFA 1FFB 1 -126
+lower 1FFC 1FFC 1 -9
+lower 2126 2126 1 -7517
+lower 212A 212A 1 -8383
+lower 212B 212B 1 -8262
+lower 2132 2132 1 28
+lower 2160 216F 1 16
+lower 2183 2183 1 1
+lower 24B6 24CF 1 26
+lower 2C00 2C2F 1 48
+lower 2C60 2C60 1 1
+lower 2C62 2C62 1 -10743
+lower 2C63 2C63 1 -3814
+lower 2C64 2C64 1 -10727
+lower 2C67 2C6B 2 1
+lower 2C6D 2C6D 1 -10780
+lower 2C6E 2C6E 1 -10749
+lower 2C6F 2C6F 1 -10783
+lower 2C70 2C70 1 -10782
+lower 2C72 2C72 1 1
+lower 2C75 2C75 1 1
+lower 2C7E 2C7F 1 -10815
+lower 2C80 2CE2 2 1
+lower 2CEB 2CED 2 1
+lower 2CF2 2CF2 1 1
+lower A640 A66C 2 1
+lower A680 A69A 2 1
+lower A722 A72E 2 1
+lower A732 A76E 2 1
+lower A779 A77B 2 1
+lower A77D A77D 1 -35332
+lower A77E A786 2 1
+lower A78B A78B 1 1
+lower A78D A78D 1 -42280
+lower A790 A792 2 1
+lower A796 A7A8 2 1
+lower A7AA A7AA 1 -42308
+lower A7AB A7AB 1 -42319
+lower A7AC A7AC 1 -42315
+lower A7AD A7AD 1 -42305
+lower A7AE A7AE 1 -42308
+lower A7B0 A7B0 1 -42258
+lower A7B1 A7B1 1 -42282
+lower A7B2 A7B2 1 -42261
+lower A7B3 A7B3 1 928
+lower A7B4 A7C2 2 1
+lower A7C4 A7C4 1 -48
+lower A7C5 A7C5 1 -42307
+lower A7C6 A7C6 1 -35384
+lower A7C7 A7C9 2 1
+lower A7CB A7CB 1 -42343
+lower A7CC A7CC 1 1
+lower A7D0 A7D0 1 1
+lower A7D6 A7DA 2 1
+lower A7DC A7DC 1 -42561
+lower A7F5 A7F5 1 1
+lower FF21 FF3A 1 32
+lower 10400 10427 1 40
+lower 104B0 104D3 1 40
+lower 10570 1057A 1 39
+lower 1057C 1058A 1 39
+lower 1058C 10592 1 39
+lower 10594 10595 1 39
+lower 10C80 10CB2 1 64
+lower 10D50 10D65 1 32
+lower 118A0 118BF 1 32
+lower 16E40 16E5F 1 32
+lower 1E900 1E921 1 34
+fold 0069 0131
+fold 0073 017F
+fold 00B5 03BC
+fold 0131 0069
+fold 017F 0073
+fold 0345 03B9 1FBE
+fold 0390 1FD3
+fold 03B0 1FE3
+fold 03B2 03D0
+fold 03B5 03F5
+fold 03B8 03D1
+fold 03B9 0345 1FBE
+fold 03BA 03F0
+fold 03BC 00B5
+fold 03C0 03D6
+fold 03C1 03F1
+fold 03C2 03C3
+fold 03C3 03C2
+fold 03C6 03D5
+fold 03D0 03B2
+fold 03D1 03B8
+fold 03D5 03C6
+fold 03D6 03C0
+fold 03F0 03BA
+fold 03F1 03C1
+fold 03F5 03B5
+fold 0432 1C80
+fold 0434 1C81
+fold 043E 1C82
+fold 0441 1C83
+fold 0442 1C84 1C85
+fold 044A 1C86
+fold 0463 1C87
+fold 1C80 0432
+fold 1C81 0434
+fold 1C82 043E
+fold 1C83 0441
+fold 1C84 0442 1C85
+fold 1C85 0442 1C84
+fold 1C86 044A
+fold 1C87 0463
+fold 1C88 A64B
+fold 1E61 1E9B
+fold 1E9B 1E61
+fold 1FBE 0345 03B9
+fold 1FD3 0390
+fold 1FE3 03B0
+fold A64B 1C88
+fold FB05 FB06
+fold FB06 FB05

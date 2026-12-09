@@ -8,9 +8,9 @@ use std::fmt;
 use serde::de::{self, Deserialize, Deserializer, MapAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 
-use crate::document::Document;
+use saw_utils::json::document::Document;
 use crate::documents::scan::{Finding, ScanDocument};
-use crate::ordered::Ordered;
+use saw_utils::json::ordered::Ordered;
 
 /// The way through for an update.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

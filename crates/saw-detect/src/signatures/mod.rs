@@ -4,7 +4,7 @@ use std::fmt;
 
 use saw_model::finding::Severity;
 
-use saw_model::data_value::Value;
+use saw_utils::data_value::Value;
 
 mod loading;
 
@@ -98,7 +98,7 @@ impl Signature {
 /// value names none.
 pub fn severity_of(stated: Option<&Value>) -> Severity {
     let written = stated.map_or_else(|| "None".to_string(), Value::python_str);
-    match written.trim_matches(saw_model::python_text::characters::is_space).to_uppercase().as_str() {
+    match written.trim_matches(saw_utils::characters::is_space).to_uppercase().as_str() {
         "LOW" => Severity::Low,
         "HIGH" => Severity::High,
         "CRITICAL" => Severity::Critical,

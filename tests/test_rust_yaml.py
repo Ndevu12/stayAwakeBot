@@ -1,4 +1,4 @@
-"""saw-detect reads YAML exactly as main's loader does: the same values, refusals and error text."""
+"""saw-utils reads YAML exactly as main's loader does: the same values, refusals and error text."""
 import json
 import random
 import re
@@ -9,7 +9,7 @@ import unittest
 
 import yaml
 
-from tests.support.detect_probe import REPO_ROOT, DetectProbeCase
+from tests.support.rust_probe import REPO_ROOT, ProbeCase
 from tests.support.yaml_corpus import COLLECTIONS, DOCUMENT_STREAMS, MALFORMED, SCALARS
 from tests.support.yaml_reference import REFERENCE_VERSION, main_answer
 
@@ -56,7 +56,8 @@ def read_differently_by_this_interpreter(text: str, rust: dict, main: dict) -> b
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
-class YamlReadsAsMainReadsIt(DetectProbeCase):
+class YamlReadsAsMainReadsIt(ProbeCase):
+    package = "saw-utils"
     example = "documents_probe"
 
     def assert_same_as_main(self, texts: list[str], every_document: bool = False):

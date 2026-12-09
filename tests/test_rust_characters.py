@@ -1,0 +1,100 @@
+"""saw-utils answers Python's character rules exactly like the running Python, on every code point.
+The data file comes from one Python, and another Python differs from it at code points one Unicode
+version assigns and the other does not."""
+import json
+import os
+import shutil
+import subprocess
+import unicodedata
+import unittest
+
+import _sre
+
+from tests.support.characters import DATA_FILE, EXTRA_CASES, RULES, read_data, render, rule_ranges
+
+from tests.support.rust_probe import REPO_ROOT, TARGET_DIR
+
+_SURROGATES = set(range(0xD800, 0xE000))
+_CASE_GAINED_IN = {(16, 0): {0x019B, 0x0264}, (17, 0): {0xA7D3, 0xA7D5}}
+
+
+def _unicode(version: str) -> tuple[int, int]:
+    return tuple(int(part) for part in version.split(".")[:2])
+
+
+def _codes(ranges) -> set[int]:
+    return {code for first, last, *_ in ranges for code in range(first, last + 1)}
+
+
+def _values(ranges) -> dict[int, int]:
+    return {code: value + code - first for first, last, value in ranges for code in range(first, last + 1)}
+
+
+def _python_answers() -> dict:
+    answers = {name: _codes(rule_ranges(rule)) - _SURROGATES for name, rule in RULES.items()}
+    answers["word"] = answers["alnum"] | {ord("_")}
+    answers["decimal"] = {code: unicodedata.decimal(chr(code)) for code in range(0x110000)
+                          if unicodedata.decimal(chr(code), None) is not None}
+    answers["isdecimal"] = set(answers["decimal"])
+    answers["lower"] = {code: _sre.unicode_tolower(code) for code in range(0x110000) if _sre.unicode_tolower(code) != code}
+    return answers
+
+
+@unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
+class CharactersMatchPython(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        subprocess.run(["cargo", "build", "-q", "-p", "saw-utils", "--example", "characters_probe"],
+                       cwd=REPO_ROOT, check=True, env=dict(os.environ, CARGO_TARGET_DIR=str(TARGET_DIR)))
+        probe = TARGET_DIR / "debug" / "examples" / "characters_probe"
+        cls.rust = json.loads(subprocess.run([str(probe)], capture_output=True, text=True, check=True).stdout)
+        cls.python = _python_answers()
+        cls.data = read_data(DATA_FILE.read_text(encoding="utf-8"))
+        assigned_here = _codes(rule_ranges(RULES["assigned"]))
+        cls.assigned_in_one_version = assigned_here ^ cls.data["assigned"]
+        cls.same_unicode = cls.data["unicode"] == unicodedata.unidata_version
+
+    def _assert_differs_only_where_assignment_does(self, name: str, residual: set) -> None:
+        if self.same_unicode:
+            self.assertEqual(sorted(residual), [], name)
+        else:
+            self.assertEqual(sorted(residual - self.assigned_in_one_version), [], name)
+
+    def test_each_rule_holds_where_python_says_it_does(self):
+        for name in ("space", "alnum", "word", "printable", "line_boundary", "isdecimal"):
+            with self.subTest(rule=name):
+                self._assert_differs_only_where_assignment_does(name, _codes(self.rust[name]) ^ self.python[name])
+
+    def test_each_decimal_digit_has_the_value_python_gives_it(self):
+        rust, python = _values(self.rust["decimal"]), self.python["decimal"]
+        residual = {code for code in set(rust) | set(python) if rust.get(code) != python.get(code)}
+        self._assert_differs_only_where_assignment_does("decimal", residual)
+
+    def test_sre_lowers_and_cases_each_character_as_python_does(self):
+        rust_lower, python_lower = {code: lowered for code, lowered in self.rust["lower"]}, self.python["lower"]
+        residual = {code for code in set(rust_lower) | set(python_lower) if rust_lower.get(code) != python_lower.get(code)}
+        self._assert_differs_only_where_assignment_does("lower", residual)
+        cased = _codes(self.rust["cased"]) ^ self.python["cased"]
+        low, high = sorted((_unicode(self.data["unicode"]), _unicode(unicodedata.unidata_version)))
+        gained = set().union(*(codes for version, codes in _CASE_GAINED_IN.items() if low < version <= high))
+        self.assertEqual(sorted(cased & gained), sorted(gained))
+        self._assert_differs_only_where_assignment_does("cased", cased - gained)
+
+    def test_sre_counts_the_same_further_cases_as_python(self):
+        self.assertEqual({code: tuple(others) for code, others in self.rust["fold"]}, dict(EXTRA_CASES))
+
+    def test_surrogates_hold_no_rule_in_python(self):
+        for name, rule in RULES.items():
+            if name != "assigned":
+                self.assertFalse(any(rule(chr(code)) for code in _SURROGATES), name)
+
+    def test_the_data_file_is_what_python_writes_for_its_unicode_version(self):
+        if not self.same_unicode:
+            self.skipTest(f"the data file is written from Unicode {self.data['unicode']}")
+        written, kept = render().splitlines(), DATA_FILE.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(written[2:], kept[2:])
+
+
+if __name__ == "__main__":
+    unittest.main()

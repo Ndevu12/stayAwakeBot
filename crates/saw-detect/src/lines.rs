@@ -1,6 +1,6 @@
 //! Splits text into lines at every line boundary main splits at.
 
-use saw_model::python_text::characters::is_line_boundary;
+use saw_utils::characters::is_line_boundary;
 
 /// Split text into lines. Takes the text. Returns the lines without their endings, a carriage
 /// return and line feed counted as one ending, and no empty line after a final ending.

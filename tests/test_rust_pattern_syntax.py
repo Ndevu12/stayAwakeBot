@@ -6,7 +6,7 @@ import shutil
 import sys
 import unittest
 
-from tests.support.detect_probe import DetectProbeCase
+from tests.support.rust_probe import ProbeCase
 from tests.support.patterns_oracle import python_answers
 
 MODES = ["search", "match", "fullmatch", "finditer"]
@@ -50,7 +50,7 @@ def _expected(source: str, ignore_case: bool, text: str, starts: list[int]) -> d
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
-class PatternSyntaxReadsAsMainReadsIt(DetectProbeCase):
+class PatternSyntaxReadsAsMainReadsIt(ProbeCase):
 
     example = "patterns_probe"
 
