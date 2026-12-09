@@ -3,6 +3,7 @@
 
 use saw_detect::matchers::base::name_matches;
 use saw_model::finding::Finding;
+use saw_model::object_id::full_object_id;
 use saw_utils::data_value::Value;
 
 const RULE_KEYS: [&str; 4] = ["signature", "path_glob", "commit", "evidence"];
@@ -65,9 +66,4 @@ fn unknown_keys(rule: &Value) -> Vec<String> {
 fn same_commit(named: &Value, found: Option<&str>) -> bool {
     let named = named.as_text().and_then(full_object_id);
     named.is_some() && named == found.and_then(full_object_id)
-}
-
-fn full_object_id(text: &str) -> Option<String> {
-    let full = matches!(text.len(), 40 | 64) && text.chars().all(|ch| ch.is_ascii_hexdigit());
-    full.then(|| text.to_ascii_lowercase())
 }
