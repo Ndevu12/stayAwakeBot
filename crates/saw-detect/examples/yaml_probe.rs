@@ -11,8 +11,8 @@ use saw_detect::yaml::{load, load_all};
 
 /// Write a value in typed-tree form, a shared collection numbered when first written and named
 /// by its number after.
-fn typed(value: &Value, numbers: &mut HashMap<usize, usize>) -> Json {
-    let mut numbered = |kind: &str, address: usize, write: &mut dyn FnMut(&mut HashMap<usize, usize>) -> Json| {
+fn typed(value: &Value, numbers: &mut HashMap<(usize, usize), usize>) -> Json {
+    let mut numbered = |kind: &str, address: (usize, usize), write: &mut dyn FnMut(&mut HashMap<(usize, usize), usize>) -> Json| {
         if let Some(number) = numbers.get(&address) {
             return json!(["ref", number]);
         }
@@ -32,14 +32,14 @@ fn typed(value: &Value, numbers: &mut HashMap<usize, usize>) -> Json {
         Value::Bytes(bytes) => json!(["bytes", bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>()]),
         Value::Date(_) | Value::DateTime(_) => json!(["time", value.python_repr()]),
         Value::Pair(pair) => json!(["tuple", [typed(&pair.0, numbers), typed(&pair.1, numbers)]]),
-        Value::List(items) => numbered("list", items.address(), &mut |numbers| items.iter().map(|item| typed(item, numbers)).collect()),
-        Value::Set(items) => numbered("set", items.address(), &mut |numbers| {
-            let mut written: Vec<Json> = items.iter().map(|item| typed(item, numbers)).collect();
+        Value::List(items) => numbered("list", items.identity(), &mut |numbers| items.iter().map(|item| typed(&item, numbers)).collect()),
+        Value::Set(items) => numbered("set", items.identity(), &mut |numbers| {
+            let mut written: Vec<Json> = items.iter().map(|item| typed(&item, numbers)).collect();
             written.sort_by_key(Json::to_string);
             Json::Array(written)
         }),
-        Value::Map(entries) => numbered("map", entries.address(), &mut |numbers| {
-            entries.iter().map(|(key, value)| json!([typed(key, numbers), typed(value, numbers)])).collect()
+        Value::Map(entries) => numbered("map", entries.identity(), &mut |numbers| {
+            entries.iter().map(|(key, value)| json!([typed(&key, numbers), typed(&value, numbers)])).collect()
         }),
     }
 }

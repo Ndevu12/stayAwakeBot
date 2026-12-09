@@ -27,7 +27,7 @@ impl Serialize for Value {
                 sequence.serialize_element(&pair.1)?;
                 sequence.end()
             }
-            Value::Map(entries) => serializer.collect_map(entries.iter().map(|(key, value)| (key_text(key), value))),
+            Value::Map(entries) => serializer.collect_map(entries.iter().map(|(key, value)| (key_text(&key), value))),
             other => serializer.serialize_str(&other.python_str()),
         }
     }

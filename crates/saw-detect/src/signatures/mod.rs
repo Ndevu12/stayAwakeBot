@@ -26,13 +26,20 @@ impl std::error::Error for SignatureError {}
 #[derive(Debug, Clone, PartialEq)]
 pub struct Signature {
     fields: Value,
+    entries: Vec<(Value, Value)>,
 }
 
 impl Signature {
+    /// Hold a signature's entry. Takes the entry. Returns the signature.
+    pub fn new(fields: Value) -> Signature {
+        let entries = fields.as_map().map(|entries| entries.iter().collect()).unwrap_or_default();
+        Signature { fields, entries }
+    }
+
     /// Return the value a field holds. Takes the field name. Returns the value, or None when the
     /// signature has no such field.
     pub fn get(&self, field: &str) -> Option<&Value> {
-        self.fields.get(field)
+        self.entries.iter().find(|(name, _)| name.as_text() == Some(field)).map(|(_, value)| value)
     }
 
     /// Return the text a field holds. Takes the field name. Returns the text, or None when the field

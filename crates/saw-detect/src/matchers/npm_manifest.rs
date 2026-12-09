@@ -27,7 +27,7 @@ pub fn stated_at<'s>(signature: &'s Signature, field: &str, path: &str) -> Optio
 /// List the scripts a `package.json` declares. Takes its text. Returns `(key, command)` pairs in
 /// file order, none when it holds no scripts.
 pub fn all_scripts(text: &str) -> Vec<(String, String)> {
-    let Some(Value::Map(scripts)) = load_jsonc(text).as_ref().and_then(|document| document.get("scripts")).cloned() else { return Vec::new() };
+    let Some(Value::Map(scripts)) = load_jsonc(text).as_ref().and_then(|document| document.get("scripts")) else { return Vec::new() };
     scripts.iter().filter_map(|(key, value)| Some((key.as_text()?.to_string(), value.as_text()?.to_string()))).collect()
 }
 
@@ -39,7 +39,7 @@ pub fn lifecycle_scripts(text: &str) -> Vec<(String, String)> {
     NPM_LIFECYCLE_KEYS
         .iter()
         .filter_map(|key| {
-            scripts.iter().find(|(name, _)| name.as_text() == Some(key)).and_then(|(_, value)| value.as_text()).map(|command| (key.to_string(), command.to_string()))
+            scripts.iter().find(|(name, _)| name.as_text() == Some(key)).and_then(|(_, value)| value.as_text().map(|command| (key.to_string(), command.to_string())))
         })
         .collect()
 }

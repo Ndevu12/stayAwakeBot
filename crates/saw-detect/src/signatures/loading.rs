@@ -49,7 +49,7 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
     let mut groups: Vec<(String, Vec<Signature>)> = Vec::new();
     let mut seen = BTreeSet::new();
     for entry in entries.iter() {
-        let signature = Signature { fields: entry.clone() };
+        let signature = Signature::new(entry.clone());
         let missing: Vec<String> = REQUIRED.iter().filter(|field| signature.get(field).is_none()).map(|field| python_text_repr(field)).collect();
         if !missing.is_empty() {
             let named = signature.get("id").map_or_else(|| entry.python_repr(), Value::python_str);

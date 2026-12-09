@@ -50,7 +50,7 @@ pub fn globs_ok(path: &str, signature: &Signature) -> bool {
     let globs: Vec<String> = match signature.get("file_globs") {
         None => return true,
         Some(globs) if !globs.is_truthy() => return true,
-        Some(Value::List(items)) => items.iter().map(Value::python_str).collect(),
+        Some(Value::List(items)) => items.iter().map(|item| item.python_str()).collect(),
         Some(Value::Text(text)) => text.chars().map(String::from).collect(),
         Some(_) => return false,
     };

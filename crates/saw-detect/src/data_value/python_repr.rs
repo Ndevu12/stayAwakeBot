@@ -1,7 +1,7 @@
 //! Writes a value as Python's `str` and `repr` write it.
 
 use super::shared::write_once;
-use super::{Value, python_float, python_text_repr};
+use super::{Shared, Value, python_float, python_text_repr};
 
 impl Value {
     /// Write a value as Python's `str` writes it. Returns the text.
@@ -17,7 +17,7 @@ impl Value {
 
     /// Write a value as Python's `repr` writes it. Returns the text.
     pub fn python_repr(&self) -> String {
-        let joined = |items: &[Value]| items.iter().map(Value::python_repr).collect::<Vec<_>>().join(", ");
+        let joined = |items: &Shared<Value>| items.iter().map(|item| item.python_repr()).collect::<Vec<_>>().join(", ");
         match self {
             Value::Null => "None".to_string(),
             Value::Bool(true) => "True".to_string(),

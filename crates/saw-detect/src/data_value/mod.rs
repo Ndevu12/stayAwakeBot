@@ -5,12 +5,14 @@ use std::rc::Rc;
 
 use saw_model::python_text::numbers::UnboundedInt;
 
+mod document;
 mod python_repr;
 mod serialization;
 mod shared;
 mod times;
 
-pub use shared::Shared;
+pub use document::{Document, documents_in_memory};
+pub use shared::{Element, Shared};
 pub use times::{Date, DateTime, timedelta_repr};
 
 /// A value read from a document.
@@ -57,7 +59,7 @@ impl Value {
     }
 
     /// Return the entries of a mapping. Returns them, or None when the value is not a mapping.
-    pub fn as_map(&self) -> Option<&[(Value, Value)]> {
+    pub fn as_map(&self) -> Option<&Shared<(Value, Value)>> {
         match self {
             Value::Map(entries) => Some(entries),
             _ => None,
@@ -65,7 +67,7 @@ impl Value {
     }
 
     /// Return the items of a list. Returns them, or None when the value is not a list.
-    pub fn as_list(&self) -> Option<&[Value]> {
+    pub fn as_list(&self) -> Option<&Shared<Value>> {
         match self {
             Value::List(items) => Some(items),
             _ => None,
@@ -74,7 +76,7 @@ impl Value {
 
     /// Return the value a mapping holds under a text key. Takes the key. Returns the value, or
     /// None when the value is not a mapping or holds no such key.
-    pub fn get(&self, key: &str) -> Option<&Value> {
+    pub fn get(&self, key: &str) -> Option<Value> {
         self.as_map()?.iter().find(|(name, _)| name.as_text() == Some(key)).map(|(_, value)| value)
     }
 

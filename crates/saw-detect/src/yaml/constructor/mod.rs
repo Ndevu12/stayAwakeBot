@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use crate::data_value::{Shared, Value, python_text_repr};
+use crate::data_value::{Document, Shared, Value, python_text_repr};
 
 use super::error::{Mark, PythonException, YamlError};
 use super::nodes::{Node, NodeId, NodeValue};
@@ -31,12 +31,12 @@ pub const MAX_MERGE_CHAIN: usize = 990;
 /// runs out of Python's recursion limit.
 pub const MAX_VALUE_CHAIN: usize = 987;
 
-/// A collection made empty, waiting to be filled.
+/// A collection made empty, waiting to be filled: its node and its position in the document.
 enum Pending {
-    Sequence(NodeId, Shared<Value>),
-    Mapping(NodeId, Shared<(Value, Value)>),
-    Set(NodeId, Shared<Value>),
-    Pairs(NodeId, Shared<Value>, &'static str),
+    Sequence(NodeId, usize),
+    Mapping(NodeId, usize),
+    Set(NodeId, usize),
+    Pairs(NodeId, usize, &'static str),
 }
 
 /// The constructor's state for one document.
@@ -44,6 +44,7 @@ pub struct Constructor<'graph> {
     nodes: &'graph [Node],
     source: &'graph [char],
     tags: Vec<String>,
+    document: Rc<Document>,
     constructed: HashMap<NodeId, Value>,
     pending: VecDeque<Pending>,
     lists: HashMap<NodeId, Rc<RefCell<PairList>>>,
@@ -60,6 +61,7 @@ impl<'graph> Constructor<'graph> {
             nodes,
             source,
             tags: nodes.iter().map(|node| node.tag.clone()).collect(),
+            document: Document::new(),
             constructed: HashMap::new(),
             pending: VecDeque::new(),
             lists: HashMap::new(),
@@ -75,7 +77,7 @@ impl<'graph> Constructor<'graph> {
         let value = self.construct_object(root)?;
         while let Some(task) = self.pending.pop_front() {
             match task {
-                Pending::Sequence(node, items) => {
+                Pending::Sequence(node, position) => {
                     let NodeValue::Sequence(children) = &self.nodes[node].value else {
                         return Err(self.expected(node, "expected a sequence node, but found"));
                     };
@@ -83,19 +85,20 @@ impl<'graph> Constructor<'graph> {
                     for child in children {
                         values.push(self.construct_object(*child)?);
                     }
-                    items.fill(values);
+                    Document::fill_sequence(&self.document, position, &values);
                 }
-                Pending::Mapping(node, entries) => {
+                Pending::Mapping(node, position) => {
                     let fold = self.construct_mapping(node)?;
-                    entries.fill(fold.entries());
+                    Document::fill_mapping(&self.document, position, &fold.entries());
                 }
-                Pending::Set(node, items) => {
+                Pending::Set(node, position) => {
                     let fold = self.construct_mapping(node)?;
-                    items.fill(fold.entries().into_iter().map(|(key, _)| key).collect());
+                    let keys: Vec<Value> = fold.entries().into_iter().map(|(key, _)| key).collect();
+                    Document::fill_sequence(&self.document, position, &keys);
                 }
-                Pending::Pairs(node, items, context) => {
+                Pending::Pairs(node, position, context) => {
                     let pairs = self.construct_pairs(node, context)?;
-                    items.fill(pairs);
+                    Document::fill_sequence(&self.document, position, &pairs);
                 }
             }
         }
@@ -116,14 +119,14 @@ impl<'graph> Constructor<'graph> {
             "binary" => self.construct_binary(node)?,
             "timestamp" => self.construct_timestamp(node)?,
             "str" => self.construct_str(node)?,
-            "seq" => self.later(|items| Pending::Sequence(node, items.clone()), Value::List),
-            "omap" => self.later(|items| Pending::Pairs(node, items.clone(), "while constructing an ordered map"), Value::List),
-            "pairs" => self.later(|items| Pending::Pairs(node, items.clone(), "while constructing pairs"), Value::List),
-            "set" => self.later(|items| Pending::Set(node, items.clone()), Value::Set),
+            "seq" => self.later(|position| Pending::Sequence(node, position), Value::List),
+            "omap" => self.later(|position| Pending::Pairs(node, position, "while constructing an ordered map"), Value::List),
+            "pairs" => self.later(|position| Pending::Pairs(node, position, "while constructing pairs"), Value::List),
+            "set" => self.later(|position| Pending::Set(node, position), Value::Set),
             "map" => {
-                let entries = Shared::pending();
-                self.pending.push_back(Pending::Mapping(node, entries.clone()));
-                Value::Map(entries)
+                let position = self.document.new_mapping();
+                self.pending.push_back(Pending::Mapping(node, position));
+                Value::Map(Shared::in_document(&self.document, position))
             }
             _ => {
                 let problem = format!("could not determine a constructor for the tag {}", python_text_repr(&tag));
@@ -136,10 +139,10 @@ impl<'graph> Constructor<'graph> {
 
     /// Make an empty list or set and queue its filling. Takes the task to queue and the value
     /// kind. Returns the value.
-    fn later(&mut self, task: impl FnOnce(&Shared<Value>) -> Pending, kind: fn(Shared<Value>) -> Value) -> Value {
-        let items = Shared::pending();
-        self.pending.push_back(task(&items));
-        kind(items)
+    fn later(&mut self, task: impl FnOnce(usize) -> Pending, kind: fn(Shared<Value>) -> Value) -> Value {
+        let position = self.document.new_sequence();
+        self.pending.push_back(task(position));
+        kind(Shared::in_document(&self.document, position))
     }
 
     fn construct_pairs(&mut self, node: NodeId, context: &'static str) -> Scanned<Vec<Value>> {
