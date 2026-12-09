@@ -4,4 +4,6 @@ pub mod ascii;
 pub mod characters;
 pub mod exception;
 pub mod numbers;
+pub mod surrogate_text;
 pub mod utf8;
+pub mod wide_unicode;

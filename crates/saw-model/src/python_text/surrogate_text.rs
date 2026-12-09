@@ -1,38 +1,38 @@
-//! Scalar text, which a double-quoted escape can give a lone surrogate Rust text cannot hold.
+//! Text as Python holds it, which an escape can give a lone surrogate Rust text cannot hold.
 
-/// The text of a scalar, as Python holds it.
+/// Text as Python holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ScalarText {
+pub enum PythonText {
     Text(String),
     CodePoints(Vec<u32>),
 }
 
-impl ScalarText {
+impl PythonText {
     /// Return the text when Rust text can hold it. Returns it, or None when it holds a lone surrogate.
     pub fn as_str(&self) -> Option<&str> {
         match self {
-            ScalarText::Text(text) => Some(text),
-            ScalarText::CodePoints(_) => None,
+            PythonText::Text(text) => Some(text),
+            PythonText::CodePoints(_) => None,
         }
     }
 
     /// Return the code points of the text. Returns them.
     pub fn code_points(&self) -> Vec<u32> {
         match self {
-            ScalarText::Text(text) => text.chars().map(u32::from).collect(),
-            ScalarText::CodePoints(points) => points.clone(),
+            PythonText::Text(text) => text.chars().map(u32::from).collect(),
+            PythonText::CodePoints(points) => points.clone(),
         }
     }
 }
 
 /// Text built a piece at a time, kept as Rust text until a lone surrogate arrives.
 #[derive(Default)]
-pub struct TextBuilder {
+pub struct PythonTextBuilder {
     text: String,
     code_points: Option<Vec<u32>>,
 }
 
-impl TextBuilder {
+impl PythonTextBuilder {
     /// Add text to the end. Takes it.
     pub fn push_str(&mut self, piece: &str) {
         match &mut self.code_points {
@@ -52,10 +52,10 @@ impl TextBuilder {
     }
 
     /// Finish the text. Returns it.
-    pub fn finish(self) -> ScalarText {
+    pub fn finish(self) -> PythonText {
         match self.code_points {
-            Some(points) => ScalarText::CodePoints(points),
-            None => ScalarText::Text(self.text),
+            Some(points) => PythonText::CodePoints(points),
+            None => PythonText::Text(self.text),
         }
     }
 }

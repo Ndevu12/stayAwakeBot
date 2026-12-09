@@ -9,7 +9,6 @@ mod parser;
 mod reader;
 mod resolver;
 mod scanner;
-mod text;
 mod tokens;
 
 use saw_model::data_value::Value;

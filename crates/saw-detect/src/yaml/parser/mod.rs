@@ -2,7 +2,7 @@
 
 use super::error::{Mark, YamlError};
 use super::scanner::{Scanned, Scanner};
-use super::text::ScalarText;
+use saw_model::python_text::surrogate_text::PythonText;
 use super::tokens::Token;
 
 mod collections;
@@ -17,7 +17,7 @@ pub enum EventKind {
     DocumentStart,
     DocumentEnd,
     Alias(String),
-    Scalar { anchor: Option<String>, tag: Option<String>, implicit: (bool, bool), value: ScalarText },
+    Scalar { anchor: Option<String>, tag: Option<String>, implicit: (bool, bool), value: PythonText },
     SequenceStart { anchor: Option<String>, tag: Option<String> },
     SequenceEnd,
     MappingStart { anchor: Option<String>, tag: Option<String> },
@@ -148,6 +148,6 @@ impl Parser {
 
 /// Build the event for an empty plain scalar. Takes its mark. Returns the event.
 fn empty_scalar(mark: Mark) -> Event {
-    let kind = EventKind::Scalar { anchor: None, tag: None, implicit: (true, false), value: ScalarText::Text(String::new()) };
+    let kind = EventKind::Scalar { anchor: None, tag: None, implicit: (true, false), value: PythonText::Text(String::new()) };
     Event { kind, start: mark, end: mark }
 }

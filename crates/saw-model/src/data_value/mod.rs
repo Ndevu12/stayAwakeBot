@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use crate::python_text::numbers::UnboundedInt;
+use crate::python_text::surrogate_text::PythonText;
 
 mod document;
 mod python_repr;
@@ -43,6 +44,14 @@ impl Value {
     /// Build a mapping. Takes its entries. Returns the value.
     pub fn map(entries: Vec<(Value, Value)>) -> Value {
         Value::Map(Shared::filled(entries))
+    }
+
+    /// Build text. Takes it. Returns the value, text with surrogates when Rust text cannot hold it.
+    pub fn text(text: PythonText) -> Value {
+        match text {
+            PythonText::Text(text) => Value::Text(text),
+            PythonText::CodePoints(points) => Value::TextWithSurrogates(points.into()),
+        }
     }
 
     /// Build an integer of any size. Takes it. Returns the value, a machine integer when it fits.

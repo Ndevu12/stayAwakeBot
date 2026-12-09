@@ -1,4 +1,4 @@
-//! Writes why bytes are not UTF-8, as Python's UTF-8 decoder writes it.
+//! Decodes UTF-8 and writes why bytes are not UTF-8, as Python's UTF-8 decoder does.
 
 /// Find the first place bytes are not UTF-8. Takes the bytes. Returns the text of the
 /// UnicodeDecodeError Python raises, or None when the bytes are UTF-8.
@@ -7,10 +7,44 @@ pub fn decode_error_text(bytes: &[u8]) -> Option<String> {
     while start < bytes.len() {
         match sequence_at(&bytes[start..]) {
             Sequence::Valid(length) => start += length,
-            Sequence::Invalid(length, reason) => return Some(error_text(bytes, start, start + length, reason)),
+            Sequence::Invalid(length, reason) => return Some(error_text("utf-8", bytes, start, start + length, reason)),
         }
     }
     None
+}
+
+/// Decode UTF-8 as Python's decoder does with the surrogatepass handler: an encoded surrogate
+/// read as itself. Takes the bytes. Returns the code points, or the UnicodeDecodeError text.
+pub fn decode_passing_surrogates(bytes: &[u8]) -> Result<Vec<u32>, String> {
+    let mut points = Vec::with_capacity(bytes.len());
+    let mut start = 0;
+    while start < bytes.len() {
+        match sequence_at(&bytes[start..]) {
+            Sequence::Valid(length) => {
+                points.push(code_point(&bytes[start..start + length]));
+                start += length;
+            }
+            Sequence::Invalid(length, reason) => match bytes[start..] {
+                [0xed, second @ 0xa0..=0xbf, third @ 0x80..=0xbf, ..] => {
+                    points.push(0xd000 | (u32::from(second & 0x3f) << 6) | u32::from(third & 0x3f));
+                    start += 3;
+                }
+                _ => return Err(error_text("utf-8", bytes, start, start + length, reason)),
+            },
+        }
+    }
+    Ok(points)
+}
+
+/// Read the code point of one valid sequence. Takes its bytes. Returns the code point.
+fn code_point(sequence: &[u8]) -> u32 {
+    let lead_bits = match sequence.len() {
+        1 => 0x7f,
+        2 => 0x1f,
+        3 => 0x0f,
+        _ => 0x07,
+    };
+    sequence[1..].iter().fold(u32::from(sequence[0] & lead_bits), |point, byte| (point << 6) | u32::from(byte & 0x3f))
 }
 
 enum Sequence {
@@ -45,10 +79,12 @@ fn sequence_at(bytes: &[u8]) -> Sequence {
     Sequence::Valid(length)
 }
 
-fn error_text(bytes: &[u8], start: usize, end: usize, reason: &str) -> String {
+/// Write a UnicodeDecodeError as Python writes it. Takes the codec's name, the bytes, the bad
+/// part's bounds and the reason. Returns the text.
+pub fn error_text(codec: &str, bytes: &[u8], start: usize, end: usize, reason: &str) -> String {
     if end - start == 1 {
-        format!("'utf-8' codec can't decode byte 0x{:02x} in position {start}: {reason}", bytes[start])
+        format!("'{codec}' codec can't decode byte 0x{:02x} in position {start}: {reason}", bytes[start])
     } else {
-        format!("'utf-8' codec can't decode bytes in position {start}-{}: {reason}", end - 1)
+        format!("'{codec}' codec can't decode bytes in position {start}-{}: {reason}", end - 1)
     }
 }
