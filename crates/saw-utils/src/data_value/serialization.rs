@@ -1,5 +1,6 @@
 //! Writes a value as main's `json.dumps(default=str)` writes it, mappings in the order they were
-//! written.
+//! written. An integer past the range of i128 is written in a JSON string of its digits, where main
+//! writes the number itself.
 
 use serde::ser::{Serialize, SerializeSeq, Serializer};
 
