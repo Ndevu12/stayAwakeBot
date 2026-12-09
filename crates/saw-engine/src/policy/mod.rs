@@ -107,7 +107,10 @@ fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Polic
         }
     };
     let signatures = load_signatures(signatures_path.as_deref()).map_err(|error| notices.push(format!("error: {}", error.0))).ok()?;
-    let jobs = worker_count(setting("jobs").as_ref()).map_err(|()| notices.push(unusable(&read.path, "jobs"))).ok()?;
+    let jobs = match request.switches.jobs {
+        Some(count) => Some(count),
+        None => worker_count(setting("jobs").as_ref()).map_err(|()| notices.push(unusable(&read.path, "jobs"))).ok()?,
+    };
     Some(Policy {
         jobs,
         requires_advisory_db: switch(setting("require_db").as_ref(), false),

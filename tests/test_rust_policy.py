@@ -103,7 +103,8 @@ class ThePolicyIsResolvedAsMainResolvesIt(unittest.TestCase):
     def mains_policy(cfg: dict, request: dict) -> dict:
         """Read the policy main builds from a config. Takes the config and the request. Returns it."""
         settings = cfg.get("settings", {})
-        opts = _options(settings, **request["switches"])
+        opts = _options(settings, **{name: on for name, on in request["switches"].items() if name != "jobs"})
+        jobs = request["switches"].get("jobs")
         installed = request["installed_with"]
         named = request["named"] and str(Path(request["working_folder"]) / request["named"])
         named = named or (installed if installed and Path(installed).is_absolute() and Path(installed).is_file() else None)
@@ -111,7 +112,7 @@ class ThePolicyIsResolvedAsMainResolvesIt(unittest.TestCase):
                 "max_file_bytes": opts.max_file_bytes, "remote_clone_depth": opts.remote_clone_depth,
                 "scan_build_outputs": opts.scan_build_outputs, "deep": opts.deep, "history": opts.history,
                 "dependency_advisories": opts.dependency_advisories, "external_audit": opts.external_audit,
-                "jobs": jobs_setting(settings), "require_db": _as_bool(settings.get("require_db"), False),
+                "jobs": jobs if jobs is not None else jobs_setting(settings), "require_db": _as_bool(settings.get("require_db"), False),
                 "allowlist": cfg.get("allowlist") or [],
                 "signatures": [s["id"] for s in every_signature(load_signatures(settings.get("signatures_path")))]}
 
@@ -130,6 +131,8 @@ class ThePolicyIsResolvedAsMainResolvesIt(unittest.TestCase):
             "the config the hooks were installed with": {**base, "named": None, "installed_with": installed},
             "an installed config that is gone": {**base, "named": None, "installed_with": str(self.work / "gone.yml")},
             "every switch given": {**base, "named": None, "switches": SWITCHES},
+            "an infinite worker count with -j given": {**base, "named": made["an infinite worker count"]["named"], "switches": {"jobs": 4}},
+            "a worker count with -j given": {**base, "named": made["a worker count below one"]["named"], "switches": {"jobs": 2}},
             "a relative installed config": {**base, "named": None, "working_folder": str(folder), "installed_with": "config/security.yml"},
             "a named config given from the working folder": {**base, "named": "config/security.yml", "working_folder": str(folder)},
             "a named config wins over the installed one": {**base, "named": made["rules saw applies"]["named"], "installed_with": installed},

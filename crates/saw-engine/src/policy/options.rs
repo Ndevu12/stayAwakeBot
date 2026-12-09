@@ -25,13 +25,15 @@ pub struct ScanOptions {
     pub external_audit: bool,
 }
 
-/// The switches a command was given that widen or narrow what a policy reads.
+/// The switches a command was given that widen or narrow what a policy reads, and the worker
+/// count it was given.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Switches {
     pub no_advisories: bool,
     pub external_audit: bool,
     pub deep: bool,
     pub history: bool,
+    pub jobs: Option<u64>,
 }
 
 /// A setting main stops on: its name.
