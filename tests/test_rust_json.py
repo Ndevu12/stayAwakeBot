@@ -1,4 +1,4 @@
-"""saw-model reads JSON exactly as main's json.loads does: the same values, refusals and error text."""
+"""saw-utils reads JSON exactly as main's json.loads does: the same values, refusals and error text."""
 import json
 import random
 import shutil
@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-from tests.support.detect_probe import REPO_ROOT, DetectProbeCase
+from tests.support.rust_probe import REPO_ROOT, ProbeCase
 from tests.support.json_corpus import BYTES, TEXTS
 from tests.support.typed_tree import typed
 
@@ -51,7 +51,8 @@ def read_differently_by_this_interpreter(rust: dict, main: dict) -> bool:
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
-class JsonReadsAsMainReadsIt(DetectProbeCase):
+class JsonReadsAsMainReadsIt(ProbeCase):
+    package = "saw-utils"
     example = "documents_probe"
 
     def assert_same_as_main(self, documents: list):

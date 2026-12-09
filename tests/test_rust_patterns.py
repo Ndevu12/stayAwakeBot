@@ -9,7 +9,7 @@ from pathlib import Path
 
 from tests.support import samples
 from tests.support.pattern_samples import matching_texts
-from tests.support.detect_probe import REPO_ROOT, DetectProbeCase
+from tests.support.rust_probe import REPO_ROOT, ProbeCase
 from tests.support.patterns_oracle import PORTED, mains_patterns, python_answers, rust_pattern
 
 MODES = ["search", "match", "finditer"]
@@ -53,7 +53,7 @@ def _starts(text: str) -> list[int]:
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
-class PatternsMatchMain(DetectProbeCase):
+class PatternsMatchMain(ProbeCase):
 
     example = "patterns_probe"
 

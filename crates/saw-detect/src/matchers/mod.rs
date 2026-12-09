@@ -12,7 +12,7 @@ pub mod obfuscation;
 use std::fmt;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
-use saw_model::json_reader::JsonError;
+use saw_utils::json::reading::JsonError;
 
 use crate::patterns::PatternError;
 use crate::signatures::Signature;

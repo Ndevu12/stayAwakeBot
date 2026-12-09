@@ -6,10 +6,10 @@ use std::sync::LazyLock;
 
 use saw_platform::files::{self, Follow};
 
-use saw_model::python_text::utf8::decode_error_text;
+use saw_utils::encodings::utf8::decode_error_text;
 
-use saw_model::data_value::{Value, python_text_repr};
-use crate::yaml;
+use saw_utils::data_value::{Value, python_text_repr};
+use saw_utils::yaml;
 use crate::matchers::MATCHER_NAMES;
 
 use super::{Signature, SignatureError, Signatures};

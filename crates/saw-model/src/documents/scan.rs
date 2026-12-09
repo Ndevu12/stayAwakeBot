@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ordered::Ordered;
+use saw_utils::json::ordered::Ordered;
 
 pub use crate::finding::{Confidence, Finding, Remediation, Severity};
 

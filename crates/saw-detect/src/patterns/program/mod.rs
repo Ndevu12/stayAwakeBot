@@ -4,7 +4,7 @@
 mod charset;
 mod compile;
 
-use saw_model::python_text::characters::{ascii_lowercase, lowercase};
+use saw_utils::characters::{ascii_lowercase, lowercase};
 
 pub(crate) use charset::CharSet;
 pub(crate) use compile::compile;

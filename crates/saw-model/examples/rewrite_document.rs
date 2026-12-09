@@ -7,14 +7,14 @@ use std::io::{self, Read, Write};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use saw_model::document::Document;
+use saw_utils::json::document::Document;
 use saw_model::documents::{audit, auth_status, capabilities, doctor, fix, govern, guard_drift, hook_status, scan,
                            watch_status};
 use saw_model::events::{ask, progress};
-use saw_model::json::{self, Style};
+use saw_utils::json::writing::{self, Style};
 
 fn rewrite<T: DeserializeOwned + Serialize>(text: &str, style: Style) -> Result<String, serde_json::Error> {
-    json::to_string(&serde_json::from_str::<T>(text)?, style)
+    writing::to_string(&serde_json::from_str::<T>(text)?, style)
 }
 
 fn main() -> Result<(), String> {

@@ -282,7 +282,7 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
         self._edit("crates/saw-model/Cargo.toml", "[dependencies]\n",
                    '[dependencies]\nsaw-engine = { path = "../saw-engine" }\n')
         self.assertEqual(layering_problems(self.root),
-                         ["saw-model (layer 0) depends on saw-engine (layer 3); a crate depends only on lower layers"])
+                         ["saw-model (layer 1) depends on saw-engine (layer 4); a crate depends only on lower layers"])
 
     def test_a_same_layer_dependency_is_reported(self):
         self._edit("crates/saw-act/Cargo.toml", "[dependencies]\n",
@@ -290,7 +290,7 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
         self.assertEqual(len(layering_problems(self.root)), 1)
 
     def test_a_crate_without_a_layer_is_reported(self):
-        self._edit("crates/layers.toml", "saw-act = 4\n", "")
+        self._edit("crates/layers.toml", "saw-act = 5\n", "")
         self.assertIn("saw-act has no layer in crates/layers.toml", layering_problems(self.root))
 
     def test_an_unrecorded_crate_is_reported(self):

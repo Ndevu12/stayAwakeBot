@@ -3,9 +3,9 @@
 
 use saw_platform::shell_pattern;
 
-use saw_model::data_value::Value;
+use saw_utils::data_value::Value;
 use crate::matchers::content::{Corroborators, corroborated_whole};
-use saw_model::python_text::characters::is_word;
+use saw_utils::characters::is_word;
 
 use crate::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;

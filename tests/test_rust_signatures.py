@@ -6,13 +6,13 @@ import unittest
 import yaml
 
 from stayawake.bots.security.signatures import load_signatures
-from tests.support.detect_probe import REPO_ROOT, DetectProbeCase
+from tests.support.rust_probe import REPO_ROOT, ProbeCase
 
 PACKAGED = REPO_ROOT / "src" / "stayawake" / "bots" / "security" / "data" / "signatures.yml"
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
-class SignaturesMatchMain(DetectProbeCase):
+class SignaturesMatchMain(ProbeCase):
 
     def test_the_packaged_signatures_load_as_main_loads_them(self):
         main = json.loads(json.dumps(list(load_signatures().items()), default=str))

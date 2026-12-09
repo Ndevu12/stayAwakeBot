@@ -1,7 +1,7 @@
 //! Moves through text one character at a time, and answers the positions and character runs the
 //! instructions ask about.
 
-use saw_model::python_text::characters::is_word;
+use saw_utils::characters::is_word;
 
 use super::{Machine, Stop};
 use crate::patterns::program::{Position, Unit};

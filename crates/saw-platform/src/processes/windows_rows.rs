@@ -1,7 +1,7 @@
 //! Reads Windows processes from the system's own process query.
 
-use saw_model::data_value::Value;
-use saw_model::json_reader::loads;
+use saw_utils::data_value::Value;
+use saw_utils::json::reading::loads;
 use sha2::{Digest, Sha256};
 
 use super::identity::{Identity, Reading};

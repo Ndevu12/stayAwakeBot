@@ -11,7 +11,7 @@ pub use listing::{parent_map, program_path, ps_signature, snapshot, Process, Sna
 
 /// Split text into words. Takes the text. Returns the words.
 pub(crate) fn words(text: &str) -> Vec<&str> {
-    text.split(saw_model::python_text::characters::is_space).filter(|word| !word.is_empty()).collect()
+    text.split(saw_utils::characters::is_space).filter(|word| !word.is_empty()).collect()
 }
 
 /// Return the fields of a `/proc/<pid>/stat` line after the program name. Takes the line.

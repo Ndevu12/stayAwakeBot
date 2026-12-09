@@ -1,8 +1,8 @@
 //! Matches signature patterns over the scripts a `package.json` declares.
 
-use saw_model::data_value::Value;
-use saw_model::json_reader::JsonError;
-use crate::jsonc::{line_of_entry, load_jsonc, object_spans};
+use saw_utils::data_value::Value;
+use saw_utils::json::reading::JsonError;
+use saw_utils::jsonc::{line_of_entry, load_jsonc, object_spans};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::patterns::Pattern;
 use crate::signatures::{Signature, severity_of};

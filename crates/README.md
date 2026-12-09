@@ -7,12 +7,13 @@ branches, the merges) are in the `rust-rebuild` skill. This page covers the work
 
 | Layer | Crate | Holds |
 | --- | --- | --- |
-| 0 | `saw-model` | The shared vocabulary: requests, subjects, findings, verdicts, judgements |
-| 1 | `saw-platform` | Everything asked of the operating system, and the only `unsafe` code |
-| 2 | `saw-detect` | Reading content and matching signatures |
-| 3 | `saw-engine` | The engine every command shares |
-| 4 | `saw-domains`, `saw-act`, `saw-present` | Domain judges; carrying out a judgement; rendering it |
-| 5 | `saw-cli` and, once promoted, `saw-mcp` and `saw-git-standin` | The programs |
+| 0 | `saw-utils` | Pure helpers every crate shares: character and number rules, text encodings, and the JSON, JSON-with-comments and YAML readers and writer |
+| 1 | `saw-model` | The shared vocabulary: requests, subjects, findings, verdicts, judgements |
+| 2 | `saw-platform` | Everything asked of the operating system, and the only `unsafe` code |
+| 3 | `saw-detect` | Matching content against the signatures |
+| 4 | `saw-engine` | The engine every command shares |
+| 5 | `saw-domains`, `saw-act`, `saw-present` | Domain judges; carrying out a judgement; rendering it |
+| 6 | `saw-cli` and, once promoted, `saw-mcp` and `saw-git-standin` | The programs |
 
 A crate depends only on crates of a lower layer. `layers.toml` is the source; a new crate is placed
 there before it is used. The editor session crate under `src/stayawake/bots/mcp/session` still
