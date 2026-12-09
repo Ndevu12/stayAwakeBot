@@ -1,7 +1,7 @@
 //! Reads backslash escapes in text as Python reads `text.encode("latin-1", "backslashreplace")
 //! .decode("unicode_escape")`.
 
-use super::character_names::ascii_named;
+use super::character_names::named;
 
 /// Why escaped text does not decode.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,7 +12,7 @@ pub enum EscapeError {
     Truncated,
     /// A `\u` or `\U` escape names a surrogate or a value past the last code point.
     PastLastCodePoint,
-    /// A `\N{…}` escape is malformed or names no printable ASCII character.
+    /// A `\N{…}` escape is malformed or holds no name, alias or derived name of a character.
     NamedCharacter,
 }
 
@@ -88,7 +88,7 @@ pub fn decode(text: &str) -> Result<String, EscapeError> {
                 let close = units.get(at).filter(|open| **open == '{').and_then(|_| units[at..].iter().position(|ch| *ch == '}'));
                 let Some(close) = close.map(|offset| at + offset) else { return Err(EscapeError::NamedCharacter) };
                 let name: String = units[at + 1..close].iter().collect();
-                decoded.push(ascii_named(&name).ok_or(EscapeError::NamedCharacter)?);
+                decoded.push(named(&name).ok_or(EscapeError::NamedCharacter)?);
                 at = close + 1;
             }
             other => {

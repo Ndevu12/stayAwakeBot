@@ -1,5 +1,6 @@
 //! Text encodings: decoding UTF-8 and wide Unicode as main decodes them, text that may hold lone
-//! surrogates, backslash escapes, and the error text for text past ASCII.
+//! surrogates, backslash escapes, the Unicode character names they may hold, and the error text for
+//! text past ASCII.
 
 pub mod ascii;
 pub mod character_names;
