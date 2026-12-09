@@ -1,0 +1,61 @@
+//! Scalar text, which a double-quoted escape can give a lone surrogate Rust text cannot hold.
+
+/// The text of a scalar, as Python holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScalarText {
+    Text(String),
+    CodePoints(Vec<u32>),
+}
+
+impl ScalarText {
+    /// Return the text when Rust text can hold it. Returns it, or None when it holds a lone surrogate.
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            ScalarText::Text(text) => Some(text),
+            ScalarText::CodePoints(_) => None,
+        }
+    }
+
+    /// Return the code points of the text. Returns them.
+    pub fn code_points(&self) -> Vec<u32> {
+        match self {
+            ScalarText::Text(text) => text.chars().map(u32::from).collect(),
+            ScalarText::CodePoints(points) => points.clone(),
+        }
+    }
+}
+
+/// Text built a piece at a time, kept as Rust text until a lone surrogate arrives.
+#[derive(Default)]
+pub struct TextBuilder {
+    text: String,
+    code_points: Option<Vec<u32>>,
+}
+
+impl TextBuilder {
+    /// Add text to the end. Takes it.
+    pub fn push_str(&mut self, piece: &str) {
+        match &mut self.code_points {
+            Some(points) => points.extend(piece.chars().map(u32::from)),
+            None => self.text.push_str(piece),
+        }
+    }
+
+    /// Add a code point to the end. Takes it, which may be a lone surrogate.
+    pub fn push_code_point(&mut self, code: u32) {
+        if let (None, Some(ch)) = (&self.code_points, char::from_u32(code)) {
+            self.text.push(ch);
+            return;
+        }
+        let points = self.code_points.get_or_insert_with(|| self.text.chars().map(u32::from).collect());
+        points.push(code);
+    }
+
+    /// Finish the text. Returns it.
+    pub fn finish(self) -> ScalarText {
+        match self.code_points {
+            Some(points) => ScalarText::CodePoints(points),
+            None => ScalarText::Text(self.text),
+        }
+    }
+}
