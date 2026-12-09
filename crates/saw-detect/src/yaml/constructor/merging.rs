@@ -7,9 +7,10 @@ use std::rc::Rc;
 
 use super::super::nodes::{NodeId, NodeValue};
 use super::super::scanner::Scanned;
-use super::super::error::{PythonException, YamlError};
+use super::super::error::YamlError;
 use super::super::resolver::STR_TAG;
 use super::{Constructor, MAX_MERGE_CHAIN, MERGE_TAG, VALUE_TAG};
+use saw_model::python_text::exception::PythonException;
 
 /// The most pairs merging may step over before saw stops reading.
 pub const MAX_MERGE_STEPS: usize = 4_000_000;

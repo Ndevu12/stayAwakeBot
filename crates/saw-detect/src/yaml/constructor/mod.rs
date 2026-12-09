@@ -5,9 +5,9 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-use crate::data_value::{Document, Shared, Value, python_text_repr};
+use saw_model::data_value::{Document, Shared, Value, python_text_repr};
 
-use super::error::{Mark, PythonException, YamlError};
+use super::error::{Mark, YamlError};
 use super::nodes::{Node, NodeId, NodeValue};
 use super::scanner::Scanned;
 
@@ -18,6 +18,7 @@ mod timestamps;
 
 use folding::Fold;
 use merging::PairList;
+use saw_model::python_text::exception::PythonException;
 
 pub const MERGE_TAG: &str = "tag:yaml.org,2002:merge";
 pub const VALUE_TAG: &str = "tag:yaml.org,2002:value";

@@ -1,6 +1,6 @@
 //! Reads JSON with comments and trailing commas, and finds where a key or value sits in it.
 
-use crate::data_value::Value;
+use saw_model::data_value::Value;
 use crate::json_text;
 
 const BYTE_ORDER_MARK: char = '\u{feff}';

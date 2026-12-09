@@ -2,12 +2,13 @@
 
 use saw_model::python_text::numbers::int_from_text;
 
-use crate::data_value::python_text_repr;
+use saw_model::data_value::python_text_repr;
 
-use super::super::error::{Mark, PythonException, YamlError, quoted};
+use super::super::error::{Mark, YamlError, quoted};
 use super::super::reader::{is_break_or_end, is_space_or_end, is_word};
 use super::super::tokens::{DirectiveValue, Token, TokenKind};
 use super::{Scanned, Scanner};
+use saw_model::python_text::exception::PythonException;
 
 impl Scanner {
     pub(super) fn scan_directive(&mut self) -> Scanned<Token> {

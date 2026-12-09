@@ -8,7 +8,7 @@ use saw_platform::files::{self, Follow};
 
 use saw_model::python_text::utf8::decode_error_text;
 
-use crate::data_value::{Value, python_text_repr};
+use saw_model::data_value::{Value, python_text_repr};
 use crate::yaml;
 use crate::matchers::MATCHER_NAMES;
 

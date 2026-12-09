@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use saw_model::python_text::numbers::UnboundedInt;
+use crate::python_text::numbers::UnboundedInt;
 
 mod document;
 mod python_repr;

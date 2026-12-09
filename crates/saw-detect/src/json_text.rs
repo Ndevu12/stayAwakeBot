@@ -1,6 +1,6 @@
 //! Writes and reads JSON values as main's JSON library does.
 
-use crate::data_value::Value;
+use saw_model::data_value::Value;
 
 /// Quote text into a JSON string. Takes the text and whether to escape every character past ASCII.
 /// Returns the quoted string.

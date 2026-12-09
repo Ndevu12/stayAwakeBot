@@ -6,13 +6,14 @@ use std::rc::Rc;
 use saw_model::python_text::ascii::encode_error_text;
 use saw_model::python_text::numbers::{UnboundedInt, float_from_text, int_from_text};
 
-use crate::data_value::{Value, python_text_repr};
+use saw_model::data_value::{Value, python_text_repr};
 
-use super::super::error::{PythonException, YamlError};
+use super::super::error::YamlError;
 use super::super::nodes::{NodeId, NodeValue};
 use super::super::scanner::Scanned;
 use super::super::text::ScalarText;
 use super::{Constructor, MAX_VALUE_CHAIN, VALUE_TAG};
+use saw_model::python_text::exception::PythonException;
 
 fn index_error() -> YamlError {
     YamlError::python(PythonException::IndexError, "string index out of range".to_string())

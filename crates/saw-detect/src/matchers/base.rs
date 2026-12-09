@@ -3,7 +3,7 @@
 
 use saw_platform::shell_pattern;
 
-use crate::data_value::Value;
+use saw_model::data_value::Value;
 use crate::matchers::content::{Corroborators, corroborated_whole};
 use crate::patterns::{Pattern, PatternError, is_word_character};
 use crate::signatures::Signature;

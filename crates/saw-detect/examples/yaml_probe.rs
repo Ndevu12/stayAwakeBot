@@ -6,7 +6,7 @@ use std::io::{self, BufRead, Write};
 
 use serde_json::{Value as Json, json};
 
-use saw_detect::data_value::Value;
+use saw_model::data_value::Value;
 use saw_detect::yaml::{load, load_all};
 
 /// Write a value in typed-tree form, a shared collection numbered when first written and named

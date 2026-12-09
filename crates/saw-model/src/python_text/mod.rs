@@ -2,5 +2,6 @@
 
 pub mod ascii;
 pub mod characters;
+pub mod exception;
 pub mod numbers;
 pub mod utf8;

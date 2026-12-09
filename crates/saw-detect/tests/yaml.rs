@@ -1,7 +1,8 @@
 //! The YAML reader returns main's values and refusals, and stays bounded on hostile input.
 
-use saw_detect::data_value::{Value, documents_in_memory};
-use saw_detect::yaml::{MAX_NESTING, PythonException, load, load_all};
+use saw_model::data_value::{Value, documents_in_memory};
+use saw_detect::yaml::{MAX_NESTING, load, load_all};
+use saw_model::python_text::exception::PythonException;
 
 #[test]
 fn a_mapping_keeps_its_first_key_and_takes_the_last_value() {

@@ -1,6 +1,6 @@
 //! Parses one node: an alias, or a scalar or collection start with its anchor and tag.
 
-use crate::data_value::python_text_repr;
+use saw_model::data_value::python_text_repr;
 
 use super::super::scanner::Scanned;
 use super::super::text::ScalarText;

@@ -2,7 +2,8 @@
 
 use std::fmt;
 
-use crate::data_value::python_text_repr;
+use saw_model::data_value::python_text_repr;
+use saw_model::python_text::exception::PythonException;
 
 /// A position in the text: the character index, and the line and column counted from zero.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,20 +11,6 @@ pub struct Mark {
     pub index: usize,
     pub line: usize,
     pub column: usize,
-}
-
-/// The Python exception main's loader raises for an input.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PythonException {
-    YAMLError,
-    ValueError,
-    KeyError,
-    IndexError,
-    AttributeError,
-    OverflowError,
-    TypeError,
-    RecursionError,
-    BeyondSawLimit,
 }
 
 /// Why a YAML text could not be loaded, with the text main's loader shows for it.

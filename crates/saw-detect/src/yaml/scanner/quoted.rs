@@ -1,10 +1,11 @@
 //! Scans single- and double-quoted scalars, with every escape main's scanner reads.
 
-use super::super::error::{Mark, PythonException, YamlError, quoted};
+use super::super::error::{Mark, YamlError, quoted};
 use super::super::reader::{is_blank_or_end, is_break};
 use super::super::text::TextBuilder;
 use super::super::tokens::{Token, TokenKind};
 use super::{Scanned, Scanner};
+use saw_model::python_text::exception::PythonException;
 
 const DOUBLE_QUOTED: &str = "while scanning a double-quoted scalar";
 const QUOTED: &str = "while scanning a quoted scalar";

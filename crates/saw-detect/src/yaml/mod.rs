@@ -12,11 +12,11 @@ mod scanner;
 mod text;
 mod tokens;
 
-use crate::data_value::Value;
+use saw_model::data_value::Value;
 
 pub use composer::MAX_NESTING;
 pub use constructor::{MAX_MERGE_CHAIN, MAX_VALUE_CHAIN};
-pub use error::{PythonException, YamlError};
+pub use error::YamlError;
 
 use composer::Composer;
 use constructor::Constructor;

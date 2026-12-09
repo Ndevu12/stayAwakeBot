@@ -4,7 +4,7 @@ use std::fmt;
 
 use saw_model::finding::Severity;
 
-use crate::data_value::Value;
+use saw_model::data_value::Value;
 
 mod loading;
 

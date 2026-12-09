@@ -1,6 +1,5 @@
 //! Reads content and matches it against the signatures.
 
-pub mod data_value;
 pub mod extensions;
 pub mod json_text;
 pub mod jsonc;

@@ -3,13 +3,14 @@
 
 use std::collections::HashMap;
 
-use crate::data_value::python_text_repr;
+use saw_model::data_value::python_text_repr;
 
-use super::error::{Mark, PythonException, YamlError};
+use super::error::{Mark, YamlError};
 use super::parser::{Event, EventKind, Parser};
 use super::resolver::{DEFAULT_MAPPING_TAG, DEFAULT_SEQUENCE_TAG, resolve_scalar};
 use super::scanner::Scanned;
 use super::nodes::{Node, NodeId, NodeValue};
+use saw_model::python_text::exception::PythonException;
 
 /// The deepest nesting read, the depth at which main's composer runs out of Python's recursion limit.
 pub const MAX_NESTING: usize = 493;

@@ -1,6 +1,6 @@
 //! Finds where a key or a value sits in a JSON-with-comments document.
 
-use crate::data_value::Value;
+use saw_model::data_value::Value;
 use crate::json_text;
 
 use super::{code_only, find_text, string_end};

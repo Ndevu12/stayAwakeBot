@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use crate::data_value::Value;
+use saw_model::data_value::Value;
 use crate::extensions::extension_of;
 use crate::lines::split_lines;
 use crate::matchers::base::{ContentCheck, build_corroborated_loader_check, globs_ok};

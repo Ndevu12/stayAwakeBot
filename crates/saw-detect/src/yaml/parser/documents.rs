@@ -1,6 +1,6 @@
 //! Parses the stream's documents and the directives before each.
 
-use crate::data_value::python_text_repr;
+use saw_model::data_value::python_text_repr;
 
 use super::super::scanner::Scanned;
 use super::super::tokens::{DirectiveValue, TokenKind};
