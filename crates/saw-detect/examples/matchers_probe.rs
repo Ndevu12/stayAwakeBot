@@ -14,6 +14,7 @@ use saw_detect::matchers::heuristic::HeuristicMatcher;
 use saw_detect::matchers::npm_manifest::NpmManifestMatcher;
 use saw_detect::matchers::obfuscation::ObfuscationMatcher;
 use saw_detect::matchers::symlink::{LinkOnDisk, Links, SymlinkMatcher};
+use saw_detect::matchers::task_package_script::TaskPackageScriptMatcher;
 use saw_detect::matchers::{Matcher, Target};
 use saw_detect::signatures::load_signatures;
 
@@ -147,6 +148,7 @@ fn scan_answer(request: &Json) -> Json {
         "obfuscation" => Box::new(ObfuscationMatcher::new(Box::new(stand_in_analysis), corroborators(), every)),
         "heuristic" => Box::new(HeuristicMatcher::new(Box::new(stand_in_analysis), corroborators(), every)),
         "symlink" => Box::new(SymlinkMatcher::new(Box::new(stand_in_dependency_cache))),
+        "task-package-script" => Box::new(TaskPackageScriptMatcher::new(corroborators(), every)),
         other => return json!({"error": format!("no matcher {other}")}),
     };
     let served: Vec<_> = signatures.for_matcher(name).to_vec();

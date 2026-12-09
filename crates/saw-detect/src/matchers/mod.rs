@@ -2,13 +2,17 @@
 //! serves.
 
 pub mod base;
+pub mod command_shape;
 pub mod content;
 pub mod destructive;
+pub mod editor_task;
 pub mod filename;
 pub mod heuristic;
 pub mod npm_manifest;
 pub mod obfuscation;
+pub mod payload_command;
 pub mod symlink;
+pub mod task_package_script;
 
 use std::fmt;
 
