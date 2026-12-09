@@ -2252,6 +2252,137 @@ line_boundary 000A 000D
 line_boundary 001C 001E
 line_boundary 0085 0085
 line_boundary 2028 2029
+cased 0041 005A
+cased 0061 007A
+cased 00B5 00B5
+cased 00C0 00D6
+cased 00D8 00F6
+cased 00F8 0137
+cased 0139 018C
+cased 018E 01A9
+cased 01AC 01B9
+cased 01BC 01BD
+cased 01BF 01BF
+cased 01C4 0220
+cased 0222 0233
+cased 023A 0254
+cased 0256 0257
+cased 0259 0259
+cased 025B 025C
+cased 0260 0261
+cased 0263 0266
+cased 0268 026C
+cased 026F 026F
+cased 0271 0272
+cased 0275 0275
+cased 027D 027D
+cased 0280 0280
+cased 0282 0283
+cased 0287 028C
+cased 0292 0292
+cased 029D 029E
+cased 0345 0345
+cased 0370 0373
+cased 0376 0377
+cased 037B 037D
+cased 037F 037F
+cased 0386 0386
+cased 0388 038A
+cased 038C 038C
+cased 038E 03A1
+cased 03A3 03D1
+cased 03D5 03F5
+cased 03F7 03FB
+cased 03FD 0481
+cased 048A 052F
+cased 0531 0556
+cased 0561 0587
+cased 10A0 10C5
+cased 10C7 10C7
+cased 10CD 10CD
+cased 10D0 10FA
+cased 10FD 10FF
+cased 13A0 13F5
+cased 13F8 13FD
+cased 1C80 1C8A
+cased 1C90 1CBA
+cased 1CBD 1CBF
+cased 1D79 1D79
+cased 1D7D 1D7D
+cased 1D8E 1D8E
+cased 1E00 1E9B
+cased 1E9E 1E9E
+cased 1EA0 1F15
+cased 1F18 1F1D
+cased 1F20 1F45
+cased 1F48 1F4D
+cased 1F50 1F57
+cased 1F59 1F59
+cased 1F5B 1F5B
+cased 1F5D 1F5D
+cased 1F5F 1F7D
+cased 1F80 1FB4
+cased 1FB6 1FBC
+cased 1FBE 1FBE
+cased 1FC2 1FC4
+cased 1FC6 1FCC
+cased 1FD0 1FD3
+cased 1FD6 1FDB
+cased 1FE0 1FEC
+cased 1FF2 1FF4
+cased 1FF6 1FFC
+cased 2126 2126
+cased 212A 212B
+cased 2132 2132
+cased 214E 214E
+cased 2160 217F
+cased 2183 2184
+cased 24B6 24E9
+cased 2C00 2C70
+cased 2C72 2C73
+cased 2C75 2C76
+cased 2C7E 2CE3
+cased 2CEB 2CEE
+cased 2CF2 2CF3
+cased 2D00 2D25
+cased 2D27 2D27
+cased 2D2D 2D2D
+cased A640 A66D
+cased A680 A69B
+cased A722 A72F
+cased A732 A76F
+cased A779 A787
+cased A78B A78D
+cased A790 A794
+cased A796 A7AE
+cased A7B0 A7CD
+cased A7D0 A7D1
+cased A7D6 A7DC
+cased A7F5 A7F6
+cased AB53 AB53
+cased AB70 ABBF
+cased FB00 FB06
+cased FB13 FB17
+cased FF21 FF3A
+cased FF41 FF5A
+cased 10400 1044F
+cased 104B0 104D3
+cased 104D8 104FB
+cased 10570 1057A
+cased 1057C 1058A
+cased 1058C 10592
+cased 10594 10595
+cased 10597 105A1
+cased 105A3 105B1
+cased 105B3 105B9
+cased 105BB 105BC
+cased 10C80 10CB2
+cased 10CC0 10CF2
+cased 10D50 10D65
+cased 10D70 10D85
+cased 118A0 118DF
+cased 16E40 16E7F
+cased 1E900 1E943
 decimal 0030 0039 0
 decimal 0660 0669 0
 decimal 06F0 06F9 0
@@ -2328,3 +2459,240 @@ decimal 1E4F0 1E4F9 0
 decimal 1E5F1 1E5FA 0
 decimal 1E950 1E959 0
 decimal 1FBF0 1FBF9 0
+lower 0041 005A 1 32
+lower 00C0 00D6 1 32
+lower 00D8 00DE 1 32
+lower 0100 012E 2 1
+lower 0130 0130 1 -199
+lower 0132 0136 2 1
+lower 0139 0147 2 1
+lower 014A 0176 2 1
+lower 0178 0178 1 -121
+lower 0179 017D 2 1
+lower 0181 0181 1 210
+lower 0182 0184 2 1
+lower 0186 0186 1 206
+lower 0187 0187 1 1
+lower 0189 018A 1 205
+lower 018B 018B 1 1
+lower 018E 018E 1 79
+lower 018F 018F 1 202
+lower 0190 0190 1 203
+lower 0191 0191 1 1
+lower 0193 0193 1 205
+lower 0194 0194 1 207
+lower 0196 0196 1 211
+lower 0197 0197 1 209
+lower 0198 0198 1 1
+lower 019C 019C 1 211
+lower 019D 019D 1 213
+lower 019F 019F 1 214
+lower 01A0 01A4 2 1
+lower 01A6 01A6 1 218
+lower 01A7 01A7 1 1
+lower 01A9 01A9 1 218
+lower 01AC 01AC 1 1
+lower 01AE 01AE 1 218
+lower 01AF 01AF 1 1
+lower 01B1 01B2 1 217
+lower 01B3 01B5 2 1
+lower 01B7 01B7 1 219
+lower 01B8 01B8 1 1
+lower 01BC 01BC 1 1
+lower 01C4 01C4 1 2
+lower 01C5 01C5 1 1
+lower 01C7 01C7 1 2
+lower 01C8 01C8 1 1
+lower 01CA 01CA 1 2
+lower 01CB 01DB 2 1
+lower 01DE 01EE 2 1
+lower 01F1 01F1 1 2
+lower 01F2 01F4 2 1
+lower 01F6 01F6 1 -97
+lower 01F7 01F7 1 -56
+lower 01F8 021E 2 1
+lower 0220 0220 1 -130
+lower 0222 0232 2 1
+lower 023A 023A 1 10795
+lower 023B 023B 1 1
+lower 023D 023D 1 -163
+lower 023E 023E 1 10792
+lower 0241 0241 1 1
+lower 0243 0243 1 -195
+lower 0244 0244 1 69
+lower 0245 0245 1 71
+lower 0246 024E 2 1
+lower 0370 0372 2 1
+lower 0376 0376 1 1
+lower 037F 037F 1 116
+lower 0386 0386 1 38
+lower 0388 038A 1 37
+lower 038C 038C 1 64
+lower 038E 038F 1 63
+lower 0391 03A1 1 32
+lower 03A3 03AB 1 32
+lower 03CF 03CF 1 8
+lower 03D8 03EE 2 1
+lower 03F4 03F4 1 -60
+lower 03F7 03F7 1 1
+lower 03F9 03F9 1 -7
+lower 03FA 03FA 1 1
+lower 03FD 03FF 1 -130
+lower 0400 040F 1 80
+lower 0410 042F 1 32
+lower 0460 0480 2 1
+lower 048A 04BE 2 1
+lower 04C0 04C0 1 15
+lower 04C1 04CD 2 1
+lower 04D0 052E 2 1
+lower 0531 0556 1 48
+lower 10A0 10C5 1 7264
+lower 10C7 10C7 1 7264
+lower 10CD 10CD 1 7264
+lower 13A0 13EF 1 38864
+lower 13F0 13F5 1 8
+lower 1C89 1C89 1 1
+lower 1C90 1CBA 1 -3008
+lower 1CBD 1CBF 1 -3008
+lower 1E00 1E94 2 1
+lower 1E9E 1E9E 1 -7615
+lower 1EA0 1EFE 2 1
+lower 1F08 1F0F 1 -8
+lower 1F18 1F1D 1 -8
+lower 1F28 1F2F 1 -8
+lower 1F38 1F3F 1 -8
+lower 1F48 1F4D 1 -8
+lower 1F59 1F5F 2 -8
+lower 1F68 1F6F 1 -8
+lower 1F88 1F8F 1 -8
+lower 1F98 1F9F 1 -8
+lower 1FA8 1FAF 1 -8
+lower 1FB8 1FB9 1 -8
+lower 1FBA 1FBB 1 -74
+lower 1FBC 1FBC 1 -9
+lower 1FC8 1FCB 1 -86
+lower 1FCC 1FCC 1 -9
+lower 1FD8 1FD9 1 -8
+lower 1FDA 1FDB 1 -100
+lower 1FE8 1FE9 1 -8
+lower 1FEA 1FEB 1 -112
+lower 1FEC 1FEC 1 -7
+lower 1FF8 1FF9 1 -128
+lower 1FFA 1FFB 1 -126
+lower 1FFC 1FFC 1 -9
+lower 2126 2126 1 -7517
+lower 212A 212A 1 -8383
+lower 212B 212B 1 -8262
+lower 2132 2132 1 28
+lower 2160 216F 1 16
+lower 2183 2183 1 1
+lower 24B6 24CF 1 26
+lower 2C00 2C2F 1 48
+lower 2C60 2C60 1 1
+lower 2C62 2C62 1 -10743
+lower 2C63 2C63 1 -3814
+lower 2C64 2C64 1 -10727
+lower 2C67 2C6B 2 1
+lower 2C6D 2C6D 1 -10780
+lower 2C6E 2C6E 1 -10749
+lower 2C6F 2C6F 1 -10783
+lower 2C70 2C70 1 -10782
+lower 2C72 2C72 1 1
+lower 2C75 2C75 1 1
+lower 2C7E 2C7F 1 -10815
+lower 2C80 2CE2 2 1
+lower 2CEB 2CED 2 1
+lower 2CF2 2CF2 1 1
+lower A640 A66C 2 1
+lower A680 A69A 2 1
+lower A722 A72E 2 1
+lower A732 A76E 2 1
+lower A779 A77B 2 1
+lower A77D A77D 1 -35332
+lower A77E A786 2 1
+lower A78B A78B 1 1
+lower A78D A78D 1 -42280
+lower A790 A792 2 1
+lower A796 A7A8 2 1
+lower A7AA A7AA 1 -42308
+lower A7AB A7AB 1 -42319
+lower A7AC A7AC 1 -42315
+lower A7AD A7AD 1 -42305
+lower A7AE A7AE 1 -42308
+lower A7B0 A7B0 1 -42258
+lower A7B1 A7B1 1 -42282
+lower A7B2 A7B2 1 -42261
+lower A7B3 A7B3 1 928
+lower A7B4 A7C2 2 1
+lower A7C4 A7C4 1 -48
+lower A7C5 A7C5 1 -42307
+lower A7C6 A7C6 1 -35384
+lower A7C7 A7C9 2 1
+lower A7CB A7CB 1 -42343
+lower A7CC A7CC 1 1
+lower A7D0 A7D0 1 1
+lower A7D6 A7DA 2 1
+lower A7DC A7DC 1 -42561
+lower A7F5 A7F5 1 1
+lower FF21 FF3A 1 32
+lower 10400 10427 1 40
+lower 104B0 104D3 1 40
+lower 10570 1057A 1 39
+lower 1057C 1058A 1 39
+lower 1058C 10592 1 39
+lower 10594 10595 1 39
+lower 10C80 10CB2 1 64
+lower 10D50 10D65 1 32
+lower 118A0 118BF 1 32
+lower 16E40 16E5F 1 32
+lower 1E900 1E921 1 34
+fold 0069 0131
+fold 0073 017F
+fold 00B5 03BC
+fold 0131 0069
+fold 017F 0073
+fold 0345 03B9 1FBE
+fold 0390 1FD3
+fold 03B0 1FE3
+fold 03B2 03D0
+fold 03B5 03F5
+fold 03B8 03D1
+fold 03B9 0345 1FBE
+fold 03BA 03F0
+fold 03BC 00B5
+fold 03C0 03D6
+fold 03C1 03F1
+fold 03C2 03C3
+fold 03C3 03C2
+fold 03C6 03D5
+fold 03D0 03B2
+fold 03D1 03B8
+fold 03D5 03C6
+fold 03D6 03C0
+fold 03F0 03BA
+fold 03F1 03C1
+fold 03F5 03B5
+fold 0432 1C80
+fold 0434 1C81
+fold 043E 1C82
+fold 0441 1C83
+fold 0442 1C84 1C85
+fold 044A 1C86
+fold 0463 1C87
+fold 1C80 0432
+fold 1C81 0434
+fold 1C82 043E
+fold 1C83 0441
+fold 1C84 0442 1C85
+fold 1C85 0442 1C84
+fold 1C86 044A
+fold 1C87 0463
+fold 1C88 A64B
+fold 1E61 1E9B
+fold 1E9B 1E61
+fold 1FBE 0345 03B9
+fold 1FD3 0390
+fold 1FE3 03B0
+fold A64B 1C88
+fold FB05 FB06
+fold FB06 FB05

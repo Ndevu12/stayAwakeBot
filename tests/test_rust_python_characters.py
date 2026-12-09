@@ -8,11 +8,18 @@ import subprocess
 import unicodedata
 import unittest
 
-from tests.support.python_characters import DATA_FILE, RULES, read_data, render, rule_ranges
+import _sre
+
+from tests.support.python_characters import DATA_FILE, EXTRA_CASES, RULES, read_data, render, rule_ranges
 
 from tests.support.detect_probe import REPO_ROOT, TARGET_DIR
 
 _SURROGATES = set(range(0xD800, 0xE000))
+_CASE_GAINED_IN = {(16, 0): {0x019B, 0x0264}, (17, 0): {0xA7D3, 0xA7D5}}
+
+
+def _unicode(version: str) -> tuple[int, int]:
+    return tuple(int(part) for part in version.split(".")[:2])
 
 
 def _codes(ranges) -> set[int]:
@@ -29,6 +36,7 @@ def _python_answers() -> dict:
     answers["decimal"] = {code: unicodedata.decimal(chr(code)) for code in range(0x110000)
                           if unicodedata.decimal(chr(code), None) is not None}
     answers["isdecimal"] = set(answers["decimal"])
+    answers["lower"] = {code: _sre.unicode_tolower(code) for code in range(0x110000) if _sre.unicode_tolower(code) != code}
     return answers
 
 
@@ -62,6 +70,19 @@ class CharactersMatchPython(unittest.TestCase):
         rust, python = _values(self.rust["decimal"]), self.python["decimal"]
         residual = {code for code in set(rust) | set(python) if rust.get(code) != python.get(code)}
         self._assert_differs_only_where_assignment_does("decimal", residual)
+
+    def test_sre_lowers_and_cases_each_character_as_python_does(self):
+        rust_lower, python_lower = {code: lowered for code, lowered in self.rust["lower"]}, self.python["lower"]
+        residual = {code for code in set(rust_lower) | set(python_lower) if rust_lower.get(code) != python_lower.get(code)}
+        self._assert_differs_only_where_assignment_does("lower", residual)
+        cased = _codes(self.rust["cased"]) ^ self.python["cased"]
+        low, high = sorted((_unicode(self.data["unicode"]), _unicode(unicodedata.unidata_version)))
+        gained = set().union(*(codes for version, codes in _CASE_GAINED_IN.items() if low < version <= high))
+        self.assertEqual(sorted(cased & gained), sorted(gained))
+        self._assert_differs_only_where_assignment_does("cased", cased - gained)
+
+    def test_sre_counts_the_same_further_cases_as_python(self):
+        self.assertEqual({code: tuple(others) for code, others in self.rust["fold"]}, dict(EXTRA_CASES))
 
     def test_surrogates_hold_no_rule_in_python(self):
         for name, rule in RULES.items():

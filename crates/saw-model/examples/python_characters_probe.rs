@@ -22,6 +22,16 @@ fn holds(rule: fn(char) -> bool) -> Json {
     ranges(|ch| rule(ch).then_some(0))
 }
 
+fn lowered() -> Json {
+    let lowered = (0..0x11_0000).filter_map(char::from_u32).filter(|ch| characters::lowercase(*ch) != *ch);
+    Json::Array(lowered.map(|ch| json!([u32::from(ch), u32::from(characters::lowercase(ch))])).collect())
+}
+
+fn folds() -> Json {
+    let folds = (0..0x11_0000).filter_map(char::from_u32).filter(|ch| !characters::other_cases(*ch).is_empty());
+    Json::Array(folds.map(|ch| json!([u32::from(ch), characters::other_cases(ch).iter().map(|other| u32::from(*other)).collect::<Vec<_>>()])).collect())
+}
+
 fn main() {
     let answers = json!({
         "space": holds(characters::is_space),
@@ -31,6 +41,9 @@ fn main() {
         "line_boundary": holds(characters::is_line_boundary),
         "decimal": ranges(characters::decimal_value),
         "isdecimal": holds(characters::is_decimal),
+        "cased": holds(characters::is_cased),
+        "lower": lowered(),
+        "fold": folds(),
     });
     println!("{answers}");
 }
