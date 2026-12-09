@@ -1,4 +1,4 @@
-"""What main's Python `re` answers for a pattern, in the shape saw-detect's patterns probe answers,
+"""What main's Python `re` answers for a pattern, in the shape saw-utils' patterns probe answers,
 and every pattern main's ported detection code matches with."""
 import re
 from pathlib import Path
@@ -63,4 +63,25 @@ def python_answers(source: str, ignore_case: bool, text: str, starts: list[int],
     answers = {mode: [_one(calls[mode](text, start)) for start in starts] for mode in modes if mode in calls}
     if "finditer" in modes:
         answers["finditer"] = [_one(found) for found in rx.finditer(text)]
+    return answers
+
+
+def _spans(found):
+    if found is None:
+        return None
+    groups = [None if found.span(number) == (-1, -1) else list(found.span(number)) for number in range(1, found.re.groups + 1)]
+    return {"span": [found.start(), found.end()], "groups": groups}
+
+
+def python_point_answers(source: str, ignore_case: bool, text: str, starts: list[int], modes: list[str]) -> dict:
+    """Answer a probe request that sends its text as code points with Python's `re`. Takes the
+    pattern, whether it ignores case, the text, the starts and the modes. Returns whether it matches
+    anywhere and the spans each mode finds, or the error kind when Python refuses the pattern."""
+    try:
+        rx = re.compile(source, re.IGNORECASE if ignore_case else 0)
+    except (re.error, OverflowError, ValueError):
+        return {"error": "invalid"}
+    calls = {"search": rx.search, "match": rx.match, "fullmatch": rx.fullmatch}
+    answers = {"matches": rx.search(text) is not None}
+    answers.update({mode: [_spans(calls[mode](text, start)) for start in starts] for mode in modes})
     return answers

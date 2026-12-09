@@ -1,7 +1,6 @@
 //! Parses a command line saw accepts.
 
 mod parse;
-mod quoting;
 mod word_kinds;
 pub mod value_types;
 

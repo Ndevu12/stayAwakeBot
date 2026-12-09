@@ -118,7 +118,7 @@ class EachHomeCatchesItsViolation(unittest.TestCase):
     def test_a_capability_inside_its_home_is_allowed(self):
         self._write("crates/saw-platform/src/programs/mod.rs", "use std::process::Command;\n")
         self._write("crates/saw-platform/src/network/mod.rs", "use std::net::TcpListener;\n")
-        self._write("crates/saw-detect/src/patterns/mod.rs", "use regex::Regex;\n")
+        self._write("crates/saw-utils/src/patterns/mod.rs", "use regex::Regex;\n")
         self._write("crates/saw-engine/src/policy/mod.rs", "fn f() { load_signatures(None); }\n")
         self._write("crates/saw-detect/src/signatures/loading.rs", "pub fn load_signatures(p: P) {}\n")
         self.assertEqual(home_problems(self.root), [])

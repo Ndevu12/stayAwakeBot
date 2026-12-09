@@ -2,9 +2,11 @@
 
 use std::sync::LazyLock;
 
+use saw_utils::data_value::Value;
+
 use crate::matchers::base::{evidence, globs_ok};
-use crate::matchers::{MatchedFinding, Matcher, Target, finding_of};
-use crate::patterns::{Found, Pattern, PatternError};
+use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use saw_utils::patterns::{Found, Pattern, PatternError};
 use crate::signatures::Signature;
 
 const CORROBORATION_RADIUS: usize = 2_000;
@@ -74,7 +76,11 @@ pub fn matching_signatures<'s, 't>(
     let mut fired = Vec::new();
     let mut lowered: Option<String> = None;
     for (signature, pattern) in signatures {
-        if let Some(prefilter) = signature.non_empty_text("prefilter") {
+        let prefilter = match signature.get("prefilter") {
+            Some(Value::TextWithSurrogates(_)) => continue,
+            _ => signature.non_empty_text("prefilter"),
+        };
+        if let Some(prefilter) = prefilter {
             let lowered = lowered.get_or_insert_with(|| text.to_lowercase());
             if !lowered.contains(prefilter) {
                 continue;
@@ -112,10 +118,10 @@ impl Matcher for ContentMatcher {
         true
     }
 
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError> {
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let mut compiled = Vec::new();
         for signature in signatures {
-            if let Some(pattern) = signature.non_empty_text("pattern") {
+            if let Some(pattern) = signature.pattern()? {
                 compiled.push((signature, Pattern::ignoring_case(pattern)?));
             }
         }

@@ -3,9 +3,8 @@
 use crate::extensions::{BINARY_MAGIC, DENSE_TEXT_EXTS, FONT_MAGIC, extension_of, is_source_ext};
 use crate::matchers::base::build_corroborated_loader_check;
 use crate::matchers::content::Corroborators;
-use crate::matchers::{MatchedFinding, Matcher, Target, finding_of};
+use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalyzeFile, is_generated_context};
-use crate::patterns::PatternError;
 use crate::signatures::Signature;
 
 /// The matcher of packed code.
@@ -47,8 +46,8 @@ impl Matcher for ObfuscationMatcher {
         true
     }
 
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError> {
-        let of_kind = |kind: &str| signatures.iter().find(|signature| signature.get("kind").map(|value| value.python_str()).as_deref() == Some(kind));
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
+        let of_kind = |kind: &str| signatures.iter().find(|signature| signature.get("kind").map(|value| value.display_text()).as_deref() == Some(kind));
         let source = of_kind("obfuscated-file");
         let build_artifact = of_kind("obfuscated-build-artifact");
         let inspect_build_outputs = target.scan_build_outputs() && build_artifact.is_some();

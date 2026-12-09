@@ -1,9 +1,11 @@
 //! Matches signature patterns over the scripts a `package.json` declares.
 
-use saw_model::data_value::Value;
-use crate::jsonc::{line_of_entry, load_jsonc, object_spans};
-use crate::matchers::{MatchedFinding, Matcher, Target, finding_of};
-use crate::patterns::{Pattern, PatternError};
+use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::json::reading::JsonError;
+use saw_utils::jsonc::{line_of_entry, load_jsonc, object_spans};
+use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::{Signature, severity_of};
 
 /// The scripts npm runs when a package is installed, in the order it runs them.
@@ -25,23 +27,34 @@ pub fn stated_at<'s>(signature: &'s Signature, field: &str, path: &str) -> Optio
 }
 
 /// List the scripts a `package.json` declares. Takes its text. Returns `(key, command)` pairs in
-/// file order, none when it holds no scripts.
-pub fn all_scripts(text: &str) -> Vec<(String, String)> {
-    let Some(Value::Map(scripts)) = load_jsonc(text).as_ref().and_then(|document| document.get("scripts")) else { return Vec::new() };
-    scripts.iter().filter_map(|(key, value)| Some((key.as_text()?.to_string(), value.as_text()?.to_string()))).collect()
+/// file order, lone surrogates kept, none when it holds no scripts, or the error main raises
+/// reading it.
+pub fn all_scripts(text: &str) -> Result<Vec<(SurrogateText, SurrogateText)>, JsonError> {
+    let Some(Value::Map(scripts)) = load_jsonc(text)?.and_then(|document| document.get("scripts")) else { return Ok(Vec::new()) };
+    Ok(scripts.iter().filter_map(|(key, value)| Some((key.to_surrogate_text()?, value.to_surrogate_text()?))).collect())
 }
 
 /// List the install-time scripts a `package.json` runs. Takes its text. Returns `(key, command)`
-/// pairs in lifecycle order, none when it holds no scripts.
-pub fn lifecycle_scripts(text: &str) -> Vec<(String, String)> {
-    let document = load_jsonc(text);
-    let Some(Value::Map(scripts)) = document.as_ref().and_then(|document| document.get("scripts")) else { return Vec::new() };
-    NPM_LIFECYCLE_KEYS
+/// pairs in lifecycle order, lone surrogates kept, none when it holds no scripts, or the error main
+/// raises reading it.
+pub fn lifecycle_scripts(text: &str) -> Result<Vec<(String, SurrogateText)>, JsonError> {
+    let Some(Value::Map(scripts)) = load_jsonc(text)?.and_then(|document| document.get("scripts")) else { return Ok(Vec::new()) };
+    Ok(NPM_LIFECYCLE_KEYS
         .iter()
         .filter_map(|key| {
-            scripts.iter().find(|(name, _)| name.as_text() == Some(key)).and_then(|(_, value)| value.as_text().map(|command| (key.to_string(), command.to_string())))
+            let (_, value) = scripts.iter().find(|(name, _)| name.as_text() == Some(key))?;
+            Some((key.to_string(), value.to_surrogate_text()?))
         })
-        .collect()
+        .collect())
+}
+
+/// Tell whether a pattern matches a script's command. Takes the pattern and the command. Returns the
+/// answer, or why the search stopped.
+fn command_matches(pattern: &Pattern, command: &SurrogateText) -> Result<bool, PatternError> {
+    match command {
+        SurrogateText::Text(text) => pattern.is_match(text),
+        SurrogateText::CodePoints(points) => pattern.is_match_code_points(points),
+    }
 }
 
 /// The matcher of `package.json` scripts.
@@ -56,11 +69,11 @@ impl Matcher for NpmManifestMatcher {
         true
     }
 
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError> {
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let mut lifecycle = Vec::new();
         let mut run = Vec::new();
         for signature in signatures {
-            let Some(pattern) = signature.non_empty_text("pattern") else { continue };
+            let Some(pattern) = signature.pattern()? else { continue };
             let compiled = (signature, Pattern::ignoring_case(pattern)?);
             if signature.text("scripts") == Some("run") { run.push(compiled) } else { lifecycle.push(compiled) }
         }
@@ -71,19 +84,21 @@ impl Matcher for NpmManifestMatcher {
             }
             let text = target.read_text(&path).unwrap_or_default();
             let span = object_spans(&text, "scripts").first().copied();
-            for (key, command) in all_scripts(&text) {
-                let applicable: Vec<&(&Signature, Pattern)> =
-                    lifecycle.iter().filter(|_| NPM_LIFECYCLE_KEYS.contains(&key.as_str())).chain(run.iter()).collect();
+            let scripts = all_scripts(&text).map_err(|error| MatcherError::Unreadable { path: path.clone(), error })?;
+            for (key, command) in scripts {
+                let lifecycle_key = key.as_str().is_some_and(|key| NPM_LIFECYCLE_KEYS.contains(&key));
+                let applicable: Vec<&(&Signature, Pattern)> = lifecycle.iter().filter(|_| lifecycle_key).chain(run.iter()).collect();
                 if applicable.is_empty() {
                     continue;
                 }
                 let line = line_of_entry(&text, &key, &command, span);
                 for (signature, pattern) in applicable {
-                    if pattern.is_match(&command)? {
+                    if command_matches(pattern, &command)? {
                         let mut finding = finding_of(signature, &path);
                         finding.severity = severity_of(stated_at(signature, "severity", &path));
                         finding.line = line;
-                        finding.evidence = Some(format!("{key}: {}", command.chars().take(80).collect::<String>()));
+                        let shown: String = command.with_surrogates_replaced().chars().take(80).collect();
+                        finding.evidence = Some(format!("{}: {shown}", key.with_surrogates_replaced()));
                         finding.vector = Some(signature.category());
                         findings.push(MatchedFinding { finding, matched_text: None });
                     }

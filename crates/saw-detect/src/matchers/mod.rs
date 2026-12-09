@@ -9,9 +9,12 @@ pub mod heuristic;
 pub mod npm_manifest;
 pub mod obfuscation;
 
-use saw_model::finding::{Confidence, Finding, Remediation};
+use std::fmt;
 
-use crate::patterns::PatternError;
+use saw_model::finding::{Confidence, Finding, Remediation};
+use saw_utils::json::reading::JsonError;
+
+use saw_utils::patterns::PatternError;
 use crate::signatures::Signature;
 
 /// The name of every matcher a signature may name, in the order main registers them.
@@ -70,10 +73,36 @@ pub trait Matcher {
     fn partitionable(&self) -> bool;
 
     /// Scan a folder. Takes what to read and the signatures this matcher serves. Returns the
-    /// findings in the order they were found, or why a pattern does not compile or a search ran past
-    /// its step budget and left the scan incomplete.
-    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError>;
+    /// findings in the order they were found, or why the scan stopped incomplete: a pattern that
+    /// does not compile or ran past its step budget, or a file main's reader raises on.
+    fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError>;
 }
+
+/// Why a matcher stopped before scanning the whole folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MatcherError {
+    /// A pattern does not compile or ran past its step budget.
+    Pattern(PatternError),
+    /// A file raised an error main's reader lets through, named by its path in the folder.
+    Unreadable { path: String, error: JsonError },
+}
+
+impl From<PatternError> for MatcherError {
+    fn from(error: PatternError) -> MatcherError {
+        MatcherError::Pattern(error)
+    }
+}
+
+impl fmt::Display for MatcherError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MatcherError::Pattern(error) => error.fmt(formatter),
+            MatcherError::Unreadable { path, error } => write!(formatter, "{path}: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for MatcherError {}
 
 /// Read a remediation verb. Takes the verb. Returns the remediation, manual when the verb names none.
 pub fn remediation_of(verb: &str) -> Remediation {

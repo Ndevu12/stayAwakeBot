@@ -1,4 +1,4 @@
-"""saw-detect reads each construct of Python's pattern syntax, with and without each flag, exactly as
+"""saw-utils reads each construct of Python's pattern syntax, with and without each flag, exactly as
 Python's `re` does, refuses what it does not take, and a seeded fuzz of patterns finds no difference."""
 import random
 import re
@@ -6,7 +6,7 @@ import shutil
 import sys
 import unittest
 
-from tests.support.detect_probe import DetectProbeCase
+from tests.support.rust_probe import ProbeCase
 from tests.support.patterns_oracle import python_answers
 
 MODES = ["search", "match", "fullmatch", "finditer"]
@@ -50,8 +50,9 @@ def _expected(source: str, ignore_case: bool, text: str, starts: list[int]) -> d
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
-class PatternSyntaxReadsAsMainReadsIt(DetectProbeCase):
+class PatternSyntaxReadsAsMainReadsIt(ProbeCase):
 
+    package = "saw-utils"
     example = "patterns_probe"
 
     def _assert_answers_as_python(self, cases: list[tuple[str, bool, str]]) -> int:

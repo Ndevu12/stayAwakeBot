@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ordered::Ordered;
+use saw_utils::json::ordered::Ordered;
 
 /// The system saw is running on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

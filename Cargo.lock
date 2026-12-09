@@ -116,6 +116,7 @@ dependencies = [
  "saw-model",
  "saw-platform",
  "saw-present",
+ "saw-utils",
  "serde_json",
 ]
 
@@ -125,6 +126,7 @@ version = "0.0.0"
 dependencies = [
  "saw-model",
  "saw-platform",
+ "saw-utils",
  "serde",
  "serde_json",
 ]
@@ -150,6 +152,7 @@ dependencies = [
 name = "saw-model"
 version = "0.0.0"
 dependencies = [
+ "saw-utils",
  "serde",
  "serde_json",
 ]
@@ -160,6 +163,7 @@ version = "0.0.0"
 dependencies = [
  "libc",
  "saw-model",
+ "saw-utils",
  "serde_json",
  "sha2",
  "windows-sys",
@@ -170,6 +174,15 @@ name = "saw-present"
 version = "0.0.0"
 dependencies = [
  "saw-model",
+ "saw-utils",
+]
+
+[[package]]
+name = "saw-utils"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

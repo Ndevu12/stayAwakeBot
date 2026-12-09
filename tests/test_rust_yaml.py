@@ -1,4 +1,4 @@
-"""saw-detect reads YAML exactly as main's loader does: the same values, refusals and error text."""
+"""saw-utils reads YAML exactly as main's loader does: the same values, refusals and error text."""
 import json
 import random
 import re
@@ -9,8 +9,8 @@ import unittest
 
 import yaml
 
-from tests.support.detect_probe import REPO_ROOT, DetectProbeCase
-from tests.support.yaml_corpus import COLLECTIONS, DOCUMENT_STREAMS, MALFORMED, SCALARS
+from tests.support.rust_probe import REPO_ROOT, ProbeCase
+from tests.support.yaml_corpus import COLLECTIONS, DOCUMENT_STREAMS, LONG_FLOATS, MALFORMED, SCALARS
 from tests.support.yaml_reference import REFERENCE_VERSION, main_answer
 
 FUZZ_SEED = 20261209
@@ -41,7 +41,7 @@ def unescaped(match: re.Match) -> str:
     return chr(int(match[1][1:], 16)) if int(match[1][1:], 16) >= 0x80 else match[0]
 
 
-def read_differently_by_this_python(text: str, rust: dict, main: dict) -> bool:
+def read_differently_by_this_interpreter(text: str, rust: dict, main: dict) -> bool:
     """Tell whether a difference is one the running Python makes and Python 3.14 does not, or the
     known gap of saw's text repr: non-ASCII characters Python escapes. Takes the text and both
     answers. Returns the answer."""
@@ -56,14 +56,15 @@ def read_differently_by_this_python(text: str, rust: dict, main: dict) -> bool:
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
-class YamlReadsAsMainReadsIt(DetectProbeCase):
-    example = "yaml_probe"
+class YamlReadsAsMainReadsIt(ProbeCase):
+    package = "saw-utils"
+    example = "documents_probe"
 
     def assert_same_as_main(self, texts: list[str], every_document: bool = False):
         answers = self.probe([{"utf8_hex": text.encode().hex(), "all": every_document} for text in texts])
         expected = [main_answer(text, every_document) for text in texts]
         differing = [(text, rust, main) for text, rust, main in zip(texts, answers, expected)
-                     if rust != main and not read_differently_by_this_python(text, rust, main)]
+                     if rust != main and not read_differently_by_this_interpreter(text, rust, main)]
         self.assertEqual(differing[:5], [], f"{len(differing)} of {len(texts)} texts read differently")
 
     def outcomes(self, texts: list[str]) -> list[str]:
@@ -81,7 +82,7 @@ class YamlReadsAsMainReadsIt(DetectProbeCase):
         self.assert_same_as_main(texts)
 
     def test_every_scalar_style_resolves_and_constructs_as_main_does(self):
-        self.assert_same_as_main(SCALARS + [f"key: {scalar}\n" for scalar in SCALARS] + [f"[{s}]" for s in SCALARS])
+        self.assert_same_as_main(SCALARS + LONG_FLOATS + [f"key: {scalar}\n" for scalar in SCALARS] + [f"[{s}]" for s in SCALARS])
 
     def test_collections_anchors_merges_and_tags_construct_as_main_does(self):
         self.assert_same_as_main(COLLECTIONS)

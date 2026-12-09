@@ -130,7 +130,7 @@ fn scan_answer(request: &Json) -> Json {
 fn signatures_answer(request: &Json) -> Json {
     match load_signatures(request["path"].as_str().map(Path::new)) {
         Ok(signatures) => {
-            let groups: Vec<(&String, Vec<&saw_model::data_value::Value>)> =
+            let groups: Vec<(&String, Vec<&saw_utils::data_value::Value>)> =
                 signatures.groups().iter().map(|(matcher, group)| (matcher, group.iter().map(|signature| signature.fields()).collect())).collect();
             serde_json::to_string(&groups).map_or(Json::Null, Json::String)
         }
