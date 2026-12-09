@@ -1,0 +1,79 @@
+//! Judges what an examination of one subject found: leaves out what the allowlist accepts, grades
+//! and routes each finding, orders them, and says what the examination did not cover.
+
+mod allowlist;
+mod checkout;
+mod grading;
+mod judgement;
+mod notes;
+mod result;
+
+use std::cmp::Ordering;
+use std::collections::HashMap;
+
+use saw_detect::signatures::Signature;
+use saw_model::finding::Finding;
+use saw_model::judgement::{Gap, GapKind, Source};
+use saw_utils::data_value::Value;
+
+pub use allowlist::unread_rule_notes;
+pub use checkout::{CheckoutEvidence, KeptCopy, RepositoryEvidence};
+pub use judgement::Judgement;
+
+/// What an examination of one subject found, before it is judged.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Evidence {
+    pub target: String,
+    pub source: Source,
+    pub by_matcher: HashMap<String, Vec<Finding>>,
+    pub matcher_order: Vec<String>,
+    pub read_errors: Vec<String>,
+    pub coverage_notes: Vec<String>,
+    pub merges_left_unchecked: Vec<String>,
+    pub checkout: Option<CheckoutEvidence>,
+}
+
+/// Judge one subject. Takes what its examination found, the allowlist rules and every signature.
+/// Returns the judgement.
+pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature]) -> Judgement {
+    let grades = grading::Grades::of(signatures);
+    let mut judgement = Judgement::of(evidence.target, evidence.source);
+    for name in &evidence.matcher_order {
+        for finding in evidence.by_matcher.get(name).into_iter().flatten() {
+            if !allowlist::allowed(finding, allowlist) {
+                grades.route(finding.clone(), &mut judgement);
+            }
+        }
+    }
+    judgement.findings.sort_by(most_severe_first);
+    judgement.advisories.sort_by(most_severe_first);
+    if !evidence.read_errors.is_empty() {
+        judgement.coverage.gaps.push(Gap { kind: GapKind::Unreadable, detail: notes::unreadable(&evidence.read_errors) });
+    }
+    let mut merges: Vec<String> = Vec::new();
+    for merge in evidence.merges_left_unchecked {
+        if !merges.contains(&merge) {
+            merges.push(merge);
+        }
+    }
+    if !merges.is_empty() {
+        judgement.coverage.gaps.push(Gap { kind: GapKind::Unchecked, detail: merges.join("; ") });
+    }
+    judgement.notes.extend(evidence.coverage_notes);
+    for note in unread_rule_notes(allowlist) {
+        if !judgement.notes.contains(&note) {
+            judgement.notes.push(note);
+        }
+    }
+    if let Some(note) = notes::payload_merge_note(&judgement.findings) {
+        judgement.notes.push(note);
+    }
+    if let Some(found) = evidence.checkout {
+        checkout::judge_checkout(found, &mut judgement);
+    }
+    judgement
+}
+
+fn most_severe_first(first: &Finding, second: &Finding) -> Ordering {
+    second.severity.cmp(&first.severity).then_with(|| first.path.cmp(&second.path))
+}

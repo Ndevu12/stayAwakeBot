@@ -103,6 +103,19 @@ impl Signature {
     pub fn fields(&self) -> &Value {
         &self.fields
     }
+
+    /// Return what the signature states for a finding at a path. Takes the field and the relative
+    /// path. Returns its `<field>_when_installed` value for a path inside a `node_modules` folder when
+    /// it states one, else the field's own value.
+    pub fn stated_at(&self, field: &str, path: &str) -> Option<&Value> {
+        let folders: Vec<&str> = path.split('/').collect();
+        if let Some(value) = self.get(&format!("{field}_when_installed"))
+            && folders[..folders.len() - 1].contains(&"node_modules")
+        {
+            return Some(value);
+        }
+        self.get(field)
+    }
 }
 
 /// Read a severity as main reads it. Takes the stated value. Returns the severity, medium when the
