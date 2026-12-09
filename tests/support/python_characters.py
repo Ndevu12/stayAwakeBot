@@ -7,6 +7,13 @@ import sys
 import unicodedata
 from pathlib import Path
 
+import _sre
+
+try:
+    from re._casefix import _EXTRA_CASES as EXTRA_CASES
+except ImportError:
+    from sre_compile import _ignorecase_fixes as EXTRA_CASES
+
 DATA_FILE = Path(__file__).resolve().parents[2] / "crates" / "saw-model" / "data" / "python_characters.txt"
 CODE_POINTS = range(0x110000)
 
@@ -21,6 +28,7 @@ RULES = {
     "alnum": str.isalnum,
     "printable": str.isprintable,
     "line_boundary": _line_boundary,
+    "cased": lambda ch: _sre.unicode_iscased(ord(ch)),
 }
 
 
@@ -52,6 +60,21 @@ def decimal_runs() -> list[tuple[int, int, int]]:
     return runs
 
 
+def lowercase_runs() -> list[tuple[int, int, int, int]]:
+    """List the characters sre lowers to another character. Returns `(first, last, step, shift)` runs:
+    every `step`-th code point from first to last lowers to itself plus shift."""
+    lowered = [(code, _sre.unicode_tolower(code) - code) for code in CODE_POINTS if _sre.unicode_tolower(code) != code]
+    runs: list[list[int]] = []
+    for code, shift in lowered:
+        if runs and runs[-1][3] == shift and code - runs[-1][1] == runs[-1][2] and runs[-1][2] in (1, 2):
+            runs[-1][1] = code
+        elif runs and runs[-1][0] == runs[-1][1] and runs[-1][3] == shift and code - runs[-1][1] in (1, 2):
+            runs[-1][1:3] = [code, code - runs[-1][1]]
+        else:
+            runs.append([code, code, 1, shift])
+    return [tuple(run) for run in runs]
+
+
 def render() -> str:
     """Write the data file's text from the running interpreter. Returns the text."""
     version = sys.version.split()[0]
@@ -60,6 +83,9 @@ def render() -> str:
     for name, rule in RULES.items():
         lines += [f"{name} {first:04X} {last:04X}" for first, last in rule_ranges(rule)]
     lines += [f"decimal {first:04X} {last:04X} {value}" for first, last, value in decimal_runs()]
+    lines += [f"lower {first:04X} {last:04X} {step} {shift}" for first, last, step, shift in lowercase_runs()]
+    lines += [f"fold {key:04X} " + " ".join(f"{other:04X}" for other in others)
+              for key, others in sorted(EXTRA_CASES.items())]
     return "\n".join(lines) + "\n"
 
 
@@ -67,7 +93,7 @@ def read_data(text: str) -> dict:
     """Read the data file's text. Takes the text. Returns its version lines and, for each rule, its
     set of code points, with `decimal` mapping each digit to its value."""
     data: dict = {name: set() for name in RULES}
-    data["decimal"] = {}
+    data["decimal"], data["lower"], data["fold"] = {}, {}, {}
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
@@ -75,8 +101,14 @@ def read_data(text: str) -> dict:
         if name in ("python", "unicode"):
             data[name] = fields[0]
             continue
+        if name == "fold":
+            data["fold"][int(fields[0], 16)] = tuple(int(field, 16) for field in fields[1:])
+            continue
         first, last = int(fields[0], 16), int(fields[1], 16)
-        if name == "decimal":
+        if name == "lower":
+            step, shift = int(fields[2]), int(fields[3])
+            data["lower"].update({code: code + shift for code in range(first, last + 1, step)})
+        elif name == "decimal":
             data["decimal"].update({code: int(fields[2]) + code - first for code in range(first, last + 1)})
         else:
             data[name].update(range(first, last + 1))

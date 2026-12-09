@@ -84,8 +84,8 @@ fn an_svg_image(target: &dyn Target, path: &str) -> Result<bool, PatternError> {
     }
     let decoded = String::from_utf8_lossy(&raw);
     let text = decoded.trim_start_matches(['\u{feff}', ' ', '\t', '\r', '\n']);
-    Ok(compiled(&SVG_START)?.search(text).is_some_and(|found| found.start() == 0)
-        && compiled(&SVG_END)?.is_match(text)
-        && !compiled(&SVG_RUNS_SOMETHING)?.is_match(text)
-        && !compiled(&REMOTE_FETCH_INTO_INTERPRETER)?.is_match(text))
+    Ok(compiled(&SVG_START)?.match_at(text, 0)?.is_some()
+        && compiled(&SVG_END)?.is_match(text)?
+        && !compiled(&SVG_RUNS_SOMETHING)?.is_match(text)?
+        && !compiled(&REMOTE_FETCH_INTO_INTERPRETER)?.is_match(text)?)
 }

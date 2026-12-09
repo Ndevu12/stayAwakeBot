@@ -5,7 +5,9 @@ use saw_platform::shell_pattern;
 
 use saw_model::data_value::Value;
 use crate::matchers::content::{Corroborators, corroborated_whole};
-use crate::patterns::{Pattern, PatternError, is_word_character};
+use saw_model::python_text::characters::is_word;
+
+use crate::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
 
 const EVIDENCE_WIDTH: usize = 80;
@@ -32,10 +34,10 @@ pub fn evidence(text: &str, start: usize, end: usize) -> String {
 /// match's start. Returns the first word start within the lead-in, or the match's own start.
 fn lead_in_start(chars: &[char], start: usize) -> usize {
     let opens = start.saturating_sub(LEAD_IN);
-    if opens == 0 || !(is_word_character(chars[opens - 1]) && chars.get(opens).copied().is_some_and(is_word_character)) {
+    if opens == 0 || !(is_word(chars[opens - 1]) && chars.get(opens).copied().is_some_and(is_word)) {
         return opens;
     }
-    (opens..start).find(|at| !is_word_character(chars[*at])).map_or(start, |at| at + 1)
+    (opens..start).find(|at| !is_word(chars[*at])).map_or(start, |at| at + 1)
 }
 
 /// Tell whether a name matches a shell pattern as main's `fnmatch` compares them on this system.
@@ -91,23 +93,23 @@ impl ContentCheck {
     }
 
     /// Check text and its newline-free form. Takes the text and the corroborators. Returns the id
-    /// of the first fingerprint that fires, or None.
-    pub fn check(&self, text: &str, corroborators: &Corroborators) -> Option<String> {
+    /// of the first fingerprint that fires or None, or why a search stopped.
+    pub fn check(&self, text: &str, corroborators: &Corroborators) -> Result<Option<String>, PatternError> {
         let flat: String = text.chars().filter(|ch| *ch != '\n' && *ch != '\r').collect();
         for (id, pattern, needs) in &self.patterns {
-            if !(pattern.is_match(text) || pattern.is_match(&flat)) {
+            if !(pattern.is_match(text)? || pattern.is_match(&flat)?) {
                 continue;
             }
             if self.corroborated
                 && let Some(needs) = needs
-                && !corroborated_whole(corroborators, needs, text)
-                && !corroborated_whole(corroborators, needs, &flat)
+                && !corroborated_whole(corroborators, needs, text)?
+                && !corroborated_whole(corroborators, needs, &flat)?
             {
                 continue;
             }
-            return Some(id.clone());
+            return Ok(Some(id.clone()));
         }
-        None
+        Ok(None)
     }
 }
 

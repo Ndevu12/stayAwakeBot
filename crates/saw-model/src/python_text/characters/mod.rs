@@ -1,7 +1,10 @@
 //! Python's rules for single characters, as Python 3 answers them for `str`, read from the data file
 //! written from Python's own tables.
 
+mod case;
 mod table;
+
+pub use case::{ascii_lowercase, is_ascii_cased, is_cased, lowercase, other_cases};
 
 use table::tables;
 

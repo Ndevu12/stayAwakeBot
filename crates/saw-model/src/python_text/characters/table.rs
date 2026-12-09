@@ -33,6 +33,19 @@ pub(super) struct Tables {
     pub printable: Table,
     pub line_boundary: Table,
     pub decimal: Table,
+    pub cased: Table,
+    pub lowercase: Vec<(u32, u32, u32, i64)>,
+    pub other_cases: Vec<(char, Vec<char>)>,
+}
+
+impl Tables {
+    /// Find the character sre lowers a code point to. Takes the code point. Returns it, or None when
+    /// the code point lowers to itself.
+    pub(super) fn lowered(&self, code: u32) -> Option<u32> {
+        let index = self.lowercase.partition_point(|(_, last, _, _)| *last < code);
+        let (first, _, step, shift) = self.lowercase.get(index).filter(|(first, _, _, _)| *first <= code)?;
+        ((code - first) % step == 0).then(|| u32::try_from(i64::from(code) + shift).ok()).flatten()
+    }
 }
 
 static TABLES: LazyLock<Tables> =
@@ -55,6 +68,11 @@ fn read(text: &str) -> Result<Tables, String> {
             "printable" => &mut tables.printable,
             "line_boundary" => &mut tables.line_boundary,
             "decimal" => &mut tables.decimal,
+            "cased" => &mut tables.cased,
+            "lower" | "fold" => {
+                read_case_line(&mut tables, &fields).ok_or_else(|| format!("a bad line {line:?}"))?;
+                continue;
+            }
             name => return Err(format!("an unknown rule {name:?}")),
         };
         let number = |at: usize, radix: u32| {
@@ -67,9 +85,31 @@ fn read(text: &str) -> Result<Tables, String> {
         }
         table.ranges.push((first, last, value));
     }
-    let every = [&tables.space, &tables.alnum, &tables.printable, &tables.line_boundary, &tables.decimal];
-    if every.iter().any(|table| table.ranges.is_empty()) {
+    let every = [&tables.space, &tables.alnum, &tables.printable, &tables.line_boundary, &tables.decimal, &tables.cased];
+    if every.iter().any(|table| table.ranges.is_empty()) || tables.lowercase.is_empty() || tables.other_cases.is_empty() {
         return Err("a rule without code points".to_string());
     }
     Ok(tables)
+}
+
+/// Read a line of sre's case rules into the tables. Takes the tables and the line's fields. Returns
+/// None when the line is malformed.
+fn read_case_line(tables: &mut Tables, fields: &[&str]) -> Option<()> {
+    let code = |field: &&str| u32::from_str_radix(field, 16).ok();
+    if fields[0] == "fold" {
+        let key = char::from_u32(code(fields.get(1)?)?)?;
+        let others: Option<Vec<char>> = fields[2..].iter().map(|field| code(field).and_then(char::from_u32)).collect();
+        if tables.other_cases.last().is_some_and(|(previous, _)| *previous >= key) {
+            return None;
+        }
+        tables.other_cases.push((key, others?));
+        return Some(());
+    }
+    let (first, last) = (code(fields.get(1)?)?, code(fields.get(2)?)?);
+    let (step, shift) = (fields.get(3)?.parse().ok()?, fields.get(4)?.parse().ok()?);
+    if step == 0 || first > last || tables.lowercase.last().is_some_and(|(_, previous, _, _)| *previous >= first) {
+        return None;
+    }
+    tables.lowercase.push((first, last, step, shift));
+    Some(())
 }

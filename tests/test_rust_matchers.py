@@ -11,7 +11,7 @@ from stayawake.bots.security.matchers import REGISTRY, content, destructive, heu
 from stayawake.bots.security.signatures import every_signature, load_signatures
 from stayawake.bots.security.targets.base import ScanOptions, Target
 from tests.support import samples
-from tests.support.detect_probe import NOT_EXPRESSIBLE, REPO_ROOT, DetectProbeCase
+from tests.support.detect_probe import REPO_ROOT, DetectProbeCase
 
 _GET_TX = samples.joined("eth_getTransaction", "ByHash")
 
@@ -124,14 +124,14 @@ class MatchersMatchMain(DetectProbeCase):
     def test_the_matchers_find_what_mains_find_in_the_same_order(self):
         signatures = load_signatures()
         requests, expected = [], []
-        every = [s for s in every_signature(signatures) if s["id"] not in NOT_EXPRESSIBLE]
+        every = every_signature(signatures)
         for target in self._targets():
             snapshot = dict(_snapshot(target), scan_build_outputs=target.opts.scan_build_outputs)
             for name in PORTED:
-                served = [s for s in signatures.get(name, []) if s["id"] not in NOT_EXPRESSIBLE]
+                served = signatures.get(name, [])
                 for exec_sink, runner in ((False, False), (True, True)):
                     requests.append({"kind": "scan", "matcher": name, "exec_sink": exec_sink, "ephemeral_runner": runner,
-                                     "skip": sorted(NOT_EXPRESSIBLE), **snapshot})
+                                     **snapshot})
                     expected.append(_main_findings(name, target, served, every, exec_sink, runner))
         answers = self.probe(requests)
         for request, answer, main in zip(requests, answers, expected):

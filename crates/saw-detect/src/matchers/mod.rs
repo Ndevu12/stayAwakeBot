@@ -70,7 +70,8 @@ pub trait Matcher {
     fn partitionable(&self) -> bool;
 
     /// Scan a folder. Takes what to read and the signatures this matcher serves. Returns the
-    /// findings in the order they were found, or why a signature's pattern does not compile.
+    /// findings in the order they were found, or why a pattern does not compile or a search ran past
+    /// its step budget and left the scan incomplete.
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, PatternError>;
 }
 
