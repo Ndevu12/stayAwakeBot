@@ -19,10 +19,6 @@ review = "M2"
 review = "after the YAML review"
 [direct.serde_json]
 review = "after the YAML review"
-[direct.serde-saphyr]
-review = "after M2"
-default_features = false
-features = ["deserialize"]
 [direct.roxmltree]
 review = "M5"
 [direct.flate2]
@@ -48,45 +44,29 @@ review = "M1"
 [locked]
 crates = [
   "aho-corasick",
-  "annotate-snippets",
-  "anstyle",
-  "arraydeque",
-  "autocfg",
   "block-buffer",
   "cfg-if",
   "const-oid",
-  "core_detect",
   "cpufeatures",
   "crypto-common",
   "digest",
-  "encoding_rs",
-  "encoding_rs_io",
-  "granit-parser",
   "hybrid-array",
   "itoa",
   "libc",
   "memchr",
-  "multiversion_no_op",
-  "num-traits",
   "proc-macro2",
   "quote",
   "regex",
   "regex-automata",
   "regex-syntax",
-  "rustversion",
-  "scopeguard",
   "serde",
-  "serde-saphyr",
   "serde_core",
   "serde_derive",
   "serde_json",
   "sha2",
-  "simdutf8",
-  "smallvec",
   "syn",
   "typenum",
   "unicode-ident",
-  "unicode-width",
   "windows-link",
   "windows-sys",
   "zmij",
