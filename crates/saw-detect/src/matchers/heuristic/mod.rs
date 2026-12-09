@@ -117,7 +117,7 @@ impl Matcher for HeuristicMatcher {
     }
 
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
-        let kind = |signature: &&Signature| signature.get("kind").map(Value::python_str);
+        let kind = |signature: &&Signature| signature.get("kind").map(Value::display_text);
         let long_line = signatures.iter().find(|signature| kind(signature).as_deref() == Some("long-line"));
         let masquerade: Vec<&Signature> = signatures.iter().filter(|signature| kind(signature).as_deref() == Some("magic-byte-masquerade")).collect();
         let svg_image = signatures.iter().find(|signature| kind(signature).as_deref() == Some("svg-under-an-image-name"));

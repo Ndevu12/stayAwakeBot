@@ -21,12 +21,12 @@ pub struct DateTime {
 
 impl Date {
     /// Write the date as Python's `str` writes it. Returns the text.
-    pub fn python_str(&self) -> String {
+    pub fn display_text(&self) -> String {
         format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
     }
 
     /// Write the date as Python's `repr` writes it. Returns the text.
-    pub fn python_repr(&self) -> String {
+    pub fn repr_text(&self) -> String {
         format!("datetime.date({}, {}, {})", self.year, self.month, self.day)
     }
 
@@ -44,8 +44,8 @@ impl Date {
 
 impl DateTime {
     /// Write the date and time as Python's `str` writes them. Returns the text.
-    pub fn python_str(&self) -> String {
-        let mut written = format!("{} {:02}:{:02}:{:02}", self.date.python_str(), self.hour, self.minute, self.second);
+    pub fn display_text(&self) -> String {
+        let mut written = format!("{} {:02}:{:02}:{:02}", self.date.display_text(), self.hour, self.minute, self.second);
         if self.microsecond != 0 {
             written.push_str(&format!(".{:06}", self.microsecond));
         }
@@ -57,7 +57,7 @@ impl DateTime {
     }
 
     /// Write the date and time as Python's `repr` writes them. Returns the text.
-    pub fn python_repr(&self) -> String {
+    pub fn repr_text(&self) -> String {
         let date = self.date;
         let mut written = format!("datetime.datetime({}, {}, {}, {}, {}", date.year, date.month, date.day, self.hour, self.minute);
         if self.microsecond != 0 {

@@ -1,5 +1,6 @@
 //! Reads numbers from text as Python's `int` and `float` read them.
 
+use crate::text_forms::quoted_text;
 use super::UnboundedInt;
 use crate::characters::{decimal_value, is_space};
 
@@ -14,17 +15,16 @@ pub enum NumberReadingError {
 }
 
 impl NumberReadingError {
-    /// Write the ValueError text Python raises. Takes the text that was read and the writer of
-    /// Python's `repr` of a string. Returns the text.
-    pub fn python_text(&self, text: &str, repr: fn(&str) -> String) -> String {
+    /// Write the ValueError text Python raises. Takes the text that was read. Returns the text.
+    pub fn message(&self, text: &str) -> String {
         match self {
             NumberReadingError::InvalidInt { base } => {
-                format!("invalid literal for int() with base {base}: {}", repr(text).chars().take(200).collect::<String>())
+                format!("invalid literal for int() with base {base}: {}", quoted_text(text).chars().take(200).collect::<String>())
             }
             NumberReadingError::TooManyDigits { digits } => format!(
                 "Exceeds the limit ({MAX_DECIMAL_DIGITS} digits) for integer string conversion: value has {digits} digits; use sys.set_int_max_str_digits() to increase the limit"
             ),
-            NumberReadingError::InvalidFloat => format!("could not convert string to float: {}", repr(text)),
+            NumberReadingError::InvalidFloat => format!("could not convert string to float: {}", quoted_text(text)),
         }
     }
 }
@@ -104,7 +104,7 @@ pub fn float_from_text(text: &str) -> Result<f64, NumberReadingError> {
         }
         previous = ch;
     }
-    if previous == '_' || !is_python_float_form(&written) {
+    if previous == '_' || !is_float_form(&written) {
         return Err(invalid());
     }
     written.parse::<f64>().map_err(|_| invalid())
@@ -113,7 +113,7 @@ pub fn float_from_text(text: &str) -> Result<f64, NumberReadingError> {
 /// Tell whether text has the form Python's float reader takes: a decimal number with an
 /// optional exponent, or inf, infinity or nan in any case, each with an optional sign. Takes the
 /// text. Returns the answer.
-fn is_python_float_form(text: &str) -> bool {
+fn is_float_form(text: &str) -> bool {
     let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
     if ["inf", "infinity", "nan"].iter().any(|word| unsigned.eq_ignore_ascii_case(word)) {
         return true;

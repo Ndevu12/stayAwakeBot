@@ -20,7 +20,7 @@ fn an_alias_shares_the_collection_it_names() {
     assert_eq!(first.identity(), second.identity());
     let Some(Value::List(itself)) = value.get("c") else { panic!("{value:?}") };
     assert!(matches!(itself.get(0), Some(Value::List(inner)) if inner.identity() == itself.identity()));
-    assert_eq!(value.get("c").unwrap().python_repr(), "[[...]]");
+    assert_eq!(value.get("c").unwrap().repr_text(), "[[...]]");
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn a_document_that_holds_itself_is_freed_when_its_values_are_dropped() {
     assert_eq!(documents_in_memory(), before);
     let kept = load(cyclic).unwrap().get("a").unwrap();
     assert_eq!(documents_in_memory(), before + 1);
-    assert_eq!(kept.python_repr(), "[[...], {'b': [...]}]");
+    assert_eq!(kept.repr_text(), "[[...], {'b': [...]}]");
     drop(kept);
     assert_eq!(documents_in_memory(), before);
 }

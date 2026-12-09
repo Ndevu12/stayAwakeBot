@@ -1,7 +1,7 @@
 //! Recognises option words and takes what each option is given, as argparse does.
 
 use super::{Flow, Level, Match, Reading, Slot};
-use crate::arguments::quoting::python_quoted;
+use saw_utils::text_forms::quoted_text;
 use crate::arguments::{Refused, Takes};
 
 fn is_negative_number(word: &str) -> bool {
@@ -88,7 +88,7 @@ impl Level<'_> {
                 let single_dash = name.chars().nth(1) != Some('-');
                 if !takes_value && single_dash && !argument.is_empty() {
                     if separator.as_deref().is_some_and(|text| !text.is_empty()) || argument.starts_with('-') {
-                        return Err(self.refuse_argument(Slot::Option(index), format!("ignored explicit argument {}", python_quoted(&argument))));
+                        return Err(self.refuse_argument(Slot::Option(index), format!("ignored explicit argument {}", quoted_text(&argument))));
                     }
                     taken.push((index, Vec::new()));
                     let mut rest = argument.chars();
@@ -120,7 +120,7 @@ impl Level<'_> {
                     taken.push((index, vec![argument]));
                     break;
                 } else {
-                    return Err(self.refuse_argument(Slot::Option(index), format!("ignored explicit argument {}", python_quoted(&argument))));
+                    return Err(self.refuse_argument(Slot::Option(index), format!("ignored explicit argument {}", quoted_text(&argument))));
                 }
             } else {
                 let count = usize::from(takes_value);

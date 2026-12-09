@@ -35,6 +35,8 @@ COMMAND_LINES = [
     ["scan", "-d"], ["scan", "--reports", "x"], ["scan", "a b"], ["scan", "-a b"], ["scan", "-1"], ["scan", "-1.5"],
     ["scan", "--alert", "--pager", "--history", "--require-db", "--no-advisories"], ["scan", "-r", "--remote"],
     ["scan", "-x", "a", "--", "b"], ["scan", "--config"], ["scan", "--config", "--json"], ["-h"], [],
+    ["scan", "--progress", "x\u00a0y"], ["scan", "--progress", "it's"], ["scan", "-j", "\u200b"],
+    ["scan", "-j", "\x7f\U000e0001"], ["scan", "--deadline", "\u2028"],
 ]
 
 

@@ -55,7 +55,7 @@ impl Signature {
 
     /// Return a field written as text. Takes the field name. Returns the text, empty when missing.
     pub fn written(&self, field: &str) -> String {
-        self.get(field).map(Value::python_str).unwrap_or_default()
+        self.get(field).map(Value::display_text).unwrap_or_default()
     }
 
     /// Return the signature's id. Returns it.
@@ -85,7 +85,7 @@ impl Signature {
 
     /// Return what saw does about a finding of the signature. Returns the remediation verb.
     pub fn remediation(&self) -> String {
-        self.get("remediation").map_or_else(|| "manual".to_string(), Value::python_str)
+        self.get("remediation").map_or_else(|| "manual".to_string(), Value::display_text)
     }
 
     /// Return every field of the signature. Returns the mapping.
@@ -97,7 +97,7 @@ impl Signature {
 /// Read a severity as main reads it. Takes the stated value. Returns the severity, medium when the
 /// value names none.
 pub fn severity_of(stated: Option<&Value>) -> Severity {
-    let written = stated.map_or_else(|| "None".to_string(), Value::python_str);
+    let written = stated.map_or_else(|| "None".to_string(), Value::display_text);
     match written.trim_matches(saw_utils::characters::is_space).to_uppercase().as_str() {
         "LOW" => Severity::Low,
         "HIGH" => Severity::High,

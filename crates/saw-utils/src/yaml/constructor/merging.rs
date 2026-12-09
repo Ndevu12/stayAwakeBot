@@ -107,7 +107,7 @@ impl Constructor<'_> {
     /// Take a step over a pair. Returns nothing, or the error once the steps run out.
     fn step(&mut self) -> Scanned<()> {
         self.steps_left = self.steps_left.checked_sub(1).ok_or_else(|| {
-            YamlError::python(ReadErrorKind::BeyondSawLimit, format!("merge keys expand past {MAX_MERGE_STEPS} pairs"))
+            YamlError::raised(ReadErrorKind::BeyondSawLimit, format!("merge keys expand past {MAX_MERGE_STEPS} pairs"))
         })?;
         Ok(())
     }

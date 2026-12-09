@@ -8,7 +8,8 @@ use saw_platform::files::{self, Follow};
 
 use saw_utils::encodings::utf8::decode_error_text;
 
-use saw_utils::data_value::{Value, python_text_repr};
+use saw_utils::data_value::Value;
+use saw_utils::text_forms::quoted_text;
 use saw_utils::yaml;
 use crate::matchers::MATCHER_NAMES;
 
@@ -40,7 +41,7 @@ pub fn load_signatures(path: Option<&Path>) -> Result<Signatures, SignatureError
 pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, SignatureError> {
     let document = yaml::load(text).map_err(|error| SignatureError(error.to_string()))?;
     if document.is_truthy() && document.as_map().is_none() {
-        return Err(SignatureError(format!("'{}' object has no attribute 'get'", python_type_name(&document))));
+        return Err(SignatureError(format!("'{}' object has no attribute 'get'", type_name(&document))));
     }
     let entries = match document.get("signatures") {
         Some(Value::List(entries)) if !entries.is_empty() => entries,
@@ -50,9 +51,9 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
     let mut seen = BTreeSet::new();
     for entry in entries.iter() {
         let signature = Signature::new(entry.clone());
-        let missing: Vec<String> = REQUIRED.iter().filter(|field| signature.get(field).is_none()).map(|field| python_text_repr(field)).collect();
+        let missing: Vec<String> = REQUIRED.iter().filter(|field| signature.get(field).is_none()).map(|field| quoted_text(field)).collect();
         if !missing.is_empty() {
-            let named = signature.get("id").map_or_else(|| entry.python_repr(), Value::python_str);
+            let named = signature.get("id").map_or_else(|| entry.repr_text(), Value::display_text);
             return Err(SignatureError(format!("Signature missing [{}]: {named}", missing.join(", "))));
         }
         let id = signature.id();
@@ -64,11 +65,11 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
             return Err(SignatureError(format!("Unknown matcher '{matcher}' in signature {id}")));
         }
         if let Some(remediation) = signature.get("remediation").filter(|value| **value != Value::Null) {
-            let verb = remediation.python_str();
+            let verb = remediation.display_text();
             if !REMEDIATION_VERBS.contains(&verb.as_str()) {
                 return Err(SignatureError(format!(
                     "Signature {id}: unknown remediation '{verb}' (use one of {})",
-                    python_tuple(&REMEDIATION_VERBS)
+                    tuple_text(&REMEDIATION_VERBS)
                 )));
             }
         }
@@ -76,7 +77,7 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
         if !CONFIDENCE_LEVELS.contains(&confidence.as_str()) {
             return Err(SignatureError(format!(
                 "Signature {id}: invalid confidence '{confidence}' (use one of {})",
-                python_tuple(&CONFIDENCE_LEVELS)
+                tuple_text(&CONFIDENCE_LEVELS)
             )));
         }
         match groups.iter_mut().find(|(name, _)| *name == matcher) {
@@ -88,7 +89,7 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
 }
 
 /// Name the Python type of a value. Takes it. Returns the name.
-fn python_type_name(value: &Value) -> &'static str {
+fn type_name(value: &Value) -> &'static str {
     match value {
         Value::Null => "NoneType",
         Value::Bool(_) => "bool",
@@ -106,8 +107,8 @@ fn python_type_name(value: &Value) -> &'static str {
 }
 
 /// Write names as Python writes a tuple of strings. Takes the names. Returns the text.
-fn python_tuple(names: &[&str]) -> String {
-    format!("({})", names.iter().map(|name| python_text_repr(name)).collect::<Vec<_>>().join(", "))
+fn tuple_text(names: &[&str]) -> String {
+    format!("({})", names.iter().map(|name| quoted_text(name)).collect::<Vec<_>>().join(", "))
 }
 
 static RUNS_ON_THIS_MACHINE: LazyLock<Result<BTreeSet<String>, SignatureError>> = LazyLock::new(|| {

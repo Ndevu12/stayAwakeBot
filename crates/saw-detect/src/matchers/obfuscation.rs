@@ -47,7 +47,7 @@ impl Matcher for ObfuscationMatcher {
     }
 
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
-        let of_kind = |kind: &str| signatures.iter().find(|signature| signature.get("kind").map(|value| value.python_str()).as_deref() == Some(kind));
+        let of_kind = |kind: &str| signatures.iter().find(|signature| signature.get("kind").map(|value| value.display_text()).as_deref() == Some(kind));
         let source = of_kind("obfuscated-file");
         let build_artifact = of_kind("obfuscated-build-artifact");
         let inspect_build_outputs = target.scan_build_outputs() && build_artifact.is_some();

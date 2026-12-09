@@ -1,6 +1,6 @@
 //! Parses one node: an alias, or a scalar or collection start with its anchor and tag.
 
-use crate::data_value::python_text_repr;
+use crate::text_forms::quoted_text;
 
 use super::super::scanner::Scanned;
 use crate::encodings::surrogate_text::SurrogateText;
@@ -41,7 +41,7 @@ impl Parser {
             Some((Some(handle), suffix)) => match self.tag_handles.iter().find(|(known, _)| *known == handle) {
                 Some((_, prefix)) => Some(format!("{prefix}{suffix}")),
                 None => {
-                    let problem = format!("found undefined tag handle {}", python_text_repr(&handle));
+                    let problem = format!("found undefined tag handle {}", quoted_text(&handle));
                     let mark = tag_mark.unwrap_or(self.token()?.start);
                     return Err(self.error(Some("while parsing a node"), start, &problem, mark));
                 }

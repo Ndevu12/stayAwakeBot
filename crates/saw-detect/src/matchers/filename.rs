@@ -21,7 +21,7 @@ impl Matcher for FilenameMatcher {
         for path in target.files() {
             let base = path.rsplit('/').next().unwrap_or(&path);
             for signature in signatures {
-                let pattern = signature.get("pattern").map(|value| value.python_str()).unwrap_or_default();
+                let pattern = signature.get("pattern").map(|value| value.display_text()).unwrap_or_default();
                 if base == pattern || name_matches(base, &pattern) || name_matches(&path, &pattern) {
                     let mut finding = finding_of(signature, &path);
                     finding.vector = Some(signature.category());

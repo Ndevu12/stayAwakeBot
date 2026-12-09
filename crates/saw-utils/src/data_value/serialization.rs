@@ -25,7 +25,7 @@ impl Serialize for Value {
                 sequence.end()
             }
             Value::Map(entries) => serializer.collect_map(entries.iter().map(|(key, value)| (key_text(&key), value))),
-            other => serializer.serialize_str(&other.python_str()),
+            other => serializer.serialize_str(&other.display_text()),
         }
     }
 }
@@ -36,6 +36,6 @@ fn key_text(key: &Value) -> String {
         Value::Bool(true) => "true".to_string(),
         Value::Bool(false) => "false".to_string(),
         Value::Null => "null".to_string(),
-        other => other.python_str(),
+        other => other.display_text(),
     }
 }

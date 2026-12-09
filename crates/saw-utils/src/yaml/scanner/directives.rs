@@ -2,7 +2,6 @@
 
 use crate::numbers::int_from_text;
 
-use crate::data_value::python_text_repr;
 
 use super::super::error::{Mark, YamlError, quoted};
 use super::super::reader::{is_break_or_end, is_space_or_end, is_word};
@@ -84,7 +83,7 @@ impl Scanner {
             length += 1;
         }
         let digits = self.reader.prefix(length);
-        let number = int_from_text(&digits, 10).map_err(|error| YamlError::python(ReadErrorKind::ValueError, error.python_text(&digits, python_text_repr)))?;
+        let number = int_from_text(&digits, 10).map_err(|error| YamlError::raised(ReadErrorKind::ValueError, error.message(&digits)))?;
         self.reader.forward(length);
         Ok(number.to_i64() == Some(1))
     }

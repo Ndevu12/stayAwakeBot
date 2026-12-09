@@ -73,7 +73,7 @@ fn parse(text: &str) -> Option<Parts<'_>> {
 }
 
 fn value_error(text: &str) -> YamlError {
-    YamlError::python(ReadErrorKind::ValueError, text.to_string())
+    YamlError::raised(ReadErrorKind::ValueError, text.to_string())
 }
 
 fn number(text: &str) -> u32 {
@@ -100,11 +100,11 @@ impl Constructor<'_> {
     pub(super) fn construct_timestamp(&mut self, node: NodeId) -> Scanned<Value> {
         self.scalar_text(node)?;
         let NodeValue::Scalar(text) = &self.nodes[node].value else {
-            return Err(YamlError::python(ReadErrorKind::TypeError, "expected string or bytes-like object, got 'list'".to_string()));
+            return Err(YamlError::raised(ReadErrorKind::TypeError, "expected string or bytes-like object, got 'list'".to_string()));
         };
         let text = text.as_str().unwrap_or_default();
         let Some(found) = parts(text) else {
-            return Err(YamlError::python(ReadErrorKind::AttributeError, "'NoneType' object has no attribute 'groupdict'".to_string()));
+            return Err(YamlError::raised(ReadErrorKind::AttributeError, "'NoneType' object has no attribute 'groupdict'".to_string()));
         };
         let (year, month, day) = (number(found.year), number(found.month), number(found.day));
         let Some((hour, minute, second, fraction)) = found.time else { return Ok(Value::Date(checked_date(year, month, day)?)) };

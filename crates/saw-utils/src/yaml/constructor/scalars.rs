@@ -6,7 +6,8 @@ use std::rc::Rc;
 use crate::encodings::ascii::encode_error_text;
 use crate::numbers::{UnboundedInt, float_from_text, int_from_text};
 
-use crate::data_value::{Value, python_text_repr};
+use crate::data_value::Value;
+use crate::text_forms::quoted_text;
 
 use super::super::error::YamlError;
 use super::super::nodes::{NodeId, NodeValue};
@@ -16,17 +17,17 @@ use super::{Constructor, MAX_VALUE_CHAIN, VALUE_TAG};
 use crate::read_error::ReadErrorKind;
 
 fn index_error() -> YamlError {
-    YamlError::python(ReadErrorKind::IndexError, "string index out of range".to_string())
+    YamlError::raised(ReadErrorKind::IndexError, "string index out of range".to_string())
 }
 
 /// Read an int as Python's `int` does. Takes the text and the base. Returns the int.
-fn python_int(text: &str, base: u32) -> Scanned<UnboundedInt> {
-    int_from_text(text, base).map_err(|error| YamlError::python(ReadErrorKind::ValueError, error.python_text(text, python_text_repr)))
+fn int_value(text: &str, base: u32) -> Scanned<UnboundedInt> {
+    int_from_text(text, base).map_err(|error| YamlError::raised(ReadErrorKind::ValueError, error.message(text)))
 }
 
 /// Read a float as Python's `float` does. Takes the text. Returns the float.
-fn python_float(text: &str) -> Scanned<f64> {
-    float_from_text(text).map_err(|error| YamlError::python(ReadErrorKind::ValueError, error.python_text(text, python_text_repr)))
+fn float_value(text: &str) -> Scanned<f64> {
+    float_from_text(text).map_err(|error| YamlError::raised(ReadErrorKind::ValueError, error.message(text)))
 }
 
 /// Split a sign from the start of a scalar as main's constructor does. Takes the text. Returns
@@ -78,7 +79,7 @@ impl Constructor<'_> {
         match lowered.as_str() {
             "yes" | "true" | "on" => Ok(Value::Bool(true)),
             "no" | "false" | "off" => Ok(Value::Bool(false)),
-            _ => Err(YamlError::python(ReadErrorKind::KeyError, python_text_repr(&lowered))),
+            _ => Err(YamlError::raised(ReadErrorKind::KeyError, quoted_text(&lowered))),
         }
     }
 
@@ -88,16 +89,16 @@ impl Constructor<'_> {
         let number = if rest == "0" {
             return Ok(Value::Integer(0));
         } else if let Some(digits) = rest.strip_prefix("0b") {
-            python_int(digits, 2)?
+            int_value(digits, 2)?
         } else if let Some(digits) = rest.strip_prefix("0x") {
-            python_int(digits, 16)?
+            int_value(digits, 16)?
         } else if rest.chars().next().ok_or_else(index_error)? == '0' {
-            python_int(rest, 8)?
+            int_value(rest, 8)?
         } else if rest.contains(':') {
-            let digits = rest.split(':').map(|part| python_int(part, 10)).collect::<Scanned<Vec<_>>>()?;
+            let digits = rest.split(':').map(|part| int_value(part, 10)).collect::<Scanned<Vec<_>>>()?;
             digits.iter().fold(UnboundedInt::default(), |total, digit| total.times_small_plus(60, 0).plus(digit))
         } else {
-            python_int(rest, 10)?
+            int_value(rest, 10)?
         };
         Ok(Value::integer(if negative { number.negated() } else { number }))
     }
@@ -112,17 +113,17 @@ impl Constructor<'_> {
             self.shared_nan.insert(node);
             return Ok(Value::Float(f64::NAN));
         } else if rest.contains(':') {
-            let mut digits = rest.split(':').map(python_float).collect::<Scanned<Vec<_>>>()?;
+            let mut digits = rest.split(':').map(float_value).collect::<Scanned<Vec<_>>>()?;
             digits.reverse();
             let (mut total, mut base) = (0.0, UnboundedInt::from_i64(1));
             for digit in digits {
-                let factor = base.to_f64().ok_or_else(|| YamlError::python(ReadErrorKind::OverflowError, "int too large to convert to float".to_string()))?;
+                let factor = base.to_f64().ok_or_else(|| YamlError::raised(ReadErrorKind::OverflowError, "int too large to convert to float".to_string()))?;
                 total += digit * factor;
                 base = base.times_small_plus(60, 0);
             }
             sign * total
         } else {
-            sign * python_float(rest)?
+            sign * float_value(rest)?
         };
         Ok(Value::Float(number))
     }

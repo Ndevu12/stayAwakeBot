@@ -10,4 +10,5 @@ pub mod jsonc;
 pub mod numbers;
 pub mod patterns;
 pub mod read_error;
+pub mod text_forms;
 pub mod yaml;

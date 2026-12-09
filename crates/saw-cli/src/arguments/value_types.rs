@@ -1,11 +1,11 @@
 //! Turns option values into the numbers saw reads.
 
-use super::quoting::python_quoted;
+use saw_utils::text_forms::quoted_text;
 use super::Value;
 
 /// Read a number of seconds. Takes the value. Returns the seconds, or why it is refused.
 pub fn seconds(value: &str) -> Result<Value, String> {
-    let number: f64 = value.trim().parse().map_err(|_| format!("{} is not a number of seconds", python_quoted(value)))?;
+    let number: f64 = value.trim().parse().map_err(|_| format!("{} is not a number of seconds", quoted_text(value)))?;
     if !(number > 0.0) {
         return Err("the deadline must be more than 0 seconds".into());
     }
@@ -19,7 +19,7 @@ pub fn jobs(value: &str) -> Result<Value, String> {
     if word.is_empty() || word == "auto" {
         return Ok(Value::Missing);
     }
-    let count: i64 = word.parse().map_err(|_| format!("--jobs must be a positive integer or 'auto', got '{value}'"))?;
+    let count: i64 = word.parse().map_err(|_| format!("--jobs must be a positive integer or 'auto', got {}", quoted_text(value)))?;
     if count < 1 {
         return Err("--jobs must be >= 1 (use 1 for sequential)".into());
     }
@@ -29,7 +29,7 @@ pub fn jobs(value: &str) -> Result<Value, String> {
 /// Read a whole number as Python's `int` reads one: surrounding spaces, a sign and underscores
 /// between digits are accepted. Takes the value. Returns the number, or why it is refused.
 pub fn whole_number(value: &str) -> Result<Value, String> {
-    let refused = || format!("invalid int value: {}", python_quoted(value));
+    let refused = || format!("invalid int value: {}", quoted_text(value));
     let trimmed = value.trim();
     let (negative, digits) = match trimmed.strip_prefix('-') {
         Some(rest) => (true, rest),

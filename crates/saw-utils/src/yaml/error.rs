@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::data_value::python_text_repr;
+use crate::text_forms::quoted_text;
 use crate::read_error::ReadErrorKind;
 
 /// A position in the text: the character index, and the line and column counted from zero.
@@ -32,7 +32,7 @@ impl YamlError {
     }
 
     /// Build an error raised past the YAML library. Takes the exception and its text. Returns the error.
-    pub(super) fn python(exception: ReadErrorKind, text: String) -> YamlError {
+    pub(super) fn raised(exception: ReadErrorKind, text: String) -> YamlError {
         YamlError { exception, text }
     }
 
@@ -74,7 +74,7 @@ impl std::error::Error for YamlError {}
 
 /// Write a character as Python's `repr` writes it. Takes the character. Returns the quoted text.
 pub(super) fn quoted(ch: char) -> String {
-    python_text_repr(&ch.to_string())
+    quoted_text(&ch.to_string())
 }
 
 /// Write where a mark points, with the line it points into. Takes the text's characters and the

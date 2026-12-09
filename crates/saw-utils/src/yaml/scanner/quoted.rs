@@ -100,7 +100,7 @@ impl Scanner {
             }
             let code = u32::from_str_radix(&self.reader.prefix(digits), 16).unwrap_or(u32::MAX);
             if code > 0x10FFFF {
-                return Err(YamlError::python(ReadErrorKind::ValueError, "chr() arg not in range(0x110000)".to_string()));
+                return Err(YamlError::raised(ReadErrorKind::ValueError, "chr() arg not in range(0x110000)".to_string()));
             }
             chunks.push_code_point(code);
             self.reader.forward(digits);
