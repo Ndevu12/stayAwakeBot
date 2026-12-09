@@ -48,7 +48,7 @@ def read_differently_by_this_python(text: str, rust: dict, main: dict) -> bool:
     rust_error, main_error = rust.get("error", [""]), main.get("error", [""])
     if rust_error[0] == main_error[0] != "" and rust_error[1] == NON_ASCII_ESCAPE.sub(unescaped, main_error[1]):
         return True
-    if sys.version_info < (3, 12) and main_error[0] == "OverflowError" and rust_error[1].startswith("chr() arg"):
+    if sys.version_info < (3, 13) and main_error[0] == "OverflowError" and rust_error[1].startswith("chr() arg"):
         return True
     if sys.version_info < (3, 14) and rust_error[0] == main_error[0] == "ValueError":
         return bool(OLDER_DATETIME_WORDS.search(main_error[1])) or "Exceeds the limit" in main_error[1]
