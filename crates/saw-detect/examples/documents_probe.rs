@@ -1,5 +1,5 @@
-//! Answers requests read one per line in JSON: loads the YAML text a request carries in UTF-8 hex
-//! and writes the value in typed-tree form, or the error main's loader would raise.
+//! Answers requests read one per line in JSON: reads the YAML or JSON document a request carries
+//! in hex and writes the value in typed-tree form, or the error main's reader would raise.
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
@@ -8,6 +8,7 @@ use serde_json::{Value as Json, json};
 
 use saw_model::data_value::Value;
 use saw_detect::yaml::{load, load_all};
+use saw_model::json_reader::{loads, loads_bytes};
 
 /// Write a value in typed-tree form, a shared collection numbered when first written and named
 /// by its number after.
@@ -48,8 +49,21 @@ fn typed(value: &Value, numbers: &mut HashMap<(usize, usize), usize>) -> Json {
 fn answer(request: &Json) -> Json {
     let hex = request["utf8_hex"].as_str().unwrap_or_default();
     let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|at| u8::from_str_radix(&hex[2 * at..2 * at + 2], 16).ok()).collect();
-    let Ok(text) = String::from_utf8(bytes) else { return json!({"error": ["probe", "not UTF-8"]}) };
     let mut numbers = HashMap::new();
+    if request["format"] == "json_bytes" {
+        return match loads_bytes(&bytes) {
+            Ok(value) => json!({"value": typed(&value, &mut numbers)}),
+            Err(error) => json!({"error": [format!("{:?}", error.exception()), error.to_string()]}),
+        };
+    }
+    let Ok(text) = String::from_utf8(bytes) else { return json!({"error": ["probe", "not UTF-8"]}) };
+    if request["format"] == "json" {
+        return match loads(&text) {
+            Ok(_) if request["outcome_only"] == true => json!({"value": "read"}),
+            Ok(value) => json!({"value": typed(&value, &mut numbers)}),
+            Err(error) => json!({"error": [format!("{:?}", error.exception()), error.to_string()]}),
+        };
+    }
     let loaded = if request["all"].as_bool() == Some(true) {
         load_all(&text).map(|documents| Json::Array(documents.iter().map(|document| typed(document, &mut numbers)).collect()))
     } else {

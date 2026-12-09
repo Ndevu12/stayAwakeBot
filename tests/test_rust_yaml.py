@@ -57,7 +57,7 @@ def read_differently_by_this_python(text: str, rust: dict, main: dict) -> bool:
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
 class YamlReadsAsMainReadsIt(DetectProbeCase):
-    example = "yaml_probe"
+    example = "documents_probe"
 
     def assert_same_as_main(self, texts: list[str], every_document: bool = False):
         answers = self.probe([{"utf8_hex": text.encode().hex(), "all": every_document} for text in texts])
