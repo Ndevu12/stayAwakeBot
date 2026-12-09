@@ -12,20 +12,6 @@ use crate::signatures::{Signature, severity_of};
 pub const NPM_LIFECYCLE_KEYS: [&str; 10] =
     ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "predependencies", "dependencies", "postdependencies"];
 
-/// Return what a signature states for a finding at a path. Takes the signature, the field and the
-/// relative path. Returns its `<field>_when_installed` value for a path inside a `node_modules`
-/// folder when it states one, else the field's own value.
-pub fn stated_at<'s>(signature: &'s Signature, field: &str, path: &str) -> Option<&'s Value> {
-    let installed = format!("{field}_when_installed");
-    let folders: Vec<&str> = path.split('/').collect();
-    if let Some(value) = signature.get(&installed)
-        && folders[..folders.len() - 1].contains(&"node_modules")
-    {
-        return Some(value);
-    }
-    signature.get(field)
-}
-
 /// List the scripts a `package.json` declares. Takes its text. Returns `(key, command)` pairs in
 /// file order, lone surrogates kept, none when it holds no scripts, or the error main raises
 /// reading it.
@@ -95,7 +81,7 @@ impl Matcher for NpmManifestMatcher {
                 for (signature, pattern) in applicable {
                     if command_matches(pattern, &command)? {
                         let mut finding = finding_of(signature, &path);
-                        finding.severity = severity_of(stated_at(signature, "severity", &path));
+                        finding.severity = severity_of(signature.stated_at("severity", &path));
                         finding.line = line;
                         let shown: String = command.with_surrogates_replaced().chars().take(80).collect();
                         finding.evidence = Some(format!("{}: {shown}", key.with_surrogates_replaced()));

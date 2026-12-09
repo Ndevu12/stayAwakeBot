@@ -1,6 +1,5 @@
-//! The engine's judgement of one subject.
-
-use crate::finding::Finding;
+//! The words a judgement is given in: its outcome, the coverage of the subject and where it came
+//! from.
 
 /// The outcome of a judgement, lowest precedence first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -25,6 +24,8 @@ pub enum GapKind {
     OutOfTime,
     /// The engine read less than the whole subject.
     Narrowed,
+    /// A part was read and could not be checked.
+    Unchecked,
 }
 
 /// One part of a subject that was not read, and what it was.
@@ -52,17 +53,4 @@ impl Coverage {
 pub enum Source {
     Local,
     Remote,
-}
-
-/// The judgement of one subject: what `main` reports as one target's result, with its coverage.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Judgement {
-    pub target: String,
-    pub source: Source,
-    pub findings: Vec<Finding>,
-    pub advisories: Vec<Finding>,
-    pub informational: Vec<Finding>,
-    pub notes: Vec<String>,
-    pub stored_payload: Option<String>,
-    pub coverage: Coverage,
 }
