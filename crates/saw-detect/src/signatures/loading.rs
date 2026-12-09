@@ -6,7 +6,10 @@ use std::sync::LazyLock;
 
 use saw_platform::files::{self, Follow};
 
+use saw_model::python_text::utf8::decode_error_text;
+
 use crate::data_value::{Value, python_text_repr};
+use crate::yaml;
 use crate::matchers::MATCHER_NAMES;
 
 use super::{Signature, SignatureError, Signatures};
@@ -24,8 +27,8 @@ pub fn load_signatures(path: Option<&Path>) -> Result<Signatures, SignatureError
         Some(path) => {
             let bytes = files::read_regular(path, u64::MAX, Follow::Links, None)
                 .map_err(|error| SignatureError(format!("{}: {error}", path.display())))?;
-            let text = String::from_utf8(bytes).map_err(|error| SignatureError(format!("{}: {error}", path.display())))?;
-            (text, path.display().to_string())
+            let text = String::from_utf8(bytes).map_err(|error| SignatureError(decode_error_text(error.as_bytes()).unwrap_or_default()))?;
+            (text.replace("\r\n", "\n").replace('\r', "\n"), path.display().to_string())
         }
         None => (PACKAGED.to_string(), "packaged default".to_string()),
     };
@@ -35,18 +38,17 @@ pub fn load_signatures(path: Option<&Path>) -> Result<Signatures, SignatureError
 /// Read a signature database from its text. Takes the text and the name of where it came from.
 /// Returns the signatures grouped by matcher, or why the database is malformed.
 pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, SignatureError> {
-    let document: Value = if text.trim().is_empty() {
-        Value::Null
-    } else {
-        serde_saphyr::from_str(text).map_err(|error| SignatureError(format!("{source}: {error}")))?
-    };
+    let document = yaml::load(text).map_err(|error| SignatureError(error.to_string()))?;
+    if document.is_truthy() && document.as_map().is_none() {
+        return Err(SignatureError(format!("'{}' object has no attribute 'get'", python_type_name(&document))));
+    }
     let entries = match document.get("signatures") {
         Some(Value::List(entries)) if !entries.is_empty() => entries,
         _ => return Err(SignatureError(format!("No signatures found in {source}"))),
     };
     let mut groups: Vec<(String, Vec<Signature>)> = Vec::new();
     let mut seen = BTreeSet::new();
-    for entry in entries {
+    for entry in entries.iter() {
         let signature = Signature { fields: entry.clone() };
         let missing: Vec<String> = REQUIRED.iter().filter(|field| signature.get(field).is_none()).map(|field| python_text_repr(field)).collect();
         if !missing.is_empty() {
@@ -83,6 +85,24 @@ pub fn signatures_from_text(text: &str, source: &str) -> Result<Signatures, Sign
         }
     }
     Ok(Signatures { groups })
+}
+
+/// Name the Python type of a value. Takes it. Returns the name.
+fn python_type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Integer(_) | Value::UnboundedInteger(_) => "int",
+        Value::Float(_) => "float",
+        Value::Text(_) | Value::TextWithSurrogates(_) => "str",
+        Value::Bytes(_) => "bytes",
+        Value::Date(_) => "datetime.date",
+        Value::DateTime(_) => "datetime.datetime",
+        Value::List(_) => "list",
+        Value::Map(_) => "dict",
+        Value::Set(_) => "set",
+        Value::Pair(_) => "tuple",
+    }
 }
 
 /// Write names as Python writes a tuple of strings. Takes the names. Returns the text.

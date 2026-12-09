@@ -28,6 +28,7 @@ fn compiled(pattern: &'static LazyLock<Result<Pattern, PatternError>>) -> Result
 fn threshold_of(signature: &Signature) -> i64 {
     match signature.get("threshold") {
         Some(Value::Integer(value)) => *value,
+        Some(Value::UnboundedInteger(value)) => if value.is_negative() { i64::MIN } else { i64::MAX },
         Some(Value::Float(value)) => value.trunc() as i64,
         Some(Value::Bool(value)) => i64::from(*value),
         Some(Value::Text(text)) => text.trim_matches(is_space).parse().unwrap_or(DEFAULT_THRESHOLD),

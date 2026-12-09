@@ -1,9 +1,10 @@
-//! Reads a value from a document and writes it back, mappings in the order they were written.
+//! Reads a value from a JSON document and writes one back as main's `json.dumps(default=str)`
+//! writes it, mappings in the order they were written.
 
 use std::fmt;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
-use serde::ser::{Serialize, Serializer};
+use serde::ser::{Serialize, SerializeSeq, Serializer};
 
 use super::Value;
 
@@ -13,11 +14,32 @@ impl Serialize for Value {
             Value::Null => serializer.serialize_unit(),
             Value::Bool(value) => serializer.serialize_bool(*value),
             Value::Integer(value) => serializer.serialize_i64(*value),
+            Value::UnboundedInteger(value) => match value.decimal_text().parse::<i128>() {
+                Ok(fits) => serializer.serialize_i128(fits),
+                Err(_) => serializer.serialize_str(&value.decimal_text()),
+            },
             Value::Float(value) => serializer.serialize_f64(*value),
             Value::Text(text) => serializer.serialize_str(text),
-            Value::List(items) => serializer.collect_seq(items),
-            Value::Map(entries) => serializer.collect_map(entries.iter().map(|(key, value)| (key, value))),
+            Value::List(items) => serializer.collect_seq(items.iter()),
+            Value::Pair(pair) => {
+                let mut sequence = serializer.serialize_seq(Some(2))?;
+                sequence.serialize_element(&pair.0)?;
+                sequence.serialize_element(&pair.1)?;
+                sequence.end()
+            }
+            Value::Map(entries) => serializer.collect_map(entries.iter().map(|(key, value)| (key_text(key), value))),
+            other => serializer.serialize_str(&other.python_str()),
         }
+    }
+}
+
+/// Write a mapping key as Python's JSON writer writes one. Takes the key. Returns the text.
+fn key_text(key: &Value) -> String {
+    match key {
+        Value::Bool(true) => "true".to_string(),
+        Value::Bool(false) => "false".to_string(),
+        Value::Null => "null".to_string(),
+        other => other.python_str(),
     }
 }
 
@@ -77,17 +99,17 @@ impl<'de> Visitor<'de> for ValueVisitor {
         while let Some(item) = seq.next_element()? {
             items.push(item);
         }
-        Ok(Value::List(items))
+        Ok(Value::list(items))
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
-        let mut entries: Vec<(String, Value)> = Vec::new();
+        let mut entries: Vec<(Value, Value)> = Vec::new();
         while let Some((key, value)) = map.next_entry::<String, Value>()? {
-            match entries.iter_mut().find(|(name, _)| *name == key) {
+            match entries.iter_mut().find(|(name, _)| name.as_text() == Some(key.as_str())) {
                 Some(entry) => entry.1 = value,
-                None => entries.push((key, value)),
+                None => entries.push((Value::Text(key), value)),
             }
         }
-        Ok(Value::Map(entries))
+        Ok(Value::map(entries))
     }
 }

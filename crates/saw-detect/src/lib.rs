@@ -9,3 +9,4 @@ pub mod matchers;
 pub mod obfuscation;
 pub mod patterns;
 pub mod signatures;
+pub mod yaml;
