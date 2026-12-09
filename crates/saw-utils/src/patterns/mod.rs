@@ -4,6 +4,7 @@
 mod found;
 mod matching;
 mod program;
+mod replacing;
 mod syntax;
 
 pub use found::{Found, FoundPoints, Searched};

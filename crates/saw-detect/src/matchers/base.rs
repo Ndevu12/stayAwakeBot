@@ -1,5 +1,5 @@
-//! What several matchers share: the evidence window around a match, a signature's file globs, and
-//! the content fingerprint checks.
+//! What several matchers share: the evidence window around a match, a signature's file globs, the
+//! content fingerprint checks, and reading a JSON-with-comments file.
 
 use saw_platform::shell_pattern;
 
@@ -7,7 +7,9 @@ use saw_utils::data_value::Value;
 use crate::matchers::content::{Corroborators, corroborated_whole};
 use saw_utils::characters::is_word;
 
+use saw_utils::jsonc::load_jsonc;
 use saw_utils::patterns::{Pattern, PatternError};
+use crate::matchers::{MatcherError, Target};
 use crate::signatures::Signature;
 
 const EVIDENCE_WIDTH: usize = 80;
@@ -139,4 +141,10 @@ pub fn build_any_payload_check(signatures: &[Signature], holding_anywhere: bool)
     let kept: Vec<Signature> =
         signatures.iter().filter(|signature| !holding_anywhere || !signature.get("file_globs").is_some_and(Value::is_truthy)).cloned().collect();
     ContentCheck::new(&kept, true, holding_anywhere, Categories::Every)
+}
+
+/// Read a JSON-with-comments file of the target. Takes the target and the path. Returns the value,
+/// None for text that is not such a document, or the error main's reader raises.
+pub fn load_file(target: &dyn Target, path: &str) -> Result<Option<Value>, MatcherError> {
+    load_jsonc(&target.read_text(path).unwrap_or_default()).map_err(|error| MatcherError::Unreadable { path: path.to_string(), error: error.into() })
 }
