@@ -7,7 +7,7 @@ use saw_utils::data_value::Value;
 use crate::matchers::content::{Corroborators, corroborated_whole};
 use saw_utils::characters::is_word;
 
-use crate::patterns::{Pattern, PatternError};
+use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
 
 const EVIDENCE_WIDTH: usize = 80;

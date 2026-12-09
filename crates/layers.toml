@@ -19,7 +19,7 @@ saw-git-standin = 6
 [home]
 external_programs = "crates/saw-platform/src/programs"
 network = "crates/saw-platform/src/network"
-regex = "crates/saw-detect/src/patterns"
+regex = "crates/saw-utils/src/patterns"
 signature_loading = ["crates/saw-engine/src/policy", "crates/saw-detect/src/signatures", "crates/saw-detect/examples", "crates/saw-detect/tests"]
 
 # The crates each crate may never depend on.

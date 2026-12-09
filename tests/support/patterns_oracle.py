@@ -1,4 +1,4 @@
-"""What main's Python `re` answers for a pattern, in the shape saw-detect's patterns probe answers,
+"""What main's Python `re` answers for a pattern, in the shape saw-utils' patterns probe answers,
 and every pattern main's ported detection code matches with."""
 import re
 from pathlib import Path

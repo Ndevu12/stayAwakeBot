@@ -1,4 +1,4 @@
-use saw_detect::patterns::{Anchor, Pattern, PatternError, STEP_BUDGET, STEPS_PER_BYTE, step_budget};
+use saw_utils::patterns::{Anchor, Pattern, PatternError, STEP_BUDGET, STEPS_PER_BYTE, step_budget};
 
 #[test]
 fn a_search_finds_the_match_main_finds() {

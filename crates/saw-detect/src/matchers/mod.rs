@@ -14,7 +14,7 @@ use std::fmt;
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_utils::json::reading::JsonError;
 
-use crate::patterns::PatternError;
+use saw_utils::patterns::PatternError;
 use crate::signatures::Signature;
 
 /// The name of every matcher a signature may name, in the order main registers them.

@@ -4,5 +4,4 @@ pub mod extensions;
 pub mod lines;
 pub mod matchers;
 pub mod obfuscation;
-pub mod patterns;
 pub mod signatures;

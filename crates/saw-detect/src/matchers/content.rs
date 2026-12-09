@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use crate::matchers::base::{evidence, globs_ok};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
-use crate::patterns::{Found, Pattern, PatternError};
+use saw_utils::patterns::{Found, Pattern, PatternError};
 use crate::signatures::Signature;
 
 const CORROBORATION_RADIUS: usize = 2_000;

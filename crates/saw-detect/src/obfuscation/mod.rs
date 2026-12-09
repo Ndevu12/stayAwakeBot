@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use crate::patterns::{Pattern, PatternError};
+use saw_utils::patterns::{Pattern, PatternError};
 
 /// The extensions of authored files that may carry packed code.
 pub const AUTHORED_OBFUSCATABLE_EXTS: [&str; 10] = [".js", ".cjs", ".mjs", ".ts", ".mts", ".cts", ".jsx", ".tsx", ".vue", ".svelte"];
