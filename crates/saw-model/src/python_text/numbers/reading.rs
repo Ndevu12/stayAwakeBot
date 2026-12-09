@@ -1,6 +1,7 @@
 //! Reads numbers from text as Python's `int` and `float` read them.
 
 use super::UnboundedInt;
+use crate::python_text::characters::{decimal_value, is_space};
 
 const MAX_DECIMAL_DIGITS: usize = 4300;
 
@@ -137,13 +138,18 @@ fn is_ascii_space(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
 }
 
-/// Write text in the ASCII form Python's number readers read. Takes the text. Returns the ASCII
-/// form, cut at the first character past ASCII.
+/// Write text in the ASCII form Python's number readers read: a character below 127 kept, a
+/// space past it written ' ', a decimal digit past it written as its ASCII digit. Takes the text.
+/// Returns the ASCII form, cut after a '?' at the first character past 127 that is neither.
 fn ascii_form(text: &str) -> String {
     let mut written = String::with_capacity(text.len());
     for ch in text.chars() {
         if (ch as u32) < 127 {
             written.push(ch);
+        } else if is_space(ch) {
+            written.push(' ');
+        } else if let Some(digit) = decimal_value(ch).and_then(|value| char::from_digit(value, 10)) {
+            written.push(digit);
         } else {
             written.push('?');
             break;

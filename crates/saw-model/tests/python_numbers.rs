@@ -13,6 +13,7 @@ fn ints_read_as_python_reads_them() {
     assert_eq!(read("0o17", 8), Ok("15".to_string()));
     assert_eq!(read("99999999999999999999999", 10), Ok("99999999999999999999999".to_string()));
     assert_eq!(read("ff", 16), Ok("255".to_string()));
+    assert_eq!(read("\u{3000}\u{661}\u{662}\u{2003}", 10), Ok("12".to_string()));
     for refused in ["", "1__0", "_1", "1_", "\x1c8", "0x", "12a", "+-1"] {
         assert_eq!(int_from_text(refused, 10), Err(NumberReadingError::InvalidInt { base: 10 }), "{refused:?}");
     }
@@ -31,6 +32,7 @@ fn floats_read_as_python_reads_them() {
     assert_eq!(float_from_text("-Infinity"), Ok(f64::NEG_INFINITY));
     assert!(float_from_text("nan").is_ok_and(f64::is_nan));
     assert_eq!(float_from_text("1."), Ok(1.0));
+    assert_eq!(float_from_text("\u{661}.\u{665}"), Ok(1.5));
     for refused in ["", "1e", ".", "1_.5", "0x10", ".inf", "1 2"] {
         assert_eq!(float_from_text(refused), Err(NumberReadingError::InvalidFloat), "{refused:?}");
     }
