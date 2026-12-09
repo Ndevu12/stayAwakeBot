@@ -19,7 +19,7 @@ fn runs(interpreter: &str, shell: bool, path: Option<&str>, code: &[&str], stdin
 #[test]
 fn wrappers_options_and_subcommands_are_looked_through() {
     assert_eq!(resolved(&["sudo", "-u", "me", "env", "A=1", "node", "x.js"]), runs("node", false, Some("x.js"), &[], false));
-    assert_eq!(resolved(&["/tmp/.x/env", "y"]), runs("/tmp/.x/env", false, Some("/tmp/.x/env"), &[], false));
+    assert_eq!(resolved(&["/opt/.x/env", "y"]), runs("/opt/.x/env", false, Some("/opt/.x/env"), &[], false));
     assert_eq!(resolved(&["deno", "run", "-A", "main.ts"]), runs("deno", false, Some("main.ts"), &[], false));
     assert_eq!(resolved(&["bun", "--cwd", "d", "s.ts"]), runs("bun", false, Some("s.ts"), &[], false));
     assert_eq!(resolved(&["Node.EXE", "a.woff2"]), runs("Node.EXE", false, Some("a.woff2"), &[], false));
