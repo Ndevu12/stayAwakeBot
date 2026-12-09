@@ -1,4 +1,5 @@
-//! Python's own rules for reading and writing text, each written once for every crate.
+//! Python's rules for text, built once for every crate that must read text as Python reads it.
 
+pub mod characters;
 pub mod numbers;
 pub mod utf8;

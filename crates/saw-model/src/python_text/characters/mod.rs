@@ -1,0 +1,60 @@
+//! Python's rules for single characters, as Python 3 answers them for `str`, read from the data file
+//! written from Python's own tables.
+
+mod table;
+
+use table::tables;
+
+/// Tell whether a character is white space, as `str.isspace` answers. Takes the character. Returns
+/// the answer.
+pub fn is_space(ch: char) -> bool {
+    if ch.is_ascii() {
+        return matches!(ch, '\t'..='\r' | '\x1c'..='\x1f' | ' ');
+    }
+    tables().space.holds(u32::from(ch))
+}
+
+/// Tell whether a character is a letter or a number, as `str.isalnum` answers. Takes the character.
+/// Returns the answer.
+pub fn is_alnum(ch: char) -> bool {
+    if ch.is_ascii() {
+        return ch.is_ascii_alphanumeric();
+    }
+    tables().alnum.holds(u32::from(ch))
+}
+
+/// Tell whether a character is a word character: a letter, a number or an underscore. Takes the
+/// character. Returns the answer.
+pub fn is_word(ch: char) -> bool {
+    ch == '_' || is_alnum(ch)
+}
+
+/// Return the value of a decimal digit, as `unicodedata.decimal` gives it. Takes the character.
+/// Returns the value, or None when the character is not a decimal digit.
+pub fn decimal_value(ch: char) -> Option<u32> {
+    if ch.is_ascii() {
+        return ch.to_digit(10);
+    }
+    tables().decimal.value_at(u32::from(ch))
+}
+
+/// Tell whether a character is a decimal digit, as `str.isdecimal` answers. Takes the character.
+/// Returns the answer.
+pub fn is_decimal(ch: char) -> bool {
+    decimal_value(ch).is_some()
+}
+
+/// Tell whether a character is printable, as `str.isprintable` answers. Takes the character. Returns
+/// the answer.
+pub fn is_printable(ch: char) -> bool {
+    if ch.is_ascii() {
+        return (' '..='~').contains(&ch);
+    }
+    tables().printable.holds(u32::from(ch))
+}
+
+/// Tell whether a character ends a line, as `str.splitlines` splits. Takes the character. Returns
+/// the answer.
+pub fn is_line_boundary(ch: char) -> bool {
+    tables().line_boundary.holds(u32::from(ch))
+}

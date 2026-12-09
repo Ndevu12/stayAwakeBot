@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use saw_model::python_text::characters::is_space;
+
 pub const GH_SECURITY_TOKEN: &str = "GH_SECURITY_TOKEN";
 pub const GITHUB_TOKEN: &str = "GITHUB_TOKEN";
 pub const GITHUB_REPOSITORY: &str = "GITHUB_REPOSITORY";
@@ -40,10 +42,6 @@ pub struct Environment {
     variables: BTreeMap<String, String>,
 }
 
-pub(crate) fn is_python_space(c: char) -> bool {
-    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
-}
-
 fn truthy(value: Option<&str>) -> bool {
     !matches!(value.unwrap_or("").to_lowercase().as_str(), "" | "0" | "false" | "no" | "off")
 }
@@ -51,7 +49,7 @@ fn truthy(value: Option<&str>) -> bool {
 /// Read a whole number as Python's `int` reads one that fits an account id. Takes the text.
 /// Returns the number, or none.
 pub fn python_int(text: &str) -> Option<u32> {
-    let trimmed = text.trim_matches(is_python_space);
+    let trimmed = text.trim_matches(is_space);
     let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
     let bytes = digits.as_bytes();
     if bytes.is_empty() || bytes[0] == b'_' || bytes[bytes.len() - 1] == b'_' || digits.contains("__") {
@@ -65,7 +63,7 @@ pub fn python_int(text: &str) -> Option<u32> {
 
 /// Read a number as Python's `float` reads it. Takes the text. Returns the number, or none.
 pub fn python_float(text: &str) -> Option<f64> {
-    let trimmed = text.trim_matches(is_python_space);
+    let trimmed = text.trim_matches(is_space);
     let bytes = trimmed.as_bytes();
     for (index, byte) in bytes.iter().enumerate() {
         if *byte == b'_' {
@@ -97,7 +95,7 @@ impl Environment {
 
     /// Read one variable, trimmed. Takes its name. Returns the value, or none when it is unset or blank.
     pub fn get(&self, name: &str) -> Option<String> {
-        let value = self.variables.get(name)?.trim_matches(is_python_space);
+        let value = self.variables.get(name)?.trim_matches(is_space);
         (!value.is_empty()).then(|| value.to_string())
     }
 

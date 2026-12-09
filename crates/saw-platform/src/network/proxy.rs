@@ -59,7 +59,7 @@ pub fn bypass(host: &str, proxies: &BTreeMap<String, String>) -> bool {
     let host = host.to_lowercase();
     let (hostonly, _) = split_port(&host);
     for name in no_proxy.split(',') {
-        let name = name.trim_matches(crate::env::is_python_space).trim_start_matches('.').to_lowercase();
+        let name = name.trim_matches(saw_model::python_text::characters::is_space).trim_start_matches('.').to_lowercase();
         if name.is_empty() {
             continue;
         }
