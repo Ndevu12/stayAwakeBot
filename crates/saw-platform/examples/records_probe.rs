@@ -88,6 +88,15 @@ fn pass_record(pass: &Pass) -> Value {
     json!([answers, pass.stalled()])
 }
 
+/// Move into a folder and remove it. Takes the folder.
+/// Returns the folder to come back to, or why it could not.
+fn step_into_a_removed_folder(folder: &Path) -> Result<PathBuf, String> {
+    let back = std::env::current_dir().map_err(|e| e.to_string())?;
+    std::env::set_current_dir(folder).map_err(|e| e.to_string())?;
+    std::fs::remove_dir(folder).map_err(|e| e.to_string())?;
+    Ok(back)
+}
+
 fn main() -> Result<(), String> {
     let mut out = io::stdout();
     for line in io::stdin().lock().lines() {
@@ -103,6 +112,10 @@ fn main() -> Result<(), String> {
         let within = case["pass"].as_bool() == Some(true);
         let records = if within { Records::new(&folder, &git).within(&pass) } else { Records::new(&folder, &git) };
         let path = PathBuf::from(text("path"));
+        let back = match case["in_removed_folder"].as_str() {
+            Some(folder) => Some(step_into_a_removed_folder(Path::new(folder))?),
+            None => None,
+        };
         let answer = match text("op").as_str() {
             "inside" => {
                 let inside = lies_inside_a_repository(&git, within.then_some(&pass), &path);
@@ -115,6 +128,9 @@ fn main() -> Result<(), String> {
             }
             _ => operations(&records, &path),
         };
+        if let Some(back) = back {
+            std::env::set_current_dir(back).map_err(|e| e.to_string())?;
+        }
         writeln!(out, "{answer}").map_err(|e| e.to_string())?;
     }
     Ok(())

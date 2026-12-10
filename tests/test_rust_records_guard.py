@@ -100,5 +100,19 @@ class TheRepositoryCheckMatchesMain(RecordsSandbox):
         self.assertTrue(rust.endswith("this is a defect in saw; please report it"))
 
 
+    def test_a_relative_place_lies_inside_while_the_current_folder_is_gone(self):
+        self._asked()
+        (self.root / "gone-rust").mkdir()
+        rust = self._probe({"op": "inside", "path": "plain", "inherited": self.inherited,
+                            "in_removed_folder": str(self.root / "gone-rust")})
+        self.assertEqual((rust[0], self._asked()), (True, None))
+
+        def main_answers() -> None:
+            with mock.patch.dict(os.environ, self.inherited, clear=True), self.assertRaises(OSError):
+                inside_a_repository.lies_inside_a_repository(Path("plain"))
+
+        self._in_a_removed_folder("gone-main", main_answers)
+        self.assertIsNone(self._asked())
+
 if __name__ == "__main__":
     unittest.main()

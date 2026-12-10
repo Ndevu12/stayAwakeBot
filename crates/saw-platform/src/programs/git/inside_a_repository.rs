@@ -45,7 +45,8 @@ pub fn lies_inside_a_repository(git: &Git, pass: Option<&Pass>, path: &Path) -> 
 /// the question is asked within or none, and the place. Returns the placement, with why git gave
 /// no answer.
 pub fn placement_of(git: &Git, pass: Option<&Pass>, path: &Path) -> Placement {
-    let place = nearest_existing_folder(&real_path(path));
+    let Some(real) = resolved_place(path) else { return Placement::Inside };
+    let place = nearest_existing_folder(&real);
     if place.ancestors().any(marks_a_repository) {
         return Placement::Inside;
     }
@@ -61,6 +62,12 @@ pub fn placement_of(git: &Git, pass: Option<&Pass>, path: &Path) -> Placement {
         Ok(done) => Placement::Unanswered(GitError::Failed(done)),
         Err(error) => Placement::Unanswered(error),
     }
+}
+
+/// Resolve a place as `real_path` does, refusing where Python's `realpath` raises. Takes the place.
+/// Returns it resolved, or none for a relative place while the current folder cannot be found.
+pub fn resolved_place(path: &Path) -> Option<PathBuf> {
+    (path.is_absolute() || std::env::current_dir().is_ok()).then(|| real_path(path))
 }
 
 /// Find the nearest folder that exists, starting at a place and going up. Takes the place. Returns

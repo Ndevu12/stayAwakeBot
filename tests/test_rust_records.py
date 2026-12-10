@@ -121,5 +121,20 @@ class RecordsAreKeptAsMainKeepsThem(RecordsSandbox):
         self.assertEqual((main_root / "repo" / "forged.json").read_text(), "forged")
 
 
+    def test_a_relative_record_is_never_kept_while_the_current_folder_is_gone(self):
+        inherited = {**self.inherited, "XDG_CACHE_HOME": str(self.root / "cache")}
+        (self.root / "gone-rust").mkdir()
+        rust = self._probe({"op": "kept", "path": "saw/a.json", "inherited": inherited,
+                            "in_removed_folder": str(self.root / "gone-rust")})
+        self.assertEqual(rust[:2], [True, False])
+
+        def main_kept() -> bool:
+            with mock.patch.dict(os.environ, inherited, clear=True):
+                with self.assertRaises(OSError):
+                    records.kept(Path("saw/a.json"))
+                return records.kept()
+
+        self.assertTrue(self._in_a_removed_folder("gone-main", main_kept))
+
 if __name__ == "__main__":
     unittest.main()

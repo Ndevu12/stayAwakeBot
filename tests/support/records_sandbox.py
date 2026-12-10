@@ -76,6 +76,16 @@ class RecordsSandbox(GitSandbox):
         env.unlink()
         return asked
 
+    def _in_a_removed_folder(self, name: str, action):
+        back, folder = os.getcwd(), self.root / name
+        folder.mkdir()
+        os.chdir(folder)
+        try:
+            os.rmdir(folder)
+            return action()
+        finally:
+            os.chdir(back)
+
     def _probe(self, case: dict) -> list:
         line = json.dumps({**case, "hooks": str(self.hooks), "neutral": str(self.neutral)})
         return json.loads(subprocess.run([str(self.tool)], input=line, capture_output=True, text=True,

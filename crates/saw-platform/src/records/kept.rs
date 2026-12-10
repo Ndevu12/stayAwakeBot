@@ -2,10 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::programs::git::inside_a_repository::{placement_of, Placement};
+use crate::programs::git::inside_a_repository::{placement_of, resolved_place, Placement};
 use crate::programs::git::{Git, Pass};
 use crate::records::NotKept;
-use crate::sandbox::paths::real_path;
 
 /// saw's record folder, the git that tells whether a place lies inside a repository, and the pass
 /// git is asked within, if any.
@@ -48,7 +47,7 @@ impl<'a> Records<'a> {
     /// followed, lie outside every git repository, asked anew each time. Takes the record. Returns
     /// `Ok` for folders outside them, else `NotKept` carrying what saw says about git.
     pub fn kept_for(&self, record: &Path) -> Result<(), NotKept> {
-        let real = real_path(record);
+        let real = resolved_place(record).ok_or_else(NotKept::default)?;
         self.outside_every_repository(Some(real.parent().unwrap_or(&real)))
     }
 
@@ -56,10 +55,13 @@ impl<'a> Records<'a> {
     /// Takes the folder, or none for the record folder alone. Returns `Ok` for folders outside
     /// them, else `NotKept` carrying what saw says about git.
     pub(super) fn outside_every_repository(&self, place: Option<&Path>) -> Result<(), NotKept> {
-        let folder = real_path(self.folder);
+        let folder = resolved_place(self.folder).ok_or_else(NotKept::default)?;
         let mut places = vec![folder];
-        if let Some(place) = place.map(real_path).filter(|place| *place != places[0]) {
-            places.push(place);
+        if let Some(place) = place {
+            let place = resolved_place(place).ok_or_else(NotKept::default)?;
+            if place != places[0] {
+                places.push(place);
+            }
         }
         for each in &places {
             match placement_of(self.git, self.pass, each) {
