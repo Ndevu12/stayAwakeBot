@@ -1,0 +1,114 @@
+"""saw-detect's git-history matcher reads a repository's history as main's does: the same findings, commits, refs,
+notes and read errors, in the same order, on every shape main's evil-merge tests build."""
+import io
+import json
+import os
+import shutil
+import unittest
+from contextlib import ExitStack, redirect_stderr
+from types import SimpleNamespace
+from unittest import mock
+
+from stayawake.bots.security.matchers import content, git_history
+from stayawake.bots.security.signatures import every_signature, load_signatures
+from stayawake.bots.security.targets import LocalRepoTarget, ScanOptions
+from stayawake.lib.git.merge import corroborate
+from stayawake.utils import scratch
+from tests.support.git_history_cases import history_cases
+from tests.support.gitrepo import GitSandbox
+from tests.support.rust_probe import ProbeCase
+
+_LIMITS = {
+    "most_merges_checked": (git_history, "MOST_MERGES_CHECKED"),
+    "largest_blob_bytes": (corroborate, "_EACH_MAX"),
+    "merge_bytes": (corroborate, "_MERGE_BYTES_MAX"),
+    "scan_bytes": (corroborate, "_SCAN_BYTES_MAX"),
+    "scan_files": (corroborate, "_SCAN_FILES_MAX"),
+    "parent_files": (corroborate, "_PARENT_FILES_MAX"),
+    "parent_searches": (corroborate, "_SEARCHES_MAX"),
+}
+
+
+def stand_in_delta_analysis(delta: str, baseline: str = ""):
+    """Stand in for main's analysis of a merge-introduced hunk. Takes the hunk and the file before it. Returns a
+    verdict for a hunk holding PACKED, else None."""
+    return SimpleNamespace(reason=f"stand-in packed hunk after {len(baseline)} characters") if "PACKED" in delta else None
+
+
+_REPLAY_WARNING = "saw: the clean merge could not be replayed for "
+_SCAN_STOPPED = "the scan stopped"
+_NO_SCRATCH = "a folder for a borrowed object store could not be made"
+
+
+def _blocked_scratch(root) -> object:
+    """Make a scratch root where the folder for a borrowed object store cannot be made: a file holds its name.
+    Takes the folder to make it in. Returns the root."""
+    blocked = root / "blocked-scratch"
+    blocked.mkdir(exist_ok=True)
+    (blocked / scratch._slug("a borrowed object store")).write_text("")
+    return blocked
+
+
+def _main_run(repo, fields: dict, signatures, exec_sink: bool, sandbox) -> dict:
+    """Run main's matcher over a repository. Takes the folder, the request's fields, the signatures, the
+    exec-sink answer and the test's folder. Returns what it found and left on the target, and the replay warnings
+    it printed, in the probe's form; or that the scan stopped, when main raised out of it."""
+    target = LocalRepoTarget(str(repo), "repo", ScanOptions())
+    if "merge_scope" in fields:
+        target.merge_scope = list(fields["merge_scope"])
+    sink = lambda _text: exec_sink  # noqa: E731
+    with ExitStack() as stack:
+        for name, value in fields.get("limits", {}).items():
+            module, attribute = _LIMITS[name]
+            stack.enter_context(mock.patch.object(module, attribute, value))
+        stack.enter_context(mock.patch.object(content, "_has_exec_sink_beyond_decoding", sink))
+        stack.enter_context(mock.patch.dict(content.CORROBORATORS, {"exec-sink": sink}))
+        stack.enter_context(mock.patch.object(git_history, "analyze_delta", stand_in_delta_analysis))
+        if fields.get("scratch_blocked"):
+            stack.enter_context(mock.patch.object(scratch, "_root", _blocked_scratch(sandbox)))
+        printed = stack.enter_context(redirect_stderr(io.StringIO()))
+        try:
+            found = git_history.GitHistoryMatcher().scan(target, signatures.get("git-history", []),
+                                                         all_signatures=every_signature(signatures))
+        except OSError:
+            return {"error": _SCAN_STOPPED}
+    warnings = [_REPLAY_WARNING + printed_line.removesuffix("\n") for printed_line in printed.getvalue().split(_REPLAY_WARNING)[1:]]
+    return json.loads(json.dumps({"findings": [f.to_dict() for f in found], "read_errors": target.read_errors,
+                                  "notes": target.coverage_notes, "merges_left_unchecked": target.merges_left_unchecked,
+                                  "replay_warnings": warnings}))
+
+
+def _stopped_alike(answer: dict) -> dict:
+    """Read the probe's answer, a scan stopped for want of a scratch folder written as main's raise is. Takes the
+    answer. Returns it."""
+    return {"error": _SCAN_STOPPED} if answer.get("error", "").startswith(_NO_SCRATCH) else answer
+
+
+@unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
+class GitHistoryMatchesMain(GitSandbox, ProbeCase):
+    maxDiff = None
+
+    def test_the_matcher_reads_each_history_as_main_reads_it(self):
+        signatures = load_signatures()
+        requests, expected, names = [], [], []
+        for name, repo, fields in history_cases(self):
+            for exec_sink in (False, True):
+                expected.append(_main_run(repo, fields, signatures, exec_sink, self.root))
+                requests.append({"kind": "git-history", "repo": str(repo), "exec_sink": exec_sink, "limits": fields.get("limits", {}),
+                                 "merge_scope": fields.get("merge_scope"), "exclude_dirs": sorted(ScanOptions().exclude_dirs),
+                                 "scratch_blocked": bool(fields.get("scratch_blocked"))})
+                names.append(name)
+        with mock.patch.dict(os.environ, {"TMPDIR": str(self.root)}):
+            answers = self.probe(requests)
+        for name, request, answer, main in zip(names, requests, answers, expected):
+            with self.subTest(case=name, exec_sink=request["exec_sink"]):
+                self.assertEqual(_stopped_alike(answer), main)
+        scanned = [main for main in expected if "error" not in main]
+        found = {finding["signature_id"] for main in scanned for finding in main["findings"]}
+        self.assertEqual(found, {"evil-merge", "evil-merge-loader", "evil-merge-payload"})
+        kinds = ("read_errors", "notes", "merges_left_unchecked", "replay_warnings")
+        self.assertTrue(all(any(main[key] for main in scanned) for key in kinds))
+        self.assertIn({"error": _SCAN_STOPPED}, expected)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,6 +9,7 @@ use serde_json::Value as Json;
 
 use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::{ExecSurface, GitExecView};
+use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
 use saw_platform::files::LocalDisk;
 
@@ -60,6 +61,12 @@ impl Target for Snapshot {
     fn record_unread(&self, why: String) {
         self.unread.borrow_mut().push(why);
     }
+
+    fn git_history(&self) -> Option<HistoryView<'_>> {
+        None
+    }
+
+    fn record_history_note(&self, _note: HistoryNote) {}
 }
 
 /// Read a list of texts. Takes the JSON value. Returns its texts.

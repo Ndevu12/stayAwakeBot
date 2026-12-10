@@ -2,6 +2,7 @@
 //! files a request names.
 
 mod git_exec;
+mod git_history;
 mod snapshot;
 
 use std::io::{self, BufRead, Write};
@@ -105,6 +106,10 @@ fn main() {
         let answer = match request["kind"].as_str() {
             Some("scan") => scan_answer(&request),
             Some("signatures") => signatures_answer(&request),
+            Some("git-history") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
+                Ok(signatures) => git_history::answer(&request, &signatures),
+                Err(error) => json!({"error": error.0}),
+            },
             _ => json!({"error": "unknown request"}),
         };
         let _ = writeln!(out, "{answer}");

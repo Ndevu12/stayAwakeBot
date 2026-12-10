@@ -9,6 +9,7 @@ pub mod destructive;
 pub mod editor_task;
 pub mod filename;
 pub mod git_exec_surface;
+pub mod git_history;
 pub mod heuristic;
 pub mod npm_manifest;
 pub mod obfuscation;
@@ -26,6 +27,7 @@ use saw_utils::yaml::YamlError;
 
 use saw_utils::patterns::PatternError;
 use crate::matchers::git_exec_surface::GitExecView;
+use crate::matchers::git_history::{HistoryNote, HistoryView};
 use crate::matchers::symlink::Links;
 use crate::signatures::Signature;
 
@@ -77,6 +79,13 @@ pub trait Target {
 
     /// Note a part of the folder the scan could not read. Takes why.
     fn record_unread(&self, why: String);
+
+    /// Read the folder's git history. Returns the reads with the merges to check and the folders
+    /// the scan leaves out, or None when the folder has no history to read.
+    fn git_history(&self) -> Option<HistoryView<'_>>;
+
+    /// Leave a note the git-history matcher writes beside its findings. Takes the note.
+    fn record_history_note(&self, note: HistoryNote);
 }
 
 /// A finding and the exact text its signature matched, when it matched text.
@@ -107,6 +116,11 @@ pub enum MatcherError {
     Pattern(PatternError),
     /// A file raised an error main's reader lets through, named by its path in the folder.
     Unreadable { path: String, error: FileError },
+    /// None of the signatures served grades what the matcher found, named.
+    Ungradable(String),
+    /// The matcher could not go on where main raises out of the scan, so the folder could not be
+    /// scanned. Holds why.
+    Unscannable(String),
 }
 
 /// The error main's reader raises on a file.
@@ -148,6 +162,8 @@ impl fmt::Display for MatcherError {
         match self {
             MatcherError::Pattern(error) => error.fmt(formatter),
             MatcherError::Unreadable { path, error } => write!(formatter, "{path}: {error}"),
+            MatcherError::Ungradable(what) => write!(formatter, "{what}"),
+            MatcherError::Unscannable(why) => write!(formatter, "{why}"),
         }
     }
 }
