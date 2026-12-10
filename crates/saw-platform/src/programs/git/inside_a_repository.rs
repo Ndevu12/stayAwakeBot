@@ -75,8 +75,10 @@ pub fn resolved_place(path: &Path) -> Option<PathBuf> {
 }
 
 /// Tell whether Windows may open a place other than the one it resolves to: a place written in its
-/// NT form, starting `\??\`, a place it cannot make absolute, or a place outside the verbatim form
-/// with a folder name ending in a space or a dot. Takes the path. Returns the answer.
+/// NT form, starting `\??\`, a place it cannot make absolute, a place outside the verbatim form with
+/// a folder name ending in a space or a dot, a place in the verbatim form holding a `.` or `..`
+/// part, or a place whose existing part passes through a link.
+/// Takes the path. Returns the answer.
 #[cfg(windows)]
 fn windows_may_open_another_place(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
@@ -87,7 +89,30 @@ fn windows_may_open_another_place(path: &Path) -> bool {
     let Ok(absolute) = std::path::absolute(path) else { return true };
     let verbatim = matches!(absolute.components().next(), Some(Component::Prefix(prefix)) if prefix.kind().is_verbatim());
     let trimmed_by_windows = |name: &std::ffi::OsStr| name.encode_wide().last().is_some_and(|unit| unit == u16::from(b' ') || unit == u16::from(b'.'));
-    !verbatim && absolute.components().any(|part| matches!(part, Component::Normal(name) if trimmed_by_windows(name)))
+    let trimmed = !verbatim && absolute.components().any(|part| matches!(part, Component::Normal(name) if trimmed_by_windows(name)));
+    let dotted = verbatim && absolute.components().any(|part| matches!(part, Component::CurDir | Component::ParentDir));
+    trimmed || dotted || passes_through_a_link(&absolute)
+}
+
+/// Tell whether a Windows place passes through a link: a symbolic link, a junction or a mounted
+/// folder, at any part that exists. Takes the absolute path. Returns the answer, yes when a part
+/// cannot be looked at.
+#[cfg(windows)]
+fn passes_through_a_link(absolute: &Path) -> bool {
+    let mut place = PathBuf::new();
+    for part in absolute.components() {
+        place.push(part.as_os_str());
+        if !matches!(part, std::path::Component::Normal(_)) {
+            continue;
+        }
+        match std::fs::symlink_metadata(&place) {
+            Ok(found) if found.file_type().is_symlink() => return true,
+            Ok(_) => {}
+            Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return false,
+            Err(_) => return true,
+        }
+    }
+    false
 }
 
 /// Tell whether Windows may open a place other than the one a Unix path resolves to. Takes the

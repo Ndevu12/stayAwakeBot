@@ -1,6 +1,7 @@
 //! Tests that a Windows place Windows may open somewhere other than where it resolves is never
-//! resolved, lies inside a repository and keeps no record: a place in its NT form, `\??\`, or one with
-//! a folder name ending in a space or a dot. A place written with its drive is judged on that drive.
+//! resolved, lies inside a repository and keeps no record: a place in its NT form, `\??\`, one with a
+//! folder name ending in a space or a dot, and one that passes through a link. A place written with
+//! its drive is judged on that drive.
 
 #![cfg(windows)]
 
@@ -87,6 +88,32 @@ fn a_folder_name_ending_in_a_space_or_a_dot_is_never_resolved_outside_the_verbat
         let verbatim = PathBuf::from(format!(r"\\?\{}", written.display()));
         assert_eq!(resolved_place(&verbatim), Some(real_path(&verbatim)), "{verbatim:?}");
     }
+    for dotted in [r"\\?\{}\work\..\cache", r"\\?\{}\.\cache"] {
+        let written = PathBuf::from(dotted.replace("{}", &root.display().to_string()));
+        assert_eq!(resolved_place(&written), None, "{written:?}");
+    }
     let last = root.join("cache.");
     assert_eq!(resolved_place(&last), Some(real_path(&last)));
+}
+
+#[test]
+fn a_place_through_a_link_is_never_resolved_and_keeps_no_record() {
+    let isolated = Isolated::new("through-a-link").unwrap();
+    let git = git_for(&isolated);
+    let root = with_its_drive(isolated.root());
+    let repository = root.join("repository");
+    std::fs::create_dir_all(repository.join(".git")).unwrap();
+    std::fs::create_dir_all(root.join("work")).unwrap();
+    std::os::windows::fs::symlink_dir(&repository, root.join("work").join("absolute")).expect("a folder link needs Developer Mode or an administrator");
+    std::os::windows::fs::symlink_dir(Path::new("..").join("repository"), root.join("work").join("relative")).expect("a folder link needs Developer Mode or an administrator");
+    let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(root.join("work").join("junction")).arg(&repository).status();
+    assert!(made.is_ok_and(|status| status.success()), "a junction is made");
+    for link in ["absolute", "relative", "junction"] {
+        let written = root.join("work").join(link).join("cache");
+        assert_eq!(resolved_place(&written), None, "{written:?}");
+        assert!(matches!(placement_of(&git, None, &written), Placement::Inside), "{written:?}");
+        assert_eq!(Records::new(&written.join("saw"), &git).kept(), Err(NotKept::default()), "{written:?}");
+    }
+    let plain = root.join("work").join("cache");
+    assert_eq!(resolved_place(&plain), Some(real_path(&plain)));
 }
