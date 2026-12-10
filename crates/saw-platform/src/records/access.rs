@@ -24,11 +24,11 @@ impl Records<'_> {
     }
 
     /// Write a record in one step, as `write::replace` writes it. Takes its path, its contents, its
-    /// mode and what to do at a link at its name. Returns whether it was written and read back as
-    /// written, or `NotKept` while saw keeps no records there.
-    pub fn replace(&self, record: &Path, bytes: &[u8], mode: Mode, at_a_link: AtALink) -> Result<bool, NotKept> {
-        self.kept_for(record)?;
-        Ok(write::replace(record, bytes, mode, at_a_link).is_ok())
+    /// mode and what to do at a link at its name. Returns nothing once it is written and read back
+    /// unchanged, or why it was not: `NotKept` while saw keeps no records there, else `Write`.
+    pub fn replace(&self, record: &Path, bytes: &[u8], mode: Mode, at_a_link: AtALink) -> Result<(), RecordError> {
+        self.kept_for(record).map_err(RecordError::NotKept)?;
+        write::replace(record, bytes, mode, at_a_link).map_err(RecordError::Write)
     }
 
     /// Make a folder for records and every missing folder above it. Takes the folder. Returns

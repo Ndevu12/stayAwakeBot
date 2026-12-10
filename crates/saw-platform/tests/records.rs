@@ -42,6 +42,13 @@ impl RecordPlaces {
     }
 }
 
+fn not_kept_in(result: Result<(), RecordError>) -> Option<NotKept> {
+    match result {
+        Err(RecordError::NotKept(not_kept)) => Some(not_kept),
+        _ => None,
+    }
+}
+
 #[test]
 fn the_record_folder_is_the_cache_folders_saw_folder() {
     let places = RecordPlaces::new("folder", "cache");
@@ -57,7 +64,7 @@ fn records_outside_every_repository_are_read_and_written() {
     let record = records.path(&["push-record", "a.json"]);
     assert!(records.kept().is_ok() && records.kept_for(&record).is_ok());
     records.make_folder(record.parent().unwrap()).unwrap();
-    assert_eq!(records.replace(&record, b"one\r\ntwo\rthree", Mode::Set(0o600), AtALink::Refuse), Ok(true));
+    assert!(matches!(records.replace(&record, b"one\r\ntwo\rthree", Mode::Set(0o600), AtALink::Refuse), Ok(())));
     assert_eq!(records.read_back(&record, 64, AtALink::Refuse), Ok(Some(b"one\r\ntwo\rthree".to_vec())));
     assert_eq!(records.read_text(&record).unwrap(), "one\ntwo\nthree");
     assert_eq!(records.read_back(&records.path(&["missing.json"]), 64, AtALink::Refuse), Ok(None));
@@ -73,7 +80,7 @@ fn a_record_folder_inside_a_repository_keeps_nothing_and_says_mains_sentence() {
     assert_eq!((records.kept(), records.kept_for(&record)), (Err(NotKept::default()), Err(NotKept::default())));
     assert!(matches!(records.make_folder(record.parent().unwrap()), Err(RecordError::NotKept(_))));
     assert!(!places.folder.exists());
-    assert_eq!(records.replace(&record, b"x", Mode::Set(0o600), AtALink::Refuse), Err(NotKept::default()));
+    assert_eq!(not_kept_in(records.replace(&record, b"x", Mode::Set(0o600), AtALink::Refuse)), Some(NotKept::default()));
     assert_eq!(records.read_back(&record, 64, AtALink::Refuse), Err(NotKept::default()));
     assert!(!places.folder.exists());
     places.isolated.file("checkout/cache/saw/push-record/a.json", b"forged").unwrap();
@@ -89,7 +96,7 @@ fn assert_neither_read_nor_written(records: &Records, record: &Path, forged: &Pa
     assert_eq!(records.kept_for(record), Err(NotKept::default()));
     assert!(matches!(records.read_text(record), Err(RecordError::NotKept(_))));
     assert_eq!(records.read_back(record, 64, AtALink::FollowTrusted), Err(NotKept::default()));
-    assert_eq!(records.replace(record, b"new", Mode::Set(0o600), AtALink::FollowTrusted), Err(NotKept::default()));
+    assert_eq!(not_kept_in(records.replace(record, b"new", Mode::Set(0o600), AtALink::FollowTrusted)), Some(NotKept::default()));
     assert_eq!(fs::read(forged).unwrap(), b"forged");
 }
 
@@ -124,11 +131,11 @@ fn whether_records_are_kept_is_asked_anew_each_time() {
     let records = places.records();
     let record = records.path(&["clean", "a.json"]);
     records.make_folder(record.parent().unwrap()).unwrap();
-    assert_eq!(records.replace(&record, b"before", Mode::Set(0o600), AtALink::Refuse), Ok(true));
+    assert!(matches!(records.replace(&record, b"before", Mode::Set(0o600), AtALink::Refuse), Ok(())));
     places.work_tree("cache/saw/clean");
     assert!(records.kept().is_ok());
     assert!(records.kept_for(&record).is_err());
-    assert_eq!(records.replace(&record, b"after", Mode::Set(0o600), AtALink::Refuse), Err(NotKept::default()));
+    assert_eq!(not_kept_in(records.replace(&record, b"after", Mode::Set(0o600), AtALink::Refuse)), Some(NotKept::default()));
     places.work_tree("cache");
     assert!(records.kept().is_err());
     assert_eq!(fs::read(&record).unwrap(), b"before");
@@ -144,7 +151,7 @@ fn when_git_cannot_answer_not_kept_carries_the_sentence_main_says_about_git() {
     let not_kept = NotKept { git_notice: Some(Notice { sentence: said.into(), once_per_run: true }) };
     assert_eq!(records.kept(), Err(not_kept.clone()));
     assert_eq!(records.read_back(&record, 64, AtALink::Refuse), Err(not_kept.clone()));
-    assert_eq!(records.replace(&record, b"x", Mode::Set(0o600), AtALink::Refuse), Err(not_kept.clone()));
+    assert_eq!(not_kept_in(records.replace(&record, b"x", Mode::Set(0o600), AtALink::Refuse)), Some(not_kept.clone()));
     assert!(matches!(records.read_text(&record), Err(RecordError::NotKept(found)) if found == not_kept));
     assert!(matches!(records.make_folder(&places.folder), Err(RecordError::NotKept(found)) if found == not_kept));
     assert_eq!(not_kept.to_string(), NOT_KEPT);
@@ -158,8 +165,21 @@ fn records_ask_git_within_the_pass_they_are_given() {
     let records = places.records().within(&pass);
     let record = records.path(&["push-record", "a.json"]);
     fs::create_dir_all(record.parent().unwrap()).unwrap();
-    assert_eq!(records.replace(&record, b"x", Mode::Set(0o600), AtALink::Refuse), Ok(true));
+    assert!(matches!(records.replace(&record, b"x", Mode::Set(0o600), AtALink::Refuse), Ok(())));
     let asked: Vec<PathBuf> = pass.answers().into_keys().collect();
     assert_eq!(asked, vec![fs::canonicalize(&places.folder).unwrap(), fs::canonicalize(record.parent().unwrap()).unwrap()]);
     assert!(pass.answers().values().all(|waits| !waits) && pass.stalled().is_empty());
+}
+
+#[test]
+fn a_record_that_cannot_be_written_says_why() {
+    let places = RecordPlaces::new("not-written", "cache");
+    let records = places.records();
+    let record = records.path(&["push-record", "a.json"]);
+    records.make_folder(record.parent().unwrap()).unwrap();
+    let elsewhere = places.isolated.root().join("elsewhere");
+    fs::write(&elsewhere, "kept").unwrap();
+    symlink(&elsewhere, &record).unwrap();
+    assert!(matches!(records.replace(&record, b"x", Mode::Set(0o600), AtALink::Refuse), Err(RecordError::Write(_))));
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "kept");
 }

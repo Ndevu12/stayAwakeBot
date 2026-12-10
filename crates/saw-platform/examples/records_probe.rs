@@ -63,8 +63,9 @@ fn operations(records: &Records, record: &Path) -> Value {
         for step in ["read_back", "replace", "read_back"] {
             out.push(match step {
                 "replace" => match records.replace(record, WRITTEN, Mode::Set(0o600), at_a_link) {
-                    Ok(written) => json!([written, null]),
-                    Err(not_kept) => json!([false, teller.not_kept(&not_kept, true)]),
+                    Ok(()) => json!([true, null]),
+                    Err(RecordError::NotKept(not_kept)) => json!([false, teller.not_kept(&not_kept, true)]),
+                    Err(_) => json!(["not written", null]),
                 },
                 _ => match records.read_back(record, 64, at_a_link) {
                     Ok(bytes) => json!([text_or_null(bytes), null]),

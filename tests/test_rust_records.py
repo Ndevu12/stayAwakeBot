@@ -33,7 +33,7 @@ GITS = {"none": None, "other-failure": "echo 'fatal: something else' >&2; exit 1
 CACHES = {"outside": ("cache", "push-record/a.json"), "inside": ("repo/cache", "push-record/a.json"),
           "not-made": ("not/made/cache", "a.json"), "linked-into": ("outside/into", "a.json"),
           "record-folder-linked": ("linked-cache", "push-record/a.json"),
-          "record-linked": ("record-cache", "a.json")}
+          "record-linked": ("record-cache", "a.json"), "record-linked-outside": ("outside-record-cache", "a.json")}
 WITHIN_A_PASS = ["plain", "plain/not/yet/made.json", "outside", "lone", "repo", "waits", "waits/not/made.json"]
 
 
@@ -73,7 +73,8 @@ class TheRecordGuardMatchesMain(GitSandbox):
         self.git(repo, "worktree", "add", "-q", str(root / "linked"))
         self.git(root, "init", "-q", "--bare", str(root / "bare.git"))
         for folder in ("plain", "outside", "repo/sub", "repo/records", "empty/.git", "dangling", "unfinished/objects",
-                       "unfinished/refs", "half", "lone", "shut", "cache", "linked-cache/saw", "record-cache/saw"):
+                       "unfinished/refs", "half", "lone", "shut", "cache", "linked-cache/saw", "record-cache/saw",
+                       "outside-record-cache/saw"):
             (root / folder).mkdir(parents=True, exist_ok=True)
         (root / "outside" / "into").symlink_to(root / "repo" / "sub")
         (root / "dangling" / ".git").symlink_to(root / "nowhere")
@@ -82,6 +83,8 @@ class TheRecordGuardMatchesMain(GitSandbox):
             (root / name).write_text(text)
         (root / "linked-cache" / "saw" / "push-record").symlink_to(root / "repo" / "records")
         (root / "record-cache" / "saw" / "a.json").symlink_to(root / "repo" / "forged.json")
+        (root / "plain" / "elsewhere.json").write_text("kept")
+        (root / "outside-record-cache" / "saw" / "a.json").symlink_to(root / "plain" / "elsewhere.json")
         waits = self.new_repo(str(root.relative_to(self.root) / "waits"))
         (waits / ".git" / "config").unlink()
         os.mkfifo(waits / ".git" / "config")
@@ -193,7 +196,7 @@ class TheRecordGuardMatchesMain(GitSandbox):
                     self._asked()
         self.assertEqual(kept, {"outside": [True, True], "inside": [False, False], "not-made": [True, True],
                                 "linked-into": [False, False], "record-folder-linked": [True, False],
-                                "record-linked": [True, False]})
+                                "record-linked": [True, False], "record-linked-outside": [True, True]})
 
     def _main_operations(self, cache: Path, record: Path, inherited: dict) -> tuple:
         def read_text() -> list:
@@ -215,7 +218,8 @@ class TheRecordGuardMatchesMain(GitSandbox):
             for link in (atomicwrite.REFUSE_A_LINK, atomicwrite.FOLLOW_A_TRUSTED_LINK):
                 for step in ("read_back", "replace", "read_back"):
                     if step == "replace":
-                        out.append([records.replace(record, b"written by saw", at_a_link=link), not_kept()])
+                        written, refused = records.replace(record, b"written by saw", at_a_link=link), not_kept()
+                        out.append([written if written or refused else "not written", refused])
                     else:
                         raw = records.read_back(record, 64, at_a_link=link)
                         out.append([None if raw is None else raw.decode("utf-8", "replace"), not_kept()])
