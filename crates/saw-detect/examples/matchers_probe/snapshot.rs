@@ -26,6 +26,10 @@ pub struct Snapshot {
     git_exec: Option<(String, u64, ExecSurface)>,
     disk: LocalDisk,
     pub unread: RefCell<Vec<String>>,
+    dependency_advisories: bool,
+    external_audit: bool,
+    names_one_file: bool,
+    pub coverage_notes: RefCell<Vec<String>>,
 }
 
 impl Target for Snapshot {
@@ -67,6 +71,25 @@ impl Target for Snapshot {
     }
 
     fn record_history_note(&self, _note: HistoryNote) {}
+
+    fn dependency_advisories(&self) -> bool {
+        self.dependency_advisories
+    }
+
+    fn external_audit(&self) -> bool {
+        self.external_audit
+    }
+
+    fn names_one_file(&self) -> bool {
+        self.names_one_file
+    }
+
+    fn record_coverage_note(&self, note: String) {
+        let mut notes = self.coverage_notes.borrow_mut();
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
 }
 
 /// Read a list of texts. Takes the JSON value. Returns its texts.
@@ -146,5 +169,9 @@ pub fn snapshot(request: &Json) -> Snapshot {
         git_exec,
         disk,
         unread: RefCell::new(Vec::new()),
+        dependency_advisories: request["options"]["dependency_advisories"].as_bool() == Some(true),
+        external_audit: request["options"]["external_audit"].as_bool() == Some(true),
+        names_one_file: request["options"]["names_one_file"].as_bool() == Some(true),
+        coverage_notes: RefCell::new(self::texts(&request["coverage_notes"])),
     }
 }

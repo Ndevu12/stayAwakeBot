@@ -75,6 +75,25 @@ impl Target for Repository<'_> {
             HistoryNote::ReplayUnavailable(warning) => self.replay_warnings.borrow_mut().push(warning),
         }
     }
+
+    fn dependency_advisories(&self) -> bool {
+        false
+    }
+
+    fn external_audit(&self) -> bool {
+        false
+    }
+
+    fn names_one_file(&self) -> bool {
+        false
+    }
+
+    fn record_coverage_note(&self, note: String) {
+        let mut notes = self.notes.borrow_mut();
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
 }
 
 /// Stand in for main's analysis of a merge-introduced hunk. Takes the hunk and the file before it.

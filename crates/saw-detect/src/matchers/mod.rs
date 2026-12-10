@@ -5,6 +5,7 @@ pub mod base;
 pub mod command_shape;
 pub mod config_secret;
 pub mod content;
+pub mod dependency_audit;
 pub mod destructive;
 pub mod editor_task;
 pub mod filename;
@@ -86,6 +87,20 @@ pub trait Target {
 
     /// Leave a note the git-history matcher writes beside its findings. Takes the note.
     fn record_history_note(&self, note: HistoryNote);
+
+    /// Tell whether the scan lists the advisories other than malware that affect the dependencies it
+    /// reads. Returns the answer.
+    fn dependency_advisories(&self) -> bool;
+
+    /// Tell whether the scan runs the external auditors. Returns the answer.
+    fn external_audit(&self) -> bool;
+
+    /// Tell whether the scan names one file rather than a folder. Returns the answer.
+    fn names_one_file(&self) -> bool;
+
+    /// Leave a note on what the scan covers, once: a note the scan already holds is not added again.
+    /// Takes the note.
+    fn record_coverage_note(&self, note: String);
 }
 
 /// A finding and the exact text its signature matched, when it matched text.

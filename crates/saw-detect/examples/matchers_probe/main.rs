@@ -3,6 +3,7 @@
 //! names.
 
 mod advisories;
+mod dependency_audit;
 mod git_exec;
 #[cfg(unix)]
 mod installed;
@@ -126,6 +127,10 @@ fn main() {
             Some("advisory-store") => advisories::store_answer(&request),
             Some("versions") => versions::versions_answer(&request),
             Some("resolvers") => resolvers::resolvers_answer(&request),
+            Some("dependency-audit") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
+                Ok(signatures) => dependency_audit::answer(&request, &signatures),
+                Err(error) => json!({"error": error.0}),
+            },
             Some("git-history") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
                 Ok(signatures) => git_history::answer(&request, &signatures),
                 Err(error) => json!({"error": error.0}),
