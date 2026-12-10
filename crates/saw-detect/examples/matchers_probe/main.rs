@@ -4,9 +4,12 @@
 
 mod advisories;
 mod git_exec;
-mod resolvers;
+#[cfg(unix)]
+mod installed;
 mod git_history;
+mod resolvers;
 mod snapshot;
+mod texts;
 mod versions;
 
 use std::io::{self, BufRead, Write};
@@ -110,6 +113,12 @@ fn main() {
         let answer = match request["kind"].as_str() {
             Some("scan") => scan_answer(&request),
             Some("signatures") => signatures_answer(&request),
+            #[cfg(unix)]
+            Some("installed") => installed::installed_answer(&request),
+            #[cfg(unix)]
+            Some("installed_layout") => installed::layout_answer(&request),
+            #[cfg(unix)]
+            Some("dependency_cache") => installed::dependency_cache_answer(&request),
             Some("advisory-corpus") => advisories::corpus_answer(&request),
             Some("advisory-status") => advisories::status_answer(&request),
             Some("osv-record") => advisories::osv_answer(&request),
@@ -121,7 +130,7 @@ fn main() {
                 Ok(signatures) => git_history::answer(&request, &signatures),
                 Err(error) => json!({"error": error.0}),
             },
-            _ => json!({"error": "unknown request"}),
+            _ => texts::text_answer(&request).unwrap_or_else(|| json!({"error": "unknown request"})),
         };
         let _ = writeln!(out, "{answer}");
     }

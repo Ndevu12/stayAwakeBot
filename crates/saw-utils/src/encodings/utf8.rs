@@ -36,6 +36,22 @@ pub fn decode_passing_surrogates(bytes: &[u8]) -> Result<Vec<u32>, String> {
     Ok(points)
 }
 
+/// Drop what Python's incremental UTF-8 decoder holds back at the end of its input until more comes:
+/// a last character whose bytes so far are valid but stop short, or the first two bytes of an
+/// encoded surrogate, which it holds as well. Takes the bytes. Returns the bytes before them, or all
+/// of them.
+pub fn without_unfinished_character(bytes: &[u8]) -> &[u8] {
+    if let [before @ .., 0xED, 0xA0..=0xBF] = bytes {
+        return before;
+    }
+    let earliest = bytes.len().saturating_sub(3);
+    let Some(start) = (earliest..bytes.len()).rev().find(|&index| bytes[index] >= 0xC0) else { return bytes };
+    match std::str::from_utf8(&bytes[start..]) {
+        Err(error) if error.valid_up_to() == 0 && error.error_len().is_none() => &bytes[..start],
+        _ => bytes,
+    }
+}
+
 /// Read the code point of one valid sequence. Takes its bytes. Returns the code point.
 fn code_point(sequence: &[u8]) -> u32 {
     let lead_bits = match sequence.len() {
