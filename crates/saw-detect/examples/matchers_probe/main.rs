@@ -1,6 +1,7 @@
 //! Answers requests read one per line in JSON: loads the signatures and runs the matchers over the
-//! files a request names.
+//! files a request names, and reads the advisory database a request names.
 
+mod advisories;
 mod git_exec;
 mod git_history;
 mod snapshot;
@@ -106,6 +107,11 @@ fn main() {
         let answer = match request["kind"].as_str() {
             Some("scan") => scan_answer(&request),
             Some("signatures") => signatures_answer(&request),
+            Some("advisory-corpus") => advisories::corpus_answer(&request),
+            Some("advisory-status") => advisories::status_answer(&request),
+            Some("osv-record") => advisories::osv_answer(&request),
+            Some("iso-ages") => advisories::ages_answer(&request),
+            Some("advisory-store") => advisories::store_answer(&request),
             Some("git-history") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
                 Ok(signatures) => git_history::answer(&request, &signatures),
                 Err(error) => json!({"error": error.0}),

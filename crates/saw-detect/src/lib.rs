@@ -1,5 +1,6 @@
 //! Reads content and matches it against the signatures.
 
+pub mod dependencies;
 pub mod extensions;
 pub mod github_workflow;
 pub mod lines;
