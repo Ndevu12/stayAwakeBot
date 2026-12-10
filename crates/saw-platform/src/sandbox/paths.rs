@@ -1,5 +1,6 @@
 //! Resolves and names the paths saw keeps its own things at.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -54,14 +55,31 @@ pub fn key_of(path: &Path) -> String {
 /// Resolve a path as Python's `os.path.realpath` does without `strict`. Takes the path. Returns it
 /// with every link that exists followed and the rest kept as written.
 pub fn real_path(path: &Path) -> PathBuf {
+    let path = from_the_current_folder(path);
     let mut seen: HashMap<PathBuf, Option<PathBuf>> = HashMap::new();
-    let (resolved, _) = join_real(PathBuf::new(), path, &mut seen);
+    let (resolved, _) = join_real(PathBuf::new(), &path, &mut seen);
     let absolute = if resolved.is_absolute() {
         resolved
     } else {
         std::env::current_dir().map(|cwd| cwd.join(&resolved)).unwrap_or(resolved)
     };
     normalized(&absolute)
+}
+
+/// Make a Windows path absolute as `ntpath.abspath` does, from the current folder of its own drive.
+/// Takes the path. Returns it absolute, else as given.
+#[cfg(windows)]
+fn from_the_current_folder(path: &Path) -> Cow<'_, Path> {
+    if path.is_absolute() {
+        return Cow::Borrowed(path);
+    }
+    std::path::absolute(path).map(Cow::Owned).unwrap_or(Cow::Borrowed(path))
+}
+
+/// Leave a Unix path as given. Takes the path. Returns it.
+#[cfg(unix)]
+fn from_the_current_folder(path: &Path) -> Cow<'_, Path> {
+    Cow::Borrowed(path)
 }
 
 /// Drop `.` and `..` parts as `os.path.normpath` does. Takes the path. Returns it with its drive,

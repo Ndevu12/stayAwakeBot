@@ -59,6 +59,23 @@ fn a_parent_part_stays_on_the_drive() {
 }
 
 #[test]
+fn a_drive_relative_path_starts_at_the_current_folder_of_its_drive() {
+    let _place = Isolated::new("drive-relative").unwrap();
+    let here = std::env::current_dir().unwrap();
+    let drive = drive_of(&here).expect("the current folder lies on a drive");
+    let given = PathBuf::from(format!("{}:repo", drive as char));
+    assert_eq!(real_path(&given), real_path(&here.join("repo")));
+}
+
+#[test]
+fn a_rooted_path_takes_the_drive_of_the_current_folder() {
+    let _place = Isolated::new("rooted").unwrap();
+    let drive = drive_of(&std::env::current_dir().unwrap()).expect("the current folder lies on a drive");
+    let given = Path::new("\\repo");
+    assert_eq!(real_path(given), real_path(&on_drive(given, drive)));
+}
+
+#[test]
 fn names_differing_only_in_a_lone_surrogate_get_two_names() {
     let name = |unit: u16| OsString::from_wide(&[b'C' as u16, b':' as u16, b'\\' as u16, unit]);
     let lone = name(0xD800);
