@@ -6,8 +6,12 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 mod disk;
+#[cfg(unix)]
+mod path_text;
 
 pub use disk::{Disk, LocalDisk};
+#[cfg(unix)]
+pub use path_text::{path_of_text, path_text};
 
 /// Whether a read follows a link at the path's own name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

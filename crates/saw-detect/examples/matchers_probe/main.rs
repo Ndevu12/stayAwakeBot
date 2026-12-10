@@ -2,8 +2,11 @@
 //! files a request names.
 
 mod git_exec;
+#[cfg(unix)]
+mod installed;
 mod git_history;
 mod snapshot;
+mod texts;
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -106,6 +109,13 @@ fn main() {
         let answer = match request["kind"].as_str() {
             Some("scan") => scan_answer(&request),
             Some("signatures") => signatures_answer(&request),
+            #[cfg(unix)]
+            Some("installed") => installed::installed_answer(&request),
+            #[cfg(unix)]
+            Some("installed_layout") => installed::layout_answer(&request),
+            #[cfg(unix)]
+            Some("dependency_cache") => installed::dependency_cache_answer(&request),
+            _ => texts::text_answer(&request).unwrap_or_else(|| json!({"error": "unknown request"})),
             Some("git-history") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
                 Ok(signatures) => git_history::answer(&request, &signatures),
                 Err(error) => json!({"error": error.0}),

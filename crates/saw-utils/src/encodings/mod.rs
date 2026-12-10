@@ -7,5 +7,6 @@ pub mod character_names;
 pub mod surrogate_escape;
 pub mod surrogate_text;
 pub mod unicode_escape;
+pub mod url_safe_base64;
 pub mod utf8;
 pub mod wide_unicode;
