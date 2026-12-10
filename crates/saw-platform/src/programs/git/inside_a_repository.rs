@@ -1,0 +1,123 @@
+//! Tells whether a place lies inside a git repository: a work tree, a git directory or a bare
+//! repository, found by the `.git` entries and git directories around it and by asking git.
+
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use crate::programs::git::{Context, Git, GitError, Pass, Request};
+use crate::sandbox::paths::real_path;
+
+/// The variable that lets git's search for a repository cross filesystems.
+pub const ACROSS_FILESYSTEMS: &str = "GIT_DISCOVERY_ACROSS_FILESYSTEM";
+/// The variable that names the languages git's messages are translated to.
+pub const MESSAGE_LANGUAGE: &str = "LANGUAGE";
+/// What git is asked from the place.
+pub const ASKED: &[&str] = &["rev-parse", "--is-inside-work-tree", "--is-inside-git-dir", "--is-bare-repository"];
+const NOT_A_REPOSITORY: &[u8] = b"not a git repository (or any of the parent directories)";
+
+/// Where a place lies relative to every git repository.
+#[derive(Debug)]
+pub enum Placement {
+    Outside,
+    /// Inside a work tree, a git directory or a bare repository.
+    Inside,
+    /// Counted as inside: git gave no answer, for this reason.
+    Unanswered(GitError),
+}
+
+impl Placement {
+    /// Tell whether the place counts as inside a repository. Returns the answer.
+    pub fn is_inside(&self) -> bool {
+        !matches!(self, Placement::Outside)
+    }
+}
+
+/// Tell whether git finds a place inside a work tree, a git directory or a bare repository, asked
+/// from the place or, when it does not exist yet, its nearest existing folder. Takes the git handle,
+/// the pass the question is asked within or none, and the place. Returns the answer, yes when git
+/// cannot answer.
+pub fn lies_inside_a_repository(git: &Git, pass: Option<&Pass>, path: &Path) -> bool {
+    placement_of(git, pass, path).is_inside()
+}
+
+/// Find where a place lies, as `lies_inside_a_repository` decides it. Takes the git handle, the pass
+/// the question is asked within or none, and the place. Returns the placement, with why git gave
+/// no answer.
+pub fn placement_of(git: &Git, pass: Option<&Pass>, path: &Path) -> Placement {
+    let place = nearest_existing_folder(&real_path(path));
+    if place.ancestors().any(marks_a_repository) {
+        return Placement::Inside;
+    }
+    let environment = asking_from_anywhere(&git.inherited);
+    let question = repository_question(&place, &environment);
+    let answer = match pass {
+        Some(pass) => git.run_in(pass, &question),
+        None => git.run(&question),
+    };
+    match answer {
+        Ok(done) if !done.succeeded() && holds(&done.stderr, NOT_A_REPOSITORY) => Placement::Outside,
+        Ok(done) if done.succeeded() => Placement::Inside,
+        Ok(done) => Placement::Unanswered(GitError::Failed(done)),
+        Err(error) => Placement::Unanswered(error),
+    }
+}
+
+/// Find the nearest folder that exists, starting at a place and going up. Takes the place. Returns
+/// the place itself when it is a folder, else the nearest folder above it, else the topmost part.
+pub fn nearest_existing_folder(path: &Path) -> PathBuf {
+    let mut place = path.to_path_buf();
+    while !place.is_dir() {
+        match place.parent() {
+            Some(parent) => place = parent.to_path_buf(),
+            None => break,
+        }
+    }
+    place
+}
+
+/// Tell whether a folder holds a `.git` entry of any kind or is itself a git directory, its own
+/// objects and refs or a linked work tree's `commondir` beside its HEAD. Takes the folder. Returns
+/// the answer, yes when an entry cannot be looked at.
+pub fn marks_a_repository(folder: &Path) -> bool {
+    if may_exist(&folder.join(".git")) {
+        return true;
+    }
+    may_exist(&folder.join("HEAD"))
+        && (may_exist(&folder.join("commondir")) || ["objects", "refs"].iter().all(|name| may_exist(&folder.join(name))))
+}
+
+fn may_exist(path: &Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => true,
+        Err(error) => !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
+    }
+}
+
+/// Build the environment git is asked in: the inherited one with git's messages untranslated and
+/// its search for a repository crossing filesystems. Takes the inherited environment. Returns it.
+pub fn asking_from_anywhere(inherited: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut environment: BTreeMap<String, String> =
+        inherited.iter().filter(|(key, _)| key.as_str() != MESSAGE_LANGUAGE).map(|(k, v)| (k.clone(), v.clone())).collect();
+    environment.insert("LC_ALL".into(), "C".into());
+    environment.insert(ACROSS_FILESYSTEMS.into(), true_unlike_the_inherited(inherited, ACROSS_FILESYSTEMS).into());
+    environment
+}
+
+/// Spell a true value for a git variable other than the way it was inherited. Takes the inherited
+/// environment and the variable's name. Returns the value.
+fn true_unlike_the_inherited(inherited: &BTreeMap<String, String>, name: &str) -> &'static str {
+    if inherited.get(name).map(String::as_str) == Some("1") { "true" } else { "1" }
+}
+
+/// Build the request that asks git, from a place, whether it lies inside a repository. Takes the
+/// place and the environment to ask in. Returns the request.
+pub fn repository_question<'a>(place: &'a Path, environment: &'a BTreeMap<String, String>) -> Request<'a> {
+    let mut request = Request::new(Context::Untrusted, Some(place), ASKED);
+    request.env = Some(environment);
+    request
+}
+
+fn holds(text: &[u8], phrase: &[u8]) -> bool {
+    text.windows(phrase.len()).any(|window| window == phrase)
+}

@@ -26,11 +26,16 @@ impl<'a> Stores<'a> {
     }
 
     fn cache(&self, name: &str) -> PathBuf {
-        tidy(self.env.xdg_cache_home().join("saw").join(name))
+        self.records_folder().join(name)
     }
 
     fn state(&self, name: &str) -> PathBuf {
         tidy(self.env.xdg_state_home().join("saw").join(name))
+    }
+
+    /// Return the folder saw keeps its records in.
+    pub fn records_folder(&self) -> PathBuf {
+        tidy(self.env.xdg_cache_home().join("saw"))
     }
 
     /// Return the folder git copies new repositories' hooks from.
