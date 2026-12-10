@@ -30,14 +30,14 @@ pub struct CorpusReading {
     pub verification: RecordsVerification,
 }
 
-/// Load the advisory index from a database folder. Takes the folder and the rule that writes an
-/// advisory's ecosystem as the index keys it. Returns the warnings, the index (None when the
-/// manifest is missing, unreadable or of another layout, or the exception main raises) and whether
-/// every records file it was built from was verified.
-pub fn load_corpus(cache_dir: &Path, ecosystem_key: &dyn Fn(&SurrogateText) -> SurrogateText) -> CorpusReading {
+/// Load the advisory index from a database folder, each advisory's ecosystem keyed as its package
+/// type. Takes the folder. Returns the warnings, the index (None when the manifest is missing,
+/// unreadable or of another layout, or the exception main raises) and whether every records file it
+/// was built from was verified.
+pub fn load_corpus(cache_dir: &Path) -> CorpusReading {
     let mut warnings = Vec::new();
     let mut unverified = Vec::new();
-    let corpus = loaded(cache_dir, ecosystem_key, &mut warnings, &mut unverified);
+    let corpus = loaded(cache_dir, &mut warnings, &mut unverified);
     let verification = match &corpus {
         Ok(Some(_)) => RecordsVerification::of_built_index(unverified),
         Ok(None) | Err(_) => RecordsVerification::NoIndexBuilt,
@@ -47,7 +47,6 @@ pub fn load_corpus(cache_dir: &Path, ecosystem_key: &dyn Fn(&SurrogateText) -> S
 
 fn loaded(
     cache_dir: &Path,
-    ecosystem_key: &dyn Fn(&SurrogateText) -> SurrogateText,
     warnings: &mut Vec<String>,
     unverified: &mut Vec<UnverifiedRecordsFile>,
 ) -> Result<Option<AdvisoryCorpus>, Raised> {
@@ -60,7 +59,7 @@ fn loaded(
         return Ok(None);
     }
     let left_out: &[&str] = if saved_by_this_saw(&manifest) { &[] } else { &WITHDRAWN_BUT_KEPT_BY_AN_OLDER_DATABASE };
-    let mut builder = CorpusBuilder::new(ecosystem_key);
+    let mut builder = CorpusBuilder::new();
     for (ecosystem, entry) in ecosystems(&manifest) {
         let records_file = RecordsFile::of(cache_dir, &ecosystem);
         let expected = entry.get("sha256").filter(Value::is_truthy);

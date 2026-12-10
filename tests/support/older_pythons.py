@@ -12,6 +12,11 @@ EXCEPTIONS_WORDED_DIFFERENTLY = [
      re.compile(r"too many values to unpack \(expected (\d+), got \d+\)"), r"too many values to unpack (expected \1)"),
     ("an unhashable set element is named as a set element", (3, 14),
      re.compile(r"cannot use '(\w+)' as a set element \(unhashable type: '\1'\)"), r"unhashable type: '\1'"),
+    ("a day out of its month names the day, the month and the year", (3, 14),
+     re.compile(r"day -?\d+ must be in range 1\.\.\d+ for month \d+ in year -?\d+"), "day is out of range for month"),
+    ("a year out of range names the range", (3, 14), re.compile(r"year must be in 1\.\.9999, not (-?\d+)"), r"year \1 is out of range"),
+    ("a month or a time field out of range names the value", (3, 14),
+     re.compile(r"(month|hour|minute|second|microsecond) must be in (\d+\.\.\d+), not -?\d+"), r"\1 must be in \2"),
 ]
 
 # Python 3.11's C JSON decoder counts each level of nesting against the recursion limit; 3.12 and
@@ -27,6 +32,16 @@ def worded_as_this_python_words_it(exception: list) -> list:
         if sys.version_info[:2] < first and newer.fullmatch(text):
             text = newer.sub(older, text)
     return [exception_type, text, *exception[2:]]
+
+
+def decoding_as_deep_as_python_3_12(decode):
+    """Give a JSON decoder alone, on Python 3.11, the room 3.12 and later decode in: every reader
+    around it keeps the recursion limit it has on every Python. Takes the decoder. Returns it
+    wrapped."""
+    def decode_with_room(*args, **kwargs):
+        with following_nesting_as_deep_as_python_3_12():
+            return decode(*args, **kwargs)
+    return decode_with_room
 
 
 @contextlib.contextmanager

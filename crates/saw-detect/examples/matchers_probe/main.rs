@@ -1,10 +1,13 @@
 //! Answers requests read one per line in JSON: loads the signatures and runs the matchers over the
-//! files a request names, and reads the advisory database a request names.
+//! files a request names, orders versions, reads lockfiles, and reads the advisory database a request
+//! names.
 
 mod advisories;
 mod git_exec;
+mod resolvers;
 mod git_history;
 mod snapshot;
+mod versions;
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -112,6 +115,8 @@ fn main() {
             Some("osv-record") => advisories::osv_answer(&request),
             Some("iso-ages") => advisories::ages_answer(&request),
             Some("advisory-store") => advisories::store_answer(&request),
+            Some("versions") => versions::versions_answer(&request),
+            Some("resolvers") => resolvers::resolvers_answer(&request),
             Some("git-history") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
                 Ok(signatures) => git_history::answer(&request, &signatures),
                 Err(error) => json!({"error": error.0}),

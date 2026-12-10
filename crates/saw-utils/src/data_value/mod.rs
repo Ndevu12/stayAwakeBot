@@ -1,4 +1,4 @@
-//! A value read from a YAML or JSON document, holding every type main's loaders give: mappings in
+//! A value read from a YAML, JSON or TOML document, holding every type main's loaders give: mappings in
 //! the order written, and an alias the same shared value as its anchor.
 
 use std::rc::Rc;
@@ -16,7 +16,7 @@ mod times;
 
 pub use document::{Document, documents_in_memory};
 pub use shared::{Element, Shared};
-pub use times::{Date, DateTime, timedelta_repr};
+pub use times::{Date, DateTime, Time, timedelta_repr};
 
 /// A value read from a document.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +31,7 @@ pub enum Value {
     Bytes(Rc<[u8]>),
     Date(Date),
     DateTime(DateTime),
+    Time(Time),
     List(Shared<Value>),
     Map(Shared<(Value, Value)>),
     Set(Shared<Value>),
@@ -124,7 +125,7 @@ impl Value {
             Value::Bytes(bytes) => !bytes.is_empty(),
             Value::List(items) | Value::Set(items) => !items.is_empty(),
             Value::Map(entries) => !entries.is_empty(),
-            Value::UnboundedInteger(_) | Value::Date(_) | Value::DateTime(_) | Value::Pair(_) => true,
+            Value::UnboundedInteger(_) | Value::Date(_) | Value::DateTime(_) | Value::Time(_) | Value::Pair(_) => true,
         }
     }
 }

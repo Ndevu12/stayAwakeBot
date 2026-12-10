@@ -13,7 +13,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.bots.security.dependencies import corpus as corpus_module
 from stayawake.bots.security.dependencies import db, osv
 from stayawake.bots.security.dependencies.corpus import AdvisoryCorpus
 from stayawake.bots.security.dependencies.store import AdvisoryStore
@@ -27,8 +26,6 @@ _INSTANT = datetime.datetime(2026, 12, 9, 15, 0, 0, tzinfo=datetime.timezone.utc
 _LOCAL_OFFSET = datetime.timedelta(hours=2)
 _NOW = [int((_INSTANT - datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)) / datetime.timedelta(microseconds=1)),
         int(_LOCAL_OFFSET.total_seconds())]
-_KEYS = {"identity": lambda text: text,
-         "ascii-lower": lambda text: text.translate({code: code + 32 for code in range(0x41, 0x5B)})}
 
 
 # The Rust reads as CPython 3.14.11 and later read. The older Pythons CI runs main on read some
@@ -118,11 +115,10 @@ def _shown(text: str) -> str:
     return text.encode("utf-8", "backslashreplace").decode("utf-8")
 
 
-def _main_corpus(folder: Path, key: str) -> dict:
+def _main_corpus(folder: Path) -> dict:
     db._CORPUS_MEMO.clear()
     printed = []
-    with mock.patch.object(corpus_module, "_eco", _KEYS[key]), \
-            mock.patch.object(db, "print", lambda text, **_: printed.append(_shown(text)), create=True):
+    with mock.patch.object(db, "print", lambda text, **_: printed.append(_shown(text)), create=True):
         try:
             found, failure = db.load_corpus(folder), None
         except Exception as error:  # noqa: BLE001 - every exception main raises is compared
@@ -427,6 +423,9 @@ class AdvisoryDatabaseMatchesMain(ProbeCase):
             _stored(malicious=None), _stored(malicious={"a": 1}),
             {k: v for k, v in _stored().items() if k != "malicious"},
             _stored(affected=[{"ecosystem": None, "name": "n", "versions": ["1"]}, {"ecosystem": "PyPI:x", "name": "n", "versions": ["1"]},
+                              {"ecosystem": "Crates.IO", "name": "n", "versions": ["1"]},
+                              {"ecosystem": "Py" + _HIGH + ":Pi", "name": "n", "versions": ["1"]},
+                              {"ecosystem": chr(0x130) + "Go" + chr(0x3A3), "name": "n", "versions": ["1"]},
                               {"name": "n", "versions": ["1"]}, 5, "s", None]),
             _stored(name="a" + _HIGH + "b"), _stored(name="dup", versions=["1", "1", "2"]),
             [1, 2], 5, "text", None, {"affected": []},
@@ -518,18 +517,17 @@ class AdvisoryDatabaseMatchesMain(ProbeCase):
         for folder in self._folders():
             nested_deep = folder.name in ("deep-manifest", "deep-record-id", "shape-deep")
             if nested_deep and sys.version_info < (3, 12):
-                self.assertEqual(_main_corpus(folder, "identity")["raised"], DECODING_TOO_DEEP_FOR_PYTHON_3_11)
+                self.assertEqual(_main_corpus(folder)["raised"], DECODING_TOO_DEEP_FOR_PYTHON_3_11)
                 if folder.name == "deep-manifest":
                     self.assertEqual(_main_status(folder)["raised"], DECODING_TOO_DEEP_FOR_PYTHON_3_11)
             with following_nesting_as_deep_as_python_3_12() if nested_deep else contextlib.nullcontext():
-                for key in ("identity", "ascii-lower"):
-                    requests.append({"kind": "advisory-corpus", "folder": str(folder), "ecosystem_key": key})
-                    expected.append(_main_corpus(folder, key))
+                requests.append({"kind": "advisory-corpus", "folder": str(folder)})
+                expected.append(_main_corpus(folder))
                 requests.append({"kind": "advisory-status", "folder": str(folder), "now": _NOW})
                 expected.append(_main_status(folder))
         answers = [_exceptions_worded_as_this_python_words_them(answer) for answer in self.probe(requests)]
         for request, answer, main in zip(requests, answers, expected):
-            with self.subTest(kind=request["kind"], folder=Path(request["folder"]).name, key=request.get("ecosystem_key")):
+            with self.subTest(kind=request["kind"], folder=Path(request["folder"]).name):
                 self.assertEqual(answer, main)
         raised = [main for main in expected if main.get("raised")]
         self.assertTrue(raised)
@@ -549,10 +547,10 @@ class AdvisoryDatabaseMatchesMain(ProbeCase):
             folder = _write(self.work / f"pipe-{name}", {"npm": good, "pypi": good}, manifest)
             (folder / place).unlink()
             (folder / place).mkdir()
-            expected = [_main_corpus(folder, "identity"), _main_status(folder)]
+            expected = [_main_corpus(folder), _main_status(folder)]
             (folder / place).rmdir()
             os.mkfifo(folder / place)
-            answers = self.probe([{"kind": "advisory-corpus", "folder": str(folder), "ecosystem_key": "identity"},
+            answers = self.probe([{"kind": "advisory-corpus", "folder": str(folder)},
                                   {"kind": "advisory-status", "folder": str(folder), "now": _NOW}])
             with self.subTest(pipe=name):
                 self.assertEqual(answers, expected)
@@ -578,10 +576,10 @@ class AdvisoryDatabaseMatchesMain(ProbeCase):
             str([["'npm'", "differs-from-its-digest"]]): tampered,
             str([["'pypi'", "could-not-be-read"]]): missing,
         }
-        answers = self.probe([{"kind": "advisory-corpus", "folder": str(folder), "ecosystem_key": "identity"} for folder in cases.values()])
+        answers = self.probe([{"kind": "advisory-corpus", "folder": str(folder)} for folder in cases.values()])
         for (verification, folder), answer in zip(cases.items(), answers):
             with self.subTest(folder=folder.name):
-                self.assertEqual(answer, _main_corpus(folder, "identity"))
+                self.assertEqual(answer, _main_corpus(folder))
                 self.assertEqual(str(answer["verification"]) if isinstance(answer["verification"], list) else answer["verification"], verification)
 
     def test_a_raw_osv_record_reads_as_mains_does(self):
