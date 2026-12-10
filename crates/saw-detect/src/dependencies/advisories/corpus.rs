@@ -101,6 +101,17 @@ impl<'a> CorpusBuilder<'a> {
         Ok(())
     }
 
+    /// Add every record another builder holds after the ones this one holds, as adding them here
+    /// one at a time would have. Takes the other builder.
+    pub fn absorb(&mut self, other: CorpusBuilder<'_>) {
+        for (package, records) in other.corpus.whole {
+            self.corpus.whole.entry(package).or_default().extend(records);
+        }
+        for (package, advisories) in other.corpus.bounded {
+            self.corpus.bounded.entry(package).or_default().extend(advisories);
+        }
+    }
+
     /// Finish the index. Returns it.
     pub fn finish(self) -> AdvisoryCorpus {
         self.corpus

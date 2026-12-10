@@ -1,6 +1,6 @@
 //! Loads the advisory index from the database folder as main does: once per call, each records
 //! file trusted only when its digest matches the manifest, and every record streamed a line at a
-//! time.
+//! time. A file's records join the index only once the bytes they were read from match its digest.
 
 use std::path::Path;
 
@@ -66,7 +66,7 @@ fn loaded(
         let expected = entry.get("sha256").filter(Value::is_truthy);
         let opened = records_file.open()?;
         let mut unverified_because = |why: WhyUnverified| unverified.push(UnverifiedRecordsFile { ecosystem: ecosystem.clone(), why });
-        let file = match (opened, expected) {
+        let file = match (opened, expected.as_ref()) {
             (Some(mut file), Some(expected)) => match digest_and_rewind(&mut file) {
                 Some(digest) if expected.as_text() == Some(digest.as_str()) => Ok(file),
                 Some(_) => Err(WhyUnverified::DiffersFromItsDigest),
@@ -95,11 +95,22 @@ fn loaded(
             }
         };
         let mut lines = RecordLines::new(file);
+        let mut from_this_file = CorpusBuilder::new(ecosystem_key);
         while let Some(line) = lines.next_line()? {
             if let Some(record) = record_of_line(&line, left_out)? {
-                builder.add(record)?;
+                from_this_file.add(record)?;
             }
         }
+        if expected.as_ref().is_some_and(|expected| expected.as_text() != Some(lines.digest().as_str())) {
+            unverified_because(WhyUnverified::DiffersFromItsDigest);
+            warnings.push(format!(
+                "⚠️  saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
+                shown(&ecosystem),
+                records_file.name
+            ));
+            continue;
+        }
+        builder.absorb(from_this_file);
     }
     let corpus = builder.finish();
     if !saved_by_this_saw(&manifest) {
