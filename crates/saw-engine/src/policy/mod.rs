@@ -1,8 +1,11 @@
 //! The one resolver of the policy a run judges under: the config it reads, the signatures, the
 //! allowlist and the reading settings. Every command takes its policy from here.
 
+mod advisory_database;
 mod allowlist_shape;
+mod build_identity;
 mod config_file;
+mod fingerprint;
 mod options;
 mod settings;
 
@@ -11,7 +14,10 @@ use std::path::{Path, PathBuf};
 use saw_detect::signatures::{Signatures, load_signatures};
 use saw_utils::data_value::Value;
 
+pub use advisory_database::AdvisoryDatabase;
 pub use allowlist_shape::ALLOWLIST_SHAPE;
+pub use build_identity::{BuildIdentity, this_target};
+pub use fingerprint::PolicyFingerprint;
 pub use options::{ScanOptions, Switches};
 
 use options::{UnusableSetting, scan_options};
