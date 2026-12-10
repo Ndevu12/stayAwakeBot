@@ -37,6 +37,7 @@ fn write(value: &Value, open: &mut Open, out: &mut Vec<u8>) {
         }
         Value::Date(date) => text(b'D', &date.repr_text(), out),
         Value::DateTime(moment) => text(b'E', &moment.repr_text(), out),
+        Value::Time(time) => text(b'H', &time.repr_text(), out),
         Value::Pair(pair) => {
             out.push(b'P');
             write(&pair.0, open, out);

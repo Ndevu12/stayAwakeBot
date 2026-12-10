@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use saw_utils::encodings::surrogate_text::SurrogateStr;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use super::grading::{Grader, Judgement, Tier, is_comment};
@@ -32,7 +33,7 @@ impl Grader<'_> {
         }
         if hook.runs {
             for line in split_lines(&text).into_iter().filter(|line| !is_comment(line)) {
-                if fetches_or_decodes_then_runs(line)? {
+                if fetches_or_decodes_then_runs(SurrogateStr::Text(line))? {
                     return Ok(carries(Tier::Confirmed, "hook downloads or decodes code and runs it"));
                 }
             }

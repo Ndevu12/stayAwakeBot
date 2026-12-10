@@ -85,6 +85,35 @@ impl DateTime {
     }
 }
 
+/// A time of day without a date or an offset, as TOML writes a local time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Time {
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    pub microsecond: u32,
+}
+
+impl Time {
+    /// Write the time as Python's `str` writes it. Returns the text.
+    pub fn display_text(&self) -> String {
+        let written = format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second);
+        if self.microsecond == 0 { written } else { format!("{written}.{:06}", self.microsecond) }
+    }
+
+    /// Write the time as Python's `repr` writes it. Returns the text.
+    pub fn repr_text(&self) -> String {
+        let mut written = format!("datetime.time({}, {}", self.hour, self.minute);
+        if self.microsecond != 0 {
+            written.push_str(&format!(", {}, {}", self.second, self.microsecond));
+        } else if self.second != 0 {
+            written.push_str(&format!(", {}", self.second));
+        }
+        written.push(')');
+        written
+    }
+}
+
 /// Write a span of whole seconds as Python's `repr` writes a `timedelta`. Takes the seconds.
 /// Returns the text.
 pub fn timedelta_repr(seconds: i64) -> String {

@@ -4,9 +4,11 @@
 mod case;
 mod table;
 
-pub use case::{ascii_lowercase, casefold, is_ascii_cased, is_cased, lowercase, other_cases};
+pub use case::{ascii_lowercase, casefold, is_ascii_cased, is_cased, lowercase, lowercase_text, other_cases, upper};
 
 use table::tables;
+
+use crate::encodings::surrogate_text::SurrogateStr;
 
 /// Tell whether a character is white space, as `str.isspace` answers. Takes the character. Returns
 /// the answer.
@@ -56,12 +58,24 @@ pub fn is_digit(ch: char) -> bool {
     tables().digit.holds(u32::from(ch))
 }
 
-/// Tell whether text is a name Python accepts, as `str.isidentifier` answers. Takes the text.
-/// Returns the answer, false for empty text.
-pub fn is_identifier(text: &str) -> bool {
-    let mut chars = text.chars();
-    chars.next().is_some_and(|first| tables().identifier_start.holds(u32::from(first)))
-        && chars.all(|ch| tables().identifier_continue.holds(u32::from(ch)))
+/// Tell whether text is a name Python accepts, as `str.isidentifier` answers. Takes the text, which
+/// may hold lone surrogates. Returns the answer, false for empty text or a lone surrogate.
+pub fn is_identifier<'t>(text: impl Into<SurrogateStr<'t>>) -> bool {
+    is_identifier_view(text.into())
+}
+
+/// Tell whether borrowed text is a Python identifier. Takes the text. Returns the answer.
+fn is_identifier_view(text: SurrogateStr<'_>) -> bool {
+    let mut points = text.points();
+    points.next().is_some_and(|first| tables().identifier_start.holds(first)) && points.all(|point| tables().identifier_continue.holds(point))
+}
+
+/// Tell whether a code point holds a character rule, a lone surrogate holding none, as Python's
+/// `isspace`, `isdigit` and `isalnum` answer for it. Takes the code point and the rule. Returns the
+/// answer.
+#[inline]
+pub fn point_holds(point: u32, rule: fn(char) -> bool) -> bool {
+    char::from_u32(point).is_some_and(rule)
 }
 
 /// Tell whether a character is printable, as `str.isprintable` answers. Takes the character. Returns
@@ -71,6 +85,13 @@ pub fn is_printable(ch: char) -> bool {
         return (' '..='~').contains(&ch);
     }
     tables().printable.holds(u32::from(ch))
+}
+
+/// Tell whether a character is a control character in Unicode's wide sense or ends a line or a
+/// paragraph: one `unicodedata.category` puts in a category starting with C (control, format,
+/// private use, unassigned) or in Zl or Zp. Takes the character. Returns the answer.
+pub fn is_control_or_line_separator(ch: char) -> bool {
+    tables().control_or_line_separator.holds(u32::from(ch))
 }
 
 /// Tell whether a character ends a line, as `str.splitlines` splits. Takes the character. Returns

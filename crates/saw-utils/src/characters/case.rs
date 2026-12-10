@@ -1,5 +1,6 @@
-//! Python's `re` case rules for patterns that ignore case: lowering a character, telling whether
-//! it has case, and listing the other characters that match it.
+//! Python's case rules: sre's for patterns that ignore case (lowering a character, telling whether
+//! it has case, and listing the other characters that match it), and how `str` lowers, capitalises
+//! and folds text.
 
 use super::table::tables;
 
@@ -38,6 +39,52 @@ pub fn ascii_lowercase(ch: char) -> char {
 /// answer.
 pub fn is_ascii_cased(ch: char) -> bool {
     ch.is_ascii_alphabetic()
+}
+
+/// Lower text as `str.lower` lowers it: each character by its full lowercase mapping, and a capital
+/// sigma that ends a word as a final sigma. Takes the text. Returns it lowered.
+pub fn lowercase_text(text: &str) -> String {
+    let full_lowerings = &tables().full_lowerings;
+    let chars: Vec<char> = text.chars().collect();
+    let mut lowered = String::with_capacity(text.len());
+    for (at, ch) in chars.iter().enumerate() {
+        if *ch == CAPITAL_SIGMA {
+            lowered.push(if ends_a_word(&chars, at) { FINAL_SIGMA } else { SMALL_SIGMA });
+            continue;
+        }
+        match full_lowerings.binary_search_by_key(ch, |(key, _)| *key) {
+            Ok(index) => lowered.extend(full_lowerings[index].1.iter()),
+            Err(_) => lowered.push(lowercase(*ch)),
+        }
+    }
+    lowered
+}
+
+const CAPITAL_SIGMA: char = '\u{3a3}';
+const SMALL_SIGMA: char = '\u{3c3}';
+const FINAL_SIGMA: char = '\u{3c2}';
+
+/// Tell whether a capital sigma ends a word: a cased character comes before it and none after it,
+/// case-ignorable characters skipped. Takes the text's characters and the sigma's index. Returns the
+/// answer.
+fn ends_a_word(chars: &[char], at: usize) -> bool {
+    let tables = tables();
+    let kept = |ch: &&char| !tables.case_ignorable.holds(u32::from(**ch));
+    let cased = |ch: &char| tables.final_sigma_cased.holds(u32::from(*ch));
+    chars[..at].iter().rev().find(kept).is_some_and(cased) && !chars[at + 1..].iter().find(kept).is_some_and(cased)
+}
+
+/// Write text in capitals as `str.upper` does. Takes the text. Returns it in capitals.
+pub fn upper(text: &str) -> String {
+    let uppercases = &tables().uppercases;
+    let mut capitals = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match uppercases.binary_search_by_key(&ch, |(key, _)| *key) {
+            Ok(index) => capitals.extend(uppercases[index].1.iter()),
+            Err(_) => capitals.push(ch),
+        }
+    }
+    capitals
 }
 
 /// Fold the case of text as `str.casefold` does. Takes the text. Returns it folded.

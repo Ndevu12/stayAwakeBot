@@ -1,8 +1,16 @@
 //! Answers requests read one per line in JSON: loads the signatures and runs the matchers over the
-//! files a request names.
+//! files a request names, orders versions, reads lockfiles, and reads the advisory database a request
+//! names.
 
+mod advisories;
 mod git_exec;
+#[cfg(unix)]
+mod installed;
+mod git_history;
+mod resolvers;
 mod snapshot;
+mod texts;
+mod versions;
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -105,7 +113,24 @@ fn main() {
         let answer = match request["kind"].as_str() {
             Some("scan") => scan_answer(&request),
             Some("signatures") => signatures_answer(&request),
-            _ => json!({"error": "unknown request"}),
+            #[cfg(unix)]
+            Some("installed") => installed::installed_answer(&request),
+            #[cfg(unix)]
+            Some("installed_layout") => installed::layout_answer(&request),
+            #[cfg(unix)]
+            Some("dependency_cache") => installed::dependency_cache_answer(&request),
+            Some("advisory-corpus") => advisories::corpus_answer(&request),
+            Some("advisory-status") => advisories::status_answer(&request),
+            Some("osv-record") => advisories::osv_answer(&request),
+            Some("iso-ages") => advisories::ages_answer(&request),
+            Some("advisory-store") => advisories::store_answer(&request),
+            Some("versions") => versions::versions_answer(&request),
+            Some("resolvers") => resolvers::resolvers_answer(&request),
+            Some("git-history") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
+                Ok(signatures) => git_history::answer(&request, &signatures),
+                Err(error) => json!({"error": error.0}),
+            },
+            _ => texts::text_answer(&request).unwrap_or_else(|| json!({"error": "unknown request"})),
         };
         let _ = writeln!(out, "{answer}");
     }

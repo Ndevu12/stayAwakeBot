@@ -1,10 +1,10 @@
-//! A value read from a YAML or JSON document, holding every type main's loaders give: mappings in
+//! A value read from a YAML, JSON or TOML document, holding every type main's loaders give: mappings in
 //! the order written, and an alias the same shared value as its anchor.
 
 use std::rc::Rc;
 
 use crate::numbers::UnboundedInt;
-use crate::encodings::surrogate_text::{SurrogateText, replacing_surrogates};
+use crate::encodings::surrogate_text::{SurrogateStr, SurrogateText, replacing_surrogates};
 
 mod exact_form;
 mod document;
@@ -16,7 +16,7 @@ mod times;
 
 pub use document::{Document, documents_in_memory};
 pub use shared::{Element, Shared};
-pub use times::{Date, DateTime, timedelta_repr};
+pub use times::{Date, DateTime, Time, timedelta_repr};
 
 /// A value read from a document.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +31,7 @@ pub enum Value {
     Bytes(Rc<[u8]>),
     Date(Date),
     DateTime(DateTime),
+    Time(Time),
     List(Shared<Value>),
     Map(Shared<(Value, Value)>),
     Set(Shared<Value>),
@@ -108,7 +109,18 @@ impl Value {
     /// Return the value a mapping holds under a text key. Takes the key. Returns the value, or
     /// None when the value is not a mapping or holds no such key.
     pub fn get(&self, key: &str) -> Option<Value> {
-        self.as_map()?.iter().find(|(name, _)| name.as_text() == Some(key)).map(|(_, value)| value)
+        self.get_by(SurrogateStr::Text(key))
+    }
+
+    /// Return the value a mapping holds under a text key, lone surrogates and all. Takes the key.
+    /// Returns the value, or None for a value that is not a mapping or a key it does not hold.
+    pub fn get_by(&self, key: SurrogateStr<'_>) -> Option<Value> {
+        let named = |name: &Value| match name {
+            Value::Text(name) => key.is(name),
+            Value::TextWithSurrogates(points) => key.points().eq(points.iter().copied()),
+            _ => false,
+        };
+        self.as_map()?.iter().find(|(name, _)| named(name)).map(|(_, value)| value)
     }
 
     /// Tell whether a value counts as true in a condition: not null, false, zero or empty. Returns
@@ -124,7 +136,7 @@ impl Value {
             Value::Bytes(bytes) => !bytes.is_empty(),
             Value::List(items) | Value::Set(items) => !items.is_empty(),
             Value::Map(entries) => !entries.is_empty(),
-            Value::UnboundedInteger(_) | Value::Date(_) | Value::DateTime(_) | Value::Pair(_) => true,
+            Value::UnboundedInteger(_) | Value::Date(_) | Value::DateTime(_) | Value::Time(_) | Value::Pair(_) => true,
         }
     }
 }

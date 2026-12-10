@@ -1,5 +1,6 @@
 //! Reads the shape of a command line: the simple commands it runs, whether it is one plain call of a
-//! named program, and whether it downloads or decodes code and runs it.
+//! named program, and whether it downloads or decodes code and runs it. Text is read as Python holds
+//! it, lone surrogates in place.
 
 mod decoding;
 mod downloads;
@@ -8,6 +9,7 @@ mod stages;
 use std::sync::LazyLock;
 
 use saw_utils::characters::is_identifier;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::shell_words::{Splitting, split};
 
@@ -47,54 +49,52 @@ pub(crate) fn compiled(pattern: &'static LazyLock<Result<Pattern, PatternError>>
 
 /// Split a command line into shell words, each operator a word of its own and each newline a `;`.
 /// Takes the text. Returns the words, None for a line that does not split, or why a search stopped.
-fn tokens(text: &str) -> Result<Option<Vec<String>>, PatternError> {
-    let decoded = ansi_c_decoded(text)?.replace('\n', " ; ");
-    Ok(split(&decoded, Splitting { operators: true, comments: true }).ok())
+fn tokens(text: SurrogateStr<'_>) -> Result<Option<Vec<SurrogateText>>, PatternError> {
+    let decoded = ansi_c_decoded(text)?.view().replace('\n', " ; ");
+    Ok(split(decoded.view(), Splitting { operators: true, comments: true }).ok())
 }
 
 /// Give the name of the program a word names: its base name in lower case, an interpreter's or a
 /// shell's version suffix dropped. Takes the word. Returns the name, or why a search stopped.
-pub fn name_of(token: &str) -> Result<String, PatternError> {
-    let base = token.rsplit('/').next().unwrap_or(token).to_lowercase();
-    Ok(match compiled(&VERSIONED)?.match_at(&base, 0)?.and_then(|found| found.group(1).map(String::from)) {
-        Some(name) => name,
-        None => base,
-    })
+pub fn name_of(token: SurrogateStr<'_>) -> Result<SurrogateText, PatternError> {
+    let base = token.after_last('/').lowercase();
+    let versioned = compiled(&VERSIONED)?.match_at_start_text(base.view())?.and_then(|found| found.group(1).map(SurrogateStr::to_text));
+    Ok(versioned.unwrap_or(base))
 }
 
 /// Find the program a simple command runs and its arguments, a wrapper looked through to the first
 /// shell or interpreter it names, else its first operand. Takes the words. Returns the name and the
 /// arguments, or why a search stopped.
-fn runner(words: &[String]) -> Result<(String, Vec<String>), PatternError> {
-    let rest: Vec<&String> = words.iter().filter(|word| !word.split_once('=').is_some_and(|(name, _)| is_identifier(name))).collect();
-    let Some(first) = rest.first() else { return Ok((String::new(), Vec::new())) };
-    let tail = |from: usize| rest[from..].iter().map(|word| (*word).clone()).collect::<Vec<String>>();
-    let head = name_of(first)?;
-    if !WRAPPERS.contains(&head.as_str()) {
+fn runner(words: &[SurrogateText]) -> Result<(SurrogateText, Vec<SurrogateText>), PatternError> {
+    let rest: Vec<&SurrogateText> = words.iter().filter(|word| !word.view().split_once('=').is_some_and(|(name, _)| is_identifier(name))).collect();
+    let Some(first) = rest.first() else { return Ok((SurrogateText::from(""), Vec::new())) };
+    let tail = |from: usize| rest[from..].iter().map(|word| (*word).clone()).collect::<Vec<SurrogateText>>();
+    let head = name_of(first.view())?;
+    if !head.view().is_one_of(&WRAPPERS) {
         return Ok((head, tail(1)));
     }
     for (at, word) in rest.iter().enumerate().skip(1) {
-        let name = name_of(word)?;
-        if SHELLS.contains(&name.as_str()) || CODE_FROM_INPUT.contains(&name.as_str()) {
+        let name = name_of(word.view())?;
+        if name.view().is_one_of(&SHELLS) || name.view().is_one_of(&CODE_FROM_INPUT) {
             return Ok((name, tail(at + 1)));
         }
     }
     for (at, word) in rest.iter().enumerate().skip(1) {
-        if !word.starts_with('-') {
-            return Ok((name_of(word)?, tail(at + 1)));
+        if !word.view().starts_with("-") {
+            return Ok((name_of(word.view())?, tail(at + 1)));
         }
     }
-    Ok((String::new(), Vec::new()))
+    Ok((SurrogateText::from(""), Vec::new()))
 }
 
 /// Group words into pipelines of simple commands. Takes the words. Returns the pipelines.
-fn commands(tokens: &[String]) -> Vec<Vec<Vec<String>>> {
-    let mut pipelines: Vec<Vec<Vec<String>>> = vec![vec![Vec::new()]];
+fn commands(tokens: &[SurrogateText]) -> Vec<Vec<Vec<SurrogateText>>> {
+    let mut pipelines: Vec<Vec<Vec<SurrogateText>>> = vec![vec![Vec::new()]];
     for token in tokens {
         let last = pipelines.len() - 1;
-        if token == "|" || token == "|&" {
+        if token.view().is_one_of(&["|", "|&"]) {
             pipelines[last].push(Vec::new());
-        } else if OPERATORS.contains(&token.as_str()) {
+        } else if token.view().is_one_of(&OPERATORS) {
             pipelines.push(vec![Vec::new()]);
         } else {
             let stage = pipelines[last].len() - 1;
@@ -110,20 +110,20 @@ fn commands(tokens: &[String]) -> Vec<Vec<Vec<String>>> {
 
 /// Explain why a command line is more than one plain program call. Takes the text. Returns the
 /// reasons, empty only for plain words, or why a search stopped.
-pub fn not_plain(text: &str) -> Result<Vec<String>, PatternError> {
+pub fn not_plain(text: SurrogateStr<'_>) -> Result<Vec<String>, PatternError> {
     let Some(tokens) = tokens(text)? else { return Ok(vec!["its command line does not parse".to_string()]) };
     let mut reasons: Vec<String> = Vec::new();
-    let positional_free = compiled(&POSITIONAL)?.replace_all(text, &mut |_| "argument".to_string())?;
-    if compiled(&SHELL_SYNTAX)?.is_match(&positional_free)? {
+    let positional_free = compiled(&POSITIONAL)?.replace_all_text(text, &mut |_| SurrogateText::from("argument"))?;
+    if compiled(&SHELL_SYNTAX)?.is_match_text(positional_free.view())? {
         reasons.push("it is a shell command line, not a single program".to_string());
     }
     for line in commands(&tokens) {
         for words in line {
             let (name, args) = runner(&words)?;
-            let reason = if SHELLS.contains(&name.as_str()) {
-                format!("it runs a shell ({name})")
-            } else if inline(&name, &args) {
-                format!("it hands code to {name} inline")
+            let reason = if name.view().is_one_of(&SHELLS) {
+                format!("it runs a shell ({})", name.with_surrogates_replaced())
+            } else if inline(name.view(), &args) {
+                format!("it hands code to {} inline", name.with_surrogates_replaced())
             } else {
                 continue;
             };
@@ -137,6 +137,6 @@ pub fn not_plain(text: &str) -> Result<Vec<String>, PatternError> {
 
 /// List the simple commands a line runs, across its pipelines and operators. Takes the text. Returns
 /// each as its words, none when it does not split, or why a search stopped.
-pub fn simple_commands(text: &str) -> Result<Vec<Vec<String>>, PatternError> {
+pub fn simple_commands(text: SurrogateStr<'_>) -> Result<Vec<Vec<SurrogateText>>, PatternError> {
     Ok(tokens(text)?.map(|tokens| commands(&tokens).into_iter().flatten().collect()).unwrap_or_default())
 }

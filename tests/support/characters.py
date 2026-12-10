@@ -22,6 +22,15 @@ def _line_boundary(ch: str) -> bool:
     return len(("a" + ch + "b").splitlines()) > 1
 
 
+def _control_or_line_separator(ch: str) -> bool:
+    category = unicodedata.category(ch)
+    return (category[0] == "C" and category != "Cs") or category in ("Zl", "Zp")
+
+
+def _sigma_ends_final(before: str) -> bool:
+    return (before + chr(0x3A3)).lower()[-1] == chr(0x3C2)
+
+
 RULES = {
     "assigned": lambda ch: unicodedata.category(ch) != "Cn",
     "space": str.isspace,
@@ -32,6 +41,9 @@ RULES = {
     "digit": str.isdigit,
     "identifier_start": str.isidentifier,
     "identifier_continue": lambda ch: ("a" + ch).isidentifier(),
+    "case_ignorable": lambda ch: _sigma_ends_final("A" + ch) and not _sigma_ends_final(ch),
+    "final_sigma_cased": lambda ch: _sigma_ends_final(ch),
+    "control_or_line_separator": _control_or_line_separator,
 }
 
 
@@ -83,6 +95,18 @@ def casefolds() -> list[tuple[int, tuple[int, ...]]]:
     return [(code, tuple(map(ord, chr(code).casefold()))) for code in CODE_POINTS if chr(code).casefold() != chr(code)]
 
 
+def full_lowerings() -> list[tuple[int, tuple[int, ...]]]:
+    """List the characters `str.lower` lowers to more than sre's one character. Returns each with the
+    code points it lowers to."""
+    return [(code, tuple(map(ord, chr(code).lower()))) for code in CODE_POINTS
+            if chr(code).lower() != chr(_sre.unicode_tolower(code))]
+
+
+def uppercases() -> list[tuple[int, tuple[int, ...]]]:
+    """List the characters `str.upper` changes. Returns each with the code points it is written as."""
+    return [(code, tuple(map(ord, chr(code).upper()))) for code in CODE_POINTS if chr(code).upper() != chr(code)]
+
+
 def render() -> str:
     """Write the data file's text from the running interpreter. Returns the text."""
     version = sys.version.split()[0]
@@ -95,6 +119,8 @@ def render() -> str:
     lines += [f"fold {key:04X} " + " ".join(f"{other:04X}" for other in others)
               for key, others in sorted(EXTRA_CASES.items())]
     lines += [f"casefold {code:04X} " + " ".join(f"{folded:04X}" for folded in into) for code, into in casefolds()]
+    lines += [f"lowerfull {code:04X} " + " ".join(f"{lowered:04X}" for lowered in into) for code, into in full_lowerings()]
+    lines += [f"upper {code:04X} " + " ".join(f"{capital:04X}" for capital in into) for code, into in uppercases()]
     return "\n".join(lines) + "\n"
 
 
@@ -102,7 +128,7 @@ def read_data(text: str) -> dict:
     """Read the data file's text. Takes the text. Returns its version lines and, for each rule, its
     set of code points, with `decimal` mapping each digit to its value."""
     data: dict = {name: set() for name in RULES}
-    data["decimal"], data["lower"], data["fold"], data["casefold"] = {}, {}, {}, {}
+    data.update(decimal={}, lower={}, fold={}, casefold={}, lowerfull={}, upper={})
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
@@ -110,7 +136,7 @@ def read_data(text: str) -> dict:
         if name in ("python", "unicode"):
             data[name] = fields[0]
             continue
-        if name in ("fold", "casefold"):
+        if name in ("fold", "casefold", "lowerfull", "upper"):
             data[name][int(fields[0], 16)] = tuple(int(field, 16) for field in fields[1:])
             continue
         first, last = int(fields[0], 16), int(fields[1], 16)

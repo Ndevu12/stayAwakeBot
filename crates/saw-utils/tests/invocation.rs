@@ -1,17 +1,18 @@
 //! Command lines resolve to what they run as main resolves them.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::invocation::{Invocation, resolve_invocation};
 
 fn resolved(argv: &[&str]) -> Invocation {
-    resolve_invocation(&argv.iter().map(|word| (*word).to_string()).collect::<Vec<String>>())
+    resolve_invocation(&argv.iter().map(|word| SurrogateText::from(*word)).collect::<Vec<SurrogateText>>())
 }
 
 fn runs(interpreter: &str, shell: bool, path: Option<&str>, code: &[&str], stdin: bool) -> Invocation {
     Invocation {
-        interpreter: Some(interpreter.to_string()),
+        interpreter: Some(SurrogateText::from(interpreter)),
         is_posix_shell: shell,
-        payload_path: path.map(String::from),
-        code_args: code.iter().map(|arg| (*arg).to_string()).collect(),
+        payload_path: path.map(SurrogateText::from),
+        code_args: code.iter().map(|arg| SurrogateText::from(*arg)).collect(),
         reads_stdin: stdin,
     }
 }

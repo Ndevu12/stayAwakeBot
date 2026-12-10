@@ -1,6 +1,6 @@
 //! Writes one JSON object: the code points each of Python's character rules holds for, in inclusive
 //! ranges, each range of decimal digits with the value of its first code point, and what each
-//! character folds to.
+//! character folds to, lowers to and is written as in capitals.
 
 use serde_json::{Value as Json, json};
 
@@ -38,6 +38,24 @@ fn casefolds() -> Json {
     Json::Array(changed.map(|ch| json!([u32::from(ch), characters::casefold(&ch.to_string()).chars().map(u32::from).collect::<Vec<_>>()])).collect())
 }
 
+fn capitals() -> Json {
+    let changed = (0..0x11_0000).filter_map(char::from_u32).filter(|ch| characters::upper(&ch.to_string()) != ch.to_string());
+    Json::Array(changed.map(|ch| json!([u32::from(ch), characters::upper(&ch.to_string()).chars().map(u32::from).collect::<Vec<_>>()])).collect())
+}
+
+fn lowered_texts() -> Json {
+    let changed = (0..0x11_0000).filter_map(char::from_u32).filter(|ch| characters::lowercase_text(&ch.to_string()) != ch.to_string());
+    Json::Array(changed.map(|ch| json!([u32::from(ch), characters::lowercase_text(&ch.to_string()).chars().map(u32::from).collect::<Vec<_>>()])).collect())
+}
+
+fn sigma_skips(ch: char) -> bool {
+    characters::lowercase_text(&format!("A{ch}\u{3a3}")).ends_with('\u{3c2}') && !sigma_follows_cased(ch)
+}
+
+fn sigma_follows_cased(ch: char) -> bool {
+    characters::lowercase_text(&format!("{ch}\u{3a3}")).ends_with('\u{3c2}')
+}
+
 fn starts_a_name(ch: char) -> bool {
     characters::is_identifier(&ch.to_string())
 }
@@ -62,6 +80,11 @@ fn main() {
         "identifier_start": holds(starts_a_name),
         "identifier_continue": holds(continues_a_name),
         "casefold": casefolds(),
+        "lowered_text": lowered_texts(),
+        "case_ignorable": holds(sigma_skips),
+        "final_sigma_cased": holds(sigma_follows_cased),
+        "upper": capitals(),
+        "control_or_line_separator": holds(characters::is_control_or_line_separator),
     });
     println!("{answers}");
 }

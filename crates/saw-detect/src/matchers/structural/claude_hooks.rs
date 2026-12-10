@@ -2,6 +2,7 @@
 //! on its own when a session opens or closes.
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::patterns::PatternError;
 
 use super::{ByKind, emit};
@@ -17,7 +18,7 @@ const OPEN_EVENTS: [&str; 4] = ["SessionStart", "SessionEnd", "Notification", "P
 /// Tell what payload a hook's command runs. Takes the command, the known-loader check with its
 /// corroborators, the font tools' names and whether a plain font tool call is let through. Returns
 /// the reason, None for none, or why a search stopped.
-fn hook_payload(command: &str, loader_check: (&ContentCheck, &Corroborators), font_tools: &[String], lifts: bool) -> Result<Option<&'static str>, PatternError> {
+fn hook_payload(command: SurrogateStr<'_>, loader_check: (&ContentCheck, &Corroborators), font_tools: &[String], lifts: bool) -> Result<Option<&'static str>, PatternError> {
     if runs_downloaded_or_decoded_code(command)? {
         return Ok(Some("downloads or decodes code and runs it"));
     }
@@ -29,7 +30,7 @@ fn hook_payload(command: &str, loader_check: (&ContentCheck, &Corroborators), fo
 
 /// List the command hooks a settings file declares, each with its event. Takes the settings. Returns
 /// the events and the commands, in file order.
-fn command_hooks(settings: &Value) -> Vec<(String, String)> {
+fn command_hooks(settings: &Value) -> Vec<(SurrogateText, SurrogateText)> {
     let Some(Value::Map(events)) = settings.get("hooks") else { return Vec::new() };
     let mut hooks = Vec::new();
     for (event, groups) in events.iter() {
@@ -41,7 +42,7 @@ fn command_hooks(settings: &Value) -> Vec<(String, String)> {
                     continue;
                 }
                 if let Some(command) = text(hook.get("command").as_ref()) {
-                    hooks.push((text(Some(&event)).unwrap_or_default(), command));
+                    hooks.push((text(Some(&event)).unwrap_or_else(|| SurrogateText::from("")), command));
                 }
             }
         }
@@ -59,12 +60,13 @@ pub fn hook_findings(path: &str, settings: &Value, by_kind: &ByKind<'_>, loader_
     let lifts = !has_key(settings, "env");
     let mut found = Vec::new();
     for (event, command) in command_hooks(settings) {
-        let shown: String = command.chars().take(70).collect();
-        let payload = hook_payload(&command, loader_check, &font_tools, lifts)?;
+        let shown: String = command.with_surrogates_replaced().chars().take(70).collect();
+        let payload = hook_payload(command.view(), loader_check, &font_tools, lifts)?;
+        let event_shown = event.with_surrogates_replaced();
         if let (Some(payload), Some(signature)) = (payload, runs_payload) {
-            found.push(emit(signature, path, format!("{event} hook — {payload}: {shown}"), None));
-        } else if let Some(signature) = autorun.filter(|_| OPEN_EVENTS.contains(&event.as_str())) {
-            found.push(emit(signature, path, format!("{event} hook auto-runs: {shown}"), None));
+            found.push(emit(signature, path, format!("{event_shown} hook — {payload}: {shown}"), None));
+        } else if let Some(signature) = autorun.filter(|_| event.view().is_one_of(&OPEN_EVENTS)) {
+            found.push(emit(signature, path, format!("{event_shown} hook auto-runs: {shown}"), None));
         }
     }
     Ok(found)
