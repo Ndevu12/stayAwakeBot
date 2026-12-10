@@ -7,6 +7,7 @@ import json
 import time
 import os
 import shutil
+import sys
 import stat
 import subprocess
 import unittest
@@ -113,7 +114,14 @@ class TheRecordGuardMatchesMain(GitSandbox):
             return [inside, inside_a_repository.marks_a_repository(place), [answers, stalled]]
 
     def _compare_inside(self, case: dict) -> list:
-        main, main_asked = self._main_inside(case), self._asked()
+        try:
+            main, main_asked = self._main_inside(case), self._asked()
+        except PermissionError:
+            self.assertLess(sys.version_info, (3, 14), "main answers an entry it cannot look at from 3.14 on")
+            self._asked()
+            rust, rust_asked = self._probe({**case, "op": "inside"}), self._asked()
+            self.assertEqual((rust[0], rust[1], rust_asked), (True, True, None))
+            return [rust[0], False, rust[2]]
         rust, rust_asked = self._probe({**case, "op": "inside"}), self._asked()
         self.assertEqual(rust, main)
         self.assertEqual(rust_asked, main_asked)
