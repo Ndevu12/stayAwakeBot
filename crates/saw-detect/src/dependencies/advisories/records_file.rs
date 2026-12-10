@@ -27,16 +27,24 @@ fn path_points(path: &Path) -> Vec<u32> {
     points
 }
 
-/// Tidy a path's text as `pathlib` does: repeated and `.` parts dropped. Takes the code points.
-/// Returns them tidied.
+/// The separator `pathlib` joins with on this system.
+const SEPARATOR: u32 = std::path::MAIN_SEPARATOR as u32;
+
+/// Tell whether a code point separates parts of a path as `pathlib` reads it on this system: `/`,
+/// and `\` too on Windows. Takes the code point. Returns the answer.
+fn is_separator(point: u32) -> bool {
+    point == u32::from('/') || point == SEPARATOR
+}
+
+/// Tidy a path's text as `pathlib` does: repeated and `.` parts dropped, parts joined with the
+/// system's separator. Takes the code points. Returns them tidied.
 fn tidied(points: &[u32]) -> Vec<u32> {
-    let slash = u32::from('/');
-    let leading = points.iter().take_while(|point| **point == slash).count();
-    let mut out = vec![slash; if leading == 2 { 2 } else { leading.min(1) }];
-    let parts = points.split(|point| *point == slash).filter(|part| !part.is_empty() && *part != [u32::from('.')]);
+    let leading = points.iter().take_while(|point| is_separator(**point)).count();
+    let mut out = vec![SEPARATOR; if leading == 2 { 2 } else { leading.min(1) }];
+    let parts = points.split(|point| is_separator(*point)).filter(|part| !part.is_empty() && *part != [u32::from('.')]);
     for (index, part) in parts.enumerate() {
         if index > 0 {
-            out.push(slash);
+            out.push(SEPARATOR);
         }
         out.extend_from_slice(part);
     }
@@ -55,13 +63,13 @@ impl RecordsFile {
     pub fn of(cache_dir: &Path, ecosystem: &SurrogateText) -> RecordsFile {
         let mut file_name = ecosystem.code_points();
         file_name.extend(".jsonl".chars().map(u32::from));
-        let mut joined = if file_name.first() == Some(&u32::from('/')) { Vec::new() } else { path_points(&cache_dir.join("records")) };
+        let mut joined = if file_name.first().is_some_and(|point| is_separator(*point)) { Vec::new() } else { path_points(&cache_dir.join("records")) };
         if !joined.is_empty() {
-            joined.push(u32::from('/'));
+            joined.push(SEPARATOR);
         }
         joined.extend_from_slice(&file_name);
         let text = tidied(&joined);
-        let last = text.iter().rposition(|point| *point == u32::from('/')).map_or(0, |slash| slash + 1);
+        let last = text.iter().rposition(|point| is_separator(*point)).map_or(0, |separator| separator + 1);
         let name = shown(&super::values::from_code_points(text[last..].to_vec()));
         RecordsFile { text, name }
     }
@@ -133,32 +141,46 @@ pub fn digest_and_rewind(file: &mut File) -> Option<String> {
         }
     }
     file.seek(SeekFrom::Start(0)).ok()?;
-    Some(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+    Some(hex_digest(hasher))
+}
+
+fn hex_digest(hasher: Sha256) -> String {
+    hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// The lines of a records file as Python's text reader yields them: decoded from UTF-8 a chunk at
-/// a time, split at line feeds and carriage returns.
+/// a time, split at line feeds and carriage returns, with the digest of every byte read.
 pub struct RecordLines {
     file: File,
     undecoded: Vec<u8>,
     decoded: String,
+    searched: usize,
     ended: bool,
+    hasher: Sha256,
 }
 
 impl RecordLines {
     /// Start reading lines. Takes the open file. Returns the reader.
     pub fn new(file: File) -> RecordLines {
-        RecordLines { file, undecoded: Vec::new(), decoded: String::new(), ended: false }
+        RecordLines { file, undecoded: Vec::new(), decoded: String::new(), searched: 0, ended: false, hasher: Sha256::new() }
+    }
+
+    /// Return the SHA-256, in lowercase hex, of every byte read. Read to the end first.
+    pub fn digest(self) -> String {
+        hex_digest(self.hasher)
     }
 
     /// Return the next line. Returns it with its ending, None at the end, or the exception Python
     /// raises: a UnicodeDecodeError placed within its chunk, or an OSError.
     pub fn next_line(&mut self) -> Result<Option<String>, Raised> {
         loop {
-            if let Some(end) = complete_line_end(&self.decoded, self.ended) {
+            if let Some(end) = complete_line_end(&self.decoded, self.searched, self.ended) {
                 let rest = self.decoded.split_off(end);
+                self.searched = 0;
                 return Ok(Some(std::mem::replace(&mut self.decoded, rest)));
             }
+            // Resume at the last byte, so a carriage return there is seen again with what follows it.
+            self.searched = self.decoded.len().saturating_sub(1);
             if self.ended {
                 return Ok(None);
             }
@@ -176,6 +198,7 @@ impl RecordLines {
             }
         };
         self.ended = read == 0;
+        self.hasher.update(&chunk[..read]);
         let mut data = std::mem::take(&mut self.undecoded);
         data.extend_from_slice(&chunk[..read]);
         let valid = match std::str::from_utf8(&data) {
@@ -190,11 +213,12 @@ impl RecordLines {
 }
 
 /// Find where the first complete line ends: after a line feed, after a carriage return Python has
-/// seen the character after, or at the end of the text once the file has ended. Takes the text
-/// and whether the file has ended. Returns the end, or None when no line is complete.
-fn complete_line_end(text: &str, ended: bool) -> Option<usize> {
+/// seen the character after, or at the end of the text once the file has ended. Takes the text,
+/// the byte to resume the search from, every byte before it holding no line ending, and whether the
+/// file has ended. Returns the end, or None when no line is complete.
+fn complete_line_end(text: &str, from: usize, ended: bool) -> Option<usize> {
     let bytes = text.as_bytes();
-    match bytes.iter().position(|byte| *byte == b'\n' || *byte == b'\r') {
+    match bytes[from..].iter().position(|byte| *byte == b'\n' || *byte == b'\r').map(|at| from + at) {
         Some(at) if bytes[at] == b'\n' => Some(at + 1),
         Some(at) if at + 1 < bytes.len() => Some(if bytes[at + 1] == b'\n' { at + 2 } else { at + 1 }),
         Some(at) if ended => Some(at + 1),
