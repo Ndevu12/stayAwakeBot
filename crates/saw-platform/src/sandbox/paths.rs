@@ -1,5 +1,6 @@
 //! Resolves and names the paths saw keeps its own things at.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -23,9 +24,26 @@ fn path_bytes(path: &Path) -> Vec<u8> {
     path.as_os_str().as_bytes().to_vec()
 }
 
-#[cfg(not(unix))]
+/// Give a Windows path's bytes. Takes the path. Returns its UTF-8 bytes, with each lone surrogate
+/// written in the same three-byte form.
+#[cfg(windows)]
 fn path_bytes(path: &Path) -> Vec<u8> {
-    path.to_string_lossy().into_owned().into_bytes()
+    use std::os::windows::ffi::OsStrExt;
+    let mut bytes = Vec::new();
+    for unit in char::decode_utf16(path.as_os_str().encode_wide()) {
+        match unit {
+            Ok(character) => bytes.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes()),
+            Err(lone) => {
+                let surrogate = lone.unpaired_surrogate();
+                bytes.extend_from_slice(&[
+                    0xE0 | (surrogate >> 12) as u8,
+                    0x80 | ((surrogate >> 6) & 0x3F) as u8,
+                    0x80 | (surrogate & 0x3F) as u8,
+                ]);
+            }
+        }
+    }
+    bytes
 }
 
 /// Name a path by the first half of its SHA-256. Takes the path. Returns the name.
@@ -37,8 +55,9 @@ pub fn key_of(path: &Path) -> String {
 /// Resolve a path as Python's `os.path.realpath` does without `strict`. Takes the path. Returns it
 /// with every link that exists followed and the rest kept as written.
 pub fn real_path(path: &Path) -> PathBuf {
+    let path = from_the_current_folder(path);
     let mut seen: HashMap<PathBuf, Option<PathBuf>> = HashMap::new();
-    let (resolved, _) = join_real(PathBuf::new(), path, &mut seen);
+    let (resolved, _) = join_real(PathBuf::new(), &path, &mut seen);
     let absolute = if resolved.is_absolute() {
         resolved
     } else {
@@ -55,29 +74,59 @@ pub fn real_path_or_as_written(path: &Path) -> PathBuf {
     if unresolvable { tidy(path.to_path_buf()) } else { real_path(path) }
 }
 
+/// Make a Windows path absolute as `ntpath.abspath` does: from the current folder of its own drive,
+/// with its `.` and `..` parts applied to the path as written. Takes the path. Returns it absolute,
+/// else as given.
+#[cfg(windows)]
+fn from_the_current_folder(path: &Path) -> Cow<'_, Path> {
+    std::path::absolute(path).map(Cow::Owned).unwrap_or(Cow::Borrowed(path))
+}
+
+/// Leave a Unix path as given. Takes the path. Returns it.
+#[cfg(unix)]
+fn from_the_current_folder(path: &Path) -> Cow<'_, Path> {
+    Cow::Borrowed(path)
+}
+
+/// Drop `.` and `..` parts as `os.path.normpath` does. Takes the path. Returns it with its drive,
+/// share and root, or from the root when it has none.
 pub(crate) fn normalized(path: &Path) -> PathBuf {
+    let mut result = PathBuf::new();
     let mut out: Vec<OsString> = Vec::new();
     for part in path.components() {
         match part {
+            Component::Prefix(_) | Component::RootDir => result.push(part.as_os_str()),
             Component::ParentDir => {
                 out.pop();
             }
             Component::Normal(name) => out.push(name.to_os_string()),
-            _ => {}
+            Component::CurDir => {}
         }
     }
-    let mut result = PathBuf::from("/");
+    if !result.has_root() {
+        result.push(std::path::MAIN_SEPARATOR_STR);
+    }
     for part in out {
         result.push(part);
     }
     result
 }
 
+/// Give the drive, share and root a path starts from. Takes the path. Returns them, or an empty
+/// path for a relative one.
+fn anchor_of(path: &Path) -> PathBuf {
+    path.components().take_while(|part| matches!(part, Component::Prefix(_) | Component::RootDir)).collect()
+}
+
 fn join_real(mut path: PathBuf, rest: &Path, seen: &mut HashMap<PathBuf, Option<PathBuf>>) -> (PathBuf, bool) {
-    if rest.is_absolute() {
-        path = PathBuf::from("/");
+    let anchor = anchor_of(rest);
+    if !anchor.as_os_str().is_empty() {
+        path.push(anchor);
     }
-    let parts: Vec<Component> = rest.components().filter(|c| !matches!(c, Component::RootDir | Component::CurDir)).collect();
+    let parts: Vec<Component> = rest
+        .components()
+        .filter(|c| !matches!(c, Component::Prefix(_) | Component::RootDir | Component::CurDir))
+        .collect();
     for (index, part) in parts.iter().enumerate() {
         let name = part.as_os_str();
         if *part == Component::ParentDir {

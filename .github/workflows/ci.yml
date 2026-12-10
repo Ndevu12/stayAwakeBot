@@ -100,6 +100,9 @@ jobs:
       - name: Run the Rust workspace's tests that run on Windows
         run: cargo test --locked -p saw-platform --test a_place_in_nt_form_keeps_no_record
 
+      - name: Run the Rust workspace's tests that run on Windows
+        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive
+
       - name: Scan a folder
         shell: bash
         run: |
