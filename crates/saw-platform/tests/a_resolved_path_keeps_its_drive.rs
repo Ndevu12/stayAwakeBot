@@ -76,6 +76,20 @@ fn a_rooted_path_takes_the_drive_of_the_current_folder() {
 }
 
 #[test]
+fn a_parent_part_after_a_folder_link_is_applied_to_the_path_as_written() {
+    let place = Isolated::new("link-then-parent").unwrap();
+    let drive = drive_of(place.root()).expect("the sandbox lies on a drive");
+    let root = on_drive(place.root(), drive);
+    let work = root.join("work");
+    let elsewhere = root.join("elsewhere").join("deep");
+    std::fs::create_dir_all(work.join("cache")).unwrap();
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::os::windows::fs::symlink_dir(&elsewhere, work.join("link")).expect("a folder link needs Developer Mode or an administrator");
+    let given = work.join("link").join("..").join("cache");
+    assert_eq!(real_path(&given), real_path(&work.join("cache")));
+}
+
+#[test]
 fn names_differing_only_in_a_lone_surrogate_get_two_names() {
     let name = |unit: u16| OsString::from_wide(&[b'C' as u16, b':' as u16, b'\\' as u16, unit]);
     let lone = name(0xD800);

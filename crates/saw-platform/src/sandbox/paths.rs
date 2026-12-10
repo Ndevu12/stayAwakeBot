@@ -66,13 +66,11 @@ pub fn real_path(path: &Path) -> PathBuf {
     normalized(&absolute)
 }
 
-/// Make a Windows path absolute as `ntpath.abspath` does, from the current folder of its own drive.
-/// Takes the path. Returns it absolute, else as given.
+/// Make a Windows path absolute as `ntpath.abspath` does: from the current folder of its own drive,
+/// with its `.` and `..` parts applied to the path as written. Takes the path. Returns it absolute,
+/// else as given.
 #[cfg(windows)]
 fn from_the_current_folder(path: &Path) -> Cow<'_, Path> {
-    if path.is_absolute() {
-        return Cow::Borrowed(path);
-    }
     std::path::absolute(path).map(Cow::Owned).unwrap_or(Cow::Borrowed(path))
 }
 
