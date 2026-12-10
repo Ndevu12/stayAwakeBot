@@ -4,6 +4,7 @@
 use std::sync::LazyLock;
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateStr;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use super::tasks::changes_what_a_name_runs;
@@ -69,17 +70,17 @@ impl OrdinaryCommands {
     /// Tell whether a command line is one plain call of an ordinary tool with a listed subcommand, an
     /// extension install naming only marketplace extensions. Takes the line. Returns the answer, or why
     /// a search stopped.
-    fn ordinary_command(&self, line: &str) -> Result<bool, PatternError> {
+    fn ordinary_command(&self, line: SurrogateStr<'_>) -> Result<bool, PatternError> {
         let Some(words) = plain_call(line)? else { return Ok(false) };
-        let Some((_, subcommands)) = self.tools.iter().find(|(tool, _)| *tool == words[0]) else { return Ok(false) };
-        if !subcommands.is_empty() && !words.get(1).is_some_and(|word| subcommands.contains(&Value::Text(word.clone()))) {
+        let Some((_, subcommands)) = self.tools.iter().find(|(tool, _)| words[0].view().is(tool)) else { return Ok(false) };
+        if !subcommands.is_empty() && !words.get(1).is_some_and(|word| subcommands.iter().any(|listed| listed.to_surrogate_text().as_ref() == Some(word))) {
             return Ok(false);
         }
-        if words.get(1).map(String::as_str) != Some(EXTENSION_INSTALL) {
+        if !words.get(1).is_some_and(|word| word.view().is(EXTENSION_INSTALL)) {
             return Ok(true);
         }
         for word in &words[2..] {
-            if !(compiled(&MARKETPLACE_EXTENSION)?.is_full_match(word)? && !word.to_lowercase().ends_with(".vsix")) {
+            if !(compiled(&MARKETPLACE_EXTENSION)?.is_full_match_text(word.view())? && !word.view().lowercase().view().ends_with(".vsix")) {
                 return Ok(false);
             }
         }
@@ -99,7 +100,7 @@ pub fn runs_only_ordinary_commands(at: usize, tasks: &[Value], task_file: &Value
     }
     let lines = command_lines(task, task_file);
     for line in &lines {
-        if !ordinary.ordinary_command(line)? {
+        if !ordinary.ordinary_command(line.view())? {
             return Ok(false);
         }
     }
@@ -118,7 +119,7 @@ pub fn runs_only_ordinary_commands(at: usize, tasks: &[Value], task_file: &Value
             }
             continue;
         }
-        if text(Some(dependency)).is_some_and(|label| label.starts_with(NPM_TASK_PREFIX)) {
+        if text(Some(dependency)).is_some_and(|label| label.view().starts_with(NPM_TASK_PREFIX)) {
             continue;
         }
         let other = (0..tasks.len()).find(|other| *other != at && tasks[*other].get("label").as_ref() == Some(dependency));

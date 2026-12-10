@@ -11,6 +11,7 @@ use crate::matchers::content::Corroborators;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalyzeFile, is_generated_context};
 use saw_utils::characters::is_space;
+use saw_utils::encodings::surrogate_text::SurrogateStr;
 
 use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
@@ -69,7 +70,7 @@ impl HeuristicMatcher {
         if is_generated_context(path)? {
             return Ok(None);
         }
-        if let Some(hit) = loader_check.check(&text, &self.corroborators)? {
+        if let Some(hit) = loader_check.check(SurrogateStr::Text(&text), &self.corroborators)? {
             return Ok(Some(emit(signature, path, format!("line {line}: {length} chars; loader fingerprint: {hit}"), Some(line))));
         }
         let ext = extension_of(path);

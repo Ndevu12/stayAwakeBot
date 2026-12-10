@@ -5,6 +5,7 @@
 use std::sync::LazyLock;
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::yaml;
 
@@ -27,39 +28,42 @@ static SELF_HOSTED: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| P
 static DEPENDABOT: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::ignoring_case("dependabot"));
 
 /// Find the first `${{ … }}` interpolation in text that reads an untrusted event field. Takes the
-/// text. Returns the interpolation, None for none, or why a search stopped.
-pub fn untrusted_expression(text: &str) -> Result<Option<&str>, PatternError> {
-    let mut from = 0;
-    while let Some(start) = text[from..].find("${{").map(|at| from + at) {
-        let Some(end) = text[start + 3..].find("}}").map(|at| start + 3 + at) else { return Ok(None) };
-        let block = &text[start..end + 2];
-        if compiled(&INJECTION_IN_EXPRESSION)?.is_match(block)? {
+/// text, which may hold lone surrogates. Returns the interpolation, None for none, or why a search
+/// stopped.
+pub fn untrusted_expression(text: SurrogateStr<'_>) -> Result<Option<SurrogateText>, PatternError> {
+    let mut rest = text;
+    while let Some((_, opened)) = rest.split_once_text("${{") {
+        let Some((inside, after)) = opened.split_once_text("}}") else { return Ok(None) };
+        let block = joined([SurrogateStr::Text("${{"), inside, SurrogateStr::Text("}}")], "");
+        if compiled(&INJECTION_IN_EXPRESSION)?.is_match_text(block.view())? {
             return Ok(Some(block));
         }
-        from = end + 2;
+        rest = after;
     }
     Ok(None)
 }
 
-/// List the commands a workflow's steps run. Takes the parsed workflow. Returns them in job order.
-fn run_steps(document: &Value) -> Vec<String> {
+/// List the commands a workflow's steps run. Takes the parsed workflow. Returns them in job order,
+/// lone surrogates in place.
+fn run_steps(document: &Value) -> Vec<SurrogateText> {
     let mut runs = Vec::new();
     for job in jobs(document) {
         if let Some(Value::List(steps)) = job.get("steps") {
-            runs.extend(steps.iter().filter_map(|step| step.get("run").and_then(|run| run.as_text().map(String::from))));
+            runs.extend(steps.iter().filter_map(|step| step.get("run").and_then(|run| run.to_surrogate_text())));
         }
     }
     runs
 }
 
-/// List the runner labels a workflow's jobs ask for. Takes the parsed workflow. Returns them.
-fn runs_on_labels(document: &Value) -> Vec<String> {
+/// List the runner labels a workflow's jobs ask for. Takes the parsed workflow. Returns them, lone
+/// surrogates in place.
+fn runs_on_labels(document: &Value) -> Vec<SurrogateText> {
     let mut labels = Vec::new();
     for job in jobs(document) {
         match job.get("runs-on") {
-            Some(Value::Text(label)) => labels.push(label),
-            Some(Value::List(items)) => labels.extend(items.iter().filter_map(|item| item.as_text().map(String::from))),
-            _ => {}
+            Some(Value::List(items)) => labels.extend(items.iter().filter_map(|item| item.to_surrogate_text())),
+            Some(label) => labels.extend(label.to_surrogate_text()),
+            None => {}
         }
     }
     labels
@@ -77,19 +81,19 @@ fn emit(signature: &Signature, path: &str, evidence: String, composed: bool) -> 
 
 /// Tell why a Dependabot-named workflow runs what it should not. Takes its labels and run commands.
 /// Returns the reason, None for none, or why a search stopped.
-fn impersonation_reason(labels: &[String], runs: &[String]) -> Result<Option<&'static str>, PatternError> {
+fn impersonation_reason(labels: &[SurrogateText], runs: &[SurrogateText]) -> Result<Option<&'static str>, PatternError> {
     for label in labels {
-        if compiled(&SELF_HOSTED)?.is_match(label)? {
+        if compiled(&SELF_HOSTED)?.is_match_text(label.view())? {
             return Ok(Some("self-hosted runs-on"));
         }
     }
     for run in runs {
-        if runs_downloaded_or_decoded_code(run)? {
+        if runs_downloaded_or_decoded_code(run.view())? {
             return Ok(Some("a run step that downloads or decodes code and runs it"));
         }
     }
     for run in runs {
-        if untrusted_expression(run)?.is_some() {
+        if untrusted_expression(run.view())?.is_some() {
             return Ok(Some("untrusted github.event.* in run"));
         }
     }
@@ -106,8 +110,8 @@ fn inspect<'s>(path: &str, document: &Value, by_kind: &dyn Fn(&str) -> Option<&'
         dangerous.sort();
         let mut expression = None;
         for run in &runs {
-            if let Some(block) = untrusted_expression(run)? {
-                expression = Some(block.chars().take(70).collect::<String>());
+            if let Some(block) = untrusted_expression(run.view())? {
+                expression = Some(block.with_surrogates_replaced().chars().take(70).collect::<String>());
                 break;
             }
         }
@@ -118,8 +122,8 @@ fn inspect<'s>(path: &str, document: &Value, by_kind: &dyn Fn(&str) -> Option<&'
     }
     if let Some(signature) = by_kind("dependabot-impersonation") {
         let base = path.rsplit('/').next().unwrap_or(path);
-        let name = document.get("name").filter(Value::is_truthy).map(|name| name.display_text()).unwrap_or_default();
-        if (compiled(&DEPENDABOT)?.is_match(base)? || compiled(&DEPENDABOT)?.is_match(&name)?)
+        let name = document.get("name").filter(Value::is_truthy).map_or_else(|| SurrogateText::from(""), |name| name.to_surrogate_text().unwrap_or_else(|| SurrogateText::from(name.display_text())));
+        if (compiled(&DEPENDABOT)?.is_match(base)? || compiled(&DEPENDABOT)?.is_match_text(name.view())?)
             && let Some(reason) = impersonation_reason(&runs_on_labels(document), &runs)?
         {
             found.push(emit(signature, path, format!("Dependabot-named workflow with {reason}"), true));

@@ -2,6 +2,7 @@
 
 use std::sync::LazyLock;
 
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::patterns::{Pattern, PatternError};
 
 use super::stages::{reads_code, shell_scripts};
@@ -49,45 +50,46 @@ static SPLIT_QUOTES: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| 
 
 /// Remove the empty quotes and the backslashes before word characters that split a word. Takes the
 /// text. Returns it joined, or why a search stopped.
-pub fn split_quotes_joined(text: &str) -> Result<String, PatternError> {
-    compiled(&SPLIT_QUOTES)?.replace_all(text, &mut |_| String::new())
+pub fn split_quotes_joined(text: SurrogateStr<'_>) -> Result<SurrogateText, PatternError> {
+    compiled(&SPLIT_QUOTES)?.replace_all_text(text, &mut |_| SurrogateText::from(""))
 }
 
 /// Tell whether a line pipes a download or a decode into a shell or an interpreter, or has a shell
 /// evaluate or read a download. Takes the line. Returns the answer, or why a search stopped.
-pub fn fetches_or_decodes_then_runs(line: &str) -> Result<bool, PatternError> {
-    compiled(&FETCH_OR_DECODE)?.is_match(line)
+pub fn fetches_or_decodes_then_runs(line: SurrogateStr<'_>) -> Result<bool, PatternError> {
+    compiled(&FETCH_OR_DECODE)?.is_match_text(line)
 }
 
 /// Tell whether a command line downloads or decodes code and runs it. Takes the text. Returns the
 /// answer, or why a search stopped.
-pub fn runs_downloaded_or_decoded_code(text: &str) -> Result<bool, PatternError> {
+pub fn runs_downloaded_or_decoded_code(text: SurrogateStr<'_>) -> Result<bool, PatternError> {
     let joined = split_quotes_joined(text)?;
-    Ok(compiled(&FETCH_OR_DECODE)?.is_match(&joined)?
-        || compiled(&DECODE_THEN_EVAL)?.is_match(&joined)?
-        || compiled(&FETCH_THEN_EVAL)?.is_match(&joined)?
-        || (compiled(&POWERSHELL_EVAL)?.is_match(&joined)? && compiled(&FETCHED_ANYWHERE)?.is_match(&joined)?)
-        || compiled(&SUBSTITUTED_FETCH)?.is_match(&joined)?
+    let joined = joined.view();
+    Ok(compiled(&FETCH_OR_DECODE)?.is_match_text(joined)?
+        || compiled(&DECODE_THEN_EVAL)?.is_match_text(joined)?
+        || compiled(&FETCH_THEN_EVAL)?.is_match_text(joined)?
+        || (compiled(&POWERSHELL_EVAL)?.is_match_text(joined)? && compiled(&FETCHED_ANYWHERE)?.is_match_text(joined)?)
+        || compiled(&SUBSTITUTED_FETCH)?.is_match_text(joined)?
         || feeds_a_download_to_a_runner(text)?)
 }
 
 /// Tell whether a stage that downloads feeds, through a pipe, a later stage that runs what it reads
 /// as code, or a shell reads a download through process substitution, inside a script a shell is
 /// handed with `-c` too. Takes the text. Returns the answer, or why a search stopped.
-pub fn feeds_a_download_to_a_runner(text: &str) -> Result<bool, PatternError> {
+pub fn feeds_a_download_to_a_runner(text: SurrogateStr<'_>) -> Result<bool, PatternError> {
     feeds_at_depth(text, 0)
 }
 
 /// Tell whether a command line feeds a download to a runner. Takes the text and how many `-c`
 /// scripts deep it sits. Returns the answer, or why a search stopped.
-fn feeds_at_depth(text: &str, depth: u32) -> Result<bool, PatternError> {
-    if compiled(&SHELL_READS_DOWNLOAD)?.is_match(&ansi_c_decoded(text)?)? {
+fn feeds_at_depth(text: SurrogateStr<'_>, depth: u32) -> Result<bool, PatternError> {
+    if compiled(&SHELL_READS_DOWNLOAD)?.is_match_text(ansi_c_decoded(text)?.view())? {
         return Ok(true);
     }
     let Some(tokens) = tokens(text)? else { return Ok(false) };
     if depth < MOST_SHELL_DEPTH {
         for script in shell_scripts(&tokens)? {
-            if feeds_at_depth(&script, depth + 1)? {
+            if feeds_at_depth(script.view(), depth + 1)? {
                 return Ok(true);
             }
         }
@@ -95,7 +97,7 @@ fn feeds_at_depth(text: &str, depth: u32) -> Result<bool, PatternError> {
     for line in commands(&tokens) {
         let stages = line.iter().map(|words| runner(words)).collect::<Result<Vec<_>, _>>()?;
         for (at, (name, _)) in stages.iter().enumerate() {
-            if FETCHERS.contains(&name.as_str()) && stages[at + 1..].iter().any(|(name, args)| reads_code(name, args)) {
+            if name.view().is_one_of(&FETCHERS) && stages[at + 1..].iter().any(|(name, args)| reads_code(name.view(), args)) {
                 return Ok(true);
             }
         }

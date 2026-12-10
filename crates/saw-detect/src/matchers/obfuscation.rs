@@ -1,5 +1,6 @@
 //! Matches packed or obfuscated code in authored files and under extensions saw does not know.
 
+use saw_utils::encodings::surrogate_text::SurrogateStr;
 use crate::extensions::{BINARY_MAGIC, DENSE_TEXT_EXTS, FONT_MAGIC, extension_of, is_source_ext};
 use crate::matchers::base::build_corroborated_loader_check;
 use crate::matchers::content::Corroborators;
@@ -82,7 +83,7 @@ impl Matcher for ObfuscationMatcher {
             }
             let Some(source) = source else { continue };
             let Some(text) = target.read_text(&path).filter(|text| !text.is_empty()) else { continue };
-            if let Some(hit) = loader_check.check(&text, &self.corroborators)? {
+            if let Some(hit) = loader_check.check(SurrogateStr::Text(&text), &self.corroborators)? {
                 findings.push(emit(source, &path, format!("loader fingerprint on raw content: {hit}")));
                 continue;
             }
