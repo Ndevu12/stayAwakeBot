@@ -27,7 +27,8 @@ fn each_ecosystem_removes_a_plain_package_with_its_own_command() {
         ("npm", "@scope/pkg", Some("npm uninstall @scope/pkg")),
         ("no-such-eco", "x", None),
         ("maven", "x", None),
-        ("npm", "x; rm -rf /", None),
+        ("npm", "x; touch owned", None),
+        ("npm", "x$(id)", None),
         ("npm", "a/b/c", None),
         ("npm", "-flag", None),
     ];
