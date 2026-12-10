@@ -91,6 +91,10 @@ impl Target for LockRoot {
         Vec::new()
     }
 
+    fn source_windows_named(&self, _path: &SurrogateText) -> Vec<(u64, String)> {
+        Vec::new()
+    }
+
     fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
         let place = self.place_of(path);
         if is_link(&place) {

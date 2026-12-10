@@ -2,7 +2,7 @@
 //! runs for it.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use serde_json::Value as Json;
@@ -14,6 +14,7 @@ use saw_detect::matchers::git_exec_surface::{ExecSurface, GitExecView};
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
 use saw_platform::files::LocalDisk;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::git_exec;
 
@@ -21,7 +22,8 @@ use crate::git_exec;
 pub struct Snapshot {
     files: Vec<String>,
     texts: BTreeMap<String, Option<String>>,
-    windows: BTreeMap<String, Vec<(u64, String)>>,
+    /// Each file's windows, by the code points of its name.
+    windows: HashMap<Vec<u32>, Vec<(u64, String)>>,
     bytes: BTreeMap<(String, usize), Vec<u8>>,
     scan_build_outputs: bool,
     links: Links,
@@ -48,7 +50,11 @@ impl Target for Snapshot {
     }
 
     fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
-        self.windows.get(path).cloned().unwrap_or_default()
+        self.windows.get(&path.chars().map(u32::from).collect::<Vec<_>>()).cloned().unwrap_or_default()
+    }
+
+    fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)> {
+        self.windows.get(&path.code_points()).cloned().unwrap_or_default()
     }
 
     fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
@@ -135,21 +141,20 @@ fn links(request: &Json) -> Links {
     Links::OnDisk { root: links["root"].as_str().unwrap_or_default().to_string(), runs_from: texts(&links["runs_from"]), links: on_disk }
 }
 
-fn windows(request: &Json) -> BTreeMap<String, Vec<(u64, String)>> {
-    request["windows"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(path, windows)| {
-            let windows = windows
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|window| (window[0].as_u64().unwrap_or(0), window[1].as_str().unwrap_or_default().to_string()))
-                .collect();
-            (path.clone(), windows)
-        })
-        .collect()
+fn windows_of(windows: &Json) -> Vec<(u64, String)> {
+    windows.as_array().into_iter().flatten().map(|window| (window[0].as_u64().unwrap_or(0), window[1].as_str().unwrap_or_default().to_string())).collect()
+}
+
+/// Read each file's windows: from `windows`, by name, and from `windows_by_code_points`, by the
+/// code points of a name that is not UTF-8. Takes the request. Returns them by the code points of
+/// each name.
+fn windows(request: &Json) -> HashMap<Vec<u32>, Vec<(u64, String)>> {
+    let named = request["windows"].as_object().into_iter().flatten().map(|(path, windows)| (path.chars().map(u32::from).collect(), windows_of(windows)));
+    let by_code_points = request["windows_by_code_points"].as_array().into_iter().flatten().map(|pair| {
+        let points = pair[0].as_array().into_iter().flatten().filter_map(|point| point.as_u64().and_then(|point| u32::try_from(point).ok())).collect();
+        (points, windows_of(&pair[1]))
+    });
+    named.chain(by_code_points).collect()
 }
 
 fn bytes(request: &Json) -> BTreeMap<(String, usize), Vec<u8>> {

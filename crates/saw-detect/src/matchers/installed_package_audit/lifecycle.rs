@@ -6,12 +6,11 @@ use saw_utils::encodings::surrogate_text::replacing_surrogates;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::dependencies::installed::InstalledPackage;
-use crate::matchers::finding_of;
 use crate::matchers::npm_manifest::command_matches;
 use crate::signatures::Signature;
 use saw_model::finding::Finding;
 
-use super::findings::{shown, version_or_unknown};
+use super::findings::{located, shown, version_or_unknown};
 
 const SHOWN_COMMAND_CHARACTERS: usize = 80;
 
@@ -44,7 +43,7 @@ pub(super) fn lifecycle_hook(signature: &Signature, patterns: &[(String, Pattern
             if command_matches(pattern, command)? {
                 let points = command.code_points();
                 let cut = replacing_surrogates(&points[..points.len().min(SHOWN_COMMAND_CHARACTERS)]);
-                let mut finding = finding_of(signature, &shown(&package.path));
+                let mut finding = located(signature, &package.path);
                 finding.evidence = Some(format!("{}@{} {key}: {cut} (matches {id})", shown(&package.name), version_or_unknown(package)));
                 finding.vector = Some(signature.category());
                 return Ok(Some(finding));

@@ -65,7 +65,7 @@ impl LoaderSweep<'_> {
     /// Check a file's text, window by window. Takes the file and whether its characters count
     /// against the budget. Returns the id of the first fingerprint found, or why a search stopped.
     fn first_hit(&mut self, file: &SurrogateText, budgeted: bool) -> Result<Option<String>, PatternError> {
-        for (_, text) in self.target.source_windows(&file.with_surrogates_replaced()) {
+        for (_, text) in self.target.source_windows_named(file) {
             if budgeted {
                 self.budget -= i64::try_from(text.chars().count()).unwrap_or(i64::MAX);
             }

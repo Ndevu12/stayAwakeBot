@@ -25,10 +25,20 @@ pub(super) fn version_or_unknown(package: &InstalledPackage) -> String {
     package.version.as_ref().filter(|version| !is_empty(version)).map_or_else(|| "?".to_string(), shown)
 }
 
+/// Start a finding at a path, kept exact when it holds a lone surrogate. Takes the signature and
+/// the path. Returns the finding.
+pub(super) fn located(signature: &Signature, path: &SurrogateText) -> Finding {
+    let mut finding = finding_of(signature, &shown(path));
+    if path.as_str().is_none() {
+        finding.exact_path = Some(path.clone());
+    }
+    finding
+}
+
 /// Start a finding whose evidence saw composed. Takes the signature, the path and the evidence.
 /// Returns the finding.
-pub(super) fn composed(signature: &Signature, path: &str, evidence: String) -> Finding {
-    let mut finding = finding_of(signature, path);
+pub(super) fn composed(signature: &Signature, path: &SurrogateText, evidence: String) -> Finding {
+    let mut finding = located(signature, path);
     finding.evidence = Some(evidence);
     finding.vector = Some(signature.category());
     finding.composed_evidence = true;
@@ -45,7 +55,7 @@ pub(super) fn malicious(advisory: &Advisory, package: &InstalledPackage) -> Resu
         format!("{}@{} INSTALLED on disk is known-malicious{cite} (caught even if the lockfile was not edited)", shown(&package.name), shown(&version));
     let fix = malware_fix(&package.name, &version, package.ecosystem)?;
     let reference = advisory_reference(osv_id, &advisory.aliases).map_err(from_reference)?;
-    let mut finding = composed(&advisory.signature, &shown(&package.path), evidence);
+    let mut finding = composed(&advisory.signature, &package.path, evidence);
     finding.fix_advice = Some(fix.advice);
     finding.dependency_state = Some(fix.state.to_string());
     finding.fix_command = fix.command;
@@ -73,21 +83,20 @@ pub(super) fn ghost(signature: &Signature, package: &InstalledPackage, listed_at
         }
         None => format!("{name}@{version} is installed but absent from {lockfile} — a postinstall may have dropped it off-lockfile"),
     };
-    composed(signature, &shown(&package.path), evidence)
+    composed(signature, &package.path, evidence)
 }
 
 /// Report an installed file whose bytes differ from what its package recorded. Takes the
 /// signature and the file. Returns the finding.
 pub(super) fn tampered(signature: &Signature, file: &TamperedFile) -> Finding {
     let evidence = format!("{}: {} — installed file modified after install", shown(&file.package), file.detail);
-    composed(signature, &shown(&file.path), evidence)
+    composed(signature, &file.path, evidence)
 }
 
 /// Report a loader fingerprint in an installed package's file. Takes the signature, the package,
 /// the file, whether it is an entry file or another of its files, and the fingerprint. Returns the
 /// finding.
 pub(super) fn loader(signature: &Signature, package: &InstalledPackage, file: &SurrogateText, kind: &str, hit: &str) -> Finding {
-    let file = shown(file);
-    let evidence = format!("{}@{} {kind} {file} carries loader fingerprint {hit}", shown(&package.name), version_or_unknown(package));
-    composed(signature, &file, evidence)
+    let evidence = format!("{}@{} {kind} {} carries loader fingerprint {hit}", shown(&package.name), version_or_unknown(package), shown(file));
+    composed(signature, file, evidence)
 }

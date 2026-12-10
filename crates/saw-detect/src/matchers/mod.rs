@@ -25,6 +25,7 @@ pub mod workflow;
 use std::fmt;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
 
@@ -67,6 +68,11 @@ pub trait Target {
     /// Read a file for the content checks. Takes its relative path. Returns each window of its text
     /// with the count of lines before it.
     fn source_windows(&self, path: &str) -> Vec<(u64, String)>;
+
+    /// Read a file for the content checks, named with every byte of its name kept, so a name that
+    /// is not UTF-8 is read as main reads it. Takes its relative path. Returns each window of its
+    /// text with the count of lines before it.
+    fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)>;
 
     /// Read a file's bytes. Takes its relative path and the most bytes to read, None for the whole
     /// file within the scan's size limit. Returns the bytes, or None for a file not read.
@@ -219,6 +225,7 @@ pub fn finding_of(signature: &Signature, path: &str) -> Finding {
         category: signature.category(),
         severity: signature.severity(),
         path: path.to_string(),
+        exact_path: None,
         description: signature.description(),
         remediation: remediation_of(&signature.remediation()),
         line: None,

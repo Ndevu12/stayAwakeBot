@@ -18,6 +18,7 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 
+use crate::installed::text;
 use crate::snapshot::{snapshot, texts};
 
 /// Read a list of signatures written as JSON text. Takes the text. Returns them, none when the
@@ -46,7 +47,8 @@ fn stores_over(database: PathBuf) -> StoreFactory {
 /// Answer a request to run the installed-package audit. Takes the request: the root, the folder
 /// the scan walks, the folder names left out, whether the scan is deep, the database folder, the
 /// home folder, the signatures served and every signature, and what the target reads. Returns the
-/// findings and notes, or the error that stopped the scan.
+/// findings and notes, each path holding a lone surrogate as its code points, or the error that
+/// stopped the scan.
 pub fn audit_answer(request: &Json) -> Json {
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
     let corroborators = Corroborators::new(Box::new(move |_| exec_sink));
@@ -66,6 +68,9 @@ pub fn audit_answer(request: &Json) -> Json {
             let findings: Vec<Json> = found.iter().map(|found| {
                 let mut finding = serde_json::to_value(&found.finding).unwrap_or(Json::Null);
                 finding["matched_text"] = Json::Null;
+                if let Some(exact) = &found.finding.exact_path {
+                    finding["path"] = text(exact);
+                }
                 finding
             }).collect();
             json!({"findings": findings, "notes": folder.coverage_notes.take()})

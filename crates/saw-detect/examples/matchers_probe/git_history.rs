@@ -17,6 +17,7 @@ use saw_platform::env::Environment;
 use saw_platform::programs::git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::slug;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::snapshot::texts;
 
@@ -41,6 +42,10 @@ impl Target for Repository<'_> {
     }
 
     fn source_windows(&self, _path: &str) -> Vec<(u64, String)> {
+        Vec::new()
+    }
+
+    fn source_windows_named(&self, _path: &SurrogateText) -> Vec<(u64, String)> {
         Vec::new()
     }
 

@@ -26,6 +26,10 @@ impl Target for Folder {
         Vec::new()
     }
 
+    fn source_windows_named(&self, _path: &SurrogateText) -> Vec<(u64, String)> {
+        Vec::new()
+    }
+
     fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
         self.0.get(path).map(|bytes| bytes[..limit.unwrap_or(bytes.len()).min(bytes.len())].to_vec())
     }
