@@ -1,19 +1,33 @@
 //! Tests that a Windows place written in its NT form, `\??\`, is never resolved, lies inside a
-//! repository, and keeps no record, while the same place written plainly resolves.
+//! repository, and keeps no record, while a place written with its drive is judged on that drive.
 
 #![cfg(windows)]
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use saw_platform::programs::git::inside_a_repository::{placement_of, resolved_place, Placement};
 use saw_platform::programs::git::{Folders, Git};
 use saw_platform::records::{NotKept, Records};
+use saw_platform::sandbox::paths::real_path;
 use saw_platform::sandbox::Isolated;
 
 /// Write a path in its NT form. Takes the path. Returns it starting `\??\`.
 fn in_nt_form(path: &Path) -> PathBuf {
     let plain = path.to_string_lossy();
     PathBuf::from(format!(r"\??\{}", plain.trim_start_matches(r"\\?\")))
+}
+
+/// Write a path under its own drive letter, without the verbatim prefix. Takes the path. Returns it.
+fn with_its_drive(path: &Path) -> PathBuf {
+    let letter = match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => letter,
+            _ => panic!("the sandbox lies on a drive: {path:?}"),
+        },
+        _ => panic!("the sandbox lies on a drive: {path:?}"),
+    };
+    let folders: PathBuf = path.components().skip_while(|part| matches!(part, Component::Prefix(_))).collect();
+    PathBuf::from(format!("{}:", letter as char)).join(folders)
 }
 
 /// Give a git handle for a sandbox. Takes the sandbox. Returns the handle.
@@ -30,7 +44,7 @@ fn a_place_in_nt_form_is_never_resolved_and_lies_inside() {
     assert!(written.to_string_lossy().starts_with(r"\??\"), "{written:?}");
     assert_eq!(resolved_place(&written), None);
     assert!(matches!(placement_of(&git_for(&isolated), None, &written), Placement::Inside));
-    assert!(resolved_place(&plain).is_some());
+    assert_eq!(resolved_place(&plain), Some(real_path(&plain)));
 }
 
 #[test]
@@ -41,4 +55,20 @@ fn a_record_folder_in_nt_form_keeps_nothing() {
     let records = Records::new(&folder, &git);
     assert_eq!(records.kept(), Err(NotKept::default()));
     assert_eq!(records.kept_for(&folder.join("push-record").join("key.json")), Err(NotKept::default()));
+}
+
+#[test]
+fn a_record_folder_written_with_its_drive_is_judged_on_that_drive() {
+    let isolated = Isolated::new("drive-records").unwrap();
+    let git = git_for(&isolated);
+    let root = with_its_drive(isolated.root());
+    let outside = root.join("cache").join("saw");
+    let repository = root.join("repository");
+    let inside = repository.join("cache").join("saw");
+    for folder in [&outside, &inside, &repository.join(".git")] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    assert_eq!(Records::new(&outside, &git).kept(), Ok(()));
+    assert_eq!(Records::new(&inside, &git).kept(), Err(NotKept::default()));
+    assert!(matches!(placement_of(&git, None, &inside), Placement::Inside));
 }
