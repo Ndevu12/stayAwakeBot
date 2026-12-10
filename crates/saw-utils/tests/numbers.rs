@@ -69,3 +69,14 @@ fn a_decimal_shift_and_an_exponent_of_any_length_combine_before_rounding() {
     assert_eq!(float_from_text("9007199254740993"), Ok(9_007_199_254_740_992.0));
     assert_eq!(float_from_text(&format!("0.{}17976931348623157e70309", "0".repeat(70_000))), Ok(f64::MAX));
 }
+
+#[test]
+fn ints_order_by_sign_then_magnitude() {
+    let int = |text: &str| int_from_text(text, 10).expect("an int");
+    let ordered = ["-99999999999999999999999", "-12", "-1", "0", "1", "12", "99999999999999999999999"];
+    for pair in ordered.windows(2) {
+        assert!(int(pair[0]) < int(pair[1]), "{} < {}", pair[0], pair[1]);
+    }
+    assert_eq!(int("007").cmp(&int("7")), std::cmp::Ordering::Equal);
+    assert_eq!(int("-0").cmp(&UnboundedInt::from_i64(0)), std::cmp::Ordering::Equal);
+}

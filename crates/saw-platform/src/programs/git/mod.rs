@@ -89,6 +89,9 @@ pub struct Request<'a> {
     pub context: Context,
     pub repo: Option<&'a Path>,
     pub args: Vec<String>,
+    /// Paths written after the arguments as the bytes git stores them, so a name that is not UTF-8
+    /// is named byte for byte. The arguments must end with `--`, so git reads each as a path.
+    pub paths: Vec<Vec<u8>>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<String, String>>,
     pub operator_repository_variables: Option<&'a BTreeMap<String, String>>,
@@ -99,7 +102,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request. Takes the context, the repository or none, and the arguments. Returns the request.
     pub fn new(context: Context, repo: Option<&'a Path>, args: &[&str]) -> Self {
-        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -116,6 +119,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
             return refuse(format!("{} is not a repository this run created", repo.display()));
         }
         _ => {}
+    }
+    if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
+        return refuse("paths are given only after `--`".into());
     }
     let private_index = request.env.is_some_and(|env| env.get("GIT_INDEX_FILE").is_some_and(|v| !v.is_empty()));
     let verdict = allowlist::judge(request.context, &request.args, private_index);
@@ -143,11 +149,29 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     Ok(Invocation {
         program: git.to_path_buf(),
         args,
+        paths: request.paths.iter().map(|path| os_path(path)).collect(),
         env,
         cwd: request.repo.is_none().then(|| folders.neutral.clone()),
         stdin: request.stdin.clone(),
         timeout: request.timeout,
     })
+}
+
+/// Hold a path's bytes as the operating system takes an argument. Takes the bytes. Returns them
+/// unchanged where an argument is bytes; on Windows, where an argument is UTF-16, a byte that is not
+/// UTF-8 is written as U+FFFD.
+#[cfg(unix)]
+fn os_path(bytes: &[u8]) -> std::ffi::OsString {
+    use std::os::unix::ffi::OsStringExt;
+    std::ffi::OsString::from_vec(bytes.to_vec())
+}
+
+/// Hold a path's bytes as the operating system takes an argument. Takes the bytes. Returns them
+/// unchanged where an argument is bytes; on Windows, where an argument is UTF-16, a byte that is not
+/// UTF-8 is written as U+FFFD.
+#[cfg(not(unix))]
+fn os_path(bytes: &[u8]) -> std::ffi::OsString {
+    String::from_utf8_lossy(bytes).into_owned().into()
 }
 
 /// Run one git command. Takes the request, the git program or none, saw's folders and the inherited

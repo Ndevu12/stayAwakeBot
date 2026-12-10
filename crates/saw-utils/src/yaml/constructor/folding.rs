@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use crate::numbers::UnboundedInt;
 
-use crate::data_value::{Date, DateTime, Value};
+use crate::data_value::{Date, DateTime, Time, Value};
 
 use super::super::nodes::{NodeId, NodeValue};
 use super::super::scanner::Scanned;
@@ -26,6 +26,7 @@ enum KeyIdentity {
     Date(Date),
     NaiveDateTime(DateTime),
     AwareDateTime(i128),
+    Time(Time),
     NotANumber(Option<NodeId>),
 }
 
@@ -44,6 +45,7 @@ fn key_identity(key: &Value, own_nan: Option<NodeId>) -> Option<KeyIdentity> {
         Value::Bytes(bytes) => KeyIdentity::Bytes(Rc::clone(bytes)),
         Value::Date(date) => KeyIdentity::Date(*date),
         Value::DateTime(moment) => moment.utc_microseconds().map_or(KeyIdentity::NaiveDateTime(*moment), KeyIdentity::AwareDateTime),
+        Value::Time(time) => KeyIdentity::Time(*time),
         Value::List(_) | Value::Map(_) | Value::Set(_) | Value::Pair(_) => return None,
     })
 }

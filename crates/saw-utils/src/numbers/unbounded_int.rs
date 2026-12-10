@@ -176,3 +176,21 @@ impl UnboundedInt {
         self
     }
 }
+
+impl Ord for UnboundedInt {
+    /// Order two integers by value. Takes the other. Returns the ordering.
+    fn cmp(&self, other: &UnboundedInt) -> std::cmp::Ordering {
+        match (self.negative, other.negative) {
+            (false, true) => std::cmp::Ordering::Greater,
+            (true, false) => std::cmp::Ordering::Less,
+            (false, false) => compare_magnitudes(&self.limbs, &other.limbs),
+            (true, true) => compare_magnitudes(&other.limbs, &self.limbs),
+        }
+    }
+}
+
+impl PartialOrd for UnboundedInt {
+    fn partial_cmp(&self, other: &UnboundedInt) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}

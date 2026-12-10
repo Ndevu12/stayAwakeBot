@@ -1,4 +1,4 @@
-//! Answers requests read one per line in JSON: reads the YAML or JSON document a request carries
+//! Answers requests read one per line in JSON: reads the YAML, JSON or TOML document a request carries
 //! in hex and writes the value in typed-tree form, or the error main's reader would raise.
 
 use std::collections::HashMap;
@@ -9,6 +9,7 @@ use serde_json::{Value as Json, json};
 use saw_utils::data_value::Value;
 use saw_utils::yaml::{load, load_all};
 use saw_utils::json::reading::{loads, loads_bytes};
+use saw_utils::toml::{self, TomlError};
 
 /// Write a value in typed-tree form, a shared collection numbered when first written and named
 /// by its number after.
@@ -31,7 +32,7 @@ fn typed(value: &Value, numbers: &mut HashMap<(usize, usize), usize>) -> Json {
         Value::Text(text) => json!(["str", text]),
         Value::TextWithSurrogates(points) => json!(["surrogates", points.to_vec()]),
         Value::Bytes(bytes) => json!(["bytes", bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>()]),
-        Value::Date(_) | Value::DateTime(_) => json!(["time", value.repr_text()]),
+        Value::Date(_) | Value::DateTime(_) | Value::Time(_) => json!(["time", value.repr_text()]),
         Value::Pair(pair) => json!(["tuple", [typed(&pair.0, numbers), typed(&pair.1, numbers)]]),
         Value::List(items) => numbered("list", items.identity(), &mut |numbers| items.iter().map(|item| typed(&item, numbers)).collect()),
         Value::Set(items) => numbered("set", items.identity(), &mut |numbers| {
@@ -62,6 +63,13 @@ fn answer(request: &Json) -> Json {
             Ok(_) if request["outcome_only"] == true => json!({"value": "read"}),
             Ok(value) => json!({"value": typed(&value, &mut numbers)}),
             Err(error) => json!({"error": [format!("{:?}", error.exception()), error.to_string()]}),
+        };
+    }
+    if request["format"] == "toml" {
+        return match toml::loads(&text) {
+            Ok(value) => json!({"value": typed(&value, &mut numbers)}),
+            Err(TomlError::Decode(message)) => json!({"error": ["TOMLDecodeError", message]}),
+            Err(TomlError::Raised { exception, text }) => json!({"error": [format!("{exception:?}"), text]}),
         };
     }
     let loaded = if request["all"].as_bool() == Some(true) {

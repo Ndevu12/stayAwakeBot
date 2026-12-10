@@ -1,0 +1,284 @@
+//! Tests for how the git-history matcher reads one merge, over a repository held in memory.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use saw_detect::matchers::git_history::merge::{
+    CLEAN_DEVIATION, HistoryError, Limits, Liveness, MergeChecks, MergeEvidence, ReadBudget, Unread, introduced_liveness, loosely, merge_evidence,
+};
+use saw_detect::matchers::git_history::reads::{AutoMerge, Entry, HistoryReads, ObjectReads, Replay, ReplayError};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_detect::matchers::git_history::text::{decoded_text, listed};
+use saw_utils::patterns::PatternError;
+
+/// A repository held in memory: each commit's parents, each commit or tree's files, and the clean
+/// merge git would write.
+#[derive(Default)]
+struct StandIn {
+    parents: BTreeMap<String, Vec<String>>,
+    trees: BTreeMap<String, BTreeMap<String, String>>,
+    clean_merge: Option<AutoMerge>,
+    unreadable_changes: bool,
+    replay_error: Option<ReplayError>,
+}
+
+impl StandIn {
+    /// Store files at a commit or tree. Takes the commit or tree and the files. Returns the repository.
+    fn with(mut self, treeish: &str, files: &[(&str, &str)]) -> StandIn {
+        self.trees.insert(treeish.into(), files.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect());
+        self
+    }
+
+    /// Record a commit's parents. Takes the commit and its parents. Returns the repository.
+    fn merged(mut self, merge: &str, parents: &[&str]) -> StandIn {
+        self.parents.insert(merge.into(), parents.iter().map(|parent| parent.to_string()).collect());
+        self
+    }
+
+    /// Read the files a commit or tree stores. Takes it. Returns them by path, none when it is unknown.
+    fn files(&self, treeish: &str) -> BTreeMap<String, String> {
+        self.trees.get(treeish).cloned().unwrap_or_default()
+    }
+}
+
+impl ObjectReads for StandIn {
+    fn parents(&self, commit: &str) -> Option<Vec<String>> {
+        self.parents.get(commit).cloned()
+    }
+
+    fn changed_paths(&self, base: &str, target: &str, _diff_filter: &str) -> Option<BTreeSet<String>> {
+        let before = self.files(base);
+        (!self.unreadable_changes).then(|| self.files(target).into_iter().filter(|(path, text)| before.get(path) != Some(text)).map(|(path, _)| path).collect())
+    }
+
+    fn added_text(&self, base: &str, target: &str, path: &str) -> Option<String> {
+        let before = self.files(base).get(path).cloned().unwrap_or_default();
+        let after = self.files(target).get(path).cloned().unwrap_or_default();
+        let kept: BTreeSet<&str> = before.lines().collect();
+        Some(after.lines().filter(|line| !kept.contains(line)).map(|line| format!("{line}\n")).collect())
+    }
+
+    fn entry_at(&self, treeish: &str, path: &str) -> Option<Option<Entry>> {
+        Some(self.files(treeish).contains_key(path).then(|| Entry { mode: "100644".into(), oid: format!("{treeish}:{path}") }))
+    }
+
+    fn entries_at(&self, treeish: &str, paths: Option<&[SurrogateText]>) -> Option<Vec<(SurrogateText, Entry)>> {
+        let files = self.files(treeish);
+        let wanted = |path: &SurrogateText| paths.is_none_or(|paths| paths.contains(path));
+        let named = files.keys().map(|path| SurrogateText::Text(path.clone()));
+        Some(named.filter(wanted).map(|path| (path.clone(), Entry { mode: "100644".into(), oid: format!("{treeish}:{}", path.with_surrogates_replaced()) })).collect())
+    }
+
+    fn blob_text(&self, oid: &str) -> Option<String> {
+        let (treeish, path) = oid.split_once(':')?;
+        self.files(treeish).get(path).cloned()
+    }
+
+    fn blob_sizes(&self, oids: &[String]) -> Option<BTreeMap<String, u64>> {
+        oids.iter().map(|oid| self.blob_text(oid).map(|text| (oid.clone(), text.len() as u64))).collect()
+    }
+
+    fn read_blobs(&self, oids: &[String], _largest: u64, _total: u64) -> BTreeMap<String, Vec<u8>> {
+        oids.iter().filter_map(|oid| self.blob_text(oid).map(|text| (oid.clone(), text.into_bytes()))).collect()
+    }
+
+    fn merge_base(&self, _commits: &[String]) -> String {
+        "base".into()
+    }
+}
+
+impl Replay for StandIn {
+    fn objects(&self) -> &dyn ObjectReads {
+        self
+    }
+
+    fn merge_tree(&self, _first: &str, _second: &str) -> Option<AutoMerge> {
+        self.clean_merge.clone()
+    }
+}
+
+impl HistoryReads for StandIn {
+    fn objects(&self) -> &dyn ObjectReads {
+        self
+    }
+
+    fn is_git_repo(&self) -> bool {
+        true
+    }
+
+    fn merge_commits(&self) -> Option<Vec<String>> {
+        Some(self.parents.iter().filter(|(_, parents)| parents.len() > 1).map(|(merge, _)| merge.clone()).collect())
+    }
+
+    fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError> {
+        Err(self.replay_error.clone().unwrap_or_else(|| ReplayError::Unavailable("no replay in memory".into())))
+    }
+
+    fn blob_id_at(&self, revision: &str, path: &str) -> Option<String> {
+        self.files(revision).get(path).cloned()
+    }
+
+    fn tree_asked(&self, revision: &str) -> bool {
+        self.trees.contains_key(revision)
+    }
+
+    fn author_email(&self, _commit: &str) -> Option<String> {
+        None
+    }
+
+    fn refs_containing(&self, _commit: &str) -> Option<Vec<String>> {
+        None
+    }
+}
+
+/// Name no loader in any hunk. Takes the hunk. Returns None.
+fn no_loader(_hunk: &str) -> Result<Option<String>, PatternError> {
+    Ok(None)
+}
+
+/// Name a hunk holding PACKED as packed. Takes the path, the hunk and the file before it. Returns the reason.
+fn packed(_path: &str, hunk: &str, _before: &str) -> Result<Option<String>, PatternError> {
+    Ok(hunk.contains("PACKED").then(|| "packed".to_string()))
+}
+
+/// Read one merge with no loader and no payload check, replaying it through the repository itself.
+fn evidence(repo: &StandIn, merge: &str) -> Result<MergeEvidence, HistoryError> {
+    let limits = Limits::default();
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: None, limits: &limits };
+    merge_evidence(repo, merge, Some(repo), &checks, &ReadBudget::new(&limits), &|_| {})
+}
+
+/// Read one merge as `evidence` does, with no replay repository made for the scan. Takes the
+/// repository and the merge. Returns the evidence or error, and the warnings left.
+fn evidence_without_replay(repo: &StandIn, merge: &str) -> (Result<MergeEvidence, HistoryError>, Vec<String>) {
+    let limits = Limits::default();
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: None, limits: &limits };
+    let warnings = std::cell::RefCell::new(Vec::new());
+    let read = merge_evidence(repo, merge, None, &checks, &ReadBudget::new(&limits), &|warning| warnings.borrow_mut().push(warning));
+    (read, warnings.into_inner())
+}
+
+/// Build two parents whose clean merge adds b.js beside app.js. Returns the repository, its merge unrecorded.
+fn two_sides() -> StandIn {
+    StandIn::default()
+        .with("one", &[("app.js", "a\n")])
+        .with("two", &[("app.js", "a\n"), ("b.js", "b\n")])
+        .with("clean", &[("app.js", "a\n"), ("b.js", "b\n")])
+        .merged("merge", &["one", "two"])
+}
+
+#[test]
+fn a_merge_whose_parents_cannot_be_read_is_named_by_its_first_twelve_characters() {
+    let repo = StandIn::default();
+    assert_eq!(evidence(&repo, "0123456789abcdef"), Err(HistoryError::Unread(Unread("merge 0123456789ab".into()))));
+}
+
+#[test]
+fn a_commit_with_one_parent_brings_nothing_in() {
+    let repo = StandIn::default().with("c", &[("x", "PACKED\n")]).merged("c", &["p"]);
+    assert_eq!(evidence(&repo, "c"), Ok(MergeEvidence::default()));
+}
+
+#[test]
+fn a_merge_that_records_the_clean_merge_is_not_flagged() {
+    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeSet::new() }), ..two_sides() }.with("merge", &[("app.js", "a\n"), ("b.js", "b\n")]);
+    assert_eq!(evidence(&repo, "merge").map(|read| read.flagged), Ok(BTreeMap::new()));
+}
+
+#[test]
+fn an_edit_where_the_clean_merge_did_not_conflict_is_flagged_as_one_git_cannot_produce() {
+    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeSet::new() }), ..two_sides() }
+        .with("merge", &[("app.js", "a\nsteal()\n"), ("b.js", "b\n")]);
+    let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
+    assert_eq!(flagged.get("app.js").map(String::as_str), Some(CLEAN_DEVIATION));
+}
+
+#[test]
+fn an_edit_where_the_clean_merge_conflicted_is_flagged_only_when_obfuscated() {
+    let conflicted = AutoMerge { tree: "clean".into(), conflicted: BTreeSet::from(["app.js".to_string()]) };
+    let honest = StandIn { clean_merge: Some(conflicted.clone()), ..two_sides() }.with("merge", &[("app.js", "a\nresolved\n"), ("b.js", "b\n")]);
+    assert_eq!(evidence(&honest, "merge").map(|read| read.flagged), Ok(BTreeMap::new()));
+    let packed = StandIn { clean_merge: Some(conflicted), ..two_sides() }.with("merge", &[("app.js", "a\nPACKED\n"), ("b.js", "b\n")]);
+    let flagged = evidence(&packed, "merge").map(|read| read.flagged).unwrap_or_default();
+    assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
+}
+
+#[test]
+fn a_file_no_parent_has_is_flagged_as_absent_from_every_parent() {
+    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeSet::new() }), ..two_sides() }
+        .with("merge", &[("app.js", "a\n"), ("b.js", "b\n"), ("new.js", "x\n")]);
+    let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
+    assert_eq!(flagged.get("new.js").map(String::as_str), Some("introduced file absent from every parent (review-evading)"));
+}
+
+#[test]
+fn a_merge_of_more_than_two_parents_is_read_against_its_first_parent_as_if_every_path_conflicted() {
+    let repo = StandIn::default()
+        .with("one", &[("app.js", "a\n")])
+        .with("merge", &[("app.js", "a\nPACKED\n"), ("calm.js", "c\n")])
+        .with("three", &[("calm.js", "c\n")])
+        .merged("merge", &["one", "two", "three"]);
+    let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
+    assert_eq!(flagged.keys().collect::<Vec<_>>(), ["app.js"]);
+}
+
+#[test]
+fn a_merge_git_cannot_replay_is_read_against_its_first_parent() {
+    let repo = two_sides().with("merge", &[("app.js", "a\nPACKED\n"), ("b.js", "b\n")]);
+    let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
+    assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
+}
+
+#[test]
+fn a_replay_main_cannot_borrow_leaves_its_warning_and_reads_against_the_first_parent() {
+    let unavailable = ReplayError::Unavailable("saw: the clean merge could not be replayed for /repo: why".into());
+    let repo = StandIn { replay_error: Some(unavailable), ..two_sides() }.with("merge", &[("app.js", "a\nPACKED\n"), ("b.js", "b\n")]);
+    let (read, warnings) = evidence_without_replay(&repo, "merge");
+    assert_eq!(warnings, ["saw: the clean merge could not be replayed for /repo: why"]);
+    let flagged = read.map(|read| read.flagged).unwrap_or_default();
+    assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
+}
+
+#[test]
+fn a_replay_that_fails_where_main_raises_stops_the_merge_with_no_fallback() {
+    let repo = StandIn { replay_error: Some(ReplayError::Failed("no scratch folder".into())), ..two_sides() }.with("merge", &[("app.js", "a\nPACKED\n")]);
+    let (read, warnings) = evidence_without_replay(&repo, "merge");
+    assert_eq!(read, Err(HistoryError::ReplayFailed("no scratch folder".into())));
+    assert!(warnings.is_empty());
+}
+
+#[test]
+fn a_merge_whose_changes_cannot_be_listed_is_named_by_its_first_twelve_characters() {
+    let repo = StandIn { unreadable_changes: true, ..two_sides() };
+    assert_eq!(evidence(&repo, "merge"), Err(HistoryError::Unread(Unread("what merge changes".into()))));
+}
+
+#[test]
+fn the_budget_refuses_every_read_once_one_asks_more_than_it_holds() {
+    let budget = ReadBudget::new(&Limits { scan_files: 2, scan_bytes: 10, ..Limits::default() });
+    assert_eq!(budget.take(1, 4, "a"), Ok(()));
+    assert_eq!(budget.take(1, 7, "b"), Err(Unread("b".into())));
+    assert_eq!(budget.take(0, 0, "c"), Ok(()));
+    assert_eq!(budget.take(1, 0, "d"), Err(Unread("d".into())));
+}
+
+#[test]
+fn liveness_compares_the_blob_the_merge_recorded_with_the_one_at_head() {
+    let repo = StandIn::default().with("merge", &[("kept", "k"), ("edited", "e"), ("gone", "g")]).with("HEAD", &[("kept", "k"), ("edited", "e2")]);
+    assert_eq!(introduced_liveness(&repo, "merge", "kept"), Liveness::Present);
+    assert_eq!(introduced_liveness(&repo, "merge", "edited"), Liveness::Changed);
+    assert_eq!(introduced_liveness(&repo, "merge", "gone"), Liveness::Gone);
+    assert_eq!(introduced_liveness(&repo, "merge", "never"), Liveness::Unknown);
+    assert_eq!(introduced_liveness(&StandIn::default().with("merge", &[("x", "x")]), "merge", "x"), Liveness::Unknown);
+}
+
+#[test]
+fn loose_text_folds_case_and_collapses_spacing() {
+    let points = |text: &str| text.chars().map(u32::from).collect::<Vec<_>>();
+    assert_eq!(loosely(&points("  Node\t\n SETUP_Straße  ")), points("node setup_strasse"));
+}
+
+#[test]
+fn git_output_is_read_with_every_line_ending_a_newline_and_bad_bytes_replaced() {
+    assert_eq!(decoded_text(b"a\r\nb\rc\xff\n"), "a\nb\nc\u{fffd}\n");
+    assert_eq!(listed(&["a'b".to_string(), "c".to_string()]), "[\"a'b\", 'c']");
+}

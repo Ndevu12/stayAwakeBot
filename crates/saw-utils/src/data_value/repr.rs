@@ -13,6 +13,7 @@ impl Value {
             Value::TextWithSurrogates(points) => replacing_surrogates(points),
             Value::Date(date) => date.display_text(),
             Value::DateTime(moment) => moment.display_text(),
+            Value::Time(time) => time.display_text(),
             other => other.repr_text(),
         }
     }
@@ -32,6 +33,7 @@ impl Value {
             Value::Bytes(bytes) => quoted_bytes(bytes),
             Value::Date(date) => date.repr_text(),
             Value::DateTime(moment) => moment.repr_text(),
+            Value::Time(time) => time.repr_text(),
             Value::List(items) => write_once(items, "[...]", || format!("[{}]", joined(items))),
             Value::Set(items) if items.is_empty() => "set()".to_string(),
             Value::Set(items) => format!("{{{}}}", joined(items)),

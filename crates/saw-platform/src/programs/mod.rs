@@ -6,6 +6,7 @@ pub mod on_path;
 pub use std::process::ExitCode;
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -18,6 +19,9 @@ use std::time::{Duration, Instant};
 pub struct Invocation {
     pub program: PathBuf,
     pub args: Vec<String>,
+    /// Paths written after the arguments as the operating system holds them, so a name that is not
+    /// UTF-8 reaches the program byte for byte.
+    pub paths: Vec<OsString>,
     /// The whole environment the program sees.
     pub env: BTreeMap<String, String>,
     pub cwd: Option<PathBuf>,
@@ -74,7 +78,7 @@ fn program_to_start(invocation: &Invocation) -> Result<PathBuf, RunError> {
 /// signal ended it, or why it did not finish.
 pub fn run_on_terminal(invocation: &Invocation) -> Result<Option<i32>, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.args(&invocation.args).env_clear().envs(&invocation.env);
+    command.args(&invocation.args).args(&invocation.paths).env_clear().envs(&invocation.env);
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
     }
@@ -127,7 +131,7 @@ pub fn process_id() -> u32 {
 /// Run one program to completion. Takes the invocation. Returns what it did, or why it did not finish.
 pub fn run(invocation: &Invocation) -> Result<Finished, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.args(&invocation.args).env_clear().envs(&invocation.env);
+    command.args(&invocation.args).args(&invocation.paths).env_clear().envs(&invocation.env);
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
     }
