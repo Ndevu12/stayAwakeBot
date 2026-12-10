@@ -34,7 +34,7 @@ def typed(value, numbers: dict):
         return ["str", value]
     if isinstance(value, bytes):
         return ["bytes", value.hex()]
-    if isinstance(value, (datetime.date, datetime.datetime)):
+    if isinstance(value, (datetime.date, datetime.datetime, datetime.time)):
         return ["time", repr(value)]
     if isinstance(value, tuple):
         return ["tuple", [typed(value[0], numbers), typed(value[1], numbers)]]

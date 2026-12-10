@@ -16,6 +16,17 @@ pub struct OsvRange {
     pub events: Vec<Vec<Value>>,
 }
 
+impl OsvRange {
+    /// Unpack each event into its kind and its version, in order, as `for kind, value in events`
+    /// does. Returns each pair, or the ValueError of unpacking an event that is not a pair.
+    pub fn event_pairs(&self) -> impl Iterator<Item = Result<(&Value, &Value), Raised>> {
+        self.events.iter().map(|event| match event.as_slice() {
+            [kind, version] => Ok((kind, version)),
+            _ => Err(Raised::unpacking(event.len(), 2)),
+        })
+    }
+}
+
 /// The explicit versions an affected entry names: the text ones, which a version can match, and
 /// whether it names any value of another type.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
