@@ -5,6 +5,7 @@
 use serde::ser::{Serialize, SerializeSeq, Serializer};
 
 use super::Value;
+use crate::encodings::surrogate_text::SurrogateText;
 
 impl Serialize for Value {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -18,6 +19,7 @@ impl Serialize for Value {
             },
             Value::Float(value) => serializer.serialize_f64(*value),
             Value::Text(text) => serializer.serialize_str(text),
+            Value::TextWithSurrogates(points) => SurrogateText::CodePoints(points.to_vec()).serialize(serializer),
             Value::List(items) => serializer.collect_seq(items.iter()),
             Value::Pair(pair) => {
                 let mut sequence = serializer.serialize_seq(Some(2))?;

@@ -32,3 +32,13 @@ fn text_without_a_lone_surrogate_is_written_as_any_string() {
         assert_eq!(to_string(&text, Style::LINE).unwrap(), to_string("aéb", Style::LINE).unwrap());
     }
 }
+
+
+#[test]
+fn a_value_holding_a_lone_surrogate_is_written_as_python_writes_it() {
+    use saw_utils::data_value::Value;
+    let value = Value::TextWithSurrogates(vec![0x61, 0xdcff].into());
+    // Python: json.dumps("a" + chr(0xdcff)) and json.dumps(..., ensure_ascii=False) both write the escape.
+    assert_eq!(to_string(&value, Style::LINE).unwrap(), "\"a\\udcff\"");
+    assert_eq!(to_string(&value, Style::LINE_KEEPING_NON_ASCII).unwrap(), "\"a\\udcff\"");
+}
