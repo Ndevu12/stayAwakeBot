@@ -1,6 +1,7 @@
 """saw-utils answers Python's character rules exactly like the running Python, on every code point.
 The data file comes from one Python, and another Python differs from it at code points one Unicode
-version assigns and the other does not."""
+version assigns and the other does not, and at the code points named below whose rule a Unicode
+version between the two changed."""
 import json
 import os
 import shutil
@@ -17,6 +18,9 @@ from tests.support.rust_probe import REPO_ROOT, TARGET_DIR
 _SURROGATES = set(range(0xD800, 0xE000))
 _CASE_GAINED_IN = {(16, 0): {0x019B, 0x0264}, (17, 0): {0xA7D3, 0xA7D5}}
 _NAME_CONTINUING_GAINED_IN = {(15, 1): {0x200C, 0x200D, 0x30FB, 0xFF65}}
+_CASE_IGNORABLE_LOST_IN = {(16, 0): {0x1171E}}
+_CHANGED_IN = {"identifier_continue": _NAME_CONTINUING_GAINED_IN, "cased": _CASE_GAINED_IN, "upper": _CASE_GAINED_IN,
+               "case_ignorable": _CASE_IGNORABLE_LOST_IN}
 
 
 def _unicode(version: str) -> tuple[int, int]:
@@ -40,7 +44,16 @@ def _python_answers() -> dict:
     answers["lower"] = {code: _sre.unicode_tolower(code) for code in range(0x110000) if _sre.unicode_tolower(code) != code}
     answers["casefold"] = {code: tuple(map(ord, chr(code).casefold())) for code in range(0x110000)
                            if chr(code).casefold() != chr(code)}
+    answers["lowered_text"] = {code: tuple(map(ord, chr(code).lower())) for code in range(0x110000)
+                               if code not in _SURROGATES and chr(code).lower() != chr(code)}
+    answers["upper"] = {code: tuple(map(ord, chr(code).upper())) for code in range(0x110000)
+                        if code not in _SURROGATES and chr(code).upper() != chr(code)}
     return answers
+
+
+def _mapping_residual(rust_pairs, python: dict) -> set:
+    rust = {code: tuple(into) for code, into in rust_pairs}
+    return {code for code in set(rust) | set(python) if rust.get(code) != python.get(code)}
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
@@ -58,43 +71,46 @@ class CharactersMatchPython(unittest.TestCase):
         cls.assigned_in_one_version = assigned_here ^ cls.data["assigned"]
         cls.same_unicode = cls.data["unicode"] == unicodedata.unidata_version
 
-    def _assert_differs_only_where_assignment_does(self, name: str, residual: set) -> None:
+    def _assert_differs_only_where_unicode_versions_do(self, name: str, residual: set) -> None:
+        changed = self._changed_between_versions(_CHANGED_IN.get(name, {}))
+        self.assertEqual(sorted(residual & changed), sorted(changed), name)
         if self.same_unicode:
             self.assertEqual(sorted(residual), [], name)
         else:
-            self.assertEqual(sorted(residual - self.assigned_in_one_version), [], name)
+            self.assertEqual(sorted(residual - changed - self.assigned_in_one_version), [], name)
+
+    def _changed_between_versions(self, changed_in: dict) -> set:
+        low, high = sorted((_unicode(self.data["unicode"]), _unicode(unicodedata.unidata_version)))
+        return set().union(*(codes for version, codes in changed_in.items() if low < version <= high))
 
     def test_each_rule_holds_where_python_says_it_does(self):
-        for name in ("space", "alnum", "word", "printable", "line_boundary", "isdecimal", "digit", "identifier_start"):
+        for name in ("space", "alnum", "word", "printable", "line_boundary", "isdecimal", "digit", "identifier_start",
+                     "identifier_continue", "case_ignorable", "final_sigma_cased", "control_or_line_separator"):
             with self.subTest(rule=name):
-                self._assert_differs_only_where_assignment_does(name, _codes(self.rust[name]) ^ self.python[name])
-        continuing = _codes(self.rust["identifier_continue"]) ^ self.python["identifier_continue"]
-        gained = self._gained_between_versions(_NAME_CONTINUING_GAINED_IN)
-        self.assertEqual(sorted(continuing & gained), sorted(gained))
-        self._assert_differs_only_where_assignment_does("identifier_continue", continuing - gained)
-
-    def _gained_between_versions(self, gained_in: dict) -> set:
-        low, high = sorted((_unicode(self.data["unicode"]), _unicode(unicodedata.unidata_version)))
-        return set().union(*(codes for version, codes in gained_in.items() if low < version <= high))
+                self._assert_differs_only_where_unicode_versions_do(name, _codes(self.rust[name]) ^ self.python[name])
 
     def test_each_character_folds_as_python_folds_it(self):
-        rust, python = {code: tuple(into) for code, into in self.rust["casefold"]}, self.python["casefold"]
-        residual = {code for code in set(rust) | set(python) if rust.get(code) != python.get(code)}
-        self._assert_differs_only_where_assignment_does("casefold", residual)
+        residual = _mapping_residual(self.rust["casefold"], self.python["casefold"])
+        self._assert_differs_only_where_unicode_versions_do("casefold", residual)
+
+    def test_each_character_lowers_as_str_lower_lowers_it(self):
+        residual = _mapping_residual(self.rust["lowered_text"], self.python["lowered_text"])
+        self._assert_differs_only_where_unicode_versions_do("lowered_text", residual)
+
+    def test_each_character_is_written_in_capitals_as_python_writes_it(self):
+        residual = _mapping_residual(self.rust["upper"], self.python["upper"])
+        self._assert_differs_only_where_unicode_versions_do("upper", residual)
 
     def test_each_decimal_digit_has_the_value_python_gives_it(self):
         rust, python = _values(self.rust["decimal"]), self.python["decimal"]
         residual = {code for code in set(rust) | set(python) if rust.get(code) != python.get(code)}
-        self._assert_differs_only_where_assignment_does("decimal", residual)
+        self._assert_differs_only_where_unicode_versions_do("decimal", residual)
 
     def test_sre_lowers_and_cases_each_character_as_python_does(self):
         rust_lower, python_lower = {code: lowered for code, lowered in self.rust["lower"]}, self.python["lower"]
         residual = {code for code in set(rust_lower) | set(python_lower) if rust_lower.get(code) != python_lower.get(code)}
-        self._assert_differs_only_where_assignment_does("lower", residual)
-        cased = _codes(self.rust["cased"]) ^ self.python["cased"]
-        gained = self._gained_between_versions(_CASE_GAINED_IN)
-        self.assertEqual(sorted(cased & gained), sorted(gained))
-        self._assert_differs_only_where_assignment_does("cased", cased - gained)
+        self._assert_differs_only_where_unicode_versions_do("lower", residual)
+        self._assert_differs_only_where_unicode_versions_do("cased", _codes(self.rust["cased"]) ^ self.python["cased"])
 
     def test_sre_counts_the_same_further_cases_as_python(self):
         self.assertEqual({code: tuple(others) for code, others in self.rust["fold"]}, dict(EXTRA_CASES))

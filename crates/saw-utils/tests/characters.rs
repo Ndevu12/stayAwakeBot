@@ -1,4 +1,7 @@
-use saw_utils::characters::{casefold, decimal_value, is_alnum, is_digit, is_identifier, is_line_boundary, is_printable, is_space, is_word};
+use saw_utils::characters::{
+    casefold, decimal_value, is_alnum, is_control_or_line_separator, is_digit, is_identifier, is_line_boundary, is_printable, is_space, is_word,
+    lowercase_text, upper,
+};
 
 #[test]
 fn the_rules_read_characters_as_main_reads_them() {
@@ -16,4 +19,32 @@ fn the_text_rules_read_text_as_main_reads_it() {
     assert!(is_digit('\u{00b2}') && is_digit('\u{0663}') && !is_digit('\u{00bd}') && !is_digit('x'));
     assert!(is_identifier("_a1") && is_identifier("\u{2160}x") && !is_identifier("1a") && !is_identifier(""));
     assert!(!is_identifier("a\u{00b9}") && !is_identifier("\u{2e2f}") && is_identifier("a\u{200d}"));
+}
+
+#[test]
+fn text_lowers_as_str_lower_lowers_it() {
+    assert_eq!(lowercase_text("\u{130}A\u{212a}"), "i\u{307}ak");
+    assert_eq!(lowercase_text("\u{3a3}"), "\u{3c3}");
+    assert_eq!(lowercase_text("A\u{3a3}"), "a\u{3c2}");
+    assert_eq!(lowercase_text("A\u{3a3}B"), "a\u{3c3}b");
+    assert_eq!(lowercase_text("A\u{3a3}'"), "a\u{3c2}'");
+    assert_eq!(lowercase_text("A'\u{3a3} 1"), "a'\u{3c2} 1");
+    assert_eq!(lowercase_text("A\u{3a3}'B"), "a\u{3c3}'b");
+}
+
+#[test]
+fn text_is_written_in_capitals_as_str_upper_writes_it() {
+    assert_eq!(upper("stra\u{df}e \u{fb01}x \u{1c5}"), "STRASSE FIX \u{1c4}");
+    assert_eq!(upper("\u{390}\u{149}"), "\u{399}\u{308}\u{301}\u{2bc}N");
+    assert_eq!(upper("\u{19b}\u{264}"), "\u{a7dc}\u{a7cb}");
+}
+
+#[test]
+fn control_characters_and_line_separators_are_told_apart_from_spaces() {
+    for ch in ['\0', '\u{7f}', '\u{85}', '\u{ad}', '\u{202e}', '\u{2028}', '\u{2029}', '\u{e000}', '\u{378}', '\u{10ffff}'] {
+        assert!(is_control_or_line_separator(ch), "{ch:?}");
+    }
+    for ch in [' ', 'a', '\u{a0}', '\u{3000}', '\u{2027}', '\u{2030}'] {
+        assert!(!is_control_or_line_separator(ch), "{ch:?}");
+    }
 }
