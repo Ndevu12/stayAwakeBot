@@ -6,6 +6,7 @@ use saw_detect::dependencies::ecosystems::canonical_ecosystem;
 use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, normalized_pypi_name, read_whole, unaudited_ecosystems};
 use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::GitExecView;
+use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -42,6 +43,12 @@ impl Target for Folder {
     }
 
     fn record_unread(&self, _why: String) {}
+
+    fn git_history(&self) -> Option<HistoryView<'_>> {
+        None
+    }
+
+    fn record_history_note(&self, _note: HistoryNote) {}
 }
 
 fn folder(files: &[(&str, &str)]) -> Folder {

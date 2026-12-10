@@ -94,7 +94,7 @@ fn loaded(
             }
         };
         let mut lines = RecordLines::new(file);
-        let mut from_this_file = CorpusBuilder::new(ecosystem_key);
+        let mut from_this_file = CorpusBuilder::new();
         while let Some(line) = lines.next_line()? {
             if let Some(record) = record_of_line(&line, left_out)? {
                 from_this_file.add(record)?;

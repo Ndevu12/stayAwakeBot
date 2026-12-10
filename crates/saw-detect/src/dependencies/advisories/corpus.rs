@@ -105,7 +105,7 @@ impl CorpusBuilder {
 
     /// Add every record another builder holds after the ones this one holds, as adding them here
     /// one at a time would have. Takes the other builder.
-    pub fn absorb(&mut self, other: CorpusBuilder<'_>) {
+    pub fn absorb(&mut self, other: CorpusBuilder) {
         for (package, records) in other.corpus.whole {
             self.corpus.whole.entry(package).or_default().extend(records);
         }
