@@ -1,0 +1,82 @@
+//! Names the policy a judgement was reached under, so that a record of the judgement holds only
+//! under the same policy, the same build and the same advisory database.
+
+use saw_utils::data_value::{Shared, Value};
+use sha2::{Digest, Sha256};
+
+use super::advisory_database::{AdvisoryDatabase, hex};
+use super::build_identity::BuildIdentity;
+use super::{Policy, ScanOptions};
+
+/// The name of one policy under one build and one advisory database. Only
+/// `Policy::fingerprint` makes one.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PolicyFingerprint(String);
+
+impl PolicyFingerprint {
+    /// Return the fingerprint as lower-case hex text.
+    pub fn as_text(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Policy {
+    /// Name the policy for the ledger. Takes the build that judges and the advisory database in use.
+    /// Returns the fingerprint, or None when a judgement under the policy depends on what saw
+    /// cannot name: an external audit, or a database manifest that cannot be read.
+    pub fn fingerprint(&self, build: &BuildIdentity, database: &AdvisoryDatabase) -> Option<PolicyFingerprint> {
+        let Policy { config: _, options, jobs: _, requires_advisory_db, signatures, allowlist } = self;
+        let ScanOptions {
+            exclude_dirs,
+            keep_dirs,
+            max_file_bytes,
+            remote_clone_depth,
+            scan_build_outputs,
+            deep,
+            history,
+            dependency_advisories,
+            external_audit,
+        } = options;
+        if *external_audit {
+            return None;
+        }
+        let database = match database {
+            AdvisoryDatabase::Absent => list(vec![text("absent")]),
+            AdvisoryDatabase::Manifest(digest) => list(vec![text("manifest"), text(digest)]),
+            AdvisoryDatabase::Unreadable => return None,
+        };
+        let folders = |names: &std::collections::BTreeSet<String>| Value::Set(Shared::filled(names.iter().map(|name| text(name)).collect()));
+        let groups = signatures
+            .groups()
+            .iter()
+            .map(|(matcher, group)| list(vec![text(matcher), list(group.iter().map(|signature| signature.fields().clone()).collect())]))
+            .collect();
+        let parts = [
+            ("build", list(vec![text(build.commit()), text(build.target())])),
+            ("advisory database", database),
+            ("exclude_dirs", folders(exclude_dirs)),
+            ("keep_dirs", folders(keep_dirs)),
+            ("max_file_bytes", Value::Integer(*max_file_bytes)),
+            ("remote_clone_depth", Value::Integer(*remote_clone_depth)),
+            ("scan_build_outputs", Value::Bool(*scan_build_outputs)),
+            ("deep", Value::Bool(*deep)),
+            ("history", Value::Bool(*history)),
+            ("dependency_advisories", Value::Bool(*dependency_advisories)),
+            ("require_db", Value::Bool(*requires_advisory_db)),
+            ("signatures", list(groups)),
+            ("allowlist", list(allowlist.clone())),
+        ];
+        let whole = Value::Map(Shared::filled(parts.into_iter().map(|(name, part)| (text(name), part)).collect()));
+        let mut form = Vec::new();
+        whole.write_exact_form(&mut form);
+        Some(PolicyFingerprint(hex(&Sha256::digest(&form))))
+    }
+}
+
+fn text(words: &str) -> Value {
+    Value::Text(words.to_string())
+}
+
+fn list(items: Vec<Value>) -> Value {
+    Value::List(Shared::filled(items))
+}

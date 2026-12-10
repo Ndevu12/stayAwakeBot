@@ -6,6 +6,7 @@ use std::rc::Rc;
 use crate::numbers::UnboundedInt;
 use crate::encodings::surrogate_text::{SurrogateText, replacing_surrogates};
 
+mod exact_form;
 mod document;
 mod release;
 mod repr;
