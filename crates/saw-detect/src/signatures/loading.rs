@@ -106,6 +106,7 @@ fn type_name(value: &Value) -> &'static str {
         Value::Bytes(_) => "bytes",
         Value::Date(_) => "datetime.date",
         Value::DateTime(_) => "datetime.datetime",
+        Value::Time(_) => "datetime.time",
         Value::List(_) => "list",
         Value::Map(_) => "dict",
         Value::Set(_) => "set",
