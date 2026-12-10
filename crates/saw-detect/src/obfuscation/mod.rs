@@ -35,3 +35,7 @@ pub fn is_generated_context(path: &str) -> Result<bool, PatternError> {
 /// Analyses a file's text for packed code. Takes the text, its extension and whether only code
 /// constructs count. Returns the reason the text is packed, or None.
 pub type AnalyzeFile = Box<dyn Fn(&str, &str, bool) -> Option<String> + Send + Sync>;
+
+/// Analyses the text a change added for packed code. Takes the added text and the file's text
+/// before the change. Returns the reason the added text is packed, or None.
+pub type AnalyzeDelta = Box<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;

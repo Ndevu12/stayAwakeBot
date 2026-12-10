@@ -1,7 +1,7 @@
 //! Text as Python holds it, which an escape can give a lone surrogate Rust text cannot hold.
 
 /// Text as Python holds it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SurrogateText {
     Text(String),
     CodePoints(Vec<u32>),
