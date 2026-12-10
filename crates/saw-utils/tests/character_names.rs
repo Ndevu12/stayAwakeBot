@@ -2,6 +2,7 @@
 //! codec reads them in `\N{…}`.
 
 use saw_utils::encodings::character_names::named;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::encodings::unicode_escape::{EscapeError, decode};
 
 #[test]
@@ -49,8 +50,8 @@ fn hangul_syllables_are_built_from_the_longest_part_that_fits() {
 
 #[test]
 fn a_named_escape_decodes_to_its_character_or_fails() {
-    assert_eq!(decode("\\N{BYTE ORDER MARK}x"), Ok("\u{FEFF}x".to_string()));
-    assert_eq!(decode("\\N{hangul syllable ga}"), Ok("\u{AC00}".to_string()));
+    assert_eq!(decode("\\N{BYTE ORDER MARK}x"), Ok(SurrogateText::from("\u{FEFF}x")));
+    assert_eq!(decode("\\N{hangul syllable ga}"), Ok(SurrogateText::from("\u{AC00}")));
     assert_eq!(decode("\\N{NO SUCH NAME}"), Err(EscapeError::NamedCharacter));
     assert_eq!(decode("\\N{}"), Err(EscapeError::NamedCharacter));
     assert_eq!(decode("\\N{LATIN SMALL LETTER A"), Err(EscapeError::NamedCharacter));

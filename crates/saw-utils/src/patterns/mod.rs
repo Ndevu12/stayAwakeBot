@@ -5,9 +5,11 @@ mod found;
 mod matching;
 mod program;
 mod replacing;
+mod surrogate_search;
 mod syntax;
 
 pub use found::{Found, FoundPoints, Searched};
+pub use surrogate_search::FoundText;
 
 use std::fmt;
 
@@ -135,15 +137,21 @@ impl Pattern {
     /// List every match in a text, as `Pattern.finditer` finds them. Takes the text. Returns the
     /// matches, or why a search stopped.
     pub fn find_all<'t>(&self, text: &'t str) -> Result<Vec<Found<'t>>, PatternError> {
-        let (mut found, mut from, mut advance) = (Vec::new(), 0, false);
+        Ok(self.spans_all(text.as_bytes())?.into_iter().map(|span| self.found(text, span)).collect())
+    }
+
+    /// Find the span of every match in text, as `Pattern.finditer` finds them. Takes the text in
+    /// generalized UTF-8. Returns the spans in bytes, or why a search stopped.
+    fn spans_all(&self, text: &[u8]) -> Result<Vec<Span>, PatternError> {
+        let (mut spans, mut from, mut advance) = (Vec::new(), 0, false);
         while from <= text.len() {
-            let (span, _) = matching::run(&self.program, text.as_bytes(), from, Anchoring::Search, advance, step_budget(text)).map_err(|stop| self.stopped(stop))?;
+            let (span, _) = matching::run(&self.program, text, from, Anchoring::Search, advance, budget_for(text.len())).map_err(|stop| self.stopped(stop))?;
             let Some(span) = span else { break };
             advance = span.0 == span.1;
             from = span.1;
-            found.push(self.found(text, span));
+            spans.push(span);
         }
-        Ok(found)
+        Ok(spans)
     }
 
     /// Run one search or match with a given budget. Takes the text, the byte position, how the

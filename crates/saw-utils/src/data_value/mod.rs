@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use crate::numbers::UnboundedInt;
-use crate::encodings::surrogate_text::{SurrogateText, replacing_surrogates};
+use crate::encodings::surrogate_text::{SurrogateStr, SurrogateText, replacing_surrogates};
 
 mod exact_form;
 mod document;
@@ -109,7 +109,18 @@ impl Value {
     /// Return the value a mapping holds under a text key. Takes the key. Returns the value, or
     /// None when the value is not a mapping or holds no such key.
     pub fn get(&self, key: &str) -> Option<Value> {
-        self.as_map()?.iter().find(|(name, _)| name.as_text() == Some(key)).map(|(_, value)| value)
+        self.get_by(SurrogateStr::Text(key))
+    }
+
+    /// Return the value a mapping holds under a text key, lone surrogates and all. Takes the key.
+    /// Returns the value, or None for a value that is not a mapping or a key it does not hold.
+    pub fn get_by(&self, key: SurrogateStr<'_>) -> Option<Value> {
+        let named = |name: &Value| match name {
+            Value::Text(name) => key.is(name),
+            Value::TextWithSurrogates(points) => key.points().eq(points.iter().copied()),
+            _ => false,
+        };
+        self.as_map()?.iter().find(|(name, _)| named(name)).map(|(_, value)| value)
     }
 
     /// Tell whether a value counts as true in a condition: not null, false, zero or empty. Returns

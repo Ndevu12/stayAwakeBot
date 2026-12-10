@@ -2,6 +2,7 @@
 //! .decode("unicode_escape")`.
 
 use super::character_names::named;
+use super::surrogate_text::{SurrogateStr, SurrogateText, SurrogateTextBuilder};
 
 /// Why escaped text does not decode.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -10,16 +11,15 @@ pub enum EscapeError {
     TrailingBackslash,
     /// A `\x`, `\u` or `\U` escape has too few hex digits.
     Truncated,
-    /// A `\u` or `\U` escape names a surrogate or a value past the last code point.
+    /// A `\U` escape names a value past the last code point.
     PastLastCodePoint,
     /// A `\N{…}` escape is malformed or holds no name, alias or derived name of a character.
     NamedCharacter,
 }
 
-/// Write a character past Latin-1 in the escape form `backslashreplace` gives it. Takes the character
-/// and the text to write into. Returns nothing.
-fn push_escaped(ch: char, units: &mut Vec<char>) {
-    let code = u32::from(ch);
+/// Write a code point past Latin-1, a lone surrogate too, in the escape form `backslashreplace` gives
+/// it. Takes the code point and the text to write into. Returns nothing.
+fn push_escaped(code: u32, units: &mut Vec<char>) {
     let written = if code <= 0xffff { format!("\\u{code:04x}") } else { format!("\\U{code:08x}") };
     units.extend(written.chars());
 }
@@ -31,19 +31,29 @@ fn hex_value(units: &[char], at: usize, count: usize) -> Option<u32> {
     digits.iter().try_fold(0u32, |value, ch| Some(value * 16 + ch.to_digit(16)?))
 }
 
-/// Decode backslash escapes. Takes the text. Returns the decoded text, or why it does not decode.
-pub fn decode(text: &str) -> Result<String, EscapeError> {
-    let mut units = Vec::with_capacity(text.len());
-    for ch in text.chars() {
-        if u32::from(ch) <= 0xff { units.push(ch) } else { push_escaped(ch, &mut units) }
+/// Decode backslash escapes, a `\u` or `\U` escape of a surrogate giving a lone surrogate. Takes the
+/// text, which may hold lone surrogates. Returns the decoded text, or why it does not decode.
+pub fn decode<'t>(text: impl Into<SurrogateStr<'t>>) -> Result<SurrogateText, EscapeError> {
+    decode_view(text.into())
+}
+
+/// Decode the backslash escapes of borrowed text. Takes the text. Returns the decoded text, or why it
+/// does not decode.
+fn decode_view(text: SurrogateStr<'_>) -> Result<SurrogateText, EscapeError> {
+    let mut units = Vec::with_capacity(text.as_str().map_or(0, str::len));
+    for point in text.points() {
+        match char::from_u32(point).filter(|_| point <= 0xff) {
+            Some(latin) => units.push(latin),
+            None => push_escaped(point, &mut units),
+        }
     }
-    let mut decoded = String::with_capacity(units.len());
+    let mut decoded = SurrogateTextBuilder::with_capacity(units.len());
     let mut at = 0;
     while at < units.len() {
         let ch = units[at];
         at += 1;
         if ch != '\\' {
-            decoded.push(ch);
+            decoded.push_char(ch);
             continue;
         }
         let Some(&next) = units.get(at) else { return Err(EscapeError::TrailingBackslash) };
@@ -61,7 +71,7 @@ pub fn decode(text: &str) -> Result<String, EscapeError> {
             _ => None,
         };
         if let Some(written) = simple {
-            decoded.extend(written);
+            written.into_iter().for_each(|ch| decoded.push_char(ch));
             continue;
         }
         match next {
@@ -72,7 +82,7 @@ pub fn decode(text: &str) -> Result<String, EscapeError> {
                     value = value * 8 + digit;
                     at += 1;
                 }
-                decoded.extend(char::from_u32(value));
+                decoded.push_code_point(value);
             }
             'x' | 'u' | 'U' => {
                 let count = match next {
@@ -82,20 +92,23 @@ pub fn decode(text: &str) -> Result<String, EscapeError> {
                 };
                 let value = hex_value(&units, at, count).ok_or(EscapeError::Truncated)?;
                 at += count;
-                decoded.push(char::from_u32(value).ok_or(EscapeError::PastLastCodePoint)?);
+                if value > 0x10_ffff {
+                    return Err(EscapeError::PastLastCodePoint);
+                }
+                decoded.push_code_point(value);
             }
             'N' => {
                 let close = units.get(at).filter(|open| **open == '{').and_then(|_| units[at..].iter().position(|ch| *ch == '}'));
                 let Some(close) = close.map(|offset| at + offset) else { return Err(EscapeError::NamedCharacter) };
                 let name: String = units[at + 1..close].iter().collect();
-                decoded.push(named(&name).ok_or(EscapeError::NamedCharacter)?);
+                decoded.push_char(named(&name).ok_or(EscapeError::NamedCharacter)?);
                 at = close + 1;
             }
             other => {
-                decoded.push('\\');
-                decoded.push(other);
+                decoded.push_char('\\');
+                decoded.push_char(other);
             }
         }
     }
-    Ok(decoded)
+    Ok(decoded.finish())
 }

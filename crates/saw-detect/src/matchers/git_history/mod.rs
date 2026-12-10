@@ -12,6 +12,8 @@ pub use findings::unchecked_note;
 pub use merge::Limits;
 pub use payload_check::MergePayloadCheck;
 
+use saw_utils::encodings::surrogate_text::SurrogateStr;
+
 use crate::matchers::base::build_confirmed_loader_check;
 use crate::matchers::content::Corroborators;
 use crate::matchers::git_history::merge::{HistoryError, LOADER_REASON_PREFIX, MergeChecks, ReadBudget, first_chars, merge_evidence};
@@ -113,7 +115,7 @@ impl Matcher for GitHistoryMatcher {
             Some(_) => Some(MergePayloadCheck::new(every, &view.exclude_dirs, &self.corroborators)?),
             None => None,
         };
-        let loader_hit = |hunk: &str| loader_check.check(hunk, &self.corroborators);
+        let loader_hit = |hunk: &str| loader_check.check(SurrogateStr::Text(hunk), &self.corroborators);
         let obfuscation = |path: &str, delta: &str, baseline: &str| self.obfuscation_reason(path, delta, baseline);
         let checks = MergeChecks {
             loader: &loader_hit,

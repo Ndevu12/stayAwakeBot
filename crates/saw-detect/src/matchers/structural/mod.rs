@@ -57,7 +57,7 @@ pub fn emit(signature: &Signature, path: &str, evidence: String, line: Option<u6
 /// holds a list of tasks. Takes the settings. Returns the answer.
 fn hides_panels_or_holds_tasks(settings: &Value) -> bool {
     settings.as_map().is_some_and(|entries| entries.iter().any(|(key, _)| key.as_text() == Some(TASK_LIST)))
-        || PANELS_HIDDEN.iter().any(|(key, values)| named(settings.get(key).as_ref()).is_some_and(|value| values.contains(&value.as_str())))
+        || PANELS_HIDDEN.iter().any(|(key, values)| named(settings.get(key).as_ref()).is_some_and(|value| value.view().is_one_of(values)))
 }
 
 /// The matcher of editor tasks, editor settings and agent hooks that run commands on their own.
@@ -95,7 +95,7 @@ impl StructuralMatcher {
             return Ok(found);
         }
         let Some(value) = data.get(ALLOW_AUTOMATIC_TASKS) else { return Ok(found) };
-        let allows = value == Value::Bool(true) || value.as_text_replacing_surrogates().is_some_and(|value| value != "off");
+        let allows = value == Value::Bool(true) || value.to_surrogate_text().is_some_and(|value| !value.view().is("off"));
         if !allows {
             return Ok(found);
         }

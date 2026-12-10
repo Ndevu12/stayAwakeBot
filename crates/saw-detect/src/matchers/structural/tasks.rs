@@ -2,7 +2,7 @@
 //! itself or runs only ordinary commands, and a task that runs a font file.
 
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
 use saw_utils::jsonc::{line_of_entry, object_spans};
 use saw_utils::patterns::PatternError;
 
@@ -37,37 +37,44 @@ pub fn conceals_itself(task: &Value, task_file: &Value) -> bool {
 /// Find the first command line of a task that names a font file and is not one plain call of a font
 /// tool, a command the editor cannot read counting in its written form. Takes the task, the task file
 /// and the font tools' names. Returns the line, None for none, or why a search stopped.
-fn font_named_by(task: &Value, task_file: &Value, font_tools: &[String]) -> Result<Option<String>, PatternError> {
+fn font_named_by(task: &Value, task_file: &Value, font_tools: &[String]) -> Result<Option<SurrogateText>, PatternError> {
     let mut lines = command_lines(task, task_file);
     if let Some(written) = task.get("command").filter(|written| *written != Value::Null)
         && command_text(Some(&written)).is_none()
     {
-        lines.push(written.display_text());
+        lines.push(SurrogateText::from(written.display_text()));
     }
     let lifts = !changes_what_a_name_runs(task, task_file);
     for line in lines {
-        if may_run_a_font(&line, font_tools, lifts)? {
+        if may_run_a_font(line.view(), font_tools, lifts)? {
             return Ok(Some(line));
         }
     }
     Ok(None)
 }
 
+/// Tell whether a command line is a command alone or the command and then a space. Takes the line
+/// and the command. Returns the answer.
+fn built_from(matched: SurrogateStr<'_>, command: &SurrogateText) -> bool {
+    let followed = joined([command.view(), SurrogateStr::Text(" ")], "");
+    matched.points().eq(command.view().points()) || matched.starts_with(followed.view())
+}
+
 /// Find the line of the command a task's command line was built from. Takes the file text, the task,
 /// its span and the command line. Returns the line, or None for a command outside the span.
-fn command_line(text: &str, task: &Value, span: Option<(usize, usize)>, matched: &str) -> Option<u64> {
-    let mut commands: Vec<String> = Vec::new();
+fn command_line(text: &str, task: &Value, span: Option<(usize, usize)>, matched: SurrogateStr<'_>) -> Option<u64> {
+    let mut commands: Vec<SurrogateText> = Vec::new();
     for command in command_texts(Some(task)) {
         if !commands.contains(&command) {
             commands.push(command);
         }
     }
-    commands.sort_by_key(|command| std::cmp::Reverse(command.chars().count()));
+    commands.sort_by_key(|command| std::cmp::Reverse(command.view().point_count()));
     let key = SurrogateText::Text("command".to_string());
     commands
         .iter()
-        .filter(|command| matched == command.as_str() || matched.starts_with(&format!("{command} ")))
-        .find_map(|command| line_of_entry(text, &key, &SurrogateText::Text(command.clone()), span))
+        .filter(|command| built_from(matched, command))
+        .find_map(|command| line_of_entry(text, &key, command, span))
 }
 
 /// Find the line of a task's runOn value. Takes the file text, the task and its span. Returns the
@@ -107,8 +114,8 @@ pub fn task_findings(path: &str, data: &Value, by_kind: &ByKind<'_>, text: &str)
         }
         let font_line = font_named_by(task, data, &font_tools)?;
         if let (Some(line), Some(signature)) = (font_line, runs_font) {
-            let shown: String = line.chars().take(90).collect();
-            found.push(emit(signature, path, shown, command_line(text, task, span, &line)));
+            let shown: String = line.with_surrogates_replaced().chars().take(90).collect();
+            found.push(emit(signature, path, shown, command_line(text, task, span, line.view())));
         }
     }
     Ok(found)

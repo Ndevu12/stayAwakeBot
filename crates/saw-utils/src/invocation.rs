@@ -1,7 +1,8 @@
 //! Resolves one command line into what it runs: the interpreter, the file it runs, the arguments
-//! that are code, and whether the program arrives on standard input.
+//! that are code, and whether the program arrives on standard input, lone surrogates kept in place.
 
-use crate::characters::{casefold, is_digit, is_word};
+use crate::characters::{is_digit, is_word, point_holds};
+use crate::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 
 /// The POSIX shells.
 pub const POSIX_SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
@@ -16,10 +17,10 @@ const PYTHONS: [&str; 3] = ["python", "python2", "python3"];
 /// What one command line runs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Invocation {
-    pub interpreter: Option<String>,
+    pub interpreter: Option<SurrogateText>,
     pub is_posix_shell: bool,
-    pub payload_path: Option<String>,
-    pub code_args: Vec<String>,
+    pub payload_path: Option<SurrogateText>,
+    pub code_args: Vec<SurrogateText>,
     pub reads_stdin: bool,
 }
 
@@ -84,57 +85,67 @@ fn wrapper_value_options(name: &str) -> &'static [&'static str] {
 
 /// Give the folder part of a slash-separated path. Takes the path. Returns everything before its last
 /// slash, trailing slashes dropped unless it is only slashes.
-pub fn folder_of(path: &str) -> &str {
-    let head = &path[..path.rfind('/').map_or(0, |at| at + 1)];
-    if head.is_empty() || head.chars().all(|ch| ch == '/') { head } else { head.trim_end_matches('/') }
+pub fn folder_of(path: SurrogateStr<'_>) -> SurrogateText {
+    let points: Vec<u32> = path.points().collect();
+    let slash = u32::from('/');
+    let head = &points[..points.iter().rposition(|point| *point == slash).map_or(0, |at| at + 1)];
+    let kept = if head.iter().all(|point| *point == slash) { head } else { &head[..head.iter().rposition(|point| *point != slash).map_or(0, |at| at + 1)] };
+    SurrogateText::from_code_points(kept.to_vec())
 }
 
 /// Give a program path's comparable name: its base name with case folded, trailing version and
 /// executable suffixes dropped. Takes the path. Returns the name.
-pub fn program_name(arg: &str) -> String {
-    let mut name = casefold(arg.rsplit('/').next().unwrap_or(arg));
-    while let Some(dot) = name.rfind('.') {
-        let suffix = &name[dot + 1..];
-        let digits = !suffix.is_empty() && suffix.chars().all(is_digit);
-        if !(digits || EXE_SUFFIXES.contains(&suffix)) {
+pub fn program_name(arg: SurrogateStr<'_>) -> SurrogateText {
+    let mut name = arg.after_last('/').casefold();
+    while let Some((kept, suffix)) = name.view().rsplit_once('.') {
+        let digits = !suffix.is_empty() && suffix.points().all(|point| point_holds(point, is_digit));
+        if !(digits || suffix.is_one_of(&EXE_SUFFIXES)) {
             break;
         }
-        name.truncate(dot);
+        name = kept.to_text();
     }
     name
 }
 
 /// Name the wrapper a word runs, when it names one unqualified or in a system folder. Takes the word.
 /// Returns the wrapper's name, or None.
-fn wrapper_name(arg: &str) -> Option<String> {
+fn wrapper_name(arg: SurrogateStr<'_>) -> Option<&'static str> {
     let name = program_name(arg);
     let folder = folder_of(arg);
-    (EXEC_WRAPPERS.contains(&name.as_str()) && (folder.is_empty() || SYSTEM_BIN_DIRS.contains(&folder))).then_some(name)
+    let wrapper = EXEC_WRAPPERS.iter().find(|wrapper| name.view().is(wrapper))?;
+    (folder.view().is_empty() || folder.view().is_one_of(&SYSTEM_BIN_DIRS)).then_some(*wrapper)
 }
 
 /// Tell whether a word sets a variable for the command. Takes the word. Returns the answer.
-fn is_assignment(arg: &str) -> bool {
-    let mut chars = arg.chars();
-    if !chars.next().is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_') {
+fn is_assignment(arg: SurrogateStr<'_>) -> bool {
+    let mut points = arg.points();
+    if !points.next().and_then(char::from_u32).is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_') {
         return false;
     }
-    let run = chars.clone().take_while(|ch| is_word(*ch)).count();
-    run <= 255 && chars.nth(run) == Some('=')
+    let mut run = 0;
+    for point in points {
+        if run <= 255 && point_holds(point, is_word) {
+            run += 1;
+            continue;
+        }
+        return run <= 255 && point == u32::from('=');
+    }
+    false
 }
 
 /// Find the word of a command line that names the program it runs, past wrappers, their options and
 /// variable settings. Takes the words. Returns its position.
-fn program_index(argv: &[String]) -> usize {
+fn program_index(argv: &[SurrogateText]) -> usize {
     let mut at = 0;
     while at < argv.len() {
-        let Some(wrapper) = wrapper_name(&argv[at]) else { break };
-        let value_options = wrapper_value_options(&wrapper);
+        let Some(wrapper) = wrapper_name(argv[at].view()) else { break };
+        let value_options = wrapper_value_options(wrapper);
         at += 1;
         while at < argv.len() {
-            let arg = &argv[at];
-            if value_options.contains(&arg.as_str()) {
+            let arg = argv[at].view();
+            if arg.is_one_of(value_options) {
                 at += 2;
-            } else if (arg.starts_with('-') && arg != "-") || is_assignment(arg) {
+            } else if (arg.starts_with("-") && !arg.is("-")) || is_assignment(arg) {
                 at += 1;
             } else {
                 break;
@@ -146,48 +157,50 @@ fn program_index(argv: &[String]) -> usize {
 
 /// Tell whether a word is a shell's `-c` flag, alone or after other letters. Takes the word. Returns
 /// the answer.
-fn is_shell_code_flag(arg: &str) -> bool {
-    (2..=6).contains(&arg.len()) && arg.starts_with('-') && arg.ends_with('c') && arg[1..].chars().all(|ch| ch.is_ascii_alphabetic())
+fn is_shell_code_flag(arg: SurrogateStr<'_>) -> bool {
+    let letters = arg.strip_prefix("-").filter(|letters| letters.points().all(|point| char::from_u32(point).is_some_and(|ch| ch.is_ascii_alphabetic())));
+    (2..=6).contains(&arg.point_count()) && arg.ends_with("c") && letters.is_some()
 }
 
-/// Resolve one command line into what it runs. Takes its words. Returns what it runs, empty when the
-/// walk loses the line.
-pub fn resolve_invocation(argv: &[String]) -> Invocation {
+/// Resolve one command line into what it runs. Takes its words, which may hold lone surrogates.
+/// Returns what it runs, empty when the walk loses the line.
+pub fn resolve_invocation(argv: &[SurrogateText]) -> Invocation {
     let at = program_index(argv);
-    let Some(interpreter) = argv.get(at).filter(|word| !word.starts_with('-')) else { return Invocation::default() };
-    let base = program_name(interpreter);
-    if !INTERPRETERS.contains(&base.as_str()) {
+    let Some(interpreter) = argv.get(at).filter(|word| !word.view().starts_with("-")) else { return Invocation::default() };
+    let base_name = program_name(interpreter.view());
+    let Some(base) = INTERPRETERS.iter().copied().find(|name| base_name.view().is(name)) else {
         return Invocation { interpreter: Some(interpreter.clone()), payload_path: Some(interpreter.clone()), ..Invocation::default() };
-    }
+    };
     let rest = &argv[at + 1..];
-    let shell = POSIX_SHELLS.contains(&base.as_str());
+    let shell = POSIX_SHELLS.contains(&base);
     let (mut code, mut path, mut from_stdin, mut operand, mut skip) = (Vec::new(), None, false, "script", false);
-    let mut named_subcommands = subcommands(&base);
-    for (index, arg) in rest.iter().enumerate() {
+    let mut named_subcommands = subcommands(base);
+    for (index, word) in rest.iter().enumerate() {
+        let arg = word.view();
         if std::mem::take(&mut skip) {
             continue;
         }
-        if stdin_flags(&base).contains(&arg.as_str()) {
+        if arg.is_one_of(stdin_flags(base)) {
             from_stdin = true;
         }
-        if code_flags(&base).contains(&arg.as_str()) || (shell && is_shell_code_flag(arg)) {
+        if arg.is_one_of(code_flags(base)) || (shell && is_shell_code_flag(arg)) {
             code.extend(rest.get(index + 1).cloned());
             break;
         }
-        if PYTHONS.contains(&base.as_str()) && arg == "-m" {
+        if PYTHONS.contains(&base) && arg.is("-m") {
             break;
         }
-        if value_options(&base).contains(&arg.as_str()) {
+        if arg.is_one_of(value_options(base)) {
             skip = true;
             continue;
         }
-        if !arg.starts_with('-') {
-            if let Some((_, names)) = named_subcommands.iter().find(|(name, _)| name == arg) {
+        if !arg.starts_with("-") {
+            if let Some((_, names)) = named_subcommands.iter().find(|(name, _)| arg.is(name)) {
                 operand = names;
                 named_subcommands = &[];
                 continue;
             }
-            if operand == "code" { code.push(arg.clone()) } else { path = Some(arg.clone()) }
+            if operand == "code" { code.push(word.clone()) } else { path = Some(word.clone()) }
             break;
         }
     }
