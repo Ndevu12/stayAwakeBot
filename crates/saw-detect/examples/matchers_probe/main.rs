@@ -7,6 +7,8 @@ mod dependency_audit;
 mod git_exec;
 #[cfg(unix)]
 mod installed;
+#[cfg(unix)]
+mod installed_package_audit;
 mod git_history;
 mod resolvers;
 mod snapshot;
@@ -120,6 +122,8 @@ fn main() {
             Some("installed_layout") => installed::layout_answer(&request),
             #[cfg(unix)]
             Some("dependency_cache") => installed::dependency_cache_answer(&request),
+            #[cfg(unix)]
+            Some("installed-package-audit") => installed_package_audit::audit_answer(&request),
             Some("advisory-corpus") => advisories::corpus_answer(&request),
             Some("advisory-status") => advisories::status_answer(&request),
             Some("osv-record") => advisories::osv_answer(&request),

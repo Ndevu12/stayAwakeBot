@@ -76,6 +76,15 @@ impl Target for Repository<'_> {
         }
     }
 
+    #[cfg(unix)]
+    fn installed_place(&self) -> Option<&saw_detect::dependencies::installed::ScanPlace> {
+        None
+    }
+
+    fn deep_scan(&self) -> bool {
+        false
+    }
+
     fn dependency_advisories(&self) -> bool {
         false
     }

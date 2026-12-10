@@ -7,6 +7,8 @@ use std::path::PathBuf;
 
 use serde_json::Value as Json;
 
+#[cfg(unix)]
+use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::{ExecSurface, GitExecView};
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
@@ -29,6 +31,10 @@ pub struct Snapshot {
     dependency_advisories: bool,
     external_audit: bool,
     names_one_file: bool,
+    /// The folder whose installed packages are read, when the request names one.
+    #[cfg(unix)]
+    pub installed: Option<ScanPlace>,
+    pub deep: bool,
     pub coverage_notes: RefCell<Vec<String>>,
 }
 
@@ -71,6 +77,15 @@ impl Target for Snapshot {
     }
 
     fn record_history_note(&self, _note: HistoryNote) {}
+
+    #[cfg(unix)]
+    fn installed_place(&self) -> Option<&ScanPlace> {
+        self.installed.as_ref()
+    }
+
+    fn deep_scan(&self) -> bool {
+        self.deep
+    }
 
     fn dependency_advisories(&self) -> bool {
         self.dependency_advisories
@@ -172,6 +187,9 @@ pub fn snapshot(request: &Json) -> Snapshot {
         dependency_advisories: request["options"]["dependency_advisories"].as_bool() == Some(true),
         external_audit: request["options"]["external_audit"].as_bool() == Some(true),
         names_one_file: request["options"]["names_one_file"].as_bool() == Some(true),
+        #[cfg(unix)]
+        installed: None,
+        deep: request["options"]["deep"].as_bool() == Some(true),
         coverage_notes: RefCell::new(self::texts(&request["coverage_notes"])),
     }
 }
