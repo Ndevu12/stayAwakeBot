@@ -1,7 +1,7 @@
 //! Names a package the way every ecosystem shares: its type, its name and its version, and the
 //! file that declared or locked it.
 
-use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// A package as `pkg:{type}/{name}@{version}`, its name written as its ecosystem writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -19,12 +19,12 @@ impl Purl {
 
     /// Write the package as `name@version`. Returns the text.
     pub fn coordinate(&self) -> SurrogateText {
-        joined(&[&self.name, &SurrogateText::Text("@".to_string()), &self.version])
+        SurrogateText::joined(&[&self.name, &"@".into(), &self.version])
     }
 
     /// Write the package as `pkg:{type}/{name}@{version}`. Returns the text.
     pub fn spelled_out(&self) -> SurrogateText {
-        joined(&[&SurrogateText::Text(format!("pkg:{}/", self.ecosystem)), &self.coordinate()])
+        SurrogateText::joined(&[&SurrogateText::Text(format!("pkg:{}/", self.ecosystem)), &self.coordinate()])
     }
 }
 
@@ -42,13 +42,3 @@ impl ResolvedDependency {
     }
 }
 
-fn joined(pieces: &[&SurrogateText]) -> SurrogateText {
-    let mut built = SurrogateTextBuilder::default();
-    for piece in pieces {
-        match piece {
-            SurrogateText::Text(text) => built.push_str(text),
-            SurrogateText::CodePoints(points) => points.iter().for_each(|point| built.push_code_point(*point)),
-        }
-    }
-    built.finish()
-}

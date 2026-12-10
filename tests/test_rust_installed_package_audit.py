@@ -19,7 +19,7 @@ from stayawake.bots.security.signatures import every_signature, load_signatures
 from stayawake.bots.security.targets.base import ScanOptions, Target
 from tests.bots.security._osv_fixtures import mal_record, osv_zip
 from tests.support import samples
-from tests.support.matcher_findings import written
+from tests.support.matcher_findings import written_as_json
 from tests.support.rust_probe import ProbeCase
 
 _MAL = {"id": "malicious-installed-package", "category": "supply-chain-dep", "severity": "critical",
@@ -44,12 +44,9 @@ def _code_points(text: str) -> list:
     return [ord(character) for character in text]
 
 
-def _exact(finding: dict) -> dict:
-    """Write a finding's path as the probe answers it: its code points when it holds a lone surrogate. Takes the
-    finding. Returns it."""
-    if _LONE_SURROGATE.search(finding["path"]):
-        finding["path"] = {"code_points": _code_points(finding["path"])}
-    return finding
+def _findings(main: dict) -> list:
+    """Read main's findings in one answer back from their JSON text. Takes the answer. Returns them."""
+    return [json.loads(finding["json"]) for finding in main["findings"]]
 
 
 def _write(path: Path, data) -> Path:
@@ -156,7 +153,7 @@ class InstalledPackageAuditMatchesMain(ProbeCase):
         if isinstance(found, Exception):
             self.expected.append({"error": str(found)})
         else:
-            self.expected.append({"findings": [_exact(finding) for finding in written(found)],
+            self.expected.append({"findings": written_as_json(found),
                                   "notes": target.coverage_notes[notes_before:]})
         self.names.append(name)
         self.requests.append({"kind": "installed-package-audit", "root": str(root), "scan_root": str(target.scan_root),
@@ -406,13 +403,14 @@ class InstalledPackageAuditMatchesMain(ProbeCase):
         _write(named / "node_modules" / "deep" / "lib" / "\udcfe.js", f"const x = {_MARKER};\n")
         self.case("names not UTF-8", named, *self.real)
         self.assert_probe_matches()
-        loaders = [[finding["path"] for finding in main["findings"] if finding["signature_id"] == "installed-entry-loader"]
+        loaders = [[finding for finding in _findings(main) if finding["signature_id"] == "installed-entry-loader"]
                    for main in self.expected]
         self.assertEqual([len(found) for found in loaders], [1, 2])
-        self.assertTrue(all(isinstance(path, dict) for found in loaders for path in found), loaders)
-        ghosts = [finding["path"] for main in self.expected for finding in main["findings"]
+        self.assertTrue(all(_LONE_SURROGATE.search(finding["path"]) and _LONE_SURROGATE.search(finding["evidence"])
+                            for found in loaders for finding in found), loaders)
+        ghosts = [finding["path"] for main in self.expected for finding in _findings(main)
                   if finding["signature_id"] == "ghost-package"]
-        self.assertTrue(ghosts and all(isinstance(path, dict) for path in ghosts), ghosts)
+        self.assertTrue(ghosts and all(_LONE_SURROGATE.search(path) for path in ghosts), ghosts)
 
     def test_a_scan_main_stops_part_way_stops_with_the_same_error(self):
         for name, record in (("stops", "pkg/__init__.py," + "x" * 140_000 + ",1\n"), ("reads", "pkg/__init__.py,,\n")):
@@ -423,13 +421,13 @@ class InstalledPackageAuditMatchesMain(ProbeCase):
             self.case(f"{name}: a RECORD after a ghost", folder)
         self.assert_probe_matches()
         self.assertEqual([main.get("error") for main in self.expected], ["field larger than field limit (131072)"] * 2 + [None] * 2)
-        self.assertEqual({finding["signature_id"] for finding in self.expected[-1]["findings"]}, {"ghost-package"})
+        self.assertEqual({finding["signature_id"] for finding in _findings(self.expected[-1])}, {"ghost-package"})
 
     def test_each_finding_kind_is_found_by_both(self):
         self.test_npm_trees_are_audited_as_main_audits_them()
         self.test_python_trees_are_audited_as_main_audits_them()
         self.test_install_scripts_and_loader_fingerprints_are_found_as_main_finds_them()
-        found = {finding["signature_id"] for main in self.expected for finding in main["findings"]}
+        found = {finding["signature_id"] for main in self.expected for finding in _findings(main)}
         notes = [note for main in self.expected for note in main["notes"]]
         self.assertTrue({"malicious-installed-package", "ghost-package", "seeded-bad", "malicious-dependency",
                          "tampered-installed-package", "installed-lifecycle-hook", "installed-entry-loader"} <= found, found)

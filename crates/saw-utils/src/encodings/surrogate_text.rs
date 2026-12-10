@@ -24,6 +24,30 @@ impl SurrogateText {
         }
     }
 
+    /// Tell whether the text holds a lone surrogate, which Rust text cannot hold. Returns the
+    /// answer.
+    pub fn holds_lone_surrogate(&self) -> bool {
+        match self {
+            SurrogateText::Text(_) => false,
+            SurrogateText::CodePoints(points) => points.iter().any(|point| char::from_u32(*point).is_none()),
+        }
+    }
+
+    /// Build text from code points. Takes them, which may hold lone surrogates. Returns the text,
+    /// held as Rust text when it holds none.
+    pub fn of_code_points(points: &[u32]) -> SurrogateText {
+        let mut built = SurrogateTextBuilder::default();
+        points.iter().for_each(|point| built.push_code_point(*point));
+        built.finish()
+    }
+
+    /// Join texts end to end. Takes them. Returns the text, each lone surrogate kept.
+    pub fn joined(pieces: &[&SurrogateText]) -> SurrogateText {
+        let mut built = SurrogateTextBuilder::default();
+        pieces.iter().for_each(|piece| built.push_text(piece));
+        built.finish()
+    }
+
     /// Return the text with each lone surrogate written as U+FFFD. Returns it, one character for
     /// each code point.
     pub fn with_surrogates_replaced(&self) -> String {
@@ -31,6 +55,12 @@ impl SurrogateText {
             SurrogateText::Text(text) => text.clone(),
             SurrogateText::CodePoints(points) => points.iter().map(|point| char::from_u32(*point).unwrap_or('\u{FFFD}')).collect(),
         }
+    }
+}
+
+impl From<&str> for SurrogateText {
+    fn from(text: &str) -> Self {
+        SurrogateText::Text(text.to_string())
     }
 }
 
@@ -53,6 +83,14 @@ impl SurrogateTextBuilder {
         match &mut self.code_points {
             Some(points) => points.extend(piece.chars().map(u32::from)),
             None => self.text.push_str(piece),
+        }
+    }
+
+    /// Add text to the end. Takes it, which may hold lone surrogates.
+    pub fn push_text(&mut self, piece: &SurrogateText) {
+        match piece {
+            SurrogateText::Text(text) => self.push_str(text),
+            SurrogateText::CodePoints(points) => points.iter().for_each(|point| self.push_code_point(*point)),
         }
     }
 

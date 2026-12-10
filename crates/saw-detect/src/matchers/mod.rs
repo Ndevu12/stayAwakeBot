@@ -230,6 +230,7 @@ pub fn finding_of(signature: &Signature, path: &str) -> Finding {
         remediation: remediation_of(&signature.remediation()),
         line: None,
         evidence: None,
+        exact_evidence: None,
         vector: None,
         confidence: Confidence::Confirmed,
         related_paths: Vec::new(),

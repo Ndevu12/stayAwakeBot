@@ -17,6 +17,12 @@ def written(found: list) -> list:
     return [_shown(finding) for finding in json.loads(json.dumps([dict(f.to_dict(), matched_text=f.matched_text) for f in found]))]
 
 
+def written_as_json(found: list) -> list:
+    """Write findings as main's report writes each: its JSON text, each lone surrogate of a path or evidence written
+    as main's JSON library escapes it, beside the text its signature matched. Takes them. Returns them."""
+    return [{"json": json.dumps(f.to_dict()), "matched_text": f.matched_text} for f in found]
+
+
 def _shown(finding: dict) -> dict:
     """Write each lone surrogate of a finding's evidence as U+FFFD. Takes the finding. Returns it."""
     if finding.get("evidence"):
