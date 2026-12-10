@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::env::{Environment, SAW_ADVISORY_CACHE_DIR, XDG_CACHE_HOME};
-use crate::sandbox::paths::{expand_user, key_of, real_path, tidy};
+use crate::sandbox::paths::{expand_user, key_of, real_path, real_path_or_as_written, tidy};
 
 const LAUNCHD_LABEL: &str = "com.ndevu.saw.watch";
 const SYSTEMD_UNIT: &str = "saw-watch.service";
@@ -98,9 +98,10 @@ impl<'a> Stores<'a> {
         self.clean_contents_folder().join(format!("{}.json", key_of(&real_path(root))))
     }
 
-    /// Return the push record of one repository. Takes its git folder.
+    /// Return the push record of one repository, named by its git folder's real path. Takes the git
+    /// folder.
     pub fn push_record(&self, git_dir: &Path) -> PathBuf {
-        self.cache("push-record").join(format!("{}.json", key_of(&real_path(git_dir))))
+        self.cache("push-record").join(format!("{}.json", key_of(&real_path_or_as_written(git_dir))))
     }
 
     /// Return the folder hooks are set aside in.
