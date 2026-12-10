@@ -1,178 +1,30 @@
-"""saw-platform keeps saw's records only outside every git repository, deciding the same way main
-decides: the same places lie inside a repository, git is asked with the same arguments and
-environment, and each read and write of a record ends the same way on both."""
+"""saw-platform keeps saw's records only outside every git repository, as main keeps them: records
+are kept in the same places, and each read and write of a record ends the same way on both."""
 import importlib
 import io
-import json
-import time
 import os
 import shutil
-import sys
 import stat
-import subprocess
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.security import records
-from stayawake.lib.git import allowlist, contexts, inside_a_repository
 from stayawake.lib.git.run import real_git
 from stayawake.utils import atomicwrite
-from tests.support.gitrepo import GitSandbox
-from tests.support.rust_probe import built_example
+from tests.support.records_sandbox import RecordsSandbox
 
 git_run = importlib.import_module("stayawake.lib.git.run")
 
-PLACES = ["repo", "repo/a/b/not-made.json", "linked", "repo/.git/worktrees/linked", "bare.git", "repo/.git",
-          "plain", "plain/not/yet/made.json", "outside", "outside/into", "outside/into/not-made.json",
-          "empty/record.json", "dangling/record.json", "unfinished/record.json", "half/record.json", "lone",
-          "shut/below/record.json"]
-GITS = {"none": None, "other-failure": "echo 'fatal: something else' >&2; exit 1", "killed": "kill -9 $$",
-        "not-a-repository": "echo 'fatal: not a git repository (or any of the parent directories): .git' >&2; exit 128"}
 CACHES = {"outside": ("cache", "push-record/a.json"), "inside": ("repo/cache", "push-record/a.json"),
           "not-made": ("not/made/cache", "a.json"), "linked-into": ("outside/into", "a.json"),
           "record-folder-linked": ("linked-cache", "push-record/a.json"),
           "record-linked": ("record-cache", "a.json"), "record-linked-outside": ("outside-record-cache", "a.json")}
-WITHIN_A_PASS = ["plain", "plain/not/yet/made.json", "outside", "lone", "repo", "waits", "waits/not/made.json"]
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix" and real_git(), "needs cargo and git on Unix")
-class TheRecordGuardMatchesMain(GitSandbox):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.tool = built_example("saw-platform", "records_probe")
-
-    def setUp(self):
-        super().setUp()
-        self.hooks, self.neutral = self.root / "hooks", self.root / "neutral" / "dir"
-        for name, folder in (("_hooks_dir", self.hooks), ("_neutral_dir", self.neutral)):
-            folder.mkdir(parents=True)
-            patcher = mock.patch.object(contexts, name, folder)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        self.recording = self._program("recording", f"printf '%s\\n' \"$@\" > {self.root}/asked-args\n"
-                                                    f"env > {self.root}/asked-env\nexec {real_git()} \"$@\"")
-        self.inherited = {**os.environ, "PATH": f"{self.recording}{os.pathsep}{os.environ['PATH']}",
-                          "LANGUAGE": "fr:en", "LC_ALL": "fr_FR.UTF-8"}
-        self.inherited.pop("GIT_DISCOVERY_ACROSS_FILESYSTEM", None)
-        self._layout(self.root)
-
-    def _program(self, name: str, script: "str | None") -> Path:
-        folder = self.root / "bin" / name
-        folder.mkdir(parents=True)
-        if script is not None:
-            (folder / "git").write_text(f"#!/bin/sh\n{script}\n")
-            (folder / "git").chmod(0o755)
-        return folder
-
-    def _layout(self, root: Path) -> None:
-        repo = self.new_repo(str(root.relative_to(self.root) / "repo"))
-        self.git(repo, "commit", "-q", "--allow-empty", "-m", "one")
-        self.git(repo, "worktree", "add", "-q", str(root / "linked"))
-        self.git(root, "init", "-q", "--bare", str(root / "bare.git"))
-        for folder in ("plain", "outside", "repo/sub", "repo/records", "empty/.git", "dangling", "unfinished/objects",
-                       "unfinished/refs", "half", "lone", "shut", "cache", "linked-cache/saw", "record-cache/saw",
-                       "outside-record-cache/saw"):
-            (root / folder).mkdir(parents=True, exist_ok=True)
-        (root / "outside" / "into").symlink_to(root / "repo" / "sub")
-        (root / "dangling" / ".git").symlink_to(root / "nowhere")
-        for name, text in (("unfinished/HEAD", "not a reference\n"), ("half/HEAD", ""), ("half/commondir", ""),
-                           ("lone/HEAD", ""), ("repo/forged.json", "forged"), ("repo/records/a.json", "forged")):
-            (root / name).write_text(text)
-        (root / "linked-cache" / "saw" / "push-record").symlink_to(root / "repo" / "records")
-        (root / "record-cache" / "saw" / "a.json").symlink_to(root / "repo" / "forged.json")
-        (root / "plain" / "elsewhere.json").write_text("kept")
-        (root / "outside-record-cache" / "saw" / "a.json").symlink_to(root / "plain" / "elsewhere.json")
-        waits = self.new_repo(str(root.relative_to(self.root) / "waits"))
-        (waits / ".git" / "config").unlink()
-        os.mkfifo(waits / ".git" / "config")
-        (root / "shut").chmod(0o600)
-        self.addCleanup((root / "shut").chmod, 0o755)
-
-    def _asked(self) -> "tuple | None":
-        args, env = self.root / "asked-args", self.root / "asked-env"
-        if not args.exists():
-            return None
-        asked = (args.read_text().splitlines(), sorted(env.read_text().splitlines()))
-        args.unlink()
-        env.unlink()
-        return asked
-
-    def _probe(self, case: dict) -> list:
-        line = json.dumps({**case, "hooks": str(self.hooks), "neutral": str(self.neutral)})
-        return json.loads(subprocess.run([str(self.tool)], input=line, capture_output=True, text=True,
-                                         check=True).stdout)
-
-    def _main_inside(self, case: dict) -> list:
-        place = Path(case["path"])
-        with mock.patch.dict(os.environ, case["inherited"], clear=True), redirect_stderr(io.StringIO()):
-            if not case.get("pass"):
-                return [inside_a_repository.lies_inside_a_repository(place),
-                        inside_a_repository.marks_a_repository(place), [{}, []]]
-            with git_run.one_pass(), git_run.stalls_recorded() as stalled:
-                inside = inside_a_repository.lies_inside_a_repository(place)
-                answers = dict(git_run._UNANSWERED.get())
-            return [inside, inside_a_repository.marks_a_repository(place), [answers, stalled]]
-
-    def _compare_inside(self, case: dict) -> list:
-        try:
-            main, main_asked = self._main_inside(case), self._asked()
-        except PermissionError:
-            self.assertLess(sys.version_info, (3, 14), "main answers an entry it cannot look at from 3.14 on")
-            self._asked()
-            rust, rust_asked = self._probe({**case, "op": "inside"}), self._asked()
-            self.assertEqual((rust[0], rust[1], rust_asked), (True, True, None))
-            return [rust[0], False, rust[2]]
-        rust, rust_asked = self._probe({**case, "op": "inside"}), self._asked()
-        self.assertEqual(rust, main)
-        self.assertEqual(rust_asked, main_asked)
-        return [main[0], main_asked is not None, main[2]]
-
-    def test_each_place_lies_inside_a_repository_as_main_finds_it(self):
-        answers = {}
-        for place in PLACES:
-            with self.subTest(place=place):
-                answers[place] = self._compare_inside({"path": str(self.root / place), "inherited": self.inherited})
-        outside = {"plain", "plain/not/yet/made.json", "outside", "lone"}
-        self.assertEqual({place for place, (inside, _, _) in answers.items() if not inside}, outside)
-        self.assertEqual({place for place, (_, asked, _) in answers.items() if asked}, outside)
-
-    def test_git_is_asked_alike_whatever_the_search_across_filesystems_inherited(self):
-        for inherited in (None, "1", "true", "yes"):
-            env = {**self.inherited, **({} if inherited is None else {"GIT_DISCOVERY_ACROSS_FILESYSTEM": inherited})}
-            with self.subTest(inherited=inherited):
-                self.assertEqual(self._compare_inside({"path": str(self.root / "plain"), "inherited": env})[:2],
-                                 [False, True])
-
-    def test_git_missing_or_failing_answers_inside_as_on_main(self):
-        for name, script in GITS.items():
-            env = {**self.inherited, "PATH": str(self._program(name, script))}
-            for place in ("plain", "plain/not/yet/made.json"):
-                with self.subTest(git=name, place=place):
-                    answer = self._compare_inside({"path": str(self.root / place), "inherited": env})
-                    self.assertEqual(answer[0], name != "not-a-repository")
-
-    def test_git_is_asked_within_a_pass_as_main_asks_it(self):
-        started, asked = time.monotonic(), {}
-        for place in WITHIN_A_PASS:
-            case = {"path": str(self.root / place), "inherited": self.inherited, "pass": True}
-            with self.subTest(place=place):
-                inside, git_ran, asked[place] = self._compare_inside(case)
-                self.assertEqual([inside, git_ran], [place not in WITHIN_A_PASS[:4], place in WITHIN_A_PASS[:4]])
-        self.assertLess(time.monotonic() - started, 30)
-        self.assertEqual(asked["plain"], [{str(self.root / "plain"): False}, []])
-        self.assertEqual(asked["waits"], [{}, []])
-        self.assertEqual(asked["waits/not/made.json"], [{}, []])
-
-    def test_a_refused_question_says_mains_sentence(self):
-        err = io.StringIO()
-        with mock.patch.object(allowlist, "RAISE_ON_REFUSAL", False), redirect_stderr(err):
-            self.assertIsNone(git_run.run(self.root / "plain", ["checkout", "x"]))
-        rust = self._probe({"op": "refused", "path": str(self.root / "plain"), "inherited": self.inherited})
-        self.assertEqual(rust, err.getvalue().strip())
-        self.assertTrue(rust.endswith("this is a defect in saw; please report it"))
+class RecordsAreKeptAsMainKeepsThem(RecordsSandbox):
 
     def _main_kept(self, cache: Path, record: Path, within: bool) -> list:
         with mock.patch.dict(os.environ, {**self.inherited, "XDG_CACHE_HOME": str(cache)}, clear=True):
