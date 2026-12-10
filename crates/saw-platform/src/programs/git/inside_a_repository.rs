@@ -65,9 +65,27 @@ pub fn placement_of(git: &Git, pass: Option<&Pass>, path: &Path) -> Placement {
 }
 
 /// Resolve a place as `real_path` does, refusing where Python's `realpath` raises. Takes the place.
-/// Returns it resolved, or none for a relative place while the current folder cannot be found.
+/// Returns it resolved, or none for a relative place while the current folder cannot be found and
+/// for a Windows place written in its NT form.
 pub fn resolved_place(path: &Path) -> Option<PathBuf> {
+    if written_in_nt_form(path) {
+        return None;
+    }
     (path.is_absolute() || std::env::current_dir().is_ok()).then(|| real_path(path))
+}
+
+/// Tell whether a Windows path is written in its NT form, starting `\??\`. Takes the path. Returns
+/// the answer.
+#[cfg(windows)]
+fn written_in_nt_form(path: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    path.as_os_str().encode_wide().take(4).eq(r"\??\".encode_utf16())
+}
+
+/// Tell whether a Unix path is written in Windows' NT form. Takes the path. Returns no.
+#[cfg(unix)]
+fn written_in_nt_form(_path: &Path) -> bool {
+    false
 }
 
 /// Find the nearest folder that exists, starting at a place and going up. Takes the place. Returns
