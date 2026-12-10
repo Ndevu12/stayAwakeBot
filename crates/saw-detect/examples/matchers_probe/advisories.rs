@@ -9,7 +9,7 @@ use serde_json::{Value as Json, json};
 use saw_detect::dependencies::advisories::iso_time::{Now, age_days};
 use saw_detect::dependencies::advisories::osv_reading::{advisory_severity, is_malicious, parse_osv_record};
 use saw_detect::dependencies::advisories::store::AdvisoryStore;
-use saw_detect::dependencies::advisories::values::{from_code_points, repr, repr_of_text};
+use saw_detect::dependencies::advisories::values::{repr, repr_of_text};
 use saw_detect::dependencies::advisories::{
     AdvisoryCorpus, CacheStatus, OsvAffected, OsvRecord, Raised, RecordsVerification, WhyUnverified, cache_status, load_corpus,
 };
@@ -57,16 +57,10 @@ fn corpus(index: &AdvisoryCorpus) -> Json {
     })
 }
 
-fn ascii_lowered(text: &SurrogateText) -> SurrogateText {
-    from_code_points(text.code_points().into_iter().map(|point| if (0x41..=0x5a).contains(&point) { point + 0x20 } else { point }).collect())
-}
-
 /// Load the index a folder holds. Takes the request. Returns the warnings, the index and what was raised.
 pub fn corpus_answer(request: &Json) -> Json {
     let folder = Path::new(request["folder"].as_str().unwrap_or_default());
-    let identity = |text: &SurrogateText| text.clone();
-    let key: &dyn Fn(&SurrogateText) -> SurrogateText = if request["ecosystem_key"] == "ascii-lower" { &ascii_lowered } else { &identity };
-    let reading = load_corpus(folder, key);
+    let reading = load_corpus(folder);
     let (found, failure) = match &reading.corpus {
         Ok(Some(index)) => (corpus(index), Json::Null),
         Ok(None) => (Json::Null, Json::Null),
@@ -183,5 +177,5 @@ fn stand_in_corpus() -> AdvisoryCorpus {
     let text = r#"{"id": "MAL-1", "affected": [{"package": {"ecosystem": "npm", "name": "x"}, "versions": ["1"]}]}"#;
     let value = loads(text).unwrap_or(Value::Null);
     let found = saw_detect::dependencies::advisories::osv_reading::parse_osv_record(&value).ok().flatten();
-    AdvisoryCorpus::from_records(found, &|text: &SurrogateText| text.clone()).unwrap_or_default()
+    AdvisoryCorpus::from_records(found).unwrap_or_default()
 }

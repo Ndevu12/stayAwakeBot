@@ -19,10 +19,6 @@ use saw_utils::json::reading::loads;
 
 const NOW: Now = Now { utc_microseconds: 1_796_828_400_000_000, local_offset_seconds: 7200 };
 
-fn same(text: &SurrogateText) -> SurrogateText {
-    text.clone()
-}
-
 fn text(written: &str) -> SurrogateText {
     SurrogateText::Text(written.to_string())
 }
@@ -54,7 +50,7 @@ const RECORDS: &str = concat!(
 #[test]
 fn a_folder_without_a_database_loads_nothing_and_reports_it_absent() {
     let sandbox = Isolated::new("advisories-missing").unwrap();
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert!(reading.warnings.is_empty());
     assert!(matches!(reading.corpus, Ok(None)));
     assert!(matches!(cache_status(sandbox.root(), &NOW), Ok(CacheStatus::Absent { .. })));
@@ -64,7 +60,7 @@ fn a_folder_without_a_database_loads_nothing_and_reports_it_absent() {
 fn a_whole_database_indexes_bounded_and_whole_package_advisories() {
     let sandbox = Isolated::new("advisories-whole").unwrap();
     write_database(sandbox.root(), RECORDS, r#""filter": 1,"#);
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert!(reading.warnings.is_empty());
     let corpus = reading.corpus.unwrap().unwrap();
     assert_eq!(corpus.bounded(&key("evil"))[0].record.id, text("MAL-2024-1"));
@@ -79,7 +75,7 @@ fn a_whole_database_indexes_bounded_and_whole_package_advisories() {
 fn a_database_saved_by_an_older_saw_drops_the_withdrawn_advisory_and_warns() {
     let sandbox = Isolated::new("advisories-older").unwrap();
     write_database(sandbox.root(), RECORDS, "");
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert_eq!(reading.warnings.len(), 1);
     assert!(reading.warnings[0].contains("saved by an older saw"));
     let corpus = reading.corpus.unwrap().unwrap();
@@ -93,7 +89,7 @@ fn records_that_differ_from_their_digest_are_ignored_with_a_warning() {
     write_database(sandbox.root(), RECORDS, r#""filter": 1,"#);
     let added = r#"{"id": "MAL-X", "affected": [{"ecosystem": "npm", "name": "added", "versions": ["1"]}]}"#;
     fs::write(sandbox.root().join("records").join("npm.jsonl"), format!("{RECORDS}{added}\n")).unwrap();
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert_eq!(reading.warnings.len(), 1);
     assert!(reading.warnings[0].contains("integrity check FAILED for npm (npm.jsonl)"));
     assert_eq!(reading.verification, unverified("npm", WhyUnverified::DiffersFromItsDigest));
@@ -109,7 +105,7 @@ fn records_that_differ_from_their_digest_are_ignored_with_a_warning() {
 fn a_record_main_cannot_read_stops_the_reading_with_mains_exception() {
     let sandbox = Isolated::new("advisories-hostile").unwrap();
     write_database(sandbox.root(), "{\"id\": \"X\", \"affected\": 5}\n", r#""filter": 1,"#);
-    let failure = load_corpus(sandbox.root(), &same).corpus.unwrap_err();
+    let failure = load_corpus(sandbox.root()).corpus.unwrap_err();
     assert_eq!((failure.exception.as_str(), failure.text.as_str()), ("TypeError", "'int' object is not iterable"));
 }
 
@@ -117,7 +113,7 @@ fn a_record_main_cannot_read_stops_the_reading_with_mains_exception() {
 fn an_older_format_is_not_read_and_says_so() {
     let sandbox = Isolated::new("advisories-schema").unwrap();
     write_database(sandbox.root(), RECORDS, r#""filter": 1, "schema": 1,"#);
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert!(matches!(reading.corpus, Ok(None)));
     assert!(reading.warnings[0].contains("older format (schema 1;"));
 }
@@ -174,9 +170,9 @@ fn unverified(ecosystem: &str, why: WhyUnverified) -> RecordsVerification {
 #[test]
 fn every_records_file_is_verified_only_when_each_matches_its_digest() {
     let sandbox = Isolated::new("advisories-verified").unwrap();
-    assert_eq!(load_corpus(sandbox.root(), &same).verification, RecordsVerification::NoIndexBuilt);
+    assert_eq!(load_corpus(sandbox.root()).verification, RecordsVerification::NoIndexBuilt);
     write_database(sandbox.root(), RECORDS, r#""filter": 1,"#);
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert!(reading.verification.is_every_file_verified());
     assert!(reading.warnings.is_empty());
 }
@@ -186,7 +182,7 @@ fn a_records_file_without_a_digest_is_loaded_but_not_verified() {
     let sandbox = Isolated::new("advisories-no-digest").unwrap();
     write_database(sandbox.root(), RECORDS, r#""filter": 1,"#);
     fs::write(sandbox.root().join("manifest.json"), r#"{"schema": 2, "filter": 1, "ecosystems": {"npm": {"count": 3}}}"#).unwrap();
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert!(reading.warnings.is_empty());
     assert_eq!(reading.verification, unverified("npm", WhyUnverified::LoadedWithoutADigest));
     assert_eq!(reading.corpus.unwrap().unwrap().bounded(&key("evil")).len(), 1);
@@ -199,7 +195,7 @@ fn a_pipe_in_place_of_a_records_file_is_skipped_with_the_integrity_warning() {
     write_database(sandbox.root(), RECORDS, r#""filter": 1,"#);
     fs::remove_file(sandbox.root().join("records").join("npm.jsonl")).unwrap();
     sandbox.pipe("records/npm.jsonl").unwrap();
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert_eq!(reading.warnings.len(), 1);
     assert!(reading.warnings[0].contains("integrity check FAILED for npm (npm.jsonl)"));
     assert_eq!(reading.verification, unverified("npm", WhyUnverified::CouldNotBeRead));
@@ -215,8 +211,17 @@ fn a_pipe_in_place_of_the_manifest_reads_as_no_database() {
     write_database(sandbox.root(), RECORDS, r#""filter": 1,"#);
     fs::remove_file(sandbox.root().join("manifest.json")).unwrap();
     sandbox.pipe("manifest.json").unwrap();
-    let reading = load_corpus(sandbox.root(), &same);
+    let reading = load_corpus(sandbox.root());
     assert!(matches!(reading.corpus, Ok(None)));
     assert_eq!(reading.verification, RecordsVerification::NoIndexBuilt);
     assert!(matches!(cache_status(sandbox.root(), &NOW), Ok(CacheStatus::Absent { .. })));
+}
+
+#[test]
+fn the_index_keys_each_advisory_by_the_package_type_its_ecosystem_names() {
+    let raw = loads(r#"{"id": "MAL-1", "affected": [{"package": {"ecosystem": "PyPI:extra", "name": "x"}, "versions": ["1"]}]}"#).expect("json");
+    let record = saw_detect::dependencies::advisories::osv_reading::parse_osv_record(&raw).expect("no error").expect("a record");
+    let index = AdvisoryCorpus::from_records([record]).expect("no error");
+    assert_eq!(index.bounded(&PackageKey { ecosystem: text("pypi"), name: text("x") }).len(), 1);
+    assert!(index.bounded(&PackageKey { ecosystem: text("PyPI:extra"), name: text("x") }).is_empty());
 }

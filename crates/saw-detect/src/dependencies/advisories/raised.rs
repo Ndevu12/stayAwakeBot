@@ -30,6 +30,13 @@ impl Raised {
         Raised::new("TypeError", format!("cannot use '{name}' as a set element (unhashable type: '{name}')"))
     }
 
+    /// Build the ValueError of unpacking a sequence into a number of names. Takes the length of the
+    /// sequence and the number of names. Returns it.
+    pub(crate) fn unpacking(count: usize, expected: usize) -> Raised {
+        let shortage = if count < expected { "not enough" } else { "too many" };
+        Raised::new("ValueError", format!("{shortage} values to unpack (expected {expected}, got {count})"))
+    }
+
     /// Build the AttributeError of calling `get` on a value that is not a mapping. Takes the value.
     /// Returns it.
     pub(crate) fn no_get(value: &Value) -> Raised {
@@ -75,6 +82,7 @@ pub fn type_name(value: &Value) -> &'static str {
         Value::Bytes(_) => "bytes",
         Value::Date(_) => "date",
         Value::DateTime(_) => "datetime",
+        Value::Time(_) => "time",
         Value::Set(_) => "set",
         Value::Pair(_) => "tuple",
     }

@@ -6,11 +6,14 @@ use std::rc::Rc;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use crate::dependencies::ecosystems::canonical_ecosystem;
+
 use super::osv::{OsvAffected, OsvRange, OsvRecord};
 use super::raised::Raised;
 use super::values::is_text;
 
-/// A package as the index keys it: its ecosystem as the ecosystem rule writes it, and its name.
+/// A package as the index keys it: its package type, which an advisory's ecosystem maps to, and its
+/// name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PackageKey {
     pub ecosystem: SurrogateText,
@@ -33,10 +36,10 @@ pub struct AdvisoryCorpus {
 }
 
 impl AdvisoryCorpus {
-    /// Index records. Takes them and the rule that writes an advisory's ecosystem as the index keys
-    /// it. Returns the index, or the ValueError of a range event that is not a pair.
-    pub fn from_records(records: impl IntoIterator<Item = OsvRecord>, ecosystem_key: &dyn Fn(&SurrogateText) -> SurrogateText) -> Result<AdvisoryCorpus, Raised> {
-        let mut builder = CorpusBuilder::new(ecosystem_key);
+    /// Index records, each advisory's ecosystem keyed as its package type. Takes them. Returns the
+    /// index, or the ValueError of a range event that is not a pair.
+    pub fn from_records(records: impl IntoIterator<Item = OsvRecord>) -> Result<AdvisoryCorpus, Raised> {
+        let mut builder = CorpusBuilder::new();
         for record in records {
             builder.add(record)?;
         }
@@ -73,16 +76,15 @@ impl AdvisoryCorpus {
 }
 
 /// An index being built one record at a time, as records stream from the database.
-pub struct CorpusBuilder<'a> {
+#[derive(Default)]
+pub struct CorpusBuilder {
     corpus: AdvisoryCorpus,
-    ecosystem_key: &'a dyn Fn(&SurrogateText) -> SurrogateText,
 }
 
-impl<'a> CorpusBuilder<'a> {
-    /// Start an empty index. Takes the rule that writes an advisory's ecosystem as the index keys it.
-    /// Returns the builder.
-    pub fn new(ecosystem_key: &'a dyn Fn(&SurrogateText) -> SurrogateText) -> CorpusBuilder<'a> {
-        CorpusBuilder { corpus: AdvisoryCorpus::default(), ecosystem_key }
+impl CorpusBuilder {
+    /// Start an empty index. Returns the builder.
+    pub fn new() -> CorpusBuilder {
+        CorpusBuilder::default()
     }
 
     /// Add a record under each package it names. Takes the record. Returns nothing, or the
@@ -91,7 +93,7 @@ impl<'a> CorpusBuilder<'a> {
         let affected = std::mem::take(&mut record.affected);
         let record = Rc::new(record);
         for entry in affected {
-            let package = PackageKey { ecosystem: (self.ecosystem_key)(&entry.ecosystem), name: entry.name.clone() };
+            let package = PackageKey { ecosystem: canonical_ecosystem(&entry.ecosystem), name: entry.name.clone() };
             if covers_all_versions(&entry)? {
                 self.corpus.whole.entry(package).or_default().push(Rc::clone(&record));
             } else {
@@ -134,12 +136,8 @@ fn covers_all_versions(entry: &OsvAffected) -> Result<bool, Raised> {
 }
 
 fn opens_at_zero_and_never_closes(range: &OsvRange) -> Result<bool, Raised> {
-    for event in &range.events {
-        match event.len() {
-            2 => {}
-            count if count < 2 => return Err(Raised::new("ValueError", format!("not enough values to unpack (expected 2, got {count})"))),
-            count => return Err(Raised::new("ValueError", format!("too many values to unpack (expected 2, got {count})"))),
-        }
+    for pair in range.event_pairs() {
+        pair?;
     }
     Ok(matches!(range.events.as_slice(), [only] if is_text(&only[0], "introduced") && is_text(&only[1], "0")))
 }

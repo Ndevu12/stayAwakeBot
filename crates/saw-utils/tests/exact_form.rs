@@ -1,6 +1,6 @@
 //! Tests for the exact byte form of a value.
 
-use saw_utils::data_value::{Shared, Value};
+use saw_utils::data_value::{Shared, Time, Value};
 use saw_utils::yaml::load;
 
 fn form(value: &Value) -> Vec<u8> {
@@ -29,6 +29,7 @@ fn values_of_different_kinds_never_share_a_form() {
         Value::List(Shared::filled(vec![Value::Integer(1)])),
         Value::Set(Shared::filled(vec![Value::Integer(1)])),
         Value::UnboundedInteger(std::rc::Rc::new(saw_utils::numbers::UnboundedInt::from_i64(1))),
+        Value::Time(Time { hour: 1, minute: 0, second: 0, microsecond: 0 }),
     ];
     for (at, one) in values.iter().enumerate() {
         for other in &values[at + 1..] {
@@ -69,4 +70,14 @@ fn a_list_that_holds_itself_is_written_and_differs_from_one_that_does_not() {
     assert_eq!(holds_itself, form_of("&b [*b]"));
     assert_ne!(form_of("&a {k: *a}"), form_of("&a {k: [*a]}"));
     assert_ne!(form_of("&a [&b [*a]]"), form_of("&a [&b [*b]]"));
+}
+
+#[test]
+fn a_time_of_day_writes_its_own_form() {
+    let at = |hour, microsecond| Value::Time(Time { hour, minute: 2, second: 3, microsecond });
+    assert_eq!(form(&at(1, 0)), form(&at(1, 0)));
+    assert_ne!(form(&at(1, 0)), form(&at(1, 5)));
+    assert_ne!(form(&at(1, 0)), form(&at(11, 0)));
+    assert_ne!(form(&at(1, 0)), form(&text("01:02:03")));
+    assert_ne!(form(&at(1, 0)), form_of("1970-01-01 01:02:03"));
 }
