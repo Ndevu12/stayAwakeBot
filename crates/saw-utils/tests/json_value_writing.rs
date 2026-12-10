@@ -1,5 +1,4 @@
-//! Tests for writing a data value as main's `json.dumps(value)` writes it, and for encoding text with
-//! Python's `surrogateescape` handler.
+//! Tests for writing a data value as main's `json.dumps(value)` writes it.
 
 use std::rc::Rc;
 
@@ -59,14 +58,4 @@ fn values_json_cannot_hold_are_refused_wherever_they_sit() {
     assert_eq!(dumps(&bytes), None);
     assert_eq!(dumps(&Value::list(vec![Value::Integer(1), Value::map(vec![(Value::Text("k".into()), bytes)])])), None);
     assert_eq!(dumps(&Value::Pair(Rc::new((Value::Null, Value::Null)))), None);
-}
-
-#[test]
-fn surrogateescape_writes_each_escaped_byte_and_refuses_other_lone_surrogates() {
-    let escaped = SurrogateText::CodePoints(vec![0x61, 0xdc80, 0xdcff, 0xe9, 0x1f600]);
-    assert_eq!(escaped.to_bytes_escaping_surrogates(), Some(b"a\x80\xff\xc3\xa9\xf0\x9f\x98\x80".to_vec()));
-    assert_eq!(SurrogateText::Text("\u{fc}".into()).to_bytes_escaping_surrogates(), Some(b"\xc3\xbc".to_vec()));
-    for refused in [0xd800, 0xdc7f, 0xdbff] {
-        assert_eq!(SurrogateText::CodePoints(vec![0x61, refused]).to_bytes_escaping_surrogates(), None, "{refused:x}");
-    }
 }

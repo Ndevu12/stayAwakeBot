@@ -8,25 +8,6 @@ pub enum SurrogateText {
 }
 
 impl SurrogateText {
-    /// Encode the text as UTF-8 with Python's `surrogateescape` error handler, each lone surrogate
-    /// from U+DC80 to U+DCFF giving the one byte its low eight bits hold. Returns the bytes, or None
-    /// for text holding any other lone surrogate.
-    pub fn to_bytes_escaping_surrogates(&self) -> Option<Vec<u8>> {
-        let points = match self {
-            SurrogateText::Text(text) => return Some(text.as_bytes().to_vec()),
-            SurrogateText::CodePoints(points) => points,
-        };
-        let mut bytes = Vec::with_capacity(points.len());
-        for &point in points {
-            match char::from_u32(point) {
-                Some(ch) => bytes.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes()),
-                None if (0xdc80..=0xdcff).contains(&point) => bytes.push((point - 0xdc00) as u8),
-                None => return None,
-            }
-        }
-        Some(bytes)
-    }
-
     /// Return the text when Rust text can hold it. Returns it, or None when it holds a lone surrogate.
     pub fn as_str(&self) -> Option<&str> {
         match self {

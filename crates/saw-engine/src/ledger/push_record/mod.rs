@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
 
@@ -26,7 +27,7 @@ pub const MAX_PENDING: usize = 200_000;
 /// hex digits of the SHA-256 of the path's bytes, a NUL byte and the object id, or None when the
 /// path holds a lone surrogate `surrogateescape` cannot write or the object id holds any.
 pub fn version_key(path: &SurrogateText, oid: &SurrogateText) -> Option<String> {
-    let mut bytes = path.to_bytes_escaping_surrogates()?;
+    let mut bytes = encoded(path)?;
     bytes.push(0);
     bytes.extend_from_slice(oid.as_str()?.as_bytes());
     let digest = Sha256::digest(&bytes);

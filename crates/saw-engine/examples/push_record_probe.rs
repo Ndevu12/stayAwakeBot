@@ -15,6 +15,7 @@ use saw_platform::programs::git::{Folders, Git, Pass};
 use saw_platform::records::Records;
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::value_writing::dumps;
@@ -28,7 +29,7 @@ fn text(case: &Value, name: &str) -> SurrogateText {
 }
 
 fn path(case: &Value, name: &str) -> PathBuf {
-    PathBuf::from(OsStr::from_bytes(&text(case, name).to_bytes_escaping_surrogates().unwrap_or_default()))
+    PathBuf::from(OsStr::from_bytes(&encoded(&text(case, name)).unwrap_or_default()))
 }
 
 fn shown(path: &Path) -> Value {
