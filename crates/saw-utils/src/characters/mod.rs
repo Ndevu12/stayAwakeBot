@@ -4,7 +4,7 @@
 mod case;
 mod table;
 
-pub use case::{ascii_lowercase, casefold, is_ascii_cased, is_cased, lowercase, other_cases};
+pub use case::{ascii_lowercase, casefold, is_ascii_cased, is_cased, lowercase, lowercase_text, other_cases, upper};
 
 use table::tables;
 
@@ -71,6 +71,13 @@ pub fn is_printable(ch: char) -> bool {
         return (' '..='~').contains(&ch);
     }
     tables().printable.holds(u32::from(ch))
+}
+
+/// Tell whether a character is a control character in Unicode's wide sense or ends a line or a
+/// paragraph: one `unicodedata.category` puts in a category starting with C (control, format,
+/// private use, unassigned) or in Zl or Zp. Takes the character. Returns the answer.
+pub fn is_control_or_line_separator(ch: char) -> bool {
+    tables().control_or_line_separator.holds(u32::from(ch))
 }
 
 /// Tell whether a character ends a line, as `str.splitlines` splits. Takes the character. Returns
