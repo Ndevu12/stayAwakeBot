@@ -1,5 +1,6 @@
-//! Tests that a Windows place written in its NT form, `\??\`, is never resolved, lies inside a
-//! repository, and keeps no record, while a place written with its drive is judged on that drive.
+//! Tests that a Windows place Windows may open somewhere other than where it resolves is never
+//! resolved, lies inside a repository and keeps no record: a place in its NT form, `\??\`, or one with
+//! a folder name ending in a space or a dot. A place written with its drive is judged on that drive.
 
 #![cfg(windows)]
 
@@ -71,4 +72,21 @@ fn a_record_folder_written_with_its_drive_is_judged_on_that_drive() {
     assert_eq!(Records::new(&outside, &git).kept(), Ok(()));
     assert_eq!(Records::new(&inside, &git).kept(), Err(NotKept::default()));
     assert!(matches!(placement_of(&git, None, &inside), Placement::Inside));
+}
+
+#[test]
+fn a_folder_name_ending_in_a_space_or_a_dot_is_never_resolved_outside_the_verbatim_form() {
+    let isolated = Isolated::new("trailing").unwrap();
+    let git = git_for(&isolated);
+    let root = with_its_drive(isolated.root());
+    for trailing in ["c ", "c.", "c. ", "c.."] {
+        let written = root.join(trailing).join("cache");
+        assert_eq!(resolved_place(&written), None, "{written:?}");
+        assert!(matches!(placement_of(&git, None, &written), Placement::Inside), "{written:?}");
+        assert_eq!(Records::new(&written.join("saw"), &git).kept(), Err(NotKept::default()), "{written:?}");
+        let verbatim = PathBuf::from(format!(r"\\?\{}", written.display()));
+        assert_eq!(resolved_place(&verbatim), Some(real_path(&verbatim)), "{verbatim:?}");
+    }
+    let last = root.join("cache.");
+    assert_eq!(resolved_place(&last), Some(real_path(&last)));
 }

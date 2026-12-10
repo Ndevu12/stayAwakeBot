@@ -66,25 +66,34 @@ pub fn placement_of(git: &Git, pass: Option<&Pass>, path: &Path) -> Placement {
 
 /// Resolve a place as `real_path` does, refusing where Python's `realpath` raises. Takes the place.
 /// Returns it resolved, or none for a relative place while the current folder cannot be found and
-/// for a Windows place written in its NT form.
+/// for a place Windows may open somewhere other than where it resolves.
 pub fn resolved_place(path: &Path) -> Option<PathBuf> {
-    if written_in_nt_form(path) {
+    if windows_may_open_another_place(path) {
         return None;
     }
     (path.is_absolute() || std::env::current_dir().is_ok()).then(|| real_path(path))
 }
 
-/// Tell whether a Windows path is written in its NT form, starting `\??\`. Takes the path. Returns
-/// the answer.
+/// Tell whether Windows may open a place other than the one it resolves to: a place written in its
+/// NT form, starting `\??\`, a place it cannot make absolute, or a place outside the verbatim form
+/// with a folder name ending in a space or a dot. Takes the path. Returns the answer.
 #[cfg(windows)]
-fn written_in_nt_form(path: &Path) -> bool {
+fn windows_may_open_another_place(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
-    path.as_os_str().encode_wide().take(4).eq(r"\??\".encode_utf16())
+    use std::path::Component;
+    if path.as_os_str().encode_wide().take(4).eq(r"\??\".encode_utf16()) {
+        return true;
+    }
+    let Ok(absolute) = std::path::absolute(path) else { return true };
+    let verbatim = matches!(absolute.components().next(), Some(Component::Prefix(prefix)) if prefix.kind().is_verbatim());
+    let trimmed_by_windows = |name: &std::ffi::OsStr| name.encode_wide().last().is_some_and(|unit| unit == u16::from(b' ') || unit == u16::from(b'.'));
+    !verbatim && absolute.components().any(|part| matches!(part, Component::Normal(name) if trimmed_by_windows(name)))
 }
 
-/// Tell whether a Unix path is written in Windows' NT form. Takes the path. Returns no.
+/// Tell whether Windows may open a place other than the one a Unix path resolves to. Takes the
+/// path. Returns no.
 #[cfg(unix)]
-fn written_in_nt_form(_path: &Path) -> bool {
+fn windows_may_open_another_place(_path: &Path) -> bool {
     false
 }
 
