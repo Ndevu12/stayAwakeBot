@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.security.dependencies import db
+from stayawake.bots.security.dependencies.resolvers import npm as npm_resolver_module
 from stayawake.bots.security.dependencies import external as external_auditors
 from stayawake.bots.security.dependencies.external import ExternalFinding
 from stayawake.bots.security.dependencies.store import AdvisoryStore
@@ -23,7 +24,7 @@ from stayawake.bots.security.targets import LocalRepoTarget, ScanOptions
 from tests.bots.security._osv_fixtures import mal_record, osv_zip, vuln_record
 from tests.support.lockfile_cases import write_lockfile_cases
 from tests.support.matcher_findings import written
-from tests.support.older_pythons import worded_as_this_python_words_it
+from tests.support.older_pythons import DECODING_TOO_DEEP_FOR_PYTHON_3_11, decoding_as_deep_as_python_3_12, worded_as_this_python_words_it
 from tests.support.rust_probe import ProbeCase
 from tests.test_rust_advisory_database import _NOW, _FixedNow, _lines, _manifest, _stored, _write
 from tests.test_rust_resolvers import snapshot
@@ -146,6 +147,17 @@ def as_main_words_it_here(answer: dict, main: dict) -> dict:
     return answer
 
 
+
+def main_audits(folder, database, options, signatures, notes, external) -> dict:
+    """Audit a folder with main as Python 3.12 and later audit it: a JSON lockfile nested deeper than
+    Python 3.11's decoder reads is decoded with that one decoder given 3.12's room, once 3.11 is seen to
+    run out of it there. Takes the case. Returns main's answer."""
+    answer = main_answer(folder, database, options, signatures, notes, external)
+    if answer.get("error") == DECODING_TOO_DEEP_FOR_PYTHON_3_11[1]:
+        with mock.patch.object(npm_resolver_module, "load_jsonc", decoding_as_deep_as_python_3_12(npm_resolver_module.load_jsonc)):
+            answer = main_answer(folder, database, options, signatures, notes, external)
+    return answer
+
 class _RecordingTarget(LocalRepoTarget):
     roots: list = []
 
@@ -228,7 +240,7 @@ class DependencyAuditMatchesMain(ProbeCase):
             target = LocalRepoTarget(folder, "t", ScanOptions())
             requests.append({"kind": "dependency-audit", "signatures": None if signatures is None else str(signatures), "database": str(database),
                              "now": _NOW, "options": options, "coverage_notes": list(notes), "external": list(external), **snapshot(target)})
-            expected.append(main_answer(folder, database, options, signatures, notes, external))
+            expected.append(main_audits(folder, database, options, signatures, notes, external))
         answers = [as_main_words_it_here(answer, main) for answer, main in zip(self.probe(requests), expected)]
         differing = [(case[0].name, case[1].name, case[2], json.dumps(mine)[:900], json.dumps(main)[:900])
                      for case, mine, main in zip(cases, answers, expected) if mine != main]
