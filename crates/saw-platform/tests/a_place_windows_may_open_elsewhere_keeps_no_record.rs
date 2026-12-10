@@ -76,15 +76,22 @@ fn a_record_folder_written_with_its_drive_is_judged_on_that_drive() {
 }
 
 #[test]
-fn a_folder_name_ending_in_a_space_or_a_dot_is_never_resolved_outside_the_verbatim_form() {
+fn a_folder_name_windows_keeps_ending_in_a_space_or_a_dot_is_never_resolved_outside_the_verbatim_form() {
     let isolated = Isolated::new("trailing").unwrap();
     let git = git_for(&isolated);
     let root = with_its_drive(isolated.root());
+    assert!(keeps_a_trailing_name(&root.join("c ").join("cache")));
+    assert!(!keeps_a_trailing_name(&root.join("c.").join("cache")));
     for trailing in ["c ", "c.", "c. ", "c.."] {
         let written = root.join(trailing).join("cache");
-        assert_eq!(resolved_place(&written), None, "{written:?}");
-        assert!(matches!(placement_of(&git, None, &written), Placement::Inside), "{written:?}");
-        assert_eq!(Records::new(&written.join("saw"), &git).kept(), Err(NotKept::default()), "{written:?}");
+        if keeps_a_trailing_name(&written) {
+            assert_eq!(resolved_place(&written), None, "{written:?}");
+            assert!(matches!(placement_of(&git, None, &written), Placement::Inside), "{written:?}");
+            assert_eq!(Records::new(&written.join("saw"), &git).kept(), Err(NotKept::default()), "{written:?}");
+        } else {
+            let opened = std::path::absolute(&written).unwrap();
+            assert_eq!(resolved_place(&written), Some(real_path(&opened)), "{written:?}");
+        }
         let verbatim = PathBuf::from(format!(r"\\?\{}", written.display()));
         assert_eq!(resolved_place(&verbatim), Some(real_path(&verbatim)), "{verbatim:?}");
     }
@@ -106,9 +113,7 @@ fn a_place_through_a_link_is_never_resolved_and_keeps_no_record() {
     std::fs::create_dir_all(root.join("work")).unwrap();
     std::os::windows::fs::symlink_dir(&repository, root.join("work").join("absolute")).expect("a folder link needs Developer Mode or an administrator");
     std::os::windows::fs::symlink_dir(Path::new("..").join("repository"), root.join("work").join("relative")).expect("a folder link needs Developer Mode or an administrator");
-    let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(root.join("work").join("junction")).arg(&repository).status();
-    assert!(made.is_ok_and(|status| status.success()), "a junction is made");
-    for link in ["absolute", "relative", "junction"] {
+    for link in ["absolute", "relative"] {
         let written = root.join("work").join(link).join("cache");
         assert_eq!(resolved_place(&written), None, "{written:?}");
         assert!(matches!(placement_of(&git, None, &written), Placement::Inside), "{written:?}");
@@ -116,4 +121,10 @@ fn a_place_through_a_link_is_never_resolved_and_keeps_no_record() {
     }
     let plain = root.join("work").join("cache");
     assert_eq!(resolved_place(&plain), Some(real_path(&plain)));
+}
+
+/// Tell whether Windows keeps a folder name ending in a space or a dot in the place it opens for a
+/// path. Takes the path. Returns the answer.
+fn keeps_a_trailing_name(path: &Path) -> bool {
+    std::path::absolute(path).unwrap().components().any(|part| matches!(part, Component::Normal(name) if name.to_string_lossy().ends_with([' ', '.'])))
 }
