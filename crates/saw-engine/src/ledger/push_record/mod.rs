@@ -15,7 +15,8 @@ use sha2::{Digest, Sha256};
 
 use crate::policy::PolicyFingerprint;
 
-pub use loading::{LoadProblem, Loaded, MAX_RECORD_NESTING, UnreadableRecord};
+pub use loading::Loaded;
+pub use crate::ledger::record_file::{LoadProblem, MAX_RECORD_NESTING, UnreadableRecord};
 pub use saving::SaveError;
 
 /// The most verified versions a record holds.
