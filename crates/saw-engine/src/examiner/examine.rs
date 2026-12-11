@@ -34,7 +34,7 @@ pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Sig
         read_errors: gaps.read_errors(),
         coverage_notes: gaps.coverage_notes(),
         merges_left_unchecked: target.merges_left_unchecked(),
-        checkout: None,
+        checkout: target.checkout_evidence(),
     }
 }
 
