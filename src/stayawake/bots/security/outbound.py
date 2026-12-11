@@ -19,9 +19,8 @@ from stayawake.lib.git import pushed
 from stayawake.lib.git.run import one_pass
 from stayawake.bots.security import push_record
 from stayawake.bots.security.hook_policy import HookPolicy, operator_policy
-from stayawake.bots.security.found import described, where_it_is
 from stayawake.bots.security.hook_report import BRAND
-from stayawake.bots.security.models import CONFIRMED, HEURISTIC
+from stayawake.bots.security.models import CONFIRMED
 from stayawake.bots.security import version_scan
 
 EVENT = "pre-push"
@@ -50,7 +49,7 @@ class _Progress:
     unread: set[tuple[str, str]] = field(default_factory=set)
     verified: list[tuple[str, str]] = field(default_factory=list)
     confirmed: list[tuple[object, str]] = field(default_factory=list)
-    suspicious: list = field(default_factory=list)
+    suspicious: list[str] = field(default_factory=list)
     read_in_part: int = 0
     outside_git: int = 0
     crashed: str = ""
@@ -75,7 +74,7 @@ def _check(argv: list[str], refs_text: str, config_path: str | None, no_stream: 
     """Run the push check. Takes what `check_push` takes, the stream and when the check began.
     Returns its result."""
     remote = argv[0] if argv else ""
-    to = _to(remote)
+    to = f" to {textsafe.plain(remote)}" if remote else ""
     where = _repository()
     if where is None:
         return _unverified("", to, err, no_stream)
@@ -87,7 +86,6 @@ def _check(argv: list[str], refs_text: str, config_path: str | None, no_stream: 
         return 0
     named = (remote if remote and (len(argv) < 2 or remote != argv[1])
              else pushed.remote_for_url(git_dir, argv[1]) if len(argv) > 1 else None)
-    to = _to(named or (argv[1] if len(argv) > 1 else remote))
     policy = operator_policy(config_path)
     record = push_record.load(common_dir, push_record.policy_digest(
         policy.signatures, policy.allowlist, getattr(policy.opts, "max_file_bytes", 0)))
@@ -100,7 +98,7 @@ def _check(argv: list[str], refs_text: str, config_path: str | None, no_stream: 
         worker.join(max(budget - (time.monotonic() - started), 0.0) if budget > 0 else None)
     with progress.lock:
         progress.stop = True
-        return _report(progress, record, display, to, err, no_stream)
+        return _report(progress, record, display, remote, err, no_stream)
 
 
 def _repository() -> tuple[Path, Path, str] | None:
@@ -285,7 +283,7 @@ def _scan_batch(progress: _Progress, git_dir: Path, display: str, batch: list, m
             confirmed.append((finding, commit, role))
             confirmed_paths.add(finding.path)
         elif entry is None or (entry.path, entry.oid) in fresh:
-            suspicious.append(finding)
+            suspicious.append(finding.path)
     with progress.lock:
         if progress.stop:
             return
@@ -303,11 +301,12 @@ def _scan_batch(progress: _Progress, git_dir: Path, display: str, batch: list, m
                 progress.verified.append(key)
 
 
-def _report(progress: _Progress, record: push_record.PushRecord, display: str, to: str,
+def _report(progress: _Progress, record: push_record.PushRecord, display: str, remote: str,
             err, no_stream: bool) -> int:
     """Write the push check's report and keep the record. Takes the progress, the record, how the
-    repository is shown, where the push goes as `_to` words it, the stream and whether to stream.
-    Returns the check's result."""
+    repository is shown, the remote name, the stream and whether to stream. Returns the check's
+    result."""
+    to = f" to {textsafe.plain(remote)}" if remote else ""
     if progress.crashed or progress.scope is None:
         return _unverified(display, to, err, no_stream)
     scope = progress.scope
@@ -377,7 +376,12 @@ def _report(progress: _Progress, record: push_record.PushRecord, display: str, t
                            "again; that rewrites commits others may already have.")
         lines += page.fix(f"saw fix amend {display}")
     if progress.suspicious and not progress.confirmed:
-        lines += _to_review(page, progress.suspicious, to)
+        files = list(dict.fromkeys(progress.suspicious))
+        lines += page.headline("medium", f"{BRAND}: {_count(len(files), 'file', 'files')} in this "
+                                         f"push{to} {'looks' if len(files) == 1 else 'look'} "
+                                         "suspicious, but not confirmed as a worm. Review before "
+                                         "anyone runs this code:")
+        lines += page.items([textsafe.plain(p) for p in files])
     missing = len(left) + len(unread)
     if missing or not scope.complete or not progress.push_read:
         later = (" saw will finish the check the next time you push from this repository."
@@ -466,33 +470,6 @@ def _emit(lines: list[str], err, no_stream: bool) -> None:
     """Write the finished report. Takes its lines, the stream and whether to stream."""
     if lines:
         say("\n".join(lines), no_stream=no_stream, out=err)
-
-
-def _to(remote: str) -> str:
-    """Word where a push goes, for "this push" to lead into. Takes the remote's name or URL, as
-    given. Returns " to " and the name or the URL without any credentials in it, or nothing when
-    git named neither."""
-    shown = textsafe.plain(pushed.without_credentials(remote)) if remote else ""
-    return f" to {shown}" if shown else ""
-
-
-def _to_review(page: "_Page", findings: list, to: str) -> list[str]:
-    """Word what this push carries that saw did not confirm as a worm, from the scan's own verdict:
-    suspicious when a finding is heuristic, otherwise a finding to review. Takes the page, the
-    findings and where the push goes. Returns the lines, each place named once with what was found
-    there first."""
-    by_place: dict[str, str] = {}
-    for f in findings:
-        by_place.setdefault(f.path, textsafe.plain(
-            f"{described(f.signature_id, f.category, f.description)} — "
-            f"{where_it_is(f.path, f.line, getattr(f, 'commit_sha', None))}"))
-    named = list(by_place.values())
-    if any(f.confidence == HEURISTIC for f in findings):
-        headline = (f"{BRAND}: {_count(len(named), 'suspicious finding', 'suspicious findings')} "
-                    f"in this push{to}. Review before anyone runs this code:")
-    else:
-        headline = f"{BRAND}: {_count(len(named), 'finding', 'findings')} to review in this push{to}:"
-    return page.headline("medium", headline) + page.items(named)
 
 
 def _destination(to: str) -> str:

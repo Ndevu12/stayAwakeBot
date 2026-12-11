@@ -346,22 +346,6 @@ def _whole_tree(repo: str | Path, tree_ish: str) -> list[tuple[tuple[bytes, str,
     return entries
 
 
-def without_credentials(url: str) -> str:
-    """Spell a URL for showing, without anything in it that can carry a secret: the user name and
-    password, the query and the fragment. Its address ends where git's does, at the first `/`, `?`
-    or `#`, so the host shown is the one git reaches. Takes the URL. Returns it shown that way; a
-    remote name or a `host:path` address is returned as given."""
-    scheme, sep, rest = url.partition("://")
-    if not sep:
-        return url
-    ends = [at for at in (rest.find(mark) for mark in "/?#") if at >= 0]
-    end = min(ends, default=len(rest))
-    host, path = rest[:end].rpartition("@")[2], rest[end:]
-    for mark in "?#":
-        path = path.partition(mark)[0]
-    return f"{scheme}{sep}{host}{path}"
-
-
 def remote_for_url(repo: str | Path, url: str) -> str | None:
     """Name the configured remote a URL belongs to. Takes the repo and the URL. Returns the remote's
     name, or None when no remote, or more than one, uses that URL."""
