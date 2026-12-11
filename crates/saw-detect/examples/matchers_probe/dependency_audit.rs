@@ -16,6 +16,7 @@ use saw_detect::matchers::Matcher;
 use saw_detect::matchers::dependency_audit::{DependencyAuditMatcher, ExternalAuditors, ExternalFinding};
 use saw_detect::signatures::Signatures;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::json::writing::{Style, to_string};
 
 use crate::snapshot::snapshot;
 
@@ -48,7 +49,8 @@ fn external_findings(request: &Json) -> Vec<ExternalFinding> {
 }
 
 /// Audit the folder a request describes. Takes the request and the signatures. Returns the
-/// findings, the coverage notes and the warnings, or the error that stopped the scan.
+/// findings, each as its JSON text in main's `json.dumps` layout beside the text its signature
+/// matched, the coverage notes and the warnings, or the error that stopped the scan.
 pub fn answer(request: &Json, signatures: &Signatures) -> Json {
     let database = PathBuf::from(request["database"].as_str().unwrap_or_default());
     let now = Now {
@@ -70,7 +72,13 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
     let folder = snapshot(request);
     let served = signatures.for_matcher("dependency-audit").to_vec();
     let found = match matcher.scan(&folder, &served) {
-        Ok(found) => found.into_iter().map(|found| serde_json::to_value(&found.finding).unwrap_or(Json::Null)).collect::<Vec<_>>(),
+        Ok(found) => found
+            .iter()
+            .map(|found| {
+                let written = to_string(&found.finding, Style::LINE).unwrap_or_else(|error| format!("not written: {error}"));
+                json!({"json": written, "matched_text": found.matched_text})
+            })
+            .collect::<Vec<_>>(),
         Err(error) => return json!({"error": error.to_string(), "warnings": warnings.take()}),
     };
     json!({"findings": found, "coverage_notes": folder.coverage_notes.take(), "warnings": warnings.take()})

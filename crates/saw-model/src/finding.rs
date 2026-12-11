@@ -39,8 +39,9 @@ pub enum Remediation {
     Report,
 }
 
-/// One detection. Its path and evidence are held as main holds them, so a name that is not UTF-8
-/// or text quoting a lone surrogate keeps each, and is written as main's JSON library writes it.
+/// One detection. Its path, evidence, fix advice, fixed version and package name are held as main
+/// holds them, so a name that is not UTF-8 or text quoting a lone surrogate keeps each, and is
+/// written as main's JSON library writes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Finding {
@@ -60,12 +61,12 @@ pub struct Finding {
     pub refs: Vec<String>,
     pub composed_evidence: bool,
     pub advisory_only: bool,
-    pub fix_advice: Option<String>,
-    pub fixed_version: Option<String>,
+    pub fix_advice: Option<SurrogateText>,
+    pub fixed_version: Option<SurrogateText>,
     pub dependency_state: Option<String>,
     pub fix_command: Option<String>,
     pub package: Option<String>,
-    pub package_name: Option<String>,
+    pub package_name: Option<SurrogateText>,
     pub reference: Option<String>,
     pub also_reads: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
