@@ -89,3 +89,9 @@ pub fn refs_containing(repo: &GitRepo<'_>, commit: &str) -> Option<Vec<String>> 
     let listed: BTreeSet<&str> = rows.iter().map(|parts| parts[0]).collect();
     Some(rows.iter().filter(|parts| !listed.contains(parts[2])).map(|parts| short_name(parts[0])).collect())
 }
+
+/// Tell whether a repository holds any commit. Takes the repository. Returns the answer, or None
+/// when git could not answer.
+pub fn holds_a_commit(repo: &GitRepo<'_>) -> Option<bool> {
+    repo.answer(&["rev-list", "--max-count=1", "--all"]).map(|listed| !listed.trim_matches(is_space).is_empty())
+}

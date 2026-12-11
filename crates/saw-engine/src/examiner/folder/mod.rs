@@ -86,6 +86,11 @@ impl Folder {
         self.names().listed.clone()
     }
 
+    /// Return the names this reading was narrowed to. Returns them, or None for a reading in full.
+    pub fn narrowed_names(&self) -> Option<Vec<String>> {
+        self.narrowed.as_ref().map(|names| names.listed.clone())
+    }
+
     /// Narrow the reading to some of the folder's files, recording each name written alike for more
     /// than one file and each name no file can have. Takes their names, every byte kept. Returns the
     /// narrowed reading, which records what it cannot read where this one does.

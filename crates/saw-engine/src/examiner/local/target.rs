@@ -13,19 +13,35 @@ use super::{LocalTarget, written};
 
 impl Target for LocalTarget<'_> {
     fn files(&self) -> Vec<String> {
-        self.folder.files().into_iter().filter(|name| !self.is_set_aside(name)).collect()
+        let listed = match (&self.stored, self.folder.narrowed_names()) {
+            (Some(_), Some(narrowed)) => narrowed,
+            (Some(tree), None) => tree.files(self.folder.gaps()),
+            (None, _) => self.folder.files(),
+        };
+        listed.into_iter().filter(|name| !self.is_set_aside(name)).collect()
     }
 
     fn exact_path(&self, path: &str) -> SurrogateText {
-        self.folder.exact_name(path)
+        match &self.stored {
+            Some(tree) => tree.exact_name(path),
+            None => self.folder.exact_name(path),
+        }
     }
 
     fn read_text(&self, path: &str) -> Option<String> {
-        if self.is_set_aside(path) { None } else { self.folder.read_text(path) }
+        match &self.stored {
+            _ if self.is_set_aside(path) => None,
+            Some(tree) => tree.read_text(path, self.folder.gaps()),
+            None => self.folder.read_text(path),
+        }
     }
 
     fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
-        if self.is_set_aside(path) { Vec::new() } else { self.folder.source_windows(path) }
+        match &self.stored {
+            _ if self.is_set_aside(path) => Vec::new(),
+            Some(tree) => tree.source_windows(path, self.folder.gaps()),
+            None => self.folder.source_windows(path),
+        }
     }
 
     fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)> {
@@ -33,7 +49,11 @@ impl Target for LocalTarget<'_> {
     }
 
     fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
-        if self.is_set_aside(path) { None } else { self.folder.read_bytes(path, limit) }
+        match &self.stored {
+            _ if self.is_set_aside(path) => None,
+            Some(tree) => tree.read_bytes(path, limit, self.folder.gaps()),
+            None => self.folder.read_bytes(path, limit),
+        }
     }
 
     fn scan_build_outputs(&self) -> bool {
