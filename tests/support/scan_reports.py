@@ -126,9 +126,19 @@ def reports_for_writers() -> list[ScanReport]:
         ScanResult("five", "local", notes=[*shared, "only one"]),
     ]
     one = ScanResult("alone", "local", findings=[loader, merge], notes=["n"], stored_payload="stored")
+    signature, description = sorted(words()["descriptions"].items())[0]
+    worded = [finding(signature, description=description), finding("no-such-signature", description=""),
+              finding("no-such-signature", category="no-such-category", description="")]
     return [*made_up_reports(), ScanReport("t", results), ScanReport("t", [one]),
             ScanReport("t", [ScanResult("x", "remote", findings=[loader])]),
-            ScanReport("t", [ScanResult("", "local", findings=[loader])])]
+            ScanReport("t", [ScanResult("", "local", findings=[loader])]),
+            ScanReport("t", [ScanResult("worded", "local", findings=worded, advisories=worded)])]
+
+
+def advisory(number: int) -> Finding:
+    """Make an advisory on a package, known-malicious for odd numbers. Takes a number. Returns it."""
+    return finding("GHSA-x", package=f"p{number}@1", dependency_state="malicious" if number % 2 else "vulnerable",
+                   fix_command=f"npm uninstall p{number}" if number % 3 else None)
 
 
 def large_fleet(clean: int, flagged: int) -> ScanReport:
@@ -136,6 +146,6 @@ def large_fleet(clean: int, flagged: int) -> ScanReport:
     Returns it."""
     found_ = [finding(confidence="heuristic"), finding(refs=("dev",))]
     results = [ScanResult(f"repo-{n:03d}", "local") for n in range(clean)]
-    results += [ScanResult(f"flagged-{n:03d}", "local", findings=list(found_), advisories=[finding("GHSA-x")])
+    results += [ScanResult(f"flagged-{n:03d}", "local", findings=list(found_), advisories=[advisory(n)])
                 for n in range(flagged)]
     return ScanReport("2026-01-01T00:00:00Z", results)
