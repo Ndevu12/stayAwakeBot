@@ -21,7 +21,8 @@ description: The contribution workflow — feature-branch PRs (never push main),
 - **Signed commits are required** (repo-local SSH signing). A local `%G?` may show `N` — fine. A PR is
   never opened with unsigned commits for someone else to sign.
 - **Draft until ready.** Open every PR as a draft at the first coherent commit, and keep pushing to
-  it. Mark it ready by hand only when CI is all green. A CI watcher reports; it never marks ready.
+  it. Mark it ready by hand once the checks that exercise the change pass. A CI watcher reports; it
+  never marks ready.
 - **Finish the oldest PR before opening another.** CI green, text checked, marked ready, then the
   next. Work that is ready earlier waits on a pushed branch. Before starting an issue, check that no
   open PR or branch pushed today already covers it.

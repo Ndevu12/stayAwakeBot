@@ -78,7 +78,8 @@ python3 .claude/skills/before-publishing/doc_rules_check.py change.diff --commit
   `--force-with-lease=<branch>:<sha>`, after a history scan.
 - `gh pr create --draft`, with labels in the same command, then confirm them with
   `gh pr view <n> --json labels`.
-- `gh pr ready` is a manual step on all-green CI. A CI watcher only reports. Stop it before pushing
-  to its pull request, and start a new one pinned to the new head.
+- `gh pr ready` is a manual step, taken once the checks that exercise the change have passed: CI for
+  code, the local checks above for a change no CI job reads. A CI watcher only reports. Stop it
+  before pushing to its pull request, and start a new one pinned to the new head.
 
 Related: `shipping-changes`, `rust-rebuild`, `briefing-agents`.

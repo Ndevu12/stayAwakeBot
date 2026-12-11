@@ -20,7 +20,7 @@ report, remediate (PR-only), prevent, plus dependency-CVE auditing and local hyg
    recommend — **no option menus**. Ask before decisive/outward actions. Prove, don't assert. Stay
    focused. → `working-with-this-codebase`.
 3. **Feature-branch PRs only — never push `main`.** Branch off a fresh base and keep it current by
-   merging the base in; draft until CI is green; finish the oldest PR first; bare `Closes #NNNN`
+   merging the base in; draft until the checks that exercise it pass; finish the oldest PR first; bare `Closes #NNNN`
    (`Refs` into a non-default branch); CHANGELOG `[Unreleased]` in the same PR; signed commits; no
    `--admin`; merging/releasing are the maintainer's. Run `before-publishing` before every commit,
    push and PR. → `shipping-changes`, `before-publishing`.
