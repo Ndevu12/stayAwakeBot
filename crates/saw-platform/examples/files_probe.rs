@@ -20,7 +20,10 @@ fn main() -> Result<(), String> {
             let overlap: usize = args[3].parse().map_err(|_| "overlap")?;
             let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
             let mut file = File::open(path).map_err(|e| e.to_string())?;
-            let found = files::windows(&mut file, size, window, overlap).map_err(|e| e.to_string())?;
+            let (found, stopped) = files::windows(&mut file, size, window, overlap);
+            if let Some(error) = stopped {
+                return Err(error.to_string());
+            }
             let shown: Vec<serde_json::Value> = found
                 .iter()
                 .map(|w| serde_json::json!([w.lines_before, String::from_utf8_lossy(&w.bytes)]))
