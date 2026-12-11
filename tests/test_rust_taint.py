@@ -90,6 +90,11 @@ class TaintAnalysisMatchesMain(ProbeCase):
         self.assertTrue(any(destructive.detect_destructive(text) for text in texts))
         self._assert_same(texts)
 
+    def test_shell_variables_with_calls_and_spaces_get_mains_answers(self):
+        texts = taint_cases.shell_variable_texts(seed=8, count=2000)
+        self.assertTrue(any(analyzer.detect_dropper(text) for text in texts))
+        self._assert_same(texts)
+
     def test_the_fixtures_get_mains_answers(self):
         self._assert_same(_fixture_texts())
 

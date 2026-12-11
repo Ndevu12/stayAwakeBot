@@ -35,7 +35,10 @@ static INLINE_HEAD: LazyLock<String> = LazyLock::new(|| {
 });
 
 const IDENT: &str = r"([A-Za-z_$][\w$]*)";
-const VAR_TAIL: &str = r"\s*(?:\.\s*\w+\s*\([^)\n]{0,80}\)){0,4}\s*[,\]]";
+/// Main writes this \s*(?:\.\s*\w+\s*\([^)\n]{0,80}\)){0,4}\s*[,\]], whose two runs of spaces sit
+/// side by side when no call follows, costing the square of the spaces under every head that
+/// reaches them. Taking the second run only after a call tries the same ends in the same order.
+const VAR_TAIL: &str = r"\s*(?:(?:\.\s*\w+\s*\([^)\n]{0,80}\)){1,4}\s*)?[,\]]";
 
 static SHELL_ARGV_NESTED: Compiled = LazyLock::new(|| Pattern::ignoring_case(&[ARGV_HEAD.as_str(), &DECODE].concat()));
 static SHELL_INARRAY_NESTED: Compiled = LazyLock::new(|| Pattern::ignoring_case(&[INARRAY_HEAD.as_str(), &DECODE].concat()));
