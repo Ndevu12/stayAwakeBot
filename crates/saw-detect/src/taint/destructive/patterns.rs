@@ -106,10 +106,9 @@ pub(super) static DEADMAN: Compiled = LazyLock::new(|| {
     Pattern::ignoring_case(r"\bGITHUB_TOKEN\b|\bNPM_TOKEN\b|\brevoke|\bunauthorized\b|\bauthenticat|\bgetUser\b|\bcreateRepo")
 });
 pub(super) static NAMED_IOC: Compiled = LazyLock::new(|| Pattern::ignoring_case(r"\b(?:setup_bun|bun_environment)\b"));
-pub(super) static DISABLED_FLAG: Compiled = LazyLock::new(|| {
-    Pattern::ignoring_case(concat!(
-        r"\b\w*",
-        r"(?:destroy|destruct|self_?destruct|wipe|nuke|purge|detonat|sandworm|dead_?man|kill_?switch)",
-        r#"\w*\b\s*[:=]\s*(?:false|0|['\"]?(?:off|no|disabled?)['\"]?)\b"#
-    ))
-});
+/// A word that names a self-destruct or wipe flag.
+pub(super) static DESTRUCT_FLAG: Compiled =
+    LazyLock::new(|| Pattern::ignoring_case(r"(?:destroy|destruct|self_?destruct|wipe|nuke|purge|detonat|sandworm|dead_?man|kill_?switch)"));
+/// A flag's value that turns it off, right after the flag's word.
+pub(super) static DISABLED_VALUE: Compiled =
+    LazyLock::new(|| Pattern::ignoring_case(r#"\s*[:=]\s*(?:false|0|['\"]?(?:off|no|disabled?)['\"]?)\b"#));

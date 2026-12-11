@@ -58,6 +58,15 @@ fn an_overwrite_makes_the_wipe_secure_and_a_disabled_flag_gates_it() {
 }
 
 #[test]
+fn a_long_padded_word_neither_hides_a_wipe_nor_outlasts_the_search() {
+    let padded = format!("{} ~\n{}", concat!("rm -", "rf"), "wipe".repeat(6000));
+    let wipe = detect_destructive(&padded).expect("answers").expect("a wipe");
+    assert!(!wipe.gated);
+    let gated = format!("{} ~\n{}_wipe = false\n", concat!("rm -", "rf"), "x".repeat(30000));
+    assert!(detect_destructive(&gated).expect("answers").expect("a wipe").gated);
+}
+
+#[test]
 fn a_find_that_removes_only_files_of_one_name_is_not_a_wipe() {
     assert_eq!(detect_destructive(concat!("fi", "nd ~ -type f -name .DS_Store -delete\n")), Ok(None));
     assert!(detect_destructive(concat!("fi", "nd ~ -type f -delete\n")).expect("answers").is_some());

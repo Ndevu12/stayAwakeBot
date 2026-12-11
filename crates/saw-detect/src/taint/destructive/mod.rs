@@ -5,12 +5,13 @@ mod home;
 mod patterns;
 mod walks;
 
+use saw_utils::characters::is_word;
 use saw_utils::patterns::PatternError;
 
 use super::dropper::detect_dropper;
 use super::text_places::compiled;
 use home::{recursive_delete_of_home_name, targets_home, without_comment_lines};
-use patterns::{DEADMAN, DISABLED_FLAG, NAMED_IOC, OVERWRITE, RECURSIVE_DELETE_HOME, RMSYNC_RECURSIVE_HOME, ROOT_WIPE};
+use patterns::{DEADMAN, DESTRUCT_FLAG, DISABLED_VALUE, NAMED_IOC, OVERWRITE, RECURSIVE_DELETE_HOME, RMSYNC_RECURSIVE_HOME, ROOT_WIPE};
 use walks::{walk_result_reaches_a_deleter, walks_home_and_deletes};
 
 /// What the wipe detection found in a file: whether it overwrites before deleting, why it is a wipe,
@@ -46,7 +47,7 @@ pub fn detect_destructive(text: &str) -> Result<Option<WipeVerdict>, PatternErro
     } else {
         "DELETES files (recoverable — image the disk before use)"
     };
-    let gated = compiled(&DISABLED_FLAG)?.is_match(text)?;
+    let gated = has_disabled_flag(text)?;
     let head = if gated {
         format!(
             "contains a routine that recursively walks {place} and {destroys} — a self-destruct CAPABILITY currently GATED behind a disabled feature flag; \
@@ -63,6 +64,29 @@ pub fn detect_destructive(text: &str) -> Result<Option<WipeVerdict>, PatternErro
         reason.push_str(&extra.join("; "));
     }
     Ok(Some(WipeVerdict { secure, reason, gated }))
+}
+
+/// Tell whether a self-destruct or wipe flag is turned off: a word holding a flag's name, followed
+/// by a value that turns it off. Main asks this with one pattern, `\b\w*FLAG\w*\b` then the value,
+/// which can only match a whole word; asking it of each word in turn gives the same answer in time
+/// that grows with the text rather than with its square, so a long padded word cannot outlast the
+/// search budget. Takes the text. Returns the answer, or why a search stopped.
+fn has_disabled_flag(text: &str) -> Result<bool, PatternError> {
+    let (flag, value) = (compiled(&DESTRUCT_FLAG)?, compiled(&DISABLED_VALUE)?);
+    let mut word_start = None;
+    for (at, ch) in text.char_indices().chain([(text.len(), ' ')]) {
+        match (is_word(ch) && at < text.len(), word_start) {
+            (true, None) => word_start = Some(at),
+            (false, Some(start)) => {
+                word_start = None;
+                if flag.is_match(&text[start..at])? && value.match_at(text, at)?.is_some() {
+                    return Ok(true);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(false)
 }
 
 /// Tell whether any match of a pattern reaches home itself. Takes the text and the pattern. Returns
