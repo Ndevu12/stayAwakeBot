@@ -13,8 +13,10 @@ distilled, actionable body.
 | --- | --- |
 | **saw-overview** | Starting any work here — what `saw` is, its verbs, the safety invariants every change must respect, and how saw decides what it removes and what it leaves to the operator. |
 | **engineering-standard** | Designing, adding capability, refactoring, or optimizing — SRP, DRY-not-too-DRY, self-documenting names, value-before-coverage, reuse-check + measure-first, right-depth. |
-| **working-with-this-codebase** | Every non-trivial task — analyze & align before consequential work, decide-and-recommend (no option menus), ask before decisive actions, stay focused, prove don't assert. |
-| **shipping-changes** | Committing or opening a PR — feature-branch PRs, rebase on `origin/main`, bare `Closes #NNNN`, CHANGELOG in-PR, signed commits. |
+| **working-with-this-codebase** | Every non-trivial task — analyze & align before consequential work, decide-and-recommend (no option menus), what is the maintainer's to decide and what is yours, stay focused, prove don't assert. |
+| **shipping-changes** | Committing or opening a PR — feature-branch PRs, keeping a branch current, draft until ready and oldest first, bare `Closes`/`Refs`, what a PR body and commit say, CHANGELOG in-PR, signed commits. |
+| **before-publishing** | Immediately before every commit, push and `gh pr create`/`edit`/`ready` — the ordered checks, with the commands and the scripts this skill carries. A publish goes out only when they pass. |
+| **briefing-agents** | Launching a subagent, or working beside another session — what every brief carries, where each agent works, what it may publish, framing investigators and refuters, and checking a report. |
 | **rust-rebuild** | Any work on the Rust rebuild, or any change on `main` while it is open — what the restructuring may change, the `rebuild/one-engine` branch and its `rebuild/<topic>` branches, the weekly sync from `main`, and the one-time merge gate. |
 | **governed-git** | Running git/GitHub operations in a saw-protected repo (as an agent) — let saw check an incoming update first, wait for the verdict, act only on clean, never bypass, and tell the operator. |
 

@@ -1,6 +1,6 @@
 ---
 name: working-with-this-codebase
-description: How to collaborate here — analyze deeply and align BEFORE consequential/design/security work, decide-and-recommend (no option menus), ask before decisive actions, stay focused, warn loudly, and prove don't assert. Apply on every non-trivial task, especially before writing code for a design/security change.
+description: How to collaborate here — analyze deeply and align BEFORE consequential/design/security work, decide-and-recommend (no option menus), what is the maintainer's to decide and what is yours, stay focused, warn loudly, and prove don't assert. Apply on every non-trivial task, especially before writing code for a design/security change.
 ---
 
 # Working with this codebase (collaboration discipline)
@@ -18,11 +18,31 @@ These are hard-won working agreements with the maintainer. Following them preven
   never internal-jargon options. "Do them ALL / the complete proper fix," not "pick one."
 - Retract wrong facts plainly the moment you find them.
 
-## Ask before decisive / outward-facing actions
+## What is the maintainer's, and what is yours to decide
 
-Present options + ask before consequential choices: disabling a feature, changing permissions or repo
-settings, merging, closing an issue, cutting a release, force-pushing shared refs. Don't chain quick
-fixes to force a green result. (Merging PRs and cutting releases are the maintainer's, not yours.)
+**The maintainer's, asked first as a decision with its grounds, never as a menu:** merging and
+releasing; force-pushing a shared branch; repository settings, permissions and visibility; changes to
+CI that gates every contributor; deleting user data; disabling a feature; reversing a decision the
+maintainer stated; anything posted in the maintainer's name. Don't chain quick fixes to force a green
+result: when a fix reveals a new decision of this kind, stop and raise it.
+
+**Yours, done without asking and reported after:** running tests and adversarial rounds; opening a
+draft pull request with every practice in `before-publishing`; filing an issue for a defect you
+verified; closing an issue once the pull request that fixes it has merged; replacing your own pushed
+branch with `--force-with-lease` after a history scan. Once a plan is agreed, carry out every step in
+order without checking in between.
+
+- **Decide, don't park.** A "waiting on the maintainer" list is a smell. When your own analysis
+  reaches a recommendation, that is the decision: state it as made, and act.
+- **A question from the maintainer is a question, not a direction.** Answer it with analysis against
+  the stated criteria. Change a recommendation only on new evidence.
+- **Don't turn a rejection into a rule.** When a recommendation is rejected, restate exactly what was
+  rejected. Never brief agents with a constraint the maintainer did not state.
+- **A hole your own change made is yours to fix.** Say plainly what went wrong, decide the fix from
+  the principles, and prove it on real scenarios against `main`. It is never an options table.
+- **Impact over perfection.** Understand why the existing code is the way it is (its issue, its
+  history), then ship the safe fix with a test for each real behaviour. Skip exhaustive sweeps and
+  hypothetical edges.
 
 ## Stay focused
 
@@ -37,38 +57,6 @@ tangent once, then let it go; don't keep dragging it back. Reproduce a bug with 
 - **"Tests pass" is not proof for a security/behavior claim.** Show the byte-diff, the empirical case
   matrix, the measured numbers, the adversarial verdict. Match language confidence to evidence
   confidence.
-
-## Launching investigators (open mandate)
-
-When you spawn investigator subagents to find the best approach, give them an **open, upgrade-oriented
-mandate** — "find the strongest proper improvement, measure it" — not a biased checklist that primes
-them to hunt only downsides. Consider all sides, but the objective is the best upgrade, and let them
-reject ideas that do not fit rather than force them.
-
-## Brief from the root — bound the cost, never the thinking
-
-Adversarial *refuters* are narrower than investigators: each is handed one property and told to break
-it. That is right for **verifying** a property, and wrong as the whole gate. **A gate built only of
-narrow refuters can only find faults inside your design — never that the design is wrong.**
-
-MEASURED on the amend track: an unsound remediation design was caught by a throwaway probe I wrote,
-not by the gate that had just passed it; and a ref-scope fix took three rounds because each round I
-moved the frame and the refuters dutifully re-verified inside the new one.
-
-- **Always include one reviewer with a free hand**, told in as many words not to take your framing:
-  *"I am deliberately not telling you what to check. Decide for yourself whether this is the right
-  approach."* Give it the PROBLEM, stated neutrally, and the diff — then let it read the code.
-- **Watch what leaks your framing into a brief**: pre-explaining your mechanism, listing the
-  properties, naming the prior verdict, and — the quiet one — declaring "accepted residuals", which
-  fences off whole avenues before anyone looks.
-- **Different agents get different lenses, not the same list.** Usability, safety-seam, mechanics,
-  adversarial. Independent lenses that CONVERGE are evidence; agents agreeing with your checklist are
-  not — you wrote the checklist.
-- **Bound the cost, not the judgement.** A budget and a shape count ("~20 tool calls", "the most
-  serious thing you find") keeps a hunt from running away; it is not a licence to pre-decide what
-  counts. An open *question* with a bounded *budget* is the shape.
-- **Run them before building, not only after.** On this track, launching agents before implementing
-  caught that an instinct to refuse was itself a denial-of-remediation bug.
 
 ## Tests are the spec — you may not delete one to go green
 
@@ -92,7 +80,9 @@ code it guards, before touching either.
 
 Every failure this project has produced was a real defect in the change, not flakiness. Read the
 failing job's output and find the assertion. A local run is one machine, one interpreter, one
-platform — it cannot tell you what a merge with `main` will do.
+platform — it cannot tell you what a merge with `main` will do. Compare the failing tests with the
+base branch's latest run to separate what the branch caused from what the base already fails. A test
+that depends on the order a filesystem lists files is a defect in that test.
 
 ## A passing test is not a pin — mutate it
 
@@ -103,19 +93,7 @@ harness has to report the miss, or you will read "OK" and believe it.
 
 Expect the first attempt to leave the load-bearing decision unpinned. That has been the norm here,
 not the exception, and the fixtures written to kill a surviving mutation are usually the best tests
-in the change.
-
-## Adversarial rounds: re-verify until clean
-
-Fixing a violation usually leaves the same class one level deeper — **including inside the fix you
-just wrote**. Re-run on the amended tree, fresh, and tell the verifiers which residuals are already
-accepted so they hunt new ground. Two rounds have never been enough; three has been.
-
-**Clean means no likely finding and no silent, serious one is left — not that no contrived variant
-exists.** Fix the likely findings and record the contrived ones as accepted residuals. When a class keeps
-reappearing one variant deeper, close it with one rule at the right depth, then stop: the next variant is
-a recorded residual, not another patch. Size the check to the risk — a verbatim move with a measured
-differential needs a light check, not a full round.
+in the change. On ordinary work, one mutation on the riskiest line is enough: skip exhaustive tables.
 
 ## Pace: run what you changed, let CI run everything
 
@@ -123,7 +101,11 @@ The full suite is minutes; the affected modules are seconds. Run the modules loc
 CI be the authority on the whole suite across every supported interpreter — it is faster, and it
 tests the platform matrix a single developer machine cannot.
 
-Never run two full suites at once; they contend and each takes twice as long.
+Never run the full suite locally. Run tests only through
+`.claude/skills/before-publishing/run_tests.sh`, which refuses to.
+
+Push each step to the draft pull request as soon as it passes its own tests. Never sit on more than
+one verified fix locally: work nobody can see reads as work never started.
 
 ## Verify state, do not infer it
 
@@ -136,6 +118,7 @@ again.
 
 Work that a change surfaces belongs in that change, not in a new ticket. File only what genuinely
 needs a decision someone else must make, and say in the issue why it could not simply be fixed. A
-backlog of things you noticed is not progress.
+backlog of things you noticed is not progress. While the Rust rebuild is open, a defect found on
+`main` that is not breaking goes into the rebuild instead (see `rust-rebuild`).
 
-Related: `engineering-standard`, `shipping-changes`.
+Related: `engineering-standard`, `shipping-changes`, `before-publishing`, `briefing-agents`.
