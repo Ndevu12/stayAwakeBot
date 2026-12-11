@@ -128,6 +128,19 @@ impl Formatter for DumpsFormatter {
         writer.write_all(written.as_bytes())
     }
 
+    /// Write a fragment already written as JSON, the only one being text that holds a lone
+    /// surrogate, with each character past ASCII escaped when the style asks for it.
+    fn write_raw_fragment<W: ?Sized + io::Write>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()> {
+        if !self.style.ensure_ascii {
+            return writer.write_all(fragment.as_bytes());
+        }
+        let mut written = String::with_capacity(fragment.len());
+        for ch in fragment.chars() {
+            if u32::from(ch) < 0x7f { written.push(ch) } else { push_escaped(&mut written, ch, true) }
+        }
+        writer.write_all(written.as_bytes())
+    }
+
     fn begin_array<W: ?Sized + io::Write>(&mut self, writer: &mut W) -> io::Result<()> {
         self.open(writer, b"[")
     }

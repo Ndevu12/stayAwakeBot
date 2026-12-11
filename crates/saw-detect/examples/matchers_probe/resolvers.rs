@@ -4,7 +4,7 @@
 use serde_json::{Value as Json, json};
 
 use saw_detect::dependencies::purl::ResolvedDependency;
-use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, ResolveError, unaudited_ecosystems};
+use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, ResolveError, Resolver, unaudited_ecosystems};
 use saw_detect::matchers::Target;
 
 use crate::snapshot::snapshot;

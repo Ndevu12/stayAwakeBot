@@ -38,7 +38,7 @@ fn accepts(rule: &Value, finding: &Finding) -> bool {
         return false;
     }
     if let Some(glob) = rule.get("path_glob").filter(Value::is_truthy)
-        && !glob.as_text().is_some_and(|glob| name_matches(&finding.path, glob))
+        && !glob.as_text().is_some_and(|glob| name_matches(&finding.shown_path(), glob))
     {
         return false;
     }
@@ -50,7 +50,7 @@ fn accepts(rule: &Value, finding: &Finding) -> bool {
     match rule.get("evidence") {
         None => true,
         Some(Value::Null) => finding.evidence.is_none(),
-        Some(evidence) => finding.evidence.as_deref().is_some_and(|text| evidence.as_text() == Some(text)),
+        Some(evidence) => finding.evidence.as_ref().is_some_and(|held| evidence.to_surrogate_text().is_some_and(|rule| rule.view().points().eq(held.view().points()))),
     }
 }
 

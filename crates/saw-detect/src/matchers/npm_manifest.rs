@@ -36,7 +36,7 @@ pub fn lifecycle_scripts(text: &str) -> Result<Vec<(String, SurrogateText)>, Jso
 
 /// Tell whether a pattern matches a script's command. Takes the pattern and the command. Returns the
 /// answer, or why the search stopped.
-fn command_matches(pattern: &Pattern, command: &SurrogateText) -> Result<bool, PatternError> {
+pub(crate) fn command_matches(pattern: &Pattern, command: &SurrogateText) -> Result<bool, PatternError> {
     match command {
         SurrogateText::Text(text) => pattern.is_match(text),
         SurrogateText::CodePoints(points) => pattern.is_match_code_points(points),
@@ -84,7 +84,7 @@ impl Matcher for NpmManifestMatcher {
                         finding.severity = severity_of(signature.stated_at("severity", &path));
                         finding.line = line;
                         let shown: String = command.with_surrogates_replaced().chars().take(80).collect();
-                        finding.evidence = Some(format!("{}: {shown}", key.with_surrogates_replaced()));
+                        finding.evidence = Some(format!("{}: {shown}", key.with_surrogates_replaced()).into());
                         finding.vector = Some(signature.category());
                         findings.push(MatchedFinding { finding, matched_text: None });
                     }

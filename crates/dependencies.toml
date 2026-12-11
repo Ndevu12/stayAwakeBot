@@ -17,6 +17,7 @@ cc = "Locked only through iana-time-zone-haiku, which is built on Haiku alone."
 review = "after the YAML review"
 [direct.serde_json]
 review = "after the YAML review"
+features = ["raw_value"]
 [direct.roxmltree]
 review = "M5"
 [direct.flate2]

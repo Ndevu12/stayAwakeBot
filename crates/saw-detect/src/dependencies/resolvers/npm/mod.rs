@@ -52,13 +52,8 @@ impl Resolver for NpmResolver {
             _ => None,
         })
     }
-}
 
-impl NpmResolver {
-    /// List the packages each pnpm lockfile says a locked package ships inside its own tarball. Takes
-    /// the folder. Returns, per lockfile in file order, its path and the packages it names, or the
-    /// error main raises reading one.
-    pub fn bundled(&self, target: &dyn Target) -> Result<Vec<(String, BundledPackages)>, ResolveError> {
+    fn bundled(&self, target: &dyn Target) -> Result<Vec<(String, BundledPackages)>, ResolveError> {
         let mut found = Vec::new();
         for path in target.files() {
             if path.rsplit('/').next() == Some("pnpm-lock.yaml") {
@@ -69,6 +64,7 @@ impl NpmResolver {
         Ok(found)
     }
 }
+
 
 /// Read the exactly pinned packages a `package.json` declares, ranges left to the lockfile. Takes
 /// its text. Returns the pins, or the error main raises reading the JSON.

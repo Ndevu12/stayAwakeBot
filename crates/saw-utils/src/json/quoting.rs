@@ -11,14 +11,14 @@ pub fn quoted(text: &str, ascii_only: bool) -> String {
     written
 }
 
-/// Quote code points into a JSON string with every character past ASCII escaped, as main's JSON
-/// library writes a string by default. Takes the code points, which may hold lone surrogates.
-/// Returns the quoted string, each lone surrogate written `\uXXXX`.
-pub fn quoted_code_points(points: &[u32]) -> String {
+/// Quote code points into a JSON string as main's JSON library writes a string. Takes the code
+/// points, which may hold lone surrogates, and whether to escape every character past ASCII, as it
+/// does by default. Returns the quoted string, each lone surrogate written `\uXXXX`.
+pub fn quoted_code_points(points: &[u32], ascii_only: bool) -> String {
     let mut written = String::from('"');
     for &point in points {
         match char::from_u32(point) {
-            Some(ch) => push_escaped(&mut written, ch, true),
+            Some(ch) => push_escaped(&mut written, ch, ascii_only),
             None => written.push_str(&format!("\\u{point:04x}")),
         }
     }

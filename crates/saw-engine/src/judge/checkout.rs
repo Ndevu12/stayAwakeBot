@@ -55,7 +55,7 @@ fn keep_first_gap(judgement: &mut Judgement, detail: String) {
 
 fn grade_kept_copies(copies: &[KeptCopy], judgement: &mut Judgement) {
     for finding in &mut judgement.findings {
-        if copies.iter().any(|copy| copy.path == finding.path) {
+        if copies.iter().any(|copy| copy.path == finding.shown_path()) {
             finding.confidence = Confidence::Residue;
         }
     }

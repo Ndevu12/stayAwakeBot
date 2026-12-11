@@ -17,6 +17,7 @@ use saw_platform::env::Environment;
 use saw_platform::programs::git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::slug;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::snapshot::texts;
 
@@ -41,6 +42,10 @@ impl Target for Repository<'_> {
     }
 
     fn source_windows(&self, _path: &str) -> Vec<(u64, String)> {
+        Vec::new()
+    }
+
+    fn source_windows_named(&self, _path: &SurrogateText) -> Vec<(u64, String)> {
         Vec::new()
     }
 
@@ -73,6 +78,34 @@ impl Target for Repository<'_> {
             HistoryNote::MergesLeftUnchecked(note) => self.merges_left_unchecked.borrow_mut().push(note),
             HistoryNote::NotKnownClean(note) => self.notes.borrow_mut().push(note),
             HistoryNote::ReplayUnavailable(warning) => self.replay_warnings.borrow_mut().push(warning),
+        }
+    }
+
+    #[cfg(unix)]
+    fn installed_place(&self) -> Option<&saw_detect::dependencies::installed::ScanPlace> {
+        None
+    }
+
+    fn deep_scan(&self) -> bool {
+        false
+    }
+
+    fn dependency_advisories(&self) -> bool {
+        false
+    }
+
+    fn external_audit(&self) -> bool {
+        false
+    }
+
+    fn names_one_file(&self) -> bool {
+        false
+    }
+
+    fn record_coverage_note(&self, note: String) {
+        let mut notes = self.notes.borrow_mut();
+        if !notes.contains(&note) {
+            notes.push(note);
         }
     }
 }

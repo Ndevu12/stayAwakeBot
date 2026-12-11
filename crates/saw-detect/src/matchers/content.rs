@@ -141,7 +141,7 @@ impl Matcher for ContentMatcher {
                     fired.push(signature.id());
                     let mut finding = finding_of(signature, &path);
                     finding.line = Some(base_line + text[..found.start()].matches('\n').count() as u64 + 1);
-                    finding.evidence = Some(evidence(&text, found.start(), found.end()));
+                    finding.evidence = Some(evidence(&text, found.start(), found.end()).into());
                     finding.vector = Some(signature.category());
                     findings.push(MatchedFinding { finding, matched_text: Some(found.as_str().to_string()) });
                 }

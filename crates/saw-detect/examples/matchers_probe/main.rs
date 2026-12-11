@@ -3,9 +3,12 @@
 //! names.
 
 mod advisories;
+mod dependency_audit;
 mod git_exec;
 #[cfg(unix)]
 mod installed;
+#[cfg(unix)]
+mod installed_package_audit;
 mod git_history;
 mod resolvers;
 mod snapshot;
@@ -119,6 +122,8 @@ fn main() {
             Some("installed_layout") => installed::layout_answer(&request),
             #[cfg(unix)]
             Some("dependency_cache") => installed::dependency_cache_answer(&request),
+            #[cfg(unix)]
+            Some("installed-package-audit") => installed_package_audit::audit_answer(&request),
             Some("advisory-corpus") => advisories::corpus_answer(&request),
             Some("advisory-status") => advisories::status_answer(&request),
             Some("osv-record") => advisories::osv_answer(&request),
@@ -126,6 +131,10 @@ fn main() {
             Some("advisory-store") => advisories::store_answer(&request),
             Some("versions") => versions::versions_answer(&request),
             Some("resolvers") => resolvers::resolvers_answer(&request),
+            Some("dependency-audit") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
+                Ok(signatures) => dependency_audit::answer(&request, &signatures),
+                Err(error) => json!({"error": error.0}),
+            },
             Some("git-history") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
                 Ok(signatures) => git_history::answer(&request, &signatures),
                 Err(error) => json!({"error": error.0}),

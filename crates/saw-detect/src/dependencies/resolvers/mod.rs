@@ -18,7 +18,7 @@ pub use cargo::CargoResolver;
 pub use composer::ComposerResolver;
 pub use go::GoResolver;
 pub use maven::MavenResolver;
-pub use npm::NpmResolver;
+pub use npm::{BundledPackages, NpmResolver};
 pub use nuget::NuGetResolver;
 pub use pubspec::PubResolver;
 pub use pypi::{PyPiResolver, normalized_pypi_name};
@@ -43,6 +43,13 @@ pub trait Resolver {
     /// Read the packages a folder's manifests and lockfiles pin. Takes the folder. Returns each
     /// package with the file that names it, in file order, or the error main raises reading a file.
     fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError>;
+
+    /// List the packages each lockfile says a locked package ships inside its own tarball. Takes
+    /// the folder. Returns, per lockfile in file order, its path and the packages it names, none
+    /// for an ecosystem whose lockfiles name none, or the error main raises reading one.
+    fn bundled(&self, _target: &dyn Target) -> Result<Vec<(String, BundledPackages)>, ResolveError> {
+        Ok(Vec::new())
+    }
 }
 
 /// Every lockfile reader, in the order main runs them.

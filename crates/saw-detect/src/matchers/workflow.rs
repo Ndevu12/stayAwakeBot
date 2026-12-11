@@ -73,7 +73,7 @@ fn runs_on_labels(document: &Value) -> Vec<SurrogateText> {
 /// Returns the finding.
 fn emit(signature: &Signature, path: &str, evidence: String, composed: bool) -> MatchedFinding {
     let mut finding = finding_of(signature, path);
-    finding.evidence = Some(evidence);
+    finding.evidence = Some(evidence.into());
     finding.vector = Some(signature.category());
     finding.composed_evidence = composed;
     MatchedFinding { finding, matched_text: None }

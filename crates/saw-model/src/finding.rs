@@ -1,6 +1,10 @@
 //! What saw found: one detection, how serious it is, how sure saw is, and what saw does about it.
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Deserializer, Serialize};
+
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// How serious a finding is, lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -35,18 +39,20 @@ pub enum Remediation {
     Report,
 }
 
-/// One detection.
+/// One detection. Its path, evidence, fix advice, fixed version and package name are held as main
+/// holds them, so a name that is not UTF-8 or text quoting a lone surrogate keeps each, and is
+/// written as main's JSON library writes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Finding {
     pub signature_id: String,
     pub category: String,
     pub severity: Severity,
-    pub path: String,
+    pub path: SurrogateText,
     pub description: String,
     pub remediation: Remediation,
     pub line: Option<u64>,
-    pub evidence: Option<String>,
+    pub evidence: Option<SurrogateText>,
     pub vector: Option<String>,
     pub confidence: Confidence,
     pub related_paths: Vec<String>,
@@ -55,12 +61,12 @@ pub struct Finding {
     pub refs: Vec<String>,
     pub composed_evidence: bool,
     pub advisory_only: bool,
-    pub fix_advice: Option<String>,
-    pub fixed_version: Option<String>,
+    pub fix_advice: Option<SurrogateText>,
+    pub fixed_version: Option<SurrogateText>,
     pub dependency_state: Option<String>,
     pub fix_command: Option<String>,
     pub package: Option<String>,
-    pub package_name: Option<String>,
+    pub package_name: Option<SurrogateText>,
     pub reference: Option<String>,
     pub also_reads: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
@@ -68,6 +74,28 @@ pub struct Finding {
     /// Set by `saw govern` on a finding the folder already had before an update.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_existing: Option<bool>,
+}
+
+impl Finding {
+    /// Give the path to show, each lone surrogate written as U+FFFD. Returns it.
+    pub fn shown_path(&self) -> Cow<'_, str> {
+        shown(&self.path)
+    }
+
+    /// Give the evidence to show, each lone surrogate written as U+FFFD. Returns it, or None when the
+    /// finding has none.
+    pub fn shown_evidence(&self) -> Option<Cow<'_, str>> {
+        self.evidence.as_ref().map(shown)
+    }
+}
+
+/// Show text, each lone surrogate written as U+FFFD. Takes it. Returns it, borrowed when it holds
+/// none.
+fn shown(text: &SurrogateText) -> Cow<'_, str> {
+    match text.as_str() {
+        Some(text) => Cow::Borrowed(text),
+        None => Cow::Owned(text.with_surrogates_replaced()),
+    }
 }
 
 /// The commit something went in with, its committer date and how saw knows.

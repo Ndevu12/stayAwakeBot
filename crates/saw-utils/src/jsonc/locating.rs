@@ -90,7 +90,7 @@ fn holds(code: &str, value: &SurrogateText, at: usize, end: usize) -> bool {
             let (plain, escaped) = (quoting::quoted(value, false), quoting::quoted(value, true));
             if plain == escaped { vec![plain] } else { vec![plain, escaped] }
         }
-        SurrogateText::CodePoints(points) => vec![quoting::quoted_code_points(points)],
+        SurrogateText::CodePoints(points) => vec![quoting::quoted_code_points(points, true)],
     };
     if forms.iter().any(|form| code.get(at..).is_some_and(|rest| rest.starts_with(form.as_str())) && at + form.len() <= end) {
         return true;
