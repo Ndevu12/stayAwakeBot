@@ -10,11 +10,12 @@ mod require_vm;
 use saw_utils::characters::{is_alnum, is_name_mark};
 use saw_utils::patterns::{Pattern, PatternError};
 
+use crate::taint::comment_runs::CommentRunWalk;
 use crate::taint::has_corroborated_dynamic_exec;
 use crate::taint::text_places::{before_chars, compiled};
 use command_runs::runs_a_command;
 use obfuscated_forms::has_obfuscated_exec_forms;
-use require_vm::RequireVmRuns;
+use require_vm::REQUIRE_VM_RUN;
 use patterns::{
     CHARCODE_CONSUMER, CONSTRUCTOR_EXEC, DECODE_PRIMITIVE, EXEC_SINK, EXEC_SINK_NO_DECODE, NEW_CLONE_PREFIX, NUM_ARRAY, REFLECTIVE_EXEC, SINK_NAME, STR_CONCAT_FOLD,
 };
@@ -65,15 +66,15 @@ impl Ahead {
 
 /// Tell whether a sink pattern, and `require('vm').runInContext(` when asked, has a match whose
 /// sink name stands whole, walking the matches as one alternation finds them: the first to start,
-/// then the next from where it ends. Takes the pattern, the text and the require-vm table, if the
-/// form counts. Returns the answer, or why a search stopped.
-fn has_sink_call(pattern: &Pattern, view: &str, require_vm: Option<&RequireVmRuns>) -> Result<bool, PatternError> {
+/// then the next from where it ends. Takes the pattern, the text and the walk of the require-vm
+/// form, if it counts. Returns the answer, or why a search stopped.
+fn has_sink_call(pattern: &Pattern, view: &str, require_vm: Option<&CommentRunWalk<'_, '_>>) -> Result<bool, PatternError> {
     let (mut by_pattern, mut by_require_vm) = (Ahead::default(), Ahead::default());
     let mut at = 0;
     while at <= view.len() {
         let found = by_pattern.from(at, |from| Ok(pattern.search_from(view, from)?.map(|found| (found.start(), found.end()))))?;
         let required = match require_vm {
-            Some(runs) => by_require_vm.from(at, |from| runs.first_from(view, from))?,
+            Some(walk) => by_require_vm.from(at, |from| walk.first_from(from))?,
             None => None,
         };
         let Some((start, end)) = [found, required].into_iter().flatten().min() else { return Ok(false) };
@@ -128,7 +129,7 @@ fn has_counting_constructor_call(view: &str, strict: bool) -> Result<bool, Patte
 /// Returns the answer, or why a search stopped.
 pub fn has_exec_sink(source: &str, strict: bool) -> Result<bool, PatternError> {
     let view = fold_string_concats(source)?;
-    if has_sink_call(compiled(&EXEC_SINK)?, &view, Some(&RequireVmRuns::new(&view)?))?
+    if has_sink_call(compiled(&EXEC_SINK)?, &view, Some(&REQUIRE_VM_RUN.walk(&view)?))?
         || compiled(&REFLECTIVE_EXEC)?.is_match(&view)?
         || has_corroborated_dynamic_exec(&view, strict)?
         || has_obfuscated_exec_forms(&view)?
@@ -142,7 +143,7 @@ pub fn has_exec_sink(source: &str, strict: bool) -> Result<bool, PatternError> {
 /// beside a command runner. Takes the source. Returns the answer, or why a search stopped.
 pub fn has_exec_sink_beyond_decoding(source: &str) -> Result<bool, PatternError> {
     let view = fold_string_concats(source)?;
-    if has_sink_call(compiled(&EXEC_SINK_NO_DECODE)?, &view, Some(&RequireVmRuns::new(&view)?))?
+    if has_sink_call(compiled(&EXEC_SINK_NO_DECODE)?, &view, Some(&REQUIRE_VM_RUN.walk(&view)?))?
         || compiled(&REFLECTIVE_EXEC)?.is_match(&view)?
         || has_corroborated_dynamic_exec(&view, false)?
         || has_obfuscated_exec_forms(&view)?
