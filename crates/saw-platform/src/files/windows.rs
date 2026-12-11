@@ -24,6 +24,7 @@ pub fn windows<R: Read>(reader: &mut R, size: u64, window: usize, overlap: usize
             let mut chunk = vec![0u8; window - buffer.len()];
             let read = match reader.read(&mut chunk) {
                 Ok(read) => read,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(error) => return (out, Some(error)),
             };
             ended = read == 0;

@@ -83,6 +83,13 @@ class FolderReadingMatchesMain(unittest.TestCase):
     def test_a_narrowed_reading_and_its_reading_in_full_read_as_main_reads_them(self):
         self.compare(include_only=["a.js", "sub/b.py", "missing.js"])
 
+    def test_a_narrowed_name_written_another_way_reads_the_file_main_reads(self):
+        written = ["keys.js/", "keys.js//", "./keys.js", "keys.js/.", "a.js/", "./a.js", "sub//b.py",
+                   "sub/./b.py", str(self.root / "keys.js"), str(self.root / "a.js")]
+        for limit in (2_000_000, 8):
+            main = self.compare(max_file_bytes=limit, include_only=written)
+            self.assertNotIn("PRIVATE KEY", json.dumps(main["reads"]))
+
 
 if __name__ == "__main__":
     unittest.main()

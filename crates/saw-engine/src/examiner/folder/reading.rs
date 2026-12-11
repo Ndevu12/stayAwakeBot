@@ -2,7 +2,7 @@
 //! tail of a source file too large to read whole.
 
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read};
+use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
 use saw_detect::extensions::{extension_of, is_source_ext};
@@ -55,7 +55,7 @@ impl Folder {
             if !is_source_ext(&extension) {
                 return None;
             }
-            self.head_and_tail(name, &path)
+            self.head_and_tail(&path)
         } else {
             self.read_bytes(name, None)?
         };
@@ -84,36 +84,44 @@ impl Folder {
     /// Open a file for reading, unless a link at its name leads into a sensitive file, and record an
     /// open that fails. Takes its name and path. Returns the open file, or None.
     pub(super) fn open(&self, name: &str, path: &Path) -> Option<File> {
-        if self.leads_into_a_sensitive_file(name, path) {
+        if self.leads_into_a_sensitive_file(path) {
             return None;
         }
         match open_regular(path, Follow::Links, None) {
             Ok((file, _)) => Some(file),
-            Err(ReadError::Unreadable(error)) => {
-                self.gaps.note_unreadable(name, path, &error);
+            Err(stopped) => {
+                self.note_not_opened(name, path, stopped);
                 None
             }
-            Err(_) => None,
         }
     }
 
-    fn head_and_tail(&self, name: &str, path: &Path) -> Vec<u8> {
-        let file_name = name.rsplit('/').next().unwrap_or(name);
-        if self.leads_into_a_sensitive_file(name, path) {
+    /// Record why a file found regular was not opened. Takes its name, its path and why.
+    fn note_not_opened(&self, name: &str, path: &Path, stopped: ReadError) {
+        let error = match stopped {
+            ReadError::Unreadable(error) => error,
+            _ if fs::metadata(path).is_ok_and(|found| found.is_dir()) => io::Error::from(ErrorKind::IsADirectory),
+            _ => io::Error::from(ErrorKind::Other),
+        };
+        self.gaps.note_unreadable(name, path, &error);
+    }
+
+    fn head_and_tail(&self, path: &Path) -> Vec<u8> {
+        let file_name = path.file_name().map(|part| part.to_string_lossy().into_owned()).unwrap_or_default();
+        if self.leads_into_a_sensitive_file(path) {
             return Vec::new();
         }
         let half = u64::try_from(self.max_file_bytes.div_euclid(2).max(1)).unwrap_or(1);
         match head_and_tail(path, half, Follow::Links) {
             Ok((head, tail)) => [head.as_slice(), TRUNCATION_MARKER, tail.as_slice()].concat(),
-            Err(ReadError::Unreadable(error)) => {
-                self.gaps.note_unreadable(file_name, path, &error);
+            Err(stopped) => {
+                self.note_not_opened(&file_name, path, stopped);
                 Vec::new()
             }
-            Err(_) => Vec::new(),
         }
     }
 
-    fn leads_into_a_sensitive_file(&self, name: &str, path: &Path) -> bool {
+    fn leads_into_a_sensitive_file(&self, path: &Path) -> bool {
         if !fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink()) {
             return false;
         }
@@ -123,7 +131,8 @@ impl Folder {
             return false;
         }
         self.gaps.note_once(format!(
-            "`{name}` points at a sensitive file outside this folder, so its content was not read into this report."
+            "`{}` points at a sensitive file outside this folder, so its content was not read into this report.",
+            self.shown(path)
         ));
         true
     }

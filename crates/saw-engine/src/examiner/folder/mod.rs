@@ -8,7 +8,7 @@ mod source_windows;
 
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use saw_platform::files::walk;
@@ -102,11 +102,18 @@ impl Folder {
     }
 
     /// Return the path of a file. Takes its name. Returns the exact path the name was listed for,
-    /// else the name under the root.
+    /// else the name under the root without its `.` parts, repeated `/` or trailing `/`.
     fn path_of(&self, name: &str) -> PathBuf {
-        match self.exact.get().and_then(|exact| exact.get(name)) {
-            Some(relative) => self.root.join(relative),
-            None => self.root.join(name),
+        if let Some(relative) = self.exact.get().and_then(|exact| exact.get(name)) {
+            return self.root.join(relative);
         }
+        let mut path = self.root.clone();
+        path.extend(Path::new(name).components().filter(|part| *part != Component::CurDir));
+        path
+    }
+
+    /// Name a path for the operator. Takes the path. Returns it relative to the root, else whole.
+    fn shown(&self, path: &Path) -> String {
+        path.strip_prefix(&self.root).unwrap_or(path).to_string_lossy().into_owned()
     }
 }
