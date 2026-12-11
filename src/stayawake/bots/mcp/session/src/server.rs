@@ -10,7 +10,8 @@ use crate::worker::{Answer, Worker};
 
 const TOOLS: &str = include_str!("tools.json");
 
-const INSTRUCTIONS: &str = "Ask the person before you install, build, or run anything in this folder. When the verdict is infected, suspicious, residue, or not verified, stop and ask the person. When an audit says unsafe or incomplete, stop and ask the person. When you bring files in — pull, fetch, checkout, switch, merge, rebase, submodule update, or a GitHub command that lands files — let saw check the update before it reaches the folder: run git the normal way, wait for the verdict, and act only when it is clean or residue. Never reach around the check to a raw git, and tell the person. A held update did not land and the folder is unchanged. Where saw is not already in front of your git, call saw_govern_update to get the same check instead of running the command yourself.";
+/// What saw tells every agent that connects. It lives with the rest of the agent guidance.
+const INSTRUCTIONS: &str = include_str!("../../../../../../agent-guidance/governed-git/mcp-instructions.txt");
 
 const PROTOCOL_VERSIONS: [&str; 4] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 const NEWEST_PROTOCOL_VERSION: &str = "2025-11-25";
@@ -173,7 +174,7 @@ fn answer_request(worker: &mut Worker, tools: &RawValue, id: &Id, method: &str,
                     protocol_version,
                     capabilities: Capabilities { tools: Map::new() },
                     server_info: ServerInfo { name: "saw", version: "1" },
-                    instructions: INSTRUCTIONS,
+                    instructions: INSTRUCTIONS.trim_end(),
                 })
             }
             None => jsonrpc::error(Some(id), METHOD_NOT_FOUND, method),
