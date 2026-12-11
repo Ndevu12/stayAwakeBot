@@ -1,0 +1,103 @@
+"""The engine scans each local target some patterns name as main's worker scans it: the same findings,
+gaps and notes for a repository, a repository with no working tree, a folder that is not a
+repository, a named file, a folder with nothing to read and a path cut below a workflow folder."""
+import os
+import shutil
+import unittest
+
+from tests.support import samples
+from tests.support.gitrepo import GitSandbox
+from tests.support.local_scans import mains_scans, rusts_scans
+from tests.support.planner_trees import build_tree, write
+from tests.support.editor_task_cases import write_task_cases
+from tests.support.rust_probe import built_example
+
+
+@unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
+class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.tool = built_example("saw-engine", "scan_local_probe")
+
+    def setUp(self):
+        super().setUp()
+        self.home = self.owned(self.root / "home")
+        self.home.mkdir()
+
+    def both(self, *paths, dated: bool = False) -> list[dict]:
+        """Scan what some paths name with main's worker and with the engine, and require the same
+        results. Takes the paths and whether findings are dated. Returns main's results."""
+        patterns = [str(path) for path in paths]
+        main = mains_scans(patterns, str(self.home), dated=dated)
+        self.assertEqual(main, rusts_scans(self.tool, patterns, str(self.home), dated=dated))
+        return main
+
+    def infected_repository(self, name: str = "work"):
+        """Make a repository holding the infected sample, a left-out folder and a hook that runs a
+        loader, committed. Takes its name. Returns it."""
+        repository = self.new_repo(name)
+        samples.write_infected_project(repository / "app")
+        self.write(repository, "node_modules/kit/index.js", samples.loader_line() + "\n")
+        self.commit(repository, "files")
+        self.write(repository, ".git/hooks/pre-commit", samples.marked_loader("id"))
+        (repository / ".git" / "hooks" / "pre-commit").chmod(0o755)
+        return repository
+
+    def test_a_repository_is_scanned_as_main_scans_it(self):
+        [main] = self.both(self.infected_repository())
+        self.assertTrue(main["findings"])
+
+    def test_findings_are_dated_as_main_dates_them(self):
+        [main] = self.both(self.infected_repository(), dated=True)
+        self.assertTrue(any(finding.get("went_in") for finding in main["findings"]))
+
+    def test_a_repository_with_no_working_tree_is_read_from_head(self):
+        stored = self.owned(self.root / "stored.git")
+        self.git(self.root, "clone", "-q", "--bare", str(self.infected_repository()), str(stored))
+        [main] = self.both(stored)
+        self.assertTrue(main["findings"])
+
+    def test_a_folder_that_is_not_a_repository(self):
+        folder = self.owned(self.root / "loose")
+        samples.write_infected_project(folder / "app")
+        write(folder / "node_modules" / "kit" / "index.js", samples.loader_line() + "\n")
+        [main] = self.both(folder)
+        self.assertTrue(main["findings"])
+        self.assertTrue(main["notes"])
+
+    def test_named_files_get_only_the_checks_that_answer_about_one_file(self):
+        repository = self.infected_repository()
+        editor = write_task_cases(self.new_repo("editor"))
+        self.commit(editor, "tasks")
+        loose = write(self.root / "loose" / "run.js", samples.loader_line() + "\n")
+        main = self.both(repository, editor, repository / "app" / "package.json",
+                         repository / "node_modules" / "kit" / "index.js", editor / ".vscode" / "tasks.json", loose)
+        found = [{finding["signature_id"] for finding in result["findings"]} for result in main]
+        self.assertIn("git-exec-payload", found[0])
+        self.assertIn("vscode-task-runs-payload-script", found[1])
+        self.assertFalse({"git-exec-payload", "vscode-task-runs-payload-script"} & set().union(*found[2:]))
+
+    def test_a_folder_with_nothing_to_read_carries_no_verdict(self):
+        empty = self.owned(self.root / "empty")
+        (empty / "inner").mkdir(parents=True)
+        os.mkfifo(empty / "pipe")
+        [main] = self.both(empty)
+        self.assertTrue(main["error"])
+
+    def test_a_path_cut_below_a_workflow_folder_is_not_called_clean(self):
+        workflows = self.owned(self.root / "loose" / ".github" / "workflows")
+        write(workflows / "ci.yml", "on: push\njobs: {}\n")
+        [main] = self.both(workflows)
+        self.assertTrue(main["error"])
+
+    def test_every_target_a_tree_holds(self):
+        tree = build_tree(self)
+        samples.write_infected_project(tree / "plain" / "x" / "y" / "app")
+        samples.write_infected_project(tree / "plain" / "app")
+        main = self.both(tree, tree / "plain", tree / "mirror.git", tree / "partial")
+        self.assertGreater(len(main), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
