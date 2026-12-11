@@ -1,0 +1,149 @@
+//! saw's record of the repository trees it checked clean, by repository and policy: the hooks' scan
+//! cache, which also lists the repositories saw's hooks were given, and the record of clean scans a
+//! run from git's settings made.
+
+mod roots;
+mod saving;
+
+use std::path::{Path, PathBuf};
+
+use saw_model::judgement::Outcome;
+use saw_platform::records::Records;
+use saw_platform::sandbox::stores::Stores;
+use saw_platform::sandbox::write::AtALink;
+use saw_utils::data_value::Value;
+
+use crate::judge::Judgement;
+use crate::ledger::record_file::{read_object, LoadProblem, Loaded};
+use crate::policy::PolicyFingerprint;
+
+pub use saving::SaveError;
+
+/// A complete clean scan of a repository's tree: its commit joined to the policy it was judged under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CleanKey(String);
+
+impl CleanKey {
+    /// Name a clean scan of a commit under a policy. Takes the commit and the policy, none when it
+    /// has no name. Returns the key, or None for a policy with no name or a commit that is not 40 or
+    /// 64 lower-case hex digits.
+    pub fn of(commit: &str, policy: Option<&PolicyFingerprint>) -> Option<CleanKey> {
+        let named_by_git = matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        let policy = policy?;
+        named_by_git.then(|| CleanKey(format!("{commit}:{}", policy.as_text())))
+    }
+
+    /// Return the key's text.
+    pub fn as_text(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Which record of trees checked clean.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TreesRecord {
+    /// The hooks' scan cache, which also lists the repositories saw's hooks were given.
+    ScanCache,
+    /// The clean scans a run from git's settings made.
+    SettingsScans,
+}
+
+impl TreesRecord {
+    fn path(self, stores: &Stores) -> PathBuf {
+        match self {
+            TreesRecord::ScanCache => stores.hook_scan_cache(),
+            TreesRecord::SettingsScans => stores.hook_settings_scans(),
+        }
+    }
+}
+
+/// One record of trees checked clean: for each repository's real path, the key of its last clean
+/// scan, or empty text for a repository listed with none.
+#[derive(Debug, Clone)]
+pub struct CleanTrees {
+    which: TreesRecord,
+    path: PathBuf,
+    entries: Vec<(Value, Value)>,
+}
+
+impl CleanTrees {
+    /// Read a record of trees. Takes the records, the stores naming where it is kept and which
+    /// record. Returns it with every entry as written, empty for a record not there, and empty with
+    /// the problem for a record that could not be read.
+    pub fn load(records: &Records, stores: &Stores, which: TreesRecord) -> Loaded<CleanTrees> {
+        let path = which.path(stores);
+        let (entries, problem) = match read_object(records, &path, AtALink::FollowTrusted) {
+            Ok(Some(body)) => (body.iter().collect(), None),
+            Ok(None) => (Vec::new(), None),
+            Err(problem) => (Vec::new(), Some(problem)),
+        };
+        Loaded { record: CleanTrees { which, path, entries }, problem }
+    }
+
+    /// Return which record this is.
+    pub fn which(&self) -> TreesRecord {
+        self.which
+    }
+
+    /// Return where the record is kept.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn holds(&self, root: &Path, key: &CleanKey) -> bool {
+        let Some(root) = roots::written_as(root) else { return false };
+        self.entries.iter().any(|(named, held)| roots::same_text(named, &root) && held.as_text() == Some(key.as_text()))
+    }
+
+    fn set(&mut self, root: &Path, held: Value) -> bool {
+        let Some(root) = roots::written_as(root) else { return false };
+        self.entries.retain(|(named, _)| roots::names_a_folder(named));
+        match self.entries.iter_mut().find(|(named, _)| roots::same_text(named, &root)) {
+            Some(entry) => entry.1 = held,
+            None => self.entries.push((Value::text(root), held)),
+        }
+        true
+    }
+}
+
+/// What recording a repository did: why the record read just before was empty when it could not be
+/// read, and whether the repository was written, or why the record was not.
+#[derive(Debug)]
+#[must_use = "a record that could not be read or written must be reported"]
+pub struct Remembered {
+    pub problem: Option<LoadProblem>,
+    pub written: Result<bool, SaveError>,
+}
+
+/// Record a clean scan of a repository, reading the record afresh and writing it in the same step,
+/// and dropping each repository whose folder is gone. Takes the records, the stores, which record,
+/// the root, the key and the judgement of the scan. Returns what it did, writing nothing for a
+/// judgement other than clean with every part read, a scan of less than the whole tree being
+/// judged with a narrowed reading, nor for a root saw cannot resolve.
+pub fn remember_clean(records: &Records, stores: &Stores, which: TreesRecord, root: &Path, key: &CleanKey, judgement: &Judgement) -> Remembered {
+    if judgement.outcome() != Outcome::Clean {
+        return Remembered { problem: None, written: Ok(false) };
+    }
+    remember(records, stores, which, root, Value::Text(key.as_text().to_string()))
+}
+
+/// Record a repository with no clean scan to skip, reading the record afresh and writing it in the
+/// same step, keeping the repository listed and dropping each repository whose folder is gone.
+/// Takes the records, the stores, which record and the root. Returns what it did, writing nothing
+/// for a root saw cannot resolve.
+pub fn remember_not_clean(records: &Records, stores: &Stores, which: TreesRecord, root: &Path) -> Remembered {
+    remember(records, stores, which, root, Value::Text(String::new()))
+}
+
+fn remember(records: &Records, stores: &Stores, which: TreesRecord, root: &Path, held: Value) -> Remembered {
+    let Loaded { mut record, problem } = CleanTrees::load(records, stores, which);
+    let written = if record.set(root, held) { record.save(records).map(|()| true) } else { Ok(false) };
+    Remembered { problem, written }
+}
+
+/// Tell whether saw remembers a complete clean scan of a repository, in the hooks' scan cache or
+/// among the clean scans a run from git's settings made, reading both afresh. Takes the records,
+/// the stores, the root and the key. Returns the answer, no while a record cannot be read.
+pub fn scanned_clean(records: &Records, stores: &Stores, root: &Path, key: &CleanKey) -> bool {
+    [TreesRecord::ScanCache, TreesRecord::SettingsScans].into_iter().any(|which| CleanTrees::load(records, stores, which).record.holds(root, key))
+}
