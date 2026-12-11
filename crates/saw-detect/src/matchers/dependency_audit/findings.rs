@@ -1,0 +1,92 @@
+//! Writes the findings of a dependency audit: a known-malicious package, an advisory from the
+//! database, and a vulnerability an external auditor reported, each with its fix and its link.
+
+use saw_model::finding::Finding;
+use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
+use crate::dependencies::advisories::Advisory;
+use crate::dependencies::purl::ResolvedDependency;
+use crate::dependencies::remediation::{DependencyFix, advisory_reference, external_advisory_fix, malware_fix, vulnerability_fix};
+use crate::matchers::{MatcherError, finding_of};
+use crate::signatures::{Signature, severity_of};
+
+use super::errors::{from_pattern, from_reference};
+use super::external::ExternalFinding;
+
+/// Write an advisory's id as the evidence cites it. Takes the id. Returns ` [id]`, or nothing when
+/// the advisory has no id.
+fn cited(osv_id: Option<&SurrogateText>) -> String {
+    match osv_id.filter(|id| !id.code_points().is_empty()) {
+        Some(id) => format!(" [{}]", id.with_surrogates_replaced()),
+        None => String::new(),
+    }
+}
+
+/// Start a finding of a dependency audit with its fix. Takes the signature, the path, the evidence,
+/// the fix and the advisory's link. Returns the finding.
+fn with_fix(signature: &Signature, path: &str, evidence: String, fix: DependencyFix, reference: Option<String>) -> Finding {
+    let mut finding = finding_of(signature, path);
+    finding.evidence = Some(evidence);
+    finding.vector = Some(signature.category());
+    finding.fix_advice = Some(fix.advice);
+    finding.dependency_state = Some(fix.state.to_string());
+    finding.fix_command = fix.command;
+    finding.package = Some(fix.package);
+    finding.package_name = Some(fix.name);
+    finding.reference = reference;
+    finding.composed_evidence = true;
+    finding
+}
+
+/// Write the finding of a known-malicious dependency. Takes the advisory and the dependency.
+/// Returns the finding, or why it could not be written.
+pub fn malicious(advisory: &Advisory, dependency: &ResolvedDependency) -> Result<Finding, MatcherError> {
+    let purl = &dependency.purl;
+    let fix = malware_fix(&purl.name, &purl.version, &purl.ecosystem).map_err(from_pattern)?;
+    let reference = advisory_reference(advisory.osv_id.as_ref(), &advisory.aliases).map_err(from_reference)?;
+    let evidence = format!(
+        "{} — known-malicious upstream package{} ({})",
+        purl.coordinate().with_surrogates_replaced(),
+        cited(advisory.osv_id.as_ref()),
+        dependency.source_name()
+    );
+    Ok(with_fix(&advisory.signature, &dependency.source_path, evidence, fix, reference))
+}
+
+/// Write the finding of an advisory on a dependency, at the advisory's severity and set apart from
+/// the verdict. Takes the advisory and the dependency. Returns the finding, or why it could not be
+/// written.
+pub fn vulnerable(advisory: &Advisory, dependency: &ResolvedDependency) -> Result<Finding, MatcherError> {
+    let purl = &dependency.purl;
+    let fix = vulnerability_fix(&purl.ecosystem, &purl.name, &purl.version, advisory.fixed_version.as_ref()).map_err(from_pattern)?;
+    let reference = advisory_reference(advisory.osv_id.as_ref(), &advisory.aliases).map_err(from_reference)?;
+    let evidence = format!(
+        "{} — known security advisory{} ({})",
+        purl.coordinate().with_surrogates_replaced(),
+        cited(advisory.osv_id.as_ref()),
+        dependency.source_name()
+    );
+    let mut finding = with_fix(&advisory.signature, &dependency.source_path, evidence, fix, reference);
+    finding.severity = match advisory.severity.filter(|severity| !severity.is_empty()) {
+        Some(severity) => severity_of(Some(&Value::Text(severity.to_string()))),
+        None => advisory.signature.severity(),
+    };
+    finding.advisory_only = true;
+    finding.fixed_version = advisory.fixed_version.as_ref().map(SurrogateText::with_surrogates_replaced);
+    Ok(finding)
+}
+
+/// Write the finding of a vulnerability an external auditor reported, naming the auditor. Takes the
+/// signature of advisories and the vulnerability. Returns the finding, or why it could not be
+/// written.
+pub fn external(signature: &Signature, found: &ExternalFinding) -> Result<Finding, MatcherError> {
+    let fix = external_advisory_fix(&found.package, &found.version, &found.advisory_id, &found.source_tool);
+    let reference = advisory_reference(Some(&SurrogateText::Text(found.advisory_id.clone())), &[]).map_err(from_reference)?;
+    let evidence = format!("{}@{} — {} (via {})", found.package, found.version, found.advisory_id, found.source_tool);
+    let path = if found.source_path.is_empty() { "." } else { &found.source_path };
+    let mut finding = with_fix(signature, path, evidence, fix, reference);
+    finding.severity = severity_of(Some(&Value::Text(found.severity.clone())));
+    finding.advisory_only = true;
+    Ok(finding)
+}

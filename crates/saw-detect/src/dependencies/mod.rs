@@ -8,6 +8,7 @@ pub mod ecosystems;
 #[cfg(unix)]
 pub mod installed;
 pub mod purl;
+pub mod remediation;
 pub mod resolvers;
 pub mod text;
 pub mod versions;

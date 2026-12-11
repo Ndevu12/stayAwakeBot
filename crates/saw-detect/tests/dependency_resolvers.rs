@@ -49,6 +49,20 @@ impl Target for Folder {
     }
 
     fn record_history_note(&self, _note: HistoryNote) {}
+
+    fn dependency_advisories(&self) -> bool {
+        false
+    }
+
+    fn external_audit(&self) -> bool {
+        false
+    }
+
+    fn names_one_file(&self) -> bool {
+        false
+    }
+
+    fn record_coverage_note(&self, _note: String) {}
 }
 
 fn folder(files: &[(&str, &str)]) -> Folder {

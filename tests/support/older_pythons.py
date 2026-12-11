@@ -17,6 +17,8 @@ EXCEPTIONS_WORDED_DIFFERENTLY = [
     ("a year out of range names the range", (3, 14), re.compile(r"year must be in 1\.\.9999, not (-?\d+)"), r"year \1 is out of range"),
     ("a month or a time field out of range names the value", (3, 14),
      re.compile(r"(month|hour|minute|second|microsecond) must be in (\d+\.\.\d+), not -?\d+"), r"\1 must be in \2"),
+    ("a pattern matched against a value that is not text names the value's type", (3, 12),
+     re.compile(r"expected string or bytes-like object, got '\w+'"), "expected string or bytes-like object"),
 ]
 
 # Python 3.11's C JSON decoder counts each level of nesting against the recursion limit; 3.12 and
