@@ -7,10 +7,7 @@ use saw_utils::safe_text::plain;
 
 use super::commands::removal_command;
 
-/// The state of a package saw found to be known-malicious.
-pub const MALICIOUS: &str = "malicious";
-/// The state of a package saw found an advisory for.
-pub const VULNERABLE: &str = "vulnerable";
+pub use saw_model::scan_report::dependency_actions::{MALICIOUS, VULNERABLE};
 
 /// The most characters of a package name the shown package keeps.
 const SHOWN_NAME_LIMIT: usize = 100;

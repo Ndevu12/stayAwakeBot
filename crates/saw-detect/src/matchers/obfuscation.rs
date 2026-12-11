@@ -65,7 +65,7 @@ impl Matcher for ObfuscationMatcher {
                     && !recognised(&ext)
                     && !is_generated_context(&path)?
                     && let Some(text) = target.read_text(&path).filter(|text| !text.is_empty())
-                    && let Some(reason) = (self.analyze)(&text, &ext, false)
+                    && let Some(reason) = (self.analyze)(&text, &ext, false)?
                 {
                     findings.push(emit(source, &path, format!("packed content under an unrecognised extension: {reason}")));
                 }
@@ -75,7 +75,7 @@ impl Matcher for ObfuscationMatcher {
                 if inspect_build_outputs
                     && let Some(build_artifact) = build_artifact
                     && let Some(text) = target.read_text(&path).filter(|text| !text.is_empty())
-                    && let Some(reason) = (self.analyze)(&text, &ext, true)
+                    && let Some(reason) = (self.analyze)(&text, &ext, true)?
                 {
                     findings.push(emit(build_artifact, &path, reason));
                 }
@@ -87,7 +87,7 @@ impl Matcher for ObfuscationMatcher {
                 findings.push(emit(source, &path, format!("loader fingerprint on raw content: {hit}")));
                 continue;
             }
-            if let Some(reason) = (self.analyze)(&text, &ext, false) {
+            if let Some(reason) = (self.analyze)(&text, &ext, false)? {
                 findings.push(emit(source, &path, reason));
             }
         }

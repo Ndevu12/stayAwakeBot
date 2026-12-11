@@ -9,6 +9,7 @@ branches, the merges) are in the `rust-rebuild` skill. This page covers the work
 | --- | --- | --- |
 | 0 | `saw-utils` | Pure helpers every crate shares: character and number rules, text encodings, the CSV, JSON, JSON-with-comments and YAML readers and writer, and the pattern engine |
 | 1 | `saw-model` | The shared vocabulary: requests, subjects, findings, verdicts, judgements |
+| 1 | `saw-ui` | The terminal toolkit: icons, palette, paint, rules, wrapping, paragraphs and lists |
 | 2 | `saw-platform` | Everything asked of the operating system, and the only `unsafe` code |
 | 3 | `saw-detect` | Matching content against the signatures |
 | 4 | `saw-engine` | The engine every command shares |

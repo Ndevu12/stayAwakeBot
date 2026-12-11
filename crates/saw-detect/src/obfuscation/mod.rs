@@ -1,6 +1,11 @@
 //! What the matchers ask of the obfuscation analysis: where packed code is expected, which files
 //! are authored code that can be packed, and the verdict of the analysis itself.
 
+mod analysis;
+mod analysis_error;
+mod escape_run;
+pub mod exec_sink;
+
 use std::sync::LazyLock;
 
 use saw_utils::patterns::{Pattern, PatternError};
@@ -32,10 +37,15 @@ pub fn is_generated_context(path: &str) -> Result<bool, PatternError> {
     GENERATED_PATH.as_ref().map_err(Clone::clone)?.is_match(path)
 }
 
+pub use analysis::{analyze_delta, analyze_file};
+pub use analysis_error::AnalysisError;
+pub use escape_run::has_escape_run;
+
 /// Analyses a file's text for packed code. Takes the text, its extension and whether only code
-/// constructs count. Returns the reason the text is packed, or None.
-pub type AnalyzeFile = Box<dyn Fn(&str, &str, bool) -> Option<String> + Send + Sync>;
+/// constructs count. Returns the reason the text is packed, or None, or why the analysis stopped.
+pub type AnalyzeFile = Box<dyn Fn(&str, &str, bool) -> Result<Option<String>, AnalysisError> + Send + Sync>;
 
 /// Analyses the text a change added for packed code. Takes the added text and the file's text
-/// before the change. Returns the reason the added text is packed, or None.
-pub type AnalyzeDelta = Box<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
+/// before the change. Returns the reason the added text is packed, or None, or why a search
+/// stopped.
+pub type AnalyzeDelta = Box<dyn Fn(&str, &str) -> Result<Option<String>, PatternError> + Send + Sync>;
