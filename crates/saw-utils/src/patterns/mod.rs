@@ -21,8 +21,12 @@ use syntax::Flags;
 
 /// The fewest steps one search may take before it stops with an error.
 pub const STEP_BUDGET: u64 = 200_000_000;
-/// The steps one search may take for each byte of its text, when that allows more.
-pub const STEPS_PER_BYTE: u64 = 100;
+/// The steps one search may take for each byte of its text, when that allows more. Main's `re` has
+/// no budget, so this is set to answer wherever main answers on any file saw reads, up to its
+/// 2,000,000-byte limit: the costliest search measured on hostile padding, a wipe pattern's
+/// 80-character windows over `rmSync(` repeated, takes 2,753 steps a byte, and this leaves over
+/// three times that.
+pub const STEPS_PER_BYTE: u64 = 10_000;
 
 /// Give the step budget of one search. Takes the text. Returns the larger of `STEP_BUDGET` and
 /// `STEPS_PER_BYTE` for each byte of the text.
