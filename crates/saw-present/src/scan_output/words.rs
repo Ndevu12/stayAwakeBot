@@ -11,6 +11,16 @@ pub fn what_it_is<'w>(words: &'w SignatureWords, signature_id: &str, category: &
     }
 }
 
+/// Say what a finding is, for a report. Takes the signatures' words, the finding's signature,
+/// category and description. Returns the description saw wrote for this finding, or the finding's
+/// words when it carries only its signature's own description.
+pub fn described<'w>(words: &'w SignatureWords, signature_id: &str, category: &str, description: &'w str) -> &'w str {
+    if !description.is_empty() && words.descriptions.get(signature_id).map(String::as_str) != Some(description) {
+        return description;
+    }
+    what_it_is(words, signature_id, category)
+}
+
 fn of_category(category: &str) -> &'static str {
     match category {
         "agent-autorun" => "an AI-assistant hook that runs a command",
