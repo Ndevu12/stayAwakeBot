@@ -76,6 +76,7 @@ impl Remediation {
             Remediation::StripGitignoreMarkers => "strip-gitignore-markers",
             Remediation::RemoveGitExecPayload => "remove-git-exec-payload",
             Remediation::Report => "report",
+            Remediation::RerunTheCleanup => "Re-run the cleanup, or restore these from the stored originals and clean them by hand.",
         }
     }
 }
