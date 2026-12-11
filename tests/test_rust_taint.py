@@ -85,6 +85,11 @@ class TaintAnalysisMatchesMain(ProbeCase):
         self.assertTrue(any(flow._has_corroborated_dynamic_exec(text) for text in texts))
         self._assert_same(texts)
 
+    def test_recursive_rm_flag_runs_of_every_shape_get_mains_answers(self):
+        texts = taint_cases.rm_flag_texts(seed=6, count=3000) + ["rm -" + "rf" * 200 + " " * 200 + ";"]
+        self.assertTrue(any(destructive.detect_destructive(text) for text in texts))
+        self._assert_same(texts)
+
     def test_the_fixtures_get_mains_answers(self):
         self._assert_same(_fixture_texts())
 

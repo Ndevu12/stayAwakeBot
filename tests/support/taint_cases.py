@@ -106,3 +106,18 @@ def comment_run_texts(seed: int, count: int) -> list[str]:
         pieces.append(chance.choice(["", "'", "`", "\n", "; x"]))
         texts.append("".join(pieces))
     return texts
+
+
+def rm_flag_texts(seed: int, count: int) -> list[str]:
+    """Put together recursive `rm` commands with flag runs of every shape before home, the root or a name, each
+    short enough for main's `re` to answer. Takes the seed and how many. Returns the texts."""
+    chance = random.Random(seed)
+    letters = ["r", "f", "R", "F", "v", "i", "d", chr(0x212A), chr(0x17F), "rf", "fr", "x"]
+    ends = ["~", "/", "/ ", "'/'", samples.joined("$", "HOME"), samples.joined("o", "s.homedir()"), "name", "~/x", "; ~", "\n~",
+            "a" * 81 + "~", ""]
+    texts = []
+    for _ in range(count):
+        flags = "".join(chance.choice(letters) for _ in range(chance.randrange(0, 12)))
+        spaces = chance.choice([" ", "  ", "\t", " " * chance.randrange(1, 40), "\n", chr(0xa0)])
+        texts.append(chance.choice(["rm", "Rm", "xrm", "rm  "]) + chance.choice([" ", "\t"]) + "-" + flags + spaces + chance.choice(ends))
+    return texts

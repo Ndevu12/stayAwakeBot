@@ -16,7 +16,7 @@ const CLEANUP_REMOVALS: [&str; 3] = ["deletes", "removes", "hands_to_rm"];
 // The recursive deletes whose target is a name: `rimraf` or `rm -rf`, a recursive `rmSync`, and
 // `shutil.rmtree`.
 static RIMRAF_OF_A_NAME: Compiled =
-    LazyLock::new(|| Pattern::ignoring_case(&[r"(?:\brimraf\s*\(|\brm\s+-[a-z]*(?:rf|fr)[a-z]*\s+)", WITHIN_STATEMENT, r"([A-Za-z_$][\w$]*)\b"].concat()));
+    LazyLock::new(|| Pattern::ignoring_case(&[r"(?:\brimraf\s*\(|\brm\s+-(?=[a-z]*(?:rf|fr))[a-z]*\s+)", WITHIN_STATEMENT, r"([A-Za-z_$][\w$]*)\b"].concat()));
 static RMSYNC_OF_A_NAME: Compiled = LazyLock::new(|| {
     Pattern::ignoring_case(&[r"(?:\brmSync|\bfs\.rm|\brmdirSync)\s*\(", WITHIN_STATEMENT, r"([A-Za-z_$][\w$]*)\b", WITHIN_STATEMENT, r"recursive\s*:\s*true"].concat())
 });
