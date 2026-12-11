@@ -66,6 +66,14 @@ pub fn real_path(path: &Path) -> PathBuf {
     normalized(&absolute)
 }
 
+/// Resolve a path as Python's `os.path.realpath` does, or keep it as `pathlib` writes it where
+/// `realpath` raises: a path holding a NUL byte, or a relative path while the current folder cannot
+/// be found. Takes the path. Returns the resolved or written path.
+pub fn real_path_or_as_written(path: &Path) -> PathBuf {
+    let unresolvable = path_bytes(path).contains(&0) || (path.is_relative() && std::env::current_dir().is_err());
+    if unresolvable { tidy(path.to_path_buf()) } else { real_path(path) }
+}
+
 /// Make a Windows path absolute as `ntpath.abspath` does: from the current folder of its own drive,
 /// with its `.` and `..` parts applied to the path as written. Takes the path. Returns it absolute,
 /// else as given.

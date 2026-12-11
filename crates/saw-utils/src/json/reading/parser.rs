@@ -9,7 +9,7 @@ use crate::encodings::surrogate_text::SurrogateText;
 
 use super::numbers::match_number;
 use super::strings::scan_string;
-use super::{JsonError, MAX_NESTING};
+use super::JsonError;
 
 /// Why no value was read: no value starts at the position, or Python raised an error.
 pub enum Failure {
@@ -47,10 +47,11 @@ fn is_at(points: &[u32], at: usize, wanted: u32) -> bool {
     points.get(at) == Some(&wanted)
 }
 
-/// Read a whole document. Takes its code points. Returns the value, or the error main raises.
-pub fn document(points: &[u32]) -> Result<Value, JsonError> {
+/// Read a whole document. Takes its code points and the most arrays and objects one may hold
+/// inside each other. Returns the value, or the error main raises.
+pub fn document(points: &[u32], max_nesting: usize) -> Result<Value, JsonError> {
     let start = skip_whitespace(points, 0);
-    let (value, end) = scan(points, start).map_err(|failure| match failure {
+    let (value, end) = scan(points, start, max_nesting).map_err(|failure| match failure {
         Failure::Stop(at) => JsonError::decode("Expecting value", points, at),
         Failure::Raised(error) => error,
     })?;
@@ -108,11 +109,11 @@ fn scalar(points: &[u32], at: usize) -> Result<(Value, usize), Failure> {
 
 /// Read the value at a position, objects and arrays included. Takes the code points and the
 /// position. Returns the value and the position after it.
-fn scan(points: &[u32], mut at: usize) -> Result<(Value, usize), Failure> {
+fn scan(points: &[u32], mut at: usize, max_nesting: usize) -> Result<(Value, usize), Failure> {
     let mut open: Vec<Open> = Vec::new();
     loop {
         let (mut value, mut next) = match points.get(at) {
-            Some(0x7b | 0x5b) if open.len() >= MAX_NESTING => {
+            Some(0x7b | 0x5b) if open.len() >= max_nesting => {
                 let kind = if points[at] == 0x7b { "object" } else { "array" };
                 let text = format!("maximum recursion depth exceeded while decoding a JSON {kind} from a unicode string");
                 return Err(JsonError::raised(ReadErrorKind::RecursionError, text).into());
