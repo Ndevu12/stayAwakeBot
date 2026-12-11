@@ -1,6 +1,6 @@
 ---
 name: shipping-changes
-description: The contribution workflow — feature-branch PRs (never push main), rebase on origin/main, bare "Closes #NNNN", CHANGELOG in the same PR, signed commits, the shape of a release PR, and gh-CLI style. Apply whenever committing or opening a PR.
+description: The contribution workflow — feature-branch PRs (never push main), keeping a branch current, draft until ready and oldest first, bare Closes or Refs issue links, what a PR body and commit message say, CHANGELOG in the same PR, signed commits, the shape of a release PR, and gh-CLI style. Apply whenever committing or opening a PR; run `before-publishing` at each publish.
 ---
 
 # Shipping changes (contribution workflow)
@@ -8,14 +8,24 @@ description: The contribution workflow — feature-branch PRs (never push main),
 ## Branch & PR
 
 - **Never push to `main`.** Every change goes through a feature-branch PR. **Verify the branch before
-  every commit.** Branch off **fresh `origin/main`** (`git pull --ff-only` first); **rebase** feature
-  branches on `origin/main`, don't merge stale.
-- **Link issues with a BARE `Closes #NNNN`** on its own line in the PR/commit body (not prose) so
-  GitHub auto-closes. No AI-assistant footer or co-author trailer.
+  every commit.** Branch off a **freshly fetched** base.
+- **Keep a pushed branch current by merging its base into it**, as a signed merge commit that carries
+  only what git produced and the conflict resolutions. Rewriting a pushed branch (rebase, then
+  force-push) is for your own branch only, with `--force-with-lease`, after a history scan.
+- **Link issues with a BARE keyword** on its own line in the PR body (not prose). `Closes #NNNN` only
+  works into the default branch. Into `rebuild/one-engine` or a maintenance branch, write `Refs #NNNN`
+  and close the issue yourself once the PR merges, with a comment naming it. No AI-assistant footer or
+  co-author trailer.
 - **Merge PRs one at a time, oldest-first, and WAIT for the maintainer's GitHub review-approval.**
   Never `--admin`-merge past the CODEOWNERS gate. Merging is the maintainer's call, not yours.
-- **Signed commits are required** (repo-local SSH signing). A local `%G?` may show `N` — fine.
-- Don't over-produce PRs ("deafening"): align on the reasoning first, then ship focused PRs.
+- **Signed commits are required** (repo-local SSH signing). A local `%G?` may show `N` — fine. A PR is
+  never opened with unsigned commits for someone else to sign.
+- **Draft until ready.** Open every PR as a draft at the first coherent commit, and keep pushing to
+  it. Mark it ready by hand once the checks that exercise the change pass. A CI watcher reports; it
+  never marks ready.
+- **Finish the oldest PR before opening another.** CI green, text checked, marked ready, then the
+  next. Work that is ready earlier waits on a pushed branch. Before starting an issue, check that no
+  open PR or branch pushed today already covers it.
 
 ## What a pull request body says
 
@@ -28,8 +38,16 @@ The same holds for the commit message and the issue title. A public body that ex
 both longer than anyone reads and a disclosure — it hands someone tuning against the tool the part
 they cannot get by running it.
 
-A body that is three short paragraphs is usually right. If it needs headings for the method, the
-method is in the wrong repository.
+**The shape: two or three one-sentence paragraphs** (what changed, what the reader sees, what proves
+it), then the bare `Refs` or `Closes` line. No headings, lists, thresholds or counts. If it needs
+headings for the method, the method is in the wrong repository.
+
+**A commit message is a title, plus at most one short sentence.** PRs merge with merge commits, so
+every commit message on the branch lands on the base and stays there.
+
+**Public text never carries** a real organisation, user or repository name in an example (use
+`your-org`, `your-user`), a personal email address (commits use the account's GitHub noreply
+address), or the name of a worm or campaign ("a known worm"). Never mention the private tracker.
 
 ## Every user-facing change
 
@@ -92,7 +110,7 @@ before the tag.
   their own behaviour off it, and then fails for a reason of its own making. Assert the rule, not
   the platform.
 - **A pull request is tested merged with `main`.** A registry that is complete on your branch can be
-  incomplete against a probe someone else added while you worked. Rebase before assuming a failure
+  incomplete against a probe someone else added while you worked. Merge the base in before assuming a failure
   is spurious.
 
 ## gh-CLI & flags
@@ -101,4 +119,4 @@ Descriptive kebab long names + single-letter shorts; drop a word that collides w
 (`--audit-external` → `--external`). Use `gh` for all GitHub operations. Use judgment + memory; don't
 ask questions you can settle from the repo.
 
-Related: `working-with-this-codebase`, `engineering-standard`.
+Related: `before-publishing`, `working-with-this-codebase`, `engineering-standard`, `rust-rebuild`.

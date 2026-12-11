@@ -26,6 +26,12 @@ Write for a new/collaborating developer. New work is expected to honor these; be
 - **Comment density — hold what the code can't say.** A comment earns its place with a
   measurement or a rejected alternative — never a trap, which names what the code checks — not by
   narrating the code. Aim two lines, not nine; long rationale belongs in the commit message.
+- **One policy, per-system primitives.** A behaviour that runs on several systems is one policy
+  written once; each system supplies only its primitives behind one interface. Never duplicate an
+  operation per system.
+- **Short files, split by concern.** Keep source and test files near 200 lines. A module that grows
+  past that becomes a folder of named parts; a long test splits into the separate things it proves.
+  Split along the seams the code has, never at an arbitrary cut.
 - **Altitude — fix at the right depth, no bandaids.** A special case layered on shared infra is a
   smell; prefer generalizing the underlying mechanism. But don't over-engineer the maximal engine.
 - **Extend what exists; add only what the task uniquely needs.** Before writing new code, find the

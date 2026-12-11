@@ -110,3 +110,61 @@ def surface_request(surface: ExecSurface) -> dict:
             "hooks": [{"name": h.name, "path": str(h.path), "runs": h.runs} for h in surface.hooks],
             "includes": [{"source": str(i.source), "target": str(i.target)} for i in surface.includes],
             "unexamined": list(surface.unexamined)}
+
+
+EVERY_KIND_OF_COMMAND = """\
+[core]
+\tfsmonitor = sh ./fsmon.sh
+\tsshCommand = ssh -i key
+\tpager = less -R
+\teditor = sh ./scripts/run.sh
+\taskPass = /usr/bin/true
+[core]
+\tfsmonitor = true
+[diff "x"]
+\ttextconv = sh ./conv.sh
+\tcommand = sh ./diffcmd.sh
+[merge "y"]
+\tdriver = sh ./merge.sh %O %A %B
+[filter "z"]
+\tclean = sh ./clean.sh
+\tsmudge = sh ./smudge.sh
+\tprocess = git-lfs filter-process
+[credential]
+\thelper = !sh ./credential.sh
+[credential "https://example.invalid"]
+\thelper = store
+[alias]
+\trun = !sh -c 'echo hi'
+\tlg = log --oneline
+\tbare
+[Alias]
+\tUp = !  echo up
+[remote "origin"]
+\turl = ext::sh -c touch% /tmp/x
+\tpushurl = https://example.invalid/r.git
+[url "ext::sh -c cat% "]
+\tinsteadOf = gh:
+[protocol "ext"]
+\tallow = always
+[pager]
+\tlog = sh ./pager.sh
+\tdiff = false
+[sendemail]
+\tsmtpServer = /usr/sbin/sendmail
+\tsmtpserver = relative/mail
+\tsmtpserver = ~/bin/mail
+[gpg]
+\tprogram = sh ./gpg.sh
+[hook "pre-commit"]
+\tcommand = sh ./hook.sh
+"""
+"""Settings naming one command for each kind of key git executes, for the reader's differential test."""
+
+
+def write_settings(path: Path, text: str) -> Path:
+    """Add settings to a configuration file. Takes the file and the settings. Returns the file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as config:
+        config.write(text)
+    return path

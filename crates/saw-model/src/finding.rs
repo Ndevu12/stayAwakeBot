@@ -16,6 +16,18 @@ pub enum Severity {
     Critical,
 }
 
+impl Severity {
+    /// Name the severity as a report writes it. Returns the name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Severity::Low => "low",
+            Severity::Medium => "medium",
+            Severity::High => "high",
+            Severity::Critical => "critical",
+        }
+    }
+}
+
 /// How sure saw is of a finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -24,6 +36,18 @@ pub enum Confidence {
     Heuristic,
     Residue,
     Informational,
+}
+
+impl Confidence {
+    /// Name the confidence as a report writes it. Returns the name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Confidence::Confirmed => "confirmed",
+            Confidence::Heuristic => "heuristic",
+            Confidence::Residue => "residue",
+            Confidence::Informational => "informational",
+        }
+    }
 }
 
 /// What saw does about a finding.
@@ -37,6 +61,8 @@ pub enum Remediation {
     StripGitignoreMarkers,
     RemoveGitExecPayload,
     Report,
+    #[serde(rename = "Re-run the cleanup, or restore these from the stored originals and clean them by hand.")]
+    RerunTheCleanup,
 }
 
 /// One detection. Its path, evidence, fix advice, fixed version and package name are held as main
