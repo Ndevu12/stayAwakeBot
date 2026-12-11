@@ -15,8 +15,7 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 - A merge commit flagged for adding code of its own now says whether it added lines to files a side
-  already had or brought in new files, and when the terminal shortens the finding it still shows
-  whether that code is in your working tree and who made the merge. (#2081)
+  already had or brought in new files. (#2081)
 
 ## [0.20.1] - 2026-12-08
 
