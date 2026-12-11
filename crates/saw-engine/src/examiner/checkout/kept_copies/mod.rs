@@ -8,9 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::Path;
 
-use saw_platform::files::{FileId, Follow, identity};
-use saw_utils::characters::casefold;
-use unicode_normalization::UnicodeNormalization;
+use saw_platform::files::entry_id;
+use saw_utils::git_paths::composed_path;
 
 use crate::judge::KeptCopy;
 
@@ -37,11 +36,11 @@ pub(super) fn proven(queries: &Queries<'_>, root: &Path) -> Option<Vec<KeptCopy>
     let (Some(in_index), Some(in_head), Some(_)) = (in_index, in_head, format) else { return None };
     let folds = queries.text(&["config", "--get", "--type=bool", "core.ignorecase"]).trim() == "true";
     let names: BTreeSet<String> = in_index.into_iter().chain(in_head).collect();
-    let tracked: HashSet<String> = names.iter().map(|name| path_key(name, folds)).collect();
+    let tracked: HashSet<String> = names.iter().map(|name| composed_path(name, folds)).collect();
     let entries: HashSet<(u64, u64)> = names.iter().filter_map(|name| entry_id(&root.join(name))).collect();
     let held: Vec<Held> = held
         .into_iter()
-        .filter(|copy| !under_any(&path_key(&copy.path, folds), &tracked))
+        .filter(|copy| !under_any(&composed_path(&copy.path, folds), &tracked))
         .filter(|copy| entry_id(&root.join(&copy.exact)).is_some_and(|entry| !entries.contains(&entry)))
         .collect();
     let ids = queries.blob_ids(&held.iter().map(|copy| copy.data.as_slice()).collect::<Vec<_>>())?;
@@ -72,13 +71,6 @@ fn listed(queries: &Queries<'_>, args: &[&str]) -> Option<BTreeSet<String>> {
     Some(listed.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(|path| String::from_utf8_lossy(path).into_owned()).collect())
 }
 
-/// Write a path in the form git compares. Takes the path and whether letter case folds. Returns the
-/// Unicode composed form, case-folded when it folds.
-fn path_key(path: &str, folds: bool) -> String {
-    let composed: String = path.nfc().collect();
-    if folds { casefold(&composed) } else { composed }
-}
-
 /// Tell whether git tracks a path or a folder above it. Takes the path's key and the tracked keys.
 /// Returns the answer.
 fn under_any(key: &str, tracked: &HashSet<String>) -> bool {
@@ -92,12 +84,6 @@ fn under_any(key: &str, tracked: &HashSet<String>) -> bool {
             None => return false,
         }
     }
-}
-
-/// Name the directory entry at a path. Takes the path. Returns its identity, or None when it cannot
-/// be read or names no real entry.
-fn entry_id(path: &Path) -> Option<(u64, u64)> {
-    identity(path, Follow::NoLinks).ok().filter(|found| found.inode != 0).map(|found: FileId| (found.device, found.inode))
 }
 
 /// Resolve a path. Takes the path. Returns the resolved path, or the path itself for one that

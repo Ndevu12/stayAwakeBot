@@ -85,6 +85,7 @@ fn main() {
         "final_sigma_cased": holds(sigma_follows_cased),
         "upper": capitals(),
         "control_or_line_separator": holds(characters::is_control_or_line_separator),
+        "name_mark": holds(characters::is_name_mark),
     });
     println!("{answers}");
 }

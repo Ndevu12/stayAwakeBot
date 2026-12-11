@@ -40,6 +40,7 @@ pub(super) struct Tables {
     pub case_ignorable: Table,
     pub final_sigma_cased: Table,
     pub control_or_line_separator: Table,
+    pub name_mark: Table,
     pub lowercase: Vec<(u32, u32, u32, i64)>,
     pub full_lowerings: Vec<(char, Vec<char>)>,
     pub other_cases: Vec<(char, Vec<char>)>,
@@ -84,6 +85,7 @@ fn read(text: &str) -> Result<Tables, String> {
             "case_ignorable" => &mut tables.case_ignorable,
             "final_sigma_cased" => &mut tables.final_sigma_cased,
             "control_or_line_separator" => &mut tables.control_or_line_separator,
+            "name_mark" => &mut tables.name_mark,
             "lower" | "fold" | "casefold" | "lowerfull" | "upper" => {
                 read_case_line(&mut tables, &fields).ok_or_else(|| format!("a bad line {line:?}"))?;
                 continue;
@@ -102,7 +104,7 @@ fn read(text: &str) -> Result<Tables, String> {
     }
     let every = [
         &tables.space, &tables.alnum, &tables.printable, &tables.line_boundary, &tables.decimal, &tables.cased, &tables.digit, &tables.identifier_start,
-        &tables.identifier_continue, &tables.case_ignorable, &tables.final_sigma_cased, &tables.control_or_line_separator,
+        &tables.identifier_continue, &tables.case_ignorable, &tables.final_sigma_cased, &tables.control_or_line_separator, &tables.name_mark,
     ];
     let lists = [&tables.full_lowerings, &tables.other_cases, &tables.casefolds, &tables.uppercases];
     let lists_empty = tables.lowercase.is_empty() || lists.iter().any(|list| list.is_empty());

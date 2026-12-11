@@ -12,6 +12,7 @@ use saw_detect::matchers::git_history::{GitHistoryMatcher, HistoryNote, HistoryV
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::symlink::Links;
 use saw_detect::matchers::{Matcher, Target};
+use saw_detect::obfuscation::analyze_delta;
 use saw_detect::signatures::Signatures;
 use saw_platform::env::Environment;
 use saw_platform::programs::git::{Folders, Git};
@@ -110,12 +111,6 @@ impl Target for Repository<'_> {
     }
 }
 
-/// Stand in for main's analysis of a merge-introduced hunk. Takes the hunk and the file before it.
-/// Returns a reason for a hunk holding PACKED, else None.
-fn stand_in_delta_analysis(delta: &str, baseline: &str) -> Option<String> {
-    delta.contains("PACKED").then(|| format!("stand-in packed hunk after {} characters", baseline.chars().count()))
-}
-
 /// Read the limits a request sets, main's values elsewhere. Takes the request's limits. Returns them.
 fn limits(set: &Json) -> Limits {
     let mut limits = Limits::default();
@@ -160,7 +155,7 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
     let repo = PathBuf::from(request["repo"].as_str().unwrap_or_default());
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
     let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();
-    let matcher = GitHistoryMatcher::new(Box::new(stand_in_delta_analysis), Corroborators::new(Box::new(move |_| exec_sink)), every, limits(&request["limits"]));
+    let matcher = GitHistoryMatcher::new(Box::new(analyze_delta), Corroborators::new(Box::new(move |_| exec_sink)), every, limits(&request["limits"]));
     let target = Repository {
         history: GitHistory::new(&repo, &git, None, sandbox.scratch()),
         merge_scope: request["merge_scope"].is_array().then(|| texts(&request["merge_scope"])),

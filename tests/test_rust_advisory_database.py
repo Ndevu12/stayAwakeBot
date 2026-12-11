@@ -16,6 +16,7 @@ from unittest import mock
 from stayawake.bots.security.dependencies import db, osv
 from stayawake.bots.security.dependencies.corpus import AdvisoryCorpus
 from stayawake.bots.security.dependencies.store import AdvisoryStore
+from stayawake.utils.render import MARKER
 from tests.bots.security._osv_fixtures import mal_record, osv_zip, vuln_record
 from tests.support.older_pythons import (DECODING_TOO_DEEP_FOR_PYTHON_3_11, following_nesting_as_deep_as_python_3_12,
                                          worded_as_this_python_words_it)
@@ -111,8 +112,19 @@ def _corpus(index: AdvisoryCorpus) -> dict:
             "is_empty": index.is_empty()}
 
 
+# Named in the rebuild: a warning starts with the toolkit's icon where main prints its emoji.
+_MAINS_WARNING_EMOJI = "\u26a0\ufe0f  "
+
+
+def with_the_kits_icon(text: str) -> str:
+    """Write main's warning with the toolkit's icon in place of main's emoji. Takes the text. Returns it."""
+    if text.startswith(_MAINS_WARNING_EMOJI):
+        return MARKER["warning"] + "  " + text[len(_MAINS_WARNING_EMOJI):]
+    return text
+
+
 def _shown(text: str) -> str:
-    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+    return with_the_kits_icon(text.encode("utf-8", "backslashreplace").decode("utf-8"))
 
 
 def _main_corpus(folder: Path) -> dict:

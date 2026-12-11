@@ -44,6 +44,7 @@ RULES = {
     "case_ignorable": lambda ch: _sigma_ends_final("A" + ch) and not _sigma_ends_final(ch),
     "final_sigma_cased": lambda ch: _sigma_ends_final(ch),
     "control_or_line_separator": _control_or_line_separator,
+    "name_mark": lambda ch: unicodedata.category(ch) in ("Mn", "Mc", "Pc"),
 }
 
 
