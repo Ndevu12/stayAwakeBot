@@ -85,3 +85,24 @@ def soup(seed: int, count: int) -> list[tuple[str, str]]:
     pieces = _pieces(chance)
     texts = ["".join(chance.choice(pieces) for _ in range(chance.randrange(2, 24))) for _ in range(count)]
     return with_files_before(texts, seed)
+
+
+def require_vm_texts(seed: int, count: int) -> list[str]:
+    """Put together calls of `require` with runs of block comments before the module name, ending in a call of
+    `runInContext` or not, each run short enough for main's `re` to answer. Takes the seed and how many. Returns
+    the texts."""
+    chance = random.Random(seed)
+    comments = ["/**/", "/* a */", "/*/", "/***/", "/* */ ", "/*" + "x" * 199 + "*/", "/*" + "x" * 201 + "*/", "/* 'vm' */",
+                "/* */\n", "/*" + chr(0xe9) + "*/"]
+    others = [" ", "\n", "'vm'", '"vm"', "'vm')", "'vm' )", ")", ".runInContext(", "?.runInContext(", "?. runInContext (", "*/",
+              "/*", "x", "eval(", "'x')", "require(", "REQUIRE(", "require (", ";"]
+    texts = []
+    for _ in range(count):
+        pieces = [chance.choice(["require(", "Require (", "x.require(", "require(\n"])]
+        for _ in range(chance.randrange(0, 10)):
+            pieces.append(chance.choice(comments))
+        for _ in range(chance.randrange(0, 5)):
+            pieces.append(chance.choice(others + comments))
+        pieces.append(chance.choice(["'vm').runInContext(c)", '"vm")?.runInContext(c)', "'vm')", "'x')", ""]))
+        texts.append("".join(pieces))
+    return texts

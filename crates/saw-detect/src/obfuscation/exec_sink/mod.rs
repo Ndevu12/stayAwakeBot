@@ -5,14 +5,16 @@ mod bindings;
 mod command_runs;
 mod obfuscated_forms;
 mod patterns;
+mod require_vm;
 
 use saw_utils::characters::{is_alnum, is_name_mark};
-use saw_utils::patterns::{Found, Pattern, PatternError};
+use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::taint::has_corroborated_dynamic_exec;
 use crate::taint::text_places::{before_chars, compiled};
 use command_runs::runs_a_command;
 use obfuscated_forms::has_obfuscated_exec_forms;
+use require_vm::RequireVmRuns;
 use patterns::{
     CHARCODE_CONSUMER, CONSTRUCTOR_EXEC, DECODE_PRIMITIVE, EXEC_SINK, EXEC_SINK_NO_DECODE, NEW_CLONE_PREFIX, NUM_ARRAY, REFLECTIVE_EXEC, SINK_NAME, STR_CONCAT_FOLD,
 };
@@ -27,23 +29,58 @@ fn continues_a_name(ch: char) -> bool {
 }
 
 /// Tell whether a sink match's name stands as a whole identifier, not inside a longer name. Takes
-/// the text and the match. Returns the answer, or why the search stopped.
-fn names_a_whole_sink(view: &str, found: &Found<'_>) -> Result<bool, PatternError> {
-    let Some(name) = compiled(&SINK_NAME)?.search(found.as_str())? else { return Ok(true) };
-    let (start, end) = (found.start() + name.start(), found.start() + name.end());
-    if view[..start].chars().next_back().is_some_and(continues_a_name) {
+/// the text and the match's start and end. Returns the answer, or why the search stopped.
+fn names_a_whole_sink(view: &str, start: usize, end: usize) -> Result<bool, PatternError> {
+    let Some(name) = compiled(&SINK_NAME)?.search(&view[start..end])? else { return Ok(true) };
+    let (name_start, name_end) = (start + name.start(), start + name.end());
+    if view[..name_start].chars().next_back().is_some_and(continues_a_name) {
         return Ok(false);
     }
-    Ok(!view[end..].chars().next().is_some_and(continues_a_name))
+    Ok(!view[name_end..].chars().next().is_some_and(continues_a_name))
 }
 
-/// Tell whether a pattern has a match whose sink name stands whole. Takes the pattern and the text.
-/// Returns the answer, or why a search stopped.
-fn has_sink_call(pattern: &Pattern, view: &str) -> Result<bool, PatternError> {
-    for found in pattern.matches_from(view, 0) {
-        if names_a_whole_sink(view, &found?)? {
+/// The next match of one way to find sinks at or after a place, kept until the walk passes it.
+#[derive(Default)]
+struct Ahead {
+    searched_from: Option<usize>,
+    found: Option<(usize, usize)>,
+}
+
+impl Ahead {
+    /// Give the next match at or after a place, searching again only once the walk has passed the
+    /// one kept. Takes the place and the search. Returns the match's start and end, or None.
+    fn from(&mut self, at: usize, search: impl FnOnce(usize) -> Result<Option<(usize, usize)>, PatternError>) -> Result<Option<(usize, usize)>, PatternError> {
+        let stale = match (self.searched_from, self.found) {
+            (None, _) => true,
+            (Some(_), Some((start, _))) => start < at,
+            (Some(_), None) => false,
+        };
+        if stale {
+            self.found = search(at)?;
+            self.searched_from = Some(at);
+        }
+        Ok(self.found)
+    }
+}
+
+/// Tell whether a sink pattern, and `require('vm').runInContext(` when asked, has a match whose
+/// sink name stands whole, walking the matches as one alternation finds them: the first to start,
+/// then the next from where it ends. Takes the pattern, the text and the require-vm table, if the
+/// form counts. Returns the answer, or why a search stopped.
+fn has_sink_call(pattern: &Pattern, view: &str, require_vm: Option<&RequireVmRuns>) -> Result<bool, PatternError> {
+    let (mut by_pattern, mut by_require_vm) = (Ahead::default(), Ahead::default());
+    let mut at = 0;
+    while at <= view.len() {
+        let found = by_pattern.from(at, |from| Ok(pattern.search_from(view, from)?.map(|found| (found.start(), found.end()))))?;
+        let required = match require_vm {
+            Some(runs) => by_require_vm.from(at, |from| runs.first_from(view, from))?,
+            None => None,
+        };
+        let Some((start, end)) = [found, required].into_iter().flatten().min() else { return Ok(false) };
+        if names_a_whole_sink(view, start, end)? {
             return Ok(true);
         }
+        at = if end > start { end } else { end + view[end..].chars().next().map_or(1, char::len_utf8) };
     }
     Ok(false)
 }
@@ -91,7 +128,7 @@ fn has_counting_constructor_call(view: &str, strict: bool) -> Result<bool, Patte
 /// Returns the answer, or why a search stopped.
 pub fn has_exec_sink(source: &str, strict: bool) -> Result<bool, PatternError> {
     let view = fold_string_concats(source)?;
-    if has_sink_call(compiled(&EXEC_SINK)?, &view)?
+    if has_sink_call(compiled(&EXEC_SINK)?, &view, Some(&RequireVmRuns::new(&view)?))?
         || compiled(&REFLECTIVE_EXEC)?.is_match(&view)?
         || has_corroborated_dynamic_exec(&view, strict)?
         || has_obfuscated_exec_forms(&view)?
@@ -105,7 +142,7 @@ pub fn has_exec_sink(source: &str, strict: bool) -> Result<bool, PatternError> {
 /// beside a command runner. Takes the source. Returns the answer, or why a search stopped.
 pub fn has_exec_sink_beyond_decoding(source: &str) -> Result<bool, PatternError> {
     let view = fold_string_concats(source)?;
-    if has_sink_call(compiled(&EXEC_SINK_NO_DECODE)?, &view)?
+    if has_sink_call(compiled(&EXEC_SINK_NO_DECODE)?, &view, Some(&RequireVmRuns::new(&view)?))?
         || compiled(&REFLECTIVE_EXEC)?.is_match(&view)?
         || has_corroborated_dynamic_exec(&view, false)?
         || has_obfuscated_exec_forms(&view)?
@@ -113,7 +150,7 @@ pub fn has_exec_sink_beyond_decoding(source: &str) -> Result<bool, PatternError>
     {
         return Ok(true);
     }
-    Ok(has_sink_call(compiled(&DECODE_PRIMITIVE)?, &view)? && runs_a_command(&view)?)
+    Ok(has_sink_call(compiled(&DECODE_PRIMITIVE)?, &view, None)? && runs_a_command(&view)?)
 }
 
 /// Tell whether source holds a numeric array literal consumed as character codes. Takes the source.

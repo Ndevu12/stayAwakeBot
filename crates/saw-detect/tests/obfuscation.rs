@@ -90,3 +90,28 @@ fn a_minified_random_hunk_added_to_a_formatted_file_is_named_against_it() {
     assert_eq!(analyze_delta(&hunk, &format!("{}\n", "x".repeat(300))), Ok(None));
     assert_eq!(analyze_delta("  \n", ""), Ok(None));
 }
+
+/// The largest file saw reads, in bytes.
+const LARGEST_FILE: usize = 2_000_000;
+
+/// Main's pattern takes time exponential in the comments when the call does not finish: forty
+/// would take it days. Its answer once it finishes is no match, and a match where the call does.
+#[test]
+fn require_vm_behind_a_long_run_of_comments_gets_the_answer_mains_pattern_gives_once_it_finishes() {
+    let unfinished = format!("require({}'x'){}", "/**/".repeat(40), "x".repeat(200));
+    assert_eq!(has_exec_sink(&unfinished, true), Ok(false));
+    assert_eq!(analyze_delta(&unfinished, ""), Ok(None));
+    let finished = format!("require({}'vm').runInContext(code)", "/**/".repeat(40));
+    assert_eq!(has_exec_sink(&finished, false), Ok(true));
+    let long_comment = format!("require(/*{}*/'vm').runInContext(code)", "x".repeat(201));
+    assert_eq!(has_exec_sink(&long_comment, false), Ok(false));
+}
+
+#[test]
+fn escape_runs_one_short_of_a_payload_padded_to_the_largest_file_get_mains_answer() {
+    let unit = format!("{}z", r"\x41".repeat(47));
+    let text = unit.repeat(LARGEST_FILE / unit.len());
+    assert!(text.len() <= LARGEST_FILE && text.len() + unit.len() > LARGEST_FILE);
+    assert_eq!(has_escape_run(&text), Ok(false));
+    assert_eq!(analyze_file(&text, ".js", false), Ok(None));
+}

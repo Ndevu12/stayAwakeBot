@@ -11,10 +11,12 @@ use crate::taint::text_places::Compiled;
 pub(super) static NUM_ARRAY: Compiled = LazyLock::new(|| Pattern::new(r#"\[\s*(?:0x[0-9a-fA-F]+|\d{1,3})\s*(?:,\s*(?:0x[0-9a-fA-F]+|\d{1,3})\s*){7,}\]"#));
 /// A call that turns character codes into text.
 pub(super) static CHARCODE_CONSUMER: Compiled = LazyLock::new(|| Pattern::ignoring_case(r#"fromCharCode|fromCodePoint"#));
-/// A construct that runs code, or decodes it to be run.
-pub(super) static EXEC_SINK: Compiled = LazyLock::new(|| Pattern::ignoring_case(r#"(?<![\w$])eval\s*\(|new\s+Function\s*\(|\bFunction\s*\(\s*[\"']|\batob\s*\(|String\s*[.\[]\s*[\"']?fromCharCode|global\s*\[\s*['\"]!['\"]\s*\]\s*=|\brunInThisContext\s*\(|\brunInNewContext\s*\(|\bvm\s*\.\s*runInContext\s*\(|\brequire\s*\(\s*(?:/\*[\s\S]{0,200}?\*/\s*)*[\"']vm[\"']\s*\)\s*(?:\?\s*)?\.\s*runInContext\s*\(|\bReflect\s*\.\s*(?:apply|construct)\s*\(\s*(?:eval|Function)\b"#));
-/// The constructs that run code, without the decode primitives.
-pub(super) static EXEC_SINK_NO_DECODE: Compiled = LazyLock::new(|| Pattern::ignoring_case(r#"(?<![\w$])eval\s*\(|new\s+Function\s*\(|\bFunction\s*\(\s*[\"']|global\s*\[\s*['\"]!['\"]\s*\]\s*=|\brunInThisContext\s*\(|\brunInNewContext\s*\(|\bvm\s*\.\s*runInContext\s*\(|\brequire\s*\(\s*(?:/\*[\s\S]{0,200}?\*/\s*)*[\"']vm[\"']\s*\)\s*(?:\?\s*)?\.\s*runInContext\s*\(|\bReflect\s*\.\s*(?:apply|construct)\s*\(\s*(?:eval|Function)\b"#));
+/// A construct that runs code, or decodes it to be run. Main's `require('vm').runInContext(` arm,
+/// with its comment loop, is found by `require_vm`.
+pub(super) static EXEC_SINK: Compiled = LazyLock::new(|| Pattern::ignoring_case(r#"(?<![\w$])eval\s*\(|new\s+Function\s*\(|\bFunction\s*\(\s*[\"']|\batob\s*\(|String\s*[.\[]\s*[\"']?fromCharCode|global\s*\[\s*['\"]!['\"]\s*\]\s*=|\brunInThisContext\s*\(|\brunInNewContext\s*\(|\bvm\s*\.\s*runInContext\s*\(|\bReflect\s*\.\s*(?:apply|construct)\s*\(\s*(?:eval|Function)\b"#));
+/// The constructs that run code, without the decode primitives, and without the
+/// `require('vm').runInContext(` arm `require_vm` finds.
+pub(super) static EXEC_SINK_NO_DECODE: Compiled = LazyLock::new(|| Pattern::ignoring_case(r#"(?<![\w$])eval\s*\(|new\s+Function\s*\(|\bFunction\s*\(\s*[\"']|global\s*\[\s*['\"]!['\"]\s*\]\s*=|\brunInThisContext\s*\(|\brunInNewContext\s*\(|\bvm\s*\.\s*runInContext\s*\(|\bReflect\s*\.\s*(?:apply|construct)\s*\(\s*(?:eval|Function)\b"#));
 /// A decode primitive: `atob` or `String.fromCharCode`.
 pub(super) static DECODE_PRIMITIVE: Compiled = LazyLock::new(|| Pattern::ignoring_case(r#"\batob\s*\(|String\s*[.\[]\s*[\"']?fromCharCode"#));
 /// A computed reach for a global that runs code, a double constructor, or a timer given code.

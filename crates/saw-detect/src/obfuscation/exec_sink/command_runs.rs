@@ -40,7 +40,7 @@ pub(super) fn runs_a_command(view: &str) -> Result<bool, PatternError> {
     let mut bindings: Option<Bindings> = None;
     for call in compiled(&COMMAND_RUNNER)?.matches_from(view, 0) {
         let call = call?;
-        if !names_a_whole_sink(view, &call)? {
+        if !names_a_whole_sink(view, call.start(), call.end())? {
             continue;
         }
         if compiled(&BARE_EXEC_CALL)?.is_match_at_start(call.as_str())? {

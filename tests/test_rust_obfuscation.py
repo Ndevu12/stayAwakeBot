@@ -85,6 +85,17 @@ class ObfuscationAnalysisMatchesMain(ProbeCase):
         self.assertTrue(any(mains_answers(*case)["escape_run"] == "raised" for case in cases))
         self._assert_same(cases)
 
+    def test_require_vm_behind_runs_of_comments_gets_mains_answers(self):
+        """Main's pattern for `require('vm').runInContext(` takes time exponential in the comments before the module
+        name when the call does not finish: twenty empty comments take main seconds, forty would take it days. The
+        Rust finds the same match in time that grows with the text; past what main can finish, the Rust tests in
+        saw-detect hold it to the answer main's pattern gives once it finishes."""
+        texts = obfuscation_cases.require_vm_texts(seed=1, count=1500)
+        texts.append("require(" + "/**/" * 20 + "'x')" + "x" * 200)
+        texts.append('var s = "require(' + "/**/" * 20 + "'x')" + "x" * 200 + '";')
+        self.assertTrue(any(execsink._has_exec_sink(text) for text in texts))
+        self._assert_same([(text, "") for text in texts])
+
     def test_the_fixtures_get_mains_answers(self):
         self._assert_same(obfuscation_cases.with_files_before(_fixture_texts(), seed=9))
 
