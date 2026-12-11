@@ -1,15 +1,20 @@
 //! Reads files and walks folders.
 
-use std::collections::BTreeSet;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 mod disk;
+mod error_names;
+mod walk;
+mod windows;
 #[cfg(unix)]
 mod path_text;
 
 pub use disk::{Disk, LocalDisk};
+pub use error_names::python_error_name;
+pub use walk::{walk, Walk};
+pub use windows::{windows, Window};
 #[cfg(unix)]
 pub use path_text::{path_of_text, path_text};
 
@@ -57,6 +62,7 @@ impl std::error::Error for ReadError {}
 /// Returns the identity, or why it could not be read.
 #[cfg(unix)]
 pub fn identity(path: &Path, follow: Follow) -> io::Result<FileId> {
+    use std::fs;
     use std::os::unix::fs::MetadataExt;
     let found = match follow {
         Follow::Links => fs::metadata(path)?,
@@ -178,97 +184,4 @@ pub fn head_and_tail(path: &Path, half: u64, follow: Follow) -> Result<(Vec<u8>,
     let mut tail = Vec::new();
     file.take(half).read_to_end(&mut tail).map_err(ReadError::Unreadable)?;
     Ok((head, tail))
-}
-
-/// One overlapping window of a byte stream.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Window {
-    /// How many lines come before the window.
-    pub lines_before: usize,
-    pub bytes: Vec<u8>,
-}
-
-/// Walk a byte stream in overlapping windows, the last one ending at the end of the stream. Takes
-/// a reader, the stream's size, the window size and the overlap. Returns the windows, or why the
-/// stream could not be read.
-pub fn windows<R: Read>(reader: &mut R, size: u64, window: usize, overlap: usize) -> io::Result<Vec<Window>> {
-    let window = window.max(1);
-    let step = window.saturating_sub(overlap.min(window / 2)).max(1);
-    let size = usize::try_from(size).unwrap_or(usize::MAX);
-    let (mut buffer, mut position, mut lines_before, mut ended) = (Vec::new(), 0usize, 0usize, false);
-    let mut out = Vec::new();
-    loop {
-        while buffer.len() < window && !ended {
-            let mut chunk = vec![0u8; window - buffer.len()];
-            let read = reader.read(&mut chunk)?;
-            ended = read == 0;
-            buffer.extend_from_slice(&chunk[..read]);
-        }
-        if buffer.is_empty() {
-            return Ok(out);
-        }
-        out.push(Window { lines_before, bytes: buffer.clone() });
-        if ended || position + buffer.len() >= size {
-            return Ok(out);
-        }
-        let advance = step.min(size.saturating_sub(window).saturating_sub(position));
-        lines_before += buffer[..advance.min(buffer.len())].iter().filter(|b| **b == b'\n').count();
-        buffer.drain(..advance.min(buffer.len()));
-        position += advance;
-    }
-}
-
-/// What walking a folder found.
-#[derive(Debug, Default)]
-pub struct Walk {
-    /// Every file, relative to the root, in walk order.
-    pub files: Vec<PathBuf>,
-    /// The folder names left out.
-    pub pruned: BTreeSet<String>,
-    /// The folders that could not be listed, relative to the root, and why.
-    pub unwalkable: Vec<(PathBuf, io::Error)>,
-}
-
-/// Walk a folder top-down without entering a linked folder. Takes the root, the folder to walk
-/// under it, and whether a folder name is left out. Returns what the walk found.
-pub fn walk(root: &Path, start: &Path, leave_out: &dyn Fn(&str) -> bool) -> Walk {
-    let mut found = Walk::default();
-    walk_folder(root, start, leave_out, &mut found);
-    found
-}
-
-fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, found: &mut Walk) {
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(error) => {
-            found.unwalkable.push((relative(root, folder), error));
-            return;
-        }
-    };
-    let mut folders = Vec::new();
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let path = entry.path();
-        let is_folder = fs::metadata(&path).is_ok_and(|m| m.is_dir());
-        if !is_folder {
-            found.files.push(relative(root, &path));
-            continue;
-        }
-        let shown = name.to_string_lossy().into_owned();
-        if leave_out(&shown) {
-            found.pruned.insert(shown);
-            continue;
-        }
-        let is_link = entry.file_type().is_ok_and(|t| t.is_symlink());
-        folders.push((path, is_link));
-    }
-    for (path, is_link) in folders {
-        if !is_link {
-            walk_folder(root, &path, leave_out, found);
-        }
-    }
-}
-
-fn relative(root: &Path, path: &Path) -> PathBuf {
-    path.strip_prefix(root).map(Path::to_path_buf).unwrap_or_else(|_| path.to_path_buf())
 }
