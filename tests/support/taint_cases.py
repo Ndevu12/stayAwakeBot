@@ -121,3 +121,22 @@ def rm_flag_texts(seed: int, count: int) -> list[str]:
         spaces = chance.choice([" ", "  ", "\t", " " * chance.randrange(1, 40), "\n", chr(0xa0)])
         texts.append(chance.choice(["rm", "Rm", "xrm", "rm  "]) + chance.choice([" ", "\t"]) + "-" + flags + spaces + chance.choice(ends))
     return texts
+
+
+def shell_variable_texts(seed: int, count: int) -> list[str]:
+    """Put together decoded variables handed to a shell in an argument array or run by a runner, with calls chained
+    on the name and runs of spaces before the comma or bracket, beside a baked blob. Takes the seed and how many.
+    Returns the texts."""
+    chance = random.Random(seed)
+    blob = _blob(chance, 200)
+    heads = ["spawn('sh', ['-c', ", "['bash', '-c', ", "execFileSync('/bin/sh', ['-c', ", "fork('sh',[", "execSync(", "import(",
+             "new Worker("]
+    calls = ["", ".toString()", ".trim()", " . toString ( )", ".a().b()", ".x(1).y(2).z(3).w(4).v(5)", ".f(" + "a" * 81 + ")", ".g(a\n)"]
+    texts = []
+    for _ in range(count):
+        decode = chance.choice(["const x = atob(y);\n", "const x = Buffer.from(y, 'base64');\n", ""])
+        spaces = " " * chance.choice([0, 1, 2, 5, 40, 300])
+        tail = chance.choice([",", "]", ")", "];", ", x", ""])
+        texts.append(decode + f'var b = "{blob}";\n' + chance.choice(heads) + "x" + chance.choice(calls) + spaces + tail
+                     + chance.choice(["", "\nrun(x);\n"]))
+    return texts

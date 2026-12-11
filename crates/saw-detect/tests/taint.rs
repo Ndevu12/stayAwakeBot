@@ -128,3 +128,19 @@ fn imports_behind_a_long_run_of_comments_get_the_answer_mains_patterns_give_once
     let decoded = format!("require({comments}'child_process').execSync(at{}(x))", "ob");
     assert_eq!(has_corroborated_dynamic_exec(&decoded, false), Ok(true));
 }
+
+/// Main's variable tail tries the square of the spaces after a name under every head that reaches
+/// them: at 51,000 spaces main takes minutes to name this dropper. The spaces change nothing.
+#[test]
+fn a_decoded_variable_handed_to_a_shell_behind_long_spaces_is_a_dropper() {
+    for spaces in [20, 60_000] {
+        let text = format!(
+            "const x = at{}(y);\nvar b = \"{}\";\n{}'-c',z{};\nrun(['sh', '-c', x]);\n",
+            "ob",
+            blob(),
+            "['sh',".repeat(14),
+            " ".repeat(spaces)
+        );
+        assert_eq!(detect_dropper(&text), Ok(Some(RUN_AS_SHELL_COMMAND)));
+    }
+}

@@ -32,7 +32,9 @@ const HEX_BLOB_MIN_ENTROPY: f64 = 3.5;
 const INDIRECT_SINK_WINDOW: usize = 300;
 /// The most decode assignments looked at, so a hostile file cannot make the walk long.
 pub(crate) const MAX_DECODE_VARS: usize = 50;
-const DECODED_ARG_TAIL: &str = r"\s*(?:\.\s*[\w$]+\s*\([^)]*\))*\s*[,)]";
+/// Main writes this \s*(?:\.\s*[\w$]+\s*\([^)]*\))*\s*[,)]; taking the second run of spaces only
+/// after a call tries the same ends in the same order without the square of the spaces.
+const DECODED_ARG_TAIL: &str = r"\s*(?:(?:\.\s*[\w$]+\s*\([^)]*\))+\s*)?[,)]";
 
 /// Tell whether a decode is nested straight into a command runner, a dynamic import or a worker.
 /// Takes the source. Returns the answer, or why a search stopped.
