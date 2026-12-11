@@ -2,4 +2,5 @@
 
 pub mod examiner;
 pub mod judge;
+pub mod ledger;
 pub mod policy;

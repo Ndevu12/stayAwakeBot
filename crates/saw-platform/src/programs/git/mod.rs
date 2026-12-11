@@ -2,6 +2,8 @@
 
 pub mod allowlist;
 pub mod contexts;
+pub mod inside_a_repository;
+pub mod notice;
 pub mod program;
 pub mod waiting;
 
@@ -11,6 +13,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 pub use contexts::Context;
+pub use notice::Notice;
 pub use program::{is_standin, real_git};
 
 use crate::programs::{self, Finished, Invocation, RunError};
@@ -251,6 +254,12 @@ impl Pass {
 
     fn record(&self, line: String) {
         self.stalled.lock().expect("the record is never poisoned").push(line);
+    }
+
+    /// Return what this pass found about each repository it was asked about: whether every git
+    /// command there would wait.
+    pub fn answers(&self) -> BTreeMap<PathBuf, bool> {
+        self.answers.lock().expect("the answers are never poisoned").iter().map(|(k, v)| (k.clone(), *v)).collect()
     }
 
     /// Return the commands this pass did not run or that did not answer, in order.
