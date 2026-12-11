@@ -2,8 +2,8 @@
 installed-package audit does."""
 import unittest
 
-from tests.support.installed_package_audit_cases import (MARKER, InstalledPackageAuditCase, install_packages, npm_lock,
-                                                         write_file)
+from tests.support.installed_package_audit_cases import (LONE_SURROGATE, MARKER, InstalledPackageAuditCase, install_packages,
+                                                         npm_lock, read_findings, write_file)
 
 
 class NamesNotUtf8AreAuditedAsMain(InstalledPackageAuditCase):
@@ -19,13 +19,14 @@ class NamesNotUtf8AreAuditedAsMain(InstalledPackageAuditCase):
         write_file(named / "node_modules" / "deep" / "lib" / "\udcfe.js", f"const x = {MARKER};\n")
         self.case("names not UTF-8", named, *self.real)
         self.assert_probe_matches()
-        loaders = [[finding["path"] for finding in main["findings"] if finding["signature_id"] == "installed-entry-loader"]
+        loaders = [[finding for finding in read_findings(main) if finding["signature_id"] == "installed-entry-loader"]
                    for main in self.expected]
         self.assertEqual([len(found) for found in loaders], [1, 2])
-        self.assertTrue(all(isinstance(path, dict) for found in loaders for path in found), loaders)
-        ghosts = [finding["path"] for main in self.expected for finding in main["findings"]
+        self.assertTrue(all(LONE_SURROGATE.search(finding["path"]) and LONE_SURROGATE.search(finding["evidence"])
+                            for found in loaders for finding in found), loaders)
+        ghosts = [finding["path"] for main in self.expected for finding in read_findings(main)
                   if finding["signature_id"] == "ghost-package"]
-        self.assertTrue(ghosts and all(isinstance(path, dict) for path in ghosts), ghosts)
+        self.assertTrue(ghosts and all(LONE_SURROGATE.search(path) for path in ghosts), ghosts)
 
 
 if __name__ == "__main__":

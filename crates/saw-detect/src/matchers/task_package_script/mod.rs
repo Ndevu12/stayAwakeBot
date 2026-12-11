@@ -78,7 +78,7 @@ fn judge(at: usize, tasks: &[Value], task_file: &Value, tasks_path: &str, judgin
                     let shown: String = command.with_surrogates_replaced().chars().take(90).collect();
                     let mut finding = finding_of(judging.signature, package_path);
                     let script_shown = script.with_surrogates_replaced();
-                    finding.evidence = Some(format!("task '{label}' in {tasks_path} runs '{script_shown}': {shown}"));
+                    finding.evidence = Some(format!("task '{label}' in {tasks_path} runs '{script_shown}': {shown}").into());
                     finding.vector = Some(judging.signature.category());
                     finding.also_reads = vec![tasks_path.to_string()];
                     found.push(MatchedFinding { finding, matched_text: None });

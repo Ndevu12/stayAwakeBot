@@ -42,7 +42,7 @@ fn threshold_of(signature: &Signature) -> i64 {
 fn emit(signature: &Signature, path: &str, evidence: String, line: Option<u64>) -> MatchedFinding {
     let mut finding = finding_of(signature, path);
     finding.line = line;
-    finding.evidence = Some(evidence);
+    finding.evidence = Some(evidence.into());
     finding.vector = Some(signature.category());
     finding.composed_evidence = true;
     MatchedFinding { finding, matched_text: None }

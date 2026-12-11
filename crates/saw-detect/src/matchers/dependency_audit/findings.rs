@@ -27,7 +27,7 @@ fn cited(osv_id: Option<&SurrogateText>) -> String {
 /// the fix and the advisory's link. Returns the finding.
 fn with_fix(signature: &Signature, path: &str, evidence: String, fix: DependencyFix, reference: Option<String>) -> Finding {
     let mut finding = finding_of(signature, path);
-    finding.evidence = Some(evidence);
+    finding.evidence = Some(evidence.into());
     finding.vector = Some(signature.category());
     finding.fix_advice = Some(fix.advice);
     finding.dependency_state = Some(fix.state.to_string());

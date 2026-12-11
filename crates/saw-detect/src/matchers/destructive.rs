@@ -58,7 +58,7 @@ impl Matcher for DestructiveMatcher {
             let chosen = if verdict.secure { secure.or(plain) } else { plain.or(secure) };
             let Some(signature) = chosen else { continue };
             let mut finding = finding_of(signature, &path);
-            finding.evidence = Some(format!("{}{note}", verdict.reason));
+            finding.evidence = Some(format!("{}{note}", verdict.reason).into());
             finding.vector = Some("destructive-wipe".to_string());
             finding.composed_evidence = true;
             findings.push(MatchedFinding { finding, matched_text: None });

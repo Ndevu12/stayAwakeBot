@@ -84,7 +84,7 @@ impl Matcher for NpmManifestMatcher {
                         finding.severity = severity_of(signature.stated_at("severity", &path));
                         finding.line = line;
                         let shown: String = command.with_surrogates_replaced().chars().take(80).collect();
-                        finding.evidence = Some(format!("{}: {shown}", key.with_surrogates_replaced()));
+                        finding.evidence = Some(format!("{}: {shown}", key.with_surrogates_replaced()).into());
                         finding.vector = Some(signature.category());
                         findings.push(MatchedFinding { finding, matched_text: None });
                     }

@@ -100,7 +100,7 @@ impl SymlinkMatcher {
 /// the finding.
 fn emit(signature: &Signature, path: &str, evidence: String) -> MatchedFinding {
     let mut finding = finding_of(signature, path);
-    finding.evidence = Some(evidence);
+    finding.evidence = Some(evidence.into());
     finding.vector = Some(signature.category());
     finding.composed_evidence = true;
     MatchedFinding { finding, matched_text: None }
