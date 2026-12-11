@@ -93,6 +93,35 @@ reappearing one variant deeper, close it with one rule at the right depth, then 
 a recorded residual, not another patch. Size the check to the risk — a verbatim move with a measured
 differential needs a light check, not a full round.
 
+### When the holes keep coming
+
+Decide what clean means before the first round, and stop when it is met:
+
+- no silent fail-open on the common path;
+- no regression against `main`: no missed detection, no new false alarm;
+- no false claim in output or docs;
+- every residual named.
+
+Then triage each finding before fixing it:
+
+- **Likely, or silent and serious:** fix it in this change, then re-verify fresh.
+- **Rare and of low value:** close the whole class with one structural mitigation that fails closed,
+  name what it costs, and stop. A mitigation that only shrinks what is called clean cannot
+  under-alarm, and needs no new round.
+- **A gap `main` has too:** it does not hold this change back. Close it here when it is likely or
+  serious and this change is the place for it: going beyond `main` is an upgrade, with a test that
+  proves it. Otherwise it gets one outcome, fixed in a named slice or planned for later, recorded
+  privately and never in public text.
+- **A broken common case** (a normal workflow stalls, misses, or warns falsely) is what justifies a
+  redesign. An edge case never does.
+
+Ship the working increment with the serious findings fixed. The rest are recorded follow-ups, not
+another round.
+
+**The gate is a design oracle.** When rounds keep holing the same check one variant deeper, the check
+or the way it proves is wrong. Stop patching it. Removing or narrowing a check is the maintainer's
+call, and needs its own hunt for missed detections against `main` first.
+
 On the Rust rebuild, refuter rounds are the exception for now: see `rust-rebuild`.
 
 Related: `working-with-this-codebase`, `before-publishing`, `rust-rebuild`.

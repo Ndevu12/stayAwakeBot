@@ -21,7 +21,10 @@ until it replaces `main` whole. These rules hold until that merge.
   shared corpus, byte for byte, except the changes the plan lists. A difference that is not listed is
   a defect, whichever side looks better.
 - **Port `main`'s behaviour faithfully,** module by module, into the decided crates, and shape it
-  into the one engine as you go. Parity with `main` at command level is the definition of done.
+  into the one engine as you go. Parity with `main` at command level is the minimum for done.
+- **Parity is the floor, never the ceiling.** Where the rebuild finds it necessary to go beyond
+  `main` (a finding kept that `main` loses, a check `main` lacks), it upgrades. Each upgrade is a
+  difference the plan lists, with a test that shows `main`'s answer beside the better one.
 - **Every defect found gets one outcome:** fixed in a named slice, with a test that reproduces it and
   a difference from `main` the plan lists; or planned for after the rebuild. Both are recorded in the
   maintainer's ledger. "Noted for later" is not an outcome.
@@ -46,6 +49,9 @@ The rebuild moves fast without downgrading the tool.
   the answers are compared. Add CI green on every platform, and one mutation on the riskiest line.
 - **Refuter rounds are the exception on the rebuild for now,** run when the maintainer asks for one.
   `CLAUDE.md`'s refuter gate is for security changes on `main`.
+- **A round that does run goes until clean,** as `briefing-agents` sets out. Parity with `main` is
+  the least it must reach. A hole `main` also has is fixed here when this change is the place for
+  it, or gets its outcome in the ledger.
 - **One pull request per slice,** small enough to review: files near 200 lines, split by concern.
 
 ## Where Rust code and tests live
