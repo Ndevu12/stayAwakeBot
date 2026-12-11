@@ -1,7 +1,8 @@
-//! Writes out each `$'…'` string of a command line as bash reads it.
+//! Writes out each `$'…'` string of a command line as bash reads it, lone surrogates kept in place.
 
 use std::sync::LazyLock;
 
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::encodings::unicode_escape::decode;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::shell_words::quote;
@@ -12,9 +13,9 @@ static ANSI_C: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Patter
 
 /// Write out each `$'…'` string of a command line, quoted for the shell, leaving one that does not
 /// decode as written. Takes the text. Returns the new text, or why a search stopped.
-pub fn ansi_c_decoded(text: &str) -> Result<String, PatternError> {
-    compiled(&ANSI_C)?.replace_all(text, &mut |found| match decode(found.group(1).unwrap_or_default()) {
-        Ok(decoded) => quote(&decoded),
-        Err(_) => found.as_str().to_string(),
+pub fn ansi_c_decoded(text: SurrogateStr<'_>) -> Result<SurrogateText, PatternError> {
+    compiled(&ANSI_C)?.replace_all_text(text, &mut |found| match decode(found.group(1).unwrap_or(SurrogateStr::Text(""))) {
+        Ok(decoded) => quote(decoded.view()),
+        Err(_) => found.as_text().to_text(),
     })
 }

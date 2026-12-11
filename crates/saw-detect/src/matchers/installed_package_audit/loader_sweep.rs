@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use saw_model::finding::Finding;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::patterns::PatternError;
 
 use crate::dependencies::installed::{InstalledPackage, InstalledTree, ScanPlace};
@@ -69,7 +69,7 @@ impl LoaderSweep<'_> {
             if budgeted {
                 self.budget -= i64::try_from(text.chars().count()).unwrap_or(i64::MAX);
             }
-            if let Some(hit) = self.check.check(&text, self.corroborators)? {
+            if let Some(hit) = self.check.check(SurrogateStr::Text(&text), self.corroborators)? {
                 return Ok(Some(hit));
             }
         }
