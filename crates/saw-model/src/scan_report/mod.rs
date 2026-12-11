@@ -3,13 +3,16 @@
 //! scan output reads it, so the verdict and the counts are worked out here once.
 
 mod counts;
+pub mod dependency_actions;
 mod result;
+mod standing;
 
 use serde::{Deserialize, Serialize};
 
 use crate::documents::scan::{RunSummary, SCAN_SCHEMA_VERSION, ScanDocument, Severity};
 
 pub use result::ScanResult;
+pub use standing::{Standing, folder_and_path};
 
 /// A whole scan run: when it was made and the result of each target.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
