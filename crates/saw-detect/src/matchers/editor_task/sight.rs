@@ -2,6 +2,7 @@
 //! terminal that does not come forward or does not show its command.
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{EDITOR_PLATFORMS, has_key};
 
@@ -12,7 +13,7 @@ const TASKS_OF_THEIR_OWN: [&str; 3] = ["$customized", "shell", "process"];
 #[derive(Debug, Clone, Default)]
 struct Shown {
     echo: Option<bool>,
-    reveal: Option<String>,
+    reveal: Option<SurrogateText>,
 }
 
 impl Shown {
@@ -23,7 +24,7 @@ impl Shown {
 
     /// Tell whether the settings keep a task's run from view. Returns the answer.
     fn out_of_sight(&self) -> bool {
-        self.reveal.as_deref().is_some_and(|reveal| OUT_OF_SIGHT.contains(&reveal)) || self.echo == Some(false)
+        self.reveal.as_ref().is_some_and(|reveal| reveal.view().is_one_of(&OUT_OF_SIGHT)) || self.echo == Some(false)
     }
 }
 
@@ -55,7 +56,7 @@ fn shown_by_block(presentation: &Value) -> Shown {
             Some(Value::Bool(echo)) => Some(echo),
             _ => None,
         },
-        reveal: presentation.get("reveal").and_then(|reveal| reveal.as_text_replacing_surrogates()).map(|reveal| reveal.to_lowercase()),
+        reveal: presentation.get("reveal").and_then(|reveal| reveal.to_surrogate_text()).map(|reveal| reveal.view().lowercase()),
     }
 }
 
@@ -68,7 +69,7 @@ fn presentation(scope: Option<&Value>) -> Shown {
             Some(Value::Bool(echo)) => Some(echo),
             _ => None,
         },
-        reveal: scope.get("showOutput").and_then(|shown| shown.as_text_replacing_surrogates()).map(|shown| shown.to_lowercase()),
+        reveal: scope.get("showOutput").and_then(|shown| shown.to_surrogate_text()).map(|shown| shown.view().lowercase()),
     };
     let block = scope.get("presentation").filter(|block| truthy(Some(block))).or_else(|| scope.get("terminal"));
     match block.filter(|block| block.as_map().is_some()) {

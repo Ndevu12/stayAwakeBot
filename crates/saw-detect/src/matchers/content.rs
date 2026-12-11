@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateStr;
 
 use crate::matchers::base::{evidence, globs_ok};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
@@ -22,19 +23,19 @@ static PYTHON_EXEC_SINK: LazyLock<Result<Pattern, PatternError>> = LazyLock::new
 
 /// Answers whether text carries the property a signature's `corroborate` field names.
 pub struct Corroborators {
-    exec_sink: Box<dyn Fn(&str) -> bool + Send + Sync>,
+    exec_sink: Box<dyn Fn(SurrogateStr<'_>) -> bool + Send + Sync>,
 }
 
 impl Corroborators {
     /// Build the corroborators. Takes the check of whether text runs code beyond decoding it.
     /// Returns them.
-    pub fn new(exec_sink: Box<dyn Fn(&str) -> bool + Send + Sync>) -> Corroborators {
+    pub fn new(exec_sink: Box<dyn Fn(SurrogateStr<'_>) -> bool + Send + Sync>) -> Corroborators {
         Corroborators { exec_sink }
     }
 
     /// Tell whether text carries a named property. Takes the name and the text. Returns the answer,
     /// None when the name is not a known property, or why a search stopped.
-    pub fn holds(&self, name: &str, text: &str) -> Result<Option<bool>, PatternError> {
+    pub fn holds(&self, name: &str, text: SurrogateStr<'_>) -> Result<Option<bool>, PatternError> {
         Ok(match name {
             "exec-sink" => Some((self.exec_sink)(text)),
             "runs-fetched-stage" => Some(self.runs_fetched_stage(text)?),
@@ -44,14 +45,14 @@ impl Corroborators {
 
     /// Tell whether code runs a fetched stage: an exec sink, or a Python process spawn. Takes the
     /// text. Returns the answer, or why the pattern does not compile or its search stopped.
-    fn runs_fetched_stage(&self, window: &str) -> Result<bool, PatternError> {
-        Ok((self.exec_sink)(window) || PYTHON_EXEC_SINK.as_ref().map_err(Clone::clone)?.is_match(window)?)
+    fn runs_fetched_stage(&self, window: SurrogateStr<'_>) -> Result<bool, PatternError> {
+        Ok((self.exec_sink)(window) || PYTHON_EXEC_SINK.as_ref().map_err(Clone::clone)?.is_match_text(window)?)
     }
 }
 
 /// Tell whether text carries a named property, an unknown name counting as carried. Takes the
 /// corroborators, the name and the text. Returns the answer, or why a search stopped.
-pub fn corroborated_whole(corroborators: &Corroborators, name: &str, text: &str) -> Result<bool, PatternError> {
+pub fn corroborated_whole(corroborators: &Corroborators, name: &str, text: SurrogateStr<'_>) -> Result<bool, PatternError> {
     Ok(corroborators.holds(name, text)?.unwrap_or(true))
 }
 
@@ -61,7 +62,7 @@ pub fn corroborated_whole(corroborators: &Corroborators, name: &str, text: &str)
 fn corroborated(corroborators: &Corroborators, name: &str, text: &str, start: usize, end: usize) -> Result<bool, PatternError> {
     let before = text[..start].char_indices().rev().nth(CORROBORATION_RADIUS - 1).map_or(0, |(at, _)| at);
     let after = text[end..].char_indices().nth(CORROBORATION_RADIUS).map_or(text.len(), |(at, _)| end + at);
-    corroborated_whole(corroborators, name, &text[before..after])
+    corroborated_whole(corroborators, name, SurrogateStr::Text(&text[before..after]))
 }
 
 /// List the signatures one text carries, matched the way the content scan matches a file. Takes the

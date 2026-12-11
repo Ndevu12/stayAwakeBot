@@ -3,6 +3,7 @@
 
 use saw_platform::files::Disk;
 use saw_utils::characters::is_space;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::shell_words::{Splitting, split};
 
 use super::surface::ExecSurface;
@@ -64,10 +65,12 @@ fn parent(path: &str) -> String {
 }
 
 /// Split a command line into words as `shlex.split` does, or at white space when it does not
-/// split. Takes the command line. Returns the words.
+/// split. Takes the command line, Rust text read from a file. Returns the words.
 pub fn words(text: &str) -> Vec<String> {
-    split(text, Splitting { operators: false, comments: false })
-        .unwrap_or_else(|_| text.split(is_space).filter(|word| !word.is_empty()).map(String::from).collect())
+    match split(text, Splitting { operators: false, comments: false }) {
+        Ok(words) => words.iter().map(SurrogateText::with_surrogates_replaced).collect(),
+        Err(_) => text.split(is_space).filter(|word| !word.is_empty()).map(String::from).collect(),
+    }
 }
 
 /// Tell whether a path leads under a shared scratch folder, read as written. Takes the path and the
