@@ -1,6 +1,6 @@
-//! Examines the folder a request on standard input names with the matchers that need no git or
-//! advisory store, judges what they found, and prints the result in main's form. Used to compare
-//! the engine's examination with main's scan of a target.
+//! Examines the folder a request on standard input names with the matchers that need no advisory
+//! store, asking git about it, judges what they found, and prints the result in main's form. Used to
+//! compare the engine's examination with main's scan of a target.
 
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -13,6 +13,7 @@ use saw_detect::matchers::config_secret::ConfigSecretMatcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_detect::matchers::destructive::{DestructiveMatcher, WipeVerdict};
 use saw_detect::matchers::filename::FilenameMatcher;
+use saw_detect::matchers::git_exec_surface::{GitExecSurfaceMatcher, SawsOwnHooks};
 use saw_detect::matchers::heuristic::HeuristicMatcher;
 use saw_detect::matchers::npm_manifest::NpmManifestMatcher;
 use saw_detect::matchers::obfuscation::ObfuscationMatcher;
@@ -23,11 +24,14 @@ use saw_detect::matchers::workflow::WorkflowMatcher;
 use saw_detect::signatures::Signature;
 use saw_engine::examiner::examine::examine;
 use saw_engine::examiner::folder::Folder;
-use saw_engine::examiner::local::LocalTarget;
+use saw_engine::examiner::local::{GitAccess, LocalTarget};
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::judge::judge;
 use saw_engine::policy::{PolicyRequest, ScanOptions, Switches, resolve};
 use saw_model::documents::scan::TargetResult;
+use saw_platform::env::Environment;
+use saw_platform::programs::git::{Folders, Git};
+use saw_platform::sandbox::Sandbox;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn stand_in_wipe(text: &str) -> Option<WipeVerdict> {
@@ -46,6 +50,13 @@ fn stand_in_dependency_cache(resolved: &str) -> bool {
     resolved.split('/').any(|part| part == "dependency-cache")
 }
 
+fn stand_in_saws_own_hooks() -> SawsOwnHooks {
+    SawsOwnHooks {
+        claims_to_be_saws: Box::new(|text| text.contains("STAND-IN SAW HOOK")),
+        is_exactly_saws: Box::new(|text| text.contains("STAND-IN UNALTERED")),
+    }
+}
+
 fn matchers(every: &[Signature]) -> MatcherSet {
     let corroborators = || Corroborators::new(Box::new(|_| false));
     let built: Vec<Box<dyn Matcher>> = vec![
@@ -60,6 +71,7 @@ fn matchers(every: &[Signature]) -> MatcherSet {
         Box::new(SymlinkMatcher::new(Box::new(stand_in_dependency_cache))),
         Box::new(TaskPackageScriptMatcher::new(corroborators(), every.to_vec())),
         Box::new(ConfigSecretMatcher),
+        Box::new(GitExecSurfaceMatcher::new(corroborators(), every.to_vec(), stand_in_saws_own_hooks(), Box::new(stand_in_analysis))),
     ];
     MatcherSet::new(built)
 }
@@ -96,7 +108,16 @@ fn main() -> Result<(), String> {
         Some(names) => whole.narrowed_to(names.iter().filter_map(|name| name.as_str().map(|name| SurrogateText::Text(name.into()))).collect()),
         None => whole,
     };
-    let target = LocalTarget::new(folder, &options, PathBuf::from("/nonexistent-home"), None);
+    let sandbox = Sandbox::new(Environment::from_process());
+    let scratch = sandbox.scratch();
+    let folders = Folders {
+        empty_hooks: scratch.new_dir("git hooks", None).map_err(|error| error.to_string())?,
+        neutral: scratch.new_dir("git neutral", None).map_err(|error| error.to_string())?.join("dir"),
+    };
+    std::fs::create_dir_all(&folders.neutral).map_err(|error| error.to_string())?;
+    let git = Git::new(folders, sandbox.env().variables().clone());
+    let home = PathBuf::from(request["home"].as_str().unwrap_or("/nonexistent-home"));
+    let target = LocalTarget::new(folder, &options, home, Some(GitAccess { git: &git, pass: None, scratch }));
     let evidence = examine(&target, &matchers(&every), signatures);
     let judged = judge(evidence, policy.allowlist(), &signatures.every_signature());
     println!("{}", serde_json::to_string(&TargetResult::from(&judged)).map_err(|error| error.to_string())?);
