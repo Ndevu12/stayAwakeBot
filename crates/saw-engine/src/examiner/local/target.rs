@@ -6,6 +6,7 @@ use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
+use saw_platform::programs::git::exec_surface::read_exec_surface;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{LocalTarget, written};
@@ -50,7 +51,10 @@ impl Target for LocalTarget<'_> {
         Some(GitExecView {
             root: written(self.folder.root()),
             max_file_bytes: u64::try_from(self.options.max_file_bytes).unwrap_or(0),
-            surface: self.exec_surface.clone()?,
+            surface: self
+                .exec_surface
+                .get_or_init(|| self.git.and_then(|access| read_exec_surface(access.git, access.pass, self.folder.root())))
+                .clone()?,
             disk: &self.disk,
         })
     }

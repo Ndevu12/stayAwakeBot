@@ -4,7 +4,7 @@
 mod links;
 mod target;
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -38,7 +38,7 @@ pub struct LocalTarget<'a> {
     names_one_file: bool,
     git: Option<GitAccess<'a>>,
     history: Option<GitHistory<'a>>,
-    exec_surface: Option<ExecSurface>,
+    exec_surface: OnceCell<Option<ExecSurface>>,
     home: PathBuf,
     disk: LocalDisk,
     #[cfg(unix)]
@@ -86,7 +86,7 @@ impl<'a> LocalTarget<'a> {
             names_one_file: false,
             git,
             history,
-            exec_surface: None,
+            exec_surface: OnceCell::new(),
             disk: LocalDisk::new(home.clone()),
             home,
             notes,
@@ -134,9 +134,10 @@ impl<'a> LocalTarget<'a> {
         LocalTarget { names_one_file: true, ..self }
     }
 
-    /// Give the target what git runs for its repository. Takes the surface. Returns the target.
+    /// Give the target what git runs for its repository, in place of reading it with git. Takes the
+    /// surface. Returns the target.
     pub fn with_exec_surface(self, surface: ExecSurface) -> LocalTarget<'a> {
-        LocalTarget { exec_surface: Some(surface), ..self }
+        LocalTarget { exec_surface: OnceCell::from(Some(surface)), ..self }
     }
 
     /// Return the folder the target reads. Returns it.
