@@ -5,7 +5,8 @@ the clean targets counted instead of listed, and the findings left to the full r
 One difference is named and fixed in the rebuild (#2081): main cuts saw's own evidence at 300
 characters mid-word, so a merge finding loses how much of it is still in the working tree and who made
 it. The rebuild keeps the opening and the closing clauses with "…" between, still at most 300
-characters, and shows short evidence whole."""
+characters, and shows short evidence whole. Main's Python keeps its cut, so this difference stays until
+the cutover."""
 import json
 import shutil
 import subprocess
