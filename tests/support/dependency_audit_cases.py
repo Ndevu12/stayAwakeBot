@@ -23,7 +23,7 @@ from tests.bots.security._osv_fixtures import mal_record, osv_zip, vuln_record
 from tests.support.matcher_findings import written_as_json
 from tests.support.older_pythons import DECODING_TOO_DEEP_FOR_PYTHON_3_11, decoding_as_deep_as_python_3_12, worded_as_this_python_words_it
 from tests.support.rust_probe import ProbeCase
-from tests.test_rust_advisory_database import _NOW, _FixedNow, _lines, _manifest, _stored, _write
+from tests.test_rust_advisory_database import _NOW, _FixedNow, _lines, _manifest, _stored, _write, with_the_kits_icon
 from tests.test_rust_resolvers import snapshot
 
 MAIN_TEST_MODULES = ("test_dependency_audit", "test_coverage_note_unaudited_ecosystem", "test_advisory_tier", "test_store_corpus",
@@ -116,7 +116,7 @@ def main_answer(folder: Path, database: Path, options: dict, signatures, notes=(
         return out
     matcher = DependencyAuditMatcher(store_factory=lambda sigs: AdvisoryStore.default(sigs, cache_dir=database))
     served = load_signatures(signatures).get("dependency-audit", [])
-    with mock.patch.object(db, "print", lambda text, **_: printed.append(text), create=True), \
+    with mock.patch.object(db, "print", lambda text, **_: printed.append(with_the_kits_icon(text)), create=True), \
             mock.patch.object(datetime, "datetime", _FixedNow), mock.patch.object(external_auditors, "run_external_audit", stand_in):
         try:
             found = matcher.scan(target, served)
