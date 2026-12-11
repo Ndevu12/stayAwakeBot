@@ -4,12 +4,14 @@
 
 mod counts;
 mod result;
+mod standing;
 
 use serde::{Deserialize, Serialize};
 
 use crate::documents::scan::{RunSummary, SCAN_SCHEMA_VERSION, ScanDocument, Severity};
 
 pub use result::ScanResult;
+pub use standing::{Standing, folder_and_path};
 
 /// A whole scan run: when it was made and the result of each target.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
