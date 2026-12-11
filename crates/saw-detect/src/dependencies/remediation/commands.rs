@@ -44,7 +44,7 @@ fn quoted(name: &SurrogateText, version: &SurrogateText) -> Result<Option<(Strin
     if !matches_whole(&PLAIN_NAME, name)? || !matches_whole(&PLAIN_VERSION, version)? {
         return Ok(None);
     }
-    Ok(Some((quote(&name.with_surrogates_replaced()), quote(&version.with_surrogates_replaced()))))
+    Ok(Some((quote(name).with_surrogates_replaced(), quote(version).with_surrogates_replaced())))
 }
 
 /// Build the command that removes a package. Takes its ecosystem, as a package type or an OSV

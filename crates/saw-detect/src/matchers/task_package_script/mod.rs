@@ -4,6 +4,7 @@
 mod script_names;
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
 
 use crate::matchers::base::{ContentCheck, build_confirmed_loader_check, load_file};
 use crate::matchers::content::Corroborators;
@@ -60,28 +61,30 @@ fn package_scripts(target: &dyn Target, files: &[String]) -> Result<Vec<(String,
 fn judge(at: usize, tasks: &[Value], task_file: &Value, tasks_path: &str, judging: &Judging<'_>) -> Result<Vec<MatchedFinding>, MatcherError> {
     let task = &tasks[at];
     let mut found = Vec::new();
-    let mut seen: Vec<(String, String)> = Vec::new();
-    let mut pending: std::collections::VecDeque<(String, u32)> = task_scripts(at, tasks, task_file, 0).into_iter().map(|name| (name, 0)).collect();
+    let mut seen: Vec<(String, SurrogateText)> = Vec::new();
+    let mut pending: std::collections::VecDeque<(SurrogateText, u32)> = task_scripts(at, tasks, task_file, 0).into_iter().map(|name| (name, 0)).collect();
     while let Some((name, hops)) = pending.pop_front() {
-        for script in [format!("pre{name}"), name.clone(), format!("post{name}")] {
+        let prefixed = |prefix: &'static str| joined([SurrogateStr::Text(prefix), name.view()], "");
+        for script in [prefixed("pre"), name.clone(), prefixed("post")] {
             for (package_path, scripts) in &judging.packages {
-                let Some(command) = text(scripts.get(&script).as_ref()) else { continue };
+                let Some(command) = text(scripts.get_by(script.view()).as_ref()) else { continue };
                 let key = (package_path.clone(), script.clone());
                 if seen.contains(&key) {
                     continue;
                 }
                 seen.push(key);
-                if runs_a_payload(&command, judging.loader_check, &judging.font_tools)? {
+                if runs_a_payload(command.view(), judging.loader_check, &judging.font_tools)? {
                     let label = task.get("label").map_or_else(|| "?".to_string(), |label| label.display_text());
-                    let shown: String = command.chars().take(90).collect();
+                    let shown: String = command.with_surrogates_replaced().chars().take(90).collect();
                     let mut finding = finding_of(judging.signature, package_path);
-                    finding.evidence = Some(format!("task '{label}' in {tasks_path} runs '{script}': {shown}"));
+                    let script_shown = script.with_surrogates_replaced();
+                    finding.evidence = Some(format!("task '{label}' in {tasks_path} runs '{script_shown}': {shown}"));
                     finding.vector = Some(judging.signature.category());
                     finding.also_reads = vec![tasks_path.to_string()];
                     found.push(MatchedFinding { finding, matched_text: None });
                 }
                 if hops < MOST_HOPS {
-                    pending.extend(scripts_a_line_runs(&command).into_iter().map(|nested| (nested, hops + 1)));
+                    pending.extend(scripts_a_line_runs(command.view()).into_iter().map(|nested| (nested, hops + 1)));
                 }
             }
         }

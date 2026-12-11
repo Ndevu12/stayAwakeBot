@@ -13,6 +13,7 @@ from stayawake.bots.security.targets.base import ScanOptions, Target
 from tests.support import samples
 from tests.support.config_secret_cases import write_config_secret_cases
 from tests.support.editor_task_cases import write_task_cases
+from tests.support.lone_surrogate_cases import write_lone_surrogate_cases
 from tests.support.structural_cases import write_structural_cases
 from tests.support.workflow_cases import write_workflow_cases
 from tests.support.symlink_cases import named_target, run_main_symlink, stored_target, write_symlink_cases
@@ -139,7 +140,8 @@ class MatchersMatchMain(ProbeCase):
         folders += [projects / "clean", projects / "infected", REPO_ROOT / "tests" / "bots" / "security", cases]
         linked = write_symlink_cases(self.work)
         folders += [linked, write_task_cases(self.work / "tasks"), write_workflow_cases(self.work / "workflows"),
-                    write_structural_cases(self.work / "structural"), write_config_secret_cases(self.work / "configs")]
+                    write_structural_cases(self.work / "structural"), write_config_secret_cases(self.work / "configs"),
+                    write_lone_surrogate_cases(self.work / "lone-surrogates")]
         targets = [(Target(folder, folder.name, ScanOptions()), PORTED) for folder in folders]
         targets.append((Target(cases, "cases", ScanOptions(max_file_bytes=4096, scan_build_outputs=True)), PORTED))
         return targets + [(named_target(linked), ("symlink",)), (stored_target(cases), ("symlink",))]

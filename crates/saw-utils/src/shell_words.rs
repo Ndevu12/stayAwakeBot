@@ -1,11 +1,16 @@
 //! Splits a command line into words the way Python's `shlex` splits it in POSIX mode, every run of
-//! characters that is not white space one word, and quotes text for a POSIX shell.
+//! characters that is not white space one word, and quotes text for a POSIX shell, lone surrogates
+//! kept in place as Python keeps them.
 
-const WHITESPACE: [char; 4] = [' ', '\t', '\r', '\n'];
-const QUOTES: [char; 2] = ['\'', '"'];
-const PUNCTUATION: [char; 7] = ['(', ')', ';', '<', '>', '|', '&'];
-const COMMENT: char = '#';
-const ESCAPE: char = '\\';
+use crate::encodings::surrogate_text::{SurrogateStr, SurrogateText, SurrogateTextBuilder, joined};
+
+const WHITESPACE: [u32; 4] = [' ' as u32, '\t' as u32, '\r' as u32, '\n' as u32];
+const QUOTES: [u32; 2] = ['\'' as u32, '"' as u32];
+const PUNCTUATION: [u32; 7] = ['(' as u32, ')' as u32, ';' as u32, '<' as u32, '>' as u32, '|' as u32, '&' as u32];
+const COMMENT: u32 = '#' as u32;
+const ESCAPE: u32 = '\\' as u32;
+const DOUBLE_QUOTE: u32 = '"' as u32;
+const NEWLINE: u32 = '\n' as u32;
 const QUOTE_SAFE: &str = "%+,-./0123456789:=@ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
 
 /// Why a command line does not split.
@@ -29,19 +34,24 @@ enum State {
     Between,
     Word,
     Operator,
-    Quoted(char),
-    Escaped(char),
+    Quoted(u32),
+    Escaped(u32),
 }
 
-/// Split a command line as `shlex` does in POSIX mode with white-space splitting. Takes the text
-/// and how to split it. Returns the words, or why it does not split.
-pub fn split(text: &str, how: Splitting) -> Result<Vec<String>, SplitError> {
+/// Split a command line as `shlex` does in POSIX mode with white-space splitting. Takes the text,
+/// which may hold lone surrogates, and how to split it. Returns the words, or why it does not split.
+pub fn split<'t>(text: impl Into<SurrogateStr<'t>>, how: Splitting) -> Result<Vec<SurrogateText>, SplitError> {
+    split_view(text.into(), how)
+}
+
+/// Split borrowed text into words. Takes the text and how. Returns the words, or why it does not split.
+fn split_view(text: SurrogateStr<'_>, how: Splitting) -> Result<Vec<SurrogateText>, SplitError> {
     let mut words = Vec::new();
-    let mut chars = text.chars().peekable();
-    let mut held: Option<char> = None;
+    let mut chars = text.points();
+    let mut held: Option<u32> = None;
     let mut state = State::Between;
     loop {
-        let mut word = String::new();
+        let mut word = SurrogateTextBuilder::default();
         let mut quoted = false;
         let mut escaped_from = State::Word;
         let ended = loop {
@@ -60,12 +70,12 @@ pub fn split(text: &str, how: Splitting) -> Result<Vec<String>, SplitError> {
                         state = State::Escaped(ESCAPE);
                     }
                     Some(ch) if how.operators && PUNCTUATION.contains(&ch) => {
-                        word.push(ch);
+                        word.push_code_point(ch);
                         state = State::Operator;
                     }
                     Some(ch) if QUOTES.contains(&ch) => state = State::Quoted(ch),
                     Some(ch) => {
-                        word.push(ch);
+                        word.push_code_point(ch);
                         state = State::Word;
                     }
                 },
@@ -74,11 +84,11 @@ pub fn split(text: &str, how: Splitting) -> Result<Vec<String>, SplitError> {
                     match next {
                         None => return Err(SplitError::NoClosingQuotation),
                         Some(ch) if ch == quote => state = State::Word,
-                        Some(ESCAPE) if quote == '"' => {
+                        Some(ESCAPE) if quote == DOUBLE_QUOTE => {
                             escaped_from = state;
                             state = State::Escaped(ESCAPE);
                         }
-                        Some(ch) => word.push(ch),
+                        Some(ch) => word.push_code_point(ch),
                     }
                 }
                 State::Escaped(escape) => {
@@ -87,9 +97,9 @@ pub fn split(text: &str, how: Splitting) -> Result<Vec<String>, SplitError> {
                         && ch != escape
                         && ch != quote
                     {
-                        word.push(escape);
+                        word.push_code_point(escape);
                     }
-                    word.push(ch);
+                    word.push_code_point(ch);
                     state = escaped_from;
                 }
                 State::Word | State::Operator => match next {
@@ -109,7 +119,7 @@ pub fn split(text: &str, how: Splitting) -> Result<Vec<String>, SplitError> {
                     }
                     Some(ch) if state == State::Operator => {
                         if PUNCTUATION.contains(&ch) {
-                            word.push(ch);
+                            word.push_code_point(ch);
                         } else {
                             held = Some(ch);
                             state = State::Between;
@@ -128,37 +138,43 @@ pub fn split(text: &str, how: Splitting) -> Result<Vec<String>, SplitError> {
                             break false;
                         }
                     }
-                    Some(ch) => word.push(ch),
+                    Some(ch) => word.push_code_point(ch),
                 },
             }
         };
         if word.is_empty() && !quoted {
             return Ok(words);
         }
-        words.push(word);
+        words.push(word.finish());
         if ended {
             return Ok(words);
         }
     }
 }
 
-/// Skip the rest of a line and its line break. Takes the characters. Returns nothing.
-fn skip_line(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+/// Skip the rest of a line and its line break. Takes the code points. Returns nothing.
+fn skip_line(chars: &mut impl Iterator<Item = u32>) {
     for ch in chars.by_ref() {
-        if ch == '\n' {
+        if ch == NEWLINE {
             break;
         }
     }
 }
 
-/// Quote text for a POSIX shell as `shlex.quote` does. Takes the text. Returns it bare when every
-/// character is safe, else in single quotes.
-pub fn quote(text: &str) -> String {
+/// Quote text for a POSIX shell as `shlex.quote` does. Takes the text, which may hold lone
+/// surrogates. Returns it bare when every character is safe, else in single quotes.
+pub fn quote<'t>(text: impl Into<SurrogateStr<'t>>) -> SurrogateText {
+    quote_view(text.into())
+}
+
+/// Quote borrowed text for a POSIX shell. Takes the text. Returns it bare or in single quotes.
+fn quote_view(text: SurrogateStr<'_>) -> SurrogateText {
     if text.is_empty() {
-        return "''".to_string();
+        return SurrogateText::from("''");
     }
-    if text.chars().all(|ch| QUOTE_SAFE.contains(ch)) {
-        return text.to_string();
+    if text.points().all(|point| char::from_u32(point).is_some_and(|ch| QUOTE_SAFE.contains(ch))) {
+        return text.to_text();
     }
-    format!("'{}'", text.replace('\'', "'\"'\"'"))
+    let escaped = text.replace('\'', "'\"'\"'");
+    joined([SurrogateStr::Text("'"), escaped.view(), SurrogateStr::Text("'")], "")
 }
