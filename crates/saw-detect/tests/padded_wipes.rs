@@ -5,6 +5,7 @@ use saw_detect::taint::{WipeVerdict, detect_destructive};
 
 /// The largest file saw reads, in bytes.
 const LARGEST_FILE: usize = 2_000_000;
+const ROOT_WIPE: &str = "destructive intent: recursively walks the filesystem root (/) and DELETES files (recoverable \u{2014} image the disk before use)";
 const WALKS_AND_DELETES: &str = "destructive intent: recursively walks the user's home directory and DELETES files (recoverable \u{2014} image the disk before use)";
 
 /// Pad a text to the largest file saw reads: a head, a unit repeated, and a tail.
@@ -33,4 +34,13 @@ fn a_wipe_after_recursive_deletes_padded_to_the_largest_file_is_found() {
 #[test]
 fn a_wipe_of_a_walked_home_after_rmsync_padding_to_the_largest_file_is_found() {
     assert_plain_wipe(&padded("", "rmSync(", concat!("\nreaddirSync(o", "s.homedir()); unlinkSync(x)\n")));
+}
+
+/// A name of `$`-joined letters has a word boundary between every two characters, so the search
+/// for a deleted name tries every end of it under each window: about 20,000 steps a byte.
+#[test]
+fn a_root_wipe_beside_a_long_dollar_joined_name_is_found() {
+    let text = format!("{} /\n{}{}", concat!("rm -", "rf"), "rmSync(", "a$".repeat(20_000));
+    let expected = WipeVerdict { secure: false, reason: ROOT_WIPE.to_string(), gated: false };
+    assert_eq!(detect_destructive(&text), Ok(Some(expected)));
 }
