@@ -3,6 +3,7 @@
 //! `vocabulary` holds what is looked for, `flow` and `rebinding` the primitives, and `dropper` and
 //! `destructive` the entry points.
 
+pub(crate) mod comment_runs;
 pub mod destructive;
 pub mod dropper;
 pub mod dynamic_exec;
