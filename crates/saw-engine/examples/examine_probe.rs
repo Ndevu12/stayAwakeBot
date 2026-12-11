@@ -119,7 +119,10 @@ fn main() -> Result<(), String> {
     let home = PathBuf::from(request["home"].as_str().unwrap_or("/nonexistent-home"));
     let target = LocalTarget::new(folder, &options, home, Some(GitAccess { git: &git, pass: None, scratch }));
     let evidence = examine(&target, &matchers(&every), signatures);
-    let judged = judge(evidence, policy.allowlist(), &signatures.every_signature());
+    let mut judged = judge(evidence, policy.allowlist(), &signatures.every_signature());
+    if request["date_findings"].as_bool() == Some(true) {
+        target.date(&mut judged);
+    }
     println!("{}", serde_json::to_string(&TargetResult::from(&judged)).map_err(|error| error.to_string())?);
     Ok(())
 }

@@ -100,6 +100,9 @@ pub struct Finding {
     /// Set by `saw govern` on a finding the folder already had before an update.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_existing: Option<bool>,
+    /// The text a matcher matched, kept to date the finding and never written out.
+    #[serde(skip)]
+    pub matched_text: Option<String>,
 }
 
 impl Finding {

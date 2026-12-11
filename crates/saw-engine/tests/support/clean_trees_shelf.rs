@@ -129,5 +129,6 @@ fn finding(confidence: Confidence) -> Finding {
         also_reads: Vec::new(),
         went_in: None,
         pre_existing: None,
+        matched_text: None,
     }
 }
