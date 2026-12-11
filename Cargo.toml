@@ -11,3 +11,8 @@ publish = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# The pattern engine answers wherever main's `re` answers, which on the largest file saw reads can
+# take billions of steps; built unoptimized, the tests that prove it would take minutes.
+[profile.dev.package.saw-utils]
+opt-level = 3

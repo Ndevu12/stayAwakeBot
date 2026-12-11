@@ -1,15 +1,22 @@
-"""Main's findings in the form the matcher probe answers with, and the stand-in for main's packed-code analysis."""
+"""Main's findings in the form the matcher probe answers with, and a line of packed code for the matchers to find."""
 import json
+import random
 import re
-from types import SimpleNamespace
 
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
-def stand_in_analysis(text: str, ext: str, constructs_only: bool = False):
-    """Stand in for main's packed-code analysis. Takes the text, its extension and whether only constructs count.
-    Returns a verdict for text holding PACKED, else None."""
-    return SimpleNamespace(reason=f"stand-in packed {ext} constructs_only={constructs_only}") if "PACKED" in text else None
+_PACKED_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=;(){}[]._$,!"
+
+
+def packed_line(seed: int = 7, length: int = 600) -> str:
+    """Write a line of packed code: long, dense, unbroken and random, as a packer leaves it. Takes the seed and the
+    length. Returns the line."""
+    chance = random.Random(seed)
+    return "".join(chance.choice(_PACKED_ALPHABET) for _ in range(length))
+
+
+PACKED = packed_line()
 
 
 def written(found: list) -> list:

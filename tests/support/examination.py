@@ -57,7 +57,7 @@ def mains_result(root: Path, include_only=None, home: str = NO_HOME, *, stored_t
         patches.enter_context(mock.patch.dict(os.environ, {"HOME": home}))
         by_matcher = scanner.run_matchers(target, order, signatures, every)
     result = scanner.finalize("repo", "local", by_matcher, order, target.read_errors, target.coverage_notes,
-                              SimpleNamespace(date_findings=False), None, [], every,
+                              SimpleNamespace(date_findings=False), target.scan_root, [], every,
                               merges_left_unchecked=target.merges_left_unchecked)
     return ids_as_text(json.loads(json.dumps(result.to_dict())))
 

@@ -9,14 +9,16 @@ use saw_utils::patterns::{Pattern, PatternError};
 use super::grading::{Grader, Judgement, Tier, is_comment};
 use super::surface::Hook;
 use crate::lines::split_lines;
+use crate::matchers::MatcherError;
 use crate::matchers::command_shape::{compiled, fetches_or_decodes_then_runs};
 
 static SCRIPT_SHEBANG: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"^#!.{0,200}?\b(?:node|nodejs|bun|deno)\b"));
 
 impl Grader<'_> {
     /// Grade a hook script. Takes the hook. Returns the judgement, None for a hook that cannot be
-    /// read or that git does not run and carries nothing, or why a search stopped.
-    pub fn hook(&self, hook: &Hook) -> Result<Option<Judgement>, PatternError> {
+    /// read or that git does not run and carries nothing, or why a search or the obfuscation
+    /// analysis stopped.
+    pub fn hook(&self, hook: &Hook) -> Result<Option<Judgement>, MatcherError> {
         let judged = |tier, reason: String| Judgement::new(tier, &hook.path, &hook.name, reason);
         let carries = |tier, reason: &str| {
             let mut judgement = judged(tier, reason.to_string());
@@ -52,7 +54,7 @@ impl Grader<'_> {
             });
         }
         if compiled(&SCRIPT_SHEBANG)?.is_match(&text)?
-            && let Some(reason) = (self.analyze)(&text, ".js", false)
+            && let Some(reason) = (self.analyze)(&text, ".js", false)?
         {
             return Ok(Some(judged(Tier::Heuristic, format!("hook is obfuscated ({reason})"))));
         }

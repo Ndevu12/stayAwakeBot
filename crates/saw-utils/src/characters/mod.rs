@@ -94,6 +94,12 @@ pub fn is_control_or_line_separator(ch: char) -> bool {
     tables().control_or_line_separator.holds(u32::from(ch))
 }
 
+/// Tell whether a character is a mark or a connector punctuation, one `unicodedata.category` puts
+/// in Mn, Mc or Pc, so it can go on a name. Takes the character. Returns the answer.
+pub fn is_name_mark(ch: char) -> bool {
+    tables().name_mark.holds(u32::from(ch))
+}
+
 /// Tell whether a character ends a line, as `str.splitlines` splits. Takes the character. Returns
 /// the answer.
 pub fn is_line_boundary(ch: char) -> bool {

@@ -17,6 +17,9 @@ use saw_platform::files::LocalDisk;
 use saw_platform::programs::git::{Git, Pass};
 use saw_platform::sandbox::scratch::Scratch;
 
+use crate::examiner::checkout::checkout_evidence;
+use crate::judge::CheckoutEvidence;
+
 use crate::examiner::folder::{Folder, GapsMark};
 use crate::examiner::stored_tree::StoredTree;
 use crate::policy::ScanOptions;
@@ -147,6 +150,12 @@ impl<'a> LocalTarget<'a> {
     /// surface. Returns the target.
     pub fn with_exec_surface(self, surface: ExecSurface) -> LocalTarget<'a> {
         LocalTarget { exec_surface: OnceCell::from(Some(surface)), ..self }
+    }
+
+    /// Read what the target's checkout holds beside its files. Returns the evidence, or None for a
+    /// target naming one file.
+    pub fn checkout_evidence(&self) -> Option<CheckoutEvidence> {
+        (!self.names_one_file).then(|| checkout_evidence(&self.folder.scan_root(), self.git))
     }
 
     /// Return the folder the target reads. Returns it.

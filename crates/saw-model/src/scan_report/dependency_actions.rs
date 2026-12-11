@@ -1,11 +1,16 @@
 //! Groups the flagged packages of one scan for the operator, once each, with the commands that
-//! remove them, and writes them as the lines a report shows.
+//! remove them, and writes them as the lines a report shows. Every writer of a report and the
+//! dependency audit read the grouping here.
 
-use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
 
-use super::fixes::{MALICIOUS, VULNERABLE};
+use crate::finding::Finding;
+
+/// The state of a package saw found to be known-malicious.
+pub const MALICIOUS: &str = "malicious";
+/// The state of a package saw found an advisory for.
+pub const VULNERABLE: &str = "vulnerable";
 
 macro_rules! compromised_dependency_page {
     () => {

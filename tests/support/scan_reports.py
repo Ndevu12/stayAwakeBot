@@ -80,3 +80,72 @@ def corpus_reports(targets: list[Path]) -> list[ScanReport]:
             for options in _SCAN_OPTIONS if len(paths) == 1 else ({},):
                 run.scan(paths=paths, json_out=True, no_stream=True, **options)
     return reports
+
+
+def words() -> dict:
+    """Read the words of main's packaged signatures as a report needs them. Returns them."""
+    from stayawake.bots.security import found
+    from stayawake.bots.security.signatures import runs_on_this_machine
+    return {"shown_as": found._shown_as(), "descriptions": found._signature_descriptions(),
+            "runs_on_this_machine": sorted(runs_on_this_machine())}
+
+
+# #2081: saw's own evidence for a merge, longer than a terminal line shows.
+LONG_MERGE_EVIDENCE = (
+    "12 file(s) this merge added that neither side had; "
+    "e.g. ['src/components/navigation/sidebar/SidebarItem.tsx', "
+    "'src/components/navigation/sidebar/SidebarSection.tsx', "
+    "'src/components/navigation/topbar/TopbarMenu.tsx'] "
+    "(recorded content differs from the clean auto-merge at a path that did NOT conflict — git "
+    "cannot produce this, so it was edited during the merge); "
+    "5 of 12 still present in the working tree byte-for-byte; by dev@example.test")
+_BACKTICK = chr(0x60)
+
+
+def reports_for_writers() -> list[ScanReport]:
+    """Make reports that reach every line a writer of scan output writes. Returns them."""
+    loader = finding("loader-x", category="code-loader", path="app/loader.js", line=7,
+                     evidence="x" * 60, refs=("security/auto-clean",))
+    marked = finding(sorted(words()["runs_on_this_machine"])[0], path="", evidence="short")
+    merge = finding("evil-merge", confidence="heuristic", severity=Severity.MEDIUM, category="evil-merge",
+                    path="0123456789", commit_sha="0123456789abcdef", composed_evidence=True,
+                    evidence=LONG_MERGE_EVIDENCE, refs=("origin/security/auto-clean-main", "security/auto-clean-main-2"))
+    short_merge = finding("evil-merge", confidence="heuristic", category="evil-merge", composed_evidence=True,
+                          evidence="1 new file(s); still present; by dev@example.test",
+                          refs=("main", "security/auto-clean-", "feature", "b4", "b5"))
+    long_path = finding("ghost-package", path="n/" * 200 + "package.json", line=42,
+                        evidence=f"a{_BACKTICK}b::c##[d" + "y" * 400, fix_advice="Remove x" + chr(0x2028) + "now",
+                        reference="https://example.test/a")
+    shared = ["node_modules was not read", "history was not read"]
+    results = [
+        ScanResult("~/one", "local", findings=[loader, marked, merge], notes=[*shared, "only one"],
+                   stored_payload="history stores it"),
+        ScanResult("two", "local", findings=[short_merge, long_path], notes=[*shared, "only one"]),
+        ScanResult("owner/three", "remote", findings=[loader], notes=list(shared), error="partly read"),
+        ScanResult("four", "local", notes=[*shared, "only one", "only one"]),
+        ScanResult("five", "local", notes=[*shared, "only one"]),
+    ]
+    one = ScanResult("alone", "local", findings=[loader, merge], notes=["n"], stored_payload="stored")
+    signature, description = sorted(words()["descriptions"].items())[0]
+    worded = [finding(signature, description=description), finding("no-such-signature", description=""),
+              finding("no-such-signature", category="no-such-category", description="")]
+    return [*made_up_reports(), ScanReport("t", results), ScanReport("t", [one]),
+            ScanReport("t", [ScanResult("x", "remote", findings=[loader])]),
+            ScanReport("t", [ScanResult("", "local", findings=[loader])]),
+            ScanReport("t", [ScanResult("worded", "local", findings=worded, advisories=worded)])]
+
+
+def advisory(number: int) -> Finding:
+    """Make an advisory on a package, known-malicious for odd numbers. Takes a number. Returns it."""
+    return finding("GHSA-x", package=f"p{number}@1", dependency_state="malicious" if number % 2 else "vulnerable",
+                   fix_command=f"npm uninstall p{number}" if number % 3 else None)
+
+
+def large_fleet(clean: int, flagged: int) -> ScanReport:
+    """Make the report of a large scan. Takes how many targets are clean and how many flagged.
+    Returns it."""
+    found_ = [finding(confidence="heuristic"), finding(refs=("dev",))]
+    results = [ScanResult(f"repo-{n:03d}", "local") for n in range(clean)]
+    results += [ScanResult(f"flagged-{n:03d}", "local", findings=list(found_), advisories=[advisory(n)])
+                for n in range(flagged)]
+    return ScanReport("2026-01-01T00:00:00Z", results)
