@@ -5,12 +5,12 @@ mod findings;
 
 use saw_model::documents::scan::{ScanDocument, TargetResult};
 use saw_model::scan_report::dependency_actions::{WHAT_THEY_CHANGE_MARKDOWN, dependency_actions, markdown_lines};
-use saw_model::scan_report::{ScanReport, Standing};
+use saw_model::scan_report::ScanReport;
 use saw_model::signature_words::SignatureWords;
 
 use super::host_note::host_note;
 use super::notes::{coverage_notes, stored_payloads};
-use super::order::report_order;
+use super::order::{label, report_order};
 use super::safe::{FIELD_LIMIT, code, table_cell};
 use crate::marks::META;
 
@@ -60,13 +60,7 @@ pub fn render_markdown(report: &ScanReport, words: &SignatureWords) -> String {
 }
 
 fn table_row(result: &TargetResult) -> String {
-    let status = match result.standing() {
-        Standing::Infected => "❌ INFECTED",
-        Standing::Suspicious => "🟡 SUSPICIOUS",
-        Standing::Unread => "⚠️ error",
-        Standing::Residue => "🧹 RESIDUE",
-        Standing::Clean => "✅ clean",
-    };
+    let status = label(result);
     let severity = result.summary.max_severity.map_or("—", |severity| severity.name());
     format!("| {} | {} | {status} | {} | {severity} |", table_cell(&result.target), table_cell(&result.source), result.summary.total)
 }
