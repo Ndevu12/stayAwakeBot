@@ -594,7 +594,7 @@ class TestTheReportSaysWhatTheUserNeeds(_Sandbox):
     def test_a_suspicious_push_is_never_called_clean(self):
         self.commit({"x.js": "eval(atob('ZG9jdW1lbnQ='))\n"})
         code, text = self.check(self.line("refs/heads/main"))
-        self.assertIn("look", text)
+        self.assertIn("suspicious", text)
         self.assertIn("x.js", text)
         self.assertNotIn("✓", text)
 
@@ -610,6 +610,115 @@ class TestTheReportSaysWhatTheUserNeeds(_Sandbox):
             self.check(self.line("refs/heads/main"), no_stream=True)
         said.assert_called_once()
         self.assertTrue(said.call_args.kwargs["no_stream"])
+
+
+class TestTheReportWordsEachFindingAsTheScanDoes(_Sandbox):
+    """Only a finding saw confirms reads as a worm; a new branch is judged on what it adds."""
+
+    _HTTPS = "https://github.com/owner/project.git"
+    _WITH_TOKEN = "https://x-access-token:s3cr3t-t0ken@github.com/owner/project.git"
+
+    def _evil_merge(self) -> str:
+        self.git(self.work, "switch", "-qc", "side")
+        self.commit({"side.js": "export const s = 1;\n"}, "side work")
+        self.git(self.work, "switch", "-q", "main")
+        self.commit({"main.js": "export const m = 1;\n"}, "main work")
+        self.git(self.work, "merge", "--no-ff", "--no-commit", "-q", "side")
+        (self.work / "combined.js").write_text("export const c = 1;\n", encoding="utf-8")
+        self.git(self.work, "add", "-A")
+        self.git(self.work, "commit", "-qm", "Merge branch 'side'")
+        return self.git(self.work, "rev-parse", "HEAD")
+
+    def _new_branch_over_a_pushed_evil_merge(self, files=None) -> tuple[str, str]:
+        merge = self._evil_merge()
+        self.git(self.work, "push", "-q", "--no-verify", "origin", "main")
+        self.git(self.work, "fetch", "-q", "origin")
+        self.git(self.work, "switch", "-qc", "feature")
+        self.commit(files or {"feature.js": "export const f = 1;\n"})
+        return merge, self.line("refs/heads/feature")
+
+    def test_a_heuristic_evil_merge_in_new_work_is_suspicious_not_confirmed(self):
+        merge = self._evil_merge()
+        code, text = self.check(self.line("refs/heads/main"))
+        self.assertEqual(code, 0, text)
+        self.assertIn("1 suspicious finding in this push to origin", text)
+        self.assertIn("a merge commit that adds code of its own", text)
+        self.assertIn(merge[:10], text)
+        self.assertNotIn("confirmed", text)
+        self.assertNotIn("WORM DETECTED", text)
+
+    def test_an_evil_merge_the_remote_already_holds_is_not_reported_again(self):
+        merge, refs = self._new_branch_over_a_pushed_evil_merge()
+        code, text = self.check(refs)
+        self.assertEqual(code, 0, text)
+        self.assertNotIn(merge[:10], text)
+        self.assertNotIn("confirmed", text)
+        self.assertNotIn("suspicious", text)
+
+    def test_a_push_to_the_remotes_own_url_is_judged_against_that_remote(self):
+        merge, refs = self._new_branch_over_a_pushed_evil_merge()
+        url = self.git(self.work, "remote", "get-url", "origin")
+        code, text = self.check(refs, argv=(url, url))
+        self.assertEqual(code, 0, text)
+        self.assertNotIn(merge[:10], text)
+
+    def test_a_confirmed_payload_in_a_new_commit_is_still_reported_as_a_worm(self):
+        _merge, refs = self._new_branch_over_a_pushed_evil_merge({".gitignore": _PAYLOAD})
+        code, text = self.check(refs)
+        self.assertEqual(code, 1, text)
+        self.assertIn("WORM DETECTED in this push to origin", text)
+        self.assertIn(".gitignore", text)
+        self.assertIn("This machine may be infected", text)
+
+    def test_unreadable_remote_refs_check_everything_the_push_carries(self):
+        merge, refs = self._new_branch_over_a_pushed_evil_merge()
+        real = pushed.own_view_fed
+
+        def refs_unreadable(repo, args, feed):
+            return None if args[0] == "for-each-ref" else real(repo, args, feed)
+
+        with mock.patch.object(pushed, "own_view_fed", refs_unreadable):
+            code, text = self.check(refs)
+        self.assertEqual(code, 0, text)
+        self.assertIn(merge[:10], text)
+        self.assertIn("1 suspicious finding in this push to origin", text)
+        self.assertNotIn("confirmed", text)
+
+    def test_unreadable_remote_refs_still_report_a_payload_in_history_as_a_worm(self):
+        self.commit({".gitignore": _PAYLOAD}, "infected")
+        self.commit({".gitignore": None}, "cleaned")
+        self.git(self.work, "push", "-q", "--no-verify", "origin", "main")
+        self.git(self.work, "fetch", "-q", "origin")
+        self.git(self.work, "switch", "-qc", "feature")
+        self.commit({"feature.js": "export const f = 1;\n"})
+        real = pushed.own_view_fed
+
+        def refs_unreadable(repo, args, feed):
+            return None if args[0] == "for-each-ref" else real(repo, args, feed)
+
+        with mock.patch.object(pushed, "own_view_fed", refs_unreadable):
+            code, text = self.check(self.line("refs/heads/feature"))
+        self.assertEqual(code, 1, text)
+        self.assertIn("WORM DETECTED in this push to origin", text)
+
+    def test_a_url_no_remote_uses_checks_everything_and_never_shows_its_token(self):
+        merge, refs = self._new_branch_over_a_pushed_evil_merge()
+        self.git(self.work, "remote", "set-url", "origin", self._HTTPS)
+        code, text = self.check(refs, argv=(self._WITH_TOKEN, self._WITH_TOKEN))
+        self.assertEqual(code, 0, text)
+        self.assertIn(merge[:10], text)
+        self.assertIn("in this push to https://github.com/owner/project.git", text)
+        self.assertNotIn("s3cr3t", text)
+        self.assertNotIn("confirmed", text)
+
+    def test_the_destination_is_shown_without_what_can_carry_a_secret(self):
+        for given, shown in (
+                (self._WITH_TOKEN, self._HTTPS),
+                ("https://github.com/owner/project.git?access_token=s3cr3t", self._HTTPS),
+                ("https://elsewhere.example#@github.com/owner/project.git", "https://elsewhere.example"),
+                ("git@github.com:owner/project.git", "git@github.com:owner/project.git"),
+                ("origin", "origin")):
+            self.assertEqual(pushed.without_credentials(given), shown, given)
 
 
 class TestAVersionCheckedCleanIsNotCheckedAgain(_Sandbox):

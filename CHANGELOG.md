@@ -13,6 +13,11 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Fixed
+- The check before a push words each finding as `saw scan` does: only what saw confirms is
+  called a worm, and anything else is named with what it is and where. The report says where the
+  push goes, without showing any credentials in its address.
+
 ## [0.20.1] - 2026-12-08
 
 ### Fixed
