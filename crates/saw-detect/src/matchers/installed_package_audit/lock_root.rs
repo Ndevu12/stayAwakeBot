@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::files::{Follow, open_regular, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path;
-use saw_utils::encodings::surrogate_text::{SurrogateText, replacing_surrogates};
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use saw_utils::posix_paths::PurePosixPath;
 
 use crate::dependencies::installed::ScanPlace;
@@ -22,8 +22,9 @@ pub const OWNER_LOCKFILES: [&str; 4] = ["package-lock.json", "npm-shrinkwrap.jso
 /// The lockfiles of the project a linked install belongs to.
 pub(super) struct LockRoot {
     root: PathBuf,
-    /// Each lockfile's path relative to the project, written with `/`, and where it is on disk.
-    files: Vec<(String, PathBuf)>,
+    /// Each lockfile's path relative to the project, written with `/`, as listed and with every byte
+    /// of its folders' names kept, and where it is on disk.
+    files: Vec<(String, SurrogateText, PathBuf)>,
 }
 
 impl LockRoot {
@@ -38,14 +39,15 @@ impl LockRoot {
         for directory in directories_up_to(&start, owner) {
             let real = PurePosixPath::new(&path_text(&real_path(&directory)).code_points());
             let Some(relative) = real.relative_to(&real_owner) else { continue };
-            let prefix = replacing_surrogates(&relative.text());
-            let prefix = if prefix == "." { String::new() } else { prefix };
+            let prefix = SurrogateText::from_code_points(relative.text());
+            let top = prefix.view().is(".") || prefix.view().is_empty();
             for name in lockfile_names {
                 let path = directory.join(name);
                 if is_link(&path) || !fs::metadata(&path).is_ok_and(|found| found.is_file()) {
                     continue;
                 }
-                files.push((if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") }, path));
+                let exact = if top { SurrogateText::Text(name.clone()) } else { joined([prefix.view(), name.into()], "/") };
+                files.push((exact.with_surrogates_replaced(), exact, path));
             }
         }
         LockRoot { root: owner.to_path_buf(), files }
@@ -53,7 +55,7 @@ impl LockRoot {
 
     /// Find a lockfile on disk. Takes its path relative to the project. Returns where it is.
     fn place_of(&self, path: &str) -> PathBuf {
-        self.files.iter().find(|(listed, _)| listed == path).map_or_else(|| self.root.join(path), |(_, place)| place.clone())
+        self.files.iter().find(|(listed, _, _)| listed == path).map_or_else(|| self.root.join(path), |(_, _, place)| place.clone())
     }
 }
 
@@ -80,7 +82,11 @@ fn directories_up_to(start: &Path, stop: &Path) -> Vec<PathBuf> {
 
 impl Target for LockRoot {
     fn files(&self) -> Vec<String> {
-        self.files.iter().map(|(path, _)| path.clone()).collect()
+        self.files.iter().map(|(path, _, _)| path.clone()).collect()
+    }
+
+    fn exact_path(&self, path: &str) -> SurrogateText {
+        self.files.iter().find(|(listed, _, _)| listed == path).map_or_else(|| SurrogateText::Text(path.to_string()), |(_, exact, _)| exact.clone())
     }
 
     fn read_text(&self, path: &str) -> Option<String> {

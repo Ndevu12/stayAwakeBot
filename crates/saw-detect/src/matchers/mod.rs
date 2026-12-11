@@ -62,6 +62,13 @@ pub trait Target {
     /// `/`.
     fn files(&self) -> Vec<String>;
 
+    /// Give a listed file's path with every byte of its name kept, so a name that is not UTF-8 is
+    /// matched as main matches it. Takes the path `files` lists. Returns it, as listed unless the
+    /// target keeps a name that is not UTF-8.
+    fn exact_path(&self, path: &str) -> SurrogateText {
+        SurrogateText::Text(path.to_string())
+    }
+
     /// Read a file as text. Takes its relative path. Returns the text, or None for a file not read.
     fn read_text(&self, path: &str) -> Option<String>;
 
