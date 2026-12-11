@@ -7,7 +7,7 @@ use crate::examiner::dating::date_findings;
 use crate::judge::{CheckoutEvidence, Judgement};
 
 impl<'a> LocalTarget<'a> {
-    /// Mark the target as a folder that is not a repository. Returns it.
+    /// Record that the target is a folder, not a repository. Returns it.
     pub fn not_a_repository(self) -> LocalTarget<'a> {
         LocalTarget { is_repo: false, ..self }
     }
