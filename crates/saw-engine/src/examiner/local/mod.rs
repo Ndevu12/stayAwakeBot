@@ -18,6 +18,7 @@ use saw_platform::programs::git::{Git, Pass};
 use saw_platform::sandbox::scratch::Scratch;
 
 use crate::examiner::folder::{Folder, GapsMark};
+use crate::examiner::stored_tree::StoredTree;
 use crate::policy::ScanOptions;
 
 /// The git a local target asks about its repository.
@@ -34,6 +35,7 @@ pub struct GitAccess<'a> {
 /// A local folder the matchers read.
 pub struct LocalTarget<'a> {
     folder: Folder,
+    stored: Option<StoredTree<'a>>,
     options: ScanOptions,
     names_one_file: bool,
     git: Option<GitAccess<'a>>,
@@ -82,6 +84,7 @@ impl<'a> LocalTarget<'a> {
             #[cfg(unix)]
             installed: ScanPlace::new(folder.root().to_path_buf(), folder.scan_root(), options.exclude_dirs.clone()),
             folder,
+            stored: None,
             options: options.clone(),
             names_one_file: false,
             git,
@@ -99,7 +102,7 @@ impl<'a> LocalTarget<'a> {
     pub fn unnarrowed(&self) -> LocalTarget<'a> {
         let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
-        LocalTarget { names_one_file: self.names_one_file, exec_surface: self.exec_surface.clone(), ..whole }
+        LocalTarget { names_one_file: self.names_one_file, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), ..whole }
     }
 
     /// Leave a file out of every reading of the target. Takes its name.
@@ -132,6 +135,12 @@ impl<'a> LocalTarget<'a> {
     /// Mark the target as naming one file, the one its folder is narrowed to. Returns it.
     pub fn naming_one_file(self) -> LocalTarget<'a> {
         LocalTarget { names_one_file: true, ..self }
+    }
+
+    /// Read the files the target's repository holds at HEAD in place of the files on disk. Takes the
+    /// reading. Returns the target.
+    pub fn reading_the_stored_tree(self, tree: StoredTree<'a>) -> LocalTarget<'a> {
+        LocalTarget { stored: Some(tree), ..self }
     }
 
     /// Give the target what git runs for its repository, in place of reading it with git. Takes the
