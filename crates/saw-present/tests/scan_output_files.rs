@@ -8,6 +8,7 @@ use saw_model::signature_words::SignatureWords;
 use saw_present::scan_output::json::{render_json, render_kept_json};
 use saw_present::scan_output::markdown::render_markdown;
 use saw_present::scan_output::sarif::render_sarif;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn finding(evidence: &str, description: &str) -> Finding {
     let text = format!(
@@ -56,4 +57,20 @@ fn a_target_that_could_not_be_scanned_is_an_error_in_sarif() {
     assert!(log.contains(r#""id": "saw-target-not-scanned""#), "{log}");
     assert!(log.contains(r#""uri": "my%20repo/%C3%A9""#), "{log}");
     assert!(log.contains(r#""executionSuccessful": false"#) && log.contains(r#""version": "1.2.3""#), "{log}");
+}
+
+#[test]
+fn evidences_that_differ_only_in_a_lone_surrogate_hash_differently() {
+    let hash_of = |points: Vec<u32>| {
+        let mut found = finding("x", "d");
+        found.evidence = Some(SurrogateText::from_code_points(points));
+        let kept = render_kept_json(&report("t", vec![found], None)).unwrap();
+        let start = kept.find(r#""sha256": ""#).unwrap() + 11;
+        kept[start..start + 64].to_string()
+    };
+    let one = hash_of(vec![0x61, 0xdcff]);
+    assert_ne!(one, hash_of(vec![0x61, 0xdcfe]));
+    assert_ne!(one, hash_of(vec![0x61, 0xfffd]));
+    assert_eq!(one, "d76edf051366ef7ec1a4753c3d4d47852d4cd2ca107b6f078cd5f9094a62b10e", "the bytes Python's surrogatepass writes");
+    assert_eq!(hash_of(vec![0x61, 0xe9]), "561951c2b8c47984b8b4b8ae1f173a03d9c703f66cf36f145e27bc6145499f74", "ordinary text hashes as main hashes it");
 }

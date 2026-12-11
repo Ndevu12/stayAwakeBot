@@ -17,21 +17,32 @@ pub struct Fingerprint {
     pub length: usize,
 }
 
-/// Fingerprint evidence. Takes it. Returns the hash of its UTF-8 bytes, its first characters and its
-/// length in characters. Main cannot hash evidence holding a lone surrogate and stops; here such a
-/// character is hashed as U+FFFD.
+/// Fingerprint evidence. Takes it. Returns the hash of its exact code points, its first characters and
+/// its length in characters.
 pub fn fingerprint(evidence: &SurrogateText) -> Fingerprint {
     let points = evidence.code_points();
     Fingerprint {
-        sha256: sha256_hex(&evidence.with_surrogates_replaced()),
+        sha256: sha256_hex(evidence),
         preview: points[..points.len().min(PREVIEW_LENGTH)].to_vec(),
         length: points.len(),
     }
 }
 
-/// Hash text. Takes it. Returns the SHA-256 of its UTF-8 bytes in lowercase hex.
-pub fn sha256_hex(text: &str) -> String {
-    Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+/// Hash text losslessly. Takes it, lone surrogates kept. Returns the SHA-256 in lowercase hex of each
+/// code point in its UTF-8 form, a lone surrogate in the same three-byte form, as Python's
+/// `surrogatepass` writes it: text without one hashes exactly as main hashes it, and two texts that
+/// differ only in a lone surrogate hash differently. Main stops on such text.
+pub fn sha256_hex(text: &SurrogateText) -> String {
+    let mut bytes = Vec::new();
+    for point in text.code_points() {
+        match point {
+            0..0x80 => bytes.push(point as u8),
+            0x80..0x800 => bytes.extend([0xc0 | (point >> 6) as u8, 0x80 | (point & 0x3f) as u8]),
+            0x800..0x10000 => bytes.extend([0xe0 | (point >> 12) as u8, 0x80 | ((point >> 6) & 0x3f) as u8, 0x80 | (point & 0x3f) as u8]),
+            _ => bytes.extend([0xf0 | (point >> 18) as u8, 0x80 | ((point >> 12) & 0x3f) as u8, 0x80 | ((point >> 6) & 0x3f) as u8, 0x80 | (point & 0x3f) as u8]),
+        }
+    }
+    Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 impl Fingerprint {

@@ -8,6 +8,7 @@ use saw_model::documents::scan::TargetResult;
 use saw_model::scan_report::ScanReport;
 use saw_model::signature_words::SignatureWords;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::json::writing::{Style, to_string};
 
 use super::redaction::sha256_hex;
@@ -65,9 +66,15 @@ fn text(words: &str) -> Value {
 
 /// The stable fingerprint of a finding's signature and place, so a triage decision carries across
 /// runs. Takes the signature, the path and the line. Returns it.
-fn location_fingerprint(signature_id: &str, path: &str, line: Option<u64>) -> Value {
+fn location_fingerprint(signature_id: &str, path: &SurrogateText, line: Option<u64>) -> Value {
     let line = line.map(|line| line.to_string()).unwrap_or_default();
-    entries(vec![("sawSignatureLocation/v1", text(&sha256_hex(&format!("{signature_id}|{path}|{line}"))))])
+    let mut place = SurrogateTextBuilder::with_capacity(signature_id.len() + line.len() + 2);
+    place.push_str(signature_id);
+    place.push_char('|');
+    place.push_view(path.view());
+    place.push_char('|');
+    place.push_str(&line);
+    entries(vec![("sawSignatureLocation/v1", text(&sha256_hex(&place.finish())))])
 }
 
 fn not_scanned_rule() -> Value {
@@ -97,7 +104,7 @@ fn not_scanned_result(result: &TargetResult, rule_index: usize) -> Value {
         ("level", text("error")),
         ("message", entries(vec![("text", text(&not_scanned_text(result)))])),
         ("locations", Value::list(vec![location])),
-        ("partialFingerprints", location_fingerprint(NOT_SCANNED_ID, target, None)),
+        ("partialFingerprints", location_fingerprint(NOT_SCANNED_ID, &SurrogateText::from(target), None)),
         ("properties", entries(vec![("target", text(&result.target)), ("source", text(&result.source))])),
     ])
 }

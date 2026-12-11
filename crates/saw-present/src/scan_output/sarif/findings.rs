@@ -41,7 +41,7 @@ pub fn result(target: &TargetResult, finding: &Finding, rule_index: usize, words
         ("level", text(level(finding))),
         ("message", entries(vec![("text", text(&message(finding, words)))])),
         ("locations", Value::list(vec![entries(vec![("physicalLocation", entries(physical))])])),
-        ("partialFingerprints", location_fingerprint(&finding.signature_id, &finding.path.with_surrogates_replaced(), finding.line)),
+        ("partialFingerprints", location_fingerprint(&finding.signature_id, &finding.path, finding.line)),
         (
             "properties",
             entries(vec![
