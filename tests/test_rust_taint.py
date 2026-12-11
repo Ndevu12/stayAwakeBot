@@ -1,6 +1,7 @@
 """saw-detect's taint analysis answers what main's answers: the dropper, the home-folder wipe, the forms that run
 code built at run time, the scrubbed views and the primitives under them, on the same texts."""
 import shutil
+import sys
 import unittest
 
 from stayawake.bots.security import sourcescan
@@ -9,6 +10,8 @@ from tests.support import taint_cases
 from tests.support.rust_probe import REPO_ROOT, ProbeCase
 
 _CHUNK = 500
+# Python's `sum` adds floats with Neumaier's compensation from 3.12 on, as the Rust does.
+_SUM_COMPENSATED = sys.version_info >= (3, 12)
 _VOCABULARY = ["sh", "/opt/homebrew/bin/bash", "PowerShell", " 'cmd.exe' ", "C:\\Windows\\pwsh", "convert", "git", "base64",
                " HEX ", "utf8", "base64url", "\u0130", ""]
 
@@ -43,8 +46,8 @@ def _fixture_texts() -> list[str]:
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
 class TaintAnalysisMatchesMain(ProbeCase):
     """Main sums the entropy of a text with Python's `sum`, which adds floats with Neumaier's compensation from
-    Python 3.12 on; the Rust does the same. On Python 3.11 the plain sum can differ in the last bit, so an entropy
-    there may differ and, at a threshold's exact edge, so may a blob's reading."""
+    Python 3.12 on; the Rust does the same. Before Python 3.12 the plain sum can differ in the last bit, so there an
+    entropy is held to main's within that bit and, at a threshold's exact edge, a blob's reading may differ."""
 
     def _assert_same(self, texts: list[str]) -> None:
         texts = [text for text in texts if not any("\ud800" <= ch <= "\udfff" for ch in text)]
@@ -53,7 +56,10 @@ class TaintAnalysisMatchesMain(ProbeCase):
         self.assertEqual(len(answers), len(texts))
         for text, answer in zip(texts, answers):
             with self.subTest(text=text[:120]):
-                self.assertEqual(answer, mains_answers(text))
+                expected = mains_answers(text)
+                if not _SUM_COMPENSATED:
+                    self.assertAlmostEqual(answer.pop("shannon"), expected.pop("shannon"), delta=1e-12)
+                self.assertEqual(answer, expected)
 
     def test_the_texts_mains_tests_hand_the_analysis_get_mains_answers(self):
         recorded = taint_cases.recorded_texts()
