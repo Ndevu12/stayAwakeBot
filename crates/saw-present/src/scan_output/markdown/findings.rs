@@ -2,12 +2,13 @@
 
 use saw_model::documents::scan::{Finding, ScanDocument, TargetResult};
 use saw_model::signature_words::SignatureWords;
+use saw_ui::icons::META;
+use saw_utils::safe_text::code;
 
-use crate::marks::META;
 use crate::scan_output::branches::{carried_by, discard_command};
 use crate::scan_output::location::location;
 use crate::scan_output::redaction::fingerprint;
-use crate::scan_output::safe::{FIELD_LIMIT, code, markdown_link};
+use crate::scan_output::safe::{FIELD_LIMIT, markdown_link};
 use crate::scan_output::words::described;
 
 /// Write the findings of each target that has any, or say why none are listed.

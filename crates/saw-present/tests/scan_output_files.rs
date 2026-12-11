@@ -47,7 +47,7 @@ fn printed_json_describes_a_finding_in_its_own_words_only_when_it_has_none_of_it
 #[test]
 fn a_kept_markdown_report_fingerprints_evidence_and_keeps_table_cells_whole() {
     let markdown = render_markdown(&report("a|b", vec![finding("payload", "d")], None), &words());
-    assert!(markdown.contains(r"| `a\|b` | `local` | INFECTED | 1 | high |"), "{markdown}");
+    assert!(markdown.contains(r"| `a\|b` | `local` | ⚠ INFECTED | 1 | high |"), "{markdown}");
     assert!(markdown.contains("  - evidence: `'payload'`"), "{markdown}");
 }
 

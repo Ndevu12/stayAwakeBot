@@ -2,10 +2,12 @@
 
 use saw_model::documents::scan::{Finding, ScanDocument, TargetResult};
 use saw_model::signature_words::SignatureWords;
+use saw_ui::icons::{DETAIL, INFO, META};
+use saw_ui::palette::{severity_colour, status_colour};
+use saw_ui::{LINE, paint, rule};
 use saw_utils::safe_text::plain;
 
 use super::TerminalLayout;
-use crate::marks::{DETAIL, INFO, META, paint, rule, severity_colour, status_colour};
 use crate::scan_output::branches::{carried_by, discard_command};
 use crate::scan_output::evidence::shown_evidence;
 use crate::scan_output::location::location;
@@ -31,11 +33,11 @@ pub fn flagged(ordered: &[&TargetResult], words: &SignatureWords, layout: Termin
         let target = plain_text(&result.target, FIELD_LIMIT);
         let head = format!("{target} — {status} {META} {total} finding(s)");
         let painted = paint(&target, status_colour(status), layout.color);
-        out.extend([String::new(), format!("  {painted} — {status} {META} {total} finding(s)"), format!("  {}", rule(head.chars().count()))]);
+        out.extend([String::new(), format!("  {painted} — {status} {META} {total} finding(s)"), format!("  {}", rule(head.chars().count(), LINE))]);
         let tags: Vec<String> = result.findings.iter().map(|finding| format!("[{} {META} {}]", finding.severity.name(), finding.confidence.name())).collect();
         let width = tags.iter().map(|tag| tag.chars().count()).max().unwrap_or(0);
         for (finding, tag) in result.findings.iter().zip(&tags) {
-            let colored = paint(&format!("{tag:<width$}"), severity_colour(finding.severity.name()), layout.color);
+            let colored = paint(&format!("{tag:<width$}"), tag_colour(finding.severity.name()), layout.color);
             let what = what_it_is(words, &finding.signature_id, &finding.category);
             out.push(format!("    {INFO} {colored}  {what}  —  {}", location(finding, plain)));
             if let Some(evidence) = evidence_of(finding) {
@@ -77,6 +79,12 @@ pub fn advised(document: &ScanDocument, ordered: &[&TargetResult], words: &Signa
         }
     }
     out
+}
+
+/// The colour of a finding's severity tag: main colours only critical, high and medium. Takes the
+/// severity's name. Returns its colour, None for the rest.
+fn tag_colour(severity: &str) -> Option<&'static str> {
+    if matches!(severity, "critical" | "high" | "medium") { severity_colour(severity) } else { None }
 }
 
 /// Show a finding's evidence. Takes the finding. Returns it, None when the finding has none.

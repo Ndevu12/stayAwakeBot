@@ -86,6 +86,12 @@ pub fn identity(path: &Path, follow: Follow) -> io::Result<FileId> {
     id_of_file(&file)
 }
 
+/// Name the directory entry at a path. Takes the path. Returns its identity, or None when it cannot
+/// be read or names no real entry.
+pub fn entry_id(path: &Path) -> Option<(u64, u64)> {
+    identity(path, Follow::NoLinks).ok().filter(|found| found.inode != 0).map(|found: FileId| (found.device, found.inode))
+}
+
 #[cfg(unix)]
 fn id_of_file(file: &File) -> io::Result<FileId> {
     use std::os::unix::fs::MetadataExt;
