@@ -25,6 +25,7 @@ _REQUIRED = [
     "held means held",
     "could not finish is",            # a check that could not finish is never clean
     "Honest limit",                   # the honest ceiling must stay stated
+    "merge commit holds only",        # a merge commit carries no change of its own
     "cannot",                         # ...it cannot make it impossible to bypass
     "clean", "residue", "suspicious", "could not scan", "infected",  # every verdict
 ]

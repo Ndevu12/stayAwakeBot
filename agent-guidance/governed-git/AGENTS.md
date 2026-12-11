@@ -52,6 +52,12 @@ confirms (`saw fix` prepares the removal on its own branch and opens a pull requ
 Commit, push, status, diff, log — and GitHub actions that do not land files — are **not** held; run
 them normally. Publishing your own work stays on the normal path.
 
+## When you merge, the merge commit holds only the merge
+A merge commit holds only what git merged and your resolution of the conflicts git stopped on. Make
+every other change in its own ordinary commit after the merge, never inside it: a fix the merged
+code needs to build, a test update, a version bump. A merge commit that carries changes of its own
+is reported as a forged merge, and only the operator can accept it.
+
 ## What happens, step by step
 1. The working folder **does not change yet**; the incoming update is taken into a holding area saw
    owns, outside your folder, and checked there. Nothing from the incoming repository runs.
