@@ -4,9 +4,13 @@
 mod branches;
 mod evidence;
 mod host_note;
+pub mod json;
 mod location;
+pub mod markdown;
 mod notes;
 mod order;
+mod redaction;
 mod safe;
+pub mod sarif;
 pub mod terminal;
 mod words;

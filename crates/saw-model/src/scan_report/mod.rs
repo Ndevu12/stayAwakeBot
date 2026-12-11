@@ -3,6 +3,7 @@
 //! scan output reads it, so the verdict and the counts are worked out here once.
 
 mod counts;
+pub mod dependency_actions;
 mod result;
 mod standing;
 

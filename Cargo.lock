@@ -180,6 +180,7 @@ dependencies = [
  "saw-model",
  "saw-utils",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
