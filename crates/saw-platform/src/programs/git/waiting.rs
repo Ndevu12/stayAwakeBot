@@ -4,11 +4,10 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::programs::git::{Context, Git, Request, records};
+use crate::programs::git::Git;
+use crate::programs::git::exec_surface::config::{MAX_INCLUDE_DEPTH, list_config_file};
 
 pub const MAX_WAIT_FILES: usize = 256;
-pub const MAX_INCLUDE_DEPTH: usize = 10;
-pub const MAX_CONFIG_BYTES: u64 = 4 << 20;
 
 /// Tell whether every git command in a repository would wait on its configuration. Takes the git
 /// handle and the repository. Returns the answer, false when it cannot be said.
@@ -113,7 +112,7 @@ fn waits_on(git: &Git, path: &Path, examined: &mut HashSet<PathBuf>, budget: &mu
     }
     *budget -= 1;
     examined.insert(key);
-    let Some(pairs) = config_file_pairs(git, path) else { return Some(false) };
+    let Ok(pairs) = list_config_file(git, path) else { return Some(false) };
     let mut unsure = false;
     for (name, value) in pairs {
         let Some(value) = value.filter(|v| !v.is_empty()) else { continue };
@@ -131,34 +130,6 @@ fn waits_on(git: &Git, path: &Path, examined: &mut HashSet<PathBuf>, budget: &mu
         }
     }
     if unsure { None } else { Some(false) }
-}
-
-/// Read one configuration file without its includes. Takes the git handle and the file. Returns its
-/// key and value pairs in order, or none when it could not be read.
-pub fn config_file_pairs(git: &Git, path: &Path) -> Option<Vec<(String, Option<String>)>> {
-    if fs::symlink_metadata(path).is_err() {
-        return Some(Vec::new());
-    }
-    let found = fs::metadata(path).ok()?;
-    if !found.is_file() || found.len() > MAX_CONFIG_BYTES {
-        return None;
-    }
-    let shown = path.display().to_string();
-    let request = Request::new(Context::Untrusted, None, &["config", "--file", &shown, "--no-includes", "--list", "-z"]);
-    let listed = git.output(&request).ok()?;
-    Some(
-        records(&listed)
-            .into_iter()
-            .filter(|chunk| !chunk.is_empty())
-            .map(|chunk| {
-                let text = String::from_utf8_lossy(chunk);
-                match text.split_once('\n') {
-                    Some((key, value)) => (key.to_string(), Some(value.to_string())),
-                    None => (text.into_owned(), None),
-                }
-            })
-            .collect(),
-    )
 }
 
 fn include_target(including: &Path, value: &str) -> Option<PathBuf> {

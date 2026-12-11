@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Check a diff, a pull request body and a commit message against the documentation and commenting rules.
+
+    git diff origin/<base> > change.diff
+    python3 .claude/skills/before-publishing/doc_rules_check.py change.diff [--pr body.md] [--commit message.txt]
+
+Prints each problem and the count. Exits 1 when there is any.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+REASON = re.compile(r";\s|\bso\b|\bbecause\b|\bsince\b(?! the last)|\bas (?:it|the|a|an|fdopendir|git)\b|\bwhich means\b|"
+                    r"\bin order to\b|\bnever an\b|\botherwise\b|\brather than\b|\binstead of\b|\bnever through\b|"
+                    r"\bowned by\b|\bno one else\b|\bonly when\b|\bwhen it must\b|\bwhen it is not\b")
+RULE_IN_RETURNS = re.compile(r"Returns?\b[^.]*\b(only|unless|when|if)\b[^.]*\b(and|or|with|no)\b")
+DOC_LINE = re.compile(r"^\+\s*(///|//!|#)\s?(.*)$|^\+\s*(\"\"\"|''')(.*)$")
+TRIPLE_QUOTE = '"' * 3
+THRESHOLD = re.compile(r"(?<![#\d])\b\d{2,}\b(?!\))")
+
+
+def doc_lines(diff: str):
+    current = ""
+    in_docstring = False
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            current = line[6:]
+            continue
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        body = line[1:].strip()
+        if current.endswith(".rs") and (body.startswith("///") or body.startswith("//!") or body.startswith("//")):
+            if body.startswith("// SAFETY:"):
+                yield current, body, "safety"
+            else:
+                yield current, body.lstrip("/!").strip(), "doc"
+        elif current.endswith(".py"):
+            if TRIPLE_QUOTE in body:
+                yield current, body.replace(TRIPLE_QUOTE, "").strip(), "doc"
+                in_docstring = body.count(TRIPLE_QUOTE) == 1 and not in_docstring
+            elif in_docstring:
+                yield current, body, "doc"
+            elif body.startswith("#"):
+                yield current, body.lstrip("#").strip(), "comment"
+
+
+def check_diff(diff: str) -> list[str]:
+    problems = []
+    for path, text, kind in doc_lines(diff):
+        if kind == "safety" and re.search(r"\b(as|because|since|so)\b", text):
+            problems.append(f"{path}: SAFETY note gives a reason: {text}")
+        if kind in ("doc", "comment") and REASON.search(text):
+            problems.append(f"{path}: reason or rule clause: {text}")
+        if kind == "doc" and RULE_IN_RETURNS.search(text):
+            problems.append(f"{path}: Returns clause lists a decision rule: {text}")
+    return problems
+
+
+def check_prose(text: str, what: str, paragraphs: int) -> list[str]:
+    problems = []
+    blocks = [b for b in re.split(r"\n\s*\n", text.strip()) if b.strip() and not re.match(r"^(Refs|Closes) ", b.strip())]
+    if len(blocks) > paragraphs:
+        problems.append(f"{what}: {len(blocks)} paragraphs, the rule is at most {paragraphs}")
+    if re.search(r"^#+ |^\s*[-*] ", text, re.M):
+        problems.append(f"{what}: headings or lists")
+    for number in THRESHOLD.findall(text):
+        problems.append(f"{what}: a number that may be a threshold or count: {number}")
+    if re.search(r"Co-Authored-By|Claude-Session|Generated with|claude\.ai/code|🤖", text):
+        problems.append(f"{what}: attribution")
+    return problems
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("diff")
+    parser.add_argument("--pr")
+    parser.add_argument("--commit")
+    options = parser.parse_args()
+    problems = check_diff(Path(options.diff).read_text(errors="replace"))
+    if options.pr:
+        problems += check_prose(Path(options.pr).read_text(), "PR body", 3)
+    if options.commit:
+        problems += check_prose(Path(options.commit).read_text(), "commit message", 2)
+    for problem in problems:
+        print(problem)
+    print(f"{len(problems)} problem(s)")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -52,6 +52,42 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  writing-rules:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CHECK: .claude/skills/before-publishing/doc_rules_check.py
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Take the checker and the pull request from the base branch and the event
+        run: |
+          base=$(python3 -c 'import json, os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["base"]["sha"])')
+          echo "BASE=$base" >> "$GITHUB_ENV"
+          python3 -c 'import json, os; print(json.load(open(os.environ["GITHUB_EVENT_PATH"]))["pull_request"]["body"] or "")' > "$RUNNER_TEMP/body.md"
+          git show "$base:$CHECK" > "$RUNNER_TEMP/check.py" 2>/dev/null || cp "$CHECK" "$RUNNER_TEMP/check.py"
+
+      - name: The pull request body and every commit message follow the writing rules
+        run: |
+          status=0
+          python3 "$RUNNER_TEMP/check.py" /dev/null --pr "$RUNNER_TEMP/body.md" || status=1
+          for commit in $(git rev-list --no-merges "$BASE..HEAD"); do
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message.txt"
+            echo "commit $commit"
+            python3 "$RUNNER_TEMP/check.py" /dev/null --commit "$RUNNER_TEMP/message.txt" || status=1
+          done
+          exit $status
+
+      - name: Doc comments the change adds follow the writing rules
+        run: |
+          git diff "$BASE...HEAD" > "$RUNNER_TEMP/change.diff"
+          python3 "$RUNNER_TEMP/check.py" "$RUNNER_TEMP/change.diff" | while IFS= read -r line; do
+            case "$line" in *" problem(s)") echo "$line" ;; *) echo "::warning::$line" ;; esac
+          done
+
   every-test-ran-once:
     needs: test
     if: always()

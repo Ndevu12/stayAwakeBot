@@ -3,7 +3,7 @@
 use saw_model::finding::{Confidence, Finding};
 
 use crate::matchers::finding_of;
-use crate::matchers::git_history::merge::{Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
+use crate::matchers::git_history::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
 use crate::matchers::git_history::reads::HistoryReads;
 use crate::matchers::git_history::text::listed;
 use crate::signatures::Signature;
@@ -44,8 +44,20 @@ fn author(history: &dyn HistoryReads, merge: &str) -> String {
     history.author_email(merge).unwrap_or_else(|| "?".to_string())
 }
 
-/// Build the finding for a merge that added files neither side had. Takes the history, the merge,
-/// the flagged paths with why, the loader signature and the heuristic signature. Returns the
+/// Say what a merge added that neither side had, telling whole new files from lines added to files a
+/// side already had. Takes the flagged paths with why. Returns the clause.
+fn what_the_merge_added(flagged: &MergeEvidence) -> String {
+    let total = flagged.flagged.len();
+    let new = flagged.flagged.values().filter(|reason| reason.as_str() == ABSENT_FROM_EVERY_PARENT).count();
+    if new == total {
+        return format!("{total} new file(s) this merge added that neither side had");
+    }
+    let lines = format!("{total} file(s) where this merge added lines neither side had");
+    if new == 0 { lines } else { format!("{lines}, {new} of them new files") }
+}
+
+/// Build the finding for a merge that added files or lines neither side had. Takes the history, the
+/// merge, the flagged paths with why, the loader signature and the heuristic signature. Returns the
 /// finding, graded by its loader paths, or None when neither signature is served.
 pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvidence, loader: Option<&Signature>, heuristic: Option<&Signature>) -> Option<Finding> {
     let paths: Vec<String> = flagged.flagged.keys().cloned().collect();
@@ -54,8 +66,8 @@ pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvi
     let signature = chosen.or(heuristic).or(loader)?;
     let why = &flagged.flagged[loader_paths.first().unwrap_or(&paths[0])];
     let evidence = format!(
-        "{} file(s) this merge added that neither side had; e.g. {} ({why}); {}; by {}",
-        paths.len(),
+        "{}; e.g. {} ({why}); {}; by {}",
+        what_the_merge_added(flagged),
         first_three(&paths),
         liveness_note(history, merge, &paths),
         author(history, merge),

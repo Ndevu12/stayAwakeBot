@@ -27,6 +27,8 @@ def history_cases(box) -> list:
     case("file born at the merge", merge_sides(box, "born", {}, {"b.txt": "b\n"}, {}, {"evil.txt": "injected\n", "dír/ünï code.txt": "x\n"}))
     case("hand edit of a cleanly merged path", merge_sides(box, "hand", {"app.js": "const a = 1;\n"}, {"feat.js": "f\n"}, {},
                                                       {"app.js": "const a = 1;\nconst stolen = readSecrets();\n"}))
+    case("a hand edit and a file born at the same merge", merge_sides(box, "hand-and-born", {"app.js": "const a = 1;\n"}, {"feat.js": "f\n"}, {},
+                                                                   {"app.js": "const a = 1;\nconst b = 2;\n", "evil.txt": "injected\n"}))
     case("a deviation that adds nothing", merge_sides(box, "nothing", {"app.js": "const a = 1;\n"}, {"feat.js": "f\n"}, {}, {"app.js": ""}))
     case("a dropped one-sided add", merge_sides(box, "dropped", {}, {"b.txt": "b\n"}, {}, {"b.txt": None}))
     case("overlapping clean edits", merge_sides(box, "overlap", {"s.txt": "l1\nl2\nl3\nl4\nl5\n"}, {"s.txt": "l1-side\nl2\nl3\nl4\nl5\n"},
