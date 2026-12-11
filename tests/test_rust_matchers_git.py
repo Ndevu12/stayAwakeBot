@@ -10,7 +10,7 @@ from stayawake.bots.security.matchers import REGISTRY, content, git_exec_surface
 from stayawake.bots.security.signatures import every_signature, load_signatures
 from stayawake.bots.security.targets.base import ScanOptions, Target
 from tests.support.git_exec_cases import surface_request, write_git_exec_case
-from tests.support.matcher_findings import stand_in_analysis, written
+from tests.support.matcher_findings import written
 from tests.support.rust_probe import ProbeCase
 
 _NAME = "git-exec-surface"
@@ -24,7 +24,6 @@ def _main_run(target: Target, surface, home, exec_sink: bool) -> dict:
     with mock.patch.object(git_exec_surface, "read_exec_surface", lambda _root: surface), \
             mock.patch.object(hookscript, "claims_ours", lambda text: "STAND-IN SAW HOOK" in text), \
             mock.patch.object(hookscript, "is_pristine", lambda text: "STAND-IN UNALTERED" in text), \
-            mock.patch.object(git_exec_surface, "analyze_file", stand_in_analysis), \
             mock.patch.object(content, "_has_exec_sink_beyond_decoding", sink), \
             mock.patch.dict(content.CORROBORATORS, {"exec-sink": sink}), \
             mock.patch.dict(os.environ, {"HOME": str(home)}):
