@@ -58,14 +58,14 @@ def mains_result(root: Path, include_only=None, home: str = NO_HOME) -> dict:
 
 
 def rusts_result(tool: Path, root: Path, include_only=None, home: str = NO_HOME) -> dict:
-    """Examine a target with the engine's probe. Takes the probe, the folder, the files it is
-    narrowed to and the home folder. Returns the engine's result."""
+    """Examine a target with the engine's probe, run with the home folder main is given. Takes the
+    probe, the folder, the files it is narrowed to and the home folder. Returns the engine's result."""
     config = root.parent / f"{root.name}-saw.yml"
     config.write_text("{}\n")
     try:
         request = {"root": str(root), "include_only": include_only, "config": str(config), "home": home}
-        return json.loads(subprocess.run([str(tool)], input=json.dumps(request), capture_output=True,
-                                         text=True, check=True).stdout)
+        return json.loads(subprocess.run([str(tool)], input=json.dumps(request), capture_output=True, text=True,
+                                         check=True, env={**os.environ, "HOME": home}).stdout)
     finally:
         config.unlink(missing_ok=True)
 
