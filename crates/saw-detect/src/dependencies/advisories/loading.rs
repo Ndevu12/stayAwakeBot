@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use saw_ui::icons::WARNING;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
@@ -54,7 +55,7 @@ fn loaded(
     if !is_schema_compatible(&manifest) {
         let schema = shown(&text_of(&manifest.get("schema").unwrap_or(Value::Null)));
         warnings.push(format!(
-            "⚠️  saw: advisory cache is an older format (schema {schema}; this saw expects {SCHEMA}) — using the inline seed. Run `saw db update` to rebuild."
+            "{WARNING}  saw: advisory cache is an older format (schema {schema}; this saw expects {SCHEMA}) — using the inline seed. Run `saw db update` to rebuild."
         ));
         return Ok(None);
     }
@@ -86,7 +87,7 @@ fn loaded(
             Err(why) => {
                 unverified_because(why);
                 warnings.push(format!(
-                    "⚠️  saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
+                    "{WARNING}  saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
                     shown(&ecosystem),
                     records_file.name
                 ));
@@ -103,7 +104,7 @@ fn loaded(
         if expected.as_ref().is_some_and(|expected| expected.as_text() != Some(lines.digest().as_str())) {
             unverified_because(WhyUnverified::DiffersFromItsDigest);
             warnings.push(format!(
-                "⚠️  saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
+                "{WARNING}  saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
                 shown(&ecosystem),
                 records_file.name
             ));
@@ -113,10 +114,9 @@ fn loaded(
     }
     let corpus = builder.finish();
     if !saved_by_this_saw(&manifest) {
-        warnings.push(
-            "⚠️  saw: this advisory database was saved by an older saw, so it can still report an advisory its publisher withdrew. Run `saw db update`."
-                .to_string(),
-        );
+        warnings.push(format!(
+            "{WARNING}  saw: this advisory database was saved by an older saw, so it can still report an advisory its publisher withdrew. Run `saw db update`."
+        ));
     }
     Ok(Some(corpus))
 }

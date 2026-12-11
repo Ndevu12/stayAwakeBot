@@ -126,6 +126,7 @@ version = "0.0.0"
 dependencies = [
  "saw-model",
  "saw-platform",
+ "saw-ui",
  "saw-utils",
  "serde",
  "serde_json",
