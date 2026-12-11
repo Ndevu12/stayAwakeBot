@@ -18,6 +18,10 @@ reader, not the mechanism or the weakness it closed.
   merge commit to the merge and its conflict resolution, and to make any other change in its own
   commit after it, so their merges are not reported as forged.
 
+### Fixed
+- A merge commit flagged for adding code of its own now says whether it added lines to files a side
+  already had or brought in new files. (#2081)
+
 ## [0.20.1] - 2026-12-08
 
 ### Fixed
