@@ -28,3 +28,13 @@ fn a_surrogate_that_stands_for_no_byte_cannot_be_written() {
     assert_eq!(encoded(&SurrogateText::CodePoints(vec![0x61, 0xD800])), None);
     assert_eq!(encoded(&SurrogateText::CodePoints(vec![0xDC41])), None);
 }
+
+#[test]
+fn the_escaped_bytes_are_written_and_the_lone_surrogates_beside_them_refused() {
+    let escaped = SurrogateText::CodePoints(vec![0x61, 0xdc80, 0xdcff, 0xe9, 0x1f600]);
+    assert_eq!(encoded(&escaped), Some(b"a\x80\xff\xc3\xa9\xf0\x9f\x98\x80".to_vec()));
+    assert_eq!(encoded(&SurrogateText::Text("\u{fc}".into())), Some(b"\xc3\xbc".to_vec()));
+    for refused in [0xd800, 0xdc7f, 0xdbff] {
+        assert_eq!(encoded(&SurrogateText::CodePoints(vec![0x61, refused])), None, "{refused:x}");
+    }
+}

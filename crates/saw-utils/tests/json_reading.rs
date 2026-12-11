@@ -1,7 +1,7 @@
 //! The JSON reader returns main's values and refusals, and stays bounded on hostile input.
 
 use saw_utils::data_value::Value;
-use saw_utils::json::reading::{MAX_NESTING, loads, loads_bytes};
+use saw_utils::json::reading::{MAX_NESTING, loads, loads_bytes, loads_nested_at_most};
 use saw_utils::read_error::ReadErrorKind;
 
 #[test]
@@ -39,4 +39,13 @@ fn the_deepest_nesting_read_is_built_and_dropped_without_overflowing() {
     drop(loads(&deepest).unwrap());
     let deeper = format!("{}{}", "{\"a\":".repeat(MAX_NESTING + 1), "}".repeat(MAX_NESTING + 1));
     assert_eq!(loads(&deeper).unwrap_err().exception(), ReadErrorKind::RecursionError);
+}
+
+#[test]
+fn a_caller_chosen_nesting_limit_refuses_one_level_past_it_as_main_s_recursion_error() {
+    let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+    assert!(loads_nested_at_most(&nested(5), 5).is_ok());
+    let refused = loads_nested_at_most(&nested(6), 5).unwrap_err();
+    assert_eq!(refused.exception(), ReadErrorKind::RecursionError);
+    assert!(loads(&nested(1000)).is_ok());
 }

@@ -55,16 +55,23 @@ impl std::error::Error for JsonError {}
 /// Read a JSON document from text as `json.loads` reads a str. Takes the text. Returns the value,
 /// or the error main raises.
 pub fn loads(text: &str) -> Result<Value, JsonError> {
+    loads_nested_at_most(text, MAX_NESTING)
+}
+
+/// Read a JSON document from text as `loads` reads it, refusing it with main's `RecursionError` past
+/// a nesting of the caller's choosing. Takes the text and the most arrays and objects one may hold
+/// inside each other. Returns the value, or the error.
+pub fn loads_nested_at_most(text: &str, max_nesting: usize) -> Result<Value, JsonError> {
     let points: Vec<u32> = text.chars().map(u32::from).collect();
     if points.first() == Some(&0xfeff) {
         return Err(JsonError::decode("Unexpected UTF-8 BOM (decode using utf-8-sig)", &points, 0));
     }
-    parser::document(&points)
+    parser::document(&points, max_nesting.min(MAX_NESTING))
 }
 
 /// Read a JSON document from bytes as `json.loads` reads bytes, its encoding told from its first
 /// bytes. Takes the bytes. Returns the value, or the error main raises.
 pub fn loads_bytes(bytes: &[u8]) -> Result<Value, JsonError> {
     let points = encoding::decoded(bytes).map_err(|text| JsonError::raised(ReadErrorKind::UnicodeDecodeError, text))?;
-    parser::document(&points)
+    parser::document(&points, MAX_NESTING)
 }
