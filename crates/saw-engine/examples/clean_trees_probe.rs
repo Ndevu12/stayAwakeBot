@@ -3,10 +3,8 @@
 //! compare with `main`.
 
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, BufRead, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use saw_engine::judge::{judge, Evidence, Judgement};
@@ -19,7 +17,6 @@ use saw_platform::programs::git::{Folders, Git, Pass};
 use saw_platform::records::Records;
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::value_writing::dumps;
@@ -30,7 +27,17 @@ fn field(case: &Value, name: &str) -> Value {
 
 fn path_of(value: &Value) -> PathBuf {
     let text = value.to_surrogate_text().unwrap_or(SurrogateText::Text(String::new()));
-    PathBuf::from(OsStr::from_bytes(&encoded(&text).unwrap_or_default()))
+    path_of_text(&text)
+}
+
+#[cfg(unix)]
+fn path_of_text(text: &SurrogateText) -> PathBuf {
+    saw_platform::files::path_of_text(text).unwrap_or_default()
+}
+
+#[cfg(not(unix))]
+fn path_of_text(text: &SurrogateText) -> PathBuf {
+    PathBuf::from(text.with_surrogates_replaced())
 }
 
 fn named(name: &str) -> Value {

@@ -13,7 +13,8 @@ pub const CLEAN_DEVIATION: &str =
 /// How the reason of a path whose introduced hunk matches a loader signature starts.
 pub const LOADER_REASON_PREFIX: &str = "merge-introduced hunk matches signature:";
 
-const ABSENT_FROM_EVERY_PARENT: &str = "introduced file absent from every parent (review-evading)";
+/// Why a path no parent stores is flagged: the merge brought in a whole new file.
+pub const ABSENT_FROM_EVERY_PARENT: &str = "introduced file absent from every parent (review-evading)";
 
 /// Tell whether a commit or tree stores content of its own at a path: a file, a link or a folder,
 /// not a submodule there or above it. Takes the reads, the commit or tree and the path. Returns the
