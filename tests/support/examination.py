@@ -9,25 +9,17 @@ from types import SimpleNamespace
 from unittest import mock
 
 from stayawake.bots.security import hookscript, scanner
-from stayawake.bots.security.matchers import content, destructive, git_exec_surface, heuristic, obfuscation, symlink
+from stayawake.bots.security.matchers import content, destructive, symlink
 from stayawake.bots.security.signatures import every_signature, load_signatures
 from stayawake.bots.security.targets.bare import BareTreeTarget
 from stayawake.bots.security.targets.base import ScanOptions
 from stayawake.bots.security.targets.local import LocalRepoTarget
-from tests.support.matcher_findings import stand_in_analysis
 from tests.support.symlink_cases import in_dependency_cache
 
 EXAMINED = ("content", "filename", "structural-json", "heuristic", "obfuscation", "destructive", "npm-manifest",
             "workflow-yaml", "symlink", "task-package-script", "config-secret", "git-exec-surface")
 LEFT_OUT = {"node_modules", ".git", "dist"}
 NO_HOME = "/nonexistent-home"
-
-
-def stand_in_wipe(text: str):
-    """Stand in for main's wipe detection. Takes the text. Returns a verdict for text holding WIPE."""
-    if "WIPE-SECURE" in text:
-        return SimpleNamespace(variant=destructive.SECURE, reason="stand-in secure wipe")
-    return SimpleNamespace(variant="plain", reason="stand-in wipe") if "WIPE" in text else None
 
 
 def mains_result(root: Path, include_only=None, home: str = NO_HOME, dated: bool = False, *,
@@ -46,11 +38,7 @@ def mains_result(root: Path, include_only=None, home: str = NO_HOME, dated: bool
     with ExitStack() as patches:
         patches.enter_context(mock.patch.object(content, "_has_exec_sink_beyond_decoding", never))
         patches.enter_context(mock.patch.dict(content.CORROBORATORS, {"exec-sink": never}))
-        patches.enter_context(mock.patch.object(destructive, "detect_destructive", stand_in_wipe))
         patches.enter_context(mock.patch.object(destructive.env, "is_ephemeral_runner", lambda: False))
-        patches.enter_context(mock.patch.object(obfuscation, "analyze_file", stand_in_analysis))
-        patches.enter_context(mock.patch.object(heuristic, "analyze_file", stand_in_analysis))
-        patches.enter_context(mock.patch.object(git_exec_surface, "analyze_file", stand_in_analysis))
         patches.enter_context(mock.patch.object(hookscript, "claims_ours", lambda text: "STAND-IN SAW HOOK" in text))
         patches.enter_context(mock.patch.object(hookscript, "is_pristine", lambda text: "STAND-IN UNALTERED" in text))
         patches.enter_context(mock.patch.object(symlink, "in_dependency_cache", in_dependency_cache))
