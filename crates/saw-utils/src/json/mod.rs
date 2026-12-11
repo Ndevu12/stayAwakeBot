@@ -6,4 +6,5 @@ pub mod ordered;
 pub mod reading;
 pub mod quoting;
 pub mod surrogate_text;
+pub mod value_writing;
 pub mod writing;
