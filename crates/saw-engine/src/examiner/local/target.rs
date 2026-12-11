@@ -12,7 +12,7 @@ use super::{LocalTarget, written};
 
 impl Target for LocalTarget<'_> {
     fn files(&self) -> Vec<String> {
-        self.folder.files()
+        self.folder.files().into_iter().filter(|name| !self.is_set_aside(name)).collect()
     }
 
     fn exact_path(&self, path: &str) -> SurrogateText {
@@ -20,19 +20,19 @@ impl Target for LocalTarget<'_> {
     }
 
     fn read_text(&self, path: &str) -> Option<String> {
-        self.folder.read_text(path)
+        if self.is_set_aside(path) { None } else { self.folder.read_text(path) }
     }
 
     fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
-        self.folder.source_windows(path)
+        if self.is_set_aside(path) { Vec::new() } else { self.folder.source_windows(path) }
     }
 
     fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)> {
-        self.folder.source_windows(&path.with_surrogates_replaced())
+        self.source_windows(&path.with_surrogates_replaced())
     }
 
     fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
-        self.folder.read_bytes(path, limit)
+        if self.is_set_aside(path) { None } else { self.folder.read_bytes(path, limit) }
     }
 
     fn scan_build_outputs(&self) -> bool {
@@ -66,9 +66,9 @@ impl Target for LocalTarget<'_> {
 
     fn record_history_note(&self, note: HistoryNote) {
         match note {
-            HistoryNote::MergesLeftUnchecked(note) => self.merges_left_unchecked.borrow_mut().push(note),
+            HistoryNote::MergesLeftUnchecked(note) => self.notes.merges_left_unchecked.borrow_mut().push(note),
             HistoryNote::NotKnownClean(note) => self.folder.gaps().record_coverage_note(note),
-            HistoryNote::ReplayUnavailable(warning) => self.replay_warnings.borrow_mut().push(warning),
+            HistoryNote::ReplayUnavailable(warning) => self.notes.replay_warnings.borrow_mut().push(warning),
         }
     }
 
