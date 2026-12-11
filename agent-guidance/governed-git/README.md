@@ -13,8 +13,9 @@ a given agent reads.
   - `cursor.mdc` → `.cursor/rules/governed-git.mdc` (optional; Cursor also reads `AGENTS.md`).
   - `copilot-instructions.md` → append to `.github/copilot-instructions.md` (optional; Copilot also
     reads `AGENTS.md`).
-- **Runtime:** saw's MCP server states the same rules to any MCP-capable agent, so an agent is
-  instructed even without a file in the repo. The file and the MCP instructions are kept in agreement.
+- **`mcp-instructions.txt`** — what saw's MCP server states to any MCP-capable agent at runtime, so
+  an agent is instructed even without a file in the repo. It is built into the server and kept in
+  agreement with `AGENTS.md`.
 - **Not yet connected:** `AGENTS.md` also tells an agent that has no saw tools how to start saw's MCP
   server itself (`saw mcp`) and keep it open, so it can bring the checks online without a person
   wiring it up first.
