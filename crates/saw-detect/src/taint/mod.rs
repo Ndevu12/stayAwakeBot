@@ -10,7 +10,7 @@ pub mod dynamic_exec;
 pub mod flow;
 mod rebinding;
 pub mod scrub;
-mod text_places;
+pub(crate) mod text_places;
 pub mod vocabulary;
 
 pub use destructive::{WipeVerdict, detect_destructive};

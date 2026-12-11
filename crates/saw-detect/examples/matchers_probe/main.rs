@@ -1,6 +1,6 @@
 //! Answers requests read one per line in JSON: loads the signatures and runs the matchers over the
 //! files a request names, orders versions, reads lockfiles, reads the advisory database a request
-//! names, and asks the taint analysis about texts.
+//! names, and asks the taint and obfuscation analyses about texts.
 
 mod advisories;
 mod dependency_audit;
@@ -10,6 +10,7 @@ mod installed;
 #[cfg(unix)]
 mod installed_package_audit;
 mod git_history;
+mod obfuscation;
 mod resolvers;
 mod snapshot;
 mod taint;
@@ -34,15 +35,11 @@ use saw_detect::matchers::symlink::SymlinkMatcher;
 use saw_detect::matchers::task_package_script::TaskPackageScriptMatcher;
 use saw_detect::matchers::workflow::WorkflowMatcher;
 use saw_detect::matchers::Matcher;
+use saw_detect::obfuscation::analyze_file;
 use saw_detect::signatures::load_signatures;
 use saw_detect::taint::detect_destructive;
 
 use snapshot::snapshot;
-
-fn stand_in_analysis(text: &str, ext: &str, constructs_only: bool) -> Option<String> {
-    let constructs_only = if constructs_only { "True" } else { "False" };
-    text.contains("PACKED").then(|| format!("stand-in packed {ext} constructs_only={constructs_only}"))
-}
 
 fn stand_in_dependency_cache(resolved: &str) -> bool {
     resolved.split('/').any(|part| part == "dependency-cache")
@@ -63,15 +60,15 @@ fn scan_answer(request: &Json) -> Json {
         "filename" => Box::new(FilenameMatcher),
         "npm-manifest" => Box::new(NpmManifestMatcher),
         "destructive" => Box::new(DestructiveMatcher::new(Box::new(detect_destructive), request["ephemeral_runner"].as_bool() == Some(true))),
-        "obfuscation" => Box::new(ObfuscationMatcher::new(Box::new(stand_in_analysis), corroborators(), every)),
-        "heuristic" => Box::new(HeuristicMatcher::new(Box::new(stand_in_analysis), corroborators(), every)),
+        "obfuscation" => Box::new(ObfuscationMatcher::new(Box::new(analyze_file), corroborators(), every)),
+        "heuristic" => Box::new(HeuristicMatcher::new(Box::new(analyze_file), corroborators(), every)),
         "symlink" => Box::new(SymlinkMatcher::new(Box::new(stand_in_dependency_cache))),
         "task-package-script" => Box::new(TaskPackageScriptMatcher::new(corroborators(), every)),
         "workflow-yaml" => Box::new(WorkflowMatcher),
         "config-secret" => Box::new(ConfigSecretMatcher),
         "structural-json" => Box::new(StructuralMatcher::new(corroborators(), every)),
         "git-exec-surface" => {
-            Box::new(GitExecSurfaceMatcher::new(corroborators(), every, git_exec::stand_in_saws_own_hooks(), Box::new(stand_in_analysis)))
+            Box::new(GitExecSurfaceMatcher::new(corroborators(), every, git_exec::stand_in_saws_own_hooks(), Box::new(analyze_file)))
         }
         other => return json!({"error": format!("no matcher {other}")}),
     };
@@ -126,6 +123,7 @@ fn main() {
             Some("advisory-store") => advisories::store_answer(&request),
             Some("versions") => versions::versions_answer(&request),
             Some("taint") => taint::answer(&request),
+            Some("obfuscation") => obfuscation::answer(&request),
             Some("resolvers") => resolvers::resolvers_answer(&request),
             Some("dependency-audit") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
                 Ok(signatures) => dependency_audit::answer(&request, &signatures),

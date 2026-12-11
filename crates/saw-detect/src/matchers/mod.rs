@@ -35,6 +35,7 @@ use crate::dependencies::installed::ScanPlace;
 use crate::matchers::git_exec_surface::GitExecView;
 use crate::matchers::git_history::{HistoryNote, HistoryView};
 use crate::matchers::symlink::Links;
+use crate::obfuscation::AnalysisError;
 use crate::signatures::Signature;
 
 /// The name of every matcher a signature may name, in the order main registers them.
@@ -195,6 +196,17 @@ impl fmt::Display for FileError {
 impl From<PatternError> for MatcherError {
     fn from(error: PatternError) -> MatcherError {
         MatcherError::Pattern(error)
+    }
+}
+
+impl From<AnalysisError> for MatcherError {
+    /// A pattern that stopped stays a pattern error; a text main's analysis raises on stops the
+    /// scan as main's raise does.
+    fn from(error: AnalysisError) -> MatcherError {
+        match error {
+            AnalysisError::Pattern(error) => MatcherError::Pattern(error),
+            past @ AnalysisError::PastTheLastCodePoint(_) => MatcherError::Unscannable(format!("the obfuscation analysis stopped: {past}")),
+        }
     }
 }
 
