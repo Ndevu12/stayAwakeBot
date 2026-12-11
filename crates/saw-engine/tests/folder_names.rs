@@ -101,8 +101,10 @@ fn a_name_under_a_folder_written_alike_for_two_folders_is_recorded_as_unread() {
     let whole = folder(isolated.root(), 1000);
     assert_eq!(whole.read_text("p\u{fffd}/a.js"), None);
     assert_eq!(whole.read_text("p\u{fffd}/c.js"), None);
+    let mut recorded = whole.gaps().read_errors();
+    recorded.sort();
     assert_eq!(
-        whole.gaps().read_errors(),
+        recorded,
         [
             "p\u{fffd}/a.js: more than one folder is named like its folder",
             "p\u{fffd}/b.js: more than one folder is named like its folder",
