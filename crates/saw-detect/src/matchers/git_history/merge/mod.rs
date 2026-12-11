@@ -13,7 +13,7 @@ use saw_utils::patterns::PatternError;
 
 pub use budget::{Limits, ReadBudget, Versions, read_versions};
 pub use carried::carried_payloads;
-pub use corroborate::{CLEAN_DEVIATION, LOADER_REASON_PREFIX, corroborated, file_text_at, stores_path};
+pub use corroborate::{ABSENT_FROM_EVERY_PARENT, CLEAN_DEVIATION, LOADER_REASON_PREFIX, corroborated, file_text_at, stores_path};
 pub use liveness::{Liveness, introduced_liveness};
 pub use parents_wrote::{ParentsWrote, Scope, loosely};
 
