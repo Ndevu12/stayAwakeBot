@@ -1,0 +1,86 @@
+"""The source texts the taint analysis is asked about: every text main's own taint, wipe and obfuscation tests
+hand the analysis, those texts with characters past ASCII put in, and a seeded soup of the pieces droppers and wipes
+are made of."""
+import io
+import random
+import unittest
+from unittest import mock
+
+from stayawake.bots.security.taint import analyzer, destructive, flow
+from tests.support import samples
+
+MAINS_TESTS = ("test_taint_dropper", "test_destructive_intent", "test_walk_delete_scope",
+               "test_a_named_cleanup_in_home_is_not_a_wipe", "test_template_interpolation_is_code", "test_obfuscation_file",
+               "test_comments_do_not_run", "test_deleted_fp_shapes_stay_deleted", "test_taint_model_derivation")
+_WIDE = ("\u00e9", "\u2192", "\u65e5\u672c", "\u0130", "\u00df", "\U0001f600", "\u2028", "\u00a0", "\u0301")
+
+
+def recorded_texts() -> list[str]:
+    """Run main's taint, wipe and obfuscation tests and keep every text they hand the analysis. The inner steps are
+    recorded, as each is looked up when it runs, so the texts do not depend on which tests imported what first.
+    Returns the texts, each once, in the order first seen."""
+    seen: dict[str, None] = {}
+
+    def recording(step):
+        def recorded(text, *args, **kwargs):
+            if isinstance(text, str):
+                seen.setdefault(text)
+            return step(text, *args, **kwargs)
+        return recorded
+
+    with mock.patch.object(analyzer, "_run_dropper_arms", recording(analyzer._run_dropper_arms)), \
+            mock.patch.object(destructive, "_without_comment_lines", recording(destructive._without_comment_lines)), \
+            mock.patch.object(flow, "_scrub_comments_and_strings", recording(flow._scrub_comments_and_strings)):
+        suite = unittest.TestLoader().loadTestsFromNames([f"tests.bots.security.{name}" for name in MAINS_TESTS])
+        unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+    return list(seen)
+
+
+def widened(texts: list[str], seed: int) -> list[str]:
+    """Put characters past ASCII into texts: in front, in a comment and string before them, and at random places,
+    so every position is counted in characters as main counts them. Takes the texts and the seed. Returns the new
+    texts."""
+    chance = random.Random(seed)
+    out = []
+    for text in texts:
+        wide = chance.choice(_WIDE)
+        out.append(wide + text)
+        out.append(f"// {wide * 3}\nconst s = '{wide}{wide}';\n" + text)
+        places = sorted(chance.randrange(len(text) + 1) for _ in range(3))
+        pieces, last = [], 0
+        for place in places:
+            pieces += [text[last:place], chance.choice(_WIDE)]
+            last = place
+        out.append("".join(pieces) + text[last:])
+    return out
+
+
+def _blob(chance: random.Random, length: int) -> str:
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    return "".join(chance.choice(alphabet) for _ in range(length))
+
+
+def _pieces(chance: random.Random) -> list[str]:
+    home = [samples.joined("o", "s.homedir()"), samples.joined("process.env.", "HOME"), samples.joined("$", "HOME"), "~",
+            samples.joined("os.path.expand", "user('~')"), samples.joined("Path.", "home()"), "%USERPROFILE%"]
+    deletes = [samples.joined("r", "imraf("), samples.joined("rm -", "rf "), samples.joined("fs.r", "mSync("),
+               samples.joined("u", "nlinkSync("), samples.joined("shutil.r", "mtree("), "{ recursive: true }", "-delete",
+               samples.joined("find ", "~ -name x -type f -delete"), samples.joined("Remove-", "Item -Recurse ")]
+    walks = [samples.joined("read", "dirSync("), samples.joined("wa", "lk("), samples.joined("glo", "b("), "listdir(",
+             samples.joined("fi", "nd ")]
+    decodes = ["atob(", "Buffer.from(", "Buffer . from (", "'base64')", ".toString()", "'hex'"]
+    sinks = ["execSync(", "spawn(", "spawn('sh', ['-c', ", "execFileSync('/bin/bash', ['-c', ", "execSync('sh -c ' + ",
+             "import(", "new Worker(", "require('child_process').exec(", "import('data:text/javascript;base64,",
+             "execSync(`sh -c ${", "['bash', '-e', ", "fork("]
+    code = ["const d = ", "let x = ", "var data = ", "d", "x", "data", " = ", ";", "\n", "(", ")", "{", "}", "[", "]", ", ",
+            "'", '"', "`", "${", "// note ", "/* c */", "# hash\n", "function f(d) {", "def walk():\n    ", "=> ",
+            "if (d) {", "class A:\n", "writeFileSync(", "randomBytes(", "GITHUB_TOKEN", "wipe = false", "+", "\\"]
+    return home + deletes + walks + decodes + sinks + code + list(_WIDE) + [_blob(chance, 130), "ab12" * 60]
+
+
+def soup(seed: int, count: int) -> list[str]:
+    """Put together texts from the pieces droppers and wipes are made of, at random. Takes the seed and how many.
+    Returns the texts."""
+    chance = random.Random(seed)
+    pieces = _pieces(chance)
+    return ["".join(chance.choice(pieces) for _ in range(chance.randrange(3, 40))) for _ in range(count)]

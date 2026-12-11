@@ -3,19 +3,16 @@
 use crate::extensions::{CODE_EXTS, extension_of};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
+use saw_utils::patterns::PatternError;
+
+pub use crate::taint::WipeVerdict;
 
 const RUNNER_NOTE: &str =
     " [ephemeral CI runner: local-wipe impact limited to the disposable job — prioritise credential rotation + lateral-movement checks]";
 
-/// What the wipe detection found in a file: whether it overwrites before deleting, and why it is a wipe.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WipeVerdict {
-    pub secure: bool,
-    pub reason: String,
-}
-
-/// Detects a home-folder wipe in code. Takes the text. Returns the verdict, or None.
-pub type DetectDestructive = Box<dyn Fn(&str) -> Option<WipeVerdict> + Send + Sync>;
+/// Detects a home-folder wipe in code. Takes the text. Returns the verdict, or None, or why a
+/// search stopped.
+pub type DetectDestructive = Box<dyn Fn(&str) -> Result<Option<WipeVerdict>, PatternError> + Send + Sync>;
 
 /// The matcher of home-folder wipes.
 pub struct DestructiveMatcher {
@@ -54,7 +51,7 @@ impl Matcher for DestructiveMatcher {
                 continue;
             }
             let Some(text) = target.read_text(&path).filter(|text| !text.is_empty()) else { continue };
-            let Some(verdict) = (self.detect)(&text) else { continue };
+            let Some(verdict) = (self.detect)(&text)? else { continue };
             let chosen = if verdict.secure { secure.or(plain) } else { plain.or(secure) };
             let Some(signature) = chosen else { continue };
             let mut finding = finding_of(signature, &path);

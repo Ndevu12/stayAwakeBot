@@ -2,6 +2,7 @@
 //! matches `str` patterns, each search held to a step budget.
 
 mod found;
+mod iterating;
 mod matching;
 mod program;
 mod replacing;
@@ -9,6 +10,7 @@ mod surrogate_search;
 mod syntax;
 
 pub use found::{Found, FoundPoints, Searched};
+pub use iterating::{Matches, escape};
 pub use surrogate_search::FoundText;
 
 use std::fmt;
