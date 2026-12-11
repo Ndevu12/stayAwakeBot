@@ -13,6 +13,7 @@ from stayawake.bots.security.matchers.npm_manifest import lifecycle_scripts
 from stayawake.bots.security.dependencies.installed import stated_at
 from stayawake.lib.git.history_tips import refs_containing
 from stayawake.lib.git.merge import ReadBudget
+from stayawake.lib.git.merge.corroborate import ABSENT_FROM_EVERY_PARENT
 from stayawake.lib.git.merge.liveness import (introduced_liveness, describe,
                                               PRESENT, CHANGED, GONE, UNKNOWN)
 from stayawake.bots.security.obfuscation import is_generated_context, analyze_delta
@@ -38,6 +39,17 @@ def _obfuscation_reason(path: str, delta: str, baseline: str) -> str | None:
 MOST_MERGES_CHECKED = 2000
 
 _LOADER_REASON_PREFIX = "merge-introduced hunk matches signature:"
+
+
+def _what_the_merge_added(reasons: dict[str, str]) -> str:
+    """Say what a merge added that neither side had, telling whole new files from lines added to
+    files a side already had. Takes each flagged path's reason. Returns the clause."""
+    total = len(reasons)
+    new = sum(1 for reason in reasons.values() if reason == ABSENT_FROM_EVERY_PARENT)
+    if new == total:
+        return f"{total} new file(s) this merge added that neither side had"
+    lines = f"{total} file(s) where this merge added lines neither side had"
+    return f"{lines}, {new} of them new files" if new else lines
 
 
 def _merge_payload_check(signatures, left_out=frozenset()):
@@ -225,7 +237,7 @@ class GitHistoryMatcher(Matcher):
             signature_id=sig["id"], category=sig["category"],
             severity=Severity.parse(sig["severity"]), path=sha[:10],
             description=sig["description"], remediation=sig.get("remediation", "manual"),
-            evidence=f"{len(evil)} file(s) this merge added that neither side had; "
+            evidence=f"{_what_the_merge_added(evil)}; "
                      f"e.g. {paths[:3]} ({why}); "
                      f"{_liveness_note(target.repo_root, sha, paths)}; "
                      f"by {meta.get('author_email','?')}",

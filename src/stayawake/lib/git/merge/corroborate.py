@@ -16,6 +16,9 @@ from stayawake.lib.git.query import (GITLINK_MODE, TREE_MODE, Unread, changed_pa
 CLEAN_DEVIATION = ("recorded content differs from the clean auto-merge at a path that did NOT "
                    "conflict — git cannot produce this, so it was edited during the merge")
 
+# Why a path no parent stores is flagged: the merge brought in a whole new file.
+ABSENT_FROM_EVERY_PARENT = "introduced file absent from every parent (review-evading)"
+
 
 def corroborated(repo: str | Path, base_tree: str, merge_sha: str, path: str,
                  parent_shas: list[str], *, conflicted: bool = True,
@@ -30,7 +33,7 @@ def corroborated(repo: str | Path, base_tree: str, merge_sha: str, path: str,
     when git could not read what the decision rests on."""
     # A file no parent carries is review-evading whatever its content: no parent's diff shows it.
     if all(not stores_path(repo, p, path) for p in parent_shas):
-        return True, "introduced file absent from every parent (review-evading)"
+        return True, ABSENT_FROM_EVERY_PARENT
 
     pairs = _introduced(repo, base_tree, merge_sha, path, parent_shas)
     deltas = [d for _b, d in pairs]

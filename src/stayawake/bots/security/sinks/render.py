@@ -51,11 +51,35 @@ def _fmt_evidence(ev: Any, encode, *, composed: bool = False) -> str:
     return encode(ev)
 
 
+# How long saw's own evidence may run on a terminal line, and the least of its opening kept when it
+# is shortened: enough to say what was found.
+_EVIDENCE_LIMIT = 300
+_OPENING_KEPT = 100
+
+
+def _middle_shortened(text: str, limit: int = _EVIDENCE_LIMIT) -> str:
+    """Shorten saw's own evidence by cutting its middle. Takes the text and the limit. Returns the
+    text whole when it fits; else its opening, "…", and as many of its closing clauses as fit, so
+    what it ends with (whether the change is still in the working tree, and who made it) stays on
+    the line."""
+    if len(text) <= limit:
+        return text
+    closing: list[str] = []
+    for clause in reversed(text.split("; ")[1:]):
+        if len("; ".join([clause, *closing])) > limit - _OPENING_KEPT - len("…; "):
+            break
+        closing.insert(0, clause)
+    ending = "…; " + "; ".join(closing) if closing else "…"
+    return text[:limit - len(ending)].rstrip("; ") + ending
+
+
 def _shown_evidence(ev: Any, encode, *, composed: bool = False) -> str:
     """Show evidence on the terminal. Takes the evidence, the terminal's escaping and whether saw
-    wrote it. Returns what saw wrote, or a bounded, quoted preview of the file's bytes."""
+    wrote it. Returns what saw wrote, shortened in its middle when long, or a bounded, quoted
+    preview of the file's bytes."""
     if composed and not isinstance(ev, dict):
-        return encode(ev)
+        # Escaping may lengthen the text a little; the doubled bound keeps its ending on the line.
+        return encode(_middle_shortened(str(ev)), 2 * _EVIDENCE_LIMIT)
     window = ev if isinstance(ev, dict) else redact(ev)
     cut = "…" if window["len"] > len(window["preview"]) else ""
     return encode(window["preview"] + cut)
