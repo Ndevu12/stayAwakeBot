@@ -14,6 +14,7 @@ pub struct Names {
     pub exact: HashMap<String, PathBuf>,
     pub folders: HashMap<String, Option<PathBuf>>,
     pub shared: Vec<String>,
+    pub in_folders_alike: Vec<String>,
     pub unnameable: Vec<String>,
 }
 
@@ -26,7 +27,8 @@ pub enum Resolved {
     AsWritten,
     /// Not at all: the name was recorded as unread when it was listed.
     Recorded,
-    /// Not at all: the name lies under a folder written alike for more than one folder.
+    /// Not at all: the name lies under a folder written alike for more than one folder, and is not
+    /// listed.
     WrittenAlike,
 }
 
@@ -80,27 +82,51 @@ impl Names {
             }
             names.listed.push(name);
         }
+        names.set_apart_names_in_folders_alike();
         names
+    }
+
+    fn set_apart_names_in_folders_alike(&mut self) {
+        for name in &self.listed {
+            if matches!(self.folder_of(name), Some((_, None))) && !self.shared.contains(name) && !self.in_folders_alike.contains(name) {
+                self.in_folders_alike.push(name.clone());
+            }
+        }
+        for name in &self.in_folders_alike {
+            self.exact.remove(name);
+        }
     }
 
     /// Resolve a listed name, or a name built from a listed one. Takes the name. Returns how it is
     /// read.
     pub fn resolve(&self, name: &str) -> Resolved {
+        if self.shared.iter().chain(&self.in_folders_alike).chain(&self.unnameable).any(|listed| listed == name) {
+            return Resolved::Recorded;
+        }
+        let folder = self.folder_of(name);
+        if let Some((_, None)) = folder {
+            return Resolved::WrittenAlike;
+        }
         if let Some(path) = self.exact.get(name) {
             return Resolved::Exact(path.clone());
         }
-        if self.shared.iter().chain(&self.unnameable).any(|listed| listed == name) {
-            return Resolved::Recorded;
+        match folder {
+            Some((written, Some(path))) => Resolved::Exact(path.join(&name[written.len() + 1..])),
+            _ => Resolved::AsWritten,
         }
+    }
+
+    /// Find the deepest folder written with U+FFFD that holds a name. Takes the name. Returns the
+    /// folder as written and its exact path, None for a folder written alike for more than one.
+    fn folder_of<'a>(&'a self, name: &'a str) -> Option<(&'a str, &'a Option<PathBuf>)> {
         let mut rest = name;
         while let Some((folder, _)) = rest.rsplit_once('/') {
-            match self.folders.get(folder) {
-                Some(Some(path)) => return Resolved::Exact(path.join(&name[folder.len() + 1..])),
-                Some(None) => return Resolved::WrittenAlike,
-                None => rest = folder,
+            if let Some(path) = self.folders.get(folder) {
+                return Some((folder, path));
             }
+            rest = folder;
         }
-        Resolved::AsWritten
+        None
     }
 
     fn note_folders(&mut self, name: &str, path: &Path) {

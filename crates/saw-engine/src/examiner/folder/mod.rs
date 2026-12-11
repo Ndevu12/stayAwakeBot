@@ -112,6 +112,13 @@ impl Folder {
         for name in &names.shared {
             self.gaps.record_unread(format!("{name}: more than one file has this name"));
         }
+        for name in &names.in_folders_alike {
+            self.note_in_folders_alike(name);
+        }
+    }
+
+    fn note_in_folders_alike(&self, name: &str) {
+        self.gaps.record_unread(format!("{name}: more than one folder is named like its folder"));
     }
 
     /// Return the path of a file under the root, recording a name under a folder written alike for
@@ -124,7 +131,7 @@ impl Folder {
                 Resolved::AsWritten => PathBuf::from(name),
                 Resolved::Recorded => return None,
                 Resolved::WrittenAlike => {
-                    self.gaps.record_unread(format!("{name}: more than one file has this name"));
+                    self.note_in_folders_alike(name);
                     return None;
                 }
             }

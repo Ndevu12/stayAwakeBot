@@ -99,7 +99,32 @@ fn a_name_under_a_folder_written_alike_for_two_folders_is_recorded_as_unread() {
         fs::write(place.join(file), "x").unwrap();
     }
     let whole = folder(isolated.root(), 1000);
-    assert_eq!(whole.read_text("p\u{fffd}/a.js").as_deref(), Some("x"));
+    assert_eq!(whole.read_text("p\u{fffd}/a.js"), None);
     assert_eq!(whole.read_text("p\u{fffd}/c.js"), None);
-    assert_eq!(whole.gaps().read_errors(), ["p\u{fffd}/c.js: more than one file has this name"]);
+    assert_eq!(
+        whole.gaps().read_errors(),
+        [
+            "p\u{fffd}/a.js: more than one folder is named like its folder",
+            "p\u{fffd}/b.js: more than one folder is named like its folder",
+            "p\u{fffd}/c.js: more than one folder is named like its folder",
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_name_under_folders_written_alike_is_recorded_as_unread_and_never_read_from_either_folder() {
+    use saw_utils::encodings::surrogate_escape::decoded;
+    let isolated = Isolated::new("narrowed-folders-alike").unwrap();
+    let narrowed = folder(isolated.root(), 1000).narrowed_to(vec![decoded(b"p\xff/.vscode/settings.json"), decoded(b"p\xfe/.vscode/tasks.json")]);
+    assert_eq!(narrowed.read_text("p\u{fffd}/.vscode/tasks.json"), None);
+    assert_eq!(narrowed.read_bytes("p\u{fffd}/.vscode/launch.json", None), None);
+    assert_eq!(
+        narrowed.gaps().read_errors(),
+        [
+            "p\u{fffd}/.vscode/settings.json: more than one folder is named like its folder",
+            "p\u{fffd}/.vscode/tasks.json: more than one folder is named like its folder",
+            "p\u{fffd}/.vscode/launch.json: more than one folder is named like its folder",
+        ]
+    );
 }

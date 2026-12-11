@@ -99,8 +99,9 @@ class FolderReadingMatchesMain(unittest.TestCase):
         beside = os.fsdecode(b"dir\xff/.vscode/tasks.json")
         cases.write(self.root, settings, "{}")
         cases.write(self.root, beside, '{"version": "2.0.0", "tasks": []}')
-        cases.write(self.root, cases.shown(beside), "a file named alike")
         for include_only in (None, [exact, settings, "a.js", "keys.js"]):
+            if include_only is not None:
+                cases.write(self.root, cases.shown(beside), "a file named alike, outside the narrowed reading")
             request = {"root": str(self.root), "within": None, "include_only": include_only,
                        "exclude_dirs": ["node_modules", "dist"], "max_file_bytes": 2_000_000, "reads": []}
             request["reads"] = cases.every_read(mains_reading(request)["files"]) + [["text", beside]]
