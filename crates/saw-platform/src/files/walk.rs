@@ -14,6 +14,20 @@ pub struct Walk {
     pub pruned: BTreeSet<String>,
     /// The folders that could not be listed, relative to the root, and why.
     pub unwalkable: Vec<(PathBuf, io::Error)>,
+    /// Every symlink met, in the order `os.walk` lists it: a folder's linked folders, then its
+    /// linked files.
+    pub links: Vec<LinkMet>,
+}
+
+/// A symlink a walk met.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkMet {
+    /// Its path, relative to the root.
+    pub path: PathBuf,
+    /// Whether it names a folder.
+    pub names_folder: bool,
+    /// Whether its name is one the walk leaves out.
+    pub left_out: bool,
 }
 
 /// Walk a folder top-down without entering a linked folder. Takes the root, the folder to walk
@@ -33,6 +47,7 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
         }
     };
     let (mut files, mut folders, mut pruned) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut linked_folders, mut linked_files) = (Vec::new(), Vec::new());
     for entry in entries {
         let entry = match entry {
             Ok(entry) => entry,
@@ -49,11 +64,18 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
             _ => fs::metadata(&path).is_ok_and(|m| m.is_dir()),
         };
         if !is_folder {
+            if is_link {
+                linked_files.push(LinkMet { path: relative(root, &path), names_folder: false, left_out: false });
+            }
             files.push(relative(root, &path));
             continue;
         }
         let shown = entry.file_name().to_string_lossy().into_owned();
-        if leave_out(&shown) {
+        let left_out = leave_out(&shown);
+        if is_link {
+            linked_folders.push(LinkMet { path: relative(root, &path), names_folder: true, left_out });
+        }
+        if left_out {
             pruned.push(shown);
             continue;
         }
@@ -61,6 +83,8 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
     }
     found.files.extend(files);
     found.pruned.extend(pruned);
+    found.links.extend(linked_folders);
+    found.links.extend(linked_files);
     for (path, is_link) in folders {
         if !is_link {
             walk_folder(root, &path, leave_out, found);
