@@ -1,5 +1,6 @@
 """saw-detect's git-history matcher reads a repository's history as main's does: the same findings, commits, refs,
-notes and read errors, in the same order, on every shape main's evil-merge tests build."""
+notes and read errors, in the same order, on every shape main's evil-merge tests build, except the one difference the
+rebuild fixes (see `_fixed_in_rebuild`)."""
 import io
 import json
 import os
@@ -57,7 +58,15 @@ def _main_run(repo, fields: dict, signatures, exec_sink: bool, sandbox) -> dict:
     if "merge_scope" in fields:
         target.merge_scope = list(fields["merge_scope"])
     sink = lambda _text: exec_sink  # noqa: E731
+    flagged_by_merge = {}
+    mains_finding = git_history.GitHistoryMatcher._finding
+
+    def recorded_finding(target, sha, evil, loader_sig, heuristic_sig):
+        flagged_by_merge[sha] = dict(evil)
+        return mains_finding(target, sha, evil, loader_sig, heuristic_sig)
+
     with ExitStack() as stack:
+        stack.enter_context(mock.patch.object(git_history.GitHistoryMatcher, "_finding", staticmethod(recorded_finding)))
         for name, value in fields.get("limits", {}).items():
             module, attribute = _LIMITS[name]
             stack.enter_context(mock.patch.object(module, attribute, value))
@@ -73,9 +82,40 @@ def _main_run(repo, fields: dict, signatures, exec_sink: bool, sandbox) -> dict:
         except OSError:
             return {"error": _SCAN_STOPPED}
     warnings = [_REPLAY_WARNING + printed_line.removesuffix("\n") for printed_line in printed.getvalue().split(_REPLAY_WARNING)[1:]]
-    return json.loads(json.dumps({"findings": [f.to_dict() for f in found], "read_errors": target.read_errors,
-                                  "notes": target.coverage_notes, "merges_left_unchecked": target.merges_left_unchecked,
-                                  "replay_warnings": warnings}))
+    answer = json.loads(json.dumps({"findings": [f.to_dict() for f in found], "read_errors": target.read_errors,
+                                    "notes": target.coverage_notes, "merges_left_unchecked": target.merges_left_unchecked,
+                                    "replay_warnings": warnings}))
+    return _fixed_in_rebuild(answer, flagged_by_merge)
+
+
+# Main's reason for a path no parent stores: the merge brought in a whole new file.
+_ABSENT_FROM_EVERY_PARENT = "introduced file absent from every parent (review-evading)"
+
+
+def _what_the_merge_added(reasons: dict) -> str:
+    """Say what a merge added that neither side had, as the rebuild words it (#2081). Takes each flagged path's reason
+    from main. Returns the clause."""
+    total = len(reasons)
+    new = sum(1 for reason in reasons.values() if reason == _ABSENT_FROM_EVERY_PARENT)
+    if new == total:
+        return f"{total} new file(s) this merge added that neither side had"
+    lines = f"{total} file(s) where this merge added lines neither side had"
+    return f"{lines}, {new} of them new files" if new else lines
+
+
+def _fixed_in_rebuild(main: dict, flagged_by_merge: dict) -> dict:
+    """Write main's answer as the rebuild fixes it: an evil-merge finding's first clause says whether the merge added
+    lines to files a side had or new files (#2081), where main says files every time. Nothing else changes. Takes main's
+    answer and the paths main flagged, with why, per merge. Returns the answer."""
+    for finding in main.get("findings", []):
+        reasons = flagged_by_merge.get(finding["commit_sha"])
+        if reasons is None:
+            continue
+        mains_clause = f"{len(reasons)} file(s) this merge added that neither side had; "
+        if not finding["evidence"].startswith(mains_clause):
+            raise AssertionError(f"main's evil-merge evidence no longer opens as it did: {finding['evidence']!r}")
+        finding["evidence"] = f"{_what_the_merge_added(reasons)}; " + finding["evidence"].removeprefix(mains_clause)
+    return main
 
 
 def _stopped_alike(answer: dict) -> dict:
@@ -109,6 +149,11 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
         kinds = ("read_errors", "notes", "merges_left_unchecked", "replay_warnings")
         self.assertTrue(all(any(main[key] for main in scanned) for key in kinds))
         self.assertIn({"error": _SCAN_STOPPED}, expected)
+        openings = {finding["evidence"].split("; ")[0].split(" ", 1)[1]
+                    for main in scanned for finding in main["findings"] if "neither side had" in finding["evidence"]}
+        self.assertTrue({"new file(s) this merge added that neither side had",
+                         "file(s) where this merge added lines neither side had",
+                         "file(s) where this merge added lines neither side had, 1 of them new files"} <= openings, openings)
 
 if __name__ == "__main__":
     unittest.main()
