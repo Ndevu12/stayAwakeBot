@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use saw_platform::files::Disk;
 use saw_utils::characters::is_space;
+use saw_utils::encodings::surrogate_text::SurrogateStr;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use super::SawsOwnHooks;
@@ -79,7 +80,7 @@ pub(super) fn is_comment(line: &str) -> bool {
 impl Grader<'_> {
     /// Name the known payload a text matches. Takes the text. Returns its signature id, or None.
     pub(super) fn known_payload(&self, text: &str) -> Result<Option<String>, PatternError> {
-        self.payload_check.0.check(text, self.payload_check.1)
+        self.payload_check.0.check(SurrogateStr::Text(text), self.payload_check.1)
     }
 
     /// Tell whether a script runs a font file on one of its live lines. Takes the script. Returns the
@@ -88,7 +89,7 @@ impl Grader<'_> {
     pub(super) fn runs_a_font(&self, text: &str) -> Result<bool, PatternError> {
         let lifts = !compiled(&RENAMES_PROGRAMS)?.is_match(text)?;
         for line in split_lines(text).into_iter().filter(|line| !is_comment(line)) {
-            if may_run_a_font(line, self.font_tools, lifts)? {
+            if may_run_a_font(SurrogateStr::Text(line), self.font_tools, lifts)? {
                 return Ok(true);
             }
         }
@@ -115,7 +116,7 @@ impl Grader<'_> {
             return Ok(None);
         }
         for line in split_lines(&text).into_iter().filter(|line| !is_comment(line)) {
-            if fetches_or_decodes_then_runs(&split_quotes_joined(line)?)? {
+            if fetches_or_decodes_then_runs(split_quotes_joined(SurrogateStr::Text(line))?.view())? {
                 return Ok(Some("a program that downloads or decodes code and runs it".to_string()));
             }
         }
@@ -145,7 +146,7 @@ impl Grader<'_> {
         if let Some(id) = self.known_payload(text)? {
             return Ok(judged(Tier::Confirmed, &format!("its command matches {id}")));
         }
-        if may_run_a_font(text, self.font_tools, true)? {
+        if may_run_a_font(SurrogateStr::Text(text), self.font_tools, true)? {
             return Ok(judged(Tier::Confirmed, "its command runs a font file"));
         }
         let mut carriers: Vec<(String, String)> = Vec::new();
@@ -159,7 +160,7 @@ impl Grader<'_> {
             judgement.payload_files = carriers.into_iter().map(|(path, _)| path).collect();
             return Ok(Some(judgement));
         }
-        if runs_downloaded_or_decoded_code(text)? {
+        if runs_downloaded_or_decoded_code(SurrogateStr::Text(text))? {
             return Ok(judged(Tier::Confirmed, "it downloads or decodes code and runs it"));
         }
         let reasons = self.reasons(configured, text, base)?;
@@ -174,11 +175,11 @@ impl Grader<'_> {
             reasons.push("rewrites a remote address into a command line".to_string());
         }
         if configured.fires_on_its_own {
-            reasons.extend(not_plain(text)?.into_iter().map(|why| format!("git runs it on its own and {why}")));
+            reasons.extend(not_plain(SurrogateStr::Text(text))?.into_iter().map(|why| format!("git runs it on its own and {why}")));
             if reasons.is_empty() {
                 reasons.push("git runs a program this repository names, on its own".to_string());
             }
-        } else if !configured.key.to_lowercase().starts_with("alias.") && compiled(&INLINE_INTERPRETER_CODE)?.is_match(&split_quotes_joined(text)?)? {
+        } else if !configured.key.to_lowercase().starts_with("alias.") && compiled(&INLINE_INTERPRETER_CODE)?.is_match_text(split_quotes_joined(SurrogateStr::Text(text))?.view())? {
             reasons.push("hands code to an interpreter inline".to_string());
         }
         if let Some(why) = program_paths(text, base, self.disk).iter().find_map(|program| unsafe_location(program, self.surface, self.disk)) {

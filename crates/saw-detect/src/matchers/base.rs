@@ -4,6 +4,7 @@
 use saw_platform::shell_pattern;
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateStr;
 use crate::matchers::content::{Corroborators, corroborated_whole};
 use saw_utils::characters::is_word;
 
@@ -95,18 +96,19 @@ impl ContentCheck {
         Ok(ContentCheck { patterns, corroborated })
     }
 
-    /// Check text and its newline-free form. Takes the text and the corroborators. Returns the id
-    /// of the first fingerprint that fires or None, or why a search stopped.
-    pub fn check(&self, text: &str, corroborators: &Corroborators) -> Result<Option<String>, PatternError> {
-        let flat: String = text.chars().filter(|ch| *ch != '\n' && *ch != '\r').collect();
+    /// Check text and its newline-free form. Takes the text, which may hold lone surrogates, and the
+    /// corroborators. Returns the id of the first fingerprint that fires or None, or why a search
+    /// stopped.
+    pub fn check(&self, text: SurrogateStr<'_>, corroborators: &Corroborators) -> Result<Option<String>, PatternError> {
+        let flat = text.map_runs(|run| run.chars().filter(|ch| *ch != '\n' && *ch != '\r').collect());
         for (id, pattern, needs) in &self.patterns {
-            if !(pattern.is_match(text)? || pattern.is_match(&flat)?) {
+            if !(pattern.is_match_text(text)? || pattern.is_match_text(flat.view())?) {
                 continue;
             }
             if self.corroborated
                 && let Some(needs) = needs
                 && !corroborated_whole(corroborators, needs, text)?
-                && !corroborated_whole(corroborators, needs, &flat)?
+                && !corroborated_whole(corroborators, needs, flat.view())?
             {
                 continue;
             }

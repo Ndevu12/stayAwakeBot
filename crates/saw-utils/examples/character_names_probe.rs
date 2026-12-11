@@ -6,14 +6,14 @@ use std::io::{self, BufRead, BufWriter, Write};
 use serde_json::{Value as Json, json};
 
 use saw_utils::encodings::character_names::named;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::encodings::unicode_escape::decode;
 
-/// Write the one character of a text as its code point. Takes the text. Returns the code point, or
-/// null when the text is not one character.
-fn single(text: &str) -> Json {
-    let mut chars = text.chars();
-    match (chars.next(), chars.next()) {
-        (Some(ch), None) => json!(u32::from(ch)),
+/// Write the one code point of a text. Takes the text. Returns the code point, or null when the text
+/// is not one code point.
+fn single(text: &SurrogateText) -> Json {
+    match text.code_points()[..] {
+        [point] => json!(point),
         _ => Json::Null,
     }
 }
