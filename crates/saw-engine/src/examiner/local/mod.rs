@@ -5,7 +5,9 @@ mod links;
 mod target;
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 #[cfg(unix)]
 use saw_detect::dependencies::installed::ScanPlace;
@@ -15,7 +17,7 @@ use saw_platform::files::LocalDisk;
 use saw_platform::programs::git::{Git, Pass};
 use saw_platform::sandbox::scratch::Scratch;
 
-use crate::examiner::folder::Folder;
+use crate::examiner::folder::{Folder, GapsMark};
 use crate::policy::ScanOptions;
 
 /// The git a local target asks about its repository.
@@ -37,17 +39,44 @@ pub struct LocalTarget<'a> {
     git: Option<GitAccess<'a>>,
     history: Option<GitHistory<'a>>,
     exec_surface: Option<ExecSurface>,
+    home: PathBuf,
     disk: LocalDisk,
     #[cfg(unix)]
     installed: ScanPlace,
+    notes: Rc<HistoryNotes>,
+    set_aside: Rc<RefCell<BTreeSet<String>>>,
+}
+
+/// The notes the history matcher leaves beside its findings, shared by every reading of a target.
+#[derive(Debug, Default)]
+struct HistoryNotes {
     merges_left_unchecked: RefCell<Vec<String>>,
     replay_warnings: RefCell<Vec<String>>,
+}
+
+/// How much a target's records held at one moment.
+#[derive(Debug, Clone, Copy)]
+pub struct TargetMark {
+    gaps: GapsMark,
+    merges_left_unchecked: usize,
+    replay_warnings: usize,
 }
 
 impl<'a> LocalTarget<'a> {
     /// Build the target. Takes the folder, the scan's options, the home folder and the git to ask,
     /// None for a scan that asks none. Returns the target.
     pub fn new(folder: Folder, options: &ScanOptions, home: PathBuf, git: Option<GitAccess<'a>>) -> LocalTarget<'a> {
+        LocalTarget::sharing(folder, options, home, git, Rc::default(), Rc::default())
+    }
+
+    fn sharing(
+        folder: Folder,
+        options: &ScanOptions,
+        home: PathBuf,
+        git: Option<GitAccess<'a>>,
+        notes: Rc<HistoryNotes>,
+        set_aside: Rc<RefCell<BTreeSet<String>>>,
+    ) -> LocalTarget<'a> {
         let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch));
         LocalTarget {
             #[cfg(unix)]
@@ -58,10 +87,46 @@ impl<'a> LocalTarget<'a> {
             git,
             history,
             exec_surface: None,
-            disk: LocalDisk::new(home),
-            merges_left_unchecked: RefCell::default(),
-            replay_warnings: RefCell::default(),
+            disk: LocalDisk::new(home.clone()),
+            home,
+            notes,
+            set_aside,
         }
+    }
+
+    /// Return the target read in full: the same folder without the files it was narrowed to,
+    /// recording where this one records, or the named file for a target naming one. Returns it.
+    pub fn unnarrowed(&self) -> LocalTarget<'a> {
+        let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
+        let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
+        LocalTarget { names_one_file: self.names_one_file, exec_surface: self.exec_surface.clone(), ..whole }
+    }
+
+    /// Leave a file out of every reading of the target. Takes its name.
+    pub fn set_aside(&self, name: String) {
+        self.set_aside.borrow_mut().insert(name);
+    }
+
+    /// Tell whether a file is left out of every reading of the target. Takes its name. Returns the
+    /// answer.
+    pub fn is_set_aside(&self, name: &str) -> bool {
+        self.set_aside.borrow().contains(name)
+    }
+
+    /// Mark how much the target's records hold. Returns the mark.
+    pub fn mark(&self) -> TargetMark {
+        TargetMark {
+            gaps: self.folder.gaps().mark(),
+            merges_left_unchecked: self.notes.merges_left_unchecked.borrow().len(),
+            replay_warnings: self.notes.replay_warnings.borrow().len(),
+        }
+    }
+
+    /// Drop what the target recorded after a mark. Takes the mark.
+    pub fn rewind(&self, mark: TargetMark) {
+        self.folder.gaps().rewind(mark.gaps);
+        self.notes.merges_left_unchecked.borrow_mut().truncate(mark.merges_left_unchecked);
+        self.notes.replay_warnings.borrow_mut().truncate(mark.replay_warnings);
     }
 
     /// Mark the target as naming one file, the one its folder is narrowed to. Returns it.
@@ -81,12 +146,12 @@ impl<'a> LocalTarget<'a> {
 
     /// List the notes on merges past the most the scan checks. Returns them.
     pub fn merges_left_unchecked(&self) -> Vec<String> {
-        self.merges_left_unchecked.borrow().clone()
+        self.notes.merges_left_unchecked.borrow().clone()
     }
 
     /// List the warnings given when no repository could be made to replay merges in. Returns them.
     pub fn replay_warnings(&self) -> Vec<String> {
-        self.replay_warnings.borrow().clone()
+        self.notes.replay_warnings.borrow().clone()
     }
 }
 
