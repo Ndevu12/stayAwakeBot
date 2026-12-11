@@ -50,7 +50,7 @@ fn accepts(rule: &Value, finding: &Finding) -> bool {
     match rule.get("evidence") {
         None => true,
         Some(Value::Null) => finding.evidence.is_none(),
-        Some(evidence) => finding.shown_evidence().is_some_and(|text| evidence.as_text() == Some(&*text)),
+        Some(evidence) => finding.evidence.as_ref().is_some_and(|held| evidence.to_surrogate_text().is_some_and(|rule| rule.view().points().eq(held.view().points()))),
     }
 }
 
