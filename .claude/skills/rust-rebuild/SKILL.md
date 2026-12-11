@@ -36,8 +36,12 @@ until it replaces `main` whole. These rules hold until that merge.
   used. Every accepted crate has a planned way out and a review milestone. The count of crates in
   the shipped tool only goes down; raising it needs the maintainer's approval and a new entry in the
   record first.
-- **The layers hold.** Each crate may depend only on the crates the allowed-edges list names for it.
-  `unsafe` code lives only in the platform crate.
+- **The layers hold.** A crate depends only on lower layers in `crates/layers.toml`, and `unsafe`
+  code lives only in the platform crate.
+- **One engine.** Every command reaches its verdict through `saw-engine`'s Policy, Planner,
+  Examiner, Judge and Ledger, and never examines or judges on its own. A command that needs
+  something the engine lacks gets it added to the engine, for every command. `crates/README.md`
+  describes each part.
 - **Decided in planning, executed in implementation.** A design or dependency question met during
   implementation goes back to the plan and the maintainer before code is written for it.
 

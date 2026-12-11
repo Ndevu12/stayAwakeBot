@@ -27,12 +27,16 @@ report, remediate (PR-only), prevent, plus dependency-CVE auditing and local hyg
 4. **Changes under `src/stayawake/bots/security/**` carry additional required checks and review
    obligations.** Agree the approach with the maintainer **before** opening the PR. On the Rust
    rebuild the same holds for `crates/saw-detect`, `crates/saw-engine`, `crates/saw-domains` and
-   `crates/saw-act`.
+   `crates/saw-act`, and the slice plan the maintainer agreed is that agreement for the work it names.
 5. **Adversarially verify security-critical changes and gate the push** — parallel refuters, with the
    lens matched to the risk, re-verified until clean. On the Rust rebuild, refuter rounds are the
    exception for now: parity with `main` is the proof. → `briefing-agents`, `rust-rebuild`.
-6. **Respect the layers** `utils→lib→core→bots→cli` (import down-only; inject callables up), enforced
-   by `test_layering`.
+6. **Respect the layers.** Rust: a crate depends only on lower layers (`crates/layers.toml`), each
+   capability has one home, and every command reaches its verdict through the one engine (Policy,
+   Planner, Examiner, Judge, Ledger) and never examines or judges on its own → `crates/README.md`,
+   enforced by `tests/test_rust_workspace.py`, `test_rust_source_homes.py` and
+   `test_rust_boundaries.py`. Python on `main`: `utils→lib→core→bots→cli` (import down-only; inject
+   callables up), enforced by `test_layering`.
 7. **Offline & trust model:** accurate with zero flags; only `-x/--external` leaves the sandbox; the
    allowlist is operator-owned and never taken from a scanned repo; fail closed. → `saw-overview`.
 8. **Value before coverage — triage before building, don't sweat the small stuff; measure/profile
