@@ -1,7 +1,7 @@
 //! Names a package the way every ecosystem shares: its type, its name and its version, and the
 //! file that declared or locked it.
 
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 
 /// A package as `pkg:{type}/{name}@{version}`, its name written as its ecosystem writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -19,12 +19,12 @@ impl Purl {
 
     /// Write the package as `name@version`. Returns the text.
     pub fn coordinate(&self) -> SurrogateText {
-        SurrogateText::joined(&[&self.name, &"@".into(), &self.version])
+        joined([self.name.view(), "@".into(), self.version.view()], "")
     }
 
     /// Write the package as `pkg:{type}/{name}@{version}`. Returns the text.
     pub fn spelled_out(&self) -> SurrogateText {
-        SurrogateText::joined(&[&SurrogateText::Text(format!("pkg:{}/", self.ecosystem)), &self.coordinate()])
+        joined([format!("pkg:{}/", self.ecosystem).as_str().into(), self.coordinate().view()], "")
     }
 }
 

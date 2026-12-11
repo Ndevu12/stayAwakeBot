@@ -2,7 +2,7 @@
 //! signatures that stay confirmed when an installed dependency carries them.
 
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::dependencies::installed::InstalledPackage;
@@ -42,16 +42,16 @@ pub(super) fn lifecycle_hook(signature: &Signature, patterns: &[(String, Pattern
         for (id, pattern) in patterns {
             if command_matches(pattern, command)? {
                 let points = command.code_points();
-                let cut = SurrogateText::of_code_points(&points[..points.len().min(SHOWN_COMMAND_CHARACTERS)]);
+                let cut = SurrogateText::from_code_points(points[..points.len().min(SHOWN_COMMAND_CHARACTERS)].to_vec());
                 let mut finding = located(signature, &package.path);
-                finding.set_evidence(&SurrogateText::joined(&[
-                    &package.name,
-                    &"@".into(),
-                    &version_or_unknown(package),
-                    &format!(" {key}: ").as_str().into(),
-                    &cut,
-                    &format!(" (matches {id})").as_str().into(),
-                ]));
+                finding.set_evidence(&joined([
+                    package.name.view(),
+                    "@".into(),
+                    version_or_unknown(package).view(),
+                    format!(" {key}: ").as_str().into(),
+                    cut.view(),
+                    format!(" (matches {id})").as_str().into(),
+                ], ""));
                 finding.vector = Some(signature.category());
                 return Ok(Some(finding));
             }

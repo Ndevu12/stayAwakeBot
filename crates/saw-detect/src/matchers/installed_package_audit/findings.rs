@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use saw_model::finding::Finding;
-use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder, joined};
 use saw_utils::safe_text::{SHOWN_PATH_LIMIT, home_shown};
 
 use crate::dependencies::installed::{InstalledPackage, TamperedFile};
@@ -44,15 +44,15 @@ pub(super) fn composed(signature: &Signature, path: &SurrogateText, evidence: &S
 pub(super) fn malicious(advisory: &Advisory, package: &InstalledPackage) -> Result<Finding, MatcherError> {
     let osv_id = advisory.osv_id.as_ref();
     let version = package.version.clone().unwrap_or(SurrogateText::Text(String::new()));
-    let cite = osv_id.filter(|id| !is_empty(id)).map_or_else(|| "".into(), |id| SurrogateText::joined(&[&" [".into(), id, &"]".into()]));
-    let evidence = SurrogateText::joined(&[
-        &package.name,
-        &"@".into(),
-        &version,
-        &" INSTALLED on disk is known-malicious".into(),
-        &cite,
-        &" (caught even if the lockfile was not edited)".into(),
-    ]);
+    let cite = osv_id.filter(|id| !is_empty(id)).map_or_else(|| "".into(), |id| joined([" [".into(), id.view(), "]".into()], ""));
+    let evidence = joined([
+        package.name.view(),
+        "@".into(),
+        version.view(),
+        " INSTALLED on disk is known-malicious".into(),
+        cite.view(),
+        " (caught even if the lockfile was not edited)".into(),
+    ], "");
     let fix = malware_fix(&package.name, &version, package.ecosystem)?;
     let reference = advisory_reference(osv_id, &advisory.aliases).map_err(from_reference)?;
     let mut finding = composed(&advisory.signature, &package.path, &evidence);
@@ -86,27 +86,27 @@ pub(super) fn ghost(signature: &Signature, package: &InstalledPackage, listed_at
                 version.iter().for_each(|point| listed.push_code_point(*point));
             }
             let listed = listed.finish();
-            SurrogateText::joined(&[
-                name,
-                &"@".into(),
-                &version,
-                &" is installed, but ".into(),
-                &lockfile,
-                &" lists ".into(),
-                name,
-                &" at ".into(),
-                &listed,
-                &" — a postinstall may have swapped it".into(),
-            ])
+            joined([
+                name.view(),
+                "@".into(),
+                version.view(),
+                " is installed, but ".into(),
+                lockfile.view(),
+                " lists ".into(),
+                name.view(),
+                " at ".into(),
+                listed.view(),
+                " — a postinstall may have swapped it".into(),
+            ], "")
         }
-        None => SurrogateText::joined(&[
-            name,
-            &"@".into(),
-            &version,
-            &" is installed but absent from ".into(),
-            &lockfile,
-            &" — a postinstall may have dropped it off-lockfile".into(),
-        ]),
+        None => joined([
+            name.view(),
+            "@".into(),
+            version.view(),
+            " is installed but absent from ".into(),
+            lockfile.view(),
+            " — a postinstall may have dropped it off-lockfile".into(),
+        ], ""),
     };
     composed(signature, &package.path, &evidence)
 }
@@ -114,7 +114,7 @@ pub(super) fn ghost(signature: &Signature, package: &InstalledPackage, listed_at
 /// Report an installed file whose bytes differ from what its package recorded. Takes the
 /// signature and the file. Returns the finding.
 pub(super) fn tampered(signature: &Signature, file: &TamperedFile) -> Finding {
-    let evidence = SurrogateText::joined(&[&file.package, &format!(": {} — installed file modified after install", file.detail).as_str().into()]);
+    let evidence = joined([file.package.view(), format!(": {} — installed file modified after install", file.detail).as_str().into()], "");
     composed(signature, &file.path, &evidence)
 }
 
@@ -122,13 +122,13 @@ pub(super) fn tampered(signature: &Signature, file: &TamperedFile) -> Finding {
 /// the file, whether it is an entry file or another of its files, and the fingerprint. Returns the
 /// finding.
 pub(super) fn loader(signature: &Signature, package: &InstalledPackage, file: &SurrogateText, kind: &str, hit: &str) -> Finding {
-    let evidence = SurrogateText::joined(&[
-        &package.name,
-        &"@".into(),
-        &version_or_unknown(package),
-        &format!(" {kind} ").as_str().into(),
-        file,
-        &format!(" carries loader fingerprint {hit}").as_str().into(),
-    ]);
+    let evidence = joined([
+        package.name.view(),
+        "@".into(),
+        version_or_unknown(package).view(),
+        format!(" {kind} ").as_str().into(),
+        file.view(),
+        format!(" carries loader fingerprint {hit}").as_str().into(),
+    ], "");
     composed(signature, file, &evidence)
 }

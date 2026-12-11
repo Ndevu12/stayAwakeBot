@@ -86,14 +86,14 @@ impl Finding {
     /// Set the path from its text as main holds it. Takes the text, which may hold lone surrogates.
     pub fn set_path(&mut self, path: &SurrogateText) {
         self.path = path.with_surrogates_replaced();
-        self.exact_path = path.holds_lone_surrogate().then(|| path.clone());
+        self.exact_path = path.view().has_surrogate().then(|| path.clone());
     }
 
     /// Set the evidence from its text as main holds it. Takes the text, which may hold lone
     /// surrogates.
     pub fn set_evidence(&mut self, evidence: &SurrogateText) {
         self.evidence = Some(evidence.with_surrogates_replaced());
-        self.exact_evidence = evidence.holds_lone_surrogate().then(|| evidence.clone());
+        self.exact_evidence = evidence.view().has_surrogate().then(|| evidence.clone());
     }
 }
 

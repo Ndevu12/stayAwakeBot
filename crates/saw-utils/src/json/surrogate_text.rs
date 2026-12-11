@@ -11,7 +11,7 @@ use crate::json::quoting::quoted_code_points;
 /// ASCII of such a string when its style asks it to.
 impl Serialize for SurrogateText {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if !self.holds_lone_surrogate() {
+        if !self.view().has_surrogate() {
             return serializer.serialize_str(&self.with_surrogates_replaced());
         }
         let written = RawValue::from_string(quoted_code_points(&self.code_points(), false)).map_err(S::Error::custom)?;
