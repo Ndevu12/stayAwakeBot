@@ -1,5 +1,5 @@
 //! Wraps plain text as main's `render.wrap` does: Python's `textwrap` with long words and hyphenated
-//! words never broken, so a long path keeps a line to itself whole.
+//! words kept whole.
 
 use saw_utils::characters::is_space;
 
@@ -11,7 +11,7 @@ const LEAST_ROOM: usize = 8;
 
 /// Wrap plain text into lines. Colour the lines afterwards, never the text. Takes the text, the
 /// width, the first line's indent and later lines' indent (None for the first's). Returns the lines,
-/// none for empty text; a word longer than the width keeps a line of its own.
+/// none for empty text. A word longer than the width keeps a line of its own.
 pub fn wrap(text: &str, width: usize, indent: usize, hanging: Option<usize>) -> Vec<String> {
     let hanging = hanging.unwrap_or(indent);
     let room = width.max(indent + LEAST_ROOM).max(hanging + LEAST_ROOM);

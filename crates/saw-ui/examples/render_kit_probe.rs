@@ -1,6 +1,6 @@
 //! Answers requests to saw-ui and saw-utils' `safe_text`, one JSON request per line on standard
-//! input. A request names its `op` and that call's arguments; untrusted text for `safe_text` comes as
-//! its code points, so lone surrogates reach it. Each answer line holds the call's `out`.
+//! input. A request names its `op` and that call's arguments. Untrusted text for `safe_text` comes
+//! as its code points, lone surrogates included. Each answer line holds the call's `out`.
 
 use std::io::{self, BufRead, Write};
 

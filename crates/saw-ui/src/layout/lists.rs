@@ -3,8 +3,8 @@
 use super::block;
 use crate::icons;
 
-/// Write a numbered list (`1. `, right-aligned so the dots line up) or a bulleted one (`• `), each
-/// item wrapped with its later lines under its text. Takes the items, whether numbered, the indent,
+/// Write a numbered list (`1. `, the numbers right-aligned) or a bulleted one (`• `), each item
+/// wrapped with its later lines under its text. Takes the items, whether numbered, the indent,
 /// the width, the first number, the marker's colour and whether colour is on. Returns the lines.
 pub fn marked_list(items: &[&str], ordered: bool, indent: usize, width: usize, start: i64, colour: Option<&str>, on: bool) -> Vec<String> {
     let last = start + i64::try_from(items.len()).unwrap_or(i64::MAX) - 1;

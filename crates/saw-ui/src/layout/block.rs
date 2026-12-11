@@ -23,8 +23,8 @@ pub fn block(text: &str, indent: usize, width: usize, marker: &str, colour: Opti
     lines
 }
 
-/// Move content that would begin with an icon out of the column an icon owns, so text from outside
-/// never reads as the tool's own icon. One space is enough, and the text is unaltered.
+/// Move content that would begin with an icon one space out of the column an icon owns. Takes the
+/// line and the column. Returns the line, its text unaltered.
 fn out_of_the_icon_column(line: &str, column: usize) -> String {
     let split = line.char_indices().nth(column).map_or(line.len(), |(at, _)| at);
     let (before, rest) = line.split_at(split);

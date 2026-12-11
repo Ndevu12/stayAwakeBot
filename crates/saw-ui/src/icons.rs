@@ -2,11 +2,11 @@
 
 /// An established positive: installed, already guarded, scanned clean.
 pub const OK: &str = "\u{2713}";
-/// Act now, ahead of everything else; as wide as `WARNING` on purpose.
+/// Act now, ahead of everything else. The same width as `WARNING`.
 pub const CRITICAL: &str = "\u{26a0}";
 /// Act now.
 pub const WARNING: &str = "\u{26a0}";
-/// A scoped negative or a nudge, never an all-clear.
+/// A scoped negative or a nudge. Not an all-clear.
 pub const INFO: &str = "\u{2022}";
 /// The check could not be run or completed: not fine, not act now.
 pub const UNKNOWN: &str = "?";

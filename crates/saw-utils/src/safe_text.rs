@@ -29,7 +29,7 @@ pub fn plain(text: &SurrogateText, limit: usize) -> String {
     defanged.trim_matches(is_space).chars().take(limit).collect()
 }
 
-/// Show untrusted text as a quoted span on a terminal line, as main's `quoted` does. Takes the text
+/// Show untrusted text between backticks on a terminal line, like main's `quoted`. Takes the text
 /// and the most characters to keep. Returns it as `plain` writes it, between backticks.
 pub fn quoted(text: &SurrogateText, limit: usize) -> String {
     format!("`{}`", plain(text, limit))
@@ -37,7 +37,7 @@ pub fn quoted(text: &SurrogateText, limit: usize) -> String {
 
 /// Make text safe inside a Markdown code span, as main's `sanitize` does. Takes the text and the most
 /// characters to keep. Returns it with each control character, line or paragraph separator and lone
-/// surrogate written as a space and each backtick as `ʼ`, cut to the limit.
+/// surrogate replaced by a space, each backtick replaced by `ʼ`, cut to the limit.
 pub fn sanitized(text: &SurrogateText, limit: usize) -> String {
     text.code_points()
         .into_iter()
