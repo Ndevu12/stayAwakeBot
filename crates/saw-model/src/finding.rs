@@ -65,6 +65,22 @@ pub enum Remediation {
     RerunTheCleanup,
 }
 
+impl Remediation {
+    /// Name the remediation as a report writes it. Returns the name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Remediation::Manual => "manual",
+            Remediation::Recover => "recover",
+            Remediation::RemoveFile => "remove-file",
+            Remediation::RemoveForeignVscode => "remove-foreign-vscode",
+            Remediation::StripGitignoreMarkers => "strip-gitignore-markers",
+            Remediation::RemoveGitExecPayload => "remove-git-exec-payload",
+            Remediation::Report => "report",
+            Remediation::RerunTheCleanup => "Re-run the cleanup, or restore these from the stored originals and clean them by hand.",
+        }
+    }
+}
+
 /// One detection. Its path, evidence, fix advice, fixed version and package name are held as main
 /// holds them, so a name that is not UTF-8 or text quoting a lone surrogate keeps each, and is
 /// written as main's JSON library writes it.

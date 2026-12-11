@@ -1,7 +1,7 @@
 //! Write scan reports as saw-present writes them, one JSON request per line on standard input. A
 //! request holds a `report` as main's `ScanReport` holds it, the signatures' `words`, the `surface`
-//! (`terminal`) and, for the terminal, `color`, `collapse_clean_over` and `detail`. Each answer
-//! line holds the `text`.
+//! (`terminal`, `json`, `kept-json`, `markdown` or `sarif`), for the terminal `color`,
+//! `collapse_clean_over` and `detail`, and for SARIF the `release`. Each answer line holds the `text`.
 
 use std::io::{self, BufRead, Write};
 
@@ -9,6 +9,9 @@ use serde_json::{Value, json};
 
 use saw_model::scan_report::ScanReport;
 use saw_model::signature_words::SignatureWords;
+use saw_present::scan_output::json::{render_json, render_kept_json};
+use saw_present::scan_output::markdown::render_markdown;
+use saw_present::scan_output::sarif::render_sarif;
 use saw_present::scan_output::terminal::{TerminalLayout, render_terminal};
 
 fn answer(line: &str) -> Result<String, String> {
@@ -24,6 +27,10 @@ fn answer(line: &str) -> Result<String, String> {
             };
             render_terminal(&report, &words, layout)
         }
+        Some("json") => render_json(&report, &words)?,
+        Some("kept-json") => render_kept_json(&report)?,
+        Some("markdown") => render_markdown(&report, &words),
+        Some("sarif") => render_sarif(&report, &words, request["release"].as_str().unwrap_or_default())?,
         other => return Err(format!("no such surface: {other:?}")),
     };
     Ok(json!({ "text": text }).to_string())

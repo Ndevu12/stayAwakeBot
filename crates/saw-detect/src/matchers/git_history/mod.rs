@@ -68,7 +68,7 @@ impl GitHistoryMatcher {
         if is_generated_context(path)? {
             return Ok(None);
         }
-        Ok((self.analyze)(delta, baseline))
+        (self.analyze)(delta, baseline)
     }
 }
 

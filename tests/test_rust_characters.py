@@ -85,7 +85,8 @@ class CharactersMatchPython(unittest.TestCase):
 
     def test_each_rule_holds_where_python_says_it_does(self):
         for name in ("space", "alnum", "word", "printable", "line_boundary", "isdecimal", "digit", "identifier_start",
-                     "identifier_continue", "case_ignorable", "final_sigma_cased", "control_or_line_separator"):
+                     "identifier_continue", "case_ignorable", "final_sigma_cased", "control_or_line_separator",
+                     "name_mark"):
             with self.subTest(rule=name):
                 self._assert_differs_only_where_unicode_versions_do(name, _codes(self.rust[name]) ^ self.python[name])
 
