@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 /// How serious a finding is, lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -43,6 +45,10 @@ pub struct Finding {
     pub category: String,
     pub severity: Severity,
     pub path: String,
+    /// The path as main holds it, when it names a file whose name is not UTF-8: each such byte kept
+    /// as the lone surrogate main keeps it as, where `path` shows U+FFFD. None when `path` is exact.
+    #[serde(skip)]
+    pub exact_path: Option<SurrogateText>,
     pub description: String,
     pub remediation: Remediation,
     pub line: Option<u64>,

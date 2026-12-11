@@ -36,7 +36,7 @@ pub fn lifecycle_scripts(text: &str) -> Result<Vec<(String, SurrogateText)>, Jso
 
 /// Tell whether a pattern matches a script's command. Takes the pattern and the command. Returns the
 /// answer, or why the search stopped.
-fn command_matches(pattern: &Pattern, command: &SurrogateText) -> Result<bool, PatternError> {
+pub(crate) fn command_matches(pattern: &Pattern, command: &SurrogateText) -> Result<bool, PatternError> {
     match command {
         SurrogateText::Text(text) => pattern.is_match(text),
         SurrogateText::CodePoints(points) => pattern.is_match_code_points(points),

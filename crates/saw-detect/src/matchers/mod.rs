@@ -12,6 +12,8 @@ pub mod filename;
 pub mod git_exec_surface;
 pub mod git_history;
 pub mod heuristic;
+#[cfg(unix)]
+pub mod installed_package_audit;
 pub mod npm_manifest;
 pub mod obfuscation;
 pub mod payload_command;
@@ -23,10 +25,13 @@ pub mod workflow;
 use std::fmt;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
 
 use saw_utils::patterns::PatternError;
+#[cfg(unix)]
+use crate::dependencies::installed::ScanPlace;
 use crate::matchers::git_exec_surface::GitExecView;
 use crate::matchers::git_history::{HistoryNote, HistoryView};
 use crate::matchers::symlink::Links;
@@ -57,12 +62,24 @@ pub trait Target {
     /// `/`.
     fn files(&self) -> Vec<String>;
 
+    /// Give a listed file's path with every byte of its name kept, so a name that is not UTF-8 is
+    /// matched as main matches it. Takes the path `files` lists. Returns it, as listed unless the
+    /// target keeps a name that is not UTF-8.
+    fn exact_path(&self, path: &str) -> SurrogateText {
+        SurrogateText::Text(path.to_string())
+    }
+
     /// Read a file as text. Takes its relative path. Returns the text, or None for a file not read.
     fn read_text(&self, path: &str) -> Option<String>;
 
     /// Read a file for the content checks. Takes its relative path. Returns each window of its text
     /// with the count of lines before it.
     fn source_windows(&self, path: &str) -> Vec<(u64, String)>;
+
+    /// Read a file for the content checks, named with every byte of its name kept, so a name that
+    /// is not UTF-8 is read as main reads it. Takes its relative path. Returns each window of its
+    /// text with the count of lines before it.
+    fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)>;
 
     /// Read a file's bytes. Takes its relative path and the most bytes to read, None for the whole
     /// file within the scan's size limit. Returns the bytes, or None for a file not read.
@@ -87,6 +104,15 @@ pub trait Target {
 
     /// Leave a note the git-history matcher writes beside its findings. Takes the note.
     fn record_history_note(&self, note: HistoryNote);
+
+    /// Read the folder whose installed packages the scan reads. Returns it, or None for a target
+    /// that does not read a checkout.
+    #[cfg(unix)]
+    fn installed_place(&self) -> Option<&ScanPlace>;
+
+    /// Tell whether the scan reads every source file of each installed package, as `--deep` asks.
+    /// Returns the answer.
+    fn deep_scan(&self) -> bool;
 
     /// Tell whether the scan lists the advisories other than malware that affect the dependencies it
     /// reads. Returns the answer.
@@ -206,6 +232,7 @@ pub fn finding_of(signature: &Signature, path: &str) -> Finding {
         category: signature.category(),
         severity: signature.severity(),
         path: path.to_string(),
+        exact_path: None,
         description: signature.description(),
         remediation: remediation_of(&signature.remediation()),
         line: None,

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use saw_detect::dependencies::ecosystems::canonical_ecosystem;
-use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, normalized_pypi_name, read_whole, unaudited_ecosystems};
+use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, Resolver, normalized_pypi_name, read_whole, unaudited_ecosystems};
 use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
@@ -23,6 +23,10 @@ impl Target for Folder {
     }
 
     fn source_windows(&self, _path: &str) -> Vec<(u64, String)> {
+        Vec::new()
+    }
+
+    fn source_windows_named(&self, _path: &SurrogateText) -> Vec<(u64, String)> {
         Vec::new()
     }
 
@@ -49,6 +53,15 @@ impl Target for Folder {
     }
 
     fn record_history_note(&self, _note: HistoryNote) {}
+
+    #[cfg(unix)]
+    fn installed_place(&self) -> Option<&saw_detect::dependencies::installed::ScanPlace> {
+        None
+    }
+
+    fn deep_scan(&self) -> bool {
+        false
+    }
 
     fn dependency_advisories(&self) -> bool {
         false

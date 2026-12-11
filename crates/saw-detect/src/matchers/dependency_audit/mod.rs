@@ -3,7 +3,7 @@
 //! when the scan lists them, the external auditors' vulnerabilities when the scan runs them, and a
 //! note for each ecosystem left without a lockfile and for a database too old to trust.
 
-mod errors;
+pub(crate) mod errors;
 mod external;
 mod findings;
 
