@@ -44,3 +44,13 @@ fn a_root_wipe_beside_a_long_dollar_joined_name_is_found() {
     let expected = WipeVerdict { secure: false, reason: ROOT_WIPE.to_string(), gated: false };
     assert_eq!(detect_destructive(&text), Ok(Some(expected)));
 }
+
+/// Main's flag run tries every place `rf` can split it under every space it gives back: at 1,805
+/// bytes main takes 15 s to find nothing, and at 20,005 bytes it would take about half an hour.
+#[test]
+fn a_long_rm_flag_run_before_long_spaces_is_not_a_wipe() {
+    for (pairs, spaces) in [(450, 900), (5_000, 10_000)] {
+        let text = format!("rm -{}{};", "rf".repeat(pairs), " ".repeat(spaces));
+        assert_eq!(detect_destructive(&text), Ok(None));
+    }
+}

@@ -18,6 +18,10 @@ pub(super) const HOME: &str = concat!(
     r#"|(?<![\w.~/])~(?=[/\s'\"]|$))"#
 );
 /// Up to eighty characters of the same statement, as few as needed.
+// Main writes a recursive `rm` flag run as `-[a-z]*(?:rf|fr)[a-z]*\s+`, which tries every place
+// `rf` can split the run under every space it gives back: cost that grows with the square of the
+// text. The run before the spaces can only be the whole run, so checking that it holds `rf` or
+// `fr` once, ahead, matches what main's matches and tries each space once.
 pub(super) const WITHIN_STATEMENT: &str = r"[^;\n]{0,80}?";
 
 pub(super) static HOME_ROOT: Compiled = LazyLock::new(|| Pattern::ignoring_case(HOME));
@@ -32,7 +36,7 @@ pub(super) static COMMENT_LINE: Compiled = LazyLock::new(|| Pattern::new(r"(?m)^
 
 pub(super) static ROOT_WIPE: Compiled = LazyLock::new(|| {
     Pattern::ignoring_case(concat!(
-        r#"\brm\s+-[a-z]*(?:rf|fr)[a-z]*\s+/(?:\s|$|['\"])"#,
+        r#"\brm\s+-(?=[a-z]*(?:rf|fr))[a-z]*\s+/(?:\s|$|['\"])"#,
         r#"|\brimraf\s*\(\s*['\"]/['\"]"#,
         r#"|\brmSync\s*\(\s*['\"]/['\"]"#
     ))
@@ -40,7 +44,7 @@ pub(super) static ROOT_WIPE: Compiled = LazyLock::new(|| {
 pub(super) static RECURSIVE_DELETE_HOME: Compiled = LazyLock::new(|| {
     Pattern::ignoring_case(
         &[
-            r"(?:\brimraf\s*\(|\brm\s+-[a-z]*(?:rf|fr)[a-z]*\s+",
+            r"(?:\brimraf\s*\(|\brm\s+-(?=[a-z]*(?:rf|fr))[a-z]*\s+",
             r"|(?:\brmdir|\brd|\bdel)\s+[^;\n]{0,24}?/s\b)",
             WITHIN_STATEMENT,
             HOME,
