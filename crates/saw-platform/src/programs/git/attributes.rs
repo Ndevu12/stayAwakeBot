@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use saw_platform::files::{Follow, read_regular};
+use crate::files::{Follow, read_regular};
 
 const ATTRIBUTES_FILE: &str = ".gitattributes";
 /// The most bytes read of one attributes file.

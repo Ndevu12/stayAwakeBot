@@ -1,6 +1,5 @@
 //! Reads a repository's history by running git, only through saw's git runner.
 
-mod attributes;
 mod borrowed;
 mod commits;
 mod objects;

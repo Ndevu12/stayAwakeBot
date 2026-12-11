@@ -6,10 +6,10 @@ use std::sync::LazyLock;
 
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
+use saw_utils::github_workflow::{jobs, triggers};
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::yaml;
 
-use crate::github_workflow::{jobs, triggers};
 use crate::matchers::command_shape::{compiled, runs_downloaded_or_decoded_code};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
