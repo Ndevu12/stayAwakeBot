@@ -116,7 +116,7 @@ def main_answer(folder: Path, database: Path, options: dict, signatures, notes=(
         return out
     matcher = DependencyAuditMatcher(store_factory=lambda sigs: AdvisoryStore.default(sigs, cache_dir=database))
     served = load_signatures(signatures).get("dependency-audit", [])
-    with mock.patch.object(db, "print", lambda text, **_: printed.append(text), create=True), \
+    with mock.patch.object(db, "print", lambda text, **_: printed.append(text.removeprefix("⚠️  ")), create=True), \
             mock.patch.object(datetime, "datetime", _FixedNow), mock.patch.object(external_auditors, "run_external_audit", stand_in):
         try:
             found = matcher.scan(target, served)

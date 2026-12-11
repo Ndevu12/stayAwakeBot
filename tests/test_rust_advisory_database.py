@@ -111,8 +111,12 @@ def _corpus(index: AdvisoryCorpus) -> dict:
             "is_empty": index.is_empty()}
 
 
+# Fixed in the rebuild: a warning is a plain sentence; the presenter adds its mark, never an emoji.
+MAINS_WARNING_EMOJI = "⚠️  "
+
+
 def _shown(text: str) -> str:
-    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+    return text.removeprefix(MAINS_WARNING_EMOJI).encode("utf-8", "backslashreplace").decode("utf-8")
 
 
 def _main_corpus(folder: Path) -> dict:

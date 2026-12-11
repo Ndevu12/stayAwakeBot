@@ -20,9 +20,10 @@ use super::verification::{RecordsVerification, UnverifiedRecordsFile, WhyUnverif
 
 const WITHDRAWN_BUT_KEPT_BY_AN_OLDER_DATABASE: [&str; 1] = ["MAL-2026-5187"];
 
-/// What loading the database gave: the warnings main prints, in order; the index, None when there
-/// is no usable database, or the exception main raises, which stops the scan; and whether every
-/// records file the index was built from was verified against its digest.
+/// What loading the database gave: the warnings main prints, in order, as plain sentences without
+/// main's emoji, for the presenter to mark; the index, None when there is no usable database, or the
+/// exception main raises, which stops the scan; and whether every records file the index was built
+/// from was verified against its digest.
 #[derive(Debug)]
 pub struct CorpusReading {
     pub warnings: Vec<String>,
@@ -54,7 +55,7 @@ fn loaded(
     if !is_schema_compatible(&manifest) {
         let schema = shown(&text_of(&manifest.get("schema").unwrap_or(Value::Null)));
         warnings.push(format!(
-            "⚠️  saw: advisory cache is an older format (schema {schema}; this saw expects {SCHEMA}) — using the inline seed. Run `saw db update` to rebuild."
+            "saw: advisory cache is an older format (schema {schema}; this saw expects {SCHEMA}) — using the inline seed. Run `saw db update` to rebuild."
         ));
         return Ok(None);
     }
@@ -86,7 +87,7 @@ fn loaded(
             Err(why) => {
                 unverified_because(why);
                 warnings.push(format!(
-                    "⚠️  saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
+                    "saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
                     shown(&ecosystem),
                     records_file.name
                 ));
@@ -103,7 +104,7 @@ fn loaded(
         if expected.as_ref().is_some_and(|expected| expected.as_text() != Some(lines.digest().as_str())) {
             unverified_because(WhyUnverified::DiffersFromItsDigest);
             warnings.push(format!(
-                "⚠️  saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
+                "saw: advisory-cache integrity check FAILED for {} ({}) — ignoring it; run `saw db update`.",
                 shown(&ecosystem),
                 records_file.name
             ));
@@ -114,7 +115,7 @@ fn loaded(
     let corpus = builder.finish();
     if !saved_by_this_saw(&manifest) {
         warnings.push(
-            "⚠️  saw: this advisory database was saved by an older saw, so it can still report an advisory its publisher withdrew. Run `saw db update`."
+            "saw: this advisory database was saved by an older saw, so it can still report an advisory its publisher withdrew. Run `saw db update`."
                 .to_string(),
         );
     }
