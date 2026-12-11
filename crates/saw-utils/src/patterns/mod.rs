@@ -24,8 +24,9 @@ pub const STEP_BUDGET: u64 = 200_000_000;
 /// The steps one search may take for each byte of its text, when that allows more. Main's `re` has
 /// no budget, so this is set to answer wherever main answers on any file saw reads, up to its
 /// 2,000,000-byte limit. A search whose cost grows with its text costs at most the product of its
-/// bounded windows a byte: the costliest found, a name that can run the whole text between two
-/// 80-character windows, takes about 20,000 steps a byte, and this leaves fifty times that. What
+/// bounded windows a byte: the costliest found, a name with a word boundary at every character
+/// between two 80-character windows, takes about 163,000 steps a byte, and this leaves six times
+/// that. What
 /// runs past it on the largest file costs main hours; a search whose cost grows faster than its
 /// text is bounded where it is written instead.
 pub const STEPS_PER_BYTE: u64 = 1_000_000;
