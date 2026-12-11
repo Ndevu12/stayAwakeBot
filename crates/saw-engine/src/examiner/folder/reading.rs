@@ -130,7 +130,7 @@ impl Folder {
         if matches!(sink_label(&target.to_string_lossy(), &resolved.to_string_lossy()), Ok(None)) {
             return false;
         }
-        self.gaps.note_once(format!(
+        self.gaps.record_coverage_note_once(format!(
             "`{}` points at a sensitive file outside this folder, so its content was not read into this report.",
             self.shown(path)
         ));

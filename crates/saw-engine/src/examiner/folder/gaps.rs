@@ -53,8 +53,13 @@ impl Gaps {
         self.record_unread(format!("{shown}/: {}", python_error_name(error)));
     }
 
+    /// Record a coverage note. Takes the note.
+    pub fn record_coverage_note(&self, note: String) {
+        self.coverage_notes.borrow_mut().push(note);
+    }
+
     /// Record a coverage note the first time it is met. Takes the note.
-    pub(super) fn note_once(&self, note: String) {
+    pub fn record_coverage_note_once(&self, note: String) {
         let mut notes = self.coverage_notes.borrow_mut();
         if !notes.contains(&note) {
             notes.push(note);
