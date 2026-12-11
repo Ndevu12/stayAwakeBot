@@ -44,7 +44,7 @@ pub(super) fn proven(queries: &Queries<'_>, root: &Path) -> Option<Vec<KeptCopy>
         .filter(|copy| !under_any(&path_key(&copy.path, folds), &tracked))
         .filter(|copy| entry_id(&root.join(&copy.exact)).is_some_and(|entry| !entries.contains(&entry)))
         .collect();
-    let ids = versions::object_ids(queries, &held.iter().map(|copy| copy.data.as_slice()).collect::<Vec<_>>())?;
+    let ids = queries.blob_ids(&held.iter().map(|copy| copy.data.as_slice()).collect::<Vec<_>>())?;
     let copies: BTreeMap<&str, (String, String, &[u8])> =
         held.iter().zip(ids).map(|(copy, id)| (copy.path.as_str(), (copy.path[ROLLBACK_FOLDER.len() + 1..].to_string(), id, copy.data.as_slice()))).collect();
     let committed = versions::committed_versions(queries, &originals(copies.values()))?;

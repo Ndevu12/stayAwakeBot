@@ -1,7 +1,6 @@
-//! Asks git which versions of a path the repository stores, and names stored content.
+//! Asks git which versions of a path the repository stores.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 
 use super::super::queries::Queries;
 
@@ -48,26 +47,6 @@ pub(super) fn versions_at_head(queries: &Queries<'_>, originals: &[String]) -> O
         }
     }
     Some(at_head)
-}
-
-/// Name the blob git would store for each piece of content, in the repository's own object format.
-/// Takes the queries and the contents. Returns their object ids in order, or None when git could
-/// not say.
-pub(super) fn object_ids(queries: &Queries<'_>, contents: &[&[u8]]) -> Option<Vec<String>> {
-    if contents.is_empty() {
-        return Some(Vec::new());
-    }
-    let folder = queries.scratch().new_dir("kept copies", None).ok()?;
-    let mut listed = Vec::new();
-    for (index, content) in contents.iter().enumerate() {
-        let file = folder.join(index.to_string());
-        fs::write(&file, content).ok()?;
-        listed.extend_from_slice(file.as_os_str().as_encoded_bytes());
-        listed.push(b'\n');
-    }
-    let named = queries.output(&["hash-object", "--no-filters", "--stdin-paths"], Vec::new(), listed)?;
-    let ids: Vec<String> = String::from_utf8_lossy(&named).lines().map(str::to_string).collect();
-    (ids.len() == contents.len()).then_some(ids)
 }
 
 fn as_paths(paths: &[String]) -> Vec<Vec<u8>> {

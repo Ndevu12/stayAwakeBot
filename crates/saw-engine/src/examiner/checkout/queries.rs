@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use saw_platform::programs::Finished;
+use saw_platform::programs::git::blob_ids::blob_ids;
 use saw_platform::programs::git::{Context, Request};
 
 use crate::examiner::local::GitAccess;
@@ -39,8 +40,9 @@ impl<'a> Queries<'a> {
         self.output(args, Vec::new(), Vec::new()).map(|output| String::from_utf8_lossy(&output).into_owned()).unwrap_or_default()
     }
 
-    /// Return the scratch area a reading may write in. Returns it.
-    pub fn scratch(&self) -> &'a saw_platform::sandbox::scratch::Scratch {
-        self.access.scratch
+    /// Name the blob git would store for each piece of content. Takes the contents. Returns their
+    /// object ids in order, or None for a question git could not answer.
+    pub fn blob_ids(&self, contents: &[&[u8]]) -> Option<Vec<String>> {
+        blob_ids(self.access.git, self.access.pass, self.repo, contents)
     }
 }
