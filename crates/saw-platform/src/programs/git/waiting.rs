@@ -75,7 +75,7 @@ pub fn is_git_directory(path: &Path) -> bool {
 
 fn valid_head(head: &Path) -> bool {
     if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
-        return fs::read_link(head).is_ok_and(|target| target.starts_with("refs/"));
+        return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
     }
     let Some(text) = regular_text(head) else { return false };
     if let Some(named) = text.strip_prefix("ref:") {
