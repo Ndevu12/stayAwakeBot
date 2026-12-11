@@ -25,7 +25,7 @@ pub(super) fn version_or_unknown(package: &InstalledPackage) -> SurrogateText {
 /// the path. Returns the finding.
 pub(super) fn located(signature: &Signature, path: &SurrogateText) -> Finding {
     let mut finding = finding_of(signature, "");
-    finding.set_path(path);
+    finding.path = path.clone();
     finding
 }
 
@@ -33,7 +33,7 @@ pub(super) fn located(signature: &Signature, path: &SurrogateText) -> Finding {
 /// each kept exact when it holds a lone surrogate. Returns the finding.
 pub(super) fn composed(signature: &Signature, path: &SurrogateText, evidence: &SurrogateText) -> Finding {
     let mut finding = located(signature, path);
-    finding.set_evidence(evidence);
+    finding.evidence = Some(evidence.clone());
     finding.vector = Some(signature.category());
     finding.composed_evidence = true;
     finding

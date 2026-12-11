@@ -44,7 +44,7 @@ pub(super) fn lifecycle_hook(signature: &Signature, patterns: &[(String, Pattern
                 let points = command.code_points();
                 let cut = SurrogateText::from_code_points(points[..points.len().min(SHOWN_COMMAND_CHARACTERS)].to_vec());
                 let mut finding = located(signature, &package.path);
-                finding.set_evidence(&joined([
+                finding.evidence = Some(joined([
                     package.name.view(),
                     "@".into(),
                     version_or_unknown(package).view(),

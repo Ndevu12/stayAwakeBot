@@ -28,7 +28,7 @@ fn liveness_note(history: &dyn HistoryReads, merge: &str, paths: &[String]) -> S
 /// the finding.
 fn merge_finding(signature: &Signature, merge: &str, evidence: String, confidence: Confidence) -> Finding {
     let mut finding = finding_of(signature, first_chars(merge, 10));
-    finding.evidence = Some(evidence);
+    finding.evidence = Some(evidence.into());
     finding.vector = Some("evil-merge".to_string());
     finding.commit_sha = Some(merge.to_string());
     finding.confidence = confidence;

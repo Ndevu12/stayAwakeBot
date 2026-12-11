@@ -43,7 +43,7 @@ impl<'s> Grades<'s> {
             return;
         }
         finding.confidence = match self.when_installed.get(finding.signature_id.as_str()) {
-            Some(signature) => grade(signature.stated_at("confidence", &finding.path)),
+            Some(signature) => grade(signature.stated_at("confidence", &finding.shown_path())),
             None => stated.unwrap_or(Confidence::Confirmed),
         };
         judgement.findings.push(finding);

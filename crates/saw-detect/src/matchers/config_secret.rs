@@ -65,7 +65,7 @@ impl Matcher for ConfigSecretMatcher {
                 if compiled(&CREDENTIAL_NAME)?.is_match(name)? && is_real_default(default)? {
                     let line = text[..found.start()].matches('\n').count() + 1;
                     let mut finding = finding_of(signature, &path);
-                    finding.evidence = Some(format!("{path}:{line} — ${{{name}:…}} commits a credential default (value redacted)"));
+                    finding.evidence = Some(format!("{path}:{line} — ${{{name}:…}} commits a credential default (value redacted)").into());
                     finding.vector = Some(signature.category());
                     finding.composed_evidence = true;
                     findings.push(MatchedFinding { finding, matched_text: None });

@@ -1,7 +1,7 @@
 //! Tests for how a finding is written.
 
 use saw_model::finding::Finding;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use saw_utils::json::writing::{Style, to_string};
 
 const PLAIN: &str = r#"{"signature_id": "ghost-package", "category": "supply-chain-dep", "severity": "high", "path": "node_modules/placeholder", "description": "off-lockfile", "remediation": "manual", "line": null, "evidence": "placeholder", "vector": "supply-chain-dep", "confidence": "heuristic", "related_paths": [], "payload_paths": [], "commit_sha": null, "refs": [], "composed_evidence": true, "advisory_only": false, "fix_advice": null, "fixed_version": null, "dependency_state": null, "fix_command": null, "package": null, "package_name": null, "reference": null, "also_reads": [], "went_in": null}"#;
@@ -23,21 +23,28 @@ fn a_finding_is_written_back_as_it_was_read() {
 #[test]
 fn a_path_and_evidence_holding_a_lone_surrogate_are_written_as_main_writes_them() {
     let mut finding: Finding = serde_json::from_str(PLAIN).unwrap();
-    let path = SurrogateText::CodePoints([points("node_modules/a"), vec![0xdcff], points("b/package.json")].concat());
+    finding.path = SurrogateText::CodePoints([points("node_modules/a"), vec![0xdcff], points("b/package.json")].concat());
     let evidence = [points("a"), vec![0xdcff], points("b@1.0.0 is installed but absent from the lockfile — a postinstall may have dropped it off-lockfile")].concat();
-    finding.set_path(&path);
-    finding.set_evidence(&SurrogateText::CodePoints(evidence));
-    assert_eq!(finding.path, format!("node_modules/a{}b/package.json", char::REPLACEMENT_CHARACTER));
-    assert!(finding.evidence.as_deref().is_some_and(|evidence| evidence.starts_with(&format!("a{}b@1.0.0 ", char::REPLACEMENT_CHARACTER))));
+    finding.evidence = Some(SurrogateText::CodePoints(evidence));
+    assert_eq!(finding.shown_path(), format!("node_modules/a{}b/package.json", char::REPLACEMENT_CHARACTER));
+    assert!(finding.shown_evidence().is_some_and(|evidence| evidence.starts_with(&format!("a{}b@1.0.0 ", char::REPLACEMENT_CHARACTER))));
     assert_eq!(to_string(&finding, Style::LINE).unwrap(), AS_MAIN_WRITES_IT);
 }
 
 #[test]
-fn text_without_a_lone_surrogate_keeps_no_exact_form() {
+fn a_path_rewritten_after_an_exact_one_was_set_is_written_as_rewritten() {
     let mut finding: Finding = serde_json::from_str(PLAIN).unwrap();
-    finding.set_path(&SurrogateText::Text("node_modules/placeholder".to_string()));
-    finding.set_evidence(&SurrogateText::CodePoints(points("placeholder")));
-    assert_eq!((finding.exact_path.clone(), finding.exact_evidence.clone()), (None, None));
+    finding.path = SurrogateText::CodePoints([points("node_modules/a"), vec![0xdcff], points("b/package.json")].concat());
+    finding.path = joined(["app".into(), finding.path.view()], "/");
+    let written = to_string(&finding, Style::LINE).unwrap();
+    assert!(written.contains(r#""path": "app/node_modules/a\udcffb/package.json""#), "{written}");
+}
+
+#[test]
+fn text_without_a_lone_surrogate_is_written_as_plain_text() {
+    let mut finding: Finding = serde_json::from_str(PLAIN).unwrap();
+    finding.path = SurrogateText::Text("node_modules/placeholder".to_string());
+    finding.evidence = Some(SurrogateText::from_code_points(points("placeholder")));
     assert_eq!(to_string(&finding, Style::LINE).unwrap(), PLAIN);
 }
 

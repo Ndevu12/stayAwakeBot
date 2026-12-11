@@ -118,7 +118,7 @@ impl Matcher for GitExecSurfaceMatcher {
             let mut reason = judgement.reason.chars();
             let first: String = reason.next().map(|ch| ch.to_uppercase().collect()).unwrap_or_default();
             finding.description = format!("{} {first}{}.", signature.description(), reason.as_str());
-            finding.evidence = Some(evidence_of(&judgement));
+            finding.evidence = Some(evidence_of(&judgement).into());
             finding.vector = Some(signature.category());
             finding.payload_paths = judgement.payload_files.iter().map(|path| shown_path(path, &view.root, &home)).collect();
             findings.push(MatchedFinding { finding, matched_text: None });
