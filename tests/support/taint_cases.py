@@ -84,3 +84,25 @@ def soup(seed: int, count: int) -> list[str]:
     chance = random.Random(seed)
     pieces = _pieces(chance)
     return ["".join(chance.choice(pieces) for _ in range(chance.randrange(3, 40))) for _ in range(count)]
+
+
+def comment_run_texts(seed: int, count: int) -> list[str]:
+    """Put together calls of `import` and `require` with runs of block comments before what they load, in code and
+    inside strings and templates, ending in what the dynamic-exec forms look for or not, each run short enough for
+    main's `re` to answer. Takes the seed and how many. Returns the texts."""
+    chance = random.Random(seed)
+    heads = ["import(", "import (", "x.import(", "require(", "Require (", "`import(", "'require(", '"import(', "require(\n"]
+    comments = ["/**/", "/* a */", "/*/", "/***/", "/* */ ", "/*" + "x" * 199 + "*/", "/*" + "x" * 201 + "*/", "/* 'x' */",
+                "/* */\n", "/*" + chr(0xe9) + "*/"]
+    tails = ["'data:text/javascript;base64,QUFB')", "`data:application/ecmascript;base64,x`", "name)", "`./x${a}`)",
+             "`x${a}`)", "'child_process').execSync(atob(x))", "'node:child_process')?.spawn(Buffer.from(x, 'base64'))",
+             "'shelljs').exec(atob(x))", "'m').exec(cmd + x)", "'m').execSync(`a${b}`)", "'x')", "", "'", "`"]
+    texts = []
+    for _ in range(count):
+        pieces = [chance.choice(heads)]
+        for _ in range(chance.randrange(0, 10)):
+            pieces.append(chance.choice(comments + [" ", "\n"]))
+        pieces.append(chance.choice(tails))
+        pieces.append(chance.choice(["", "'", "`", "\n", "; x"]))
+        texts.append("".join(pieces))
+    return texts

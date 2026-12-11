@@ -74,6 +74,17 @@ class TaintAnalysisMatchesMain(ProbeCase):
     def test_a_seeded_soup_of_dropper_and_wipe_pieces_gets_mains_answers(self):
         self._assert_same(taint_cases.soup(seed=11, count=1500))
 
+    def test_imports_and_requires_behind_runs_of_comments_get_mains_answers(self):
+        """Main's dynamic-exec patterns take time exponential in the comments before what is loaded when the rest
+        does not follow: twenty-three empty comments take main a second, forty would take it days. The Rust finds the
+        same matches in time that grows with the text; past what main can finish, the Rust tests in saw-detect hold it
+        to the answer main's patterns give once they finish."""
+        texts = taint_cases.comment_run_texts(seed=4, count=1500)
+        texts += ["`import(" + "/**/" * 23 + "'`", "`import(" + "/**/" * 23 + "x` data:",
+                  "'require(" + "/**/" * 23 + "x' child_process"]
+        self.assertTrue(any(flow._has_corroborated_dynamic_exec(text) for text in texts))
+        self._assert_same(texts)
+
     def test_the_fixtures_get_mains_answers(self):
         self._assert_same(_fixture_texts())
 

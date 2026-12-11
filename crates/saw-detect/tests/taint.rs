@@ -110,3 +110,21 @@ fn entropy_is_measured_in_bits_per_character() {
     assert_eq!(shannon("aaaa"), 0.0);
     assert_eq!(shannon("ab\u{e9}\u{1f600}"), 2.0);
 }
+
+/// Main's dynamic-exec patterns take time exponential in the comments before what is loaded when
+/// the rest does not follow: forty would take main days. Its answer once it finishes is the one
+/// a short run gets, whatever the number of comments.
+#[test]
+fn imports_behind_a_long_run_of_comments_get_the_answer_mains_patterns_give_once_they_finish() {
+    let comments = "/**/".repeat(40);
+    let unfinished = format!("`import({comments}'`");
+    assert_eq!(has_corroborated_dynamic_exec(&unfinished, false), Ok(false));
+    assert_eq!(has_corroborated_dynamic_exec(&unfinished, true), Ok(false));
+    let built = format!("`import({comments}x` data:");
+    assert_eq!(has_corroborated_dynamic_exec(&built, false), Ok(false));
+    assert_eq!(has_corroborated_dynamic_exec(&built, true), Ok(true));
+    let data_module = format!("import({comments}'data:text/javascript;base64,QUFB')");
+    assert_eq!(has_corroborated_dynamic_exec(&data_module, false), Ok(true));
+    let decoded = format!("require({comments}'child_process').execSync(at{}(x))", "ob");
+    assert_eq!(has_corroborated_dynamic_exec(&decoded, false), Ok(true));
+}
