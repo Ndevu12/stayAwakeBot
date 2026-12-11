@@ -414,6 +414,20 @@ class InstalledPackageAuditMatchesMain(ProbeCase):
                   if finding["signature_id"] == "ghost-package"]
         self.assertTrue(ghosts and all(isinstance(path, dict) for path in ghosts), ghosts)
 
+    def test_a_linked_install_under_a_folder_whose_name_is_not_utf8_is_read_against_its_lockfiles(self):
+        owner = _owner(self.folder("odd-owner"))
+        apps = owner / "ap\udcffps"
+        _npm_lock(apps, {"is-odd": "1.0.0"})
+        _install(apps / "web", {"is-odd": "1.0.0", "stray": "1.0.0"})
+        work = self.folder("odd-work")
+        _npm_lock(work, {})
+        (work / "ap\udcffps" / "web").mkdir(parents=True)
+        (work / "ap\udcffps" / "web" / "node_modules").symlink_to(apps / "web" / "node_modules", target_is_directory=True)
+        self.case("linked under a folder not UTF-8", work)
+        self.assert_probe_matches()
+        ghosts = [finding["evidence"] for main in self.expected for finding in main["findings"] if finding["signature_id"] == "ghost-package"]
+        self.assertTrue(ghosts and all(evidence.startswith("stray@") for evidence in ghosts), ghosts)
+
     def test_a_scan_main_stops_part_way_stops_with_the_same_error(self):
         for name, record in (("stops", "pkg/__init__.py," + "x" * 140_000 + ",1\n"), ("reads", "pkg/__init__.py,,\n")):
             folder = self.folder(name)

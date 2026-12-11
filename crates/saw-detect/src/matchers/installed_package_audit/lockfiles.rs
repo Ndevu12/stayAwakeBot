@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::posix_paths::{PurePosixPath, code_points};
+use saw_utils::posix_paths::PurePosixPath;
 
 use crate::dependencies::installed::InstalledPackage;
 use crate::dependencies::resolvers::{ResolveError, Resolver};
@@ -30,11 +30,11 @@ impl Lockfiles {
         let mut lockfiles = Lockfiles::default();
         for resolver in resolvers.iter().filter(|resolver| resolver.ecosystem() == ecosystem) {
             for dependency in resolver.resolve(target)? {
-                let versions = lockfiles.listed.entry(folder_of(&dependency.source_path)).or_default().entry(dependency.purl.name).or_default();
+                let versions = lockfiles.listed.entry(folder_of(&target.exact_path(&dependency.source_path))).or_default().entry(dependency.purl.name).or_default();
                 versions.insert(dependency.purl.version);
             }
             for (lockfile, packages) in resolver.bundled(target)? {
-                let held = lockfiles.bundled.entry(folder_of(&lockfile)).or_default();
+                let held = lockfiles.bundled.entry(folder_of(&target.exact_path(&lockfile))).or_default();
                 for (package, names) in packages {
                     held.entry(package).or_default().extend(names);
                 }
@@ -91,8 +91,8 @@ pub(super) fn is_empty(text: &SurrogateText) -> bool {
 
 /// Name the folder a lockfile sits in, as `PurePosixPath(path).parent` writes it. Takes the
 /// lockfile's path. Returns the folder, `.` at the top.
-fn folder_of(path: &str) -> Folder {
-    let parsed = PurePosixPath::new(&code_points(path));
+fn folder_of(path: &SurrogateText) -> Folder {
+    let parsed = PurePosixPath::new(&path.code_points());
     parsed.first_parts(parsed.parts().len().saturating_sub(1)).text()
 }
 
