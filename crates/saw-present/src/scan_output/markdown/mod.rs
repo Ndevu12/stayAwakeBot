@@ -5,14 +5,15 @@ mod findings;
 
 use saw_model::documents::scan::{ScanDocument, TargetResult};
 use saw_model::scan_report::dependency_actions::{WHAT_THEY_CHANGE_MARKDOWN, dependency_actions, markdown_lines};
-use saw_model::scan_report::ScanReport;
+use saw_model::scan_report::{ScanReport, Standing};
 use saw_model::signature_words::SignatureWords;
+use saw_ui::icons::{self, META};
+use saw_utils::safe_text::{code, table_cell};
 
 use super::host_note::host_note;
 use super::notes::{coverage_notes, stored_payloads};
-use super::order::{label, report_order};
-use super::safe::{FIELD_LIMIT, code, table_cell};
-use crate::marks::META;
+use super::order::report_order;
+use super::safe::FIELD_LIMIT;
 
 /// The most packages under one heading of the dependency block.
 const ACTION_LIMIT: usize = 50;
@@ -60,9 +61,23 @@ pub fn render_markdown(report: &ScanReport, words: &SignatureWords) -> String {
 }
 
 fn table_row(result: &TargetResult) -> String {
-    let status = label(result);
+    let status = status_shown(result);
     let severity = result.summary.max_severity.map_or("—", |severity| severity.name());
-    format!("| {} | {} | {status} | {} | {severity} |", table_cell(&result.target), table_cell(&result.source), result.summary.total)
+    let cell = |text: &str| table_cell(&text.into(), FIELD_LIMIT);
+    format!("| {} | {} | {status} | {} | {severity} |", cell(&result.target), cell(&result.source), result.summary.total)
+}
+
+/// Name a target's standing as main's Markdown report names it, with the toolkit's icon in
+/// place of main's emoji. Takes the target. Returns the status.
+fn status_shown(result: &TargetResult) -> String {
+    let (mark, words) = match result.standing() {
+        Standing::Infected => (icons::CRITICAL, "INFECTED"),
+        Standing::Suspicious => (icons::INFO, "SUSPICIOUS"),
+        Standing::Unread => (icons::UNKNOWN, "error"),
+        Standing::Residue => (icons::INFO, "RESIDUE"),
+        Standing::Clean => (icons::OK, "clean"),
+    };
+    format!("{mark} {words}")
 }
 
 /// Write the flagged dependencies of the whole report, with the commands that remove them. Returns
