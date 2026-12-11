@@ -4,7 +4,7 @@ import json
 import unittest
 
 from tests.support.installed_package_audit_cases import (InstalledPackageAuditCase, install_packages, npm_lock,
-                                                         owner_project, write_file)
+                                                         owner_project, read_findings, write_file)
 
 
 class LinkedInstallsAreAuditedAsMain(InstalledPackageAuditCase):
@@ -77,7 +77,7 @@ class LinkedInstallsAreAuditedAsMain(InstalledPackageAuditCase):
         (work / "ap\udcffps" / "web" / "node_modules").symlink_to(apps / "web" / "node_modules", target_is_directory=True)
         self.case("linked under a folder not UTF-8", work)
         self.assert_probe_matches()
-        ghosts = [finding["evidence"] for main in self.expected for finding in main["findings"] if finding["signature_id"] == "ghost-package"]
+        ghosts = [finding["evidence"] for main in self.expected for finding in read_findings(main) if finding["signature_id"] == "ghost-package"]
         self.assertTrue(ghosts and all(evidence.startswith("stray@") for evidence in ghosts), ghosts)
 
 
