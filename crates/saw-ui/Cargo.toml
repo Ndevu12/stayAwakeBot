@@ -1,0 +1,15 @@
+[package]
+name = "saw-ui"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+saw-utils = { path = "../saw-utils" }
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true

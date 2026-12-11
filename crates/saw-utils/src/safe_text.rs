@@ -1,5 +1,5 @@
-//! Makes untrusted text safe to print on a plain-text line of a terminal or a CI log, as main's
-//! `textsafe` does.
+//! Makes untrusted text safe to show, as main's `textsafe` does: on a plain-text line of a terminal or
+//! a CI log, and inside a Markdown code span or table cell.
 
 use std::path::MAIN_SEPARATOR;
 
@@ -27,6 +27,39 @@ pub fn plain(text: &SurrogateText, limit: usize) -> String {
         .collect();
     let defanged = spaced.replace("##[", "##(").replace("::", ": :");
     defanged.trim_matches(is_space).chars().take(limit).collect()
+}
+
+/// Show untrusted text between backticks on a terminal line, like main's `quoted`. Takes the text
+/// and the most characters to keep. Returns it as `plain` writes it, between backticks.
+pub fn quoted(text: &SurrogateText, limit: usize) -> String {
+    format!("`{}`", plain(text, limit))
+}
+
+/// Make text safe inside a Markdown code span, as main's `sanitize` does. Takes the text and the most
+/// characters to keep. Returns it with each control character, line or paragraph separator and lone
+/// surrogate replaced by a space, each backtick replaced by `ʼ`, cut to the limit.
+pub fn sanitized(text: &SurrogateText, limit: usize) -> String {
+    text.code_points()
+        .into_iter()
+        .map(|point| match char::from_u32(point) {
+            Some('`') => 'ʼ',
+            Some(ch) if !is_control_or_line_separator(ch) => ch,
+            _ => ' ',
+        })
+        .take(limit)
+        .collect()
+}
+
+/// Show untrusted text as Markdown inline code, as main's `code` does. Takes the text and the most
+/// characters to keep. Returns it in a code span.
+pub fn code(text: &SurrogateText, limit: usize) -> String {
+    format!("`{}`", sanitized(text, limit))
+}
+
+/// Show untrusted text as inline code in a Markdown table cell, where `|` would end the cell, as
+/// main's `table_cell` does. Takes the text and the most characters to keep. Returns it.
+pub fn table_cell(text: &SurrogateText, limit: usize) -> String {
+    code(text, limit).replace('|', "\\|")
 }
 
 /// Show a path with the home folder written as `~`, as main's `home_shown` does. Takes the path's

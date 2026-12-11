@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 saw-utils = { path = "../saw-utils" }
 saw-model = { path = "../saw-model" }
+saw-ui = { path = "../saw-ui" }
 sha2 = "0.11"
 
 [dev-dependencies]

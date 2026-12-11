@@ -1,5 +1,5 @@
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::safe_text::{PLAIN_LIMIT, SHOWN_PATH_LIMIT, home_shown, plain};
+use saw_utils::safe_text::{PLAIN_LIMIT, SHOWN_PATH_LIMIT, code, home_shown, plain, quoted, table_cell};
 
 fn text(value: &str) -> SurrogateText {
     SurrogateText::Text(value.to_string())
@@ -23,4 +23,11 @@ fn a_path_under_the_home_folder_starts_with_a_tilde() {
     assert_eq!(home_shown(&text("/opt/home/someoneelse/app"), &home, SHOWN_PATH_LIMIT), "/opt/home/someoneelse/app");
     assert_eq!(home_shown(&text("/srv/app"), &home, SHOWN_PATH_LIMIT), "/srv/app");
     assert_eq!(home_shown(&text("/srv/app"), &text("/"), SHOWN_PATH_LIMIT), "~/srv/app");
+}
+
+#[test]
+fn markdown_code_keeps_its_span_and_a_table_cell_keeps_its_columns() {
+    assert_eq!(code(&text("a`b\nc"), PLAIN_LIMIT), "`aʼb c`");
+    assert_eq!(table_cell(&text("x|y"), PLAIN_LIMIT), "`x\\|y`");
+    assert_eq!(quoted(&text(" ::x "), PLAIN_LIMIT), "`: :x`");
 }
