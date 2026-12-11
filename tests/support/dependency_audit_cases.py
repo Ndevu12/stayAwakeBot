@@ -20,7 +20,7 @@ from stayawake.bots.security.matchers.dependency_audit import DependencyAuditMat
 from stayawake.bots.security.signatures import load_signatures
 from stayawake.bots.security.targets import LocalRepoTarget, ScanOptions
 from tests.bots.security._osv_fixtures import mal_record, osv_zip, vuln_record
-from tests.support.matcher_findings import written
+from tests.support.matcher_findings import written_as_json
 from tests.support.older_pythons import DECODING_TOO_DEEP_FOR_PYTHON_3_11, decoding_as_deep_as_python_3_12, worded_as_this_python_words_it
 from tests.support.rust_probe import ProbeCase
 from tests.test_rust_advisory_database import _NOW, _FixedNow, _lines, _manifest, _stored, _write
@@ -28,7 +28,7 @@ from tests.test_rust_resolvers import snapshot
 
 MAIN_TEST_MODULES = ("test_dependency_audit", "test_coverage_note_unaudited_ecosystem", "test_advisory_tier", "test_store_corpus",
                      "test_dependency_resolvers", "test_ecosystem_resolvers", "test_pypi_resolver")
-_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
+LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 _FRESH, _STALE = "2026-12-01T00:00:00+00:00", "2026-10-01T00:00:00+00:00"
 ADVISORIES_ON, ADVISORIES_OFF = {"dependency_advisories": True}, {"dependency_advisories": False}
 EXTERNAL = {"dependency_advisories": True, "external_audit": True}
@@ -93,15 +93,9 @@ MANIFESTS_ONLY = {"Cargo.toml": "[package]\nname = 'a'\n", "pyproject.toml": "[p
                    "third_party/esbuild/Cargo.toml": "", "package.json": json.dumps({"dependencies": {"left-pad": "^1.0.0"}})}
 
 
-def _written(found: list) -> list:
-    """Write main's findings as the probe does: each lone surrogate of the text fields as U+FFFD."""
-    findings = written(found)
-    for finding in findings:
-        finding.pop("matched_text")
-        for key in ("fix_advice", "package_name", "fixed_version"):
-            if finding.get(key):
-                finding[key] = _LONE_SURROGATE.sub("\ufffd", finding[key])
-    return findings
+def read_findings(answer: dict) -> list:
+    """Read the findings of one answer back from their JSON text. Takes the answer. Returns them."""
+    return [json.loads(finding["json"]) for finding in answer.get("findings", [])]
 
 
 def main_answer(folder: Path, database: Path, options: dict, signatures, notes=(), external=()) -> dict:
@@ -130,7 +124,7 @@ def main_answer(folder: Path, database: Path, options: dict, signatures, notes=(
             return {"error": str(error), "warnings": printed}
         finally:
             db._CORPUS_MEMO.clear()
-    return {"findings": _written(found), "coverage_notes": list(target.coverage_notes), "warnings": printed}
+    return {"findings": written_as_json(found), "coverage_notes": list(target.coverage_notes), "warnings": printed}
 
 
 def as_main_words_it_here(answer: dict, main: dict) -> dict:

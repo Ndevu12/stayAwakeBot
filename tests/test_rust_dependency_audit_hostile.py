@@ -3,7 +3,7 @@ the same exception."""
 import json
 import unittest
 
-from tests.support.dependency_audit_cases import ADVISORIES_OFF, ADVISORIES_ON, DependencyAuditCase
+from tests.support.dependency_audit_cases import ADVISORIES_OFF, ADVISORIES_ON, LONE_SURROGATE, DependencyAuditCase, read_findings
 from tests.support.lockfile_cases import write_lockfile_cases
 
 
@@ -18,7 +18,9 @@ class HostileInputIsAuditedAsMain(DependencyAuditCase):
         cases += [(folder, self.databases["fresh"], ADVISORIES_ON, None, (), ()) for folder in write_lockfile_cases(self.work / "cases")]
         expected = self.assert_same_as_main(cases)
         self.assertTrue(any("error" in answer for answer in expected))
-        self.assertTrue(any("\ufffd" in f["evidence"] for answer in expected for f in answer.get("findings", [])))
+        found = [f for answer in expected for f in read_findings(answer)]
+        for field in ("evidence", "fix_advice", "package_name"):
+            self.assertTrue(any(LONE_SURROGATE.search(f[field] or "") for f in found), field)
 
 
 if __name__ == "__main__":

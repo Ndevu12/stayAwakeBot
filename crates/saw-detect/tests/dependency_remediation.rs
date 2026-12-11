@@ -41,12 +41,12 @@ fn each_ecosystem_removes_a_plain_package_with_its_own_command() {
 #[test]
 fn a_vulnerability_with_a_fix_says_move_off_it_and_one_without_offers_removal() {
     let up = vulnerability_fix("npm", &text("left-pad"), &text("1.2.0"), Some(&text("1.3.0"))).unwrap();
-    assert_eq!(up.advice, "left-pad 1.2.0 is affected by this advisory. Move off it — read the advisory for the versions it covers.");
-    assert_eq!((up.state, up.package.as_str(), up.name.as_str(), up.command), (VULNERABLE, "left-pad@1.2.0", "left-pad", None));
+    assert_eq!(up.advice.as_str(), Some("left-pad 1.2.0 is affected by this advisory. Move off it — read the advisory for the versions it covers."));
+    assert_eq!((up.state, up.package.as_str(), up.name.as_str(), up.command), (VULNERABLE, "left-pad@1.2.0", Some("left-pad"), None));
     let none = vulnerability_fix("npm", &text("x"), &text("1.0"), None).unwrap();
     assert_eq!(
-        none.advice,
-        "No patched version is published for this advisory — remove or replace x, or pin it to a version outside the affected range."
+        none.advice.as_str(),
+        Some("No patched version is published for this advisory — remove or replace x, or pin it to a version outside the affected range.")
     );
     assert_eq!(none.command.as_deref(), Some("npm uninstall x"));
     let empty_fix = vulnerability_fix("npm", &text("x"), &text("1.0"), Some(&text(""))).unwrap();
@@ -57,8 +57,8 @@ fn a_vulnerability_with_a_fix_says_move_off_it_and_one_without_offers_removal() 
 fn malware_is_removed_and_the_audit_comes_before_any_rotation() {
     let fix = malware_fix(&text("evil"), &text("1.0"), "npm").unwrap();
     assert_eq!(
-        fix.advice,
-        "Remove evil now — it is a known-malicious package, so upgrading does not help. Purge it from your lockfile and installed tree, then run `saw audit`, and rotate the credentials it could have read once the audit says rotating is safe."
+        fix.advice.as_str(),
+        Some("Remove evil now — it is a known-malicious package, so upgrading does not help. Purge it from your lockfile and installed tree, then run `saw audit`, and rotate the credentials it could have read once the audit says rotating is safe.")
     );
     assert_eq!((fix.state, fix.package.as_str(), fix.command.as_deref()), (MALICIOUS, "evil@1.0", Some("npm uninstall evil")));
     assert_eq!(malware_fix(&text("evil"), &text(""), "").unwrap().package, "evil");
@@ -68,8 +68,20 @@ fn malware_is_removed_and_the_audit_comes_before_any_rotation() {
 #[test]
 fn an_external_auditors_advisory_names_the_tool_and_the_advisory() {
     let fix = external_advisory_fix("left-pad", "1.0.0", "GHSA-1", "npm audit");
-    assert_eq!(fix.advice, "left-pad 1.0.0 is reported by npm audit under GHSA-1. Read the advisory for the versions it covers.");
+    assert_eq!(fix.advice.as_str(), Some("left-pad 1.0.0 is reported by npm audit under GHSA-1. Read the advisory for the versions it covers."));
     assert_eq!((fix.state, fix.package.as_str(), fix.command), (VULNERABLE, "left-pad@1.0.0", None));
+}
+
+#[test]
+fn a_name_and_version_holding_a_lone_surrogate_are_kept_in_the_advice_and_the_name() {
+    let points = |text: &str| text.chars().map(u32::from).collect::<Vec<u32>>();
+    let name = SurrogateText::CodePoints([points("e"), vec![0xDC80]].concat());
+    let version = SurrogateText::CodePoints([points("1."), vec![0xD800]].concat());
+    let fix = malware_fix(&name, &version, "npm").unwrap();
+    assert_eq!((fix.name.clone(), fix.package.as_str(), fix.command), (name.clone(), "e@1.", None));
+    assert_eq!(fix.advice.code_points()[..9], [points("Remove e"), vec![0xDC80]].concat());
+    let moved = vulnerability_fix("npm", &name, &version, Some(&text("2.0"))).unwrap();
+    assert_eq!(moved.advice.code_points()[..6], [points("e"), vec![0xDC80], points(" 1."), vec![0xD800]].concat());
 }
 
 #[test]
