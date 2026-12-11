@@ -61,6 +61,8 @@ pub enum Remediation {
     StripGitignoreMarkers,
     RemoveGitExecPayload,
     Report,
+    #[serde(rename = "Re-run the cleanup, or restore these from the stored originals and clean them by hand.")]
+    RerunTheCleanup,
 }
 
 /// One detection. Its path, evidence, fix advice, fixed version and package name are held as main
