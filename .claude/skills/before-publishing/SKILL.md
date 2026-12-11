@@ -26,9 +26,10 @@ State read earlier in the session is a belief. Read it again at each publish.
 - `git ls-remote origin refs/heads/<base>`, then `git merge-base --is-ancestor <that sha> HEAD`. The
   rebuild base moves within minutes. A branch that is behind is brought up by merging its base into
   it, then the tests the new base touches run again, and the scan runs again.
-- Before `gh pr create`, `gh pr list --author @me --state open`. Finish the oldest first: CI green,
-  text checked, marked ready. A slice ready earlier waits on a pushed branch with no pull request,
-  unless the maintainer asks for it now.
+- Before `gh pr create`, check your own open pull requests: the ones whose branches you pushed.
+  Sessions can share one GitHub account, and `--author @me` lists theirs too. Finish the oldest
+  first: checks passed, text checked, marked ready. A slice ready earlier waits on a pushed branch
+  with no pull request, unless the maintainer asks for it now.
 - Before starting an issue, look for an open pull request or a branch pushed today that already
   covers it. Another agent may be on it.
 
