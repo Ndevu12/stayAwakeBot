@@ -83,7 +83,7 @@ fn key_text(key: &Value) -> Option<String> {
 fn text(value: &Value) -> Option<String> {
     match value {
         Value::Text(words) => Some(quoted(words, true)),
-        Value::TextWithSurrogates(points) => Some(quoted_code_points(points)),
+        Value::TextWithSurrogates(points) => Some(quoted_code_points(points, true)),
         _ => None,
     }
 }
