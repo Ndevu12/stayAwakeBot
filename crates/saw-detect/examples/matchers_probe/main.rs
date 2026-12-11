@@ -1,6 +1,6 @@
 //! Answers requests read one per line in JSON: loads the signatures and runs the matchers over the
-//! files a request names, orders versions, reads lockfiles, and reads the advisory database a request
-//! names.
+//! files a request names, orders versions, reads lockfiles, reads the advisory database a request
+//! names, and asks the taint analysis about texts.
 
 mod advisories;
 mod dependency_audit;
@@ -12,6 +12,7 @@ mod installed_package_audit;
 mod git_history;
 mod resolvers;
 mod snapshot;
+mod taint;
 mod texts;
 mod versions;
 
@@ -22,7 +23,7 @@ use serde_json::{Value as Json, json};
 
 use saw_detect::matchers::config_secret::ConfigSecretMatcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
-use saw_detect::matchers::destructive::{DestructiveMatcher, WipeVerdict};
+use saw_detect::matchers::destructive::DestructiveMatcher;
 use saw_detect::matchers::filename::FilenameMatcher;
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::matchers::heuristic::HeuristicMatcher;
@@ -34,15 +35,9 @@ use saw_detect::matchers::task_package_script::TaskPackageScriptMatcher;
 use saw_detect::matchers::workflow::WorkflowMatcher;
 use saw_detect::matchers::Matcher;
 use saw_detect::signatures::load_signatures;
+use saw_detect::taint::detect_destructive;
 
 use snapshot::snapshot;
-
-fn stand_in_wipe(text: &str) -> Option<WipeVerdict> {
-    if text.contains("WIPE-SECURE") {
-        return Some(WipeVerdict { secure: true, reason: "stand-in secure wipe".to_string() });
-    }
-    text.contains("WIPE").then(|| WipeVerdict { secure: false, reason: "stand-in wipe".to_string() })
-}
 
 fn stand_in_analysis(text: &str, ext: &str, constructs_only: bool) -> Option<String> {
     let constructs_only = if constructs_only { "True" } else { "False" };
@@ -67,7 +62,7 @@ fn scan_answer(request: &Json) -> Json {
         "content" => Box::new(ContentMatcher::new(corroborators())),
         "filename" => Box::new(FilenameMatcher),
         "npm-manifest" => Box::new(NpmManifestMatcher),
-        "destructive" => Box::new(DestructiveMatcher::new(Box::new(stand_in_wipe), request["ephemeral_runner"].as_bool() == Some(true))),
+        "destructive" => Box::new(DestructiveMatcher::new(Box::new(detect_destructive), request["ephemeral_runner"].as_bool() == Some(true))),
         "obfuscation" => Box::new(ObfuscationMatcher::new(Box::new(stand_in_analysis), corroborators(), every)),
         "heuristic" => Box::new(HeuristicMatcher::new(Box::new(stand_in_analysis), corroborators(), every)),
         "symlink" => Box::new(SymlinkMatcher::new(Box::new(stand_in_dependency_cache))),
@@ -130,6 +125,7 @@ fn main() {
             Some("iso-ages") => advisories::ages_answer(&request),
             Some("advisory-store") => advisories::store_answer(&request),
             Some("versions") => versions::versions_answer(&request),
+            Some("taint") => taint::answer(&request),
             Some("resolvers") => resolvers::resolvers_answer(&request),
             Some("dependency-audit") => match load_signatures(request["signatures"].as_str().map(Path::new)) {
                 Ok(signatures) => dependency_audit::answer(&request, &signatures),
