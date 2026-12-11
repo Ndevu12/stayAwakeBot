@@ -7,3 +7,4 @@ pub mod judgement;
 pub mod object_id;
 pub mod release;
 pub mod request;
+pub mod scan_report;
