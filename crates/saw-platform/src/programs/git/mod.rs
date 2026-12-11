@@ -4,9 +4,14 @@ pub mod allowlist;
 pub mod contexts;
 pub mod exec_paths;
 pub mod exec_surface;
+pub mod history_tips;
 pub mod inside_a_repository;
+pub mod lfs;
 pub mod notice;
+pub mod object_batch;
+pub mod own_view;
 pub mod program;
+pub mod stored;
 pub mod waiting;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
