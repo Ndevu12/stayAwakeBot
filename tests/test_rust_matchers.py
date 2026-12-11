@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.bots.security.matchers import REGISTRY, content, destructive, heuristic, obfuscation
+from stayawake.bots.security.matchers import REGISTRY, content, destructive
 from stayawake.bots.security.signatures import every_signature, load_signatures
 from stayawake.bots.security.targets.base import ScanOptions, Target
 from tests.support import samples
@@ -16,7 +16,7 @@ from tests.support.lone_surrogate_cases import write_lone_surrogate_cases
 from tests.support.structural_cases import write_structural_cases
 from tests.support.workflow_cases import write_workflow_cases
 from tests.support.symlink_cases import named_target, run_main_symlink, stored_target, write_symlink_cases
-from tests.support.matcher_findings import stand_in_analysis, written
+from tests.support.matcher_findings import PACKED, written
 from tests.support.rust_probe import REPO_ROOT, ProbeCase
 
 _GET_TX = samples.joined("eth_getTransaction", "ByHash")
@@ -56,9 +56,7 @@ def _main_run(name: str, target: Target, signatures: list, every: list, exec_sin
     sink = lambda _text: exec_sink  # noqa: E731
     with mock.patch.object(content, "_has_exec_sink_beyond_decoding", sink), \
             mock.patch.dict(content.CORROBORATORS, {"exec-sink": sink}), \
-            mock.patch.object(destructive.env, "is_ephemeral_runner", lambda: runner), \
-            mock.patch.object(obfuscation, "analyze_file", stand_in_analysis), \
-            mock.patch.object(heuristic, "analyze_file", stand_in_analysis):
+            mock.patch.object(destructive.env, "is_ephemeral_runner", lambda: runner):
         found = (REGISTRY[name].scan(target, signatures, all_signatures=every)
                  if name in _TAKE_EVERY_SIGNATURE else REGISTRY[name].scan(target, signatures))
     return written(found), {}
@@ -97,10 +95,11 @@ def _write_cases(root: Path) -> None:
         "src/tx3.js": f"y.eval (z)\n{_GET_TX}\n",
         "src/flat.js": "glo\nbal['_V'] = 3\n",
         "src/wipe.js": _WIPE, "src/secure.sh": _SECURE_WIPE, "docs/wipe.md": _WIPE, "src/gated.ts": _GATED_WIPE, "src/empty.js": "",
-        "src/packed.js": "PACKED", "dist/bundle.js": "PACKED", "src/app.min.js": "PACKED", "assets/x.weird": "PACKED",
-        "assets/y.txt": "PACKED", "node_modules/z/a.zzz": "PACKED", "src/seed.ts": f"var {samples.seed('1a2b')} = 1; PACKED",
-        "src/fcc.mjs": f"String.{samples.FROM_CHAR_CODE}(127) PACKED", "package-lock.json": "PACKED", "noext": "PACKED",
-        "Src/Lib.Generated.Ts": "PACKED",
+        "src/packed.js": PACKED, "dist/bundle.js": PACKED, "src/app.min.js": PACKED, "assets/x.weird": PACKED,
+        "assets/y.txt": PACKED, "node_modules/z/a.zzz": PACKED, "src/seed.ts": f"var {samples.seed('1a2b')} = 1; {PACKED}",
+        "src/fcc.mjs": f"String.{samples.FROM_CHAR_CODE}(127) {PACKED}", "package-lock.json": PACKED, "noext": PACKED,
+        "Src/Lib.Generated.Ts": PACKED, "src/shuffle.js": f"const k = [{', '.join(str(n) for n in range(60, 72))}];\nString.{samples.FROM_CHAR_CODE}(...k);\n",
+        "src/runs.ts": samples.joined("const run = Func", "tion;\nrun('return 1')();\n"),
         "big/blob.js": ("// filler line\n" * 400) + f"String.{samples.FROM_CHAR_CODE}(0x7f)\n" + ("z" * 70 + "\n") * 200
                        + f"{samples.DECODER}(9)\n",
     }
@@ -110,9 +109,9 @@ def _write_cases(root: Path) -> None:
         "fonts/odd.eot": b"x" * 34 + b"LP" + b"function " * 30, "img/fake.png": svg, "img/fake.pdf": svg,
         "img/evil.png": svg.replace(b"<rect/>", b"<script>go()</script>"), "img/js.JPG": b"\x00require\x01",
         "img/bin.gif": bytes(range(256)) * 2, "img/empty.ico": b"", "img/quote.webp": b"'" * 300,
-        "src/long.js": b"a" * 2500 + b" PACKED\n", "src/long2.js": f"var {samples.seed('1a2b')} = 1;\n".encode() + b"b" * 2100,
-        "dist/long.js": b"c" * 3000 + b" PACKED", "postcss.config.mjs": b"d" * 2001 + b"\r\n",
-        "src/lines.js": b"x\x0by\x1cz\r\n" + b"e" * 2001 + b" PACKED",
+        "src/long.js": b"a" * 2500 + b" " + PACKED.encode() + b"\n", "src/long2.js": f"var {samples.seed('1a2b')} = 1;\n".encode() + b"b" * 2100,
+        "dist/long.js": b"c" * 3000 + b" " + PACKED.encode(), "postcss.config.mjs": b"d" * 2001 + b"\r\n",
+        "src/lines.js": b"x\x0by\x1cz\r\n" + b"e" * 2001 + b" " + PACKED.encode(), "src/dense.js": (PACKED * 4).encode(),
         "src/hidden.js": b"ok();\n" + b" " * 130 + b"evil();\n", "src/short.js": b" " * 130 + b"ab\n",
         "src/bidi.ts": "let a = 1; // \u202e reversed\n".encode(), "src/zw.json": "\u200b\n".encode(),
         "src/nbsp.vue": b"x" + "\u00a0".encode() * 125 + b"hidden();",

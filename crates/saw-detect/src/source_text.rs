@@ -15,10 +15,16 @@ static CONCAT_SEAM: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| P
 /// Neumaier's compensation as `sum` adds floats there. Python 3.11's plain sum can differ in the
 /// last bit. Takes the text. Returns the entropy, 0 for an empty text.
 pub fn shannon(text: &str) -> f64 {
-    let mut first_seen: Vec<char> = Vec::new();
-    let mut counts: HashMap<char, usize> = HashMap::new();
+    shannon_of_points(text.chars().map(u32::from))
+}
+
+/// Measure the Shannon entropy of a run of code points, lone surrogates among them, as `shannon`
+/// measures text. Takes the code points. Returns the entropy, 0 for none.
+pub fn shannon_of_points(points: impl Iterator<Item = u32>) -> f64 {
+    let mut first_seen: Vec<u32> = Vec::new();
+    let mut counts: HashMap<u32, usize> = HashMap::new();
     let mut total = 0usize;
-    for ch in text.chars() {
+    for ch in points {
         total += 1;
         let count = counts.entry(ch).or_insert(0);
         if *count == 0 {

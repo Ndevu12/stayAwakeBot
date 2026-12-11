@@ -9,7 +9,7 @@ use crate::lines::split_lines;
 use crate::matchers::base::{ContentCheck, build_corroborated_loader_check, globs_ok};
 use crate::matchers::content::Corroborators;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
-use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalyzeFile, is_generated_context};
+use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalysisError, AnalyzeFile, is_generated_context};
 use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateStr;
 
@@ -74,12 +74,18 @@ impl HeuristicMatcher {
             return Ok(Some(emit(signature, path, format!("line {line}: {length} chars; loader fingerprint: {hit}"), Some(line))));
         }
         let ext = extension_of(path);
-        if AUTHORED_OBFUSCATABLE_EXTS.contains(&ext.as_str())
-            && let Some(reason) = (self.analyze)(&text, &ext, false)
-        {
-            return Ok(Some(emit(signature, path, format!("line {line}: {length} chars; {reason}"), Some(line))));
+        if !AUTHORED_OBFUSCATABLE_EXTS.contains(&ext.as_str()) {
+            return Ok(None);
         }
-        Ok(None)
+        // Where main's analysis raises, main skips this one file here rather than the folder; the
+        // obfuscation matcher reads the same file and stops the scan with that error. A pattern
+        // that ran past its budget has no answer main lacks, so it stops the scan.
+        let verdict = match (self.analyze)(&text, &ext, false) {
+            Err(AnalysisError::PastTheLastCodePoint(_)) => None,
+            Err(AnalysisError::Pattern(error)) => return Err(error),
+            Ok(verdict) => verdict,
+        };
+        Ok(verdict.map(|reason| emit(signature, path, format!("line {line}: {length} chars; {reason}"), Some(line))))
     }
 
     fn whitespace_concealment(&self, target: &dyn Target, path: &str, signature: &Signature) -> Result<Option<MatchedFinding>, PatternError> {

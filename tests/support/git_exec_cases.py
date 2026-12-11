@@ -7,6 +7,7 @@ from stayawake.lib.git.exec_keys import ExecKey
 from stayawake.lib.git.exec_surface import Command, ConfigEntry, ExecSurface, Hook, Include
 from tests.support import samples
 from tests.support.editor_task_cases import FETCH, FONT
+from tests.support.matcher_findings import PACKED
 
 PIPED = f"{FETCH} | sh"
 LOADER = samples.marked_loader("id").strip()
@@ -41,7 +42,7 @@ def _files(work: Path, repo: Path, git: Path) -> None:
     _write(git / "info" / "inc", "[core]\n")
     hooks = {"pre-commit": LOADER, "post-checkout": f"#!/bin/sh\n{PIPED}\n", "post-merge": f"export PATH=.\npyftsubset a.ttf --output-file=b.{FONT[-5:]}\n",
              "pre-push": "echo plain\n", "pre-rebase": LOADER, "prepare-commit-msg": "# STAND-IN SAW HOOK\nSTAND-IN UNALTERED\n",
-             "commit-msg": "# STAND-IN SAW HOOK\nchanged\n", "post-commit": "#!/usr/bin/env node\nPACKED\n",
+             "commit-msg": "# STAND-IN SAW HOOK\nchanged\n", "post-commit": "#!/usr/bin/env node\n" + PACKED + "\n",
              "post-rewrite": "#!/usr/bin/env node\nok()\n", "pre-auto-gc": "x" * 5000, "post-update": f"echo\r\n#{PIPED}\r\n",
              "pre-receive": f"#!/bin/sh\npyftsubset a.ttf --output-file=b.{FONT[-5:]}\n"}
     for name, text in hooks.items():

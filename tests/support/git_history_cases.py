@@ -7,6 +7,7 @@ from tests.support.git_history_name_cases import name_cases
 from tests.support.git_history_payload_cases import payload_cases
 from tests.support.git_history_replay_cases import replay_cases
 from tests.support.git_history_repos import apply_files, merge_branches, merge_sides, start_repo
+from tests.support.matcher_findings import PACKED
 
 CHARCODE_LOADER = f"eval(String.{samples.FROM_CHAR_CODE}(1, 2, 3));\n"
 
@@ -33,7 +34,7 @@ def history_cases(box) -> list:
                                            {"s.txt": "l1\nl2\nl3\nl4\nl5-base\n"}, {}))
     conflict = ({"g.js": "line\n"}, {"g.js": "feat side\n"}, {"g.js": "main side\n"})
     case("benign conflict resolution", merge_sides(box, "benign", *conflict, {"g.js": "feat side\nmain side\n"}))
-    case("obfuscated conflicted hunk", merge_sides(box, "packed", *conflict, {"g.js": "resolved\nPACKED here\n"}))
+    case("obfuscated conflicted hunk", merge_sides(box, "packed", *conflict, {"g.js": "resolved\n" + PACKED + " here\n"}))
     case("loader in a conflicted hunk", merge_sides(box, "loader-conflict", *conflict, {"g.js": "resolved\n" + CHARCODE_LOADER}))
     case("loader in a clean hunk", merge_sides(box, "loader", {"x.js": "var ok = 1;\n"}, {"b.txt": "b\n"}, {},
                                           {"x.js": "var ok = 1;\n" + CHARCODE_LOADER}))
@@ -41,7 +42,7 @@ def history_cases(box) -> list:
                                                      {"u.js": "export const id = (x) => x;\n" + CHARCODE_LOADER},
                                                      {"u.js": "export const id = (y) => y;\n"}, {}, args=("--no-ff", "-X", "theirs")))
     case("line endings and bad bytes", merge_sides(box, "bytes", {"c.txt": b"c\r\n"}, {"b.txt": "b\n"}, {},
-                                              {"c.txt": b"c\r\nnew\rline \xff\xfe PACKED\n"}))
+                                              {"c.txt": b"c\r\nnew\rline \xff\xfe " + PACKED.encode() + b"\n"}))
     for folder in ("", "sub/"):
         both = ({f"{folder}.gitattributes": ("deep/*.txt" if folder else "*.txt") + " merge=union\n", f"{folder}deep/x.txt": "x\n"}, {f"{folder}deep/x.txt": "x\nside\n"},
                 {f"{folder}deep/x.txt": "x\nmain\n"}, {f"{folder}deep/x.txt": "x\nmain\nside\nadded\n"})
@@ -61,7 +62,7 @@ def _octopus(box, case) -> None:
     """Build merges of three branches at once: one carrying a packed loader, one honest, one edited by hand, and a
     merge that makes a submodule a folder. Takes the sandbox and the function that records a case."""
     repo = start_repo(box, "octopus", {"util.js": "export const id = (x) => x;\n"})
-    for branch, rel, text in (("o1", "o1.js", "1\n"), ("o2", "util.js", "export const id = (x) => x;\nPACKED " + CHARCODE_LOADER),
+    for branch, rel, text in (("o1", "o1.js", "1\n"), ("o2", "util.js", "export const id = (x) => x;\n" + PACKED + " " + CHARCODE_LOADER),
                               ("o3", "o3.js", "3\n")):
         box.git(repo, "checkout", "-q", "-b", branch, "main")
         box.write(repo, rel, text)
@@ -84,7 +85,7 @@ def _octopus(box, case) -> None:
         box.commit(edited, branch)
     box.git(edited, "checkout", "-q", "main")
     box.git(edited, "merge", "--no-ff", "--no-commit", "-q", "o1", "o2", "o3")
-    box.write(edited, "util.js", "u\no1\nPACKED\n")
+    box.write(edited, "util.js", "u\no1\n" + PACKED + "\n")
     box.git(edited, "add", "util.js")
     box.git(edited, "commit", "-qm", "octopus")
     case("an octopus edited by hand", edited)
@@ -100,7 +101,7 @@ def _octopus(box, case) -> None:
     box.git(held, "rm", "-q", "--cached", "vendor/x")
     if (held / "vendor" / "x").is_dir():
         (held / "vendor" / "x").rmdir()
-    box.write(held, "vendor/x/inner.js", "PACKED\n")
+    box.write(held, "vendor/x/inner.js", PACKED + "\n")
     box.git(held, "add", "vendor/x/inner.js")
     box.git(held, "commit", "-qm", "Merge branch side")
     case("a submodule a merge made a folder", held)

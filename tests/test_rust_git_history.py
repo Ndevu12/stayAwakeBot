@@ -6,7 +6,6 @@ import os
 import shutil
 import unittest
 from contextlib import ExitStack, redirect_stderr
-from types import SimpleNamespace
 from unittest import mock
 
 from stayawake.bots.security.matchers import content, git_history
@@ -27,12 +26,6 @@ _LIMITS = {
     "parent_files": (corroborate, "_PARENT_FILES_MAX"),
     "parent_searches": (corroborate, "_SEARCHES_MAX"),
 }
-
-
-def stand_in_delta_analysis(delta: str, baseline: str = ""):
-    """Stand in for main's analysis of a merge-introduced hunk. Takes the hunk and the file before it. Returns a
-    verdict for a hunk holding PACKED, else None."""
-    return SimpleNamespace(reason=f"stand-in packed hunk after {len(baseline)} characters") if "PACKED" in delta else None
 
 
 _REPLAY_WARNING = "saw: the clean merge could not be replayed for "
@@ -63,7 +56,6 @@ def _main_run(repo, fields: dict, signatures, exec_sink: bool, sandbox) -> dict:
             stack.enter_context(mock.patch.object(module, attribute, value))
         stack.enter_context(mock.patch.object(content, "_has_exec_sink_beyond_decoding", sink))
         stack.enter_context(mock.patch.dict(content.CORROBORATORS, {"exec-sink": sink}))
-        stack.enter_context(mock.patch.object(git_history, "analyze_delta", stand_in_delta_analysis))
         if fields.get("scratch_blocked"):
             stack.enter_context(mock.patch.object(scratch, "_root", _blocked_scratch(sandbox)))
         printed = stack.enter_context(redirect_stderr(io.StringIO()))
