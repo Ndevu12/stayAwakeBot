@@ -17,7 +17,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use crate::policy::ScanOptions;
 
 pub use gaps::Gaps;
-use names::Names;
+use names::{Names, Resolved};
 
 /// A folder on disk, read as main's scan reads a repository.
 #[derive(Debug, Clone)]
@@ -114,17 +114,26 @@ impl Folder {
         }
     }
 
-    /// Return the path of a file. Takes its name. Returns the exact path the name was listed for,
-    /// else the name, under the root without `.` parts, repeated `/` or a trailing `/`.
-    fn path_of(&self, name: &str) -> PathBuf {
-        let exact = match &self.narrowed {
-            Some(names) => names.exact.get(name),
-            None => self.walked.get().and_then(|names| names.exact.get(name)),
+    /// Return the path of a file under the root, recording a name under a folder written alike for
+    /// more than one folder. Takes its name. Returns the exact path behind the name, else the name
+    /// with its `.` parts, repeated `/` and trailing `/` dropped, or None for a name that is not read.
+    fn path_of(&self, name: &str) -> Option<PathBuf> {
+        let relative = if name.contains('\u{fffd}') {
+            match self.names().resolve(name) {
+                Resolved::Exact(path) => path,
+                Resolved::AsWritten => PathBuf::from(name),
+                Resolved::Recorded => return None,
+                Resolved::WrittenAlike => {
+                    self.gaps.record_unread(format!("{name}: more than one file has this name"));
+                    return None;
+                }
+            }
+        } else {
+            PathBuf::from(name)
         };
-        let relative = exact.map_or_else(|| Path::new(name), PathBuf::as_path);
         let mut path = self.root.clone();
         path.extend(relative.components().filter(|part| *part != Component::CurDir));
-        path
+        Some(path)
     }
 
     /// Name a path for the operator. Takes the path. Returns it relative to the root, else whole.

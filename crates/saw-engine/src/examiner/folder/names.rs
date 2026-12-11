@@ -1,17 +1,33 @@
 //! Names a folder's files for the matchers.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-/// The names of a folder's files, each with the exact path of the file when its name is not text.
+/// The names of a folder's files, each with the exact path of the file, and of each folder holding
+/// one, when its name is not text.
 #[derive(Debug, Default)]
 pub struct Names {
     pub listed: Vec<String>,
     pub exact: HashMap<String, PathBuf>,
+    pub folders: HashMap<String, Option<PathBuf>>,
     pub shared: Vec<String>,
     pub unnameable: Vec<String>,
+}
+
+/// How a name is read.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Resolved {
+    /// By this exact path, relative to the root.
+    Exact(PathBuf),
+    /// By the name as written.
+    AsWritten,
+    /// Not at all: the name was recorded as unread when it was listed.
+    Recorded,
+    /// Not at all: the name lies under a folder written alike for more than one folder.
+    WrittenAlike,
 }
 
 impl Names {
@@ -45,6 +61,9 @@ impl Names {
         let mut names = Names::default();
         for (exact, path) in &entries {
             let name = exact.with_surrogates_replaced();
+            if let Some(path) = path {
+                names.note_folders(&name, path);
+            }
             if written_alike[&name].len() > 1 {
                 if !names.shared.contains(&name) {
                     names.shared.push(name.clone());
@@ -62,6 +81,47 @@ impl Names {
             names.listed.push(name);
         }
         names
+    }
+
+    /// Resolve a listed name, or a name built from a listed one. Takes the name. Returns how it is
+    /// read.
+    pub fn resolve(&self, name: &str) -> Resolved {
+        if let Some(path) = self.exact.get(name) {
+            return Resolved::Exact(path.clone());
+        }
+        if self.shared.iter().chain(&self.unnameable).any(|listed| listed == name) {
+            return Resolved::Recorded;
+        }
+        let mut rest = name;
+        while let Some((folder, _)) = rest.rsplit_once('/') {
+            match self.folders.get(folder) {
+                Some(Some(path)) => return Resolved::Exact(path.join(&name[folder.len() + 1..])),
+                Some(None) => return Resolved::WrittenAlike,
+                None => rest = folder,
+            }
+        }
+        Resolved::AsWritten
+    }
+
+    fn note_folders(&mut self, name: &str, path: &Path) {
+        if !name.contains('\u{fffd}') {
+            return;
+        }
+        for folder in path.ancestors().skip(1).take_while(|folder| !folder.as_os_str().is_empty()) {
+            let written = exact_name(folder).with_surrogates_replaced();
+            if !written.contains('\u{fffd}') {
+                return;
+            }
+            match self.folders.entry(written) {
+                Entry::Vacant(entry) => {
+                    entry.insert(Some(folder.to_path_buf()));
+                }
+                Entry::Occupied(mut entry) if entry.get().as_deref() != Some(folder) => {
+                    entry.insert(None);
+                }
+                Entry::Occupied(_) => {}
+            }
+        }
     }
 }
 

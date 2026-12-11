@@ -20,7 +20,7 @@ impl Folder {
     /// per window: one window when the file fits the size limit, else overlapping windows over every
     /// byte, keeping only the runs of text of a binary.
     pub fn source_windows(&self, name: &str) -> Vec<(u64, String)> {
-        let path = self.path_of(name);
+        let Some(path) = self.path_of(name) else { return Vec::new() };
         let extension = extension_of(name);
         let Some(size) = self.regular_size(name, &path) else { return Vec::new() };
         if !self.over_the_limit(size) {

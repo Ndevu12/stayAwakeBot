@@ -23,7 +23,7 @@ impl Folder {
     /// None for a file that is gone, is not a regular file, is over the size limit when the read is
     /// not limited, is a link into a sensitive file, or cannot be read, which is recorded.
     pub fn read_bytes(&self, name: &str, limit: Option<usize>) -> Option<Vec<u8>> {
-        let path = self.path_of(name);
+        let path = self.path_of(name)?;
         let found = fs::symlink_metadata(&path).ok()?;
         let found = if found.file_type().is_symlink() { fs::metadata(&path).ok()? } else { found };
         if !found.is_file() || (limit.is_none() && self.over_the_limit(found.len())) {
@@ -48,7 +48,7 @@ impl Folder {
     /// over the size limit, or None for a file that is gone, is not a regular file, is a binary or
     /// is over the size limit without being source.
     pub fn read_text(&self, name: &str) -> Option<String> {
-        let path = self.path_of(name);
+        let path = self.path_of(name)?;
         let extension = extension_of(name);
         let size = self.regular_size(name, &path)?;
         let raw = if self.over_the_limit(size) {
