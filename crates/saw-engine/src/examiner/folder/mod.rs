@@ -16,7 +16,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::policy::ScanOptions;
 
-pub use gaps::Gaps;
+pub use gaps::{Gaps, GapsMark};
 use names::{Names, Resolved};
 
 /// A folder on disk, read as main's scan reads a repository.
@@ -59,6 +59,21 @@ impl Folder {
         &self.display
     }
 
+    /// Return the folder walks start from: the named folder under the root, else the root. Returns
+    /// it.
+    pub fn scan_root(&self) -> PathBuf {
+        self.within.as_ref().map_or_else(|| self.root.clone(), |within| self.root.join(within))
+    }
+
+    /// Give a listed file's name with every byte kept. Takes the name `files` lists. Returns the
+    /// exact name behind it, else the name as listed.
+    pub fn exact_name(&self, name: &str) -> SurrogateText {
+        match name.contains('\u{fffd}').then(|| self.names().exact.get(name)).flatten() {
+            Some(path) => names::exact_name(path),
+            None => SurrogateText::Text(name.to_string()),
+        }
+    }
+
     /// Return what reading the folder could not cover. Returns the record every reading of this
     /// folder shares.
     pub fn gaps(&self) -> &Gaps {
@@ -97,8 +112,7 @@ impl Folder {
     }
 
     fn walk(&self) -> Names {
-        let start = self.within.as_ref().map_or_else(|| self.root.clone(), |within| self.root.join(within));
-        let found = walk(&self.root, &start, &|name| self.left_out.contains(name));
+        let found = walk(&self.root, &self.scan_root(), &|name| self.left_out.contains(name));
         for (folder, error) in &found.unwalkable {
             self.gaps.note_unwalkable(&names::exact_name(folder).with_surrogates_replaced(), error);
         }
@@ -124,7 +138,7 @@ impl Folder {
     /// Return the path of a file under the root, recording a name under a folder written alike for
     /// more than one folder. Takes its name. Returns the exact path behind the name, else the name
     /// with its `.` parts, repeated `/` and trailing `/` dropped, or None for a name that is not read.
-    fn path_of(&self, name: &str) -> Option<PathBuf> {
+    pub(crate) fn path_of(&self, name: &str) -> Option<PathBuf> {
         let relative = if name.contains('\u{fffd}') {
             match self.names().resolve(name) {
                 Resolved::Exact(path) => path,
@@ -144,7 +158,7 @@ impl Folder {
     }
 
     /// Name a path for the operator. Takes the path. Returns it relative to the root, else whole.
-    fn shown(&self, path: &Path) -> String {
+    pub(crate) fn shown(&self, path: &Path) -> String {
         path.strip_prefix(&self.root).unwrap_or(path).to_string_lossy().into_owned()
     }
 }

@@ -2,6 +2,7 @@
 
 pub mod allowlist;
 pub mod contexts;
+pub mod exec_paths;
 pub mod inside_a_repository;
 pub mod notice;
 pub mod program;

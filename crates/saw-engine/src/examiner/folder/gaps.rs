@@ -8,6 +8,13 @@ use std::path::Path;
 
 use saw_platform::files::python_error_name;
 
+/// How much a record of gaps held at one moment.
+#[derive(Debug, Clone, Copy)]
+pub struct GapsMark {
+    read_errors: usize,
+    coverage_notes: usize,
+}
+
 /// What reading a folder could not cover, shared by the folder and every other reading of it.
 #[derive(Debug, Default)]
 pub struct Gaps {
@@ -33,6 +40,17 @@ impl Gaps {
         self.left_out.borrow().clone()
     }
 
+    /// Mark how much the record holds. Returns the mark.
+    pub fn mark(&self) -> GapsMark {
+        GapsMark { read_errors: self.read_errors.borrow().len(), coverage_notes: self.coverage_notes.borrow().len() }
+    }
+
+    /// Drop the read errors and coverage notes recorded after a mark. Takes the mark.
+    pub fn rewind(&self, mark: GapsMark) {
+        self.read_errors.borrow_mut().truncate(mark.read_errors);
+        self.coverage_notes.borrow_mut().truncate(mark.coverage_notes);
+    }
+
     /// Record a read error. Takes it.
     pub fn record_unread(&self, why: String) {
         self.read_errors.borrow_mut().push(why);
@@ -53,8 +71,13 @@ impl Gaps {
         self.record_unread(format!("{shown}/: {}", python_error_name(error)));
     }
 
+    /// Record a coverage note. Takes the note.
+    pub fn record_coverage_note(&self, note: String) {
+        self.coverage_notes.borrow_mut().push(note);
+    }
+
     /// Record a coverage note the first time it is met. Takes the note.
-    pub(super) fn note_once(&self, note: String) {
+    pub fn record_coverage_note_once(&self, note: String) {
         let mut notes = self.coverage_notes.borrow_mut();
         if !notes.contains(&note) {
             notes.push(note);

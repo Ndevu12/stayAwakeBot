@@ -13,7 +13,7 @@ mod path_text;
 
 pub use disk::{Disk, LocalDisk};
 pub use error_names::python_error_name;
-pub use walk::{walk, Walk};
+pub use walk::{walk, LinkMet, Walk};
 pub use windows::{windows, Window};
 #[cfg(unix)]
 pub use path_text::{path_of_text, path_text};
