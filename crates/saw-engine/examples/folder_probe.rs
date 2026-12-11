@@ -9,6 +9,8 @@ use serde_json::{Value as Json, json};
 
 use saw_engine::examiner::folder::Folder;
 use saw_engine::policy::ScanOptions;
+use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn main() -> Result<(), String> {
     let mut input = String::new();
@@ -29,7 +31,7 @@ fn main() -> Result<(), String> {
     let within = request["within"].as_str().map(String::from);
     let whole = Folder::new(root, "folder".into(), within, &options);
     let folder = match request["include_only"].as_array() {
-        Some(_) => whole.narrowed_to(texts(&request["include_only"])),
+        Some(names) => whole.narrowed_to(names.iter().map(exact_name).collect()),
         None => whole,
     };
     let files = folder.files();
@@ -57,6 +59,14 @@ fn answer(folder: &Folder, read: &Json) -> Json {
         Some("windows") => json!(folder.source_windows(name)),
         Some("unnarrowed") => json!(folder.unnarrowed().files()),
         _ => Json::Null,
+    }
+}
+
+/// Read a narrowed name: text, or `{"bytes": hex}` for a name that is not UTF-8.
+fn exact_name(name: &Json) -> SurrogateText {
+    match name["bytes"].as_str() {
+        Some(hex) => decoded(&(0..hex.len()).step_by(2).filter_map(|at| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok()).collect::<Vec<u8>>()),
+        None => SurrogateText::from(name.as_str().unwrap_or_default()),
     }
 }
 

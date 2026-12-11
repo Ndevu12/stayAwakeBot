@@ -67,6 +67,16 @@ def release(root: Path) -> None:
             (root / name).chmod(0o755)
 
 
+def shown(name: str) -> str:
+    """Replace each escaped byte of a name with U+FFFD. Takes the name. Returns the result."""
+    return "".join("\ufffd" if 0xDC80 <= ord(character) <= 0xDCFF else character for character in name)
+
+
+def sent(name: str) -> str | dict:
+    """Encode a name for the probe. Takes the name. Returns it, or its bytes in hex when not text."""
+    return name if name == shown(name) else {"bytes": os.fsencode(name).hex()}
+
+
 def every_read(files: list[str]) -> list[list]:
     """List the reads to compare for a listing. Takes the files listed. Returns each read."""
     reads: list[list] = []

@@ -4,11 +4,12 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_engine::examiner::folder::Folder;
 use saw_engine::policy::ScanOptions;
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn sandbox(name: &str) -> Isolated {
     Isolated::new(name).unwrap()
@@ -59,6 +60,20 @@ fn a_size_limit_of_zero_or_less_reads_no_window_of_a_file_over_it() {
     }
 }
 
+#[test]
+fn an_empty_root_is_the_current_folder() {
+    assert_eq!(folder(&PathBuf::new(), 1000).root(), Path::new("."));
+}
+
+#[test]
+fn a_narrowed_name_no_file_can_have_is_recorded_as_unread() {
+    let isolated = sandbox("unnameable");
+    let name = SurrogateText::from_code_points(vec![u32::from('a'), 0xD800, u32::from('.'), u32::from('j'), u32::from('s')]);
+    let narrowed = folder(isolated.root(), 1000).narrowed_to(vec![name, "b.js".into()]);
+    assert_eq!(narrowed.files(), ["a\u{fffd}.js", "b.js"]);
+    assert_eq!(narrowed.gaps().read_errors(), ["a\u{fffd}.js: UnicodeEncodeError"]);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_root_that_cannot_be_listed_is_recorded_as_the_folder_itself() {
@@ -96,4 +111,19 @@ fn a_name_that_is_not_text_is_read_by_its_exact_path_unless_another_file_shares_
     assert_eq!(reading.read_text("one\u{fffd}.js").as_deref(), Some("first"));
     assert_eq!(reading.read_text("two\u{fffd}.js"), None);
     assert_eq!(reading.gaps().read_errors(), ["two\u{fffd}.js: more than one file has this name"]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_narrowed_name_that_is_not_text_is_read_by_its_exact_path_before_any_walk() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use saw_utils::encodings::surrogate_escape::decoded;
+    let isolated = sandbox("narrowed-names");
+    fs::write(isolated.root().join(OsStr::from_bytes(b"one\xff.js")), "first").unwrap();
+    let narrowed = folder(isolated.root(), 1000).narrowed_to(vec![decoded(b"one\xff.js")]);
+    assert_eq!(narrowed.files(), ["one\u{fffd}.js"]);
+    assert_eq!(narrowed.read_text("one\u{fffd}.js").as_deref(), Some("first"));
+    assert_eq!(narrowed.read_bytes("one\u{fffd}.js", None).as_deref(), Some(&b"first"[..]));
+    assert!(narrowed.gaps().read_errors().is_empty());
 }
