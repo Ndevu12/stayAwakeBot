@@ -2,10 +2,8 @@
 //! record's path, and a record loaded, changed and saved. Used to compare with `main`.
 
 use std::collections::BTreeMap;
-use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, BufRead, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use saw_engine::ledger::push_record::{LoadProblem, MAX_RECORD_NESTING, PushRecord, SaveError, version_key};
@@ -15,7 +13,6 @@ use saw_platform::programs::git::{Folders, Git, Pass};
 use saw_platform::records::Records;
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::value_writing::dumps;
@@ -28,8 +25,14 @@ fn text(case: &Value, name: &str) -> SurrogateText {
     field(case, name).to_surrogate_text().unwrap_or(SurrogateText::Text(String::new()))
 }
 
+#[cfg(unix)]
 fn path(case: &Value, name: &str) -> PathBuf {
-    PathBuf::from(OsStr::from_bytes(&encoded(&text(case, name)).unwrap_or_default()))
+    saw_platform::files::path_of_text(&text(case, name)).unwrap_or_default()
+}
+
+#[cfg(not(unix))]
+fn path(case: &Value, name: &str) -> PathBuf {
+    PathBuf::from(text(case, name).with_surrogates_replaced())
 }
 
 fn shown(path: &Path) -> Value {
