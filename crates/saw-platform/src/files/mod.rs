@@ -14,7 +14,7 @@ mod windows;
 mod path_text;
 
 pub use disk::{Disk, LocalDisk};
-pub use error_names::python_error_name;
+pub use error_names::{python_error_name, python_strerror};
 pub use glob::glob;
 pub use top_down::walk_folders;
 pub use walk::{walk, LinkMet, Walk};

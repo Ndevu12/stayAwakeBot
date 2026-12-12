@@ -10,6 +10,7 @@ pub mod inside_a_repository;
 pub mod notice;
 pub mod program;
 pub mod streaming;
+pub mod transfer;
 pub mod waiting;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
