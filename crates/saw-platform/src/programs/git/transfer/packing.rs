@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
-use crate::files::python_strerror;
+use crate::files::error_reason;
 use crate::programs::git::{Context, Git, Request};
 use crate::sandbox::scratch::Scratch;
 use crate::sandbox::write::{self, AtALink, Mode, WriteError};
@@ -29,7 +29,7 @@ pub struct Stores<'a> {
 pub fn pack_and_place(git: &Git, scratch: &Scratch, stores: &Stores, revisions: Vec<u8>) -> Result<(), String> {
     let staging = scratch
         .new_dir_on_filesystem_of(STAGING_PURPOSE, stores.source_objects)
-        .map_err(|error| format!("{NOT_PACKED}: {}", python_strerror(&error)))?;
+        .map_err(|error| format!("{NOT_PACKED}: {}", error_reason(&error)))?;
     let outcome = pack_into(git, stores, &staging, revisions);
     scratch.release_path(&staging);
     outcome

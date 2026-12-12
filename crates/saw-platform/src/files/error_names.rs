@@ -1,4 +1,4 @@
-//! Names an operating-system error, and says it, as Python does for the exception it raises.
+//! Names an operating-system error as Python names the exception it raises for it.
 
 use std::io::{self, ErrorKind};
 
@@ -6,16 +6,6 @@ use std::io::{self, ErrorKind};
 /// Returns the name.
 pub fn python_error_name(error: &io::Error) -> &'static str {
     named_by_number(error).unwrap_or_else(|| named_by_kind(error.kind()))
-}
-
-/// Say an operating-system error as Python's `strerror` says it, without its number. Takes the
-/// error. Returns the text, the whole error for one the system did not raise.
-pub fn python_strerror(error: &io::Error) -> String {
-    let shown = error.to_string();
-    match error.raw_os_error() {
-        Some(number) => shown.strip_suffix(&format!(" (os error {number})")).unwrap_or(&shown).to_string(),
-        None => shown,
-    }
 }
 
 #[cfg(unix)]
