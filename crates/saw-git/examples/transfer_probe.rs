@@ -4,8 +4,8 @@
 use std::io::{self, Read};
 use std::path::PathBuf;
 
-use saw_platform::programs::git::transfer::{Carry, adopt_objects};
-use saw_platform::programs::git::{self, Folders, Git};
+use saw_git::transfer::{Carry, adopt_objects};
+use saw_git::{self as git, Folders, Git};
 use saw_platform::sandbox::scratch::Scratch;
 
 fn main() -> Result<(), String> {

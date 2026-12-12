@@ -8,8 +8,8 @@ use std::path::Path;
 
 pub use listing::{missing_objects, object_directory, reachable_objects, revisions};
 
-use crate::programs::git::Git;
-use crate::sandbox::scratch::Scratch;
+use crate::Git;
+use saw_platform::sandbox::scratch::Scratch;
 use packing::Stores;
 
 /// What a transfer carries: into the operator's repository, from a saw-owned one, every object the

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::programs::git::{Context, Git, Request};
+use crate::{Context, Git, Request};
 
 /// Write the lines git reads as revisions: each wanted object, then each known one excluded.
 /// Takes the wanted and the known object ids. Returns the bytes.

@@ -6,10 +6,10 @@ use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
-use crate::files::error_reason;
-use crate::programs::git::{Context, Git, Request};
-use crate::sandbox::scratch::Scratch;
-use crate::sandbox::write::{self, AtALink, Mode, WriteError};
+use saw_platform::files::error_reason;
+use crate::{Context, Git, Request};
+use saw_platform::sandbox::scratch::Scratch;
+use saw_platform::sandbox::write::{self, AtALink, Mode, WriteError};
 
 const EMPTY_PACK_BYTES: u64 = 32;
 const STAGING_PURPOSE: &str = "objects handed to the operator repository";

@@ -1,4 +1,4 @@
-"""saw-platform hands a checked update's objects to the open folder as main does, and carries each
+"""saw-git hands a checked update's objects to the open folder as main does, and carries each
 version the new index stages, the common version of a merge with two merge bases included."""
 import io
 import json
@@ -26,7 +26,7 @@ class ObjectTransferMatchesMain(GitSandbox):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.tool = built_example("saw-platform", "transfer_probe")
+        cls.tool = built_example("saw-git", "transfer_probe")
 
     def _two_merge_bases(self, name: str) -> Path:
         """Build a repository on `ours`, where `ours` and `theirs` have two merge bases and both
@@ -67,7 +67,7 @@ class ObjectTransferMatchesMain(GitSandbox):
         return sorted({line.split()[1] for line in listed.splitlines()})
 
     def _rusts(self, open_folder: Path, holding: Path, tips: list, staged: list, known: list) -> str:
-        """Carry objects with saw-platform. Takes the open folder, the holding repository and the
+        """Carry objects with saw-git. Takes the open folder, the holding repository and the
         tips, staged versions and known objects. Returns why it did not carry them, empty when it did."""
         case = {"room": str(self.root / "room"), "into": str(open_folder), "from": str(holding),
                 "tips": tips, "staged": staged, "known": known}
