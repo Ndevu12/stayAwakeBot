@@ -60,6 +60,7 @@ pub(super) fn cleanup_residue(root: &Path) -> Option<Finding> {
         also_reads: Vec::new(),
         went_in: Some(None),
         pre_existing: None,
+        matched_text: None,
     })
 }
 
