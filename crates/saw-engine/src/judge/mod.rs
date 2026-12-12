@@ -7,6 +7,7 @@ mod grading;
 mod judgement;
 mod notes;
 mod result;
+mod scope_gaps;
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -19,6 +20,7 @@ use saw_utils::data_value::Value;
 pub use allowlist::unread_rule_notes;
 pub use checkout::{CheckoutEvidence, KeptCopy, RepositoryEvidence};
 pub use judgement::Judgement;
+pub use scope_gaps::NOTHING_TO_READ;
 
 /// What an examination of one subject found, before it is judged.
 #[derive(Debug, Clone, PartialEq)]

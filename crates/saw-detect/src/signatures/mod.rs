@@ -148,6 +148,12 @@ impl Signatures {
         &self.groups
     }
 
+    /// Keep the groups of some matchers. Takes whether to keep a matcher, by its name. Returns the
+    /// signatures of the matchers kept, in order.
+    pub fn only(&self, keep: impl Fn(&str) -> bool) -> Signatures {
+        Signatures { groups: self.groups.iter().filter(|(name, _)| keep(name)).cloned().collect() }
+    }
+
     /// List every signature in one list. Returns them, group by group.
     pub fn every_signature(&self) -> Vec<&Signature> {
         self.groups.iter().flat_map(|(_, group)| group).collect()

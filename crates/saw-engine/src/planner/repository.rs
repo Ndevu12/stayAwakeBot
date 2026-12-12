@@ -35,7 +35,7 @@ impl LocalPlanner<'_> {
 
     /// Ask git whether a folder is a bare repository. Takes the folder. Returns its answer, None for
     /// none.
-    fn is_bare_repository(&self, folder: &Path) -> Option<bool> {
+    pub fn is_bare_repository(&self, folder: &Path) -> Option<bool> {
         let request = Request::new(Context::Untrusted, Some(folder), BARE_QUESTION);
         let asked = match self.pass {
             Some(pass) => self.git.run_in(pass, &request),
