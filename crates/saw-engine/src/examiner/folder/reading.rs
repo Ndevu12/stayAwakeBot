@@ -11,12 +11,7 @@ use saw_platform::files::{Follow, ReadError, head_and_tail, open_regular};
 use saw_platform::sandbox::paths::real_path;
 
 use super::Folder;
-
-/// How many leading bytes tell a binary file from a text file.
-pub const BINARY_SNIFF_BYTES: usize = 8192;
-
-/// What stands between the head and the tail of a file too large to read whole.
-pub const TRUNCATION_MARKER: &[u8] = b"\n/*\xe2\x80\xa6stayawake-truncated\xe2\x80\xa6*/\n";
+use crate::examiner::content::{TRUNCATION_MARKER, text_of};
 
 impl Folder {
     /// Read a file's bytes. Takes its name and the most bytes to read, when limited. Returns them, or
@@ -136,27 +131,4 @@ impl Folder {
         ));
         true
     }
-}
-
-/// Read file bytes as text. Takes the bytes and the file's extension. Returns the text, NUL bytes
-/// dropped from a source file, or None for a binary.
-pub fn text_of(raw: &[u8], extension: &str) -> Option<String> {
-    if raw[..raw.len().min(BINARY_SNIFF_BYTES)].contains(&0) {
-        if !is_source_ext(extension) {
-            return None;
-        }
-        return Some(String::from_utf8_lossy(&without_nul(raw)).into_owned());
-    }
-    Some(String::from_utf8_lossy(raw).into_owned())
-}
-
-/// Tell whether a file's content is read. Takes its extension and its first bytes. Returns false
-/// for a binary that is not source.
-pub fn content_was_read(extension: &str, first_bytes: &[u8]) -> bool {
-    !first_bytes[..first_bytes.len().min(BINARY_SNIFF_BYTES)].contains(&0) || is_source_ext(extension)
-}
-
-/// Drop every NUL byte. Takes the bytes. Returns them without NUL bytes.
-pub fn without_nul(bytes: &[u8]) -> Vec<u8> {
-    bytes.iter().copied().filter(|byte| *byte != 0).collect()
 }

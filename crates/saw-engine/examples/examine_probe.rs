@@ -27,6 +27,7 @@ use saw_detect::signatures::Signature;
 use saw_engine::examiner::examine::examine;
 use saw_engine::examiner::folder::Folder;
 use saw_engine::examiner::local::{GitAccess, LocalTarget};
+use saw_engine::examiner::stored_tree::StoredTree;
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::judge::judge;
 use saw_engine::policy::{PolicyRequest, ScanOptions, Switches, resolve};
@@ -85,7 +86,7 @@ fn main() -> Result<(), String> {
     let options = ScanOptions {
         exclude_dirs: ["node_modules", ".git", "dist"].map(String::from).into_iter().collect::<BTreeSet<_>>(),
         keep_dirs: BTreeSet::new(),
-        max_file_bytes: 2_000_000,
+        max_file_bytes: request["max_file_bytes"].as_i64().unwrap_or(2_000_000),
         remote_clone_depth: 50,
         scan_build_outputs: false,
         deep: false,
@@ -93,7 +94,7 @@ fn main() -> Result<(), String> {
         dependency_advisories: false,
         external_audit: false,
     };
-    let whole = Folder::new(root, "repo".into(), None, &options);
+    let whole = Folder::new(root.clone(), "repo".into(), None, &options);
     let folder = match request["include_only"].as_array() {
         Some(names) => whole.narrowed_to(names.iter().filter_map(|name| name.as_str().map(|name| SurrogateText::Text(name.into()))).collect()),
         None => whole,
@@ -108,6 +109,10 @@ fn main() -> Result<(), String> {
     let git = Git::new(folders, sandbox.env().variables().clone());
     let home = PathBuf::from(request["home"].as_str().unwrap_or("/nonexistent-home"));
     let target = LocalTarget::new(folder, &options, home, Some(GitAccess { git: &git, pass: None, scratch }));
+    let target = match request["stored_tree"].as_bool() {
+        Some(true) => target.reading_the_stored_tree(StoredTree::new(&root, &git, None, None, &options)),
+        _ => target,
+    };
     let evidence = examine(&target, &matchers(&every), signatures);
     let mut judged = judge(evidence, policy.allowlist(), &signatures.every_signature());
     if request["date_findings"].as_bool() == Some(true) {
