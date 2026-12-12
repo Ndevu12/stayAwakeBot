@@ -134,7 +134,10 @@ jobs:
         run: cargo test --locked --release --test standin_runs_the_real_git_on_every_system --test platform_names_files_and_owners_alike
 
       - name: Run the Rust workspace's tests that run on Windows
-        run: cargo test --locked -p saw-platform --test a_place_windows_may_open_elsewhere_keeps_no_record --test a_resolved_path_keeps_its_drive
+        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive
+
+      - name: Run the record keeping's tests that run on Windows
+        run: cargo test --locked -p saw-engine --test a_place_windows_may_open_elsewhere_keeps_no_record
 
       - name: Scan a folder
         shell: bash

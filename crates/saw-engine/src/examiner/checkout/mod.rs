@@ -4,17 +4,16 @@
 mod entries;
 mod history_scope;
 mod kept_copies;
-mod queries;
 mod residue;
 
 pub use history_scope::CHECKED_OUT_ONLY;
 
 use std::path::Path;
 
+use saw_git::repository_queries::RepositoryQueries;
+
 use crate::examiner::local::GitAccess;
 use crate::judge::{CheckoutEvidence, RepositoryEvidence};
-
-use queries::Queries;
 
 const SAW_FOLDER: &str = ".saw";
 const ROLLBACK_NAME: &str = "rollback";
@@ -25,7 +24,7 @@ const ROLLBACK_FOLDER: &str = ".saw/rollback";
 pub fn checkout_evidence(root: &Path, git: Option<GitAccess<'_>>) -> CheckoutEvidence {
     let residue = residue::cleanup_residue(root);
     let repository = git.map(|access| {
-        let queries = Queries::new(access, root);
+        let queries = RepositoryQueries::new(access.git, access.pass, root);
         RepositoryEvidence { kept_copies: kept_copies::proven(&queries, root), history_note: history_scope::note(&queries) }
     });
     CheckoutEvidence { residue, repository }

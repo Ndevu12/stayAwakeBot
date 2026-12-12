@@ -7,18 +7,21 @@ saw-utils = 0
 saw-model = 1
 saw-ui = 1
 saw-platform = 2
-saw-detect = 3
-saw-engine = 4
-saw-domains = 5
-saw-act = 5
-saw-present = 5
-saw-cli = 6
-saw-mcp = 6
-saw-git-standin = 6
+saw-git = 3
+saw-detect = 4
+saw-engine = 5
+saw-domains = 6
+saw-act = 6
+saw-present = 6
+saw-cli = 7
+saw-mcp = 7
+saw-git-standin = 7
 
 # The one place each capability may be used.
 [home]
 external_programs = "crates/saw-platform/src/programs"
+git_commands = "crates/saw-git"
+program_runs = ["crates/saw-platform", "crates/saw-git"]
 network = "crates/saw-platform/src/network"
 regex = "crates/saw-utils/src/patterns"
 signature_loading = ["crates/saw-engine/src/policy", "crates/saw-detect/src/signatures", "crates/saw-detect/examples", "crates/saw-detect/tests"]

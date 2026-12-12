@@ -12,8 +12,8 @@ use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, PolicyFingerprint, Pol
 use saw_model::finding::{Confidence, Finding, Remediation, Severity};
 use saw_model::judgement::Source;
 use saw_platform::env::{Environment, XDG_CACHE_HOME};
-use saw_platform::programs::git::{Folders, Git};
-use saw_platform::records::Records;
+use saw_git::{Folders, Git};
+use saw_engine::records::Records;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::Isolated;
 

@@ -14,6 +14,14 @@ CAPABILITY_USES = {
         r"\bstd\s*::\s*process\b|\bprocess\s*::|\buse\s+(?:::)?std\s*::\s*\{[^;]*\bprocess\b"
         r"|\bCommand\s*::\s*new\b|\bposix_spawn|\bfork\s*\(|\bvfork\s*\("
         r"|\bexec(?:v|vp|ve|vpe|l|lp|le)\s*\(|\bCreateProcess|\bShellExecute|\bWinExec\b|\bsystem\s*\("),
+    "git_commands": re.compile(
+        r"\bContext\s*::\s*(?:Untrusted|SawOwned|OperatorPush|OperatorConfig)\b"
+        r"|\bsaw_git\s*::(?:\s*\w+\s*::)*\s*(?:\{[^;]*?)?\b(?:Request|prepare|Context)\b"
+        r"|\buse\s+(?:::)?saw_git\s+as\b|\bsaw_git\s*::\s*\{[^;]*?\bself\s+as\b|\bsaw_git\s*::(?:\s*\w+\s*::)*\s*\*"),
+    "program_runs": re.compile(
+        r"\bprograms\s*::\s*(?:\{[^;]*?)?\b(?:run|run_on_terminal|SystemRunner|Invocation)\b"
+        r"|\bstreaming\s*::\s*(?:\{[^;]*?)?\bstart\b|\brun_on_terminal\b|\bSystemRunner\b"
+        r"|\b(?:programs|streaming)\s+as\b|\b(?:programs|streaming)\s*::\s*\{[^;]*?\bself\s+as\b"),
     "network": re.compile(
         r"\bstd\s*::\s*net\b|\bnet\s*::|\buse\s+(?:::)?std\s*::\s*\{[^;]*\bnet\b"
         r"|\bTcpStream\b|\bTcpListener\b|\bUdpSocket\b|\bsocket\s*\("),
@@ -94,6 +102,37 @@ class EachHomeCatchesItsViolation(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertTrue(self._caught(code), code)
 
+    def test_each_way_of_building_a_git_command_is_caught(self):
+        for code in ("fn f() { saw_git::Request::new(c, r, a); }",
+                     "use saw_git::{Folders, Git, Request};",
+                     "use saw_git::{\n    Folders,\n    prepare,\n};",
+                     "use saw_git::contexts::Context;",
+                     "use saw_git::{history::GitHistory, Context};",
+                     "fn f() { run(Context::Untrusted); }",
+                     "fn f() { run(Context :: SawOwned); }",
+                     "fn f() { run(Context::OperatorPush); }",
+                     "fn f() { run(Context::OperatorConfig); }",
+                     "use saw_git as git;",
+                     "use saw_git::{self as git, Folders};",
+                     "use saw_git::*;",
+                     "use saw_git::inside_a_repository::*;"):
+            with self.subTest(code=code):
+                self.assertEqual([problem.split(":")[0] for problem in self._caught(code)], ["git_commands"], code)
+
+    def test_each_way_of_starting_a_program_through_the_runner_is_caught(self):
+        for code in ("fn f() { saw_platform::programs::run(&invocation); }",
+                     "use saw_platform::programs::{self, Invocation};",
+                     "use saw_platform::programs::{\n    Finished,\n    run,\n};",
+                     "fn f() { programs::run_on_terminal(&invocation); }",
+                     "use saw_platform::programs::SystemRunner;",
+                     "fn f() { let r = SystemRunner { timeout }; }",
+                     "fn f() { saw_platform::programs::streaming::start(&invocation); }",
+                     "use saw_platform::programs::streaming::{Streaming, start};",
+                     "use saw_platform::programs as run;",
+                     "use saw_platform::programs::{self as run};"):
+            with self.subTest(code=code):
+                self.assertEqual([problem.split(":")[0] for problem in self._caught(code)], ["program_runs"], code)
+
     def test_each_way_of_reaching_the_network_is_caught(self):
         for code in ("use std::net::TcpStream;", "use std::{io, net};", "use std::net as wire;", "fn f() { TcpListener::bind(a); }", "fn f() { UdpSocket::bind(a); }",
                      "fn f() { unsafe { libc::socket(a, b, c) }; }"):
@@ -121,11 +160,32 @@ class EachHomeCatchesItsViolation(unittest.TestCase):
         self._write("crates/saw-utils/src/patterns/mod.rs", "use regex::Regex;\n")
         self._write("crates/saw-engine/src/policy/mod.rs", "fn f() { load_signatures(None); }\n")
         self._write("crates/saw-detect/src/signatures/loading.rs", "pub fn load_signatures(p: P) {}\n")
+        self._write("crates/saw-git/src/lib.rs", "fn f() { programs::run(&Request::new(Context::Untrusted, r, a)); }\n")
+        self._write("crates/saw-git/tests/git.rs", "use saw_git::*;\nuse saw_git::{Context, Request, prepare};\n")
+        self._write("crates/saw-platform/src/elevate.rs", "fn f() { programs::run(&Invocation::default()); }\n")
+        self._write("crates/saw-platform/tests/programs.rs",
+                    "use saw_platform::programs::{Invocation, SystemRunner, run};\n")
         self.assertEqual(home_problems(self.root), [])
 
     def test_a_capability_in_another_home_is_caught(self):
         self._write("crates/saw-platform/src/network/mod.rs", "use std::process::Command;\n")
         self.assertEqual(len(home_problems(self.root)), 1)
+
+    def test_running_git_or_a_program_from_another_crate_is_caught(self):
+        self._write("crates/saw-detect/src/lib.rs", "use saw_git::Request;\n")
+        self._write("crates/saw-cli/src/main.rs", "use saw_platform::programs::run;\n")
+        self.assertEqual(sorted(problem.split(":")[0] for problem in home_problems(self.root)),
+                         ["git_commands", "program_runs"])
+
+    def test_named_git_operations_and_look_alike_types_are_not_caught(self):
+        self.assertEqual(self._caught("use saw_git::{Folders, Git, Pass};\nuse saw_git::history::GitHistory;\n"
+                                      "use saw_git::inside_a_repository::is_bare_repository;\n"
+                                      "use saw_platform::programs::streaming::Streaming;\n"
+                                      "use saw_platform::programs::{ExitCode, Finished};\n"
+                                      "use saw_model::request::Request;\nfn f(r: crate::Request) {}\n"
+                                      "use saw_utils::invocation::{Invocation, resolve_invocation};\n"
+                                      "fn g() { let c = Context::new(); runner.run(&argv); start(); }\n"
+                                      "fn h() { programs::running(); streaming::started(); }\n"), [])
 
     def test_comments_and_names_that_only_look_alike_are_not_caught(self):
         self.assertEqual(self._caught("// std::process::Command is run by the platform crate\n"

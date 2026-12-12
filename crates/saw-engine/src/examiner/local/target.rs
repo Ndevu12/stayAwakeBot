@@ -6,7 +6,7 @@ use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
-use saw_platform::programs::git::exec_surface::read_exec_surface;
+use saw_git::exec_surface::read_exec_surface;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{LocalTarget, written};

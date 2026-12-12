@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 
 use saw_engine::planner::{LocalPlanner, bare_run_targets, no_repository_in};
-use saw_platform::programs::git::Git;
+use saw_git::Git;
 use saw_platform::sandbox::Isolated;
 use support::planner_folders::{file, git_directory, git_for, options, pattern, work_tree};
 

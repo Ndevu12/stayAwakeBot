@@ -1,4 +1,4 @@
-"""saw-platform keeps saw's records only outside every git repository, as main keeps them: records
+"""saw-engine keeps saw's records only outside every git repository, as main keeps them: records
 are kept in the same places, and each read and write of a record ends the same way on both."""
 import importlib
 import io

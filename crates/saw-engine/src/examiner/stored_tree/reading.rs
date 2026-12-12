@@ -4,7 +4,7 @@
 use std::io::{self, Read};
 
 use saw_detect::extensions::{extension_of, is_source_ext};
-use saw_platform::programs::git::{Context, Request};
+use saw_git::streaming::stream_blob;
 use saw_platform::programs::streaming::Streaming;
 
 use super::StoredTree;
@@ -142,8 +142,7 @@ impl StoredTree<'_> {
             Some([stored]) => stored.oid.clone(),
             _ => return None,
         };
-        let request = Request::new(Context::Untrusted, Some(&self.root), &["cat-file", "blob", &oid]);
-        let started = self.git.stream(self.pass, &request).ok();
+        let started = stream_blob(self.git, self.pass, &self.root, &oid).ok();
         if started.is_none() {
             gaps.record_unread(unread(name));
         }
