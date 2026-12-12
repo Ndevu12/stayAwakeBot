@@ -8,7 +8,8 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::{Environment, XDG_CACHE_HOME};
-use saw_git::{own, Context, Folders, Git, Notice, Pass, Request};
+use saw_git::owned_repository::make_owned_repository;
+use saw_git::{own, Folders, Git, Notice, Pass};
 use saw_engine::records::{NotKept, RecordError, Records, NOT_KEPT};
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{AtALink, Mode};
@@ -37,7 +38,7 @@ impl RecordPlaces {
     fn work_tree(&self, relative: &str) -> PathBuf {
         let repo = self.isolated.folder(relative).unwrap();
         own(&repo);
-        self.git.output(&Request::new(Context::SawOwned, Some(&repo), &["init", "-q"])).unwrap();
+        make_owned_repository(&self.git, &repo).unwrap();
         repo
     }
 }

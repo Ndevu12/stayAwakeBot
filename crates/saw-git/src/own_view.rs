@@ -49,40 +49,48 @@ impl<'a> OwnView<'a> {
         answer.ok()
     }
 
-    /// Ask git about the objects the repository holds, as main's `own_view` does. Takes the
-    /// arguments and any variables to add to the environment. Returns what git did, whatever its
-    /// exit code, or None when it could not run.
-    pub fn run(&self, args: &[&str], extra_env: &BTreeMap<String, String>) -> Option<Finished> {
-        let mut env = own_env(&self.git.inherited);
-        env.extend(extra_env.iter().map(|(k, v)| (k.clone(), v.clone())));
-        let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
-        request.env = Some(&env);
-        self.finished(&request)
+    runner_visibility! {
+        /// Ask git about the objects the repository holds, as main's `own_view` does. Takes the
+        /// arguments and any variables to add to the environment. Returns what git did, whatever its
+        /// exit code, or None when it could not run.
+        fn run(&self, args: &[&str], extra_env: &BTreeMap<String, String>) -> Option<Finished> {
+            let mut env = own_env(&self.git.inherited);
+            env.extend(extra_env.iter().map(|(k, v)| (k.clone(), v.clone())));
+            let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
+            request.env = Some(&env);
+            self.finished(&request)
+        }
     }
 
-    /// Ask git about the objects the repository holds, feeding it bytes, as main's `own_view_fed`
-    /// does. Takes the arguments and the bytes to write. Returns the raw output, or None when git
-    /// did not run or exit with 0.
-    pub fn fed(&self, args: &[&str], stdin: Vec<u8>) -> Option<Vec<u8>> {
-        let env = own_env(&self.git.inherited);
-        let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
-        request.env = Some(&env);
-        request.stdin = Some(stdin);
-        self.finished(&request).filter(Finished::succeeded).map(|done| done.stdout)
+    runner_visibility! {
+        /// Ask git about the objects the repository holds, feeding it bytes, as main's `own_view_fed`
+        /// does. Takes the arguments and the bytes to write. Returns the raw output, or None when git
+        /// did not run or exit with 0.
+        fn fed(&self, args: &[&str], stdin: Vec<u8>) -> Option<Vec<u8>> {
+            let env = own_env(&self.git.inherited);
+            let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
+            request.env = Some(&env);
+            request.stdin = Some(stdin);
+            self.finished(&request).filter(Finished::succeeded).map(|done| done.stdout)
+        }
     }
 
-    /// Run one read-only command in the repository, as main's `run` does under its untrusted
-    /// context. Takes the arguments and the bytes to write, None for none. Returns what git did, or
-    /// None when it could not run.
-    pub fn untrusted(&self, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Finished> {
-        let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
-        request.stdin = stdin;
-        self.finished(&request)
+    runner_visibility! {
+        /// Run one read-only command in the repository, as main's `run` does under its untrusted
+        /// context. Takes the arguments and the bytes to write, None for none. Returns what git did, or
+        /// None when it could not run.
+        fn untrusted(&self, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Finished> {
+            let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
+            request.stdin = stdin;
+            self.finished(&request)
+        }
     }
 
-    /// Run one read-only command that must succeed, as main's `answer` does. Takes the arguments.
-    /// Returns its output read as text, or None when git could not answer.
-    pub fn answer(&self, args: &[&str]) -> Option<String> {
-        self.untrusted(args, None).filter(Finished::succeeded).map(|done| decoded_text(&done.stdout))
+    runner_visibility! {
+        /// Run one read-only command that must succeed, as main's `answer` does. Takes the arguments.
+        /// Returns its output read as text, or None when git could not answer.
+        fn answer(&self, args: &[&str]) -> Option<String> {
+            self.untrusted(args, None).filter(Finished::succeeded).map(|done| decoded_text(&done.stdout))
+        }
     }
 }

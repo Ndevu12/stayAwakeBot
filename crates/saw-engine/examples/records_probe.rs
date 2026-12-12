@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
 use saw_git::inside_a_repository::{lies_inside_a_repository, marks_a_repository};
-use saw_git::{Context, Folders, Git, Pass, Request};
+use saw_git::{Folders, Git, Pass};
 use saw_engine::records::{NotKept, RecordError, Records};
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{AtALink, Mode};
@@ -122,10 +122,6 @@ fn main() -> Result<(), String> {
                 json!([inside, marks_a_repository(&path), pass_record(&pass)])
             }
             "kept" => json!([records.kept().is_ok(), records.kept_for(&path).is_ok(), pass_record(&pass)]),
-            "refused" => {
-                let refused = git.run(&Request::new(Context::Untrusted, Some(&path), &["checkout", "x"]));
-                json!(refused.err().and_then(|error| error.notice()).map(|notice| notice.sentence))
-            }
             _ => operations(&records, &path),
         };
         if let Some(back) = back {

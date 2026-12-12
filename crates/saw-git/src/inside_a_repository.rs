@@ -14,6 +14,8 @@ pub const ACROSS_FILESYSTEMS: &str = "GIT_DISCOVERY_ACROSS_FILESYSTEM";
 pub const MESSAGE_LANGUAGE: &str = "LANGUAGE";
 /// What git is asked from the place.
 pub const ASKED: &[&str] = &["rev-parse", "--is-inside-work-tree", "--is-inside-git-dir", "--is-bare-repository"];
+
+const BARE_QUESTION: &[&str] = &["rev-parse", "--is-bare-repository"];
 const NOT_A_REPOSITORY: &[u8] = b"not a git repository (or any of the parent directories)";
 
 /// Where a place lies relative to every git repository.
@@ -169,14 +171,28 @@ fn true_unlike_the_inherited(inherited: &BTreeMap<String, String>, name: &str) -
     if inherited.get(name).map(String::as_str) == Some("1") { "true" } else { "1" }
 }
 
-/// Build the request that asks git, from a place, whether it lies inside a repository. Takes the
-/// place and the environment to ask in. Returns the request.
-pub fn repository_question<'a>(place: &'a Path, environment: &'a BTreeMap<String, String>) -> Request<'a> {
-    let mut request = Request::new(Context::Untrusted, Some(place), ASKED);
-    request.env = Some(environment);
-    request
+runner_visibility! {
+    /// Build the request that asks git, from a place, whether it lies inside a repository. Takes the
+    /// place and the environment to ask in. Returns the request.
+    fn repository_question<'a>(place: &'a Path, environment: &'a BTreeMap<String, String>) -> Request<'a> {
+        let mut request = Request::new(Context::Untrusted, Some(place), ASKED);
+        request.env = Some(environment);
+        request
+    }
 }
 
 fn holds(text: &[u8], phrase: &[u8]) -> bool {
     text.windows(phrase.len()).any(|window| window == phrase)
+}
+
+/// Ask git whether a folder is a bare repository. Takes the git, the pass or none, and the folder.
+/// Returns its answer, None for none.
+pub fn is_bare_repository(git: &Git, pass: Option<&Pass>, folder: &Path) -> Option<bool> {
+    let request = Request::new(Context::Untrusted, Some(folder), BARE_QUESTION);
+    let asked = match pass {
+        Some(pass) => git.run_in(pass, &request),
+        None => git.run(&request),
+    };
+    let done = asked.ok()?;
+    done.succeeded().then(|| String::from_utf8_lossy(&done.stdout).trim() == "true")
 }

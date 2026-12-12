@@ -1,5 +1,6 @@
 //! Lists the refs, stash entries and checkouts that keep a repository's history reachable.
 
+mod counted;
 mod refs;
 
 use std::fs;
@@ -10,6 +11,7 @@ use saw_utils::program_text::{split_lines, stripped, words};
 
 use crate::own_view::OwnView;
 
+pub use counted::{commit_count, refs_under};
 pub use refs::refs_containing;
 
 /// A ref or checkout that keeps history reachable: its name and the object it points at.

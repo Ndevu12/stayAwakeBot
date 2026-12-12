@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::super::queries::Queries;
+use crate::repository_queries::RepositoryQueries;
 
 const PATHS_PER_CALL: usize = 256;
 
 /// List every version any commit stored at the given paths. Takes the queries and the paths.
 /// Returns `(path, object id)` pairs, or None when git could not say.
-pub(super) fn committed_versions(queries: &Queries<'_>, originals: &[String]) -> Option<BTreeSet<(String, String)>> {
+pub fn committed_versions(queries: &RepositoryQueries<'_>, originals: &[String]) -> Option<BTreeSet<(String, String)>> {
     let mut versions = BTreeSet::new();
     for chunk in originals.chunks(PATHS_PER_CALL) {
         let args = ["log", "HEAD", "--root", "-m", "--no-renames", "--format=", "--raw", "-z", "--no-abbrev", "--"];
@@ -33,7 +33,7 @@ pub(super) fn committed_versions(queries: &Queries<'_>, originals: &[String]) ->
 
 /// Read what the current commit stores at the given paths. Takes the queries and the paths.
 /// Returns each stored path's object id, or None when git could not say.
-pub(super) fn versions_at_head(queries: &Queries<'_>, originals: &[String]) -> Option<BTreeMap<String, String>> {
+pub fn versions_at_head(queries: &RepositoryQueries<'_>, originals: &[String]) -> Option<BTreeMap<String, String>> {
     let mut at_head = BTreeMap::new();
     for chunk in originals.chunks(PATHS_PER_CALL) {
         let listed = queries.output(&["ls-tree", "-r", "-z", "--full-tree", "HEAD", "--"], as_paths(chunk), Vec::new())?;

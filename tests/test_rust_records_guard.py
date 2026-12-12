@@ -3,8 +3,10 @@ same places lie inside one, and git is asked with the same arguments and environ
 and without one."""
 import importlib
 import io
+import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 import unittest
@@ -15,6 +17,7 @@ from unittest import mock
 from stayawake.lib.git import allowlist, inside_a_repository
 from stayawake.lib.git.run import real_git
 from tests.support.records_sandbox import RecordsSandbox
+from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
 
@@ -95,7 +98,11 @@ class TheRepositoryCheckMatchesMain(RecordsSandbox):
         err = io.StringIO()
         with mock.patch.object(allowlist, "RAISE_ON_REFUSAL", False), redirect_stderr(err):
             self.assertIsNone(git_run.run(self.root / "plain", ["checkout", "x"]))
-        rust = self._probe({"op": "refused", "path": str(self.root / "plain"), "inherited": self.inherited})
+        refusal_probe = built_example("saw-git", "git_refusal_probe")
+        case = {"path": str(self.root / "plain"), "inherited": self.inherited, "hooks": str(self.hooks),
+                "neutral": str(self.neutral)}
+        rust = json.loads(subprocess.run([str(refusal_probe)], input=json.dumps(case), capture_output=True, text=True,
+                                         check=True).stdout)
         self.assertEqual(rust, err.getvalue().strip())
         self.assertTrue(rust.endswith("this is a defect in saw; please report it"))
 

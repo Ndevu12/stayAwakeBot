@@ -18,7 +18,7 @@ impl History<'_> {
         let unknown: Vec<String> = paths.iter().filter(|path| !self.committed.contains_key(*path)).cloned().collect();
         if !unknown.is_empty() {
             let fed: String = unknown.iter().map(|path| format!("HEAD:{}\n", self.in_tree(path))).collect();
-            let said = self.git(&["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], &[], Some(&fed));
+            let said = self.asked.object_sizes(&fed);
             let rows: Vec<String> = said.as_deref().unwrap_or_default().lines().map(str::to_string).collect();
             for (at, path) in unknown.iter().enumerate() {
                 let head: Vec<&str> = if said.is_some() && rows.len() == unknown.len() { rows[at].split(' ').collect() } else { Vec::new() };

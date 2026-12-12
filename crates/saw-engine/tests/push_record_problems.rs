@@ -13,7 +13,8 @@ use std::rc::Rc;
 use saw_engine::ledger::push_record::{LoadProblem, Loaded, MAX_RECORD_NESTING, PushRecord, SaveError, UnreadableRecord};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, PolicyFingerprint, PolicyRequest, Switches, resolve};
 use saw_platform::env::{Environment, XDG_CACHE_HOME};
-use saw_git::{Context, Folders, Git, Request, own};
+use saw_git::owned_repository::make_owned_repository;
+use saw_git::{Folders, Git, own};
 use saw_engine::records::{NOT_KEPT, Records};
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::stores::Stores;
@@ -174,7 +175,7 @@ fn a_record_saw_keeps_inside_a_repository_is_not_kept() {
     let shelf = Shelf::new("inside", "work/cache");
     let work = shelf.isolated.folder("work").unwrap();
     own(&work);
-    shelf.git.output(&Request::new(Context::SawOwned, Some(&work), &["init", "-q"])).unwrap();
+    make_owned_repository(&shelf.git, &work).unwrap();
     let loaded = shelf.load();
     assert!(matches!(loaded.problem, Some(LoadProblem::NotKept(_))));
     let refused = loaded.record.save(&shelf.records()).unwrap_err();

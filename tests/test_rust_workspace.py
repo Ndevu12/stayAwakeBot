@@ -18,7 +18,7 @@ def layering_problems(root: Path) -> list[str]:
     problems = [f"{name} has no layer in crates/layers.toml" for name in members if name not in layers]
     for name, path in members.items():
         for dependency, spec in declared_dependencies(root, load_toml(path)):
-            if "path" not in spec or name not in layers or dependency not in layers:
+            if "path" not in spec or name not in layers or dependency not in layers or dependency == name:
                 continue
             if layers[dependency] >= layers[name]:
                 problems.append(f"{name} (layer {layers[name]}) depends on {dependency} "

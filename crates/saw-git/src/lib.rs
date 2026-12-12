@@ -1,8 +1,12 @@
 //! Everything asked of git: running it, reading repositories, their history and settings, and
 //! judging what a merge brought in.
 
+#[macro_use]
+mod runner_visibility;
+
 pub mod allowlist;
 pub mod attributes;
+pub mod blob_copies;
 pub mod blob_ids;
 pub mod contexts;
 pub mod exec_paths;
@@ -15,10 +19,13 @@ pub mod merge;
 pub mod notice;
 pub mod object_batch;
 pub mod own_view;
+pub mod owned_repository;
+pub mod repository_queries;
 pub mod program;
 pub mod stored;
 pub mod streaming;
 pub mod waiting;
+pub mod went_in;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -96,20 +103,22 @@ pub struct Folders {
     pub neutral: PathBuf,
 }
 
-/// One git command to run.
-#[derive(Debug, Clone)]
-pub struct Request<'a> {
-    pub context: Context,
-    pub repo: Option<&'a Path>,
-    pub args: Vec<String>,
-    /// Paths written after the arguments as the bytes git stores them, so a name that is not UTF-8
-    /// is named byte for byte. The arguments must end with `--`, so git reads each as a path.
-    pub paths: Vec<Vec<u8>>,
-    /// The whole environment the caller gives, or `None` to use the one saw inherited.
-    pub env: Option<&'a BTreeMap<String, String>>,
-    pub operator_repository_variables: Option<&'a BTreeMap<String, String>>,
-    pub stdin: Option<Vec<u8>>,
-    pub timeout: Duration,
+runner_visibility! {
+    /// One git command to run.
+    #[derive(Debug, Clone)]
+    struct Request<'a> {
+        pub context: Context,
+        pub repo: Option<&'a Path>,
+        pub args: Vec<String>,
+        /// Paths written after the arguments, each in the bytes git stores: a name that is not UTF-8
+        /// is named byte for byte. The arguments must end with `--`: git takes each of these for a path.
+        pub paths: Vec<Vec<u8>>,
+        /// The whole environment the caller gives, or `None` to use the one saw inherited.
+        pub env: Option<&'a BTreeMap<String, String>>,
+        pub operator_repository_variables: Option<&'a BTreeMap<String, String>>,
+        pub stdin: Option<Vec<u8>>,
+        pub timeout: Duration,
+    }
 }
 
 impl<'a> Request<'a> {
@@ -119,55 +128,57 @@ impl<'a> Request<'a> {
     }
 }
 
-/// Prepare one request to run. Takes the request, the git program or none, saw's folders and the
-/// inherited environment. Returns the invocation, or why it does not run.
-pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Invocation, GitError> {
-    let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
-    let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
-    match (request.context.place(), request.repo) {
-        (contexts::Where::NoRepository, Some(_)) => {
-            return refuse("runs outside any repository, so a repository's configuration is never read".into());
+runner_visibility! {
+    /// Prepare one request to run. Takes the request, the git program or none, saw's folders and the
+    /// inherited environment. Returns the invocation, or why it does not run.
+    fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Invocation, GitError> {
+        let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
+        let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
+        match (request.context.place(), request.repo) {
+            (contexts::Where::NoRepository, Some(_)) => {
+                return refuse("runs outside any repository, so a repository's configuration is never read".into());
+            }
+            (contexts::Where::OwnedOrNone, Some(repo)) if !is_owned(repo) => {
+                return refuse(format!("{} is not a repository this run created", repo.display()));
+            }
+            _ => {}
         }
-        (contexts::Where::OwnedOrNone, Some(repo)) if !is_owned(repo) => {
-            return refuse(format!("{} is not a repository this run created", repo.display()));
+        if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
+            return refuse("paths are given only after `--`".into());
         }
-        _ => {}
+        let private_index = request.env.is_some_and(|env| env.get("GIT_INDEX_FILE").is_some_and(|v| !v.is_empty()));
+        let verdict = allowlist::judge(request.context, &request.args, private_index);
+        if !verdict.refusal.is_empty() {
+            return refuse(verdict.refusal);
+        }
+        let (callers_globals, sub, mut rest) = allowlist::split(&request.args);
+        if matches!(request.context, Context::Untrusted | Context::SawOwned) && allowlist::DIFF_SUBCOMMANDS.contains(&sub.as_str()) {
+            rest.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
+        }
+        let Some(git) = git else { return Err(GitError::NoGit) };
+        let mut args = Vec::new();
+        if let Some(repo) = request.repo {
+            args.extend(["-C".to_string(), repo.display().to_string()]);
+        }
+        if !verdict.reads_configuration {
+            args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
+        }
+        args.extend(callers_globals);
+        args.push(sub);
+        args.extend(rest);
+        let scopes = verdict.reads_configuration.then_some(true);
+        let neutral = request.repo.is_none().then_some(folders.neutral.as_path());
+        let env = contexts::child_env(request.context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
+        Ok(Invocation {
+            program: git.to_path_buf(),
+            args,
+            paths: request.paths.iter().map(|path| os_path(path)).collect(),
+            env,
+            cwd: request.repo.is_none().then(|| folders.neutral.clone()),
+            stdin: request.stdin.clone(),
+            timeout: request.timeout,
+        })
     }
-    if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
-        return refuse("paths are given only after `--`".into());
-    }
-    let private_index = request.env.is_some_and(|env| env.get("GIT_INDEX_FILE").is_some_and(|v| !v.is_empty()));
-    let verdict = allowlist::judge(request.context, &request.args, private_index);
-    if !verdict.refusal.is_empty() {
-        return refuse(verdict.refusal);
-    }
-    let (callers_globals, sub, mut rest) = allowlist::split(&request.args);
-    if matches!(request.context, Context::Untrusted | Context::SawOwned) && allowlist::DIFF_SUBCOMMANDS.contains(&sub.as_str()) {
-        rest.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
-    }
-    let Some(git) = git else { return Err(GitError::NoGit) };
-    let mut args = Vec::new();
-    if let Some(repo) = request.repo {
-        args.extend(["-C".to_string(), repo.display().to_string()]);
-    }
-    if !verdict.reads_configuration {
-        args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
-    }
-    args.extend(callers_globals);
-    args.push(sub);
-    args.extend(rest);
-    let scopes = verdict.reads_configuration.then_some(true);
-    let neutral = request.repo.is_none().then_some(folders.neutral.as_path());
-    let env = contexts::child_env(request.context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
-    Ok(Invocation {
-        program: git.to_path_buf(),
-        args,
-        paths: request.paths.iter().map(|path| os_path(path)).collect(),
-        env,
-        cwd: request.repo.is_none().then(|| folders.neutral.clone()),
-        stdin: request.stdin.clone(),
-        timeout: request.timeout,
-    })
 }
 
 /// Hold a path's bytes as the operating system takes an argument. Takes the bytes. Returns them
@@ -187,18 +198,22 @@ fn os_path(bytes: &[u8]) -> std::ffi::OsString {
     String::from_utf8_lossy(bytes).into_owned().into()
 }
 
-/// Run one git command. Takes the request, the git program or none, saw's folders and the inherited
-/// environment. Returns what git did, whatever its exit code, or why it gave no answer.
-pub fn run(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Finished, GitError> {
-    let invocation = prepare(request, git, folders, inherited)?;
-    programs::run(&invocation).map_err(GitError::NotRun)
+runner_visibility! {
+    /// Run one git command. Takes the request, the git program or none, saw's folders and the inherited
+    /// environment. Returns what git did, whatever its exit code, or why it gave no answer.
+    fn run(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Finished, GitError> {
+        let invocation = prepare(request, git, folders, inherited)?;
+        programs::run(&invocation).map_err(GitError::NotRun)
+    }
 }
 
-/// Run one git command that must succeed. Takes the same as `run`. Returns its standard output, or
-/// why there is none.
-pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Vec<u8>, GitError> {
-    let done = run(request, git, folders, inherited)?;
-    if done.succeeded() { Ok(done.stdout) } else { Err(GitError::Failed(done)) }
+runner_visibility! {
+    /// Run one git command that must succeed. Takes the same as `run`. Returns its standard output, or
+    /// why there is none.
+    fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Vec<u8>, GitError> {
+        let done = run(request, git, folders, inherited)?;
+        if done.succeeded() { Ok(done.stdout) } else { Err(GitError::Failed(done)) }
+    }
 }
 
 /// The git program, none when PATH holds only git stand-ins, saw's folders and the inherited
@@ -217,32 +232,38 @@ impl Git {
         Git { program: real_git(&inherited), folders, inherited }
     }
 
-    /// Run one command. Takes the request. Returns what git did, or why it gave no answer.
-    pub fn run(&self, request: &Request) -> Result<Finished, GitError> {
-        run(request, self.program.as_deref(), &self.folders, &self.inherited)
+    runner_visibility! {
+        /// Run one command. Takes the request. Returns what git did, or why it gave no answer.
+        fn run(&self, request: &Request) -> Result<Finished, GitError> {
+            run(request, self.program.as_deref(), &self.folders, &self.inherited)
+        }
     }
 
-    /// Run one command that must succeed. Takes the request. Returns its standard output, or why there is none.
-    pub fn output(&self, request: &Request) -> Result<Vec<u8>, GitError> {
-        output(request, self.program.as_deref(), &self.folders, &self.inherited)
+    runner_visibility! {
+        /// Run one command that must succeed. Takes the request. Returns its standard output, or why there is none.
+        fn output(&self, request: &Request) -> Result<Vec<u8>, GitError> {
+            output(request, self.program.as_deref(), &self.folders, &self.inherited)
+        }
     }
 
-    /// Run one command within a pass. Takes the pass and the request. Returns what git did, or why
-    /// it gave no answer.
-    pub fn run_in(&self, pass: &Pass, request: &Request) -> Result<Finished, GitError> {
-        if let Some(repo) = request.repo {
-            if !reads_named_configuration_only(&request.args) && pass.would_wait(self, repo) {
-                let sub = request.args.first().cloned().unwrap_or_default();
-                pass.record(format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display()));
-                return Err(GitError::WouldWait(repo.to_path_buf()));
+    runner_visibility! {
+        /// Run one command within a pass. Takes the pass and the request. Returns what git did, or why
+        /// it gave no answer.
+        fn run_in(&self, pass: &Pass, request: &Request) -> Result<Finished, GitError> {
+            if let Some(repo) = request.repo {
+                if !reads_named_configuration_only(&request.args) && pass.would_wait(self, repo) {
+                    let sub = request.args.first().cloned().unwrap_or_default();
+                    pass.record(format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display()));
+                    return Err(GitError::WouldWait(repo.to_path_buf()));
+                }
             }
+            let answer = self.run(request);
+            if let Err(GitError::NotRun(RunError::TimedOut(limit))) = &answer {
+                let sub = request.args.first().cloned().unwrap_or_default();
+                pass.record(format!("git {sub} did not answer within {}s", limit.as_secs()));
+            }
+            answer
         }
-        let answer = self.run(request);
-        if let Err(GitError::NotRun(RunError::TimedOut(limit))) = &answer {
-            let sub = request.args.first().cloned().unwrap_or_default();
-            pass.record(format!("git {sub} did not answer within {}s", limit.as_secs()));
-        }
-        answer
     }
 }
 
