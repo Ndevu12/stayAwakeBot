@@ -17,6 +17,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use crate::policy::ScanOptions;
 
 pub use gaps::{Gaps, GapsMark};
+pub use names::exact_name;
 use names::{Names, Resolved};
 
 /// A folder on disk, read as main's scan reads a repository.

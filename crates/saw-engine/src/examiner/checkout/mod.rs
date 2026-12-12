@@ -7,6 +7,8 @@ mod kept_copies;
 mod queries;
 mod residue;
 
+pub use history_scope::CHECKED_OUT_ONLY;
+
 use std::path::Path;
 
 use crate::examiner::local::GitAccess;

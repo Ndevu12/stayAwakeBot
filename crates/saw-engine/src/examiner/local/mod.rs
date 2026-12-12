@@ -1,6 +1,7 @@
 //! A local folder the matchers read: its files, its links, its git history and what git runs for
 //! it.
 
+mod finishing;
 mod links;
 mod target;
 
@@ -17,9 +18,6 @@ use saw_platform::files::LocalDisk;
 use saw_platform::programs::git::{Git, Pass};
 use saw_platform::sandbox::scratch::Scratch;
 
-use crate::examiner::checkout::checkout_evidence;
-use crate::examiner::dating::date_findings;
-use crate::judge::{CheckoutEvidence, Judgement};
 
 use crate::examiner::folder::{Folder, GapsMark};
 use crate::examiner::stored_tree::StoredTree;
@@ -42,6 +40,7 @@ pub struct LocalTarget<'a> {
     stored: Option<StoredTree<'a>>,
     options: ScanOptions,
     names_one_file: bool,
+    is_repo: bool,
     git: Option<GitAccess<'a>>,
     history: Option<GitHistory<'a>>,
     exec_surface: OnceCell<Option<ExecSurface>>,
@@ -91,6 +90,7 @@ impl<'a> LocalTarget<'a> {
             stored: None,
             options: options.clone(),
             names_one_file: false,
+            is_repo: true,
             git,
             history,
             exec_surface: OnceCell::new(),
@@ -106,7 +106,7 @@ impl<'a> LocalTarget<'a> {
     pub fn unnarrowed(&self) -> LocalTarget<'a> {
         let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
-        LocalTarget { names_one_file: self.names_one_file, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), ..whole }
+        LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), ..whole }
     }
 
     /// Leave a file out of every reading of the target. Takes its name.
@@ -151,20 +151,6 @@ impl<'a> LocalTarget<'a> {
     /// surface. Returns the target.
     pub fn with_exec_surface(self, surface: ExecSurface) -> LocalTarget<'a> {
         LocalTarget { exec_surface: OnceCell::from(Some(surface)), ..self }
-    }
-
-    /// Read what the target's checkout holds beside its files. Returns the evidence, or None for a
-    /// target naming one file.
-    pub fn checkout_evidence(&self) -> Option<CheckoutEvidence> {
-        (!self.names_one_file).then(|| checkout_evidence(&self.folder.scan_root(), self.git))
-    }
-
-    /// Date the findings of the target's judgement from its repository's history. Takes the
-    /// judgement. Leaves a target naming one file, or read without git, undated.
-    pub fn date(&self, judgement: &mut Judgement) {
-        if let (false, Some(access)) = (self.names_one_file, self.git) {
-            judgement.date_findings(|findings| date_findings(findings, &self.folder.scan_root(), access));
-        }
     }
 
     /// Return the folder the target reads. Returns it.
