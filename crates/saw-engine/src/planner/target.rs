@@ -1,0 +1,146 @@
+//! A local target the planner names, and the scope that answers about it.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+const NAMED_FILE_SKIPS: &[&str] = &[
+    "what its history still stores",
+    "whether an installed package matches what was published",
+    "what a previous cleanup left behind",
+    "an audit against an external advisory service",
+];
+const FOLDER_SKIPS: &[&str] = &["what a commit introduced", "what earlier versions still hold"];
+const NO_PROJECT_TO_MEASURE_FROM: &str = "Nothing here is under git, so a file's path is measured from the path you named. \
+     Checks that key on where a file sits in a project — a workflow under `.github/workflows`, for one — apply only as far \
+     as that reaches. Name the folder the project starts at to give them the whole path.";
+
+/// What a target is read as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TargetKind {
+    Repository,
+    Directory,
+    OneFile,
+}
+
+impl TargetKind {
+    /// Name the kind in main's words. Returns the name.
+    pub fn name(self) -> &'static str {
+        match self {
+            TargetKind::Repository => "repository",
+            TargetKind::Directory => "directory",
+            TargetKind::OneFile => "file",
+        }
+    }
+}
+
+/// What makes a target the same target as another: its root, the files it is narrowed to and the
+/// folder under the root it reads, each path compared as written.
+pub type TargetKey = (OsString, Option<Vec<OsString>>, Option<OsString>);
+
+/// One thing to examine, and the scope that answers about it: which matchers may run, what the
+/// verdict is about, where a walk over the whole target starts and what went unread. Every path is
+/// relative to `root`. `within` names the part of it that is read, and `include_only` the files the
+/// reading is narrowed to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedTarget {
+    pub root: PathBuf,
+    pub include_only: Option<Vec<PathBuf>>,
+    pub kind: TargetKind,
+    pub within: Option<PathBuf>,
+    pub unread_destination: Option<&'static str>,
+    pub rooted_at_a_repository: bool,
+}
+
+impl PlannedTarget {
+    /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
+    /// target.
+    pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
+        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false }
+    }
+
+    /// Tell whether the target is a repository. Returns the answer.
+    pub fn is_repo(&self) -> bool {
+        self.kind == TargetKind::Repository
+    }
+
+    /// Tell whether the target names one file. Returns the answer.
+    pub fn names_one_file(&self) -> bool {
+        self.kind == TargetKind::OneFile
+    }
+
+    /// Tell whether a finding's path here is the one the project around it would use. Returns the
+    /// answer.
+    pub fn paths_are_project_relative(&self) -> bool {
+        self.is_repo() || self.within.is_some() || self.rooted_at_a_repository
+    }
+
+    /// Give the folder a walk over the whole target starts at. Returns the folder read under the
+    /// root, else the root.
+    pub fn scan_root(&self) -> PathBuf {
+        match self.read_within() {
+            Some(within) => self.root.join(within),
+            None => self.root.clone(),
+        }
+    }
+
+    /// Name what the verdict is about. Returns the named file for a target naming one, else the
+    /// folder a walk over it starts at.
+    pub fn label(&self) -> PathBuf {
+        match self.include_only.as_deref().and_then(<[PathBuf]>::first) {
+            Some(file) if self.names_one_file() => self.root.join(file),
+            _ => self.scan_root(),
+        }
+    }
+
+    /// Give what makes this target the same target as another. Returns the key.
+    pub fn key(&self) -> TargetKey {
+        let written = |path: &PathBuf| path.as_os_str().to_os_string();
+        (written(&self.root), self.include_only.as_ref().map(|files| files.iter().map(written).collect()), self.within.as_ref().map(written))
+    }
+
+    /// List what this scope does not look at, in the operator's words. Returns them, none for a
+    /// whole repository.
+    pub fn skipped(&self) -> &'static [&'static str] {
+        if self.names_one_file() {
+            NAMED_FILE_SKIPS
+        } else if !self.is_repo() {
+            FOLDER_SKIPS
+        } else {
+            &[]
+        }
+    }
+
+    /// Say what is evaluated only in part for a target with no project to measure paths from.
+    /// Returns the note, none for a target whose paths are the project's.
+    pub fn where_paths_are_from(&self) -> Option<&'static str> {
+        (!self.paths_are_project_relative()).then_some(NO_PROJECT_TO_MEASURE_FROM)
+    }
+
+    /// Say what this scope did not look at. Returns the disclosure, none for a scope that looked at
+    /// everything.
+    pub fn unlooked_at(&self) -> Option<String> {
+        let skipped = self.skipped();
+        if skipped.is_empty() {
+            return None;
+        }
+        let what = skipped.join("; ");
+        Some(if self.names_one_file() {
+            format!("Only the file you named was read, so these did not run: {what}. Scan the directory it sits in for those.")
+        } else if self.read_within().is_some() {
+            format!("Only the directory you named was read, so these did not run: {what}. Scan the repository it sits in for those.")
+        } else {
+            format!("This target is not a repository, so the checks that read a project's history did not run: {what}.")
+        })
+    }
+
+    /// Say what lies behind a link that was not read through. Returns the note, none for a target
+    /// that is no such link.
+    pub fn destination_note(&self) -> Option<String> {
+        let into = self.unread_destination?;
+        Some(format!("This is a link into {into}, which was not read through. Name that path directly to scan what is behind it."))
+    }
+
+    fn read_within(&self) -> Option<&Path> {
+        self.within.as_deref().filter(|within| !within.as_os_str().is_empty())
+    }
+}
