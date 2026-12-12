@@ -17,9 +17,9 @@ from tests.parity import corpus
 from tests.support import scan_reports
 from tests.support.rust_probe import built_example
 
-# Fixed in the rebuild: the status column carries the label the terminal shows, not main's emoji.
-_STATUS_LABELS = {"| ❌ INFECTED |": "| INFECTED |", "| 🟡 SUSPICIOUS |": "| SUSPECT |",
-                  "| ⚠️ error |": "| ERROR |", "| 🧹 RESIDUE |": "| RESIDUE |", "| ✅ clean |": "| clean |"}
+# Fixed in the rebuild: the status column keeps main's words, with the render kit's icon for main's emoji.
+_STATUS_LABELS = {"| ❌ INFECTED |": "| ⚠ INFECTED |", "| 🟡 SUSPICIOUS |": "| • SUSPICIOUS |",
+                  "| ⚠️ error |": "| ? error |", "| 🧹 RESIDUE |": "| • RESIDUE |", "| ✅ clean |": "| ✓ clean |"}
 
 
 def _labelled(markdown: str) -> str:

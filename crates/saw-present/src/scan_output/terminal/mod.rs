@@ -6,13 +6,15 @@ mod findings;
 use saw_model::documents::scan::{ScanDocument, TargetResult};
 use saw_model::scan_report::{ScanReport, Standing};
 use saw_model::signature_words::SignatureWords;
+use saw_ui::icons::{INFO, META, WARNING};
+use saw_ui::palette::status_colour;
+use saw_ui::{LINE, paint, rule};
 use saw_utils::safe_text::plain;
 
 use super::host_note::host_note;
 use super::notes::{coverage_notes, stored_payloads};
 use super::order::{label, report_order};
 use super::safe::plain_text;
-use crate::marks::{INFO, META, WARNING, paint, rule, status_colour};
 
 /// Above this many targets, the clean ones are counted instead of listed.
 pub const COLLAPSE_CLEAN_OVER: usize = 40;
@@ -92,7 +94,7 @@ fn table(document: &ScanDocument, ordered: &[&TargetResult], layout: TerminalLay
             .collect();
         let widths: Vec<usize> = (0..4).map(|i| body.iter().map(|row| row[i].chars().count()).chain([headers[i].chars().count()]).max().unwrap_or(0)).collect();
         out.push((0..4).map(|i| format!("{:<width$}", headers[i], width = widths[i])).collect::<Vec<_>>().join("  "));
-        out.push(widths.iter().map(|width| rule(*width)).collect::<Vec<_>>().join("  "));
+        out.push(widths.iter().map(|width| rule(*width, LINE)).collect::<Vec<_>>().join("  "));
         for [status, total, severity, target] in &body {
             let status_cell = paint(&format!("{status:<width$}", width = widths[0]), status_colour(status), layout.color);
             out.push(format!("{status_cell}  {total:<total_width$}  {severity:<severity_width$}  {target}", total_width = widths[1], severity_width = widths[2]));

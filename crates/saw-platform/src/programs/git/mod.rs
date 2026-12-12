@@ -1,6 +1,7 @@
 //! Runs git for saw.
 
 pub mod allowlist;
+pub mod attributes;
 pub mod blob_ids;
 pub mod contexts;
 pub mod exec_paths;

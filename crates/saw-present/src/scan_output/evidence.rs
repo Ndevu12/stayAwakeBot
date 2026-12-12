@@ -2,8 +2,9 @@
 //! or a short quoted preview of the scanned file's own bytes.
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::safe_text::quoted;
 
-use super::safe::{FIELD_LIMIT, quoted};
+use super::safe::FIELD_LIMIT;
 
 /// How much of saw's own evidence a terminal line shows.
 const EVIDENCE_LIMIT: usize = 300;
