@@ -1,7 +1,8 @@
 //! The pure helpers every saw crate shares: character and number rules, text encodings, the data
 //! value readers return, the CSV, JSON, JSON-with-comments, TOML and YAML readers and writer, the
 //! pattern engine, the reading of command lines, the rules of POSIX paths, the form git compares a
-//! path in, a GitHub workflow's triggers and jobs, and text made safe to print.
+//! path in, a GitHub workflow's triggers and jobs, a program's output read as text, and text made
+//! safe to print.
 
 pub mod characters;
 pub mod csv;
@@ -15,6 +16,7 @@ pub mod jsonc;
 pub mod numbers;
 pub mod patterns;
 pub mod posix_paths;
+pub mod program_text;
 pub mod read_error;
 pub mod safe_text;
 pub mod shell_words;
