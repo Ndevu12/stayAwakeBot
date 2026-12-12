@@ -1,4 +1,4 @@
-"""saw-platform reads what git would execute for a repository exactly as main reads it: its configured commands,
+"""saw-git reads what git would execute for a repository exactly as main reads it: its configured commands,
 its hooks, the files its settings include, its worktrees and its submodules, on real repositories."""
 import json
 import os
@@ -21,7 +21,7 @@ class ExecSurfaceReadsAsMainReads(GitSandbox):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.tool = built_example("saw-platform", "exec_surface_probe")
+        cls.tool = built_example("saw-git", "exec_surface_probe")
 
     def read(self, *trees: Path) -> list:
         """Read each tree with main and with the probe, and require the same surfaces. Takes the trees. Returns

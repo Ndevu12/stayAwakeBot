@@ -1,11 +1,17 @@
 //! Writes text, bytes and floats in the forms main's Python writes them: `repr` of a string, of
-//! bytes and of a float.
+//! bytes, of a float and of a list of texts.
 
 use crate::characters::is_printable;
 
 /// Quote text as Python's `repr` writes a string. Takes the text. Returns the quoted text.
 pub fn quoted_text(text: &str) -> String {
     quoted_code_points(&text.chars().map(u32::from).collect::<Vec<_>>())
+}
+
+/// Write a list of texts as Python's `repr` writes a list. Takes the texts. Returns the written
+/// list.
+pub fn listed(texts: &[String]) -> String {
+    format!("[{}]", texts.iter().map(|text| quoted_text(text)).collect::<Vec<_>>().join(", "))
 }
 
 /// Quote code points, lone surrogates included, as Python's `repr` writes a string. Takes the code

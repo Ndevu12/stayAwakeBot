@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use saw_engine::policy::ScanOptions;
-use saw_platform::programs::git::{Folders, Git};
+use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
 /// Build the git a test's planner asks. Takes the test's sandbox. Returns the git.

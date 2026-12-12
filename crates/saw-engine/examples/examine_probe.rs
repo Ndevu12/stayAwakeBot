@@ -17,7 +17,7 @@ use saw_engine::judge::judge;
 use saw_engine::policy::{PolicyRequest, ScanOptions, Switches, resolve};
 use saw_model::documents::scan::TargetResult;
 use saw_platform::env::Environment;
-use saw_platform::programs::git::{Folders, Git};
+use saw_git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
