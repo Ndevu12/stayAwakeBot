@@ -1,0 +1,92 @@
+//! Plans the local targets a request on standard input names, scans each as main's worker does with
+//! the matchers that need no advisory store, and prints each target's result in main's form. Used
+//! to compare the engine's scan of local targets with main's.
+
+use std::collections::BTreeSet;
+use std::io::Read;
+use std::path::PathBuf;
+
+use serde_json::Value as Json;
+
+use saw_detect::signatures::Signature;
+use saw_engine::examiner::local::GitAccess;
+use saw_engine::planner::LocalPlanner;
+use saw_engine::policy::{PolicyRequest, ScanOptions, Switches, resolve};
+use saw_engine::scan::LocalScan;
+use saw_model::documents::scan::TargetResult;
+use saw_platform::env::Environment;
+use saw_platform::programs::git::{Folders, Git};
+use saw_platform::sandbox::Sandbox;
+
+#[path = "support/stand_in_matchers.rs"]
+mod stand_in_matchers;
+
+use stand_in_matchers::matchers;
+
+fn main() -> Result<(), String> {
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input).map_err(|error| error.to_string())?;
+    let request: Json = serde_json::from_str(&input).map_err(|error| error.to_string())?;
+    let config = PathBuf::from(request["config"].as_str().ok_or("config")?);
+    let working_folder = std::env::current_dir().map_err(|error| error.to_string())?;
+    let resolution = resolve(&PolicyRequest {
+        named_config: Some(&config),
+        installed_with: None,
+        working_folder: &working_folder,
+        acts_on: "the folder",
+        switches: Switches::default(),
+    });
+    let policy = resolution.policy.ok_or_else(|| resolution.notices.join("; "))?;
+    let examined = texts(&request["matchers"]);
+    let signatures = policy.signatures().only(|name| examined.iter().any(|kept| kept == name));
+    let every: Vec<Signature> = signatures.every_signature().into_iter().cloned().collect();
+    let options = ScanOptions {
+        exclude_dirs: texts(&request["exclude_dirs"]).into_iter().collect::<BTreeSet<_>>(),
+        keep_dirs: BTreeSet::new(),
+        max_file_bytes: 2_000_000,
+        remote_clone_depth: 50,
+        scan_build_outputs: false,
+        deep: false,
+        history: request["history"].as_bool() == Some(true),
+        dependency_advisories: false,
+        external_audit: false,
+    };
+    let sandbox = Sandbox::new(Environment::from_process());
+    let scratch = sandbox.scratch();
+    let folders = Folders {
+        empty_hooks: scratch.new_dir("git hooks", None).map_err(|error| error.to_string())?,
+        neutral: scratch.new_dir("git neutral", None).map_err(|error| error.to_string())?.join("dir"),
+    };
+    std::fs::create_dir_all(&folders.neutral).map_err(|error| error.to_string())?;
+    let git = Git::new(folders, sandbox.env().variables().clone());
+    let home = sandbox.env().home();
+    let planner = LocalPlanner::new(&git, None, home.clone(), &options);
+    let plan = planner.resolve_local_targets(&texts(&request["patterns"])).map_err(|error| error.to_string())?;
+    let matchers = matchers(&every);
+    let scan = LocalScan {
+        planner: &planner,
+        options: &options,
+        signatures: &signatures,
+        matchers: &matchers,
+        allowlist: policy.allowlist(),
+        home: home.clone(),
+        git: Some(GitAccess { git: &git, pass: None, scratch }),
+        date_findings: request["date_findings"].as_bool() == Some(true),
+    };
+    let shown_home = home.to_string_lossy().into_owned();
+    let results = plan
+        .targets
+        .iter()
+        .map(|planned| {
+            let display = planned.label().to_string_lossy().replace(&shown_home, "~");
+            serde_json::to_value(TargetResult::from(&scan.scan(planned, &display)))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    println!("{}", Json::Array(results));
+    Ok(())
+}
+
+fn texts(value: &Json) -> Vec<String> {
+    value.as_array().into_iter().flatten().filter_map(|text| text.as_str().map(String::from)).collect()
+}

@@ -4,7 +4,7 @@ use saw_utils::characters::is_space;
 
 use super::queries::Queries;
 
-const CHECKED_OUT_ONLY: &str = "This covers the files checked out now,";
+pub const CHECKED_OUT_ONLY: &str = "This covers the files checked out now,";
 
 /// Say what a scan of the files checked out now leaves to `saw scan --history`. Takes the
 /// repository's queries. Returns the note, None for a repository storing nothing more or one git

@@ -3,7 +3,7 @@ tests."""
 import json
 import os
 import subprocess
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -34,6 +34,18 @@ def mains_result(root: Path, include_only=None, home: str = NO_HOME, dated: bool
     reader = BareTreeTarget if stored_tree else LocalRepoTarget
     target = reader(root, "repo", ScanOptions(exclude_dirs=set(LEFT_OUT), **limit),
                     include_only=tuple(include_only) if include_only is not None else None)
+    with standing_in_as_the_probes_do(home):
+        by_matcher = scanner.run_matchers(target, order, signatures, every)
+    result = scanner.finalize("repo", "local", by_matcher, order, target.read_errors, target.coverage_notes,
+                              SimpleNamespace(date_findings=dated), target.scan_root, [], every,
+                              merges_left_unchecked=target.merges_left_unchecked)
+    return ids_as_text(json.loads(json.dumps(result.to_dict())))
+
+
+@contextmanager
+def standing_in_as_the_probes_do(home: str):
+    """Run the body with main standing in for what the engine's probes stand in for, and with the
+    home folder set. Takes the home folder."""
     never = lambda _text: False  # noqa: E731
     with ExitStack() as patches:
         patches.enter_context(mock.patch.object(content, "_has_exec_sink_beyond_decoding", never))
@@ -43,11 +55,7 @@ def mains_result(root: Path, include_only=None, home: str = NO_HOME, dated: bool
         patches.enter_context(mock.patch.object(hookscript, "is_pristine", lambda text: "STAND-IN UNALTERED" in text))
         patches.enter_context(mock.patch.object(symlink, "in_dependency_cache", in_dependency_cache))
         patches.enter_context(mock.patch.dict(os.environ, {"HOME": home}))
-        by_matcher = scanner.run_matchers(target, order, signatures, every)
-    result = scanner.finalize("repo", "local", by_matcher, order, target.read_errors, target.coverage_notes,
-                              SimpleNamespace(date_findings=dated), target.scan_root, [], every,
-                              merges_left_unchecked=target.merges_left_unchecked)
-    return ids_as_text(json.loads(json.dumps(result.to_dict())))
+        yield
 
 
 def rusts_result(tool: Path, root: Path, include_only=None, home: str = NO_HOME, dated: bool = False, *,
