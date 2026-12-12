@@ -22,11 +22,11 @@ LEFT_OUT = {"node_modules", ".git", "dist"}
 NO_HOME = "/nonexistent-home"
 
 
-def mains_result(root: Path, include_only=None, home: str = NO_HOME, *, stored_tree: bool = False,
-                 max_file_bytes: int | None = None) -> dict:
+def mains_result(root: Path, include_only=None, home: str = NO_HOME, dated: bool = False, *,
+                 stored_tree: bool = False, max_file_bytes: int | None = None) -> dict:
     """Scan a target with main's matchers and judge it. Takes the folder, the files it is narrowed
-    to, the home folder, whether to read the files HEAD holds and the size limit, when one is set.
-    Returns main's result."""
+    to, the home folder, whether findings are dated, whether to read the files HEAD holds and the
+    size limit, when one is set. Returns main's result."""
     signatures = load_signatures()
     every = every_signature(signatures)
     order = [name for name in signatures if name in EXAMINED]
@@ -45,21 +45,22 @@ def mains_result(root: Path, include_only=None, home: str = NO_HOME, *, stored_t
         patches.enter_context(mock.patch.dict(os.environ, {"HOME": home}))
         by_matcher = scanner.run_matchers(target, order, signatures, every)
     result = scanner.finalize("repo", "local", by_matcher, order, target.read_errors, target.coverage_notes,
-                              SimpleNamespace(date_findings=False), target.scan_root, [], every,
+                              SimpleNamespace(date_findings=dated), target.scan_root, [], every,
                               merges_left_unchecked=target.merges_left_unchecked)
     return ids_as_text(json.loads(json.dumps(result.to_dict())))
 
 
-def rusts_result(tool: Path, root: Path, include_only=None, home: str = NO_HOME, *, stored_tree: bool = False,
-                 max_file_bytes: int | None = None) -> dict:
+def rusts_result(tool: Path, root: Path, include_only=None, home: str = NO_HOME, dated: bool = False, *,
+                 stored_tree: bool = False, max_file_bytes: int | None = None) -> dict:
     """Examine a target with the engine's probe, run with the home folder main is given. Takes the
-    probe, the folder, the files it is narrowed to, the home folder, whether to read the files HEAD
-    holds and the size limit, when one is set. Returns the engine's result."""
+    probe, the folder, the files it is narrowed to, the home folder, whether findings are dated,
+    whether to read the files HEAD holds and the size limit, when one is set. Returns the engine's
+    result."""
     config = root.parent / f"{root.name}-saw.yml"
     config.write_text("{}\n")
     try:
         request = {"root": str(root), "include_only": include_only, "config": str(config), "home": home,
-                   "stored_tree": stored_tree, "max_file_bytes": max_file_bytes}
+                   "date_findings": dated, "stored_tree": stored_tree, "max_file_bytes": max_file_bytes}
         return json.loads(subprocess.run([str(tool)], input=json.dumps(request), capture_output=True, text=True,
                                          check=True, env={**os.environ, "HOME": home}).stdout)
     finally:

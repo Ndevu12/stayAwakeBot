@@ -2,6 +2,7 @@
 
 pub mod checkout;
 pub mod content;
+pub mod dating;
 pub mod examine;
 pub mod folder;
 pub mod local;

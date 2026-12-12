@@ -18,7 +18,8 @@ use saw_platform::programs::git::{Git, Pass};
 use saw_platform::sandbox::scratch::Scratch;
 
 use crate::examiner::checkout::checkout_evidence;
-use crate::judge::CheckoutEvidence;
+use crate::examiner::dating::date_findings;
+use crate::judge::{CheckoutEvidence, Judgement};
 
 use crate::examiner::folder::{Folder, GapsMark};
 use crate::examiner::stored_tree::StoredTree;
@@ -156,6 +157,14 @@ impl<'a> LocalTarget<'a> {
     /// target naming one file.
     pub fn checkout_evidence(&self) -> Option<CheckoutEvidence> {
         (!self.names_one_file).then(|| checkout_evidence(&self.folder.scan_root(), self.git))
+    }
+
+    /// Date the findings of the target's judgement from its repository's history. Takes the
+    /// judgement. Leaves a target naming one file, or read without git, undated.
+    pub fn date(&self, judgement: &mut Judgement) {
+        if let (false, Some(access)) = (self.names_one_file, self.git) {
+            judgement.date_findings(|findings| date_findings(findings, &self.folder.scan_root(), access));
+        }
     }
 
     /// Return the folder the target reads. Returns it.
