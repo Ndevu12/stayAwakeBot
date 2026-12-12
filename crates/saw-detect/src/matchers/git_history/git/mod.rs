@@ -33,6 +33,12 @@ impl<'a> GitRepo<'a> {
         GitRepo { repo: repo.to_path_buf(), git, pass }
     }
 
+    /// Tell whether the repository holds any commit. Returns the answer, or None when git could not
+    /// answer.
+    pub fn holds_a_commit(&self) -> Option<bool> {
+        commits::holds_a_commit(self)
+    }
+
     /// Run one git command here. Takes the context, the arguments and what to write to its input.
     /// Returns what git did, or None when git could not run or was refused.
     fn finished(&self, context: Context, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Finished> {

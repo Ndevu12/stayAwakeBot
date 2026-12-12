@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -68,6 +69,18 @@ fn a_command_that_succeeds_answers_with_its_output() {
     let repo = sandbox.repo();
     let head = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "HEAD"]).unwrap();
     assert_eq!(String::from_utf8(head).unwrap().trim().len(), 40);
+}
+
+#[test]
+fn a_streamed_command_reads_what_a_run_answers_and_a_refused_one_never_starts() {
+    let sandbox = GitFixture::new("streams");
+    let repo = sandbox.repo();
+    let git = git_of(&sandbox);
+    let mut streamed = Vec::new();
+    git.stream(None, &Request::new(Context::Untrusted, Some(&repo), &["cat-file", "commit", "HEAD"])).unwrap().read_to_end(&mut streamed).unwrap();
+    assert_eq!(streamed, sandbox.ask(Context::Untrusted, &repo, &["cat-file", "commit", "HEAD"]).unwrap());
+    let refused = git.stream(None, &Request::new(Context::Untrusted, Some(&repo), &["commit", "--allow-empty", "-m", "two"]));
+    assert!(matches!(refused, Err(GitError::Refused(_))));
 }
 
 #[test]

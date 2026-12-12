@@ -9,6 +9,8 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 pub const TREE_MODE: &str = "040000";
 /// The mode git stores a submodule under.
 pub const GITLINK_MODE: &str = "160000";
+/// The mode git stores a symbolic link under.
+pub const SYMLINK_MODE: &str = "120000";
 
 /// One entry a commit or tree stores: its mode and its object id.
 #[derive(Debug, Clone, PartialEq, Eq)]

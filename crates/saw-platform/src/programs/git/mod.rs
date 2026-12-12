@@ -14,6 +14,7 @@ pub mod object_batch;
 pub mod own_view;
 pub mod program;
 pub mod stored;
+pub mod streaming;
 pub mod waiting;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
