@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::env::Environment;
 
+mod on_a_filesystem;
+
 pub const ROOT_PREFIX: &str = "saw-run-";
 pub const RECORD: &str = "run.json";
 
