@@ -1,4 +1,5 @@
-//! Print a folder's walk, or a file's overlapping windows, as JSON. Used to compare with `main`.
+//! Print a folder's walk, a file's overlapping windows, or the paths a shell pattern names, as JSON.
+//! Used to compare with `main`.
 
 use std::fs::File;
 use std::path::Path;
@@ -30,7 +31,11 @@ fn main() -> Result<(), String> {
                 .collect();
             serde_json::Value::Array(shown)
         }
-        _ => return Err("walk <root> [left-out…] | windows <file> <window> <overlap>".into()),
+        Some("glob") => {
+            let shown: Vec<String> = files::glob(&args[1]).iter().map(|p| p.display().to_string()).collect();
+            serde_json::json!(shown)
+        }
+        _ => return Err("walk <root> [left-out…] | windows <file> <window> <overlap> | glob <pattern>".into()),
     };
     println!("{answer}");
     Ok(())

@@ -6,6 +6,8 @@ use std::path::Path;
 
 mod disk;
 mod error_names;
+mod glob;
+mod top_down;
 mod walk;
 mod windows;
 #[cfg(unix)]
@@ -13,6 +15,8 @@ mod path_text;
 
 pub use disk::{Disk, LocalDisk};
 pub use error_names::python_error_name;
+pub use glob::glob;
+pub use top_down::walk_folders;
 pub use walk::{walk, LinkMet, Walk};
 pub use windows::{windows, Window};
 #[cfg(unix)]

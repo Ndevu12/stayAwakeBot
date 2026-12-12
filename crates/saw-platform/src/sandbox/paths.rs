@@ -7,15 +7,34 @@ use std::path::{Component, Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-/// Drop `.` parts and doubled separators from a path. Takes the path. Returns it.
+/// Drop `.` parts and doubled separators from a path as `pathlib` does, keeping a start of exactly
+/// two separators. Takes the path. Returns it.
 pub fn tidy(path: PathBuf) -> PathBuf {
-    let mut out = PathBuf::new();
+    let mut out = if starts_with_two_separators(&path) { PathBuf::from("//") } else { PathBuf::new() };
     for part in path.components() {
+        if part == Component::RootDir && !out.as_os_str().is_empty() {
+            continue;
+        }
         if part != Component::CurDir || out.as_os_str().is_empty() && path.components().count() == 1 {
             out.push(part.as_os_str());
         }
     }
     out
+}
+
+/// Tell whether a path starts with exactly two separators, a start `pathlib` keeps. Takes the path.
+/// Returns the answer.
+#[cfg(unix)]
+fn starts_with_two_separators(path: &Path) -> bool {
+    let bytes = path.as_os_str().as_encoded_bytes();
+    bytes.starts_with(b"//") && !bytes.starts_with(b"///")
+}
+
+/// Tell whether a path starts with exactly two separators, a start `pathlib` keeps. Takes the path.
+/// Returns no.
+#[cfg(not(unix))]
+fn starts_with_two_separators(_path: &Path) -> bool {
+    false
 }
 
 #[cfg(unix)]
