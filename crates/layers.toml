@@ -5,6 +5,7 @@ unsafe_allowed_in = "saw-platform"
 [layer]
 saw-utils = 0
 saw-model = 1
+saw-ui = 1
 saw-platform = 2
 saw-detect = 3
 saw-engine = 4

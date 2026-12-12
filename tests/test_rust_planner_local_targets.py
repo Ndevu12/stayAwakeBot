@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,6 +18,7 @@ from tests.support.planner_trees import build_home, build_links, build_tree
 from tests.support.rust_probe import built_example
 
 LEFT_OUT = ["node_modules", "dist", ".git"]
+MAIN_RAISES_ON_A_LINK_LOOP = sys.version_info < (3, 13)
 
 
 def described(target) -> dict:
@@ -91,14 +93,19 @@ class PlannerNamesWhatMainNames(GitSandbox):
     def ask(self, questions: list[dict], exclude_dirs=LEFT_OUT, cwd: Path | None = None) -> list:
         """Ask main and the probe the same questions and compare the answers. Takes the questions, the
         folder names left out and the current folder. Returns the probe's answers."""
-        request = {"exclude_dirs": exclude_dirs, "questions": questions}
         with working_in(cwd or self.root):
             main = [mains_answer(question, exclude_dirs) for question in questions]
-        rust = json.loads(subprocess.run([str(self.tool)], input=json.dumps(request), capture_output=True, text=True,
-                                         check=True, cwd=cwd or self.root).stdout)
+        rust = self.rusts_answers(questions, exclude_dirs, cwd)
         for question, mains, engines in zip(questions, main, rust):
             self.assertEqual(mains, engines, question)
         return rust
+
+    def rusts_answers(self, questions: list[dict], exclude_dirs=LEFT_OUT, cwd: Path | None = None) -> list:
+        """Ask the probe some questions. Takes the questions, the folder names left out and the current
+        folder. Returns its answers."""
+        request = {"exclude_dirs": exclude_dirs, "questions": questions}
+        return json.loads(subprocess.run([str(self.tool)], input=json.dumps(request), capture_output=True, text=True,
+                                         check=True, cwd=cwd or self.root).stdout)
 
     def test_a_sweep_finds_the_repositories_main_finds(self):
         found = self.ask(both(str(self.tree)))
@@ -134,11 +141,21 @@ class PlannerNamesWhatMainNames(GitSandbox):
 
     def test_a_named_link_is_planned_by_itself_first(self):
         links = build_links(self.tree, self.home)
-        found = self.ask(both(*(str(links / name) for name in ("to-file.js", "to-repo", "dangling", "keys", "rc", "loop")),
-                              str(self.tree / "a" / "link-in-repo.js")))
+        names = ("to-file.js", "to-repo", "dangling", "keys", "rc") + (() if MAIN_RAISES_ON_A_LINK_LOOP else ("loop",))
+        found = self.ask(both(*(str(links / name) for name in names), str(self.tree / "a" / "link-in-repo.js")))
         sensitive = [target["unread_destination"] for target in found[7]["targets"]]
         self.assertEqual(["SSH keys/config (~/.ssh)"], sensitive)
         self.ask(both(str(links)))
+
+    @unittest.skipUnless(MAIN_RAISES_ON_A_LINK_LOOP, "main plans a link that loops on this Python")
+    def test_a_link_that_loops_is_planned_where_main_raises(self):
+        loop = build_links(self.tree, self.home) / "loop"
+        question = {"ask": "resolve", "patterns": [str(loop)]}
+        with working_in(self.root), self.assertRaises(RuntimeError):
+            mains_answer(question, LEFT_OUT)
+        [planned] = self.rusts_answers([question])
+        self.assertEqual([("file", str(loop.parent)), ("directory", str(loop))],
+                         [(target["kind"], target["root"]) for target in planned["targets"]])
 
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root lists any folder")
     def test_a_folder_the_walk_cannot_list_is_named_or_left_unsearched(self):

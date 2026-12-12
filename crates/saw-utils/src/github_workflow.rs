@@ -1,6 +1,6 @@
 //! Reads a GitHub Actions workflow's triggers and jobs.
 
-use saw_utils::data_value::Value;
+use crate::data_value::Value;
 
 /// Find the value a mapping holds under a key Python counts equal to `True`. Takes the mapping.
 /// Returns the value, or None.
