@@ -1,6 +1,5 @@
 //! Runs the programs saw calls.
 
-pub mod git;
 pub mod on_path;
 pub mod streaming;
 

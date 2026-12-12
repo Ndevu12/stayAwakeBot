@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use saw_detect::write_sinks::sink_label;
 use saw_platform::files::glob;
-use saw_platform::programs::git::exec_surface::places::parent;
+use saw_git::exec_surface::places::parent;
 use saw_platform::sandbox::paths::{expand_user, real_path};
 use saw_utils::patterns::PatternError;
 

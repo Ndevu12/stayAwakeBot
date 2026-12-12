@@ -10,6 +10,7 @@ saw-utils = { path = "../saw-utils" }
 saw-model = { path = "../saw-model" }
 saw-ui = { path = "../saw-ui" }
 saw-platform = { path = "../saw-platform" }
+saw-git = { path = "../saw-git" }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 

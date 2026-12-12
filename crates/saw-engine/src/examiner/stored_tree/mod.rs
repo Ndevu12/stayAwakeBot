@@ -8,9 +8,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use saw_detect::matchers::git_history::git::GitRepo;
-use saw_detect::matchers::git_history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
-use saw_platform::programs::git::{Git, Pass};
+use saw_git::history::GitRepo;
+use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
+use saw_git::{Git, Pass};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::examiner::folder::Gaps;

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use saw_platform::programs::git::inside_a_repository::resolved_place;
+use saw_git::inside_a_repository::resolved_place;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 

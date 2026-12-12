@@ -18,7 +18,7 @@ def layering_problems(root: Path) -> list[str]:
     problems = [f"{name} has no layer in crates/layers.toml" for name in members if name not in layers]
     for name, path in members.items():
         for dependency, spec in declared_dependencies(root, load_toml(path)):
-            if "path" not in spec or name not in layers or dependency not in layers:
+            if "path" not in spec or name not in layers or dependency not in layers or dependency == name:
                 continue
             if layers[dependency] >= layers[name]:
                 problems.append(f"{name} (layer {layers[name]}) depends on {dependency} "
@@ -226,7 +226,7 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
         self._edit("crates/saw-model/Cargo.toml", "[dependencies]\n",
                    '[dependencies]\nsaw-engine = { path = "../saw-engine" }\n')
         self.assertEqual(layering_problems(self.root),
-                         ["saw-model (layer 1) depends on saw-engine (layer 4); a crate depends only on lower layers"])
+                         ["saw-model (layer 1) depends on saw-engine (layer 5); a crate depends only on lower layers"])
 
     def test_a_same_layer_dependency_is_reported(self):
         self._edit("crates/saw-act/Cargo.toml", "[dependencies]\n",
@@ -234,7 +234,7 @@ class EachRuleCatchesItsViolation(unittest.TestCase):
         self.assertEqual(len(layering_problems(self.root)), 1)
 
     def test_a_crate_without_a_layer_is_reported(self):
-        self._edit("crates/layers.toml", "saw-act = 5\n", "")
+        self._edit("crates/layers.toml", "saw-act = 6\n", "")
         self.assertIn("saw-act has no layer in crates/layers.toml", layering_problems(self.root))
 
     def test_an_unrecorded_crate_is_reported(self):

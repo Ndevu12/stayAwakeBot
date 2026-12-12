@@ -11,7 +11,7 @@ mod target;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use saw_platform::programs::git::{Git, Pass};
+use saw_git::{Git, Pass};
 
 use crate::policy::ScanOptions;
 

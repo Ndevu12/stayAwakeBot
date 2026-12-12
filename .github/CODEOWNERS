@@ -17,6 +17,7 @@
 /tests/test_rust_locked_crates_advisories.py      @Ndevu12
 
 /crates/saw-detect/                               @Ndevu12
+/crates/saw-git/                                  @Ndevu12
 /crates/saw-engine/                               @Ndevu12
 /crates/saw-domains/                              @Ndevu12
 /crates/saw-act/                                  @Ndevu12

@@ -3,14 +3,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_platform::programs::git::exec_surface::config::Reader;
-use saw_platform::programs::git::waiting::is_git_directory;
-use saw_platform::programs::git::{Context, Request};
+use saw_git::exec_surface::config::Reader;
+use saw_git::inside_a_repository;
+use saw_git::waiting::is_git_directory;
 use saw_platform::sandbox::paths::real_path;
 
 use super::LocalPlanner;
-
-const BARE_QUESTION: &[&str] = &["rev-parse", "--is-bare-repository"];
 
 impl LocalPlanner<'_> {
     /// Tell whether a folder is a repository. Takes the folder. Returns true for a folder holding a
@@ -36,13 +34,7 @@ impl LocalPlanner<'_> {
     /// Ask git whether a folder is a bare repository. Takes the folder. Returns its answer, None for
     /// none.
     pub fn is_bare_repository(&self, folder: &Path) -> Option<bool> {
-        let request = Request::new(Context::Untrusted, Some(folder), BARE_QUESTION);
-        let asked = match self.pass {
-            Some(pass) => self.git.run_in(pass, &request),
-            None => self.git.run(&request),
-        };
-        let done = asked.ok()?;
-        done.succeeded().then(|| String::from_utf8_lossy(&done.stdout).trim() == "true")
+        inside_a_repository::is_bare_repository(self.git, self.pass, folder)
     }
 }
 

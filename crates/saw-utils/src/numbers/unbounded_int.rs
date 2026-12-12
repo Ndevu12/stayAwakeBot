@@ -68,6 +68,13 @@ impl UnboundedInt {
         }
     }
 
+    /// Return the integer's lowest 32 bits in two's complement, as Python's `value & 0xFFFFFFFF`
+    /// gives them. Returns the bits.
+    pub fn low_32_bits(&self) -> u32 {
+        let low = self.limbs.first().copied().unwrap_or(0);
+        if self.negative { low.wrapping_neg() } else { low }
+    }
+
     /// Tell whether the integer is below zero. Returns the answer.
     pub fn is_negative(&self) -> bool {
         self.negative

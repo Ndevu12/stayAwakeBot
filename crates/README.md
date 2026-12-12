@@ -11,10 +11,11 @@ branches, the merges) are in the `rust-rebuild` skill. This page covers the work
 | 1 | `saw-model` | The shared vocabulary: requests, subjects, findings, verdicts, judgements |
 | 1 | `saw-ui` | The terminal toolkit: icons, palette, paint, rules, wrapping, paragraphs and lists |
 | 2 | `saw-platform` | Everything asked of the operating system, and the only `unsafe` code |
-| 3 | `saw-detect` | Matching content against the signatures |
-| 4 | `saw-engine` | The engine every command shares |
-| 5 | `saw-domains`, `saw-act`, `saw-present` | Domain judges; carrying out a judgement; rendering it |
-| 6 | `saw-cli` and, once promoted, `saw-mcp` and `saw-git-standin` | The programs |
+| 3 | `saw-git` | Everything asked of git: running it, reading repositories, their history and settings, and judging what a merge brought in |
+| 4 | `saw-detect` | Matching content against the signatures |
+| 5 | `saw-engine` | The engine every command shares |
+| 6 | `saw-domains`, `saw-act`, `saw-present` | Domain judges; carrying out a judgement; rendering it |
+| 7 | `saw-cli` and, once promoted, `saw-mcp` and `saw-git-standin` | The programs |
 
 A crate depends only on crates of a lower layer. `layers.toml` is the source; a new crate is placed
 there before it is used. The editor session crate under `src/stayawake/bots/mcp/session` still

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use saw_detect::matchers::Target;
 use saw_detect::signatures::Signatures;
-use saw_platform::programs::git::waiting::is_git_directory;
+use saw_git::waiting::is_git_directory;
 use saw_utils::data_value::Value;
 
 pub use disclosures::{anchored_segments, notes_for, unsure_reason};

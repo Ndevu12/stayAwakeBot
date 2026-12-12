@@ -124,6 +124,7 @@ dependencies = [
 name = "saw-detect"
 version = "0.0.0"
 dependencies = [
+ "saw-git",
  "saw-model",
  "saw-platform",
  "saw-ui",
@@ -146,7 +147,19 @@ name = "saw-engine"
 version = "0.0.0"
 dependencies = [
  "saw-detect",
+ "saw-git",
  "saw-model",
+ "saw-platform",
+ "saw-utils",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "saw-git"
+version = "0.0.0"
+dependencies = [
+ "saw-git",
  "saw-platform",
  "saw-utils",
  "serde_json",

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
 use saw_platform::files::{walk, LinkMet};
-use saw_platform::programs::git::exec_paths::exec_paths;
+use saw_git::exec_paths::exec_paths;
 use saw_platform::sandbox::paths::real_path;
 
 use super::{LocalTarget, written};

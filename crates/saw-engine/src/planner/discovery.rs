@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::walk_folders;
-use saw_platform::programs::git::exec_surface::places::parent;
+use saw_git::exec_surface::places::parent;
 use saw_platform::sandbox::paths::{expand_user, real_path, tidy};
 
 use super::LocalPlanner;

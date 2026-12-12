@@ -10,7 +10,6 @@ const COMMIT: &str = "commit";
 const ADDED: &str = "added";
 const LINE: &str = "line";
 const FILES: &str = "files";
-const FORMAT: &str = "--format=%H %cs";
 const CANDIDATES_AT_MOST: usize = 50;
 pub(super) const READ_AT_MOST: u64 = 64 << 20;
 
@@ -53,7 +52,7 @@ impl History<'_> {
     pub(super) fn answer(&mut self, question: &Question) -> Option<WentIn> {
         match question {
             Question::Commit(commit) => {
-                let said = self.git(&["show", "-s", FORMAT, commit, "--"], &[], None);
+                let said = self.asked.commit(commit);
                 parsed(said.as_deref(), COMMIT)
             }
             Question::Added(path, text, line) => self.added(path, text, *line),
@@ -69,9 +68,7 @@ impl History<'_> {
         let Some(content) = self.committed_bytes(path).filter(|content| find(content, wanted, 0).is_some()) else {
             return self.files(&[path.to_string()]);
         };
-        let candidates_at_most = format!("-n{CANDIDATES_AT_MOST}");
-        let pickaxe = format!("-S{text}");
-        let said = self.git(&["log", "--diff-merges=first-parent", "-s", &candidates_at_most, &pickaxe, FORMAT, "HEAD", "--"], &[path], None);
+        let said = self.asked.commits_changing(path, text, CANDIDATES_AT_MOST);
         let candidates: Vec<Option<WentIn>> = said.as_deref().unwrap_or_default().lines().map(|row| parsed(Some(row), ADDED)).collect();
         if said.as_deref().is_some_and(|said| !said.is_empty()) && candidates.iter().all(Option::is_some) {
             let candidates: Vec<WentIn> = candidates.into_iter().flatten().collect();
@@ -88,7 +85,7 @@ impl History<'_> {
     fn first_added(&mut self, candidates: &[WentIn], path: &str, wanted: &[u8]) -> Option<WentIn> {
         let in_tree = self.in_tree(path);
         let fed: String = candidates.iter().map(|candidate| format!("{}^:{in_tree}\n", candidate.commit)).collect();
-        let sizes = self.git(&["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], &[], Some(&fed))?;
+        let sizes = self.asked.object_sizes(&fed)?;
         let rows: Vec<String> = sizes.lines().map(str::to_string).collect();
         if rows.len() != candidates.len() {
             return None;
@@ -117,8 +114,7 @@ impl History<'_> {
         if !self.is_committed(&[path.to_string()]) {
             return None;
         }
-        let range = format!("{line},{line}:{path}");
-        match self.git(&["log", "-1", "-s", FORMAT, "-L", &range, "HEAD", "--"], &[], None) {
+        match self.asked.line_last_written(line, path) {
             Some(said) => parsed(Some(&said), LINE),
             None => self.files(&[path.to_string()]),
         }
@@ -129,7 +125,7 @@ impl History<'_> {
             return None;
         }
         let named: Vec<&str> = paths.iter().map(String::as_str).collect();
-        let said = self.git(&["log", "-1", FORMAT, "HEAD", "--"], &named, None);
+        let said = self.asked.files_last_changed(&named);
         parsed(said.as_deref(), FILES)
     }
 }

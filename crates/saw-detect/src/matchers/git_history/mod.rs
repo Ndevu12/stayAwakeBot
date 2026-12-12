@@ -2,22 +2,19 @@
 //! their parents, where no review of either parent shows it.
 
 mod findings;
-pub mod git;
-pub mod merge;
 mod payload_check;
-pub mod reads;
-pub mod text;
 
 pub use findings::unchecked_note;
-pub use merge::Limits;
 pub use payload_check::MergePayloadCheck;
 
+pub use saw_git::merge::Limits;
+
+use saw_git::history::reads::{HistoryReads, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateStr;
 
+use saw_git::merge::{HistoryError, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, first_chars, merge_evidence};
 use crate::matchers::base::build_confirmed_loader_check;
 use crate::matchers::content::Corroborators;
-use crate::matchers::git_history::merge::{HistoryError, LOADER_REASON_PREFIX, MergeChecks, ReadBudget, first_chars, merge_evidence};
-use crate::matchers::git_history::reads::{HistoryReads, ReplayError};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
 use crate::obfuscation::{AnalyzeDelta, is_generated_context};
 use crate::signatures::Signature;
@@ -120,7 +117,7 @@ impl Matcher for GitHistoryMatcher {
         let checks = MergeChecks {
             loader: &loader_hit,
             obfuscation: &obfuscation,
-            payload: payload_check.as_ref().map(|check| check as &dyn merge::PayloadCheck),
+            payload: payload_check.as_ref().map(|check| check as &dyn PayloadCheck<Payload = Signature>),
             limits: &self.limits,
         };
         let budget = ReadBudget::new(&self.limits);
