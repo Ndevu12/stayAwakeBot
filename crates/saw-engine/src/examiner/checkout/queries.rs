@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use saw_platform::programs::Finished;
-use saw_platform::programs::git::blob_ids::blob_ids;
-use saw_platform::programs::git::{Context, Request};
+use saw_git::blob_ids::blob_ids;
+use saw_git::{Context, Request};
 
 use crate::examiner::local::GitAccess;
 

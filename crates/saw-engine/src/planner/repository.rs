@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_platform::programs::git::exec_surface::config::Reader;
-use saw_platform::programs::git::waiting::is_git_directory;
-use saw_platform::programs::git::{Context, Request};
+use saw_git::exec_surface::config::Reader;
+use saw_git::waiting::is_git_directory;
+use saw_git::{Context, Request};
 use saw_platform::sandbox::paths::real_path;
 
 use super::LocalPlanner;

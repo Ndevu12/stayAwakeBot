@@ -8,7 +8,7 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use crate::git::merge::{HistoryError, ParentsWrote, PayloadCheck, Scope, Unread};
+use saw_git::merge::{HistoryError, ParentsWrote, PayloadCheck, Scope, Unread};
 use crate::matchers::base::globs_ok;
 use crate::matchers::content::{Corroborators, matching_signatures};
 use crate::matchers::npm_manifest::lifecycle_scripts;
@@ -132,6 +132,8 @@ impl<'a> MergePayloadCheck<'a> {
 }
 
 impl PayloadCheck for MergePayloadCheck<'_> {
+    type Payload = Signature;
+
     fn check(
         &self,
         path: &str,

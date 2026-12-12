@@ -14,8 +14,8 @@ use std::rc::Rc;
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::files::LocalDisk;
-use saw_platform::programs::git::history::GitHistory;
-use saw_platform::programs::git::{Git, Pass};
+use saw_git::history::GitHistory;
+use saw_git::{Git, Pass};
 use saw_platform::sandbox::scratch::Scratch;
 
 

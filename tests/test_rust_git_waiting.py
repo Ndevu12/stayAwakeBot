@@ -1,4 +1,4 @@
-"""saw-platform says a repository's configuration would make git wait exactly when main does."""
+"""saw-git says a repository's configuration would make git wait exactly when main does."""
 import getpass
 import os
 import shutil
@@ -18,7 +18,7 @@ class WaitingConfigurationMatchesMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tool = built_example("saw-platform", "git_config_waits")
+        cls.tool = built_example("saw-git", "git_config_waits")
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="git-waits-")).resolve()

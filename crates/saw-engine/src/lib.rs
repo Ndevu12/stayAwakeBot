@@ -5,4 +5,5 @@ pub mod judge;
 pub mod ledger;
 pub mod planner;
 pub mod policy;
+pub mod records;
 pub mod scan;

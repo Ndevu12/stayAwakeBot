@@ -7,12 +7,12 @@ mod payload_check;
 pub use findings::unchecked_note;
 pub use payload_check::MergePayloadCheck;
 
-pub use crate::git::merge::Limits;
+pub use saw_git::merge::Limits;
 
-use saw_platform::programs::git::history::reads::{HistoryReads, ReplayError};
+use saw_git::history::reads::{HistoryReads, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateStr;
 
-use crate::git::merge::{HistoryError, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, first_chars, merge_evidence};
+use saw_git::merge::{HistoryError, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, first_chars, merge_evidence};
 use crate::matchers::base::build_confirmed_loader_check;
 use crate::matchers::content::Corroborators;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
@@ -117,7 +117,7 @@ impl Matcher for GitHistoryMatcher {
         let checks = MergeChecks {
             loader: &loader_hit,
             obfuscation: &obfuscation,
-            payload: payload_check.as_ref().map(|check| check as &dyn PayloadCheck),
+            payload: payload_check.as_ref().map(|check| check as &dyn PayloadCheck<Payload = Signature>),
             limits: &self.limits,
         };
         let budget = ReadBudget::new(&self.limits);

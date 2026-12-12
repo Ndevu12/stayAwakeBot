@@ -5,7 +5,6 @@ pub mod account;
 pub mod env;
 pub mod files;
 pub mod sandbox;
-pub mod records;
 pub mod elevate;
 pub mod system_programs;
 pub mod processes;

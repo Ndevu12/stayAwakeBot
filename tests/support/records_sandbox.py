@@ -18,7 +18,7 @@ class RecordsSandbox(GitSandbox):
 
     @classmethod
     def setUpClass(cls):
-        cls.tool = built_example("saw-platform", "records_probe")
+        cls.tool = built_example("saw-engine", "records_probe")
 
     def setUp(self):
         super().setUp()

@@ -10,7 +10,7 @@ use serde_json::{Value as Json, json};
 use saw_engine::planner::{LocalPlanner, PlannedTarget, bare_run_targets, no_repository_in};
 use saw_engine::policy::ScanOptions;
 use saw_platform::env::Environment;
-use saw_platform::programs::git::{Folders, Git};
+use saw_git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
 
 fn main() -> Result<(), String> {

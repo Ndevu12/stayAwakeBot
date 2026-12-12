@@ -1,4 +1,4 @@
-"""saw-platform lists what a repository's history stores as main does: the refs, stash entries and checkouts that
+"""saw-git lists what a repository's history stores as main does: the refs, stash entries and checkouts that
 keep it reachable, every version stored at every path, its symlink targets and its Git LFS pointers and objects, in
 the same order, on the shapes main's history tests build. Two differences are the rebuild's (see
 `TheRebuildReadsWhatMainCannot`)."""
@@ -70,7 +70,7 @@ def held_as_the_largest(answer):
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
 class HistoryStoreMatchesMain(GitSandbox, ProbeCase):
-    package = "saw-platform"
+    package = "saw-git"
     example = "history_store_probe"
     maxDiff = None
 
@@ -185,7 +185,7 @@ class TheRebuildReadsWhatMainCannot(GitSandbox, ProbeCase):
     """Where the rebuild answers better than main: a SHA-256 repository's trees, and a pointer size past the largest
     a file can have."""
 
-    package = "saw-platform"
+    package = "saw-git"
     example = "history_store_probe"
     maxDiff = None
 

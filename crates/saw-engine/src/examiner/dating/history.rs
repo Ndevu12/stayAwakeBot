@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use saw_model::finding::WentIn;
 use saw_platform::programs::Finished;
-use saw_platform::programs::git::{Context, LOCAL_TIMEOUT, Request};
+use saw_git::{Context, LOCAL_TIMEOUT, Request};
 
 use crate::examiner::local::GitAccess;
 

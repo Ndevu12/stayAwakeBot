@@ -1,4 +1,4 @@
-"""saw-platform decides whether a place lies inside a git repository the same way main decides: the
+"""saw-git decides whether a place lies inside a git repository the same way main decides: the
 same places lie inside one, and git is asked with the same arguments and environment, within a pass
 and without one."""
 import importlib

@@ -1,10 +1,10 @@
 //! The findings and notes the git-history matcher writes for a merge.
 
 use saw_model::finding::{Confidence, Finding};
-use saw_platform::programs::git::history::reads::HistoryReads;
+use saw_git::history::reads::HistoryReads;
 use saw_utils::text_forms::listed;
 
-use crate::git::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
+use saw_git::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
 use crate::matchers::finding_of;
 use crate::signatures::Signature;
 
@@ -46,7 +46,7 @@ fn author(history: &dyn HistoryReads, merge: &str) -> String {
 
 /// Say what a merge added that neither side had, telling whole new files from lines added to files a
 /// side already had. Takes the flagged paths with why. Returns the clause.
-fn what_the_merge_added(flagged: &MergeEvidence) -> String {
+fn what_the_merge_added(flagged: &MergeEvidence<Signature>) -> String {
     let total = flagged.flagged.len();
     let new = flagged.flagged.values().filter(|reason| reason.as_str() == ABSENT_FROM_EVERY_PARENT).count();
     if new == total {
@@ -59,7 +59,7 @@ fn what_the_merge_added(flagged: &MergeEvidence) -> String {
 /// Build the finding for a merge that added files or lines neither side had. Takes the history, the
 /// merge, the flagged paths with why, the loader signature and the heuristic signature. Returns the
 /// finding, graded by its loader paths, or None when neither signature is served.
-pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvidence, loader: Option<&Signature>, heuristic: Option<&Signature>) -> Option<Finding> {
+pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvidence<Signature>, loader: Option<&Signature>, heuristic: Option<&Signature>) -> Option<Finding> {
     let paths: Vec<String> = flagged.flagged.keys().cloned().collect();
     let loader_paths: Vec<String> = paths.iter().filter(|path| flagged.flagged[*path].starts_with(LOADER_REASON_PREFIX)).cloned().collect();
     let chosen = if loader_paths.is_empty() { heuristic } else { loader };
@@ -81,7 +81,7 @@ pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvi
 
 /// Build the finding for a merge that carries a known payload other than a loader. Takes the
 /// history, the merge, its evidence and the signature. Returns the finding.
-pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvidence, signature: &Signature) -> Finding {
+pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvidence<Signature>, signature: &Signature) -> Finding {
     let paths: Vec<String> = read.payloads.keys().cloned().collect();
     let first = &read.payloads[&paths[0]];
     let what = match first.get("shown_as").filter(|shown| shown.is_truthy()) {

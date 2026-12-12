@@ -3,7 +3,6 @@
 
 pub mod dependencies;
 pub mod extensions;
-pub mod git;
 pub mod lines;
 pub mod matchers;
 pub mod obfuscation;

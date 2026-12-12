@@ -4,7 +4,7 @@
 use std::io::{self, Read};
 
 use saw_detect::extensions::{extension_of, is_source_ext};
-use saw_platform::programs::git::{Context, Request};
+use saw_git::{Context, Request};
 use saw_platform::programs::streaming::Streaming;
 
 use super::StoredTree;

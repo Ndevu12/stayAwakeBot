@@ -15,7 +15,7 @@ use saw_engine::policy::{PolicyRequest, ScanOptions, Switches, resolve};
 use saw_engine::scan::LocalScan;
 use saw_model::documents::scan::TargetResult;
 use saw_platform::env::Environment;
-use saw_platform::programs::git::{Folders, Git};
+use saw_git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
 
 #[path = "support/stand_in_matchers.rs"]

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use saw_platform::programs::git::blob_ids::blob_ids;
+use saw_git::blob_ids::blob_ids;
 
 use super::history::History;
 use super::questions::READ_AT_MOST;

@@ -1,4 +1,4 @@
-"""saw-platform's git chokepoint runs a command exactly as main's does: the same refusals, and for an
+"""saw-git's git chokepoint runs a command exactly as main's does: the same refusals, and for an
 allowed command the same arguments, environment and folder."""
 import json
 import os
@@ -44,7 +44,7 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tool = built_example("saw-platform", "git_prepared")
+        cls.tool = built_example("saw-git", "git_prepared")
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="git-chokepoint-")).resolve()
