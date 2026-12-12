@@ -40,8 +40,9 @@ does not offer gets it added to the engine, for every command.
 
 ## Where each capability lives
 
-Running an external program, reaching the network, building a regular expression and loading the
-signatures each have one home, named in `layers.toml`. Code anywhere else may not use them.
+Running an external program, starting a program through saw's runner, running git, reaching the
+network, building a regular expression and loading the signatures each have one home, named in
+`layers.toml`. Code anywhere else may not use them.
 
 Commands and renderers reach detection only through the engine, and renderers never judge:
 `layers.toml` names the crates each crate may never depend on.

@@ -171,14 +171,12 @@ fn true_unlike_the_inherited(inherited: &BTreeMap<String, String>, name: &str) -
     if inherited.get(name).map(String::as_str) == Some("1") { "true" } else { "1" }
 }
 
-runner_visibility! {
-    /// Build the request that asks git, from a place, whether it lies inside a repository. Takes the
-    /// place and the environment to ask in. Returns the request.
-    fn repository_question<'a>(place: &'a Path, environment: &'a BTreeMap<String, String>) -> Request<'a> {
-        let mut request = Request::new(Context::Untrusted, Some(place), ASKED);
-        request.env = Some(environment);
-        request
-    }
+/// Build the request that asks git, from a place, whether it lies inside a repository. Takes the
+/// place and the environment to ask in. Returns the request.
+pub fn repository_question<'a>(place: &'a Path, environment: &'a BTreeMap<String, String>) -> Request<'a> {
+    let mut request = Request::new(Context::Untrusted, Some(place), ASKED);
+    request.env = Some(environment);
+    request
 }
 
 fn holds(text: &[u8], phrase: &[u8]) -> bool {
