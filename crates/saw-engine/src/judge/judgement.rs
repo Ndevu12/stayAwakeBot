@@ -33,6 +33,13 @@ impl Judgement {
         }
     }
 
+    /// Date the findings. Takes the dating, which sets when each finding went in and returns a note
+    /// for each reason findings were left undated.
+    pub fn date_findings(&mut self, dating: impl FnOnce(&mut [Finding]) -> Vec<String>) {
+        let notes = dating(&mut self.findings);
+        self.notes.extend(notes);
+    }
+
     /// Return the subject's name.
     pub fn target(&self) -> &str {
         &self.target
