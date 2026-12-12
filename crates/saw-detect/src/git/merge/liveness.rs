@@ -1,7 +1,7 @@
 //! Tells whether the content a merge introduced is still in the working tree, or was removed after.
 //! An identical blob proves the bytes survive; a different blob proves only that the file changed.
 
-use crate::matchers::git_history::reads::HistoryReads;
+use saw_platform::programs::git::history::reads::HistoryReads;
 
 /// Whether the blob a merge recorded at a path is still the blob at the newest commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

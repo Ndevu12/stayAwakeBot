@@ -3,21 +3,25 @@
 mod borrowed;
 mod commits;
 mod objects;
+pub mod reads;
 mod trees;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use saw_platform::programs::Finished;
-use saw_platform::programs::git::{Context, Git, Pass, Request};
-use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::program_text::decoded_text;
+
+use crate::programs::Finished;
+use crate::programs::git::history_tips::refs_containing;
+use crate::programs::git::own_view::OwnView;
+use crate::programs::git::{Context, Git, Pass, Request};
+use crate::sandbox::scratch::Scratch;
 
 pub use borrowed::Borrowed;
 
-use crate::matchers::git_history::reads::{Entry, HistoryReads, ObjectReads, Replay, ReplayError};
-use crate::matchers::git_history::text::decoded_text;
+use crate::programs::git::history::reads::{Entry, HistoryReads, ObjectReads, Replay, ReplayError};
 
 /// One repository git is asked about, the git that answers and the pass it runs in.
 pub struct GitRepo<'a> {
@@ -176,6 +180,6 @@ impl HistoryReads for GitHistory<'_> {
     }
 
     fn refs_containing(&self, commit: &str) -> Option<Vec<String>> {
-        commits::refs_containing(&self.objects, commit)
+        refs_containing(&OwnView::new(self.objects.git, self.objects.pass, &self.objects.repo), commit)
     }
 }

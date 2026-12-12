@@ -1,14 +1,12 @@
-//! Reads what commits hold and change: parents, diffs, merges, merge bases and the refs holding a
-//! commit.
+//! Reads what commits hold and change: parents, diffs, merges and merge bases.
 
 use std::collections::BTreeSet;
 
 use saw_utils::characters::is_space;
 
-use crate::lines::split_lines;
-use crate::matchers::git_history::git::GitRepo;
+use saw_utils::program_text::split_lines;
 
-const BRANCHES_AND_TAGS: [&str; 3] = ["refs/heads/", "refs/remotes/", "refs/tags/"];
+use crate::programs::git::history::GitRepo;
 
 /// Read the parents a commit stores. Takes the repository and the commit. Returns them, or None.
 pub fn parents(repo: &GitRepo<'_>, commit: &str) -> Option<Vec<String>> {
@@ -65,29 +63,6 @@ pub fn merge_base(repo: &GitRepo<'_>, commits: &[String]) -> String {
     args.extend(commits.iter().map(String::as_str));
     let named = repo.answer(&args).unwrap_or_default();
     named.trim_matches(is_space).split('\n').next().unwrap_or_default().to_string()
-}
-
-/// Shorten a ref's name the way a person names it. Takes the full name. Returns `main` for a
-/// branch, `origin/main` for a fetched branch and `tags/v1` for a tag.
-fn short_name(name: &str) -> String {
-    for prefix in &BRANCHES_AND_TAGS[..2] {
-        if let Some(short) = name.strip_prefix(prefix) {
-            return short.to_string();
-        }
-    }
-    name.strip_prefix("refs/").unwrap_or(name).to_string()
-}
-
-/// Name the branches, fetched branches and tags whose history holds a commit, leaving out a
-/// symbolic ref whose target is listed in its own right. Takes the repository and the commit.
-/// Returns their short names, or None.
-pub fn refs_containing(repo: &GitRepo<'_>, commit: &str) -> Option<Vec<String>> {
-    let mut args = vec!["for-each-ref", "--contains", commit, "--format=%(refname)%00%(objectname)%00%(symref)"];
-    args.extend(BRANCHES_AND_TAGS);
-    let named = repo.answer(&args)?;
-    let rows: Vec<Vec<&str>> = split_lines(&named).into_iter().map(|line| line.split('\0').collect::<Vec<_>>()).filter(|parts| parts.len() == 3 && !parts[1].is_empty()).collect();
-    let listed: BTreeSet<&str> = rows.iter().map(|parts| parts[0]).collect();
-    Some(rows.iter().filter(|parts| !listed.contains(parts[2])).map(|parts| short_name(parts[0])).collect())
 }
 
 /// Tell whether a repository holds any commit. Takes the repository. Returns the answer, or None

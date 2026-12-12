@@ -2,13 +2,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use saw_detect::matchers::git_history::merge::{
+use saw_detect::git::merge::{
     CLEAN_DEVIATION, HistoryError, Limits, Liveness, MergeChecks, MergeEvidence, ReadBudget, Unread, introduced_liveness, loosely, merge_evidence,
 };
-use saw_detect::matchers::git_history::reads::{AutoMerge, Entry, HistoryReads, ObjectReads, Replay, ReplayError};
+use saw_platform::programs::git::history::reads::{AutoMerge, Entry, HistoryReads, ObjectReads, Replay, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_detect::matchers::git_history::text::{decoded_text, listed};
 use saw_utils::patterns::PatternError;
+use saw_utils::program_text::decoded_text;
+use saw_utils::text_forms::listed;
 
 /// A repository held in memory: each commit's parents, each commit or tree's files, and the clean
 /// merge git would write.

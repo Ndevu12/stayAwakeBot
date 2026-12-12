@@ -2,11 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use saw_platform::programs::git::history::reads::ObjectReads;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::program_text::decoded_text;
 
-use crate::matchers::git_history::merge::{HistoryError, Limits, ParentsWrote, PayloadCheck, ReadBudget, Unread, Versions, first_chars};
-use crate::matchers::git_history::reads::ObjectReads;
-use crate::matchers::git_history::text::decoded_text;
+use crate::git::merge::{HistoryError, Limits, ParentsWrote, PayloadCheck, ReadBudget, Unread, Versions, first_chars};
 use crate::signatures::Signature;
 
 /// Find the known payload a merge brought into each path it deviates on. Takes the reads, the clean

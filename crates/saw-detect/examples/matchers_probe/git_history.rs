@@ -7,7 +7,6 @@ use std::path::PathBuf;
 use serde_json::{Value as Json, json};
 
 use saw_detect::matchers::content::Corroborators;
-use saw_detect::matchers::git_history::git::GitHistory;
 use saw_detect::matchers::git_history::{GitHistoryMatcher, HistoryNote, HistoryView, Limits};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::symlink::Links;
@@ -15,6 +14,7 @@ use saw_detect::matchers::{Matcher, Target};
 use saw_detect::obfuscation::analyze_delta;
 use saw_detect::signatures::Signatures;
 use saw_platform::env::Environment;
+use saw_platform::programs::git::history::GitHistory;
 use saw_platform::programs::git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::slug;

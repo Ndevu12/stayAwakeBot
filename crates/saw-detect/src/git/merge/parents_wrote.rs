@@ -4,11 +4,11 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+use saw_platform::programs::git::history::reads::ObjectReads;
 use saw_utils::characters::{casefold, is_space};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::matchers::git_history::merge::{Limits, ReadBudget, Unread, first_chars, read_versions};
-use crate::matchers::git_history::reads::ObjectReads;
+use crate::git::merge::{Limits, ReadBudget, Unread, first_chars, read_versions};
 
 /// The files a question is asked about: each path it accepts, or None for every file. A name that
 /// holds bytes that are not UTF-8 is asked with each such byte as U+FFFD: a file glob reads that as

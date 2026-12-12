@@ -5,16 +5,15 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_platform::programs::git::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
-use saw_platform::programs::git::{self, Context, Request};
-use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::characters::is_space;
-
-use crate::lines::split_lines;
-use crate::matchers::git_history::git::GitRepo;
-use crate::matchers::git_history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
-use crate::matchers::git_history::text::decoded_text;
+use saw_utils::program_text::{decoded_text, split_lines};
 use saw_utils::text_forms::quoted_text;
+
+use crate::programs::git::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
+use crate::programs::git::history::GitRepo;
+use crate::programs::git::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
+use crate::programs::git::{self, Context, Request};
+use crate::sandbox::scratch::Scratch;
 
 const MOST_SHALLOW_BYTES: u64 = 64 << 20;
 

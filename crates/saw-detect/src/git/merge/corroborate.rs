@@ -1,10 +1,10 @@
 //! Decides whether a path a merge deviates on is a real evil-merge signal: what git could have done
 //! at the path decides what evidence counts.
 
+use saw_platform::programs::git::history::reads::{GITLINK_MODE, ObjectReads, TREE_MODE};
 use saw_utils::characters::is_space;
 
-use crate::matchers::git_history::merge::{HistoryError, MergeChecks, Unread};
-use crate::matchers::git_history::reads::{GITLINK_MODE, ObjectReads, TREE_MODE};
+use crate::git::merge::{HistoryError, MergeChecks, Unread};
 
 /// Why a path that did not conflict yet differs from the clean merge is flagged.
 pub const CLEAN_DEVIATION: &str =

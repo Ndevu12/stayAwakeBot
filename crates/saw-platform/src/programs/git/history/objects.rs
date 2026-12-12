@@ -2,10 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use saw_platform::programs::git::object_batch::batch_objects;
 use saw_utils::characters::is_space;
+use saw_utils::program_text::split_lines;
 
-use crate::matchers::git_history::git::GitRepo;
+use crate::programs::git::history::GitRepo;
+use crate::programs::git::object_batch::batch_objects;
 
 /// Ask the size of several stored blobs in one pass, reading none. Takes the repository and the
 /// ids. Returns each blob's size in the order git answered, or None when git could not answer.
@@ -18,7 +19,7 @@ pub fn blob_sizes(repo: &GitRepo<'_>, oids: &[String]) -> Option<Vec<(String, u6
     let sized = repo.bytes_fed(&["cat-file", "--batch-check"], wanted.join("\n").into_bytes())?;
     let mut sizes: Vec<(String, u64)> = Vec::new();
     let mut position: HashMap<String, usize> = HashMap::new();
-    for line in crate::lines::split_lines(&String::from_utf8_lossy(&sized)) {
+    for line in split_lines(&String::from_utf8_lossy(&sized)) {
         let parts: Vec<&str> = line.split(is_space).filter(|part| !part.is_empty()).collect();
         if parts.len() == 3 && parts[1] == "blob" && !parts[2].is_empty() && parts[2].bytes().all(|byte| byte.is_ascii_digit()) {
             let size = parts[2].parse().unwrap_or(u64::MAX);

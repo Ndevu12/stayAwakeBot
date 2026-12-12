@@ -3,11 +3,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 
+use saw_platform::programs::git::history::reads::ObjectReads;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::program_text::decoded_text;
 
-use crate::matchers::git_history::merge::{Unread, first_chars};
-use crate::matchers::git_history::reads::ObjectReads;
-use crate::matchers::git_history::text::decoded_text;
+use crate::git::merge::{Unread, first_chars};
 
 /// The limits on what the git-history matcher checks and reads, main's values by default.
 #[derive(Debug, Clone, PartialEq, Eq)]

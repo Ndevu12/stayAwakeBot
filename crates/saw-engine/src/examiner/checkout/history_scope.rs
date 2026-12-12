@@ -1,6 +1,6 @@
 //! Says what a scan of the files checked out leaves to a scan of the repository's history.
 
-use saw_utils::characters::is_space;
+use saw_utils::characters::{is_line_boundary, is_space};
 
 use super::queries::Queries;
 
@@ -35,11 +35,5 @@ pub(super) fn note(queries: &Queries<'_>) -> Option<String> {
 /// when they cannot be listed.
 fn refs_under(queries: &Queries<'_>, prefix: &str) -> i64 {
     let listed = queries.text(&["for-each-ref", "--format=%(refname)", prefix]);
-    listed.split(ends_a_line).filter(|line| !line.chars().all(is_space)).count() as i64
-}
-
-/// Tell whether a character ends a line, as `str.splitlines` splits. Takes the character. Returns
-/// the answer.
-fn ends_a_line(ch: char) -> bool {
-    matches!(ch, '\n' | '\r' | '\x0b' | '\x0c' | '\x1c'..='\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}')
+    listed.split(is_line_boundary).filter(|line| !line.chars().all(is_space)).count() as i64
 }

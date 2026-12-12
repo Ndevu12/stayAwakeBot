@@ -1,11 +1,11 @@
 //! The findings and notes the git-history matcher writes for a merge.
 
 use saw_model::finding::{Confidence, Finding};
+use saw_platform::programs::git::history::reads::HistoryReads;
+use saw_utils::text_forms::listed;
 
+use crate::git::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
 use crate::matchers::finding_of;
-use crate::matchers::git_history::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
-use crate::matchers::git_history::reads::HistoryReads;
-use crate::matchers::git_history::text::listed;
 use crate::signatures::Signature;
 
 /// Say whether the content a merge introduced at some paths is still in the working tree. Takes the

@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::matchers::git_history::git::GitRepo;
-use crate::matchers::git_history::reads::{Entry, GITLINK_MODE};
+use crate::programs::git::history::GitRepo;
+use crate::programs::git::history::reads::{Entry, GITLINK_MODE};
 
 /// The most characters of paths one command line carries.
 const ARGUMENTS_BUDGET: usize = 32_768;
