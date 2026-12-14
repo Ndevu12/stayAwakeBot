@@ -5,6 +5,7 @@ use std::path::Path;
 
 use saw_git::hook_scripts::saw_command;
 use saw_platform::files::{read_regular, Follow};
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::patterns::PatternError;
 
 use super::hook_files::unread_text;
@@ -17,7 +18,7 @@ use crate::host::autorun::grade::{runs_as_shell_text, shell_command_lines, spawn
 /// long to read whole is added to the unread list and keeps no shell lines of its own. Takes the
 /// hook, its folder's support and the list of places that could not be read. Returns the entry,
 /// none for a hook that could not be read, or why a search stopped.
-pub fn parse_git_hook(path: &Path, support: &Support, unread: &mut Vec<String>) -> Result<Option<AutorunEntry>, PatternError> {
+pub fn parse_git_hook(path: &Path, support: &Support, unread: &mut Vec<SurrogateText>) -> Result<Option<AutorunEntry>, PatternError> {
     let raw = fs::metadata(path).is_ok_and(|found| found.is_file()).then(|| read_regular(path, u64::MAX, Follow::Links, None).ok()).flatten();
     let Some(raw) = raw else {
         unread.push(unread_text(path));
@@ -36,7 +37,6 @@ pub fn parse_git_hook(path: &Path, support: &Support, unread: &mut Vec<String>) 
         (false, true) => shell_command_lines(&text)?,
         (false, false) => spawned_shell_lines(&text)?,
     };
-    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let mut entry = AutorunEntry::new(GIT_HOOK, path);
     entry.argv = argv;
     entry.shell_lines = support.lines_for(&own_lines)?;
@@ -44,6 +44,11 @@ pub fn parse_git_hook(path: &Path, support: &Support, unread: &mut Vec<String>) 
     entry.script = text;
     entry.shared = support.code.clone();
     entry.notes = support.notes.clone();
-    entry.persistence = vec![format!("git-event:{name}")];
+    let mut event = SurrogateTextBuilder::default();
+    event.push_str("git-event:");
+    if let Some(name) = path.file_name() {
+        event.push_view(path_key(Path::new(name)).view());
+    }
+    entry.persistence = vec![event.finish()];
     Ok(Some(entry))
 }

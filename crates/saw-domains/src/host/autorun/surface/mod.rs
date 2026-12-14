@@ -12,6 +12,7 @@ pub mod systemd;
 
 use std::path::{Path, PathBuf};
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 use self::launch_agent::{launch_agent_entry, BinaryPlistReader};
@@ -20,19 +21,22 @@ use self::systemd::unit_entry;
 use super::entry::{AutorunEntry, DirectoryListing};
 use crate::host::os_service::ServiceFolders;
 
+/// Reads the Windows surfaces, adding what it cannot read to the unread places.
+pub type WindowsEntriesReader<'a> = &'a dyn Fn(&mut Vec<SurrogateText>) -> Vec<AutorunEntry>;
+
 /// Where the enumeration looks and how it reads what it cannot read itself.
 pub struct SurfacePlaces<'a> {
     /// The user-owned launch-agent and service folders.
     pub persistence_dirs: Vec<PathBuf>,
     /// Lists the git hooks folders, adding what git cannot answer for to the unread places.
-    pub git_hook_dirs: &'a dyn Fn(&mut Vec<String>) -> Vec<PathBuf>,
+    pub git_hook_dirs: &'a dyn Fn(&mut Vec<SurrogateText>) -> Vec<PathBuf>,
     /// Tells whether git keeps an executable bit in a hooks folder.
     pub hooks_honour_exec_bit: &'a dyn Fn(&Path) -> bool,
     /// Turns a binary plist into XML.
     pub binary_plist: BinaryPlistReader<'a>,
     /// Reads the Windows surfaces, adding what it cannot read to the unread places. None off
     /// Windows.
-    pub windows_entries: Option<&'a dyn Fn(&mut Vec<String>) -> Vec<AutorunEntry>>,
+    pub windows_entries: Option<WindowsEntriesReader<'a>>,
 }
 
 /// Name the user-owned folders a user-level worm can plant a launch agent or service in without
@@ -45,7 +49,7 @@ pub fn user_persistence_dirs(home: &Path) -> Vec<PathBuf> {
 /// systemd units and timers, then git hooks, then the Windows surfaces. Takes the places and the
 /// listing to fill with the names each persistence folder held. Returns the entries and the places
 /// that exist but could not be read, or why a search stopped.
-pub fn enumerate_entries(places: &SurfacePlaces<'_>, listing: &mut DirectoryListing) -> Result<(Vec<AutorunEntry>, Vec<String>), PatternError> {
+pub fn enumerate_entries(places: &SurfacePlaces<'_>, listing: &mut DirectoryListing) -> Result<(Vec<AutorunEntry>, Vec<SurrogateText>), PatternError> {
     let mut unread = Vec::new();
     let mut entries = Vec::new();
     for path in files_with_suffix(&places.persistence_dirs, &[".plist"], &mut unread, listing) {

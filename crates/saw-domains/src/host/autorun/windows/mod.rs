@@ -10,6 +10,7 @@ mod tasks;
 mod text;
 mod wmi;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_platform::env::Environment;
 use saw_platform::programs::Asker;
 
@@ -41,7 +42,7 @@ pub fn applies() -> bool {
 
 /// Read every Windows start-up surface. Takes the list each place that cannot be read is added to,
 /// and the readers. Returns the entries, in a stable order.
-pub fn entries(unread: &mut Vec<String>, readers: &WindowsReaders<'_>) -> Vec<AutorunEntry> {
+pub fn entries(unread: &mut Vec<SurrogateText>, readers: &WindowsReaders<'_>) -> Vec<AutorunEntry> {
     let mut found = run_key_entries(readers.registry, unread);
     found.extend(startup_entries(&startup_folders(readers.env), unread));
     found.extend(task_entries(tasks_folder(readers.env).as_deref(), unread));

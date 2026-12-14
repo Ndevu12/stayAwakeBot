@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use saw_platform::programs::Asker;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 
 use super::command_line::split_command;
@@ -35,18 +36,18 @@ fn first_text(item: &Value, names: &[&str]) -> String {
 
 /// Read the WMI event consumers from the query's answer. Takes the programs to ask and the list the
 /// subscriptions are added to when they cannot be read. Returns one entry per consumer.
-pub fn wmi_entries(programs: &dyn Asker, unread: &mut Vec<String>) -> Vec<AutorunEntry> {
+pub fn wmi_entries(programs: &dyn Asker, unread: &mut Vec<SurrogateText>) -> Vec<AutorunEntry> {
     let argv: Vec<String> = ["powershell", "-NoProfile", "-NonInteractive", "-Command", WMI_QUERY].iter().map(|word| word.to_string()).collect();
     let answered = programs.ask(&argv).filter(|finished| finished.succeeded());
     let Some(finished) = answered else {
-        unread.push(place_text(SUBSCRIPTIONS));
+        unread.push(SurrogateText::from(place_text(SUBSCRIPTIONS)));
         return Vec::new();
     };
     let stdout = String::from_utf8_lossy(&finished.stdout).into_owned();
     let listed = match loads(if stdout.is_empty() { "[]" } else { &stdout }) {
         Ok(listed) => listed,
         Err(_) => {
-            unread.push(place_text(SUBSCRIPTIONS));
+            unread.push(SurrogateText::from(place_text(SUBSCRIPTIONS)));
             return Vec::new();
         }
     };
@@ -67,7 +68,7 @@ pub fn wmi_entries(programs: &dyn Asker, unread: &mut Vec<String>) -> Vec<Autoru
         entry.body = [command.as_str(), script.as_str()].iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join("\n");
         entry.shell_lines = if command.is_empty() { Vec::new() } else { vec![command.clone()] };
         entry.argv_is_exact = false;
-        entry.persistence = vec!["wmi-event".to_string()];
+        entry.persistence = vec![SurrogateText::from("wmi-event")];
         entry.script = script;
         entry.notes = if item.get("kind").is_some_and(|kind| kind == Value::Text("script".to_string())) { "runs a script".to_string() } else { String::new() };
         found.push(entry);

@@ -7,16 +7,13 @@ use saw_git::contexts::HOOK_NAMES;
 use saw_git::hook_scripts::EVENTS;
 use saw_platform::files::may_execute;
 use saw_platform::files::presence::{grade, Grade};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::host::autorun::entry::path_key;
 
 /// The most support files one hooks folder may hold before the whole folder counts as unread.
 pub const MAX_SUPPORT_FILES: usize = 4096;
 
-/// Write a path the way main lists a place it could not read. Takes the path. Returns the text.
-pub fn unread_text(path: &Path) -> String {
-    path_key(path).with_surrogates_replaced()
-}
+pub use crate::host::autorun::surface::listing::unread_text;
 
 /// Tell whether git, or a hook saw installed, runs a file of this name. Takes the name. Returns the
 /// answer.
@@ -42,7 +39,7 @@ fn is_regular_file(path: &Path) -> bool {
 /// List the hooks git runs from a folder: readable regular files this account may execute, with a
 /// hook's name. Takes the folder and the list of places that could not be read. Returns the hooks,
 /// sorted.
-pub fn executable_hook_files(folder: &Path, unread: &mut Vec<String>) -> Vec<PathBuf> {
+pub fn executable_hook_files(folder: &Path, unread: &mut Vec<SurrogateText>) -> Vec<PathBuf> {
     match grade(folder) {
         Grade::Absent => return Vec::new(),
         Grade::Unverified => {
@@ -75,7 +72,7 @@ pub fn is_hook_of(folder: &Path, path: &Path) -> bool {
 /// List every file under a hooks folder that is not a hook git runs, shallowest first, stopping one
 /// past the most a folder may hold. Takes the folder and the list of places that could not be read,
 /// to which each folder that would not list is added. Returns the files.
-pub fn support_files(folder: &Path, unread: &mut Vec<String>) -> Vec<PathBuf> {
+pub fn support_files(folder: &Path, unread: &mut Vec<SurrogateText>) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut pending = std::collections::VecDeque::from([folder.to_path_buf()]);
     while found.len() <= MAX_SUPPORT_FILES {

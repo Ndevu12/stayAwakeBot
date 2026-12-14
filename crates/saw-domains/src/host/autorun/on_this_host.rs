@@ -10,6 +10,7 @@ use saw_platform::env::Environment;
 use saw_platform::files::LocalDisk;
 use saw_platform::programs::plist::plist_as_xml;
 use saw_platform::programs::SystemAsker;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 use super::baseline::BaselineStore;
@@ -27,7 +28,7 @@ const WMI_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 /// What the audit is given that saw's own install records answer: the hooks folders git runs, what
 /// saw placed on this machine, and saw's own hook scripts.
 pub struct SawsRecords<'a> {
-    pub git_hook_dirs: &'a dyn Fn(&mut Vec<String>) -> Vec<PathBuf>,
+    pub git_hook_dirs: &'a dyn Fn(&mut Vec<SurrogateText>) -> Vec<PathBuf>,
     pub saws_own: &'a dyn SawsOwn,
     pub saw_hooks: &'a dyn SawHookScripts,
 }
@@ -49,14 +50,14 @@ pub fn check_autorun_on_this_host(env: &Environment, git: &Git, records: &SawsRe
     let wmi_programs = SystemAsker { timeout: WMI_PROBE_TIMEOUT };
     let registry = SystemRegistry;
     let windows_readers = WindowsReaders { registry: &registry, env, programs: &wmi_programs };
-    let read_windows = |unread: &mut Vec<String>| windows::entries(unread, &windows_readers);
+    let read_windows = |unread: &mut Vec<SurrogateText>| windows::entries(unread, &windows_readers);
     let exec_bit = |hooks: &Path| honours_exec_bit(git, hooks);
         let places = SurfacePlaces {
         persistence_dirs: user_persistence_dirs(&env.home()),
         git_hook_dirs: records.git_hook_dirs,
         hooks_honour_exec_bit: &exec_bit,
         binary_plist: &binary_plist_as_xml,
-        windows_entries: windows::applies().then_some(&read_windows as &dyn Fn(&mut Vec<String>) -> Vec<AutorunEntry>),
+        windows_entries: windows::applies().then_some(&read_windows as &dyn Fn(&mut Vec<SurrogateText>) -> Vec<AutorunEntry>),
     };
     let mut found_listing = DirectoryListing::new();
     let (entries, unread) = enumerate_entries(&places, &mut found_listing)?;

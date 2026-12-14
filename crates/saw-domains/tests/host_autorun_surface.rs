@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use saw_domains::host::autorun::entry::{DirectoryListing, LAUNCH_AGENT, SYSTEMD_USER};
 use saw_domains::host::autorun::surface::{enumerate_entries, user_persistence_dirs, SurfacePlaces};
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const STRICT_AGENT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -29,8 +30,8 @@ fn home_with(isolated: &Isolated, files: &[(&str, &str)]) -> PathBuf {
     home
 }
 
-fn enumerate(home: &Path) -> (Vec<saw_domains::host::autorun::entry::AutorunEntry>, Vec<String>, DirectoryListing) {
-    let no_hook_dirs = |_: &mut Vec<String>| Vec::new();
+fn enumerate(home: &Path) -> (Vec<saw_domains::host::autorun::entry::AutorunEntry>, Vec<SurrogateText>, DirectoryListing) {
+    let no_hook_dirs = |_: &mut Vec<SurrogateText>| Vec::new();
     let exec_bit = |_: &Path| true;
     let no_binary = |_: &Path| None::<String>;
     let places = SurfacePlaces {
@@ -55,7 +56,7 @@ fn reads_a_well_formed_launch_agent_strictly() {
     let agent = &entries[0];
     assert_eq!(agent.location, LAUNCH_AGENT);
     assert_eq!(agent.argv, ["/usr/bin/env", "5", "True"]);
-    assert_eq!(agent.persistence, ["run-at-load", "poll-interval=300s", "watch-triggered"]);
+    assert_eq!(texts(&agent.persistence), ["run-at-load", "poll-interval=300s", "watch-triggered"]);
     assert_eq!(agent.shell_lines, ["/usr/bin/env 5 True"]);
     assert_eq!(listing.len(), 1);
 }
@@ -67,7 +68,7 @@ fn reads_a_malformed_launch_agent_tag_by_tag() {
     let (entries, _, _) = enumerate(&home);
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].argv, ["/opt/a & b"]);
-    assert_eq!(entries[0].persistence, ["keep-alive"]);
+    assert_eq!(texts(&entries[0].persistence), ["keep-alive"]);
     assert!(entries[1].argv.is_empty());
     assert_eq!(entries[1].shell_lines, ["not a plist"], "an unreadable plist is graded on its whole text");
 }
@@ -82,9 +83,9 @@ fn reads_systemd_units_and_timers() {
     assert_eq!(entries.iter().map(|entry| entry.location.as_str()).collect::<Vec<_>>(), [SYSTEMD_USER, SYSTEMD_USER]);
     assert_eq!(entries[0].argv, ["/usr/bin/run", "--a", "\\"]);
     assert_eq!(entries[0].shell_lines, ["/usr/bin/run --a  --b", "/bin/true"]);
-    assert_eq!(entries[0].persistence, ["enabled"]);
+    assert_eq!(texts(&entries[0].persistence), ["enabled"]);
     assert!(!entries[0].argv_is_exact);
-    assert_eq!(entries[1].persistence, ["timer:OnCalendar=*-*-* 00:00:00 with a long tail "]);
+    assert_eq!(texts(&entries[1].persistence), ["timer:OnCalendar=*-*-* 00:00:00 with a long tail "]);
     assert_eq!(listing.values().next().map(|names| names.len()), Some(3));
 }
 
@@ -102,6 +103,10 @@ fn names_a_folder_it_cannot_read_as_unread() {
     if !readable_anyway {
         assert!(entries.is_empty());
         let shown = folder.display().to_string();
-        assert_eq!(unread, [shown.clone(), shown], "named once per pass over the folders, as main names it");
+        assert_eq!(texts(&unread), [shown.clone(), shown], "named once per pass over the folders, as main names it");
     }
+}
+
+fn texts(items: &[SurrogateText]) -> Vec<String> {
+    items.iter().map(SurrogateText::with_surrogates_replaced).collect()
 }

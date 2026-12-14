@@ -6,6 +6,7 @@ pub mod locations;
 use std::collections::BTreeSet;
 
 use saw_platform::files::presence::{grade, Grade};
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
 use self::locations::{must_verify_locations, CertifiedPlaces, ANCHOR_LABEL};
 use super::autorun::surface::listing::unread_text;
@@ -16,7 +17,7 @@ pub const SURFACE_UNVERIFIED_ID: &str = "persistence-surface-unverified";
 /// The finding for a surface every location of which is absent.
 pub const SURFACE_NOT_ESTABLISHED_ID: &str = "persistence-surface-not-established";
 
-fn surface_is_absent(graded: &[(&str, String, Grade)]) -> bool {
+fn surface_is_absent(graded: &[(&str, SurrogateText, Grade)]) -> bool {
     graded.iter().any(|(label, _, _)| *label == ANCHOR_LABEL) && graded.iter().all(|(_, _, state)| *state == Grade::Absent)
 }
 
@@ -30,21 +31,29 @@ pub fn check_persistence_coverage(places: &CertifiedPlaces) -> Vec<HygieneIssue>
             "unknown",
             "Not every start-up place is examined on this platform",
             "Some of the places this platform starts programs from are read, not all of them, so no result covers the rest.",
-            &format!("Inspect the start-up surface yourself, and do not rotate credentials until you have — {WIPER_NOTE}."),
+            format!("Inspect the start-up surface yourself, and do not rotate credentials until you have — {WIPER_NOTE}."),
         )];
     }
-    let graded: Vec<(&str, String, Grade)> =
+    let graded: Vec<(&str, SurrogateText, Grade)> =
         must_verify_locations(places).into_iter().map(|(label, path)| (label, unread_text(&path), grade(&path))).collect();
     let mut issues = Vec::new();
-    let unverified: Vec<String> =
-        graded.iter().filter(|(_, _, state)| *state == Grade::Unverified).map(|(label, path, _)| format!("{label} ({path})")).collect();
+    let unverified: Vec<_> = graded.iter().filter(|(_, _, state)| *state == Grade::Unverified).collect();
     if !unverified.is_empty() {
+        let mut detail = SurrogateTextBuilder::default();
+        detail.push_str("These persistence locations exist but could not be read, so this host is UNKNOWN, not clean: ");
+        for (at, (label, path, _)) in unverified.iter().enumerate() {
+            detail.push_str(if at > 0 { "; " } else { "" });
+            detail.push_str(&format!("{label} ("));
+            detail.push_view(path.view());
+            detail.push_str(")");
+        }
+        detail.push_str(".");
         issues.push(HygieneIssue::new(
             SURFACE_UNVERIFIED_ID,
             "unknown",
             "Persistence surface could not be fully verified",
-            &format!("These persistence locations exist but could not be read, so this host is UNKNOWN, not clean: {}.", unverified.join("; ")),
-            &format!("Read them, or inspect them by hand. Until then do not rotate credentials: {WIPER_NOTE}."),
+            detail.finish(),
+            format!("Read them, or inspect them by hand. Until then do not rotate credentials: {WIPER_NOTE}."),
         ));
     }
     if surface_is_absent(&graded) {
@@ -53,12 +62,12 @@ pub fn check_persistence_coverage(places: &CertifiedPlaces) -> Vec<HygieneIssue>
             SURFACE_NOT_ESTABLISHED_ID,
             "unknown",
             "Persistence surface could not be established",
-            &format!(
+            format!(
                 "Every persistence location this audit certifies is absent ({}), so nothing was examined. That is a new account, a \
                  container or a CI image — or a destroyed home directory. From disk they are indistinguishable.",
                 kinds.into_iter().collect::<Vec<_>>().join(", ")
             ),
-            &format!(
+            format!(
                 "Confirm which it is. If files are gone, treat it as an incident: image the disk before any further write — what is \
                  recoverable depends on the wipe variant. Do not rotate credentials — {WIPER_NOTE}. New account, container or CI image: \
                  nothing to do."

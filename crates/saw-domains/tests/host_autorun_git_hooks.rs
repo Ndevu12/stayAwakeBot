@@ -10,6 +10,7 @@ use saw_domains::host::autorun::grade::SawHookScripts;
 use saw_domains::host::autorun::surface::git_hooks::{git_hook_entries, runs_as_hook, support_kind, SawHooks, SupportKind};
 use saw_git::hook_scripts::{render, saw_command};
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn write(path: &Path, text: &str, executable: bool) {
     fs::create_dir_all(path.parent().expect("parent")).expect("folder");
@@ -49,7 +50,7 @@ fn only_executable_hooks_become_entries_and_a_sourced_helper_lends_its_lines() {
     assert!(unread.is_empty(), "{unread:?}");
     assert_eq!(entries.len(), 1);
     let entry = &entries[0];
-    assert_eq!(entry.persistence, vec!["git-event:pre-push".to_string()]);
+    assert_eq!(texts(&entry.persistence), vec!["git-event:pre-push".to_string()]);
     assert_eq!(entry.argv, vec![entry.path.display().to_string()]);
     assert!(entry.shell_lines.iter().any(|line| line == "/tmp/helper-run"), "{:?}", entry.shell_lines);
     assert!(entry.shared.contains("/tmp/helper-run"));
@@ -102,5 +103,9 @@ fn a_folder_that_will_not_list_is_unread_and_an_absent_one_is_not() {
     let found = git_hook_entries(&[locked.clone(), isolated.root().join("absent")], &|_: &Path| true, &mut unread);
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("mode");
     assert!(found.expect("patterns answer").is_empty());
-    assert_eq!(unread, vec![locked.display().to_string()]);
+    assert_eq!(texts(&unread), vec![locked.display().to_string()]);
+}
+
+fn texts(items: &[SurrogateText]) -> Vec<String> {
+    items.iter().map(SurrogateText::with_surrogates_replaced).collect()
 }

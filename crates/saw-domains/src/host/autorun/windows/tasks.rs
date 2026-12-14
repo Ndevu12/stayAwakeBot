@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use roxmltree::{Document, Node, NodeType, ParsingOptions};
 use saw_platform::env::Environment;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::command_line::split_command;
 use super::startup::regular_bytes;
@@ -156,11 +157,11 @@ fn walk_sorted(folder: &Path, visit: &mut dyn FnMut(Visited<'_>)) {
 
 /// Read every scheduled task's definition. Takes the Tasks folder and the list each place that
 /// cannot be read is added to. Returns one entry per action that runs a program.
-pub fn task_entries(folder: Option<&Path>, unread: &mut Vec<String>) -> Vec<AutorunEntry> {
+pub fn task_entries(folder: Option<&Path>, unread: &mut Vec<SurrogateText>) -> Vec<AutorunEntry> {
     let Some(folder) = folder else { return Vec::new() };
     let mut found = Vec::new();
     walk_sorted(folder, &mut |visited| match visited {
-        Visited::Unlisted(place) => unread.push(path_key(place).with_surrogates_replaced()),
+        Visited::Unlisted(place) => unread.push(path_key(place)),
         Visited::File(path) => found.extend(task_file_entries(&path, unread)),
     });
     found
@@ -168,14 +169,14 @@ pub fn task_entries(folder: Option<&Path>, unread: &mut Vec<String>) -> Vec<Auto
 
 /// Read one task file. Takes its path and the list it is added to when it cannot be read. Returns
 /// one entry per action that runs a program.
-fn task_file_entries(path: &Path, unread: &mut Vec<String>) -> Vec<AutorunEntry> {
+fn task_file_entries(path: &Path, unread: &mut Vec<SurrogateText>) -> Vec<AutorunEntry> {
     let Some(mut raw) = regular_bytes(path) else {
-        unread.push(path_key(path).with_surrogates_replaced());
+        unread.push(SurrogateText::from(path_key(path).with_surrogates_replaced()));
         return Vec::new();
     };
     raw.truncate(MAX_READ);
     let Some(task) = parse_task(&raw) else {
-        unread.push(path_key(path).with_surrogates_replaced());
+        unread.push(SurrogateText::from(path_key(path).with_surrogates_replaced()));
         return Vec::new();
     };
     let body = windows_text(&raw);
@@ -187,7 +188,7 @@ fn task_file_entries(path: &Path, unread: &mut Vec<String>) -> Vec<AutorunEntry>
         entry.body = body.clone();
         entry.shell_lines = vec![line];
         entry.argv_is_exact = false;
-        entry.persistence = task.triggers.clone();
+        entry.persistence = task.triggers.iter().map(|trigger| SurrogateText::from(trigger.as_str())).collect();
         entry.notes = if task.hidden { "hidden from the Task Scheduler list".to_string() } else { String::new() };
         found.push(entry);
     }

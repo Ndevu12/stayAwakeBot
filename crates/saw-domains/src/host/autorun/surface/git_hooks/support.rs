@@ -99,7 +99,7 @@ fn read_text(path: &Path) -> Option<String> {
 /// Read the support files of a hooks folder, marking what could not be read whole as unread. Takes
 /// the folder, whether its executable bits mean anything, and the list of places that could not be
 /// read. Returns what they contribute, or why a search stopped.
-pub fn support_text(folder: &Path, exec_bit_meaningful: &dyn Fn(&Path) -> bool, unread: &mut Vec<String>) -> Result<Support, PatternError> {
+pub fn support_text(folder: &Path, exec_bit_meaningful: &dyn Fn(&Path) -> bool, unread: &mut Vec<SurrogateText>) -> Result<Support, PatternError> {
     let files = support_files(folder, unread);
     if files.len() > MAX_SUPPORT_FILES {
         unread.push(unread_text(folder));

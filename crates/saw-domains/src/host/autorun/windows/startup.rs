@@ -6,6 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::command_line::{ends_runnable, split_command};
 use super::text::windows_text;
@@ -56,20 +57,20 @@ fn listed_files(folder: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
 
 /// Read the files in the Startup folders. Takes the folders and the list each place that cannot be
 /// read is added to. Returns one entry per file.
-pub fn startup_entries(folders: &[PathBuf], unread: &mut Vec<String>) -> Vec<AutorunEntry> {
+pub fn startup_entries(folders: &[PathBuf], unread: &mut Vec<SurrogateText>) -> Vec<AutorunEntry> {
     let mut found = Vec::new();
     for folder in folders {
         let paths = match listed_files(folder) {
             Ok(paths) => paths,
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             Err(_) => {
-                unread.push(path_key(folder).with_surrogates_replaced());
+                unread.push(SurrogateText::from(path_key(folder).with_surrogates_replaced()));
                 continue;
             }
         };
         for path in paths {
             let Some(mut raw) = regular_bytes(&path) else {
-                unread.push(path_key(&path).with_surrogates_replaced());
+                unread.push(SurrogateText::from(path_key(&path).with_surrogates_replaced()));
                 continue;
             };
             raw.truncate(MAX_READ);
@@ -87,7 +88,7 @@ pub fn startup_entries(folders: &[PathBuf], unread: &mut Vec<String>) -> Vec<Aut
             entry.argv = argv;
             entry.body = body;
             entry.argv_is_exact = false;
-            entry.persistence = vec!["at-logon".to_string()];
+            entry.persistence = vec![SurrogateText::from("at-logon")];
             found.push(entry);
         }
     }

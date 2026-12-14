@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::files::presence::{grade, Grade};
 use saw_platform::files::{read_regular, Follow};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::host::autorun::entry::{path_key, DirectoryListing};
 
 /// Write a path in the words an unread place is reported in. Takes the path. Returns the text.
-pub fn unread_text(path: &Path) -> String {
-    path_key(path).with_surrogates_replaced()
+pub fn unread_text(path: &Path) -> SurrogateText {
+    path_key(path)
 }
 
 /// Read a regular file whole, following links, never opening anything else. Takes the path.
@@ -37,7 +38,7 @@ pub fn sorted_children(folder: &Path) -> Option<Vec<PathBuf>> {
 /// List the readable regular files whose names end in one of the suffixes, case ignored, in each
 /// folder, sorted within it. Takes the folders, the suffixes, the unread places to add to and the
 /// listing to fill with the names each folder held. Returns the files.
-pub fn files_with_suffix(folders: &[PathBuf], suffixes: &[&str], unread: &mut Vec<String>, listing: &mut DirectoryListing) -> Vec<PathBuf> {
+pub fn files_with_suffix(folders: &[PathBuf], suffixes: &[&str], unread: &mut Vec<SurrogateText>, listing: &mut DirectoryListing) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for folder in folders {
         match grade(folder) {

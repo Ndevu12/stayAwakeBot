@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use saw_platform::registry::{self, Data, Hive};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::command_line::split_command;
 use super::text::stripped;
@@ -76,13 +77,13 @@ pub fn place_text(text: &str) -> String {
 
 /// Read the Run and RunOnce keys. Takes the registry and the list each key that cannot be read is
 /// added to. Returns one entry per value that holds a command.
-pub fn run_key_entries(registry: &dyn RegistryReader, unread: &mut Vec<String>) -> Vec<AutorunEntry> {
+pub fn run_key_entries(registry: &dyn RegistryReader, unread: &mut Vec<SurrogateText>) -> Vec<AutorunEntry> {
     let mut found = Vec::new();
     for (hive, key, wow64, trigger) in RUN_KEYS {
         let view = if wow64 { "WOW6432Node\\" } else { "" };
         let label = format!("{}\\{view}{key}", hive_name(hive));
         let Some(mut values) = registry.values(hive, key, wow64) else {
-            unread.push(place_text(&label));
+            unread.push(SurrogateText::from(place_text(&label)));
             continue;
         };
         values.sort_by(|left, right| left.0.cmp(&right.0));
@@ -96,7 +97,7 @@ pub fn run_key_entries(registry: &dyn RegistryReader, unread: &mut Vec<String>) 
             entry.body = format!("{name} = {command}");
             entry.shell_lines = vec![command];
             entry.argv_is_exact = false;
-            entry.persistence = vec![trigger.to_string()];
+            entry.persistence = vec![SurrogateText::from(trigger)];
             found.push(entry);
         }
     }
@@ -105,9 +106,9 @@ pub fn run_key_entries(registry: &dyn RegistryReader, unread: &mut Vec<String>) 
 
 /// Read the services that start automatically and run as their own process. Takes the registry and
 /// the list each key that cannot be read is added to. Returns one entry per service.
-pub fn service_entries(registry: &dyn RegistryReader, unread: &mut Vec<String>) -> Vec<AutorunEntry> {
+pub fn service_entries(registry: &dyn RegistryReader, unread: &mut Vec<SurrogateText>) -> Vec<AutorunEntry> {
     let Some(mut names) = registry.subkeys(Hive::LocalMachine, SERVICES) else {
-        unread.push(place_text(&format!("HKLM\\{SERVICES}")));
+        unread.push(SurrogateText::from(place_text(&format!("HKLM\\{SERVICES}"))));
         return Vec::new();
     };
     names.sort();
@@ -115,7 +116,7 @@ pub fn service_entries(registry: &dyn RegistryReader, unread: &mut Vec<String>) 
     for name in names {
         let place = place_text(&format!("HKLM\\{SERVICES}\\{name}"));
         let Some(values) = registry.values(Hive::LocalMachine, &format!("{SERVICES}\\{name}"), false) else {
-            unread.push(place);
+            unread.push(SurrogateText::from(place));
             continue;
         };
         let held = |wanted: &str| values.iter().rev().find(|(value_name, _)| value_name == wanted).map(|(_, data)| data);
@@ -130,7 +131,7 @@ pub fn service_entries(registry: &dyn RegistryReader, unread: &mut Vec<String>) 
         entry.body = format!("{name} = {image}");
         entry.shell_lines = vec![image.clone()];
         entry.argv_is_exact = false;
-        entry.persistence = vec!["at-boot".to_string()];
+        entry.persistence = vec![SurrogateText::from("at-boot")];
         found.push(entry);
     }
     found

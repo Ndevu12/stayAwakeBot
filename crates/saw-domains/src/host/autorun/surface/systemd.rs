@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use saw_utils::characters::is_space;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::program_text::decoded_text;
 
@@ -66,11 +67,11 @@ pub fn unit_entry(path: &Path) -> Result<Option<AutorunEntry>, PatternError> {
     if is_timer || compiled(&TIMER_KEY)?.is_match(&text)? {
         for found in compiled(&TIMER_KEY)?.find_all(&text)? {
             let value: String = found.group(2).unwrap_or("").trim_matches(is_space).chars().take(TIMER_VALUE_SHOWN).collect();
-            entry.persistence.push(format!("timer:{}={value}", found.group(1).unwrap_or("")));
+            entry.persistence.push(SurrogateText::from(format!("timer:{}={value}", found.group(1).unwrap_or(""))));
         }
     }
     if compiled(&WANTED_BY)?.is_match(&text)? {
-        entry.persistence.push("enabled".to_string());
+        entry.persistence.push(SurrogateText::from("enabled".to_string()));
     }
     entry.shell_lines = unit_shell_lines(&text)?;
     entry.body = text;

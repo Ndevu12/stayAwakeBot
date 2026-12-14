@@ -11,6 +11,7 @@ use saw_platform::files::LocalDisk;
 use saw_platform::programs::{Asker, Finished};
 use saw_platform::registry::{Data, Hive};
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const SERVICES: &str = r"SYSTEM\CurrentControlSet\Services";
@@ -99,7 +100,7 @@ fn every_windows_surface_is_read_from_the_fixture_machine() {
     assert_eq!(found[0].path.to_string_lossy(), format!(r"HKCU\{RUN}\updater"));
     assert_eq!(found[1].body, "start C:\\x.exe\r\n");
     assert_eq!(found[4].notes, "runs a script");
-    assert_eq!(unread, [format!(r"HKLM\WOW6432Node\{RUN}"), tasks.join("broken").display().to_string()]);
+    assert_eq!(texts(&unread), [format!(r"HKLM\WOW6432Node\{RUN}"), tasks.join("broken").display().to_string()]);
 }
 
 #[test]
@@ -109,7 +110,7 @@ fn a_wmi_query_that_fails_leaves_the_subscriptions_unread() {
     let readers = WindowsReaders { registry: &FixtureRegistry, env: &env, programs: &WmiAnswer(None) };
     let mut unread = Vec::new();
     entries(&mut unread, &readers);
-    assert!(unread.contains(&"WMI root\\subscription".to_string()));
+    assert!(texts(&unread).contains(&"WMI root\\subscription".to_string()));
 }
 
 #[test]
@@ -125,4 +126,8 @@ fn an_encoded_command_from_a_public_folder_is_named_twice() {
     assert_eq!(reasons, ["runs an encoded PowerShell command", "runs code from a folder any program can write to"]);
     entry.location = "launch-agent".to_string();
     assert!(command_shapes(&entry, &env, &disk).expect("patterns answer").is_empty());
+}
+
+fn texts(items: &[SurrogateText]) -> Vec<String> {
+    items.iter().map(SurrogateText::with_surrogates_replaced).collect()
 }

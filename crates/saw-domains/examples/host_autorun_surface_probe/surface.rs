@@ -8,6 +8,7 @@ use saw_domains::host::autorun::provenance::SawsOwn;
 use saw_domains::host::autorun::surface::git_hooks::SawHooks;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use saw_domains::host::autorun::entry::DirectoryListing;
 use saw_domains::host::autorun::surface::{enumerate_entries, user_persistence_dirs, SurfacePlaces};
@@ -28,7 +29,7 @@ pub fn answer(ask: &str, request: &Value) -> Option<Value> {
     match ask {
         "enumerate" => {
             let hook_dirs = paths(request, "hook_dirs");
-            let given_hook_dirs = move |_: &mut Vec<String>| hook_dirs.clone();
+            let given_hook_dirs = move |_: &mut Vec<SurrogateText>| hook_dirs.clone();
             let exec_bit = |_: &Path| true;
             let no_binary = |_: &Path| None::<String>;
             let places = SurfacePlaces {
@@ -86,7 +87,7 @@ fn check_on_this_host(request: &Value) -> Value {
     let _ = std::fs::create_dir_all(&folders.empty_hooks).and_then(|()| std::fs::create_dir_all(&folders.neutral));
     let git = Git::new(folders, variables);
     let hook_dirs = paths(request, "hook_dirs");
-    let given_hook_dirs = move |_: &mut Vec<String>| hook_dirs.clone();
+    let given_hook_dirs = move |_: &mut Vec<SurrogateText>| hook_dirs.clone();
     let saw_hooks = SawHooks::new(PathBuf::from(request["managed_hooks"].as_str().unwrap_or("")));
     let records = SawsRecords { git_hook_dirs: &given_hook_dirs, saws_own: &NothingOurs, saw_hooks: &saw_hooks };
     match check_autorun_on_this_host(&env, &git, &records) {

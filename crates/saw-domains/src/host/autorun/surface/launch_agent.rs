@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use super::listing::regular_bytes;
 use super::plist_lenient::{lenient_launch_keys, LaunchKeys};
 use saw_utils::data_value::Value;
@@ -16,6 +18,9 @@ const BINARY_PLIST_START: &[u8] = b"bplist00";
 /// Turns a binary plist file into XML plist text, or answers None where it cannot.
 pub type BinaryPlistReader<'a> = &'a dyn Fn(&Path) -> Option<String>;
 
+/// A byte-order mark and the decoder of the text it starts.
+type MarkedDecoder = (&'static [u8], fn(&[u8]) -> String);
+
 fn utf32_lossy(rest: &[u8], big_endian: bool) -> String {
     rest.chunks(4)
         .map(|unit| match <[u8; 4]>::try_from(unit) {
@@ -26,7 +31,8 @@ fn utf32_lossy(rest: &[u8], big_endian: bool) -> String {
 }
 
 fn utf16_lossy(rest: &[u8], big_endian: bool) -> String {
-    let units: Vec<u16> = rest.chunks_exact(2).map(|pair| if big_endian { u16::from_be_bytes([pair[0], pair[1]]) } else { u16::from_le_bytes([pair[0], pair[1]]) }).collect();
+    let (pairs, _) = rest.as_chunks::<2>();
+    let units: Vec<u16> = pairs.iter().map(|pair| if big_endian { u16::from_be_bytes(*pair) } else { u16::from_le_bytes(*pair) }).collect();
     let mut text = String::from_utf16_lossy(&units);
     if rest.len() % 2 == 1 {
         text.push('\u{fffd}');
@@ -37,7 +43,7 @@ fn utf16_lossy(rest: &[u8], big_endian: bool) -> String {
 /// Give plist bytes as text, honouring a byte-order mark that yields plist text, else as UTF-8 with
 /// each bad sequence replaced. Takes the bytes. Returns the text.
 pub fn plist_text(raw: &[u8]) -> String {
-    let marked: [(&[u8], fn(&[u8]) -> String); 4] = [
+    let marked: [MarkedDecoder; 4] = [
         (b"\xff\xfe\x00\x00", |rest| utf32_lossy(rest, false)),
         (b"\x00\x00\xfe\xff", |rest| utf32_lossy(rest, true)),
         (b"\xff\xfe", |rest| utf16_lossy(rest, false)),
@@ -87,19 +93,19 @@ pub fn launch_agent_entry(path: &Path, binary: BinaryPlistReader<'_>) -> Option<
         _ => {}
     }
     if truthy(&keys, "RunAtLoad") {
-        entry.persistence.push("run-at-load".to_string());
+        entry.persistence.push(SurrogateText::from("run-at-load".to_string()));
     }
     if truthy(&keys, "KeepAlive") {
-        entry.persistence.push("keep-alive".to_string());
+        entry.persistence.push(SurrogateText::from("keep-alive".to_string()));
     }
     if let Some(Some(interval @ (Value::Integer(_) | Value::UnboundedInteger(_) | Value::Bool(_)))) = keys.get("StartInterval") {
-        entry.persistence.push(format!("poll-interval={}s", interval.display_text()));
+        entry.persistence.push(SurrogateText::from(format!("poll-interval={}s", interval.display_text())));
     }
     if truthy(&keys, "StartCalendarInterval") {
-        entry.persistence.push("scheduled".to_string());
+        entry.persistence.push(SurrogateText::from("scheduled".to_string()));
     }
     if truthy(&keys, "WatchPaths") || truthy(&keys, "QueueDirectories") {
-        entry.persistence.push("watch-triggered".to_string());
+        entry.persistence.push(SurrogateText::from("watch-triggered".to_string()));
     }
     entry.body = plist_text(&raw);
     entry.shell_lines = if !entry.argv.is_empty() {

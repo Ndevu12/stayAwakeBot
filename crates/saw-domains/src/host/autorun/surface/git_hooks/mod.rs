@@ -8,6 +8,7 @@ mod support_kind;
 
 use std::path::{Path, PathBuf};
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 use super::super::entry::AutorunEntry;
@@ -22,7 +23,7 @@ pub use support_kind::{digest_file, read_head, support_kind, SupportKind, HEAD_B
 /// contribute. Takes the folders, whether a folder's executable bits mean anything (git's answer),
 /// and the list of places that could not be read. Returns the entries in folder then name order, or
 /// why a search stopped.
-pub fn git_hook_entries(dirs: &[PathBuf], exec_bit_meaningful: &dyn Fn(&Path) -> bool, unread: &mut Vec<String>) -> Result<Vec<AutorunEntry>, PatternError> {
+pub fn git_hook_entries(dirs: &[PathBuf], exec_bit_meaningful: &dyn Fn(&Path) -> bool, unread: &mut Vec<SurrogateText>) -> Result<Vec<AutorunEntry>, PatternError> {
     let mut entries = Vec::new();
     for folder in dirs {
         let hooks = executable_hook_files(folder, unread);
