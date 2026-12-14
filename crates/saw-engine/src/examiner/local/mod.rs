@@ -10,7 +10,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-#[cfg(unix)]
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::files::LocalDisk;
@@ -46,7 +45,6 @@ pub struct LocalTarget<'a> {
     exec_surface: OnceCell<Option<ExecSurface>>,
     home: PathBuf,
     disk: LocalDisk,
-    #[cfg(unix)]
     installed: ScanPlace,
     notes: Rc<HistoryNotes>,
     set_aside: Rc<RefCell<BTreeSet<String>>>,
@@ -84,7 +82,6 @@ impl<'a> LocalTarget<'a> {
     ) -> LocalTarget<'a> {
         let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch));
         LocalTarget {
-            #[cfg(unix)]
             installed: ScanPlace::new(folder.root().to_path_buf(), folder.scan_root(), options.exclude_dirs.clone()),
             folder,
             stored: None,
