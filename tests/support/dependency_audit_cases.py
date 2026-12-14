@@ -69,6 +69,17 @@ def _exports() -> dict:
             "pub": {"v": vuln_record("http", ["0.13.0"], rid="CVE-2020-35669", ecosystem="Pub")}}
 
 
+def built_database(folder: Path, generated_at: str) -> Path:
+    """Build an advisory database of every ecosystem's advisories, made at a time. Takes the folder and
+    the time. Returns the folder."""
+    results = [db.update_ecosystem(eco, folder, fetch=lambda _bucket, members=members: osv_zip({f"{key}.json": record for key, record in members.items()}))
+               for eco, members in _exports().items()]
+    db.write_manifest(folder, results)
+    manifest = json.loads((folder / "manifest.json").read_text())
+    (folder / "manifest.json").write_text(json.dumps(dict(manifest, generated_at=generated_at)))
+    return folder
+
+
 def every_ecosystem(known_bad: str) -> dict:
     """A project locking a package in every ecosystem, each one flagged."""
     bad_name, bad_version = known_bad.rsplit("@", 1)
@@ -193,13 +204,7 @@ class DependencyAuditCase(ProbeCase):
         return self.work / name
 
     def _built(self, name: str, generated_at: str) -> Path:
-        folder = self.work / "db" / name
-        results = [db.update_ecosystem(eco, folder, fetch=lambda _bucket, members=members: osv_zip({f"{key}.json": record for key, record in members.items()}))
-                   for eco, members in _exports().items()]
-        db.write_manifest(folder, results)
-        manifest = json.loads((folder / "manifest.json").read_text())
-        (folder / "manifest.json").write_text(json.dumps(dict(manifest, generated_at=generated_at)))
-        return folder
+        return built_database(self.work / "db" / name, generated_at)
 
     def _databases(self) -> dict:
         fresh, stale, tampered, older = (self._built(name, at) for name, at in (("fresh", _FRESH), ("stale", _STALE), ("tampered", _FRESH), ("older", _FRESH)))

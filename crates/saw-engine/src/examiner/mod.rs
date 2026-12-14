@@ -7,4 +7,5 @@ pub mod examine;
 pub mod folder;
 pub mod local;
 pub mod matchers;
+pub mod registry;
 pub mod stored_tree;
