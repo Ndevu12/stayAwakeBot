@@ -34,6 +34,7 @@ fn typed(value: &Value, numbers: &mut HashMap<(usize, usize), usize>) -> Json {
         Value::Bytes(bytes) => json!(["bytes", bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>()]),
         Value::Date(_) | Value::DateTime(_) | Value::Time(_) => json!(["time", value.repr_text()]),
         Value::Pair(pair) => json!(["tuple", [typed(&pair.0, numbers), typed(&pair.1, numbers)]]),
+        Value::Uid(number) => json!(["uid", number.to_string()]),
         Value::List(items) => numbered("list", items.identity(), &mut |numbers| items.iter().map(|item| typed(&item, numbers)).collect()),
         Value::Set(items) => numbered("set", items.identity(), &mut |numbers| {
             let mut written: Vec<Json> = items.iter().map(|item| typed(&item, numbers)).collect();

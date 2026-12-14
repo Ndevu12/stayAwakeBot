@@ -8,7 +8,6 @@ use saw_git::hook_scripts::honours_exec_bit;
 use saw_git::Git;
 use saw_platform::env::Environment;
 use saw_platform::files::LocalDisk;
-use saw_platform::programs::plist::plist_as_xml;
 use saw_platform::programs::SystemAsker;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -34,15 +33,6 @@ pub struct SawsRecords<'a> {
     pub saw_hooks: &'a dyn SawHookScripts,
 }
 
-/// Turn a binary plist into XML with the system `plutil`, on macOS only. Takes the path. Returns
-/// the XML, or None elsewhere or when `plutil` cannot read it.
-fn binary_plist_as_xml(path: &Path) -> Option<String> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    plist_as_xml(path).ok()
-}
-
 /// Run the autorun audit on this host. Takes the environment, the git handle and saw's own records.
 /// Returns the findings, or what stopped the check.
 pub fn check_autorun_on_this_host(env: &Environment, git: &Git, records: &SawsRecords<'_>) -> Result<Vec<HygieneIssue>, CheckStopped> {
@@ -57,7 +47,6 @@ pub fn check_autorun_on_this_host(env: &Environment, git: &Git, records: &SawsRe
         persistence_dirs: user_persistence_dirs(&env.home()),
         git_hook_dirs: records.git_hook_dirs,
         hooks_honour_exec_bit: &exec_bit,
-        binary_plist: &binary_plist_as_xml,
         windows_entries: windows::applies().then_some(&read_windows as &dyn Fn(&mut Vec<SurrogateText>) -> Vec<AutorunEntry>),
     };
     let mut found_listing = DirectoryListing::new();

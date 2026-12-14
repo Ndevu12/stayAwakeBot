@@ -13,10 +13,6 @@ use super::plist_strict::strict_plist;
 use crate::host::autorun::entry::{AutorunEntry, LAUNCH_AGENT};
 
 const MOST_READ_LENIENTLY: usize = 1 << 20;
-const BINARY_PLIST_START: &[u8] = b"bplist00";
-
-/// Turns a binary plist file into XML plist text, or answers None where it cannot.
-pub type BinaryPlistReader<'a> = &'a dyn Fn(&Path) -> Option<String>;
 
 /// A byte-order mark and the decoder of the text it starts.
 type MarkedDecoder = (&'static [u8], fn(&[u8]) -> String);
@@ -58,11 +54,10 @@ pub fn plist_text(raw: &[u8]) -> String {
     String::from_utf8_lossy(raw).into_owned()
 }
 
-/// Read a plist's launch keys. Takes its bytes, its path and the binary plist reader. Returns the
-/// keys and whether they were read without loss.
-pub fn launch_keys(raw: &[u8], path: &Path, binary: BinaryPlistReader<'_>) -> (LaunchKeys, bool) {
-    let strict = if raw.starts_with(BINARY_PLIST_START) { binary(path).and_then(|xml| strict_plist(xml.as_bytes())) } else { strict_plist(raw) };
-    if let Some(top) = strict {
+/// Read a plist's launch keys. Takes its bytes. Returns the keys and whether they were read without
+/// loss.
+pub fn launch_keys(raw: &[u8]) -> (LaunchKeys, bool) {
+    if let Some(top) = strict_plist(raw) {
         let Value::Map(pairs) = top else { return (LaunchKeys::new(), true) };
         let keys = pairs.iter().filter_map(|(key, value)| key.as_text().map(|key| (key.to_string(), Some(value)))).collect();
         return (keys, true);
@@ -81,11 +76,11 @@ fn truthy(keys: &LaunchKeys, key: &str) -> bool {
     keys.get(key).is_some_and(|value| value.as_ref().is_some_and(Value::is_truthy))
 }
 
-/// Read one launch agent plist into an entry. Takes its path and the binary plist reader. Returns the
-/// entry, or None for an unreadable file.
-pub fn launch_agent_entry(path: &Path, binary: BinaryPlistReader<'_>) -> Option<AutorunEntry> {
+/// Read one launch agent plist into an entry. Takes its path. Returns the entry, or None for an
+/// unreadable file.
+pub fn launch_agent_entry(path: &Path) -> Option<AutorunEntry> {
     let raw = regular_bytes(path)?;
-    let (keys, readable) = launch_keys(&raw, path, binary);
+    let (keys, readable) = launch_keys(&raw);
     let mut entry = AutorunEntry::new(LAUNCH_AGENT, path);
     match (keys.get("ProgramArguments"), keys.get("Program")) {
         (Some(Some(Value::List(items))), _) if !items.is_empty() => entry.argv = items.iter().map(|item| item.display_text()).collect(),

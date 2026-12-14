@@ -1,6 +1,10 @@
 //! Reads an XML property list into values exactly as Python's `plistlib` reads one: the same
 //! elements mapped to the same types, a later key replacing an earlier one, and the same documents
-//! refused.
+//! refused. A binary property list is read in `binary`.
+
+mod binary;
+
+pub use binary::{BINARY_PLIST_HEADER, is_binary_plist, read_binary_plist};
 
 use crate::characters::{decimal_value, is_decimal};
 use crate::data_value::{Date, DateTime, Value};

@@ -1,8 +1,8 @@
-//! Detects and decodes an XML property list as main's `plistlib` does, then reads it with the
-//! shared plist reader, refusing a file that is not a well-formed plist.
+//! Detects and decodes an XML or binary property list as main's `plistlib` does, then reads it with
+//! the shared plist readers, refusing a file that is not a well-formed plist.
 
 use saw_utils::data_value::Value;
-use saw_utils::plist::read_xml_plist;
+use saw_utils::plist::{is_binary_plist, read_binary_plist, read_xml_plist};
 
 const XML_STARTS: [&[u8]; 2] = [b"<?xml", b"<plist"];
 
@@ -39,8 +39,11 @@ fn strict_text(raw: &[u8]) -> Option<String> {
 }
 
 /// Read a property list strictly. Takes its bytes. Returns its top value, or None for anything but a
-/// well-formed XML plist.
+/// well-formed XML or binary plist.
 pub fn strict_plist(raw: &[u8]) -> Option<Value> {
+    if is_binary_plist(raw) {
+        return read_binary_plist(raw).ok();
+    }
     if !starts_as_xml(raw) {
         return None;
     }

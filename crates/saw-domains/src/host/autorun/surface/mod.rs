@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
-use self::launch_agent::{launch_agent_entry, BinaryPlistReader};
+use self::launch_agent::launch_agent_entry;
 use self::listing::files_with_suffix;
 use self::systemd::unit_entry;
 use super::entry::{AutorunEntry, DirectoryListing};
@@ -32,8 +32,6 @@ pub struct SurfacePlaces<'a> {
     pub git_hook_dirs: &'a dyn Fn(&mut Vec<SurrogateText>) -> Vec<PathBuf>,
     /// Tells whether git keeps an executable bit in a hooks folder.
     pub hooks_honour_exec_bit: &'a dyn Fn(&Path) -> bool,
-    /// Turns a binary plist into XML.
-    pub binary_plist: BinaryPlistReader<'a>,
     /// Reads the Windows surfaces, adding what it cannot read to the unread places. None off
     /// Windows.
     pub windows_entries: Option<WindowsEntriesReader<'a>>,
@@ -53,7 +51,7 @@ pub fn enumerate_entries(places: &SurfacePlaces<'_>, listing: &mut DirectoryList
     let mut unread = Vec::new();
     let mut entries = Vec::new();
     for path in files_with_suffix(&places.persistence_dirs, &[".plist"], &mut unread, listing) {
-        entries.extend(launch_agent_entry(&path, places.binary_plist));
+        entries.extend(launch_agent_entry(&path));
     }
     for path in files_with_suffix(&places.persistence_dirs, &[".service", ".timer"], &mut unread, listing) {
         entries.extend(unit_entry(&path)?);

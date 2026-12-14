@@ -33,12 +33,10 @@ fn home_with(isolated: &Isolated, files: &[(&str, &str)]) -> PathBuf {
 fn enumerate(home: &Path) -> (Vec<saw_domains::host::autorun::entry::AutorunEntry>, Vec<SurrogateText>, DirectoryListing) {
     let no_hook_dirs = |_: &mut Vec<SurrogateText>| Vec::new();
     let exec_bit = |_: &Path| true;
-    let no_binary = |_: &Path| None::<String>;
     let places = SurfacePlaces {
         persistence_dirs: user_persistence_dirs(home),
         git_hook_dirs: &no_hook_dirs,
         hooks_honour_exec_bit: &exec_bit,
-        binary_plist: &no_binary,
         windows_entries: None,
     };
     let mut listing = DirectoryListing::new();

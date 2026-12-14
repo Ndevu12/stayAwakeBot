@@ -31,12 +31,10 @@ pub fn answer(ask: &str, request: &Value) -> Option<Value> {
             let hook_dirs = paths(request, "hook_dirs");
             let given_hook_dirs = move |_: &mut Vec<SurrogateText>| hook_dirs.clone();
             let exec_bit = |_: &Path| true;
-            let no_binary = |_: &Path| None::<String>;
             let places = SurfacePlaces {
                 persistence_dirs: user_persistence_dirs(&home),
                 git_hook_dirs: &given_hook_dirs,
                 hooks_honour_exec_bit: &exec_bit,
-                binary_plist: &no_binary,
                 windows_entries: None,
             };
             let mut listing = DirectoryListing::new();
