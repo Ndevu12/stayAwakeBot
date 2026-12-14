@@ -27,3 +27,25 @@ fn a_path_that_is_not_utf8_reaches_git_byte_for_byte() {
     let paths: Vec<Vec<u8>> = prepared.map(|invocation| invocation.paths.iter().map(|path| path.as_bytes().to_vec()).collect()).unwrap_or_default();
     assert_eq!(paths, vec![b"dup\xfe.txt".to_vec(), b"dup\xff.txt".to_vec()]);
 }
+
+#[test]
+fn a_settings_file_goes_only_to_git_config() {
+    let mut request = Request::new(Context::OperatorConfig, None, &["credential", "fill"]);
+    request.settings_file = Some(Path::new("/nonexistent/config"));
+    let refused = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new());
+    assert!(matches!(refused, Err(GitError::Refused(_))));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_settings_file_that_is_not_utf8_follows_file_byte_for_byte() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let file = Path::new(OsStr::from_bytes(b"/nonexistent/r\xff/.git/config"));
+    let mut request = Request::new(Context::OperatorConfig, None, &["config", "-z", "--get-regexp", "x"]);
+    request.settings_file = Some(file);
+    let prepared = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()).expect("a config read is allowed");
+    assert_eq!(prepared.args.last().map(String::as_str), Some("--file"));
+    let trailing: Vec<&[u8]> = prepared.paths.iter().map(|path| path.as_bytes()).collect();
+    assert_eq!(trailing, vec![&b"/nonexistent/r\xff/.git/config"[..], b"-z", b"--get-regexp", b"x"]);
+}

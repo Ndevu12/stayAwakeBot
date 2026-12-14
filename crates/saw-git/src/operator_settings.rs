@@ -20,8 +20,9 @@ pub struct SettingEntry {
     pub value: Option<String>,
 }
 
-fn answered(git: &Git, args: &[&str]) -> Option<String> {
+fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
     let mut request = Request::new(Context::OperatorConfig, None, args);
+    request.settings_file = file;
     request.timeout = SETTINGS_TIMEOUT;
     let done = git.run(&request).ok()?;
     matches!(done.code, Some(0 | 1)).then(|| decoded_text(&done.stdout))
@@ -30,9 +31,20 @@ fn answered(git: &Git, args: &[&str]) -> Option<String> {
 /// List the settings `git config -z --show-origin` prints, in git's order. Takes the arguments
 /// that follow `--show-origin`. Returns the entries, or none when git could not read the settings.
 pub fn settings_with_origin(git: &Git, args: &[&str]) -> Option<Vec<SettingEntry>> {
+    entries_read(git, None, args)
+}
+
+/// List the settings one file holds, as `git config --file` prints them with `-z --show-origin`, in
+/// git's order. Takes the file and the arguments that follow `--show-origin`. Returns the entries,
+/// or none when git could not read the file.
+pub fn file_settings_with_origin(git: &Git, file: &Path, args: &[&str]) -> Option<Vec<SettingEntry>> {
+    entries_read(git, Some(file), args)
+}
+
+fn entries_read(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Vec<SettingEntry>> {
     let mut asked = vec!["config", "-z", "--show-origin"];
     asked.extend_from_slice(args);
-    let printed = answered(git, &asked)?;
+    let printed = answered(git, file, &asked)?;
     let fields: Vec<&str> = printed.split('\0').collect();
     Some(
         fields
@@ -51,7 +63,6 @@ pub fn settings_with_origin(git: &Git, args: &[&str]) -> Option<Vec<SettingEntry
 /// Tell whether a settings file turns a boolean setting on, as `git config --type=bool --get`
 /// reads it. Takes the file and the key. Returns the answer, or none when git could not read it.
 pub fn file_turns_on(git: &Git, file: &Path, key: &str) -> Option<bool> {
-    let file = file.display().to_string();
-    let printed = answered(git, &["config", "--file", &file, "--type=bool", "--get", key])?;
+    let printed = answered(git, Some(file), &["config", "--type=bool", "--get", key])?;
     Some(stripped(&printed) == "true")
 }

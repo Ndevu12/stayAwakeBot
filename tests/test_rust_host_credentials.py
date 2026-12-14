@@ -181,6 +181,18 @@ class CredentialCheckMatchesMain(ProbeCase):
         [answer] = self.probe([{"question": "plaintext_document", "home": {"points": [ord(ch) for ch in str(home)]}}])
         self.assertEqual(answer, expected)
 
+    def test_a_seeded_repository_path_that_is_not_utf8_is_read_as_main_reads_it(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found)
+        name = os.fsdecode(b"repo-\xff\xe9")
+        self.repository(request, name, "[credential]\n\thelper = libsecret\n")
+        request["repos"] = [str(Path(request["env"]["HOME"], name))]
+        expected = self.main_answer(request)
+        self.assertIn("HTTPS auth is IN USE", expected["issues"][0]["detail"])
+        wired = {**request, "repos": [{"points": [ord(ch) for ch in repo]} for repo in request["repos"]]}
+        self.assertEqual(self.probe_with_path([wired]), [expected])
+
     def main_issues(self, request):
         """Run main's whole check in a request's environment. Takes the request. Returns the findings."""
         with mock.patch.dict(os.environ, request["env"], clear=True), \

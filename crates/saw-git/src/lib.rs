@@ -111,6 +111,9 @@ pub struct Request<'a> {
     /// Paths written after the arguments as the bytes git stores them, so a name that is not UTF-8
     /// is named byte for byte. The arguments must end with `--`, so git reads each as a path.
     pub paths: Vec<Vec<u8>>,
+    /// The file `git config --file` reads, in the operating system's own form: a path that is
+    /// not UTF-8 reaches git unchanged. Only `git config` takes one.
+    pub settings_file: Option<&'a Path>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<String, String>>,
     pub operator_repository_variables: Option<&'a BTreeMap<String, String>>,
@@ -121,7 +124,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request. Takes the context, the repository or none, and the arguments. Returns the request.
     pub fn new(context: Context, repo: Option<&'a Path>, args: &[&str]) -> Self {
-        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), settings_file: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -148,6 +151,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         return refuse(verdict.refusal);
     }
     let (callers_globals, sub, mut rest) = allowlist::split(&request.args);
+    if request.settings_file.is_some() && (sub != "config" || !request.paths.is_empty()) {
+        return refuse("a settings file is given only to `git config`, without paths".into());
+    }
     if matches!(request.context, Context::Untrusted | Context::SawOwned) && allowlist::DIFF_SUBCOMMANDS.contains(&sub.as_str()) {
         rest.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
     }
@@ -161,14 +167,21 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     args.extend(callers_globals);
     args.push(sub);
-    args.extend(rest);
+    let mut trailing: Vec<std::ffi::OsString> = request.paths.iter().map(|path| os_path(path)).collect();
+    match request.settings_file {
+        Some(file) => {
+            args.push("--file".to_string());
+            trailing = std::iter::once(file.as_os_str().to_os_string()).chain(rest.into_iter().map(Into::into)).collect();
+        }
+        None => args.extend(rest),
+    }
     let scopes = verdict.reads_configuration.then_some(true);
     let neutral = request.repo.is_none().then_some(folders.neutral.as_path());
     let env = contexts::child_env(request.context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
     Ok(Invocation {
         program: git.to_path_buf(),
         args,
-        paths: request.paths.iter().map(|path| os_path(path)).collect(),
+        paths: trailing,
         env,
         cwd: request.repo.is_none().then(|| folders.neutral.clone()),
         stdin: request.stdin.clone(),

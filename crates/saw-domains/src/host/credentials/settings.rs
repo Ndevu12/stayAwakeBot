@@ -4,7 +4,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use saw_git::operator_settings::{file_turns_on, settings_with_origin, SettingEntry};
+use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, settings_with_origin, SettingEntry};
 use saw_platform::files::presence::{is_folder, is_regular_file};
 use saw_platform::files::{open_regular, read_regular, Follow};
 use saw_utils::characters::lowercase_text;
@@ -130,8 +130,7 @@ pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec
 pub fn repository_entries(host: &CredentialHost, repo: &Path) -> Option<Vec<SettingEntry>> {
     let mut entries = Vec::new();
     for path in repository_config_files(host, repo)? {
-        let shown = path.display().to_string();
-        entries.extend(settings_with_origin(host.git, &["--file", &shown, "--get-regexp", REPOSITORY_HELPER_SETTINGS])?);
+        entries.extend(file_settings_with_origin(host.git, &path, &["--get-regexp", REPOSITORY_HELPER_SETTINGS])?);
     }
     Some(entries)
 }

@@ -29,6 +29,17 @@ fn texts(value: &Value) -> Vec<String> {
     value.as_array().map(|items| items.iter().map(text).collect()).unwrap_or_default()
 }
 
+/// Read a repository path: a JSON string, or `{"points": [...]}` for a path that is not UTF-8.
+fn repository_path(value: &Value) -> PathBuf {
+    match value["points"].as_array() {
+        Some(points) => {
+            let points = points.iter().filter_map(Value::as_u64).map(|point| point as u32).collect();
+            path_of_text(&SurrogateText::from_code_points(points)).expect("a path a repository can have")
+        }
+        None => PathBuf::from(text(value)),
+    }
+}
+
 fn system_from(name: &str) -> HostSystem {
     match name {
         "darwin" => HostSystem::MacOs,
@@ -53,7 +64,7 @@ fn checked(request: &Value) -> Value {
         system: system_from(&text(&request["system"])),
         stores: &stores,
         git: &git,
-        seeded_repositories: texts(&request["repos"]).into_iter().map(PathBuf::from).collect(),
+        seeded_repositories: request["repos"].as_array().map(|repos| repos.iter().map(repository_path).collect()).unwrap_or_default(),
     };
     json!({"issues": check_credentials(&host), "predicate": keychain_predicate(&host)})
 }
