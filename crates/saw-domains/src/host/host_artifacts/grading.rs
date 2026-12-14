@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::presence::{Grade, grade, is_folder, names_in};
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 
 use super::findings::{self, CONTENT_INFECTED_ID, NOT_CLEARED, could_not_read};
 use crate::host::models::HygieneIssue;
@@ -146,16 +147,18 @@ fn scan_or_reason(path: &Path, judges: &dyn ArtifactJudges) -> Result<Option<Sca
     if !scan.markers.is_empty() {
         return Ok(Some(Scanned { finding: findings::content_infected(scan.markers.len(), scan.files), found_clean: false }));
     }
-    let outcome = if scan.scanned_clean {
-        format!("A scan found no markers. {NOT_CLEARED}")
+    let outcome: SurrogateText = if scan.scanned_clean {
+        format!("A scan found no markers. {NOT_CLEARED}").into()
     } else if scan.too_large {
-        "Too large to scan.".to_string()
+        "Too large to scan.".into()
     } else if scan.partial && !scan.unread.is_empty() {
-        format!("It was not fully scanned: {}. {NOT_CLEARED}", scan.unread.join("; "))
+        let unread = joined(scan.unread.iter().map(SurrogateText::view), "; ");
+        let after = format!(". {NOT_CLEARED}");
+        joined(["It was not fully scanned: ".into(), unread.view(), after.as_str().into()], "")
     } else if scan.partial {
-        "Part of it was unreadable.".to_string()
+        "Part of it was unreadable.".into()
     } else {
-        "It could not be scanned.".to_string()
+        "It could not be scanned.".into()
     };
     Ok(Some(Scanned { finding: findings::weak_indicator_scanned(&outcome), found_clean: scan.scanned_clean }))
 }
