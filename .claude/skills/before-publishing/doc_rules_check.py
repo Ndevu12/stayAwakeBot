@@ -27,23 +27,29 @@ def doc_lines(diff: str):
     in_docstring = False
     for line in diff.splitlines():
         if line.startswith("+++ "):
-            current = line[6:]
+            current, in_docstring = line[6:], False
             continue
-        if not line.startswith("+") or line.startswith("+++"):
+        if line.startswith("@@"):
+            in_docstring = False
             continue
-        body = line[1:].strip()
-        if current.endswith(".rs") and (body.startswith("///") or body.startswith("//!") or body.startswith("//")):
+        if not line.startswith(("+", " ")):
+            continue
+        added, body = line.startswith("+"), line[1:].strip()
+        if current.endswith(".rs") and added and body.startswith("//"):
             if body.startswith("// SAFETY:"):
                 yield current, body, "safety"
             else:
                 yield current, body.lstrip("/!").strip(), "doc"
         elif current.endswith(".py"):
             if TRIPLE_QUOTE in body:
-                yield current, body.replace(TRIPLE_QUOTE, "").strip(), "doc"
-                in_docstring = body.count(TRIPLE_QUOTE) == 1 and not in_docstring
+                if added:
+                    yield current, body.replace(TRIPLE_QUOTE, "").strip(), "doc"
+                if body.count(TRIPLE_QUOTE) == 1:
+                    in_docstring = not in_docstring
             elif in_docstring:
-                yield current, body, "doc"
-            elif body.startswith("#"):
+                if added:
+                    yield current, body, "doc"
+            elif added and body.startswith("#"):
                 yield current, body.lstrip("#").strip(), "comment"
 
 
