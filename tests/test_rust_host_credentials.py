@@ -316,6 +316,16 @@ class CredentialCheckMatchesMain(ProbeCase):
         request["env"]["GIT_DIR"] = str(planted)
         self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
 
+    def test_repositories_on_branches_with_non_ascii_or_long_names_read_as_main_reads_them(self):
+        for branch in ("fix-\u00e9", "feat/\u65e5\u672c\u8a9e", "/".join(["segment-" * 10] * 4)):
+            with self.subTest(branch=branch[:20]):
+                request = self.home(bus=self.found_store(), repos=("named",))
+                self.repository(request, "named", "[credential]\n\thelper = libsecret\n")
+                Path(request["env"]["HOME"], "named", ".git", "HEAD").write_text(f"ref: refs/heads/{branch}\n", encoding="utf-8")
+                [answer] = self.probe_with_path([request])
+                self.assertEqual(answer, self.main_answer(request))
+                self.assertIn("HTTPS auth is IN USE", answer["issues"][0]["detail"])
+
     def test_an_operator_include_through_the_process_folder_leaves_https_use_unknown_where_main_calls_it_unused(self):
         request = self.home(bus=self.found_store(), gitconfig="[include]\n\tpath = /proc/self/cwd/planted\n")
         self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")

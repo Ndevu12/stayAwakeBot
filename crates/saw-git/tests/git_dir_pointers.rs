@@ -70,7 +70,16 @@ fn plain_git_dir(isolated: &Isolated, head: &[u8]) -> PathBuf {
 fn only_a_canonical_head_makes_a_git_directory() {
     let sha1 = "a".repeat(40);
     let sha256 = "b".repeat(64);
-    let canonical = [format!("{sha1}\n"), sha256.clone(), "ref: refs/heads/main\n".into(), "ref: refs/heads/.invalid\n".into()];
+    let long_branch = format!("ref: refs/heads/{}\n", "x".repeat(400));
+    let canonical = [
+        format!("{sha1}\n"),
+        sha256.clone(),
+        "ref: refs/heads/main\n".into(),
+        "ref: refs/heads/.invalid\n".into(),
+        "ref: refs/heads/fix-\u{e9}\n".into(),
+        "ref: refs/heads/feat/\u{65e5}\u{672c}\u{8a9e}\n".into(),
+        long_branch,
+    ];
     for head in canonical {
         let isolated = Isolated::new("head-canonical").unwrap();
         assert!(is_git_directory(&plain_git_dir(&isolated, head.as_bytes())), "{head:?}");
@@ -85,6 +94,8 @@ fn only_a_canonical_head_makes_a_git_directory() {
         "ref: refs/heads/main\n\n".into(),
         "ref: refs/heads/a b\n".into(),
         "ref: HEAD\n".into(),
+        format!("ref: refs/heads/{}\n", "x".repeat(5000)),
+        "ref: refs/heads/a\u{7f}b\n".into(),
         spaces,
         String::new(),
     ];
@@ -163,6 +174,12 @@ fn the_layouts_git_makes_read_as_git_directories() {
     maker.run(&sha256, &["checkout", "-q", "--detach"]);
     assert_eq!(fs::read(sha256.join(".git/HEAD")).unwrap().len(), 65);
     assert!(is_git_directory(&sha256.join(".git")), "a detached sha256 repository");
+
+    for branch in ["fix-\u{e9}", "feat/\u{65e5}\u{672c}\u{8a9e}", &vec!["segment-".repeat(10); 4].join("/")] {
+        let named = isolated.root().join("named").join(branch.len().to_string());
+        maker.repository(&named, &["init", "-q", "-b", branch]);
+        assert!(is_git_directory(&named.join(".git")), "a repository on {branch}");
+    }
 
     let reftable = isolated.root().join("reftable");
     maker.repository(&reftable, &["init", "-q", "--ref-format=reftable"]);

@@ -12,8 +12,9 @@ use saw_platform::files::{read_regular, Follow};
 const MOST_POINTER_BYTES: u64 = 1 << 20;
 /// The prefix git requires at the start of a `.git` file.
 const GITFILE_PREFIX: &[u8] = b"gitdir: ";
-/// The most bytes git reads from `HEAD`.
-const MOST_HEAD_BYTES: u64 = 255;
+/// The most bytes read from `HEAD`, room for a long branch name. git's `validate_headref` checks
+/// the first 255 bytes, which hold the whole canonical `ref: refs/` prefix.
+const MOST_HEAD_BYTES: u64 = 4096;
 /// The start of a `HEAD` that names a branch.
 const SYMBOLIC_HEAD_PREFIX: &[u8] = b"ref: refs/";
 /// The bytes git never allows in a reference name.
@@ -42,9 +43,10 @@ pub fn common_dir(git_dir: &Path) -> Option<PathBuf> {
 }
 
 /// Tell whether a path is a git directory in canonical form. Its `HEAD` is a regular file, not a
-/// link, of at most 255 bytes, holding exactly `ref: refs/<name>` or a 40 or 64 character
-/// lowercase object id, with at most one final line feed. Its common directory holds `objects` and
-/// `refs` folders this user can search. Takes the path. Returns the answer, false for anything else.
+/// link, of at most 4096 bytes, holding exactly `ref: refs/<name>`, the name printable ASCII or
+/// bytes from 0x80 up, or a 40 or 64 character lowercase object id, with at most one final line
+/// feed. Its common directory holds `objects` and `refs` folders this user can search. Takes the
+/// path. Returns the answer, false for anything else.
 pub fn is_git_directory(git_dir: &Path) -> bool {
     let Some(common) = common_dir(git_dir) else { return false };
     canonical_head(&git_dir.join("HEAD")) && searchable_folder(&common.join("objects")) && searchable_folder(&common.join("refs"))
@@ -60,7 +62,7 @@ fn canonical_head(head: &Path) -> bool {
     let Some(bytes) = regular.then(|| read_regular(head, MOST_HEAD_BYTES, Follow::NoLinks, None).ok()).flatten() else { return false };
     let text = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
     match text.strip_prefix(SYMBOLIC_HEAD_PREFIX) {
-        Some(name) => !name.is_empty() && name.iter().all(|byte| byte.is_ascii_graphic() && !NOT_IN_A_REFERENCE.contains(byte)),
+        Some(name) => !name.is_empty() && name.iter().all(|byte| (byte.is_ascii_graphic() || *byte >= 0x80) && !NOT_IN_A_REFERENCE.contains(byte)),
         None => matches!(text.len(), 40 | 64) && text.iter().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(byte)),
     }
 }

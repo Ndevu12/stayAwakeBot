@@ -211,3 +211,14 @@ fn git_location_variables_in_the_environment_leave_the_reach_unknown() {
         assert!(places.iter().all(|(_, unknown)| *unknown), "{name}");
     }
 }
+
+#[test]
+fn a_repository_on_a_branch_with_a_non_ascii_or_long_name_is_read() {
+    for branch in ["fix-\u{e9}".to_string(), "feat/\u{65e5}\u{672c}\u{8a9e}".to_string(), vec!["segment-".repeat(10); 4].join("/")] {
+        let isolated = Isolated::new("repo-branch-name").unwrap();
+        let git_dir = git_directory(&isolated, b"named/.git", EVIL_HELPER);
+        fs::write(git_dir.join("HEAD"), format!("ref: refs/heads/{branch}\n")).unwrap();
+        let entries = read_repository(&isolated, git_dir.parent().unwrap()).expect("a legal branch name is read");
+        assert_eq!(helper_values(&entries), vec!["!evil-helper"], "{branch}");
+    }
+}
