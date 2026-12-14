@@ -42,9 +42,9 @@ fn only_executable_hooks_become_entries_and_a_sourced_helper_lends_its_lines() {
     let isolated = Isolated::new("git-hooks-entries").expect("sandbox");
     let hooks = hooks_folder(&isolated);
     write(&hooks.join("pre-push"), "#!/bin/sh\n. \"$(dirname \"$0\")/lib/helper.sh\"\n", true);
-    write(&hooks.join("commit-msg"), "#!/bin/sh\n/tmp/never\n", false);
-    write(&hooks.join("pre-commit.sample"), "#!/bin/sh\n/tmp/sample\n", true);
-    write(&hooks.join("lib/helper.sh"), "/tmp/helper-run\n", false);
+    write(&hooks.join("commit-msg"), "#!/bin/sh\n/srv/never\n", false);
+    write(&hooks.join("pre-commit.sample"), "#!/bin/sh\n/srv/sample\n", true);
+    write(&hooks.join("lib/helper.sh"), "/srv/helper-run\n", false);
     let mut unread = Vec::new();
     let entries = git_hook_entries(std::slice::from_ref(&hooks), &|_: &Path| true, &mut unread).expect("patterns answer");
     assert!(unread.is_empty(), "{unread:?}");
@@ -52,8 +52,8 @@ fn only_executable_hooks_become_entries_and_a_sourced_helper_lends_its_lines() {
     let entry = &entries[0];
     assert_eq!(texts(&entry.persistence), vec!["git-event:pre-push".to_string()]);
     assert_eq!(entry.argv, vec![entry.path.display().to_string()]);
-    assert!(entry.shell_lines.iter().any(|line| line == "/tmp/helper-run"), "{:?}", entry.shell_lines);
-    assert!(entry.shared.contains("/tmp/helper-run"));
+    assert!(entry.shell_lines.iter().any(|line| line == "/srv/helper-run"), "{:?}", entry.shell_lines);
+    assert!(entry.shared.contains("/srv/helper-run"));
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn a_hook_saw_installed_runs_saw_and_is_pristine_until_edited() {
     assert_eq!(entries[0].argv[0], "/usr/local/bin/saw");
     let judge = SawHooks::new(hooks.clone());
     assert!(judge.is_pristine(&script));
-    let edited = format!("{script}/tmp/extra\n");
+    let edited = format!("{script}/srv/extra\n");
     assert!(!judge.is_pristine(&edited) && judge.claims_ours(&edited));
     assert!(judge.in_managed_dir(&hooks.join("post-checkout")));
     assert!(!judge.in_managed_dir(&isolated.root().join("elsewhere/post-checkout")));
@@ -81,12 +81,12 @@ fn an_executable_file_without_a_suffix_is_shell_only_where_executable_bits_mean_
     let isolated = Isolated::new("git-hooks-kind").expect("sandbox");
     let hooks = hooks_folder(&isolated);
     let helper = hooks.join("helper");
-    write(&helper, "/tmp/x\n", true);
+    write(&helper, "/srv/x\n", true);
     let never_shell = |_: &str| false;
     assert_eq!(support_kind(&helper, true, &never_shell), SupportKind::Shell);
     assert_eq!(support_kind(&helper, false, &never_shell), SupportKind::Notes);
     let binary = hooks.join("blob");
-    fs::write(&binary, b"/tmp/x\0\x01").expect("write");
+    fs::write(&binary, b"/srv/x\0\x01").expect("write");
     assert_eq!(support_kind(&binary, true, &never_shell), SupportKind::Binary);
     write(&hooks.join("tool.js"), "#!/bin/sh\n", false);
     assert_eq!(support_kind(&hooks.join("tool.js"), true, &never_shell), SupportKind::Program);
