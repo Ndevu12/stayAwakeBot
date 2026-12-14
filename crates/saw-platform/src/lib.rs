@@ -5,6 +5,7 @@ pub mod account;
 pub mod clock;
 pub mod env;
 pub mod files;
+pub mod os_text;
 pub mod sandbox;
 pub mod elevate;
 pub mod system_programs;

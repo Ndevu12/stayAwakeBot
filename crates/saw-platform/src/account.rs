@@ -192,8 +192,8 @@ pub fn acting_for_with(
         let record = named_by_uid.or(named_by_name)?;
         return Some(Operator { name: record.name, uid: Some(record.uid), home: record.home, via: Via::Raised });
     }
-    let home = variables.get("HOME").filter(|h| !h.is_empty())?;
-    Some(Operator { name: variables.get("USER").cloned().unwrap_or_default(), uid: effective, home: PathBuf::from(home), via: Via::Environment })
+    let home = env.untrimmed_path("HOME")?;
+    Some(Operator { name: variables.get("USER").cloned().unwrap_or_default(), uid: effective, home, via: Via::Environment })
 }
 
 /// Return the user id of the account a command acts for. Takes the environment.
