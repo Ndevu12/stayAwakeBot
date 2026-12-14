@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+flate2 = "1"
 serde_json = { version = "1", features = ["raw_value"] }
 unicode-normalization = "=0.1.25"
 
