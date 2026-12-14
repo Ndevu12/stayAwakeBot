@@ -59,7 +59,7 @@ fn the_gate_job_must_be_a_required_check() {
     let classic = r#"{"required_status_checks": {"contexts": ["build"], "checks": [{"context": "SAW Guard / scan"}]}}"#;
     let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve(classic, "[]", GATE_FOLDER));
     assert_eq!(ids_of(&issues), ["saw-guard-not-required"]);
-    assert_eq!(issues[0].remediation, "Add “guard” to the required status checks of its branch protection.");
+    assert_eq!(issues[0].remediation.as_str(), Some("Add “guard” to the required status checks of its branch protection."));
     assert!(check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve(classic, "[]", "")).is_empty());
 }
 
@@ -68,7 +68,7 @@ fn a_ruleset_alone_protects_and_its_checks_count() {
     let rules = r#"[{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "worm-scan"}]}}]"#;
     assert!(check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("", rules, "")).is_empty());
     let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("", r#"[{"type": "deletion"}]"#, ""));
-    assert_eq!(issues[0].remediation, "Add 'SAW Guard — block infected merges' to the required status checks of the ruleset that protects it.");
+    assert_eq!(issues[0].remediation.as_str(), Some("Add 'SAW Guard — block infected merges' to the required status checks of the ruleset that protects it."));
 }
 
 #[test]
@@ -80,5 +80,5 @@ fn what_could_not_be_checked_is_reported_unknown() {
         assert_eq!((ids_of(&issues), issues[0].severity.as_str()), (vec![WORM_GATE_UNCHECKED_ID], "unknown"));
     }
     let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("{}", "[]", "forbidden"));
-    assert_eq!(issues[0].detail, "octo/repo@main is protected by branch protection, but its workflows could not be read (can't read octo/repo — is it private, or does the token lack repo scope?), so whether an infected PR can merge is unknown.");
+    assert_eq!(issues[0].detail.as_str(), Some("octo/repo@main is protected by branch protection, but its workflows could not be read (can't read octo/repo — is it private, or does the token lack repo scope?), so whether an infected PR can merge is unknown."));
 }

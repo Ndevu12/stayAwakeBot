@@ -23,8 +23,8 @@ fn hardened_settings_raise_nothing_and_empty_settings_raise_every_default() {
     assert!(grade_settings(HARDENED, "VS Code").unwrap().is_empty());
     let issues = grade_settings("{}", "VS Code").unwrap();
     assert_eq!(ids_of(&issues), ["editor-autotasks-default", "editor-trust-not-asked", "editor-empty-window-trusted"]);
-    assert_eq!(issues[0].title, "VS Code automatic tasks are not explicitly disabled");
-    assert_eq!(issues[0].reference.as_deref(), Some("https://saw-docs.ndevuspace.com/go/clean-audit/"));
+    assert_eq!(issues[0].title.as_str(), Some("VS Code automatic tasks are not explicitly disabled"));
+    assert_eq!(issues[0].reference.as_ref().and_then(|reference| reference.as_str()), Some("https://saw-docs.ndevuspace.com/go/clean-audit/"));
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn risky_entries_are_named_past_a_nested_rule_and_a_brace_in_a_key() {
     let line = r#""chat.tools.terminal.autoApprove": {"npx": {"approve": true}, "ls {": true, "curl -s": true, "rm": false}"#;
     let issues = grade_settings(&with_line(line), "VSCodium").unwrap();
     assert_eq!(ids_of(&issues), ["editor-autoapprove-risky", "editor-autoapprove-commands"]);
-    assert_eq!(issues[0].detail, "An AI agent runs npx, curl -s unprompted.");
+    assert_eq!(issues[0].detail.as_str(), Some("An AI agent runs npx, curl -s unprompted."));
 }
 
 #[test]
@@ -54,11 +54,11 @@ fn unreadable_settings_and_unmodelled_editors_leave_the_answer_unknown() {
     let found = Found { editors, unreadable: vec![listed_unreadable], not_modelled: vec!["Zed".to_string()] };
     let issues = check_editors(&found).unwrap();
     assert_eq!(ids_of(&issues), [SURFACE_UNREADABLE_ID, EDITORS_NOT_EXAMINED_ID]);
-    assert!(issues[0].detail.contains(&format!("/listed/unreadable.json; {}.", missing.display())));
+    assert!(issues[0].detail.with_surrogates_replaced().contains(&format!("/listed/unreadable.json; {}.", missing.display())));
     assert!(check_settings_file(&readable).unwrap().is_empty());
     let invalid_utf8 = sandbox.file("Other/settings.json", b"{\"task.allowAutomaticTasks\": \"o\xffn\"}").unwrap();
     let issues = check_settings_file(&invalid_utf8).unwrap();
-    assert_eq!(issues[0].title, "This editor automatic tasks are enabled");
+    assert_eq!(issues[0].title.as_str(), Some("This editor automatic tasks are enabled"));
 }
 
 #[test]

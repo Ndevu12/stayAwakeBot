@@ -92,6 +92,11 @@ def rules_url(owner_repo, quoted_branch, page=1):
     return f"{API}/repos/{owner_repo}/rules/branches/{quoted_branch}?per_page=100&page={page}"
 
 
+def wire(text):
+    """Write a path's text as JSON can carry it: text holding a lone surrogate as its code points."""
+    return {"points": [ord(ch) for ch in text]} if any(0xD800 <= ord(ch) < 0xE000 for ch in text) else text
+
+
 def workflows_url(owner_repo):
     return f"{API}/repos/{owner_repo}/contents/.github/workflows"
 
@@ -201,6 +206,19 @@ class EditorAndRemoteMatchMain(ProbeCase):
             found = editors.Found([editors.Editor(name, Path(path)) for name, path in e], [Path(p) for p in u], list(n))
             expected.append([issue.to_dict() for issue in editor.check_editors(find=lambda found=found: found)])
         self.assertEqual(self.probe(requests), expected)
+
+    @unittest.skipUnless(os.name == "posix", "names a file by bytes that are not UTF-8")
+    def test_settings_paths_that_are_not_utf8_are_named_as_main_names_them(self):
+        readable = self.work / os.fsdecode(b"ok\xff.json")
+        readable.write_bytes(b'{"task.allowAutomaticTasks": "on"}')
+        missing = self.work / os.fsdecode(b"gone\xe2\x82.json")
+        listed = self.work / os.fsdecode(b"listed\xed\xa0\x80")
+        found = editors.Found([editors.Editor("Odd", readable), editors.Editor("Gone", missing)], [listed], [])
+        expected = [issue.to_dict() for issue in editor.check_editors(find=lambda: found)]
+        self.assertIn("\udce2\udc82", expected[-1]["detail"])
+        request = {"ask": "check", "editors": [["Odd", wire(str(readable))], ["Gone", wire(str(missing))]],
+                   "unreadable": [wire(str(listed))], "not_modelled": []}
+        self.assertEqual(self.probe([request]), [expected])
 
     def test_branch_protection_is_graded_as_main_grades_it(self):
         requests = [{"ask": "protection", "classic": c, "rules": r} for c in CLASSIC for r in RULES]

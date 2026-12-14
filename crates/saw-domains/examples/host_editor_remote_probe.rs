@@ -11,6 +11,7 @@ use saw_domains::host::editors::{Editor, Found};
 use saw_domains::host::remote::branch_protection::from_settings;
 use saw_domains::host::remote::check_branch_protection;
 use saw_platform::network::{configuration, NetworkError, Request, Response};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::writing::{to_string, Style};
 use serde_json::{json, Value};
@@ -30,13 +31,35 @@ fn grade(request: &Value) -> Value {
     json!({"issues": grade_settings(text, request["name"].as_str().unwrap_or_default()).unwrap(), "helpers": helpers})
 }
 
-fn check(request: &Value) -> Value {
+/// Read a path given as JSON text, or as `{"points": [...]}` for a path whose text holds lone
+/// surrogates. Takes the value. Returns the path.
+#[cfg(unix)]
+fn path_of(value: &Value) -> PathBuf {
+    match value["points"].as_array() {
+        Some(points) => {
+            let text = SurrogateText::from_code_points(points.iter().filter_map(Value::as_u64).map(|point| point as u32).collect());
+            saw_platform::files::path_of_text(&text).expect("a path Python can name")
+        }
+        None => PathBuf::from(value.as_str().unwrap_or_default()),
+    }
+}
+
+/// Read a path given as JSON text. Takes the value. Returns the path.
+#[cfg(not(unix))]
+fn path_of(value: &Value) -> PathBuf {
+    PathBuf::from(value.as_str().unwrap_or_default())
+}
+
+/// Grade the editors given. Takes the request. Returns the findings, written as JSON that keeps
+/// lone surrogates.
+fn check(request: &Value) -> String {
     let editors: Vec<Editor> = request["editors"]
         .as_array()
-        .map(|items| items.iter().map(|pair| Editor { name: pair[0].as_str().unwrap_or_default().to_string(), settings: PathBuf::from(pair[1].as_str().unwrap_or_default()) }).collect())
+        .map(|items| items.iter().map(|pair| Editor { name: pair[0].as_str().unwrap_or_default().to_string(), settings: path_of(&pair[1]) }).collect())
         .unwrap_or_default();
-    let unreadable: Vec<PathBuf> = texts(&request["unreadable"]).into_iter().map(PathBuf::from).collect();
-    json!(check_editors(&Found { editors, unreadable, not_modelled: texts(&request["not_modelled"]) }).unwrap())
+    let unreadable: Vec<PathBuf> = request["unreadable"].as_array().map(|items| items.iter().map(path_of).collect()).unwrap_or_default();
+    let issues = check_editors(&Found { editors, unreadable, not_modelled: texts(&request["not_modelled"]) }).unwrap();
+    to_string(&issues, Style::LINE).unwrap()
 }
 
 fn protection(request: &Value) -> Value {
@@ -69,7 +92,10 @@ fn main() {
         let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
         let answer = match request["ask"].as_str().unwrap_or_default() {
             "grade" => grade(&request),
-            "check" => check(&request),
+            "check" => {
+                println!("{}", check(&request));
+                continue;
+            }
             "protection" => protection(&request),
             "remote" => remote(&request),
             other => json!({"error": format!("unknown question {other}")}),
