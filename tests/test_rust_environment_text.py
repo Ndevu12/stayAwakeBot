@@ -121,6 +121,7 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
                        env=started_with, check=True)
         self.assertEqual((self.work / "rust").read_bytes(), value)
         self.assertEqual((self.work / "rust").read_bytes(), (self.work / "main").read_bytes())
+        self.assertEqual((self.work / "rust.asked").read_bytes(), (self.work / "main").read_bytes())
 
     def test_git_receives_the_environment_main_gives_it(self):
         hooks, neutral = self.work / "hooks", self.work / "neutral" / "dir"

@@ -141,7 +141,7 @@ impl Asker for SystemAsker {
         let invocation = Invocation {
             program: PathBuf::from(program),
             args: args.to_vec(),
-            env: std::env::vars().collect(),
+            env: std::env::vars_os().collect(),
             timeout: self.timeout,
             ..Invocation::default()
         };

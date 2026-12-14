@@ -1,15 +1,16 @@
 //! Print the answers this process's environment gives for its home, its configuration, cache and
 //! state folders, one named variable and the path `SAW_PROBE_PATH` names with `~` expanded, each in
 //! the code points of Python's text. Given `child` and a file in place of a name, run a shell that
-//! writes the named variable's bytes to that file in the environment saw hands a program. Used to
-//! compare with `main`.
+//! writes the named variable's bytes to that file in the environment saw hands a program, once
+//! through the runner and once through the asker into the file with `.asked` added. Used to compare
+//! with `main`.
 
 use std::path::Path;
 use std::time::Duration;
 
 use saw_platform::env::Environment;
 use saw_platform::os_text::os_text;
-use saw_platform::programs::{Runner, SystemRunner};
+use saw_platform::programs::{Asker, Runner, SystemAsker, SystemRunner};
 use saw_platform::sandbox::paths::expand_user_path;
 
 fn points_of(path: &Path) -> Vec<u32> {
@@ -23,7 +24,12 @@ fn main() -> Result<(), String> {
         let file = args.next().ok_or("give the file")?;
         let argv = ["/bin/sh", "-c", "printf %s \"$SAW_PROBE_VARIABLE\" > \"$1\"", "sh", file.as_str()].map(String::from);
         let code = SystemRunner { timeout: Duration::from_secs(10) }.run(&argv, None).map_err(|e| e.to_string())?;
-        return if code == Some(0) { Ok(()) } else { Err(format!("the shell ended with {code:?}")) };
+        if code != Some(0) {
+            return Err(format!("the shell ended with {code:?}"));
+        }
+        let asked = argv.map(|arg| if arg == file { format!("{file}.asked") } else { arg });
+        let done = SystemAsker { timeout: Duration::from_secs(10) }.ask(&asked).ok_or("the shell did not finish")?;
+        return if done.succeeded() { Ok(()) } else { Err(format!("the shell ended with {:?}", done.code)) };
     }
     let env = Environment::from_process();
     let answer = serde_json::json!({
