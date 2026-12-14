@@ -93,7 +93,7 @@ fn git_lists_the_global_configuration_it_is_pointed_at() {
     let mut variables = isolated.sandbox().env().variables().clone();
     variables.insert("GIT_CONFIG_GLOBAL".into(), config.display().to_string());
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral").unwrap() };
-    let git = Git::new(folders, variables);
+    let git = Git::new(folders, saw_platform::env::os_variables_from(&variables));
     if git.program.is_none() {
         return;
     }
