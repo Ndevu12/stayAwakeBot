@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 /// Drop `.` parts and doubled separators from a path as `pathlib` does, keeping a start of exactly
-/// two separators. Takes the path. Returns it.
+/// two separators. Takes the path. Returns it, `.` for an empty one.
 pub fn tidy(path: PathBuf) -> PathBuf {
     let mut out = if starts_with_two_separators(&path) { PathBuf::from("//") } else { PathBuf::new() };
     for part in path.components() {
@@ -19,7 +19,7 @@ pub fn tidy(path: PathBuf) -> PathBuf {
             out.push(part.as_os_str());
         }
     }
-    out
+    if out.as_os_str().is_empty() { PathBuf::from(".") } else { out }
 }
 
 /// Tell whether a path starts with exactly two separators, a start `pathlib` keeps. Takes the path.
