@@ -32,7 +32,7 @@ fn stand_in_saws_own_hooks() -> SawsOwnHooks {
 
 /// Build the matchers. Takes every signature. Returns them.
 pub fn matchers(every: &[Signature]) -> MatcherSet {
-    let corroborators = || Corroborators::new(Box::new(|_| false));
+    let corroborators = || Corroborators::new(Box::new(|_| Ok(false)));
     let built: Vec<Box<dyn Matcher>> = vec![
         Box::new(ContentMatcher::new(corroborators())),
         Box::new(FilenameMatcher),
