@@ -30,6 +30,7 @@ impl Table {
 pub(super) struct Tables {
     pub space: Table,
     pub alnum: Table,
+    pub alpha: Table,
     pub printable: Table,
     pub line_boundary: Table,
     pub decimal: Table,
@@ -55,7 +56,7 @@ impl Tables {
     pub(super) fn lowered(&self, code: u32) -> Option<u32> {
         let index = self.lowercase.partition_point(|(_, last, _, _)| *last < code);
         let (first, _, step, shift) = self.lowercase.get(index).filter(|(first, _, _, _)| *first <= code)?;
-        ((code - first) % step == 0).then(|| u32::try_from(i64::from(code) + shift).ok()).flatten()
+        (code - first).is_multiple_of(*step).then(|| u32::try_from(i64::from(code) + shift).ok()).flatten()
     }
 }
 
@@ -76,6 +77,7 @@ fn read(text: &str) -> Result<Tables, String> {
             "python" | "unicode" | "assigned" => continue,
             "space" => &mut tables.space,
             "alnum" => &mut tables.alnum,
+            "alpha" => &mut tables.alpha,
             "printable" => &mut tables.printable,
             "line_boundary" => &mut tables.line_boundary,
             "decimal" => &mut tables.decimal,
@@ -104,7 +106,7 @@ fn read(text: &str) -> Result<Tables, String> {
         table.ranges.push((first, last, value));
     }
     let every = [
-        &tables.space, &tables.alnum, &tables.printable, &tables.line_boundary, &tables.decimal, &tables.cased, &tables.digit, &tables.identifier_start,
+        &tables.space, &tables.alnum, &tables.alpha, &tables.printable, &tables.line_boundary, &tables.decimal, &tables.cased, &tables.digit, &tables.identifier_start,
         &tables.identifier_continue, &tables.case_ignorable, &tables.final_sigma_cased, &tables.control_or_line_separator, &tables.name_mark,
     ];
     let lists = [&tables.full_lowerings, &tables.other_cases, &tables.casefolds, &tables.uppercases, &tables.titles_unlike_capitals];
