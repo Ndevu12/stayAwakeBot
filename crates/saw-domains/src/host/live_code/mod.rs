@@ -111,7 +111,7 @@ impl LiveCodeFinder {
             processes_by_pid.insert(process.pid, process);
         }
         for process in &snapshot.processes {
-            if process.argv_unreadable || process.argv.is_empty() || process.identity.as_ref().is_some_and(|identity| identity.zombie) {
+            if process.argv_unreadable || process.identity.as_ref().is_some_and(|identity| identity.zombie) {
                 continue;
             }
             let mut graded = None;

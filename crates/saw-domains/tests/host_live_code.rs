@@ -98,6 +98,14 @@ fn a_process_whose_code_cannot_be_graded_is_still_found_running_a_gone_program()
 }
 
 #[test]
+fn a_program_gone_from_disk_is_found_with_no_arguments_at_all() {
+    let bare = table(vec![process(5, &[]), process(6, &[]), process(7, &["cat"])]);
+    let findings = finder(&[5, 7]).find(&bare).unwrap();
+    let shown: Vec<(u32, &str)> = findings.found.iter().map(|live| (live.process.pid, live.reason.as_str())).collect();
+    assert_eq!(shown, vec![(5, "a program that is no longer on this disk"), (7, "a program that is no longer on this disk")]);
+}
+
+#[test]
 fn the_shipped_port_programs_load_and_a_list_missing_a_part_is_refused() {
     assert!(port_programs().unwrap().helpers.contains("erl_child_setup"));
     let shipped = include_str!("../../../src/stayawake/bots/security/data/erlang_port_programs.yml");

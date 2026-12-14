@@ -1,9 +1,10 @@
 """saw-domains picks the running processes that hold code with no file behind it as main's livecode does, and the audit
 reports them as main's does, on the same process tables.
 
-One difference is named, and shown against main's own answer. A process whose code cannot be graded no longer stops
-the whole check: it is reported as not examined while every other process is still graded, where main raises and reports
-nothing found. The rebuild's answer is main's finder with that difference, built from main's own parts."""
+Two differences are named, and each is shown against main's own answer. A process whose code cannot be graded no longer
+stops the whole check: it is reported as not examined while every other process is still graded, where main raises and
+reports nothing found. A process running a program gone from disk is found with no arguments at all, where main skips
+it. The rebuild's answer is main's finder with those two differences, built from main's own parts."""
 import contextlib
 import json
 import os
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.security import erlang_port, livecode
@@ -88,15 +90,15 @@ def _found(find) -> dict:
 
 
 def _rebuilt_find(snap: Snapshot, grades: dict) -> tuple[list, list]:
-    """Main's `live_code_processes` with the rebuild's difference: each process is graded on its own. Takes the table and
-    the grades already made. Returns what is found in main's `LiveCode` and the processes whose code could not be graded
-    with what stopped them."""
+    """Main's `live_code_processes` with the rebuild's two differences: each process is graded on its own, and a program
+    gone from disk is found with no arguments at all. Takes the table and the grades already made. Returns what is found
+    in main's `LiveCode` and the processes whose code could not be graded with what stopped them."""
     found, not_graded = [], []
     if not snap.supported or not snap.processes:
         return found, not_graded
     processes_by_pid = {process.pid: process for process in snap.processes}
     for process in snap.processes:
-        if process.argv_unreadable or not process.argv or (process.identity is not None and process.identity.zombie):
+        if process.argv_unreadable or (process.identity is not None and process.identity.zombie):
             continue
         invocation = resolve_invocation(process.argv)
         graded = stopped = None
@@ -194,10 +196,18 @@ def _process_tables() -> list[tuple[dict, list | None, int]]:
                 Process(4, ("node", "-")), Process(5, ("bash", "-c", blinding))), [], 2),
         (_table(Process(1, ("node", "-e", blinding)), Process(2, ("node", "app.js"))), [1], 1),
         (_table(*(Process(pid, ("node", "-e", blinding)) for pid in range(20, 31))), [], 1),
+        (_table(Process(80, ()), Process(81, ("cat",)), Process(82, ()), Process(83, ("node", "-e", loader))), [80, 81], 2),
+        (_table(Process(80, ()), Process(81, ("cat",))), [], 1),
+        (_table(Process(84, (), False, Identity(84, 1, uid, 1, zombie=True)), Process(85, (), True), Process(86, ())), [84, 85], 1),
+        (_table(Process(87, ()), Process(88, ("node", "-e", blinding))), [87], 1),
     ]
     for chain in _erlang_tables():
         tables += [(_table(*chain), [], 1), (_table(*chain), [chain[-1].pid], 1)]
     return tables
+
+
+def _bare_pids(request: dict) -> set[int]:
+    return {item["pid"] for item in request["snapshot"]["processes"] if not item["argv"]}
 
 
 @unittest.skipUnless(shutil.which("cargo"), "needs cargo")
@@ -207,7 +217,7 @@ class LiveCodeMatchesMain(ProbeCase):
 
     @staticmethod
     def answers(request: dict) -> tuple[dict, dict]:
-        """Main's answer and the rebuild's, which is main's with the named difference. Takes the request. Returns
+        """Main's answer and the rebuild's, which is main's with the two named differences. Takes the request. Returns
         both."""
         snapshot = _unwired(request["snapshot"])
         gone = request["gone"]
@@ -235,11 +245,12 @@ class LiveCodeMatchesMain(ProbeCase):
         return {"found": main_found, "issues": main_issues}, {"found": rebuilt_found, "issues": rebuilt_issues}
 
     def assertSameAsRebuiltMain(self, request: dict, answer: dict):
-        """Assert the probe answers as main does where the difference does not apply, and as main with the difference
-        where it does, which main's own answer must then show."""
+        """Assert the probe answers as main does where neither difference applies, and as main with the differences
+        where one does, which main's own answer must then show."""
         main, rebuilt = self.answers(request)
         self.assertEqual(answer, rebuilt)
-        differs = any("stopped" in look for look in main["found"])
+        differs = any("stopped" in look for look in main["found"]) or any(
+            item[0] in _bare_pids(request) for look in rebuilt["found"] for item in look.get("found", ()))
         if differs:
             self.assertNotEqual(main, rebuilt, "the named difference no longer shows against main")
         else:
@@ -280,10 +291,20 @@ class LiveCodeMatchesMain(ProbeCase):
                     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]),
                     subprocess.Popen([sys.executable, "-"], stdin=subprocess.PIPE),
                     subprocess.Popen([str(sleeper), "60"]), subprocess.Popen([shutil.which("sleep"), "60"])]
+        bare = self.work / "bare"
+        shutil.copy2(shutil.which("cat"), bare)
+        if shutil.which("perl"):
+            children.append(subprocess.Popen(["perl", "-e", 'exec {$ARGV[0]} ""', str(bare)], stdin=subprocess.PIPE))
         for child in children:
             self.addCleanup(lambda child=child: (child.kill(), child.wait()))
-        sleeper.unlink()
         expected = {child.pid: tuple(map(str, child.args)) for child in children}
+        expected.update({child.pid: () for child in children[6:]})
+        for _ in range(200):
+            if all(Path(f"/proc/{pid}/exe").resolve() != Path("/usr/bin/perl").resolve() for pid in expected):
+                break
+            time.sleep(0.05)
+        sleeper.unlink()
+        bare.unlink()
         for _ in range(200):
             listed = [p for p in procsnap.snapshot().processes if expected.get(p.pid) == tuple(p.argv)]
             if len(listed) == len(expected):
@@ -295,7 +316,7 @@ class LiveCodeMatchesMain(ProbeCase):
         answer, = self.probe([request])
         self.assertSameAsRebuiltMain(request, answer)
         self.assertEqual(sorted(item[0] for item in answer["found"][0]["found"]),
-                         sorted(child.pid for child in (children[0], children[1], children[3], children[4])))
+                         sorted(child.pid for child in (children[0], children[1], children[3], children[4], *children[6:])))
 
     def test_the_port_programs_read_as_mains_do(self):
         shipped = erlang_port.PROGRAMS_FILE.read_text(encoding="utf-8")
