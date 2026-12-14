@@ -1,9 +1,11 @@
-//! The autorun monitor: catches a novel foothold in a known start-up location without a signature,
-//! by fusing novelty against a baseline, provenance, content shape and correlation per entry.
+//! The programs this machine starts on its own. The autorun monitor catches a novel foothold in a
+//! known start-up location without a signature, by fusing novelty against a baseline, provenance,
+//! content shape and correlation per entry.
 
 pub mod baseline;
 pub mod entry;
 pub mod grade;
+pub mod provenance;
 
 use std::collections::HashMap;
 

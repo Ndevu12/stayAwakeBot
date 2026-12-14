@@ -16,6 +16,7 @@ pub mod json;
 pub mod jsonc;
 pub mod local_time;
 pub mod numbers;
+pub mod pathsafe;
 pub mod patterns;
 pub mod posix_paths;
 pub mod program_text;
