@@ -32,17 +32,21 @@ State read earlier in the session is a belief. Read it again at each publish.
   with no pull request, unless the maintainer asks for it now.
 - Before starting an issue, look for an open pull request or a branch pushed today that already
   covers it. Another agent may be on it.
+- Before writing code in `saw-detect`, `saw-engine`, `saw-domains` or `saw-act`, name each question
+  the change answers that the agreed slice plan does not. Each one goes to the maintainer before the
+  code is written (`crates/README.md`). The checker cannot see this one.
 
 ## 3. The text
 
 ```sh
 git diff origin/<base> > change.diff
 python3 .claude/skills/before-publishing/doc_rules_check.py change.diff --commit message.txt --pr body.md
+python3 .claude/skills/before-publishing/wording_check.py change.diff
 ```
 
-- It must print `0 problem(s)`. The checker is a net, not the judge: read every doc line you added
-  and every sentence of the body, and cut anything that says how saw decides, why, or a limit someone
-  could tune against.
+- It must print `0 problem(s)`. The checker is a net, not the judge: read every doc line you added,
+  every sentence of the body and of every commit message on the branch, and cut anything that says
+  how saw decides, why, a gap in what it reads, or a limit someone could tune against.
 - Commit message: a title, plus at most one short sentence. Pull requests merge with merge commits,
   so every commit message on the branch lands on the base.
 - Pull request body: two or three one-sentence paragraphs (what changed, what the reader sees, what
@@ -50,7 +54,8 @@ python3 .claude/skills/before-publishing/doc_rules_check.py change.diff --commit
   function names, and no mention of a private tracker.
 - No assistant attribution anywhere. `grep -E 'Co-Authored-By|Claude-Session|Generated with|claude.ai/code|Made with Cursor|🤖'`
   over the message and the body finds nothing.
-- Run the private wording check as well, where you have it.
+- `python3 .claude/skills/before-publishing/wording_check.py change.diff`, then the same on the
+  body and on each commit message. Each must print `0 break a rule`.
 
 ## 4. The tests
 
