@@ -1,10 +1,10 @@
-//! Names an operating-system error as Python names the exception it raises for it.
+//! Names the kind of an operating-system error, as main names the exception it raises for it.
 
 use std::io::{self, ErrorKind};
 
-/// Name an operating-system error as Python names the exception it raises for it. Takes the error.
-/// Returns the name.
-pub fn python_error_name(error: &io::Error) -> &'static str {
+/// Name the kind of an operating-system error, as main names the exception it raises for it. Takes
+/// the error. Returns the name.
+pub fn error_kind_name(error: &io::Error) -> &'static str {
     named_by_number(error).unwrap_or_else(|| named_by_kind(error.kind()))
 }
 

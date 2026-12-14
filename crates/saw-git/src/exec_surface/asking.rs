@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::config::Reader;
-use super::places::python_path;
+use saw_platform::sandbox::paths::tidy;
 use saw_platform::programs::Finished;
 use crate::{Context, Request};
 
@@ -24,7 +24,7 @@ pub struct RepositorySettings {
 
 /// Turn the bytes git printed for a path into the path. Takes the bytes. Returns the path.
 fn path_of(bytes: &[u8]) -> PathBuf {
-    python_path(&String::from_utf8_lossy(bytes))
+    tidy(PathBuf::from(String::from_utf8_lossy(bytes).into_owned()))
 }
 
 impl Reader<'_> {

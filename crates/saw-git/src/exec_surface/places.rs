@@ -1,24 +1,11 @@
-//! Writes, resolves and names the paths a reading of a repository's settings meets, as main's
-//! Python writes and resolves them.
+//! Writes, resolves and names the paths a reading of a repository's settings meets, as main writes
+//! and resolves them.
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::{self, Follow};
-use saw_platform::sandbox::paths::{expand_user, real_path};
-
-/// Write text as Python's `Path` holds it: empty and `.` parts dropped, a leading `//` kept.
-/// Takes the text. Returns the path.
-pub fn python_path(text: &str) -> PathBuf {
-    let root = match (text.starts_with('/'), text.starts_with("//") && !text.starts_with("///")) {
-        (true, true) => "//",
-        (true, false) => "/",
-        _ => "",
-    };
-    let parts: Vec<&str> = text.split('/').filter(|part| !part.is_empty() && *part != ".").collect();
-    let written = format!("{root}{}", parts.join("/"));
-    PathBuf::from(if written.is_empty() { ".".to_string() } else { written })
-}
+use saw_platform::sandbox::paths::{expand_user, real_path, tidy};
 
 /// Normalise a path's text as `os.path.normpath` does. Takes the text. Returns it.
 pub fn normpath(text: &str) -> String {
@@ -71,7 +58,7 @@ pub fn expanded_user(value: &str, home: Option<&Path>) -> String {
 /// the home folder. Returns the path, `~` expanded and normalised.
 pub fn resolve(base: &Path, value: &str, home: Option<&Path>) -> PathBuf {
     let expanded = expanded_user(value, home);
-    python_path(&normpath(&join_text(base, &expanded)))
+    tidy(PathBuf::from(normpath(&join_text(base, &expanded))))
 }
 
 /// Find the file the system opens for a path from configuration, if it differs from the one
@@ -82,7 +69,7 @@ pub fn opened_instead(base: &Path, value: &str, home: Option<&Path>) -> Option<P
     std::fs::canonicalize(&joined).ok()?;
     let opened = real_path(Path::new(&joined));
     let as_written = real_path(Path::new(&normpath(&joined)));
-    (opened.as_os_str() != as_written.as_os_str()).then(|| python_path(&opened.to_string_lossy()))
+    (opened.as_os_str() != as_written.as_os_str()).then(|| tidy(PathBuf::from(opened.to_string_lossy().into_owned())))
 }
 
 /// Give a path's parent as Python's `Path.parent` does. Takes the path. Returns the parent, the
