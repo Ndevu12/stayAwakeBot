@@ -158,6 +158,11 @@ class CredentialCheckMatchesMain(ProbeCase):
         settings = Path(request["env"]["HOME"], "locked", ".git", "config")
         settings.chmod(0)
         self.addCleanup(settings.chmod, 0o600)
+        self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
+
+    def assert_main_calls_it_unused_and_the_rebuild_cannot_tell(self, request):
+        """Assert main reads a settings file it could not read as holding nothing, and the rebuild
+        says it could not tell. Takes the request."""
         [mains] = self.main_answer(request)["issues"]
         self.assertEqual(mains["id"], "cached-github-keychain")
         self.assertIn("Git does not read it, so it looks unused.", mains["detail"])
@@ -166,6 +171,28 @@ class CredentialCheckMatchesMain(ProbeCase):
         self.assertEqual(rusts["id"], "cached-github-keychain")
         self.assertIn("Could not tell whether HTTPS auth is in use", rusts["detail"])
         self.assertNotIn("Git does not read it", rusts["detail"])
+
+    def test_repository_settings_that_are_not_a_regular_file_leave_https_use_unknown_where_main_calls_it_unused(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        for kind in ("folder", "pipe"):
+            with self.subTest(kind=kind):
+                request = self.home(bus=found, repos=("odd",))
+                self.repository(request, "odd", "")
+                settings = Path(request["env"]["HOME"], "odd", ".git", "config")
+                settings.unlink()
+                settings.mkdir() if kind == "folder" else os.mkfifo(settings)
+                self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads a mode-000 settings file")
+    def test_a_home_settings_file_git_cannot_read_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found, gitconfig="[credential]\n\thelper = libsecret\n")
+        settings = Path(request["env"]["HOME"], ".gitconfig")
+        settings.chmod(0)
+        self.addCleanup(settings.chmod, 0o600)
+        self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
 
     def test_a_secret_store_run_by_gnome_keyring_counts_as_searching_locked_items(self):
         program = self.work / "gnome-keyring-daemon"

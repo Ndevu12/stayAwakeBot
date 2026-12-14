@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, settings_with_origin, SettingEntry};
-use saw_platform::files::presence::{is_folder, is_regular_file};
+use saw_platform::files::presence::{exists, is_folder, is_regular_file};
 use saw_platform::files::{open_regular, read_regular, Follow};
 use saw_utils::characters::lowercase_text;
 use saw_utils::numbers::int_from_text;
@@ -93,10 +93,19 @@ fn pointed_git_dir(repo: &Path, dot_git: &Path) -> Option<PathBuf> {
     Some(repo.join(stripped(target)))
 }
 
+/// Tell whether a regular settings file is at a path. Takes the path. Returns the answer, or none
+/// when something else is there or that could not be told.
+fn settings_file_present(path: &Path) -> Option<bool> {
+    if !exists(path).ok()? {
+        return Some(false);
+    }
+    is_file(path)?.then_some(true)
+}
+
 /// List the settings files git reads for a repository itself: its shared `config` and, when that
 /// turns on `extensions.worktreeConfig`, its worktree's `config.worktree`. Takes what the check
-/// looks at and the repository. Returns them, or none for an unreadable git directory or shared
-/// settings file.
+/// looks at and the repository. Returns them, or none for an unreadable git directory or a settings
+/// file that is there but is not a regular file.
 pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec<PathBuf>> {
     let dot_git = repo.join(".git");
     let git_dir = if is_folder(&dot_git).ok()? {
@@ -114,14 +123,18 @@ pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec
         git_dir.clone()
     };
     let shared = common.join("config");
-    if !is_file(&shared)? {
+    if !settings_file_present(&shared)? {
         return Some(Vec::new());
     }
     let worktree = git_dir.join("config.worktree");
-    if !is_file(&worktree)? {
+    let worktree_present = settings_file_present(&worktree);
+    if worktree_present == Some(false) {
         return Some(vec![shared]);
     }
-    if file_turns_on(host.git, &shared, "extensions.worktreeConfig")? { Some(vec![shared, worktree]) } else { Some(vec![shared]) }
+    if !file_turns_on(host.git, &shared, "extensions.worktreeConfig")? {
+        return Some(vec![shared]);
+    }
+    worktree_present.map(|_| vec![shared, worktree])
 }
 
 /// List the helper and include settings a repository's own settings files hold, in git's order.
