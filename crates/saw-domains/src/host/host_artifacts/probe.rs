@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::files::presence::{Grade, exists, folders_in, grade, is_folder, is_regular_file, names_in};
 use saw_platform::files::path_text;
-use saw_platform::search_paths::variable;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
 use super::locations::{global_folders, shown, temp_folders};
@@ -82,14 +81,14 @@ pub fn look_over_the_host(host: &HostFacts, judges: &dyn ArtifactJudges) -> Evid
 /// host's facts. Returns the name, or none when either part is not known.
 fn host_user_tag(host: &HostFacts) -> Option<SurrogateText> {
     let host_name = host.host_name.as_ref()?.view().split_where(|point| point == u32::from('.')).into_iter().next()?;
-    let user_name = host.user_name.as_deref()?;
+    let user_name = host.user_name.as_ref()?.view();
     if host_name.is_empty() || user_name.is_empty() {
         return None;
     }
-    let mut tag = SurrogateTextBuilder::with_capacity(host_name.point_count() + user_name.len() + 1);
+    let mut tag = SurrogateTextBuilder::with_capacity(host_name.point_count() + user_name.point_count() + 1);
     tag.push_view(host_name);
     tag.push_char('$');
-    tag.push_str(user_name);
+    tag.push_view(user_name);
     Some(tag.finish())
 }
 
@@ -136,8 +135,7 @@ impl Evidence {
     }
 
     fn sideloaded_python(&mut self, host: &HostFacts) -> Option<PathBuf> {
-        let local = variable(host.environment.variables(), "LOCALAPPDATA").filter(|local| !local.is_empty())?;
-        let mut parents = vec![PathBuf::from(local)];
+        let mut parents = vec![host.environment.untrimmed_path("LOCALAPPDATA")?];
         for _depth in 0..3 {
             for parent in &parents {
                 let candidate = parent.join(SIDELOADED_PYTHON);

@@ -1,6 +1,9 @@
 //! Chooses the proxy a request goes through from the proxy environment variables.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
+
+use crate::os_text::os_text;
 
 /// The proxy one request goes through.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +105,31 @@ pub fn parse_proxy(proxy: &str) -> Result<(Option<String>, Option<String>, Strin
         None => (None, None),
     };
     Ok((user, password, hostport.to_string()))
+}
+
+/// Read the environment in the text the proxy choice reads, in its order: each name and value in
+/// the text Python's `os.environ` holds, each byte that is not text written in the replacement
+/// character. Every variable is kept: a proxy variable that is not UTF-8 is never passed over as
+/// unset, and a replaced `no_proxy` entry matches no host, like the lone surrogate Python keeps
+/// there. Takes the host a request goes to, with its port when it has one, and the environment in
+/// the operating system's form, in its order. Returns the text, or why the proxy cannot be read:
+/// the https proxy the request would go through holds bytes that are not text.
+pub fn proxy_environment(host: &str, environment: &[(OsString, OsString)]) -> Result<Vec<(String, String)>, String> {
+    let mut text = Vec::with_capacity(environment.len());
+    let mut not_text = Vec::new();
+    for (name, value) in environment {
+        let value_text = os_text(value).with_surrogates_replaced();
+        if value.to_str().is_none() {
+            not_text.push(value_text.clone());
+        }
+        text.push((os_text(name).with_surrogates_replaced(), value_text));
+    }
+    let proxies = proxies_from(&text);
+    let goes_through_one_not_text = proxies.get("https").is_some_and(|chosen| not_text.contains(chosen));
+    if goes_through_one_not_text && (host.is_empty() || !bypass(host, &proxies)) {
+        return Err("the https proxy setting is not text".into());
+    }
+    Ok(text)
 }
 
 /// Return the proxy for a request to a host, none to go direct, or why the proxy cannot be read.

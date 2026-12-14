@@ -6,8 +6,8 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 
 use saw_platform::files::path_text;
 use saw_platform::files::presence::canonical_id;
-use saw_platform::search_paths::variable;
-use saw_utils::posix_paths::{code_points, normalised};
+use saw_platform::os_text::os_text;
+use saw_utils::posix_paths::normalised;
 use saw_utils::windows_paths;
 
 use super::HostFacts;
@@ -37,18 +37,18 @@ pub fn shown(path: &Path) -> String {
 }
 
 fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
-    let variables = host.environment.variables();
+    let env = &host.environment;
     let mut roots: Vec<PathBuf> = DECLARED_PREFIXES
         .iter()
-        .filter_map(|name| variable(variables, name))
-        .filter(|raw| usable_prefix(raw, host.windows))
+        .filter_map(|name| env.os_value(name))
+        .filter(|raw| usable_prefix(&os_text(raw).code_points(), host.windows))
         .map(PathBuf::from)
         .collect();
     if host.windows {
         for name in WINDOWS_PREFIX_ROOTS {
-            if let Some(root) = variable(variables, name).filter(|root| !root.is_empty()) {
-                roots.push(Path::new(root).join("npm"));
-                roots.push(Path::new(root).join("nodejs"));
+            if let Some(root) = env.untrimmed_path(name) {
+                roots.push(root.join("npm"));
+                roots.push(root.join("nodejs"));
             }
         }
     } else {
@@ -58,15 +58,16 @@ fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
 }
 
 /// Tell whether a declared prefix may be acted on: absolute and already written in its normal form.
-fn usable_prefix(raw: &str, windows: bool) -> bool {
-    if raw.trim().is_empty() {
+/// Takes the prefix as Python's text, its code points, and whether the rules are Windows'. Returns
+/// the answer.
+fn usable_prefix(points: &[u32], windows: bool) -> bool {
+    if points.iter().all(|point| char::from_u32(*point).is_some_and(char::is_whitespace)) {
         return false;
     }
-    let points = code_points(raw);
     if windows {
-        return windows_paths::is_absolute(&points) && windows_paths::normalised(&points) == points;
+        return windows_paths::is_absolute(points) && windows_paths::normalised(points) == points;
     }
-    raw.starts_with('/') && normalised(&points) == points
+    points.first() == Some(&u32::from('/')) && normalised(points) == points
 }
 
 /// Keep one path per real folder, then put them in the order of their names.

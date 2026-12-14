@@ -118,6 +118,22 @@ mod not_utf8 {
     }
 
     #[test]
+    fn a_login_name_that_is_not_utf8_is_read_as_python_holds_it() {
+        let isolated = Isolated::new("not-utf8-login").unwrap();
+        let env = environment_with(&isolated, &[("LOGNAME", bytes(b"d\xffev")), ("USER", bytes(b"other"))]);
+        let name = saw_platform::host_names::login_name(&env).unwrap();
+        assert_eq!(name.code_points(), [0x64, 0xdcff, 0x65, 0x76]);
+    }
+
+    #[test]
+    fn a_ci_variable_that_is_not_utf8_is_on() {
+        let isolated = Isolated::new("not-utf8-ci").unwrap();
+        assert!(environment_with(&isolated, &[("CI", bytes(b"\xff"))]).is_ci());
+        assert!(!environment_with(&isolated, &[("CI", bytes(b" off "))]).is_ci());
+        assert!(!environment_with(&isolated, &[("CI", bytes(b" "))]).is_ci());
+    }
+
+    #[test]
     fn the_acting_account_keeps_a_home_that_is_not_utf8() {
         let isolated = Isolated::new("not-utf8-operator").unwrap();
         let env = environment_with(&isolated, &[("HOME", bytes(b"/home/\xff"))]);

@@ -194,9 +194,11 @@ impl Environment {
         truthy(self.get(CLICOLOR_FORCE).as_deref())
     }
 
-    /// Tell whether this runs under CI.
+    /// Tell whether this runs under CI, the variable read in the text Python's `os.environ` holds:
+    /// a value that is not UTF-8 counts as on, matching main.
     pub fn is_ci(&self) -> bool {
-        truthy(self.get(CI).as_deref())
+        let value = self.text(CI).map(|value| value.with_surrogates_replaced());
+        truthy(value.as_deref().map(|value| value.trim_matches(is_space)))
     }
 
     /// Tell whether live output was asked off.

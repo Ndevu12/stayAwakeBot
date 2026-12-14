@@ -28,7 +28,8 @@ fn main() -> Result<(), String> {
                     timeout: Duration::from_secs(5),
                     ..Request::default()
                 };
-                match network::fetch(&request, &env) {
+                let os_env: Vec<(std::ffi::OsString, std::ffi::OsString)> = env.iter().map(|(name, value)| (name.into(), value.into())).collect();
+                match network::fetch(&request, &os_env) {
                     Ok(r) => json!({"status": r.status}),
                     Err(NetworkError::Failed { code, .. }) => json!({"error": "failed", "code": code}),
                     Err(NetworkError::NotHttps) => json!({"error": "NotHttps"}),
