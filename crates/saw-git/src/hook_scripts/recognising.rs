@@ -3,7 +3,9 @@
 
 use std::sync::LazyLock;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError, escape};
+use saw_utils::shell_words::{split, Splitting};
 
 use super::writing::{parts, writers};
 use super::{EVENTS, MARKER};
@@ -47,4 +49,24 @@ pub fn is_exactly_saws(script: &str) -> Result<bool, PatternError> {
         }
     }
     Ok(false)
+}
+
+/// Give the `saw` command an unmodified hook script runs, split into shell words.
+/// Takes the script. Returns the words, none for a script that is not exactly saw's or whose command
+/// does not split, or why the search stopped.
+pub fn saw_command(script: &str) -> Result<Option<Vec<String>>, PatternError> {
+    for pattern in SCRIPTS.as_ref().map_err(Clone::clone)? {
+        let Some(found) = pattern.match_at(script, 0)? else { continue };
+        let command = found.group(command_group(pattern.source())).unwrap_or("");
+        let how = Splitting { operators: false, comments: false };
+        return Ok(split(command, how).ok().map(|words| words.iter().map(SurrogateText::with_surrogates_replaced).collect()));
+    }
+    Ok(None)
+}
+
+/// Number the group that captures the `saw` command in a script pattern: every named group opened
+/// before it counts. Takes the pattern's source. Returns the number.
+fn command_group(source: &str) -> usize {
+    let before = source.find("(?P<command>").unwrap_or(0);
+    source[..before].matches("(?P<").count() + 1
 }

@@ -3,6 +3,7 @@
 
 pub mod app_data;
 pub mod autorun;
+pub mod coverage;
 pub mod document;
 pub mod editors;
 pub mod live_processes;
