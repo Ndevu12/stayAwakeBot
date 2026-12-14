@@ -11,8 +11,10 @@ MUTATION_SEED = 20261214
 FLIPS_PER_ARCHIVE = 300
 TRUNCATIONS_PER_ARCHIVE = 40
 # The refusals the Rust may give where zipfile reads on: disk numbers and entry counts zipfile does
-# not read, a recorded size larger than the data, and a deflate stream that never ends.
-STRICTER_THAN_ZIPFILE = {"SpansDisks", "CorruptDirectory", "SizeMismatch", "CorruptDeflate"}
+# not read, a recorded size larger than the data, and a deflate stream that never ends. The Rust
+# also refuses a local header whose compression method differs from the central directory's. The
+# newest Python refuses it too. Older Python versions read that entry on.
+STRICTER_THAN_ZIPFILE = {"SpansDisks", "CorruptDirectory", "SizeMismatch", "CorruptDeflate", "MethodMismatch"}
 
 
 def zipfile_answer(path) -> dict:

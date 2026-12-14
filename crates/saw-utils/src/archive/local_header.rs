@@ -23,6 +23,9 @@ pub(crate) fn seek_to_entry_data<R: Read + Seek>(source: &mut R, entry: &Archive
     if flags & ENCRYPTED_FLAG != 0 {
         return Err(ArchiveError::Encrypted);
     }
+    if u16_at(&header, 8) != entry.compression.method() {
+        return Err(ArchiveError::MethodMismatch);
+    }
     let name_length = u64::from(u16_at(&header, 26));
     let extra_length = u64::from(u16_at(&header, 28));
     let raw_name = read_field(source, name_length, ArchiveError::CorruptLocalHeader)?;

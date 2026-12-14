@@ -21,6 +21,14 @@ impl Compression {
             other => Err(ArchiveError::UnsupportedCompression(other)),
         }
     }
+
+    /// Give the ZIP method number of the compression. Returns the number.
+    pub(crate) fn method(self) -> u16 {
+        match self {
+            Compression::Stored => 0,
+            Compression::Deflated => 8,
+        }
+    }
 }
 
 /// One entry of an archive, as its central directory records it.

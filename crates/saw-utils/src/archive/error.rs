@@ -39,6 +39,8 @@ pub enum ArchiveError {
     CorruptLocalHeader,
     /// An entry's local header names a different file than the central directory.
     NameMismatch,
+    /// An entry's local header records a different compression method than the central directory.
+    MethodMismatch,
     /// An entry's data holds more or fewer bytes than its header records.
     SizeMismatch,
     /// An entry's CRC-32 differs from the one its header records.
@@ -93,6 +95,9 @@ impl fmt::Display for ArchiveError {
             ArchiveError::OverlappingEntries => write!(formatter, "overlapping entries"),
             ArchiveError::CorruptLocalHeader => write!(formatter, "corrupt local file header"),
             ArchiveError::NameMismatch => write!(formatter, "the local header and the central directory name different files"),
+            ArchiveError::MethodMismatch => {
+                write!(formatter, "the local header and the central directory record different compression methods")
+            }
             ArchiveError::SizeMismatch => write!(formatter, "an entry's size differs from its header"),
             ArchiveError::ChecksumMismatch => write!(formatter, "bad CRC-32"),
             ArchiveError::CorruptDeflate => write!(formatter, "corrupt deflate stream"),

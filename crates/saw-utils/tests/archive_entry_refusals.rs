@@ -43,6 +43,13 @@ fn a_corrupt_local_header_is_refused() {
 }
 
 #[test]
+fn a_local_header_with_another_compression_method_is_refused() {
+    let built = stored_and_deflated();
+    assert_eq!(read_entry(patched(built.bytes.clone(), built.local_headers[0] + 8, &[8, 0]), 0), Err(ArchiveError::MethodMismatch));
+    assert_eq!(read_entry(patched(built.bytes, built.local_headers[1] + 8, &[0, 0]), 1), Err(ArchiveError::MethodMismatch));
+}
+
+#[test]
 fn a_local_header_naming_another_file_is_refused() {
     let built = stored_and_deflated();
     assert_eq!(read_entry(patched(built.bytes.clone(), built.local_headers[0] + 30, b"S"), 0), Err(ArchiveError::NameMismatch));
