@@ -18,6 +18,7 @@ pub mod local_time;
 pub mod numbers;
 pub mod pathsafe;
 pub mod patterns;
+pub mod plist;
 pub mod posix_paths;
 pub mod program_text;
 pub mod read_error;

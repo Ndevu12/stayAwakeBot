@@ -58,6 +58,7 @@ crates = [
   "miniz_oxide",
   "proc-macro2",
   "quote",
+  "roxmltree",
   "serde",
   "serde_core",
   "serde_derive",
