@@ -8,6 +8,11 @@ publish.workspace = true
 [dependencies]
 saw-model = { path = "../saw-model" }
 saw-engine = { path = "../saw-engine" }
+saw-platform = { path = "../saw-platform" }
+saw-utils = { path = "../saw-utils" }
+
+[dev-dependencies]
+serde_json = "1"
 
 [lints]
 workspace = true
