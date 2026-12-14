@@ -125,6 +125,8 @@ class CredentialCheckMatchesMain(ProbeCase):
             self.home(bus=unlocked),
             self.home(bus={**collections("/a/one")}),
             self.home(files={".git-credentials": "https://u:t@gitlab.com\n"}),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = libsecret\n", env={"GIT_CONFIG_SYSTEM": os.devnull}),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = libsecret\n", env={"GIT_CONFIG_GLOBAL": os.devnull}),
         ]
         in_repo = self.home(bus=found, gitconfig="[credential]\n\thelper = store\n", repos=("plain", "linked", "gone"))
         self.repository(in_repo, "plain", "[credential]\n\thelper = libsecret\n")
@@ -153,12 +155,14 @@ class CredentialCheckMatchesMain(ProbeCase):
     def test_a_repository_settings_file_git_cannot_read_leaves_https_use_unknown_where_main_calls_it_unused(self):
         login = "/org/freedesktop/secrets/collection/login"
         found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
-        request = self.home(bus=found, repos=("locked",))
-        self.repository(request, "locked", "[credential]\n\thelper = libsecret\n")
-        settings = Path(request["env"]["HOME"], "locked", ".git", "config")
-        settings.chmod(0)
-        self.addCleanup(settings.chmod, 0o600)
-        self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
+        for name in ("locked", "a\nb"):
+            with self.subTest(name=name):
+                request = self.home(bus=found, repos=(name,))
+                self.repository(request, name, "[credential]\n\thelper = libsecret\n")
+                settings = Path(request["env"]["HOME"], name, ".git", "config")
+                settings.chmod(0)
+                self.addCleanup(settings.chmod, 0o600)
+                self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
 
     def assert_main_calls_it_unused_and_the_rebuild_cannot_tell(self, request):
         """Assert main reads a settings file it could not read as holding nothing, and the rebuild

@@ -68,6 +68,29 @@ fn a_folder_named_as_the_settings_file_is_unknown_not_empty() {
 }
 
 #[test]
+fn a_locked_settings_file_under_a_folder_with_a_line_break_in_its_name_is_unknown() {
+    if running_as_root() {
+        eprintln!("skipped a_locked_settings_file_under_a_folder_with_a_line_break_in_its_name_is_unknown: root reads a mode-000 file");
+        return;
+    }
+    let isolated = Isolated::new("settings-line-break").unwrap();
+    let git = git_in(&isolated);
+    let file = isolated.file("a\nb/config", HELPER).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+    let unknown = is_unknown(&git, &file);
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(unknown, "a locked settings file under a folder with a line break in its name read as empty");
+}
+
+#[test]
+fn gits_warning_naming_a_file_with_a_line_break_counts_whole() {
+    let file = Path::new("/home/a\nb/config");
+    assert!(git_could_not_read(b"warning: unable to access '/home/a\nb/config': Permission denied\n", file));
+    assert!(git_could_not_read(b"other\nwarning: unable to access '/home/a\nb/config': Permission denied\n", file));
+    assert!(!git_could_not_read(b"x warning: unable to access '/home/a\nb/config': Permission denied\n", file));
+}
+
+#[test]
 fn only_gits_warning_for_that_file_counts_as_unreadable() {
     let file = Path::new("/home/a/.git/config");
     assert!(git_could_not_read(b"warning: unable to access '/home/a/.git/config': Permission denied\n", file));

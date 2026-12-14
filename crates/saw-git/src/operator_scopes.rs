@@ -2,56 +2,126 @@
 //! tells whether one is there but cannot be read.
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::presence::{Grade, exists, grade, is_regular_file};
+use saw_platform::files::presence::exists;
 
 /// The folder git's own build names for the system settings when git is installed under `/usr`.
 const USR_PREFIX: &str = "/usr";
 const USR_SYSTEM_SETTINGS: &str = "/etc/gitconfig";
 
-fn set<'a>(env: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
-    env.get(key).map(String::as_str).filter(|value| !value.is_empty())
+/// Which of the operator's settings a `git config` read takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scopes {
+    /// The global and the system settings, read by a `git config` without a scope option.
+    Both,
+    /// Only the global settings, as `--global` asks.
+    Global,
+    /// Only the system settings, as `--system` asks, `GIT_CONFIG_NOSYSTEM` included.
+    System,
 }
 
-fn turned_on(value: &str) -> bool {
-    matches!(value.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
-}
-
-/// List the global settings files git reads: `GIT_CONFIG_GLOBAL` when set, else
-/// `$XDG_CONFIG_HOME/git/config` (`~/.config/git/config` without it) and `~/.gitconfig`. Takes the
-/// environment git runs in. Returns the files.
-pub fn global_settings_files(env: &BTreeMap<String, String>) -> Vec<PathBuf> {
-    if let Some(named) = set(env, "GIT_CONFIG_GLOBAL") {
-        return vec![PathBuf::from(named)];
+impl Scopes {
+    /// Name the scopes a `git config` read takes. Takes its arguments. Returns the scopes.
+    pub fn of(args: &[String]) -> Scopes {
+        if args.iter().any(|arg| arg == "--global") {
+            Scopes::Global
+        } else if args.iter().any(|arg| arg == "--system") {
+            Scopes::System
+        } else {
+            Scopes::Both
+        }
     }
-    let home = set(env, "HOME").or_else(|| set(env, "USERPROFILE")).map(PathBuf::from);
-    let xdg = set(env, "XDG_CONFIG_HOME").map(|folder| Path::new(folder).join("git").join("config"));
-    let xdg = xdg.or_else(|| home.as_ref().map(|home| home.join(".config").join("git").join("config")));
-    xdg.into_iter().chain(home.map(|home| home.join(".gitconfig"))).collect()
 }
 
-/// Name the system settings file git reads: none under `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_SYSTEM`
-/// when set, else `etc/gitconfig` under the folder that holds git's `bin`, which is `/etc/gitconfig`
-/// for a git under `/usr`. Takes the environment git runs in and the git program. Returns the file,
-/// or none.
-pub fn system_settings_file(env: &BTreeMap<String, String>, git: &Path) -> Option<PathBuf> {
-    if set(env, "GIT_CONFIG_NOSYSTEM").is_some_and(turned_on) {
+/// List the settings files a `git config` read of the operator's settings takes, each relative
+/// path joined to git's working folder. Takes the scopes, the environment git runs in, the git
+/// program and git's working folder. Returns the files.
+pub fn operator_settings_files(scopes: Scopes, env: &BTreeMap<String, String>, git: &Path, working_folder: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    if scopes != Scopes::System {
+        files.extend(global_settings_files(env));
+    }
+    if scopes != Scopes::Global {
+        files.extend(system_settings_file(env, git, scopes == Scopes::Both));
+    }
+    files.into_iter().map(|file| working_folder.join(file)).collect()
+}
+
+/// List the global settings files git reads: none when `GIT_CONFIG_GLOBAL` is empty, that file when
+/// it is set, else `$XDG_CONFIG_HOME/git/config` (`$HOME/.config/git/config` without it) and
+/// `$HOME/.gitconfig`, an empty `HOME` naming the root. Takes the environment git runs in. Returns
+/// the files.
+pub fn global_settings_files(env: &BTreeMap<String, String>) -> Vec<PathBuf> {
+    if let Some(named) = env.get("GIT_CONFIG_GLOBAL") {
+        return if named.is_empty() { Vec::new() } else { vec![PathBuf::from(named)] };
+    }
+    let home = env.get("HOME").or_else(|| if cfg!(windows) { env.get("USERPROFILE") } else { None });
+    let xdg = match env.get("XDG_CONFIG_HOME").filter(|folder| !folder.is_empty()) {
+        Some(folder) => Some(format!("{folder}/git/config")),
+        None => home.map(|home| format!("{home}/.config/git/config")),
+    };
+    xdg.into_iter().chain(home.map(|home| format!("{home}/.gitconfig"))).map(PathBuf::from).collect()
+}
+
+/// Name the system settings file git reads: none under `GIT_CONFIG_NOSYSTEM` when it is honoured,
+/// `GIT_CONFIG_SYSTEM` when set (none when empty), else `etc/gitconfig` under the folder that holds
+/// git's `bin`, which is `/etc/gitconfig` for a git under `/usr`. `git var GIT_CONFIG_SYSTEM` would
+/// name it with git's own authority. Takes the environment git runs in, the git program and whether
+/// `GIT_CONFIG_NOSYSTEM` counts. Returns the file, or none.
+pub fn system_settings_file(env: &BTreeMap<String, String>, git: &Path, honour_nosystem: bool) -> Option<PathBuf> {
+    if honour_nosystem && env.get("GIT_CONFIG_NOSYSTEM").is_some_and(|value| git_turns_on(value)) {
         return None;
     }
-    if let Some(named) = set(env, "GIT_CONFIG_SYSTEM") {
-        return Some(PathBuf::from(named));
+    if let Some(named) = env.get("GIT_CONFIG_SYSTEM") {
+        return (!named.is_empty()).then(|| PathBuf::from(named));
     }
     let prefix = git.parent()?.parent()?;
     Some(if prefix == Path::new(USR_PREFIX) { PathBuf::from(USR_SYSTEM_SETTINGS) } else { prefix.join("etc").join("gitconfig") })
 }
 
-/// Tell whether something other than a readable regular file is at a settings file's path. Takes
-/// the path. Returns the answer, false when nothing is there.
+/// Tell whether git reads a boolean environment value as on: `true`, `yes` or `on` in any case, or
+/// a whole number that is not zero, in decimal, octal or hexadecimal, with an optional `k`, `m` or
+/// `g` unit. Takes the value. Returns the answer, false for a value git refuses.
+pub fn git_turns_on(value: &str) -> bool {
+    let lowered = value.to_ascii_lowercase();
+    if matches!(lowered.as_str(), "true" | "yes" | "on") {
+        return true;
+    }
+    let number = lowered.trim_start();
+    let number = number.strip_suffix(['k', 'm', 'g']).unwrap_or(number);
+    let digits = number.strip_prefix(['+', '-']).unwrap_or(number);
+    let (digits, radix) = match digits.strip_prefix("0x") {
+        Some(hex) => (hex, 16),
+        None if digits.len() > 1 && digits.starts_with('0') => (&digits[1..], 8),
+        None => (digits, 10),
+    };
+    !digits.is_empty() && digits.chars().all(|ch| ch.is_digit(radix)) && digits.chars().any(|ch| ch != '0')
+}
+
+/// Tell whether something is at a settings file's path that git could not read: a folder, a pipe
+/// or socket, or anything that does not open for reading. A character device that opens, the null
+/// device included, reads as empty. Takes the path. Returns the answer, false when nothing is there.
 pub fn there_but_unreadable(path: &Path) -> bool {
     match exists(path) {
         Ok(false) => false,
         Err(_) => true,
-        Ok(true) => grade(path) != Grade::Readable || !is_regular_file(path).unwrap_or(false),
+        Ok(true) => match fs::metadata(path) {
+            Ok(found) if found.is_dir() || is_pipe_or_socket(&found) => true,
+            Ok(_) => fs::File::open(path).is_err(),
+            Err(_) => true,
+        },
     }
+}
+
+#[cfg(unix)]
+fn is_pipe_or_socket(found: &fs::Metadata) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    found.file_type().is_fifo() || found.file_type().is_socket()
+}
+
+#[cfg(not(unix))]
+fn is_pipe_or_socket(_found: &fs::Metadata) -> bool {
+    false
 }

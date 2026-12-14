@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use saw_utils::program_text::{decoded_text, stripped};
 
-use crate::operator_scopes::{global_settings_files, system_settings_file, there_but_unreadable};
+use crate::operator_scopes::{Scopes, operator_settings_files, there_but_unreadable};
 use crate::{Context, Git, Request, prepare};
 
 /// How long each settings question may take, as main allows.
@@ -28,7 +28,11 @@ fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
     request.settings_file = file;
     request.env = Some(&untranslated);
     request.timeout = SETTINGS_TIMEOUT;
-    if file.is_none() && scope_file_unreadable(git, &request) {
+    let unreadable = match file {
+        Some(file) => there_but_unreadable(file),
+        None => scope_file_unreadable(git, &request),
+    };
+    if unreadable {
         return None;
     }
     let done = git.run(&request).ok()?;
@@ -41,19 +45,20 @@ fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
 fn scope_file_unreadable(git: &Git, request: &Request) -> bool {
     let Some(program) = git.program.as_deref() else { return false };
     let Ok(invocation) = prepare(request, Some(program), &git.folders, &git.inherited) else { return false };
-    let mut files = global_settings_files(&invocation.env);
-    files.extend(system_settings_file(&invocation.env, program));
+    let working_folder = invocation.cwd.clone().unwrap_or_else(|| git.folders.neutral.clone());
+    let files = operator_settings_files(Scopes::of(&request.args), &invocation.env, program, &working_folder);
     files.iter().any(|file| there_but_unreadable(file))
 }
 
 /// Tell whether git's untranslated standard error says it could not open a settings file, in the
-/// words of git's `warn_on_fopen_errors`: `warning: unable to access '<file>': <reason>`. Takes the
-/// standard error and the file named to git. Returns the answer.
+/// words of git's `warn_on_fopen_errors`: `warning: unable to access '<file>': <reason>`, at the
+/// start of the standard error or of one of its lines, the whole file named even when it holds a
+/// line break. Takes the standard error and the file named to git. Returns the answer.
 pub fn git_could_not_read(stderr: &[u8], file: &Path) -> bool {
-    let mut warning = b"warning: unable to access '".to_vec();
+    let mut warning = b"\nwarning: unable to access '".to_vec();
     warning.extend_from_slice(file.as_os_str().as_encoded_bytes());
     warning.extend_from_slice(b"': ");
-    stderr.split(|byte| *byte == b'\n').any(|line| line.starts_with(&warning))
+    stderr.starts_with(&warning[1..]) || stderr.windows(warning.len()).any(|window| window == warning.as_slice())
 }
 
 /// List the settings `git config -z --show-origin` prints, in git's order. Takes the arguments
