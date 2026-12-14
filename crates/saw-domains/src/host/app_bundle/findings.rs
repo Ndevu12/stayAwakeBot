@@ -4,7 +4,8 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::presence::name_text;
+use saw_platform::files::path_text;
+use saw_utils::encodings::surrogate_text::{joined, SurrogateText};
 
 use super::marker_scan::MarkerScan;
 use crate::host::models::{HygieneIssue, APP_BUNDLE_MODULE_UNREADABLE_ID, APP_BUNDLE_SCAN_BLOCKED_ID, WIPER_NOTE};
@@ -20,8 +21,8 @@ pub fn modified_module(module: &Path, scan: &MarkerScan) -> HygieneIssue {
             "app-bundle-payload",
             "warning",
             "Worm markers inside an installed application's own JavaScript",
-            &format!("{} looks modified, and a scan of its directory is CONFIRMED: {}.", shown(module), scan.markers.join(", ")),
-            &format!(
+            joined([path_text(module).view(), format!(" looks modified, and a scan of its directory is CONFIRMED: {}.", scan.markers.join(", ")).as_str().into()], ""),
+            format!(
                 "Treat as a LIVE compromise: run `saw harden`, reinstall the application, rotate credentials LAST — {WIPER_NOTE}."
             ),
         );
@@ -30,7 +31,7 @@ pub fn modified_module(module: &Path, scan: &MarkerScan) -> HygieneIssue {
         "app-bundle-appended-module",
         "info",
         "An application module looks modified",
-        &format!("{} carries content its build would not have produced. {}", shown(module), corroboration(scan)),
+        joined([path_text(module).view(), format!(" carries content its build would not have produced. {}", corroboration(scan)).as_str().into()], ""),
         "Compare it against the vendor's published copy, or reinstall the application. If it is not theirs, run `saw harden`.",
     )
 }
@@ -71,11 +72,15 @@ pub fn unreadable_note(locations: &[PathBuf]) -> Option<HygieneIssue> {
         APP_BUNDLE_MODULE_UNREADABLE_ID,
         "unknown",
         "Part of an application could not be read",
-        &format!(
-            "These could not be read, so nothing about what they hold was established, and they are UNKNOWN rather than clean: {}.",
-            named(locations)
+        joined(
+            [
+                "These could not be read, so nothing about what they hold was established, and they are UNKNOWN rather than clean: ".into(),
+                named(locations).view(),
+                ".".into(),
+            ],
+            "",
         ),
-        &format!("Read them yourself, or reinstall the applications they belong to. Do not rotate credentials yet: {WIPER_NOTE}."),
+        format!("Read them yourself, or reinstall the applications they belong to. Do not rotate credentials yet: {WIPER_NOTE}."),
     ))
 }
 
@@ -89,39 +94,38 @@ pub fn unscanned_note(reasons: &[String]) -> Option<HygieneIssue> {
         APP_BUNDLE_SCAN_BLOCKED_ID,
         "unknown",
         "A module that looks modified was not cleared",
-        &format!("`--verify` was asked for and the scan did not clear these modules: {}. They are UNKNOWN, not clean.", reasons.join("; ")),
-        &format!(
+        format!("`--verify` was asked for and the scan did not clear these modules: {}. They are UNKNOWN, not clean.", reasons.join("; ")),
+        format!(
             "Resolve what stopped it and re-run, or compare each module against the vendor's copy. Do not rotate credentials yet: {WIPER_NOTE}."
         ),
     ))
 }
 
 /// Name locations once each, how many there were said first, each long one cut in the middle.
-/// Takes the locations. Returns the text.
-pub fn named(locations: &[PathBuf]) -> String {
+/// Takes the locations. Returns the text, each path as main's text for it.
+pub fn named(locations: &[PathBuf]) -> SurrogateText {
     let mut seen = HashSet::new();
-    let unique: Vec<String> =
-        locations.iter().filter(|location| seen.insert(name_text(location.as_os_str()).code_points())).map(|location| shown(location)).collect();
-    let shown = unique.iter().take(MOST_NAMED).map(|path| elided(path)).collect::<Vec<_>>().join("; ");
-    if unique.len() <= MOST_NAMED {
-        return if unique.len() > 1 { format!("{} of them — {shown}", unique.len()) } else { shown };
-    }
-    format!("{} of them, the first {MOST_NAMED} being — {shown}", unique.len())
+    let unique: Vec<SurrogateText> = locations.iter().map(|location| path_text(location)).filter(|text| seen.insert(text.clone())).collect();
+    let shown = joined(unique.iter().take(MOST_NAMED).map(elided).collect::<Vec<_>>().iter().map(SurrogateText::view), "; ");
+    let count = unique.len();
+    let lead = if count > MOST_NAMED {
+        format!("{count} of them, the first {MOST_NAMED} being — ")
+    } else if count > 1 {
+        format!("{count} of them — ")
+    } else {
+        String::new()
+    };
+    joined([lead.as_str().into(), shown.view()], "")
 }
 
-/// Write a path the way the report prints main's text for it, each byte that is not UTF-8 becoming
-/// a space. Takes the path. Returns the text, one character for each of main's.
-fn shown(path: &Path) -> String {
-    name_text(path.as_os_str()).code_points().into_iter().map(|point| char::from_u32(point).unwrap_or(' ')).collect()
-}
-
-fn elided(path: &str) -> String {
-    let characters: Vec<char> = path.chars().collect();
-    if characters.len() <= LONGEST_SHOWN {
-        return path.to_string();
+fn elided(path: &SurrogateText) -> SurrogateText {
+    let points = path.code_points();
+    if points.len() <= LONGEST_SHOWN {
+        return path.clone();
     }
     let keep = (LONGEST_SHOWN - 3) / 2;
-    let head: String = characters[..keep].iter().collect();
-    let tail: String = characters[characters.len() - keep..].iter().collect();
-    format!("{head}...{tail}")
+    let mut cut = points[..keep].to_vec();
+    cut.extend("...".chars().map(u32::from));
+    cut.extend_from_slice(&points[points.len() - keep..]);
+    SurrogateText::from_code_points(cut)
 }

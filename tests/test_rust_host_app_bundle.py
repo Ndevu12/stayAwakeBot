@@ -1,4 +1,5 @@
 """saw-domains' application-bundle check answers as main's does, on the same fixture trees."""
+import json
 import os
 import shutil
 import unittest
@@ -6,8 +7,9 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.security import verify
-from stayawake.bots.security.hygiene import app_bundle
-from stayawake.bots.security.hygiene.document import shown
+from stayawake.bots.security.hygiene import app_bundle, document
+from stayawake.bots.security.hygiene.outcome import CheckOutcome
+from stayawake.utils.json_documents import versioned
 from tests.support.rust_probe import ProbeCase
 
 APPENDED = b"module.exports = 1;\n" + b" " * 60 + b"x" * 50 + b"\n"
@@ -92,9 +94,15 @@ class HostAppBundleMatchesMain(ProbeCase):
                 return [[[str(r.path), r.max_depth, r.is_a_bundle] for r in roots], [str(p) for p in unlistable]]
             scanner = verdict(request["scan"])
             if scanner is None:
-                return [i.to_dict() for i in app_bundle.check_app_bundles()]
-            with mock.patch.object(verify, "verify_dir", scanner):
-                return [i.to_dict() for i in app_bundle.check_app_bundles(verify=True)]
+                issues = app_bundle.check_app_bundles()
+            else:
+                with mock.patch.object(verify, "verify_dir", scanner):
+                    issues = app_bundle.check_app_bundles(verify=True)
+        if request["ask"] == "check":
+            return json.dumps([i.to_dict() for i in issues])
+        outcome = CheckOutcome("application bundles", "found", tuple(issues))
+        with mock.patch.object(document, "live_process_scope_note", return_value=""):
+            return json.dumps(versioned("audit", document.as_document([outcome])), indent=2)
 
     def test_roots_and_findings_match_main(self):
         bases = self.fixture_bases()
@@ -114,12 +122,16 @@ class HostAppBundleMatchesMain(ProbeCase):
         for name in names:
             (app / os.fsdecode(name)).write_bytes(APPENDED)
             self.locked(app / os.fsdecode(name))
-        request = {"ask": "check", "bases": {"bundles": [str(self.work / "home")], "packaged": [], "data": []},
-                   "scan": None}
-        printed = [[{**issue, "detail": shown(issue["detail"])} for issue in answer]
-                   for answer in (self.probe([request])[0], self.main_answer(request))]
-        self.assertEqual(printed[0], printed[1])
-        self.assertTrue(any("Odd  App" in issue["detail"] for issue in printed[1]))
+        bases = {"bundles": [str(self.work / "home")], "packaged": [], "data": []}
+        requests = [{"ask": ask, "bases": bases, "scan": None} for ask in ("check", "document")]
+        expected = [self.main_answer(request) for request in requests]
+        self.assertEqual(self.probe(requests), expected)
+        self.assertIn("Odd\\udcff App", expected[0])
+        self.assertTrue(any("Odd  App" in found["detail"] for found in json.loads(expected[1])["findings"]))
+        if CAN_CHMOD:
+            unreadable = [i for i in json.loads(expected[0]) if i["id"] == "app-bundle-module-unreadable"]
+            self.assertIn("3 of them", unreadable[0]["detail"])
+            self.assertIn("...", unreadable[0]["detail"])
 
     def test_a_tree_past_its_file_limit_is_reported_cut_short(self):
         many = self.work / "many" / "App" / "resources" / "app"

@@ -31,7 +31,7 @@ fn an_appended_module_is_info_and_a_clean_one_is_not_reported() {
     assert_eq!(ids_of(&issues), ["app-bundle-appended-module"]);
     assert_eq!(issues[0].severity, "info");
     assert_eq!(
-        issues[0].detail,
+        issues[0].detail.with_surrogates_replaced(),
         format!("{} carries content its build would not have produced. `saw audit --verify` looks harder at it.", module.display())
     );
 }
@@ -47,7 +47,7 @@ fn confirmed_markers_make_a_payload_and_a_failed_scan_is_not_a_clear() {
     let failed = |_: &Path| Err(CheckStopped { kind: "PermissionError".into(), message: "denied".into() });
     let issues = check_app_bundles(&bases, Some(&failed));
     assert_eq!(ids_of(&issues), ["app-bundle-appended-module", "app-bundle-scan-blocked"]);
-    assert!(issues[1].detail.contains("PermissionError: denied"), "{}", issues[1].detail);
+    assert!(issues[1].detail.with_surrogates_replaced().contains("PermissionError: denied"), "{}", issues[1].detail.with_surrogates_replaced());
 }
 
 #[cfg(unix)]
@@ -64,7 +64,7 @@ fn a_pipe_and_a_base_that_will_not_open_are_named_unreadable() {
     if running_as_root() {
         return;
     }
-    assert!(issues[0].detail.contains(&format!("2 of them — {}; {}.", shut.display(), pipe.display())), "{}", issues[0].detail);
+    assert!(issues[0].detail.with_surrogates_replaced().contains(&format!("2 of them — {}; {}.", shut.display(), pipe.display())), "{}", issues[0].detail.with_surrogates_replaced());
 }
 
 #[cfg(unix)]

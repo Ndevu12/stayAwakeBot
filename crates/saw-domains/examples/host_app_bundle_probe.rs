@@ -9,7 +9,10 @@ use saw_domains::host::app_bundle::findings::named;
 use saw_domains::host::app_bundle::marker_scan::{from_verdict, FolderVerdict, MarkerScan};
 use saw_domains::host::app_bundle::module_tail::{appended_line, tail_lines, ModuleTail};
 use saw_domains::host::app_bundle::roots::{app_bundle_js_roots, BundleBases};
-use saw_domains::host::outcome::CheckStopped;
+use saw_domains::host::document::as_document;
+use saw_domains::host::models::HygieneIssue;
+use saw_domains::host::outcome::{CheckOutcome, CheckState, CheckStopped};
+use saw_utils::json::writing::{to_string, Style};
 use serde_json::{json, Value};
 
 fn text(value: &Value) -> String {
@@ -44,7 +47,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn checked(request: &Value) -> Value {
+fn checked(request: &Value) -> Vec<HygieneIssue> {
     let bases = bases_from(&request["bases"]);
     let scan = &request["scan"];
     let scanner = |_: &std::path::Path| -> Result<FolderVerdict, CheckStopped> {
@@ -53,13 +56,20 @@ fn checked(request: &Value) -> Value {
             None => Ok(verdict_from(scan)),
         }
     };
-    let issues = if scan.is_null() { check_app_bundles(&bases, None) } else { check_app_bundles(&bases, Some(&scanner)) };
-    json!(issues)
+    if scan.is_null() { check_app_bundles(&bases, None) } else { check_app_bundles(&bases, Some(&scanner)) }
+}
+
+/// Write the audit document of one found outcome holding the issues, as main's `json.dumps` with an
+/// indent of two writes it. Takes the issues. Returns the text.
+fn document(issues: Vec<HygieneIssue>) -> Value {
+    let outcome = CheckOutcome { label: "application bundles".to_string(), state: CheckState::Found, issues, reason: None };
+    Value::String(to_string(&as_document(&[outcome], ""), Style::INDENTED).expect("the document is JSON"))
 }
 
 fn answer(request: &Value) -> Value {
     match request["ask"].as_str().unwrap_or_default() {
-        "check" => checked(request),
+        "check" => Value::String(to_string(&checked(request), Style::LINE).expect("the findings are JSON")),
+        "document" => document(checked(request)),
         "roots" => {
             let mut unlistable = Vec::new();
             let roots = app_bundle_js_roots(&bases_from(&request["bases"]), &mut unlistable);
