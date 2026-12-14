@@ -1,10 +1,10 @@
 //! Answers what a scan asks about files outside the folder it reads: where a path leads, whether it
-//! is a regular file, its size, its text and who may write to it.
+//! is a regular file, its size, its text, who may write to it and whether this account may.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{Follow, read_regular};
+use super::{Follow, read_regular, user_may_write};
 use crate::sandbox::paths::{expand_user, real_path};
 
 /// What a scan may ask of the disk about any path.
@@ -36,6 +36,10 @@ pub trait Disk {
     /// Tell whether anyone may write to what a path names, following links. Takes the path. Returns
     /// the answer, false when it cannot be looked at.
     fn others_may_write(&self, path: &str) -> bool;
+
+    /// Tell whether the account running saw may write at a path, like `os.access(path, os.W_OK)`.
+    /// Takes the path. Returns the answer, false if the question cannot be asked.
+    fn user_may_write(&self, path: &str) -> bool;
 }
 
 /// The disk of this computer, with the home folder a scan was given.
@@ -81,6 +85,10 @@ impl Disk for LocalDisk {
 
     fn others_may_write(&self, path: &str) -> bool {
         others_may_write(path)
+    }
+
+    fn user_may_write(&self, path: &str) -> bool {
+        user_may_write(Path::new(path))
     }
 }
 

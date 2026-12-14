@@ -4,6 +4,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
+mod access;
 mod disk;
 mod error_names;
 mod error_reason;
@@ -16,6 +17,7 @@ mod windows;
 #[cfg(any(unix, windows))]
 mod path_text;
 
+pub use access::user_may_write;
 pub use disk::{Disk, LocalDisk};
 pub use error_names::error_kind_name;
 pub use error_reason::error_reason;
