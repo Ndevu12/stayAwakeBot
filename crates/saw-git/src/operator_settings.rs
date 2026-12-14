@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use saw_utils::program_text::{decoded_text, stripped};
 
-use crate::{Context, Git, Request};
+use crate::operator_scopes::{global_settings_files, system_settings_file, there_but_unreadable};
+use crate::{Context, Git, Request, prepare};
 
 /// How long each settings question may take, as main allows.
 const SETTINGS_TIMEOUT: Duration = Duration::from_secs(10);
@@ -27,11 +28,22 @@ fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
     request.settings_file = file;
     request.env = Some(&untranslated);
     request.timeout = SETTINGS_TIMEOUT;
+    if file.is_none() && scope_file_unreadable(git, &request) {
+        return None;
+    }
     let done = git.run(&request).ok()?;
     if file.is_some_and(|file| git_could_not_read(&done.stderr, file)) {
         return None;
     }
     matches!(done.code, Some(0 | 1)).then(|| decoded_text(&done.stdout))
+}
+
+fn scope_file_unreadable(git: &Git, request: &Request) -> bool {
+    let Some(program) = git.program.as_deref() else { return false };
+    let Ok(invocation) = prepare(request, Some(program), &git.folders, &git.inherited) else { return false };
+    let mut files = global_settings_files(&invocation.env);
+    files.extend(system_settings_file(&invocation.env, program));
+    files.iter().any(|file| there_but_unreadable(file))
 }
 
 /// Tell whether git's untranslated standard error says it could not open a settings file, in the
