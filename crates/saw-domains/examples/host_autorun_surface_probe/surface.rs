@@ -1,6 +1,6 @@
 //! Answers the probe's questions about the whole surface enumeration and the coverage check.
 
-use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use saw_domains::host::autorun::on_this_host::{check_autorun_on_this_host, SawsRecords};
@@ -75,15 +75,15 @@ impl SawsOwn for NothingOurs {
 }
 
 fn check_on_this_host(request: &Value) -> Value {
-    let mut variables: BTreeMap<String, String> = std::env::vars().collect();
+    let mut variables: Vec<(OsString, OsString)> = std::env::vars_os().collect();
     for (name, value) in request["env"].as_object().into_iter().flatten() {
-        variables.insert(name.clone(), value.as_str().unwrap_or("").to_string());
+        variables.push((name.into(), value.as_str().unwrap_or("").into()));
     }
-    let env = Environment::from_variables(variables.clone());
+    let env = Environment::from_os_variables(variables);
     let scratch = PathBuf::from(request["scratch"].as_str().unwrap_or(""));
     let folders = Folders { empty_hooks: scratch.join("hooks"), neutral: scratch.join("neutral") };
     let _ = std::fs::create_dir_all(&folders.empty_hooks).and_then(|()| std::fs::create_dir_all(&folders.neutral));
-    let git = Git::new(folders, variables);
+    let git = Git::new(folders, env.os_variables().clone());
     let hook_dirs = paths(request, "hook_dirs");
     let given_hook_dirs = move |_: &mut Vec<SurrogateText>| hook_dirs.clone();
     let saw_hooks = SawHooks::new(PathBuf::from(request["managed_hooks"].as_str().unwrap_or("")));
