@@ -5,7 +5,7 @@ pub mod locations;
 
 use std::collections::BTreeSet;
 
-use saw_platform::files::{path_state, PathState};
+use saw_platform::files::presence::{grade, Grade};
 
 use self::locations::{must_verify_locations, CertifiedPlaces, ANCHOR_LABEL};
 use super::autorun::surface::listing::unread_text;
@@ -16,8 +16,8 @@ pub const SURFACE_UNVERIFIED_ID: &str = "persistence-surface-unverified";
 /// The finding for a surface every location of which is absent.
 pub const SURFACE_NOT_ESTABLISHED_ID: &str = "persistence-surface-not-established";
 
-fn surface_is_absent(graded: &[(&str, String, PathState)]) -> bool {
-    graded.iter().any(|(label, _, _)| *label == ANCHOR_LABEL) && graded.iter().all(|(_, _, state)| *state == PathState::Absent)
+fn surface_is_absent(graded: &[(&str, String, Grade)]) -> bool {
+    graded.iter().any(|(label, _, _)| *label == ANCHOR_LABEL) && graded.iter().all(|(_, _, state)| *state == Grade::Absent)
 }
 
 /// Report a persistence surface that could not be established: locations that exist but could not
@@ -33,11 +33,11 @@ pub fn check_persistence_coverage(places: &CertifiedPlaces) -> Vec<HygieneIssue>
             &format!("Inspect the start-up surface yourself, and do not rotate credentials until you have — {WIPER_NOTE}."),
         )];
     }
-    let graded: Vec<(&str, String, PathState)> =
-        must_verify_locations(places).into_iter().map(|(label, path)| (label, unread_text(&path), path_state(&path))).collect();
+    let graded: Vec<(&str, String, Grade)> =
+        must_verify_locations(places).into_iter().map(|(label, path)| (label, unread_text(&path), grade(&path))).collect();
     let mut issues = Vec::new();
     let unverified: Vec<String> =
-        graded.iter().filter(|(_, _, state)| *state == PathState::Unverified).map(|(label, path, _)| format!("{label} ({path})")).collect();
+        graded.iter().filter(|(_, _, state)| *state == Grade::Unverified).map(|(label, path, _)| format!("{label} ({path})")).collect();
     if !unverified.is_empty() {
         issues.push(HygieneIssue::new(
             SURFACE_UNVERIFIED_ID,

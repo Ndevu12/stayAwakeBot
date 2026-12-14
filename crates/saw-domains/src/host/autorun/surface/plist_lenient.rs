@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 
 use saw_utils::characters::is_space;
 
-use super::plist_strict::PlistValue;
+use saw_utils::data_value::Value;
+use saw_utils::numbers::{float_from_text, int_from_text};
 
 /// The keys a launch agent re-runs and starts by.
 pub const LAUNCH_KEYS: [&str; 8] =
@@ -13,7 +14,7 @@ pub const LAUNCH_KEYS: [&str; 8] =
 const LEAF_TAGS: [&str; 8] = ["key", "string", "integer", "real", "true", "false", "date", "data"];
 
 /// The launch keys read, a key read as nothing kept as None.
-pub type LaunchKeys = BTreeMap<String, Option<PlistValue>>;
+pub type LaunchKeys = BTreeMap<String, Option<Value>>;
 
 #[derive(Default)]
 struct Reader {
@@ -32,22 +33,22 @@ fn is_launch_key(key: &Option<String>) -> bool {
     key.as_deref().is_some_and(|key| LAUNCH_KEYS.contains(&key))
 }
 
-fn leaf_value(tag: &str, value: &str) -> Result<Option<PlistValue>, ()> {
+fn leaf_value(tag: &str, value: &str) -> Result<Option<Value>, ()> {
     Ok(match tag {
-        "true" => Some(PlistValue::Bool(true)),
-        "false" => Some(PlistValue::Bool(false)),
+        "true" => Some(Value::Bool(true)),
+        "false" => Some(Value::Bool(false)),
         "integer" => {
             let digits = value.trim_matches(is_space).trim_start_matches('-');
             if digits.is_empty() || !digits.chars().all(|ch| ch.is_ascii_digit()) {
                 None
             } else {
-                Some(PlistValue::Integer(value.trim_matches(is_space).parse().map_err(|_| ())?))
+                Some(Value::integer(int_from_text(value, 10).map_err(|_| ())?))
             }
         }
-        "real" => value.trim_matches(is_space).parse().ok().map(PlistValue::Real),
-        "data" => Some(PlistValue::Bool(!value.trim_matches(is_space).is_empty())),
-        "string" => Some(PlistValue::Text(value.to_string())),
-        _ => Some(PlistValue::Bool(true)),
+        "real" => float_from_text(value).ok().map(Value::Float),
+        "data" => Some(Value::Bool(!value.trim_matches(is_space).is_empty())),
+        "string" => Some(Value::Text(value.to_string())),
+        _ => Some(Value::Bool(true)),
     })
 }
 
@@ -57,7 +58,7 @@ impl Reader {
             return;
         }
         if let Some(container) = &self.container {
-            self.found.insert(container.clone(), Some(PlistValue::Bool(true)));
+            self.found.insert(container.clone(), Some(Value::Bool(true)));
         }
         if self.open.is_some() {
             self.complete = false;
@@ -68,7 +69,7 @@ impl Reader {
                 self.items = Some(Vec::new());
             } else if self.depth == 1 && is_launch_key(&self.key) {
                 let key = self.key.take().unwrap_or_default();
-                self.found.insert(key.clone(), Some(PlistValue::Bool(false)));
+                self.found.insert(key.clone(), Some(Value::Bool(false)));
                 self.container = Some(key);
             }
             self.depth += 1;
@@ -95,7 +96,7 @@ impl Reader {
                 self.done = true;
             }
             if tag == "array" && self.depth == 1 && let Some(items) = self.items.take() {
-                self.found.insert("ProgramArguments".to_string(), Some(PlistValue::Array(items.into_iter().map(PlistValue::Text).collect())));
+                self.found.insert("ProgramArguments".to_string(), Some(Value::list(items.into_iter().map(Value::Text).collect())));
                 self.key = None;
             }
         } else if self.open.as_deref() == Some(tag) {
@@ -128,8 +129,8 @@ impl Reader {
     }
 
     fn readable(&self) -> bool {
-        let arguments = matches!(self.found.get("ProgramArguments"), Some(Some(PlistValue::Array(_))));
-        let program = matches!(self.found.get("Program"), Some(Some(PlistValue::Text(_))));
+        let arguments = matches!(self.found.get("ProgramArguments"), Some(Some(Value::List(_))));
+        let program = matches!(self.found.get("Program"), Some(Some(Value::Text(_))));
         self.complete && self.open.is_none() && self.items.is_none() && (arguments || program)
     }
 }

@@ -5,14 +5,16 @@ use std::path::Path;
 
 use super::listing::regular_bytes;
 use super::plist_lenient::{lenient_launch_keys, LaunchKeys};
-use super::plist_strict::{strict_plist, PlistValue};
+use saw_utils::data_value::Value;
+
+use super::plist_strict::strict_plist;
 use crate::host::autorun::entry::{AutorunEntry, LAUNCH_AGENT};
 
 const MOST_READ_LENIENTLY: usize = 1 << 20;
 const BINARY_PLIST_START: &[u8] = b"bplist00";
 
-/// Turns a binary plist file into XML plist bytes, or answers None where it cannot.
-pub type BinaryPlistReader<'a> = &'a dyn Fn(&Path) -> Option<Vec<u8>>;
+/// Turns a binary plist file into XML plist text, or answers None where it cannot.
+pub type BinaryPlistReader<'a> = &'a dyn Fn(&Path) -> Option<String>;
 
 fn utf32_lossy(rest: &[u8], big_endian: bool) -> String {
     rest.chunks(4)
@@ -53,10 +55,11 @@ pub fn plist_text(raw: &[u8]) -> String {
 /// Read a plist's launch keys. Takes its bytes, its path and the binary plist reader. Returns the
 /// keys and whether they were read without loss.
 pub fn launch_keys(raw: &[u8], path: &Path, binary: BinaryPlistReader<'_>) -> (LaunchKeys, bool) {
-    let strict = if raw.starts_with(BINARY_PLIST_START) { binary(path).and_then(|xml| strict_plist(&xml)) } else { strict_plist(raw) };
+    let strict = if raw.starts_with(BINARY_PLIST_START) { binary(path).and_then(|xml| strict_plist(xml.as_bytes())) } else { strict_plist(raw) };
     if let Some(top) = strict {
-        let PlistValue::Dict(pairs) = top else { return (LaunchKeys::new(), true) };
-        return (pairs.into_iter().map(|(key, value)| (key, Some(value))).collect(), true);
+        let Value::Map(pairs) = top else { return (LaunchKeys::new(), true) };
+        let keys = pairs.iter().filter_map(|(key, value)| key.as_text().map(|key| (key.to_string(), Some(value)))).collect();
+        return (keys, true);
     }
     if raw.len() > MOST_READ_LENIENTLY {
         return (LaunchKeys::new(), false);
@@ -68,23 +71,8 @@ pub fn launch_keys(raw: &[u8], path: &Path, binary: BinaryPlistReader<'_>) -> (L
     lenient_launch_keys(&text).map_or((LaunchKeys::new(), false), |keys| (keys, true))
 }
 
-/// Write a plist value as Python's `str()` writes it. Takes the value. Returns the text.
-pub fn python_text(value: &PlistValue) -> String {
-    match value {
-        PlistValue::Text(text) => text.clone(),
-        PlistValue::Integer(number) => number.to_string(),
-        PlistValue::Bool(true) => "True".to_string(),
-        PlistValue::Bool(false) => "False".to_string(),
-        PlistValue::Real(number) if number.is_nan() => "nan".to_string(),
-        PlistValue::Real(number) if number.is_infinite() => if *number > 0.0 { "inf" } else { "-inf" }.to_string(),
-        PlistValue::Real(number) if number.fract() == 0.0 && number.abs() < 1e16 => format!("{number:.1}"),
-        PlistValue::Real(number) => number.to_string(),
-        PlistValue::Data(_) | PlistValue::Date | PlistValue::Array(_) | PlistValue::Dict(_) => format!("{value:?}"),
-    }
-}
-
 fn truthy(keys: &LaunchKeys, key: &str) -> bool {
-    keys.get(key).is_some_and(|value| value.as_ref().is_some_and(PlistValue::is_truthy))
+    keys.get(key).is_some_and(|value| value.as_ref().is_some_and(Value::is_truthy))
 }
 
 /// Read one launch agent plist into an entry. Takes its path and the binary plist reader. Returns the
@@ -94,8 +82,8 @@ pub fn launch_agent_entry(path: &Path, binary: BinaryPlistReader<'_>) -> Option<
     let (keys, readable) = launch_keys(&raw, path, binary);
     let mut entry = AutorunEntry::new(LAUNCH_AGENT, path);
     match (keys.get("ProgramArguments"), keys.get("Program")) {
-        (Some(Some(PlistValue::Array(items))), _) if !items.is_empty() => entry.argv = items.iter().map(python_text).collect(),
-        (_, Some(Some(PlistValue::Text(program)))) => entry.argv = vec![program.clone()],
+        (Some(Some(Value::List(items))), _) if !items.is_empty() => entry.argv = items.iter().map(|item| item.display_text()).collect(),
+        (_, Some(Some(Value::Text(program)))) => entry.argv = vec![program.clone()],
         _ => {}
     }
     if truthy(&keys, "RunAtLoad") {
@@ -104,8 +92,8 @@ pub fn launch_agent_entry(path: &Path, binary: BinaryPlistReader<'_>) -> Option<
     if truthy(&keys, "KeepAlive") {
         entry.persistence.push("keep-alive".to_string());
     }
-    if let Some(Some(interval @ (PlistValue::Integer(_) | PlistValue::Bool(_)))) = keys.get("StartInterval") {
-        entry.persistence.push(format!("poll-interval={}s", python_text(interval)));
+    if let Some(Some(interval @ (Value::Integer(_) | Value::UnboundedInteger(_) | Value::Bool(_)))) = keys.get("StartInterval") {
+        entry.persistence.push(format!("poll-interval={}s", interval.display_text()));
     }
     if truthy(&keys, "StartCalendarInterval") {
         entry.persistence.push("scheduled".to_string());

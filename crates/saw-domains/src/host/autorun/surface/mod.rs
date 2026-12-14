@@ -18,6 +18,7 @@ use self::launch_agent::{launch_agent_entry, BinaryPlistReader};
 use self::listing::files_with_suffix;
 use self::systemd::unit_entry;
 use super::entry::{AutorunEntry, DirectoryListing};
+use crate::host::os_service::ServiceFolders;
 
 /// Where the enumeration looks and how it reads what it cannot read itself.
 pub struct SurfacePlaces<'a> {
@@ -35,9 +36,9 @@ pub struct SurfacePlaces<'a> {
 }
 
 /// Name the user-owned folders a user-level worm can plant a launch agent or service in without
-/// root: `~/.config/systemd/user` and `~/Library/LaunchAgents`. Takes the home folder. Returns them.
+/// root, as the persistence check names them. Takes the home folder. Returns them.
 pub fn user_persistence_dirs(home: &Path) -> Vec<PathBuf> {
-    vec![home.join(".config/systemd/user"), home.join("Library/LaunchAgents")]
+    ServiceFolders::of_this_host(home).user_owned()
 }
 
 /// Enumerate every autorun entry on the persistence surface, in a stable order: launch agents, then

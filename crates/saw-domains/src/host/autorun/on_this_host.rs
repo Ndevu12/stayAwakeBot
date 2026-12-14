@@ -8,7 +8,8 @@ use saw_git::hook_scripts::honours_exec_bit;
 use saw_git::Git;
 use saw_platform::env::Environment;
 use saw_platform::files::LocalDisk;
-use saw_platform::programs::{Asker, SystemAsker};
+use saw_platform::programs::plist::plist_as_xml;
+use saw_platform::programs::SystemAsker;
 use saw_utils::patterns::PatternError;
 
 use super::baseline::BaselineStore;
@@ -31,14 +32,13 @@ pub struct SawsRecords<'a> {
     pub saw_hooks: &'a dyn SawHookScripts,
 }
 
-/// Turn a binary plist into XML with the system `plutil`, on macOS only. Takes the path and the
-/// programs. Returns the XML, or None elsewhere or when `plutil` cannot read it.
-fn binary_plist_as_xml(path: &Path, programs: &dyn Asker) -> Option<Vec<u8>> {
+/// Turn a binary plist into XML with the system `plutil`, on macOS only. Takes the path. Returns
+/// the XML, or None elsewhere or when `plutil` cannot read it.
+fn binary_plist_as_xml(path: &Path) -> Option<String> {
     if !cfg!(target_os = "macos") {
         return None;
     }
-    let argv = ["plutil", "-convert", "xml1", "-o", "-", "--"].iter().map(|word| word.to_string()).chain([path.to_string_lossy().into_owned()]);
-    programs.ask(&argv.collect::<Vec<_>>()).filter(|finished| finished.succeeded()).map(|finished| finished.stdout)
+    plist_as_xml(path).ok()
 }
 
 /// Run the autorun audit on this host. Takes the environment, the git handle and saw's own records.
@@ -51,12 +51,11 @@ pub fn check_autorun_on_this_host(env: &Environment, git: &Git, records: &SawsRe
     let windows_readers = WindowsReaders { registry: &registry, env, programs: &wmi_programs };
     let read_windows = |unread: &mut Vec<String>| windows::entries(unread, &windows_readers);
     let exec_bit = |hooks: &Path| honours_exec_bit(git, hooks);
-    let binary_plist = |path: &Path| binary_plist_as_xml(path, &programs);
-    let places = SurfacePlaces {
+        let places = SurfacePlaces {
         persistence_dirs: user_persistence_dirs(&env.home()),
         git_hook_dirs: records.git_hook_dirs,
         hooks_honour_exec_bit: &exec_bit,
-        binary_plist: &binary_plist,
+        binary_plist: &binary_plist_as_xml,
         windows_entries: windows::applies().then_some(&read_windows as &dyn Fn(&mut Vec<String>) -> Vec<AutorunEntry>),
     };
     let mut found_listing = DirectoryListing::new();

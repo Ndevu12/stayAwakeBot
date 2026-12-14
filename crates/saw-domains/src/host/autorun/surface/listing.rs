@@ -4,7 +4,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::{path_state, read_regular, Follow, PathState};
+use saw_platform::files::presence::{grade, Grade};
+use saw_platform::files::{read_regular, Follow};
 
 use crate::host::autorun::entry::{path_key, DirectoryListing};
 
@@ -39,13 +40,13 @@ pub fn sorted_children(folder: &Path) -> Option<Vec<PathBuf>> {
 pub fn files_with_suffix(folders: &[PathBuf], suffixes: &[&str], unread: &mut Vec<String>, listing: &mut DirectoryListing) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for folder in folders {
-        match path_state(folder) {
-            PathState::Absent => continue,
-            PathState::Unverified => {
+        match grade(folder) {
+            Grade::Absent => continue,
+            Grade::Unverified => {
                 unread.push(unread_text(folder));
                 continue;
             }
-            PathState::Readable => {}
+            Grade::Readable => {}
         }
         let Some(children) = sorted_children(folder) else {
             unread.push(unread_text(folder));
@@ -57,9 +58,9 @@ pub fn files_with_suffix(folders: &[PathBuf], suffixes: &[&str], unread: &mut Ve
             if !suffixes.iter().any(|suffix| name.ends_with(suffix)) {
                 continue;
             }
-            match path_state(&child) {
-                PathState::Unverified => unread.push(unread_text(&child)),
-                PathState::Readable if fs::metadata(&child).is_ok_and(|found| found.is_file()) => found.push(child),
+            match grade(&child) {
+                Grade::Unverified => unread.push(unread_text(&child)),
+                Grade::Readable if fs::metadata(&child).is_ok_and(|found| found.is_file()) => found.push(child),
                 _ => {}
             }
         }

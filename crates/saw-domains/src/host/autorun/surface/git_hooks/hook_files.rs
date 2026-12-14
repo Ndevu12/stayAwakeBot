@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use saw_git::contexts::HOOK_NAMES;
 use saw_git::hook_scripts::EVENTS;
-use saw_platform::files::{may_execute, path_state, PathState};
+use saw_platform::files::may_execute;
+use saw_platform::files::presence::{grade, Grade};
 
 use crate::host::autorun::entry::path_key;
 
@@ -42,13 +43,13 @@ fn is_regular_file(path: &Path) -> bool {
 /// hook's name. Takes the folder and the list of places that could not be read. Returns the hooks,
 /// sorted.
 pub fn executable_hook_files(folder: &Path, unread: &mut Vec<String>) -> Vec<PathBuf> {
-    match path_state(folder) {
-        PathState::Absent => return Vec::new(),
-        PathState::Unverified => {
+    match grade(folder) {
+        Grade::Absent => return Vec::new(),
+        Grade::Unverified => {
             unread.push(unread_text(folder));
             return Vec::new();
         }
-        PathState::Readable => {}
+        Grade::Readable => {}
     }
     let Ok(children) = sorted_children(folder) else {
         unread.push(unread_text(folder));
@@ -56,9 +57,9 @@ pub fn executable_hook_files(folder: &Path, unread: &mut Vec<String>) -> Vec<Pat
     };
     let mut hooks = Vec::new();
     for child in children {
-        match path_state(&child) {
-            PathState::Unverified => unread.push(unread_text(&child)),
-            PathState::Readable if is_regular_file(&child) && may_execute(&child) && runs_as_hook(&file_name(&child)) => hooks.push(child),
+        match grade(&child) {
+            Grade::Unverified => unread.push(unread_text(&child)),
+            Grade::Readable if is_regular_file(&child) && may_execute(&child) && runs_as_hook(&file_name(&child)) => hooks.push(child),
             _ => {}
         }
     }
