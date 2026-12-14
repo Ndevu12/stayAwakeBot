@@ -14,6 +14,7 @@ use saw_engine::examiner::local::{GitAccess, LocalTarget};
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::judge::judge;
 use saw_engine::policy::ScanOptions;
+use saw_git::Pass;
 use saw_model::finding::Confidence;
 
 pub use survey::{UNREAD_ARCHIVE, UNREAD_DIR, UNREAD_ESCAPING, UNREAD_EXCLUDED, UNREAD_PARTIAL, UNREAD_SPECIAL};
@@ -46,7 +47,7 @@ pub struct FolderVerifier<'a> {
     pub signatures: &'a Signatures,
     /// Every matcher, built over those signatures.
     pub matchers: &'a MatcherSet,
-    /// The git the scan asks.
+    /// The git the scan asks. A verification with no pass given runs in a pass of its own.
     pub git: GitAccess<'a>,
     /// The home folder of the account saw runs as.
     pub home: PathBuf,
@@ -69,8 +70,10 @@ impl FolderVerifier<'_> {
         if !survey.scannable {
             return FolderVerdict { files, partial: true, unread, ..FolderVerdict::default() };
         }
+        let own_pass = Pass::default();
+        let git = GitAccess { pass: Some(self.git.pass.unwrap_or(&own_pass)), ..self.git };
         let options = verify_options();
-        let target = LocalTarget::new(Folder::new(folder.to_path_buf(), folder.display().to_string(), None, &options), &options, self.home.clone(), Some(self.git));
+        let target = LocalTarget::new(Folder::new(folder.to_path_buf(), folder.display().to_string(), None, &options), &options, self.home.clone(), Some(git));
         let judged = judge(examine(&target, self.matchers, self.signatures), &[], &self.signatures.every_signature());
         let markers: BTreeSet<String> =
             judged.findings().iter().filter(|found| found.confidence == Confidence::Confirmed).map(|found| found.signature_id.clone()).collect();

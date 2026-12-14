@@ -39,12 +39,17 @@ pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Sig
 }
 
 /// Run one matcher over a target until it reads every file it can. Takes the matcher, the target
-/// and the signatures it is served. Returns its findings.
+/// and the signatures it is served. Returns its findings. Each git command the matcher's last run
+/// did not get answered is recorded unread under the matcher's name.
 fn findings_of(matcher: &dyn Matcher, target: &LocalTarget<'_>, served: &[Signature]) -> Vec<Finding> {
     loop {
         let mark = target.mark();
+        let stalls_before = target.git_stalls().len();
         match matcher.scan(target, served) {
-            Ok(found) => return found.into_iter().map(|matched| Finding { matched_text: matched.matched_text, ..matched.finding }).collect(),
+            Ok(found) => {
+                record_stalls(matcher, target, stalls_before);
+                return found.into_iter().map(|matched| Finding { matched_text: matched.matched_text, ..matched.finding }).collect();
+            }
             Err(MatcherError::Unreadable { path, error }) if !target.is_set_aside(&path) => {
                 target.rewind(mark);
                 target.record_unread(format!("{}: {path}: {error}", matcher.handles()));
@@ -52,8 +57,17 @@ fn findings_of(matcher: &dyn Matcher, target: &LocalTarget<'_>, served: &[Signat
             }
             Err(error) => {
                 target.record_unread(format!("{}: {error}", matcher.handles()));
+                record_stalls(matcher, target, stalls_before);
                 return Vec::new();
             }
         }
+    }
+}
+
+/// Record unread, under a matcher's name, each git command its run did not get answered. Takes the
+/// matcher, the target and how many such commands the pass held before the run.
+fn record_stalls(matcher: &dyn Matcher, target: &LocalTarget<'_>, stalls_before: usize) {
+    for stalled in target.git_stalls().into_iter().skip(stalls_before) {
+        target.record_unread(format!("{}: {stalled}", matcher.handles()));
     }
 }

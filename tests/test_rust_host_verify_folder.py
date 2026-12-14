@@ -134,7 +134,12 @@ class VerifyFolderMatchesMain(GitSandbox):
         self.put("dot-git/.git/HEAD", "ref: refs/heads/main\n")
         self.put("dot-git/.git/hooks/pre-commit", samples.marked_loader())
         self.put("dot-git/sub/.git", "gitdir: ../x\n")
-        folders += [evil, clean, minified, many, escaping, middle, large, source, within, dangling, fifo, opaque, dotgit,
+        waits = tree("waiting-git")
+        for part in ("objects", "refs"):
+            (waits / ".git" / part).mkdir(parents=True)
+        self.put("waiting-git/.git/HEAD", "ref: refs/heads/main\n")
+        os.mkfifo(waits / ".git" / "config")
+        folders += [waits, evil, clean, minified, many, escaping, middle, large, source, within, dangling, fifo, opaque, dotgit,
                     self.work / "does-not-exist", self.put("a-file.js", "x"), self.work / "empty"]
         (self.work / "empty").mkdir()
         if CAN_CHMOD:
@@ -175,6 +180,7 @@ class VerifyFolderMatchesMain(GitSandbox):
         self.assertTrue(any(main["too_large"] for main in mains))
         self.assertTrue(any(main["partial"] and main["unread"] for main in mains))
         self.assertTrue(any(main["error"] for main in mains))
+        self.assertIn("git ls-files was not run: every git command would wait on the configuration of", mains[0]["error"])
 
     def test_with_an_advisory_database_a_known_bad_package_is_verified_as_main_verifies_it(self):
         built_database(self.advisories, datetime.now().astimezone().isoformat())
