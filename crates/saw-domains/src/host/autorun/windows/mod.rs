@@ -17,9 +17,9 @@ use saw_platform::programs::Asker;
 use super::entry::AutorunEntry;
 
 pub use command_line::{quote_keeping_words, split_command, RUNNABLE_EXTENSIONS};
-pub use registry::{run_key_entries, service_entries, RegistryReader, SystemRegistry};
+pub use registry::{place_text, run_key_entries, service_entries, windows_path_text, RegistryReader, SystemRegistry};
 pub use shapes::command_shapes;
-pub use startup::{shortcut_strings, startup_entries, startup_folders};
+pub use startup::{shortcut_strings, startup_entries, startup_folders, windows_folder};
 pub use tasks::{parse_task, task_entries, tasks_folder, TaskDefinition};
 pub use text::windows_text;
 pub use wmi::{wmi_entries, WMI_QUERY};

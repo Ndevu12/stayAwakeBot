@@ -5,10 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use saw_domains::host::autorun::entry::AutorunEntry;
-use saw_domains::host::autorun::windows::{
-    command_shapes, parse_task, run_key_entries, service_entries, split_command, startup_entries, task_entries, wmi_entries,
-    RegistryReader,
-};
+use saw_domains::host::autorun::windows::{command_shapes, parse_task, run_key_entries, service_entries, split_command, startup_entries, task_entries, windows_path_text, wmi_entries, RegistryReader};
 use saw_platform::env::Environment;
 use saw_platform::files::LocalDisk;
 use saw_platform::programs::{Asker, Finished};
@@ -83,6 +80,7 @@ pub fn answer(ask: &str, request: &Value) -> Option<Value> {
     let mut unread = Vec::new();
     let found = match ask {
         "split_command" => return Some(json!(split_command(request["command"].as_str().unwrap_or("")))),
+        "windows_path_text" => return Some(json!(windows_path_text(request["text"].as_str().unwrap_or("")))),
         "parse_task" => {
             let raw = std::fs::read(request["path"].as_str().unwrap_or("")).unwrap_or_default();
             return Some(parse_task(&raw).map_or(Value::Null, |task| json!([task.actions, task.triggers, task.hidden])));

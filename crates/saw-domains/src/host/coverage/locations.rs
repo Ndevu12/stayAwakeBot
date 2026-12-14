@@ -4,6 +4,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::host::autorun::name_order::text_order;
+
 /// The label of a launch-agent or service folder.
 pub const AGENT_LABEL: &str = "launch-agent / service dir";
 /// The label of a self-hosted runner's install folder.
@@ -38,7 +40,7 @@ fn record_paths(folder: &Path, depth: usize) -> Vec<PathBuf> {
     let Ok(mut names) = listed.map(|child| child.map(|child| child.file_name())).collect::<Result<Vec<_>, _>>() else {
         return Vec::new();
     };
-    names.sort();
+    names.sort_by_key(|name| text_order(name));
     let mut found = Vec::new();
     for name in names {
         let child = folder.join(name);

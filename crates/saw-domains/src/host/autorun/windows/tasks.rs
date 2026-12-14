@@ -10,10 +10,11 @@ use saw_platform::env::Environment;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::command_line::split_command;
-use super::startup::regular_bytes;
+use super::startup::{regular_bytes, windows_folder};
 use super::text::{stripped, windows_text};
 use super::MAX_READ;
 use crate::host::autorun::entry::{path_key, AutorunEntry, WINDOWS_SCHEDULED_TASK};
+use crate::host::autorun::name_order::text_order;
 
 const TASK_NAMESPACE: &str = "{http://schemas.microsoft.com/windows/2004/02/mit/task}";
 const TRIGGERS: [(&str, &str); 8] = [
@@ -40,7 +41,7 @@ pub struct TaskDefinition {
 /// or none when no system root is named.
 pub fn tasks_folder(env: &Environment) -> Option<PathBuf> {
     let root = ["SystemRoot", "SYSTEMROOT", "windir"].iter().find_map(|name| env.get(name).filter(|value| !value.is_empty()))?;
-    Some(PathBuf::from(root).join("System32").join("Tasks"))
+    Some(windows_folder(&root, "System32/Tasks"))
 }
 
 /// Name an element as ElementTree does: `{namespace}name`, or the bare name outside a namespace.
@@ -142,8 +143,8 @@ fn walk_sorted(folder: &Path, visit: &mut dyn FnMut(Visited<'_>)) {
         let is_folder = fs::metadata(found.path()).is_ok_and(|kind| kind.is_dir());
         if is_folder { folders.push(found.file_name()) } else { files.push(found.file_name()) }
     }
-    folders.sort();
-    files.sort();
+    folders.sort_by_key(|name| text_order(name));
+    files.sort_by_key(|name| text_order(name));
     for name in files {
         visit(Visited::File(folder.join(name)));
     }

@@ -69,6 +69,16 @@ class WindowsSurfaceMatchesMain(ProbeCase):
                              "digest": e.digest()} for e in entries],
                 "unread": [str(p) for p in unread]}
 
+    def test_registry_places_are_written_as_windows_path_writes_them(self):
+        from pathlib import PureWindowsPath
+        places = ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\x", "HKLM//Software\\\\a\\",
+                  "WMI root\\subscription\\c/d", "C:/ProgramData/Microsoft/Windows/Start Menu/Programs/StartUp",
+                  "\\\\server\\share\\x\\.\\y", "rel\\..\\z", "", "a\\\u00e9"]
+        answers = self.probe([{"ask": "windows_path_text", "text": t} for t in places])
+        for place, answer in zip(places, answers):
+            with self.subTest(place=place):
+                self.assertEqual(answer, str(PureWindowsPath(place)))
+
     def test_command_lines_split_as_main_splits_them(self):
         answers = self.probe([{"ask": "split_command", "command": c} for c in COMMANDS])
         for command, answer in zip(COMMANDS, answers):

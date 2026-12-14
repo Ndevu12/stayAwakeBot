@@ -9,6 +9,8 @@ use saw_platform::files::may_execute;
 use saw_platform::files::presence::{grade, Grade};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use crate::host::autorun::name_order::path_order;
+
 
 /// The most support files one hooks folder may hold before the whole folder counts as unread.
 pub const MAX_SUPPORT_FILES: usize = 4096;
@@ -24,7 +26,7 @@ pub fn runs_as_hook(name: &str) -> bool {
 /// List a folder's children sorted by name. Takes the folder. Returns them, or the error.
 fn sorted_children(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut children: Vec<PathBuf> = fs::read_dir(folder)?.map(|entry| entry.map(|found| found.path())).collect::<Result<_, _>>()?;
-    children.sort();
+    children.sort_by_key(|child| path_order(child));
     Ok(children)
 }
 

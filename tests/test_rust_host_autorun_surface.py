@@ -101,6 +101,19 @@ class AutorunSurfaceMatchesMain(ProbeCase):
             with self.subTest(path=want["path"]):
                 self.assertEqual(got, want)
 
+    def test_names_sort_as_python_sorts_their_text(self):
+        home = self.fixture_home()
+        units = home / UNITS
+        units.mkdir(parents=True)
+        (units / "a\ue000.service").write_text("[Service]\nExecStart=/bin/private-use\n")
+        (Path(os.fsdecode(bytes(units) + b"/a\xff.service"))).write_text("[Service]\nExecStart=/bin/not-utf8\n")
+        (units / "a\u4e00.service").write_text("[Service]\nExecStart=/bin/cjk\n")
+        request = {"ask": "enumerate", "home": str(home), "hook_dirs": []}
+        (answer,) = self.probe([request])
+        expected = self.main_enumerate(home, [])
+        self.assertEqual([e["argv"] for e in answer["entries"]], [e["argv"] for e in expected["entries"]])
+        self.assertEqual([e["argv"][0] for e in expected["entries"]], ["/bin/cjk", "/bin/not-utf8", "/bin/private-use"])
+
     def test_unreadable_places_match_main(self):
         if os.geteuid() == 0:
             self.skipTest("root reads every folder")

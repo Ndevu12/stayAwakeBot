@@ -1,6 +1,5 @@
 //! Reads what the Startup folders hold: each file runs at logon, and a shortcut runs what it points at.
 
-use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -9,9 +8,11 @@ use saw_platform::env::Environment;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::command_line::{ends_runnable, split_command};
+use super::registry::windows_path_text;
 use super::text::windows_text;
 use super::MAX_READ;
 use crate::host::autorun::entry::{path_key, AutorunEntry, WINDOWS_STARTUP_FOLDER};
+use crate::host::autorun::name_order::path_order;
 
 /// Give the Startup folders the environment names: the account's and every account's. Takes the
 /// environment. Returns the folders that are named.
@@ -19,7 +20,7 @@ pub fn startup_folders(env: &Environment) -> Vec<PathBuf> {
     let mut folders = Vec::new();
     for (variable, last) in [("APPDATA", "Startup"), ("PROGRAMDATA", "StartUp")] {
         if let Some(root) = env.get(variable).filter(|root| !root.is_empty()) {
-            folders.push(["Microsoft", "Windows", "Start Menu", "Programs", last].iter().fold(PathBuf::from(root), |path, part| path.join(part)));
+            folders.push(windows_folder(&root, &format!("Microsoft/Windows/Start Menu/Programs/{last}")));
         }
     }
     folders
@@ -34,19 +35,12 @@ pub fn regular_bytes(path: &Path) -> Option<Vec<u8>> {
     fs::read(path).ok()
 }
 
-/// Give a folder entry's name in the order main sorts paths: case folded on Windows. Takes the
-/// name. Returns the sort key.
-pub fn sort_key(name: &OsString) -> String {
-    let text = name.to_string_lossy();
-    if cfg!(windows) { text.to_lowercase() } else { text.into_owned() }
-}
-
 fn listed_files(folder: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
     let mut names = Vec::new();
     for found in fs::read_dir(folder)? {
         names.push(found?.file_name());
     }
-    names.sort_by_key(sort_key);
+    names.sort_by_key(|name| path_order(Path::new(name)));
     Ok(names
         .into_iter()
         .map(|name| folder.join(name))
@@ -141,4 +135,14 @@ pub fn shortcut_strings(raw: &[u8]) -> Vec<String> {
         }
     }
     found
+}
+
+/// Join a folder the environment names with a relative path, as main's `Path(root) / relative`
+/// writes it: through `PureWindowsPath` on Windows, part by part elsewhere. Takes the root and the
+/// relative path. Returns the folder.
+pub fn windows_folder(root: &str, relative: &str) -> PathBuf {
+    if cfg!(windows) {
+        return PathBuf::from(windows_path_text(&format!("{root}\\{relative}")));
+    }
+    relative.split('/').fold(PathBuf::from(root), |path, part| path.join(part))
 }

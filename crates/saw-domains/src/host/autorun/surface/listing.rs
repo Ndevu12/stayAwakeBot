@@ -8,6 +8,7 @@ use saw_platform::files::presence::{grade, Grade};
 use saw_platform::files::{read_regular, Follow};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use crate::host::autorun::name_order::path_order;
 use crate::host::autorun::entry::{path_key, DirectoryListing};
 
 /// Write a path in the words an unread place is reported in. Takes the path. Returns the text.
@@ -31,7 +32,7 @@ pub fn sorted_children(folder: &Path) -> Option<Vec<PathBuf>> {
     for child in fs::read_dir(folder).ok()? {
         children.push(child.ok()?.path());
     }
-    children.sort();
+    children.sort_by_key(|child| path_order(child));
     Some(children)
 }
 

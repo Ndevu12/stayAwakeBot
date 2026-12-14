@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use saw_platform::registry::{self, Data, Hive};
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{replacing_surrogates, SurrogateText};
+use saw_utils::windows_paths::PureWindowsPath;
 
 use super::command_line::split_command;
 use super::text::stripped;
@@ -57,22 +58,19 @@ pub fn hive_name(hive: Hive) -> &'static str {
     }
 }
 
-/// Write a registry place as main's `str(Path(text))` does on this system: on Windows a forward
-/// slash is a separator, repeated separators fold and a trailing one goes. Takes the text. Returns it.
+/// Write a registry place as main's `str(Path(text))` writes it on this system: on Windows through
+/// `PureWindowsPath`, elsewhere unchanged. Takes the text. Returns it.
 pub fn place_text(text: &str) -> String {
     if !cfg!(windows) {
         return text.to_string();
     }
-    let mut out = String::new();
-    for ch in text.chars().map(|ch| if ch == '/' { '\\' } else { ch }) {
-        if !(ch == '\\' && out.ends_with('\\')) {
-            out.push(ch);
-        }
-    }
-    if out.len() > 1 && out.ends_with('\\') {
-        out.pop();
-    }
-    out
+    windows_path_text(text)
+}
+
+/// Write a path as `str(PureWindowsPath(text))` writes it. Takes the text. Returns it.
+pub fn windows_path_text(text: &str) -> String {
+    let points: Vec<u32> = text.chars().map(u32::from).collect();
+    replacing_surrogates(&PureWindowsPath::new(&points).text())
 }
 
 /// Read the Run and RunOnce keys. Takes the registry and the list each key that cannot be read is

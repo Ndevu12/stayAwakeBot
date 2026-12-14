@@ -5,6 +5,7 @@
 pub mod baseline;
 pub mod entry;
 pub mod grade;
+pub mod name_order;
 pub mod on_this_host;
 pub mod provenance;
 pub mod surface;
