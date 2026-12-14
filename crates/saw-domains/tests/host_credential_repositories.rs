@@ -43,8 +43,8 @@ impl CredentialStoreQuestions for NoStores {
 }
 
 fn with_host<T>(isolated: &Isolated, question: impl FnOnce(&CredentialHost) -> T) -> T {
-    let variables = isolated.sandbox().env().variables().clone();
-    let env = Environment::from_variables(variables.clone());
+    let variables = isolated.sandbox().env().os_variables().clone();
+    let env = Environment::from_os_variables(variables.clone());
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
     let git = Git::new(folders, variables);
     let host = CredentialHost { env: &env, system: HostSystem::Linux, stores: &NoStores, git: &git, seeded_repositories: Vec::new() };
@@ -201,9 +201,9 @@ fn a_git_folder_with_a_head_that_is_not_canonical_is_unknown() {
 fn git_location_variables_in_the_environment_leave_the_reach_unknown() {
     for name in ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_CONFIG"] {
         let isolated = Isolated::new("operator-git-location").unwrap();
-        let mut variables = isolated.sandbox().env().variables().clone();
-        variables.insert(name.to_string(), "/elsewhere".to_string());
-        let env = Environment::from_variables(variables.clone());
+        let mut variables = isolated.sandbox().env().os_variables().clone();
+        variables.insert(name.into(), "/elsewhere".into());
+        let env = Environment::from_os_variables(variables.clone());
         let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
         let git = Git::new(folders, variables);
         let host = CredentialHost { env: &env, system: HostSystem::Linux, stores: &NoStores, git: &git, seeded_repositories: Vec::new() };

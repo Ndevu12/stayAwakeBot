@@ -4,7 +4,7 @@
 #![cfg(unix)]
 
 use std::collections::BTreeMap;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
@@ -128,12 +128,12 @@ fn objects_or_refs_this_user_cannot_search_is_not_a_git_directory() {
 
 struct Maker {
     git: Git,
-    env: BTreeMap<String, String>,
+    env: BTreeMap<OsString, OsString>,
 }
 
 impl Maker {
     fn new(isolated: &Isolated) -> Maker {
-        let mut env = isolated.sandbox().env().variables().clone();
+        let mut env = isolated.sandbox().env().os_variables().clone();
         let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
         let git = Git::new(folders, env.clone());
         for (key, value) in [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")] {

@@ -96,7 +96,7 @@ mod running_git {
 
     fn git_in(isolated: &Isolated) -> Git {
         let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-        Git::new(folders, isolated.sandbox().env().variables().clone())
+        Git::new(folders, isolated.sandbox().env().os_variables().clone())
     }
 
     fn helpers(git: &Git) -> Option<usize> {
@@ -128,11 +128,11 @@ mod running_git {
     fn the_null_device_as_the_global_or_system_settings_gives_the_real_answer() {
         let isolated = Isolated::new("scopes-null").unwrap();
         isolated.file("home/.gitconfig", HELPER).unwrap();
-        let mut variables = isolated.sandbox().env().variables().clone();
-        variables.insert("GIT_CONFIG_SYSTEM".to_string(), "/dev/null".to_string());
+        let mut variables = isolated.sandbox().env().os_variables().clone();
+        variables.insert("GIT_CONFIG_SYSTEM".into(), "/dev/null".into());
         let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
         assert_eq!(helpers(&Git::new(folders.clone(), variables.clone())), Some(1));
-        variables.insert("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string());
+        variables.insert("GIT_CONFIG_GLOBAL".into(), "/dev/null".into());
         assert_eq!(helpers(&Git::new(folders, variables)), Some(0));
     }
 
@@ -141,8 +141,8 @@ mod running_git {
         for (name, value) in [("HOME", "rel"), ("GIT_CONFIG_GLOBAL", "rel/g"), ("XDG_CONFIG_HOME", "rel")] {
             let isolated = Isolated::new("scopes-relative").unwrap();
             isolated.file("home/.gitconfig", HELPER).unwrap();
-            let mut variables = isolated.sandbox().env().variables().clone();
-            variables.insert(name.to_string(), value.to_string());
+            let mut variables = isolated.sandbox().env().os_variables().clone();
+            variables.insert(name.into(), value.into());
             let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
             assert_eq!(helpers(&Git::new(folders, variables)), None, "{name}={value}");
         }
