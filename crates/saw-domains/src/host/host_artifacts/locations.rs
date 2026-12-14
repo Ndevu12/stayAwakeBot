@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 
+use saw_platform::files::path_text;
 use saw_platform::files::presence::canonical_id;
 use saw_platform::search_paths::variable;
 use saw_utils::posix_paths::{code_points, normalised};
@@ -61,10 +62,10 @@ fn usable_prefix(raw: &str, windows: bool) -> bool {
     if raw.trim().is_empty() {
         return false;
     }
-    if windows {
-        return windows_paths::is_absolute(raw) && windows_paths::normalised(raw) == raw;
-    }
     let points = code_points(raw);
+    if windows {
+        return windows_paths::is_absolute(&points) && windows_paths::normalised(&points) == points;
+    }
     raw.starts_with('/') && normalised(&points) == points
 }
 
@@ -72,6 +73,6 @@ fn usable_prefix(raw: &str, windows: bool) -> bool {
 fn distinct_folders(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     let mut kept: Vec<PathBuf> = paths.into_iter().filter(|path| seen.insert(canonical_id(path))).collect();
-    kept.sort_by_key(|path| shown(path));
+    kept.sort_by_key(|path| path_text(path).code_points());
     kept
 }

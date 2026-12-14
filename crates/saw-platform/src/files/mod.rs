@@ -12,7 +12,7 @@ pub mod presence;
 mod top_down;
 mod walk;
 mod windows;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod path_text;
 
 pub use disk::{Disk, LocalDisk};
@@ -22,7 +22,7 @@ pub use glob::glob;
 pub use top_down::walk_folders;
 pub use walk::{walk, LinkMet, Walk};
 pub use windows::{windows, Window};
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub use path_text::{path_of_text, path_text};
 
 /// Whether a read follows a link at the path's own name.
@@ -134,10 +134,10 @@ pub fn open_regular(path: &Path, follow: Follow, same_as: Option<FileId>) -> Res
     if !found.is_file() {
         return Err(ReadError::NotRegular);
     }
-    if let Some(expected) = same_as {
-        if id_of_file(&file).map_err(ReadError::Unreadable)? != expected {
-            return Err(ReadError::Replaced);
-        }
+    if let Some(expected) = same_as
+        && id_of_file(&file).map_err(ReadError::Unreadable)? != expected
+    {
+        return Err(ReadError::Replaced);
     }
     Ok((file, found.len()))
 }

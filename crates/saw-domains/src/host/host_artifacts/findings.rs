@@ -2,9 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::host::models::{self, HOST_ARTIFACT_SCAN_BLOCKED_ID, HygieneIssue, WIPER_NOTE, WORM_STAGING_KIT_ID};
+use saw_platform::files::path_text;
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 
-use super::locations::shown;
+use crate::host::models::{self, HOST_ARTIFACT_SCAN_BLOCKED_ID, HygieneIssue, WIPER_NOTE, WORM_STAGING_KIT_ID};
 
 pub const NOT_CLEARED: &str = "The program that used them can be the harmful part.";
 pub const CONTENT_INFECTED_ID: &str = "host-artifact-content-infected";
@@ -13,11 +14,12 @@ const STAGING_TITLE: &str = "The same staging artifact is in more than one place
 const WEAK_ID: &str = "host-drop-artifact-weak";
 const WEAK_TITLE: &str = "Something unusual is on this host (weak indicator)";
 
-/// The finding for locations that exist and could not be read.
+/// The finding for locations that exist and could not be read, each named by its Python text.
 pub fn could_not_read(paths: &[PathBuf]) -> HygieneIssue {
-    let shown_paths: Vec<String> = paths.iter().map(|path| shown(path)).collect();
-    models::could_not_read(&shown_paths)
+    let texts: Vec<SurrogateText> = paths.iter().map(|path| path_text(path)).collect();
+    models::could_not_read(&texts)
 }
+
 
 /// One staging kit finding, with its title and detail.
 pub fn staging_kit_finding(title: &str, detail: &str) -> HygieneIssue {
@@ -32,8 +34,8 @@ pub fn corroborated(count: usize, active: bool) -> HygieneIssue {
             "host-drop-artifacts",
             "warning",
             "Files this wave leaves on a developer host are on this machine",
-            &format!("{count} of them. Treat as a possible live compromise."),
-            &format!("Run `saw harden`, and rotate credentials LAST — {WIPER_NOTE}."),
+            format!("{count} of them. Treat as a possible live compromise."),
+            format!("Run `saw harden`, and rotate credentials LAST — {WIPER_NOTE}."),
         );
     }
     staging(&format!("{count} places. Ordinary tooling puts one there, not several."), "Run `saw audit --verify`, and do NOT rotate any credential yet.")
@@ -73,13 +75,17 @@ pub fn outside_a_control() -> HygieneIssue {
 /// The same, once a scan could not finish reading it.
 pub fn outside_a_control_not_read_in_full() -> HygieneIssue {
     let mut finding = outside_a_control();
-    finding.detail.push_str(" The scan could not finish reading it, so what it holds is not known to be clean.");
+    let more = " The scan could not finish reading it, so what it holds is not known to be clean.";
+    finding.detail = joined([finding.detail.view(), more.into()], "");
     finding
 }
 
-/// A finding whose content scan of one place could not complete, still standing.
+/// A finding whose content scan of one place could not complete, still standing. The place is
+/// named by its Python text.
 pub fn with_scan_failure(mut finding: HygieneIssue, place: &Path, failure: &str) -> HygieneIssue {
-    finding.detail.push_str(&format!(" (a content scan of {} could not complete: {failure} — the artifacts above were still found.)", shown(place)));
+    let place = path_text(place);
+    let after = format!(" could not complete: {failure} — the artifacts above were still found.)");
+    finding.detail = joined([finding.detail.view(), " (a content scan of ".into(), place.view(), after.as_str().into()], "");
     finding
 }
 
@@ -89,12 +95,12 @@ pub fn weak_indicator() -> HygieneIssue {
 }
 
 /// The lone weak indicator once a scan gave its outcome.
-pub fn weak_indicator_scanned(outcome: &str) -> HygieneIssue {
+pub fn weak_indicator_scanned(outcome: &SurrogateText) -> HygieneIssue {
     HygieneIssue::new(
         WEAK_ID,
         "info",
         WEAK_TITLE,
-        &format!("Ordinary tooling creates these. {outcome}"),
+        joined(["Ordinary tooling creates these. ".into(), outcome.view()], ""),
         "Confirm you created it. If not, run `saw harden` and rotate credentials LAST.",
     )
 }
@@ -105,8 +111,8 @@ pub fn content_infected(markers: usize, files: usize) -> HygieneIssue {
         CONTENT_INFECTED_ID,
         "warning",
         "Content scan found worm markers inside a host artifact",
-        &format!("{markers} confirmed marker(s) in {files} files. There is worm code on this host."),
-        &format!("Treat as a LIVE compromise. Run `saw harden`, and rotate credentials LAST — {WIPER_NOTE}."),
+        format!("{markers} confirmed marker(s) in {files} files. There is worm code on this host."),
+        format!("Treat as a LIVE compromise. Run `saw harden`, and rotate credentials LAST — {WIPER_NOTE}."),
     )
 }
 
@@ -116,7 +122,7 @@ pub fn scan_blocked(failure: &str) -> HygieneIssue {
         HOST_ARTIFACT_SCAN_BLOCKED_ID,
         "unknown",
         "The content scan asked for did not run",
-        &format!("The scan did not run ({failure}), so the contents are UNKNOWN, not clean."),
+        format!("The scan did not run ({failure}), so the contents are UNKNOWN, not clean."),
         "Resolve what stopped it and re-run. Do not rotate credentials yet.",
     )
 }
