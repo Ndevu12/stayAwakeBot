@@ -213,6 +213,14 @@ def _process_tables() -> list[tuple[dict, list | None, int]]:
     return tables
 
 
+def _runs(pid: int) -> str | None:
+    """The file a process runs, or None when it cannot be read."""
+    try:
+        return os.readlink(f"/proc/{pid}/exe")
+    except OSError:
+        return None
+
+
 def _bare_pids(request: dict) -> set[int]:
     return {item["pid"] for item in request["snapshot"]["processes"] if not item["argv"] or item["argv_unreadable"]}
 
@@ -310,38 +318,47 @@ class LiveCodeMatchesMain(ProbeCase):
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "reads running processes from /proc")
     def test_running_stand_ins_are_found_as_main_finds_them(self):
-        sleeper = self.work / "sleeper"
-        shutil.copy2(shutil.which("sleep"), sleeper)
+        """Processes this test starts, and only those, are read once and handed to both sides. A coreutils that picks
+        its program by the name it is run as keeps that name in the copy that is deleted. The program run with no
+        arguments at all is a copy of perl, which waits for a script on standard input whatever it is called."""
+        sleep = Path(shutil.which("sleep"))
+        sleeper = self.work / "gone" / sleep.name
+        sleeper.parent.mkdir()
+        shutil.copy2(sleep, sleeper)
         holding = f"import time; x = {_loader()!r}; time.sleep(60)"
         children = [subprocess.Popen([sys.executable, "-c", holding]),
                     subprocess.Popen([sys.executable, "-c", f"import time; x = {_identified()!r}; time.sleep(60)"]),
                     subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]),
                     subprocess.Popen([sys.executable, "-"], stdin=subprocess.PIPE),
-                    subprocess.Popen([str(sleeper), "60"]), subprocess.Popen([shutil.which("sleep"), "60"])]
-        bare = self.work / "bare"
-        shutil.copy2(shutil.which("cat"), bare)
+                    subprocess.Popen([str(sleeper), "60"]), subprocess.Popen([str(sleep), "60"])]
+        bare = None
         if shutil.which("perl"):
+            bare = self.work / "bare-perl"
+            shutil.copy2(shutil.which("perl"), bare)
             children.append(subprocess.Popen(["perl", "-e", 'exec {$ARGV[0]} ""', str(bare)], stdin=subprocess.PIPE))
         for child in children:
             self.addCleanup(lambda child=child: (child.kill(), child.wait()))
         expected = {child.pid: tuple(map(str, child.args)) for child in children}
         expected.update({child.pid: () for child in children[6:]})
         for _ in range(200):
-            if all(Path(f"/proc/{pid}/exe").resolve() != Path("/usr/bin/perl").resolve() for pid in expected):
+            if all(_runs(child.pid) == str(bare) for child in children[6:]):
                 break
             time.sleep(0.05)
         sleeper.unlink()
-        bare.unlink()
+        if bare is not None:
+            bare.unlink()
         for _ in range(200):
             listed = [p for p in procsnap.snapshot().processes if expected.get(p.pid) == tuple(p.argv)]
             if len(listed) == len(expected):
                 break
             time.sleep(0.05)
-        self.assertEqual(len(listed), len(expected))
+        self.assertEqual([child.args for child in children if child.poll() is not None], [], "a stand-in exited early")
+        self.assertEqual(sorted(p.pid for p in listed), sorted(expected))
         table = {"processes": [_wired(p) for p in sorted(listed, key=lambda p: p.pid)], "unreadable": 0, "supported": True}
         request = {"ask": "find", "snapshot": table, "gone": None, "looks": 1}
         answer, = self.probe([request])
         self.assertSameAsRebuiltMain(request, answer)
+        self.assertEqual([child.args for child in children if child.poll() is not None], [], "a stand-in exited before both sides read")
         self.assertEqual(sorted(item[0] for item in answer["found"][0]["found"]),
                          sorted(child.pid for child in (children[0], children[1], children[3], children[4], *children[6:])))
 
