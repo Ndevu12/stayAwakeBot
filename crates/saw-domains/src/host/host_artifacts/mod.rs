@@ -66,8 +66,8 @@ pub struct FolderScan {
     pub too_large: bool,
     /// Whether part of the folder could not be read.
     pub partial: bool,
-    /// What could not be read, each named once.
-    pub unread: Vec<String>,
+    /// What could not be read, each named once by its Python text.
+    pub unread: Vec<SurrogateText>,
 }
 
 /// The answers this check takes from the parts of saw that own them.
