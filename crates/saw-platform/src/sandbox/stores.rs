@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::env::{Environment, SAW_ADVISORY_CACHE_DIR, XDG_CACHE_HOME};
-use crate::sandbox::paths::{expand_user, key_of, real_path, real_path_or_as_written, tidy};
+use crate::env::{Environment, SAW_ADVISORY_CACHE_DIR, XDG_CACHE_HOME, XDG_CONFIG_HOME};
+use crate::sandbox::paths::{expand_user_path, key_of, real_path, real_path_or_as_written, tidy};
 
 const LAUNCHD_LABEL: &str = "com.ndevu.saw.watch";
 const SYSTEMD_UNIT: &str = "saw-watch.service";
@@ -157,10 +157,10 @@ impl<'a> Stores<'a> {
 
     /// Return the folder of the advisory database.
     pub fn advisories(&self) -> PathBuf {
-        if let Some(given) = self.env.get(SAW_ADVISORY_CACHE_DIR) {
-            return tidy(expand_user(&given, &self.env.home()));
+        if let Some(given) = self.env.path(SAW_ADVISORY_CACHE_DIR) {
+            return tidy(expand_user_path(&given, &self.env.home()));
         }
-        let base = self.env.get(XDG_CACHE_HOME).map(PathBuf::from).unwrap_or_else(|| self.env.home().join(".cache"));
+        let base = self.env.path(XDG_CACHE_HOME).unwrap_or_else(|| self.env.home().join(".cache"));
         tidy(base.join("saw").join("advisories"))
     }
 
@@ -193,9 +193,6 @@ impl<'a> Stores<'a> {
     }
 
     fn raw_config_home(&self) -> PathBuf {
-        match self.env.variables().get("XDG_CONFIG_HOME") {
-            Some(raw) if !raw.is_empty() => PathBuf::from(raw),
-            _ => self.env.home().join(".config"),
-        }
+        self.env.untrimmed_path(XDG_CONFIG_HOME).unwrap_or_else(|| self.env.home().join(".config"))
     }
 }

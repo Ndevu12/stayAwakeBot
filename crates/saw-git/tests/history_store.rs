@@ -19,12 +19,12 @@ const IDENTITY: [(&str, &str); 4] =
 
 fn git_in(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
-    Git::new(folders, isolated.sandbox().env().variables().clone())
+    Git::new(folders, isolated.sandbox().env().os_variables().clone())
 }
 
 fn make(git: &Git, repo: &Path, args: &[&str]) -> String {
-    let mut env: BTreeMap<String, String> = git.inherited.clone();
-    env.extend(IDENTITY.iter().map(|(key, value)| (key.to_string(), value.to_string())));
+    let mut env: BTreeMap<std::ffi::OsString, std::ffi::OsString> = git.inherited.clone();
+    env.extend(IDENTITY.iter().map(|(key, value)| (key.into(), value.into())));
     let mut request = Request::new(Context::SawOwned, Some(repo), args);
     request.env = Some(&env);
     String::from_utf8(git.output(&request).unwrap()).unwrap().trim().to_string()

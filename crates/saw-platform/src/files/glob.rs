@@ -16,7 +16,7 @@ pub fn glob(pattern: &str) -> Vec<PathBuf> {
 }
 
 /// Tell whether a pattern holds a wildcard. Takes the pattern. Returns the answer.
-fn has_magic(pattern: &str) -> bool {
+pub(super) fn has_magic(pattern: &str) -> bool {
     pattern.contains(MAGIC)
 }
 
@@ -67,7 +67,7 @@ fn literal_name(folder: &Path, name: &str) -> Vec<OsString> {
     if there { vec![OsString::from(name)] } else { Vec::new() }
 }
 
-fn lexists(path: &Path) -> bool {
+pub(super) fn lexists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
@@ -78,23 +78,23 @@ fn is_folder(path: &Path) -> bool {
 /// Give the text a pattern is matched against for a name. Takes the name. Returns its text, each
 /// byte that is not UTF-8 written U+FFFD.
 #[cfg(unix)]
-fn name_text(name: &OsStr) -> String {
+pub(super) fn name_text(name: &OsStr) -> String {
     crate::files::path_text(Path::new(name)).with_surrogates_replaced()
 }
 
 /// Give the text a pattern is matched against for a name. Takes the name. Returns its text.
 #[cfg(not(unix))]
-fn name_text(name: &OsStr) -> String {
+pub(super) fn name_text(name: &OsStr) -> String {
     name.to_string_lossy().into_owned()
 }
 
 #[cfg(not(windows))]
-fn name_matches(name: &str, pattern: &str) -> bool {
+pub(super) fn name_matches(name: &str, pattern: &str) -> bool {
     shell_pattern::matches(name, pattern)
 }
 
 #[cfg(windows)]
-fn name_matches(name: &str, pattern: &str) -> bool {
+pub(super) fn name_matches(name: &str, pattern: &str) -> bool {
     shell_pattern::matches_windows(name, pattern)
 }
 

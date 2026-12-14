@@ -150,7 +150,7 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
         Err(error) => return json!({"error": error.to_string()}),
     };
     let _ = std::fs::create_dir_all(&folders.neutral);
-    let git = Git::new(folders, sandbox.env().variables().clone());
+    let git = Git::new(folders, sandbox.env().os_variables().clone());
     let repo = PathBuf::from(request["repo"].as_str().unwrap_or_default());
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
     let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();

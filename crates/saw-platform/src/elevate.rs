@@ -1,6 +1,7 @@
 //! Asks for privilege for one action.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -78,7 +79,7 @@ pub fn administers(groups: &std::collections::BTreeSet<String>) -> bool {
 
 /// The machine saw runs on, for asking for privilege.
 pub struct System {
-    pub env: BTreeMap<String, String>,
+    pub env: BTreeMap<OsString, OsString>,
 }
 
 impl System {

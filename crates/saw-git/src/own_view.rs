@@ -1,6 +1,7 @@
 //! Asks git about the objects a repository holds, never a view configured over them.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::Path;
 
 use saw_utils::program_text::decoded_text;
@@ -16,9 +17,12 @@ const INHERITED_LOCATION: &[&str] = &[
 /// Build the environment a query of a repository's own objects runs in. Takes the inherited
 /// environment. Returns it without the variables that relocate a repository, and with git's
 /// terminal prompt off.
-pub fn own_env(inherited: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-    let mut env: BTreeMap<String, String> =
-        inherited.iter().filter(|(key, _)| !INHERITED_LOCATION.contains(&key.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+pub fn own_env(inherited: &BTreeMap<OsString, OsString>) -> BTreeMap<OsString, OsString> {
+    let mut env: BTreeMap<OsString, OsString> = inherited
+        .iter()
+        .filter(|(key, _)| !key.to_str().is_some_and(|key| INHERITED_LOCATION.contains(&key)))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
     env.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
     env
 }
@@ -54,7 +58,7 @@ impl<'a> OwnView<'a> {
     /// exit code, or None when it could not run.
     pub(crate) fn run(&self, args: &[&str], extra_env: &BTreeMap<String, String>) -> Option<Finished> {
         let mut env = own_env(&self.git.inherited);
-        env.extend(extra_env.iter().map(|(k, v)| (k.clone(), v.clone())));
+        env.extend(extra_env.iter().map(|(k, v)| (OsString::from(k), OsString::from(v))));
         let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
         request.env = Some(&env);
         self.finished(&request)

@@ -42,7 +42,7 @@ pub fn slug(purpose: &str) -> String {
 pub fn temp_folder(env: &Environment) -> PathBuf {
     ["TMPDIR", "TEMP", "TMP"]
         .iter()
-        .find_map(|name| env.variables().get(*name).filter(|v| !v.is_empty()).map(PathBuf::from))
+        .find_map(|name| env.untrimmed_path(name))
         .unwrap_or_else(std::env::temp_dir)
 }
 

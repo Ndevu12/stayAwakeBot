@@ -1,10 +1,12 @@
 //! Finds the git saw runs: the first git on PATH that is not a git stand-in.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use saw_platform::search_paths::{variable, HOST_DEFAULT_PATH, HOST_PATH_SEPARATOR, PATH};
+use saw_platform::os_text::{os_string_of_text, os_text};
+use saw_platform::search_paths::{os_variable, HOST_DEFAULT_PATH, HOST_PATH_SEPARATOR, PATH};
 use saw_platform::system_programs::is_runnable;
 
 pub const STANDIN_MARK: &[u8] = b"saw-govern-standin";
@@ -14,14 +16,27 @@ const HEAD_BYTES: u64 = 512;
 #[cfg(windows)]
 use saw_platform::programs::on_path::{DEFAULT_PATHEXT, PATHEXT};
 
+fn entries(value: &OsStr, separator: char) -> Vec<OsString> {
+    let text = os_text(value);
+    text.view().split_where(|point| point == u32::from(separator)).into_iter().filter_map(|entry| os_string_of_text(&entry.to_text())).collect()
+}
+
 #[cfg(windows)]
-fn names(inherited: &BTreeMap<String, String>) -> Vec<String> {
-    let extensions = variable(inherited, PATHEXT).unwrap_or(DEFAULT_PATHEXT);
-    extensions.split(HOST_PATH_SEPARATOR).filter(|extension| !extension.is_empty()).map(|extension| format!("git{}", extension.to_lowercase())).collect()
+fn names(inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
+    let extensions = os_variable(inherited, PATHEXT).unwrap_or(OsStr::new(DEFAULT_PATHEXT));
+    entries(extensions, HOST_PATH_SEPARATOR)
+        .into_iter()
+        .filter(|extension| !extension.is_empty())
+        .filter_map(|extension| {
+            let mut name = OsString::from("git");
+            name.push(os_string_of_text(&os_text(&extension).view().lowercase())?);
+            Some(name)
+        })
+        .collect()
 }
 
 #[cfg(not(windows))]
-fn names(_inherited: &BTreeMap<String, String>) -> Vec<String> {
+fn names(_inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
     vec!["git".into()]
 }
 
@@ -45,13 +60,12 @@ pub fn is_standin(program: &Path) -> bool {
 
 /// Find the git saw runs. Takes the inherited environment. Returns the first git on its PATH that
 /// is not a git stand-in, or none.
-pub fn real_git(inherited: &BTreeMap<String, String>) -> Option<PathBuf> {
+pub fn real_git(inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
     let names = names(inherited);
-    variable(inherited, PATH)
-        .unwrap_or(HOST_DEFAULT_PATH)
-        .split(HOST_PATH_SEPARATOR)
+    entries(os_variable(inherited, PATH).unwrap_or(OsStr::new(HOST_DEFAULT_PATH)), HOST_PATH_SEPARATOR)
+        .into_iter()
         .filter(|folder| !folder.is_empty() && Path::new(folder).is_absolute())
-        .flat_map(|folder| names.iter().map(move |name| Path::new(folder).join(name)))
+        .flat_map(|folder| names.iter().map(move |name| Path::new(&folder).join(name)))
         .find(|candidate| {
             std::fs::metadata(candidate).is_ok_and(|found| found.is_file()) && is_runnable(candidate) && !is_standin(candidate)
         })

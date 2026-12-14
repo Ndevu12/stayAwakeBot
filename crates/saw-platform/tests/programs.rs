@@ -11,7 +11,7 @@ fn sh(script: &str, timeout: Duration) -> Invocation {
     Invocation {
         program: "/bin/sh".into(),
         args: vec!["-c".into(), script.into()],
-        env: BTreeMap::from([("PATH".to_string(), "/usr/bin:/bin".to_string())]),
+        env: BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]),
         timeout,
         ..Invocation::default()
     }
@@ -51,6 +51,14 @@ fn output_held_open_by_a_child_left_running_ends_at_the_time_limit() {
 fn only_the_environment_saw_chose_is_seen() {
     let done = run(&sh("echo \"[$HOME]\"", Duration::from_secs(5))).unwrap();
     assert_eq!(done.stdout, b"[]\n");
+}
+
+#[test]
+fn a_variable_that_is_not_utf8_reaches_the_program_unchanged() {
+    use std::os::unix::ffi::OsStringExt;
+    let mut given = sh("printf %s \"$SAW_PROBE_VARIABLE\"", Duration::from_secs(5));
+    given.env.insert("SAW_PROBE_VARIABLE".into(), std::ffi::OsString::from_vec(b"a\xff\x80b".to_vec()));
+    assert_eq!(run(&given).unwrap().stdout, b"a\xff\x80b");
 }
 
 #[test]
