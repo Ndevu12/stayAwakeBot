@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use saw_utils::characters::lowercase_text;
 use saw_utils::program_text::{split_lines, stripped, words};
 
 use super::{CredentialHost, HostSystem};
@@ -176,7 +177,7 @@ fn windows_git_targets(host: &CredentialHost) -> Option<Vec<String>> {
         let Some(at) = line.find(WINDOWS_GIT_PREFIX) else { continue };
         let target = stripped(&line[at..]);
         let host_part = target[WINDOWS_GIT_PREFIX.len()..].rsplit('@').next().unwrap_or_default();
-        if host_part.to_lowercase() == "github.com" && !targets.iter().any(|kept| kept == target) {
+        if lowercase_text(host_part) == "github.com" && !targets.iter().any(|kept| kept == target) {
             targets.push(target.to_string());
         }
     }

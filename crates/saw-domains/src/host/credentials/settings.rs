@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::operator_settings::{file_turns_on, settings_with_origin, SettingEntry};
 use saw_platform::files::{open_regular, read_regular, Follow};
+use saw_utils::characters::lowercase_text;
 use saw_utils::numbers::int_from_text;
 use saw_utils::program_text::stripped;
 use saw_utils::shell_words::{split, Splitting};
@@ -48,8 +49,8 @@ fn kind_of(path: &Path, test: impl Fn(&std::fs::Metadata) -> bool) -> Option<boo
 pub fn canonical_key(key: &str) -> String {
     let (section, rest) = key.split_once('.').unwrap_or((key, ""));
     match rest.rsplit_once('.') {
-        Some((subsection, name)) => format!("{}.{subsection}.{}", section.to_lowercase(), name.to_lowercase()),
-        None => format!("{}.{}", section.to_lowercase(), rest.to_lowercase()),
+        Some((subsection, name)) => format!("{}.{subsection}.{}", lowercase_text(section), lowercase_text(name)),
+        None => format!("{}.{}", lowercase_text(section), lowercase_text(rest)),
     }
 }
 

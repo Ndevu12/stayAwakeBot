@@ -3,6 +3,7 @@
 
 use saw_git::operator_settings::SettingEntry;
 use saw_platform::network::proxy::unquote;
+use saw_utils::characters::lowercase_text;
 use saw_utils::program_text::stripped;
 use saw_utils::shell_words::{split, Splitting};
 
@@ -22,11 +23,11 @@ const SYSTEM_CONFIG_PREFIXES: &[&str] =
 const SYSTEM_CONFIG_EXACT: &[&str] = &["/etc/gitconfig", "/usr/local/etc/gitconfig", "/opt/homebrew/etc/gitconfig"];
 
 fn origin_path(origin: &str) -> &str {
-    if origin.to_lowercase().starts_with("file:") { origin.split_once(':').map_or(origin, |(_, path)| path) } else { origin }
+    if lowercase_text(origin).starts_with("file:") { origin.split_once(':').map_or(origin, |(_, path)| path) } else { origin }
 }
 
 fn is_system_config(origin: &str) -> bool {
-    let path = origin_path(origin).to_lowercase();
+    let path = lowercase_text(origin_path(origin));
     SYSTEM_CONFIG_EXACT.contains(&path.as_str()) || SYSTEM_CONFIG_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
 }
 
@@ -49,7 +50,7 @@ pub fn helper_name(value: &str) -> Option<String> {
     }
     let words = split(value, Splitting { operators: false, comments: false }).ok()?;
     let first = words.first()?.with_surrogates_replaced().replace('\\', "/");
-    let name = first.rsplit('/').next().unwrap_or_default().to_lowercase();
+    let name = lowercase_text(first.rsplit('/').next().unwrap_or_default());
     let name = name.strip_suffix(".exe").unwrap_or(&name);
     Some(name.strip_prefix("git-credential-").unwrap_or(name).to_string())
 }
@@ -61,7 +62,7 @@ pub fn scope_reaches_github(scope: &str) -> bool {
     let authority = after_scheme.split('/').next().unwrap_or_default();
     let host_port = authority.rsplit('@').next().unwrap_or_default();
     let host = host_port.split(':').next().unwrap_or_default();
-    let host = unquote(host).to_lowercase();
+    let host = lowercase_text(&unquote(host));
     let host = host.strip_suffix('.').unwrap_or(&host);
     if host.is_empty() {
         return true;

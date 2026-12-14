@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use saw_git::Git;
 use saw_platform::credential_stores::CredentialStoreQuestions;
 use saw_platform::env::Environment;
+use saw_utils::characters::upper;
 
 use super::models::{HygieneIssue, WIPER_NOTE};
 
@@ -104,8 +105,8 @@ pub fn plaintext_file_names_github(host: &CredentialHost) -> Option<bool> {
 }
 
 fn store_unread(store: &KeychainStore) -> HygieneIssue {
-    let mut name = store.name.chars();
-    let capitalized: String = name.next().map(|first| first.to_uppercase().chain(name).collect()).unwrap_or_default();
+    let first_length = store.name.chars().next().map_or(0, char::len_utf8);
+    let capitalized = format!("{}{}", upper(&store.name[..first_length]), &store.name[first_length..]);
     with_reference(HygieneIssue::new(
         "cached-github-keychain-unread",
         "unknown",
