@@ -1,5 +1,5 @@
-//! What saw reads on the developer's own machine, the types every host check returns, and the audit
-//! document assembled from them.
+//! What saw reads on the developer's own machine: the types every host check returns, the audit
+//! document assembled from them, and the checks themselves.
 
 pub mod app_bundle;
 pub mod app_data;
