@@ -36,6 +36,13 @@ pub fn render(command: &Command, prog: &str, columns: usize) -> String {
     format!("{}\n", help.trim_matches('\n'))
 }
 
+/// Render a command's usage as argparse prints it before refusing a command line. Takes the
+/// command, its program name as usage shows it, and the terminal's columns. Returns the usage.
+pub fn usage_text(command: &Command, prog: &str, columns: usize) -> String {
+    let options: Vec<Opt> = std::iter::once(help_option()).chain(command.options.iter().cloned()).filter(|option| !option.hidden).collect();
+    format!("{}\n", usage(command, &options, prog, columns.saturating_sub(2)).trim_end_matches('\n'))
+}
+
 /// Render a command's examples block. Takes the invocations, each with what it is for. Returns the
 /// block.
 pub fn examples(examples: &[(&str, &str)]) -> String {

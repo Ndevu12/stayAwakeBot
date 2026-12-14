@@ -1,7 +1,9 @@
 //! The one resolver of the policy a run judges under: the config it reads, the signatures, the
 //! allowlist and the reading settings. Every command takes its policy from here.
 
+pub mod advisory_cache;
 mod advisory_database;
+pub mod advisory_update;
 mod allowlist_shape;
 mod build_identity;
 mod config_file;
