@@ -33,6 +33,12 @@ fn date_of(ordinal: i64) -> (i64, i64, i64) {
     (year_of_era + era * 400 + i64::from(month <= 2), month, day)
 }
 
+/// Return the date a count of days from 1970-01-01 falls on. Takes the days. Returns the year,
+/// month and day.
+pub fn date_since_epoch(days: i64) -> (i64, i64, i64) {
+    date_of(days + ORDINAL_OF_1970_01_01)
+}
+
 /// Count the days from 1970-01-01 to a date `datetime` accepts. Takes the year, month and day.
 /// Returns the days, or None for a date outside 1..9999 or not on the calendar.
 pub fn days_of(year: i64, month: i64, day: i64) -> Option<i64> {
