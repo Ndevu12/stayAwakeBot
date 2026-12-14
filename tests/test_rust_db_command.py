@@ -18,10 +18,14 @@ from unittest import mock
 
 from stayawake.bots.security.dependencies import db
 from stayawake.cli import dispatch
+from tests.support.older_pythons import choices_as_this_python_lists_them
 from tests.support.rust_probe import REPO_ROOT, ProbeCase, built_program
 from tests.test_rust_advisory_update import _NOT_UTF8, _NPM, _PYPI, _SAVED_NOW
 
 _ARCHIVES = {"npm": _NPM, "PyPI": _PYPI}
+# The variables a case sets for itself, blank unless it sets them: saw reads a blank one as unset.
+_SET_BY_EACH_CASE = ("SAW_ADVISORY_CACHE_DIR", "XDG_CACHE_HOME", "STAYAWAKE_NO_STREAM", "NO_STREAM", "STAYAWAKE_STREAM",
+                     "COLUMNS", "http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY")
 
 
 class _Exports(http.server.BaseHTTPRequestHandler):
@@ -58,9 +62,13 @@ class DbCommandMatchesMain(ProbeCase):
         self.home = self.work / "home"
         self.home.mkdir()
 
+    def _case_variables(self, extra: dict) -> dict:
+        """Return what a case sets over the suite's environment: its home, every variable it sets
+        for itself, and blanks for the rest of those."""
+        return {**{name: "" for name in _SET_BY_EACH_CASE}, "HOME": str(self.home), **extra}
+
     def _environment(self, extra: dict) -> dict:
-        system = {name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ}
-        return {"HOME": str(self.home), "PATH": os.environ.get("PATH", ""), **system, **extra}
+        return {**os.environ, **self._case_variables(extra)}
 
     def _main_update(self, argv: list, archives: dict, refused: dict, extra: dict) -> dict:
         _Exports.archives = {**archives, **{bucket: b"" for bucket in refused}}
@@ -74,7 +82,7 @@ class DbCommandMatchesMain(ProbeCase):
             with mock.patch.object(db, "_OSV_EXPORT_BASE", f"{base}/{refused[bucket]}" if bucket in refused else base):
                 return real_fetch(bucket, **kwargs)
         try:
-            with mock.patch.dict(os.environ, self._environment(extra), clear=True), \
+            with mock.patch.dict(os.environ, self._case_variables(extra)), \
                     mock.patch.object(db, "fetch_ecosystem_zip", fetch), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), warnings.catch_warnings():
                 warnings.simplefilter("ignore", ResourceWarning)
@@ -144,29 +152,30 @@ class DbCommandMatchesMain(ProbeCase):
             self.assertEqual(document["verdict"], "partly-updated" if written else "failed")
 
     def _status(self, argv: list, extra: dict = None) -> dict:
-        environment = self._environment(extra or {})
+        variables = self._case_variables(extra or {})
         main = subprocess.run([sys.executable, "-m", "stayawake", *argv], capture_output=True, text=True, cwd=self.work,
-                              env={**environment, "PYTHONPATH": f"{REPO_ROOT / 'src'}{os.pathsep}{REPO_ROOT}"})
-        rust = subprocess.run([str(self.saw), *argv], capture_output=True, text=True, cwd=self.work, env=environment)
+                              env={**os.environ, **variables, "PYTHONPATH": f"{REPO_ROOT / 'src'}{os.pathsep}{REPO_ROOT}"})
+        rust = subprocess.run([str(self.saw), *argv], capture_output=True, text=True, cwd=self.work, env={**os.environ, **variables})
         answers = [{"stdout": run.stdout, "stderr": run.stderr, "status": run.returncode} for run in (main, rust)]
+        answers[1]["stderr"] = choices_as_this_python_lists_them(answers[1]["stderr"])
         self.assertEqual(answers[1], answers[0], argv)
-        answers[0]["verdict"] = self._json_matches_main(argv, environment, answers[0]["status"])
+        answers[0]["verdict"] = self._json_matches_main(argv, variables, answers[0]["status"])
         return answers[0]
 
-    def _json_matches_main(self, argv: list, environment: dict, text_status: int):
+    def _json_matches_main(self, argv: list, variables: dict, text_status: int):
         """Read the health report as JSON from the Rust saw, and compare it with main's own report
-        on the same database. Takes the text command line, its environment and the text's exit
-        status. Returns the verdict the JSON gives."""
+        on the same database. Takes the text command line, what the case sets over the suite's
+        environment, and the text's exit status. Returns the verdict the JSON gives."""
         if argv[:2] != ["db", "status"]:
             return None
-        rust = subprocess.run([str(self.saw), *argv, "--json"], capture_output=True, text=True, cwd=self.work, env=environment)
+        rust = subprocess.run([str(self.saw), *argv, "--json"], capture_output=True, text=True, cwd=self.work, env={**os.environ, **variables})
         self.assertEqual(rust.returncode, text_status, argv)
         document = json.loads(rust.stdout)
         named = argv[argv.index("--cache-dir") + 1] if "--cache-dir" in argv else None
         here = os.getcwd()
         os.chdir(self.work)
         try:
-            with mock.patch.dict(os.environ, environment, clear=True):
+            with mock.patch.dict(os.environ, variables):
                 expected = db.cache_status(named)
         finally:
             os.chdir(here)
