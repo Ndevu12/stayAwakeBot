@@ -90,8 +90,8 @@ fn git_lists_the_global_configuration_it_is_pointed_at() {
     let isolated = Isolated::new("git-listed").unwrap();
     let monitor = format!("{}/m", SCRATCH_ROOTS[0]);
     let config = isolated.file("global.gitconfig", format!("[core]\n\tfsmonitor = {monitor}\n").as_bytes()).unwrap();
-    let mut variables = isolated.sandbox().env().variables().clone();
-    variables.insert("GIT_CONFIG_GLOBAL".into(), config.display().to_string());
+    let mut variables = isolated.sandbox().env().os_variables().clone();
+    variables.insert("GIT_CONFIG_GLOBAL".into(), config.as_os_str().to_os_string());
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral").unwrap() };
     let git = Git::new(folders, variables);
     if git.program.is_none() {
