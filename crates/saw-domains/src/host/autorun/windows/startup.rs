@@ -1,26 +1,29 @@
 //! Reads what the Startup folders hold: each file runs at logon, and a shortcut runs what it points at.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_platform::os_text::{os_string_of_text, os_text};
+use saw_utils::encodings::surrogate_text::{replacing_surrogates, SurrogateText};
+use saw_utils::windows_paths::PureWindowsPath;
 
 use super::command_line::{ends_runnable, split_command};
-use super::registry::windows_path_text;
 use super::text::windows_text;
 use super::MAX_READ;
 use crate::host::autorun::entry::{path_key, AutorunEntry, WINDOWS_STARTUP_FOLDER};
 use crate::host::autorun::name_order::path_order;
 
-/// Give the Startup folders the environment names: the account's and every account's. Takes the
-/// environment. Returns the folders that are named.
+/// Give the Startup folders the environment names: the account's and every account's, each
+/// variable read in the operating system's form. Takes the environment. Returns the folders that
+/// are named.
 pub fn startup_folders(env: &Environment) -> Vec<PathBuf> {
     let mut folders = Vec::new();
     for (variable, last) in [("APPDATA", "Startup"), ("PROGRAMDATA", "StartUp")] {
-        if let Some(root) = env.get(variable).filter(|root| !root.is_empty()) {
-            folders.push(windows_folder(&root, &format!("Microsoft/Windows/Start Menu/Programs/{last}")));
+        if let Some(root) = env.path(variable) {
+            folders.push(windows_folder(root.as_os_str(), &format!("Microsoft/Windows/Start Menu/Programs/{last}")));
         }
     }
     folders
@@ -139,10 +142,14 @@ pub fn shortcut_strings(raw: &[u8]) -> Vec<String> {
 
 /// Join a folder the environment names with a relative path, as main's `Path(root) / relative`
 /// writes it: through `PureWindowsPath` on Windows, part by part elsewhere. Takes the root and the
-/// relative path. Returns the folder.
-pub fn windows_folder(root: &str, relative: &str) -> PathBuf {
+/// relative path. Returns the folder, with the root's characters kept unchanged.
+pub fn windows_folder(root: &OsStr, relative: &str) -> PathBuf {
     if cfg!(windows) {
-        return PathBuf::from(windows_path_text(&format!("{root}\\{relative}")));
+        let mut points = os_text(root).code_points();
+        points.push(u32::from('\\'));
+        points.extend(relative.chars().map(u32::from));
+        let joined = PureWindowsPath::new(&points).text();
+        return os_string_of_text(&SurrogateText::from_code_points(joined.clone())).map_or_else(|| PathBuf::from(replacing_surrogates(&joined)), PathBuf::from);
     }
     relative.split('/').fold(PathBuf::from(root), |path, part| path.join(part))
 }

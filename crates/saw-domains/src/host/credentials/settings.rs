@@ -165,7 +165,7 @@ fn include_target(host: &CredentialHost, file: Option<&Path>, value: &str) -> Op
         Some(rest) => {
             let (user, rest) = rest.split_once('/').unwrap_or((rest, ""));
             let home = if user.is_empty() {
-                PathBuf::from(host.env.os_value("HOME").filter(|home| !home.is_empty())?)
+                host.env.untrimmed_path("HOME")?
             } else {
                 home_of_user(user)?
             };

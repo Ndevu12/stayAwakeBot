@@ -37,11 +37,11 @@ pub struct TaskDefinition {
     pub hidden: bool,
 }
 
-/// Give the folder Windows keeps scheduled task definitions in. Takes the environment. Returns it,
-/// or none when no system root is named.
+/// Give the folder Windows keeps scheduled task definitions in, each variable read in the operating
+/// system's form. Takes the environment. Returns it, or none without a system root.
 pub fn tasks_folder(env: &Environment) -> Option<PathBuf> {
-    let root = ["SystemRoot", "SYSTEMROOT", "windir"].iter().find_map(|name| env.get(name).filter(|value| !value.is_empty()))?;
-    Some(windows_folder(&root, "System32/Tasks"))
+    let root = ["SystemRoot", "SYSTEMROOT", "windir"].iter().find_map(|name| env.path(name))?;
+    Some(windows_folder(root.as_os_str(), "System32/Tasks"))
 }
 
 /// Name an element as ElementTree does: `{namespace}name`, or the bare name outside a namespace.

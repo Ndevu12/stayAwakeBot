@@ -2,8 +2,10 @@
 
 mod home;
 mod names;
+mod os_environ;
 
 pub use names::environment_key;
+pub use os_environ::{as_os_environ, process_environment};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -71,10 +73,10 @@ pub fn account_id(text: &str) -> Option<u32> {
 }
 
 impl Environment {
-    /// Take a snapshot of this process's environment, with every entry the system gave it counted.
-    /// Returns it.
+    /// Take a snapshot of this process's environment, each variable holding the value
+    /// `os.environ` gives it. Returns it.
     pub fn from_process() -> Environment {
-        Environment::from_os_variables(std::env::vars_os())
+        Environment::from_os_variables(process_environment())
     }
 
     /// Make an environment from given variables. Takes them. Returns the environment.
@@ -210,9 +212,11 @@ impl Environment {
         truthy(self.get(CLICOLOR_FORCE).as_deref())
     }
 
-    /// Tell whether this runs under CI.
+    /// Tell whether this runs under CI, the variable read in the text Python's `os.environ` holds:
+    /// a value that is not UTF-8 counts as on, matching main.
     pub fn is_ci(&self) -> bool {
-        truthy(self.get(CI).as_deref())
+        let value = self.text(CI).map(|value| value.with_surrogates_replaced());
+        truthy(value.as_deref().map(|value| value.trim_matches(is_space)))
     }
 
     /// Tell whether live output was asked off.

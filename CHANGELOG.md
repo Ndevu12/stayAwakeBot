@@ -26,6 +26,8 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
+- The host audit and `saw db update` now honour an environment variable whose value is not valid
+  UTF-8, as they honour any other value, and read a variable set twice from its first entry.
 - A merge commit flagged for adding code of its own now says whether it added lines to files a side
   already had or brought in new files. (#2081)
 

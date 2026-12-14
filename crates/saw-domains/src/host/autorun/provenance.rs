@@ -1,10 +1,12 @@
 //! Tells who an autorun entry's program is statically attributable to, without seeing which
 //! process put it there.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use saw_platform::env::Environment;
 use saw_platform::files::Disk;
+use saw_platform::os_text::os_text;
 use saw_platform::programs::Asker;
 use saw_utils::pathsafe::{comparable_windows_path, is_windows_path};
 use saw_utils::patterns::PatternError;
@@ -100,10 +102,18 @@ fn holds_part(low: &str, parts: &[&str]) -> bool {
     parts.iter().any(|part| low.contains(&format!("/{part}/")) || low.ends_with(&format!("/{part}")))
 }
 
+/// Hold every variable in the text a `%VARIABLE%` expands to, read in the operating system's form:
+/// a value that is not UTF-8 is still expanded, each byte that is not text written in the
+/// replacement character. Like the lone surrogate Python keeps there, that character matches none
+/// of the folder names a path is graded by. Takes the environment. Returns the variables.
+fn expandable_variables(env: &Environment) -> BTreeMap<String, String> {
+    env.os_variables().iter().map(|(name, value)| (os_text(name).with_surrogates_replaced(), os_text(value).with_surrogates_replaced())).collect()
+}
+
 /// Grade where a program lives. Takes its path, the environment and the disk. Returns the grade.
 pub fn classify_path(exec_path: &str, env: &Environment, disk: &dyn Disk) -> Result<PathClass, PatternError> {
     if is_windows_path(exec_path)? {
-        let low = comparable_windows_path(exec_path, env.variables())?;
+        let low = comparable_windows_path(exec_path, &expandable_variables(env))?;
         if WINDOWS_UNTRUSTED_ROOTS.iter().any(|root| low.starts_with(root)) || holds_part(&low, &WINDOWS_UNTRUSTED_PARTS) {
             return Ok(PathClass::Untrusted);
         }
