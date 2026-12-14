@@ -3,6 +3,7 @@
 //! text past ASCII.
 
 pub mod ascii;
+pub mod base64;
 pub mod character_names;
 pub mod surrogate_escape;
 pub mod surrogate_text;
