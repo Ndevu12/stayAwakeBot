@@ -1,6 +1,9 @@
 //! The host judge: the types every host check returns, and the audit document assembled from them.
 
 pub mod document;
+pub mod editor;
 pub mod live_processes;
 pub mod models;
 pub mod outcome;
+pub mod remote;
+pub mod risky_commands;
