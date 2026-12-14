@@ -7,7 +7,7 @@ use saw_domains::host::document::{as_document, finding_groups, rotation_sentence
 use saw_domains::host::models::{self, HygieneIssue};
 use saw_domains::host::outcome::{blocked_issue, run_probe, CheckOutcome, CheckState, CheckStopped};
 use saw_domains::host::live_processes::{check_live_processes, fingerprint, LiveCode};
-use saw_platform::processes::{Process, Snapshot};
+use saw_platform::processes::{self, Process, Snapshot};
 use saw_utils::json::writing::{to_string, Style};
 use serde_json::{json, Value};
 
@@ -137,6 +137,16 @@ fn answer(request: &Value) -> Value {
                 })
                 .unwrap_or_default();
             json!([check_live_processes(&snapshot, |_| holding), snapshot.scope_note(), fingerprint(&text(&request["code"]))])
+        }
+        "running_process" => {
+            let snapshot = processes::snapshot();
+            let pid = request["pid"].as_u64().unwrap_or_default() as u32;
+            let Some(found) = snapshot.processes.iter().find(|listed| listed.pid == pid).cloned() else {
+                return Value::Null;
+            };
+            let live = LiveCode { code: found.argv.last().cloned().unwrap_or_default(), reason: "r".to_string(), process: found.clone() };
+            let fingerprints: Vec<String> = found.argv.iter().map(|arg| fingerprint(arg)).collect();
+            json!([found.argv, fingerprints, check_live_processes(&snapshot, |_| vec![live])])
         }
         "document" => {
             let outcomes: Vec<CheckOutcome> = request["outcomes"]

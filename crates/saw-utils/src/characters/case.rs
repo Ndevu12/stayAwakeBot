@@ -44,20 +44,47 @@ pub fn is_ascii_cased(ch: char) -> bool {
 /// Lower text as `str.lower` lowers it: each character by its full lowercase mapping, and a capital
 /// sigma that ends a word as a final sigma. Takes the text. Returns it lowered.
 pub fn lowercase_text(text: &str) -> String {
-    let full_lowerings = &tables().full_lowerings;
     let chars: Vec<char> = text.chars().collect();
     let mut lowered = String::with_capacity(text.len());
-    for (at, ch) in chars.iter().enumerate() {
-        if *ch == CAPITAL_SIGMA {
-            lowered.push(if ends_a_word(&chars, at) { FINAL_SIGMA } else { SMALL_SIGMA });
-            continue;
-        }
-        match full_lowerings.binary_search_by_key(ch, |(key, _)| *key) {
-            Ok(index) => lowered.extend(full_lowerings[index].1.iter()),
-            Err(_) => lowered.push(lowercase(*ch)),
-        }
+    for at in 0..chars.len() {
+        push_lowered(&chars, at, &mut lowered);
     }
     lowered
+}
+
+/// Capitalise text as `str.capitalize` does: the first character by its full title-case mapping,
+/// every other character lowered as `str.lower` lowers it, the whole text read for a final sigma.
+/// Takes the text. Returns it capitalised.
+pub fn capitalize(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut capitalised = String::with_capacity(text.len());
+    let Some(first) = chars.first() else {
+        return capitalised;
+    };
+    let titles = &tables().titles_unlike_capitals;
+    match titles.binary_search_by_key(first, |(key, _)| *key) {
+        Ok(index) => capitalised.extend(titles[index].1.iter()),
+        Err(_) => capitalised.push_str(&upper(&first.to_string())),
+    }
+    for at in 1..chars.len() {
+        push_lowered(&chars, at, &mut capitalised);
+    }
+    capitalised
+}
+
+/// Write one character of a text lowered as `str.lower` lowers it. Takes the text's characters, the
+/// character's index and the text being written.
+fn push_lowered(chars: &[char], at: usize, lowered: &mut String) {
+    let ch = chars[at];
+    if ch == CAPITAL_SIGMA {
+        lowered.push(if ends_a_word(chars, at) { FINAL_SIGMA } else { SMALL_SIGMA });
+        return;
+    }
+    let full_lowerings = &tables().full_lowerings;
+    match full_lowerings.binary_search_by_key(&ch, |(key, _)| *key) {
+        Ok(index) => lowered.extend(full_lowerings[index].1.iter()),
+        Err(_) => lowered.push(lowercase(ch)),
+    }
 }
 
 const CAPITAL_SIGMA: char = '\u{3a3}';

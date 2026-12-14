@@ -1,4 +1,5 @@
 use saw_utils::characters::{
+    capitalize,
     casefold, decimal_value, is_alnum, is_alpha, is_control_or_line_separator, is_digit, is_identifier, is_line_boundary, is_printable, is_space, is_word,
     lowercase_text, upper,
 };
@@ -48,4 +49,18 @@ fn control_characters_and_line_separators_are_told_apart_from_spaces() {
     for ch in [' ', 'a', '\u{a0}', '\u{3000}', '\u{2027}', '\u{2030}'] {
         assert!(!is_control_or_line_separator(ch), "{ch:?}");
     }
+}
+
+#[test]
+fn text_is_capitalised_as_str_capitalize_capitalises_it() {
+    assert_eq!(capitalize(""), "");
+    assert_eq!(capitalize("\u{df}traSSE"), "Sstrasse");
+    assert_eq!(capitalize("\u{1c6}EMAL"), "\u{1c5}emal");
+    assert_eq!(capitalize("\u{fb01}NAL"), "Final");
+    assert_eq!(capitalize("\u{391}\u{3a3}"), "\u{391}\u{3c2}");
+    assert_eq!(capitalize("\u{3a3}"), "\u{3a3}");
+    assert_eq!(capitalize("\u{130}STANBUL"), "\u{130}stanbul");
+    assert_eq!(capitalize("\u{149} x"), "\u{2bc}N x");
+    assert_eq!(capitalize("\u{1fb3}\u{3a3}'"), "\u{1fbc}\u{3c2}'");
+    assert_eq!(capitalize("a\u{3a3}b"), "A\u{3c3}b");
 }
