@@ -5,7 +5,7 @@ use saw_platform::processes::{Process, Snapshot};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::invocation::resolve_invocation;
 
-pub use super::live_code::{LiveCode, fingerprint};
+pub use super::live_code::{LiveCode, LiveCodeFindings, NotGraded, fingerprint};
 use super::models::{HygieneIssue, PROCESSES_NOT_READABLE_ID, WIPER_NOTE};
 use super::outcome::CheckStopped;
 
@@ -18,11 +18,12 @@ pub fn live_process_scope_note(snapshot: &Snapshot) -> String {
 }
 
 /// Grade the code running processes were handed. Takes the snapshot and the finder that picks the
-/// processes holding code with no file behind it. Returns the findings, one when process arguments
-/// cannot be read here, one for every process found, or none, or else what stopped the finder.
+/// processes holding code with no file behind it. Returns the findings: one when process arguments
+/// cannot be read here, else one for every process found and one for every process whose code could
+/// not be graded, or none. Returns instead what stopped the whole finder.
 pub fn check_live_processes(
     snapshot: &Snapshot,
-    find_live_code: impl FnOnce(&Snapshot) -> Result<Vec<LiveCode>, CheckStopped>,
+    find_live_code: impl FnOnce(&Snapshot) -> Result<LiveCodeFindings, CheckStopped>,
 ) -> Result<Vec<HygieneIssue>, CheckStopped> {
     if !snapshot.supported || snapshot.processes.is_empty() {
         return Ok(vec![HygieneIssue::new(
@@ -33,30 +34,57 @@ pub fn check_live_processes(
             format!("Inspect what is running yourself, and rotate credentials LAST — {WIPER_NOTE}."),
         )]);
     }
-    let holding = find_live_code(snapshot)?;
-    let Some(first) = holding.first() else {
-        return Ok(Vec::new());
-    };
-    let mut pids: Vec<u32> = holding.iter().map(|live| live.process.pid).collect();
+    let findings = find_live_code(snapshot)?;
+    let mut issues = Vec::new();
+    if let Some(first) = findings.found.first() {
+        let place = pids_named(findings.found.iter().map(|live| live.process.pid));
+        let title = if findings.found.len() == 1 {
+            "A running process is executing code that is not on disk".to_string()
+        } else {
+            format!("{} running processes are executing code that is not on disk", findings.found.len())
+        };
+        let short = fingerprint(&first.code);
+        let identified = if short.is_empty() { String::new() } else { format!(", fingerprint {short}") };
+        issues.push(HygieneIssue::new(
+            "live-obfuscated-process",
+            "warning",
+            &title,
+            format!("pid {place} ({}): {}{identified}.", running_program(&first.process), first.reason),
+            format!("Rotate credentials LAST — {WIPER_NOTE}."),
+        ));
+    }
+    if let Some(first) = findings.not_graded.first() {
+        let place = pids_named(findings.not_graded.iter().map(|ungraded| ungraded.process.pid));
+        let (title, covered) = if findings.not_graded.len() == 1 {
+            ("A running process was not examined".to_string(), "that process")
+        } else {
+            (format!("{} running processes were not examined", findings.not_graded.len()), "those processes")
+        };
+        issues.push(HygieneIssue::new(
+            PROCESSES_NOT_READABLE_ID,
+            "unknown",
+            &title,
+            format!(
+                "pid {place} ({}): {}: {}. No result covers {covered}.",
+                running_program(&first.process),
+                first.stopped.kind,
+                first.stopped.message
+            ),
+            format!("Inspect what is running yourself, and rotate credentials LAST — {WIPER_NOTE}."),
+        ));
+    }
+    Ok(issues)
+}
+
+/// Name process ids in order, up to the most a finding names. Takes the ids. Returns the text.
+fn pids_named(pids: impl Iterator<Item = u32>) -> String {
+    let mut pids: Vec<u32> = pids.collect();
     pids.sort_unstable();
     let mut place = pids.iter().take(PIDS_SHOWN).map(u32::to_string).collect::<Vec<_>>().join(", ");
     if pids.len() > PIDS_SHOWN {
         place.push_str(&format!(", and {} more", pids.len() - PIDS_SHOWN));
     }
-    let title = if pids.len() == 1 {
-        "A running process is executing code that is not on disk".to_string()
-    } else {
-        format!("{} running processes are executing code that is not on disk", pids.len())
-    };
-    let short = fingerprint(&first.code);
-    let identified = if short.is_empty() { String::new() } else { format!(", fingerprint {short}") };
-    Ok(vec![HygieneIssue::new(
-        "live-obfuscated-process",
-        "warning",
-        &title,
-        format!("pid {place} ({}): {}{identified}.", running_program(&first.process), first.reason),
-        format!("Rotate credentials LAST — {WIPER_NOTE}."),
-    )])
+    place
 }
 
 fn running_program(process: &Process) -> String {

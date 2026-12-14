@@ -37,6 +37,21 @@ pub struct LiveCode {
     pub confirmed: bool,
 }
 
+/// One running process whose code could not be graded, and what stopped the grading.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotGraded {
+    pub process: Process,
+    pub stopped: CheckStopped,
+}
+
+/// What one look at the process table found: the processes holding code with no file behind it,
+/// and the processes whose code could not be graded.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveCodeFindings {
+    pub found: Vec<LiveCode>,
+    pub not_graded: Vec<NotGraded>,
+}
+
 /// Name a code argument by a short stable identifier. Takes the code. Returns the identifier, empty
 /// for no code.
 pub fn fingerprint(code: &str) -> String {
@@ -49,6 +64,9 @@ pub fn fingerprint(code: &str) -> String {
 /// The grade of one code argument: why it is live code, and whether the signatures identify it.
 type Grade = Option<(String, bool)>;
 
+/// The grade of one code argument, or what stopped its grading.
+type Graded = Result<Grade, CheckStopped>;
+
 /// Finds the running processes executing code with no file behind it, grading each code argument
 /// once however often it is asked.
 pub struct LiveCodeFinder {
@@ -56,7 +74,7 @@ pub struct LiveCodeFinder {
     corroborators: Corroborators,
     identifies: OnceCell<Result<ContentCheck, PatternError>>,
     program_is_gone: Box<dyn Fn(u32) -> bool>,
-    grades: HashMap<String, Grade>,
+    grades: HashMap<String, Graded>,
 }
 
 impl LiveCodeFinder {
@@ -80,12 +98,13 @@ impl LiveCodeFinder {
         LiveCodeFinder { program_is_gone, ..self }
     }
 
-    /// List every running process executing code with no file behind it. Takes the process table.
-    /// Returns them, in the table's order, or what stopped the grading of a code argument.
-    pub fn find(&mut self, snapshot: &Snapshot) -> Result<Vec<LiveCode>, CheckStopped> {
-        let mut found = Vec::new();
+    /// List every running process executing code with no file behind it, and every process whose
+    /// code could not be graded. The grading of one process never stops the grading of another. Takes
+    /// the process table. Returns them, in the table's order, or what stopped the whole check.
+    pub fn find(&mut self, snapshot: &Snapshot) -> Result<LiveCodeFindings, CheckStopped> {
+        let mut findings = LiveCodeFindings::default();
         if !snapshot.supported || snapshot.processes.is_empty() {
-            return Ok(found);
+            return Ok(findings);
         }
         let mut processes_by_pid = HashMap::new();
         for process in &snapshot.processes {
@@ -95,48 +114,63 @@ impl LiveCodeFinder {
             if process.argv_unreadable || process.argv.is_empty() || process.identity.as_ref().is_some_and(|identity| identity.zombie) {
                 continue;
             }
-            let argv: Vec<SurrogateText> = process.argv.iter().map(SurrogateText::from).collect();
-            let invocation = resolve_invocation(&argv);
             let mut graded = None;
-            for code in &invocation.code_args {
-                let code = code.with_surrogates_replaced();
-                if let Some((reason, confirmed)) = self.graded(&code)? {
-                    graded = Some((code, reason, confirmed));
-                    break;
+            let mut stopped = None;
+            let mut reads_stdin = false;
+            if !process.argv.is_empty() {
+                let argv: Vec<SurrogateText> = process.argv.iter().map(SurrogateText::from).collect();
+                let invocation = resolve_invocation(&argv);
+                reads_stdin = invocation.reads_stdin;
+                for code in &invocation.code_args {
+                    let code = code.with_surrogates_replaced();
+                    match self.graded(&code)? {
+                        Ok(Some((reason, confirmed))) => {
+                            graded = Some((code, reason, confirmed));
+                            break;
+                        }
+                        Ok(None) => {}
+                        Err(why) => {
+                            stopped.get_or_insert(why);
+                        }
+                    }
                 }
             }
             if graded.is_none() {
-                if invocation.reads_stdin && !runs_for_the_erlang_vm(process, &processes_by_pid, port_programs().map_err(value_error)?) {
+                if reads_stdin && !runs_for_the_erlang_vm(process, &processes_by_pid, port_programs().map_err(value_error)?) {
                     graded = Some((String::new(), FED_ON_STANDARD_INPUT.to_string(), false));
                 } else if (self.program_is_gone)(process.pid) {
                     graded = Some((String::new(), NO_LONGER_ON_DISK.to_string(), false));
                 }
             }
-            if let Some((code, reason, confirmed)) = graded {
-                found.push(LiveCode { process: process.clone(), code, reason, confirmed });
+            match (graded, stopped) {
+                (Some((code, reason, confirmed)), _) => findings.found.push(LiveCode { process: process.clone(), code, reason, confirmed }),
+                (None, Some(stopped)) => findings.not_graded.push(NotGraded { process: process.clone(), stopped }),
+                (None, None) => {}
             }
         }
-        Ok(found)
+        Ok(findings)
     }
 
-    /// Grade one code argument, once. Takes the code. Returns why it is live code and whether the
-    /// signatures identify it, None for code that is not live, or what stopped the grading.
-    fn graded(&mut self, code: &str) -> Result<Grade, CheckStopped> {
-        if let Some(grade) = self.grades.get(code) {
-            return Ok(grade.clone());
+    /// Grade one code argument, once. Takes the code. Returns, inside, why it is live code and
+    /// whether the signatures identify it, None for code that is not live, or what stopped the
+    /// grading of this code. Returns outside what stopped the whole check: the signatures that
+    /// identify code could not be built.
+    fn graded(&mut self, code: &str) -> Result<Graded, CheckStopped> {
+        if let Some(graded) = self.grades.get(code) {
+            return Ok(graded.clone());
         }
         let identifies = self
             .identifies
             .get_or_init(|| build_corroborated_loader_check(&self.content_signatures))
             .as_ref()
             .map_err(|error| pattern_stopped(error.clone()))?;
-        let grade = if identifies.check(SurrogateStr::Text(code), &self.corroborators).map_err(pattern_stopped)?.is_some() {
-            Some((IDENTIFIED.to_string(), true))
-        } else {
-            analyze_file(code, "", true).map_err(analysis_stopped)?.map(|reason| (reason, false))
+        let graded = match identifies.check(SurrogateStr::Text(code), &self.corroborators) {
+            Err(error) => Err(pattern_stopped(error)),
+            Ok(Some(_)) => Ok(Some((IDENTIFIED.to_string(), true))),
+            Ok(None) => analyze_file(code, "", true).map(|verdict| verdict.map(|reason| (reason, false))).map_err(analysis_stopped),
         };
-        self.grades.insert(code.to_string(), grade.clone());
-        Ok(grade)
+        self.grades.insert(code.to_string(), graded.clone());
+        Ok(graded)
     }
 }
 

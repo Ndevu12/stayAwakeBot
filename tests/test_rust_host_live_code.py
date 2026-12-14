@@ -1,5 +1,9 @@
 """saw-domains picks the running processes that hold code with no file behind it as main's livecode does, and the audit
-reports them as main's does, on the same process tables."""
+reports them as main's does, on the same process tables.
+
+One difference is named, and shown against main's own answer. A process whose code cannot be graded no longer stops
+the whole check: it is reported as not examined while every other process is still graded, where main raises and reports
+nothing found. The rebuild's answer is main's finder with that difference, built from main's own parts."""
 import contextlib
 import json
 import os
@@ -13,6 +17,8 @@ from unittest import mock
 from stayawake.bots.security import erlang_port, livecode
 from stayawake.bots.security.hygiene import process as audit
 from stayawake.utils import procsnap
+from stayawake.bots.security.hygiene.models import HygieneIssue, PROCESSES_NOT_READABLE_ID, _WIPER_NOTE
+from stayawake.utils.invocation import resolve_invocation
 from stayawake.utils.procsnap import Identity, Process, Snapshot
 from tests.support import obfuscation_cases, samples
 from tests.support.rust_probe import ProbeCase
@@ -74,11 +80,58 @@ def _unwired(table: dict) -> Snapshot:
     return Snapshot([process(item) for item in table["processes"]], table.get("unreadable", 0), table.get("supported", True))
 
 
-def _found(find) -> list | dict:
+def _found(find) -> dict:
     try:
-        return [[item.process.pid, item.code, item.reason, item.confirmed] for item in find()]
+        return {"found": [[item.process.pid, item.code, item.reason, item.confirmed] for item in find()], "not_graded": []}
     except Exception as exc:
         return {"stopped": [type(exc).__name__, str(exc)]}
+
+
+def _rebuilt_find(snap: Snapshot, grades: dict) -> tuple[list, list]:
+    """Main's `live_code_processes` with the rebuild's difference: each process is graded on its own. Takes the table and
+    the grades already made. Returns what is found in main's `LiveCode` and the processes whose code could not be graded
+    with what stopped them."""
+    found, not_graded = [], []
+    if not snap.supported or not snap.processes:
+        return found, not_graded
+    processes_by_pid = {process.pid: process for process in snap.processes}
+    for process in snap.processes:
+        if process.argv_unreadable or not process.argv or (process.identity is not None and process.identity.zombie):
+            continue
+        invocation = resolve_invocation(process.argv)
+        graded = stopped = None
+        for code in invocation.code_args:
+            try:
+                graded = livecode._graded(code, grades)
+            except Exception as exc:
+                stopped = stopped or [type(exc).__name__, str(exc)]
+                continue
+            if graded is not None:
+                break
+        if graded is None:
+            if invocation.reads_stdin and not erlang_port.runs_for_the_erlang_vm(process, processes_by_pid):
+                graded = ("", "a program handed to it on standard input", False)
+            elif livecode.program_is_gone(process.pid):
+                graded = ("", "a program that is no longer on this disk", False)
+        if graded is not None:
+            found.append(livecode.LiveCode(process, *graded))
+        elif stopped is not None:
+            not_graded.append((process, stopped))
+    return found, not_graded
+
+
+def _not_examined(not_graded: list) -> HygieneIssue:
+    """The finding the rebuild makes of the processes whose code could not be graded, worded as main's own
+    unreadable-processes finding."""
+    first, (kind, message) = not_graded[0]
+    pids = sorted(process.pid for process, _stopped in not_graded)
+    where = ", ".join(str(pid) for pid in pids[:8]) + (f", and {len(pids) - 8} more" if len(pids) > 8 else "")
+    title = ("A running process was not examined" if len(pids) == 1 else f"{len(pids)} running processes were not examined")
+    covered = "that process" if len(pids) == 1 else "those processes"
+    return HygieneIssue(id=PROCESSES_NOT_READABLE_ID, severity="unknown", title=title,
+                        detail=f"pid {where} ({resolve_invocation(first.argv).interpreter or first.program}): {kind}: {message}. "
+                               f"No result covers {covered}.",
+                        remediation=f"Inspect what is running yourself, and rotate credentials LAST — {_WIPER_NOTE}.")
 
 
 def _chained(*argvs, port=_DISK_HELPER, **last) -> list[Process]:
@@ -110,6 +163,7 @@ def _erlang_tables() -> list[list[Process]]:
 def _process_tables() -> list[tuple[dict, list | None, int]]:
     """Process tables with the pids whose program is gone, and how many looks one finder takes."""
     loader, uid = _loader(), os.getuid()
+    blinding = "\\x41" * 10 + "\\u{110000}" + "\\xff" * 60
     zombie = Process(9, ("node", "-e", loader), False, Identity(9, 1, 501, 1, zombie=True))
     pass_table = _table(Process(1, ("node", "-e", loader)), Process(2, ("node", "-e", "console.log(1)")),
                         Process(3, ("node", "-e", "console.log(1)")), Process(4, ("node", "-e", "console.log(2)")), Process(5, ("some-daemon",)))
@@ -135,6 +189,11 @@ def _process_tables() -> list[tuple[dict, list | None, int]]:
         (_table(Process(1, ("node", "-e", "\\x41" * 10 + "\\u{110000}" + "\\xff" * 60)), Process(2, ("node", "-e", loader))), [], 1),
         (_table(Process(2, ("node", "-e", loader)), Process(1, ("node", "-e", "\\x41" * 10 + "\\u{110000}" + "\\xff" * 60))), [], 1),
         (_table(Process(70, ("é", "-c", "x")), Process(71, ("node", "-e", "")), Process(72, ("", "-e", loader))), [71], 1),
+        (_table(Process(1, ("node", "-e", _identified())), Process(2, ("node", "-e", blinding))), [], 1),
+        (_table(Process(1, ("node", "-e", blinding)), Process(2, ("perl", "-e", blinding)), Process(3, ("sh", "-c", loader)),
+                Process(4, ("node", "-")), Process(5, ("bash", "-c", blinding))), [], 2),
+        (_table(Process(1, ("node", "-e", blinding)), Process(2, ("node", "app.js"))), [1], 1),
+        (_table(*(Process(pid, ("node", "-e", blinding)) for pid in range(20, 31))), [], 1),
     ]
     for chain in _erlang_tables():
         tables += [(_table(*chain), [], 1), (_table(*chain), [chain[-1].pid], 1)]
@@ -147,25 +206,49 @@ class LiveCodeMatchesMain(ProbeCase):
     example = "host_live_code_probe"
 
     @staticmethod
-    def main_answer(request: dict) -> dict:
+    def answers(request: dict) -> tuple[dict, dict]:
+        """Main's answer and the rebuild's, which is main's with the named difference. Takes the request. Returns
+        both."""
         snapshot = _unwired(request["snapshot"])
         gone = request["gone"]
         reading = (contextlib.nullcontext() if gone is None
                    else mock.patch.object(livecode, "program_is_gone", lambda pid: pid in set(gone)))
         with reading:
             find = livecode.live_code_finder()
-            found = [_found(lambda: find(snapshot)) for _ in range(request.get("looks", 1))]
+            main_found = [_found(lambda: find(snapshot)) for _ in range(request.get("looks", 1))]
+            grades, rebuilt_found = {}, []
+            for _ in range(request.get("looks", 1)):
+                found, not_graded = _rebuilt_find(snapshot, grades)
+                rebuilt_found.append({"found": [[item.process.pid, item.code, item.reason, item.confirmed] for item in found],
+                                      "not_graded": [[process.pid, *stopped] for process, stopped in not_graded]})
             with mock.patch.object(audit, "_snapshot", return_value=snapshot):
                 try:
-                    issues = json.dumps([issue.to_dict() for issue in audit.check_live_processes()])
+                    main_issues = json.dumps([issue.to_dict() for issue in audit.check_live_processes()])
                 except Exception as exc:
-                    issues = {"stopped": [type(exc).__name__, str(exc)]}
-        return {"found": found, "issues": issues}
+                    main_issues = {"stopped": [type(exc).__name__, str(exc)]}
+                found, not_graded = _rebuilt_find(snapshot, {})
+                with mock.patch.object(audit, "live_code_processes", return_value=found):
+                    issues = audit.check_live_processes()
+                if snapshot.supported and snapshot.processes and not_graded:
+                    issues.append(_not_examined(not_graded))
+                rebuilt_issues = json.dumps([issue.to_dict() for issue in issues])
+        return {"found": main_found, "issues": main_issues}, {"found": rebuilt_found, "issues": rebuilt_issues}
+
+    def assertSameAsRebuiltMain(self, request: dict, answer: dict):
+        """Assert the probe answers as main does where the difference does not apply, and as main with the difference
+        where it does, which main's own answer must then show."""
+        main, rebuilt = self.answers(request)
+        self.assertEqual(answer, rebuilt)
+        differs = any("stopped" in look for look in main["found"])
+        if differs:
+            self.assertNotEqual(main, rebuilt, "the named difference no longer shows against main")
+        else:
+            self.assertEqual(main, rebuilt)
 
     def assertSameAsMain(self, requests: list[dict]):
         for request, answer in zip(requests, self.probe(requests)):
             with self.subTest(processes=[p["argv"][:3] for p in request["snapshot"]["processes"][:4]], gone=request["gone"]):
-                self.assertEqual(answer, self.main_answer(request))
+                self.assertSameAsRebuiltMain(request, answer)
 
     def test_each_code_argument_is_graded_as_main_grades_it(self):
         texts = _fixture_texts()
@@ -175,11 +258,10 @@ class LiveCodeMatchesMain(ProbeCase):
         answers = self.probe(requests)
         verdicts = {"identified": 0, "shape": 0, "none": 0, "stopped": 0}
         for request, answer in zip(requests, answers):
-            main = self.main_answer(request)
-            found = main["found"][0]
-            verdicts["stopped" if isinstance(found, dict) else "none" if not found else "identified" if found[0][3] else "shape"] += 1
+            look = self.answers(request)[1]["found"][0]
+            verdicts["stopped" if look["not_graded"] else "none" if not look["found"] else "identified" if look["found"][0][3] else "shape"] += 1
             with self.subTest(argv=request["snapshot"]["processes"][0]["argv"][:2], code=request["snapshot"]["processes"][0]["argv"][-1][:80]):
-                self.assertEqual(answer, main)
+                self.assertSameAsRebuiltMain(request, answer)
         for verdict, count in verdicts.items():
             with self.subTest(verdict=verdict):
                 self.assertGreater(count, 0, "the fixtures no longer reach every grade")
@@ -211,8 +293,8 @@ class LiveCodeMatchesMain(ProbeCase):
         table = {"processes": [_wired(p) for p in sorted(listed, key=lambda p: p.pid)], "unreadable": 0, "supported": True}
         request = {"ask": "find", "snapshot": table, "gone": None, "looks": 1}
         answer, = self.probe([request])
-        self.assertEqual(answer, self.main_answer(request))
-        self.assertEqual(sorted(item[0] for item in answer["found"][0]),
+        self.assertSameAsRebuiltMain(request, answer)
+        self.assertEqual(sorted(item[0] for item in answer["found"][0]["found"]),
                          sorted(child.pid for child in (children[0], children[1], children[3], children[4])))
 
     def test_the_port_programs_read_as_mains_do(self):

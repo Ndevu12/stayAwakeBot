@@ -1,8 +1,11 @@
-//! The live-code finder picks the processes holding code with no file behind it, and the Erlang VM's
-//! own disk helper is not one of them.
+//! The live-code finder picks the processes holding code with no file behind it, the Erlang VM's
+//! own disk helper is not one of them, and a process whose code cannot be graded does not hide the
+//! others.
 
-use saw_domains::host::live_code::LiveCodeFinder;
 use saw_domains::host::live_code::erlang_port::{port_programs, port_programs_from_text};
+use saw_domains::host::live_code::LiveCodeFinder;
+use saw_domains::host::live_processes::check_live_processes;
+use saw_domains::host::outcome::{CheckState, run_probe};
 use saw_platform::processes::{Identity, Process, Snapshot};
 
 fn process(pid: u32, argv: &[&str]) -> Process {
@@ -21,6 +24,10 @@ fn finder(gone: &'static [u32]) -> LiveCodeFinder {
     LiveCodeFinder::for_this_host().unwrap().with_program_is_gone(Box::new(move |pid| gone.contains(&pid)))
 }
 
+fn past_the_last_code_point() -> String {
+    format!("{}\\u{{110000}}{}", "\\x41".repeat(10), "\\xff".repeat(60))
+}
+
 fn sink() -> String {
     ["ev", "al(String.from", "CharCode(118,97,114,32,120))"].concat()
 }
@@ -28,7 +35,7 @@ fn sink() -> String {
 #[test]
 fn identified_code_is_confirmed_and_a_shape_is_not() {
     let identified = ["glo", "bal['_V']='0';var t=1;"].concat();
-    let found = finder(&[]).find(&table(vec![process(1, &["node", "-e", &identified]), process(2, &["node", "-e", &sink()]), process(3, &["node", "-e", "console.log(1)"])])).unwrap();
+    let found = finder(&[]).find(&table(vec![process(1, &["node", "-e", &identified]), process(2, &["node", "-e", &sink()]), process(3, &["node", "-e", "console.log(1)"])])).unwrap().found;
     let shown: Vec<(u32, bool)> = found.iter().map(|live| (live.process.pid, live.confirmed)).collect();
     assert_eq!(shown, vec![(1, true), (2, false)]);
     assert_eq!(found[0].reason, "code this tool has identified");
@@ -39,14 +46,14 @@ fn a_zombie_an_unreadable_process_and_an_unread_table_hold_nothing() {
     let mut zombie = started(9, 1, &["node", "-e", &sink()], 1);
     zombie.identity.as_mut().unwrap().zombie = true;
     let refused = Process { argv_unreadable: true, ..process(6, &["sh", "-c", &sink()]) };
-    assert!(finder(&[9, 6]).find(&table(vec![zombie, refused])).unwrap().is_empty());
+    assert!(finder(&[9, 6]).find(&table(vec![zombie, refused])).unwrap().found.is_empty());
     let unsupported = Snapshot { supported: false, ..table(vec![process(1, &["node", "-e", &sink()])]) };
-    assert!(finder(&[]).find(&unsupported).unwrap().is_empty());
+    assert!(finder(&[]).find(&unsupported).unwrap().found.is_empty());
 }
 
 #[test]
 fn standard_input_and_a_program_gone_from_disk_are_live_code() {
-    let found = finder(&[43]).find(&table(vec![process(40, &["node", "-"]), process(42, &["node", "app.js"]), process(43, &["some-daemon"])])).unwrap();
+    let found = finder(&[43]).find(&table(vec![process(40, &["node", "-"]), process(42, &["node", "app.js"]), process(43, &["some-daemon"])])).unwrap().found;
     let shown: Vec<(u32, &str)> = found.iter().map(|live| (live.process.pid, live.reason.as_str())).collect();
     assert_eq!(shown, vec![(40, "a program handed to it on standard input"), (43, "a program that is no longer on this disk")]);
 }
@@ -57,18 +64,37 @@ fn the_vms_disk_helper_is_not_reported_and_every_near_miss_is() {
     let helper = ["erl_child_setup", "1048576"];
     let port = ["sh", "-s", "disksup"];
     let theirs = table(vec![started(10, 9, &vm, 1), started(11, 10, &helper, 2), started(12, 11, &port, 3)]);
-    assert!(finder(&[]).find(&theirs).unwrap().is_empty());
+    assert!(finder(&[]).find(&theirs).unwrap().found.is_empty());
     let late_helper = table(vec![started(10, 9, &vm, 1), started(11, 10, &helper, 9), started(12, 11, &port, 3)]);
-    assert_eq!(finder(&[]).find(&late_helper).unwrap().len(), 1);
+    assert_eq!(finder(&[]).find(&late_helper).unwrap().found.len(), 1);
     let other_port = table(vec![started(10, 9, &vm, 1), started(11, 10, &helper, 2), started(12, 11, &["bash", "-s", "disksup"], 3)]);
-    assert_eq!(finder(&[]).find(&other_port).unwrap().len(), 1);
+    assert_eq!(finder(&[]).find(&other_port).unwrap().found.len(), 1);
 }
 
 #[test]
-fn an_escape_run_past_the_last_code_point_stops_the_finder() {
-    let code = format!("{}\\u{{110000}}{}", "\\x41".repeat(10), "\\xff".repeat(60));
-    let stopped = finder(&[]).find(&table(vec![process(1, &["node", "-e", &code])])).unwrap_err();
-    assert_eq!((stopped.kind.as_str(), stopped.message.as_str()), ("ValueError", "chr() arg not in range(0x110000)"));
+fn a_process_whose_code_cannot_be_graded_leaves_the_others_found() {
+    let identified = ["glo", "bal['_V']='0';var t=1;"].concat();
+    let blinding = table(vec![process(1, &["node", "-e", &identified]), process(2, &["node", "-e", &past_the_last_code_point()])]);
+    let findings = finder(&[]).find(&blinding).unwrap();
+    let found: Vec<(u32, bool)> = findings.found.iter().map(|live| (live.process.pid, live.confirmed)).collect();
+    assert_eq!(found, vec![(1, true)]);
+    let not_graded: Vec<(u32, &str, &str)> =
+        findings.not_graded.iter().map(|ungraded| (ungraded.process.pid, ungraded.stopped.kind.as_str(), ungraded.stopped.message.as_str())).collect();
+    assert_eq!(not_graded, vec![(2, "ValueError", "chr() arg not in range(0x110000)")]);
+    let issues = check_live_processes(&blinding, |snapshot| finder(&[]).find(snapshot)).unwrap();
+    let shown: Vec<(&str, &str)> = issues.iter().map(|issue| (issue.id.as_str(), issue.severity.as_str())).collect();
+    assert_eq!(shown, vec![("live-obfuscated-process", "warning"), ("process-arguments-not-readable", "unknown")]);
+    assert_eq!(issues[1].detail, "pid 2 (node): ValueError: chr() arg not in range(0x110000). No result covers that process.".into());
+    let outcome = run_probe("running processes", || check_live_processes(&blinding, |snapshot| finder(&[]).find(snapshot)), None, true);
+    assert_eq!((outcome.state, outcome.issues.len()), (CheckState::Unknown, 2));
+}
+
+#[test]
+fn a_process_whose_code_cannot_be_graded_is_still_found_running_a_gone_program() {
+    let gone = table(vec![process(4, &["node", "-e", &past_the_last_code_point()])]);
+    let findings = finder(&[4]).find(&gone).unwrap();
+    assert_eq!(findings.found[0].reason, "a program that is no longer on this disk");
+    assert!(findings.not_graded.is_empty());
 }
 
 #[test]

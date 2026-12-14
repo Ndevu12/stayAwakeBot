@@ -1,12 +1,12 @@
 //! Answer questions about which running processes hold code with no file behind it, given as JSON
-//! lines: the processes a finder picks over one or more looks, and the finding the audit makes of
-//! them. Used to compare with `main`.
+//! lines: the processes a finder picks over one or more looks and those it could not grade, and the
+//! finding the audit makes of them. Used to compare with `main`.
 
 use std::collections::BTreeSet;
 use std::io::{self, BufRead};
 
 use saw_domains::host::live_code::erlang_port::port_programs_from_text;
-use saw_domains::host::live_code::{LiveCode, LiveCodeFinder};
+use saw_domains::host::live_code::{LiveCodeFindings, LiveCodeFinder};
 use saw_domains::host::live_processes::check_live_processes;
 use saw_domains::host::outcome::CheckStopped;
 use saw_platform::processes::program_gone::program_is_gone;
@@ -45,9 +45,12 @@ fn snapshot_from(value: &Value) -> Snapshot {
     Snapshot { processes, unreadable: value["unreadable"].as_u64().unwrap_or_default() as usize, supported: value["supported"].as_bool().unwrap_or(true) }
 }
 
-fn found_json(found: &Result<Vec<LiveCode>, CheckStopped>) -> Value {
-    match found {
-        Ok(found) => json!(found.iter().map(|live| json!([live.process.pid, live.code, live.reason, live.confirmed])).collect::<Vec<_>>()),
+fn found_json(findings: &Result<LiveCodeFindings, CheckStopped>) -> Value {
+    match findings {
+        Ok(findings) => json!({
+            "found": findings.found.iter().map(|live| json!([live.process.pid, live.code, live.reason, live.confirmed])).collect::<Vec<_>>(),
+            "not_graded": findings.not_graded.iter().map(|ungraded| json!([ungraded.process.pid, ungraded.stopped.kind, ungraded.stopped.message])).collect::<Vec<_>>(),
+        }),
         Err(stopped) => json!({"stopped": [stopped.kind, stopped.message]}),
     }
 }

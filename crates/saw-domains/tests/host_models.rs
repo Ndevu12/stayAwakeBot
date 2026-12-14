@@ -70,7 +70,7 @@ fn a_long_field_is_cut_and_marked() {
 #[test]
 fn unreadable_processes_are_reported_unknown() {
     let snapshot = Snapshot { processes: Vec::new(), unreadable: 0, supported: false };
-    let issues = check_live_processes(&snapshot, |_| Ok(Vec::new())).unwrap();
+    let issues = check_live_processes(&snapshot, |_| Ok(Default::default())).unwrap();
     assert_eq!(issues[0].id, "process-arguments-not-readable");
     assert_eq!(fingerprint(""), "");
     assert_eq!(fingerprint("abc").len(), 12);
