@@ -1,22 +1,22 @@
 //! Collects the git settings that can set up a credential helper, from the three places git takes
 //! them: the operator's own settings, the environment, and a repository's own settings files.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, settings_with_origin, SettingEntry};
+use saw_git::git_dir_pointers::{common_dir, gitfile_target, is_git_directory};
+use saw_git::operator_scopes::there_but_unreadable;
 use saw_git::settled_paths::settled_path;
+use saw_platform::account::home_of_user;
 use saw_platform::files::presence::{exists, is_folder, is_regular_file};
-use saw_platform::files::{open_regular, read_regular, Follow};
 use saw_utils::characters::lowercase_text;
 use saw_utils::numbers::int_from_text;
-use saw_utils::program_text::stripped;
 use saw_utils::shell_words::{split, Splitting};
 
 use super::CredentialHost;
 
 /// The operator's settings that set up a helper or bring in another settings file.
-pub const HELPER_SETTINGS: &str = r"^(credential\.(.*\.)?helper|includeif\..+\.path)$";
+pub const HELPER_SETTINGS: &str = r"^(credential\.(.*\.)?helper|include(if\..+)?\.path)$";
 
 /// A repository's own settings that set up a helper or bring in another settings file.
 pub const REPOSITORY_HELPER_SETTINGS: &str = r"^(credential\.(.*\.)?helper|include(if\..+)?\.path)$";
@@ -24,9 +24,6 @@ pub const REPOSITORY_HELPER_SETTINGS: &str = r"^(credential\.(.*\.)?helper|inclu
 /// Where git says an environment setting was set.
 const COMMAND_LINE: &str = "command line:";
 const MOST_ENVIRONMENT_ENTRIES: i64 = 10_000;
-const POINTER_CHARACTERS: usize = 4096;
-const MOST_POINTER_BYTES: u64 = 4 * POINTER_CHARACTERS as u64;
-const MOST_COMMONDIR_BYTES: u64 = 1 << 20;
 
 /// Tell whether a path is a regular file, failing closed: a path whose kind cannot be told is not
 /// called absent. Takes the path. Returns the answer, or none when it could not be told.
@@ -85,15 +82,6 @@ pub fn environment_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
     Some(entries)
 }
 
-fn pointed_git_dir(repo: &Path, dot_git: &Path) -> Option<PathBuf> {
-    let (file, _) = open_regular(dot_git, Follow::Links, None).ok()?;
-    let mut bytes = Vec::new();
-    file.take(MOST_POINTER_BYTES).read_to_end(&mut bytes).ok()?;
-    let text: String = String::from_utf8_lossy(&bytes).chars().take(POINTER_CHARACTERS).collect();
-    let target = text.strip_prefix("gitdir:")?;
-    settling(repo.join(stripped(target)))
-}
-
 /// Tell whether a regular settings file is at a path. Takes the path. Returns the answer, or none
 /// when something else is there or that could not be told.
 fn settings_file_present(path: &Path) -> Option<bool> {
@@ -111,9 +99,10 @@ fn settling(path: PathBuf) -> Option<PathBuf> {
 
 /// List the settings files git reads for a repository itself: its shared `config` and, when that
 /// turns on `extensions.worktreeConfig`, its worktree's `config.worktree`, each named the way main
-/// names it. Takes what the check looks at and the repository. Returns them, or none for an
-/// unreadable git directory, a path that does not settle into one every process opens, or a
-/// settings file that is there but is not a regular file.
+/// names it. The git directory and its common directory are read the way git's setup reads them.
+/// Takes what the check looks at and the repository. Returns them, or none for a git directory git
+/// would not take, a path that does not settle into one every process opens, or a settings file
+/// that is there but is not a regular file.
 pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec<PathBuf>> {
     let dot_git = settling(repo.join(".git"))?;
     let git_dir = if is_folder(&dot_git).ok()? {
@@ -121,15 +110,12 @@ pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec
     } else if !is_file(&dot_git)? {
         return None;
     } else {
-        pointed_git_dir(repo, &dot_git)?
+        settling(gitfile_target(&dot_git)?)?
     };
-    let commondir = git_dir.join("commondir");
-    let common = if is_file(&commondir)? {
-        let named = read_regular(&commondir, MOST_COMMONDIR_BYTES, Follow::Links, None).ok()?;
-        settling(git_dir.join(stripped(&String::from_utf8_lossy(&named))))?
-    } else {
-        git_dir.clone()
-    };
+    if !is_git_directory(&git_dir) {
+        return None;
+    }
+    let common = settling(common_dir(&git_dir)?)?;
     let shared = settling(common.join("config"))?;
     if !settings_file_present(&shared)? {
         return Some(Vec::new());
@@ -156,8 +142,46 @@ pub fn repository_entries(host: &CredentialHost, repo: &Path) -> Option<Vec<Sett
     Some(entries)
 }
 
-/// List the operator's own helper and include settings, outside any repository. Takes what the
-/// check looks at. Returns them, or none when git could not read them.
+/// List the operator's own helper and include settings, outside any repository. An include whose
+/// target settles into one readable file every process opens is left out: git's read took its
+/// settings in already. Takes what the check looks at. Returns them, or none when git could not
+/// read them.
 pub fn operator_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
-    settings_with_origin(host.git, &["--get-regexp", HELPER_SETTINGS])
+    let entries = settings_with_origin(host.git, &["--get-regexp", HELPER_SETTINGS])?;
+    Some(entries.into_iter().filter(|entry| !(entry.key == "include.path" && include_read_alike(host, entry))).collect())
+}
+
+/// Tell whether every process reads the same file for an include: its target settles without a
+/// per-process path, and is either absent for every process or a readable regular file. Takes what
+/// the check looks at and the include. Returns the answer.
+fn include_read_alike(host: &CredentialHost, include: &SettingEntry) -> bool {
+    let Some(value) = include.value.as_deref().filter(|value| !value.is_empty()) else { return false };
+    let Some(settled) = include_target(host, &include.origin, value).and_then(|target| settled_path(&target)) else { return false };
+    exists(&settled).is_ok() && !there_but_unreadable(&settled)
+}
+
+/// Name the file an include brings in, the way git names it: `~/` under `HOME`, `~user/` under
+/// that user's home, and a relative path under the folder of the file that includes it. Takes what
+/// the check looks at, where the include was set, and its value. Returns the file, or none when it
+/// cannot be named.
+fn include_target(host: &CredentialHost, origin: &str, value: &str) -> Option<PathBuf> {
+    if value.starts_with("%(") {
+        return None;
+    }
+    let named = match value.strip_prefix('~') {
+        Some(rest) => {
+            let (user, rest) = rest.split_once('/').unwrap_or((rest, ""));
+            let home = if user.is_empty() {
+                PathBuf::from(host.env.variables().get("HOME").filter(|home| !home.is_empty())?)
+            } else {
+                home_of_user(user)?
+            };
+            home.join(rest)
+        }
+        None => PathBuf::from(value),
+    };
+    if named.is_absolute() {
+        return Some(named);
+    }
+    Some(Path::new(origin.strip_prefix("file:")?).parent()?.join(named))
 }

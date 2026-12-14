@@ -7,7 +7,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use saw_domains::host::credentials::helpers::github_helpers_in;
+use saw_domains::host::credentials::helpers::{github_helpers, github_helpers_in};
 use saw_domains::host::credentials::settings::repository_entries;
 use saw_domains::host::credentials::{CredentialHost, HostSystem};
 use saw_git::{Folders, Git};
@@ -42,13 +42,34 @@ impl CredentialStoreQuestions for NoStores {
     }
 }
 
-fn read_repository(isolated: &Isolated, repo: &Path) -> Option<Vec<saw_git::operator_settings::SettingEntry>> {
+fn with_host<T>(isolated: &Isolated, question: impl FnOnce(&CredentialHost) -> T) -> T {
     let variables = isolated.sandbox().env().variables().clone();
     let env = Environment::from_variables(variables.clone());
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
     let git = Git::new(folders, variables);
     let host = CredentialHost { env: &env, system: HostSystem::Linux, stores: &NoStores, git: &git, seeded_repositories: Vec::new() };
-    repository_entries(&host, repo)
+    question(&host)
+}
+
+fn read_repository(isolated: &Isolated, repo: &Path) -> Option<Vec<saw_git::operator_settings::SettingEntry>> {
+    with_host(isolated, |host| repository_entries(host, repo))
+}
+
+fn helper_values(entries: &[saw_git::operator_settings::SettingEntry]) -> Vec<String> {
+    github_helpers_in(entries).0.into_iter().map(|(_, value)| value).collect()
+}
+
+/// Make a git directory git takes, holding the given settings. Takes the sandbox, its path below
+/// the root as bytes, and the settings. Returns its path.
+fn git_directory(isolated: &Isolated, name: &[u8], settings: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    let git_dir = isolated.root().join(std::ffi::OsStr::from_bytes(name));
+    for folder in ["objects", "refs"] {
+        fs::create_dir_all(git_dir.join(folder)).unwrap();
+    }
+    fs::write(git_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    fs::write(git_dir.join("config"), settings).unwrap();
+    git_dir
 }
 
 fn repository(isolated: &Isolated, name: &str) -> PathBuf {
@@ -100,4 +121,66 @@ fn a_helper_only_an_included_file_sets_leaves_the_reach_unknown() {
     let (helpers, reach_unknown) = github_helpers_in(&entries);
     assert!(helpers.is_empty());
     assert!(reach_unknown, "a helper set only in an included file read as no helper");
+}
+
+#[test]
+fn a_gitfile_is_read_byte_for_byte_the_way_git_reads_it() {
+    for (name, written) in [(&b"pointer/wt "[..], &b"gitdir: wt \n"[..]), (b"pointer/g\xff", b"gitdir: g\xff\n"), (b"pointer/ wt", b"gitdir:  wt")] {
+        let isolated = Isolated::new("repo-gitfile-bytes").unwrap();
+        git_directory(&isolated, name, EVIL_HELPER);
+        let repo = isolated.root().join("pointer");
+        fs::write(repo.join(".git"), written).unwrap();
+        let entries = read_repository(&isolated, &repo).expect("the git directory git reads is read");
+        assert_eq!(helper_values(&entries), vec!["!evil-helper"], "{:?}", String::from_utf8_lossy(written));
+    }
+}
+
+#[test]
+fn a_git_directory_git_would_not_take_is_unknown() {
+    let isolated = Isolated::new("repo-not-git").unwrap();
+    git_directory(&isolated, b"wt", EVIL_HELPER);
+    for (name, written) in [("malformed", &b"gitdir:../wt\n"[..]), ("missing", b"gitdir: ../absent\n"), ("empty", b"gitdir: \n")] {
+        let repo = isolated.folder(name).unwrap();
+        fs::write(repo.join(".git"), written).unwrap();
+        assert_eq!(read_repository(&isolated, &repo), None, "{name}");
+    }
+    let bare_folder = isolated.folder("bare-folder/.git").unwrap();
+    fs::write(bare_folder.join("config"), EVIL_HELPER).unwrap();
+    assert_eq!(read_repository(&isolated, bare_folder.parent().unwrap()), None);
+}
+
+#[test]
+fn a_commondir_is_read_byte_for_byte_the_way_git_reads_it() {
+    let isolated = Isolated::new("repo-commondir-bytes").unwrap();
+    git_directory(&isolated, b"c2 ", EVIL_HELPER);
+    let worktree_dir = isolated.folder("g").unwrap();
+    fs::write(worktree_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    fs::write(worktree_dir.join("commondir"), b"../c2 \n").unwrap();
+    let repo = isolated.folder("worktree").unwrap();
+    fs::write(repo.join(".git"), format!("gitdir: {}\n", worktree_dir.display())).unwrap();
+    let entries = read_repository(&isolated, &repo).expect("the common directory git reads is read");
+    assert_eq!(helper_values(&entries), vec!["!evil-helper"]);
+    fs::write(worktree_dir.join("commondir"), b"../absent\n").unwrap();
+    assert_eq!(read_repository(&isolated, &repo), None);
+}
+
+fn operator_reach(isolated: &Isolated) -> Option<(Vec<String>, bool)> {
+    with_host(isolated, |host| github_helpers(host, false)).and_then(|places| places.into_iter().next()).map(|(helpers, unknown)| (helpers.into_iter().map(|(_, value)| value).collect(), unknown))
+}
+
+#[test]
+fn an_operator_include_through_a_per_process_path_leaves_the_reach_unknown() {
+    for target in ["/proc/self/cwd/planted", "/dev/fd/0"] {
+        let isolated = Isolated::new("operator-include-per-process").unwrap();
+        isolated.file("home/.gitconfig", format!("[include]\n\tpath = {target}\n").as_bytes()).unwrap();
+        assert_eq!(operator_reach(&isolated), Some((Vec::new(), true)), "{target}");
+    }
+}
+
+#[test]
+fn an_operator_include_of_an_ordinary_file_is_followed_without_an_alarm() {
+    let isolated = Isolated::new("operator-include-plain").unwrap();
+    let included = isolated.file("elsewhere/helpers", b"[credential]\n\thelper = libsecret\n").unwrap();
+    isolated.file("home/.gitconfig", format!("[include]\n\tpath = {}\n\tpath = ~/absent\n", included.display()).as_bytes()).unwrap();
+    assert_eq!(operator_reach(&isolated), Some((vec!["libsecret".to_string()], false)));
 }

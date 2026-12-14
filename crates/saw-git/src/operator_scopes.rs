@@ -35,10 +35,10 @@ impl Scopes {
     }
 }
 
-/// List the settings files a `git config` read of the operator's settings takes, each relative
-/// path joined to git's working folder, the null device left out. Takes the scopes, the
-/// environment git runs in, the git program and git's working folder. Returns the files.
-pub fn operator_settings_files(scopes: Scopes, env: &BTreeMap<String, String>, git: &Path, working_folder: &Path) -> Vec<PathBuf> {
+/// List the settings files a `git config` read of the operator's settings takes, the null device
+/// left out. A relative one names a file under the operator's own working folder. Takes the
+/// scopes, the environment git runs in and the git program. Returns the files.
+pub fn operator_settings_files(scopes: Scopes, env: &BTreeMap<String, String>, git: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     if scopes != Scopes::System {
         files.extend(global_settings_files(env));
@@ -46,7 +46,7 @@ pub fn operator_settings_files(scopes: Scopes, env: &BTreeMap<String, String>, g
     if scopes != Scopes::Global {
         files.extend(system_settings_file(env, git, scopes == Scopes::Both));
     }
-    files.into_iter().filter(|file| !is_null_device(file)).map(|file| working_folder.join(file)).collect()
+    files.into_iter().filter(|file| !is_null_device(file)).collect()
 }
 
 /// List the global settings files git reads: none when `GIT_CONFIG_GLOBAL` is empty, that file when

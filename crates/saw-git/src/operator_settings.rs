@@ -51,8 +51,7 @@ fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
 fn scope_file_unreadable(git: &Git, request: &Request) -> bool {
     let Some(program) = git.program.as_deref() else { return false };
     let Ok(invocation) = prepare(request, Some(program), &git.folders, &git.inherited) else { return false };
-    let working_folder = invocation.cwd.clone().unwrap_or_else(|| git.folders.neutral.clone());
-    let files = operator_settings_files(Scopes::of(&request.args), &invocation.env, program, &working_folder);
+    let files = operator_settings_files(Scopes::of(&request.args), &invocation.env, program);
     files.iter().any(|file| settled_path(file).is_none_or(|settled| there_but_unreadable(&settled)))
 }
 

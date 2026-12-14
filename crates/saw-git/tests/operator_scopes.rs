@@ -32,12 +32,12 @@ fn global_settings_follow_git_on_an_empty_or_missing_home_and_an_empty_global_fi
 }
 
 #[test]
-fn relative_settings_paths_are_joined_to_gits_working_folder() {
+fn relative_settings_paths_are_kept_relative() {
     let git = Path::new("/usr/bin/git");
     let given = env(&[("HOME", "/h"), ("XDG_CONFIG_HOME", "rel"), ("GIT_CONFIG_SYSTEM", "sys")]);
-    assert_eq!(operator_settings_files(Scopes::Both, &given, git, Path::new("/w")), paths(&["/w/rel/git/config", "/h/.gitconfig", "/w/sys"]));
+    assert_eq!(operator_settings_files(Scopes::Both, &given, git), paths(&["rel/git/config", "/h/.gitconfig", "sys"]));
     let named = env(&[("GIT_CONFIG_GLOBAL", "g"), ("GIT_CONFIG_NOSYSTEM", "1")]);
-    assert_eq!(operator_settings_files(Scopes::Both, &named, git, Path::new("/w")), paths(&["/w/g"]));
+    assert_eq!(operator_settings_files(Scopes::Both, &named, git), paths(&["g"]));
 }
 
 #[test]
@@ -48,9 +48,9 @@ fn a_scope_option_takes_only_that_scope_and_system_ignores_nosystem() {
     assert_eq!(Scopes::of(&args("--global")), Scopes::Global);
     assert_eq!(Scopes::of(&args("--system")), Scopes::System);
     assert_eq!(Scopes::of(&args("-z")), Scopes::Both);
-    assert_eq!(operator_settings_files(Scopes::Global, &given, git, Path::new("/w")), paths(&["/h/.config/git/config", "/h/.gitconfig"]));
-    assert_eq!(operator_settings_files(Scopes::System, &given, git, Path::new("/w")), paths(&["/etc/gitconfig"]));
-    assert_eq!(operator_settings_files(Scopes::Both, &given, git, Path::new("/w")), paths(&["/h/.config/git/config", "/h/.gitconfig"]));
+    assert_eq!(operator_settings_files(Scopes::Global, &given, git), paths(&["/h/.config/git/config", "/h/.gitconfig"]));
+    assert_eq!(operator_settings_files(Scopes::System, &given, git), paths(&["/etc/gitconfig"]));
+    assert_eq!(operator_settings_files(Scopes::Both, &given, git), paths(&["/h/.config/git/config", "/h/.gitconfig"]));
 }
 
 #[test]
@@ -134,6 +134,18 @@ mod running_git {
         assert_eq!(helpers(&Git::new(folders.clone(), variables.clone())), Some(1));
         variables.insert("GIT_CONFIG_GLOBAL".to_string(), "/dev/null".to_string());
         assert_eq!(helpers(&Git::new(folders, variables)), Some(0));
+    }
+
+    #[test]
+    fn a_relative_home_or_global_or_xdg_folder_is_unknown() {
+        for (name, value) in [("HOME", "rel"), ("GIT_CONFIG_GLOBAL", "rel/g"), ("XDG_CONFIG_HOME", "rel")] {
+            let isolated = Isolated::new("scopes-relative").unwrap();
+            isolated.file("home/.gitconfig", HELPER).unwrap();
+            let mut variables = isolated.sandbox().env().variables().clone();
+            variables.insert(name.to_string(), value.to_string());
+            let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
+            assert_eq!(helpers(&Git::new(folders, variables)), None, "{name}={value}");
+        }
     }
 
     #[test]

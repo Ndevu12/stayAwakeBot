@@ -86,6 +86,9 @@ class CredentialCheckMatchesMain(ProbeCase):
         git_dir = (home / f"{name}-gitdir") if pointer else (repo / ".git")
         git_dir.mkdir(parents=True)
         repo.mkdir(exist_ok=True)
+        for folder in ("objects", "refs"):
+            (git_dir / folder).mkdir()
+        (git_dir / "HEAD").write_text("ref: refs/heads/main\n")
         (git_dir / "config").write_text(config)
         if worktree is not None:
             (git_dir / "config.worktree").write_text(worktree)
@@ -257,6 +260,52 @@ class CredentialCheckMatchesMain(ProbeCase):
         repository. Returns them."""
         with mock.patch.dict(os.environ, request["env"], clear=True):
             return [origin for origin, _, _ in credentials._repository_entries(Path(repo))]
+
+    def assert_main_calls_it_unused_and_the_rebuild_says(self, request, rebuild_says):
+        """Assert main calls the cached token unused, and the rebuild says what it says instead.
+        Takes the request and the rebuild's sentence."""
+        [mains] = self.main_answer(request)["issues"]
+        self.assertIn("Git does not read it, so it looks unused.", mains["detail"])
+        [answer] = self.probe_with_path([request])
+        [rusts] = answer["issues"]
+        self.assertEqual(rusts["id"], mains["id"])
+        self.assertIn(rebuild_says, rusts["detail"])
+
+    def plant_git_directory(self, folder, helper):
+        """Make a git directory git takes, setting a helper. Takes its folder and the helper."""
+        for name in ("objects", "refs"):
+            (folder / name).mkdir(parents=True)
+        (folder / "HEAD").write_text("ref: refs/heads/main\n")
+        (folder / "config").write_text(f"[credential]\n\thelper = {helper}\n")
+
+    def found_store(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        return {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+
+    def test_git_directory_pointers_read_as_git_reads_them_find_the_helper_main_misses(self):
+        for kind in ("gitfile", "commondir"):
+            with self.subTest(kind=kind):
+                request = self.home(bus=self.found_store(), repos=("pointed",))
+                repo = Path(request["env"]["HOME"], "pointed")
+                repo.mkdir()
+                if kind == "gitfile":
+                    self.plant_git_directory(repo / "wt ", "libsecret")
+                    (repo / ".git").write_text("gitdir: wt \n")
+                else:
+                    self.plant_git_directory(repo.parent / "c2 ", "libsecret")
+                    (repo / "g").mkdir()
+                    (repo / "g" / "HEAD").write_text("ref: refs/heads/main\n")
+                    (repo / "g" / "commondir").write_text("../../c2 \n")
+                    (repo / ".git").write_text("gitdir: g\n")
+                self.assert_main_calls_it_unused_and_the_rebuild_says(request, "HTTPS auth is IN USE")
+
+    def test_an_operator_include_through_the_process_folder_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        request = self.home(bus=self.found_store(), gitconfig="[include]\n\tpath = /proc/self/cwd/planted\n")
+        self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
+
+    def test_a_relative_global_settings_file_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        request = self.home(bus=self.found_store(), env={"GIT_CONFIG_GLOBAL": "planted/gitconfig"})
+        self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
 
     def test_a_secret_store_run_by_gnome_keyring_counts_as_searching_locked_items(self):
         program = self.work / "gnome-keyring-daemon"
