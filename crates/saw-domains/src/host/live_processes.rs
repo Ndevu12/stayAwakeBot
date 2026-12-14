@@ -42,7 +42,7 @@ pub fn check_live_processes(snapshot: &Snapshot, find_live_code: impl FnOnce(&Sn
             "unknown",
             "Running processes were not examined",
             "Process arguments cannot be read here, so no running process was examined and no result covers one.",
-            &format!("Inspect what is running yourself, and rotate credentials LAST — {WIPER_NOTE}."),
+            format!("Inspect what is running yourself, and rotate credentials LAST — {WIPER_NOTE}."),
         )];
     }
     let holding = find_live_code(snapshot);
@@ -66,8 +66,8 @@ pub fn check_live_processes(snapshot: &Snapshot, find_live_code: impl FnOnce(&Sn
         "live-obfuscated-process",
         "warning",
         &title,
-        &format!("pid {place} ({}): {}{identified}.", running_program(&first.process), first.reason),
-        &format!("Rotate credentials LAST — {WIPER_NOTE}."),
+        format!("pid {place} ({}): {}{identified}.", running_program(&first.process), first.reason),
+        format!("Rotate credentials LAST — {WIPER_NOTE}."),
     )]
 }
 

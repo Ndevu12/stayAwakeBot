@@ -9,6 +9,7 @@ use saw_detect::taint::destructive::detect_destructive;
 use saw_detect::taint::dropper::detect_dropper;
 use saw_platform::files::Disk;
 use saw_utils::characters::decimal_value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::numbers::int_from_text;
 use saw_utils::patterns::{step_budget, Anchor, Pattern, PatternError};
 use saw_utils::posix_paths::{code_points, normalised};
@@ -120,8 +121,8 @@ pub fn under_scratch(path: &str, disk: &dyn Disk) -> bool {
 /// Read a daemon's poll period from its persistence tags: a launch agent's `poll-interval=Ns` or a
 /// systemd timer's `OnUnitActiveSec`. Takes the tags. Returns the seconds, None without a timer or
 /// for a value that does not read or does not fit.
-pub fn poll_seconds(persistence: &[String]) -> Result<Option<i64>, PatternError> {
-    for tag in persistence {
+pub fn poll_seconds(persistence: &[SurrogateText]) -> Result<Option<i64>, PatternError> {
+    for tag in persistence.iter().map(SurrogateText::with_surrogates_replaced) {
         if let Some(value) = tag.strip_prefix("poll-interval=") {
             let digits = value.trim_end_matches('s');
             return Ok(int_from_text(if digits.is_empty() { "0" } else { digits }, 10).ok().and_then(|number| number.to_i64()));

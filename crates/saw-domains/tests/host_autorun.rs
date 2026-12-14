@@ -1,7 +1,7 @@
 //! The autorun monitor: the baseline across runs, the grading of start-up entries, and the audit
 //! probe that ties them together.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use saw_domains::host::autorun::baseline::{load_baseline, BaselineStatus, BaselineStore};
 use saw_domains::host::autorun::entry::{AutorunEntry, DirectoryListing, LAUNCH_AGENT};
@@ -101,7 +101,7 @@ fn an_audit_that_cannot_write_its_baseline_says_so() {
     variables.insert("SAW_AUTORUN_BASELINE".to_string(), blocker.join("baseline.json").display().to_string());
     let env = saw_platform::env::Environment::from_variables(variables);
     let store = BaselineStore::for_environment(&env);
-    assert_eq!(store.path, PathBuf::from(blocker.join("baseline.json")));
+    assert_eq!(store.path, blocker.join("baseline.json"));
     let disk = LocalDisk::new(env.home());
     let no_shapes = |_: &AutorunEntry| Vec::new();
     let judges = ContentJudges { saw_hooks: &NoHooks, windows_shapes: &no_shapes, disk: &disk };
