@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
+
 use crate::host::models::{self, HOST_ARTIFACT_SCAN_BLOCKED_ID, HygieneIssue, WIPER_NOTE, WORM_STAGING_KIT_ID};
 
 use super::locations::shown;
@@ -73,14 +75,22 @@ pub fn outside_a_control() -> HygieneIssue {
 /// The same, once a scan could not finish reading it.
 pub fn outside_a_control_not_read_in_full() -> HygieneIssue {
     let mut finding = outside_a_control();
-    finding.detail.push_str(" The scan could not finish reading it, so what it holds is not known to be clean.");
+    finding.detail = appended(&finding.detail, " The scan could not finish reading it, so what it holds is not known to be clean.");
     finding
 }
 
 /// A finding whose content scan of one place could not complete, still standing.
 pub fn with_scan_failure(mut finding: HygieneIssue, place: &Path, failure: &str) -> HygieneIssue {
-    finding.detail.push_str(&format!(" (a content scan of {} could not complete: {failure} — the artifacts above were still found.)", shown(place)));
+    let tail = format!(" (a content scan of {} could not complete: {failure} — the artifacts above were still found.)", shown(place));
+    finding.detail = appended(&finding.detail, &tail);
     finding
+}
+
+fn appended(text: &SurrogateText, tail: &str) -> SurrogateText {
+    let mut built = SurrogateTextBuilder::default();
+    built.push_view(text.view());
+    built.push_str(tail);
+    built.finish()
 }
 
 /// The lone weak indicator, before any scan.

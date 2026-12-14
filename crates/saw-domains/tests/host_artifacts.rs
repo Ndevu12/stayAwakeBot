@@ -61,9 +61,9 @@ fn a_lone_global_folder_is_a_weak_indicator_and_a_clean_scan_keeps_it_one() {
     let host = host_in(&isolated);
     let before = check_host_artifacts(&host, &SetJudges::default(), false);
     assert_eq!(ids(&before), ["host-drop-artifact-weak"]);
-    assert_eq!(before[0].remediation, "Run `saw audit --verify`.");
+    assert_eq!(before[0].remediation.as_str(), Some("Run `saw audit --verify`."));
     let scanned = check_host_artifacts(&host, &SetJudges::default(), true);
-    assert!(scanned[0].detail.ends_with("A scan found no markers. The program that used them can be the harmful part."));
+    assert!(scanned[0].detail.as_str().unwrap().ends_with("A scan found no markers. The program that used them can be the harmful part."));
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn a_scan_that_does_not_run_is_reported_beside_the_weak_indicator() {
     let judges = SetJudges { scan: Some(Err("MemoryError".into())), ..SetJudges::default() };
     let found = check_host_artifacts(&host_in(&isolated), &judges, true);
     assert_eq!(ids(&found), ["host-drop-artifact-weak", "host-artifact-scan-blocked"]);
-    assert!(found[1].detail.contains("(MemoryError)"));
+    assert!(found[1].detail.as_str().unwrap().contains("(MemoryError)"));
 }
 
 #[test]
@@ -84,10 +84,10 @@ fn two_places_of_one_toolchain_are_staging_and_markers_raise_them() {
     let host = host_in(&isolated);
     let found = check_host_artifacts(&host, &SetJudges::default(), false);
     assert_eq!(ids(&found), ["host-drop-artifacts-staging"]);
-    assert!(found[0].detail.starts_with("2 places."));
+    assert!(found[0].detail.as_str().unwrap().starts_with("2 places."));
     let infected = SetJudges { scan: Some(Ok(FolderScan { files: 3, markers: vec!["m".into()], ..FolderScan::default() })), ..SetJudges::default() };
     let raised = check_host_artifacts(&host, &infected, true);
-    assert_eq!(raised[0].detail, "1 confirmed marker(s) in 3 files. There is worm code on this host.");
+    assert_eq!(raised[0].detail.as_str(), Some("1 confirmed marker(s) in 3 files. There is worm code on this host."));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn a_named_exfil_archive_is_a_live_compromise() {
     isolated.file("home/box$dev.tgz", b"x").expect("file");
     let found = check_host_artifacts(&host_in(&isolated), &SetJudges::default(), false);
     assert_eq!(ids(&found), ["host-drop-artifacts"]);
-    assert_eq!(found[0].detail, "1 of them. Treat as a possible live compromise.");
+    assert_eq!(found[0].detail.as_str(), Some("1 of them. Treat as a possible live compromise."));
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn a_staging_kit_in_a_global_folder_comes_first() {
     let judges = SetJudges { kits: vec![host.home.join(".node_modules")], ..SetJudges::default() };
     let found = check_host_artifacts(&host, &judges, false);
     assert_eq!(ids(&found), ["host-worm-staging-kit"]);
-    assert_eq!(found[0].detail, "That worm ran on this host at some point.");
+    assert_eq!(found[0].detail.as_str(), Some("That worm ran on this host at some point."));
 }
 
 #[cfg(unix)]
@@ -142,7 +142,7 @@ fn an_unreadable_global_folder_is_reported_not_cleared() {
     fs::set_permissions(&outer, fs::Permissions::from_mode(0o755)).expect("unlocked");
     if saw_platform::account::effective_user_id() != 0 {
         assert_eq!(ids(&found), ["persistence-surface-unverified"]);
-        assert!(found[0].detail.ends_with(&format!("{}.", outer.display())));
+        assert!(found[0].detail.as_str().unwrap().ends_with(&format!("{}.", outer.display())));
     }
 }
 
