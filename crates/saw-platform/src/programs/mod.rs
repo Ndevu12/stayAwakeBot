@@ -1,6 +1,7 @@
 //! Runs the programs saw calls.
 
 pub mod on_path;
+pub mod plist;
 pub mod printed;
 pub mod streaming;
 
