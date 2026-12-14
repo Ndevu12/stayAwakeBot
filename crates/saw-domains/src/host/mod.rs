@@ -1,6 +1,7 @@
 //! What saw reads on the developer's own machine: the types every host check returns, the audit
 //! document assembled from them, and the checks themselves.
 
+pub mod agents;
 pub mod app_bundle;
 pub mod app_data;
 pub mod autorun;
@@ -10,8 +11,11 @@ pub mod editor;
 pub mod editors;
 pub mod host_artifacts;
 pub mod live_processes;
+pub mod mechanism;
 pub mod models;
+pub mod os_service;
 pub mod outcome;
+pub mod path_wording;
 pub mod remote;
 pub mod risky_commands;
 pub mod runner;

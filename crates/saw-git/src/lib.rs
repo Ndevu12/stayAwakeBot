@@ -8,6 +8,7 @@ pub mod blob_ids;
 pub mod contexts;
 pub mod exec_paths;
 pub mod exec_surface;
+pub mod global_settings;
 pub mod history;
 pub mod history_tips;
 pub mod inside_a_repository;
