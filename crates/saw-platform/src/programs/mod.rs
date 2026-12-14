@@ -2,7 +2,6 @@
 
 pub mod locale_text;
 pub mod on_path;
-pub mod plist;
 pub mod streaming;
 
 pub use std::process::ExitCode;
