@@ -229,6 +229,35 @@ class CredentialCheckMatchesMain(ProbeCase):
         self.addCleanup(settings.chmod, 0o600)
         self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
 
+    def test_a_home_reached_through_a_linked_folder_names_main_paths_byte_for_byte(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found, gitconfig="[credential]\n\thelper = store\n",
+                            files={".git-credentials": "https://u:t@github.com\n"}, repos=("plain", "linked"))
+        self.repository(request, "plain", "[credential]\n\thelper = libsecret\n")
+        self.repository(request, "linked", "[extensions]\n\tworktreeConfig = true\n",
+                        worktree="[credential]\n\thelper = cache\n", pointer=True)
+        home = Path(request["env"]["HOME"])
+        link = home.parent / "linked-home"
+        link.symlink_to(home, target_is_directory=True)
+        request["env"]["HOME"] = str(link)
+        request["repos"] = [str(link / "plain"), str(link / "linked")]
+        [answer] = self.probe_with_path([request])
+        self.assertEqual(answer, self.main_answer(request))
+        for repo in request["repos"]:
+            with mock.patch.dict(os.environ, request["env"], clear=True):
+                expected = [list(entry) for entry in credentials._repository_entries(Path(repo))]
+            self.assertTrue(expected)
+            [entries] = self.probe_with_path([{**request, "question": "repository_entries", "repo": repo}])
+            self.assertEqual(entries, expected)
+        self.assertEqual(self.main_origins(request, request["repos"][0]), [f"file:{link}/plain/.git/config"])
+
+    def main_origins(self, request, repo):
+        """List the origins main gives a repository's own settings. Takes the request and the
+        repository. Returns them."""
+        with mock.patch.dict(os.environ, request["env"], clear=True):
+            return [origin for origin, _, _ in credentials._repository_entries(Path(repo))]
+
     def test_a_secret_store_run_by_gnome_keyring_counts_as_searching_locked_items(self):
         program = self.work / "gnome-keyring-daemon"
         shutil.copyfile(shutil.which("sleep"), program)

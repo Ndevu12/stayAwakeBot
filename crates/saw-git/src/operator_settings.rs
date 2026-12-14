@@ -84,16 +84,23 @@ pub fn settings_with_origin(git: &Git, args: &[&str]) -> Option<Vec<SettingEntry
 }
 
 /// List the settings one file holds, as `git config --file` prints them with `-z --show-origin`, in
-/// git's order. Takes the file and the arguments that follow `--show-origin`. Returns the entries,
-/// or none when git could not read the file.
+/// git's order, each origin naming the file by the path given. Takes the file and the arguments
+/// that follow `--show-origin`. Returns the entries, or none when git could not read the file.
 pub fn file_settings_with_origin(git: &Git, file: &Path, args: &[&str]) -> Option<Vec<SettingEntry>> {
     entries_read(git, Some(file), args)
+}
+
+/// Write the origin git prints for a settings file read by `--file`. Takes the file. Returns the
+/// origin.
+fn origin_text(file: &Path) -> String {
+    format!("file:{}", decoded_text(file.as_os_str().as_encoded_bytes()))
 }
 
 fn entries_read(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Vec<SettingEntry>> {
     let mut asked = vec!["config", "-z", "--show-origin"];
     asked.extend_from_slice(args);
     let printed = answered(git, file, &asked)?;
+    let renamed = file.and_then(|file| Some((origin_text(&settled_path(file)?), origin_text(file))));
     let fields: Vec<&str> = printed.split('\0').collect();
     Some(
         fields
@@ -103,7 +110,11 @@ fn entries_read(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Vec<Set
                     Some((key, value)) => (key, Some(value.to_string())),
                     None => (pair[1], None),
                 };
-                SettingEntry { origin: pair[0].to_string(), key: key.to_string(), value }
+                let origin = match &renamed {
+                    Some((settled, given)) if pair[0] == settled => given.clone(),
+                    _ => pair[0].to_string(),
+                };
+                SettingEntry { origin, key: key.to_string(), value }
             })
             .collect(),
     )

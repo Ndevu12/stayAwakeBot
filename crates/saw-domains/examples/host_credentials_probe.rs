@@ -7,7 +7,7 @@ use std::io::{self, BufRead};
 use std::path::PathBuf;
 
 use saw_domains::host::credentials::helpers::{github_helpers_in, helper_name, scope_reaches_github, system_default_helper_origin};
-use saw_domains::host::credentials::settings::canonical_key;
+use saw_domains::host::credentials::settings::{canonical_key, repository_entries};
 use saw_domains::host::credentials::stores::{object_paths, windows_removal};
 use saw_domains::host::credentials::{check_credentials, keychain_predicate, plaintext_finding, CredentialHost, HostSystem};
 use saw_domains::host::document::as_document;
@@ -49,7 +49,9 @@ fn system_from(name: &str) -> HostSystem {
     }
 }
 
-fn checked(request: &Value) -> Value {
+/// Run a question against the host a request prepares. Takes the request and the question.
+/// Returns its answer.
+fn with_host(request: &Value, question: impl FnOnce(&CredentialHost) -> Value) -> Value {
     let variables: BTreeMap<String, String> = request["env"]
         .as_object()
         .map(|given| given.iter().map(|(name, value)| (name.clone(), text(value))).collect())
@@ -66,7 +68,19 @@ fn checked(request: &Value) -> Value {
         git: &git,
         seeded_repositories: request["repos"].as_array().map(|repos| repos.iter().map(repository_path).collect()).unwrap_or_default(),
     };
-    json!({"issues": check_credentials(&host), "predicate": keychain_predicate(&host)})
+    question(&host)
+}
+
+fn checked(request: &Value) -> Value {
+    with_host(request, |host| json!({"issues": check_credentials(host), "predicate": keychain_predicate(host)}))
+}
+
+/// List a repository's own helper and include settings as `[origin, key, value]` triples.
+fn repository_settings(request: &Value) -> Value {
+    with_host(request, |host| {
+        let entries = repository_entries(host, &repository_path(&request["repo"]));
+        json!(entries.map(|found| found.into_iter().map(|entry| json!([entry.origin, entry.key, entry.value])).collect::<Vec<_>>()))
+    })
 }
 
 fn entries_from(value: &Value) -> Vec<SettingEntry> {
@@ -84,6 +98,7 @@ fn entries_from(value: &Value) -> Vec<SettingEntry> {
 fn answer(request: &Value) -> Value {
     match request["question"].as_str().unwrap_or_default() {
         "check" => checked(request),
+        "repository_entries" => repository_settings(request),
         "helper_name" => json!(helper_name(&text(&request["value"]))),
         "scope" => json!(scope_reaches_github(&text(&request["value"]))),
         "canonical_key" => json!(canonical_key(&text(&request["value"]))),
