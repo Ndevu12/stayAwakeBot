@@ -114,10 +114,12 @@ impl LiveCodeFinder {
     }
 
     /// List every running process executing code with no file behind it, and every process whose
-    /// code could not be graded. The grading of one process never stops the grading of another. Takes
-    /// the process table. Returns them, in the table's order, or what stopped the whole check.
+    /// code could not be graded, found or not. The grading of one process never stops the grading of
+    /// another. Takes the process table. Returns them in the table's order, the processes found with
+    /// no arguments read after the others, or what stopped the whole check.
     pub fn find(&mut self, snapshot: &Snapshot) -> Result<LiveCodeFindings, CheckStopped> {
         let mut findings = LiveCodeFindings::default();
+        let mut found_without_arguments = Vec::new();
         if !snapshot.supported || snapshot.processes.is_empty() {
             return Ok(findings);
         }
@@ -157,15 +159,20 @@ impl LiveCodeFinder {
                     graded = Some((String::new(), NO_LONGER_ON_DISK.to_string(), false));
                 }
             }
-            match (graded, stopped) {
-                (Some((code, reason, confirmed)), _) => {
-                    let short_name = if process.argv.is_empty() { (self.short_name)(process.pid) } else { None };
-                    findings.found.push(LiveCode { process: process.clone(), code, reason, confirmed, short_name });
+            if let Some((code, reason, confirmed)) = graded {
+                let short_name = if process.argv.is_empty() { (self.short_name)(process.pid) } else { None };
+                let live = LiveCode { process: process.clone(), code, reason, confirmed, short_name };
+                if process.argv_unreadable || process.argv.is_empty() {
+                    found_without_arguments.push(live);
+                } else {
+                    findings.found.push(live);
                 }
-                (None, Some(stopped)) => findings.not_graded.push(NotGraded { process: process.clone(), stopped }),
-                (None, None) => {}
+            }
+            if let Some(stopped) = stopped {
+                findings.not_graded.push(NotGraded { process: process.clone(), stopped });
             }
         }
+        findings.found.extend(found_without_arguments);
         Ok(findings)
     }
 

@@ -90,11 +90,14 @@ fn a_process_whose_code_cannot_be_graded_leaves_the_others_found() {
 }
 
 #[test]
-fn a_process_whose_code_cannot_be_graded_is_still_found_running_a_gone_program() {
+fn a_process_whose_code_cannot_be_graded_is_found_running_a_gone_program_and_still_not_examined() {
     let gone = table(vec![process(4, &["node", "-e", &past_the_last_code_point()])]);
     let findings = finder(&[4]).find(&gone).unwrap();
     assert_eq!(findings.found[0].reason, "a program that is no longer on this disk");
-    assert!(findings.not_graded.is_empty());
+    assert_eq!(findings.not_graded.len(), 1);
+    let outcome = run_probe("running processes", || check_live_processes(&gone, |snapshot| finder(&[4]).find(snapshot)), None, true);
+    let shown: Vec<&str> = outcome.issues.iter().map(|issue| issue.id.as_str()).collect();
+    assert_eq!((outcome.state, shown), (CheckState::Unknown, vec!["live-obfuscated-process", "process-arguments-not-readable"]));
 }
 
 #[test]
@@ -106,7 +109,7 @@ fn a_program_gone_from_disk_is_found_with_no_arguments_or_hidden_ones() {
     let shown: Vec<(u32, &str, Option<&str>)> =
         findings.found.iter().map(|live| (live.process.pid, live.reason.as_str(), live.short_name.as_deref())).collect();
     let gone = "a program that is no longer on this disk";
-    assert_eq!(shown, vec![(5, gone, Some("catcopy")), (7, gone, None), (8, gone, None)]);
+    assert_eq!(shown, vec![(7, gone, None), (5, gone, Some("catcopy")), (8, gone, None)]);
 }
 
 #[test]

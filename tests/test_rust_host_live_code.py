@@ -95,8 +95,9 @@ def _found(find) -> dict:
 def _rebuilt_find(snap: Snapshot, grades: dict) -> tuple[list, list]:
     """Main's `live_code_processes` with the rebuild's differences: each process is graded on its own, and a program
     gone from disk is found with no arguments or unreadable ones. Takes the table and the grades already made. Returns what is found
-    in main's `LiveCode` and the processes whose code could not be graded with what stopped them."""
-    found, not_graded = [], []
+    in main's `LiveCode`, those with no arguments read last, and every process whose code could not be graded with what
+    stopped it, found or not."""
+    found, found_without_arguments, not_graded = [], [], []
     if not snap.supported or not snap.processes:
         return found, not_graded
     processes_by_pid = {process.pid: process for process in snap.processes}
@@ -119,10 +120,11 @@ def _rebuilt_find(snap: Snapshot, grades: dict) -> tuple[list, list]:
             elif livecode.program_is_gone(process.pid):
                 graded = ("", "a program that is no longer on this disk", False)
         if graded is not None:
-            found.append(livecode.LiveCode(process, *graded))
-        elif stopped is not None:
+            (found_without_arguments if process.argv_unreadable or not process.argv else found).append(
+                livecode.LiveCode(process, *graded))
+        if stopped is not None:
             not_graded.append((process, stopped))
-    return found, not_graded
+    return found + found_without_arguments, not_graded
 
 
 def _not_examined(not_graded: list) -> HygieneIssue:
