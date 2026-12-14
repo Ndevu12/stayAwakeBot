@@ -261,7 +261,7 @@ class CredentialCheckMatchesMain(ProbeCase):
         [answer] = self.probe_with_path([request])
         self.assertEqual(answer, self.main_answer(request))
         for repo in request["repos"]:
-            with mock.patch.dict(os.environ, request["env"], clear=True):
+            with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True):
                 expected = [list(entry) for entry in credentials._repository_entries(Path(repo))]
             self.assertTrue(expected)
             [entries] = self.probe_with_path([{**request, "question": "repository_entries", "repo": repo}])
@@ -271,7 +271,7 @@ class CredentialCheckMatchesMain(ProbeCase):
     def main_origins(self, request, repo):
         """List the origins main gives a repository's own settings. Takes the request and the
         repository. Returns them."""
-        with mock.patch.dict(os.environ, request["env"], clear=True):
+        with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True):
             return [origin for origin, _, _ in credentials._repository_entries(Path(repo))]
 
     def assert_main_calls_it_unused_and_the_rebuild_says(self, request, rebuild_says):
