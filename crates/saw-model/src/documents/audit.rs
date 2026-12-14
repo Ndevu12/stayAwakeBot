@@ -2,6 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The schema version the `audit` document is written in.
+pub const AUDIT_SCHEMA_VERSION: u32 = 1;
+
 /// Whether rotating credentials is safe now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
