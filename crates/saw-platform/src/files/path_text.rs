@@ -1,5 +1,5 @@
-//! Reads a path as the text Python holds for it, and writes such text back as a path. Unix only:
-//! how Python holds a path on Windows, and the path rules that go with it, are not ported yet.
+//! Reads a path into the text Python holds for it, and writes such text back into a path: on Unix
+//! the path's bytes, on Windows the UTF-16 the system names it by.
 
 use std::path::{Path, PathBuf};
 

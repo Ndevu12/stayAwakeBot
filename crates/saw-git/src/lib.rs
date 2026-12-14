@@ -15,6 +15,7 @@ pub mod lfs;
 pub mod merge;
 pub mod notice;
 pub mod object_batch;
+pub mod operator_settings;
 pub mod own_view;
 pub mod owned_repository;
 pub mod repository_queries;
@@ -112,6 +113,9 @@ pub struct Request<'a> {
     /// Paths written after the arguments as the bytes git stores them, so a name that is not UTF-8
     /// is named byte for byte. The arguments must end with `--`, so git reads each as a path.
     pub paths: Vec<Vec<u8>>,
+    /// The file `git config --file` reads, in the operating system's own form: a path that is
+    /// not UTF-8 reaches git unchanged. Only `git config` takes one.
+    pub settings_file: Option<&'a Path>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<OsString, OsString>>,
     pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
@@ -122,7 +126,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request. Takes the context, the repository or none, and the arguments. Returns the request.
     pub fn new(context: Context, repo: Option<&'a Path>, args: &[&str]) -> Self {
-        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), settings_file: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -131,6 +135,9 @@ impl<'a> Request<'a> {
 pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Invocation, GitError> {
     let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
     let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
+    if request.repo.is_some_and(|repo| repo.as_os_str().is_empty()) {
+        return refuse("the repository path is empty".into());
+    }
     match (request.context.place(), request.repo) {
         (contexts::Where::NoRepository, Some(_)) => {
             return refuse("runs outside any repository, so a repository's configuration is never read".into());
@@ -149,31 +156,46 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         return refuse(verdict.refusal);
     }
     let (callers_globals, sub, mut rest) = allowlist::split(&request.args);
+    if request.settings_file.is_some() && (sub != "config" || !request.paths.is_empty()) {
+        return refuse("a settings file is given only to `git config`, without paths".into());
+    }
+    if request.settings_file.is_some_and(|file| !file.is_absolute()) {
+        return refuse("a settings file is named by its whole path".into());
+    }
     if matches!(request.context, Context::Untrusted | Context::SawOwned) && allowlist::DIFF_SUBCOMMANDS.contains(&sub.as_str()) {
         rest.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
     }
     let Some(git) = git else { return Err(GitError::NoGit) };
     let mut args = Vec::new();
+    let mut leading_args = Vec::new();
     if let Some(repo) = request.repo {
-        args.extend(["-C".to_string(), repo.display().to_string()]);
+        leading_args.extend([OsString::from("-C"), repo.as_os_str().to_os_string()]);
     }
     if !verdict.reads_configuration {
-        args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
+        leading_args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
     }
     args.extend(callers_globals);
     args.push(sub);
-    args.extend(rest);
+    let mut trailing: Vec<std::ffi::OsString> = request.paths.iter().map(|path| os_path(path)).collect();
+    match request.settings_file {
+        Some(file) => {
+            args.push("--file".to_string());
+            trailing = std::iter::once(file.as_os_str().to_os_string()).chain(rest.into_iter().map(Into::into)).collect();
+        }
+        None => args.extend(rest),
+    }
     let scopes = verdict.reads_configuration.then_some(true);
     let neutral = request.repo.is_none().then_some(folders.neutral.as_path());
     let env = contexts::child_env(request.context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
     Ok(Invocation {
         program: git.to_path_buf(),
         args,
-        paths: request.paths.iter().map(|path| os_path(path)).collect(),
+        paths: trailing,
         env,
         cwd: request.repo.is_none().then(|| folders.neutral.clone()),
         stdin: request.stdin.clone(),
         timeout: request.timeout,
+        leading_args,
     })
 }
 
@@ -238,7 +260,7 @@ impl Git {
     /// it gave no answer.
     pub fn run_in(&self, pass: &Pass, request: &Request) -> Result<Finished, GitError> {
         if let Some(repo) = request.repo {
-            if !reads_named_configuration_only(&request.args) && pass.would_wait(self, repo) {
+            if !reads_named_configuration_only(request) && pass.would_wait(self, repo) {
                 let sub = request.args.first().cloned().unwrap_or_default();
                 pass.record(format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display()));
                 return Err(GitError::WouldWait(repo.to_path_buf()));
@@ -288,14 +310,17 @@ impl Pass {
     }
 }
 
-fn reads_named_configuration_only(args: &[String]) -> bool {
-    let (_, sub, rest) = allowlist::split(args);
+/// Tell whether a request is a `git config` read of named settings only: global, system, a named
+/// file or a blob. Takes the request. Returns the answer.
+pub fn reads_named_configuration_only(request: &Request) -> bool {
+    let (_, sub, rest) = allowlist::split(&request.args);
     sub == "config"
-        && rest.iter().any(|flag| {
-            matches!(flag.as_str(), "--global" | "--system" | "--file" | "-f" | "--blob")
-                || flag.starts_with("--file=")
-                || flag.starts_with("--blob=")
-        })
+        && (request.settings_file.is_some()
+            || rest.iter().any(|flag| {
+                matches!(flag.as_str(), "--global" | "--system" | "--file" | "-f" | "--blob")
+                    || flag.starts_with("--file=")
+                    || flag.starts_with("--blob=")
+            }))
 }
 
 /// Split `-z` output into its records. Takes the output. Returns the records.

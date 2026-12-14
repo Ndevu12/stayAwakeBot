@@ -110,23 +110,25 @@ impl Context {
     }
 }
 
-/// Build the options a context places before the caller's arguments. Takes the context and saw's
-/// empty hooks folder. Returns the options.
-pub fn config_prefix(context: Context, empty_hooks: &Path) -> Vec<String> {
-    let mut out = vec!["-c".to_string(), format!("core.hooksPath={}", empty_hooks.display())];
+/// Build the options a context places before the caller's arguments, each in the operating system's
+/// own form. Takes the context and saw's empty hooks folder. Returns the options.
+pub fn config_prefix(context: Context, empty_hooks: &Path) -> Vec<OsString> {
+    let mut hooks_setting = OsString::from("core.hooksPath=");
+    hooks_setting.push(empty_hooks);
+    let mut out = vec![OsString::from("-c"), hooks_setting];
     for event in HOOK_NAMES {
-        out.extend(["-c".to_string(), format!("hook.{event}.enabled=false")]);
+        out.extend(["-c".into(), format!("hook.{event}.enabled=false").into()]);
     }
     for (key, value) in context.overrides() {
-        out.extend(["-c".to_string(), format!("{key}={value}")]);
+        out.extend(["-c".into(), format!("{key}={value}").into()]);
     }
     if context == Context::OperatorPush {
         for transport in OPERATOR_TRANSPORTS {
-            out.extend(["-c".to_string(), format!("protocol.{transport}.allow=always")]);
+            out.extend(["-c".into(), format!("protocol.{transport}.allow=always").into()]);
         }
     }
     if context.literal_pathspecs() {
-        out.push("--literal-pathspecs".to_string());
+        out.push("--literal-pathspecs".into());
     }
     out
 }
