@@ -1,6 +1,8 @@
 //! What one host check established, including whether it was in a position to establish anything:
 //! a check that found nothing and a check that could not look are different answers.
 
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
+
 use super::models::{HygieneIssue, BLOCKED_ID, BLOCKED_SURFACE_ID};
 
 /// The state a check ended in.
@@ -51,12 +53,15 @@ pub struct CheckStopped {
 
 /// Build the finding a blocked check contributes. Takes the check's label, what stopped it, and
 /// whether it certifies the start-up surface, which makes the hole hold rotation back. Returns it.
-pub fn blocked_issue(label: &str, reason: &str, certifies_surface: bool) -> HygieneIssue {
+pub fn blocked_issue(label: &str, reason: impl Into<SurrogateText>, certifies_surface: bool) -> HygieneIssue {
+    let mut detail = SurrogateTextBuilder::default();
+    detail.push_view(reason.into().view());
+    detail.push_str(" This run did not cover that surface.");
     HygieneIssue::new(
         if certifies_surface { BLOCKED_SURFACE_ID } else { BLOCKED_ID },
         "unknown",
-        &format!("This host did not let the {label} check finish"),
-        &format!("{reason} This run did not cover that surface."),
+        format!("This host did not let the {label} check finish"),
+        detail.finish(),
         "Resolve what stopped it and re-run, or inspect that surface yourself.",
     )
 }
