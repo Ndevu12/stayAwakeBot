@@ -10,6 +10,7 @@ mod error_names;
 mod error_reason;
 mod glob;
 mod path_glob;
+pub mod presence;
 mod top_down;
 mod walk;
 mod windows;

@@ -24,4 +24,5 @@ pub mod safe_text;
 pub mod shell_words;
 pub mod text_forms;
 pub mod toml;
+pub mod windows_paths;
 pub mod yaml;
