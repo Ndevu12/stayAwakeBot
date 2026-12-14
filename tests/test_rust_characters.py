@@ -87,7 +87,7 @@ class CharactersMatchPython(unittest.TestCase):
         return set().union(*(codes for version, codes in changed_in.items() if low < version <= high))
 
     def test_each_rule_holds_where_python_says_it_does(self):
-        for name in ("space", "alnum", "word", "printable", "line_boundary", "isdecimal", "digit", "identifier_start",
+        for name in ("space", "alnum", "alpha", "word", "printable", "line_boundary", "isdecimal", "digit", "identifier_start",
                      "identifier_continue", "case_ignorable", "final_sigma_cased", "control_or_line_separator",
                      "name_mark"):
             with self.subTest(rule=name):

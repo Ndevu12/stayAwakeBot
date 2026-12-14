@@ -5,6 +5,7 @@ pub mod app_data;
 pub mod autorun;
 pub mod document;
 pub mod editors;
+pub mod host_artifacts;
 pub mod live_processes;
 pub mod models;
 pub mod outcome;
