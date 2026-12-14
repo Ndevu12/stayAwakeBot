@@ -135,6 +135,32 @@ impl Runner for SystemRunner {
     }
 }
 
+/// Runs one command and reports what it did.
+pub trait Asker {
+    /// Run a command with saw's environment. Takes the command. Returns what it did, or none when
+    /// it could not start or did not finish in time.
+    fn ask(&self, argv: &[String]) -> Option<Finished>;
+}
+
+/// Asks programs on this machine, each within a time limit.
+pub struct SystemAsker {
+    pub timeout: Duration,
+}
+
+impl Asker for SystemAsker {
+    fn ask(&self, argv: &[String]) -> Option<Finished> {
+        let (program, args) = argv.split_first()?;
+        let invocation = Invocation {
+            program: PathBuf::from(program),
+            args: args.to_vec(),
+            env: std::env::vars().collect(),
+            timeout: self.timeout,
+            ..Invocation::default()
+        };
+        run(&invocation).ok()
+    }
+}
+
 /// Return this process's id.
 pub fn process_id() -> u32 {
     std::process::id()
