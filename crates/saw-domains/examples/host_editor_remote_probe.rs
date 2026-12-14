@@ -9,7 +9,7 @@ use saw_domains::host::editor::auto_approve::{approved_autoapprove_keys, blanket
 use saw_domains::host::editor::{check_editors, grade_settings};
 use saw_domains::host::editors::{Editor, Found};
 use saw_domains::host::remote::branch_protection::from_settings;
-use saw_domains::host::remote::{check_branch_protection, GateJob, GateProbe};
+use saw_domains::host::remote::check_branch_protection;
 use saw_platform::network::{configuration, NetworkError, Request, Response};
 use saw_utils::json::reading::loads;
 use saw_utils::json::writing::{to_string, Style};
@@ -53,16 +53,14 @@ fn remote(request: &Value) -> Value {
         let headers: Vec<(String, String)> = sent.headers.iter().map(|(name, value)| (name.to_lowercase(), value.clone())).collect();
         seen.borrow_mut().push(json!([sent.url, headers]));
         match request["answers"].get(&sent.url) {
-            Some(answer) => Ok(Response { status: answer[0].as_u64().unwrap_or(0) as u16, headers: Vec::new(), body: answer[1].as_str().unwrap_or_default().as_bytes().to_vec() }),
+            Some(answer) => {
+                let headers = answer[2].as_object().map(|sent| sent.iter().map(|(name, value)| (name.clone(), value.as_str().unwrap_or_default().to_string())).collect()).unwrap_or_default();
+                Ok(Response { status: answer[0].as_u64().unwrap_or(0) as u16, headers, body: answer[1].as_str().unwrap_or_default().as_bytes().to_vec() })
+            }
             None => Err(NetworkError::Failed { code: Some(6), detail: "unreachable".into() }),
         }
     };
-    let probe = &request["probe"];
-    let probe_gate = |_: &str, _: Option<&str>| GateProbe {
-        gate: probe["gate"].as_array().map(|pair| GateJob { workflow: pair[0].as_str().unwrap_or_default().into(), job: pair[1].as_str().unwrap_or_default().into() }),
-        cause: probe["cause"].as_str().map(String::from),
-    };
-    let issues = check_branch_protection(request["slug"].as_str(), request["token"].as_str(), request["branch"].as_str().unwrap_or("main"), &fetch, &probe_gate);
+    let issues = check_branch_protection(request["slug"].as_str(), request["token"].as_str(), request["branch"].as_str().unwrap_or("main"), &fetch);
     json!({"issues": issues, "requests": seen.into_inner()})
 }
 

@@ -2,34 +2,14 @@
 //! the SAW Guard gate before a change merges. It reads GitHub with a token.
 
 pub mod branch_protection;
-pub mod github_reads;
 
+use saw_platform::network::github::Fetch;
+
+use crate::gate::constants::SAW_GUARD_NAME;
+use crate::gate::probe_remote_gate;
 use crate::host::models::{HygieneIssue, WORM_GATE_UNCHECKED_ID};
 
 pub use branch_protection::BranchProtection;
-pub use github_reads::Fetch;
-
-/// The gate's name, shown to the operator.
-pub const SAW_GUARD_NAME: &str = "SAW Guard";
-
-/// One workflow job that runs the SAW Guard gate, and the status-check context it reports under.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GateJob {
-    pub workflow: String,
-    pub job: String,
-}
-
-/// What reading a repository's workflows for the SAW Guard gate found: the job that runs it, none
-/// when no workflow runs it, or the cause when the workflows could not be read.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct GateProbe {
-    pub gate: Option<GateJob>,
-    pub cause: Option<String>,
-}
-
-/// Reads a repository's workflows for the SAW Guard gate. Takes the repository's `OWNER/NAME` and
-/// the token.
-pub type ProbeGate<'a> = &'a dyn Fn(&str, Option<&str>) -> GateProbe;
 
 /// Turn the cause of a failed read into the message the operator reads. Takes the repository, the
 /// cause, and how many seconds to wait when GitHub said. Returns the message.
@@ -62,10 +42,9 @@ fn names_the_gate(context: &str) -> bool {
 }
 
 /// Check that a repository's branch is protected and requires the SAW Guard gate. Takes the
-/// repository's `OWNER/NAME`, the token, the branch, the fetch GitHub is read through and the
-/// workflow probe. Returns the findings: none without a repository, and a finding that the
+/// repository's `OWNER/NAME`, the token, the branch and the fetch GitHub is read through. Returns the findings: none without a repository, and a finding that the
 /// requirement was not checked for a name that is not `OWNER/NAME` or a missing token.
-pub fn check_branch_protection(slug: Option<&str>, token: Option<&str>, branch: &str, fetch: Fetch<'_>, probe_gate: ProbeGate<'_>) -> Vec<HygieneIssue> {
+pub fn check_branch_protection(slug: Option<&str>, token: Option<&str>, branch: &str, fetch: Fetch<'_>) -> Vec<HygieneIssue> {
     let Some(slug) = slug.filter(|slug| !slug.is_empty()) else { return Vec::new() };
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     if owner.is_empty() || name.is_empty() {
@@ -87,9 +66,9 @@ pub fn check_branch_protection(slug: Option<&str>, token: Option<&str>, branch: 
         )];
     }
     let contexts = &protection.required_checks;
-    let probe = probe_gate(slug, Some(token));
-    if let Some(cause) = &probe.cause {
-        let why = format!("{slug}@{branch} is protected {}, but its workflows could not be read ({})", protection.held_by(), read_error(slug, cause, None));
+    let probe = probe_remote_gate(slug, Some(token), fetch);
+    if let Some(cause) = probe.cause {
+        let why = format!("{slug}@{branch} is protected {}, but its workflows could not be read ({})", protection.held_by(), read_error(slug, cause.as_str(), None));
         return vec![requirement_unchecked(slug, branch, &why, &format!("Run `saw audit --repo {slug}` again once GitHub can be read."))];
     }
     if let Some(gate) = &probe.gate {

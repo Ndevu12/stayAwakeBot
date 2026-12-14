@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 
 use saw_domains::host::models::{ids_of, WORM_GATE_UNCHECKED_ID};
-use saw_domains::host::remote::{check_branch_protection, GateJob, GateProbe};
+use saw_domains::host::remote::check_branch_protection;
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 
@@ -14,16 +14,27 @@ fn answer(status: u16, body: &str) -> Result<Response, NetworkError> {
     Ok(Response { status, headers: Vec::new(), body: body.as_bytes().to_vec() })
 }
 
-fn serve(classic: &'static str, rules: &'static str) -> impl Fn(&Request) -> Result<Response, NetworkError> {
-    move |request: &Request| match request.url.contains("/protection") {
-        true if classic.is_empty() => answer(404, "{}"),
-        true => answer(200, classic),
-        false => answer(200, rules),
-    }
-}
+/// A workflow folder holding one file, `g.yml`, whose job `guard` runs the SAW Guard action.
+const GATE_FOLDER: &str = r#"[{"name": "g.yml", "path": ".github/workflows/g.yml", "type": "file"}]"#;
+/// `g.yml`'s contents answer: `on: push`, then job `guard` with one step using `Ndevu12/SAW_GUARD@v1.2.3`.
+const GATE_FILE: &str = r#"{"encoding": "base64", "content": "b246IHB1c2gKam9iczoKICBndWFyZDoKICAgIHN0ZXBzOgogICAgICAtIHVzZXM6IE5kZXZ1MTIvU0FXX0dVQVJEQHYxLjIuMwo="}"#;
 
-fn no_gate(_: &str, _: Option<&str>) -> GateProbe {
-    GateProbe::default()
+/// Serve a branch's classic protection (none when empty), its rules, and a workflow folder (none
+/// when empty, `403` when `forbidden`).
+fn serve(classic: &'static str, rules: &'static str, folder: &'static str) -> impl Fn(&Request) -> Result<Response, NetworkError> {
+    move |request: &Request| {
+        if request.url.ends_with("/contents/.github/workflows/g.yml") {
+            return answer(200, GATE_FILE);
+        }
+        match (request.url.contains("/protection"), request.url.contains("/contents/")) {
+            (true, _) if classic.is_empty() => answer(404, "{}"),
+            (true, _) => answer(200, classic),
+            (_, true) if folder.is_empty() => answer(404, "{}"),
+            (_, true) if folder == "forbidden" => answer(403, "{}"),
+            (_, true) => answer(200, folder),
+            _ => answer(200, rules),
+        }
+    }
 }
 
 #[test]
@@ -34,7 +45,7 @@ fn an_unprotected_branch_is_one_warning_and_the_token_stays_out_of_the_address()
         seen.borrow_mut().push(request.clone());
         answer(404, "{\"message\": \"Not Found\"}")
     };
-    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "release/1 x", &fetch, &no_gate);
+    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "release/1 x", &fetch);
     assert_eq!(ids_of(&issues), ["branch-unprotected"]);
     let seen = seen.borrow();
     assert_eq!(seen[0].url, "https://api.github.com/repos/octo/repo/branches/release/1%20x/protection");
@@ -46,30 +57,28 @@ fn an_unprotected_branch_is_one_warning_and_the_token_stays_out_of_the_address()
 #[test]
 fn the_gate_job_must_be_a_required_check() {
     let classic = r#"{"required_status_checks": {"contexts": ["build"], "checks": [{"context": "SAW Guard / scan"}]}}"#;
-    let gate = |_: &str, _: Option<&str>| GateProbe { gate: Some(GateJob { workflow: ".github/workflows/g.yml".into(), job: "guard".into() }), cause: None };
-    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve(classic, "[]"), &gate);
+    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve(classic, "[]", GATE_FOLDER));
     assert_eq!(ids_of(&issues), ["saw-guard-not-required"]);
     assert_eq!(issues[0].remediation, "Add “guard” to the required status checks of its branch protection.");
-    assert!(check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve(classic, "[]"), &no_gate).is_empty());
+    assert!(check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve(classic, "[]", "")).is_empty());
 }
 
 #[test]
 fn a_ruleset_alone_protects_and_its_checks_count() {
     let rules = r#"[{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "worm-scan"}]}}]"#;
-    assert!(check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("", rules), &no_gate).is_empty());
-    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("", r#"[{"type": "deletion"}]"#), &no_gate);
+    assert!(check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("", rules, "")).is_empty());
+    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("", r#"[{"type": "deletion"}]"#, ""));
     assert_eq!(issues[0].remediation, "Add 'SAW Guard — block infected merges' to the required status checks of the ruleset that protects it.");
 }
 
 #[test]
 fn what_could_not_be_checked_is_reported_unknown() {
     let refused = |_: &Request| -> Result<Response, NetworkError> { panic!("no request without a token") };
-    assert!(check_branch_protection(None, Some(TOKEN), "main", &refused, &no_gate).is_empty());
+    assert!(check_branch_protection(None, Some(TOKEN), "main", &refused).is_empty());
     for (slug, token) in [("octo", Some(TOKEN)), ("octo/repo", None), ("octo/repo", Some(""))] {
-        let issues = check_branch_protection(Some(slug), token, "main", &refused, &no_gate);
+        let issues = check_branch_protection(Some(slug), token, "main", &refused);
         assert_eq!((ids_of(&issues), issues[0].severity.as_str()), (vec![WORM_GATE_UNCHECKED_ID], "unknown"));
     }
-    let unread = |_: &str, _: Option<&str>| GateProbe { gate: None, cause: Some("forbidden".into()) };
-    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("{}", "[]"), &unread);
+    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("{}", "[]", "forbidden"));
     assert_eq!(issues[0].detail, "octo/repo@main is protected by branch protection, but its workflows could not be read (can't read octo/repo — is it private, or does the token lack repo scope?), so whether an infected PR can merge is unknown.");
 }

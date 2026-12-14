@@ -1,14 +1,11 @@
-//! Reads what GitHub enforces on a branch: its classic branch protection and the active rules of
+//! Grades what GitHub enforces on a branch: its classic branch protection and the active rules of
 //! every ruleset that applies to it.
 
 use std::collections::BTreeSet;
 
+use saw_platform::network::github::branch_protection::{read_classic, read_rules};
+use saw_platform::network::github::Fetch;
 use saw_utils::data_value::Value;
-
-use super::github_reads::{quoted_path, read_json, Fetch};
-
-const RULES_PER_PAGE: usize = 100;
-const MOST_RULE_PAGES: usize = 10;
 
 /// What protects a branch, and the status checks it requires before a change lands.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -108,27 +105,10 @@ pub fn from_settings(classic: Option<&Value>, rules: Option<&Value>) -> BranchPr
     BranchProtection { by_classic: classic.is_some(), by_ruleset: !active.is_empty(), required_checks: checks }
 }
 
-/// Read every active rule that applies to a branch, page by page. Takes the fetch, the owner, the
-/// repository, the branch and the token. Returns the rules, or none when they could not all be read.
-fn branch_rules(fetch: Fetch<'_>, owner: &str, repo: &str, branch: &str, token: Option<&str>) -> Option<Value> {
-    let path = format!("/repos/{owner}/{repo}/rules/branches/{}", quoted_path(branch));
-    let mut rules = Vec::new();
-    for page in 1..=MOST_RULE_PAGES {
-        let read = read_json(fetch, &format!("{path}?per_page={RULES_PER_PAGE}&page={page}"), token)?;
-        let items: Vec<Value> = read.as_list()?.iter().collect();
-        let last = items.len() < RULES_PER_PAGE;
-        rules.extend(items);
-        if last {
-            return Some(Value::list(rules));
-        }
-    }
-    None
-}
-
 /// Read and grade a branch's protection from GitHub. Takes the fetch, the owner, the repository,
 /// the branch and the token. Returns what protects it. Rules that could not be read count as none.
 pub fn read(fetch: Fetch<'_>, owner: &str, repo: &str, branch: &str, token: Option<&str>) -> BranchProtection {
-    let classic = read_json(fetch, &format!("/repos/{owner}/{repo}/branches/{}/protection", quoted_path(branch)), token);
-    let rules = branch_rules(fetch, owner, repo, branch, token);
+    let classic = read_classic(fetch, owner, repo, branch, token);
+    let rules = read_rules(fetch, owner, repo, branch, token);
     from_settings(classic.as_ref(), rules.as_ref())
 }

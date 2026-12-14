@@ -1,5 +1,6 @@
 """saw-domains' editor and branch-protection checks answer as main's do, for the same settings files and the
 same GitHub answers."""
+import base64
 import http.client
 import io
 import json
@@ -10,7 +11,6 @@ import urllib.error
 from pathlib import Path
 from unittest import mock
 
-from stayawake.bots.security.guard.detect import GateProbe, SawGuardRef
 from stayawake.bots.security.hygiene import editor, editors, remote
 from stayawake.lib import github_branch_protection
 from tests.support.rust_probe import ProbeCase
@@ -73,9 +73,12 @@ class FakeGitHub:
         self.requests.append([url, sorted([name.lower(), value] for name, value in request.header_items())])
         if url not in self.answers:
             raise urllib.error.URLError("unreachable")
-        status, body = self.answers[url]
+        status, body, *sent_headers = self.answers[url]
         if not 200 <= status < 300:
-            raise urllib.error.HTTPError(url, status, "fixture", http.client.HTTPMessage(), io.BytesIO(body.encode()))
+            message = http.client.HTTPMessage()
+            for name, value in (sent_headers[0] if sent_headers else {}).items():
+                message[name] = value
+            raise urllib.error.HTTPError(url, status, "fixture", message, io.BytesIO(body.encode()))
         response = mock.MagicMock()
         response.__enter__.return_value.read.return_value = body.encode()
         return response
@@ -89,49 +92,81 @@ def rules_url(owner_repo, quoted_branch, page=1):
     return f"{API}/repos/{owner_repo}/rules/branches/{quoted_branch}?per_page=100&page={page}"
 
 
+def workflows_url(owner_repo):
+    return f"{API}/repos/{owner_repo}/contents/.github/workflows"
+
+
+def workflows(owner_repo, files):
+    """The contents-API answers for a workflow folder holding `files`, each path's text or a status."""
+    entries = [{"name": path.rsplit("/", 1)[-1], "path": path, "type": "file"} for path in files]
+    entries.append({"name": "notes", "path": ".github/workflows/notes", "type": "dir"})
+    answers = {workflows_url(owner_repo): [200, json.dumps(entries)]}
+    for path, text in files.items():
+        if isinstance(text, int):
+            answers[f"{API}/repos/{owner_repo}/contents/{path}"] = [text, ""]
+            continue
+        encoded = json.dumps({"type": "file", "encoding": "base64", "content": base64.b64encode(text.encode()).decode()})
+        answers[f"{API}/repos/{owner_repo}/contents/{path}"] = [200, encoded]
+    return answers
+
+
+def gate_workflow(job_key, name=""):
+    named = f"    name: {name}\n" if name else ""
+    return f"on: pull_request\njobs:\n  {job_key}:\n{named}    steps:\n      - uses: Ndevu12/SAW_GUARD@v1.2.3\n"
+
+
 def remote_cases():
     classic = '{"required_status_checks": {"contexts": ["guard"], "checks": [{"context": "SAW Guard / scan"}]}}'
-    gate = {"gate": [".github/workflows/saw.yml", "guard"], "cause": None}
-    other_gate = {"gate": [".github/workflows/saw.yml", "scan job"], "cause": None}
-    none, unread = {"gate": None, "cause": None}, {"gate": None, "cause": "forbidden"}
+    gate = workflows("octo/repo", {".github/workflows/saw.yml": gate_workflow("guard"), ".github/workflows/x.yml": 500})
+    other_gate = workflows("octo/repo", {".github/workflows/saw.yaml": gate_workflow("scan", "scan job"),
+                                         ".github/workflows/plain.yml": "on: push\njobs:\n  a:\n    steps: [{run: x}]\n"})
+    none = {workflows_url("octo/repo"): [404, '{"message": "Not Found"}']}
+    no_workflow = workflows("octo/repo", {".github/workflows/plain.yml": "on: push\njobs:\n  a:\n    steps: [{run: x}]\n"})
+    forbidden = {workflows_url("octo/repo"): [403, "{}"]}
+    rate_limited = {workflows_url("octo/repo"): [403, "{}", {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "0"}]}
+    unauthorized = {workflows_url("octo/repo"): [401, "{}"]}
+    server_error = {workflows_url("octo/repo"): [500, "{}"]}
+    unreachable = {}
     full_page = json.dumps([{"type": "deletion"}] * 100)
+    protected = {protection_url("octo/repo", "main"): [200, "{}"]}
     cases = [
-        ("octo/repo", TOKEN, "main", {}, none),
+        ("octo/repo", TOKEN, "main", {}),
         ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [404, "{}"],
-                                      rules_url("octo/repo", "main"): [200, "[]"]}, none),
-        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, classic]}, gate),
-        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, classic]}, other_gate),
-        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, '{"x": 1}']}, none),
-        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, classic]}, none),
-        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, "{}"]}, unread),
-        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, "{}"]},
-         {"gate": None, "cause": "rate_limited"}),
-        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, "{}"]},
-         {"gate": None, "cause": "weird"}),
-        ("octo/repo", TOKEN, "release/1 é", {rules_url("octo/repo", "release/1%20%C3%A9"): [200, '[{"type": "x"}]']}, gate),
-        ("octo/repo", TOKEN, "main", {rules_url("octo/repo", "main", page): [200, full_page] for page in range(1, 11)}, none),
+                                      rules_url("octo/repo", "main"): [200, "[]"]}),
+        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, classic], **gate}),
+        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, classic], **other_gate}),
+        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, '{"x": 1}'], **none}),
+        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, classic], **none}),
+        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, classic], **no_workflow}),
+        ("octo/repo", TOKEN, "main", {**protected, **no_workflow}),
+        ("octo/repo", TOKEN, "main", {**protected, **forbidden}),
+        ("octo/repo", TOKEN, "main", {**protected, **rate_limited}),
+        ("octo/repo", TOKEN, "main", {**protected, **unauthorized}),
+        ("octo/repo", TOKEN, "main", {**protected, **server_error}),
+        ("octo/repo", TOKEN, "main", {**protected, **unreachable}),
+        ("octo/repo", TOKEN, "main", {**protected, workflows_url("octo/repo"): [200, '{"type": "file"}']}),
+        ("octo/repo", TOKEN, "release/1 é", {rules_url("octo/repo", "release/1%20%C3%A9"): [200, '[{"type": "x"}]'], **gate}),
+        ("octo/repo", TOKEN, "main", {**{rules_url("octo/repo", "main", page): [200, full_page] for page in range(1, 11)}, **none}),
         ("octo/repo", TOKEN, "main", {rules_url("octo/repo", "main", 1): [200, full_page],
-                                      rules_url("octo/repo", "main", 2): [200, '[{"type": "x"}]']}, none),
+                                      rules_url("octo/repo", "main", 2): [200, '[{"type": "x"}]'], **none}),
         ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, ""],
-                                      rules_url("octo/repo", "main"): [204, ""]}, none),
-        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, "﻿{}"]}, none),
-        ("oc to/repo", TOKEN, "main", {protection_url("oc to/repo", "main"): [200, "{}"]}, none),
-        ("océ/repo", TOKEN, "main", {protection_url("océ/repo", "main"): [200, "{}"]}, none),
-        ("a/b/c", TOKEN, "main", {protection_url("a/b/c", "main"): [200, "{}"]}, gate),
-        ("octo", TOKEN, "main", {}, none), ("/repo", TOKEN, "main", {}, none), ("octo/", TOKEN, "main", {}, none),
-        ("octo/repo", None, "main", {}, none), ("octo/repo", "", "main", {}, none),
-        (None, TOKEN, "main", {}, none), ("", TOKEN, "main", {}, none),
+                                      rules_url("octo/repo", "main"): [204, ""], **none}),
+        ("octo/repo", TOKEN, "main", {protection_url("octo/repo", "main"): [200, "\ufeff{}"], **none}),
+        ("oc to/repo", TOKEN, "main", {protection_url("oc to/repo", "main"): [200, "{}"]}),
+        ("océ/repo", TOKEN, "main", {protection_url("océ/repo", "main"): [200, "{}"]}),
+        ("a/b/c", TOKEN, "main", {protection_url("a/b/c", "main"): [200, "{}"],
+                                  **workflows("a/b/c", {".github/workflows/saw.yml": gate_workflow("guard")})}),
+        ("octo", TOKEN, "main", {}), ("/repo", TOKEN, "main", {}), ("octo/", TOKEN, "main", {}),
+        ("octo/repo", None, "main", {}), ("octo/repo", "", "main", {}),
+        (None, TOKEN, "main", {}), ("", TOKEN, "main", {}),
     ]
-    return [{"ask": "remote", "slug": slug, "token": token, "branch": branch, "answers": answers, "probe": probe}
-            for slug, token, branch, answers, probe in cases]
+    return [{"ask": "remote", "slug": slug, "token": token, "branch": branch, "answers": answers}
+            for slug, token, branch, answers in cases]
 
 
 def main_remote(case):
     fake = FakeGitHub(case["answers"])
-    probe = case["probe"]
-    ref = None if probe["gate"] is None else SawGuardRef(workflow=probe["gate"][0], job=probe["gate"][1], ref="v1", pin="tag")
-    with mock.patch("urllib.request.urlopen", fake.urlopen), \
-            mock.patch("stayawake.bots.security.guard.probe_remote_gate", return_value=GateProbe(ref=ref, cause=probe["cause"])):
+    with mock.patch("urllib.request.urlopen", fake.urlopen):
         issues = remote.check_branch_protection(case["slug"], case["token"], case["branch"])
     return {"issues": [issue.to_dict() for issue in issues], "requests": fake.requests}
 
@@ -182,7 +217,7 @@ class EditorAndRemoteMatchMain(ProbeCase):
         answers = self.probe(cases)
         for case, answer in zip(cases, answers):
             expected = main_remote(case)
-            with self.subTest(slug=case["slug"], branch=case["branch"], probe=case["probe"]):
+            with self.subTest(slug=case["slug"], branch=case["branch"], answers=sorted(case["answers"])):
                 self.assertEqual(answer["issues"], expected["issues"])
                 self.assertEqual([[url, sorted(headers)] for url, headers in answer["requests"]], expected["requests"])
 
