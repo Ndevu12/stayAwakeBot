@@ -131,16 +131,17 @@ fn printed(programs: &dyn Asker, argv: &[&str]) -> Option<(bool, String)> {
 /// Name the system package that owns a program: dpkg's answer, then rpm's. Takes the path and
 /// the programs. Returns the package, or none.
 fn package_owner(exec_path: &str, programs: &dyn Asker) -> Option<String> {
-    if let Some((true, out)) = printed(programs, &["dpkg", "-S", exec_path]) {
-        if !stripped(&out).is_empty() {
-            let owner = stripped(out.split(':').next().unwrap_or(""));
-            return (!owner.is_empty()).then(|| owner.to_string());
-        }
+    if let Some((true, out)) = printed(programs, &["dpkg", "-S", exec_path])
+        && !stripped(&out).is_empty()
+    {
+        let owner = stripped(out.split(':').next().unwrap_or(""));
+        return (!owner.is_empty()).then(|| owner.to_string());
     }
-    if let Some((true, out)) = printed(programs, &["rpm", "-qf", exec_path]) {
-        if !out.to_lowercase().contains("not owned") && !stripped(&out).is_empty() {
-            return split_lines(stripped(&out)).first().map(|line| line.to_string());
-        }
+    if let Some((true, out)) = printed(programs, &["rpm", "-qf", exec_path])
+        && !out.to_lowercase().contains("not owned")
+        && !stripped(&out).is_empty()
+    {
+        return split_lines(stripped(&out)).first().map(|line| line.to_string());
     }
     None
 }

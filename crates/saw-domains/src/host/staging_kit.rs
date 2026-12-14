@@ -144,10 +144,10 @@ pub fn holds_a_kit(folder: &Path) -> Result<bool, KitError> {
         Err(error) => return Err(KitError::Unreadable(error)),
     }
     for kit in kits()? {
-        if let Some(held) = manifest(&folder.join(&kit.manifest))? {
-            if is_a_kit(&kit.manifest, &held)? {
-                return Ok(true);
-            }
+        if let Some(held) = manifest(&folder.join(&kit.manifest))?
+            && is_a_kit(&kit.manifest, &held)?
+        {
+            return Ok(true);
         }
     }
     Ok(false)
