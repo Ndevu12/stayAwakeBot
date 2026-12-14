@@ -3,6 +3,7 @@
 //! the operator.
 
 mod disclosures;
+mod git_not_run;
 mod unknown_bareness;
 
 use std::collections::BTreeSet;
@@ -25,6 +26,7 @@ use crate::examiner::stored_tree::StoredTree;
 use crate::judge::{Judgement, judge};
 use crate::planner::{LocalPlanner, PlannedTarget};
 use crate::policy::ScanOptions;
+use git_not_run::StallMark;
 use unknown_bareness::with_the_files_on_disk;
 
 /// The matchers that answer about a file entry, which run for a target naming one file beside
@@ -66,6 +68,7 @@ enum Reading {
 impl LocalScan<'_> {
     /// Scan one target. Takes the target and the name it is shown by. Returns the judgement.
     pub fn scan(&self, planned: &PlannedTarget, display: &str) -> Judgement {
+        let stalls = StallMark::of(self.git.and_then(|access| access.pass));
         let reading = self.reading_of(planned);
         let target = self.target_of(planned, display, reading);
         let on_disk = (reading == Reading::StoredTreeAndDisk).then(|| self.target_of(planned, display, Reading::OnDisk));
@@ -77,10 +80,13 @@ impl LocalScan<'_> {
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
+        let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
+        let matchers = evidence.matcher_order.clone();
         let mut judged = judge(evidence, self.allowlist, &chosen.every_signature());
         if self.date_findings {
             target.date(&mut judged);
         }
+        judged.add_unread(stalls.outside_the_matchers(&recorded, &matchers));
         if planned.is_repo() && !planned.names_one_file() && self.options.history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
             judged.add_notes([HISTORY_UNREAD.to_string()]);

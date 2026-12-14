@@ -27,7 +27,8 @@ use saw_model::judgement::Outcome;
 use saw_platform::sandbox::Isolated;
 use support::planner_folders::{git_directory, git_for, options, pattern};
 
-/// The matchers these tests examine with.
+/// The matchers these tests examine with: one that asks git where hooks run from, and one that
+/// reads files only.
 const EXAMINED: [&str; 2] = ["symlink", "content"];
 
 /// Build the inert loader sample saw confirms, from its pieces, like the suite's samples. Returns
@@ -48,16 +49,16 @@ fn include_a_pipe(isolated: &Isolated, git_folder: &Path) {
     fs::write(settings, text).unwrap();
 }
 
-/// Scan one folder within a pass, like a run. Takes the sandbox and the folder. Returns its
-/// judgement and the pass.
-fn scanned(isolated: &Isolated, folder: &Path) -> (Judgement, Pass) {
+/// Scan one folder within a pass, like a run. Takes the sandbox, the folder and the matchers to
+/// examine with. Returns its judgement and the pass.
+fn scanned(isolated: &Isolated, folder: &Path, examined: &[&str]) -> (Judgement, Pass) {
     let git = git_for(isolated);
     let pass = Pass::default();
     let options = options(&[]);
     let config = isolated.file("saw.yml", b"{}\n").unwrap();
     let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
     let policy = resolve(&request).policy.unwrap();
-    let signatures = policy.signatures().only(|name| EXAMINED.contains(&name));
+    let signatures = policy.signatures().only(|name| examined.contains(&name));
     let matchers = MatcherSet::new(vec![
         Box::new(ContentMatcher::new(Corroborators::new(Box::new(|_| Ok(false))))) as Box<dyn Matcher>,
         Box::new(SymlinkMatcher::new(Box::new(|_| false))),
@@ -86,23 +87,30 @@ fn found_paths(judged: &Judgement) -> Vec<(String, String)> {
     judged.findings().iter().map(|finding| (finding.signature_id.clone(), finding.path.with_surrogates_replaced())).collect()
 }
 
-#[test]
-fn a_matcher_that_git_was_not_run_for_leaves_a_gap_in_main_s_words() {
-    let isolated = Isolated::new("would-wait-links").unwrap();
-    let git = git_for(&isolated);
+/// Make a repository with a working tree. Takes the sandbox. Returns its folder.
+fn work_tree_repository(isolated: &Isolated) -> PathBuf {
+    let git = git_for(isolated);
     let repo: PathBuf = isolated.folder("repo").unwrap();
     own(&repo);
     make_owned_repository(&git, &repo).unwrap();
     disown(&repo);
+    repo
+}
+
+#[test]
+fn a_matcher_that_git_was_not_run_for_leaves_a_gap_in_main_s_words() {
+    let isolated = Isolated::new("would-wait-links").unwrap();
+    let repo = work_tree_repository(&isolated);
     fs::write(repo.join(".git/config"), format!("{}[core]\n\thooksPath = myhooks\n", fs::read_to_string(repo.join(".git/config")).unwrap())).unwrap();
     fs::create_dir_all(repo.join("myhooks")).unwrap();
     symlink("myhooks", repo.join("evil")).unwrap();
     include_a_pipe(&isolated, &repo.join(".git"));
-    let (judged, pass) = scanned(&isolated, &repo);
+    let (judged, pass) = scanned(&isolated, &repo, &EXAMINED);
     assert!(pass.stalled().iter().any(|line| line.starts_with("git rev-parse was not run")));
     assert_eq!(judged.outcome(), Outcome::NotVerified);
-    let gap = format!("symlink: git rev-parse was not run: every git command would wait on the configuration of {}", repo.display());
-    assert_eq!(judged.error(), Some(format!("1 path(s) unreadable: {gap}")));
+    let waits = |sub: &str| format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display());
+    let gaps = [waits("rev-list"), format!("symlink: {}", waits("rev-parse"))];
+    assert_eq!(judged.error(), Some(format!("2 path(s) unreadable: {}", gaps.join(", "))));
 }
 
 #[test]
@@ -112,10 +120,23 @@ fn a_git_folder_git_says_nothing_about_has_its_files_on_disk_matched() {
     git_directory(&folder);
     include_a_pipe(&isolated, &folder);
     fs::write(folder.join("index.js"), loader_line() + "\n").unwrap();
-    let (judged, _) = scanned(&isolated, &folder);
+    let (judged, _) = scanned(&isolated, &folder, &EXAMINED);
     assert_eq!(judged.outcome(), Outcome::Infected);
     assert!(found_paths(&judged).iter().any(|(_, path)| path == "index.js"), "{:?}", found_paths(&judged));
     let waits = |matcher: &str, sub: &str| format!("{matcher}: git {sub} was not run: every git command would wait on the configuration of {}", folder.display());
     let gaps = [waits("content", "rev-list"), waits("symlink", "rev-parse"), "the files of HEAD".to_string()];
     assert_eq!(judged.error(), Some(format!("3 path(s) unreadable: {}", gaps.join(", "))));
+}
+
+#[test]
+fn git_not_run_outside_every_matcher_leaves_a_gap() {
+    let isolated = Isolated::new("would-wait-checkout").unwrap();
+    let repo = work_tree_repository(&isolated);
+    fs::write(repo.join("index.js"), "export const ok = 1;\n").unwrap();
+    include_a_pipe(&isolated, &repo.join(".git"));
+    let (judged, _) = scanned(&isolated, &repo, &["content"]);
+    assert_eq!(judged.outcome(), Outcome::NotVerified);
+    let gap = format!("git rev-list was not run: every git command would wait on the configuration of {}", repo.display());
+    assert_eq!(judged.error(), Some(format!("1 path(s) unreadable: {gap}")));
+    assert!(judged.notes().iter().all(|note| !note.starts_with("This covers the files checked out now,")));
 }
