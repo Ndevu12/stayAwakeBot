@@ -4,13 +4,21 @@
 use std::io::{self, BufRead};
 use std::path::PathBuf;
 
-use saw_domains::host::outcome::CheckStopped;
+use saw_domains::host::document::as_document;
+use saw_domains::host::outcome::{run_probe, CheckStopped};
 use saw_domains::host::runner::{
     check_runner_persistence, label_shaped, launchctl_fields, read_listing, runner_dir_candidates, runner_services,
     service_listings, services_predicate, systemctl_fields, user_runner_dirs,
 };
 use saw_domains::host::watching::{check_self_check, OpenMatter, ScheduleState, WatchSources};
+use saw_utils::json::writing::{to_string, Style};
+use serde::Serialize;
 use serde_json::{json, Value};
+
+/// Write a value in main's `json.dumps` layout. Takes the value. Returns a JSON string holding the text.
+fn written(value: &impl Serialize) -> Value {
+    Value::String(to_string(value, Style::LINE).expect("the value is JSON"))
+}
 
 fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_string()
@@ -105,7 +113,10 @@ fn answer(request: &Value) -> Value {
         }
         "check" => {
             let candidates: Vec<PathBuf> = request["candidates"].as_array().map(|items| items.iter().map(path_from).collect()).unwrap_or_default();
-            json!([check_runner_persistence(&candidates, &read), services_predicate(&read), runner_services(&read)])
+            let issues = check_runner_persistence(&candidates, &read);
+            let outcome = run_probe("runner", || Ok(issues.clone()), None, true);
+            let document = to_string(&as_document(&[outcome], ""), Style::INDENTED).expect("the document is JSON");
+            json!([written(&issues), services_predicate(&read), runner_services(&read), document])
         }
         "fields" => {
             let output = text(&request["output"]);
@@ -115,7 +126,7 @@ fn answer(request: &Value) -> Value {
         "listings" => json!(service_listings().iter().map(|listing| json!([listing.name, listing.argv])).collect::<Vec<_>>()),
         "read_listing" => json!(read_listing(&texts(&request["argv"]))),
         "self_check" => match check_self_check(&Answers { request }) {
-            Ok(issues) => json!({ "issues": issues }),
+            Ok(issues) => json!({ "issues": written(&issues) }),
             Err(stopped) => json!({ "raised": stopped.kind }),
         },
         other => json!({ "unknown_question": other }),

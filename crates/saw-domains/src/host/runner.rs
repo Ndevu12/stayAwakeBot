@@ -3,9 +3,11 @@
 use std::path::{Path, PathBuf, MAIN_SEPARATOR_STR};
 use std::time::Duration;
 
-use saw_platform::files::presence::{grade, name_text, Grade};
+use saw_platform::files::path_text;
+use saw_platform::files::presence::{grade, Grade};
 use saw_platform::programs::printed::printed_text;
 use saw_utils::characters::is_alpha;
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::program_text::{split_lines, words};
 
 use super::models::{could_not_read, HygieneIssue, WIPER_NOTE};
@@ -108,12 +110,6 @@ pub fn read_listing(argv: &[String]) -> Option<String> {
     printed_text(argv, LISTING_TIME_LIMIT)
 }
 
-/// Write a path in the text main's report prints for it, with a space for each byte that is not
-/// UTF-8. Takes the path. Returns the text.
-pub fn path_as_reported(path: &Path) -> String {
-    name_text(path.as_os_str()).code_points().into_iter().map(|point| char::from_u32(point).unwrap_or(' ')).collect()
-}
-
 /// List the registered runner service labels. Takes the listing reader. Returns the labels, each
 /// once, in the order first seen.
 pub fn runner_services(read: ListingReader) -> Vec<String> {
@@ -161,28 +157,32 @@ pub fn services_predicate(read: ListingReader) -> Option<String> {
 pub fn check_runner_persistence(candidates: &[PathBuf], read: ListingReader) -> Vec<HygieneIssue> {
     let (runner_dir, unread) = installed_runner_dir(candidates);
     let mut services = runner_services(read);
-    let shown: Vec<String> = unread.iter().map(|path| path_as_reported(path)).collect();
-    let extra: Vec<HygieneIssue> = if shown.is_empty() { Vec::new() } else { vec![could_not_read(&shown)] };
+    let unread_texts: Vec<SurrogateText> = unread.iter().map(|path| path_text(path)).collect();
+    let extra: Vec<HygieneIssue> = if unread_texts.is_empty() { Vec::new() } else { vec![could_not_read(&unread_texts)] };
     if runner_dir.is_none() && services.is_empty() {
         return extra;
     }
-    let mut place = Vec::new();
+    let mut detail = SurrogateTextBuilder::default();
+    detail.push_str("A self-hosted runner is installed/registered — ");
     if let Some(dir) = &runner_dir {
-        place.push(format!("install at {} (.runner config present)", path_as_reported(dir)));
+        detail.push_str("install at ");
+        detail.push_view(path_text(dir).view());
+        detail.push_str(" (.runner config present)");
     }
     if !services.is_empty() {
         services.sort();
-        place.push(format!("registered service(s): {}", services.join(", ")));
+        if runner_dir.is_some() {
+            detail.push_str("; ");
+        }
+        detail.push_str(&format!("registered service(s): {}", services.join(", ")));
     }
+    detail.push_str(". If you did not set this up, it runs attacker workflows and survives credential rotation.");
     let mut issues = vec![HygieneIssue::new(
         "self-hosted-runner-persistence",
         "warning",
         "Self-hosted GitHub Actions runner registered on this host",
-        &format!(
-            "A self-hosted runner is installed/registered — {}. If you did not set this up, it runs attacker workflows and survives credential rotation.",
-            place.join("; ")
-        ),
-        &format!(
+        detail.finish(),
+        format!(
             "Do NOT rotate credentials first. Remove the registration (./config.sh remove) and service, rebuild from a known-clean image, then rotate LAST: {WIPER_NOTE}."
         ),
     )];

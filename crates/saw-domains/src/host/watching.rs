@@ -43,7 +43,7 @@ pub trait WatchSources {
 }
 
 fn issue(id: &str, title: &str, detail: &str, remediation: &str) -> HygieneIssue {
-    HygieneIssue { reference: Some(WHAT_A_CLEAN_AUDIT_MEANS.to_string()), ..HygieneIssue::new(id, "warning", title, detail, remediation) }
+    HygieneIssue { reference: Some(WHAT_A_CLEAN_AUDIT_MEANS.into()), ..HygieneIssue::new(id, "warning", title, detail, remediation) }
 }
 
 /// Report a check this machine was set to make and is no longer making, and what its watcher found

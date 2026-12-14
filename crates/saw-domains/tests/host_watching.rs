@@ -62,12 +62,12 @@ fn an_unsupported_system_is_not_asked_anything_else() {
 #[test]
 fn a_schedule_in_place_but_not_running_is_stopped_and_one_that_changed_is_gone() {
     let stopped = check_self_check(&Machine::placed(ScheduleState::Pristine, false, Vec::new())).unwrap();
-    assert_eq!((stopped[0].title.as_str(), stopped[0].detail.as_str()), ("`saw watch` stopped running", "It is in place but is not running."));
+    assert_eq!((stopped[0].title.as_str(), stopped[0].detail.as_str()), (Some("`saw watch` stopped running"), Some("It is in place but is not running.")));
     for state in [ScheduleState::Altered, ScheduleState::Absent, ScheduleState::Unreadable] {
         let gone = check_self_check(&Machine::placed(state, true, Vec::new())).unwrap();
         assert_eq!(ids_of(&gone), [STOPPED_ID]);
-        assert_eq!(gone[0].title, "`saw watch` is gone");
-        assert_eq!(gone[0].reference.as_deref(), Some(WHAT_A_CLEAN_AUDIT_MEANS));
+        assert_eq!(gone[0].title.as_str(), Some("`saw watch` is gone"));
+        assert_eq!(gone[0].reference.as_ref().and_then(|reference| reference.as_str()), Some(WHAT_A_CLEAN_AUDIT_MEANS));
     }
 }
 
@@ -77,7 +77,7 @@ fn open_matters_follow_the_schedule_in_a_fixed_order() {
     let machine = Machine { placed: false, ..Machine::placed(ScheduleState::Pristine, true, open) };
     let issues = check_self_check(&machine).unwrap();
     assert_eq!(ids_of(&issues), [STOPPED_ID, CAME_BACK_ID, NOT_STOPPED_ID]);
-    assert_eq!(issues[0].remediation, "Run `saw watch stop`, then `saw watch`.");
+    assert_eq!(issues[0].remediation.as_str(), Some("Run `saw watch stop`, then `saw watch`."));
     assert_eq!(*machine.asked_held.borrow(), Some(false));
 }
 

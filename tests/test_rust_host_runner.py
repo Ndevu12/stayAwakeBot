@@ -3,6 +3,7 @@ service listings and watcher state. Unreadable fixtures that need a named pipe o
 off Windows, and the mode fixture is skipped as root, who reads every file. Names and variables that are
 not UTF-8 are tried only where the system holds them as bytes."""
 import importlib
+import json
 import os
 import shutil
 import sys
@@ -10,8 +11,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.bots.security.hygiene import document, runner, watching
+from stayawake.bots.security.hygiene import document, outcome, runner, watching
 from stayawake.bots.security.watchstate import Matter
+from stayawake.utils.json_documents import versioned
 from tests.support.rust_probe import ProbeCase
 
 LAUNCHCTL = "PID\tStatus\tLabel\n-\t0\tactions.runner.acme.box\n12\t0\tcom.apple.x\n\n7 0 \u00e9t\u00e9.\u4e00\n"
@@ -22,16 +24,17 @@ WRONG_COLUMN = "PID Status Label\n1 0 0\n2 0 com.apple.x\n3 0 1.2\n"
 
 BYTES_SYSTEM = os.name != "nt"
 NOT_UTF8 = b"r\xffnner-h\xe9me"
-SHOWN_FIELDS = ("title", "detail", "remediation")
 
 
 def _path_given(path):
     return {"hex": os.fsencode(path).hex()} if BYTES_SYSTEM else str(path)
 
 
-def _as_reported(answer):
-    issues, *rest = answer
-    return [[{**issue, **{field: document.shown(issue[field]) for field in SHOWN_FIELDS}} for issue in issues], *rest]
+def _main_answer(issues, predicate, services):
+    found = outcome.run_probe("runner", lambda: issues, certifies_surface=True)
+    with mock.patch.object(document, "live_process_scope_note", return_value=""):
+        written = json.dumps(versioned("audit", document.as_document([found])), indent=2)
+    return [json.dumps([issue.to_dict() for issue in issues]), predicate, services, written]
 
 
 def _key(argv):
@@ -120,18 +123,17 @@ class RunnerMatchesMain(ProbeCase):
             for outputs in LISTING_SETS:
                 with mock.patch.object(runner, "_RUNNER_DIR_CANDIDATES", tuple(candidates)), \
                         mock.patch.object(runner, "_run_tool", side_effect=lambda cmd, o=outputs: o.get(_key(cmd))):
-                    expected.append([[i.to_dict() for i in runner.check_runner_persistence()],
-                                     runner.services_predicate(), runner._runner_services()])
+                    expected.append(_main_answer(runner.check_runner_persistence(), runner.services_predicate(),
+                                                 runner._runner_services()))
                 requests.append({"ask": "check", "candidates": [_path_given(c) for c in candidates], "outputs": outputs,
                                  "home": name})
         answers = self.probe(requests)
         for request, answer, wanted in zip(requests, answers, expected):
             with self.subTest(home=request["home"]):
                 if request["home"] == "not-utf8":
-                    self.assertIn(os.fsdecode(NOT_UTF8), wanted[0][0]["detail"])
-                    self.assertEqual(_as_reported(answer), _as_reported(wanted))
-                else:
-                    self.assertEqual(answer, wanted)
+                    self.assertIn(json.dumps(os.fsdecode(NOT_UTF8))[1:-1], wanted[0])
+                    self.assertIn("r nner-h me", wanted[3])
+                self.assertEqual(answer, wanted)
 
     def test_fields_labels_and_listings_are_read_as_main_reads_them(self):
         outputs = [LAUNCHCTL, SYSTEMCTL, WRONG_COLUMN, "", "\n\n", "one\x1ctwo\x85three\u3000four\x0bfive"]
@@ -179,7 +181,7 @@ def _main_self_check(case):
                 record=lambda: {}, clock=lambda: 0.0, placed_since=lambda: None, acknowledged=lambda: None)
         except Exception as raised:
             return {"raised": type(raised).__name__}
-    return {"issues": [issue.to_dict() for issue in issues]}
+    return {"issues": json.dumps([issue.to_dict() for issue in issues])}
 
 
 @unittest.skipUnless(shutil.which("cargo"), "needs cargo")
