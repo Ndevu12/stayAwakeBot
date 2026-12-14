@@ -1,6 +1,13 @@
-//! `saw db status`: the command line it accepts.
+//! `saw db status`: the command line it accepts, and its run.
 
-use crate::arguments::{Command, Opt};
+use std::io::Write;
+
+use saw_engine::policy::advisory_cache::{CacheRequirements, advisory_cache_folder, advisory_cache_report};
+use saw_model::advisory_cache::CacheReading;
+use saw_present::advisory_database::{absent_report, did_not_complete, health_report, problem_line};
+
+use super::DbRun;
+use crate::arguments::{Command, Opt, Parsed, Value};
 use crate::arguments::value_types::whole_number;
 use crate::commands::shared_options;
 
@@ -24,4 +31,34 @@ pub fn command() -> Command {
         ],
         ..Command::default()
     }
+}
+
+/// The exit status of a command that stopped on an exception, as main's.
+const DID_NOT_RUN: u8 = 4;
+
+/// Report the advisory database's health. Takes the parsed line, what the run needs, and the
+/// output and error streams. Returns the exit status.
+pub fn run(parsed: &Parsed, needs: &DbRun, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let folder = advisory_cache_folder(needs.environment, parsed.text("cache_dir"));
+    let most_days = match parsed.values.get("max_age_days") {
+        Some(Value::Whole(days)) => Some(days),
+        _ => None,
+    };
+    let required = CacheRequirements { snapshot: parsed.text("require_snapshot"), most_days };
+    let report = match advisory_cache_report(&folder, &needs.now, required) {
+        Ok(report) => report,
+        Err(raised) => {
+            let _ = writeln!(err, "{}", did_not_complete("db", &raised.exception, &raised.text));
+            return DID_NOT_RUN;
+        }
+    };
+    let shown = match &report.reading {
+        CacheReading::Absent { folder } => absent_report(folder),
+        CacheReading::Present(health) => health_report(health),
+    };
+    let _ = writeln!(out, "{shown}");
+    for problem in &report.problems {
+        let _ = writeln!(err, "{}", problem_line(problem));
+    }
+    report.exit_status()
 }
