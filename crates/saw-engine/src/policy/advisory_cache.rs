@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use saw_detect::dependencies::advisories::values::{shown, text_of};
 use saw_detect::dependencies::advisories::{CacheStatus, PresentCache, Raised, cache_status};
-use saw_model::advisory_cache::{CacheHealth, CacheProblem, CacheReading, EcosystemTally};
+use saw_model::advisory_cache::{CacheHealth, CacheProblem, CacheReading, CacheVerdict, EcosystemTally, ManifestField};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::paths::tidy;
 use saw_platform::sandbox::stores::Stores;
@@ -27,7 +27,7 @@ pub struct CacheRequirements<'a> {
 }
 
 /// The database's health and every reason it cannot be relied on.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CacheReport {
     pub reading: CacheReading,
     pub problems: Vec<CacheProblem>,
@@ -43,6 +43,27 @@ impl CacheReport {
             CacheReading::Present(_) if !self.problems.is_empty() => NOT_AS_REQUIRED,
             CacheReading::Present(_) => 0,
         }
+    }
+
+    /// Return the overall verdict: absent, the first problem in main's order, or fresh.
+    pub fn verdict(&self) -> CacheVerdict {
+        if matches!(self.reading, CacheReading::Absent { .. }) {
+            return CacheVerdict::Absent;
+        }
+        self.problems.first().map_or(CacheVerdict::Fresh, |problem| match problem {
+            CacheProblem::OlderFormat { .. } => CacheVerdict::OlderFormat,
+            CacheProblem::SavedByOlderSaw => CacheVerdict::SavedByOlderSaw,
+            CacheProblem::IntegrityFailed => CacheVerdict::IntegrityFailed,
+            CacheProblem::SnapshotDiffers { .. } => CacheVerdict::SnapshotDiffers,
+            CacheProblem::AgeUnknown => CacheVerdict::AgeUnknown,
+            CacheProblem::TooOld { .. } => CacheVerdict::Stale,
+        })
+    }
+
+    /// Tell whether `saw db update` puts the database right: it is absent, or has a problem other
+    /// than a snapshot the operator pinned.
+    pub fn update_needed(&self) -> bool {
+        matches!(self.reading, CacheReading::Absent { .. }) || self.problems.iter().any(|problem| !matches!(problem, CacheProblem::SnapshotDiffers { .. }))
     }
 }
 
@@ -74,24 +95,32 @@ fn python_str(value: &Value) -> String {
     shown(&text_of(value))
 }
 
+fn field(value: &Value) -> ManifestField {
+    ManifestField { value: value.clone(), shown: python_str(value) }
+}
+
 fn health_of(present: &PresentCache) -> CacheHealth {
-    let given = |value: &Value| value.is_truthy().then(|| python_str(value));
     CacheHealth {
         folder: folder_text(&present.cache_dir),
-        schema: python_str(&present.schema),
+        schema: field(&present.schema),
         schema_compatible: present.schema_compatible,
         saved_by_this_saw: present.saved_by_this_saw,
-        snapshot: given(&present.snapshot),
-        generated_at: given(&present.generated_at),
+        snapshot: field(&present.snapshot),
+        generated_at: field(&present.generated_at),
         age_days: present.age_days,
         integrity_ok: present.integrity_ok,
         mismatches: present.mismatches.iter().map(shown).collect(),
-        total_malicious: present.total_malicious.decimal_text(),
-        total_vulnerabilities: present.total_vulnerabilities.decimal_text(),
+        total_malicious: present.total_malicious.clone(),
+        total_vulnerabilities: present.total_vulnerabilities.clone(),
         ecosystems: present
             .ecosystems
             .iter()
-            .map(|(ecosystem, counts)| EcosystemTally { ecosystem: shown(ecosystem), malicious: counts.malicious.decimal_text(), vulnerabilities: counts.vulnerabilities.decimal_text() })
+            .map(|(ecosystem, counts)| EcosystemTally {
+                ecosystem: shown(ecosystem),
+                count: counts.count.clone(),
+                malicious: counts.malicious.clone(),
+                vulnerabilities: counts.vulnerabilities.clone(),
+            })
             .collect(),
     }
 }

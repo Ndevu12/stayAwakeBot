@@ -1,7 +1,7 @@
 //! Words `saw db update` and `saw db status` as main does: what an update wrote or why it stopped,
 //! the database's health, and each reason it cannot be relied on.
 
-use saw_model::advisory_cache::{CacheHealth, CacheProblem, UpdateStopped, UpdatedEcosystem};
+use saw_model::advisory_cache::{CacheHealth, CacheProblem, ManifestField, UpdateStopped, UpdatedEcosystem};
 use saw_ui::icons::{FAIL, META};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{PLAIN_LIMIT, plain};
@@ -38,7 +38,7 @@ pub fn absent_report(folder: &str) -> String {
 /// Word the health of an advisory database. Takes it. Returns the report, without its last line end.
 pub fn health_report(health: &CacheHealth) -> String {
     let integrity = if !health.schema_compatible {
-        format!("older format (schema {}) \u{2014} run `saw db update`", health.schema)
+        format!("older format (schema {}) \u{2014} run `saw db update`", health.schema.shown)
     } else if health.integrity_ok {
         "OK".to_string()
     } else {
@@ -47,18 +47,23 @@ pub fn health_report(health: &CacheHealth) -> String {
     let age = health.age_days.map_or_else(String::new, |age| format!("  ({age} day(s) ago)"));
     let mut lines = vec![
         format!("Advisory DB @ {}", health.folder),
-        format!("  snapshot   {}", health.snapshot.as_deref().unwrap_or("(legacy \u{2014} re-run db update)")),
-        format!("  generated  {}{age}", health.generated_at.as_deref().unwrap_or("?")),
+        format!("  snapshot   {}", or_else(&health.snapshot, "(legacy \u{2014} re-run db update)")),
+        format!("  generated  {}{age}", or_else(&health.generated_at, "?")),
         format!("  integrity  {integrity}"),
-        format!("  totals     {} malicious {META} {} vulnerabilities", health.total_malicious, health.total_vulnerabilities),
+        format!("  totals     {} malicious {META} {} vulnerabilities", health.total_malicious.decimal_text(), health.total_vulnerabilities.decimal_text()),
     ];
     if health.schema_compatible && !health.saved_by_this_saw {
         lines.push("  database   saved by an older saw \u{2014} it can still report an advisory its publisher withdrew; run `saw db update`".to_string());
     }
     lines.extend(health.ecosystems.iter().map(|tally| {
-        format!("    {:<10} {:>7} malicious {META} {:>7} vulnerabilities", tally.ecosystem, tally.malicious, tally.vulnerabilities)
+        format!("    {:<10} {:>7} malicious {META} {:>7} vulnerabilities", tally.ecosystem, tally.malicious.decimal_text(), tally.vulnerabilities.decimal_text())
     }));
     lines.join("\n")
+}
+
+/// Write a manifest value as main's `value or fallback` does. Takes the value and the fallback.
+fn or_else<'a>(field: &'a ManifestField, fallback: &'a str) -> &'a str {
+    if field.value.is_truthy() { &field.shown } else { fallback }
 }
 
 /// Word one reason the database cannot be relied on. Takes it. Returns the line.
