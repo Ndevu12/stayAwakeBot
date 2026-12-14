@@ -10,7 +10,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use saw_git::git_dir_pointers::{common_dir, gitfile_target, is_git_directory};
+use saw_git::git_dir_pointers::{common_dir, common_dir_as_git_reads, gitfile_target, gitfile_target_as_git_reads, is_git_directory};
 use saw_git::{Context, Folders, Git, Request, own};
 use saw_platform::sandbox::Isolated;
 
@@ -55,6 +55,47 @@ fn a_commondir_that_is_not_canonical_is_unknown() {
         fs::write(git_dir.join("commondir"), written).unwrap();
         assert_eq!(common_dir(&git_dir), None, "{:?}", String::from_utf8_lossy(written));
     }
+}
+
+#[test]
+fn a_gitfile_read_as_git_reads_it_strips_line_ends_then_ends_at_a_nul() {
+    let isolated = Isolated::new("pointer-as-git").unwrap();
+    let repo = isolated.root().join("repo");
+    let read = [
+        (&b"gitdir: wt\n"[..], &b"wt"[..]),
+        (b"gitdir: wt", b"wt"),
+        (b"gitdir: wt\r\n", b"wt"),
+        (b"gitdir: wt\n\n\r", b"wt"),
+        (b"gitdir: wt\0rest\r\n", b"wt"),
+        (b"gitdir: wt\r\0", b"wt\r"),
+        (b"gitdir:  wt \n", b" wt "),
+        (b"gitdir: g\xff\n", b"g\xff"),
+        (b"gitdir: \0rest\n", b""),
+    ];
+    for (written, target) in read {
+        assert_eq!(gitfile_target_as_git_reads(&pointer(&isolated, written)), Some(under(&repo, target)), "{:?}", String::from_utf8_lossy(written));
+    }
+    assert_eq!(gitfile_target_as_git_reads(&pointer(&isolated, b"gitdir: /abs/wt\r\n")), Some(PathBuf::from("/abs/wt")));
+    for written in [&b"gitdir:wt\n"[..], b"GITDIR: wt\n", b" gitdir: wt\n", b"gitdir: \n", b"gitdir: \r\n", b"gitdir: ", b"\0gitdir: wt\n"] {
+        assert_eq!(gitfile_target_as_git_reads(&pointer(&isolated, written)), None, "{:?}", String::from_utf8_lossy(written));
+    }
+}
+
+#[test]
+fn a_commondir_read_as_git_reads_it_strips_line_ends_then_ends_at_a_nul() {
+    let isolated = Isolated::new("commondir-as-git").unwrap();
+    let git_dir = isolated.folder("wt").unwrap();
+    assert_eq!(common_dir_as_git_reads(&git_dir), Some(git_dir.clone()), "no commondir");
+    let read = [(&b"../c\n"[..], &b"../c"[..]), (b"../c\r\n", b"../c"), (b"../c\n\n", b"../c"), (b"../c\0x\r\n", b"../c"), (b"../c\r\n\0", b"../c\r\n"), (b"../c \n", b"../c "), (b"\n", b""), (b"\0x", b"")];
+    for (written, target) in read {
+        fs::write(git_dir.join("commondir"), written).unwrap();
+        assert_eq!(common_dir_as_git_reads(&git_dir), Some(under(&git_dir, target)), "{:?}", String::from_utf8_lossy(written));
+    }
+    fs::write(git_dir.join("commondir"), b"").unwrap();
+    assert_eq!(common_dir_as_git_reads(&git_dir), None, "git dies on an empty commondir");
+    fs::remove_file(git_dir.join("commondir")).unwrap();
+    std::os::unix::fs::symlink("nowhere", git_dir.join("commondir")).unwrap();
+    assert_eq!(common_dir_as_git_reads(&git_dir), None, "git dies on a commondir it finds but cannot read");
 }
 
 fn plain_git_dir(isolated: &Isolated, head: &[u8]) -> PathBuf {

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::Git;
 use crate::exec_surface::config::{MAX_INCLUDE_DEPTH, list_config_file};
-use crate::git_dir_pointers::{common_dir, gitfile_target};
+use crate::git_dir_pointers::{common_dir_as_git_reads, gitfile_target_as_git_reads};
 
 pub const MAX_WAIT_FILES: usize = 256;
 
@@ -14,7 +14,7 @@ pub const MAX_WAIT_FILES: usize = 256;
 /// handle and the repository. Returns the answer, false when it cannot be said.
 pub fn config_waits(git: &Git, start: &Path) -> bool {
     let Some(git_dir) = plain_git_dir(start) else { return false };
-    let Some(common) = common_dir(&git_dir) else { return false };
+    let Some(common) = common_dir_as_git_reads(&git_dir) else { return false };
     let mut budget = MAX_WAIT_FILES;
     waits_on(git, &common.join("config"), &mut HashSet::new(), &mut budget, 0) == Some(true)
 }
@@ -24,7 +24,7 @@ fn plain_git_dir(start: &Path) -> Option<PathBuf> {
     let dot_git = top.join(".git");
     let git_dir = match fs::symlink_metadata(&dot_git) {
         Ok(found) if found.is_dir() => dot_git,
-        Ok(_) => gitfile_target(&dot_git)?,
+        Ok(_) => gitfile_target_as_git_reads(&dot_git)?,
         Err(_) => top,
     };
     (is_git_directory(&git_dir) && owned_by_this_user(&git_dir)).then_some(git_dir)
@@ -51,7 +51,7 @@ fn regular_text(path: &Path) -> Option<String> {
 /// Tell whether a path is a git directory: a `HEAD` git accepts, and `objects` and `refs` folders
 /// in the common directory its `commondir` names. Takes the path. Returns the answer.
 pub fn is_git_directory(path: &Path) -> bool {
-    common_dir(path).is_some_and(|common| valid_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
+    common_dir_as_git_reads(path).is_some_and(|common| valid_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
 }
 
 fn valid_head(head: &Path) -> bool {

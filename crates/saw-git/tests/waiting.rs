@@ -1,5 +1,5 @@
 //! Tests for telling whether git would wait on a repository's configuration, reaching the git
-//! directory through `.git` and `commondir` pointer files read as `git_dir_pointers` reads them.
+//! directory through `.git` and `commondir` pointer files read exactly the way git 2.56.1 reads them.
 
 #![cfg(unix)]
 
@@ -73,15 +73,24 @@ fn a_pointer_git_rejects_is_not_said_to_wait() {
     }
 }
 
-/// git reads these pointers: it strips every final carriage return and line feed, and stops at a
-/// NUL. They are not in canonical form, and the probe answers no for them.
 #[test]
-fn a_pointer_not_in_canonical_form_is_not_said_to_wait() {
-    let isolated = Isolated::new("waits-not-canonical").unwrap();
+fn a_pointer_git_reads_past_its_line_ends_or_a_nul_is_said_to_wait() {
+    let isolated = Isolated::new("waits-line-ends").unwrap();
     waiting_git_dir(&isolated, "store/g");
-    for pointer in [&b"gitdir: ../store/g\r\n"[..], b"gitdir: ../store/g\r", b"gitdir: ../store/g\n\n", b"gitdir: ../store/g\0junk\n"] {
-        assert!(!waits_through(&isolated, pointer), "{:?}", String::from_utf8_lossy(pointer));
+    for pointer in [&b"gitdir: ../store/g\r\n"[..], b"gitdir: ../store/g\r", b"gitdir: ../store/g\n\n", b"gitdir: ../store/g\n\r\n", b"gitdir: ../store/g\0junk\n", b"gitdir: ../store/g\0junk\r\n"] {
+        assert!(waits_through(&isolated, pointer), "{:?}", String::from_utf8_lossy(pointer));
     }
+    for pointer in [&b"gitdir: ../store/g\r\0"[..], b"gitdir: ../store/g\n\0"] {
+        assert!(!waits_through(&isolated, pointer), "a line end before a final NUL stays in the path: {:?}", String::from_utf8_lossy(pointer));
+    }
+}
+
+#[test]
+fn a_nul_right_after_the_prefix_names_the_folder_holding_the_pointer() {
+    let isolated = Isolated::new("waits-nul-first").unwrap();
+    let tree = waiting_git_dir(&isolated, "tree");
+    fs::write(tree.join(".git"), b"gitdir: \0junk\n").unwrap();
+    assert!(config_waits(&git_of(&isolated), &tree));
 }
 
 fn linked_git_dir(isolated: &Isolated, commondir: &[u8]) -> PathBuf {
@@ -100,9 +109,20 @@ fn waits_in_linked(commondir: &[u8]) -> bool {
 }
 
 #[test]
-fn the_common_directory_is_read_from_a_canonical_commondir_only() {
-    assert!(waits_in_linked(b"../..\n"), "canonical");
-    for commondir in [&b"../.. \n"[..], b"../..\r\n", b"../..\n\n", b"../..\0x\n", b"\n"] {
+fn the_common_directory_is_read_from_commondir_as_git_reads_it() {
+    for commondir in [&b"../..\n"[..], b"../..", b"../..\r\n", b"../..\n\n", b"../..\0x\n", b"../..\0x\r\n"] {
+        assert!(waits_in_linked(commondir), "{:?}", String::from_utf8_lossy(commondir));
+    }
+    for commondir in [&b"../.. \n"[..], b"../..\r\n\0", b"\n", b"\0x\n", b""] {
         assert!(!waits_in_linked(commondir), "{:?}", String::from_utf8_lossy(commondir));
     }
+}
+
+#[test]
+fn a_commondir_that_is_a_broken_link_is_not_said_to_wait() {
+    let isolated = Isolated::new("waits-commondir-link").unwrap();
+    let linked = linked_git_dir(&isolated, b"../..\n");
+    fs::remove_file(linked.join("commondir")).unwrap();
+    std::os::unix::fs::symlink("nowhere", linked.join("commondir")).unwrap();
+    assert!(!waits_through(&isolated, b"gitdir: ../common/worktrees/w\n"));
 }
