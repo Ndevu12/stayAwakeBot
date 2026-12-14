@@ -31,8 +31,14 @@ pub fn triggers(document: &Value) -> Vec<String> {
 /// List a workflow's jobs, in the order the workflow gives them. Takes the parsed workflow. Returns
 /// each job that is a mapping.
 pub fn jobs(document: &Value) -> Vec<Value> {
+    jobs_by_id(document).into_iter().map(|(_, job)| job).collect()
+}
+
+/// List a workflow's jobs by id, in the order the workflow gives them. Takes the parsed workflow.
+/// Returns each job that is a mapping, with the id it is written under.
+pub fn jobs_by_id(document: &Value) -> Vec<(Value, Value)> {
     match document.get("jobs") {
-        Some(Value::Map(entries)) => entries.iter().map(|(_, job)| job).filter(|job| job.as_map().is_some()).collect(),
+        Some(Value::Map(entries)) => entries.iter().filter(|(_, job)| job.as_map().is_some()).collect(),
         _ => Vec::new(),
     }
 }

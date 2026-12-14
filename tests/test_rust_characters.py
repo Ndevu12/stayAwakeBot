@@ -20,6 +20,7 @@ _CASE_GAINED_IN = {(16, 0): {0x019B, 0x0264}, (17, 0): {0xA7D3, 0xA7D5}}
 _NAME_CONTINUING_GAINED_IN = {(15, 1): {0x200C, 0x200D, 0x30FB, 0xFF65}}
 _CASE_IGNORABLE_LOST_IN = {(16, 0): {0x1171E}}
 _CHANGED_IN = {"identifier_continue": _NAME_CONTINUING_GAINED_IN, "cased": _CASE_GAINED_IN, "upper": _CASE_GAINED_IN,
+               "capitalized": _CASE_GAINED_IN,
                "case_ignorable": _CASE_IGNORABLE_LOST_IN}
 
 
@@ -48,6 +49,8 @@ def _python_answers() -> dict:
                                if code not in _SURROGATES and chr(code).lower() != chr(code)}
     answers["upper"] = {code: tuple(map(ord, chr(code).upper())) for code in range(0x110000)
                         if code not in _SURROGATES and chr(code).upper() != chr(code)}
+    answers["capitalized"] = {code: tuple(map(ord, chr(code).capitalize())) for code in range(0x110000)
+                              if code not in _SURROGATES and chr(code).capitalize() != chr(code)}
     return answers
 
 
@@ -84,7 +87,7 @@ class CharactersMatchPython(unittest.TestCase):
         return set().union(*(codes for version, codes in changed_in.items() if low < version <= high))
 
     def test_each_rule_holds_where_python_says_it_does(self):
-        for name in ("space", "alnum", "word", "printable", "line_boundary", "isdecimal", "digit", "identifier_start",
+        for name in ("space", "alnum", "alpha", "word", "printable", "line_boundary", "isdecimal", "digit", "identifier_start",
                      "identifier_continue", "case_ignorable", "final_sigma_cased", "control_or_line_separator",
                      "name_mark"):
             with self.subTest(rule=name):
@@ -101,6 +104,10 @@ class CharactersMatchPython(unittest.TestCase):
     def test_each_character_is_written_in_capitals_as_python_writes_it(self):
         residual = _mapping_residual(self.rust["upper"], self.python["upper"])
         self._assert_differs_only_where_unicode_versions_do("upper", residual)
+
+    def test_each_character_is_capitalised_as_str_capitalize_capitalises_it(self):
+        residual = _mapping_residual(self.rust["capitalized"], self.python["capitalized"])
+        self._assert_differs_only_where_unicode_versions_do("capitalized", residual)
 
     def test_each_decimal_digit_has_the_value_python_gives_it(self):
         rust, python = _values(self.rust["decimal"]), self.python["decimal"]
