@@ -16,7 +16,7 @@ pub const MAX_WAIT_FILES: usize = 256;
 /// answer, false when it cannot be said.
 pub fn config_waits(git: &Git, start: &Path) -> bool {
     let Some(git_dir) = plain_git_dir(start) else { return false };
-    match read_as_git_reads(&git_dir) {
+    match git_would_treat_as_git_directory(&git_dir) {
         GitDirectoryReading::Waits => true,
         GitDirectoryReading::NotOne => false,
         GitDirectoryReading::Common(common) => {
@@ -53,12 +53,12 @@ enum GitDirectoryReading {
 /// followed (328-329, `strbuf.c` `strbuf_read_file` 776-794). git's discovery reads a git directory
 /// this way before it checks the folder's owner (1641 before 1677, 1700 before 1705). Takes the
 /// folder. Returns what git finds.
-fn read_as_git_reads(path: &Path) -> GitDirectoryReading {
+fn git_would_treat_as_git_directory(path: &Path) -> GitDirectoryReading {
     let head = path.join("HEAD");
     if is_pipe_at_name(&head) {
         return GitDirectoryReading::Waits;
     }
-    if !valid_head(&head) {
+    if !git_accepts_head(&head) {
         return GitDirectoryReading::NotOne;
     }
     if matches!(git_opens(&path.join("commondir")), GitOpens::AWait) {
@@ -81,11 +81,44 @@ fn owned_by_this_user(_path: &Path) -> bool {
     false
 }
 
-/// Tell whether a path is a git directory: a `HEAD` git accepts, and `objects` and `refs` folders
-/// in the common directory its `commondir` names. Takes the path. Returns the answer, false for a
-/// folder git waits on.
+fn regular_text(path: &Path) -> Option<String> {
+    if !fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn followed(pointer: &Path, prefix: &str) -> Option<PathBuf> {
+    let text = regular_text(pointer)?;
+    let value = text.strip_prefix(prefix)?.trim();
+    if value.is_empty() {
+        return None;
+    }
+    fs::canonicalize(pointer.parent()?.join(value)).ok()
+}
+
+/// Tell whether a path is a git directory, for the scan, the planner and the exec surface. The
+/// would-wait probe reads a git directory the way git does, through its own reader. Takes the
+/// path. Returns the answer.
 pub fn is_git_directory(path: &Path) -> bool {
-    matches!(read_as_git_reads(path), GitDirectoryReading::Common(_))
+    let common = if fs::symlink_metadata(path.join("commondir")).is_ok() {
+        followed(&path.join("commondir"), "")
+    } else {
+        Some(path.to_path_buf())
+    };
+    common.is_some_and(|common| valid_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
+}
+
+fn valid_head(head: &Path) -> bool {
+    if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
+        return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
+    }
+    let Some(text) = regular_text(head) else { return false };
+    if let Some(named) = text.strip_prefix("ref:") {
+        return named.trim_start().starts_with("refs/");
+    }
+    let word = text.split_whitespace().next().unwrap_or("");
+    matches!(word.len(), 40 | 64) && word.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The most bytes of `HEAD` git reads: its 256-byte buffer, less the NUL that ends it.
@@ -102,7 +135,7 @@ const SHORTEST_ID_DIGITS: usize = 40;
 /// first 40 bytes are hex digits of either case, whatever follows them (396-397, `hex.c`
 /// `get_oid_hex_any` 43-51 and `get_hash_hex_algop` 8-19, `hex-ll.c` `hexval_table`). Takes the
 /// `HEAD`, never a pipe. Returns the answer.
-fn valid_head(head: &Path) -> bool {
+fn git_accepts_head(head: &Path) -> bool {
     if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
         return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
     }

@@ -249,9 +249,16 @@ fn a_commondir_reaching_gits_own_descriptors_is_judged_as_git_meets_them() {
         fs::remove_file(linked.join("commondir")).unwrap();
         std::os::unix::fs::symlink(&target, linked.join("commondir")).unwrap();
         assert_eq!(config_waits(&git, &tree), waits, "commondir links to {target}");
-        assert!(!is_git_directory(&linked), "commondir links to {target}");
     }
     drop((held_reader, held_writer));
+}
+
+/// Make a bare git directory whose `HEAD` holds `head` and whose configuration is a pipe, and tell
+/// whether the probe says git waits.
+fn waits_with_head(isolated: &Isolated, name: &str, head: &[u8]) -> bool {
+    let git_dir = waiting_git_dir(isolated, &format!("{name}.git"));
+    fs::write(git_dir.join("HEAD"), head).unwrap();
+    config_waits(&git_of(isolated), &git_dir)
 }
 
 /// Make a bare git directory whose `HEAD` holds `head`, and tell whether it is a git directory.
@@ -262,7 +269,7 @@ fn is_git_directory_with_head(isolated: &Isolated, name: &str, head: &[u8]) -> b
 }
 
 #[test]
-fn head_is_accepted_exactly_as_git_accepts_it() {
+fn the_probe_accepts_head_exactly_as_git_accepts_it() {
     let isolated = Isolated::new("waits-head-forms").unwrap();
     let id = b"0123456789abcdef0123456789abcdef01234567";
     let with = |before: &[u8], after: &[u8]| [before, &id[..], after].concat();
@@ -291,10 +298,32 @@ fn head_is_accepted_exactly_as_git_accepts_it() {
         Vec::new(),
     ];
     for (index, head) in accepted.iter().enumerate() {
-        assert!(is_git_directory_with_head(&isolated, &format!("accepted{index}"), head), "{:?}", String::from_utf8_lossy(head));
+        assert!(waits_with_head(&isolated, &format!("accepted{index}"), head), "{:?}", String::from_utf8_lossy(head));
     }
     for (index, head) in rejected.iter().enumerate() {
-        assert!(!is_git_directory_with_head(&isolated, &format!("rejected{index}"), head), "{:?}", String::from_utf8_lossy(head));
+        assert!(!waits_with_head(&isolated, &format!("rejected{index}"), head), "{:?}", String::from_utf8_lossy(head));
+    }
+}
+
+#[test]
+fn a_git_directory_for_the_scan_and_planner_is_read_as_on_main() {
+    let isolated = Isolated::new("git-directory-as-main").unwrap();
+    let id = "0123456789abcdef0123456789abcdef01234567";
+    let accepted = [format!("{id}\n"), format!("  {id}\n"), format!("{id} extra"), format!("{id}{}", &id[..24]), "ref: refs/heads/main\n".into(), "ref:\x0brefs/x".into()];
+    let rejected = [id.to_ascii_uppercase(), format!("{id}X\n"), format!("{id}\0junk"), id[..39].to_string(), "ref: heads/main".into(), String::new()];
+    for (index, head) in accepted.iter().enumerate() {
+        assert!(is_git_directory_with_head(&isolated, &format!("accepted{index}"), head.as_bytes()), "{head:?}");
+    }
+    for (index, head) in rejected.iter().enumerate() {
+        assert!(!is_git_directory_with_head(&isolated, &format!("rejected{index}"), head.as_bytes()), "{head:?}");
+    }
+    let common = quiet_git_dir(&isolated, "common.git");
+    let linked = common.join("worktrees/w");
+    fs::create_dir_all(&linked).unwrap();
+    fs::write(linked.join("HEAD"), b"ref: refs/heads/w\n").unwrap();
+    for (commondir, found) in [(&b"../..\n"[..], true), (b"../.. \n", true), (b"\t../..\r\n", true), (b"../..\0junk\n", false), (b"../..\r\n\0", false), (b"", false)] {
+        fs::write(linked.join("commondir"), commondir).unwrap();
+        assert_eq!(is_git_directory(&linked), found, "{:?}", String::from_utf8_lossy(commondir));
     }
 }
 
