@@ -81,7 +81,7 @@ fn a_refused_download_after_a_written_ecosystem_is_partly_updated() {
 }
 
 #[test]
-fn an_ecosystem_saw_cannot_update_fails_with_nothing_to_retry() {
+fn an_unsupported_ecosystem_fails_with_nothing_to_retry() {
     let (document, status, _) = outcome("update-json-unsupported", &["hackage"], &[]);
     assert_eq!(status, 2);
     assert_eq!(document["error"]["kind"], "ValueError");
