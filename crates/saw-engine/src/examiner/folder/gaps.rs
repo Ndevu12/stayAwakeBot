@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use saw_platform::files::python_error_name;
+use saw_platform::files::error_kind_name;
 
 /// How much a record of gaps held at one moment.
 #[derive(Debug, Clone, Copy)]
@@ -62,13 +62,13 @@ impl Gaps {
         if fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink()) {
             return;
         }
-        self.record_unread(format!("{name}: {}", python_error_name(error)));
+        self.record_unread(format!("{name}: {}", error_kind_name(error)));
     }
 
     /// Record a folder the walk could not list. Takes its path relative to the root and the error.
     pub(super) fn note_unwalkable(&self, relative: &str, error: &io::Error) {
         let shown = if relative.is_empty() { "." } else { relative };
-        self.record_unread(format!("{shown}/: {}", python_error_name(error)));
+        self.record_unread(format!("{shown}/: {}", error_kind_name(error)));
     }
 
     /// Record a coverage note. Takes the note.
