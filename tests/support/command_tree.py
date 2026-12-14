@@ -2,9 +2,38 @@
 import argparse
 
 from stayawake.cli import argtypes, dispatch
+from stayawake.cli.helptext import examples_block
 
 SAMPLE_BY_TYPE = {argtypes.seconds: "5", argtypes.jobs: "2", int: "7"}
 INT_SAMPLES = ["x", " 8 ", "1_0", "-3", "+4", "1__0", "_1", ""]
+
+
+def _subparser(parser: argparse.ArgumentParser, name: str) -> argparse.ArgumentParser:
+    action = next(action for action in parser._actions if isinstance(action, argparse._SubParsersAction))
+    return action.choices[name]
+
+
+def main_parser() -> argparse.ArgumentParser:
+    """Build main's parser with the options the rebuild adds beyond main: `--json` on `saw db update`
+    and `saw db status`."""
+    parser = dispatch.build_parser()
+    update = _subparser(_subparser(parser, "db"), "update")
+    update.add_argument("--json", action="store_true", help="machine-readable output")
+    update.epilog = examples_block([
+        ("saw db update", "every supported ecosystem"),
+        ("saw db update -e npm -e pypi", "just npm + PyPI"),
+        ("saw db update --cache-dir ./advisories", "into a specific cache"),
+        ("saw db update --json", "what the update did, for a program to read"),
+    ])
+    status = _subparser(_subparser(parser, "db"), "status")
+    status.add_argument("--json", action="store_true", help="machine-readable output")
+    status.epilog = examples_block([
+        ("saw db status", "snapshot, age, counts, integrity"),
+        ("saw db status --max-age-days 30", "CI gate: fail if it is stale"),
+        ("saw db status --require-snapshot DIGEST", "pin a reproducible DB"),
+        ("saw db status --json", "the health report, for a program to read"),
+    ])
+    return parser
 
 
 def command_paths() -> list[tuple[list[str], argparse.ArgumentParser]]:
@@ -21,7 +50,7 @@ def command_paths() -> list[tuple[list[str], argparse.ArgumentParser]]:
                         seen.add(id(sub))
                         walk(sub, path + [sub.prog.split()[-1]])
 
-    walk(dispatch.build_parser(), [])
+    walk(main_parser(), [])
     return found
 
 
