@@ -25,8 +25,8 @@ fn stand_in_dependency_cache(resolved: &str) -> bool {
 
 fn stand_in_saws_own_hooks() -> SawsOwnHooks {
     SawsOwnHooks {
-        claims_to_be_saws: Box::new(|text| text.contains("STAND-IN SAW HOOK")),
-        is_exactly_saws: Box::new(|text| text.contains("STAND-IN UNALTERED")),
+        claims_to_be_saws: Box::new(|text| Ok(text.contains("STAND-IN SAW HOOK"))),
+        is_exactly_saws: Box::new(|text| Ok(text.contains("STAND-IN UNALTERED"))),
     }
 }
 

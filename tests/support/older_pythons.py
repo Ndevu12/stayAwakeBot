@@ -2,8 +2,12 @@
 follows. Each difference is named here with the versions it holds on, so a differential test on an
 older Python expects exactly it and nothing else."""
 import contextlib
+import html.parser
+import os
+import pathlib
 import re
 import sys
+from unittest import mock
 
 # Exception texts 3.14 words with more detail than the Pythons before it: (what changed, the first
 # Python that words it the new way, the new wording, the older wording).
@@ -72,3 +76,52 @@ def choices_as_this_python_lists_them(text: str) -> str:
     if not CHOICES_LISTED_BARE:
         return text
     return _CHOICES.sub(lambda found: "(choose from " + re.sub(r"'([^']*)'", r"\1", found.group(1)) + ")", text)
+
+
+# An empty comment, `<!-->` or `<!--->`, closes where it stands from CPython 3.13.15 and 3.14.7 on
+# (gh-135661, GH-153007). Every 3.11 and 3.12 release, 3.13 before 3.13.15 and 3.14 before 3.14.7
+# close it at the next `-->` or `--!>` instead and drop the markup between. Seen on 3.11.18 and
+# 3.12.16.
+EMPTY_COMMENTS_CLOSE_AT_A_LATER_END = sys.version_info[:3] < (3, 13, 15) or (3, 14) <= sys.version_info[:3] < (3, 14, 7)
+_EMPTY_COMMENT_END = re.compile(r"-?>")
+_COMMENT_END = re.compile(r"--!?>")
+
+
+def _parse_comment_as_python_3_14_7(parser, i, report=True):
+    rawdata = parser.rawdata
+    found = _EMPTY_COMMENT_END.match(rawdata, i + 4) or _COMMENT_END.search(rawdata, i + 4)
+    if not found:
+        return -1
+    if report:
+        parser.handle_comment(rawdata[i + 4:found.start()])
+    return found.end()
+
+
+@contextlib.contextmanager
+def comments_closed_as_python_3_14_7():
+    """Let HTMLParser close an empty comment where it stands, as 3.13.15, 3.14.7 and later do, by
+    giving it their comment parsing. Does nothing on a Python that already closes it there."""
+    if not EMPTY_COMMENTS_CLOSE_AT_A_LATER_END:
+        yield
+        return
+    with mock.patch.object(html.parser.HTMLParser, "parse_comment", _parse_comment_as_python_3_14_7):
+        yield
+
+
+# A path's suffix and stem split its name as os.path.splitext does from CPython 3.14 on (GH-82805):
+# leading dots belong to the stem and a lone trailing dot is a suffix. `..lnk` has no suffix there.
+# 3.11, 3.12 and 3.13 take the suffix from the last dot after the first character: `..lnk` ends in
+# `.lnk` on them. Seen on 3.11.18 and 3.12.16.
+SUFFIX_TAKEN_FROM_THE_LAST_DOT = sys.version_info[:2] < (3, 14)
+
+
+@contextlib.contextmanager
+def suffixes_as_python_3_14_splits_them():
+    """Let a path's suffix and stem split its name as 3.14 and later do. Does nothing on 3.14 and
+    later."""
+    if not SUFFIX_TAKEN_FROM_THE_LAST_DOT:
+        yield
+        return
+    with mock.patch.object(pathlib.PurePath, "suffix", property(lambda path: os.path.splitext(path.name)[1])), \
+            mock.patch.object(pathlib.PurePath, "stem", property(lambda path: os.path.splitext(path.name)[0])):
+        yield

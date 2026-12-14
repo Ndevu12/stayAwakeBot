@@ -5,6 +5,7 @@ pub mod agents;
 pub mod app_bundle;
 pub mod app_data;
 pub mod autorun;
+pub mod coverage;
 pub mod credentials;
 pub mod document;
 pub mod editor;
