@@ -13,7 +13,7 @@ pub mod presence;
 mod top_down;
 mod walk;
 mod windows;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod path_text;
 
 pub use disk::{Disk, LocalDisk};
@@ -24,7 +24,7 @@ pub use path_glob::glob_under;
 pub use top_down::{walk_folders, walk_tree};
 pub use walk::{walk, LinkMet, Walk};
 pub use windows::{windows, Window};
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub use path_text::{path_of_text, path_text};
 
 /// Whether a read follows a link at the path's own name.
