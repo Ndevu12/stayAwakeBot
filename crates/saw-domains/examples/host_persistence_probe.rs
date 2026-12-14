@@ -16,7 +16,6 @@ use saw_domains::host::mechanism::ssh_keys::check_ssh_authorized_keys;
 use saw_domains::host::models::HygieneIssue;
 use saw_domains::host::os_service::{check_persistence, ServiceFolders};
 use saw_domains::host::outcome::CheckStopped;
-use saw_domains::host::risky_commands::invoked_by;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
 use serde_json::{json, Value};
@@ -55,7 +54,6 @@ fn respond(request: &Value) -> Value {
     let home = env.home();
     match request["ask"].as_str().unwrap_or_default() {
         "patterns" => json!([fetch_pipe_exec_source(), scratch_exec_source()]),
-        "invoked" => json!(invoked_by(&text(&request["rule"])).ok()),
         "agents" => answer(check_agents(&installed(KNOWN_AGENTS, &home))),
         "services" => answer(check_persistence(&ServiceFolders {
             systemd_units: paths(&request["systemd"]),

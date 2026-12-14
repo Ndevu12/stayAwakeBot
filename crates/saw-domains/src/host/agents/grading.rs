@@ -43,10 +43,10 @@ impl Standing {
     pub fn risky(&self) -> Result<Vec<String>, CheckStopped> {
         let mut named: Vec<String> = Vec::new();
         for rule in &self.approved {
-            if let Some(name) = named_in(rule).map_err(pattern_stopped)?
-                && !named.contains(&name)
-            {
-                named.push(name);
+            for name in named_in(rule).map_err(pattern_stopped)? {
+                if !named.contains(&name) {
+                    named.push(name);
+                }
             }
         }
         Ok(named)

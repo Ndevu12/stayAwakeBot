@@ -7,6 +7,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use saw_platform::files::presence::{grade, Grade};
 use saw_utils::characters::lowercase_text;
 use saw_utils::patterns::{Pattern, PatternError};
 
@@ -53,20 +54,6 @@ impl ServiceFolders {
     }
 }
 
-/// Tell whether a folder can be listed. Takes it. Returns None when nothing is there, else whether
-/// its first entry could be read.
-fn listable(folder: &Path) -> Option<bool> {
-    let found = match fs::metadata(folder) {
-        Ok(found) => found,
-        Err(error) if error.kind() == ErrorKind::NotFound => return None,
-        Err(_) => return Some(false),
-    };
-    if found.is_dir() {
-        return Some(fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_none_or(|entry| entry.is_ok())));
-    }
-    Some(found.is_file() && fs::File::open(folder).is_ok())
-}
-
 /// One service file found, and whether it carries the wiper's own name.
 type Planted = (PathBuf, bool);
 
@@ -77,10 +64,10 @@ fn planted_in(folders: &[&PathBuf], suffixes: &[&str], mut unread: Option<&mut V
     let lookalike = WIPER_LOOKALIKE.as_ref().map_err(Clone::clone)?;
     let mut planted = Vec::new();
     for folder in folders {
-        let listed = match listable(folder) {
-            None => continue,
-            Some(true) => fs::read_dir(folder).and_then(|entries| entries.map(|entry| entry.map(|entry| entry.path())).collect::<Result<Vec<_>, _>>()),
-            Some(false) => Err(ErrorKind::PermissionDenied.into()),
+        let listed = match grade(folder) {
+            Grade::Absent => continue,
+            Grade::Readable => fs::read_dir(folder).and_then(|entries| entries.map(|entry| entry.map(|entry| entry.path())).collect::<Result<Vec<_>, _>>()),
+            Grade::Unverified => Err(ErrorKind::PermissionDenied.into()),
         };
         let Ok(mut entries) = listed else {
             if let Some(unread) = unread.as_deref_mut() {

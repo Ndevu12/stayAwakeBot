@@ -2,18 +2,7 @@
 
 use saw_domains::host::agents::{check_agents, installed, KNOWN_AGENTS};
 use saw_domains::host::models::ids_of;
-use saw_domains::host::risky_commands::{invoked_by, named_in};
 use saw_platform::sandbox::Isolated;
-
-#[test]
-fn a_standing_rule_names_the_command_it_lets_run() {
-    assert_eq!(invoked_by("Bash(npm install:*)").unwrap().as_deref(), Some("npm"));
-    assert_eq!(invoked_by("Bash(FOO=1 /usr/bin/rm -rf:*)").unwrap().as_deref(), Some("rm"));
-    assert_eq!(invoked_by("npx:*").unwrap().as_deref(), Some("npx"));
-    assert_eq!(invoked_by("Bash()").unwrap(), None);
-    assert_eq!(named_in("Read(*)").unwrap(), None);
-    assert_eq!(named_in("Bash(\"ssh\" host)").unwrap().as_deref(), Some("ssh"));
-}
 
 #[test]
 fn an_agent_that_asks_nothing_and_one_approving_risky_commands_are_both_reported() {

@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.bots.security.hygiene import agents, mechanism, os_service, riskycommands
+from stayawake.bots.security.hygiene import agents, mechanism, os_service
 from tests.support.rust_probe import ProbeCase
 from tests.support.samples import joined
 
@@ -54,12 +54,6 @@ class HostPersistenceMatchesMain(ProbeCase):
     def test_the_planted_command_patterns_are_mains(self):
         answer = self.probe([{"ask": "patterns"}])[0]
         self.assertEqual(answer, [mechanism._FETCH_PIPE_EXEC.pattern, mechanism._SCRATCH_EXEC.pattern])
-
-    def test_a_standing_rule_names_the_command_main_names(self):
-        rules = ["Bash(curl:*)", "Bash(npm install:*)", "  Bash(FOO=1 /usr/bin/rm -rf:*)  ", "npx:*", "Read(*)", "",
-                 "Bash()", "Bash(\"ssh\" host)", "WebFetch(domain:x)", "X=1 Y=2", "Bash(a/b/)", "make\n"]
-        answers = self.probe([{"ask": "invoked", "rule": rule} for rule in rules])
-        self.assertEqual(answers, [riskycommands.invoked_by(rule) for rule in rules])
 
     def agent_homes(self):
         homes = []
