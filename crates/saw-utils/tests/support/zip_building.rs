@@ -1,6 +1,5 @@
 //! Builds ZIP archives byte by byte for the archive reader's tests, and records where each
-//! structure sits for a test to corrupt one field. Each test file uses a part of it.
-#![allow(dead_code)]
+//! structure sits for a test to corrupt one field.
 
 use std::io::Write;
 
@@ -38,7 +37,8 @@ pub enum Layout {
     Zip64,
 }
 
-/// A built archive and the offsets of its structures.
+/// A built archive and the offsets of its structures. Each test file reads the offsets it corrupts.
+#[allow(dead_code)]
 pub struct Built {
     pub bytes: Vec<u8>,
     pub local_headers: Vec<usize>,
