@@ -5,6 +5,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, settings_with_origin, SettingEntry};
+use saw_git::settled_paths::settled_path;
 use saw_platform::files::presence::{exists, is_folder, is_regular_file};
 use saw_platform::files::{open_regular, read_regular, Follow};
 use saw_utils::characters::lowercase_text;
@@ -90,7 +91,7 @@ fn pointed_git_dir(repo: &Path, dot_git: &Path) -> Option<PathBuf> {
     file.take(MOST_POINTER_BYTES).read_to_end(&mut bytes).ok()?;
     let text: String = String::from_utf8_lossy(&bytes).chars().take(POINTER_CHARACTERS).collect();
     let target = text.strip_prefix("gitdir:")?;
-    Some(repo.join(stripped(target)))
+    settled_path(&repo.join(stripped(target)))
 }
 
 /// Tell whether a regular settings file is at a path. Takes the path. Returns the answer, or none
@@ -103,11 +104,14 @@ fn settings_file_present(path: &Path) -> Option<bool> {
 }
 
 /// List the settings files git reads for a repository itself: its shared `config` and, when that
-/// turns on `extensions.worktreeConfig`, its worktree's `config.worktree`. Takes what the check
-/// looks at and the repository. Returns them, or none for an unreadable git directory or a settings
-/// file that is there but is not a regular file.
+/// turns on `extensions.worktreeConfig`, its worktree's `config.worktree`, each settled into the
+/// path every process opens. Takes what the check looks at and the repository. Returns them, or
+/// none for an unreadable git directory, a path that does not settle, or a settings file that is
+/// there but is not a regular file.
 pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec<PathBuf>> {
-    let dot_git = repo.join(".git");
+    let repo = settled_path(repo)?;
+    let repo = repo.as_path();
+    let dot_git = settled_path(&repo.join(".git"))?;
     let git_dir = if is_folder(&dot_git).ok()? {
         dot_git
     } else if !is_file(&dot_git)? {
@@ -118,15 +122,15 @@ pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec
     let commondir = git_dir.join("commondir");
     let common = if is_file(&commondir)? {
         let named = read_regular(&commondir, MOST_COMMONDIR_BYTES, Follow::Links, None).ok()?;
-        git_dir.join(stripped(&String::from_utf8_lossy(&named)))
+        settled_path(&git_dir.join(stripped(&String::from_utf8_lossy(&named))))?
     } else {
         git_dir.clone()
     };
-    let shared = common.join("config");
+    let shared = settled_path(&common.join("config"))?;
     if !settings_file_present(&shared)? {
         return Some(Vec::new());
     }
-    let worktree = git_dir.join("config.worktree");
+    let worktree = settled_path(&git_dir.join("config.worktree"))?;
     let worktree_present = settings_file_present(&worktree);
     if worktree_present == Some(false) {
         return Some(vec![shared]);

@@ -36,8 +36,8 @@ impl Scopes {
 }
 
 /// List the settings files a `git config` read of the operator's settings takes, each relative
-/// path joined to git's working folder. Takes the scopes, the environment git runs in, the git
-/// program and git's working folder. Returns the files.
+/// path joined to git's working folder, the null device left out. Takes the scopes, the
+/// environment git runs in, the git program and git's working folder. Returns the files.
 pub fn operator_settings_files(scopes: Scopes, env: &BTreeMap<String, String>, git: &Path, working_folder: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     if scopes != Scopes::System {
@@ -46,7 +46,7 @@ pub fn operator_settings_files(scopes: Scopes, env: &BTreeMap<String, String>, g
     if scopes != Scopes::Global {
         files.extend(system_settings_file(env, git, scopes == Scopes::Both));
     }
-    files.into_iter().map(|file| working_folder.join(file)).collect()
+    files.into_iter().filter(|file| !is_null_device(file)).map(|file| working_folder.join(file)).collect()
 }
 
 /// List the global settings files git reads: none when `GIT_CONFIG_GLOBAL` is empty, that file when
@@ -82,7 +82,7 @@ pub fn system_settings_file(env: &BTreeMap<String, String>, git: &Path, honour_n
 }
 
 /// Tell whether git reads a boolean environment value as on: `true`, `yes` or `on` in any case, or
-/// a whole number that is not zero, in decimal, octal or hexadecimal, with an optional `k`, `m` or
+/// a whole number that is not zero, in decimal, octal, hexadecimal or binary, with an optional `k`, `m` or
 /// `g` unit. Takes the value. Returns the answer, false for a value git refuses.
 pub fn git_turns_on(value: &str) -> bool {
     let lowered = value.to_ascii_lowercase();
@@ -92,12 +92,27 @@ pub fn git_turns_on(value: &str) -> bool {
     let number = lowered.trim_start();
     let number = number.strip_suffix(['k', 'm', 'g']).unwrap_or(number);
     let digits = number.strip_prefix(['+', '-']).unwrap_or(number);
-    let (digits, radix) = match digits.strip_prefix("0x") {
-        Some(hex) => (hex, 16),
-        None if digits.len() > 1 && digits.starts_with('0') => (&digits[1..], 8),
-        None => (digits, 10),
+    let (digits, radix) = if let Some(hex) = digits.strip_prefix("0x") {
+        (hex, 16)
+    } else if let Some(binary) = digits.strip_prefix("0b") {
+        (binary, 2)
+    } else if digits.len() > 1 && digits.starts_with('0') {
+        (&digits[1..], 8)
+    } else {
+        (digits, 10)
     };
     !digits.is_empty() && digits.chars().all(|ch| ch.is_digit(radix)) && digits.chars().any(|ch| ch != '0')
+}
+
+/// Tell whether a settings path names the system's null device, which reads empty: `/dev/null`, or
+/// on Windows `nul` or `\\.\nul` in any case. Takes the path given to git. Returns the answer.
+pub fn is_null_device(path: &Path) -> bool {
+    if cfg!(windows) {
+        let lowered = path.to_string_lossy().to_ascii_lowercase();
+        matches!(lowered.as_str(), "nul" | r"\\.\nul" | "//./nul")
+    } else {
+        path == Path::new("/dev/null")
+    }
 }
 
 /// Tell whether something is at a settings file's path that git could not read: a folder, a pipe

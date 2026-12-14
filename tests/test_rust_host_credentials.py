@@ -188,6 +188,37 @@ class CredentialCheckMatchesMain(ProbeCase):
                 settings.mkdir() if kind == "folder" else os.mkfifo(settings)
                 self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
 
+    def test_repository_settings_reached_through_the_process_folder_leave_https_use_unknown_where_main_calls_it_unused(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        for kind in ("gitdir", "config"):
+            with self.subTest(kind=kind):
+                request = self.home(bus=found, repos=("planted",))
+                planted = Path(request["neutral"])
+                (planted / "g").mkdir()
+                (planted / "g" / "config").write_text("[credential]\n\thelper = !evil-helper\n")
+                (planted / "cfg").write_text("[credential]\n\thelper = !evil-helper\n")
+                repo = Path(request["env"]["HOME"], "planted")
+                if kind == "gitdir":
+                    repo.mkdir()
+                    (repo / ".git").write_text("gitdir: /proc/self/cwd/g\n")
+                else:
+                    self.repository(request, "planted", "")
+                    (repo / ".git" / "config").unlink()
+                    (repo / ".git" / "config").symlink_to("/proc/self/cwd/cfg")
+                self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
+
+    def test_a_helper_only_an_included_repository_file_sets_leaves_https_use_unknown_as_in_main(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found, repos=("included",))
+        self.repository(request, "included", "[include]\n\tpath = extra\n")
+        Path(request["env"]["HOME"], "included", ".git", "extra").write_text("[credential]\n\thelper = !evil-helper\n")
+        [mains] = self.main_answer(request)["issues"]
+        [answer] = self.probe_with_path([request])
+        for issue in (mains, *answer["issues"]):
+            self.assertIn("Could not tell whether HTTPS auth is in use", issue["detail"])
+
     @unittest.skipIf(os.geteuid() == 0, "root reads a mode-000 settings file")
     def test_a_home_settings_file_git_cannot_read_leaves_https_use_unknown_where_main_calls_it_unused(self):
         login = "/org/freedesktop/secrets/collection/login"

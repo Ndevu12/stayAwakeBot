@@ -66,10 +66,10 @@ fn the_system_settings_file_follows_gits_prefix_and_its_variables() {
 
 #[test]
 fn nosystem_is_on_where_git_reads_it_as_on() {
-    for on in ["1", "2", "-1", " 1", "010", "0x1", "1k", "true", "TRUE", "yes", "On"] {
+    for on in ["1", "2", "-1", " 1", "010", "0x1", "0b1", "0B10", "1k", "true", "TRUE", "yes", "On"] {
         assert!(git_turns_on(on), "{on:?}");
     }
-    for off in ["", "0", "00", "0x0", "false", "no", "off", "garbage"] {
+    for off in ["", "0", "00", "0x0", "0b0", "0b2", "false", "no", "off", "garbage"] {
         assert!(!git_turns_on(off), "{off:?}");
     }
 }

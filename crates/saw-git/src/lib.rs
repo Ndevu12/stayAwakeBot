@@ -20,6 +20,7 @@ pub mod operator_settings;
 pub mod own_view;
 pub mod owned_repository;
 pub mod repository_queries;
+pub mod settled_paths;
 pub mod program;
 pub mod stored;
 pub mod streaming;

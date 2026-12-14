@@ -7,6 +7,7 @@ use std::time::Duration;
 use saw_utils::program_text::{decoded_text, stripped};
 
 use crate::operator_scopes::{Scopes, operator_settings_files, there_but_unreadable};
+use crate::settled_paths::settled_path;
 use crate::{Context, Git, Request, prepare};
 
 /// How long each settings question may take, as main allows.
@@ -22,6 +23,11 @@ pub struct SettingEntry {
 }
 
 fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
+    let settled = match file {
+        Some(file) => Some(settled_path(file)?),
+        None => None,
+    };
+    let file = settled.as_deref();
     let mut untranslated = git.inherited.clone();
     untranslated.insert("LC_ALL".to_string(), "C".to_string());
     let mut request = Request::new(Context::OperatorConfig, None, args);
@@ -47,18 +53,28 @@ fn scope_file_unreadable(git: &Git, request: &Request) -> bool {
     let Ok(invocation) = prepare(request, Some(program), &git.folders, &git.inherited) else { return false };
     let working_folder = invocation.cwd.clone().unwrap_or_else(|| git.folders.neutral.clone());
     let files = operator_settings_files(Scopes::of(&request.args), &invocation.env, program, &working_folder);
-    files.iter().any(|file| there_but_unreadable(file))
+    files.iter().any(|file| settled_path(file).is_none_or(|settled| there_but_unreadable(&settled)))
 }
+
+/// The most bytes of one message git prints, its `warning: ` included.
+const MOST_MESSAGE_BYTES: usize = 4095;
 
 /// Tell whether git's untranslated standard error says it could not open a settings file, in the
 /// words of git's `warn_on_fopen_errors`: `warning: unable to access '<file>': <reason>`, at the
-/// start of the standard error or of one of its lines, the whole file named even when it holds a
-/// line break. Takes the standard error and the file named to git. Returns the answer.
+/// start of the standard error or of one of its lines. The file is written in git's printed form:
+/// each control character but a tab or a line break written `?`, and the message cut at git's
+/// limit. Takes the standard error and the file named to git. Returns the answer.
 pub fn git_could_not_read(stderr: &[u8], file: &Path) -> bool {
-    let mut warning = b"\nwarning: unable to access '".to_vec();
-    warning.extend_from_slice(file.as_os_str().as_encoded_bytes());
+    let mut warning = b"warning: unable to access '".to_vec();
+    warning.extend(file.as_os_str().as_encoded_bytes().iter().map(|byte| match byte {
+        b'\t' | b'\n' => *byte,
+        0..=0x1f | 0x7f => b'?',
+        _ => *byte,
+    }));
     warning.extend_from_slice(b"': ");
-    stderr.starts_with(&warning[1..]) || stderr.windows(warning.len()).any(|window| window == warning.as_slice())
+    warning.truncate(MOST_MESSAGE_BYTES);
+    let after_line_break = [b"\n".as_slice(), &warning].concat();
+    stderr.starts_with(&warning) || stderr.windows(after_line_break.len()).any(|window| window == after_line_break.as_slice())
 }
 
 /// List the settings `git config -z --show-origin` prints, in git's order. Takes the arguments

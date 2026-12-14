@@ -83,6 +83,34 @@ fn a_locked_settings_file_under_a_folder_with_a_line_break_in_its_name_is_unknow
 }
 
 #[test]
+fn gits_own_warning_for_a_locked_file_with_control_characters_in_its_name_is_matched() {
+    if running_as_root() {
+        eprintln!("skipped gits_own_warning_for_a_locked_file_with_control_characters_in_its_name_is_matched: root reads a mode-000 file");
+        return;
+    }
+    let isolated = Isolated::new("settings-control").unwrap();
+    let git = git_in(&isolated);
+    let file = isolated.file("c\x01\x1bd/config", HELPER).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+    let mut request = saw_git::Request::new(saw_git::Context::OperatorConfig, None, &["config", "--get-regexp", "credential"]);
+    request.settings_file = Some(&file);
+    let done = git.run(&request).unwrap();
+    let unknown = is_unknown(&git, &file);
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(git_could_not_read(&done.stderr, &file), "{}", String::from_utf8_lossy(&done.stderr));
+    assert!(unknown);
+}
+
+#[test]
+fn a_warning_longer_than_gits_limit_is_matched_as_git_cuts_it() {
+    let file = std::path::PathBuf::from(format!("/{}", "a".repeat(5000)));
+    let mut printed = b"warning: unable to access '/".to_vec();
+    printed.extend(std::iter::repeat_n(b'a', 4095 - printed.len()));
+    printed.push(b'\n');
+    assert!(git_could_not_read(&printed, &file));
+}
+
+#[test]
 fn gits_warning_naming_a_file_with_a_line_break_counts_whole() {
     let file = Path::new("/home/a\nb/config");
     assert!(git_could_not_read(b"warning: unable to access '/home/a\nb/config': Permission denied\n", file));
