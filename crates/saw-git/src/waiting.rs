@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::Git;
 use crate::exec_surface::config::{MAX_INCLUDE_DEPTH, list_config_file};
 use crate::git_dir_pointers::{common_dir_as_git_reads, gitfile_target_as_git_reads};
+use saw_platform::files::{Follow, head_and_tail};
 
 pub const MAX_WAIT_FILES: usize = 256;
 
@@ -80,13 +81,6 @@ fn owned_by_this_user(_path: &Path) -> bool {
     false
 }
 
-fn regular_text(path: &Path) -> Option<String> {
-    if !fs::metadata(path).ok()?.is_file() {
-        return None;
-    }
-    fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-}
-
 /// Tell whether a path is a git directory: a `HEAD` git accepts, and `objects` and `refs` folders
 /// in the common directory its `commondir` names. Takes the path. Returns the answer, false for a
 /// folder git waits on.
@@ -94,16 +88,32 @@ pub fn is_git_directory(path: &Path) -> bool {
     matches!(read_as_git_reads(path), GitDirectoryReading::Common(_))
 }
 
+/// The most bytes of `HEAD` git reads: its 256-byte buffer, less the NUL that ends it.
+const MOST_HEAD_BYTES_READ: u64 = 255;
+
+/// The first hex digits of a detached `HEAD`: a SHA-1 id, the shortest id git reads.
+const SHORTEST_ID_DIGITS: usize = 40;
+
+/// Tell whether git 2.56.1's `validate_headref` accepts a `HEAD` (git/git tag v2.56.1, commit
+/// 766ce5124ba6, `setup.c` 350-400). A link is accepted when it points into `refs/` (363-368).
+/// Anything else is opened and its first 255 bytes read (374-381): a symbolic ref is `ref:`, any
+/// run of git's whitespace, then `refs/` (386-391). git's whitespace is tab, line feed, carriage
+/// return and space alone (`sane-ctype.h` 40, `ctype.c` 21-23). A detached `HEAD` is one whose
+/// first 40 bytes are hex digits of either case, whatever follows them (396-397, `hex.c`
+/// `get_oid_hex_any` 43-51 and `get_hash_hex_algop` 8-19, `hex-ll.c` `hexval_table`). Takes the
+/// `HEAD`, never a pipe. Returns the answer.
 fn valid_head(head: &Path) -> bool {
     if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
         return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
     }
-    let Some(text) = regular_text(head) else { return false };
-    if let Some(named) = text.strip_prefix("ref:") {
-        return named.trim_start().starts_with("refs/");
+    let Ok((bytes, _)) = head_and_tail(head, MOST_HEAD_BYTES_READ, Follow::NoLinks) else { return false };
+    if let Some(named) = bytes.strip_prefix(b"ref:") {
+        let named = named.iter().position(|byte| !matches!(byte, b'\t' | b'\n' | b'\r' | b' ')).map_or(&[][..], |first| &named[first..]);
+        if named.starts_with(b"refs/") {
+            return true;
+        }
     }
-    let word = text.split_whitespace().next().unwrap_or("");
-    matches!(word.len(), 40 | 64) && word.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    bytes.get(..SHORTEST_ID_DIGITS).is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
 }
 
 /// What git, run by saw, meets when it opens a path to read it.

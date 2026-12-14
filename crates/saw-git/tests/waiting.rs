@@ -252,3 +252,64 @@ fn a_commondir_reaching_gits_own_descriptors_is_judged_as_git_meets_them() {
     }
     drop((held_reader, held_writer));
 }
+
+/// Make a bare git directory whose `HEAD` holds `head`, and tell whether it is a git directory.
+fn is_git_directory_with_head(isolated: &Isolated, name: &str, head: &[u8]) -> bool {
+    let git_dir = quiet_git_dir(isolated, &format!("{name}.git"));
+    fs::write(git_dir.join("HEAD"), head).unwrap();
+    is_git_directory(&git_dir)
+}
+
+#[test]
+fn head_is_accepted_exactly_as_git_accepts_it() {
+    let isolated = Isolated::new("waits-head-forms").unwrap();
+    let id = b"0123456789abcdef0123456789abcdef01234567";
+    let with = |before: &[u8], after: &[u8]| [before, &id[..], after].concat();
+    let accepted: Vec<Vec<u8>> = vec![
+        b"ref: refs/heads/main\n".to_vec(),
+        b"ref:refs/heads/main".to_vec(),
+        b"ref:\t\n\r refs/x".to_vec(),
+        [&b"ref:"[..], &[b' '; 246], b"refs/"].concat(),
+        with(b"", b"\n"),
+        id.to_ascii_uppercase(),
+        with(b"", b"junk"),
+        with(b"", b"\0junk"),
+        with(b"", &id[..24]),
+    ];
+    let rejected: Vec<Vec<u8>> = vec![
+        b"ref:\x0brefs/x".to_vec(),
+        b"ref:\x0crefs/x".to_vec(),
+        b"ref: heads/main".to_vec(),
+        b"ref refs/heads/main".to_vec(),
+        b"REF: refs/x".to_vec(),
+        [&b"ref:"[..], &[b' '; 247], b"refs/"].concat(),
+        with(b"  ", b""),
+        with(b"\t", b""),
+        id[..39].to_vec(),
+        [&id[..39], &b"g"[..]].concat(),
+        Vec::new(),
+    ];
+    for (index, head) in accepted.iter().enumerate() {
+        assert!(is_git_directory_with_head(&isolated, &format!("accepted{index}"), head), "{:?}", String::from_utf8_lossy(head));
+    }
+    for (index, head) in rejected.iter().enumerate() {
+        assert!(!is_git_directory_with_head(&isolated, &format!("rejected{index}"), head), "{:?}", String::from_utf8_lossy(head));
+    }
+}
+
+#[test]
+fn a_head_git_rejects_keeps_a_pipe_at_commondir_from_being_said_to_wait() {
+    let isolated = Isolated::new("waits-head-before-commondir").unwrap();
+    let linked = quiet_linked_git_dir(&isolated);
+    let tree = isolated.folder("tree").unwrap();
+    fs::write(tree.join(".git"), b"gitdir: ../common/worktrees/w\n").unwrap();
+    fs::remove_file(linked.join("commondir")).unwrap();
+    isolated.pipe("common/worktrees/w/commondir").unwrap();
+    let git = git_of(&isolated);
+    for head in [&b"  0123456789abcdef0123456789abcdef01234567\n"[..], b"\t0123456789abcdef0123456789abcdef01234567", b"ref:\x0brefs/heads/w"] {
+        fs::write(linked.join("HEAD"), head).unwrap();
+        assert!(!config_waits(&git, &tree), "{:?}", String::from_utf8_lossy(head));
+    }
+    fs::write(linked.join("HEAD"), b"0123456789ABCDEF0123456789abcdef01234567junk").unwrap();
+    assert!(config_waits(&git, &tree), "a detached HEAD git accepts");
+}
