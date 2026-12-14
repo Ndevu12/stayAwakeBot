@@ -67,8 +67,8 @@ pub fn global_settings_files(env: &BTreeMap<OsString, OsString>) -> Vec<PathBuf>
     xdg.into_iter().chain(home.map(|home| joined(home, "/.gitconfig"))).map(PathBuf::from).collect()
 }
 
-/// Write a folder's text followed by a tail, as git joins them, keeping the folder's bytes. Takes
-/// the folder and the tail. Returns the joined text.
+/// Join a folder and the tail git puts after it, the folder's bytes kept. Takes the folder and the
+/// tail. Returns the joined text.
 fn joined(folder: &OsStr, tail: &str) -> OsString {
     let mut text = folder.to_os_string();
     text.push(tail);
