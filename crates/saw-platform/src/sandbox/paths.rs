@@ -2,10 +2,13 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
+
+use crate::os_text::{os_string_of_text, os_text};
 
 /// Drop `.` parts and doubled separators from a path as `pathlib` does, keeping a start of exactly
 /// two separators. Takes the path. Returns it, `.` for an empty one.
@@ -199,4 +202,37 @@ pub fn expand_user(given: &str, home: &Path) -> PathBuf {
     let Some(found_text) = found.to_str() else { return found.join(tail.trim_start_matches('/')) };
     let expanded = format!("{}{tail}", found_text.trim_end_matches('/'));
     PathBuf::from(if expanded.is_empty() { "/".to_string() } else { expanded })
+}
+
+/// Expand a leading `~` or `~user` in a path the operating system holds, as Python's `expanduser`
+/// does with the text it holds for that path. Takes the path and the home to use for a bare `~`.
+/// Returns the path.
+pub fn expand_user_path(given: &Path, home: &Path) -> PathBuf {
+    match given.to_str() {
+        Some(text) => expand_user(text, home),
+        None => expand_user_path_with(given, home, &crate::account::home_of_user_named),
+    }
+}
+
+/// Expand a leading `~` or `~user` in a path the operating system holds, as Python's `expanduser`
+/// does with the text it holds for that path. Takes the path, the home to use for a bare `~` and the
+/// lookup of a user's home by the user's name in the operating system's form. Returns the path.
+pub fn expand_user_path_with(given: &Path, home: &Path, home_of_user: &dyn Fn(&OsStr) -> Option<PathBuf>) -> PathBuf {
+    let points = os_text(given.as_os_str()).code_points();
+    if points.first() != Some(&u32::from('~')) {
+        return given.to_path_buf();
+    }
+    let user_end = points.iter().position(|point| *point == u32::from('/')).unwrap_or(points.len());
+    let user = SurrogateText::from_code_points(points[1..user_end].to_vec());
+    let found = if user.view().is_empty() { Some(home.to_path_buf()) } else { os_string_of_text(&user).and_then(|name| home_of_user(&name)) };
+    let Some(found) = found else { return given.to_path_buf() };
+    let mut expanded = os_text(found.as_os_str()).code_points();
+    while expanded.last() == Some(&u32::from('/')) {
+        expanded.pop();
+    }
+    expanded.extend_from_slice(&points[user_end..]);
+    if expanded.is_empty() {
+        expanded.push(u32::from('/'));
+    }
+    os_string_of_text(&SurrogateText::from_code_points(expanded)).map_or_else(|| given.to_path_buf(), PathBuf::from)
 }

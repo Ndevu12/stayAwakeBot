@@ -38,7 +38,7 @@ fn path_from_hex(text: &str) -> Result<PathBuf, String> {
 }
 
 fn main() -> Result<(), String> {
-    let inherited: BTreeMap<String, String> = std::env::vars().collect();
+    let inherited: BTreeMap<std::ffi::OsString, std::ffi::OsString> = saw_platform::env::Environment::from_process().os_variables().clone();
     let mut out = io::stdout();
     for line in io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;

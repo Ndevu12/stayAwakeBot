@@ -41,7 +41,7 @@ impl Ledger {
         let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the current repository", switches: Switches::default() };
         let policy = resolve(&request).policy.expect("a policy");
         let policies = ["1", "2"].map(|digit| policy.fingerprint(&BuildIdentity::from_commit(&digit.repeat(40)).unwrap(), &AdvisoryDatabase::Absent).unwrap());
-        Ledger { git: Git::new(folders, inherited), folder: stores.records_folder(), record, policies, _isolated: isolated }
+        Ledger { git: Git::new(folders, saw_platform::env::os_variables_from(&inherited)), folder: stores.records_folder(), record, policies, _isolated: isolated }
     }
 
     fn records(&self) -> Records<'_> {

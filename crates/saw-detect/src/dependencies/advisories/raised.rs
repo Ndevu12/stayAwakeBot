@@ -85,5 +85,6 @@ pub fn type_name(value: &Value) -> &'static str {
         Value::Time(_) => "time",
         Value::Set(_) => "set",
         Value::Pair(_) => "tuple",
+        Value::Uid(_) => "UID",
     }
 }

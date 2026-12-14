@@ -46,8 +46,8 @@ impl Grader<'_> {
         if !hook.runs {
             return Ok(None);
         }
-        if (self.saws_own_hooks.claims_to_be_saws)(&text) {
-            return Ok(if (self.saws_own_hooks.is_exactly_saws)(&text) {
+        if (self.saws_own_hooks.claims_to_be_saws)(&text)? {
+            return Ok(if (self.saws_own_hooks.is_exactly_saws)(&text)? {
                 None
             } else {
                 Some(judged(Tier::Heuristic, "saw's own hook has been altered".to_string()))

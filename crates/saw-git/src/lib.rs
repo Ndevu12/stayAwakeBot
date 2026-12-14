@@ -8,17 +8,22 @@ pub mod blob_ids;
 pub mod contexts;
 pub mod exec_paths;
 pub mod exec_surface;
+pub mod git_dir_pointers;
+pub mod global_settings;
 pub mod history;
 pub mod history_tips;
+pub mod hook_scripts;
 pub mod inside_a_repository;
 pub mod lfs;
 pub mod merge;
 pub mod notice;
 pub mod object_batch;
+pub mod operator_scopes;
 pub mod operator_settings;
 pub mod own_view;
 pub mod owned_repository;
 pub mod repository_queries;
+pub mod settled_paths;
 pub mod program;
 pub mod stored;
 pub mod streaming;
@@ -36,6 +41,7 @@ pub use contexts::Context;
 pub use notice::Notice;
 pub use program::{is_standin, real_git};
 
+use saw_platform::env::environment_key;
 use saw_platform::programs::{self, Finished, Invocation, RunError};
 
 pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -116,8 +122,8 @@ pub struct Request<'a> {
     /// not UTF-8 reaches git unchanged. Only `git config` takes one.
     pub settings_file: Option<&'a Path>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
-    pub env: Option<&'a BTreeMap<String, String>>,
-    pub operator_repository_variables: Option<&'a BTreeMap<String, String>>,
+    pub env: Option<&'a BTreeMap<OsString, OsString>>,
+    pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
 }
@@ -131,7 +137,7 @@ impl<'a> Request<'a> {
 
 /// Prepare one request to run. Takes the request, the git program or none, saw's folders and the
 /// inherited environment. Returns the invocation, or why it does not run.
-pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Invocation, GitError> {
+pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Invocation, GitError> {
     let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
     let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
     if request.repo.is_some_and(|repo| repo.as_os_str().is_empty()) {
@@ -149,7 +155,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
         return refuse("paths are given only after `--`".into());
     }
-    let private_index = request.env.is_some_and(|env| env.get("GIT_INDEX_FILE").is_some_and(|v| !v.is_empty()));
+    let private_index = request.env.is_some_and(|env| env.iter().any(|(key, value)| environment_key(key) == "GIT_INDEX_FILE" && !value.is_empty()));
     let verdict = allowlist::judge(request.context, &request.args, private_index);
     if !verdict.refusal.is_empty() {
         return refuse(verdict.refusal);
@@ -157,6 +163,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     let (callers_globals, sub, mut rest) = allowlist::split(&request.args);
     if request.settings_file.is_some() && (sub != "config" || !request.paths.is_empty()) {
         return refuse("a settings file is given only to `git config`, without paths".into());
+    }
+    if request.settings_file.is_some() && request.repo.is_some() {
+        return refuse("a settings file is read only outside any repository".into());
     }
     if request.settings_file.is_some_and(|file| !file.is_absolute()) {
         return refuse("a settings file is named by its whole path".into());
@@ -217,14 +226,14 @@ fn os_path(bytes: &[u8]) -> std::ffi::OsString {
 
 /// Run one git command. Takes the request, the git program or none, saw's folders and the inherited
 /// environment. Returns what git did, whatever its exit code, or why it gave no answer.
-pub(crate) fn run(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Finished, GitError> {
+pub(crate) fn run(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Finished, GitError> {
     let invocation = prepare(request, git, folders, inherited)?;
     programs::run(&invocation).map_err(GitError::NotRun)
 }
 
 /// Run one git command that must succeed. Takes the same as `run`. Returns its standard output, or
 /// why there is none.
-pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Vec<u8>, GitError> {
+pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Vec<u8>, GitError> {
     let done = run(request, git, folders, inherited)?;
     if done.succeeded() { Ok(done.stdout) } else { Err(GitError::Failed(done)) }
 }
@@ -235,13 +244,13 @@ pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherite
 pub struct Git {
     pub program: Option<PathBuf>,
     pub folders: Folders,
-    pub inherited: BTreeMap<String, String>,
+    pub inherited: BTreeMap<OsString, OsString>,
 }
 
 impl Git {
     /// Build the git handle. Takes saw's folders and the inherited environment. Returns the handle,
     /// with the git saw runs found on that environment's PATH.
-    pub fn new(folders: Folders, inherited: BTreeMap<String, String>) -> Self {
+    pub fn new(folders: Folders, inherited: BTreeMap<OsString, OsString>) -> Self {
         Git { program: real_git(&inherited), folders, inherited }
     }
 
@@ -309,11 +318,12 @@ impl Pass {
     }
 }
 
-/// Tell whether a request is a `git config` read of named settings only: global, system, a named
-/// file or a blob. Takes the request. Returns the answer.
+/// Tell whether a request is a `git config` read of named settings only, run outside any
+/// repository: global, system, a named file or a blob. Takes the request. Returns the answer.
 pub fn reads_named_configuration_only(request: &Request) -> bool {
     let (_, sub, rest) = allowlist::split(&request.args);
-    sub == "config"
+    request.repo.is_none()
+        && sub == "config"
         && (request.settings_file.is_some()
             || rest.iter().any(|flag| {
                 matches!(flag.as_str(), "--global" | "--system" | "--file" | "-f" | "--blob")

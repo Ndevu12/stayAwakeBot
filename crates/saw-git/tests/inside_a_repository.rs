@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ impl Places {
     fn new(name: &str) -> Places {
         let isolated = Isolated::new(name).unwrap();
         let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-        let git = Git::new(folders, isolated.sandbox().env().variables().clone());
+        let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
         Places { isolated, git }
     }
 
@@ -166,20 +167,20 @@ fn git_is_asked_with_messages_untranslated_and_the_search_crossing_filesystems()
     let places = Places::new("asking");
     let plain = places.folder("plain");
     for (inherited_value, spelled) in [(None, "1"), (Some("1"), "true"), (Some("true"), "1")] {
-        let mut inherited: BTreeMap<String, String> = places.git.inherited.clone();
+        let mut inherited: BTreeMap<OsString, OsString> = places.git.inherited.clone();
         inherited.insert(MESSAGE_LANGUAGE.into(), "fr".into());
         inherited.insert("LC_ALL".into(), "fr_FR.UTF-8".into());
         if let Some(value) = inherited_value {
             inherited.insert(ACROSS_FILESYSTEMS.into(), value.into());
         }
         let asking = asking_from_anywhere(&inherited);
-        assert_eq!(asking.get(MESSAGE_LANGUAGE), None);
-        assert_eq!(asking.get("LC_ALL").map(String::as_str), Some("C"));
-        assert_eq!(asking.get(ACROSS_FILESYSTEMS).map(String::as_str), Some(spelled));
+        assert_eq!(asking.get(OsStr::new(MESSAGE_LANGUAGE)), None);
+        assert_eq!(asking.get(OsStr::new("LC_ALL")).and_then(|value| value.to_str()), Some("C"));
+        assert_eq!(asking.get(OsStr::new(ACROSS_FILESYSTEMS)).and_then(|value| value.to_str()), Some(spelled));
         let program = places.git.program.as_deref();
         let invocation = git::prepare(&repository_question(&plain, &asking), program, &places.git.folders, &inherited).unwrap();
-        assert_eq!(invocation.env.get(ACROSS_FILESYSTEMS).map(String::as_str), Some(spelled));
-        assert_eq!(invocation.env.get(MESSAGE_LANGUAGE), None);
+        assert_eq!(invocation.env.get(OsStr::new(ACROSS_FILESYSTEMS)).and_then(|value| value.to_str()), Some(spelled));
+        assert_eq!(invocation.env.get(OsStr::new(MESSAGE_LANGUAGE)), None);
         assert_eq!(&invocation.args[invocation.args.len() - ASKED.len()..], ASKED);
         assert_eq!(invocation.leading_args[..2], [std::ffi::OsString::from("-C"), plain.as_os_str().to_os_string()]);
     }
