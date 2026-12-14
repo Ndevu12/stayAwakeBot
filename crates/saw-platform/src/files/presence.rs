@@ -1,10 +1,12 @@
 //! Answers whether a path is there, what it is, and whether it can be read, without opening anything
 //! that is not a folder or a regular file.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::sandbox::paths::real_path;
 
@@ -89,6 +91,26 @@ pub fn names_in(folder: &Path) -> io::Result<Vec<OsString>> {
 pub fn folders_in(folder: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
     entries.filter_map(Result::ok).map(|entry| entry.path()).filter(|path| path.is_dir()).collect()
+}
+
+/// Read a file name as Python's text. Takes the name. Returns the text, with lone surrogates kept.
+pub fn name_text(name: &OsStr) -> SurrogateText {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        saw_utils::encodings::surrogate_escape::decoded(name.as_bytes())
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        wide_text(&name.encode_wide().collect::<Vec<u16>>())
+    }
+}
+
+/// Read UTF-16 units as Python's text. Takes the units. Returns the text, with lone surrogates kept.
+pub fn wide_text(units: &[u16]) -> SurrogateText {
+    let points = char::decode_utf16(units.iter().copied()).map(|unit| unit.map_or_else(|lone| u32::from(lone.unpaired_surrogate()), u32::from)).collect();
+    SurrogateText::from_code_points(points)
 }
 
 fn present(found: io::Result<fs::Metadata>) -> io::Result<Option<fs::Metadata>> {
