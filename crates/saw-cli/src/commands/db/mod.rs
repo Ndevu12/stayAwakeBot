@@ -13,6 +13,9 @@ use saw_utils::local_time::Now;
 
 use crate::arguments::{Command, Parsed};
 
+/// The exit status of a command that stopped on an exception, as main's.
+const DID_NOT_RUN: u8 = 4;
+
 /// What a `saw db` run needs from the program that starts it.
 pub struct DbRun<'a> {
     /// The environment the run reads saw's folders from.

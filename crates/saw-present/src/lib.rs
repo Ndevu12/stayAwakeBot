@@ -2,6 +2,7 @@
 
 pub mod advisory_database;
 pub mod advisory_database_json;
+pub mod advisory_update_json;
 pub mod command_line;
 pub mod scan_output;
 pub mod text_wrap;

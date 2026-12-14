@@ -1,5 +1,5 @@
-//! The words the engine and the renderers share about the offline advisory database: its health,
-//! what stands against relying on it, and what an update wrote or why it stopped.
+//! The words the engine and the renderers share about the offline advisory database: its health
+//! and what stands against relying on it.
 
 use saw_utils::data_value::Value;
 use saw_utils::numbers::UnboundedInt;
@@ -74,21 +74,4 @@ pub enum CacheProblem {
     AgeUnknown,
     /// The database is older than the operator allows.
     TooOld { age_days: i64, most_days: String },
-}
-
-/// One ecosystem an update wrote, with its counts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UpdatedEcosystem {
-    pub ecosystem: String,
-    pub malicious: usize,
-    pub vulnerabilities: usize,
-}
-
-/// Why an update stopped: a request it cannot carry out, or a failure on the way.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum UpdateStopped {
-    /// The request named something saw cannot update, as main's `ValueError` family does.
-    Refused { exception: String, text: String },
-    /// The download, the reading or the writing failed.
-    Failed { exception: String, text: String },
 }

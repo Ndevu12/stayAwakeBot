@@ -14,8 +14,17 @@ def _subparser(parser: argparse.ArgumentParser, name: str) -> argparse.ArgumentP
 
 
 def main_parser() -> argparse.ArgumentParser:
-    """Build main's parser with the options the rebuild adds beyond main: `saw db status --json`."""
+    """Build main's parser with the options the rebuild adds beyond main: `--json` on `saw db update`
+    and `saw db status`."""
     parser = dispatch.build_parser()
+    update = _subparser(_subparser(parser, "db"), "update")
+    update.add_argument("--json", action="store_true", help="machine-readable output")
+    update.epilog = examples_block([
+        ("saw db update", "every supported ecosystem"),
+        ("saw db update -e npm -e pypi", "just npm + PyPI"),
+        ("saw db update --cache-dir ./advisories", "into a specific cache"),
+        ("saw db update --json", "what the update did, for a program to read"),
+    ])
     status = _subparser(_subparser(parser, "db"), "status")
     status.add_argument("--json", action="store_true", help="machine-readable output")
     status.epilog = examples_block([

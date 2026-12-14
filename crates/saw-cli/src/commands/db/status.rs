@@ -7,7 +7,7 @@ use saw_model::advisory_cache::CacheReading;
 use saw_present::advisory_database::{absent_report, did_not_complete, health_report, problem_line};
 use saw_present::advisory_database_json::health_json;
 
-use super::DbRun;
+use super::{DID_NOT_RUN, DbRun};
 use crate::arguments::{Command, Opt, Parsed, Value};
 use crate::arguments::value_types::whole_number;
 use crate::commands::shared_options;
@@ -35,9 +35,6 @@ pub fn command() -> Command {
         ..Command::default()
     }
 }
-
-/// The exit status of a command that stopped on an exception, as main's.
-const DID_NOT_RUN: u8 = 4;
 
 /// Report the advisory database's health. Takes the parsed line, what the run needs, and the
 /// output and error streams. Returns the exit status.

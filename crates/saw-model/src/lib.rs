@@ -1,6 +1,7 @@
 //! The shared vocabulary of saw: requests, subjects, findings, verdicts and judgements.
 
 pub mod advisory_cache;
+pub mod advisory_update;
 pub mod documents;
 pub mod events;
 pub mod finding;

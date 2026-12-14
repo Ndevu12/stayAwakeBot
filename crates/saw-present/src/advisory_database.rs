@@ -1,7 +1,8 @@
 //! Words `saw db update` and `saw db status` as main does: what an update wrote or why it stopped,
 //! the database's health, and each reason it cannot be relied on.
 
-use saw_model::advisory_cache::{CacheHealth, CacheProblem, ManifestField, UpdateStopped, UpdatedEcosystem};
+use saw_model::advisory_cache::{CacheHealth, CacheProblem, ManifestField};
+use saw_model::advisory_update::{UpdateStopped, UpdatedEcosystem};
 use saw_ui::icons::{FAIL, META};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{PLAIN_LIMIT, plain};

@@ -1,11 +1,12 @@
 //! Tests for wording `saw db update` and `saw db status` as main does.
 
-use saw_model::advisory_cache::{CacheProblem, UpdateStopped, UpdatedEcosystem};
+use saw_model::advisory_cache::CacheProblem;
+use saw_model::advisory_update::{UpdateStopped, UpdatedEcosystem};
 use saw_present::advisory_database::{problem_line, update_report, update_stopped};
 
 #[test]
 fn an_update_lists_each_ecosystem_and_the_total() {
-    let updated = [UpdatedEcosystem { ecosystem: "npm".into(), malicious: 2, vulnerabilities: 10 }, UpdatedEcosystem { ecosystem: "pypi".into(), malicious: 0, vulnerabilities: 1 }];
+    let updated = [UpdatedEcosystem { ecosystem: "npm".into(), count: 12, malicious: 2, vulnerabilities: 10 }, UpdatedEcosystem { ecosystem: "pypi".into(), count: 1, malicious: 0, vulnerabilities: 1 }];
     let report = update_report(&updated, "/cache");
     let lines: Vec<&str> = report.lines().collect();
     assert_eq!(lines[1], "  npm             2 malicious \u{b7}     10 vulnerabilities");

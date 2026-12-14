@@ -108,7 +108,40 @@ class DbCommandMatchesMain(ProbeCase):
                 sides[side] = self.probe([request])[0]
             sides[side]["stdout"] = sides[side]["stdout"].replace(str(folder), "<cache>")
         self.assertEqual(sides["rust"], sides["main"])
+        self._update_json_matches_main(name, argv, archives, refused, sides["main"])
         return self.work / name / "main", self.work / name / "rust", sides["main"]
+
+    def _update_json_matches_main(self, name: str, argv: list, archives: dict, refused: dict, text: dict):
+        """Run the same update with `--json` and compare it with main's own update results on the
+        same archives, its error with main's words, and its exit with the text's."""
+        folder = self.work / name / "rust-json"
+        request = {"argv": argv + ["--cache-dir", str(folder), "--json"], "env": self._environment({}),
+                   "archives": self._served(archives), "refusals": refused, "now": _SAVED_NOW}
+        answer = self.probe([request])[0]
+        self.assertEqual([answer["status"], answer["stderr"]], [text["status"], text["stderr"]])
+        document = json.loads(answer["stdout"])
+        asked = [argv[index + 1] for index, word in enumerate(argv) if word == "-e"]
+        expected = []
+        for ecosystem in db.resolved_ecosystems(asked):
+            bucket = db._OSV_BUCKETS.get(ecosystem)
+            if bucket is None or bucket in refused:
+                break
+            try:
+                result = db.update_ecosystem(ecosystem, self.work / name / "main-results", fetch=lambda wanted: archives[wanted])
+            except ValueError:
+                break
+            expected.append({key: result[key] for key in ("ecosystem", "count", "malicious", "vulnerabilities")} | {"error": None})
+        written = [entry for entry in document["ecosystems"] if entry["error"] is None]
+        self.assertEqual(written, expected)
+        error = document["error"]
+        if error is None:
+            self.assertEqual([document["verdict"], document["run"], len(written)], ["updated", None, len(document["ecosystems"])])
+            self.assertEqual(document["snapshot"], json.loads((folder / "manifest.json").read_text())["snapshot"])
+        else:
+            worded = f"saw db update: {error['message']}" if error["kind"] in ("ValueError", "UnicodeDecodeError") \
+                else f"saw db update failed: {error['kind']}: {error['message']}"
+            self.assertEqual(text["stderr"], worded + "\n")
+            self.assertEqual(document["verdict"], "partly-updated" if written else "failed")
 
     def _status(self, argv: list, extra: dict = None) -> dict:
         environment = self._environment(extra or {})
@@ -210,6 +243,6 @@ class DbCommandMatchesMain(ProbeCase):
         self._status(["db", "status", "--cache-dir", str(corrupt)])
 
     def test_db_alone_and_a_refused_command_line_print_as_main_does(self):
-        for argv in (["db"], ["db", "update", "--json"], ["db", "update", "-e"]):
+        for argv in (["db"], ["db", "nope"]):
             with self.subTest(argv):
                 self._status(argv, {"COLUMNS": "100"})
