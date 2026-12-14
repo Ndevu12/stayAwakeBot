@@ -1,6 +1,7 @@
 //! What saw reads on the developer's own machine, the types every host check returns, and the audit
 //! document assembled from them.
 
+pub mod app_bundle;
 pub mod app_data;
 pub mod autorun;
 pub mod credentials;

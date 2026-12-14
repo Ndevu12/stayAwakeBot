@@ -8,6 +8,7 @@ mod disk;
 mod error_names;
 mod error_reason;
 mod glob;
+mod path_glob;
 pub mod presence;
 mod top_down;
 mod walk;
@@ -19,7 +20,8 @@ pub use disk::{Disk, LocalDisk};
 pub use error_names::error_kind_name;
 pub use error_reason::error_reason;
 pub use glob::glob;
-pub use top_down::walk_folders;
+pub use path_glob::glob_under;
+pub use top_down::{walk_folders, walk_tree};
 pub use walk::{walk, LinkMet, Walk};
 pub use windows::{windows, Window};
 #[cfg(any(unix, windows))]
