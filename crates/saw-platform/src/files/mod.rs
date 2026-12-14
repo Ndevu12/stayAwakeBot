@@ -4,21 +4,25 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
+mod canonical;
 mod disk;
 mod error_names;
 mod error_reason;
 mod glob;
+mod path_glob;
 mod top_down;
 mod walk;
 mod windows;
 #[cfg(unix)]
 mod path_text;
 
+pub use canonical::{canonical_id, CanonicalId};
 pub use disk::{Disk, LocalDisk};
 pub use error_names::error_kind_name;
 pub use error_reason::error_reason;
 pub use glob::glob;
-pub use top_down::walk_folders;
+pub use path_glob::glob_under;
+pub use top_down::{walk_folders, walk_tree};
 pub use walk::{walk, LinkMet, Walk};
 pub use windows::{windows, Window};
 #[cfg(unix)]
@@ -32,7 +36,7 @@ pub enum Follow {
 }
 
 /// The identity of a file on disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FileId {
     pub device: u64,
     pub inode: u64,
