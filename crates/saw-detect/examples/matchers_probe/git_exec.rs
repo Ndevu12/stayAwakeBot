@@ -42,7 +42,7 @@ pub fn surface(value: &Json) -> ExecSurface {
 /// Stand in for the checks that tell saw's own hooks. Returns them.
 pub fn stand_in_saws_own_hooks() -> SawsOwnHooks {
     SawsOwnHooks {
-        claims_to_be_saws: Box::new(|text| text.contains("STAND-IN SAW HOOK")),
-        is_exactly_saws: Box::new(|text| text.contains("STAND-IN UNALTERED")),
+        claims_to_be_saws: Box::new(|text| Ok(text.contains("STAND-IN SAW HOOK"))),
+        is_exactly_saws: Box::new(|text| Ok(text.contains("STAND-IN UNALTERED"))),
     }
 }

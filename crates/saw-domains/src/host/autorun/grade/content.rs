@@ -72,7 +72,7 @@ pub fn content_signal(entry: &AutorunEntry, read_referenced: bool, judges: &Cont
             signal.decisive(SAW_HOOK_FOREIGN);
         }
     }
-    for shape in (judges.windows_shapes)(entry) {
+    for shape in (judges.windows_shapes)(entry)? {
         signal.decisive(&shape);
     }
     if detect_dropper(&text)?.is_some() {

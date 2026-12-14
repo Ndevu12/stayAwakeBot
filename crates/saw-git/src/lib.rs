@@ -12,6 +12,7 @@ pub mod git_dir_pointers;
 pub mod global_settings;
 pub mod history;
 pub mod history_tips;
+pub mod hook_scripts;
 pub mod inside_a_repository;
 pub mod lfs;
 pub mod merge;

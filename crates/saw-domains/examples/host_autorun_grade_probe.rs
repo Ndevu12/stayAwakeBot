@@ -112,7 +112,7 @@ fn graded(request: &Value) -> Value {
     let attribution = attribution_from(&request["attribution"]);
     let hooks = Hooks { claims_ours: request["claims_ours"].as_bool().unwrap_or(false), in_managed_dir: request["in_managed_dir"].as_bool().unwrap_or(false) };
     let shapes = texts(&request["windows_shapes"]);
-    let windows_shapes = move |_: &AutorunEntry| shapes.clone();
+    let windows_shapes = move |_: &AutorunEntry| Ok(shapes.clone());
     let disk = LocalDisk::new(PathBuf::from(text(&request["home"])));
     let judges = ContentJudges { saw_hooks: &hooks, windows_shapes: &windows_shapes, disk: &disk };
     let signal = match content_signal(&entry, request["read_referenced"].as_bool().unwrap_or(false), &judges) {
