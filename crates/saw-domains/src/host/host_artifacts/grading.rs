@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::files::presence::{Grade, grade, is_folder, names_in};
 
-use super::findings::{self, CONTENT_INFECTED_ID, Finding, NOT_CLEARED, could_not_read};
+use super::findings::{self, CONTENT_INFECTED_ID, NOT_CLEARED, could_not_read};
+use crate::host::models::HygieneIssue;
 use super::probe::{Weak, WeakKind, look_over_the_host};
 use super::{ArtifactJudges, HostFacts};
 
@@ -13,13 +14,13 @@ const NPM_CACHE_BOOKKEEPING: [&str; 5] = ["_cacache", "_logs", "_npx", "_locks",
 
 /// A finding from one content scan, and whether that scan read the place in full and found nothing.
 struct Scanned {
-    finding: Finding,
+    finding: HygieneIssue,
     found_clean: bool,
 }
 
 /// Grade the staged files on the host. Takes the host's facts, the other parts' answers, whether to
 /// scan what is found, and the places the staging kit look could not read. Returns the findings.
-pub fn graded_drop_files(host: &HostFacts, judges: &dyn ArtifactJudges, verify: bool, also_unread: &[PathBuf]) -> Vec<Finding> {
+pub fn graded_drop_files(host: &HostFacts, judges: &dyn ArtifactJudges, verify: bool, also_unread: &[PathBuf]) -> Vec<HygieneIssue> {
     let evidence = look_over_the_host(host, judges);
     let found = evidence.strong.len() + evidence.weak.len();
     let mut unread: Vec<PathBuf> = Vec::new();
@@ -28,7 +29,7 @@ pub fn graded_drop_files(host: &HostFacts, judges: &dyn ArtifactJudges, verify: 
             unread.push(path.clone());
         }
     }
-    let mut extra: Vec<Finding> = if unread.is_empty() { Vec::new() } else { vec![could_not_read(&unread)] };
+    let mut extra: Vec<HygieneIssue> = if unread.is_empty() { Vec::new() } else { vec![could_not_read(&unread)] };
     if found == 0 {
         return extra;
     }
@@ -94,12 +95,12 @@ fn toolchains(staged: &[&Weak]) -> usize {
 /// Scan every candidate and grade the finding by what the scans found. Takes the finding, the
 /// candidates, the findings for a clean and for an incomplete read, and the scanner. Returns one.
 fn escalate_with_scan(
-    issue: Finding,
+    issue: HygieneIssue,
     weak: &[&Weak],
-    found_clean: Option<Finding>,
-    not_read_in_full: Option<Finding>,
+    found_clean: Option<HygieneIssue>,
+    not_read_in_full: Option<HygieneIssue>,
     judges: &dyn ArtifactJudges,
-) -> Finding {
+) -> HygieneIssue {
     let mut every_place_clean = !weak.is_empty();
     let mut first_failure: Option<(&Path, String)> = None;
     for item in weak {

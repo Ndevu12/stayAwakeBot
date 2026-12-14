@@ -6,7 +6,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use saw_domains::host::host_artifacts::{ArtifactJudges, Finding, FolderScan, HostFacts, check_host_artifacts, global_folders};
+use saw_domains::host::models::HygieneIssue;
+use saw_domains::host::host_artifacts::{ArtifactJudges, FolderScan, HostFacts, check_host_artifacts, global_folders, host_drop_files_outcome};
+use saw_domains::host::outcome::CheckState;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Isolated;
 
@@ -48,7 +50,7 @@ fn host_in(isolated: &Isolated) -> HostFacts {
     }
 }
 
-fn ids(found: &[Finding]) -> Vec<&str> {
+fn ids(found: &[HygieneIssue]) -> Vec<&str> {
     found.iter().map(|finding| finding.id.as_str()).collect()
 }
 
@@ -152,4 +154,22 @@ fn a_declared_prefix_is_looked_in_only_when_absolute_and_normal() {
         host.environment = Environment::from_variables([("PREFIX".to_string(), declared)].into());
         assert_eq!(global_folders(&host).contains(&prefix.join("lib").join("node")), looked_in);
     }
+}
+
+#[test]
+fn the_check_runs_as_an_audit_check_and_says_what_it_found() {
+    let isolated = Isolated::new("host-artifacts-outcome").expect("sandbox");
+    let host = host_in(&isolated);
+    isolated.folder("home/.node_modules").expect("folder");
+    let outcome = host_drop_files_outcome(&host, &SetJudges::default(), false);
+    assert_eq!((outcome.label.as_str(), outcome.state), ("host drop-files", CheckState::Found));
+}
+
+#[test]
+fn the_facts_of_this_host_come_from_its_environment() {
+    let isolated = Isolated::new("host-artifacts-facts").expect("sandbox");
+    let facts = HostFacts::of_this_host(isolated.sandbox().env().clone(), isolated.root().to_path_buf());
+    assert_eq!(facts.home, isolated.root().join("home"));
+    assert_eq!(facts.temp_folder, isolated.root().join("tmp"));
+    assert_eq!(facts.windows, cfg!(windows));
 }

@@ -7,6 +7,7 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use saw_platform::files::presence::canonical_id;
 use saw_platform::search_paths::variable;
 use saw_utils::posix_paths::{code_points, normalised};
+use saw_utils::windows_paths;
 
 use super::HostFacts;
 
@@ -61,33 +62,10 @@ fn usable_prefix(raw: &str, windows: bool) -> bool {
         return false;
     }
     if windows {
-        return windows_normal_and_absolute(raw);
+        return windows_paths::is_absolute(raw) && windows_paths::normalised(raw) == raw;
     }
     let points = code_points(raw);
     raw.starts_with('/') && normalised(&points) == points
-}
-
-/// Tell whether a Windows path is absolute and equal to what `ntpath.normpath` makes of it.
-fn windows_normal_and_absolute(raw: &str) -> bool {
-    if raw.contains('/') {
-        return false;
-    }
-    let rest = if let Some(unc) = raw.strip_prefix("\\\\") {
-        let mut parts = unc.splitn(3, '\\');
-        let (server, share, rest) = (parts.next(), parts.next(), parts.next());
-        if server.is_none_or(str::is_empty) || share.is_none_or(str::is_empty) {
-            return false;
-        }
-        match rest {
-            None => return true,
-            Some(rest) => rest,
-        }
-    } else if raw.get(1..3) == Some(":\\") {
-        &raw[3..]
-    } else {
-        return false;
-    };
-    rest.is_empty() || rest.split('\\').all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 /// Keep one path per real folder, then put them in the order of their names.

@@ -8,14 +8,15 @@ use saw_platform::files::{Follow, identity};
 
 use super::findings::staging_kit_finding;
 use super::locations::global_folders;
-use super::{ArtifactJudges, Finding, HostFacts};
+use super::{ArtifactJudges, HostFacts};
+use crate::host::models::HygieneIssue;
 
 const STILL_HERE: &str = "It is still on this host, and that worm ran on this host at some point.";
 
 /// Find the staging kit findings: one for a kit in place, one for a kit saw harden could not finish
 /// removing and one for a kit it moved aside. Takes the host's facts and the kit reader. Returns
 /// them, and the folders that could not be read.
-pub fn staging_kit_findings(host: &HostFacts, judges: &dyn ArtifactJudges) -> (Vec<Finding>, Vec<PathBuf>) {
+pub fn staging_kit_findings(host: &HostFacts, judges: &dyn ArtifactJudges) -> (Vec<HygieneIssue>, Vec<PathBuf>) {
     let (mut in_place, mut left, mut aside, mut unread) = (false, false, false, Vec::new());
     for location in global_folders(host) {
         let looked = (|| -> io::Result<()> {
