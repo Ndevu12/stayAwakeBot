@@ -1,0 +1,57 @@
+//! Reads the operator's git settings outside any repository: the entries a query matches, each with
+//! where it was set, and whether a named settings file turns one setting on.
+
+use std::path::Path;
+use std::time::Duration;
+
+use saw_utils::program_text::{decoded_text, stripped};
+
+use crate::{Context, Git, Request};
+
+/// How long each settings question may take, as main allows.
+const SETTINGS_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// One setting git printed: where it was set, its key, and its value, none for a key written
+/// without one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingEntry {
+    pub origin: String,
+    pub key: String,
+    pub value: Option<String>,
+}
+
+fn answered(git: &Git, args: &[&str]) -> Option<String> {
+    let mut request = Request::new(Context::OperatorConfig, None, args);
+    request.timeout = SETTINGS_TIMEOUT;
+    let done = git.run(&request).ok()?;
+    matches!(done.code, Some(0 | 1)).then(|| decoded_text(&done.stdout))
+}
+
+/// List the settings `git config -z --show-origin` prints, in git's order. Takes the arguments
+/// that follow `--show-origin`. Returns the entries, or none when git could not read the settings.
+pub fn settings_with_origin(git: &Git, args: &[&str]) -> Option<Vec<SettingEntry>> {
+    let mut asked = vec!["config", "-z", "--show-origin"];
+    asked.extend_from_slice(args);
+    let printed = answered(git, &asked)?;
+    let fields: Vec<&str> = printed.split('\0').collect();
+    Some(
+        fields
+            .chunks_exact(2)
+            .map(|pair| {
+                let (key, value) = match pair[1].split_once('\n') {
+                    Some((key, value)) => (key, Some(value.to_string())),
+                    None => (pair[1], None),
+                };
+                SettingEntry { origin: pair[0].to_string(), key: key.to_string(), value }
+            })
+            .collect(),
+    )
+}
+
+/// Tell whether a settings file turns a boolean setting on, as `git config --type=bool --get`
+/// reads it. Takes the file and the key. Returns the answer, or none when git could not read it.
+pub fn file_turns_on(git: &Git, file: &Path, key: &str) -> Option<bool> {
+    let file = file.display().to_string();
+    let printed = answered(git, &["config", "--file", &file, "--type=bool", "--get", key])?;
+    Some(stripped(&printed) == "true")
+}

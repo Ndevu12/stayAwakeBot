@@ -2,6 +2,7 @@
 
 pub mod programs;
 pub mod account;
+pub mod credential_stores;
 pub mod clock;
 pub mod env;
 pub mod files;
