@@ -7,7 +7,7 @@ use saw_domains::host::mechanism::git_config::{
     check_git_config_execution, git_config_predicate, global_git_config_paths, global_settings, list_global_settings, GlobalSettingsListing,
 };
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install, settings_command, SawsHookInstall};
-use saw_domains::host::models::ids_of;
+use saw_domains::host::models::{ids_of, SCRATCH_ROOTS};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -88,7 +88,8 @@ fn settings_that_exist_but_were_not_listed_leave_the_check_short() {
 #[test]
 fn git_lists_the_global_configuration_it_is_pointed_at() {
     let isolated = Isolated::new("git-listed").unwrap();
-    let config = isolated.file("global.gitconfig", b"[core]\n\tfsmonitor = /tmp/m\n").unwrap();
+    let monitor = format!("{}/m", SCRATCH_ROOTS[0]);
+    let config = isolated.file("global.gitconfig", format!("[core]\n\tfsmonitor = {monitor}\n").as_bytes()).unwrap();
     let mut variables = isolated.sandbox().env().variables().clone();
     variables.insert("GIT_CONFIG_GLOBAL".into(), config.display().to_string());
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral").unwrap() };
@@ -97,6 +98,6 @@ fn git_lists_the_global_configuration_it_is_pointed_at() {
         return;
     }
     let settings = global_settings(&list_global_settings(&git));
-    assert_eq!(settings, pairs(&[("core.fsmonitor", "/tmp/m")]));
+    assert_eq!(settings, pairs(&[("core.fsmonitor", monitor.as_str())]));
     assert_eq!(ids_of(&check_git_config_execution(&settings, &isolated.sandbox().env().home(), None).unwrap()), ["git-fsmonitor-command"]);
 }
