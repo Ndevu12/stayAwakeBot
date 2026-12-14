@@ -63,6 +63,12 @@ impl From<&str> for SurrogateText {
     }
 }
 
+impl From<&String> for SurrogateText {
+    fn from(text: &String) -> SurrogateText {
+        SurrogateText::Text(text.clone())
+    }
+}
+
 impl From<String> for SurrogateText {
     fn from(text: String) -> SurrogateText {
         SurrogateText::Text(text)
