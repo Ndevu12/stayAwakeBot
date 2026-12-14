@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use crate::Git;
 use crate::exec_surface::config::{MAX_INCLUDE_DEPTH, list_config_file};
+use crate::git_dir_pointers::{common_dir, gitfile_target};
 
 pub const MAX_WAIT_FILES: usize = 256;
 
@@ -13,14 +14,7 @@ pub const MAX_WAIT_FILES: usize = 256;
 /// handle and the repository. Returns the answer, false when it cannot be said.
 pub fn config_waits(git: &Git, start: &Path) -> bool {
     let Some(git_dir) = plain_git_dir(start) else { return false };
-    let common = if fs::symlink_metadata(git_dir.join("commondir")).is_ok() {
-        match followed(&git_dir.join("commondir"), "") {
-            Some(common) => common,
-            None => return false,
-        }
-    } else {
-        git_dir
-    };
+    let Some(common) = common_dir(&git_dir) else { return false };
     let mut budget = MAX_WAIT_FILES;
     waits_on(git, &common.join("config"), &mut HashSet::new(), &mut budget, 0) == Some(true)
 }
@@ -30,7 +24,7 @@ fn plain_git_dir(start: &Path) -> Option<PathBuf> {
     let dot_git = top.join(".git");
     let git_dir = match fs::symlink_metadata(&dot_git) {
         Ok(found) if found.is_dir() => dot_git,
-        Ok(_) => followed(&dot_git, "gitdir:")?,
+        Ok(_) => gitfile_target(&dot_git)?,
         Err(_) => top,
     };
     (is_git_directory(&git_dir) && owned_by_this_user(&git_dir)).then_some(git_dir)
@@ -54,23 +48,10 @@ fn regular_text(path: &Path) -> Option<String> {
     fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn followed(pointer: &Path, prefix: &str) -> Option<PathBuf> {
-    let text = regular_text(pointer)?;
-    let value = text.strip_prefix(prefix)?.trim();
-    if value.is_empty() {
-        return None;
-    }
-    fs::canonicalize(pointer.parent()?.join(value)).ok()
-}
-
-/// Tell whether a path is a git directory. Takes the path. Returns the answer.
+/// Tell whether a path is a git directory: a `HEAD` git accepts, and `objects` and `refs` folders
+/// in the common directory its `commondir` names. Takes the path. Returns the answer.
 pub fn is_git_directory(path: &Path) -> bool {
-    let common = if fs::symlink_metadata(path.join("commondir")).is_ok() {
-        followed(&path.join("commondir"), "")
-    } else {
-        Some(path.to_path_buf())
-    };
-    common.is_some_and(|common| valid_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
+    common_dir(path).is_some_and(|common| valid_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
 }
 
 fn valid_head(head: &Path) -> bool {
