@@ -80,17 +80,17 @@ pub fn check_ssh_authorized_keys(home: &Path) -> Result<Vec<HygieneIssue>, Check
             issues.push(HygieneIssue::new(
                 "ssh-authorized-keys-forced-command",
                 "warning",
-                &format!("Backdoor forced-command in ~/.ssh/{name}"),
-                &format!(
+                format!("Backdoor forced-command in ~/.ssh/{name}"),
+                format!(
                     "An authorized_keys entry forces a suspicious command on connect: {shown_commands}. A key that runs a fetch/decode/scratch-dir command on login is a classic SSH persistence backdoor (T1098.004)."
                 ),
-                &format!("Remove the entry if you did not add it, and treat the host as possibly compromised — {WIPER_NOTE} (neutralize before rotating any credential)."),
+                format!("Remove the entry if you did not add it, and treat the host as possibly compromised — {WIPER_NOTE} (neutralize before rotating any credential)."),
             ));
         } else if graded.restricted > 0 {
             issues.push(HygieneIssue::new(
                 "ssh-authorized-keys-restricted",
                 "info",
-                &format!("Restricted (forced-command) key in ~/.ssh/{name}"),
+                format!("Restricted (forced-command) key in ~/.ssh/{name}"),
                 worded(&[
                     Part::Path(&keyfile),
                     Part::Text(&format!(
