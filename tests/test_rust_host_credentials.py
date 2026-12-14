@@ -1,0 +1,265 @@
+"""saw-domains' credential check answers as main's does, on the same prepared homes and values.
+
+The whole check runs on this machine's own branch only: the Linux secret store on Linux. The macOS
+Keychain and Windows Credential Manager branches are skipped here. The crate's own tests cover them.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from stayawake.bots.security import hookscript
+from stayawake.bots.security.hygiene import credentials, document, outcome
+from stayawake.utils.json_documents import versioned
+from tests.support.rust_probe import ProbeCase
+
+BUS = "--dest org.freedesktop.secrets --object-path {path} --method org.freedesktop.DBus.Properties.Get {args}"
+COLLECTIONS = BUS.format(path="/org/freedesktop/secrets", args="org.freedesktop.Secret.Service Collections")
+SEARCH = ("--dest org.freedesktop.secrets --object-path /org/freedesktop/secrets --method "
+          "org.freedesktop.Secret.Service.SearchItems {'server': 'github.com', 'protocol': 'https'}")
+OWNER = ("--dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method "
+         "org.freedesktop.DBus.GetConnectionUnixProcessID org.freedesktop.secrets")
+FAKE_GDBUS = """#!{python}
+import json, os, sys
+answers = json.load(open(os.path.join(os.environ["HOME"], "bus.json")))
+found = answers.get(" ".join(sys.argv[3:]) if sys.argv[1:3] == ["call", "--session"] else "")
+if found is None:
+    sys.exit(1)
+sys.stdout.write(found)
+"""
+
+
+#: Variables of the suite's own environment that change the check's answer. A case sets the ones it
+#: needs, and main and the rebuild both run without the rest.
+ANSWER_PREFIXES = ("GIT_", "XDG_", "SSH_", "DBUS_", "GH_", "GITHUB_", "SAW_", "LC_")
+ANSWER_VARIABLES = {"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATH", "LANG", "LANGUAGE"}
+
+
+def without_answer_variables(environment):
+    """Leave out of an environment the variables that change the check's answer. Takes the
+    environment. Returns the rest."""
+    return {name: value for name, value in environment.items()
+            if not name.startswith(ANSWER_PREFIXES) and name not in ANSWER_VARIABLES}
+
+
+def locked(path, value):
+    return {BUS.format(path=path, args="org.freedesktop.Secret.Collection Locked"): f"(<{value}>,)\n"}
+
+
+def collections(*paths):
+    return {COLLECTIONS: "(<[" + ", ".join(f"objectpath '{p}'" for p in paths) + "]>,)\n"}
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "the whole check runs the Linux store branch only")
+class CredentialCheckMatchesMain(ProbeCase):
+    package = "saw-domains"
+    example = "host_credentials_probe"
+
+    def setUp(self):
+        super().setUp()
+        self.bin = self.work / "bin"
+        self.bin.mkdir()
+        gdbus = self.bin / "gdbus"
+        gdbus.write_text(FAKE_GDBUS.format(python=sys.executable))
+        gdbus.chmod(0o755)
+        self.path = f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}"
+        self.count = 0
+
+    def home(self, bus=None, files=None, gitconfig="", env=None, repos=()):
+        self.count += 1
+        root = self.work / f"case{self.count}"
+        home = root / "home"
+        home.mkdir(parents=True)
+        (home / "bus.json").write_text(json.dumps(bus or {}))
+        (home / ".gitconfig").write_text(gitconfig)
+        for relative, content in (files or {}).items():
+            target = home / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+        for folder in ("hooks", "neutral"):
+            (root / folder).mkdir()
+        variables = {"PATH": self.path, "HOME": str(home), **(env or {})}
+        return {"question": "check", "system": "linux", "env": variables, "hooks": str(root / "hooks"),
+                "neutral": str(root / "neutral"), "repos": [str(home / r) for r in repos]}
+
+    def main_answer(self, request):
+        repos = [Path(r) for r in request["repos"]]
+        with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True), \
+                mock.patch.object(hookscript, "seeded_repositories", return_value=repos):
+            issues = [issue.to_dict() for issue in credentials.check_credentials()]
+            return {"issues": issues, "predicate": credentials.keychain_predicate()}
+
+    def repository(self, request, name, config, *, worktree=None, pointer=False):
+        home = Path(request["env"]["HOME"])
+        repo = home / name
+        git_dir = (home / f"{name}-gitdir") if pointer else (repo / ".git")
+        git_dir.mkdir(parents=True)
+        repo.mkdir(exist_ok=True)
+        (git_dir / "config").write_text(config)
+        if worktree is not None:
+            (git_dir / "config.worktree").write_text(worktree)
+        if pointer:
+            (repo / ".git").write_text(f"gitdir: {git_dir}\n")
+
+    def cases(self):
+        unlocked = {**collections("/org/freedesktop/secrets/collection/login"),
+                    **locked("/org/freedesktop/secrets/collection/login", "false")}
+        found = {**unlocked, SEARCH: "([objectpath '/org/freedesktop/secrets/collection/login/1'],)\n"}
+        shut = {**collections("/a/one", "/a/two"), **locked("/a/one", "true"), **locked("/a/two", "false"),
+                SEARCH: "([],)\n"}
+        cases = [
+            self.home(),
+            self.home(files={".local/share/keyrings/login.keyring": ""}),
+            self.home(files={".local/share/keyrings/.keyring": ""}),
+            self.home(env={"XDG_DATA_HOME": "/nonexistent-data"}, files={".local/share/kwalletd/a.kwl": ""}),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = libsecret\n"),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = /usr/lib/git-core/git-credential-libsecret\n"),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = store\n",
+                      files={".git-credentials": "https://u:t@github.com\n", ".ssh/id_ed25519": "k"}),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = !gh auth git-credential\n"),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = cache\n\thelper =\n"),
+            self.home(bus=found, gitconfig='[credential "https://github.com"]\n\thelper = libsecret\n'),
+            self.home(bus=found, gitconfig='[credential "https://gitlab.com"]\n\thelper = libsecret\n'),
+            self.home(bus=found, gitconfig="[include]\n\tpath = elsewhere\n"),
+            self.home(bus=found, env={"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "Credential.Helper",
+                                      "GIT_CONFIG_VALUE_0": "libsecret"}),
+            self.home(bus=found, env={"GIT_CONFIG_COUNT": "x"}),
+            self.home(bus=found, env={"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "credential.helper",
+                                      "GIT_CONFIG_VALUE_0": "store"}),
+            self.home(bus=found, env={"GIT_CONFIG_PARAMETERS": "'credential.helper=cache' 'core.x'"}),
+            self.home(bus=found, env={"GIT_CONFIG_PARAMETERS": "'unclosed"}),
+            self.home(bus=shut),
+            self.home(bus={**collections("/a/one"), **locked("/a/one", "true")}),
+            self.home(bus={**collections()}),
+            self.home(bus=unlocked),
+            self.home(bus={**collections("/a/one")}),
+            self.home(files={".git-credentials": "https://u:t@gitlab.com\n"}),
+        ]
+        in_repo = self.home(bus=found, gitconfig="[credential]\n\thelper = store\n", repos=("plain", "linked", "gone"))
+        self.repository(in_repo, "plain", "[credential]\n\thelper = libsecret\n")
+        self.repository(in_repo, "linked", "[extensions]\n\tworktreeConfig = true\n",
+                        worktree="[credential]\n\thelper = cache\n", pointer=True)
+        cases.append(in_repo)
+        worktree_off = self.home(bus=found, repos=("off",))
+        self.repository(worktree_off, "off", "", worktree="[credential]\n\thelper = libsecret\n")
+        cases.append(worktree_off)
+        return cases
+
+    def test_the_whole_check_matches_main(self):
+        cases = self.cases()
+        unreadable = self.home(files={".git-credentials": "https://u:t@github.com\n"})
+        Path(unreadable["env"]["HOME"], ".git-credentials").chmod(0)
+        if os.geteuid() != 0:
+            cases.append(unreadable)
+        answers = self.probe_with_path(cases)
+        for request, answer in zip(cases, answers):
+            with self.subTest(env=request["env"], repos=request["repos"]):
+                self.assertEqual(answer, self.main_answer(request))
+        self.assertLessEqual({"cached-github-keychain", "cached-github-keychain-unread", "git-credentials-plaintext"},
+                             {issue["id"] for answer in answers for issue in answer["issues"]})
+
+    def test_a_secret_store_run_by_gnome_keyring_counts_as_searching_locked_items(self):
+        program = self.work / "gnome-keyring-daemon"
+        shutil.copyfile(shutil.which("sleep"), program)
+        program.chmod(0o755)
+        running = subprocess.Popen([str(program), "30"])
+        self.addCleanup(running.wait)
+        self.addCleanup(running.kill)
+        owner = {OWNER: f"(uint32 {running.pid},)\n"}
+        cases = [self.home(bus={**collections("/a/one"), **locked("/a/one", "true"), SEARCH: "([],)\n", **owner}),
+                 self.home(bus={**collections(), **owner})]
+        answers = self.probe_with_path(cases)
+        for request, answer in zip(cases, answers):
+            self.assertEqual(answer, self.main_answer(request))
+        self.assertEqual([a["issues"] for a in answers], [[], []])
+
+    def test_a_credential_file_path_that_is_not_utf8_keeps_mains_text(self):
+        root = self.home()
+        home = Path(os.fsdecode(os.fsencode(root["env"]["HOME"]) + b"-\xff\xe9"))
+        home.mkdir()
+        (home / ".gitconfig").write_text("")
+        (home / "bus.json").write_text("{}")
+        (home / ".git-credentials").write_text("https://u:t@github.com\n")
+        root["env"]["HOME"] = str(home)
+        issues = [issue for issue in self.main_issues(root) if issue.id == "git-credentials-plaintext"]
+        self.assertEqual(len(issues), 1)
+        self.assertIn("\udcff\udce9", issues[0].detail)
+        found = outcome.CheckOutcome("credentials", outcome.FOUND, tuple(issues), None)
+        with mock.patch.object(document, "live_process_scope_note", return_value=""):
+            expected = json.dumps(versioned("audit", document.as_document([found])), indent=2)
+        [answer] = self.probe([{"question": "plaintext_document", "home": {"points": [ord(ch) for ch in str(home)]}}])
+        self.assertEqual(answer, expected)
+
+    def test_a_seeded_repository_path_that_is_not_utf8_is_read_as_main_reads_it(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found)
+        name = os.fsdecode(b"repo-\xff\xe9")
+        self.repository(request, name, "[credential]\n\thelper = libsecret\n")
+        request["repos"] = [str(Path(request["env"]["HOME"], name))]
+        expected = self.main_answer(request)
+        self.assertIn("HTTPS auth is IN USE", expected["issues"][0]["detail"])
+        wired = {**request, "repos": [{"points": [ord(ch) for ch in repo]} for repo in request["repos"]]}
+        self.assertEqual(self.probe_with_path([wired]), [expected])
+
+    def main_issues(self, request):
+        """Run main's whole check in a request's environment. Takes the request. Returns the findings."""
+        with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True), \
+                mock.patch.object(hookscript, "seeded_repositories", return_value=[]):
+            return credentials.check_credentials()
+
+    def probe_with_path(self, requests):
+        """Run the probe once per request, in that request's own environment. Takes the requests.
+        Returns the answers."""
+        answers = []
+        for request in requests:
+            printed = subprocess.run([str(self.tool)], input=json.dumps(request), capture_output=True, text=True,
+                                     check=True, env={**without_answer_variables(os.environ), **request["env"]}).stdout
+            answers.append(json.loads(printed))
+        return answers
+
+
+class CredentialPartsMatchMain(ProbeCase):
+    package = "saw-domains"
+    example = "host_credentials_probe"
+
+    def test_pure_parts_match_main(self):
+        helpers = ["osxkeychain", "/usr/local/bin/git-credential-osxkeychain", "C:\\Git\\git-credential-manager.EXE",
+                   "!gh auth git-credential", "'unclosed", "", "  ", "\"/a b/git-credential-libsecret\" --x", "store"]
+        scopes = ["https://github.com", "https://GitHub.COM.", "github.com", "https://*.com", "https://u@github.com:443/x",
+                  "https://gitlab.com", "https://api.github.com", "", "https://%67ithub.com", "https://", "x://*.*"]
+        keys = ["credential.helper", "Credential.HTTPS://GitHub.com.Helper", "INCLUDE.Path", "core", "a.B.c.D"]
+        answers = ["(<[objectpath '/a/b', objectpath '/c']>,)", "", "([],)", "'/x' '/y"]
+        targets = [["git:https://github.com"], ["git:https://me@github.com", "git:https://github.com"],
+                   ["git:https://me$x@github.com"]]
+        entries = [[["file:/h/.gitconfig", "credential.helper", "store"], ["file:/h/.gitconfig", "credential.helper", ""],
+                    ["file:/h/.gitconfig", "credential.helper", "libsecret"]],
+                   [["f", "credential.https://github.com.helper", "a"], ["f", "credential.helper", "b"],
+                    ["f", "credential.https://x.org.helper", "c"]],
+                   [["f", "include.path", "x"]], [["f", "includeif.gitdir:/x.path", "x"]],
+                   [["f", "credential.helper", None]], []]
+        origins = [[["file:/etc/gitconfig", "osxkeychain"]], [["file:/etc/gitconfig", ""], ["FILE:/usr/local/git/etc/x", "m"]],
+                   [["file:/etc/gitconfig", "a"], ["file:/h/.gitconfig", "b"]], [], [["command line:", "a"]]]
+        requests = ([{"question": "helper_name", "value": v} for v in helpers]
+                    + [{"question": "scope", "value": v} for v in scopes]
+                    + [{"question": "canonical_key", "value": v} for v in keys]
+                    + [{"question": "object_paths", "value": v} for v in answers]
+                    + [{"question": "windows_removal", "targets": t} for t in targets]
+                    + [{"question": "helpers_in", "entries": e} for e in entries]
+                    + [{"question": "system_default", "origins": o} for o in origins])
+        expected = ([credentials._helper_name(v) for v in helpers]
+                    + [credentials._scope_reaches_github(v) for v in scopes]
+                    + [credentials._canonical_key(v) for v in keys]
+                    + [credentials._object_paths(v) for v in answers]
+                    + [credentials._windows_removal(t) for t in targets]
+                    + [json.loads(json.dumps(credentials._github_helpers_in([tuple(x) for x in e]))) for e in entries]
+                    + [credentials._system_default_helper_origin([tuple(x) for x in o]) for o in origins])
+        self.assertEqual(self.probe(requests), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

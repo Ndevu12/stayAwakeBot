@@ -1,8 +1,13 @@
 //! The `saw` command.
 
-use saw_cli::arguments::{self, Outcome};
+use std::io;
+
+use saw_cli::arguments::{self, Outcome, Parsed};
 use saw_cli::commands;
+use saw_cli::commands::db::{self, DbRun};
+use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
+use saw_platform::clock;
 use saw_platform::env::Environment;
 use saw_platform::programs::ExitCode;
 use saw_platform::terminal;
@@ -10,6 +15,7 @@ use saw_present::command_line::help;
 
 const REFUSED: u8 = 2;
 const NOT_PORTED: u8 = 3;
+const DID_NOT_RUN: u8 = 4;
 
 fn main() -> ExitCode {
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
@@ -26,13 +32,32 @@ fn main() -> ExitCode {
             print!("{}", help::render(&command, &prog, terminal::columns(&Environment::from_process())));
             ExitCode::SUCCESS
         }
+        Ok(Outcome::Run(parsed)) if parsed.command.first().map(String::as_str) == Some("db") => run_db(&parsed),
         Ok(Outcome::Run(_)) => {
             eprintln!("saw: this command is not yet available in this build");
             ExitCode::from(NOT_PORTED)
         }
         Err(refused) => {
+            let path: Vec<String> = refused.prog.split(' ').skip(1).map(String::from).collect();
+            let (command, prog) = commands::command_at(&commands::root(), &path);
+            eprint!("{}", help::usage_text(&command, &prog, terminal::columns(&Environment::from_process())));
             eprintln!("{}: error: {}", refused.prog, refused.message);
             ExitCode::from(REFUSED)
         }
     }
+}
+
+/// Run a `saw db` command line with the system's environment, clock and the advisory host.
+fn run_db(parsed: &Parsed) -> ExitCode {
+    let environment = Environment::from_process();
+    let now = match clock::now() {
+        Ok(now) => now,
+        Err(error) => {
+            eprintln!("saw db: the command did not complete. OSError: {error}");
+            return ExitCode::from(DID_NOT_RUN);
+        }
+    };
+    let exports = OsvExports { environment: std::env::vars().collect() };
+    let needs = DbRun { environment: &environment, now, exports: &exports };
+    ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
 }

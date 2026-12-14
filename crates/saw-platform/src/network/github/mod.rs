@@ -1,6 +1,7 @@
 //! Reads GitHub's REST API as main's GitHub adapter does: the same addresses, headers and timeout,
 //! and the same cause named when a read fails.
 
+pub mod branch_protection;
 pub mod contents;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
