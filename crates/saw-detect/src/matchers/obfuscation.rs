@@ -4,7 +4,7 @@ use saw_utils::encodings::surrogate_text::SurrogateStr;
 use crate::extensions::{BINARY_MAGIC, DENSE_TEXT_EXTS, FONT_MAGIC, extension_of, is_source_ext};
 use crate::matchers::base::build_corroborated_loader_check;
 use crate::matchers::content::Corroborators;
-use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalyzeFile, is_generated_context};
 use crate::signatures::Signature;
 
@@ -30,7 +30,7 @@ fn recognised(ext: &str) -> bool {
         || DENSE_TEXT_EXTS.contains(&ext)
 }
 
-fn emit(signature: &Signature, path: &str, evidence: String) -> MatchedFinding {
+fn emit(signature: &Signature, path: &FilePath, evidence: String) -> MatchedFinding {
     let mut finding = finding_of(signature, path);
     finding.evidence = Some(evidence.into());
     finding.vector = Some(signature.category());
@@ -59,11 +59,11 @@ impl Matcher for ObfuscationMatcher {
         let loader_check = build_corroborated_loader_check(every)?;
         let mut findings = Vec::new();
         for path in target.files() {
-            let ext = extension_of(&path);
+            let ext = extension_of(path.shown());
             if !AUTHORED_OBFUSCATABLE_EXTS.contains(&ext.as_str()) {
                 if let Some(source) = source
                     && !recognised(&ext)
-                    && !is_generated_context(&path)?
+                    && !is_generated_context(path.shown())?
                     && let Some(text) = target.read_text(&path).filter(|text| !text.is_empty())
                     && let Some(reason) = (self.analyze)(&text, &ext, false)?
                 {
@@ -71,7 +71,7 @@ impl Matcher for ObfuscationMatcher {
                 }
                 continue;
             }
-            if is_generated_context(&path)? {
+            if is_generated_context(path.shown())? {
                 if inspect_build_outputs
                     && let Some(build_artifact) = build_artifact
                     && let Some(text) = target.read_text(&path).filter(|text| !text.is_empty())

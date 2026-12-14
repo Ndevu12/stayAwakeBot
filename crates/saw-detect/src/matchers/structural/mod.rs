@@ -11,7 +11,7 @@ use saw_utils::jsonc::line_of_key;
 use crate::matchers::base::{build_confirmed_loader_check, load_file};
 use crate::matchers::content::Corroborators;
 use crate::matchers::editor_task::{named, runs_when_the_folder_opens, tasks_of};
-use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
 
 use tasks::{conceals_itself, task_findings};
@@ -45,7 +45,7 @@ impl<'s> ByKind<'s> {
 }
 
 /// Build a finding. Takes the signature, the path, the evidence and its line. Returns the finding.
-pub fn emit(signature: &Signature, path: &str, evidence: String, line: Option<u64>) -> MatchedFinding {
+pub fn emit(signature: &Signature, path: &FilePath, evidence: String, line: Option<u64>) -> MatchedFinding {
     let mut finding = finding_of(signature, path);
     finding.line = line;
     finding.evidence = Some(evidence.into());
@@ -76,8 +76,8 @@ impl StructuralMatcher {
     /// Tell whether the tasks file beside a settings file holds a task this matcher confirms, or one
     /// that hides itself when the folder opens. Takes the target, the settings file's path and the
     /// signatures by kind. Returns the answer, or why the scan stopped.
-    fn launcher_beside(&self, target: &dyn Target, path: &str, by_kind: &ByKind<'_>) -> Result<bool, MatcherError> {
-        let tasks_path = format!("{}tasks.json", &path[..path.len() - "settings.json".len()]);
+    fn launcher_beside(&self, target: &dyn Target, path: &FilePath, by_kind: &ByKind<'_>) -> Result<bool, MatcherError> {
+        let tasks_path = path.beside("tasks.json");
         let tasks_text = target.read_text(&tasks_path).unwrap_or_default();
         let Some(task_file) = load_file(target, &tasks_path)?.filter(|data| data.as_map().is_some()) else { return Ok(false) };
         if tasks_of(&task_file).iter().any(|task| runs_when_the_folder_opens(task) && conceals_itself(task, &task_file)) {
@@ -89,7 +89,7 @@ impl StructuralMatcher {
 
     /// Inspect an editor tasks or settings file. Takes the target, its path, its name, its value, the
     /// signatures by kind and its text. Returns the findings, or why the scan stopped.
-    fn inspect(&self, target: &dyn Target, path: &str, base: &str, data: &Value, by_kind: &ByKind<'_>, text: &str) -> Result<Vec<MatchedFinding>, MatcherError> {
+    fn inspect(&self, target: &dyn Target, path: &FilePath, base: &str, data: &Value, by_kind: &ByKind<'_>, text: &str) -> Result<Vec<MatchedFinding>, MatcherError> {
         let mut found = task_findings(path, data, by_kind, text)?;
         if base != "settings.json" {
             return Ok(found);
@@ -124,8 +124,8 @@ impl Matcher for StructuralMatcher {
         let loader_check = build_confirmed_loader_check(every)?;
         let mut findings = Vec::new();
         for path in target.files() {
-            let base = path.rsplit('/').next().unwrap_or(&path).to_string();
-            let slashed = format!("/{path}");
+            let base = path.shown().rsplit('/').next().unwrap_or(path.shown()).to_string();
+            let slashed = format!("/{}", path.shown());
             if slashed.contains("/.vscode/") && (base == "tasks.json" || base == "settings.json") {
                 let text = target.read_text(&path).unwrap_or_default();
                 if let Some(data) = load_file(target, &path)?.filter(|data| data.as_map().is_some()) {

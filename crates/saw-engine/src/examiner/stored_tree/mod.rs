@@ -11,6 +11,7 @@ use std::rc::Rc;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
 use saw_git::{Git, Pass};
+use saw_detect::matchers::FilePath;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::examiner::folder::Gaps;
@@ -19,18 +20,11 @@ use crate::policy::ScanOptions;
 /// What is recorded when the files HEAD holds could not be listed.
 const HEAD_FILES: &str = "the files of HEAD";
 
-/// A file HEAD holds: its exact name and its object id.
-#[derive(Debug, Clone)]
-struct Stored {
-    exact: SurrogateText,
-    oid: String,
-}
-
-/// The files HEAD holds, by the name the matchers read them by, and each blob's size.
+/// The files HEAD holds, each name with its blob's object id, and each blob's size.
 #[derive(Debug, Default)]
 struct Held {
-    listed: Vec<String>,
-    by_name: HashMap<String, Vec<Stored>>,
+    listed: Vec<FilePath>,
+    by_name: HashMap<FilePath, String>,
     sizes: HashMap<String, u64>,
 }
 
@@ -40,7 +34,7 @@ pub struct StoredTree<'a> {
     root: PathBuf,
     git: &'a Git,
     pass: Option<&'a Pass>,
-    within: Option<String>,
+    within: Option<SurrogateText>,
     max_file_bytes: i64,
     left_out: BTreeSet<String>,
     held: Rc<OnceCell<Held>>,
@@ -50,7 +44,7 @@ impl<'a> StoredTree<'a> {
     /// Name a repository to read. Takes its git folder, the git to ask, the pass the scan runs in,
     /// None for none, the folder under the root the reading is kept to, when one is named, and the
     /// scan's options. Returns the reading.
-    pub fn new(root: &Path, git: &'a Git, pass: Option<&'a Pass>, within: Option<String>, options: &ScanOptions) -> StoredTree<'a> {
+    pub fn new(root: &Path, git: &'a Git, pass: Option<&'a Pass>, within: Option<SurrogateText>, options: &ScanOptions) -> StoredTree<'a> {
         StoredTree {
             root: root.to_path_buf(),
             git,
@@ -63,23 +57,19 @@ impl<'a> StoredTree<'a> {
     }
 
     /// List every file HEAD holds under the folder the reading is kept to. Takes where to record
-    /// what could not be read. Returns their names.
-    pub fn files(&self, gaps: &Gaps) -> Vec<String> {
-        let prefix = self.within.as_deref().filter(|within| !within.is_empty()).map(|within| format!("{}/", within.trim_matches('/')));
+    /// what could not be read. Returns their names, every byte kept.
+    pub fn files(&self, gaps: &Gaps) -> Vec<FilePath> {
         let held = self.held(gaps);
-        match prefix {
-            None => held.listed.clone(),
-            Some(prefix) => held.listed.iter().filter(|name| **name == prefix[..prefix.len() - 1] || name.starts_with(&prefix)).cloned().collect(),
-        }
-    }
-
-    /// Name a file exactly, every byte kept. Takes its name. Returns the exact name, or the name as
-    /// given when HEAD holds no single file by it.
-    pub fn exact_name(&self, name: &str) -> SurrogateText {
-        match self.held.get().and_then(|held| held.by_name.get(name)).map(Vec::as_slice) {
-            Some([stored]) => stored.exact.clone(),
-            _ => SurrogateText::Text(name.to_string()),
-        }
+        let Some(within) = self.within.as_ref().map(SurrogateText::code_points).filter(|within| !within.is_empty()) else { return held.listed.clone() };
+        let slash = u32::from('/');
+        let start = within.iter().position(|point| *point != slash).unwrap_or(within.len());
+        let end = within.iter().rposition(|point| *point != slash).map_or(start, |last| last + 1);
+        let folder = &within[start..end];
+        let under = |name: &FilePath| {
+            let points = name.exact().code_points();
+            points == folder || (points.starts_with(folder) && points.get(folder.len()) == Some(&slash))
+        };
+        held.listed.iter().filter(|name| under(name)).cloned().collect()
     }
 
     fn held(&self, gaps: &Gaps) -> &Held {
@@ -100,16 +90,14 @@ impl<'a> StoredTree<'a> {
         let mut held = Held::default();
         let mut oids = Vec::new();
         for (exact, entry) in entries {
-            let name = exact.with_surrogates_replaced();
-            if entry.mode == GITLINK_MODE || entry.mode == SYMLINK_MODE || self.in_a_left_out_folder(&name) {
+            let name = FilePath::new(exact);
+            if entry.mode == GITLINK_MODE || entry.mode == SYMLINK_MODE || self.in_a_left_out_folder(name.shown()) {
                 continue;
             }
             oids.push(entry.oid.clone());
-            let alike = held.by_name.entry(name.clone()).or_default();
-            if alike.is_empty() {
+            if held.by_name.insert(name.clone(), entry.oid).is_none() {
                 held.listed.push(name);
             }
-            alike.push(Stored { exact, oid: entry.oid });
         }
         let Some(sizes) = repo.blob_sizes(&oids) else { return unlisted(gaps) };
         held.sizes = sizes.into_iter().collect();

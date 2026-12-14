@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 #[cfg(unix)]
 use saw_detect::dependencies::installed::ScanPlace;
+use saw_detect::matchers::FilePath;
 use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::files::LocalDisk;
 use saw_git::history::GitHistory;
@@ -49,7 +50,7 @@ pub struct LocalTarget<'a> {
     #[cfg(unix)]
     installed: ScanPlace,
     notes: Rc<HistoryNotes>,
-    set_aside: Rc<RefCell<BTreeSet<String>>>,
+    set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
 }
 
 /// The notes the history matcher leaves beside its findings, shared by every reading of a target.
@@ -80,7 +81,7 @@ impl<'a> LocalTarget<'a> {
         home: PathBuf,
         git: Option<GitAccess<'a>>,
         notes: Rc<HistoryNotes>,
-        set_aside: Rc<RefCell<BTreeSet<String>>>,
+        set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
     ) -> LocalTarget<'a> {
         let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch));
         LocalTarget {
@@ -110,13 +111,13 @@ impl<'a> LocalTarget<'a> {
     }
 
     /// Leave a file out of every reading of the target. Takes its name.
-    pub fn set_aside(&self, name: String) {
+    pub fn set_aside(&self, name: FilePath) {
         self.set_aside.borrow_mut().insert(name);
     }
 
     /// Tell whether a file is left out of every reading of the target. Takes its name. Returns the
     /// answer.
-    pub fn is_set_aside(&self, name: &str) -> bool {
+    pub fn is_set_aside(&self, name: &FilePath) -> bool {
         self.set_aside.borrow().contains(name)
     }
 

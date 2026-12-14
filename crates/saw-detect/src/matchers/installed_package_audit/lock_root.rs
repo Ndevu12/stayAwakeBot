@@ -14,7 +14,7 @@ use crate::dependencies::installed::ScanPlace;
 use crate::matchers::git_exec_surface::GitExecView;
 use crate::matchers::git_history::{HistoryNote, HistoryView};
 use crate::matchers::symlink::Links;
-use crate::matchers::Target;
+use crate::matchers::{FilePath, Target};
 
 /// The lockfile names main reads in the project a linked install belongs to.
 pub const OWNER_LOCKFILES: [&str; 4] = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"];
@@ -22,9 +22,9 @@ pub const OWNER_LOCKFILES: [&str; 4] = ["package-lock.json", "npm-shrinkwrap.jso
 /// The lockfiles of the project a linked install belongs to.
 pub(super) struct LockRoot {
     root: PathBuf,
-    /// Each lockfile's path relative to the project, written with `/`, as listed and with every byte
-    /// of its folders' names kept, and where it is on disk.
-    files: Vec<(String, SurrogateText, PathBuf)>,
+    /// Each lockfile's path relative to the project, written with `/` with every byte of its
+    /// folders' names kept, and where it is on disk.
+    files: Vec<(FilePath, PathBuf)>,
 }
 
 impl LockRoot {
@@ -47,15 +47,19 @@ impl LockRoot {
                     continue;
                 }
                 let exact = if top { SurrogateText::Text(name.clone()) } else { joined([prefix.view(), name.into()], "/") };
-                files.push((exact.with_surrogates_replaced(), exact, path));
+                files.push((FilePath::new(exact), path));
             }
         }
         LockRoot { root: owner.to_path_buf(), files }
     }
 
-    /// Find a lockfile on disk. Takes its path relative to the project. Returns where it is.
-    fn place_of(&self, path: &str) -> PathBuf {
-        self.files.iter().find(|(listed, _, _)| listed == path).map_or_else(|| self.root.join(path), |(_, _, place)| place.clone())
+    /// Find a lockfile on disk. Takes its path relative to the project. Returns where it is, or None
+    /// for a path no file can have.
+    fn place_of(&self, path: &FilePath) -> Option<PathBuf> {
+        match self.files.iter().find(|(listed, _)| listed == path) {
+            Some((_, place)) => Some(place.clone()),
+            None => path_of_text(path.exact()).map(|relative| self.root.join(relative)),
+        }
     }
 }
 
@@ -81,28 +85,20 @@ fn directories_up_to(start: &Path, stop: &Path) -> Vec<PathBuf> {
 }
 
 impl Target for LockRoot {
-    fn files(&self) -> Vec<String> {
-        self.files.iter().map(|(path, _, _)| path.clone()).collect()
+    fn files(&self) -> Vec<FilePath> {
+        self.files.iter().map(|(path, _)| path.clone()).collect()
     }
 
-    fn exact_path(&self, path: &str) -> SurrogateText {
-        self.files.iter().find(|(listed, _, _)| listed == path).map_or_else(|| SurrogateText::Text(path.to_string()), |(_, exact, _)| exact.clone())
-    }
-
-    fn read_text(&self, path: &str) -> Option<String> {
+    fn read_text(&self, path: &FilePath) -> Option<String> {
         self.read_bytes(path, None).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
     }
 
-    fn source_windows(&self, _path: &str) -> Vec<(u64, String)> {
+    fn source_windows(&self, _path: &FilePath) -> Vec<(u64, String)> {
         Vec::new()
     }
 
-    fn source_windows_named(&self, _path: &SurrogateText) -> Vec<(u64, String)> {
-        Vec::new()
-    }
-
-    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
-        let place = self.place_of(path);
+    fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
+        let place = self.place_of(path)?;
         if is_link(&place) {
             return None;
         }

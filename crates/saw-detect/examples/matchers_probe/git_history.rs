@@ -10,7 +10,7 @@ use saw_detect::matchers::content::Corroborators;
 use saw_detect::matchers::git_history::{GitHistoryMatcher, HistoryNote, HistoryView, Limits};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::symlink::Links;
-use saw_detect::matchers::{Matcher, Target};
+use saw_detect::matchers::{FilePath, Matcher, Target};
 use saw_detect::obfuscation::analyze_delta;
 use saw_detect::signatures::Signatures;
 use saw_platform::env::Environment;
@@ -18,7 +18,6 @@ use saw_git::history::GitHistory;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::slug;
-use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::snapshot::texts;
 
@@ -34,23 +33,19 @@ struct Repository<'a> {
 }
 
 impl Target for Repository<'_> {
-    fn files(&self) -> Vec<String> {
+    fn files(&self) -> Vec<FilePath> {
         Vec::new()
     }
 
-    fn read_text(&self, _path: &str) -> Option<String> {
+    fn read_text(&self, _path: &FilePath) -> Option<String> {
         None
     }
 
-    fn source_windows(&self, _path: &str) -> Vec<(u64, String)> {
+    fn source_windows(&self, _path: &FilePath) -> Vec<(u64, String)> {
         Vec::new()
     }
 
-    fn source_windows_named(&self, _path: &SurrogateText) -> Vec<(u64, String)> {
-        Vec::new()
-    }
-
-    fn read_bytes(&self, _path: &str, _limit: Option<usize>) -> Option<Vec<u8>> {
+    fn read_bytes(&self, _path: &FilePath, _limit: Option<usize>) -> Option<Vec<u8>> {
         None
     }
 

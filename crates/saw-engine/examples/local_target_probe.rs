@@ -41,7 +41,7 @@ fn main() -> Result<(), String> {
     std::fs::create_dir_all(&folders.neutral).map_err(|error| error.to_string())?;
     let git = Git::new(folders, sandbox.env().os_variables().clone());
     let root = PathBuf::from(request["root"].as_str().ok_or("root")?);
-    let whole = Folder::new(root, "folder".into(), request["within"].as_str().map(String::from), &options);
+    let whole = Folder::new(root, "folder".into(), request["within"].as_str().map(PathBuf::from), &options);
     let folder = match request["include_only"].as_array() {
         Some(names) => whole.narrowed_to(texts(&Json::Array(names.clone())).into_iter().map(SurrogateText::Text).collect()),
         None => whole,

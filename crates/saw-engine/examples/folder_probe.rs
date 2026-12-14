@@ -1,5 +1,6 @@
 //! Reads the folder a request on standard input names and prints each read's answer as JSON. Used
-//! to compare the engine's folder reading with main's.
+//! to compare the engine's folder reading with main's. A name that is not UTF-8 is written, and read,
+//! as `{"bytes": hex}`.
 
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -7,9 +8,10 @@ use std::path::PathBuf;
 
 use serde_json::{Value as Json, json};
 
+use saw_detect::matchers::FilePath;
 use saw_engine::examiner::folder::Folder;
 use saw_engine::policy::ScanOptions;
-use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn main() -> Result<(), String> {
@@ -28,7 +30,7 @@ fn main() -> Result<(), String> {
         external_audit: false,
     };
     let root = PathBuf::from(request["root"].as_str().ok_or("root")?);
-    let within = request["within"].as_str().map(String::from);
+    let within = request["within"].as_str().map(PathBuf::from);
     let whole = Folder::new(root, "folder".into(), within, &options);
     let folder = match request["include_only"].as_array() {
         Some(names) => whole.narrowed_to(names.iter().map(exact_name).collect()),
@@ -38,7 +40,7 @@ fn main() -> Result<(), String> {
     let reads: Vec<Json> = request["reads"].as_array().into_iter().flatten().map(|read| answer(&folder, read)).collect();
     let gaps = folder.gaps();
     let answer = json!({
-        "files": files,
+        "files": names_json(&files),
         "reads": reads,
         "read_errors": gaps.read_errors(),
         "coverage_notes": gaps.coverage_notes(),
@@ -49,7 +51,7 @@ fn main() -> Result<(), String> {
 }
 
 fn answer(folder: &Folder, read: &Json) -> Json {
-    let name = read[1].as_str().unwrap_or_default();
+    let name = &FilePath::new(exact_name(&read[1]));
     match read[0].as_str() {
         Some("bytes") => {
             let limit = read[2].as_u64().and_then(|limit| usize::try_from(limit).ok());
@@ -57,7 +59,7 @@ fn answer(folder: &Folder, read: &Json) -> Json {
         }
         Some("text") => folder.read_text(name).map_or(Json::Null, Json::String),
         Some("windows") => json!(folder.source_windows(name)),
-        Some("unnarrowed") => json!(folder.unnarrowed().files()),
+        Some("unnarrowed") => names_json(&folder.unnarrowed().files()),
         _ => Json::Null,
     }
 }
@@ -68,6 +70,15 @@ fn exact_name(name: &Json) -> SurrogateText {
         Some(hex) => decoded(&(0..hex.len()).step_by(2).filter_map(|at| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok()).collect::<Vec<u8>>()),
         None => SurrogateText::from(name.as_str().unwrap_or_default()),
     }
+}
+
+/// Write names: text, or `{"bytes": hex}` for a name that is not UTF-8.
+fn names_json(names: &[FilePath]) -> Json {
+    let written = names.iter().map(|name| match name.exact().as_str() {
+        Some(text) => json!(text),
+        None => json!({"bytes": hex(&encoded(name.exact()).unwrap_or_default())}),
+    });
+    Json::Array(written.collect())
 }
 
 fn texts(value: &Json) -> Vec<String> {

@@ -8,7 +8,7 @@ use std::path::Path;
 
 pub use landings::{landings, normalised};
 
-use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
 use crate::write_sinks::{CONTROL_EXEC_LABEL, control_exec_sink, sink_label};
 use saw_utils::patterns::PatternError;
@@ -99,7 +99,7 @@ impl SymlinkMatcher {
 /// Build a finding with words saw wrote. Takes the signature, the path and the evidence. Returns
 /// the finding.
 fn emit(signature: &Signature, path: &str, evidence: String) -> MatchedFinding {
-    let mut finding = finding_of(signature, path);
+    let mut finding = finding_of(signature, &FilePath::of_text(path));
     finding.evidence = Some(evidence.into());
     finding.vector = Some(signature.category());
     finding.composed_evidence = true;

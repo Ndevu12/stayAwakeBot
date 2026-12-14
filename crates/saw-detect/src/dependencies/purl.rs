@@ -1,7 +1,9 @@
 //! Names a package the way every ecosystem shares: its type, its name and its version, and the
 //! file that declared or locked it.
 
-use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
+
+use crate::matchers::FilePath;
 
 /// A package as `pkg:{type}/{name}@{version}`, its name written as its ecosystem writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -32,13 +34,13 @@ impl Purl {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ResolvedDependency {
     pub purl: Purl,
-    pub source_path: String,
+    pub source_path: FilePath,
 }
 
 impl ResolvedDependency {
-    /// Return the bare file name of the declaring file. Returns it.
-    pub fn source_name(&self) -> &str {
-        self.source_path.rsplit('/').next().unwrap_or_default()
+    /// Return the bare file name of the declaring file, every byte kept. Returns it.
+    pub fn source_name(&self) -> SurrogateStr<'_> {
+        self.source_path.exact().view().after_last('/')
     }
 }
 

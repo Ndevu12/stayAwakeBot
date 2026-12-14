@@ -16,7 +16,7 @@ pub use surface::{ConfiguredCommand, ExecSurface, GitExecView, Hook, Include, Ru
 use crate::matchers::base::build_any_payload_check;
 use crate::matchers::content::Corroborators;
 use crate::matchers::payload_command::font_tools_of;
-use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::obfuscation::AnalyzeFile;
 use crate::signatures::Signature;
 
@@ -115,7 +115,7 @@ impl Matcher for GitExecSurfaceMatcher {
         let mut findings = Vec::new();
         for judgement in judgements {
             let Some(signature) = signatures.iter().rev().find(|signature| signature.id() == signature_of(judgement.tier)) else { continue };
-            let mut finding = finding_of(signature, &shown_path(&judgement.place, &view.root, &home));
+            let mut finding = finding_of(signature, &FilePath::of_text(shown_path(&judgement.place, &view.root, &home)));
             let mut reason = judgement.reason.chars();
             let first: String = reason.next().map(|ch| ch.to_uppercase().collect()).unwrap_or_default();
             finding.description = format!("{} {first}{}.", signature.description(), reason.as_str());

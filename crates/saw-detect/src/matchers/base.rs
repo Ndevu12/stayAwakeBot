@@ -10,7 +10,7 @@ use saw_utils::characters::is_word;
 
 use saw_utils::jsonc::load_jsonc;
 use saw_utils::patterns::{Pattern, PatternError};
-use crate::matchers::{MatcherError, Target};
+use crate::matchers::{FilePath, MatcherError, Target};
 use crate::signatures::Signature;
 
 const EVIDENCE_WIDTH: usize = 80;
@@ -147,6 +147,6 @@ pub fn build_any_payload_check(signatures: &[Signature], holding_anywhere: bool)
 
 /// Read a JSON-with-comments file of the target. Takes the target and the path. Returns the value,
 /// None for text that is not such a document, or the error main's reader raises.
-pub fn load_file(target: &dyn Target, path: &str) -> Result<Option<Value>, MatcherError> {
-    load_jsonc(&target.read_text(path).unwrap_or_default()).map_err(|error| MatcherError::Unreadable { path: path.to_string(), error: error.into() })
+pub fn load_file(target: &dyn Target, path: &FilePath) -> Result<Option<Value>, MatcherError> {
+    load_jsonc(&target.read_text(path).unwrap_or_default()).map_err(|error| MatcherError::Unreadable { path: path.clone(), error: error.into() })
 }

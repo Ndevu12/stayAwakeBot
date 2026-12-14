@@ -110,7 +110,7 @@ pub struct Finding {
     pub package: Option<String>,
     pub package_name: Option<SurrogateText>,
     pub reference: Option<String>,
-    pub also_reads: Vec<String>,
+    pub also_reads: Vec<SurrogateText>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub went_in: Option<Option<WentIn>>,
     /// Set by `saw govern` on a finding the folder already had before an update.

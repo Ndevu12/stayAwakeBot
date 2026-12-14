@@ -47,7 +47,7 @@ fn findings_of(matcher: &dyn Matcher, target: &LocalTarget<'_>, served: &[Signat
             Ok(found) => return found.into_iter().map(|matched| Finding { matched_text: matched.matched_text, ..matched.finding }).collect(),
             Err(MatcherError::Unreadable { path, error }) if !target.is_set_aside(&path) => {
                 target.rewind(mark);
-                target.record_unread(format!("{}: {path}: {error}", matcher.handles()));
+                target.record_unread(format!("{}: {}: {error}", matcher.handles(), path.shown()));
                 target.set_aside(path);
             }
             Err(error) => {

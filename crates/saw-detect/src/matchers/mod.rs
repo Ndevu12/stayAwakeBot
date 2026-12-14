@@ -8,6 +8,7 @@ pub mod content;
 pub mod dependency_audit;
 pub mod destructive;
 pub mod editor_task;
+pub mod file_path;
 pub mod filename;
 pub mod git_exec_surface;
 pub mod git_history;
@@ -25,7 +26,6 @@ pub mod workflow;
 use std::fmt;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
-use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
 
@@ -37,6 +37,8 @@ use crate::matchers::git_history::{HistoryNote, HistoryView};
 use crate::matchers::symlink::Links;
 use crate::obfuscation::AnalysisError;
 use crate::signatures::Signature;
+
+pub use file_path::FilePath;
 
 /// The name of every matcher a signature may name, in the order main registers them.
 pub const MATCHER_NAMES: [&str; 15] = [
@@ -60,31 +62,19 @@ pub const MATCHER_NAMES: [&str; 15] = [
 /// What a matcher reads: the files of one scanned folder and their text.
 pub trait Target {
     /// List the files to scan. Returns their paths, relative to the scanned folder and written with
-    /// `/`.
-    fn files(&self) -> Vec<String>;
-
-    /// Give a listed file's path with every byte of its name kept, so a name that is not UTF-8 is
-    /// matched as main matches it. Takes the path `files` lists. Returns it, as listed unless the
-    /// target keeps a name that is not UTF-8.
-    fn exact_path(&self, path: &str) -> SurrogateText {
-        SurrogateText::Text(path.to_string())
-    }
+    /// `/`, every byte of each name kept.
+    fn files(&self) -> Vec<FilePath>;
 
     /// Read a file as text. Takes its relative path. Returns the text, or None for a file not read.
-    fn read_text(&self, path: &str) -> Option<String>;
+    fn read_text(&self, path: &FilePath) -> Option<String>;
 
     /// Read a file for the content checks. Takes its relative path. Returns each window of its text
     /// with the count of lines before it.
-    fn source_windows(&self, path: &str) -> Vec<(u64, String)>;
-
-    /// Read a file for the content checks, named with every byte of its name kept, so a name that
-    /// is not UTF-8 is read as main reads it. Takes its relative path. Returns each window of its
-    /// text with the count of lines before it.
-    fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)>;
+    fn source_windows(&self, path: &FilePath) -> Vec<(u64, String)>;
 
     /// Read a file's bytes. Takes its relative path and the most bytes to read, None for the whole
     /// file within the scan's size limit. Returns the bytes, or None for a file not read.
-    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>>;
+    fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>>;
 
     /// Tell whether build outputs are inspected for packed code. Returns the answer.
     fn scan_build_outputs(&self) -> bool;
@@ -157,7 +147,7 @@ pub enum MatcherError {
     /// A pattern does not compile or ran past its step budget.
     Pattern(PatternError),
     /// A file raised an error main's reader lets through, named by its path in the folder.
-    Unreadable { path: String, error: FileError },
+    Unreadable { path: FilePath, error: FileError },
     /// None of the signatures served grades what the matcher found, named.
     Ungradable(String),
     /// The matcher could not go on where main raises out of the scan, so the folder could not be
@@ -214,7 +204,7 @@ impl fmt::Display for MatcherError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             MatcherError::Pattern(error) => error.fmt(formatter),
-            MatcherError::Unreadable { path, error } => write!(formatter, "{path}: {error}"),
+            MatcherError::Unreadable { path, error } => write!(formatter, "{}: {error}", path.shown()),
             MatcherError::Ungradable(what) => write!(formatter, "{what}"),
             MatcherError::Unscannable(why) => write!(formatter, "{why}"),
         }
@@ -237,13 +227,13 @@ pub fn remediation_of(verb: &str) -> Remediation {
 }
 
 /// Start a finding of a signature at a path, every other field at its default. Takes the signature
-/// and the relative path. Returns the finding.
-pub fn finding_of(signature: &Signature, path: &str) -> Finding {
+/// and the relative path. Returns the finding, at the path as main names it.
+pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
     Finding {
         signature_id: signature.id(),
         category: signature.category(),
         severity: signature.severity(),
-        path: path.into(),
+        path: path.exact().clone(),
         description: signature.description(),
         remediation: remediation_of(&signature.remediation()),
         line: None,

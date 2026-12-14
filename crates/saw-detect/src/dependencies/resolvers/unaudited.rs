@@ -1,5 +1,6 @@
 //! Names the ecosystems a scanned project declares but leaves without a lockfile to audit.
 
+use crate::matchers::FilePath;
 use crate::matchers::base::name_matches;
 
 use super::Resolver;
@@ -18,7 +19,7 @@ fn first_party(path: &str) -> bool {
 /// Name each ecosystem a first-party manifest declares while its reader resolved no package. Takes
 /// the folder's files, the package types resolved and the readers. Returns each ecosystem with its
 /// label, in the order the files show them.
-pub fn unaudited_ecosystems(files: &[String], resolved: &[&str], resolvers: &[&dyn Resolver]) -> Vec<(String, String)> {
+pub fn unaudited_ecosystems(files: &[FilePath], resolved: &[&str], resolvers: &[&dyn Resolver]) -> Vec<(String, String)> {
     let mut wanted: Vec<(&str, &str, &[&str])> = Vec::new();
     for resolver in resolvers {
         let (ecosystem, label, manifests) = (resolver.ecosystem(), resolver.label(), resolver.manifests());
@@ -35,10 +36,10 @@ pub fn unaudited_ecosystems(files: &[String], resolved: &[&str], resolvers: &[&d
         if wanted.is_empty() {
             break;
         }
-        if !first_party(path) {
+        if !first_party(path.shown()) {
             continue;
         }
-        let base = path.rsplit('/').next().unwrap_or_default();
+        let base = path.shown().rsplit('/').next().unwrap_or_default();
         wanted.retain(|(ecosystem, label, manifests)| {
             let declared = manifests.iter().any(|manifest| name_matches(base, manifest));
             if declared {

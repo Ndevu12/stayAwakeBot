@@ -9,12 +9,11 @@ use serde_json::Value as Json;
 
 #[cfg(unix)]
 use saw_detect::dependencies::installed::ScanPlace;
-use saw_detect::matchers::Target;
+use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_exec_surface::{ExecSurface, GitExecView};
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
 use saw_platform::files::LocalDisk;
-use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::git_exec;
 
@@ -41,24 +40,20 @@ pub struct Snapshot {
 }
 
 impl Target for Snapshot {
-    fn files(&self) -> Vec<String> {
-        self.files.clone()
+    fn files(&self) -> Vec<FilePath> {
+        self.files.iter().map(|path| FilePath::of_text(path.as_str())).collect()
     }
 
-    fn read_text(&self, path: &str) -> Option<String> {
-        self.texts.get(path).cloned().flatten()
+    fn read_text(&self, path: &FilePath) -> Option<String> {
+        self.texts.get(path.shown()).cloned().flatten()
     }
 
-    fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
-        self.windows.get(&path.chars().map(u32::from).collect::<Vec<_>>()).cloned().unwrap_or_default()
+    fn source_windows(&self, path: &FilePath) -> Vec<(u64, String)> {
+        self.windows.get(&path.exact().code_points()).cloned().unwrap_or_default()
     }
 
-    fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)> {
-        self.windows.get(&path.code_points()).cloned().unwrap_or_default()
-    }
-
-    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
-        self.bytes.get(&(path.to_string(), limit.unwrap_or(0))).cloned()
+    fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
+        self.bytes.get(&(path.shown().to_string(), limit.unwrap_or(0))).cloned()
     }
 
     fn scan_build_outputs(&self) -> bool {

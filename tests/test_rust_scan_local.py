@@ -3,6 +3,7 @@ gaps and notes for a repository, a repository with no working tree, a folder tha
 repository, a named file, a folder with nothing to read and a path cut below a workflow folder."""
 import os
 import shutil
+import sys
 import unittest
 
 from tests.support import samples
@@ -90,6 +91,34 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         write(workflows / "ci.yml", "on: push\njobs: {}\n")
         [main] = self.both(workflows)
         self.assertTrue(main["error"])
+
+    def write_names_written_alike(self, folder):
+        """Write a confirmed loader behind names that differ from a decoy's only in bytes that are not
+        UTF-8, or from a name holding U+FFFD, in a file and in a folder. Takes the folder."""
+        for name, text in ((b"a\xff.js", samples.loader_line()), (b"a\xfe.js", "module.exports = 1;\n"),
+                           ("a\ufffd.js".encode(), "module.exports = 2;\n"), (b"d\xfe/x.js", "module.exports = 3;\n"),
+                           (b"d\xff/x.js", samples.loader_line())):
+            write(folder / os.fsdecode(name), text + "\n")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_a_marker_behind_a_name_written_alike_is_found_at_the_path_main_names_it_by(self):
+        folder = self.owned(self.root / "alike")
+        self.write_names_written_alike(folder)
+        [main] = self.both(folder)
+        found = {finding["path"] for finding in main["findings"]}
+        self.assertTrue({os.fsdecode(b"a\xff.js"), os.fsdecode(b"d\xff/x.js")} <= found, found)
+        self.assertFalse(main.get("error"))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_a_repository_with_no_working_tree_reads_each_name_written_alike(self):
+        repository = self.new_repo("alike")
+        self.write_names_written_alike(repository)
+        self.commit(repository, "names")
+        stored = self.owned(self.root / "alike.git")
+        self.git(self.root, "clone", "-q", "--bare", str(repository), str(stored))
+        [main] = self.both(stored)
+        found = {finding["path"] for finding in main["findings"]}
+        self.assertTrue({os.fsdecode(b"a\xff.js"), os.fsdecode(b"d\xff/x.js")} <= found, found)
 
     def test_every_target_a_tree_holds(self):
         tree = build_tree(self)

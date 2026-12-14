@@ -47,7 +47,7 @@ impl Matcher for DestructiveMatcher {
         let note = if self.ephemeral_runner { RUNNER_NOTE } else { "" };
         let mut findings = Vec::new();
         for path in target.files() {
-            if !CODE_EXTS.contains(&extension_of(&path).as_str()) {
+            if !CODE_EXTS.contains(&extension_of(path.shown()).as_str()) {
                 continue;
             }
             let Some(text) = target.read_text(&path).filter(|text| !text.is_empty()) else { continue };

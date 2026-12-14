@@ -11,7 +11,7 @@ use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::yaml;
 
 use crate::matchers::command_shape::{compiled, runs_downloaded_or_decoded_code};
-use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
 
 /// The events that run a workflow on text an outsider controls.
@@ -71,7 +71,7 @@ fn runs_on_labels(document: &Value) -> Vec<SurrogateText> {
 
 /// Build a finding. Takes the signature, the path, the evidence and whether saw wrote all of it.
 /// Returns the finding.
-fn emit(signature: &Signature, path: &str, evidence: String, composed: bool) -> MatchedFinding {
+fn emit(signature: &Signature, path: &FilePath, evidence: String, composed: bool) -> MatchedFinding {
     let mut finding = finding_of(signature, path);
     finding.evidence = Some(evidence.into());
     finding.vector = Some(signature.category());
@@ -102,7 +102,7 @@ fn impersonation_reason(labels: &[SurrogateText], runs: &[SurrogateText]) -> Res
 
 /// Inspect one workflow. Takes its path, its parsed form and a lookup of signatures by kind. Returns
 /// the findings, or why a search stopped.
-fn inspect<'s>(path: &str, document: &Value, by_kind: &dyn Fn(&str) -> Option<&'s Signature>) -> Result<Vec<MatchedFinding>, PatternError> {
+fn inspect<'s>(path: &FilePath, document: &Value, by_kind: &dyn Fn(&str) -> Option<&'s Signature>) -> Result<Vec<MatchedFinding>, PatternError> {
     let mut found = Vec::new();
     let runs = run_steps(document);
     if let Some(signature) = by_kind("dangerous-trigger-run-injection") {
@@ -121,7 +121,7 @@ fn inspect<'s>(path: &str, document: &Value, by_kind: &dyn Fn(&str) -> Option<&'
         }
     }
     if let Some(signature) = by_kind("dependabot-impersonation") {
-        let base = path.rsplit('/').next().unwrap_or(path);
+        let base = path.shown().rsplit('/').next().unwrap_or(path.shown());
         let name = document.get("name").filter(Value::is_truthy).map_or_else(|| SurrogateText::from(""), |name| name.to_surrogate_text().unwrap_or_else(|| SurrogateText::from(name.display_text())));
         if (compiled(&DEPENDABOT)?.is_match(base)? || compiled(&DEPENDABOT)?.is_match_text(name.view())?)
             && let Some(reason) = impersonation_reason(&runs_on_labels(document), &runs)?
@@ -150,8 +150,8 @@ impl Matcher for WorkflowMatcher {
         };
         let mut findings = Vec::new();
         for path in target.files() {
-            let lowered = path.to_lowercase();
-            if !format!("/{path}").contains("/.github/workflows/") || !(lowered.ends_with(".yml") || lowered.ends_with(".yaml")) {
+            let lowered = path.shown().to_lowercase();
+            if !format!("/{}", path.shown()).contains("/.github/workflows/") || !(lowered.ends_with(".yml") || lowered.ends_with(".yaml")) {
                 continue;
             }
             let document = match yaml::load(&target.read_text(&path).unwrap_or_default()) {
