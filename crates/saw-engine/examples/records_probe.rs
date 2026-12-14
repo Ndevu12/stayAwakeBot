@@ -106,7 +106,7 @@ fn main() -> Result<(), String> {
         let inherited: BTreeMap<String, String> = case["inherited"].as_object().into_iter().flatten()
             .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string())).collect();
         let folders = Folders { empty_hooks: PathBuf::from(text("hooks")), neutral: PathBuf::from(text("neutral")) };
-        let git = Git::new(folders, inherited.clone());
+        let git = Git::new(folders, saw_platform::env::os_variables_from(&inherited));
         let folder = Stores::new(&Environment::from_variables(inherited)).records_folder();
         let pass = Pass::default();
         let within = case["pass"].as_bool() == Some(true);

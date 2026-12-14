@@ -132,7 +132,7 @@ pub fn system_rows() -> Option<Vec<Row>> {
     let invocation = crate::programs::Invocation {
         program: binary,
         args: ["-NoProfile", "-NonInteractive", "-Command", QUERY].iter().map(|a| a.to_string()).collect(),
-        env: crate::env::Environment::from_process().variables().clone(),
+        env: crate::env::Environment::from_process().os_variables().clone(),
         timeout: std::time::Duration::from_secs(30),
         ..crate::programs::Invocation::default()
     };

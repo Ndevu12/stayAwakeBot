@@ -27,7 +27,7 @@ impl Places {
         let hooks = isolated.folder("hooks").unwrap().join(OsStr::from_bytes(b"hooks-\xfe"));
         fs::create_dir_all(&hooks).unwrap();
         let folders = Folders { empty_hooks: hooks, neutral: isolated.folder("neutral/dir").unwrap() };
-        let git = Git::new(folders, isolated.sandbox().env().variables().clone());
+        let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
         let repo = isolated.folder("repos").unwrap().join(OsStr::from_bytes(NOT_UTF8_NAME));
         fs::create_dir_all(&repo).unwrap();
         let places = Places { _isolated: isolated, git, repo };

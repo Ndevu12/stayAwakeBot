@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -15,7 +16,7 @@ struct GitFixture {
     isolated: saw_platform::sandbox::Isolated,
     root: PathBuf,
     folders: Folders,
-    inherited: BTreeMap<String, String>,
+    inherited: BTreeMap<OsString, OsString>,
 }
 
 impl GitFixture {
@@ -23,7 +24,7 @@ impl GitFixture {
         let isolated = saw_platform::sandbox::Isolated::new(name).unwrap();
         let root = isolated.root().to_path_buf();
         let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-        let inherited = isolated.sandbox().env().variables().clone();
+        let inherited = isolated.sandbox().env().os_variables().clone();
         GitFixture { isolated, root, folders, inherited }
     }
 
@@ -40,7 +41,7 @@ impl GitFixture {
         repo
     }
 
-    fn identity(&self) -> BTreeMap<String, String> {
+    fn identity(&self) -> BTreeMap<OsString, OsString> {
         let mut env = self.inherited.clone();
         for (key, value) in [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid"),
                              ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")] {

@@ -63,7 +63,7 @@ fn main() -> Result<(), String> {
         neutral: scratch.new_dir("git neutral", None).map_err(|error| error.to_string())?.join("dir"),
     };
     std::fs::create_dir_all(&folders.neutral).map_err(|error| error.to_string())?;
-    let git = Git::new(folders, sandbox.env().variables().clone());
+    let git = Git::new(folders, sandbox.env().os_variables().clone());
     let home = sandbox.env().home();
     let planner = LocalPlanner::new(&git, None, home.clone(), &options);
     let plan = planner.resolve_local_targets(&texts(&request["patterns"])).map_err(|error| error.to_string())?;
