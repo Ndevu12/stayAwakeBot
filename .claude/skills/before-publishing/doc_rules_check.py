@@ -20,6 +20,14 @@ RULE_IN_RETURNS = re.compile(r"Returns?\b[^.]*\b(only|unless|when|if)\b[^.]*\b(a
 DOC_LINE = re.compile(r"^\+\s*(///|//!|#)\s?(.*)$|^\+\s*(\"\"\"|''')(.*)$")
 TRIPLE_QUOTE = '"' * 3
 THRESHOLD = re.compile(r"(?<![#\d])\b\d{2,}\b(?!\))")
+DECIDES = re.compile(r"\b(?:asks?|tells?|checks?|decides?|judges?|knows?|sees?) whether\b|\bexactly (?:one|the one)\b"
+                     r"|\bonly (?:when|if) (?:the|its|it|a|an)\b|\bkeys? on\b|\bclaims? to be\b|\bbacks? up a finding\b"
+                     r"|\bcorroborat|\brecogni[sz]", re.I)
+NOT_READ_YET = re.compile(r"\bnot (?:yet|ported)\b|\bhas not (?:been )?ported\b|\bun(?:checked|ported|scanned|covered)\b"
+                          r"|\b(?:cannot|can't|could not) be (?:read|checked|scanned|covered)\b(?=[^.]*\byet\b)"
+                          r"|\bpass(?:es|ing)? over\b", re.I)
+PLATFORM = re.compile(r"\b(?:Windows|macOS|Linux|Unix|BSD|POSIX)\b")
+LIMIT = re.compile(r"\b(?:not|never|cannot|can't|could not|yet|stand-in|rather than|instead of)\b", re.I)
 
 
 def doc_lines(diff: str):
@@ -76,6 +84,13 @@ def check_prose(text: str, what: str, paragraphs: int) -> list[str]:
         problems.append(f"{what}: a number that may be a threshold or count: {number}")
     if re.search(r"Co-Authored-By|Claude-Session|Generated with|claude\.ai/code|🤖", text):
         problems.append(f"{what}: attribution")
+    for sentence in (" ".join(s.split()) for s in re.split(r"(?<=[.!?])\s+|\n\s*\n", text) if s.strip()):
+        if DECIDES.search(sentence):
+            problems.append(f"{what}: says how a check decides: {sentence}")
+        if NOT_READ_YET.search(sentence):
+            problems.append(f"{what}: names a gap in what saw reads: {sentence}")
+        if PLATFORM.search(sentence) and LIMIT.search(sentence):
+            problems.append(f"{what}: names a platform with a limit: {sentence}")
     return problems
 
 
