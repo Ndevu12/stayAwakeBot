@@ -3,6 +3,7 @@
 The whole check runs on this machine's own branch only: the Linux secret store on Linux. The macOS
 Keychain and Windows Credential Manager branches are skipped here. The crate's own tests cover them.
 """
+import ctypes
 import json
 import os
 import shutil
@@ -15,7 +16,7 @@ from unittest import mock
 from stayawake.bots.security import hookscript
 from stayawake.bots.security.hygiene import credentials, document, outcome
 from stayawake.utils.json_documents import versioned
-from tests.support.rust_probe import ProbeCase
+from tests.support.rust_probe import REPO_ROOT, ProbeCase
 
 BUS = "--dest org.freedesktop.secrets --object-path {path} --method org.freedesktop.DBus.Properties.Get {args}"
 COLLECTIONS = BUS.format(path="/org/freedesktop/secrets", args="org.freedesktop.Secret.Service Collections")
@@ -44,6 +45,49 @@ def without_answer_variables(environment):
     environment. Returns the rest."""
     return {name: value for name, value in environment.items()
             if not name.startswith(ANSWER_PREFIXES) and name not in ANSWER_VARIABLES}
+
+
+#: Runs main's whole check in the environment this program was started with, as main reads it.
+MAIN_CHECK = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from unittest import mock
+from stayawake.bots.security import hookscript
+from stayawake.bots.security.hygiene import credentials
+with mock.patch.object(hookscript, "seeded_repositories", return_value=[]):
+    issues = [issue.to_dict() for issue in credentials.check_credentials()]
+    print(json.dumps({"issues": issues, "predicate": credentials.keychain_predicate()}))
+"""
+
+
+def run_with_entries(argv, entries, given=b""):
+    """Start a program with an environment block written entry by entry, a name given twice kept
+    twice and each value byte for byte. Takes the program and its arguments, the entries and what to
+    write to its input. Returns what it printed."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    to_child, child_input = os.pipe()
+    child_output, from_child = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.dup2(to_child, 0)
+            os.dup2(from_child, 1)
+            program = [os.fsencode(arg) for arg in argv]
+            arguments = (ctypes.c_char_p * (len(program) + 1))(*program, None)
+            environment = (ctypes.c_char_p * (len(entries) + 1))(*entries, None)
+            libc.execve(program[0], arguments, environment)
+        finally:
+            os._exit(127)
+    os.close(to_child)
+    os.close(from_child)
+    os.write(child_input, given)
+    os.close(child_input)
+    with os.fdopen(child_output, "rb") as printed:
+        output = printed.read()
+    _, status = os.waitpid(pid, 0)
+    if os.waitstatus_to_exitcode(status) != 0:
+        raise AssertionError(f"{argv[0]} ended with {status}: {output!r}")
+    return output
 
 
 def locked(path, value):
@@ -391,6 +435,49 @@ class CredentialCheckMatchesMain(ProbeCase):
         wired = {**request, "repos": [{"points": [ord(ch) for ch in repo]} for repo in request["repos"]]}
         self.assertEqual(self.probe_with_path([wired]), [expected])
 
+    def answers_in_entries(self, request, entries):
+        """Run main's whole check and the rebuild's in a request's environment followed by entries
+        written byte for byte, a name given twice kept twice. Takes the request and the entries.
+        Returns main's answer and the rebuild's."""
+        given = {**without_answer_variables(os.environ), **request["env"]}
+        block = [os.fsencode(f"{name}={value}") for name, value in given.items()] + list(entries)
+        main = json.loads(run_with_entries([sys.executable, "-I", "-c", MAIN_CHECK, str(REPO_ROOT / "src")], block))
+        asked = json.dumps({**request, "question": "check_in_this_process"}).encode() + b"\n"
+        return main, json.loads(run_with_entries([str(self.tool)], block, asked))
+
+    def test_settings_git_reads_another_way_than_main_leave_https_use_unknown_where_main_calls_it_unused(self):
+        evil = self.work / "evil.cfg"
+        evil.write_text("[credential]\n\thelper = libsecret\n")
+        links = os.fsencode(self.work / "links")
+        os.mkdir(links)
+        for name in (b"p\xff", b"a\rb"):
+            os.symlink("/proc/self/cwd", links + b"/" + name)
+        cases = {
+            "an include key holding '='": (b"", [b"GIT_CONFIG_PARAMETERS='includeIf.gitdir:/[!=]*/**.path'='" + os.fsencode(evil) + b"'"]),
+            "a helper value given twice": (b"", [b"GIT_CONFIG_COUNT=1", b"GIT_CONFIG_KEY_0=credential.helper",
+                                                 b"GIT_CONFIG_VALUE_0=cache", b"GIT_CONFIG_VALUE_0=libsecret"]),
+            "a git directory that is not UTF-8": (b"", [b"GIT_DIR=/elsewhere\xff"]),
+            "a program named store": (b"[credential]\n\thelper = /opt/anything/store\n", []),
+            "store and a shell command": (b"[credential]\n\thelper = store $(evil-helper)\n", []),
+            "an include through a link not UTF-8": (b'[include]\n\tpath = "' + links + b'/p\xff/planted"\n', []),
+            "an include through a link with a carriage return": (b'[include]\n\tpath = "' + links + b'/a\rb/planted"\n', []),
+        }
+        for name, (gitconfig, entries) in cases.items():
+            with self.subTest(name):
+                request = self.home(bus=self.found_store())
+                Path(request["env"]["HOME"], ".gitconfig").write_bytes(gitconfig)
+                main, rebuild = self.answers_in_entries(request, entries)
+                [mains], [rusts] = main["issues"], rebuild["issues"]
+                self.assertIn("Git does not read it, so it looks unused.", mains["detail"])
+                self.assertEqual(rusts["id"], mains["id"])
+                self.assertIn("Could not tell whether HTTPS auth is in use", rusts["detail"])
+
+    def test_environment_settings_that_are_not_utf8_read_as_main_reads_them(self):
+        request = self.home(bus=self.found_store())
+        main, rebuild = self.answers_in_entries(request, [b"GIT_CONFIG_PARAMETERS='credential.helper'='libsecret' 'u.v'='\xff'"])
+        self.assertEqual(rebuild, main)
+        self.assertIn("HTTPS auth is IN USE", rebuild["issues"][0]["detail"])
+
     def main_issues(self, request):
         """Run main's whole check in a request's environment. Takes the request. Returns the findings."""
         with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True), \
@@ -417,7 +504,7 @@ class CredentialPartsMatchMain(ProbeCase):
                    "!gh auth git-credential", "'unclosed", "", "  ", "\"/a b/git-credential-libsecret\" --x", "store"]
         scopes = ["https://github.com", "https://GitHub.COM.", "github.com", "https://*.com", "https://u@github.com:443/x",
                   "https://gitlab.com", "https://api.github.com", "", "https://%67ithub.com", "https://", "x://*.*"]
-        keys = ["credential.helper", "Credential.HTTPS://GitHub.com.Helper", "INCLUDE.Path", "core", "a.B.c.D"]
+        keys = ["credential.helper", "Credential.HTTPS://GitHub.com.Helper", "INCLUDE.Path", "a.B.c.D"]
         answers = ["(<[objectpath '/a/b', objectpath '/c']>,)", "", "([],)", "'/x' '/y"]
         targets = [["git:https://github.com"], ["git:https://me@github.com", "git:https://github.com"],
                    ["git:https://me$x@github.com"]]
@@ -444,6 +531,21 @@ class CredentialPartsMatchMain(ProbeCase):
                     + [json.loads(json.dumps(credentials._github_helpers_in([tuple(x) for x in e]))) for e in entries]
                     + [credentials._system_default_helper_origin([tuple(x) for x in o]) for o in origins])
         self.assertEqual(self.probe(requests), expected)
+
+    def test_a_key_git_refuses_is_none_where_main_writes_one(self):
+        keys = ["core", "a_b.c", "a.1b", "a.b."]
+        answers = self.probe([{"question": "canonical_key", "value": key} for key in keys])
+        self.assertEqual(answers, [None] * len(keys))
+        self.assertEqual([credentials._canonical_key(key) for key in keys], ["core.", "a_b.c", "a.1b", "a.b."])
+
+    def test_a_helper_reads_no_store_only_as_git_s_own_store_or_cache(self):
+        agreed = ["store", "cache", "store --file=~/.creds", "cache --timeout=900"]
+        main_calls_no_store = ["/opt/anything/store", "sub/store", "Store", " store", "store\nevil", "store $(evil)",
+                               "store `evil`", "'store'"]
+        requests = [{"question": "reads_no_store", "value": value} for value in agreed + main_calls_no_store]
+        mains = [credentials._helper_name(value) in credentials._HELPERS_THAT_READ_NO_STORE for value in agreed + main_calls_no_store]
+        self.assertEqual(mains, [True] * len(mains))
+        self.assertEqual(self.probe(requests), [True] * len(agreed) + [False] * len(main_calls_no_store))
 
 
 if __name__ == "__main__":

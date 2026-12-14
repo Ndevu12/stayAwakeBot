@@ -3,15 +3,13 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_git::environment_settings::environment_settings;
 use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, settings_with_origin, SettingEntry};
 use saw_git::git_dir_pointers::{common_dir, gitfile_target, is_git_directory};
 use saw_git::operator_scopes::there_but_unreadable;
 use saw_git::settled_paths::settled_path;
 use saw_platform::account::home_of_user;
 use saw_platform::files::presence::{exists, is_folder, is_regular_file};
-use saw_utils::characters::lowercase_text;
-use saw_utils::numbers::int_from_text;
-use saw_utils::shell_words::{split, Splitting};
 
 use super::CredentialHost;
 
@@ -24,9 +22,12 @@ pub const REPOSITORY_HELPER_SETTINGS: &str = r"^(credential\.(.*\.)?helper|inclu
 /// The variables that point the operator's git at a repository or settings file of their own.
 pub const GIT_LOCATION_VARIABLES: &[&str] = &["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_CONFIG"];
 
+/// The variables outside git's own `GIT_` names that change which settings files git reads: the
+/// home it reads them under, and on Windows the variables git for Windows takes a home from.
+pub const SETTINGS_HOME_VARIABLES: &[&str] = &["HOME", "XDG_CONFIG_HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"];
+
 /// Where git says an environment setting was set.
 const COMMAND_LINE: &str = "command line:";
-const MOST_ENVIRONMENT_ENTRIES: i64 = 10_000;
 
 /// Tell whether a path is a regular file, failing closed: a path whose kind cannot be told is not
 /// called absent. Takes the path. Returns the answer, or none when it could not be told.
@@ -34,63 +35,44 @@ pub fn is_file(path: &Path) -> Option<bool> {
     is_regular_file(path).ok()
 }
 
-/// Write a key in git's printed form: section and name in lower case, a subsection kept. Takes the
-/// key. Returns it.
-pub fn canonical_key(key: &str) -> String {
-    let (section, rest) = key.split_once('.').unwrap_or((key, ""));
-    match rest.rsplit_once('.') {
-        Some((subsection, name)) => format!("{}.{subsection}.{}", lowercase_text(section), lowercase_text(name)),
-        None => format!("{}.{}", lowercase_text(section), lowercase_text(rest)),
-    }
+fn names_helper_or_include(key: &[u8]) -> bool {
+    (key.starts_with(b"credential.") && key.ends_with(b".helper"))
+        || key == b"include.path"
+        || (key.starts_with(b"includeif.") && key.ends_with(b".path"))
 }
 
-fn names_helper_or_include(key: &str) -> bool {
-    (key.starts_with("credential.") && key.ends_with(".helper"))
-        || key == "include.path"
-        || (key.starts_with("includeif.") && key.ends_with(".path"))
-}
-
-fn entry(key: &str, value: Option<&str>) -> SettingEntry {
-    SettingEntry { origin: COMMAND_LINE.to_string(), key: canonical_key(key), value: value.map(str::to_string) }
-}
-
-/// List the helper and include settings git takes from the environment, in git's order: those of
-/// `GIT_CONFIG_COUNT`, then those of `GIT_CONFIG_PARAMETERS`. Takes what the check looks at.
-/// Returns them, or none when the environment holds settings git would refuse.
+/// List the helper and include settings git takes from the environment, in git's order and in
+/// git's reading: those of `GIT_CONFIG_COUNT`, then those of `GIT_CONFIG_PARAMETERS`. Takes what the
+/// check looks at. Returns them, or none for settings git refuses or text saw cannot hold.
 pub fn environment_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
-    let variables = host.env.variables();
     let mut entries = Vec::new();
-    if let Some(count) = variables.get("GIT_CONFIG_COUNT").filter(|count| !count.is_empty()) {
-        let total = int_from_text(count, 10).ok()?.to_i64()?;
-        if !(0..=MOST_ENVIRONMENT_ENTRIES).contains(&total) {
-            return None;
+    for setting in environment_settings(host.env.os_variables()).ok()? {
+        if !names_helper_or_include(&setting.key) {
+            continue;
         }
-        for index in 0..total {
-            let key = variables.get(&format!("GIT_CONFIG_KEY_{index}")).filter(|key| !key.is_empty())?;
-            let value = variables.get(&format!("GIT_CONFIG_VALUE_{index}"))?;
-            entries.push(entry(key, Some(value)));
-        }
+        let key = std::str::from_utf8(&setting.key).ok()?;
+        let value = setting.value.as_deref().map(std::str::from_utf8).transpose().ok()?;
+        entries.push(SettingEntry::from_text(COMMAND_LINE, key, value));
     }
-    if let Some(parameters) = variables.get("GIT_CONFIG_PARAMETERS").filter(|given| !given.is_empty()) {
-        let words = split(parameters.as_str(), Splitting { operators: false, comments: false }).ok()?;
-        for word in words {
-            let word = word.with_surrogates_replaced();
-            match word.split_once('=') {
-                Some((key, value)) => entries.push(entry(key, Some(value))),
-                None => entries.push(entry(&word, None)),
-            }
-        }
-    }
-    entries.retain(|found| names_helper_or_include(&found.key));
     Some(entries)
 }
 
 /// Tell whether the environment the check reads points git at a repository or settings file of
 /// its own, through a non-empty `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`,
-/// `GIT_OBJECT_DIRECTORY` or `GIT_CONFIG`. Takes what the check looks at. Returns the answer.
+/// `GIT_OBJECT_DIRECTORY` or `GIT_CONFIG`, whatever bytes it holds. Takes what the check looks at.
+/// Returns the answer.
 pub fn names_git_locations(host: &CredentialHost) -> bool {
-    let variables = host.env.variables();
-    GIT_LOCATION_VARIABLES.iter().any(|name| variables.get(*name).is_some_and(|value| !value.is_empty()))
+    GIT_LOCATION_VARIABLES.iter().any(|name| host.env.os_value(name).is_some_and(|value| !value.is_empty()))
+}
+
+/// Tell whether the environment was given a variable that changes git's settings more than once:
+/// any `GIT_` variable, or one that names the home git reads settings under. Takes what the check
+/// looks at. Returns the answer.
+pub fn repeats_settings_variables(host: &CredentialHost) -> bool {
+    host.env.repeated_names().iter().any(|name| {
+        let name = name.as_encoded_bytes();
+        name.starts_with(b"GIT_") || SETTINGS_HOME_VARIABLES.iter().any(|home| name == home.as_bytes())
+    })
 }
 
 /// Tell whether a regular settings file is at a path. Takes the path. Returns the answer, or none
@@ -162,20 +144,20 @@ pub fn operator_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
     Some(entries.into_iter().filter(|entry| !(entry.key == "include.path" && include_read_alike(host, entry))).collect())
 }
 
-/// Tell whether every process reads the same file for an include: its target settles without a
-/// per-process path, and is either absent for every process or a readable regular file. Takes what
-/// the check looks at and the include. Returns the answer.
+/// Tell whether every process reads the same file for an include: its key and path are git's own
+/// bytes, its target settles without a per-process path, and is either absent for every process or a
+/// readable regular file. Takes what the check looks at and the include. Returns the answer.
 fn include_read_alike(host: &CredentialHost, include: &SettingEntry) -> bool {
-    let Some(value) = include.value.as_deref().filter(|value| !value.is_empty()) else { return false };
-    let Some(settled) = include_target(host, &include.origin, value).and_then(|target| settled_path(&target)) else { return false };
+    let Some(value) = include.value.as_deref().filter(|value| include.exact && !value.is_empty()) else { return false };
+    let Some(settled) = include_target(host, include.file.as_deref(), value).and_then(|target| settled_path(&target)) else { return false };
     exists(&settled).is_ok() && !there_but_unreadable(&settled)
 }
 
 /// Name the file an include brings in, the way git names it: `~/` under `HOME`, `~user/` under
 /// that user's home, and a relative path under the folder of the file that includes it. Takes what
-/// the check looks at, where the include was set, and its value. Returns the file, or none when it
-/// cannot be named.
-fn include_target(host: &CredentialHost, origin: &str, value: &str) -> Option<PathBuf> {
+/// the check looks at, the settings file the include was set in, and its value. Returns the file,
+/// or none when it cannot be named.
+fn include_target(host: &CredentialHost, file: Option<&Path>, value: &str) -> Option<PathBuf> {
     if value.starts_with("%(") {
         return None;
     }
@@ -183,7 +165,7 @@ fn include_target(host: &CredentialHost, origin: &str, value: &str) -> Option<Pa
         Some(rest) => {
             let (user, rest) = rest.split_once('/').unwrap_or((rest, ""));
             let home = if user.is_empty() {
-                PathBuf::from(host.env.variables().get("HOME").filter(|home| !home.is_empty())?)
+                PathBuf::from(host.env.os_value("HOME").filter(|home| !home.is_empty())?)
             } else {
                 home_of_user(user)?
             };
@@ -194,5 +176,5 @@ fn include_target(host: &CredentialHost, origin: &str, value: &str) -> Option<Pa
     if named.is_absolute() {
         return Some(named);
     }
-    Some(Path::new(origin.strip_prefix("file:")?).parent()?.join(named))
+    Some(file?.parent()?.join(named))
 }

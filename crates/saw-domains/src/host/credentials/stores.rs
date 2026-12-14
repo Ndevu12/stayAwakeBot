@@ -96,7 +96,7 @@ fn macos_keychain_has_github(host: &CredentialHost) -> Option<bool> {
 }
 
 fn secret_store_on_disk(host: &CredentialHost) -> bool {
-    let data = match host.env.variables().get("XDG_DATA_HOME").filter(|given| !given.is_empty()) {
+    let data = match host.env.os_value("XDG_DATA_HOME").filter(|given| !given.is_empty()) {
         Some(given) => PathBuf::from(given),
         None => host.env.home().join(".local").join("share"),
     };
