@@ -56,7 +56,7 @@ impl Tables {
     pub(super) fn lowered(&self, code: u32) -> Option<u32> {
         let index = self.lowercase.partition_point(|(_, last, _, _)| *last < code);
         let (first, _, step, shift) = self.lowercase.get(index).filter(|(first, _, _, _)| *first <= code)?;
-        ((code - first) % step == 0).then(|| u32::try_from(i64::from(code) + shift).ok()).flatten()
+        (code - first).is_multiple_of(*step).then(|| u32::try_from(i64::from(code) + shift).ok()).flatten()
     }
 }
 

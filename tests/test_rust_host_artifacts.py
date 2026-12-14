@@ -16,8 +16,9 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.security import verify
-from stayawake.bots.security.hygiene import host_artifacts, staging_kit
+from stayawake.bots.security.hygiene import document, host_artifacts, outcome, staging_kit
 from stayawake.utils import hostdenial
+from stayawake.utils.json_documents import versioned
 from tests.support.rust_probe import built_example
 
 HOST, USER = "probe-host.example", "probe-user"
@@ -80,6 +81,11 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
                  mock.patch.object(sys, "platform", "win32" if windows else sys.platform):
                 if action == "global_folders":
                     return [str(folder) for folder in host_artifacts._global_folders()]
+                if action == "document":
+                    ran = outcome.run_probe("host drop-files", lambda: host_artifacts.check_host_artifacts(verify=verify_contents),
+                                            certifies_surface=True)
+                    with mock.patch.object(document, "live_process_scope_note", return_value=""):
+                        return json.dumps(versioned("audit", document.as_document([ran])), indent=2)
                 return [{key: value for key, value in finding.to_dict().items() if key not in ("command", "reference")}
                         for finding in host_artifacts.check_host_artifacts(verify=verify_contents)]
         finally:
@@ -90,7 +96,8 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
         """Run main's check and the probe on the prepared host and compare. Takes whether to scan, what to
         ask and whether Windows' prefix rules apply. Returns the probe's answer."""
         main = self._main(verify_contents, action, windows)
-        case = {"action": action, "home": str(self.home), "temp_folder": str(self.temp), "working_folder": str(self.work),
+        case = {"action": action, "home_bytes": os.fsencode(self.home).hex(), "temp_folder_bytes": os.fsencode(self.temp).hex(),
+                "working_folder_bytes": os.fsencode(self.work).hex(),
                 "host_name_bytes": os.fsencode(self.host).hex(), "user_name": USER, "windows": windows, "verify": verify_contents,
                 "environment": {key: value for key, value in self.environment.items()}}
         rust = json.loads(subprocess.run([str(self.tool)], input=json.dumps(case), capture_output=True, text=True,
@@ -146,6 +153,21 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
         self.host = os.fsdecode(b"\xc3.example")
         (self.home / os.fsdecode(b"\xc3\xa9$probe-user.tgz")).write_text("x")
         self.assertEqual(self.both(), [])
+
+    def test_a_place_whose_name_is_not_utf8_keeps_its_bytes_in_the_document(self):
+        self.temp = self.root / os.fsdecode(b"temp\xff")
+        self.temp.mkdir()
+        self.folder("home/.node_modules")
+        (self.temp / "get-pip.py").write_text("x")
+        self.folder(os.fsdecode(b"temp\xff/.npm"), {"raises": "OSError"})
+        self.assertEqual(self.both(), ["host-drop-artifacts"])
+        named = os.fsdecode(b"temp\xff/.npm")
+        self.assertIn(named, self.compare(True)[0]["detail"])
+        self.assertIn("/.npm could not complete", self.compare(True, action="document"))
+        (self.temp / ".npm").chmod(0)
+        self.addCleanup((self.temp / ".npm").chmod, 0o755)
+        self.assertIn(named, "".join(found["detail"] for found in self.compare(True)))
+        self.compare(True, action="document")
 
     def test_a_staged_secret_scanner_and_a_sideloaded_python_are_specific(self):
         self.folder("home/.cache/trufflehog")
