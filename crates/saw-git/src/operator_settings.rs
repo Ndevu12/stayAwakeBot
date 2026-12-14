@@ -29,7 +29,7 @@ fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
     };
     let file = settled.as_deref();
     let mut untranslated = git.inherited.clone();
-    untranslated.insert("LC_ALL".to_string(), "C".to_string());
+    untranslated.insert("LC_ALL".into(), "C".into());
     let mut request = Request::new(Context::OperatorConfig, None, args);
     request.settings_file = file;
     request.env = Some(&untranslated);

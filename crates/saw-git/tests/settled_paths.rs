@@ -50,7 +50,7 @@ fn a_path_through_a_per_process_link_does_not_settle() {
 fn a_settings_file_linked_through_the_process_folder_is_unknown() {
     let isolated = Isolated::new("settled-settings").unwrap();
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-    let git = Git::new(folders, isolated.sandbox().env().variables().clone());
+    let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
     let file: PathBuf = isolated.root().join("config");
     symlink("/proc/self/cwd/cfg", &file).unwrap();
     assert_eq!(file_settings_with_origin(&git, &file, &["--get-regexp", "credential"]), None);

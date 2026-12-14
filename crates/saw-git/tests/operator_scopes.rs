@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use saw_git::operator_scopes::{Scopes, git_turns_on, global_settings_files, operator_settings_files, system_settings_file, there_but_unreadable};
 
-fn env(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-    pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect()
+fn env(pairs: &[(&str, &str)]) -> BTreeMap<std::ffi::OsString, std::ffi::OsString> {
+    pairs.iter().map(|(key, value)| (key.into(), value.into())).collect()
 }
 
 fn paths(named: &[&str]) -> Vec<PathBuf> {

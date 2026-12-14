@@ -15,7 +15,7 @@ const HELPER: &[u8] = b"[credential]\n\thelper = store\n[extensions]\n\tworktree
 
 fn git_in(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-    Git::new(folders, isolated.sandbox().env().variables().clone())
+    Git::new(folders, isolated.sandbox().env().os_variables().clone())
 }
 
 fn running_as_root() -> bool {
