@@ -137,6 +137,11 @@ impl PurePosixPath {
         if text.is_empty() { vec![DOT] } else { text }
     }
 
+    /// Write the path with `/` between its parts, as `as_posix` writes it. Returns its text.
+    pub fn posix_text(&self) -> Vec<u32> {
+        self.text()
+    }
+
     /// Find this path relative to a base, as `relative_to` does. Takes the base. Returns the rest
     /// of the path, or None when the base is neither the path nor a folder above it.
     pub fn relative_to(&self, base: &PurePosixPath) -> Option<PurePosixPath> {

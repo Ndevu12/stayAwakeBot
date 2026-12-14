@@ -17,6 +17,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::path_text;
+use saw_platform::system_paths::PurePath;
 use saw_utils::csv::CsvError;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::json::reading::JsonError;
@@ -103,7 +104,7 @@ pub struct ScanPlace {
     pub scan_root: PathBuf,
     /// The folder names the scan leaves out.
     pub exclude_dirs: BTreeSet<String>,
-    root_path: PurePosixPath,
+    root_path: PurePath,
     site_packages: OnceCell<Vec<PathBuf>>,
 }
 
@@ -111,7 +112,7 @@ impl ScanPlace {
     /// Describe a scanned folder. Takes the root paths are written relative to, the folder walks
     /// start in and the folder names left out. Returns it.
     pub fn new(root: PathBuf, scan_root: PathBuf, exclude_dirs: BTreeSet<String>) -> ScanPlace {
-        let root_path = PurePosixPath::new(&path_text(&root).code_points());
+        let root_path = PurePath::new(&path_text(&root).code_points());
         ScanPlace { root, scan_root, exclude_dirs, root_path, site_packages: OnceCell::new() }
     }
 
@@ -124,7 +125,7 @@ impl ScanPlace {
     /// Write a path's text relative to the root. Takes the text. Returns it, or None when it is not
     /// under the root.
     fn relative_text_of(&self, text: &[u32]) -> Option<SurrogateText> {
-        PurePosixPath::new(text).relative_to(&self.root_path).map(|relative| text_of_code_points(&relative.text()))
+        PurePath::new(text).relative_to(&self.root_path).map(|relative| text_of_code_points(&relative.text()))
     }
 }
 
