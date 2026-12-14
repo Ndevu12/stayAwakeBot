@@ -133,7 +133,7 @@ impl Reader<'_> {
                 Value::Text(String::from_utf8(cursor.sized(low, 1)?.to_vec()).ok().filter(|text| text.is_ascii())?)
             }
             (_, 0x60) => {
-                let units: Vec<u16> = cursor.sized(low, 2)?.chunks_exact(2).map(|unit| u16::from_be_bytes([unit[0], unit[1]])).collect();
+                let units: Vec<u16> = cursor.sized(low, 2)?.as_chunks::<2>().0.iter().map(|unit| u16::from_be_bytes(*unit)).collect();
                 Value::Text(String::from_utf16(&units).ok()?)
             }
             (_, 0x80) => Value::Uid(unsigned(cursor.up_to(1 + usize::from(low)))?),
