@@ -10,6 +10,7 @@ pub mod exec_paths;
 pub mod exec_surface;
 pub mod history;
 pub mod history_tips;
+pub mod hook_scripts;
 pub mod inside_a_repository;
 pub mod lfs;
 pub mod merge;
