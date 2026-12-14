@@ -4,6 +4,7 @@
 //! start-up surfaces.
 
 pub mod git_hooks;
+pub mod html_tokens;
 pub mod launch_agent;
 pub mod listing;
 pub mod plist_lenient;

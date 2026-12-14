@@ -3,11 +3,12 @@
 
 use std::collections::BTreeMap;
 
-use saw_utils::characters::is_space;
+use saw_utils::characters::{is_digit, is_space};
 
 use saw_utils::data_value::Value;
-use saw_utils::html_text::unescape;
 use saw_utils::numbers::{float_from_text, int_from_text};
+
+use super::html_tokens::{tokenize, HandlerStopped, TokenHandler};
 
 /// The keys a launch agent re-runs and starts by.
 pub const LAUNCH_KEYS: [&str; 8] =
@@ -21,7 +22,7 @@ pub type LaunchKeys = BTreeMap<String, Option<Value>>;
 struct Reader {
     found: LaunchKeys,
     complete: bool,
-    depth: usize,
+    depth: i64,
     done: bool,
     key: Option<String>,
     open: Option<String>,
@@ -34,16 +35,16 @@ fn is_launch_key(key: &Option<String>) -> bool {
     key.as_deref().is_some_and(|key| LAUNCH_KEYS.contains(&key))
 }
 
-fn leaf_value(tag: &str, value: &str) -> Result<Option<Value>, ()> {
+fn leaf_value(tag: &str, value: &str) -> Result<Option<Value>, HandlerStopped> {
     Ok(match tag {
         "true" => Some(Value::Bool(true)),
         "false" => Some(Value::Bool(false)),
         "integer" => {
             let digits = value.trim_matches(is_space).trim_start_matches('-');
-            if digits.is_empty() || !digits.chars().all(|ch| ch.is_ascii_digit()) {
+            if digits.is_empty() || !digits.chars().all(is_digit) {
                 None
             } else {
-                Some(Value::integer(int_from_text(value, 10).map_err(|_| ())?))
+                Some(Value::integer(int_from_text(value, 10).map_err(|_| HandlerStopped)?))
             }
         }
         "real" => float_from_text(value).ok().map(Value::Float),
@@ -82,14 +83,14 @@ impl Reader {
         }
     }
 
-    fn end(&mut self, tag: &str) -> Result<(), ()> {
+    fn end(&mut self, tag: &str) -> Result<(), HandlerStopped> {
         if self.done {
             return Ok(());
         }
         if self.open.as_deref().is_some_and(|open| open != tag) {
             self.complete = false;
         } else if tag == "dict" || tag == "array" {
-            self.depth = self.depth.wrapping_sub(1);
+            self.depth -= 1;
             if self.depth == 1 {
                 self.container = None;
             }
@@ -117,18 +118,6 @@ impl Reader {
         Ok(())
     }
 
-    fn data(&mut self, text: &str) {
-        if self.open.is_some() && !self.done {
-            self.text.push_str(text);
-        }
-    }
-
-    fn not_text(&mut self) {
-        if self.open.is_some() && !self.done {
-            self.complete = false;
-        }
-    }
-
     fn readable(&self) -> bool {
         let arguments = matches!(self.found.get("ProgramArguments"), Some(Some(Value::List(_))));
         let program = matches!(self.found.get("Program"), Some(Some(Value::Text(_))));
@@ -136,49 +125,57 @@ impl Reader {
     }
 }
 
-/// Read the launch keys out of plist text tag by tag. Takes the text. Returns the keys when the
-/// command keys were read without loss, else None.
-pub fn lenient_launch_keys(text: &str) -> Option<LaunchKeys> {
-    let mut reader = Reader { complete: true, ..Reader::default() };
-    let mut rest = text;
-    while !rest.is_empty() {
-        let Some(at) = rest.find('<') else {
-            reader.data(&unescape(rest));
-            break;
-        };
-        reader.data(&unescape(&rest[..at]));
-        rest = &rest[at..];
-        if let Some(after) = rest.strip_prefix("<![CDATA[") {
-            let end = after.find("]]>").unwrap_or(after.len());
-            reader.data(&after[..end]);
-            rest = after.get(end + 3..).unwrap_or("");
-        } else if let Some(after) = rest.strip_prefix("<!--") {
-            reader.not_text();
-            rest = after.find("-->").map_or("", |end| &after[end + 3..]);
-        } else if rest.starts_with("<!") || rest.starts_with("<?") {
-            reader.not_text();
-            rest = rest.find('>').map_or("", |end| &rest[end + 1..]);
-        } else if let Some(after) = rest.strip_prefix("</") {
-            let end = after.find('>').unwrap_or(after.len());
-            reader.end(&tag_name(&after[..end])).ok()?;
-            rest = after.get(end + 1..).unwrap_or("");
-        } else if rest[1..].starts_with(|ch: char| ch.is_ascii_alphabetic()) {
-            let end = rest.find('>').unwrap_or(rest.len());
-            let inside = &rest[1..end];
-            let name = tag_name(inside);
-            reader.start(&name);
-            if inside.ends_with('/') {
-                reader.end(&name).ok()?;
-            }
-            rest = rest.get(end + 1..).unwrap_or("");
-        } else {
-            reader.data("<");
-            rest = &rest[1..];
+impl TokenHandler for Reader {
+    fn start_tag(&mut self, tag: &str) -> Result<(), HandlerStopped> {
+        self.start(tag);
+        Ok(())
+    }
+
+    fn end_tag(&mut self, tag: &str) -> Result<(), HandlerStopped> {
+        self.end(tag)
+    }
+
+    fn data(&mut self, text: &str) {
+        if self.open.is_some() && !self.done {
+            self.text.push_str(text);
         }
     }
-    reader.readable().then_some(reader.found)
+
+    fn comment(&mut self, text: &str) {
+        if self.open.is_none() || self.done {
+            return;
+        }
+        match text.strip_prefix("[CDATA[").and_then(|inside| inside.strip_suffix("]]")) {
+            Some(inside) => self.text.push_str(inside),
+            None => self.complete = false,
+        }
+    }
+
+    fn unknown_declaration(&mut self, text: &str) {
+        if self.done || self.open.is_none() {
+            return;
+        }
+        match text.strip_prefix("CDATA[") {
+            Some(inside) => self.text.push_str(inside),
+            None => self.complete = false,
+        }
+    }
+
+    fn declaration(&mut self, _text: &str) {
+        if self.open.is_some() && !self.done {
+            self.complete = false;
+        }
+    }
+
+    fn processing_instruction(&mut self, text: &str) {
+        self.declaration(text);
+    }
 }
 
-fn tag_name(inside: &str) -> String {
-    inside.split(|ch: char| is_space(ch) || ch == '/').next().unwrap_or("").to_lowercase()
+/// Read the launch keys out of plist text tag by tag, the way main's `HTMLParser` reader does.
+/// Takes the text. Returns the keys when the command keys were read without loss, else None.
+pub fn lenient_launch_keys(text: &str) -> Option<LaunchKeys> {
+    let mut reader = Reader { complete: true, ..Reader::default() };
+    tokenize(text, &mut reader).ok()?;
+    reader.readable().then_some(reader.found)
 }
