@@ -17,7 +17,7 @@ mod locations;
 mod probe;
 mod staging_kits;
 
-pub use locations::{global_folders, temp_folders};
+pub use locations::{global_folders, npm_prefix_roots, temp_folders, usable_prefix};
 
 /// What this check needs to know about the host it runs on.
 pub struct HostFacts {

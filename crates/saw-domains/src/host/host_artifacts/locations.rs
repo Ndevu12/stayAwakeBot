@@ -36,7 +36,9 @@ pub fn shown(path: &Path) -> String {
     path.display().to_string()
 }
 
-fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
+/// List Node's install prefixes on this host: those the environment declares, then the system's
+/// documented defaults. Takes the host's facts. Returns them, in that order.
+pub fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
     let variables = host.environment.variables();
     let mut roots: Vec<PathBuf> = DECLARED_PREFIXES
         .iter()
@@ -58,7 +60,8 @@ fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
 }
 
 /// Tell whether a declared prefix may be acted on: absolute and already written in its normal form.
-fn usable_prefix(raw: &str, windows: bool) -> bool {
+/// Takes the prefix and whether Windows' rules apply. Returns the answer.
+pub fn usable_prefix(raw: &str, windows: bool) -> bool {
     if raw.trim().is_empty() {
         return false;
     }
