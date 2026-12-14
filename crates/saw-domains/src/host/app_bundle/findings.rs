@@ -4,6 +4,8 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use saw_platform::files::presence::name_text;
+
 use super::marker_scan::MarkerScan;
 use crate::host::models::{HygieneIssue, APP_BUNDLE_MODULE_UNREADABLE_ID, APP_BUNDLE_SCAN_BLOCKED_ID, WIPER_NOTE};
 
@@ -18,7 +20,7 @@ pub fn modified_module(module: &Path, scan: &MarkerScan) -> HygieneIssue {
             "app-bundle-payload",
             "warning",
             "Worm markers inside an installed application's own JavaScript",
-            &format!("{} looks modified, and a scan of its directory is CONFIRMED: {}.", module.display(), scan.markers.join(", ")),
+            &format!("{} looks modified, and a scan of its directory is CONFIRMED: {}.", shown(module), scan.markers.join(", ")),
             &format!(
                 "Treat as a LIVE compromise: run `saw harden`, reinstall the application, rotate credentials LAST — {WIPER_NOTE}."
             ),
@@ -28,7 +30,7 @@ pub fn modified_module(module: &Path, scan: &MarkerScan) -> HygieneIssue {
         "app-bundle-appended-module",
         "info",
         "An application module looks modified",
-        &format!("{} carries content its build would not have produced. {}", module.display(), corroboration(scan)),
+        &format!("{} carries content its build would not have produced. {}", shown(module), corroboration(scan)),
         "Compare it against the vendor's published copy, or reinstall the application. If it is not theirs, run `saw harden`.",
     )
 }
@@ -99,12 +101,18 @@ pub fn unscanned_note(reasons: &[String]) -> Option<HygieneIssue> {
 pub fn named(locations: &[PathBuf]) -> String {
     let mut seen = HashSet::new();
     let unique: Vec<String> =
-        locations.iter().map(|location| location.display().to_string()).filter(|text| seen.insert(text.clone())).collect();
+        locations.iter().filter(|location| seen.insert(name_text(location.as_os_str()).code_points())).map(|location| shown(location)).collect();
     let shown = unique.iter().take(MOST_NAMED).map(|path| elided(path)).collect::<Vec<_>>().join("; ");
     if unique.len() <= MOST_NAMED {
         return if unique.len() > 1 { format!("{} of them — {shown}", unique.len()) } else { shown };
     }
     format!("{} of them, the first {MOST_NAMED} being — {shown}", unique.len())
+}
+
+/// Write a path the way the report prints main's text for it, each byte that is not UTF-8 becoming
+/// a space. Takes the path. Returns the text, one character for each of main's.
+fn shown(path: &Path) -> String {
+    name_text(path.as_os_str()).code_points().into_iter().map(|point| char::from_u32(point).unwrap_or(' ')).collect()
 }
 
 fn elided(path: &str) -> String {

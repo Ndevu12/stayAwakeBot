@@ -18,7 +18,7 @@ use saw_utils::characters::lowercase_text;
 
 use crate::host::models::HygieneIssue;
 use findings::{modified_module, unexamined_note, unreadable_note, unscanned_note};
-use marker_scan::{scan_markers, FolderScanner, MarkerScan};
+use marker_scan::{scan_markers, FolderScanner};
 use module_tail::{appended_line, tail_lines, ModuleTail};
 use roots::{app_bundle_js_roots, BundleBases, JsRoot};
 
@@ -119,7 +119,7 @@ fn read_modules(folder: &Path, mut names: Vec<OsString>, scanner: Option<FolderS
         if lines.is_empty() || appended_line(&lines).is_none() {
             continue;
         }
-        let scan = scanner.map(|scanner| scan_markers(scanner, folder)).unwrap_or_else(MarkerScan::default);
+        let scan = scanner.map(|scanner| scan_markers(scanner, folder)).unwrap_or_default();
         if let Some(reason) = scan.stopped_by.as_ref().filter(|reason| !tally.unscanned.contains(reason)) {
             tally.unscanned.push(reason.clone());
         }

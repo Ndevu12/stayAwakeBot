@@ -7,6 +7,7 @@ from unittest import mock
 
 from stayawake.bots.security import verify
 from stayawake.bots.security.hygiene import app_bundle
+from stayawake.bots.security.hygiene.document import shown
 from tests.support.rust_probe import ProbeCase
 
 APPENDED = b"module.exports = 1;\n" + b" " * 60 + b"x" * 50 + b"\n"
@@ -104,6 +105,21 @@ class HostAppBundleMatchesMain(ProbeCase):
         for request, answer in zip(requests, self.probe(requests)):
             with self.subTest(ask=request["ask"], scan=request.get("scan")):
                 self.assertEqual(answer, self.main_answer(request))
+
+    def test_a_path_that_is_not_utf8_prints_as_main_prints_it(self):
+        app = self.work / "home" / os.fsdecode(b"Odd\xff App") / "resources" / "app"
+        app.mkdir(parents=True)
+        (app / "main.js").write_bytes(APPENDED)
+        names = [b"x\xff.js", b"x .js", b"n" * 100 + b"\xe2\x82" + b"t" * 40 + b".js"]
+        for name in names:
+            (app / os.fsdecode(name)).write_bytes(APPENDED)
+            self.locked(app / os.fsdecode(name))
+        request = {"ask": "check", "bases": {"bundles": [str(self.work / "home")], "packaged": [], "data": []},
+                   "scan": None}
+        printed = [[{**issue, "detail": shown(issue["detail"])} for issue in answer]
+                   for answer in (self.probe([request])[0], self.main_answer(request))]
+        self.assertEqual(printed[0], printed[1])
+        self.assertTrue(any("Odd  App" in issue["detail"] for issue in printed[1]))
 
     def test_a_tree_past_its_file_limit_is_reported_cut_short(self):
         many = self.work / "many" / "App" / "resources" / "app"
