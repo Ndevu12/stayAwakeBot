@@ -9,13 +9,7 @@ use super::values::text_of;
 
 const MICROSECONDS_PER_DAY: i128 = 86_400_000_000;
 
-/// The moment an age is counted to: microseconds since 1970-01-01 UTC, and the local offset from
-/// UTC in seconds that a time written without one is read in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Now {
-    pub utc_microseconds: i128,
-    pub local_offset_seconds: i64,
-}
+pub use saw_utils::local_time::Now;
 
 /// A time as `fromisoformat` reads it: days since 1970-01-01 of its own calendar, microseconds into
 /// that day, and its offset from UTC in microseconds when it names one.

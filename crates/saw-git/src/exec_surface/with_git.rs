@@ -8,10 +8,10 @@ use super::asking::RepositorySettings;
 use super::config::Reader;
 use super::layout::{MAX_GIT_DIRS, hooks_in, last, module_git_dirs};
 use super::parsing::commands;
-use super::places::{Identity, file_identity, python_path, shown};
+use super::places::{Identity, file_identity, shown};
 use super::reading::{ConfigEntry, Reading};
 use crate::waiting::is_git_directory;
-use saw_platform::sandbox::paths::real_path;
+use saw_platform::sandbox::paths::{real_path, tidy};
 
 /// What one repository's views have collected: its settings files, and each hooks folder with
 /// whether git runs hooks from it.
@@ -163,7 +163,7 @@ impl Reader<'_> {
             found.push((module, Some(module_tree)));
         }
         for path in self.gitlinks(tree).unwrap_or_default() {
-            let module_tree = tree.join(python_path(&path));
+            let module_tree = tree.join(tidy(PathBuf::from(&path)));
             let Some(module) = module_tree.is_dir().then(|| self.git_dir_of(&module_tree)).flatten() else { continue };
             surface.set_default_work_tree(&module, &module_tree);
             found.push((module, Some(module_tree)));
