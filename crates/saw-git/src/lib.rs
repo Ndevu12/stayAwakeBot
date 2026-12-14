@@ -130,6 +130,9 @@ impl<'a> Request<'a> {
 pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Invocation, GitError> {
     let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
     let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
+    if request.repo.is_some_and(|repo| repo.as_os_str().is_empty()) {
+        return refuse("the repository path is empty".into());
+    }
     match (request.context.place(), request.repo) {
         (contexts::Where::NoRepository, Some(_)) => {
             return refuse("runs outside any repository, so a repository's configuration is never read".into());

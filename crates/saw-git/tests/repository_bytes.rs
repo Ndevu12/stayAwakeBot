@@ -1,5 +1,6 @@
 //! Tests that a repository, and saw's hooks folder, whose names are not UTF-8 reach git unchanged,
-//! and that a repository named like an option stays a folder.
+//! that a repository named like an option stays a folder, and that an empty repository path is
+//! refused.
 
 #![cfg(unix)]
 
@@ -101,4 +102,13 @@ fn a_repository_named_like_an_option_stays_a_folder() {
         }
         Err(error) => assert!(matches!(error, GitError::NotRun(_)), "{error}"),
     }
+}
+
+#[test]
+fn an_empty_repository_path_is_refused() {
+    let places = Places::new("repository-empty");
+    let request = Request::new(Context::Untrusted, Some(Path::new("")), &["rev-parse", "--show-toplevel"]);
+    let prepared = git::prepare(&request, places.git.program.as_deref(), &places.git.folders, &BTreeMap::new());
+    assert!(matches!(prepared, Err(GitError::Refused(_))), "{prepared:?}");
+    assert!(matches!(places.git.run(&request), Err(GitError::Refused(_))));
 }
