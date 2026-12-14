@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_utils::encodings::surrogate_text::joined;
+
 use crate::host::models::{self, HOST_ARTIFACT_SCAN_BLOCKED_ID, HygieneIssue, WIPER_NOTE, WORM_STAGING_KIT_ID};
 
 use super::locations::shown;
@@ -73,13 +75,14 @@ pub fn outside_a_control() -> HygieneIssue {
 /// The same, once a scan could not finish reading it.
 pub fn outside_a_control_not_read_in_full() -> HygieneIssue {
     let mut finding = outside_a_control();
-    finding.detail.push_str(" The scan could not finish reading it, so what it holds is not known to be clean.");
+    finding.detail = joined([finding.detail.view(), " The scan could not finish reading it, so what it holds is not known to be clean.".into()], "");
     finding
 }
 
 /// A finding whose content scan of one place could not complete, still standing.
 pub fn with_scan_failure(mut finding: HygieneIssue, place: &Path, failure: &str) -> HygieneIssue {
-    finding.detail.push_str(&format!(" (a content scan of {} could not complete: {failure} — the artifacts above were still found.)", shown(place)));
+    let scan_failure = format!(" (a content scan of {} could not complete: {failure} — the artifacts above were still found.)", shown(place));
+    finding.detail = joined([finding.detail.view(), scan_failure.as_str().into()], "");
     finding
 }
 
