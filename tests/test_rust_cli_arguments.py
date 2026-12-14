@@ -110,7 +110,7 @@ def main_reads(argv: list[str]) -> dict:
     columns = {**os.environ, "COLUMNS": str(HELP_COLUMNS), "NO_COLOR": "1", "PYTHON_COLORS": "0"}
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), env.running_in(columns):
-            args = dispatch._parsed(dispatch.build_parser(), list(argv))
+            args = dispatch._parsed(command_tree.main_parser(), list(argv))
     except SystemExit as stopped:
         if stopped.code == 0:
             if out.getvalue().startswith("saw ("):

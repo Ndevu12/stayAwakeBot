@@ -30,6 +30,7 @@ impl Table {
 pub(super) struct Tables {
     pub space: Table,
     pub alnum: Table,
+    pub alpha: Table,
     pub printable: Table,
     pub line_boundary: Table,
     pub decimal: Table,
@@ -46,6 +47,7 @@ pub(super) struct Tables {
     pub other_cases: Vec<(char, Vec<char>)>,
     pub casefolds: Vec<(char, Vec<char>)>,
     pub uppercases: Vec<(char, Vec<char>)>,
+    pub titles_unlike_capitals: Vec<(char, Vec<char>)>,
 }
 
 impl Tables {
@@ -54,7 +56,7 @@ impl Tables {
     pub(super) fn lowered(&self, code: u32) -> Option<u32> {
         let index = self.lowercase.partition_point(|(_, last, _, _)| *last < code);
         let (first, _, step, shift) = self.lowercase.get(index).filter(|(first, _, _, _)| *first <= code)?;
-        ((code - first) % step == 0).then(|| u32::try_from(i64::from(code) + shift).ok()).flatten()
+        (code - first).is_multiple_of(*step).then(|| u32::try_from(i64::from(code) + shift).ok()).flatten()
     }
 }
 
@@ -75,6 +77,7 @@ fn read(text: &str) -> Result<Tables, String> {
             "python" | "unicode" | "assigned" => continue,
             "space" => &mut tables.space,
             "alnum" => &mut tables.alnum,
+            "alpha" => &mut tables.alpha,
             "printable" => &mut tables.printable,
             "line_boundary" => &mut tables.line_boundary,
             "decimal" => &mut tables.decimal,
@@ -86,7 +89,7 @@ fn read(text: &str) -> Result<Tables, String> {
             "final_sigma_cased" => &mut tables.final_sigma_cased,
             "control_or_line_separator" => &mut tables.control_or_line_separator,
             "name_mark" => &mut tables.name_mark,
-            "lower" | "fold" | "casefold" | "lowerfull" | "upper" => {
+            "lower" | "fold" | "casefold" | "lowerfull" | "upper" | "title" => {
                 read_case_line(&mut tables, &fields).ok_or_else(|| format!("a bad line {line:?}"))?;
                 continue;
             }
@@ -103,10 +106,10 @@ fn read(text: &str) -> Result<Tables, String> {
         table.ranges.push((first, last, value));
     }
     let every = [
-        &tables.space, &tables.alnum, &tables.printable, &tables.line_boundary, &tables.decimal, &tables.cased, &tables.digit, &tables.identifier_start,
+        &tables.space, &tables.alnum, &tables.alpha, &tables.printable, &tables.line_boundary, &tables.decimal, &tables.cased, &tables.digit, &tables.identifier_start,
         &tables.identifier_continue, &tables.case_ignorable, &tables.final_sigma_cased, &tables.control_or_line_separator, &tables.name_mark,
     ];
-    let lists = [&tables.full_lowerings, &tables.other_cases, &tables.casefolds, &tables.uppercases];
+    let lists = [&tables.full_lowerings, &tables.other_cases, &tables.casefolds, &tables.uppercases, &tables.titles_unlike_capitals];
     let lists_empty = tables.lowercase.is_empty() || lists.iter().any(|list| list.is_empty());
     if every.iter().any(|table| table.ranges.is_empty()) || lists_empty {
         return Err("a rule without code points".to_string());
@@ -118,13 +121,14 @@ fn read(text: &str) -> Result<Tables, String> {
 /// None when the line is malformed.
 fn read_case_line(tables: &mut Tables, fields: &[&str]) -> Option<()> {
     let code = |field: &&str| u32::from_str_radix(field, 16).ok();
-    if matches!(fields[0], "fold" | "casefold" | "lowerfull" | "upper") {
+    if matches!(fields[0], "fold" | "casefold" | "lowerfull" | "upper" | "title") {
         let key = char::from_u32(code(fields.get(1)?)?)?;
         let others: Option<Vec<char>> = fields[2..].iter().map(|field| code(field).and_then(char::from_u32)).collect();
         let list = match fields[0] {
             "fold" => &mut tables.other_cases,
             "casefold" => &mut tables.casefolds,
             "lowerfull" => &mut tables.full_lowerings,
+            "title" => &mut tables.titles_unlike_capitals,
             _ => &mut tables.uppercases,
         };
         if list.last().is_some_and(|(previous, _)| *previous >= key) {

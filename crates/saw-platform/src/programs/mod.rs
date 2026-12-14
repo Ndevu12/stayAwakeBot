@@ -1,12 +1,13 @@
 //! Runs the programs saw calls.
 
 pub mod on_path;
+pub mod printed;
 pub mod streaming;
 
 pub use std::process::ExitCode;
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -18,6 +19,8 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, Default)]
 pub struct Invocation {
     pub program: PathBuf,
+    /// Arguments written before `args`, each in the operating system's own form.
+    pub leading_args: Vec<OsString>,
     pub args: Vec<String>,
     /// Paths written after the arguments as the operating system holds them, so a name that is not
     /// UTF-8 reaches the program byte for byte.
@@ -27,6 +30,16 @@ pub struct Invocation {
     pub cwd: Option<PathBuf>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
+}
+
+impl Invocation {
+    /// Return every argument in the order the program receives them: the leading arguments, the
+    /// arguments, then the paths.
+    pub fn arguments(&self) -> impl Iterator<Item = &OsStr> {
+        let leading = self.leading_args.iter().map(OsString::as_os_str);
+        let middle = self.args.iter().map(OsStr::new);
+        leading.chain(middle).chain(self.paths.iter().map(OsString::as_os_str))
+    }
 }
 
 /// What a program did.
@@ -78,7 +91,7 @@ fn program_to_start(invocation: &Invocation) -> Result<PathBuf, RunError> {
 /// signal ended it, or why it did not finish.
 pub fn run_on_terminal(invocation: &Invocation) -> Result<Option<i32>, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.args(&invocation.args).args(&invocation.paths).env_clear().envs(&invocation.env);
+    command.args(invocation.arguments()).env_clear().envs(&invocation.env);
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
     }
@@ -123,6 +136,32 @@ impl Runner for SystemRunner {
     }
 }
 
+/// Runs one command and reports what it did.
+pub trait Asker {
+    /// Run a command with saw's environment. Takes the command. Returns what it did, or none when
+    /// it could not start or did not finish in time.
+    fn ask(&self, argv: &[String]) -> Option<Finished>;
+}
+
+/// Asks programs on this machine, each within a time limit.
+pub struct SystemAsker {
+    pub timeout: Duration,
+}
+
+impl Asker for SystemAsker {
+    fn ask(&self, argv: &[String]) -> Option<Finished> {
+        let (program, args) = argv.split_first()?;
+        let invocation = Invocation {
+            program: PathBuf::from(program),
+            args: args.to_vec(),
+            env: std::env::vars().collect(),
+            timeout: self.timeout,
+            ..Invocation::default()
+        };
+        run(&invocation).ok()
+    }
+}
+
 /// Return this process's id.
 pub fn process_id() -> u32 {
     std::process::id()
@@ -131,7 +170,19 @@ pub fn process_id() -> u32 {
 /// Run one program to completion. Takes the invocation. Returns what it did, or why it did not finish.
 pub fn run(invocation: &Invocation) -> Result<Finished, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.args(&invocation.args).args(&invocation.paths).env_clear().envs(&invocation.env);
+    command.env_clear().envs(&invocation.env);
+    completed(command, invocation)
+}
+
+/// Run one program to completion with saw's own environment, every variable passed on unchanged.
+/// Takes the invocation, whose environment is not read. Returns what it did, or why it did
+/// not finish.
+pub fn run_in_saws_environment(invocation: &Invocation) -> Result<Finished, RunError> {
+    completed(Command::new(program_to_start(invocation)?), invocation)
+}
+
+fn completed(mut command: Command, invocation: &Invocation) -> Result<Finished, RunError> {
+    command.args(invocation.arguments());
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
     }

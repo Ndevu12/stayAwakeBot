@@ -1,6 +1,10 @@
 //! The `audit` document: what `saw audit --json` prints.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde::{Deserialize, Serialize};
+
+/// The schema version the `audit` document is written in.
+pub const AUDIT_SCHEMA_VERSION: u32 = 1;
 
 /// Whether rotating credentials is safe now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,9 +37,9 @@ pub struct AuditFinding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confidence: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
+    pub command: Option<SurrogateText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reference: Option<String>,
+    pub reference: Option<SurrogateText>,
 }
 
 /// A check the audit could not finish.
