@@ -33,7 +33,6 @@ fn grade(request: &Value) -> Value {
 
 /// Read a path given as JSON text, or as `{"points": [...]}` for a path whose text holds lone
 /// surrogates. Takes the value. Returns the path.
-#[cfg(unix)]
 fn path_of(value: &Value) -> PathBuf {
     match value["points"].as_array() {
         Some(points) => {
@@ -42,12 +41,6 @@ fn path_of(value: &Value) -> PathBuf {
         }
         None => PathBuf::from(value.as_str().unwrap_or_default()),
     }
-}
-
-/// Read a path given as JSON text. Takes the value. Returns the path.
-#[cfg(not(unix))]
-fn path_of(value: &Value) -> PathBuf {
-    PathBuf::from(value.as_str().unwrap_or_default())
 }
 
 /// Grade the editors given. Takes the request. Returns the findings, written as JSON that keeps

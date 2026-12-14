@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use saw_platform::files::presence::{grade, Grade};
-use saw_platform::files::{read_regular, Follow};
+use saw_platform::files::{path_text, read_regular, Follow};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
@@ -40,19 +40,6 @@ fn found(text: &str, compiled: &'static Compiled) -> Result<bool, PatternError> 
 
 fn editor_issue(id: &str, title: String, detail: &str) -> HygieneIssue {
     HygieneIssue::new(id, "warning", title, detail, RUN_HARDEN).with_reference(WHAT_A_CLEAN_AUDIT_MEANS)
-}
-
-/// Write a path in main's text for it. Takes the path. Returns its text, with a lone surrogate for
-/// each byte that is not UTF-8.
-#[cfg(unix)]
-fn shown_path(path: &Path) -> SurrogateText {
-    saw_platform::files::path_text(path)
-}
-
-/// Write a path in main's text for it. Takes the path. Returns its text.
-#[cfg(not(unix))]
-fn shown_path(path: &Path) -> SurrogateText {
-    path.display().to_string().into()
 }
 
 /// Grade one editor's settings text. Takes the text and the editor's name. Returns a finding for
@@ -133,7 +120,7 @@ fn settings_text(path: &Path) -> Option<String> {
 pub fn check_editors(found: &Found) -> Result<Vec<HygieneIssue>, CheckStopped> {
     let stopped = |error: PatternError| CheckStopped { kind: "PatternError".into(), message: error.to_string() };
     let mut issues = Vec::new();
-    let mut unread: Vec<SurrogateText> = found.unreadable.iter().map(|path| shown_path(path)).collect();
+    let mut unread: Vec<SurrogateText> = found.unreadable.iter().map(|path| path_text(path)).collect();
     for Editor { name, settings } in &found.editors {
         let text = match grade(settings) {
             Grade::Unverified => None,
@@ -141,7 +128,7 @@ pub fn check_editors(found: &Found) -> Result<Vec<HygieneIssue>, CheckStopped> {
         };
         match text {
             Some(text) => issues.extend(grade_settings(&text, name).map_err(stopped)?),
-            None => unread.push(shown_path(settings)),
+            None => unread.push(path_text(settings)),
         }
     }
     if !unread.is_empty() {
