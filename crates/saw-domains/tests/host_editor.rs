@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use saw_domains::host::editor::{check_editors, check_settings_file, grade_settings, setting_for, AUTO_APPROVE, EDITORS_NOT_EXAMINED_ID};
+use saw_domains::host::editors::{Editor, Found};
 use saw_domains::host::models::{ids_of, SURFACE_UNREADABLE_ID};
 use saw_platform::sandbox::Isolated;
 
@@ -49,8 +50,9 @@ fn unreadable_settings_and_unmodelled_editors_leave_the_answer_unknown() {
     let readable = sandbox.file("Code/User/settings.json", HARDENED.as_bytes()).unwrap();
     let missing = sandbox.path("Cursor/User/settings.json").unwrap();
     let listed_unreadable = PathBuf::from("/listed/unreadable.json");
-    let editors = vec![("VS Code".to_string(), readable.clone()), ("Cursor".to_string(), missing.clone())];
-    let issues = check_editors(&editors, std::slice::from_ref(&listed_unreadable), &["Zed".to_string()]).unwrap();
+    let editors = vec![Editor { name: "VS Code".to_string(), settings: readable.clone() }, Editor { name: "Cursor".to_string(), settings: missing.clone() }];
+    let found = Found { editors, unreadable: vec![listed_unreadable], not_modelled: vec!["Zed".to_string()] };
+    let issues = check_editors(&found).unwrap();
     assert_eq!(ids_of(&issues), [SURFACE_UNREADABLE_ID, EDITORS_NOT_EXAMINED_ID]);
     assert!(issues[0].detail.contains(&format!("/listed/unreadable.json; {}.", missing.display())));
     assert!(check_settings_file(&readable).unwrap().is_empty());

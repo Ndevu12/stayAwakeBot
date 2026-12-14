@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use saw_domains::host::editor::auto_approve::{approved_autoapprove_keys, blanket_autoapprove, catchall_autoapprove_entries, risky_autoapprove_entries};
 use saw_domains::host::editor::{check_editors, grade_settings};
+use saw_domains::host::editors::{Editor, Found};
 use saw_domains::host::remote::branch_protection::from_settings;
 use saw_domains::host::remote::{check_branch_protection, GateJob, GateProbe};
 use saw_platform::network::{configuration, NetworkError, Request, Response};
@@ -30,12 +31,12 @@ fn grade(request: &Value) -> Value {
 }
 
 fn check(request: &Value) -> Value {
-    let editors: Vec<(String, PathBuf)> = request["editors"]
+    let editors: Vec<Editor> = request["editors"]
         .as_array()
-        .map(|items| items.iter().map(|pair| (pair[0].as_str().unwrap_or_default().to_string(), PathBuf::from(pair[1].as_str().unwrap_or_default()))).collect())
+        .map(|items| items.iter().map(|pair| Editor { name: pair[0].as_str().unwrap_or_default().to_string(), settings: PathBuf::from(pair[1].as_str().unwrap_or_default()) }).collect())
         .unwrap_or_default();
     let unreadable: Vec<PathBuf> = texts(&request["unreadable"]).into_iter().map(PathBuf::from).collect();
-    json!(check_editors(&editors, &unreadable, &texts(&request["not_modelled"])).unwrap())
+    json!(check_editors(&Found { editors, unreadable, not_modelled: texts(&request["not_modelled"]) }).unwrap())
 }
 
 fn protection(request: &Value) -> Value {

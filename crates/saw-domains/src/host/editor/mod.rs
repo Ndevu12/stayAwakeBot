@@ -5,7 +5,7 @@
 pub mod auto_approve;
 pub mod settings;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::LazyLock;
 
 use saw_platform::files::presence::{grade, Grade};
@@ -13,6 +13,7 @@ use saw_platform::files::{read_regular, Follow};
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::host::document::WHAT_A_CLEAN_AUDIT_MEANS;
+use crate::host::editors::{Editor, Found};
 use crate::host::models::{could_not_read, HygieneIssue};
 use crate::host::outcome::CheckStopped;
 
@@ -115,14 +116,13 @@ fn settings_text(path: &Path) -> Option<String> {
     Some(decoded.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
-/// Grade every editor of the family found on this machine. Takes each editor's name and settings
-/// file, the settings files found that could not be read, and the editors found that no check
-/// covers. Returns the findings, or what stopped the check.
-pub fn check_editors(editors: &[(String, PathBuf)], unreadable: &[PathBuf], not_modelled: &[String]) -> Result<Vec<HygieneIssue>, CheckStopped> {
+/// Grade every editor of the family found on this machine. Takes what the search for editors
+/// found. Returns the findings, or what stopped the check.
+pub fn check_editors(found: &Found) -> Result<Vec<HygieneIssue>, CheckStopped> {
     let stopped = |error: PatternError| CheckStopped { kind: "PatternError".into(), message: error.to_string() };
     let mut issues = Vec::new();
-    let mut unread: Vec<String> = unreadable.iter().map(|path| path.display().to_string()).collect();
-    for (name, settings) in editors {
+    let mut unread: Vec<String> = found.unreadable.iter().map(|path| path.display().to_string()).collect();
+    for Editor { name, settings } in &found.editors {
         let text = match grade(settings) {
             Grade::Unverified => None,
             _ => settings_text(settings),
@@ -135,7 +135,7 @@ pub fn check_editors(editors: &[(String, PathBuf)], unreadable: &[PathBuf], not_
     if !unread.is_empty() {
         issues.push(could_not_read(&unread));
     }
-    if !not_modelled.is_empty() {
+    if !found.not_modelled.is_empty() {
         let mut issue = HygieneIssue::new(
             EDITORS_NOT_EXAMINED_ID,
             "unknown",
@@ -152,5 +152,6 @@ pub fn check_editors(editors: &[(String, PathBuf)], unreadable: &[PathBuf], not_
 /// Grade one settings file on its own, for a test that names the file it acts on. Takes the path. Returns the
 /// findings under the name `This editor`, or what stopped the check.
 pub fn check_settings_file(settings: &Path) -> Result<Vec<HygieneIssue>, CheckStopped> {
-    check_editors(&[(ONE_SETTINGS_FILE_NAME.to_string(), settings.to_path_buf())], &[], &[])
+    let one = Editor { name: ONE_SETTINGS_FILE_NAME.to_string(), settings: settings.to_path_buf() };
+    check_editors(&Found { editors: vec![one], unreadable: Vec::new(), not_modelled: Vec::new() })
 }
