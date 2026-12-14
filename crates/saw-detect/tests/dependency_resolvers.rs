@@ -54,7 +54,6 @@ impl Target for Folder {
 
     fn record_history_note(&self, _note: HistoryNote) {}
 
-    #[cfg(unix)]
     fn installed_place(&self) -> Option<&saw_detect::dependencies::installed::ScanPlace> {
         None
     }
