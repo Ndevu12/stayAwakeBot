@@ -70,7 +70,7 @@ fn respond(request: &Value) -> String {
         "git_listed" => {
             let work = PathBuf::from(text(&request["work"]));
             let folders = Folders { empty_hooks: work.join("hooks"), neutral: work.join("neutral") };
-            let git = Git::new(folders, env.variables().clone());
+            let git = Git::new(folders, env.os_variables().clone());
             json!(global_settings(&list_global_settings(&git))).to_string()
         }
         other => json!({"unknown": other}).to_string(),
