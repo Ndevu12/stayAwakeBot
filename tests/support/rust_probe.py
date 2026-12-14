@@ -39,6 +39,6 @@ class ProbeCase(unittest.TestCase):
 
     def probe(self, requests: list[dict]) -> list:
         lines = subprocess.run([str(self.tool)], input="\n".join(json.dumps(r) for r in requests), capture_output=True,
-                               text=True, check=True).stdout.split("\n")[:-1]
+                               text=True, encoding="utf-8", check=True).stdout.split("\n")[:-1]
         self.assertEqual(len(lines), len(requests))
         return [json.loads(line) for line in lines]
