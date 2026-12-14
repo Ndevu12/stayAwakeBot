@@ -129,6 +129,6 @@ pub fn check_persistence(folders: &ServiceFolders) -> Result<Vec<HygieneIssue>, 
         ),
         &format!("Do NOT rotate any credential yet. Remove the service/agent, rebuild from a known-clean image, then rotate LAST: {WIPER_NOTE}."),
     );
-    issue.command = Some("systemctl --user disable --now <unit>\nlaunchctl bootout gui/$UID/<label> && rm ~/Library/LaunchAgents/<label>.plist".to_string());
+    issue.command = Some("systemctl --user disable --now <unit>\nlaunchctl bootout gui/$UID/<label> && rm ~/Library/LaunchAgents/<label>.plist".into());
     Ok([vec![issue], extra].concat())
 }

@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
+
 use crate::host::models::{self, HOST_ARTIFACT_SCAN_BLOCKED_ID, HygieneIssue, WIPER_NOTE, WORM_STAGING_KIT_ID};
 
 use super::locations::shown;
@@ -73,13 +75,13 @@ pub fn outside_a_control() -> HygieneIssue {
 /// The same, once a scan could not finish reading it.
 pub fn outside_a_control_not_read_in_full() -> HygieneIssue {
     let mut finding = outside_a_control();
-    finding.detail.push_str(" The scan could not finish reading it, so what it holds is not known to be clean.");
+    finding.detail = appended(&finding.detail, " The scan could not finish reading it, so what it holds is not known to be clean.");
     finding
 }
 
 /// A finding whose content scan of one place could not complete, still standing.
 pub fn with_scan_failure(mut finding: HygieneIssue, place: &Path, failure: &str) -> HygieneIssue {
-    finding.detail.push_str(&format!(" (a content scan of {} could not complete: {failure} — the artifacts above were still found.)", shown(place)));
+    finding.detail = appended(&finding.detail, &format!(" (a content scan of {} could not complete: {failure} — the artifacts above were still found.)", shown(place)));
     finding
 }
 
@@ -119,4 +121,13 @@ pub fn scan_blocked(failure: &str) -> HygieneIssue {
         &format!("The scan did not run ({failure}), so the contents are UNKNOWN, not clean."),
         "Resolve what stopped it and re-run. Do not rotate credentials yet.",
     )
+}
+
+/// Add text to the end of a finding's text, its surrogates kept. Takes the text and the addition.
+/// Returns the joined text.
+fn appended(text: &SurrogateText, addition: &str) -> SurrogateText {
+    let mut joined = SurrogateTextBuilder::default();
+    joined.push_view(text.view());
+    joined.push_str(addition);
+    joined.finish()
 }

@@ -42,8 +42,8 @@ fn each_command_running_setting_is_graded_by_its_signal() {
         ids_of(&issues),
         ["git-fsmonitor-command", "git-fsmonitor-external", "git-hookspath-unsafe", "git-hookspath-set", "git-config-fetch-exec", "git-config-fetch-exec"]
     );
-    assert_eq!(issues[0].detail.split(" — ").next(), Some("Global git config sets core.fsmonitor = /tmp/mon"));
-    assert_eq!(issues[4].title, "git alias.up runs a fetch-to-shell command");
+    assert_eq!(issues[0].detail.with_surrogates_replaced().split(" — ").next(), Some("Global git config sets core.fsmonitor = /tmp/mon"));
+    assert_eq!(issues[4].title.with_surrogates_replaced(), "git alias.up runs a fetch-to-shell command");
 }
 
 #[test]
@@ -67,9 +67,9 @@ fn a_global_hook_is_reported_unless_switched_off_or_saws_own() {
         ("hook.lone.command", "lone"),
     ]);
     let issues = check_git_config_execution(&settings, &env.home(), install.as_ref()).unwrap();
-    assert_eq!(issues.iter().map(|issue| issue.title.as_str()).collect::<Vec<_>>(), ["git hook audit is set globally", "git hook lone is set globally"]);
-    assert!(issues[0].detail.ends_with("in every repository on: pre-commit, pre-push. Verify you set it up."));
-    assert!(issues[1].detail.contains("on: no event yet."));
+    assert_eq!(issues.iter().map(|issue| issue.title.with_surrogates_replaced()).collect::<Vec<_>>(), ["git hook audit is set globally", "git hook lone is set globally"]);
+    assert!(issues[0].detail.with_surrogates_replaced().ends_with("in every repository on: pre-commit, pre-push. Verify you set it up."));
+    assert!(issues[1].detail.with_surrogates_replaced().contains("on: no event yet."));
 }
 
 #[test]

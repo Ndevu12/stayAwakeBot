@@ -102,7 +102,7 @@ pub fn check_agents(agents: &[Agent]) -> Result<Vec<HygieneIssue>, CheckStopped>
             "An agent here has no approval step, so anything it proposes runs unattended.",
             "Run `saw harden`.",
         );
-        issue.reference = Some(WHAT_A_CLEAN_AUDIT_MEANS.to_string());
+        issue.reference = Some(WHAT_A_CLEAN_AUDIT_MEANS.into());
         issues.push(issue);
     }
     let mut risky = BTreeSet::new();
@@ -117,7 +117,7 @@ pub fn check_agents(agents: &[Agent]) -> Result<Vec<HygieneIssue>, CheckStopped>
             &format!("Standing approval covers {}.", risky.into_iter().collect::<Vec<_>>().join(", ")),
             "Run `saw harden`.",
         );
-        issue.reference = Some(WHAT_A_CLEAN_AUDIT_MEANS.to_string());
+        issue.reference = Some(WHAT_A_CLEAN_AUDIT_MEANS.into());
         issues.push(issue);
     }
     if !unreadable.is_empty() {

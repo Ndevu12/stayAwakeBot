@@ -37,8 +37,8 @@ fn a_forced_command_that_fetches_or_runs_from_scratch_is_a_backdoor() {
     isolated.file("home/.ssh/authorized_keys", keys.as_bytes()).unwrap();
     let issues = check_ssh_authorized_keys(&isolated.sandbox().env().home()).unwrap();
     assert_eq!(ids_of(&issues), ["ssh-authorized-keys-forced-command"]);
-    assert_eq!(issues[0].title, "Backdoor forced-command in ~/.ssh/authorized_keys");
-    assert!(issues[0].detail.contains(&format!("on connect: {}; /tmp/evil --x. A key", fetch_run())));
+    assert_eq!(issues[0].title.with_surrogates_replaced(), "Backdoor forced-command in ~/.ssh/authorized_keys");
+    assert!(issues[0].detail.with_surrogates_replaced().contains(&format!("on connect: {}; /tmp/evil --x. A key", fetch_run())));
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn a_restricted_key_with_a_scratch_path_as_data_is_only_information() {
     let keys = isolated.file("home/.ssh/authorized_keys2", b"command=\"rrsync -ro /var/tmp/repo\",no-pty ssh-ed25519 AAAA\xff\r\n").unwrap();
     let issues = check_ssh_authorized_keys(&isolated.sandbox().env().home()).unwrap();
     assert_eq!(ids_of(&issues), ["ssh-authorized-keys-restricted"]);
-    assert!(issues[0].detail.starts_with(&format!("{} has 1 key(s)", keys.display())));
+    assert!(issues[0].detail.with_surrogates_replaced().starts_with(&format!("{} has 1 key(s)", keys.display())));
 }
 
 #[cfg(unix)]
@@ -60,7 +60,7 @@ fn world_writable_ssh_files_are_reported() {
     std::fs::set_permissions(keys.parent().unwrap(), std::fs::Permissions::from_mode(0o777)).unwrap();
     let issues = check_ssh_authorized_keys(&isolated.sandbox().env().home()).unwrap();
     assert_eq!(ids_of(&issues), ["ssh-dir-writable", "ssh-authorized-keys-writable"]);
-    assert_eq!(issues[1].remediation, format!("Restrict it: chmod 600 {}.", keys.display()));
+    assert_eq!(issues[1].remediation.with_surrogates_replaced(), format!("Restrict it: chmod 600 {}.", keys.display()));
 }
 
 #[test]
@@ -89,9 +89,9 @@ fn a_planted_startup_line_is_reported_with_its_line_and_file() {
     isolated.file("home/Library/Application Support/nushell/env.nu", b"base64 -d p | sh\n").unwrap();
     let on_linux = check_shell_profile(&shell_startup_locations(env, false)).unwrap();
     assert_eq!(on_linux.len(), 2);
-    assert_eq!(on_linux[0].title, "Fetch-to-shell backdoor in .bashrc");
-    assert!(on_linux[0].detail.starts_with(&format!("{} runs a network-fetch-piped-to-shell / decode-exec line on every shell — line 3: {}.", planted.display(), fetch_run())));
-    assert!(on_linux[1].detail.starts_with(&dropped.display().to_string()));
+    assert_eq!(on_linux[0].title.with_surrogates_replaced(), "Fetch-to-shell backdoor in .bashrc");
+    assert!(on_linux[0].detail.with_surrogates_replaced().starts_with(&format!("{} runs a network-fetch-piped-to-shell / decode-exec line on every shell — line 3: {}.", planted.display(), fetch_run())));
+    assert!(on_linux[1].detail.with_surrogates_replaced().starts_with(&dropped.display().to_string()));
     let on_macos = check_shell_profile(&shell_startup_locations(env, true)).unwrap();
     assert_eq!(on_macos.len(), 3);
 }
