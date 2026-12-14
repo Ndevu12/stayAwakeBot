@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use saw_platform::network::{Request, fetch};
 
+use super::http_status_phrases::http_error;
 use super::raised::Raised;
 
 /// Where OSV publishes its per-ecosystem exports.
@@ -43,7 +44,7 @@ impl ExportSource for OsvExports {
         };
         let response = fetch(&request, &self.environment).map_err(|error| Raised::new("URLError", format!("<urlopen error {error}>")))?;
         if !(200..300).contains(&response.status) {
-            return Err(Raised::new("HTTPError", format!("HTTP Error {}", response.status)));
+            return Err(http_error(response.status));
         }
         Ok(())
     }

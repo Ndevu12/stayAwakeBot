@@ -1,6 +1,7 @@
 //! Answers requests read one per line in JSON: updates the advisory database folder a request
 //! names from the export archives it serves for each ecosystem, at the moment it gives, and
-//! reports the progress lines, the manifest and the exception that stopped the update.
+//! reports the progress lines, the manifest and the exception that stopped the update. It also words
+//! the HTTPError of the status a request gives.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 
+use saw_detect::dependencies::advisories::http_status_phrases::http_error;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::dependencies::advisories::{ExportSource, Raised, update};
 
@@ -42,6 +44,13 @@ fn main() {
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines().map_while(Result::ok) {
         let request: Json = serde_json::from_str(&line).unwrap_or(Json::Null);
-        let _ = writeln!(out, "{}", answer(&request));
+        let answered = match request["kind"].as_str() {
+            Some("http-error") => {
+                let raised = http_error(u16::try_from(request["status"].as_u64().unwrap_or_default()).unwrap_or_default());
+                json!({"raised": [raised.exception, raised.text]})
+            }
+            _ => answer(&request),
+        };
+        let _ = writeln!(out, "{answered}");
     }
 }

@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 
+use saw_detect::dependencies::advisories::http_status_phrases::http_error;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::dependencies::advisories::saved_at::now_iso;
 use saw_detect::dependencies::advisories::{
@@ -157,4 +158,10 @@ fn the_time_saved_is_written_as_main_writes_now() {
     assert_eq!(now_iso(&NOW), "2026-12-09T17:00:00+02:00");
     assert_eq!(now_iso(&Now { utc_microseconds: 1_500, local_offset_seconds: -16_215 }), "1969-12-31T19:29:45.001500-04:30:15");
     assert_eq!(now_iso(&Now { utc_microseconds: 0, local_offset_seconds: 0 }), "1970-01-01T00:00:00+00:00");
+}
+
+#[test]
+fn a_refused_download_is_worded_with_its_reason_phrase() {
+    assert_eq!(http_error(404), Raised::new("HTTPError", "HTTP Error 404: Not Found"));
+    assert_eq!(http_error(503).text, "HTTP Error 503: Service Unavailable");
 }

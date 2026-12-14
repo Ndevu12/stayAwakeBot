@@ -8,6 +8,7 @@ pub mod corpus;
 pub mod database;
 pub mod export_archive;
 pub mod export_download;
+pub mod http_status_phrases;
 pub mod iso_time;
 pub mod loading;
 pub mod lookups;

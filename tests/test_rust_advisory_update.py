@@ -3,9 +3,12 @@ served export archives it writes the same records files and manifest byte for by
 reads the other's database to the same index, and the age that drives the stale-data note is the
 same at a fixed clock. No test reaches the advisory host: every export is a local fixture."""
 import datetime
+import http.server
 import io
 import json
 import subprocess
+import threading
+import urllib.error
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -79,6 +82,32 @@ def _stale_note(status) -> list:
     return target.coverage_notes
 
 
+class _Refusing(http.server.BaseHTTPRequestHandler):
+    """Answers every request with the status its path names, in the standard server's words."""
+
+    def do_GET(self):  # noqa: N802 - the name the server calls
+        self.send_error(int(self.path.strip("/").split("/")[0]))
+
+    def log_message(self, *_):
+        pass
+
+
+def _main_download_error(status: int) -> list:
+    """Download through main's own fetch from a local server that refuses with a status. Takes the
+    status. Returns the exception main raises."""
+    server = http.server.HTTPServer(("127.0.0.1", 0), _Refusing)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with mock.patch.object(db, "_OSV_EXPORT_BASE", f"http://127.0.0.1:{server.server_port}/{status}"):
+            db.fetch_ecosystem_zip("npm", timeout=10)
+    except urllib.error.HTTPError as error:
+        return [type(error).__name__, str(error)]
+    finally:
+        server.shutdown()
+        server.server_close()
+    return []
+
+
 class AdvisoryUpdateMatchesMain(ProbeCase):
     example = "advisory_update_probe"
 
@@ -148,3 +177,9 @@ class AdvisoryUpdateMatchesMain(ProbeCase):
                 self.assertFalse((rust_folder / "manifest.json").exists())
         _, _, expected, answer = self._both("not-an-archive", ["npm"], {"npm": b"not a zip"})
         self.assertEqual([answer["raised"][0], answer["log"]], [expected["raised"][0], expected["log"]])
+
+    def test_a_refused_download_raises_the_error_main_raises(self):
+        for status in (404, 503):
+            with self.subTest(status):
+                answer = self.probe([{"kind": "http-error", "status": status}])[0]
+                self.assertEqual(answer["raised"], _main_download_error(status))
