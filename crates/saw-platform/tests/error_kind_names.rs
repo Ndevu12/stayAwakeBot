@@ -1,8 +1,8 @@
-//! Tests that an operating-system error is named as Python names the exception it raises for it.
+//! Tests that the kind of an operating-system error is named as main names the exception it raises.
 
 use std::io::{self, ErrorKind};
 
-use saw_platform::files::python_error_name;
+use saw_platform::files::error_kind_name;
 
 #[test]
 fn an_error_without_a_number_is_named_by_its_kind() {
@@ -18,7 +18,7 @@ fn an_error_without_a_number_is_named_by_its_kind() {
         (ErrorKind::InvalidData, "OSError"),
     ];
     for (kind, name) in named {
-        assert_eq!(python_error_name(&io::Error::new(kind, "made")), name, "{kind:?}");
+        assert_eq!(error_kind_name(&io::Error::new(kind, "made")), name, "{kind:?}");
     }
 }
 
@@ -40,6 +40,6 @@ fn an_error_number_is_named_as_python_names_it() {
         (libc::ENAMETOOLONG, "OSError"),
     ];
     for (number, name) in named {
-        assert_eq!(python_error_name(&io::Error::from_raw_os_error(number)), name, "{number}");
+        assert_eq!(error_kind_name(&io::Error::from_raw_os_error(number)), name, "{number}");
     }
 }

@@ -14,6 +14,7 @@ pub mod github_workflow;
 pub mod invocation;
 pub mod json;
 pub mod jsonc;
+pub mod local_time;
 pub mod numbers;
 pub mod patterns;
 pub mod posix_paths;
