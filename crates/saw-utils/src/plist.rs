@@ -4,7 +4,7 @@
 
 use crate::characters::{decimal_value, is_decimal};
 use crate::data_value::{Date, DateTime, Value};
-use crate::encodings::standard_base64::decode_base64;
+use crate::encodings::base64::decode_base64;
 use crate::numbers::{float_from_text, int_from_text};
 
 /// What is being built: a dictionary or an array, with its place among the values read.
