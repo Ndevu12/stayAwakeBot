@@ -1,6 +1,6 @@
 //! Writes one JSON object: the code points each of Python's character rules holds for, in inclusive
 //! ranges, each range of decimal digits with the value of its first code point, and what each
-//! character folds to, lowers to and is written as in capitals.
+//! character folds to, lowers to, is written as in capitals and is capitalised to.
 
 use serde_json::{Value as Json, json};
 
@@ -43,6 +43,11 @@ fn capitals() -> Json {
     Json::Array(changed.map(|ch| json!([u32::from(ch), characters::upper(&ch.to_string()).chars().map(u32::from).collect::<Vec<_>>()])).collect())
 }
 
+fn capitalized() -> Json {
+    let changed = (0..0x11_0000).filter_map(char::from_u32).filter(|ch| characters::capitalize(&ch.to_string()) != ch.to_string());
+    Json::Array(changed.map(|ch| json!([u32::from(ch), characters::capitalize(&ch.to_string()).chars().map(u32::from).collect::<Vec<_>>()])).collect())
+}
+
 fn lowered_texts() -> Json {
     let changed = (0..0x11_0000).filter_map(char::from_u32).filter(|ch| characters::lowercase_text(&ch.to_string()) != ch.to_string());
     Json::Array(changed.map(|ch| json!([u32::from(ch), characters::lowercase_text(&ch.to_string()).chars().map(u32::from).collect::<Vec<_>>()])).collect())
@@ -75,6 +80,7 @@ fn main() {
         "decimal": ranges(characters::decimal_value),
         "isdecimal": holds(characters::is_decimal),
         "cased": holds(characters::is_cased),
+        "capitalized": capitalized(),
         "lower": lowered(),
         "fold": folds(),
         "digit": holds(characters::is_digit),

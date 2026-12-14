@@ -4,7 +4,7 @@
 mod case;
 mod table;
 
-pub use case::{ascii_lowercase, casefold, is_ascii_cased, is_cased, lowercase, lowercase_text, other_cases, upper};
+pub use case::{ascii_lowercase, capitalize, casefold, is_ascii_cased, is_cased, lowercase, lowercase_text, other_cases, upper};
 
 use table::tables;
 

@@ -109,6 +109,13 @@ def uppercases() -> list[tuple[int, tuple[int, ...]]]:
     return [(code, tuple(map(ord, chr(code).upper()))) for code in CODE_POINTS if chr(code).upper() != chr(code)]
 
 
+def titles() -> list[tuple[int, tuple[int, ...]]]:
+    """List the characters whose title case, as `str.capitalize` writes a first character, differs
+    from how `str.upper` writes them. Returns each with the code points it is title-cased to."""
+    return [(code, tuple(map(ord, chr(code).capitalize()))) for code in CODE_POINTS
+            if chr(code).capitalize() != chr(code).upper()]
+
+
 def render() -> str:
     """Write the data file's text from the running interpreter. Returns the text."""
     version = sys.version.split()[0]
@@ -123,6 +130,7 @@ def render() -> str:
     lines += [f"casefold {code:04X} " + " ".join(f"{folded:04X}" for folded in into) for code, into in casefolds()]
     lines += [f"lowerfull {code:04X} " + " ".join(f"{lowered:04X}" for lowered in into) for code, into in full_lowerings()]
     lines += [f"upper {code:04X} " + " ".join(f"{capital:04X}" for capital in into) for code, into in uppercases()]
+    lines += [f"title {code:04X} " + " ".join(f"{titled:04X}" for titled in into) for code, into in titles()]
     return "\n".join(lines) + "\n"
 
 
@@ -130,7 +138,7 @@ def read_data(text: str) -> dict:
     """Read the data file's text. Takes the text. Returns its version lines and, for each rule, its
     set of code points, with `decimal` mapping each digit to its value."""
     data: dict = {name: set() for name in RULES}
-    data.update(decimal={}, lower={}, fold={}, casefold={}, lowerfull={}, upper={})
+    data.update(decimal={}, lower={}, fold={}, casefold={}, lowerfull={}, upper={}, title={})
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
@@ -138,7 +146,7 @@ def read_data(text: str) -> dict:
         if name in ("python", "unicode"):
             data[name] = fields[0]
             continue
-        if name in ("fold", "casefold", "lowerfull", "upper"):
+        if name in ("fold", "casefold", "lowerfull", "upper", "title"):
             data[name][int(fields[0], 16)] = tuple(int(field, 16) for field in fields[1:])
             continue
         first, last = int(fields[0], 16), int(fields[1], 16)

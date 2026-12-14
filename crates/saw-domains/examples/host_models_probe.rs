@@ -7,8 +7,10 @@ use saw_domains::host::document::{as_document, finding_groups, rotation_sentence
 use saw_domains::host::models::{self, HygieneIssue};
 use saw_domains::host::outcome::{blocked_issue, run_probe, CheckOutcome, CheckState, CheckStopped};
 use saw_domains::host::live_processes::{check_live_processes, fingerprint, LiveCode};
-use saw_platform::processes::{Process, Snapshot};
+use saw_platform::processes::{self, Process, Snapshot};
 use saw_utils::json::writing::{to_string, Style};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use serde::Serialize;
 use serde_json::{json, Value};
 
 fn text(value: &Value) -> String {
@@ -19,15 +21,33 @@ fn optional_text(value: &Value) -> Option<String> {
     value.as_str().map(str::to_string)
 }
 
+/// Read a text that may hold lone surrogates: a JSON string, or `{"points": [...]}` for text the
+/// JSON reader cannot hold.
+fn surrogate_text(value: &Value) -> SurrogateText {
+    match value["points"].as_array() {
+        Some(points) => SurrogateText::from_code_points(points.iter().filter_map(|point| point.as_u64()).map(|point| point as u32).collect()),
+        None => SurrogateText::from(text(value)),
+    }
+}
+
+fn optional_surrogate_text(value: &Value) -> Option<SurrogateText> {
+    (!value.is_null()).then(|| surrogate_text(value))
+}
+
+/// Write a value in main's `json.dumps` layout. Takes the value. Returns a JSON string holding the text.
+fn written(value: &impl Serialize) -> Value {
+    Value::String(to_string(value, Style::LINE).expect("the value is JSON"))
+}
+
 fn issue_from(value: &Value) -> HygieneIssue {
     HygieneIssue {
         id: text(&value["id"]),
         severity: text(&value["severity"]),
-        title: text(&value["title"]),
-        detail: text(&value["detail"]),
-        remediation: text(&value["remediation"]),
-        command: optional_text(&value["command"]),
-        reference: optional_text(&value["reference"]),
+        title: surrogate_text(&value["title"]),
+        detail: surrogate_text(&value["detail"]),
+        remediation: surrogate_text(&value["remediation"]),
+        command: optional_surrogate_text(&value["command"]),
+        reference: optional_surrogate_text(&value["reference"]),
     }
 }
 
@@ -54,7 +74,7 @@ fn stopped_from(value: &Value) -> CheckStopped {
 }
 
 fn outcome_json(outcome: &CheckOutcome) -> Value {
-    json!([outcome.label, outcome.state.name(), outcome.issues, outcome.reason, outcome.established()])
+    written(&(&outcome.label, outcome.state.name(), &outcome.issues, &outcome.reason, outcome.established()))
 }
 
 fn snapshot_from(value: &Value) -> Snapshot {
@@ -84,7 +104,7 @@ fn answer(request: &Value) -> Value {
     let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
     let severity = text(&request["severity"]);
     match request["ask"].as_str().unwrap_or_default() {
-        "issue" => json!(issue_from(&request["issue"])),
+        "issue" => written(&issue_from(&request["issue"])),
         "sequencing" => json!({
             "tier": models::incident_tier(&id_refs).map(models::IncidentTier::name),
             "rotation": models::rotation_safety(&id_refs).name(),
@@ -101,8 +121,11 @@ fn answer(request: &Value) -> Value {
             models::left_outside_a_control_note(true),
             models::credential_exposure_note(),
         ]),
-        "could_not_read" => json!(models::could_not_read(&ids)),
-        "blocked_issue" => json!(blocked_issue(&text(&request["label"]), &text(&request["reason"]), request["certifies"] == true)),
+        "could_not_read" => {
+            let paths: Vec<SurrogateText> = request["paths"].as_array().map(|items| items.iter().map(surrogate_text).collect()).unwrap_or_default();
+            written(&models::could_not_read(&paths))
+        }
+        "blocked_issue" => written(&blocked_issue(&text(&request["label"]), surrogate_text(&request["reason"]), request["certifies"] == true)),
         "run_probe" => {
             let check = &request["check"];
             let predicate = &request["predicate"];
@@ -136,7 +159,17 @@ fn answer(request: &Value) -> Value {
                         .collect()
                 })
                 .unwrap_or_default();
-            json!([check_live_processes(&snapshot, |_| holding), snapshot.scope_note(), fingerprint(&text(&request["code"]))])
+            written(&(check_live_processes(&snapshot, |_| holding), snapshot.scope_note(), fingerprint(&text(&request["code"]))))
+        }
+        "running_process" => {
+            let snapshot = processes::snapshot();
+            let pid = request["pid"].as_u64().unwrap_or_default() as u32;
+            let Some(found) = snapshot.processes.iter().find(|listed| listed.pid == pid).cloned() else {
+                return Value::Null;
+            };
+            let live = LiveCode { code: found.argv.last().cloned().unwrap_or_default(), reason: "r".to_string(), process: found.clone() };
+            let fingerprints: Vec<String> = found.argv.iter().map(|arg| fingerprint(arg)).collect();
+            written(&(&found.argv, fingerprints, check_live_processes(&snapshot, |_| vec![live])))
         }
         "document" => {
             let outcomes: Vec<CheckOutcome> = request["outcomes"]
@@ -159,11 +192,11 @@ fn answer(request: &Value) -> Value {
             json!({
                 "document": to_string(&as_document(&outcomes, &note), Style::INDENTED).expect("the document is JSON"),
                 "sentence": rotation_sentence(&issues),
-                "groups": [groups.critical, groups.warning, groups.review],
+                "groups": written(&(groups.critical, groups.warning, groups.review)),
                 "scope_notes": scope_notes(&issues, &note),
             })
         }
-        "shown" => json!(shown(&text(&request["text"]))),
+        "shown" => json!(shown(&surrogate_text(&request["text"]))),
         other => json!({ "unknown_question": other }),
     }
 }
