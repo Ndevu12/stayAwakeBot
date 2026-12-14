@@ -1,8 +1,10 @@
-//! Answer proxy and request questions given as JSON lines. Used to compare with `main`.
+//! Answer proxy and request questions given as JSON lines, the proxy chosen from given variables or,
+//! for `process_proxy`, from this process's own environment. Used to compare with `main`.
 
 use std::io::{self, BufRead};
 use std::time::Duration;
 
+use saw_platform::env::process_environment;
 use saw_platform::network::{self, proxy, NetworkError, Request};
 use serde_json::{json, Value};
 
@@ -20,6 +22,14 @@ fn main() -> Result<(), String> {
                 Ok(Some(p)) => json!([p.hostport, p.authorization]),
                 Err(_) => json!({"error": true}),
             },
+            "process_proxy" => {
+                let host = case["host"].as_str().unwrap_or("");
+                match proxy::proxy_environment(host, &process_environment()).and_then(|text| proxy::proxy_for(host, &text)) {
+                    Ok(None) => Value::Null,
+                    Ok(Some(p)) => json!([p.hostport, p.authorization]),
+                    Err(_) => json!({"error": true}),
+                }
+            }
             _ => {
                 let request = Request {
                     method: "GET".into(),

@@ -87,7 +87,7 @@ pub fn curl_version(printed: &str) -> Option<(u32, u32, u32)> {
 }
 
 fn minimal_env() -> BTreeMap<OsString, OsString> {
-    std::env::vars_os().filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot")).collect()
+    crate::env::process_environment().into_iter().filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot")).collect()
 }
 
 /// Return the system's `curl`, or why it cannot be used.

@@ -2,8 +2,10 @@
 
 mod home;
 mod names;
+mod os_environ;
 
 pub use names::environment_key;
+pub use os_environ::{as_os_environ, process_environment};
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -70,9 +72,10 @@ pub fn account_id(text: &str) -> Option<u32> {
 }
 
 impl Environment {
-    /// Take a snapshot of this process's environment. Returns it.
+    /// Take a snapshot of this process's environment, each variable holding the value
+    /// `os.environ` gives it. Returns it.
     pub fn from_process() -> Environment {
-        Environment::from_os_variables(std::env::vars_os())
+        Environment::from_os_variables(process_environment())
     }
 
     /// Make an environment from given variables. Takes them. Returns the environment.

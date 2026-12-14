@@ -8,7 +8,7 @@ use saw_cli::commands::db::{self, DbRun};
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
-use saw_platform::env::Environment;
+use saw_platform::env::{process_environment, Environment};
 use saw_platform::programs::ExitCode;
 use saw_platform::terminal;
 use saw_present::command_line::help;
@@ -57,7 +57,7 @@ fn run_db(parsed: &Parsed) -> ExitCode {
             return ExitCode::from(DID_NOT_RUN);
         }
     };
-    let exports = OsvExports { environment: std::env::vars_os().collect() };
+    let exports = OsvExports { environment: process_environment() };
     let needs = DbRun { environment: &environment, now, exports: &exports };
     ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
 }
