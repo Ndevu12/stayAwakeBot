@@ -2,18 +2,16 @@
 //! Service on the session bus, Windows Credential Manager, and whether a file names a host. Each
 //! question reads names, attributes or exit statuses only, never a stored secret.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use saw_utils::program_text::decoded_text;
 
-use crate::env::Environment;
 use crate::files::{read_regular, Follow};
-use crate::programs::{run, Invocation};
+use crate::programs::{Asker, SystemAsker};
 
 /// How long each question may take, as main allows.
-const QUESTION_TIMEOUT: Duration = Duration::from_secs(10);
+pub const QUESTION_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The most bytes read of a process's command name.
 const MOST_COMMAND_NAME_BYTES: u64 = 4096;
@@ -49,34 +47,30 @@ pub trait CredentialStoreQuestions {
     fn process_command_name(&self, pid: &str) -> Option<Vec<u8>>;
 }
 
-/// Asks this machine's own credential stores, with the environment saw was given.
-pub struct SystemCredentialStores {
-    env: BTreeMap<String, String>,
+/// Asks this machine's own credential stores through a program asker.
+pub struct SystemCredentialStores<'a> {
+    asker: &'a dyn Asker,
 }
 
-impl SystemCredentialStores {
-    /// Build the questioner. Takes the environment the programs run with, git's terminal prompt
-    /// turned off. Returns it.
-    pub fn new(env: &Environment) -> SystemCredentialStores {
-        let mut variables = env.variables().clone();
-        variables.insert("GIT_TERMINAL_PROMPT".to_string(), "0".to_string());
-        SystemCredentialStores { env: variables }
+impl<'a> SystemCredentialStores<'a> {
+    /// Build the questioner. Takes the asker that runs each program. Returns it.
+    pub fn new(asker: &'a dyn Asker) -> SystemCredentialStores<'a> {
+        SystemCredentialStores { asker }
     }
 
     fn ask(&self, program: &str, args: &[&str]) -> Option<StoreAnswer> {
-        let invocation = Invocation {
-            program: PathBuf::from(program),
-            args: args.iter().map(|arg| arg.to_string()).collect(),
-            env: self.env.clone(),
-            timeout: QUESTION_TIMEOUT,
-            ..Invocation::default()
-        };
-        let done = run(&invocation).ok()?;
+        let argv: Vec<String> = std::iter::once(program).chain(args.iter().copied()).map(str::to_string).collect();
+        let done = self.asker.ask(&argv)?;
         Some(StoreAnswer { code: done.code, stdout: decoded_text(&done.stdout) })
     }
 }
 
-impl CredentialStoreQuestions for SystemCredentialStores {
+/// Return the asker this machine's stores are asked through, each question within main's limit.
+pub fn system_asker() -> SystemAsker {
+    SystemAsker { timeout: QUESTION_TIMEOUT }
+}
+
+impl CredentialStoreQuestions for SystemCredentialStores<'_> {
     fn keychain_exit(&self, args: &[&str]) -> Option<Option<i32>> {
         let mut asked = vec!["find-internet-password"];
         asked.extend_from_slice(args);

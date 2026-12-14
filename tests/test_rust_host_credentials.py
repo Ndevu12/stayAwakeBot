@@ -164,11 +164,14 @@ class CredentialCheckMatchesMain(ProbeCase):
         self.assertEqual([a["issues"] for a in answers], [[], []])
 
     def probe_with_path(self, requests):
-        lines = subprocess.run([str(self.tool)], input="\n".join(json.dumps(r) for r in requests),
-                               capture_output=True, text=True, check=True,
-                               env={**os.environ, "PATH": self.path}).stdout.split("\n")[:-1]
-        self.assertEqual(len(lines), len(requests))
-        return [json.loads(line) for line in lines]
+        """Run the probe once per request, in that request's own environment. Takes the requests.
+        Returns the answers."""
+        answers = []
+        for request in requests:
+            printed = subprocess.run([str(self.tool)], input=json.dumps(request), capture_output=True, text=True,
+                                     check=True, env=request["env"]).stdout
+            answers.append(json.loads(printed))
+        return answers
 
 
 class CredentialPartsMatchMain(ProbeCase):

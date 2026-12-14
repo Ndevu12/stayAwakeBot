@@ -1,10 +1,11 @@
 //! Collects the git settings that can set up a credential helper, from the three places git takes
 //! them: the operator's own settings, the environment, and a repository's own settings files.
 
-use std::io::{self, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use saw_git::operator_settings::{file_turns_on, settings_with_origin, SettingEntry};
+use saw_platform::files::presence::{is_folder, is_regular_file};
 use saw_platform::files::{open_regular, read_regular, Follow};
 use saw_utils::characters::lowercase_text;
 use saw_utils::numbers::int_from_text;
@@ -29,19 +30,7 @@ const MOST_COMMONDIR_BYTES: u64 = 1 << 20;
 /// Tell whether a path is a regular file, failing closed: a path whose kind cannot be told is not
 /// called absent. Takes the path. Returns the answer, or none when it could not be told.
 pub fn is_file(path: &Path) -> Option<bool> {
-    kind_of(path, |found| found.is_file())
-}
-
-fn is_dir(path: &Path) -> Option<bool> {
-    kind_of(path, |found| found.is_dir())
-}
-
-fn kind_of(path: &Path, test: impl Fn(&std::fs::Metadata) -> bool) -> Option<bool> {
-    match std::fs::metadata(path) {
-        Ok(found) => Some(test(&found)),
-        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Some(false),
-        Err(_) => None,
-    }
+    is_regular_file(path).ok()
 }
 
 /// Write a key in git's printed form: section and name in lower case, a subsection kept. Takes the
@@ -110,7 +99,7 @@ fn pointed_git_dir(repo: &Path, dot_git: &Path) -> Option<PathBuf> {
 /// settings file.
 pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec<PathBuf>> {
     let dot_git = repo.join(".git");
-    let git_dir = if is_dir(&dot_git)? {
+    let git_dir = if is_folder(&dot_git).ok()? {
         dot_git
     } else if !is_file(&dot_git)? {
         return None;

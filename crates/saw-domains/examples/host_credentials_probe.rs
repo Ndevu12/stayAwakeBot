@@ -12,7 +12,7 @@ use saw_domains::host::credentials::stores::{object_paths, windows_removal};
 use saw_domains::host::credentials::{check_credentials, keychain_predicate, CredentialHost, HostSystem};
 use saw_git::operator_settings::SettingEntry;
 use saw_git::{Folders, Git};
-use saw_platform::credential_stores::SystemCredentialStores;
+use saw_platform::credential_stores::{system_asker, SystemCredentialStores};
 use saw_platform::env::Environment;
 use serde_json::{json, Value};
 
@@ -41,7 +41,8 @@ fn checked(request: &Value) -> Value {
     let env = Environment::from_variables(variables.clone());
     let folders = Folders { empty_hooks: PathBuf::from(text(&request["hooks"])), neutral: PathBuf::from(text(&request["neutral"])) };
     let git = Git::new(folders, variables);
-    let stores = SystemCredentialStores::new(&env);
+    let asker = system_asker();
+    let stores = SystemCredentialStores::new(&asker);
     let host = CredentialHost {
         env: &env,
         system: system_from(&text(&request["system"])),
