@@ -42,7 +42,7 @@ fn a_linked_folder_is_listed_and_not_entered_and_an_unlistable_folder_is_reporte
     isolated.folder("tree/real/inside").unwrap();
     std::os::unix::fs::symlink(tree.join("real"), tree.join("linked")).unwrap();
     let locked = isolated.folder("tree/locked").unwrap();
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     let listable_anyway = fs::read_dir(&locked).is_ok();
     let (mut visited, mut named, mut unlisted) = (Vec::new(), Vec::new(), Vec::new());
     walk_folders(
