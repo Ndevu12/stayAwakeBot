@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::encodings::ascii::encode_error_text;
-use crate::encodings::standard_base64::decode_base64;
+use crate::encodings::base64::decode_base64;
 use crate::numbers::{UnboundedInt, float_from_text, int_from_text};
 
 use crate::data_value::Value;
