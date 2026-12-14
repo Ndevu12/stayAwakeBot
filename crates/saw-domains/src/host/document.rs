@@ -2,7 +2,7 @@
 
 use saw_model::documents::audit::{AuditDocument, AuditFinding, Rotation, RotationVerdict, Unfinished, AUDIT_SCHEMA_VERSION};
 use saw_utils::characters::capitalize;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::safe_text::plain;
 
 use super::models::{
@@ -19,8 +19,8 @@ pub const WHAT_A_CLEAN_AUDIT_MEANS: &str = "https://saw-docs.ndevuspace.com/go/c
 
 /// Prepare one field the way the report prints it. Takes the text. Returns it made safe and, when
 /// cut, marked as cut.
-pub fn shown(text: &str) -> String {
-    let out = plain(&SurrogateText::from(text), FIELD_LIMIT);
+pub fn shown<'t>(text: impl Into<SurrogateStr<'t>>) -> String {
+    let out = plain(&text.into().to_text(), FIELD_LIMIT);
     if out.chars().count() < FIELD_LIMIT {
         out
     } else {
@@ -74,7 +74,8 @@ pub fn finding_groups(issues: &[HygieneIssue]) -> FindingGroups {
 fn grouped_positions(issues: &[HygieneIssue]) -> [Vec<usize>; 3] {
     let worst_first = |mut group: Vec<usize>| {
         group.sort_by(|&a, &b| {
-            (response_order(&issues[a].id), &issues[a].title).cmp(&(response_order(&issues[b].id), &issues[b].title))
+            let key = |at: usize| (response_order(&issues[at].id), issues[at].title.code_points());
+            key(a).cmp(&key(b))
         });
         group
     };
@@ -118,7 +119,7 @@ fn confidence(issue: &HygieneIssue, rank: &str) -> &'static str {
 }
 
 fn described(issue: &HygieneIssue, rank: &str) -> AuditFinding {
-    let kept = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
+    let kept = |text: &Option<SurrogateText>| text.clone().filter(|text| !text.view().is_empty());
     AuditFinding {
         id: issue.id.clone(),
         severity: rank.to_string(),
