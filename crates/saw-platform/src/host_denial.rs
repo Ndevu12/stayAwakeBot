@@ -84,7 +84,7 @@ fn platform_immutable(path: &Path) -> bool {
         program: tool.to_path_buf(),
         args: vec!["-d".into(), "--".into()],
         paths: vec![path.as_os_str().to_os_string()],
-        env: std::env::vars().collect(),
+        env: std::env::vars_os().collect(),
         timeout: std::time::Duration::from_secs(5),
         ..crate::programs::Invocation::default()
     };
