@@ -299,6 +299,23 @@ class CredentialCheckMatchesMain(ProbeCase):
                     (repo / ".git").write_text("gitdir: g\n")
                 self.assert_main_calls_it_unused_and_the_rebuild_says(request, "HTTPS auth is IN USE")
 
+    def test_a_git_folder_with_a_head_that_is_not_canonical_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        request = self.home(bus=self.found_store(), repos=("parent/child",))
+        home = Path(request["env"]["HOME"])
+        self.plant_git_directory(home / "parent" / ".git", "libsecret")
+        child = home / "parent" / "child" / ".git"
+        self.plant_git_directory(child, "")
+        (child / "config").write_text("")
+        (child / "HEAD").write_text(" " + "a" * 40 + "\n")
+        self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
+
+    def test_a_git_directory_named_in_the_environment_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        request = self.home(bus=self.found_store())
+        planted = Path(request["env"]["HOME"], "planted")
+        self.plant_git_directory(planted, "libsecret")
+        request["env"]["GIT_DIR"] = str(planted)
+        self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
+
     def test_an_operator_include_through_the_process_folder_leaves_https_use_unknown_where_main_calls_it_unused(self):
         request = self.home(bus=self.found_store(), gitconfig="[include]\n\tpath = /proc/self/cwd/planted\n")
         self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")

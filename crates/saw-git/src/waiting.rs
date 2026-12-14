@@ -73,9 +73,7 @@ pub fn is_git_directory(path: &Path) -> bool {
     common.is_some_and(|common| valid_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
 }
 
-/// Tell whether a `HEAD` file is one git accepts: a link into `refs/`, a `ref:` naming `refs/`, or an
-/// object id. Takes the file. Returns the answer.
-pub fn valid_head(head: &Path) -> bool {
+fn valid_head(head: &Path) -> bool {
     if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
         return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
     }

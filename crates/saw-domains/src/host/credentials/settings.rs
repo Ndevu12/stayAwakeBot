@@ -21,6 +21,9 @@ pub const HELPER_SETTINGS: &str = r"^(credential\.(.*\.)?helper|include(if\..+)?
 /// A repository's own settings that set up a helper or bring in another settings file.
 pub const REPOSITORY_HELPER_SETTINGS: &str = r"^(credential\.(.*\.)?helper|include(if\..+)?\.path)$";
 
+/// The variables that point the operator's git at a repository or settings file of their own.
+pub const GIT_LOCATION_VARIABLES: &[&str] = &["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_CONFIG"];
+
 /// Where git says an environment setting was set.
 const COMMAND_LINE: &str = "command line:";
 const MOST_ENVIRONMENT_ENTRIES: i64 = 10_000;
@@ -80,6 +83,14 @@ pub fn environment_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
     }
     entries.retain(|found| names_helper_or_include(&found.key));
     Some(entries)
+}
+
+/// Tell whether the environment the check reads points git at a repository or settings file of
+/// its own, through a non-empty `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`,
+/// `GIT_OBJECT_DIRECTORY` or `GIT_CONFIG`. Takes what the check looks at. Returns the answer.
+pub fn names_git_locations(host: &CredentialHost) -> bool {
+    let variables = host.env.variables();
+    GIT_LOCATION_VARIABLES.iter().any(|name| variables.get(*name).is_some_and(|value| !value.is_empty()))
 }
 
 /// Tell whether a regular settings file is at a path. Takes the path. Returns the answer, or none

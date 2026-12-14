@@ -184,3 +184,30 @@ fn an_operator_include_of_an_ordinary_file_is_followed_without_an_alarm() {
     isolated.file("home/.gitconfig", format!("[include]\n\tpath = {}\n\tpath = ~/absent\n", included.display()).as_bytes()).unwrap();
     assert_eq!(operator_reach(&isolated), Some((vec!["libsecret".to_string()], false)));
 }
+
+#[test]
+fn a_git_folder_with_a_head_that_is_not_canonical_is_unknown() {
+    let sha1 = "a".repeat(40);
+    for head in [format!(" {sha1}\n"), "ref:\x0brefs/heads/main\n".to_string(), format!("ref: {}refs/heads/main\n", " ".repeat(300))] {
+        let isolated = Isolated::new("repo-passed-over").unwrap();
+        git_directory(&isolated, b"parent/.git", EVIL_HELPER);
+        let child = git_directory(&isolated, b"parent/child/.git", b"");
+        fs::write(child.join("HEAD"), &head).unwrap();
+        assert_eq!(read_repository(&isolated, child.parent().unwrap()), None, "{head:?}");
+    }
+}
+
+#[test]
+fn git_location_variables_in_the_environment_leave_the_reach_unknown() {
+    for name in ["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_CONFIG"] {
+        let isolated = Isolated::new("operator-git-location").unwrap();
+        let mut variables = isolated.sandbox().env().variables().clone();
+        variables.insert(name.to_string(), "/elsewhere".to_string());
+        let env = Environment::from_variables(variables.clone());
+        let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
+        let git = Git::new(folders, variables);
+        let host = CredentialHost { env: &env, system: HostSystem::Linux, stores: &NoStores, git: &git, seeded_repositories: Vec::new() };
+        let places = github_helpers(&host, false).expect("the operator's settings are read");
+        assert!(places.iter().all(|(_, unknown)| *unknown), "{name}");
+    }
+}

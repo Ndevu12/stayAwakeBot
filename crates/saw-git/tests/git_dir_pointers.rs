@@ -1,13 +1,17 @@
-//! Tests for reading a repository's git directory pointers the way git's setup reads them.
+//! Tests for reading a repository's git directory in canonical form only: anything else is an
+//! unknown, and the layouts git makes still read.
 
 #![cfg(unix)]
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_git::git_dir_pointers::{common_dir, gitfile_target, is_git_directory};
+use saw_git::{Context, Folders, Git, Request, own};
 use saw_platform::sandbox::Isolated;
 
 fn pointer(isolated: &Isolated, bytes: &[u8]) -> PathBuf {
@@ -18,54 +22,158 @@ fn under(base: &Path, name: &[u8]) -> PathBuf {
     base.join(OsStr::from_bytes(name))
 }
 
+fn running_as_root() -> bool {
+    saw_platform::account::user_id() == 0
+}
+
 #[test]
-fn a_gitfile_keeps_every_byte_after_its_exact_prefix_but_trailing_line_ends() {
+fn a_canonical_gitfile_names_its_target_byte_for_byte() {
     let isolated = Isolated::new("pointer-gitfile").unwrap();
     let repo = isolated.root().join("repo");
-    for (written, target) in [
-        (&b"gitdir: wt \n"[..], &b"wt "[..]),
-        (b"gitdir: g\xff\n", b"g\xff"),
-        (b"gitdir:  wt", b" wt"),
-        (b"gitdir: wt\r\n\r\n", b"wt"),
-        (b"gitdir: wt\0rest\n", b"wt"),
-    ] {
+    for (written, target) in [(&b"gitdir: wt \n"[..], &b"wt "[..]), (b"gitdir: g\xff\n", b"g\xff"), (b"gitdir:  wt", b" wt"), (b"gitdir: ../.git/modules/s\n", b"../.git/modules/s")] {
         assert_eq!(gitfile_target(&pointer(&isolated, written)), Some(under(&repo, target)), "{:?}", String::from_utf8_lossy(written));
     }
     assert_eq!(gitfile_target(&pointer(&isolated, b"gitdir: /abs/wt\n")), Some(PathBuf::from("/abs/wt")));
 }
 
 #[test]
-fn a_gitfile_without_gits_exact_prefix_or_target_is_malformed() {
+fn a_gitfile_that_is_not_canonical_is_unknown() {
     let isolated = Isolated::new("pointer-malformed").unwrap();
-    for written in [&b"gitdir:wt\n"[..], b"GITDIR: wt\n", b" gitdir: wt\n", b"gitdir: \n", b"gitdir: "] {
+    for written in [&b"gitdir:wt\n"[..], b"GITDIR: wt\n", b" gitdir: wt\n", b"gitdir: \n", b"gitdir: ", b"gitdir: wt\r\n", b"gitdir: wt\n\n", b"gitdir: wt\0rest\n", b"gitdir: wt\n\0"] {
         assert_eq!(gitfile_target(&pointer(&isolated, written)), None, "{:?}", String::from_utf8_lossy(written));
     }
 }
 
 #[test]
-fn a_commondir_keeps_every_byte_but_trailing_line_ends_and_is_joined_to_the_git_directory() {
+fn a_commondir_that_is_not_canonical_is_unknown() {
     let isolated = Isolated::new("pointer-commondir").unwrap();
     let git_dir = isolated.folder("wt").unwrap();
     assert_eq!(common_dir(&git_dir), Some(git_dir.clone()));
     fs::write(git_dir.join("commondir"), b"../c2 \n").unwrap();
     assert_eq!(common_dir(&git_dir), Some(git_dir.join("../c2 ")));
-    fs::write(git_dir.join("commondir"), b"/abs/c\r\n").unwrap();
-    assert_eq!(common_dir(&git_dir), Some(PathBuf::from("/abs/c")));
+    for written in [&b"../c2\n\0"[..], b"../c2\r\n", b"\n", b"", b"../c2\n\n"] {
+        fs::write(git_dir.join("commondir"), written).unwrap();
+        assert_eq!(common_dir(&git_dir), None, "{:?}", String::from_utf8_lossy(written));
+    }
+}
+
+fn plain_git_dir(isolated: &Isolated, head: &[u8]) -> PathBuf {
+    let git_dir = isolated.folder("g").unwrap();
+    for folder in ["objects", "refs"] {
+        fs::create_dir_all(git_dir.join(folder)).unwrap();
+    }
+    fs::write(git_dir.join("HEAD"), head).unwrap();
+    git_dir
 }
 
 #[test]
-fn a_git_directory_needs_a_head_and_objects_and_refs_in_its_common_directory() {
-    let isolated = Isolated::new("pointer-git-directory").unwrap();
-    let git_dir = isolated.folder("wt").unwrap();
-    assert!(!is_git_directory(&git_dir));
-    fs::write(git_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
-    assert!(!is_git_directory(&git_dir));
-    let common = isolated.folder("c2 ").unwrap();
-    for folder in ["objects", "refs"] {
-        fs::create_dir(common.join(folder)).unwrap();
+fn only_a_canonical_head_makes_a_git_directory() {
+    let sha1 = "a".repeat(40);
+    let sha256 = "b".repeat(64);
+    let canonical = [format!("{sha1}\n"), sha256.clone(), "ref: refs/heads/main\n".into(), "ref: refs/heads/.invalid\n".into()];
+    for head in canonical {
+        let isolated = Isolated::new("head-canonical").unwrap();
+        assert!(is_git_directory(&plain_git_dir(&isolated, head.as_bytes())), "{head:?}");
     }
-    fs::write(git_dir.join("commondir"), b"../c2 \n").unwrap();
-    assert!(is_git_directory(&git_dir));
-    fs::write(git_dir.join("commondir"), b"../c2\n").unwrap();
+    let spaces = format!("ref: {}refs/heads/main\n", " ".repeat(300));
+    let rejected = [
+        format!(" {sha1}\n"),
+        format!("{}\n", "A".repeat(40)),
+        "ref:\x0brefs/heads/main\n".into(),
+        "ref:\u{a0}refs/heads/main\n".into(),
+        "ref:refs/heads/main\n".into(),
+        "ref: refs/heads/main\n\n".into(),
+        "ref: refs/heads/a b\n".into(),
+        "ref: HEAD\n".into(),
+        spaces,
+        String::new(),
+    ];
+    for head in rejected {
+        let isolated = Isolated::new("head-rejected").unwrap();
+        assert!(!is_git_directory(&plain_git_dir(&isolated, head.as_bytes())), "{head:?}");
+    }
+    let isolated = Isolated::new("head-link").unwrap();
+    let git_dir = plain_git_dir(&isolated, b"ref: refs/heads/main\n");
+    fs::remove_file(git_dir.join("HEAD")).unwrap();
+    std::os::unix::fs::symlink("refs/heads/main", git_dir.join("HEAD")).unwrap();
     assert!(!is_git_directory(&git_dir));
+}
+
+#[test]
+fn objects_or_refs_this_user_cannot_search_is_not_a_git_directory() {
+    if running_as_root() {
+        eprintln!("skipped objects_or_refs_this_user_cannot_search_is_not_a_git_directory: root searches every folder");
+        return;
+    }
+    for folder in ["objects", "refs"] {
+        let isolated = Isolated::new("unsearchable").unwrap();
+        let git_dir = plain_git_dir(&isolated, b"ref: refs/heads/main\n");
+        fs::set_permissions(git_dir.join(folder), fs::Permissions::from_mode(0o600)).unwrap();
+        let taken = is_git_directory(&git_dir);
+        fs::set_permissions(git_dir.join(folder), fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(!taken, "{folder}");
+    }
+}
+
+struct Maker {
+    git: Git,
+    env: BTreeMap<String, String>,
+}
+
+impl Maker {
+    fn new(isolated: &Isolated) -> Maker {
+        let mut env = isolated.sandbox().env().variables().clone();
+        let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
+        let git = Git::new(folders, env.clone());
+        for (key, value) in [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")] {
+            env.insert(key.into(), value.into());
+        }
+        Maker { git, env }
+    }
+
+    fn run(&self, repo: &Path, args: &[&str]) {
+        own(repo);
+        let mut request = Request::new(Context::SawOwned, Some(repo), args);
+        request.env = Some(&self.env);
+        self.git.output(&request).unwrap_or_else(|error| panic!("git {args:?}: {error}"));
+    }
+
+    fn repository(&self, repo: &Path, init: &[&str]) {
+        fs::create_dir_all(repo).unwrap();
+        self.run(repo, init);
+        self.run(repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    }
+}
+
+#[test]
+fn the_layouts_git_makes_read_as_git_directories() {
+    let isolated = Isolated::new("layouts").unwrap();
+    let maker = Maker::new(&isolated);
+    let clone = isolated.root().join("clone");
+    maker.repository(&clone, &["init", "-q"]);
+    assert!(is_git_directory(&clone.join(".git")), "a plain repository");
+
+    let linked = isolated.root().join("linked");
+    maker.run(&clone, &["worktree", "add", "-q", "--detach", linked.to_str().unwrap()]);
+    let linked_git_dir = gitfile_target(&linked.join(".git")).expect("a linked worktree's pointer");
+    assert!(is_git_directory(&linked_git_dir), "a linked worktree");
+
+    let sha256 = isolated.root().join("sha256");
+    maker.repository(&sha256, &["init", "-q", "--object-format=sha256"]);
+    maker.run(&sha256, &["checkout", "-q", "--detach"]);
+    assert_eq!(fs::read(sha256.join(".git/HEAD")).unwrap().len(), 65);
+    assert!(is_git_directory(&sha256.join(".git")), "a detached sha256 repository");
+
+    let reftable = isolated.root().join("reftable");
+    maker.repository(&reftable, &["init", "-q", "--ref-format=reftable"]);
+    assert!(is_git_directory(&reftable.join(".git")), "a reftable repository");
+
+    let module_git_dir = clone.join(".git/modules/s");
+    fs::create_dir_all(&module_git_dir).unwrap();
+    maker.run(&module_git_dir, &["init", "-q", "--bare"]);
+    let module = clone.join("s");
+    fs::create_dir_all(&module).unwrap();
+    fs::write(module.join(".git"), "gitdir: ../.git/modules/s\n").unwrap();
+    let module_target = gitfile_target(&module.join(".git")).expect("a submodule's pointer");
+    assert!(is_git_directory(&module_target), "a submodule");
 }
