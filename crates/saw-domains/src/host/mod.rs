@@ -11,6 +11,7 @@ pub mod document;
 pub mod editor;
 pub mod editors;
 pub mod host_artifacts;
+pub mod live_code;
 pub mod live_processes;
 pub mod mechanism;
 pub mod models;

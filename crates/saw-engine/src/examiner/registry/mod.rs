@@ -33,7 +33,9 @@ use saw_platform::env::Environment;
 
 use super::matchers::MatcherSet;
 use advisory_stores::AdvisoryDatabase;
-use checks::{corroborators, in_dependency_cache, saws_own_hooks};
+use checks::{in_dependency_cache, saws_own_hooks};
+
+pub use checks::corroborators;
 
 /// What the matchers are built with.
 pub struct MatcherInputs<'a> {

@@ -155,11 +155,12 @@ fn answer(request: &Value) -> Value {
                             process: snapshot.processes[item["at"].as_u64().unwrap_or_default() as usize].clone(),
                             code: text(&item["code"]),
                             reason: text(&item["reason"]),
+                            confirmed: false,
                         })
                         .collect()
                 })
                 .unwrap_or_default();
-            written(&(check_live_processes(&snapshot, |_| holding), snapshot.scope_note(), fingerprint(&text(&request["code"]))))
+            written(&(check_live_processes(&snapshot, |_| Ok(holding)).unwrap_or_default(), snapshot.scope_note(), fingerprint(&text(&request["code"]))))
         }
         "running_process" => {
             let snapshot = processes::snapshot();
@@ -167,9 +168,9 @@ fn answer(request: &Value) -> Value {
             let Some(found) = snapshot.processes.iter().find(|listed| listed.pid == pid).cloned() else {
                 return Value::Null;
             };
-            let live = LiveCode { code: found.argv.last().cloned().unwrap_or_default(), reason: "r".to_string(), process: found.clone() };
+            let live = LiveCode { code: found.argv.last().cloned().unwrap_or_default(), reason: "r".to_string(), process: found.clone(), confirmed: false };
             let fingerprints: Vec<String> = found.argv.iter().map(|arg| fingerprint(arg)).collect();
-            written(&(&found.argv, fingerprints, check_live_processes(&snapshot, |_| vec![live])))
+            written(&(&found.argv, fingerprints, check_live_processes(&snapshot, |_| Ok(vec![live])).unwrap_or_default()))
         }
         "document" => {
             let outcomes: Vec<CheckOutcome> = request["outcomes"]
