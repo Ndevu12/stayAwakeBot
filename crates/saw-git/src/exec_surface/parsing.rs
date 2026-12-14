@@ -84,7 +84,7 @@ impl Reader<'_> {
         let hooks_dir = self.hooks_dir(work_tree, &common_dir, &entries, &mut Vec::new());
         surface.hooks = hooks_in(&hooks_dir, true, &mut surface);
         let default_hooks = common_dir.join("hooks");
-        if normpath(&shown(&hooks_dir)) != normpath(&shown(&default_hooks)) {
+        if normpath(&hooks_dir) != normpath(&default_hooks) {
             let more = hooks_in(&default_hooks, false, &mut surface);
             surface.hooks.extend(more);
         }

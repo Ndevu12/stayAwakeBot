@@ -17,6 +17,8 @@ mod walk;
 mod windows;
 #[cfg(any(unix, windows))]
 mod path_text;
+#[cfg(any(unix, windows))]
+pub mod python_paths;
 
 pub use access::user_may_write;
 pub use disk::{Disk, LocalDisk};

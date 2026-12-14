@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use super::config::Reader;
+use saw_platform::files::python_paths::path_of_points;
 use saw_platform::sandbox::paths::tidy;
+use saw_utils::encodings::surrogate_escape::decoded;
 use saw_platform::programs::Finished;
 use crate::{Context, Request};
 
@@ -17,14 +19,20 @@ const HOOKS_PATH: &[u8] = b"core.hookspath";
 #[derive(Debug, Clone, Default)]
 pub struct RepositorySettings {
     pub files: Vec<PathBuf>,
-    pub hooks_paths: Vec<String>,
+    pub hooks_paths: Vec<PathBuf>,
     pub toplevel: Option<PathBuf>,
     pub git_runs_here: bool,
 }
 
-/// Turn the bytes git printed for a path into the path. Takes the bytes. Returns the path.
+/// Turn the bytes git printed for a path into the path, as `os.fsdecode` reads them. Takes the
+/// bytes. Returns the path, every byte kept.
+fn exact_path(bytes: &[u8]) -> PathBuf {
+    path_of_points(decoded(bytes).code_points())
+}
+
+/// Turn the bytes git printed for a path into the tidy path. Takes the bytes. Returns the path.
 fn path_of(bytes: &[u8]) -> PathBuf {
-    tidy(PathBuf::from(String::from_utf8_lossy(bytes).into_owned()))
+    tidy(exact_path(bytes))
 }
 
 impl Reader<'_> {
@@ -90,7 +98,7 @@ impl Reader<'_> {
             hooks_paths = parts
                 .chunks_exact(2)
                 .filter(|pair| REPOSITORY_SCOPES.contains(&pair[0]))
-                .map(|pair| String::from_utf8_lossy(pair[1]).into_owned())
+                .map(|pair| exact_path(pair[1]))
                 .collect();
         }
         Some(RepositorySettings { files, hooks_paths, toplevel, git_runs_here: true })
@@ -98,13 +106,13 @@ impl Reader<'_> {
 
     /// Ask git which paths its index records as submodules. Takes a working tree. Returns the paths,
     /// relative to it, or none when git did not answer.
-    pub fn gitlinks(&self, place: &Path) -> Option<Vec<String>> {
+    pub fn gitlinks(&self, place: &Path) -> Option<Vec<PathBuf>> {
         let listed = self.output_of(place, &["ls-files", "--stage", "-z"])?;
         let found = listed
             .split(|b| *b == 0)
             .filter_map(|record| {
                 let tab = record.iter().position(|b| *b == b'\t')?;
-                record[..tab].starts_with(b"160000 ").then(|| String::from_utf8_lossy(&record[tab + 1..]).into_owned())
+                record[..tab].starts_with(b"160000 ").then(|| exact_path(&record[tab + 1..]))
             })
             .collect();
         Some(found)

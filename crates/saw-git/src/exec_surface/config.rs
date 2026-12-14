@@ -31,8 +31,9 @@ pub fn list_config_file(git: &Git, path: &Path) -> Listed {
     if found.len() > MAX_CONFIG_BYTES {
         return Err("too large to read".into());
     }
-    let named = shown(path);
-    let request = Request::new(Context::Untrusted, None, &["config", "--file", &named, "--no-includes", "--list", "-z"]);
+    let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut request = Request::new(Context::Untrusted, None, &["config", "--no-includes", "--list", "-z"]);
+    request.settings_file = Some(&whole);
     let done = git.run(&request).map_err(|_| "git could not be run".to_string())?;
     if !done.succeeded() {
         return Err("git could not read it".into());
@@ -80,14 +81,14 @@ impl<'g> Reader<'g> {
 
     /// Resolve a path git reads from configuration. Takes the folder it is relative to and the value.
     /// Returns the path.
-    pub fn resolve(&self, base: &Path, value: &str) -> PathBuf {
-        places::resolve(base, value, self.home.as_deref())
+    pub fn resolve(&self, base: &Path, value: impl AsRef<Path>) -> PathBuf {
+        places::resolve(base, value.as_ref(), self.home.as_deref())
     }
 
     /// List one configuration file once in this reading. Takes the file. Returns its pairs, or the
     /// reason git listed none.
     fn listed(&mut self, path: &Path) -> Listed {
-        let written = PathBuf::from(normpath(&shown(path)));
+        let written = normpath(path);
         if !self.files_read.contains_key(&written) {
             let listed = list_config_file(self.git, path);
             self.files_read.insert(written.clone(), listed);
@@ -134,7 +135,7 @@ impl<'g> Reader<'g> {
                 surface.unexamined.push(format!("{}: includes nest deeper than {MAX_INCLUDE_DEPTH}", shown(&target)));
                 continue;
             }
-            let as_opened = opened.is_some().then(|| places::opened_instead(&folder, &value, self.home.as_deref())).flatten();
+            let as_opened = opened.is_some().then(|| places::opened_instead(&folder, Path::new(&value), self.home.as_deref())).flatten();
             for (each, is_opened) in [(Some(target), false), (as_opened, true)] {
                 let Some(each) = each.filter(|each| !chain.contains(&real_path(each))) else { continue };
                 let read = self.read_config(&each, surface, depth + 1, &chain, unsure.as_deref_mut(), opened.as_deref_mut());

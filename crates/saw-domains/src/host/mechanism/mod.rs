@@ -23,5 +23,5 @@ pub fn text_ignoring_bad_bytes(path: &Path) -> Option<String> {
 /// Tell whether other users may write to what a path names, following links. Takes the path.
 /// Returns the answer, false when it cannot be looked at.
 pub fn others_may_write(path: &Path) -> bool {
-    LocalDisk::new(PathBuf::new()).others_may_write(&path.to_string_lossy())
+    LocalDisk::new(PathBuf::new()).others_may_write(path)
 }

@@ -11,6 +11,7 @@ use super::config::{Reader, list_config_file};
 use super::places::{exception_name, file_identity, parent, read_regular_text, shown};
 use super::reading::{ConfigEntry, HookFile, Reading};
 use crate::contexts::HOOK_NAMES;
+use saw_platform::files::path_text;
 use saw_platform::system_programs::is_runnable;
 
 pub const MAX_GIT_DIRS: usize = 256;
@@ -25,10 +26,11 @@ pub fn lexists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-/// List a folder's entries sorted by name. Takes the folder. Returns them, or the error.
+/// List a folder's entries sorted by name as Python sorts them, by the text it holds for each name.
+/// Takes the folder. Returns them, or the error.
 fn sorted_entries(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut found = fs::read_dir(folder)?.map(|entry| entry.map(|entry| entry.path())).collect::<std::io::Result<Vec<_>>>()?;
-    found.sort();
+    found.sort_by_cached_key(|path| path_text(path).code_points());
     Ok(found)
 }
 
@@ -187,13 +189,13 @@ pub fn hooks_in(hooks_dir: &Path, runs: bool, surface: &mut Reading) -> Vec<Hook
     };
     let mut found = Vec::new();
     for path in children {
-        let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        let base = name.strip_suffix(".local").unwrap_or(&name);
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else { continue };
+        let base = name.strip_suffix(".local").unwrap_or(name);
         if !HOOK_NAMES.contains(&base) {
             continue;
         }
         let executable = fs::metadata(&path).is_ok_and(|found| found.is_file()) && is_runnable(&path);
-        found.push(HookFile { name: name.clone(), path, runs: runs && executable });
+        found.push(HookFile { name: name.to_string(), path: path.clone(), runs: runs && executable });
     }
     found
 }

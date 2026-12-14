@@ -9,6 +9,7 @@ use saw_utils::json::reading::loads;
 
 use super::surface::Runs;
 use super::places::expanded_user;
+use saw_platform::files::python_paths::starts_at_root;
 use saw_platform::shell_pattern;
 
 const KEY_LIST: &str = include_str!("../../../../src/stayawake/lib/data/git_exec_keys.json");
@@ -47,7 +48,7 @@ impl ExecKey {
             Runs::UnlessBoolean if BOOLEAN_WORDS.contains(&lowercase_text(text).as_str()) => None,
             Runs::AfterBang if !text.starts_with('!') => None,
             Runs::ExtAddress => after_ext(text),
-            Runs::AbsolutePath => expanded_user(text, home).starts_with('/').then(|| text.to_string()),
+            Runs::AbsolutePath => starts_at_root(&expanded_user(Path::new(text), home)).then(|| text.to_string()),
             _ if self.bang && text.starts_with('!') => Some(text[1..].trim_start_matches(is_space).to_string()),
             _ => Some(text.to_string()),
         }
