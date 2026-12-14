@@ -8,6 +8,7 @@ use std::path::{Component, Path, PathBuf};
 
 use saw_platform::files::path_text;
 use saw_platform::sandbox::paths::real_path;
+use saw_platform::system_paths::{PurePath, existing_real_path};
 
 /// The folder npm installs packages into.
 pub const INSTALLED_DIR: &str = "node_modules";
@@ -108,8 +109,9 @@ pub fn linked_outside(path: &Path, root: &Path) -> Option<PathBuf> {
     if !fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink()) {
         return None;
     }
-    let real = fs::canonicalize(path).ok()?;
-    (!real.starts_with(real_path(root))).then_some(real)
+    let real = existing_real_path(path).ok()?;
+    let inside = PurePath::new(&path_text(&real).code_points()).relative_to(&PurePath::new(&path_text(&real_path(root)).code_points()));
+    inside.is_none().then_some(real)
 }
 
 /// List the package folders at the top of a tree that are links to an install outside a root.
