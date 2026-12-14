@@ -13,6 +13,12 @@ reader, not the mechanism or the weakness it closed.
 
 ## [Unreleased]
 
+### Added
+- `saw db status --json` prints the advisory database's health for a program to read: its snapshot,
+  age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
+  --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
+  verdict, and the command to retry.
+
 ### Changed
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
   merge commit to the merge and its conflict resolution, and to make any other change in its own
