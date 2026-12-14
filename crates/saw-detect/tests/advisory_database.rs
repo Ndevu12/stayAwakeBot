@@ -137,7 +137,7 @@ fn store_counting_loads(signatures_json: &str) -> (AdvisoryStore, std::rc::Rc<st
     let counted = std::rc::Rc::clone(&loads_seen);
     let loader = Box::new(move || {
         counted.set(counted.get() + 1);
-        Ok(Some(AdvisoryCorpus::default()))
+        Ok(Some(std::rc::Rc::new(AdvisoryCorpus::default())))
     });
     let reporter = Box::new(|| Ok(CacheStatus::Absent { cache_dir: Path::new("unused").to_path_buf() }));
     (AdvisoryStore::new(&signatures, loader, reporter).unwrap(), loads_seen)

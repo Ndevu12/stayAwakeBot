@@ -3,6 +3,7 @@
 //! itself, loaded only when a package must be looked up in it.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -13,14 +14,14 @@ use super::raised::Raised;
 use super::status::CacheStatus;
 use super::values::{items_unless_false, stripped};
 
-/// Loads the advisory index when first needed.
-pub type CorpusLoader = Box<dyn FnMut() -> Result<Option<AdvisoryCorpus>, Raised>>;
+/// Loads the advisory index when first needed, shared with every other store that loaded it.
+pub type CorpusLoader = Box<dyn FnMut() -> Result<Option<Rc<AdvisoryCorpus>>, Raised>>;
 /// Reports the database's health.
 pub type StatusReporter = Box<dyn Fn() -> Result<CacheStatus, Raised>>;
 
 enum Loaded {
     NotYet,
-    Done(Option<AdvisoryCorpus>),
+    Done(Option<Rc<AdvisoryCorpus>>),
 }
 
 /// The advisories a dependency audit matches packages against.
@@ -82,7 +83,7 @@ impl AdvisoryStore {
             self.loaded = Loaded::Done(corpus);
         }
         match &self.loaded {
-            Loaded::Done(corpus) => Ok(corpus.as_ref()),
+            Loaded::Done(corpus) => Ok(corpus.as_deref()),
             Loaded::NotYet => Ok(None),
         }
     }

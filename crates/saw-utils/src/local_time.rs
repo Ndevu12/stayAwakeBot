@@ -41,7 +41,7 @@ fn offset_text(offset_seconds: i64) -> String {
 
 /// Name the date some days after 1970-01-01 in the proleptic Gregorian calendar. Takes the days.
 /// Returns the year, month and day.
-fn civil_date(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil_date(days: i64) -> (i64, i64, i64) {
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);
     let of_era = shifted.rem_euclid(146_097);

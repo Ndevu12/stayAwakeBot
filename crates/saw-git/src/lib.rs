@@ -8,18 +8,22 @@ pub mod blob_ids;
 pub mod contexts;
 pub mod exec_paths;
 pub mod exec_surface;
+pub mod git_dir_pointers;
 pub mod global_settings;
 pub mod history;
 pub mod history_tips;
+pub mod hook_scripts;
 pub mod inside_a_repository;
 pub mod lfs;
 pub mod merge;
 pub mod notice;
 pub mod object_batch;
+pub mod operator_scopes;
 pub mod operator_settings;
 pub mod own_view;
 pub mod owned_repository;
 pub mod repository_queries;
+pub mod settled_paths;
 pub mod program;
 pub mod stored;
 pub mod streaming;
@@ -159,6 +163,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     let (callers_globals, sub, mut rest) = allowlist::split(&request.args);
     if request.settings_file.is_some() && (sub != "config" || !request.paths.is_empty()) {
         return refuse("a settings file is given only to `git config`, without paths".into());
+    }
+    if request.settings_file.is_some() && request.repo.is_some() {
+        return refuse("a settings file is read only outside any repository".into());
     }
     if request.settings_file.is_some_and(|file| !file.is_absolute()) {
         return refuse("a settings file is named by its whole path".into());
@@ -311,11 +318,12 @@ impl Pass {
     }
 }
 
-/// Tell whether a request is a `git config` read of named settings only: global, system, a named
-/// file or a blob. Takes the request. Returns the answer.
+/// Tell whether a request is a `git config` read of named settings only, run outside any
+/// repository: global, system, a named file or a blob. Takes the request. Returns the answer.
 pub fn reads_named_configuration_only(request: &Request) -> bool {
     let (_, sub, rest) = allowlist::split(&request.args);
-    sub == "config"
+    request.repo.is_none()
+        && sub == "config"
         && (request.settings_file.is_some()
             || rest.iter().any(|flag| {
                 matches!(flag.as_str(), "--global" | "--system" | "--file" | "-f" | "--blob")

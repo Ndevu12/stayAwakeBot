@@ -150,7 +150,7 @@ pub fn store_answer(request: &Json) -> Json {
     let empty_corpus = request["corpus_is_empty"].as_bool() == Some(true);
     let loader = Box::new(move || {
         counted.set(counted.get() + 1);
-        Ok(Some(if empty_corpus { AdvisoryCorpus::default() } else { stand_in_corpus() }))
+        Ok(Some(std::rc::Rc::new(if empty_corpus { AdvisoryCorpus::default() } else { stand_in_corpus() })))
     });
     let reporter = Box::new(|| Ok(CacheStatus::Absent { cache_dir: Path::new("/opt/x").to_path_buf() }));
     let mut store = match AdvisoryStore::new(&signatures, loader, reporter) {

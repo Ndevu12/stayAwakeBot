@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use serde_json::{Value as Json, json};
 
@@ -38,7 +39,7 @@ fn stores_over(database: PathBuf) -> StoreFactory {
         let reported = database.clone();
         AdvisoryStore::new(
             signatures,
-            Box::new(move || load_corpus(&folder).corpus),
+            Box::new(move || load_corpus(&folder).corpus.map(|corpus| corpus.map(Rc::new))),
             Box::new(move || Ok(CacheStatus::Absent { cache_dir: reported.clone() })),
         )
     })
@@ -51,7 +52,7 @@ fn stores_over(database: PathBuf) -> StoreFactory {
 /// matched, and the notes, or the error that stopped the scan.
 pub fn audit_answer(request: &Json) -> Json {
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
-    let corroborators = Corroborators::new(Box::new(move |_| exec_sink));
+    let corroborators = Corroborators::new(Box::new(move |_| Ok(exec_sink)));
     let home = SurrogateText::Text(request["home"].as_str().unwrap_or_default().to_string());
     let database = PathBuf::from(request["database"].as_str().unwrap_or_default());
     let mut matcher = InstalledPackageAuditMatcher::new(corroborators, signatures(&request["every"]), stores_over(database), home);

@@ -11,6 +11,7 @@ pub mod data_value;
 pub mod encodings;
 pub mod git_paths;
 pub mod github_workflow;
+pub mod html_text;
 pub mod invocation;
 pub mod json;
 pub mod jsonc;

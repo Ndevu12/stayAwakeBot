@@ -42,6 +42,7 @@ impl Value {
                 format!("{{{}}}", written.join(", "))
             }),
             Value::Pair(pair) => format!("({}, {})", pair.0.repr_text(), pair.1.repr_text()),
+            Value::Uid(number) => format!("UID({number})"),
         }
     }
 }
