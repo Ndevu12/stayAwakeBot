@@ -4,7 +4,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::presence::{Grade, exists, folders_in, grade, is_folder, is_regular_file, name_text, names_in};
+use saw_platform::files::presence::{Grade, exists, folders_in, grade, is_folder, is_regular_file, names_in};
+use saw_platform::files::path_text;
 use saw_platform::search_paths::variable;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
@@ -120,7 +121,7 @@ impl Evidence {
                     let mut named: Vec<(Vec<u32>, SurrogateText, OsString)> = names
                         .into_iter()
                         .map(|name| {
-                            let text = name_text(&name);
+                            let text = path_text(Path::new(&name));
                             let order = if windows { text.view().lowercase().code_points() } else { text.code_points() };
                             (order, text, name)
                         })

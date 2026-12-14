@@ -1,8 +1,7 @@
 //! The host artifacts check grades what a worm wave stages in a prepared home folder: a lone weak
-//! indicator informs, a corroborated set or a specific indicator warns, a scan may only raise the
+//! indicator informs, several together or a specific indicator warns, a scan may only raise the
 //! grade, and an unreadable place is reported.
 
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -110,7 +109,7 @@ fn a_controlled_sibling_leaves_the_other_location_outside_a_control() {
 }
 
 #[test]
-fn an_npm_cache_holding_only_its_own_bookkeeping_does_not_corroborate() {
+fn an_npm_cache_holding_only_its_own_bookkeeping_does_not_raise_the_grade() {
     let isolated = Isolated::new("host-artifacts-cache").expect("sandbox");
     isolated.folder("tmp/.npm/_cacache").expect("folder");
     isolated.folder("home/.node_modules").expect("folder");
@@ -133,6 +132,7 @@ fn a_staging_kit_in_a_global_folder_comes_first() {
 #[cfg(unix)]
 #[test]
 fn an_unreadable_global_folder_is_reported_not_cleared() {
+    use std::fs;
     use std::os::unix::fs::PermissionsExt;
     let isolated = Isolated::new("host-artifacts-locked").expect("sandbox");
     let locked = isolated.folder("home/.node_modules/inner").expect("folder");
