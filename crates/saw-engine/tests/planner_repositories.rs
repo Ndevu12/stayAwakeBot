@@ -75,6 +75,25 @@ fn a_git_directory_git_gives_no_answer_about_counts_as_a_repository() {
 }
 
 #[test]
+fn a_linked_worktree_git_directory_git_gives_no_answer_about_reads_its_commondir_as_git_does() {
+    let isolated = Isolated::new("planner-commondir").unwrap();
+    let silent = Git { program: None, ..git_for(&isolated) };
+    let common = isolated.folder("main.git").unwrap();
+    git_directory(&common);
+    let linked = isolated.folder("main.git/worktrees/w").unwrap();
+    fs::write(linked.join("HEAD"), "ref: refs/heads/w\n").unwrap();
+    let planner = LocalPlanner::new(&silent, None, isolated.root().join("home"), &options(&[]));
+    for commondir in [&b"../..\n"[..], b"../..\r\n", b"../..\n\n", b"../..\0x\n"] {
+        fs::write(linked.join("commondir"), commondir).unwrap();
+        assert!(planner.is_a_repository(&linked), "{:?}", String::from_utf8_lossy(commondir));
+    }
+    for commondir in [&b"../.. \n"[..], b"../..\r\n\0", b""] {
+        fs::write(linked.join("commondir"), commondir).unwrap();
+        assert!(!planner.is_a_repository(&linked), "{:?}", String::from_utf8_lossy(commondir));
+    }
+}
+
+#[test]
 fn the_repository_a_folder_lies_in_is_found_from_inside_it() {
     let isolated = Isolated::new("planner-enclosing").unwrap();
     let git = git_for(&isolated);
