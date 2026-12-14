@@ -149,6 +149,24 @@ class CredentialCheckMatchesMain(ProbeCase):
         self.assertLessEqual({"cached-github-keychain", "cached-github-keychain-unread", "git-credentials-plaintext"},
                              {issue["id"] for answer in answers for issue in answer["issues"]})
 
+    @unittest.skipIf(os.geteuid() == 0, "root reads a mode-000 settings file")
+    def test_a_repository_settings_file_git_cannot_read_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found, repos=("locked",))
+        self.repository(request, "locked", "[credential]\n\thelper = libsecret\n")
+        settings = Path(request["env"]["HOME"], "locked", ".git", "config")
+        settings.chmod(0)
+        self.addCleanup(settings.chmod, 0o600)
+        [mains] = self.main_answer(request)["issues"]
+        self.assertEqual(mains["id"], "cached-github-keychain")
+        self.assertIn("Git does not read it, so it looks unused.", mains["detail"])
+        [answer] = self.probe_with_path([request])
+        [rusts] = answer["issues"]
+        self.assertEqual(rusts["id"], "cached-github-keychain")
+        self.assertIn("Could not tell whether HTTPS auth is in use", rusts["detail"])
+        self.assertNotIn("Git does not read it", rusts["detail"])
+
     def test_a_secret_store_run_by_gnome_keyring_counts_as_searching_locked_items(self):
         program = self.work / "gnome-keyring-daemon"
         shutil.copyfile(shutil.which("sleep"), program)

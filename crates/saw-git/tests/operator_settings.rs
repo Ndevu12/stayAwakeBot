@@ -1,0 +1,77 @@
+//! Tests for reading the operator's git settings: a named settings file git could not read is an
+//! unknown.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, git_could_not_read};
+use saw_git::{Folders, Git};
+use saw_platform::sandbox::Isolated;
+
+const HELPER: &[u8] = b"[credential]\n\thelper = store\n[extensions]\n\tworktreeConfig = true\n";
+
+fn git_in(isolated: &Isolated) -> Git {
+    let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
+    Git::new(folders, isolated.sandbox().env().variables().clone())
+}
+
+fn running_as_root() -> bool {
+    saw_platform::account::user_id() == 0
+}
+
+fn is_unknown(git: &Git, file: &Path) -> bool {
+    file_settings_with_origin(git, file, &["--get-regexp", "credential"]).is_none() && file_turns_on(git, file, "extensions.worktreeConfig").is_none()
+}
+
+#[test]
+fn a_readable_settings_file_gives_its_entries() {
+    let isolated = Isolated::new("settings-readable").unwrap();
+    let git = git_in(&isolated);
+    let file = isolated.file("config", HELPER).unwrap();
+    let entries = file_settings_with_origin(&git, &file, &["--get-regexp", "credential"]).expect("a readable file is read");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(file_turns_on(&git, &file, "extensions.worktreeConfig"), Some(true));
+}
+
+#[test]
+fn a_missing_settings_file_reads_as_empty() {
+    let isolated = Isolated::new("settings-missing").unwrap();
+    let git = git_in(&isolated);
+    let file = isolated.root().join("absent");
+    assert_eq!(file_settings_with_origin(&git, &file, &["--get-regexp", "credential"]), Some(Vec::new()));
+}
+
+#[test]
+fn a_settings_file_without_read_permission_is_unknown_not_empty() {
+    if running_as_root() {
+        eprintln!("skipped a_settings_file_without_read_permission_is_unknown_not_empty: root reads a mode-000 file");
+        return;
+    }
+    let isolated = Isolated::new("settings-locked").unwrap();
+    let git = git_in(&isolated);
+    let file = isolated.file("config", HELPER).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+    let unknown = is_unknown(&git, &file);
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(unknown, "a settings file git could not open read as empty");
+}
+
+#[test]
+fn a_folder_named_as_the_settings_file_is_unknown_not_empty() {
+    let isolated = Isolated::new("settings-folder").unwrap();
+    let git = git_in(&isolated);
+    let folder = isolated.folder("config").unwrap();
+    assert!(is_unknown(&git, &folder), "a folder named as the settings file read as empty");
+}
+
+#[test]
+fn only_gits_warning_for_that_file_counts_as_unreadable() {
+    let file = Path::new("/home/a/.git/config");
+    assert!(git_could_not_read(b"warning: unable to access '/home/a/.git/config': Permission denied\n", file));
+    assert!(!git_could_not_read(b"warning: unable to access '/home/b/.git/config': Permission denied\n", file));
+    assert!(!git_could_not_read(b"error: unable to access '/home/a/.git/config': Permission denied\n", file));
+    assert!(!git_could_not_read(b"", file));
+}

@@ -21,11 +21,27 @@ pub struct SettingEntry {
 }
 
 fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
+    let mut untranslated = git.inherited.clone();
+    untranslated.insert("LC_ALL".to_string(), "C".to_string());
     let mut request = Request::new(Context::OperatorConfig, None, args);
     request.settings_file = file;
+    request.env = Some(&untranslated);
     request.timeout = SETTINGS_TIMEOUT;
     let done = git.run(&request).ok()?;
+    if file.is_some_and(|file| git_could_not_read(&done.stderr, file)) {
+        return None;
+    }
     matches!(done.code, Some(0 | 1)).then(|| decoded_text(&done.stdout))
+}
+
+/// Tell whether git's untranslated standard error says it could not open a settings file, in the
+/// words of git's `warn_on_fopen_errors`: `warning: unable to access '<file>': <reason>`. Takes the
+/// standard error and the file named to git. Returns the answer.
+pub fn git_could_not_read(stderr: &[u8], file: &Path) -> bool {
+    let mut warning = b"warning: unable to access '".to_vec();
+    warning.extend_from_slice(file.as_os_str().as_encoded_bytes());
+    warning.extend_from_slice(b"': ");
+    stderr.split(|byte| *byte == b'\n').any(|line| line.starts_with(&warning))
 }
 
 /// List the settings `git config -z --show-origin` prints, in git's order. Takes the arguments

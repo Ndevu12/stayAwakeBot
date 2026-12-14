@@ -19,6 +19,7 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- The credential audit no longer advises removing a cached GitHub token that git may still use.
 - A merge commit flagged for adding code of its own now says whether it added lines to files a side
   already had or brought in new files. (#2081)
 
