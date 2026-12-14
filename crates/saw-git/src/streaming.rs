@@ -10,7 +10,7 @@ impl Git {
     /// the pass or none, and the request. Returns the running command, or why it did not start.
     pub fn stream(&self, pass: Option<&Pass>, request: &Request) -> Result<Streaming, GitError> {
         if let (Some(pass), Some(repo)) = (pass, request.repo) {
-            if !reads_named_configuration_only(&request.args) && pass.would_wait(self, repo) {
+            if !reads_named_configuration_only(request) && pass.would_wait(self, repo) {
                 let sub = request.args.first().cloned().unwrap_or_default();
                 pass.record(format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display()));
                 return Err(GitError::WouldWait(repo.to_path_buf()));

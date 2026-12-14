@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use saw_git::{Context, Folders, GitError, Request, prepare};
+use saw_git::{Context, Folders, GitError, Request, prepare, reads_named_configuration_only};
 
 fn folders() -> Folders {
     Folders { empty_hooks: PathBuf::from("/nonexistent/hooks"), neutral: PathBuf::from("/nonexistent/neutral") }
@@ -48,4 +48,30 @@ fn a_settings_file_that_is_not_utf8_follows_file_byte_for_byte() {
     assert_eq!(prepared.args.last().map(String::as_str), Some("--file"));
     let trailing: Vec<&[u8]> = prepared.paths.iter().map(|path| path.as_bytes()).collect();
     assert_eq!(trailing, vec![&b"/nonexistent/r\xff/.git/config"[..], b"-z", b"--get-regexp", b"x"]);
+}
+
+#[test]
+fn a_settings_file_named_by_a_relative_path_is_refused() {
+    let mut request = Request::new(Context::OperatorConfig, None, &["config", "--get-regexp", "x"]);
+    request.settings_file = Some(Path::new("config"));
+    let refused = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new());
+    assert!(matches!(refused, Err(GitError::Refused(_))));
+}
+
+#[test]
+fn a_settings_file_of_standard_input_is_refused() {
+    let mut request = Request::new(Context::OperatorConfig, None, &["config", "--get-regexp", "x"]);
+    request.settings_file = Some(Path::new("-"));
+    let refused = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new());
+    assert!(matches!(refused, Err(GitError::Refused(_))));
+}
+
+#[test]
+fn a_settings_file_request_reads_named_configuration_only() {
+    let mut request = Request::new(Context::OperatorConfig, None, &["config", "-z", "--get-regexp", "x"]);
+    assert!(!reads_named_configuration_only(&request));
+    request.settings_file = Some(Path::new("/nonexistent/config"));
+    assert!(reads_named_configuration_only(&request));
+    let named = Request::new(Context::OperatorConfig, None, &["config", "--file", "/nonexistent/config", "--get", "x"]);
+    assert!(reads_named_configuration_only(&named));
 }

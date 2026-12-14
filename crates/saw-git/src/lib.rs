@@ -154,6 +154,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if request.settings_file.is_some() && (sub != "config" || !request.paths.is_empty()) {
         return refuse("a settings file is given only to `git config`, without paths".into());
     }
+    if request.settings_file.is_some_and(|file| !file.is_absolute()) {
+        return refuse("a settings file is named by its whole path".into());
+    }
     if matches!(request.context, Context::Untrusted | Context::SawOwned) && allowlist::DIFF_SUBCOMMANDS.contains(&sub.as_str()) {
         rest.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
     }
@@ -250,7 +253,7 @@ impl Git {
     /// it gave no answer.
     pub fn run_in(&self, pass: &Pass, request: &Request) -> Result<Finished, GitError> {
         if let Some(repo) = request.repo {
-            if !reads_named_configuration_only(&request.args) && pass.would_wait(self, repo) {
+            if !reads_named_configuration_only(request) && pass.would_wait(self, repo) {
                 let sub = request.args.first().cloned().unwrap_or_default();
                 pass.record(format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display()));
                 return Err(GitError::WouldWait(repo.to_path_buf()));
@@ -300,14 +303,17 @@ impl Pass {
     }
 }
 
-fn reads_named_configuration_only(args: &[String]) -> bool {
-    let (_, sub, rest) = allowlist::split(args);
+/// Tell whether a request is a `git config` read of named settings only: global, system, a named
+/// file or a blob. Takes the request. Returns the answer.
+pub fn reads_named_configuration_only(request: &Request) -> bool {
+    let (_, sub, rest) = allowlist::split(&request.args);
     sub == "config"
-        && rest.iter().any(|flag| {
-            matches!(flag.as_str(), "--global" | "--system" | "--file" | "-f" | "--blob")
-                || flag.starts_with("--file=")
-                || flag.starts_with("--blob=")
-        })
+        && (request.settings_file.is_some()
+            || rest.iter().any(|flag| {
+                matches!(flag.as_str(), "--global" | "--system" | "--file" | "-f" | "--blob")
+                    || flag.starts_with("--file=")
+                    || flag.starts_with("--blob=")
+            }))
 }
 
 /// Split `-z` output into its records. Takes the output. Returns the records.
