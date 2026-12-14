@@ -263,6 +263,7 @@ name = "saw-utils"
 version = "0.0.0"
 dependencies = [
  "flate2",
+ "roxmltree",
  "serde",
  "serde_json",
  "unicode-normalization",

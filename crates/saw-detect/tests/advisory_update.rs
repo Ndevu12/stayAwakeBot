@@ -1,0 +1,167 @@
+//! Updating the advisory database from an export a test serves: the records file and manifest
+//! written, the snapshot, the time it was saved at, the refusals, and the database read back.
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::Path;
+
+use saw_detect::dependencies::advisories::http_status_phrases::http_error;
+use saw_detect::dependencies::advisories::iso_time::Now;
+use saw_detect::dependencies::advisories::saved_at::now_iso;
+use saw_detect::dependencies::advisories::{
+    CacheStatus, ExportSource, Raised, RecordsVerification, cache_status, load_corpus, update, update_ecosystem,
+};
+use saw_platform::sandbox::Isolated;
+
+const NOW: Now = Now { utc_microseconds: 1_796_828_400_000_000, local_offset_seconds: 7200 };
+const DAY_MICROSECONDS: i128 = 86_400_000_000;
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for byte in bytes {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
+/// Build a ZIP archive of stored entries. Takes each entry's name and bytes. Returns the archive.
+fn stored_archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let (mut archive, mut directory) = (Vec::new(), Vec::new());
+    for (name, data) in entries {
+        let (offset, crc, size, name_length) = (archive.len() as u32, crc32(data), data.len() as u32, name.len() as u16);
+        let shared = |out: &mut Vec<u8>| {
+            for value in [20u16, 0, 0, 0, 0] {
+                out.extend(value.to_le_bytes());
+            }
+            for value in [crc, size, size] {
+                out.extend(value.to_le_bytes());
+            }
+            out.extend(name_length.to_le_bytes());
+            out.extend(0u16.to_le_bytes());
+        };
+        archive.extend(0x0403_4b50u32.to_le_bytes());
+        shared(&mut archive);
+        archive.extend(name.as_bytes());
+        archive.extend(*data);
+        directory.extend(0x0201_4b50u32.to_le_bytes());
+        directory.extend(20u16.to_le_bytes());
+        shared(&mut directory);
+        for value in [0u16, 0, 0] {
+            directory.extend(value.to_le_bytes());
+        }
+        directory.extend(0u32.to_le_bytes());
+        directory.extend(offset.to_le_bytes());
+        directory.extend(name.as_bytes());
+    }
+    let (start, length, count) = (archive.len() as u32, directory.len() as u32, entries.len() as u16);
+    archive.extend(directory);
+    archive.extend(0x0605_4b50u32.to_le_bytes());
+    for value in [0u16, 0, count, count] {
+        archive.extend(value.to_le_bytes());
+    }
+    archive.extend(length.to_le_bytes());
+    archive.extend(start.to_le_bytes());
+    archive.extend(0u16.to_le_bytes());
+    archive
+}
+
+/// Serves one archive for every ecosystem and records which were asked for.
+struct ServedArchive {
+    archive: Vec<u8>,
+    asked: RefCell<Vec<String>>,
+}
+
+impl ExportSource for ServedArchive {
+    fn save_export(&self, bucket: &str, archive_path: &Path) -> Result<(), Raised> {
+        self.asked.borrow_mut().push(bucket.to_string());
+        fs::write(archive_path, &self.archive).map_err(|error| Raised::new("OSError", error.to_string()))
+    }
+}
+
+fn served(entries: &[(&str, &[u8])]) -> ServedArchive {
+    ServedArchive { archive: stored_archive(entries), asked: RefCell::new(Vec::new()) }
+}
+
+const MALWARE: &[u8] = br#"{"id": "MAL-2024-9", "affected": [{"package": {"ecosystem": "npm", "name": "evil"}, "versions": ["2.0.0", "1.0.0"]}]}"#;
+const VULNERABILITY: &[u8] = br#"{"id": "GHSA-1", "aliases": ["CVE-1", 7], "affected": [{"package": {"ecosystem": "npm", "name": "caf\u00e9"}, "ranges": [{"type": "semver", "events": [{"introduced": "0"}, {"fixed": "1.2"}]}]}]}"#;
+
+#[test]
+fn an_update_writes_sorted_records_and_a_manifest_that_reads_back_verified() {
+    let sandbox = Isolated::new("advisory-update-whole").unwrap();
+    let cache = sandbox.root().join("advisories");
+    let source = served(&[("b.json", MALWARE), ("a.json", VULNERABILITY), ("notes.txt", b"x"), ("broken.json", b"{")]);
+    let mut logged = Vec::new();
+    let manifest = update(&["npm".to_string()], &cache, &source, &NOW, &mut |line| logged.push(line.to_string())).unwrap();
+    assert_eq!(logged, ["updating npm…"]);
+    assert_eq!(source.asked.borrow().as_slice(), ["npm"]);
+    let records = fs::read_to_string(cache.join("records").join("npm.jsonl")).unwrap();
+    assert_eq!(
+        records,
+        concat!(
+            r#"{"affected": [{"ecosystem": "npm", "name": "café", "ranges": [{"events": [["introduced", "0"], ["fixed", "1.2"]], "type": "SEMVER"}], "versions": []}], "aliases": ["CVE-1"], "id": "GHSA-1", "malicious": false}"#,
+            "\n",
+            r#"{"affected": [{"ecosystem": "npm", "name": "evil", "ranges": [], "versions": ["1.0.0", "2.0.0"]}], "aliases": [], "id": "MAL-2024-9", "malicious": true}"#,
+            "\n"
+        )
+    );
+    let entry = &manifest.ecosystems["npm"];
+    assert_eq!((entry.count, entry.malicious, entry.vulnerabilities), (2, 1, 1));
+    assert_eq!(entry.source, "https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip");
+    assert_eq!(manifest.snapshot.len(), 16);
+    let written = fs::read_to_string(cache.join("manifest.json")).unwrap();
+    assert!(written.starts_with("{\n  \"ecosystems\": {\n    \"npm\": {\n      \"count\": 2,"));
+    assert!(written.ends_with(&format!("\"schema\": 2,\n  \"snapshot\": \"{}\"\n}}", manifest.snapshot)));
+    let reading = load_corpus(&cache);
+    assert!(reading.warnings.is_empty());
+    assert!(matches!(reading.verification, RecordsVerification::EveryFileVerified));
+    assert!(!reading.corpus.unwrap().unwrap().is_empty());
+}
+
+#[test]
+fn a_database_saved_more_than_a_month_ago_is_that_many_days_old() {
+    let sandbox = Isolated::new("advisory-update-age").unwrap();
+    let cache = sandbox.root().join("advisories");
+    update(&["pypi".to_string()], &cache, &served(&[]), &NOW, &mut |_| {}).unwrap();
+    let later = Now { utc_microseconds: NOW.utc_microseconds + 31 * DAY_MICROSECONDS + 1, ..NOW };
+    let Ok(CacheStatus::Present(status)) = cache_status(&cache, &later) else { panic!("the database is present") };
+    assert_eq!(status.age_days, Some(31));
+    assert!(status.integrity_ok);
+}
+
+#[test]
+fn an_unsupported_ecosystem_or_an_archive_refused_stops_the_update() {
+    let sandbox = Isolated::new("advisory-update-refusals").unwrap();
+    let cache = sandbox.root().join("advisories");
+    let unsupported = update_ecosystem("hackage", &cache, &served(&[])).unwrap_err();
+    assert_eq!(unsupported.exception, "ValueError");
+    assert!(unsupported.text.starts_with("unsupported ecosystem: 'hackage' (supported: ['npm', 'pypi', 'cargo',"));
+    let not_an_archive = ServedArchive { archive: b"not a zip".to_vec(), asked: RefCell::new(Vec::new()) };
+    assert_eq!(update_ecosystem("npm", &cache, &not_an_archive).unwrap_err().exception, "BadZipFile");
+    assert!(!cache.join("records").join("npm.jsonl").exists());
+}
+
+#[test]
+fn a_record_holding_a_lone_surrogate_is_refused_as_main_refuses_writing_it() {
+    let sandbox = Isolated::new("advisory-update-surrogate").unwrap();
+    let cache = sandbox.root().join("advisories");
+    let record: &[u8] = br#"{"id": "X-\ud800\udc00\ud800", "affected": [{"package": {"name": "p"}, "versions": ["1"]}]}"#;
+    let refused = update_ecosystem("npm", &cache, &served(&[("x.json", record)])).unwrap_err();
+    assert_eq!(refused.exception, "UnicodeEncodeError");
+    assert!(refused.text.ends_with("surrogates not allowed"));
+}
+
+#[test]
+fn the_time_saved_is_written_as_main_writes_now() {
+    assert_eq!(now_iso(&NOW), "2026-12-09T17:00:00+02:00");
+    assert_eq!(now_iso(&Now { utc_microseconds: 1_500, local_offset_seconds: -16_215 }), "1969-12-31T19:29:45.001500-04:30:15");
+    assert_eq!(now_iso(&Now { utc_microseconds: 0, local_offset_seconds: 0 }), "1970-01-01T00:00:00+00:00");
+}
+
+#[test]
+fn a_refused_download_is_worded_with_its_reason_phrase() {
+    assert_eq!(http_error(404), Raised::new("HTTPError", "HTTP Error 404: Not Found"));
+    assert_eq!(http_error(503).text, "HTTP Error 503: Service Unavailable");
+}
