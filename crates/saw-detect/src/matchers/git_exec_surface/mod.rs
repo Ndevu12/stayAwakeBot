@@ -7,6 +7,7 @@ mod places;
 mod surface;
 
 use saw_utils::data_value::Value;
+use saw_utils::patterns::PatternError;
 
 pub use grading::{Grader, Judgement, Tier};
 pub use places::{relative_to, shown};
@@ -21,10 +22,10 @@ use crate::signatures::Signature;
 
 /// The checks that tell saw's own hook scripts.
 pub struct SawsOwnHooks {
-    /// Tells whether a script carries the header line of a hook saw installs.
-    pub claims_to_be_saws: Box<dyn Fn(&str) -> bool + Send + Sync>,
-    /// Tells whether a script is exactly a hook saw installs.
-    pub is_exactly_saws: Box<dyn Fn(&str) -> bool + Send + Sync>,
+    /// Tells whether a script carries the header line of a hook saw installs, or why the search stopped.
+    pub claims_to_be_saws: Box<dyn Fn(&str) -> Result<bool, PatternError> + Send + Sync>,
+    /// Tells whether a script is exactly a hook saw installs, or why the search stopped.
+    pub is_exactly_saws: Box<dyn Fn(&str) -> Result<bool, PatternError> + Send + Sync>,
 }
 
 /// The matcher of what git runs for a repository.
