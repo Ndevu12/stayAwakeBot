@@ -1,6 +1,8 @@
 //! Reads this host's name and the login name of the account saw runs as, as Python's
 //! `socket.gethostname` and `getpass.getuser` give them.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use crate::env::Environment;
 use crate::search_paths::variable;
 
@@ -26,10 +28,10 @@ fn account_name() -> Option<String> {
     None
 }
 
-/// Read this host's name. Returns it, if the system gives one.
+/// Read this host's name as Python's text. Returns it, if the system gives one.
 #[cfg(unix)]
 #[allow(unsafe_code)]
-pub fn host_name() -> Option<String> {
+pub fn host_name() -> Option<SurrogateText> {
     let mut buffer = [0u8; 1024];
     // SAFETY: the buffer is a local of the length passed, and gethostname writes at most that many bytes.
     let status = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len() - 1) };
@@ -37,13 +39,13 @@ pub fn host_name() -> Option<String> {
         return None;
     }
     let end = buffer.iter().position(|&byte| byte == 0).unwrap_or(buffer.len() - 1);
-    Some(String::from_utf8_lossy(&buffer[..end]).into_owned())
+    Some(saw_utils::encodings::surrogate_escape::decoded(&buffer[..end]))
 }
 
-/// Read this host's name. Returns it, if the system gives one.
+/// Read this host's name as Python's text. Returns it, if the system gives one.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-pub fn host_name() -> Option<String> {
+pub fn host_name() -> Option<SurrogateText> {
     use windows_sys::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
     let mut size: u32 = 0;
     // SAFETY: a null buffer with a size of zero asks only for the size needed.
@@ -57,5 +59,5 @@ pub fn host_name() -> Option<String> {
     if filled == 0 {
         return None;
     }
-    Some(String::from_utf16_lossy(&buffer[..size as usize]))
+    Some(crate::files::presence::wide_text(&buffer[..size as usize]))
 }

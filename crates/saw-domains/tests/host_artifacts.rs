@@ -10,6 +10,7 @@ use saw_domains::host::models::HygieneIssue;
 use saw_domains::host::host_artifacts::{ArtifactJudges, FolderScan, HostFacts, check_host_artifacts, global_folders, host_drop_files_outcome};
 use saw_domains::host::outcome::CheckState;
 use saw_platform::env::Environment;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_platform::sandbox::Isolated;
 
 /// Answers a test sets: the controlled locations, the kit folders and one scan verdict for all.
@@ -44,7 +45,7 @@ fn host_in(isolated: &Isolated) -> HostFacts {
         environment: Environment::from_variables(Default::default()),
         temp_folder: isolated.root().join("tmp"),
         working_folder: isolated.root().to_path_buf(),
-        host_name: Some("box.example".into()),
+        host_name: Some(SurrogateText::Text("box.example".into())),
         user_name: Some("dev".into()),
         windows: false,
     }

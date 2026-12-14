@@ -75,7 +75,7 @@ class TheHostDenialReadBackMatchesMain(unittest.TestCase):
                       {"LOGNAME": "first", "USER": "second"}):
             with self.subTest(named=named), mock.patch.dict(os.environ, {**base, **named}, clear=True):
                 answer = self.probe({"action": "names", "environment": dict(os.environ)})
-                self.assertEqual(answer, {"host_name": socket.gethostname(), "login_name": getpass.getuser()})
+                self.assertEqual(answer, {"host_name": [ord(c) for c in socket.gethostname()], "login_name": getpass.getuser()})
 
 
 if __name__ == "__main__":

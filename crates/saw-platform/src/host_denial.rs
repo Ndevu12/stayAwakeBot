@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use saw_utils::characters::is_space;
+use saw_utils::characters::{is_alpha, is_space};
 
 use crate::env::Environment;
 
@@ -67,7 +67,7 @@ pub fn lsattr_says_immutable(code: Option<i32>, output: &str) -> bool {
         return false;
     }
     let Some(flags) = output.split(is_space).find(|part| !part.is_empty()) else { return false };
-    flags.chars().all(|c| c.is_alphabetic() || c == '-') && flags.contains('i')
+    flags.chars().all(|c| is_alpha(c) || c == '-') && flags.contains('i')
 }
 
 /// Tell whether the immutable flag is set on a path, on Linux, macOS and Windows. Takes the path.

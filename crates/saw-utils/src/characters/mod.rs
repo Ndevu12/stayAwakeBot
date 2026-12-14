@@ -28,6 +28,15 @@ pub fn is_alnum(ch: char) -> bool {
     tables().alnum.holds(u32::from(ch))
 }
 
+/// Tell whether a character is a letter, as `str.isalpha` answers. Takes the character. Returns the
+/// answer.
+pub fn is_alpha(ch: char) -> bool {
+    if ch.is_ascii() {
+        return ch.is_ascii_alphabetic();
+    }
+    tables().alpha.holds(u32::from(ch))
+}
+
 /// Tell whether a character is a word character: a letter, a number or an underscore. Takes the
 /// character. Returns the answer.
 pub fn is_word(ch: char) -> bool {

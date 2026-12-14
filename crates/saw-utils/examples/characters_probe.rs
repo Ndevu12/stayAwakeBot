@@ -68,6 +68,7 @@ fn main() {
     let answers = json!({
         "space": holds(characters::is_space),
         "alnum": holds(characters::is_alnum),
+        "alpha": holds(characters::is_alpha),
         "word": holds(characters::is_word),
         "printable": holds(characters::is_printable),
         "line_boundary": holds(characters::is_line_boundary),

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use saw_domains::host::host_artifacts::{ArtifactJudges, FolderScan, HostFacts, check_host_artifacts, global_folders};
 use saw_platform::env::Environment;
+use saw_utils::encodings::surrogate_escape::decoded;
 use serde_json::{Value, json};
 
 /// The answers the comparison prepares on disk: a control is a sibling `<name>.controlled` file, a
@@ -73,6 +74,10 @@ impl ArtifactJudges for PreparedJudges {
     }
 }
 
+fn bytes_of_hex(hex: &str) -> Vec<u8> {
+    (0..hex.len() / 2).filter_map(|at| u8::from_str_radix(&hex[at * 2..at * 2 + 2], 16).ok()).collect()
+}
+
 fn main() {
     let mut text = String::new();
     io::stdin().read_to_string(&mut text).expect("the case is read");
@@ -85,7 +90,7 @@ fn main() {
         environment: Environment::from_variables(variables),
         temp_folder: path("temp_folder"),
         working_folder: path("working_folder"),
-        host_name: named("host_name"),
+        host_name: case["host_name_bytes"].as_str().map(|hex| decoded(&bytes_of_hex(hex))),
         user_name: named("user_name"),
         windows: case["windows"].as_bool().unwrap_or(false),
     };

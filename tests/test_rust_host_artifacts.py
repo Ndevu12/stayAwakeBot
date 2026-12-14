@@ -62,6 +62,7 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
         for folder in (self.home, self.temp, self.work):
             folder.mkdir()
         self.environment = {}
+        self.host = HOST
 
     def _main(self, verify_contents: bool, action: str, windows: bool):
         environment = {key: value for key, value in os.environ.items() if key not in DECLARED}
@@ -71,7 +72,7 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
         tempfile.tempdir = str(self.temp)
         try:
             with mock.patch.dict(os.environ, environment, clear=True), \
-                 mock.patch.object(socket, "gethostname", return_value=HOST), \
+                 mock.patch.object(socket, "gethostname", return_value=self.host), \
                  mock.patch.object(getpass, "getuser", return_value=USER), \
                  mock.patch.object(hostdenial, "held_by_us", _held_by_us), \
                  mock.patch.object(staging_kit, "holds_a_kit", _holds_a_kit), \
@@ -90,7 +91,7 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
         ask and whether Windows' prefix rules apply. Returns the probe's answer."""
         main = self._main(verify_contents, action, windows)
         case = {"action": action, "home": str(self.home), "temp_folder": str(self.temp), "working_folder": str(self.work),
-                "host_name": HOST, "user_name": USER, "windows": windows, "verify": verify_contents,
+                "host_name_bytes": os.fsencode(self.host).hex(), "user_name": USER, "windows": windows, "verify": verify_contents,
                 "environment": {key: value for key, value in self.environment.items()}}
         rust = json.loads(subprocess.run([str(self.tool)], input=json.dumps(case), capture_output=True, text=True,
                                          check=True).stdout)
@@ -135,6 +136,16 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
         (self.temp / "get-pip.py").unlink()
         (self.home / f"probe-host${USER}.tgz").write_text("x")
         self.both()
+
+    def test_a_host_name_that_is_not_utf8_names_the_archive_by_its_bytes(self):
+        self.host = os.fsdecode(b"box\xff\xfe.example")
+        (self.home / os.fsdecode(b"box\xff\xfe$probe-user.tgz")).write_text("x")
+        self.assertEqual(self.both(), ["host-drop-artifacts"])
+        self.host = os.fsdecode(b"box\xff.example")
+        self.assertEqual(self.both(), [])
+        self.host = os.fsdecode(b"\xc3.example")
+        (self.home / os.fsdecode(b"\xc3\xa9$probe-user.tgz")).write_text("x")
+        self.assertEqual(self.both(), [])
 
     def test_a_staged_secret_scanner_and_a_sideloaded_python_are_specific(self):
         self.folder("home/.cache/trufflehog")

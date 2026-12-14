@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_platform::{host_denial, host_names, sandbox::scratch::temp_folder};
 
 use super::models::HygieneIssue;
@@ -28,8 +29,8 @@ pub struct HostFacts {
     pub temp_folder: PathBuf,
     /// The folder saw runs in.
     pub working_folder: PathBuf,
-    /// The host's name.
-    pub host_name: Option<String>,
+    /// The host's name, as Python holds it.
+    pub host_name: Option<SurrogateText>,
     /// The name of the account saw runs as.
     pub user_name: Option<String>,
     /// Whether the host runs Windows.

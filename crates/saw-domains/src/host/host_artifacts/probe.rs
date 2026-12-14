@@ -1,10 +1,12 @@
 //! Looks for each staged file on the host and sorts what it finds into specific indicators, weak
 //! ones, the places it could not read and the places a saw harden control holds.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::presence::{Grade, exists, folders_in, grade, is_folder, is_regular_file, names_in};
+use saw_platform::files::presence::{Grade, exists, folders_in, grade, is_folder, is_regular_file, name_text, names_in};
 use saw_platform::search_paths::variable;
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
 use super::locations::{global_folders, shown, temp_folders};
 use super::{ArtifactJudges, HostFacts};
@@ -77,10 +79,17 @@ pub fn look_over_the_host(host: &HostFacts, judges: &dyn ArtifactJudges) -> Evid
 
 /// Name an exfiltration archive the way the wave names it on this host: `<host>$<user>`. Takes the
 /// host's facts. Returns the name, or none when either part is not known.
-fn host_user_tag(host: &HostFacts) -> Option<String> {
-    let host_name = host.host_name.as_deref()?.split('.').next().unwrap_or_default();
+fn host_user_tag(host: &HostFacts) -> Option<SurrogateText> {
+    let host_name = host.host_name.as_ref()?.view().split_where(|point| point == u32::from('.')).into_iter().next()?;
     let user_name = host.user_name.as_deref()?;
-    (!host_name.is_empty() && !user_name.is_empty()).then(|| format!("{host_name}${user_name}"))
+    if host_name.is_empty() || user_name.is_empty() {
+        return None;
+    }
+    let mut tag = SurrogateTextBuilder::with_capacity(host_name.point_count() + user_name.len() + 1);
+    tag.push_view(host_name);
+    tag.push_char('$');
+    tag.push_str(user_name);
+    Some(tag.finish())
 }
 
 impl Evidence {
@@ -102,15 +111,22 @@ impl Evidence {
         })
     }
 
-    fn first_child_named(&mut self, folder: &Path, prefix: &str, windows: bool) -> Option<PathBuf> {
+    fn first_child_named(&mut self, folder: &Path, prefix: &SurrogateText, windows: bool) -> Option<PathBuf> {
         match grade(folder) {
             Grade::Unverified => self.unread.push(folder.to_path_buf()),
             Grade::Absent => {}
             Grade::Readable => match names_in(folder) {
                 Ok(names) => {
-                    let mut names: Vec<String> = names.iter().map(|name| name.to_string_lossy().into_owned()).collect();
-                    names.sort_by_key(|name| if windows { name.to_lowercase() } else { name.clone() });
-                    return names.into_iter().find(|name| name.starts_with(prefix)).map(|name| folder.join(name));
+                    let mut named: Vec<(Vec<u32>, SurrogateText, OsString)> = names
+                        .into_iter()
+                        .map(|name| {
+                            let text = name_text(&name);
+                            let order = if windows { text.view().lowercase().code_points() } else { text.code_points() };
+                            (order, text, name)
+                        })
+                        .collect();
+                    named.sort_by(|first, second| first.0.cmp(&second.0));
+                    return named.into_iter().find(|(_, text, _)| text.view().starts_with(prefix.view())).map(|(_, _, name)| folder.join(name));
                 }
                 Err(_) => self.unread.push(folder.to_path_buf()),
             },
