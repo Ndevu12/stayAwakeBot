@@ -9,9 +9,9 @@ publish.workspace = true
 saw-model = { path = "../saw-model" }
 saw-detect = { path = "../saw-detect" }
 saw-engine = { path = "../saw-engine" }
+saw-git = { path = "../saw-git" }
 saw-platform = { path = "../saw-platform" }
 saw-utils = { path = "../saw-utils" }
-saw-git = { path = "../saw-git" }
 roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
