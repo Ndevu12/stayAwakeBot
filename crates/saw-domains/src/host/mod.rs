@@ -2,6 +2,7 @@
 
 pub mod agents;
 pub mod document;
+pub mod host_artifacts;
 pub mod live_processes;
 pub mod mechanism;
 pub mod models;
