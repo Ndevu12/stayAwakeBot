@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use saw_domains::host::autorun::baseline::{load_baseline, BaselineStatus, BaselineStore};
 use saw_domains::host::autorun::entry::{AutorunEntry, DirectoryListing, LAUNCH_AGENT};
-use saw_domains::host::autorun::grade::{shell_command_lines, AttributionFacts, ContentJudges, SawHookScripts, FOOTHOLD_ID, REVIEW_ID};
+use saw_domains::host::autorun::grade::{contradicts_its_name, shell_command_lines, AttributionFacts, ContentJudges, SawHookScripts, FOOTHOLD_ID, REVIEW_ID};
 use saw_domains::host::autorun::{check_autorun, AutorunSources, BASELINE_TAMPERED_ID, BASELINE_UNSAVED_ID};
 use saw_domains::host::models::{ids_of, SCRATCH_ROOTS};
 use saw_platform::files::{Disk, LocalDisk};
@@ -73,6 +73,42 @@ impl Disk for SandboxedDisk {
     }
     fn others_may_write(&self, path: &str) -> bool {
         self.inside(path) && self.local.others_may_write(path)
+    }
+    fn user_may_write(&self, path: &str) -> bool {
+        self.inside(path) && self.local.user_may_write(path)
+    }
+}
+
+/// A sandboxed disk that gives one fixed answer to whether this account may write anywhere.
+struct WritableAnswer {
+    sandboxed: SandboxedDisk,
+    writable: bool,
+}
+
+impl Disk for WritableAnswer {
+    fn real_path(&self, path: &str) -> String {
+        self.sandboxed.real_path(path)
+    }
+    fn expand_user(&self, path: &str) -> String {
+        self.sandboxed.expand_user(path)
+    }
+    fn home(&self) -> String {
+        self.sandboxed.home()
+    }
+    fn size(&self, path: &str) -> Option<u64> {
+        self.sandboxed.size(path)
+    }
+    fn is_regular_file(&self, path: &str) -> bool {
+        self.sandboxed.is_regular_file(path)
+    }
+    fn read_regular_text(&self, path: &str) -> Option<String> {
+        self.sandboxed.read_regular_text(path)
+    }
+    fn others_may_write(&self, path: &str) -> bool {
+        self.sandboxed.others_may_write(path)
+    }
+    fn user_may_write(&self, _path: &str) -> bool {
+        self.writable
     }
 }
 
@@ -158,4 +194,15 @@ fn a_heredoc_body_is_data_and_an_unterminated_one_is_read_as_commands() {
     assert!(lines.contains(&"/srv/run".to_string()) && !lines.contains(&"/srv/data".to_string()));
     let open = shell_command_lines("cat <<EOF\n/srv/data").expect("patterns answer");
     assert!(open.contains(&"/srv/data".to_string()));
+}
+
+#[test]
+fn whether_a_vendor_named_entry_runs_a_writable_path_is_asked_of_the_injected_disk() {
+    let isolated = Isolated::new("autorun-may-write").expect("sandbox");
+    let home = isolated.sandbox().env().home();
+    let program = isolated.file("home/bin/agent", b"#!/bin/sh\n").expect("file");
+    let entry = agent(&home, "com.google.updater.plist", &[&program.display().to_string()]);
+    let answer = |writable| contradicts_its_name(&entry, &WritableAnswer { sandboxed: sandboxed_disk(&isolated), writable });
+    assert_eq!(answer(true).as_deref(), Some("claims google but runs a path anyone can write"));
+    assert_eq!(answer(false), None);
 }

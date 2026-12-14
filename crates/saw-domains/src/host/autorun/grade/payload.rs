@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use saw_platform::files::{open_regular, user_may_write, Disk, Follow};
+use saw_platform::files::{open_regular, Disk, Follow};
 use saw_utils::characters::lowercase_text;
 use saw_utils::invocation::resolve_invocation;
 use saw_utils::patterns::{Pattern, PatternError};
@@ -51,29 +51,30 @@ fn python_stem(path: &Path) -> String {
 }
 
 /// Say why what an entry runs cannot be what its name claims: it names an organisation, and runs a
-/// path that does not name it and that this account could write. Takes the entry. Returns the
-/// reason, or None.
-pub fn contradicts_its_name(entry: &AutorunEntry) -> Option<String> {
+/// path that does not name it and that this account could write. Takes the entry and the disk.
+/// Returns the reason, or None.
+pub fn contradicts_its_name(entry: &AutorunEntry, disk: &dyn Disk) -> Option<String> {
     let vendor = claimed_vendor(entry)?;
     let payload = payload_path(entry).filter(|payload| !payload.is_empty())?;
-    if lowercase_text(&payload).contains(&vendor) || !user_could_place(Path::new(&payload)) {
+    if lowercase_text(&payload).contains(&vendor) || !user_could_place(Path::new(&payload), disk) {
         return None;
     }
     Some(format!("claims {vendor} but runs a path anyone can write"))
 }
 
 /// Tell whether this account could place what sits at a path, asking its nearest existing ancestor.
-/// Takes the path. Returns the answer.
-fn user_could_place(path: &Path) -> bool {
+/// Takes the path and the disk. Returns the answer.
+fn user_could_place(path: &Path, disk: &dyn Disk) -> bool {
+    let exists = |at: &Path| disk.size(&at.to_string_lossy()).is_some();
     let mut at = path.to_path_buf();
-    while !at.exists() {
+    while !exists(&at) {
         let parent = python_parent(&at);
         if parent == at {
             break;
         }
         at = parent;
     }
-    user_may_write(&at)
+    disk.user_may_write(&at.to_string_lossy())
 }
 
 /// Give a path's parent as `PurePath.parent` does: `.` for a bare name, itself at a root. Takes the
