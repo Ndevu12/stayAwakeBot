@@ -35,7 +35,7 @@ fn with_its_drive(path: &Path) -> PathBuf {
 /// Give a git handle for a sandbox. Takes the sandbox. Returns the handle.
 fn git_for(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-    Git::new(folders, isolated.sandbox().env().variables().clone())
+    Git::new(folders, isolated.sandbox().env().os_variables().clone())
 }
 
 #[test]

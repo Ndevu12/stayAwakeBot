@@ -2,6 +2,7 @@
 //! PYTHONPATH and Python's folder settings.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use crate::env::Environment;
@@ -61,6 +62,13 @@ fn key_of(variables: &BTreeMap<String, String>, name: &str) -> Option<String> {
 /// name. Returns the value, or none when it is unset.
 pub fn variable<'a>(variables: &'a BTreeMap<String, String>, name: &str) -> Option<&'a str> {
     key_of(variables, name).and_then(|key| variables.get(&key)).map(String::as_str)
+}
+
+/// Read one variable in the operating system's form, by this system's rules for names. Takes the
+/// variables and the name. Returns the value, or none when it is unset.
+pub fn os_variable<'a>(variables: &'a BTreeMap<OsString, OsString>, name: &str) -> Option<&'a OsStr> {
+    let found = if cfg!(windows) { variables.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)) } else { variables.get_key_value(OsStr::new(name)) };
+    found.map(|(_, value)| value.as_os_str())
 }
 
 /// Read one search-path entry the way a program lookup does. Takes the entry and whether the rules

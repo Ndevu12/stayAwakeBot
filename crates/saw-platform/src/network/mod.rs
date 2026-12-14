@@ -5,6 +5,7 @@ pub mod proxy;
 pub mod system_proxy;
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -85,8 +86,8 @@ pub fn curl_version(printed: &str) -> Option<(u32, u32, u32)> {
     Some((parts.next()??, parts.next()??, parts.next().flatten().unwrap_or(0)))
 }
 
-fn minimal_env() -> BTreeMap<String, String> {
-    std::env::vars().filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot")).collect()
+fn minimal_env() -> BTreeMap<OsString, OsString> {
+    std::env::vars_os().filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot")).collect()
 }
 
 /// Return the system's `curl`, or why it cannot be used.
