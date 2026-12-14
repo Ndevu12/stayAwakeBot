@@ -12,7 +12,7 @@ use saw_platform::sandbox::Isolated;
 
 fn git_in(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
-    Git::new(folders, isolated.sandbox().env().variables().clone())
+    Git::new(folders, isolated.sandbox().env().os_variables().clone())
 }
 
 fn init(git: &Git, repo: &Path) {

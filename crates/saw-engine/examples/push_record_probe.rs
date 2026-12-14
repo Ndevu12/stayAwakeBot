@@ -72,7 +72,7 @@ fn record_path(case: &Value) -> Value {
 fn cycle(case: &Value, policies: &[PolicyFingerprint; 2]) -> Value {
     let inherited = environment(case);
     let folders = Folders { empty_hooks: path(case, "hooks"), neutral: path(case, "neutral") };
-    let git = Git::new(folders, inherited.clone());
+    let git = Git::new(folders, saw_platform::env::os_variables_from(&inherited));
     let stores_env = Environment::from_variables(inherited);
     let stores = Stores::new(&stores_env);
     let folder = stores.records_folder();

@@ -141,6 +141,7 @@ celerybeat.pid
 .envrc
 .venv
 env/
+!/crates/saw-platform/src/env/
 venv/
 ENV/
 env.bak/
