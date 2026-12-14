@@ -22,8 +22,8 @@ pub struct Invocation {
     /// Paths written after the arguments as the operating system holds them, so a name that is not
     /// UTF-8 reaches the program byte for byte.
     pub paths: Vec<OsString>,
-    /// The whole environment the program sees.
-    pub env: BTreeMap<String, String>,
+    /// The whole environment the program sees, in the operating system's form.
+    pub env: BTreeMap<OsString, OsString>,
     pub cwd: Option<PathBuf>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
@@ -102,7 +102,7 @@ pub fn run_on_terminal(invocation: &Invocation) -> Result<Option<i32>, RunError>
 pub trait Runner {
     /// Run a command. Takes the command and the environment to run it with, none to keep saw's.
     /// Returns its exit code.
-    fn run(&self, argv: &[String], env: Option<&BTreeMap<String, String>>) -> std::io::Result<Option<i32>>;
+    fn run(&self, argv: &[String], env: Option<&BTreeMap<OsString, OsString>>) -> std::io::Result<Option<i32>>;
 }
 
 /// Runs commands on this machine, each within a time limit.
@@ -111,11 +111,11 @@ pub struct SystemRunner {
 }
 
 impl Runner for SystemRunner {
-    fn run(&self, argv: &[String], env: Option<&BTreeMap<String, String>>) -> std::io::Result<Option<i32>> {
+    fn run(&self, argv: &[String], env: Option<&BTreeMap<OsString, OsString>>) -> std::io::Result<Option<i32>> {
         let invocation = Invocation {
             program: PathBuf::from(&argv[0]),
             args: argv[1..].to_vec(),
-            env: env.cloned().unwrap_or_else(|| std::env::vars().collect()),
+            env: env.cloned().unwrap_or_else(|| std::env::vars_os().collect()),
             timeout: self.timeout,
             ..Invocation::default()
         };

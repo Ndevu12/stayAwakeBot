@@ -22,7 +22,7 @@ fn a_utf8_environment_answers_as_it_did() {
     let mut variables = given.variables().clone();
     variables.insert("SAW_PROBE_VARIABLE".into(), "  /p/q  ".into());
     let from_text = Environment::from_variables(variables.clone());
-    let from_os = Environment::from_os_variables(variables.iter().map(|(name, value)| (name.into(), value.into())).collect());
+    let from_os = Environment::from_os_variables(variables.iter().map(|(name, value)| (name.into(), value.into())).collect::<BTreeMap<OsString, OsString>>());
     assert_eq!(from_os.variables(), from_text.variables());
     assert_eq!(from_os.os_variables(), from_text.os_variables());
     assert_eq!(from_text.home(), PathBuf::from(&variables["HOME"]));
@@ -39,6 +39,7 @@ mod not_utf8 {
     use std::path::PathBuf;
 
     use saw_platform::account::{acting_for_with, Account};
+    use saw_platform::sandbox::paths::expand_user_path_with;
     use saw_platform::sandbox::scratch::temp_folder;
     use saw_platform::sandbox::stores::Stores;
     use saw_platform::sandbox::Isolated;
@@ -83,6 +84,29 @@ mod not_utf8 {
     }
 
     #[test]
+    fn a_user_whose_name_is_not_utf8_is_looked_up_by_its_bytes() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let lookup = |name: &std::ffi::OsStr| {
+            asked.borrow_mut().push(name.to_os_string());
+            (name == bytes(b"b\xff").as_os_str()).then(|| PathBuf::from("/users/b//"))
+        };
+        let home = PathBuf::from("/home/me");
+        assert_eq!(expand_user_path_with(&PathBuf::from(bytes(b"~b\xff/x\xfe")), &home, &lookup), PathBuf::from(bytes(b"/users/b/x\xfe")));
+        assert_eq!(expand_user_path_with(&PathBuf::from(bytes(b"~c\xff")), &home, &lookup), PathBuf::from(bytes(b"~c\xff")));
+        assert_eq!(expand_user_path_with(&PathBuf::from(bytes(b"~/\xff")), &home, &lookup), PathBuf::from(bytes(b"/home/me/\xff")));
+        assert_eq!(asked.into_inner(), [bytes(b"b\xff"), bytes(b"c\xff")]);
+    }
+
+    #[test]
+    fn names_differing_only_in_case_are_different_variables() {
+        let isolated = Isolated::new("case-sensitive-names").unwrap();
+        let env = environment_with(&isolated, &[("home", bytes(b"/elsewhere")), ("Saw_Probe_Variable", bytes(b"x"))]);
+        assert_ne!(env.home(), PathBuf::from("/elsewhere"));
+        assert_eq!(env.os_value("SAW_PROBE_VARIABLE"), None);
+        assert_eq!(env.get("Saw_Probe_Variable").as_deref(), Some("x"));
+    }
+
+    #[test]
     fn the_acting_account_keeps_a_home_that_is_not_utf8() {
         let isolated = Isolated::new("not-utf8-operator").unwrap();
         let env = environment_with(&isolated, &[("HOME", bytes(b"/home/\xff"))]);
@@ -111,5 +135,15 @@ mod unpaired_surrogates {
         assert_eq!(env.text("SAW_PROBE_VARIABLE").unwrap().code_points(), [0x20, 0xdc00, 0x20]);
         assert_eq!(env.path("SAW_PROBE_VARIABLE"), Some(PathBuf::from(OsString::from_wide(&[0xdc00]))));
         assert_eq!(env.get("USERPROFILE"), None);
+    }
+
+    #[test]
+    fn a_name_is_matched_whatever_its_case() {
+        let isolated = Isolated::new("case-blind-names").unwrap();
+        let env = environment_with(&isolated, &[("userProfile", OsString::from("C:\\Users\\me")), ("Saw_Probe_Variable", OsString::from(" x "))]);
+        assert_eq!(env.home(), PathBuf::from("C:\\Users\\me"));
+        assert_eq!(env.get("saw_probe_variable").as_deref(), Some("x"));
+        assert_eq!(env.os_value("SAW_PROBE_VARIABLE"), Some(OsString::from(" x ").as_os_str()));
+        assert!(env.os_variables().contains_key(&OsString::from("USERPROFILE")));
     }
 }

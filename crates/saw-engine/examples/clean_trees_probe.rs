@@ -73,7 +73,7 @@ fn which(case: &Value) -> TreesRecord {
 fn cycle(case: &Value, policy: &PolicyFingerprint) -> Value {
     let inherited: BTreeMap<String, String> = field(case, "inherited").as_map().into_iter().flat_map(|entries| entries.iter())
         .filter_map(|(key, value)| Some((key.as_text()?.to_string(), value.as_text()?.to_string()))).collect();
-    let git = Git::new(Folders { empty_hooks: path_of(&field(case, "hooks")), neutral: path_of(&field(case, "neutral")) }, inherited.clone());
+    let git = Git::new(Folders { empty_hooks: path_of(&field(case, "hooks")), neutral: path_of(&field(case, "neutral")) }, saw_platform::env::os_variables_from(&inherited));
     let environment = Environment::from_variables(inherited);
     let stores = Stores::new(&environment);
     let folder = stores.records_folder();

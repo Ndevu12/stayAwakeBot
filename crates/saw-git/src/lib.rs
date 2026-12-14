@@ -26,6 +26,7 @@ pub mod waiting;
 pub mod went_in;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -111,8 +112,8 @@ pub struct Request<'a> {
     /// is named byte for byte. The arguments must end with `--`, so git reads each as a path.
     pub paths: Vec<Vec<u8>>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
-    pub env: Option<&'a BTreeMap<String, String>>,
-    pub operator_repository_variables: Option<&'a BTreeMap<String, String>>,
+    pub env: Option<&'a BTreeMap<OsString, OsString>>,
+    pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
 }
@@ -126,7 +127,7 @@ impl<'a> Request<'a> {
 
 /// Prepare one request to run. Takes the request, the git program or none, saw's folders and the
 /// inherited environment. Returns the invocation, or why it does not run.
-pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Invocation, GitError> {
+pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Invocation, GitError> {
     let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
     let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
     match (request.context.place(), request.repo) {
@@ -141,7 +142,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
         return refuse("paths are given only after `--`".into());
     }
-    let private_index = request.env.is_some_and(|env| env.get("GIT_INDEX_FILE").is_some_and(|v| !v.is_empty()));
+    let private_index = request.env.is_some_and(|env| env.get(OsStr::new("GIT_INDEX_FILE")).is_some_and(|v| !v.is_empty()));
     let verdict = allowlist::judge(request.context, &request.args, private_index);
     if !verdict.refusal.is_empty() {
         return refuse(verdict.refusal);
@@ -194,14 +195,14 @@ fn os_path(bytes: &[u8]) -> std::ffi::OsString {
 
 /// Run one git command. Takes the request, the git program or none, saw's folders and the inherited
 /// environment. Returns what git did, whatever its exit code, or why it gave no answer.
-pub(crate) fn run(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Finished, GitError> {
+pub(crate) fn run(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Finished, GitError> {
     let invocation = prepare(request, git, folders, inherited)?;
     programs::run(&invocation).map_err(GitError::NotRun)
 }
 
 /// Run one git command that must succeed. Takes the same as `run`. Returns its standard output, or
 /// why there is none.
-pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Vec<u8>, GitError> {
+pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Vec<u8>, GitError> {
     let done = run(request, git, folders, inherited)?;
     if done.succeeded() { Ok(done.stdout) } else { Err(GitError::Failed(done)) }
 }
@@ -212,13 +213,13 @@ pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherite
 pub struct Git {
     pub program: Option<PathBuf>,
     pub folders: Folders,
-    pub inherited: BTreeMap<String, String>,
+    pub inherited: BTreeMap<OsString, OsString>,
 }
 
 impl Git {
     /// Build the git handle. Takes saw's folders and the inherited environment. Returns the handle,
     /// with the git saw runs found on that environment's PATH.
-    pub fn new(folders: Folders, inherited: BTreeMap<String, String>) -> Self {
+    pub fn new(folders: Folders, inherited: BTreeMap<OsString, OsString>) -> Self {
         Git { program: real_git(&inherited), folders, inherited }
     }
 

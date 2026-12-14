@@ -1,6 +1,7 @@
 //! Reads the environment variables saw uses.
 
 mod home;
+mod names;
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -41,6 +42,11 @@ pub const PAGER: &str = "PAGER";
 pub const NO_STREAM: &[&str] = &["STAYAWAKE_NO_STREAM", "NO_STREAM"];
 pub const STREAM: &str = "STAYAWAKE_STREAM";
 
+/// Hold variables given in Rust text in the operating system's form. Takes them. Returns them.
+pub fn os_variables_from(variables: &BTreeMap<String, String>) -> BTreeMap<OsString, OsString> {
+    variables.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect()
+}
+
 const RUNNER_MARKERS: &[&str] = &[GITHUB_ACTIONS, GITLAB_CI, CIRCLECI, BUILDKITE, RUNNER_OS];
 
 /// The environment saw reads, held in a snapshot: every variable in the operating system's form,
@@ -64,18 +70,19 @@ pub fn account_id(text: &str) -> Option<u32> {
 impl Environment {
     /// Take a snapshot of this process's environment. Returns it.
     pub fn from_process() -> Environment {
-        Environment::from_os_variables(std::env::vars_os().collect())
+        Environment::from_os_variables(std::env::vars_os())
     }
 
     /// Make an environment from given variables. Takes them. Returns the environment.
     pub fn from_variables(variables: BTreeMap<String, String>) -> Environment {
-        let os_variables = variables.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect();
-        Environment { os_variables, variables }
+        Environment::from_os_variables(os_variables_from(&variables))
     }
 
-    /// Make an environment from variables in the operating system's form. Takes them. Returns the
-    /// environment.
-    pub fn from_os_variables(os_variables: BTreeMap<OsString, OsString>) -> Environment {
+    /// Make an environment from variables in the operating system's form, each name keyed the way
+    /// `os.environ` keys it, a later variable replacing an earlier one of the same key. Takes them.
+    /// Returns the environment.
+    pub fn from_os_variables(given: impl IntoIterator<Item = (OsString, OsString)>) -> Environment {
+        let os_variables: BTreeMap<OsString, OsString> = given.into_iter().map(|(name, value)| (names::key_of(&name), value)).collect();
         let variables = os_variables
             .iter()
             .filter_map(|(name, value)| Some((name.to_str()?.to_string(), value.to_str()?.to_string())))
@@ -96,7 +103,7 @@ impl Environment {
     /// Read one variable in the operating system's form. Takes its name. Returns the value, or none
     /// when it is unset.
     pub fn os_value(&self, name: &str) -> Option<&OsStr> {
-        self.os_variables.get(OsStr::new(name)).map(OsString::as_os_str)
+        self.os_variables.get(&names::key_of(OsStr::new(name))).map(OsString::as_os_str)
     }
 
     /// Read one variable as Python's `os.environ` holds it. Takes its name. Returns the value, or
@@ -124,7 +131,7 @@ impl Environment {
 
     /// Read one variable, trimmed. Takes its name. Returns the value, or none when it is unset or blank.
     pub fn get(&self, name: &str) -> Option<String> {
-        let value = self.variables.get(name)?.trim_matches(is_space);
+        let value = self.variables.get(names::key_of(OsStr::new(name)).to_str()?)?.trim_matches(is_space);
         (!value.is_empty()).then(|| value.to_string())
     }
 

@@ -19,7 +19,7 @@ fn main() -> Result<(), String> {
     for folder in [&folders.empty_hooks, &folders.neutral, &room.join("temp")] {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }
-    let git = Git::new(folders, std::env::vars().collect());
+    let git = Git::new(folders, std::env::vars_os().collect());
     let scratch = Scratch::new(room.join("temp"), room.join("kept"));
     let (into, from) = (path("into"), path("from"));
     git::own(&from);

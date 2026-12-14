@@ -1,6 +1,7 @@
 //! The contexts a git command runs under.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 /// Where a context may run.
@@ -128,8 +129,12 @@ pub fn config_prefix(context: Context, empty_hooks: &Path) -> Vec<String> {
     out
 }
 
-fn injects_config(key: &str) -> bool {
-    key == "GIT_CONFIG" || CONFIG_INJECTION_PREFIXES.iter().any(|prefix| key.starts_with(prefix))
+fn injects_config(key: &OsStr) -> bool {
+    key == "GIT_CONFIG" || CONFIG_INJECTION_PREFIXES.iter().any(|prefix| key.as_encoded_bytes().starts_with(prefix.as_bytes()))
+}
+
+fn is_one_of(key: &OsStr, names: &[&str]) -> bool {
+    key.to_str().is_some_and(|key| names.contains(&key))
 }
 
 /// Build the environment git runs in. Takes the context, the inherited environment, the caller's
@@ -138,35 +143,35 @@ fn injects_config(key: &str) -> bool {
 /// Returns the environment.
 pub fn child_env(
     context: Context,
-    inherited: &BTreeMap<String, String>,
-    callers: Option<&BTreeMap<String, String>>,
-    operator_repository_variables: Option<&BTreeMap<String, String>>,
+    inherited: &BTreeMap<OsString, OsString>,
+    callers: Option<&BTreeMap<OsString, OsString>>,
+    operator_repository_variables: Option<&BTreeMap<OsString, OsString>>,
     operator_scopes: Option<bool>,
     neutral: Option<&Path>,
-) -> BTreeMap<String, String> {
+) -> BTreeMap<OsString, OsString> {
     let scopes = operator_scopes.unwrap_or(context.operator_scopes());
     let source = callers.unwrap_or(inherited);
     let mut out = BTreeMap::new();
     for (key, value) in source {
-        if !key.starts_with("GIT_") {
+        if !key.as_encoded_bytes().starts_with(b"GIT_") {
             out.insert(key.clone(), value.clone());
             continue;
         }
         let explicit = callers.is_some() && inherited.get(key) != Some(value);
-        if explicit && !injects_config(key) && !ISOLATION_VARS.contains(&key.as_str()) {
+        if explicit && !injects_config(key) && !is_one_of(key, ISOLATION_VARS) {
             out.insert(key.clone(), value.clone());
-        } else if scopes && !LOCATION_VARS.contains(&key.as_str()) && !injects_config(key) {
+        } else if scopes && !is_one_of(key, LOCATION_VARS) && !injects_config(key) {
             out.insert(key.clone(), value.clone());
         }
     }
     for (key, value) in operator_repository_variables.into_iter().flatten() {
-        if !injects_config(key) && !ISOLATION_VARS.contains(&key.as_str()) {
+        if !injects_config(key) && !is_one_of(key, ISOLATION_VARS) {
             out.insert(key.clone(), value.clone());
         }
     }
     if !scopes {
         for key in ISOLATION_VARS {
-            out.remove(*key);
+            out.remove(OsStr::new(key));
         }
         out.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
         out.insert("GIT_CONFIG_GLOBAL".into(), null_device().into());
@@ -174,17 +179,17 @@ pub fn child_env(
     out.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
     out.insert(SAW_HOOK_DISABLED.into(), "1".into());
     for key in GOVERN_ACTIVATION {
-        out.remove(*key);
+        out.remove(OsStr::new(key));
     }
     let protocols = if context == Context::OperatorPush { OPERATOR_TRANSPORTS.join(":") } else { String::new() };
-    out.insert("GIT_ALLOW_PROTOCOL".into(), protocols);
+    out.insert("GIT_ALLOW_PROTOCOL".into(), protocols.into());
     for (key, value) in STORED_VIEW {
         out.insert((*key).into(), (*value).into());
     }
-    out.insert("GIT_GRAFT_FILE".into(), Path::new(null_device()).join("grafts").display().to_string());
+    out.insert("GIT_GRAFT_FILE".into(), Path::new(null_device()).join("grafts").into_os_string());
     if let Some(neutral) = neutral {
         let parent = neutral.parent().unwrap_or(neutral);
-        out.insert("GIT_CEILING_DIRECTORIES".into(), parent.display().to_string());
+        out.insert("GIT_CEILING_DIRECTORIES".into(), parent.as_os_str().to_os_string());
     }
     out
 }

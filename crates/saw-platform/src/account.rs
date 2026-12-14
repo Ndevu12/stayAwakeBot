@@ -80,6 +80,14 @@ pub fn account_by_uid(uid: u32) -> Option<Account> {
 #[cfg(unix)]
 #[allow(unsafe_code)]
 pub fn account_by_name(name: &str) -> Option<Account> {
+    account_named(name.as_bytes())
+}
+
+/// Return the account with a name given in its bytes, which need not be UTF-8, or none. Takes the
+/// bytes.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+pub fn account_named(name: &[u8]) -> Option<Account> {
     let wanted = std::ffi::CString::new(name).ok()?;
     // SAFETY: an all-zero passwd is a valid value of that plain struct.
     let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
@@ -130,6 +138,14 @@ pub fn home_of_user(user: &str) -> Option<PathBuf> {
     account_by_name(user).map(|account| account.home)
 }
 
+/// Return the home folder the account database names for a user, or none. Takes the user name in
+/// the operating system's form.
+#[cfg(unix)]
+pub fn home_of_user_named(user: &std::ffi::OsStr) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    account_named(user.as_bytes()).map(|account| account.home)
+}
+
 /// Return the account with an id, or none. Takes the id.
 #[cfg(not(unix))]
 pub fn account_by_uid(_uid: u32) -> Option<Account> {
@@ -151,6 +167,13 @@ pub fn home_folder() -> Option<PathBuf> {
 /// Return the home folder the account database names for a user, or none. Takes the user name.
 #[cfg(not(unix))]
 pub fn home_of_user(_user: &str) -> Option<PathBuf> {
+    None
+}
+
+/// Return the home folder the account database names for a user, or none. Takes the user name in
+/// the operating system's form.
+#[cfg(not(unix))]
+pub fn home_of_user_named(_user: &std::ffi::OsStr) -> Option<PathBuf> {
     None
 }
 

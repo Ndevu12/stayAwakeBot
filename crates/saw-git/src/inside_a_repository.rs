@@ -2,6 +2,7 @@
 //! repository, found by the `.git` entries and git directories around it and by asking git.
 
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -157,9 +158,9 @@ fn may_exist(path: &Path) -> bool {
 
 /// Build the environment git is asked in: the inherited one with git's messages untranslated and
 /// its search for a repository crossing filesystems. Takes the inherited environment. Returns it.
-pub fn asking_from_anywhere(inherited: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-    let mut environment: BTreeMap<String, String> =
-        inherited.iter().filter(|(key, _)| key.as_str() != MESSAGE_LANGUAGE).map(|(k, v)| (k.clone(), v.clone())).collect();
+pub fn asking_from_anywhere(inherited: &BTreeMap<OsString, OsString>) -> BTreeMap<OsString, OsString> {
+    let mut environment: BTreeMap<OsString, OsString> =
+        inherited.iter().filter(|(key, _)| key.as_os_str() != MESSAGE_LANGUAGE).map(|(k, v)| (k.clone(), v.clone())).collect();
     environment.insert("LC_ALL".into(), "C".into());
     environment.insert(ACROSS_FILESYSTEMS.into(), true_unlike_the_inherited(inherited, ACROSS_FILESYSTEMS).into());
     environment
@@ -167,13 +168,13 @@ pub fn asking_from_anywhere(inherited: &BTreeMap<String, String>) -> BTreeMap<St
 
 /// Spell a true value for a git variable other than the way it was inherited. Takes the inherited
 /// environment and the variable's name. Returns the value.
-fn true_unlike_the_inherited(inherited: &BTreeMap<String, String>, name: &str) -> &'static str {
-    if inherited.get(name).map(String::as_str) == Some("1") { "true" } else { "1" }
+fn true_unlike_the_inherited(inherited: &BTreeMap<OsString, OsString>, name: &str) -> &'static str {
+    if inherited.get(OsStr::new(name)).is_some_and(|value| value == "1") { "true" } else { "1" }
 }
 
 /// Build the request that asks git, from a place, whether it lies inside a repository. Takes the
 /// place and the environment to ask in. Returns the request.
-pub fn repository_question<'a>(place: &'a Path, environment: &'a BTreeMap<String, String>) -> Request<'a> {
+pub fn repository_question<'a>(place: &'a Path, environment: &'a BTreeMap<OsString, OsString>) -> Request<'a> {
     let mut request = Request::new(Context::Untrusted, Some(place), ASKED);
     request.env = Some(environment);
     request
