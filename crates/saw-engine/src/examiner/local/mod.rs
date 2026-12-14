@@ -120,12 +120,6 @@ impl<'a> LocalTarget<'a> {
         self.set_aside.borrow().contains(name)
     }
 
-    /// Return the git commands the pass this target is read in did not run or that did not answer,
-    /// in order. Returns them, none for a target read in no pass.
-    pub fn git_stalls(&self) -> Vec<String> {
-        self.git.and_then(|access| access.pass).map(Pass::stalled).unwrap_or_default()
-    }
-
     /// Mark how much the target's records hold. Returns the mark.
     pub fn mark(&self) -> TargetMark {
         TargetMark {
