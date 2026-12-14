@@ -154,6 +154,29 @@ fn a_repository_whose_configuration_would_wait_is_not_asked_and_is_recorded() {
 }
 
 #[test]
+fn a_recording_keeps_what_its_own_work_did_not_run() {
+    let sandbox = GitFixture::new("waits-recorded");
+    let repo = sandbox.repo();
+    disown(&repo);
+    fs::remove_file(repo.join(".git/config")).unwrap();
+    sandbox.isolated.pipe("repo/.git/config").unwrap();
+    let git = git_of(&sandbox);
+    let pass = Pass::default();
+    let ask = |args: &[&str]| git.run_in(&pass, &Request::new(Context::Untrusted, Some(&repo), args)).is_err();
+    assert!(ask(&["log", "-1"]));
+    let ((inner, asked), outer) = stalls_recorded(|| {
+        assert!(ask(&["rev-parse", "HEAD"]));
+        stalls_recorded(|| ask(&["ls-files"]))
+    });
+    assert!(inner);
+    let said = |sub: &str| format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display());
+    assert_eq!(outer, [said("rev-parse")]);
+    assert_eq!(asked, [said("ls-files")]);
+    assert_eq!(pass.stalled(), [said("log"), said("rev-parse"), said("ls-files")]);
+    assert!(stalls_recorded(|| ()).1.is_empty());
+}
+
+#[test]
 fn an_ordinary_repository_is_asked_within_a_pass() {
     let sandbox = GitFixture::new("ordinary");
     let repo = sandbox.repo();

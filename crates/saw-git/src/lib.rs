@@ -25,6 +25,7 @@ pub mod owned_repository;
 pub mod repository_queries;
 pub mod settled_paths;
 pub mod program;
+pub mod stall_record;
 pub mod stored;
 pub mod streaming;
 pub mod transfer;
@@ -40,6 +41,7 @@ use std::time::Duration;
 pub use contexts::Context;
 pub use notice::Notice;
 pub use program::{is_standin, real_git};
+pub use stall_record::stalls_recorded;
 
 use saw_platform::env::environment_key;
 use saw_platform::programs::{self, Finished, Invocation, RunError};
@@ -302,7 +304,10 @@ impl Pass {
         waits
     }
 
+    /// Record a command not run or that did not answer, here and in the recording open on this
+    /// thread. Takes the line.
     fn record(&self, line: String) {
+        stall_record::keep(&line);
         self.stalled.lock().expect("the record is never poisoned").push(line);
     }
 
