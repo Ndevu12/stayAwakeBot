@@ -33,6 +33,19 @@ sys.stdout.write(found)
 """
 
 
+#: Variables of the suite's own environment that change the check's answer. A case sets the ones it
+#: needs, and main and the rebuild both run without the rest.
+ANSWER_PREFIXES = ("GIT_", "XDG_", "SSH_", "DBUS_", "GH_", "GITHUB_", "SAW_", "LC_")
+ANSWER_VARIABLES = {"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PATH", "LANG", "LANGUAGE"}
+
+
+def without_answer_variables(environment):
+    """Leave out of an environment the variables that change the check's answer. Takes the
+    environment. Returns the rest."""
+    return {name: value for name, value in environment.items()
+            if not name.startswith(ANSWER_PREFIXES) and name not in ANSWER_VARIABLES}
+
+
 def locked(path, value):
     return {BUS.format(path=path, args="org.freedesktop.Secret.Collection Locked"): f"(<{value}>,)\n"}
 
@@ -75,7 +88,7 @@ class CredentialCheckMatchesMain(ProbeCase):
 
     def main_answer(self, request):
         repos = [Path(r) for r in request["repos"]]
-        with mock.patch.dict(os.environ, request["env"], clear=True), \
+        with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True), \
                 mock.patch.object(hookscript, "seeded_repositories", return_value=repos):
             issues = [issue.to_dict() for issue in credentials.check_credentials()]
             return {"issues": issues, "predicate": credentials.keychain_predicate()}
@@ -380,7 +393,7 @@ class CredentialCheckMatchesMain(ProbeCase):
 
     def main_issues(self, request):
         """Run main's whole check in a request's environment. Takes the request. Returns the findings."""
-        with mock.patch.dict(os.environ, request["env"], clear=True), \
+        with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True), \
                 mock.patch.object(hookscript, "seeded_repositories", return_value=[]):
             return credentials.check_credentials()
 
@@ -390,7 +403,7 @@ class CredentialCheckMatchesMain(ProbeCase):
         answers = []
         for request in requests:
             printed = subprocess.run([str(self.tool)], input=json.dumps(request), capture_output=True, text=True,
-                                     check=True, env=request["env"]).stdout
+                                     check=True, env={**without_answer_variables(os.environ), **request["env"]}).stdout
             answers.append(json.loads(printed))
         return answers
 
