@@ -155,7 +155,7 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
     let repo = PathBuf::from(request["repo"].as_str().unwrap_or_default());
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
     let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();
-    let matcher = GitHistoryMatcher::new(Box::new(analyze_delta), Corroborators::new(Box::new(move |_| exec_sink)), every, limits(&request["limits"]));
+    let matcher = GitHistoryMatcher::new(Box::new(analyze_delta), Corroborators::new(Box::new(move |_| Ok(exec_sink))), every, limits(&request["limits"]));
     let target = Repository {
         history: GitHistory::new(&repo, &git, None, sandbox.scratch()),
         merge_scope: request["merge_scope"].is_array().then(|| texts(&request["merge_scope"])),

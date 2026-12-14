@@ -52,7 +52,7 @@ fn scan_answer(request: &Json) -> Json {
         Err(error) => return json!({"error": error.0}),
     };
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
-    let corroborators = || Corroborators::new(Box::new(move |_| exec_sink));
+    let corroborators = || Corroborators::new(Box::new(move |_| Ok(exec_sink)));
     let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();
     let name = request["matcher"].as_str().unwrap_or_default();
     let matcher: Box<dyn Matcher> = match name {
