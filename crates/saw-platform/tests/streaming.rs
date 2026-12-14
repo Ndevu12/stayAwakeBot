@@ -13,7 +13,7 @@ fn sh(script: &str, timeout: Duration) -> Invocation {
     Invocation {
         program: "/bin/sh".into(),
         args: vec!["-c".into(), script.into()],
-        env: BTreeMap::from([("PATH".to_string(), "/usr/bin:/bin".to_string())]),
+        env: BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]),
         timeout,
         ..Invocation::default()
     }

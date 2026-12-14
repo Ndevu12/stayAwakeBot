@@ -7,10 +7,12 @@ use crate::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 /// The POSIX shells.
 pub const POSIX_SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
 
-const INTERPRETERS: [&str; 18] =
+/// The programs that run a script or code they are given.
+pub const INTERPRETERS: [&str; 18] =
     ["node", "nodejs", "deno", "bun", "python", "python2", "python3", "ruby", "perl", "php", "sh", "bash", "zsh", "dash", "ksh", "osascript", "tsx", "ts-node"];
 const EXEC_WRAPPERS: [&str; 10] = ["env", "sudo", "nohup", "nice", "setsid", "exec", "command", "stdbuf", "time", "doas"];
-const SYSTEM_BIN_DIRS: [&str; 7] = ["/bin", "/usr/bin", "/usr/local/bin", "/sbin", "/usr/sbin", "/opt/homebrew/bin", "/opt/local/bin"];
+/// The system folders a real program is installed in.
+pub const SYSTEM_BIN_DIRS: [&str; 7] = ["/bin", "/usr/bin", "/usr/local/bin", "/sbin", "/usr/sbin", "/opt/homebrew/bin", "/opt/local/bin"];
 const EXE_SUFFIXES: [&str; 4] = ["exe", "bat", "cmd", "com"];
 const PYTHONS: [&str; 3] = ["python", "python2", "python3"];
 
@@ -71,7 +73,7 @@ fn value_options(name: &str) -> &'static [&'static str] {
 }
 
 /// List the options of a wrapper that take the next word as their value. Takes its name. Returns them.
-fn wrapper_value_options(name: &str) -> &'static [&'static str] {
+pub fn wrapper_value_options(name: &str) -> &'static [&'static str] {
     match name {
         "sudo" => &["-u", "--user", "-g", "--group", "-p", "--prompt", "-C", "--close-from", "-h", "--host", "-r", "--role", "-t", "--type", "-U", "--other-user"],
         "doas" => &["-u", "-C"],
@@ -117,7 +119,7 @@ fn wrapper_name(arg: SurrogateStr<'_>) -> Option<&'static str> {
 }
 
 /// Tell whether a word sets a variable for the command. Takes the word. Returns the answer.
-fn is_assignment(arg: SurrogateStr<'_>) -> bool {
+pub fn is_assignment(arg: SurrogateStr<'_>) -> bool {
     let mut points = arg.points();
     if !points.next().and_then(char::from_u32).is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_') {
         return false;
@@ -135,7 +137,7 @@ fn is_assignment(arg: SurrogateStr<'_>) -> bool {
 
 /// Find the word of a command line that names the program it runs, past wrappers, their options and
 /// variable settings. Takes the words. Returns its position.
-fn program_index(argv: &[SurrogateText]) -> usize {
+pub fn program_index(argv: &[SurrogateText]) -> usize {
     let mut at = 0;
     while at < argv.len() {
         let Some(wrapper) = wrapper_name(argv[at].view()) else { break };
@@ -157,7 +159,7 @@ fn program_index(argv: &[SurrogateText]) -> usize {
 
 /// Tell whether a word is a shell's `-c` flag, alone or after other letters. Takes the word. Returns
 /// the answer.
-fn is_shell_code_flag(arg: SurrogateStr<'_>) -> bool {
+pub fn is_shell_code_flag(arg: SurrogateStr<'_>) -> bool {
     let letters = arg.strip_prefix("-").filter(|letters| letters.points().all(|point| char::from_u32(point).is_some_and(|ch| ch.is_ascii_alphabetic())));
     (2..=6).contains(&arg.point_count()) && arg.ends_with("c") && letters.is_some()
 }

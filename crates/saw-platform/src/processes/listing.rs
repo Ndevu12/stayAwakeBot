@@ -99,7 +99,7 @@ pub(crate) fn supported() -> Snapshot {
 /// Run the system's own `ps`. Takes its arguments. Returns what it printed, or none.
 fn run_ps(args: &[&str]) -> Option<String> {
     let binary = crate::system_programs::system_program(&["/bin/ps", "/usr/bin/ps"])?;
-    let env = BTreeMap::from([("LC_ALL".to_string(), "C".to_string()), ("PATH".to_string(), "/usr/bin:/bin".to_string())]);
+    let env = BTreeMap::from([("LC_ALL".into(), "C".into()), ("PATH".into(), "/usr/bin:/bin".into())]);
     let invocation = crate::programs::Invocation {
         program: binary,
         args: args.iter().map(|a| a.to_string()).collect(),

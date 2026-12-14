@@ -56,9 +56,9 @@ fn with_host(request: &Value, question: impl FnOnce(&CredentialHost) -> Value) -
         .as_object()
         .map(|given| given.iter().map(|(name, value)| (name.clone(), text(value))).collect())
         .unwrap_or_default();
-    let env = Environment::from_variables(variables.clone());
+    let env = Environment::from_variables(variables);
     let folders = Folders { empty_hooks: PathBuf::from(text(&request["hooks"])), neutral: PathBuf::from(text(&request["neutral"])) };
-    let git = Git::new(folders, variables);
+    let git = Git::new(folders, env.os_variables().clone());
     let asker = system_asker();
     let stores = SystemCredentialStores::new(&asker);
     let host = CredentialHost {
