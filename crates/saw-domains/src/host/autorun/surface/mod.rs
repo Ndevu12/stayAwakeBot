@@ -40,7 +40,7 @@ pub struct SurfacePlaces<'a> {
 }
 
 /// Name the user-owned folders a user-level worm can plant a launch agent or service in without
-/// root, as the persistence check names them. Takes the home folder. Returns them.
+/// root, from the persistence check's own list. Takes the home folder. Returns them.
 pub fn user_persistence_dirs(home: &Path) -> Vec<PathBuf> {
     ServiceFolders::of_this_host(home).user_owned()
 }
