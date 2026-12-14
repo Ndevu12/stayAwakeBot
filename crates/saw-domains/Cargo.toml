@@ -11,6 +11,7 @@ saw-engine = { path = "../saw-engine" }
 saw-detect = { path = "../saw-detect" }
 saw-platform = { path = "../saw-platform" }
 saw-utils = { path = "../saw-utils" }
+saw-git = { path = "../saw-git" }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 
