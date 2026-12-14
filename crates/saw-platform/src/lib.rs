@@ -5,6 +5,8 @@ pub mod account;
 pub mod clock;
 pub mod env;
 pub mod files;
+pub mod host_denial;
+pub mod host_names;
 pub mod sandbox;
 pub mod elevate;
 pub mod system_programs;

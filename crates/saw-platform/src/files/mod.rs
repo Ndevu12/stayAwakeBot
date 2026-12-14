@@ -8,6 +8,7 @@ mod disk;
 mod error_names;
 mod error_reason;
 mod glob;
+pub mod presence;
 mod top_down;
 mod walk;
 mod windows;
@@ -133,10 +134,10 @@ pub fn open_regular(path: &Path, follow: Follow, same_as: Option<FileId>) -> Res
     if !found.is_file() {
         return Err(ReadError::NotRegular);
     }
-    if let Some(expected) = same_as {
-        if id_of_file(&file).map_err(ReadError::Unreadable)? != expected {
-            return Err(ReadError::Replaced);
-        }
+    if let Some(expected) = same_as
+        && id_of_file(&file).map_err(ReadError::Unreadable)? != expected
+    {
+        return Err(ReadError::Replaced);
     }
     Ok((file, found.len()))
 }

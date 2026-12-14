@@ -4,7 +4,7 @@
 mod case;
 mod table;
 
-pub use case::{ascii_lowercase, casefold, is_ascii_cased, is_cased, lowercase, lowercase_text, other_cases, upper};
+pub use case::{ascii_lowercase, capitalize, casefold, is_ascii_cased, is_cased, lowercase, lowercase_text, other_cases, upper};
 
 use table::tables;
 
@@ -26,6 +26,15 @@ pub fn is_alnum(ch: char) -> bool {
         return ch.is_ascii_alphanumeric();
     }
     tables().alnum.holds(u32::from(ch))
+}
+
+/// Tell whether a character is a letter, as `str.isalpha` answers. Takes the character. Returns the
+/// answer.
+pub fn is_alpha(ch: char) -> bool {
+    if ch.is_ascii() {
+        return ch.is_ascii_alphabetic();
+    }
+    tables().alpha.holds(u32::from(ch))
 }
 
 /// Tell whether a character is a word character: a letter, a number or an underscore. Takes the
