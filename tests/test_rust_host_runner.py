@@ -1,6 +1,7 @@
 """saw-domains' runner check and `saw watch` self-check answer as main's do, on the same fixture homes,
 service listings and watcher state. Unreadable fixtures that need a named pipe or file modes run only
-off Windows, and the mode fixture is skipped as root, who reads every file."""
+off Windows, and the mode fixture is skipped as root, who reads every file. Names and variables that are
+not UTF-8 are tried only where the system holds them as bytes."""
 import importlib
 import os
 import shutil
@@ -9,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.bots.security.hygiene import runner, watching
+from stayawake.bots.security.hygiene import document, runner, watching
 from stayawake.bots.security.watchstate import Matter
 from tests.support.rust_probe import ProbeCase
 
@@ -17,6 +18,20 @@ LAUNCHCTL = "PID\tStatus\tLabel\n-\t0\tactions.runner.acme.box\n12\t0\tcom.apple
 SYSTEMCTL = ("actions.runner.acme.box.service loaded active running Runner\nactions.runner.zed.svc loaded\n"
              "dbus.service loaded\r\n\u2028cron.service enabled\n")
 WRONG_COLUMN = "PID Status Label\n1 0 0\n2 0 com.apple.x\n3 0 1.2\n"
+
+
+BYTES_SYSTEM = os.name != "nt"
+NOT_UTF8 = b"r\xffnner-h\xe9me"
+SHOWN_FIELDS = ("title", "detail", "remediation")
+
+
+def _path_given(path):
+    return {"hex": os.fsencode(path).hex()} if BYTES_SYSTEM else str(path)
+
+
+def _as_reported(answer):
+    issues, *rest = answer
+    return [[{**issue, **{field: document.shown(issue[field]) for field in SHOWN_FIELDS}} for issue in issues], *rest]
 
 
 def _key(argv):
@@ -67,19 +82,32 @@ class RunnerMatchesMain(ProbeCase):
             (homes["no-access"] / "runner" / ".runner").write_text("{}")
             (homes["no-access"] / "runner" / ".runner").chmod(0)
             self.addCleanup((homes["no-access"] / "runner" / ".runner").chmod, 0o600)
+        if BYTES_SYSTEM:
+            try:
+                odd = self.work / os.fsdecode(NOT_UTF8)
+                (odd / "runner").mkdir(parents=True)
+                (odd / "runner" / ".runner").write_text("{}")
+                (odd / "actions-runner").mkdir()
+                os.mkfifo(odd / "actions-runner" / ".runner")
+                homes["not-utf8"] = odd
+            except OSError:
+                print("skipped: this file system refuses a name that is not UTF-8", file=sys.stderr)
         return homes
 
     def _main_candidates(self, home):
         with mock.patch.object(Path, "home", return_value=home):
             importlib.reload(runner)
             try:
-                return [str(d) for d in runner._RUNNER_DIR_CANDIDATES], [str(d) for d in runner.user_runner_dirs()]
+                return ([_path_given(d) for d in runner._RUNNER_DIR_CANDIDATES],
+                        [_path_given(d) for d in runner.user_runner_dirs()])
             finally:
                 importlib.reload(runner)
 
     def test_the_candidate_folders_are_main_s(self):
         homes = [self.work / "home", Path(str(self.work / "trailing") + os.sep), Path(os.sep)]
-        answers = self.probe([{"ask": "candidates", "home": str(home)} for home in homes])
+        if BYTES_SYSTEM:
+            homes.append(self.work / os.fsdecode(NOT_UTF8))
+        answers = self.probe([{"ask": "candidates", "home": _path_given(home)} for home in homes])
         self.assertEqual(answers, [list(self._main_candidates(home)) for home in homes])
 
     def test_each_fixture_home_and_listing_set_yields_main_s_findings(self):
@@ -94,9 +122,16 @@ class RunnerMatchesMain(ProbeCase):
                         mock.patch.object(runner, "_run_tool", side_effect=lambda cmd, o=outputs: o.get(_key(cmd))):
                     expected.append([[i.to_dict() for i in runner.check_runner_persistence()],
                                      runner.services_predicate(), runner._runner_services()])
-                requests.append({"ask": "check", "candidates": [str(c) for c in candidates], "outputs": outputs,
+                requests.append({"ask": "check", "candidates": [_path_given(c) for c in candidates], "outputs": outputs,
                                  "home": name})
-        self.assertEqual(self.probe(requests), expected)
+        answers = self.probe(requests)
+        for request, answer, wanted in zip(requests, answers, expected):
+            with self.subTest(home=request["home"]):
+                if request["home"] == "not-utf8":
+                    self.assertIn(os.fsdecode(NOT_UTF8), wanted[0][0]["detail"])
+                    self.assertEqual(_as_reported(answer), _as_reported(wanted))
+                else:
+                    self.assertEqual(answer, wanted)
 
     def test_fields_labels_and_listings_are_read_as_main_reads_them(self):
         outputs = [LAUNCHCTL, SYSTEMCTL, WRONG_COLUMN, "", "\n\n", "one\x1ctwo\x85three\u3000four\x0bfive"]
@@ -113,6 +148,15 @@ class RunnerMatchesMain(ProbeCase):
         argvs = [argv for _name, argv, _fields in runner._service_listings()] + [["saw-no-such-listing-tool"]]
         answers = self.probe([{"ask": "read_listing", "argv": argv} for argv in argvs])
         self.assertEqual(answers, [runner._run_tool(argv) for argv in argvs])
+
+    @unittest.skipUnless(BYTES_SYSTEM and shutil.which("sh") and shutil.which("od"), "needs a byte environment, sh and od")
+    def test_a_variable_that_is_not_utf8_reaches_a_listing_program_as_main_passes_it(self):
+        argv = ["sh", "-c", 'printf %s "$SAW_RUNNER_PROBE" | od -An -tx1']
+        with mock.patch.dict(os.environb, {b"SAW_RUNNER_PROBE": b"caf\xe9"}):
+            answers = self.probe([{"ask": "read_listing", "argv": argv}])
+            wanted = runner._run_tool(argv)
+        self.assertEqual(wanted.split(), ["63", "61", "66", "e9"])
+        self.assertEqual(answers, [wanted])
 
 
 def _main_self_check(case):

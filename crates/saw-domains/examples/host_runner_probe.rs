@@ -20,8 +20,31 @@ fn texts(value: &Value) -> Vec<String> {
     value.as_array().map(|items| items.iter().map(text).collect()).unwrap_or_default()
 }
 
-fn shown(paths: &[PathBuf]) -> Vec<String> {
-    paths.iter().map(|path| path.display().to_string()).collect()
+/// Read a path from its text, or from the hex of its bytes on Unix.
+fn path_from(value: &Value) -> PathBuf {
+    #[cfg(unix)]
+    if let Some(hex) = value["hex"].as_str() {
+        use std::os::unix::ffi::OsStringExt;
+        let bytes = (0..hex.len()).step_by(2).filter_map(|at| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok()).collect();
+        return PathBuf::from(std::ffi::OsString::from_vec(bytes));
+    }
+    PathBuf::from(text(value))
+}
+
+/// Write each path in the hex of its bytes on Unix, else in its text.
+fn shown(paths: &[PathBuf]) -> Vec<Value> {
+    paths
+        .iter()
+        .map(|path| {
+            #[cfg(unix)]
+            {
+                use std::os::unix::ffi::OsStrExt;
+                json!({ "hex": path.as_os_str().as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>() })
+            }
+            #[cfg(not(unix))]
+            json!(path.display().to_string())
+        })
+        .collect()
 }
 
 /// The answers the self-check's sources give, and the one step that fails, if any.
@@ -77,11 +100,11 @@ fn answer(request: &Value) -> Value {
     let read = |argv: &[String]| outputs[argv.join(" ")].as_str().map(str::to_string);
     match request["ask"].as_str().unwrap_or_default() {
         "candidates" => {
-            let home = PathBuf::from(text(&request["home"]));
+            let home = path_from(&request["home"]);
             json!([shown(&runner_dir_candidates(&home)), shown(&user_runner_dirs(&home))])
         }
         "check" => {
-            let candidates: Vec<PathBuf> = texts(&request["candidates"]).into_iter().map(PathBuf::from).collect();
+            let candidates: Vec<PathBuf> = request["candidates"].as_array().map(|items| items.iter().map(path_from).collect()).unwrap_or_default();
             json!([check_runner_persistence(&candidates, &read), services_predicate(&read), runner_services(&read)])
         }
         "fields" => {

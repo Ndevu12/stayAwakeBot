@@ -132,7 +132,19 @@ pub fn process_id() -> u32 {
 /// Run one program to completion. Takes the invocation. Returns what it did, or why it did not finish.
 pub fn run(invocation: &Invocation) -> Result<Finished, RunError> {
     let mut command = Command::new(program_to_start(invocation)?);
-    command.args(&invocation.args).args(&invocation.paths).env_clear().envs(&invocation.env);
+    command.env_clear().envs(&invocation.env);
+    completed(command, invocation)
+}
+
+/// Run one program to completion with saw's own environment, every variable passed on unchanged.
+/// Takes the invocation, whose environment is not read. Returns what it did, or why it did
+/// not finish.
+pub fn run_in_saws_environment(invocation: &Invocation) -> Result<Finished, RunError> {
+    completed(Command::new(program_to_start(invocation)?), invocation)
+}
+
+fn completed(mut command: Command, invocation: &Invocation) -> Result<Finished, RunError> {
+    command.args(&invocation.args).args(&invocation.paths);
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
     }

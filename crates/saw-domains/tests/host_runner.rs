@@ -3,7 +3,7 @@
 
 use saw_domains::host::models::{ids_of, WIPER_NOTE};
 use saw_domains::host::runner::{
-    check_runner_persistence, label_shaped, runner_dir_candidates, runner_services, services_predicate, user_runner_dirs,
+    check_runner_persistence, label_shaped, path_as_reported, runner_dir_candidates, runner_services, services_predicate, user_runner_dirs,
 };
 use saw_platform::sandbox::Isolated;
 
@@ -92,4 +92,12 @@ fn a_listing_read_in_the_wrong_column_blocks_the_check() {
     assert!(services_predicate(&empty).unwrap().starts_with("The service managers on this host answered with nothing to read"));
     let idle_user = |argv: &[String]| Some(if argv[1] == "--user" { String::new() } else { SYSTEMCTL_ROW.to_string() });
     assert_eq!(services_predicate(&idle_user), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_that_is_not_utf8_is_reported_with_a_space_for_each_such_byte() {
+    use std::os::unix::ffi::OsStringExt;
+    let path = std::path::PathBuf::from(std::ffi::OsString::from_vec(b"/home/r\xff\xfenner".to_vec()));
+    assert_eq!(path_as_reported(&path), "/home/r  nner");
 }

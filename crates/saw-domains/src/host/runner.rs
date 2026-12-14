@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf, MAIN_SEPARATOR_STR};
 use std::time::Duration;
 
-use saw_platform::files::presence::{grade, Grade};
+use saw_platform::files::presence::{grade, name_text, Grade};
 use saw_platform::programs::printed::printed_text;
 use saw_utils::characters::is_alpha;
 use saw_utils::program_text::{split_lines, words};
@@ -108,6 +108,12 @@ pub fn read_listing(argv: &[String]) -> Option<String> {
     printed_text(argv, LISTING_TIME_LIMIT)
 }
 
+/// Write a path in the text main's report prints for it, with a space for each byte that is not
+/// UTF-8. Takes the path. Returns the text.
+pub fn path_as_reported(path: &Path) -> String {
+    name_text(path.as_os_str()).code_points().into_iter().map(|point| char::from_u32(point).unwrap_or(' ')).collect()
+}
+
 /// List the registered runner service labels. Takes the listing reader. Returns the labels, each
 /// once, in the order first seen.
 pub fn runner_services(read: ListingReader) -> Vec<String> {
@@ -155,14 +161,14 @@ pub fn services_predicate(read: ListingReader) -> Option<String> {
 pub fn check_runner_persistence(candidates: &[PathBuf], read: ListingReader) -> Vec<HygieneIssue> {
     let (runner_dir, unread) = installed_runner_dir(candidates);
     let mut services = runner_services(read);
-    let shown: Vec<String> = unread.iter().map(|path| path.display().to_string()).collect();
+    let shown: Vec<String> = unread.iter().map(|path| path_as_reported(path)).collect();
     let extra: Vec<HygieneIssue> = if shown.is_empty() { Vec::new() } else { vec![could_not_read(&shown)] };
     if runner_dir.is_none() && services.is_empty() {
         return extra;
     }
     let mut place = Vec::new();
     if let Some(dir) = &runner_dir {
-        place.push(format!("install at {} (.runner config present)", dir.display()));
+        place.push(format!("install at {} (.runner config present)", path_as_reported(dir)));
     }
     if !services.is_empty() {
         services.sort();
