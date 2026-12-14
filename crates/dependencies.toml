@@ -42,16 +42,20 @@ review = "M1"
 # Every outside crate in saw's lock files.
 [locked]
 crates = [
+  "adler2",
   "block-buffer",
   "cfg-if",
   "const-oid",
   "cpufeatures",
+  "crc32fast",
   "crypto-common",
   "digest",
+  "flate2",
   "hybrid-array",
   "itoa",
   "libc",
   "memchr",
+  "miniz_oxide",
   "proc-macro2",
   "quote",
   "serde",
@@ -59,6 +63,7 @@ crates = [
   "serde_derive",
   "serde_json",
   "sha2",
+  "simd-adler32",
   "syn",
   "tinyvec",
   "typenum",
@@ -66,5 +71,6 @@ crates = [
   "unicode-normalization",
   "windows-link",
   "windows-sys",
+  "zlib-rs",
   "zmij",
 ]
