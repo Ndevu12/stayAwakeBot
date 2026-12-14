@@ -3,23 +3,7 @@
 use std::path::Path;
 
 use crate::host::outcome::CheckStopped;
-
-/// A content scan's own account of one folder, as main's `verify_dir` reports it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FolderVerdict {
-    /// The confirmed worm markers found.
-    pub markers: Vec<String>,
-    /// Whether the folder was walked and read whole and nothing was found.
-    pub scanned_clean: bool,
-    /// Whether the folder was too large to scan.
-    pub too_large: bool,
-    /// Whether part of the folder could not be read.
-    pub partial: bool,
-    /// What stopped the scan, when something did.
-    pub error: Option<String>,
-    /// What went unread, named.
-    pub unread: Vec<String>,
-}
+pub use crate::host::verify_folder::FolderVerdict;
 
 /// Content-scans one folder. Takes the folder. Returns the scan's verdict, or what stopped it.
 pub type FolderScanner<'a> = &'a dyn Fn(&Path) -> Result<FolderVerdict, CheckStopped>;

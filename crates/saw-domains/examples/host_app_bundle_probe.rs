@@ -34,6 +34,7 @@ fn bases_from(value: &Value) -> BundleBases {
 
 fn verdict_from(value: &Value) -> FolderVerdict {
     FolderVerdict {
+        files: 0,
         markers: texts(&value["markers"]),
         scanned_clean: value["scanned_clean"].as_bool().unwrap_or(false),
         too_large: value["too_large"].as_bool().unwrap_or(false),

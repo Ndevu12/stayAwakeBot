@@ -21,4 +21,5 @@ pub mod remote;
 pub mod risky_commands;
 pub mod runner;
 pub mod staging_kit;
+pub mod verify_folder;
 pub mod watching;

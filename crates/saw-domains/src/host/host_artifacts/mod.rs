@@ -10,6 +10,7 @@ use saw_platform::{host_denial, host_names, sandbox::scratch::temp_folder};
 
 use super::models::HygieneIssue;
 use super::outcome::{CheckOutcome, run_probe};
+use super::verify_folder::FolderVerdict;
 
 mod findings;
 mod grading;
@@ -68,6 +69,21 @@ pub struct FolderScan {
     pub partial: bool,
     /// What could not be read, each named once by its Python text.
     pub unread: Vec<SurrogateText>,
+}
+
+impl From<&FolderVerdict> for FolderScan {
+    /// Read what a content scan of one folder found from the scan's account of it. Takes the
+    /// account. Returns what it found.
+    fn from(verdict: &FolderVerdict) -> FolderScan {
+        FolderScan {
+            files: verdict.files,
+            markers: verdict.markers.clone(),
+            scanned_clean: verdict.scanned_clean,
+            too_large: verdict.too_large,
+            partial: verdict.partial,
+            unread: verdict.unread.iter().map(SurrogateText::from).collect(),
+        }
+    }
 }
 
 /// The answers this check takes from the parts of saw that own them.
