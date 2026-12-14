@@ -9,6 +9,7 @@ use saw_domains::host::outcome::{run_probe, CheckState, CheckStopped};
 use saw_domains::host::live_processes::{check_live_processes, fingerprint};
 use saw_model::documents::audit::RotationVerdict;
 use saw_platform::processes::Snapshot;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::writing::{to_string, Style};
 
 fn warning(id: &str) -> HygieneIssue {
@@ -73,4 +74,15 @@ fn unreadable_processes_are_reported_unknown() {
     assert_eq!(issues[0].id, "process-arguments-not-readable");
     assert_eq!(fingerprint(""), "");
     assert_eq!(fingerprint("abc").len(), 12);
+}
+
+#[test]
+fn a_finding_keeps_lone_surrogates_and_the_document_writes_them_as_main_does() {
+    let path = SurrogateText::from_code_points(vec![0x2f, 0x61, 0xdcff]);
+    let found = HygieneIssue::new("editor-auto-run", "warning", path.clone(), "Detail", "Fix").with_command(path.clone()).with_reference("r");
+    let outcome = run_probe("editors", || Ok(vec![found]), None, false);
+    let document = to_string(&as_document(&[outcome], ""), Style::LINE).unwrap();
+    assert!(document.contains(r#""title": "/a", "#));
+    assert!(document.contains(r#""command": "/a\udcff", "reference": "r""#));
+    assert_eq!(could_not_read(&[path]).detail.code_points().iter().filter(|point| **point == 0xdcff).count(), 1);
 }
