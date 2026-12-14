@@ -34,8 +34,8 @@ pub fn corroborated(count: usize, active: bool) -> HygieneIssue {
             "host-drop-artifacts",
             "warning",
             "Files this wave leaves on a developer host are on this machine",
-            &format!("{count} of them. Treat as a possible live compromise."),
-            &format!("Run `saw harden`, and rotate credentials LAST — {WIPER_NOTE}."),
+            format!("{count} of them. Treat as a possible live compromise."),
+            format!("Run `saw harden`, and rotate credentials LAST — {WIPER_NOTE}."),
         );
     }
     staging(&format!("{count} places. Ordinary tooling puts one there, not several."), "Run `saw audit --verify`, and do NOT rotate any credential yet.")
@@ -111,8 +111,8 @@ pub fn content_infected(markers: usize, files: usize) -> HygieneIssue {
         CONTENT_INFECTED_ID,
         "warning",
         "Content scan found worm markers inside a host artifact",
-        &format!("{markers} confirmed marker(s) in {files} files. There is worm code on this host."),
-        &format!("Treat as a LIVE compromise. Run `saw harden`, and rotate credentials LAST — {WIPER_NOTE}."),
+        format!("{markers} confirmed marker(s) in {files} files. There is worm code on this host."),
+        format!("Treat as a LIVE compromise. Run `saw harden`, and rotate credentials LAST — {WIPER_NOTE}."),
     )
 }
 
@@ -122,7 +122,7 @@ pub fn scan_blocked(failure: &str) -> HygieneIssue {
         HOST_ARTIFACT_SCAN_BLOCKED_ID,
         "unknown",
         "The content scan asked for did not run",
-        &format!("The scan did not run ({failure}), so the contents are UNKNOWN, not clean."),
+        format!("The scan did not run ({failure}), so the contents are UNKNOWN, not clean."),
         "Resolve what stopped it and re-run. Do not rotate credentials yet.",
     )
 }
