@@ -83,7 +83,7 @@ fn check_on_this_host(request: &Value) -> Value {
     let scratch = PathBuf::from(request["scratch"].as_str().unwrap_or(""));
     let folders = Folders { empty_hooks: scratch.join("hooks"), neutral: scratch.join("neutral") };
     let _ = std::fs::create_dir_all(&folders.empty_hooks).and_then(|()| std::fs::create_dir_all(&folders.neutral));
-    let git = Git::new(folders, variables);
+    let git = Git::new(folders, env.os_variables().clone());
     let hook_dirs = paths(request, "hook_dirs");
     let given_hook_dirs = move |_: &mut Vec<SurrogateText>| hook_dirs.clone();
     let saw_hooks = SawHooks::new(PathBuf::from(request["managed_hooks"].as_str().unwrap_or("")));
