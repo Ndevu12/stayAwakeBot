@@ -1,6 +1,7 @@
 //! The audit document a program reads: the same outcomes the report renders.
 
 use saw_model::documents::audit::{AuditDocument, AuditFinding, Rotation, RotationVerdict, Unfinished, AUDIT_SCHEMA_VERSION};
+use saw_utils::characters::capitalize;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
 
@@ -101,18 +102,9 @@ pub fn scope_notes(issues: &[HygieneIssue], processes_note: &str) -> Vec<String>
     let mut notes =
         vec![format!("Scope: this machine, not your online accounts. Not exhaustive{means} {WHAT_A_CLEAN_AUDIT_MEANS}")];
     if !processes_note.is_empty() {
-        notes.push(capitalized(processes_note) + ".");
+        notes.push(capitalize(processes_note) + ".");
     }
     notes
-}
-
-/// Python's `str.capitalize`: the first character upper case, the rest lower case.
-fn capitalized(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars.flat_map(char::to_lowercase)).collect(),
-        None => String::new(),
-    }
 }
 
 fn confidence(issue: &HygieneIssue, rank: &str) -> &'static str {

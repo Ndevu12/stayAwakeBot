@@ -1,6 +1,9 @@
 """saw-domains' host types answer as main's hygiene types do, for the same values."""
 import json
+import os
 import shutil
+import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -167,9 +170,25 @@ class HostModelsMatchMain(ProbeCase):
             issues = [i.to_dict() for i in process.check_live_processes()]
         return [issues, snap.scope_note(), fingerprint(request["code"])]
 
+    @unittest.skipUnless(os.name == "posix", "reads a running process's arguments on Unix")
+    def test_arguments_that_are_not_utf8_read_and_fingerprint_as_main_does(self):
+        odd = [b"\xff", b"\xe2\x82", b"\xf0\x80\x80", b"\xed\xa0\x80", b"\xc0\xaf", b"ok\x80tail\xf4\x90"]
+        child = subprocess.Popen([sys.executable.encode(), b"-c", b"import time; time.sleep(60)", *odd])
+        self.addCleanup(lambda: (child.kill(), child.wait()))
+        listed = next(p for p in procsnap.snapshot().processes if p.pid == child.pid)
+        self.assertEqual(len(listed.argv), 3 + len(odd))
+        snap = procsnap.Snapshot([listed])
+        with mock.patch.object(process, "_snapshot", return_value=snap), \
+                mock.patch.object(process, "live_code_processes", return_value=[LiveCode(listed, listed.argv[-1], "r")]):
+            issues = [i.to_dict() for i in process.check_live_processes()]
+        main = [list(listed.argv), [fingerprint(arg) for arg in listed.argv], issues]
+        self.assertEqual(self.probe([{"ask": "running_process", "pid": child.pid}]), [main])
+
     def test_the_document_matches_main_byte_for_byte(self):
         notes = ["", "3 of 9 running processes did not yield their arguments (processes of other users)",
-                 "process arguments cannot be read on Windows — none"]
+                 "process arguments cannot be read on Windows — none",
+                 "\u00dftraSSE \u01c6EMAL \ufb01NAL \u0391\u03a3 \u0130STANBUL \u0149 \u1fb3\u03a3' a\u03a3b",
+                 "\u03a3 alone", "\u01c6", "\u0130"]
         requests = [{"ask": "document", "outcomes": outcomes, "processes_note": note}
                     for outcomes in outcomes_cases() for note in notes]
         for request, answer in zip(requests, self.probe(requests)):
