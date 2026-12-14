@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use saw_platform::programs::locale_text::locale_text;
 use saw_platform::programs::Asker;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -43,7 +44,7 @@ pub fn wmi_entries(programs: &dyn Asker, unread: &mut Vec<SurrogateText>) -> Vec
         unread.push(SurrogateText::from(place_text(SUBSCRIPTIONS)));
         return Vec::new();
     };
-    let stdout = String::from_utf8_lossy(&finished.stdout).into_owned();
+    let stdout = locale_text(&finished.stdout);
     let listed = match loads(if stdout.is_empty() { "[]" } else { &stdout }) {
         Ok(listed) => listed,
         Err(_) => {
