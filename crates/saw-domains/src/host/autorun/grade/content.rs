@@ -60,7 +60,7 @@ pub fn content_signal(entry: &AutorunEntry, read_referenced: bool, judges: &Cont
     if payload_path(entry).is_some_and(|payload| !payload.is_empty() && under_scratch(&payload, judges.disk)) {
         signal.decisive(SCRATCH_REASON);
     }
-    if let Some(masquerade) = contradicts_its_name(entry) {
+    if let Some(masquerade) = contradicts_its_name(entry, judges.disk) {
         signal.decisive(&masquerade);
     } else if lines.iter().try_fold(false, |found, line| Ok::<bool, PatternError>(found || compiled(&SCRATCH_EXEC)?.is_match(line)?))? {
         signal.decisive(SCRATCH_REASON);

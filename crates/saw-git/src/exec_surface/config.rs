@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_platform::env::Environment;
+
 use saw_utils::characters::lowercase_text;
 
 use super::places::{self, normpath, parent, shown};
@@ -72,7 +74,7 @@ impl<'g> Reader<'g> {
     /// Start a reader. Takes the git handle and the pass or none. Returns it, with the home folder
     /// the inherited environment names, else the account's.
     pub fn new(git: &'g Git, pass: Option<&'g Pass>) -> Reader<'g> {
-        let home = git.inherited.get("HOME").map(PathBuf::from).or_else(saw_platform::account::home_folder);
+        let home = Some(Environment::from_os_variables(git.inherited.clone()).home());
         Reader { git, pass, home, files_read: HashMap::new() }
     }
 

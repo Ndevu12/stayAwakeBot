@@ -38,7 +38,7 @@ impl Shelf {
         let policy = resolve(&request).policy.expect("a policy").fingerprint(&build, &AdvisoryDatabase::Absent).unwrap();
         let environment = Environment::from_variables(inherited.clone());
         let folder = Stores::new(&environment).records_folder();
-        Shelf { environment, git: Git::new(folders, inherited), folder, policy, isolated }
+        Shelf { environment, git: Git::new(folders, saw_platform::env::os_variables_from(&inherited)), folder, policy, isolated }
     }
 
     pub fn records(&self) -> Records<'_> {

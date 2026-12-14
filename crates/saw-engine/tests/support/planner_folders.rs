@@ -11,7 +11,7 @@ use saw_platform::sandbox::Isolated;
 /// Build the git a test's planner asks. Takes the test's sandbox. Returns the git.
 pub fn git_for(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("git/hooks").unwrap(), neutral: isolated.folder("git/neutral/dir").unwrap() };
-    Git::new(folders, isolated.sandbox().env().variables().clone())
+    Git::new(folders, isolated.sandbox().env().os_variables().clone())
 }
 
 /// Build a scan's options. Takes the folder names a walk leaves out. Returns the options.

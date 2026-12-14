@@ -57,7 +57,7 @@ fn run_db(parsed: &Parsed) -> ExitCode {
             return ExitCode::from(DID_NOT_RUN);
         }
     };
-    let exports = OsvExports { environment: std::env::vars().collect() };
+    let exports = OsvExports { environment: std::env::vars_os().filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?))).collect() };
     let needs = DbRun { environment: &environment, now, exports: &exports };
     ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
 }

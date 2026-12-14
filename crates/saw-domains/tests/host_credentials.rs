@@ -43,9 +43,9 @@ impl CredentialStoreQuestions for FixedStores {
 
 fn checked(isolated: &Isolated, system: HostSystem, stores: &FixedStores) -> (Vec<HygieneIssue>, Option<String>) {
     let variables = isolated.sandbox().env().variables().clone();
-    let env = Environment::from_variables(variables.clone());
+    let env = Environment::from_variables(variables);
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-    let git = Git::new(folders, variables);
+    let git = Git::new(folders, env.os_variables().clone());
     let host = CredentialHost { env: &env, system, stores, git: &git, seeded_repositories: Vec::new() };
     (check_credentials(&host), keychain_predicate(&host))
 }

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use saw_domains::host::mechanism::shell_profile::{check_shell_profile, shell_startup_locations};
 use saw_domains::host::mechanism::signals::{runs_fetched_or_scratch_code, under_scratch};
 use saw_domains::host::mechanism::ssh_keys::check_ssh_authorized_keys;
-use saw_domains::host::models::ids_of;
+use saw_domains::host::models::{ids_of, SCRATCH_ROOTS};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Isolated;
 
@@ -22,23 +22,25 @@ fn the_planted_shapes_are_told_from_ordinary_lines() {
     assert!(!runs_fetched_or_scratch_code("pwd >| /tmp/f").unwrap());
     assert!(!runs_fetched_or_scratch_code("eval \"$(rbenv init -)\"").unwrap());
     assert!(under_scratch("~/../../tmp/x", path));
-    assert!(under_scratch("/tmp", path));
-    assert!(!under_scratch("/tmpfoo/x", path));
+    let scratch = SCRATCH_ROOTS[0];
+    assert!(under_scratch(scratch, path));
+    assert!(!under_scratch(&format!("{scratch}foo/x"), path));
     assert!(!under_scratch("//tmp/x", path));
 }
 
 #[test]
 fn a_forced_command_that_fetches_or_runs_from_scratch_is_a_backdoor() {
     let isolated = Isolated::new("ssh-backdoor").unwrap();
+    let scratch = SCRATCH_ROOTS[0];
     let keys = format!(
-        "command=\"{}\" ssh-ed25519 AAAA one\ncommand=\"/tmp/evil --x\" ssh-rsa AAAA two\n# command=\"/tmp/c\" x\nrestrict,command=\"borg serve\" ssh-ed25519 AAAA\n",
+        "command=\"{}\" ssh-ed25519 AAAA one\ncommand=\"{scratch}/evil --x\" ssh-rsa AAAA two\n# command=\"{scratch}/c\" x\nrestrict,command=\"borg serve\" ssh-ed25519 AAAA\n",
         fetch_run()
     );
     isolated.file("home/.ssh/authorized_keys", keys.as_bytes()).unwrap();
     let issues = check_ssh_authorized_keys(&isolated.sandbox().env().home()).unwrap();
     assert_eq!(ids_of(&issues), ["ssh-authorized-keys-forced-command"]);
     assert_eq!(issues[0].title.with_surrogates_replaced(), "Backdoor forced-command in ~/.ssh/authorized_keys");
-    assert!(issues[0].detail.with_surrogates_replaced().contains(&format!("on connect: {}; /tmp/evil --x. A key", fetch_run())));
+    assert!(issues[0].detail.with_surrogates_replaced().contains(&format!("on connect: {}; {scratch}/evil --x. A key", fetch_run())));
 }
 
 #[test]
