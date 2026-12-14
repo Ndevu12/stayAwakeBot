@@ -12,6 +12,7 @@ mod words;
 use std::path::Path;
 
 use saw_platform::files::Disk;
+use saw_utils::patterns::PatternError;
 
 use super::entry::AutorunEntry;
 use super::provenance::Attribution;
@@ -75,6 +76,6 @@ pub trait SawHookScripts {
 /// command line, and the disk the payload is read from.
 pub struct ContentJudges<'a> {
     pub saw_hooks: &'a dyn SawHookScripts,
-    pub windows_shapes: &'a dyn Fn(&AutorunEntry) -> Vec<String>,
+    pub windows_shapes: &'a dyn Fn(&AutorunEntry) -> Result<Vec<String>, PatternError>,
     pub disk: &'a dyn Disk,
 }

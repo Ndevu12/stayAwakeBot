@@ -28,6 +28,7 @@ enum KeyIdentity {
     AwareDateTime(i128),
     Time(Time),
     NotANumber(Option<NodeId>),
+    Uid(u64),
 }
 
 /// Tell a key apart as Python's dict does. Takes the key and the node of a NaN that is not the
@@ -46,6 +47,7 @@ fn key_identity(key: &Value, own_nan: Option<NodeId>) -> Option<KeyIdentity> {
         Value::Date(date) => KeyIdentity::Date(*date),
         Value::DateTime(moment) => moment.utc_microseconds().map_or(KeyIdentity::NaiveDateTime(*moment), KeyIdentity::AwareDateTime),
         Value::Time(time) => KeyIdentity::Time(*time),
+        Value::Uid(number) => KeyIdentity::Uid(*number),
         Value::List(_) | Value::Map(_) | Value::Set(_) | Value::Pair(_) => return None,
     })
 }

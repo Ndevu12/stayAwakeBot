@@ -7,7 +7,7 @@ use saw_utils::characters::lowercase_text;
 use saw_utils::program_text::stripped;
 use saw_utils::shell_words::{split, Splitting};
 
-use super::settings::{environment_entries, operator_entries, repository_entries};
+use super::settings::{environment_entries, names_git_locations, operator_entries, repository_entries};
 use super::{CredentialHost, KeychainStore};
 
 /// One helper set up for github.com: where it was set, and the value that names it.
@@ -109,7 +109,7 @@ pub fn github_helpers_in(entries: &[SettingEntry]) -> PlaceHelpers {
 pub fn github_helpers(host: &CredentialHost, in_repositories: bool) -> Option<Vec<PlaceHelpers>> {
     let operator = operator_entries(host)?;
     let environment = environment_entries(host);
-    let environment_unknown = environment.is_none();
+    let environment_unknown = environment.is_none() || names_git_locations(host);
     let environment = environment.unwrap_or_default();
     let mut places: Vec<Option<Vec<SettingEntry>>> = vec![Some(Vec::new())];
     if in_repositories {

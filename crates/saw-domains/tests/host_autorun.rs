@@ -124,7 +124,7 @@ fn agent(home: &Path, name: &str, argv: &[&str]) -> AutorunEntry {
 
 fn audit(isolated: &Isolated, entries: Vec<AutorunEntry>) -> Vec<String> {
     let disk = sandboxed_disk(isolated);
-    let no_shapes = |_: &AutorunEntry| Vec::new();
+    let no_shapes = |_: &AutorunEntry| Ok(Vec::new());
     let judges = ContentJudges { saw_hooks: &NoHooks, windows_shapes: &no_shapes, disk: &disk };
     let enumerate = move |_: &mut DirectoryListing| (entries.clone(), Vec::new());
     let attribute = |_: &AutorunEntry| Unattributed;
@@ -180,7 +180,7 @@ fn an_audit_that_cannot_write_its_baseline_says_so() {
     let store = BaselineStore::for_environment(&env);
     assert_eq!(store.path, blocker.join("baseline.json"));
     let disk = sandboxed_disk(&isolated);
-    let no_shapes = |_: &AutorunEntry| Vec::new();
+    let no_shapes = |_: &AutorunEntry| Ok(Vec::new());
     let judges = ContentJudges { saw_hooks: &NoHooks, windows_shapes: &no_shapes, disk: &disk };
     let enumerate = |_: &mut DirectoryListing| (Vec::new(), Vec::new());
     let attribute = |_: &AutorunEntry| Unattributed;

@@ -2,11 +2,13 @@
 //! one in a hooks folder: whether a script claims to be saw's, and whether it is exactly a script
 //! saw or an earlier saw wrote.
 
+mod exec_bit;
 mod pieces;
 mod recognising;
 mod writing;
 
-pub use recognising::{claims_to_be_saws, is_exactly_saws};
+pub use exec_bit::honours_exec_bit;
+pub use recognising::{claims_to_be_saws, is_exactly_saws, saw_command};
 pub use writing::{render, render_earlier};
 
 /// The marker the header line of every hook script saw installs carries.
