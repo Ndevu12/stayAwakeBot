@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use saw_utils::characters::is_space;
 
 use saw_utils::data_value::Value;
+use saw_utils::html_text::unescape;
 use saw_utils::numbers::{float_from_text, int_from_text};
 
 /// The keys a launch agent re-runs and starts by.
@@ -142,10 +143,10 @@ pub fn lenient_launch_keys(text: &str) -> Option<LaunchKeys> {
     let mut rest = text;
     while !rest.is_empty() {
         let Some(at) = rest.find('<') else {
-            reader.data(&unescaped(rest));
+            reader.data(&unescape(rest));
             break;
         };
-        reader.data(&unescaped(&rest[..at]));
+        reader.data(&unescape(&rest[..at]));
         rest = &rest[at..];
         if let Some(after) = rest.strip_prefix("<![CDATA[") {
             let end = after.find("]]>").unwrap_or(after.len());
@@ -180,41 +181,4 @@ pub fn lenient_launch_keys(text: &str) -> Option<LaunchKeys> {
 
 fn tag_name(inside: &str) -> String {
     inside.split(|ch: char| is_space(ch) || ch == '/').next().unwrap_or("").to_lowercase()
-}
-
-/// Turn the character references XML defines into their characters. Takes the text. Returns it.
-fn unescaped(text: &str) -> String {
-    if !text.contains('&') {
-        return text.to_string();
-    }
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        rest = &rest[at..];
-        let end = rest.find(';').filter(|end| *end <= 12);
-        let named = end.and_then(|end| match &rest[1..end] {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            reference => reference.strip_prefix('#').and_then(|number| match number.strip_prefix(['x', 'X']) {
-                Some(hex) => u32::from_str_radix(hex, 16).ok(),
-                None => number.parse().ok(),
-            }).and_then(char::from_u32),
-        });
-        match (named, end) {
-            (Some(ch), Some(end)) => {
-                out.push(ch);
-                rest = &rest[end + 1..];
-            }
-            _ => {
-                out.push('&');
-                rest = &rest[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
 }

@@ -32,6 +32,11 @@ PLISTS = {
     "bad-integer.plist": "<plist><dict><key>Program</key><string>/opt/z</string><key>StartInterval</key><integer>ten</integer>"
                          "</dict></plist>",
     "UPPER.PLIST": "<plist><dict><key>Program</key><string>/opt/upper</string></dict></plist>",
+    "named-references.plist": " <plist><dict><key>ProgramArguments</key><array><string>/opt/&copy &amp; &notin; &notit;"
+                              " &AElig &AEligx &xyz; &ampx</string><string>&#128; &#x80; &#0; &#xD800; &#1114112;"
+                              " &#x; &#; &#1; &#65</string><string>end &am</string><string>&lt</string></array>"
+                              "</dict></plist>",
+    "reference-split-by-lt.plist": " <plist><dict><key>Program</key><string>/opt/&am< p;&#6< 5;</string></dict></plist>",
 }
 UNITS_TEXT = {
     "a.service": "[Service]\nExecStart=-@/usr/bin/run --a \\\n  --b\nExecStartPre=+/bin/true\nExecStop=\n[Install]\nWantedBy=x\n",
