@@ -124,13 +124,116 @@ fn plain_value(name: &str, data: &mut String) -> Result<Option<Value>, String> {
     }))
 }
 
+/// The options every parse takes: a document type allowed.
+fn parsing_options<'a>() -> roxmltree::ParsingOptions<'a> {
+    roxmltree::ParsingOptions { allow_dtd: true, ..roxmltree::ParsingOptions::default() }
+}
+
+/// What the document type holds that expat refuses.
+#[derive(Debug, PartialEq, Eq)]
+enum RefusedDeclaration {
+    Entity,
+    TagInAttributeDefault,
+}
+
+/// Find what the document type holds that expat refuses, outside comments, processing instructions
+/// and quoted text other than an attribute's default. Takes the text before the root element.
+/// Returns it, or None.
+fn refused_declaration(prolog: &str) -> Option<RefusedDeclaration> {
+    let (mut rest, mut in_attribute_list) = (prolog, false);
+    while let Some(ch) = rest.chars().next() {
+        let skipped = if rest.starts_with("<!--") {
+            rest.find("-->").map(|end| end + 3)
+        } else if rest.starts_with("<?") {
+            rest.find("?>").map(|end| end + 2)
+        } else if ch == '"' || ch == '\'' {
+            let end = rest[1..].find(ch).map_or(rest.len(), |end| end + 2);
+            if in_attribute_list && rest[..end].contains('<') {
+                return Some(RefusedDeclaration::TagInAttributeDefault);
+            }
+            Some(end)
+        } else if rest.starts_with("<!ENTITY") {
+            return Some(RefusedDeclaration::Entity);
+        } else {
+            if rest.starts_with("<!ATTLIST") {
+                in_attribute_list = true;
+            } else if ch == '>' {
+                in_attribute_list = false;
+            }
+            Some(ch.len_utf8())
+        };
+        rest = skipped.map_or("", |end| &rest[end..]);
+    }
+    None
+}
+
+/// Tell whether expat passes over a reference to an entity it does not know. Takes the text.
+/// Returns the answer.
+fn passes_over_unknown_entities(text: &str) -> bool {
+    let mut rest = text.trim_start();
+    if rest.starts_with("<?xml") {
+        let declaration = &rest[..rest.find("?>").unwrap_or(rest.len())];
+        let standalone = declaration.split_once("standalone").map(|(_, after)| after.trim_start());
+        let value = standalone.and_then(|after| after.strip_prefix('=')).map(|after| after.trim_start());
+        if value.is_some_and(|value| value.starts_with("\"yes\"") || value.starts_with("'yes'")) {
+            return false;
+        }
+    }
+    loop {
+        rest = rest.trim_start();
+        let end = if rest.starts_with("<!--") {
+            rest.find("-->").map(|end| end + 3)
+        } else if rest.starts_with("<?") {
+            rest.find("?>").map(|end| end + 2)
+        } else {
+            break;
+        };
+        rest = end.map_or("", |end| &rest[end..]);
+    }
+    let Some(after) = rest.strip_prefix("<!DOCTYPE") else { return false };
+    let after = after.trim_start();
+    let name_end = after.find(|ch: char| ch.is_whitespace() || ch == '[' || ch == '>').unwrap_or(after.len());
+    let named = after[name_end..].trim_start();
+    named.starts_with("SYSTEM") || named.starts_with("PUBLIC")
+}
+
+/// Find where a reference roxmltree did not know sits. Takes the text, the reference's name and its
+/// line and column. Returns the range the reference takes, or None for a reference not found there.
+fn reference_at(text: &str, name: &str, at: roxmltree::TextPos) -> Option<std::ops::Range<usize>> {
+    let line_start: usize = text.split_inclusive('\n').take(at.row as usize - 1).map(str::len).sum();
+    let column = text[line_start..].char_indices().nth(at.col as usize - 1).map(|(offset, _)| offset)?;
+    let start = line_start + column;
+    let reference = format!("&{name};");
+    text[start..].starts_with(&reference).then(|| start..start + reference.len())
+}
+
+/// Drop each reference to an entity no one defines, where expat passes over them. Takes the text.
+/// Returns the text.
+fn without_unknown_references(text: &str) -> String {
+    let mut text = text.to_string();
+    if !passes_over_unknown_entities(&text) {
+        return text;
+    }
+    for _ in 0..text.matches('&').count() {
+        let unknown = match roxmltree::Document::parse_with_options(&text, parsing_options()) {
+            Err(roxmltree::Error::UnknownEntityReference(name, at)) => reference_at(&text, &name, at),
+            _ => None,
+        };
+        let Some(range) = unknown else { break };
+        text.replace_range(range, "");
+    }
+    text
+}
+
 /// Read an XML property list. Takes its text. Returns the document's value, or why it cannot be read.
 pub fn read_xml_plist(text: &str) -> Result<Value, String> {
-    if text.contains("<!ENTITY") {
-        return Err("XML entity declarations are not supported in plist files".to_string());
+    let text = without_unknown_references(text);
+    let document = roxmltree::Document::parse_with_options(&text, parsing_options()).map_err(|error| error.to_string())?;
+    match refused_declaration(&text[..document.root_element().range().start]) {
+        Some(RefusedDeclaration::Entity) => return Err("XML entity declarations are not supported in plist files".to_string()),
+        Some(RefusedDeclaration::TagInAttributeDefault) => return Err("not well-formed (invalid token)".to_string()),
+        None => {}
     }
-    let options = roxmltree::ParsingOptions { allow_dtd: true, ..roxmltree::ParsingOptions::default() };
-    let document = roxmltree::Document::parse_with_options(text, options).map_err(|error| error.to_string())?;
     let mut reader = Reader { values: Vec::new(), open: Vec::new(), key: None, root: None };
     let mut data = String::new();
     let mut pending: Vec<(roxmltree::Node, bool)> = document.root().children().rev().map(|child| (child, false)).collect();

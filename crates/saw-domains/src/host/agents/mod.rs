@@ -14,6 +14,9 @@ use saw_platform::sandbox::paths::expand_user;
 pub use grading::{standing_of, Standing};
 
 use super::document::WHAT_A_CLEAN_AUDIT_MEANS;
+use saw_platform::files::path_text;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use super::models::{could_not_read, HygieneIssue};
 use super::outcome::CheckStopped;
 
@@ -98,11 +101,11 @@ pub fn check_agents(agents: &[Agent]) -> Result<Vec<HygieneIssue>, CheckStopped>
         let mut issue = HygieneIssue::new(
             RUNS_WITHOUT_ASKING_ID,
             "warning",
-            &format!("{} runs commands without asking", unasked.into_iter().collect::<Vec<_>>().join(", ")),
+            format!("{} runs commands without asking", unasked.into_iter().collect::<Vec<_>>().join(", ")),
             "An agent here has no approval step, so anything it proposes runs unattended.",
             "Run `saw harden`.",
         );
-        issue.reference = Some(WHAT_A_CLEAN_AUDIT_MEANS.to_string());
+        issue.reference = Some(WHAT_A_CLEAN_AUDIT_MEANS.into());
         issues.push(issue);
     }
     let mut risky = BTreeSet::new();
@@ -114,14 +117,14 @@ pub fn check_agents(agents: &[Agent]) -> Result<Vec<HygieneIssue>, CheckStopped>
             APPROVES_RISKY_ID,
             "warning",
             "An agent here may run risky commands without asking",
-            &format!("Standing approval covers {}.", risky.into_iter().collect::<Vec<_>>().join(", ")),
+            format!("Standing approval covers {}.", risky.into_iter().collect::<Vec<_>>().join(", ")),
             "Run `saw harden`.",
         );
-        issue.reference = Some(WHAT_A_CLEAN_AUDIT_MEANS.to_string());
+        issue.reference = Some(WHAT_A_CLEAN_AUDIT_MEANS.into());
         issues.push(issue);
     }
     if !unreadable.is_empty() {
-        let shown: Vec<String> = unreadable.iter().map(|path| path.display().to_string()).collect();
+        let shown: Vec<SurrogateText> = unreadable.iter().map(|path| path_text(path)).collect();
         issues.push(could_not_read(&shown));
     }
     Ok(issues)

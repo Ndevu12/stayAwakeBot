@@ -1,19 +1,21 @@
 //! Finds a planted OS service or launch agent: the reported gh-token-monitor rotation wiper and its
 //! lookalikes.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use saw_platform::files::path_text;
 use saw_platform::files::presence::{grade, Grade};
+use saw_utils::encodings::surrogate_text::{joined, SurrogateText};
 use saw_utils::characters::lowercase_text;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use super::agents::grading::pattern_stopped;
 use super::models::{could_not_read, HygieneIssue, WIPER_NOTE};
 use super::outcome::CheckStopped;
+use super::path_wording::{sorted_paths, worded, Part};
 
 /// The name the reported wiper's service carries.
 const WIPER_SERVICE_NAME: &str = "gh-token-monitor";
@@ -102,33 +104,31 @@ pub fn check_persistence(folders: &ServiceFolders) -> Result<Vec<HygieneIssue>, 
         planted.extend(planted_in(&owned, suffixes, Some(&mut unread)).map_err(pattern_stopped)?);
         planted.extend(planted_in(&other, suffixes, None).map_err(pattern_stopped)?);
     }
-    let shown: Vec<String> = unread.iter().map(|path| path.display().to_string()).collect();
+    let shown: Vec<SurrogateText> = unread.iter().map(|path| path_text(path)).collect();
     let extra: Vec<HygieneIssue> = if shown.is_empty() { Vec::new() } else { vec![could_not_read(&shown)] };
     if planted.is_empty() {
         return Ok(extra);
     }
-    let paths = |named: bool| -> BTreeSet<String> {
-        planted.iter().filter(|(_, is_named)| *is_named == named).map(|(path, _)| path.display().to_string()).collect()
-    };
+    let paths = |named: bool| sorted_paths(planted.iter().filter(|(_, is_named)| *is_named == named).map(|(path, _)| path.as_path()), ", ");
     let (named, lookalike) = (paths(true), paths(false));
-    let joined = |set: BTreeSet<String>| set.into_iter().collect::<Vec<_>>().join(", ");
     let mut what = Vec::new();
-    if !named.is_empty() {
-        what.push(format!("the reported wiper service ({})", joined(named)));
+    if !named.view().is_empty() {
+        what.push(worded(&[Part::Text("the reported wiper service ("), Part::Written(&named), Part::Text(")")]));
     }
-    if !lookalike.is_empty() {
-        what.push(format!("lookalike unit(s) to investigate ({})", joined(lookalike)));
+    if !lookalike.view().is_empty() {
+        what.push(worded(&[Part::Text("lookalike unit(s) to investigate ("), Part::Written(&lookalike), Part::Text(")")]));
     }
-    let mut issue = HygieneIssue::new(
+    let issue = HygieneIssue::new(
         "os-service-persistence",
         "warning",
         "Planted OS-service persistence (credential-rotation wiper)",
-        &format!(
-            "Found a planted OS service / launch agent — {}. It watches for credential rotation and wipes the home directory.",
-            what.join("; ")
-        ),
-        &format!("Do NOT rotate any credential yet. Remove the service/agent, rebuild from a known-clean image, then rotate LAST: {WIPER_NOTE}."),
+        worded(&[
+            Part::Text("Found a planted OS service / launch agent — "),
+            Part::Written(&joined(what.iter().map(|part| part.view()), "; ")),
+            Part::Text(". It watches for credential rotation and wipes the home directory."),
+        ]),
+        format!("Do NOT rotate any credential yet. Remove the service/agent, rebuild from a known-clean image, then rotate LAST: {WIPER_NOTE}."),
     );
-    issue.command = Some("systemctl --user disable --now <unit>\nlaunchctl bootout gui/$UID/<label> && rm ~/Library/LaunchAgents/<label>.plist".to_string());
+    let issue = issue.with_command("systemctl --user disable --now <unit>\nlaunchctl bootout gui/$UID/<label> && rm ~/Library/LaunchAgents/<label>.plist");
     Ok([vec![issue], extra].concat())
 }

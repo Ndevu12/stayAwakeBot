@@ -113,6 +113,11 @@ class HostPersistenceMatchesMain(ProbeCase):
             folder.chmod(0)
             self.addCleanup(folder.chmod, 0o755)
         cases.append(([locked, locked_system], [user_agents]))
+        undecodable = self.work / "undecodable/.config/systemd/user"
+        undecodable.mkdir(parents=True)
+        (undecodable / os.fsdecode(b"gh-token-\xff.service")).write_bytes(b"")
+        (undecodable / os.fsdecode(b"token-monitor-\xfe.timer")).write_bytes(b"")
+        cases.append(([undecodable], [self.work / "none3"]))
         requests = [{"ask": "services", "systemd": [str(p) for p in units], "launchd": [str(p) for p in launch]}
                     for units, launch in cases]
         expected = []

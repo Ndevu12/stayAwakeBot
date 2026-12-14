@@ -12,9 +12,9 @@ fn an_agent_that_asks_nothing_and_one_approving_risky_commands_are_both_reported
     let home = isolated.sandbox().env().home();
     let issues = check_agents(&installed(KNOWN_AGENTS, &home)).unwrap();
     assert_eq!(ids_of(&issues), ["agent-runs-without-asking", "agent-approves-risky-commands"]);
-    assert_eq!(issues[0].title, "Claude Code, Codex runs commands without asking");
-    assert_eq!(issues[1].detail, "Standing approval covers curl, ssh.");
-    assert_eq!(issues[1].reference.as_deref(), Some("https://saw-docs.ndevuspace.com/go/clean-audit/"));
+    assert_eq!(issues[0].title.with_surrogates_replaced(), "Claude Code, Codex runs commands without asking");
+    assert_eq!(issues[1].detail.with_surrogates_replaced(), "Standing approval covers curl, ssh.");
+    assert_eq!(issues[1].reference.as_ref().map(|text| text.with_surrogates_replaced()).as_deref(), Some("https://saw-docs.ndevuspace.com/go/clean-audit/"));
 }
 
 #[test]
@@ -23,7 +23,7 @@ fn a_nested_mode_setting_and_a_match_anything_rule_count_as_asking_nothing() {
     isolated.file("home/.cursor/cli-config.json", br#"{"approvalMode": {"mode": "Never"}}"#).unwrap();
     isolated.file("home/.claude/settings.json", br#"{"x": [{"allow": [" Bash(*) "]}]}"#).unwrap();
     let issues = check_agents(&installed(KNOWN_AGENTS, &isolated.sandbox().env().home())).unwrap();
-    assert_eq!(issues[0].title, "Claude Code, Cursor runs commands without asking");
+    assert_eq!(issues[0].title.with_surrogates_replaced(), "Claude Code, Cursor runs commands without asking");
 }
 
 #[test]
@@ -33,7 +33,7 @@ fn a_configuration_that_cannot_be_read_leaves_the_host_unknown() {
     isolated.file("home/.claude/settings.json", b"{\"allow\": [\"\xff\"]}").unwrap();
     let issues = check_agents(&installed(KNOWN_AGENTS, &isolated.sandbox().env().home())).unwrap();
     assert_eq!(ids_of(&issues), ["persistence-surface-unverified"]);
-    assert!(issues[0].detail.contains(&broken.display().to_string()));
+    assert!(issues[0].detail.with_surrogates_replaced().contains(&broken.display().to_string()));
 }
 
 #[test]

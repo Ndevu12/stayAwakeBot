@@ -28,15 +28,15 @@ fn the_wiper_unit_and_a_lookalike_are_named() {
     let issues = check_persistence(&folders).unwrap();
     assert_eq!(ids_of(&issues), ["os-service-persistence"]);
     assert_eq!(
-        issues[0].detail,
+        issues[0].detail.with_surrogates_replaced(),
         format!(
             "Found a planted OS service / launch agent — the reported wiper service ({}); lookalike unit(s) to investigate ({}). It watches for credential rotation and wipes the home directory.",
             named.display(),
             lookalike.display()
         )
     );
-    assert!(issues[0].remediation.starts_with("Do NOT rotate any credential yet."));
-    assert!(issues[0].command.as_deref().unwrap().starts_with("systemctl --user disable --now <unit>\n"));
+    assert!(issues[0].remediation.with_surrogates_replaced().starts_with("Do NOT rotate any credential yet."));
+    assert!(issues[0].command.as_ref().map(|text| text.with_surrogates_replaced()).as_deref().unwrap().starts_with("systemctl --user disable --now <unit>\n"));
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn a_planted_macos_launch_agent_is_found_on_fixture_data() {
     isolated.file("home/Library/LaunchAgents/com.apple.plist", b"").unwrap();
     let folders = ServiceFolders { systemd_units: Vec::new(), launch_agents: vec![folders(&isolated).launch_agents[0].clone()] };
     let issues = check_persistence(&folders).unwrap();
-    assert!(issues[0].detail.contains(&format!("the reported wiper service ({})", agent.display())));
+    assert!(issues[0].detail.with_surrogates_replaced().contains(&format!("the reported wiper service ({})", agent.display())));
 }
 
 #[cfg(unix)]
@@ -68,8 +68,8 @@ fn an_unreadable_user_folder_leaves_the_host_unknown_and_a_system_one_does_not()
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     assert_eq!(ids_of(&issues), ["persistence-surface-unverified"]);
-    assert!(issues[0].detail.contains(&user.display().to_string()));
-    assert!(!issues[0].detail.contains(&system.display().to_string()));
+    assert!(issues[0].detail.with_surrogates_replaced().contains(&user.display().to_string()));
+    assert!(!issues[0].detail.with_surrogates_replaced().contains(&system.display().to_string()));
 }
 
 #[test]

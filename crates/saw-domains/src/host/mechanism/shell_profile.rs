@@ -10,6 +10,7 @@ use super::signals::{first_characters, runs_fetched_or_scratch_code};
 use super::text_ignoring_bad_bytes;
 use crate::host::models::{HygieneIssue, WIPER_NOTE};
 use crate::host::outcome::CheckStopped;
+use crate::host::path_wording::{worded, Part};
 
 const BASH_STARTUP_FILES: &[&str] = &[".bashrc", ".bash_profile", ".bash_login", ".profile"];
 const ZSH_STARTUP_FILES: &[&str] = &[".zshrc", ".zprofile", ".zshenv", ".zlogin"];
@@ -81,17 +82,19 @@ pub fn check_shell_profile(locations: &[PathBuf]) -> Result<Vec<HygieneIssue>, C
         if hits.is_empty() {
             continue;
         }
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let name = Path::new(path.file_name().unwrap_or_default());
+        let shown_hits = hits.iter().take(5).cloned().collect::<Vec<_>>().join("; ");
         issues.push(HygieneIssue::new(
             "shell-profile-fetch-exec",
             "warning",
-            &format!("Fetch-to-shell backdoor in {name}"),
-            &format!(
-                "{} runs a network-fetch-piped-to-shell / decode-exec line on every shell — {}. A legitimate startup file does not download-and-execute code (T1546.004).",
-                path.display(),
-                hits.iter().take(5).cloned().collect::<Vec<_>>().join("; ")
-            ),
-            &format!("Open the file, remove the offending line(s), and treat the host as possibly compromised — {WIPER_NOTE} (neutralize before rotating)."),
+            worded(&[Part::Text("Fetch-to-shell backdoor in "), Part::Path(name)]),
+            worded(&[
+                Part::Path(&path),
+                Part::Text(" runs a network-fetch-piped-to-shell / decode-exec line on every shell — "),
+                Part::Text(&shown_hits),
+                Part::Text(". A legitimate startup file does not download-and-execute code (T1546.004)."),
+            ]),
+            format!("Open the file, remove the offending line(s), and treat the host as possibly compromised — {WIPER_NOTE} (neutralize before rotating)."),
         ));
     }
     Ok(issues)

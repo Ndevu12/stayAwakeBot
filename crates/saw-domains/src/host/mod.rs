@@ -11,5 +11,6 @@ pub mod mechanism;
 pub mod models;
 pub mod os_service;
 pub mod outcome;
+pub mod path_wording;
 pub mod risky_commands;
 pub mod staging_kit;
