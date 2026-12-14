@@ -32,6 +32,17 @@ fn a_utf8_environment_answers_as_it_did() {
     assert_eq!(from_text.get("SAW_PROBE_VARIABLE").as_deref(), Some("/p/q"));
 }
 
+#[test]
+fn a_name_is_keyed_the_way_os_environ_keys_it_here() {
+    use saw_platform::env::environment_key;
+    let keyed = environment_key(std::ffi::OsStr::new("Git_Dir"));
+    if cfg!(windows) {
+        assert_eq!(keyed, OsString::from("GIT_DIR"));
+    } else {
+        assert_eq!(keyed, OsString::from("Git_Dir"));
+    }
+}
+
 #[cfg(unix)]
 mod not_utf8 {
     use std::ffi::OsString;

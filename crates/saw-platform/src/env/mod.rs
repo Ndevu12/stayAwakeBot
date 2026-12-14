@@ -3,6 +3,8 @@
 mod home;
 mod names;
 
+pub use names::environment_key;
+
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
@@ -82,7 +84,7 @@ impl Environment {
     /// `os.environ` keys it, a later variable replacing an earlier one of the same key. Takes them.
     /// Returns the environment.
     pub fn from_os_variables(given: impl IntoIterator<Item = (OsString, OsString)>) -> Environment {
-        let os_variables: BTreeMap<OsString, OsString> = given.into_iter().map(|(name, value)| (names::key_of(&name), value)).collect();
+        let os_variables: BTreeMap<OsString, OsString> = given.into_iter().map(|(name, value)| (environment_key(&name), value)).collect();
         let variables = os_variables
             .iter()
             .filter_map(|(name, value)| Some((name.to_str()?.to_string(), value.to_str()?.to_string())))
@@ -103,7 +105,7 @@ impl Environment {
     /// Read one variable in the operating system's form. Takes its name. Returns the value, or none
     /// when it is unset.
     pub fn os_value(&self, name: &str) -> Option<&OsStr> {
-        self.os_variables.get(&names::key_of(OsStr::new(name))).map(OsString::as_os_str)
+        self.os_variables.get(&environment_key(OsStr::new(name))).map(OsString::as_os_str)
     }
 
     /// Read one variable as Python's `os.environ` holds it. Takes its name. Returns the value, or
@@ -131,7 +133,7 @@ impl Environment {
 
     /// Read one variable, trimmed. Takes its name. Returns the value, or none when it is unset or blank.
     pub fn get(&self, name: &str) -> Option<String> {
-        let value = self.variables.get(names::key_of(OsStr::new(name)).to_str()?)?.trim_matches(is_space);
+        let value = self.variables.get(environment_key(OsStr::new(name)).to_str()?)?.trim_matches(is_space);
         (!value.is_empty()).then(|| value.to_string())
     }
 

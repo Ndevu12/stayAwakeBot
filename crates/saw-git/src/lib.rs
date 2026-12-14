@@ -26,7 +26,7 @@ pub mod waiting;
 pub mod went_in;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -35,6 +35,7 @@ pub use contexts::Context;
 pub use notice::Notice;
 pub use program::{is_standin, real_git};
 
+use saw_platform::env::environment_key;
 use saw_platform::programs::{self, Finished, Invocation, RunError};
 
 pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -142,7 +143,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
         return refuse("paths are given only after `--`".into());
     }
-    let private_index = request.env.is_some_and(|env| env.get(OsStr::new("GIT_INDEX_FILE")).is_some_and(|v| !v.is_empty()));
+    let private_index = request.env.is_some_and(|env| env.iter().any(|(key, value)| environment_key(key) == "GIT_INDEX_FILE" && !value.is_empty()));
     let verdict = allowlist::judge(request.context, &request.args, private_index);
     if !verdict.refusal.is_empty() {
         return refuse(verdict.refusal);

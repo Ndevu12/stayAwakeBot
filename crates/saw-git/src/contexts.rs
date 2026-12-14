@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
+use saw_platform::env::environment_key;
+
 /// Where a context may run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Where {
@@ -137,7 +139,8 @@ fn is_one_of(key: &OsStr, names: &[&str]) -> bool {
     key.to_str().is_some_and(|key| names.contains(&key))
 }
 
-/// Build the environment git runs in. Takes the context, the inherited environment, the caller's
+/// Build the environment git runs in, each variable's name first keyed the way `os.environ` keys it
+/// on this system. Takes the context, the inherited environment, the caller's
 /// environment or none, the variables the operator's own command names its repository with or
 /// none, whether the command reads the operator's configuration, and saw's neutral folder or none.
 /// Returns the environment.
@@ -150,6 +153,14 @@ pub fn child_env(
     neutral: Option<&Path>,
 ) -> BTreeMap<OsString, OsString> {
     let scopes = operator_scopes.unwrap_or(context.operator_scopes());
+    let keyed = |given: &BTreeMap<OsString, OsString>| -> BTreeMap<OsString, OsString> {
+        given.iter().map(|(key, value)| (environment_key(key), value.clone())).collect()
+    };
+    let inherited = &keyed(inherited);
+    let callers = callers.map(keyed);
+    let callers = callers.as_ref();
+    let operator_repository_variables = operator_repository_variables.map(keyed);
+    let operator_repository_variables = operator_repository_variables.as_ref();
     let source = callers.unwrap_or(inherited);
     let mut out = BTreeMap::new();
     for (key, value) in source {
