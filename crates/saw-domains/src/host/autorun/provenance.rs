@@ -6,11 +6,10 @@ use std::path::Path;
 use saw_platform::env::Environment;
 use saw_platform::files::Disk;
 use saw_platform::programs::Asker;
+use saw_utils::pathsafe::{comparable_windows_path, is_windows_path};
 use saw_utils::patterns::PatternError;
 use saw_utils::posix_paths::{code_points, normalised};
 use saw_utils::program_text::{decoded_text, split_lines, stripped};
-
-use super::windows_paths::{comparable_windows_path, is_windows_path};
 
 /// The location of an entry that is a git hook.
 pub const GIT_HOOK_LOCATION: &str = "git-hook";
@@ -104,7 +103,7 @@ fn holds_part(low: &str, parts: &[&str]) -> bool {
 /// Grade where a program lives. Takes its path, the environment and the disk. Returns the grade.
 pub fn classify_path(exec_path: &str, env: &Environment, disk: &dyn Disk) -> Result<PathClass, PatternError> {
     if is_windows_path(exec_path)? {
-        let low = comparable_windows_path(exec_path, env)?;
+        let low = comparable_windows_path(exec_path, env.variables())?;
         if WINDOWS_UNTRUSTED_ROOTS.iter().any(|root| low.starts_with(root)) || holds_part(&low, &WINDOWS_UNTRUSTED_PARTS) {
             return Ok(PathClass::Untrusted);
         }
