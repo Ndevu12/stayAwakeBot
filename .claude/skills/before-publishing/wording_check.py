@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Check the words a change adds that a person reads against the communication rules.
+
+    git diff origin/<base> > change.diff
+    python3 .claude/skills/before-publishing/wording_check.py change.diff
+    python3 .claude/skills/before-publishing/wording_check.py body.md
+
+Reads a diff, a pull request body or a commit message. Prints each line that breaks a rule, with
+the rule, and the count. Exits 1 when any does, and 2 when nothing was read.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import sys
+from functools import cache
+from pathlib import Path
+
+CAMPAIGN_DIGESTS = {
+    "0ef64333ca14f7fabc023ea8", "306b5d70ed51e569a2311295", "2e36fab89686adf48ac4b1b6",
+    "3e6363f467cb4f829197f939", "2a238b4bba65bf8fed7ab754", "fb809e903dad7d321ef2cd0c",
+    "c24cb64e29d51fb1f7acc544", "0d36995e7f2ead5e9c1f33ee",
+}
+CAMPAIGN_LENGTHS = (7, 9, 10, 11)
+RULES = [
+    ("'honest' framing", re.compile(r"\bhonest(?:y|ly)?\b", re.I)),
+    ("claims saw scan covers the host (saw audit does)", re.compile(
+        r"saw scan`?\W{0,6}[^\n]{0,80}\b(?:and|the|this)\s+host\b", re.I)),
+    ("claims the fix opens a pull request (only --pr does)", re.compile(
+        r"\bthe fix opens as a pull request\b|saw fix`?\s+opens\s+a\s+pull request", re.I)),
+    ("says what saw does not look at", re.compile(
+        r"\b(?:not|never|wasn't|weren't|isn't|cannot|can't)\s+(?:be\s+|been\s+)?(?:content.?)?"
+        r"(?:read|scanned|walked|examined|looked at|checked|searched|graded|followed|covered)\b(?=[^.]*\byet\b)"
+        r"|\b(?:not|never|wasn't|weren't|isn't)\s+(?:been\s+)?(?:content.?)?"
+        r"(?:read|scanned|walked|examined|looked at|checked|searched|graded|followed|covered)\b"
+        r"|\bun(?:checked|scanned|ported|covered)\b|\bpass(?:es|ing)? over\b", re.I)),
+    ("maps where saw looks", re.compile(
+        r"\bonly (?:the )?(?:entry points?|dependency entry|working tree|entries|identity)\b"
+        r"|\bevery file of\b|\bin full\b.*\b(?:node_modules|packages)\b|\bstandard exclusions\b", re.I)),
+    ("analyst vocabulary", re.compile(
+        r"\bheuristic match|\bsignature id\b|\bsha256:|\bpreview=|\bcorroborat|\bfingerprint(?:ed)? match\b"
+        r"|\bintent/capability|\bcapabilit(?:y|ies) matrix|\bhost denials?\b|\bread-?back\b"
+        r"|\bexec surface\b|\breachable from (?:a|the|any) ref\b|\bdangling\b|\btree-?ish\b", re.I)),
+    ("shouted internal word", re.compile(r"\b(?:STORE|GRADED|NOT verified)\b")),
+    ("tells how saw decides (a number that sets behaviour)", re.compile(
+        r"\b(?:more|fewer|less) than \d+\b|\bover \d+ (?:targets|repositor|findings|lines|bytes)\b"
+        r"|\bthreshold\b|\b\d+ (?:targets|findings and advisories)\b", re.I)),
+    ("names saw's own state or a guarded place", re.compile(
+        r"~/\.local/state/saw|\.local/state|xdg_|/saw/(?:captured|cache)|scan cache|hook-warnings-shown"
+        r"|set.?aside folder|quarantine", re.I)),
+    ("internal word", re.compile(r"\bspill(?:s|ed)?\b|\bboard mode\b|\bsink\b(?!s\.md)", re.I)),
+    ("a limit that sets behaviour, formatted in", re.compile(
+        r"\b(?:after|within|over|under|at most|up to)\s+\{[^}]+\}\s?(?:s|sec|seconds|ms|bytes|KB|MB|files|lines)\b", re.I)),
+    ("exit code in operator text", re.compile(r"\bexit (?:code|status)\b|\becho \$\?|\breturns? [0-3]\b", re.I)),
+    ("commentary on the tool", re.compile(
+        r"\bsaw (?:cannot|can't|could not|is unable|may have failed|checks itself|checking itself)\b"
+        r"|\bnot fully protected\b|\bfailing closed\b", re.I)),
+]
+USER_FACING = re.compile(
+    r"^(?:CHANGELOG\.md|README\.md|SUPPORT\.md|docs/.*|\.claude/skills/.*\.md|src/stayawake/.*\.(?:py|ya?ml)"
+    r"|tests/.*\.py|crates/.*\.rs)$")
+CODE = re.compile(r"^(?:src|crates)/")
+DETECTION_DATA = re.compile(r"\s*(?:pattern|prefilter):")
+STRING = re.compile(r"""(?:f|rf|fr|r|b)?(["'])((?:\\.|(?!\1).)*)\1""")
+TEST_NAME = re.compile(r"\s*(?:def (test_\w+)|class (Test\w+)|(?:pub )?fn ([a-z]\w+_\w+)\s*\()")
+RUST_STRING = re.compile(r'"((?:\\.|[^"\\])*)"')
+PLACEHOLDER = re.compile(r"\{[^{}]*\}")
+SPLIT_STRING = re.compile(r"""(["'])\s*\n\s*[rRfFbBuU]{0,2}\1""")
+TRIPLE_QUOTE = '"' * 3
+MAINS_SOURCE = Path(__file__).resolve().parents[3] / "src" / "stayawake"
+
+
+def names_a_campaign(text: str) -> bool:
+    """Tell whether text names a known campaign. Takes the text. Returns the answer."""
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    for joined in words + [first + second for first, second in zip(words, words[1:])]:
+        for length in CAMPAIGN_LENGTHS:
+            for start in range(len(joined) - length + 1):
+                digest = hashlib.sha256(joined[start:start + length].encode()).hexdigest()[:24]
+                if digest in CAMPAIGN_DIGESTS:
+                    return True
+    return False
+
+
+@cache
+def mains_words() -> str:
+    """Read main's source, the words the rebuild copies, with each string split across lines joined.
+    Returns its text, or "" without it."""
+    source = "\n".join(path.read_text(errors="replace") for path in sorted(MAINS_SOURCE.rglob("*.py")))
+    return SPLIT_STRING.sub("", source)
+
+
+def is_mains_wording(text: str) -> bool:
+    """Tell whether a printed string is one main prints. Takes its text. Returns the answer."""
+    longest = max(PLACEHOLDER.split(text), key=len).strip()
+    return len(longest) >= 12 and longest in mains_words()
+
+
+def user_text(path: str, line: str) -> str:
+    """Return the part of an added line a person reads. Takes its path and the line. Returns the
+    text, or "" for none."""
+    if path.endswith(".md") or path.startswith("docs/"):
+        return line
+    if path.endswith((".yml", ".yaml")):
+        found = re.match(r"\s*(?:shown_as|description|- id):\s*(.*)", line)
+        return found.group(1) if found else ""
+    if path.startswith("tests/") or "/tests/" in path:
+        found = TEST_NAME.match(line)
+        return " ".join(group.replace("_", " ") for group in found.groups() if group) if found else ""
+    if line.lstrip().startswith(("#", TRIPLE_QUOTE, "'" * 3, "//")):
+        return ""
+    if path.endswith(".rs"):
+        return " ".join(match.group(1) for match in RUST_STRING.finditer(line) if " " in match.group(1))
+    return " ".join(match.group(2) for match in STRING.finditer(line) if " " in match.group(2))
+
+
+def main(diff_path: str) -> int:
+    raws = open(diff_path, encoding="utf-8", errors="replace").read().splitlines(keepends=True)
+    if not any(raw.startswith("+++ b/") for raw in raws):
+        raws = ["+++ b/PR-TEXT.md\n"] + ["+" + raw for raw in raws]
+    path, broken, checked = None, 0, 0
+    for raw in raws:
+        if raw.startswith("+++ b/"):
+            path = raw[6:].strip()
+            continue
+        if not raw.startswith("+") or raw.startswith("+++") or not path:
+            continue
+        if path != "PR-TEXT.md" and not USER_FACING.match(path):
+            continue
+        checked += 1
+        line = raw[1:].rstrip("\n")
+        if CODE.match(path) and not DETECTION_DATA.match(line) and names_a_campaign(line):
+            broken += 1
+            print(f"{path}: [names a campaign, in code or a comment] {line.strip()[:160]}")
+            continue
+        text = user_text(path, line)
+        if text and names_a_campaign(text):
+            broken += 1
+            print(f"{path}: [names a campaign] {text.strip()[:160]}")
+        operator_text = not CODE.match(path) and not path.startswith("tests/")
+        copied = path.startswith("crates/") and "/tests/" not in path and is_mains_wording(text)
+        for name, rule in RULES:
+            if copied:
+                break
+            if name.startswith("exit code") and not operator_text:
+                continue
+            if text and rule.search(text):
+                broken += 1
+                print(f"{path}: [{name}] {text.strip()[:160]}")
+    print(f"{checked} line(s) checked; {broken} break a rule")
+    if not checked:
+        print("NOTHING WAS CHECKED: no added line under a user-facing path. This is not a pass.")
+        return 2
+    return 1 if broken else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))
