@@ -181,7 +181,7 @@ fn git_is_asked_with_messages_untranslated_and_the_search_crossing_filesystems()
         assert_eq!(invocation.env.get(ACROSS_FILESYSTEMS).map(String::as_str), Some(spelled));
         assert_eq!(invocation.env.get(MESSAGE_LANGUAGE), None);
         assert_eq!(&invocation.args[invocation.args.len() - ASKED.len()..], ASKED);
-        assert_eq!(invocation.args[..2], ["-C".to_string(), plain.display().to_string()]);
+        assert_eq!(invocation.leading_args[..2], [std::ffi::OsString::from("-C"), plain.as_os_str().to_os_string()]);
     }
 }
 

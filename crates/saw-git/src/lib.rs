@@ -26,6 +26,7 @@ pub mod waiting;
 pub mod went_in;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -152,11 +153,12 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     let Some(git) = git else { return Err(GitError::NoGit) };
     let mut args = Vec::new();
+    let mut leading_args = Vec::new();
     if let Some(repo) = request.repo {
-        args.extend(["-C".to_string(), repo.display().to_string()]);
+        leading_args.extend([OsString::from("-C"), repo.as_os_str().to_os_string()]);
     }
     if !verdict.reads_configuration {
-        args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
+        leading_args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
     }
     args.extend(callers_globals);
     args.push(sub);
@@ -172,6 +174,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         cwd: request.repo.is_none().then(|| folders.neutral.clone()),
         stdin: request.stdin.clone(),
         timeout: request.timeout,
+        leading_args,
     })
 }
 
