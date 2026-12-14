@@ -61,10 +61,10 @@ fn usable_prefix(raw: &str, windows: bool) -> bool {
     if raw.trim().is_empty() {
         return false;
     }
-    if windows {
-        return windows_paths::is_absolute(raw) && windows_paths::normalised(raw) == raw;
-    }
     let points = code_points(raw);
+    if windows {
+        return windows_paths::is_absolute(&points) && windows_paths::normalised(&points) == points;
+    }
     raw.starts_with('/') && normalised(&points) == points
 }
 

@@ -59,5 +59,7 @@ pub fn host_name() -> Option<SurrogateText> {
     if filled == 0 {
         return None;
     }
-    Some(crate::files::presence::wide_text(&buffer[..size as usize]))
+    use std::os::windows::ffi::OsStringExt;
+    let name = std::ffi::OsString::from_wide(&buffer[..size as usize]);
+    Some(crate::files::path_text(std::path::Path::new(&name)))
 }

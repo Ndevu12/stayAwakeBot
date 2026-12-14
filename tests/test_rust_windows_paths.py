@@ -12,7 +12,7 @@ from tests.support.rust_probe import ProbeCase
 
 _PREFIXES = ("", "C:", "c:", "C:\\", "c:/", "\\", "/", "\\\\", "//", "\\\\server\\share", "//server/share\\",
              "\\\\server", "\\\\?\\C:\\", "\\\\?\\UNC\\srv\\shr", "\\\\?\\unc\\srv", "\\\\.\\device\\", "\\\\?\\",
-             "\\\\.\\", "D:", "\\\\a\\b\\c", "\\\\?\\Volume{x}\\", "/\\host/share")
+             "\\\\.\\", "D:", "\\\\a\\b\\c", "\\\\?\\Volume{x}\\", "/\\host/share", "::")
 _PARTS = ("a", "B", "..", ".", "", "x.txt", ".hidden", "y.", "..z", "\u540d", "\u03a3\u0391\u03a3", "\u0130", "\udcff",
           "c:", "con", "a b", "\u00df", "Node_Modules")
 _SEPARATORS = ("\\", "/", "\\\\", "/\\")
