@@ -1,14 +1,14 @@
 //! The autorun monitor: the baseline across runs, the grading of start-up entries, and the audit
 //! probe that ties them together.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_domains::host::autorun::baseline::{load_baseline, BaselineStatus, BaselineStore};
 use saw_domains::host::autorun::entry::{AutorunEntry, DirectoryListing, LAUNCH_AGENT};
 use saw_domains::host::autorun::grade::{shell_command_lines, AttributionFacts, ContentJudges, SawHookScripts, FOOTHOLD_ID, REVIEW_ID};
 use saw_domains::host::autorun::{check_autorun, AutorunSources, BASELINE_TAMPERED_ID, BASELINE_UNSAVED_ID};
-use saw_domains::host::models::ids_of;
-use saw_platform::files::LocalDisk;
+use saw_domains::host::models::{ids_of, SCRATCH_ROOTS};
+use saw_platform::files::{Disk, LocalDisk};
 use saw_platform::sandbox::Isolated;
 
 struct Unattributed;
@@ -39,6 +39,47 @@ impl SawHookScripts for NoHooks {
     }
 }
 
+/// The disk confined to a sandbox: a path outside the sandbox's root reads like a missing file, and
+/// the audit never looks at the host for an entry that names a host path.
+struct SandboxedDisk {
+    local: LocalDisk,
+    root: PathBuf,
+}
+
+impl SandboxedDisk {
+    fn inside(&self, path: &str) -> bool {
+        Path::new(&self.local.expand_user(path)).starts_with(&self.root)
+    }
+}
+
+impl Disk for SandboxedDisk {
+    fn real_path(&self, path: &str) -> String {
+        if self.inside(path) { self.local.real_path(path) } else { path.to_string() }
+    }
+    fn expand_user(&self, path: &str) -> String {
+        self.local.expand_user(path)
+    }
+    fn home(&self) -> String {
+        self.local.home()
+    }
+    fn size(&self, path: &str) -> Option<u64> {
+        self.inside(path).then(|| self.local.size(path)).flatten()
+    }
+    fn is_regular_file(&self, path: &str) -> bool {
+        self.inside(path) && self.local.is_regular_file(path)
+    }
+    fn read_regular_text(&self, path: &str) -> Option<String> {
+        self.inside(path).then(|| self.local.read_regular_text(path)).flatten()
+    }
+    fn others_may_write(&self, path: &str) -> bool {
+        self.inside(path) && self.local.others_may_write(path)
+    }
+}
+
+fn sandboxed_disk(isolated: &Isolated) -> SandboxedDisk {
+    SandboxedDisk { local: LocalDisk::new(isolated.sandbox().env().home()), root: isolated.root().to_path_buf() }
+}
+
 fn agent(home: &Path, name: &str, argv: &[&str]) -> AutorunEntry {
     let mut entry = AutorunEntry::new(LAUNCH_AGENT, home.join(name));
     entry.argv = argv.iter().map(|word| word.to_string()).collect();
@@ -46,8 +87,7 @@ fn agent(home: &Path, name: &str, argv: &[&str]) -> AutorunEntry {
 }
 
 fn audit(isolated: &Isolated, entries: Vec<AutorunEntry>) -> Vec<String> {
-    let home = isolated.sandbox().env().home();
-    let disk = LocalDisk::new(home);
+    let disk = sandboxed_disk(isolated);
     let no_shapes = |_: &AutorunEntry| Vec::new();
     let judges = ContentJudges { saw_hooks: &NoHooks, windows_shapes: &no_shapes, disk: &disk };
     let enumerate = move |_: &mut DirectoryListing| (entries.clone(), Vec::new());
@@ -71,7 +111,8 @@ fn a_first_run_is_quiet_and_a_new_entry_on_the_next_run_is_reviewed() {
 fn a_command_run_from_a_scratch_folder_is_a_foothold_on_the_first_run() {
     let isolated = Isolated::new("autorun-scratch").expect("sandbox");
     let home = isolated.sandbox().env().home();
-    assert_eq!(audit(&isolated, vec![agent(&home, "x.plist", &["/bin/bash", "-l", "-c", "/tmp/.x/run"])]), vec![FOOTHOLD_ID]);
+    let scratch_payload = format!("{}/.x/run", SCRATCH_ROOTS[0]);
+    assert_eq!(audit(&isolated, vec![agent(&home, "x.plist", &["/bin/bash", "-l", "-c", &scratch_payload])]), vec![FOOTHOLD_ID]);
 }
 
 #[test]
@@ -102,7 +143,7 @@ fn an_audit_that_cannot_write_its_baseline_says_so() {
     let env = saw_platform::env::Environment::from_variables(variables);
     let store = BaselineStore::for_environment(&env);
     assert_eq!(store.path, blocker.join("baseline.json"));
-    let disk = LocalDisk::new(env.home());
+    let disk = sandboxed_disk(&isolated);
     let no_shapes = |_: &AutorunEntry| Vec::new();
     let judges = ContentJudges { saw_hooks: &NoHooks, windows_shapes: &no_shapes, disk: &disk };
     let enumerate = |_: &mut DirectoryListing| (Vec::new(), Vec::new());
@@ -113,8 +154,8 @@ fn an_audit_that_cannot_write_its_baseline_says_so() {
 
 #[test]
 fn a_heredoc_body_is_data_and_an_unterminated_one_is_read_as_commands() {
-    let lines = shell_command_lines("cat <<EOF\n/tmp/data\nEOF\n/tmp/run").expect("patterns answer");
-    assert!(lines.contains(&"/tmp/run".to_string()) && !lines.contains(&"/tmp/data".to_string()));
-    let open = shell_command_lines("cat <<EOF\n/tmp/data").expect("patterns answer");
-    assert!(open.contains(&"/tmp/data".to_string()));
+    let lines = shell_command_lines("cat <<EOF\n/srv/data\nEOF\n/srv/run").expect("patterns answer");
+    assert!(lines.contains(&"/srv/run".to_string()) && !lines.contains(&"/srv/data".to_string()));
+    let open = shell_command_lines("cat <<EOF\n/srv/data").expect("patterns answer");
+    assert!(open.contains(&"/srv/data".to_string()));
 }
