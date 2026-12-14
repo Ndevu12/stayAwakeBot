@@ -10,24 +10,63 @@ use crate::git_dir_pointers::{common_dir_as_git_reads, gitfile_target_as_git_rea
 
 pub const MAX_WAIT_FILES: usize = 256;
 
-/// Tell whether every git command in a repository would wait on its configuration. Takes the git
-/// handle and the repository. Returns the answer, false when it cannot be said.
+/// Tell whether every git command in a repository would wait on its configuration, or on the
+/// `HEAD` or `commondir` of its git directory. Takes the git handle and the repository. Returns the
+/// answer, false when it cannot be said.
 pub fn config_waits(git: &Git, start: &Path) -> bool {
     let Some(git_dir) = plain_git_dir(start) else { return false };
-    let Some(common) = common_dir_as_git_reads(&git_dir) else { return false };
-    let mut budget = MAX_WAIT_FILES;
-    waits_on(git, &common.join("config"), &mut HashSet::new(), &mut budget, 0) == Some(true)
+    match read_as_git_reads(&git_dir) {
+        GitDirectoryReading::Waits => true,
+        GitDirectoryReading::NotOne => false,
+        GitDirectoryReading::Common(common) => {
+            let mut budget = MAX_WAIT_FILES;
+            owned_by_this_user(&git_dir) && waits_on(git, &common.join("config"), &mut HashSet::new(), &mut budget, 0) == Some(true)
+        }
+    }
 }
 
 fn plain_git_dir(start: &Path) -> Option<PathBuf> {
     let top = fs::canonicalize(start).ok()?;
     let dot_git = top.join(".git");
-    let git_dir = match fs::symlink_metadata(&dot_git) {
-        Ok(found) if found.is_dir() => dot_git,
-        Ok(_) => gitfile_target_as_git_reads(&dot_git)?,
-        Err(_) => top,
-    };
-    (is_git_directory(&git_dir) && owned_by_this_user(&git_dir)).then_some(git_dir)
+    match fs::symlink_metadata(&dot_git) {
+        Ok(found) if found.is_dir() => Some(dot_git),
+        Ok(_) => gitfile_target_as_git_reads(&dot_git),
+        Err(_) => Some(top),
+    }
+}
+
+/// What git finds when it reads a folder for a git directory.
+enum GitDirectoryReading {
+    /// A git directory, and the common directory it shares.
+    Common(PathBuf),
+    /// git opening `HEAD` or `commondir` waits for a writer.
+    Waits,
+    /// No git directory.
+    NotOne,
+}
+
+/// Read a folder in the order git 2.56.1's `is_git_directory` reads it (git/git tag v2.56.1, commit
+/// 766ce5124ba6, `setup.c` 413-451), deciding from file metadata alone, with no file opened.
+/// `validate_headref` (350-400) looks at `HEAD` with `lstat` and opens anything but a link (373):
+/// opening a pipe waits for a writer. The `commondir` reader opens anything `lstat` finds, a link
+/// followed (328-329, `strbuf.c` `strbuf_read_file` 776-794). git's discovery reads a git directory
+/// this way before it checks the folder's owner (1641 before 1677, 1700 before 1705). Takes the
+/// folder. Returns what git finds.
+fn read_as_git_reads(path: &Path) -> GitDirectoryReading {
+    let head = path.join("HEAD");
+    if is_pipe_at_name(&head) {
+        return GitDirectoryReading::Waits;
+    }
+    if !valid_head(&head) {
+        return GitDirectoryReading::NotOne;
+    }
+    if is_pipe(&path.join("commondir")) {
+        return GitDirectoryReading::Waits;
+    }
+    match common_dir_as_git_reads(path) {
+        Some(common) if common.join("objects").is_dir() && common.join("refs").is_dir() => GitDirectoryReading::Common(common),
+        _ => GitDirectoryReading::NotOne,
+    }
 }
 
 #[cfg(unix)]
@@ -49,9 +88,10 @@ fn regular_text(path: &Path) -> Option<String> {
 }
 
 /// Tell whether a path is a git directory: a `HEAD` git accepts, and `objects` and `refs` folders
-/// in the common directory its `commondir` names. Takes the path. Returns the answer.
+/// in the common directory its `commondir` names. Takes the path. Returns the answer, false for a
+/// folder git waits on.
 pub fn is_git_directory(path: &Path) -> bool {
-    common_dir_as_git_reads(path).is_some_and(|common| valid_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
+    matches!(read_as_git_reads(path), GitDirectoryReading::Common(_))
 }
 
 fn valid_head(head: &Path) -> bool {
@@ -74,6 +114,17 @@ fn is_pipe(path: &Path) -> bool {
 
 #[cfg(not(unix))]
 fn is_pipe(_path: &Path) -> bool {
+    false
+}
+
+#[cfg(unix)]
+fn is_pipe_at_name(path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_fifo())
+}
+
+#[cfg(not(unix))]
+fn is_pipe_at_name(_path: &Path) -> bool {
     false
 }
 

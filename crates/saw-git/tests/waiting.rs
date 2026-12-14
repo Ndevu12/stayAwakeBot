@@ -1,5 +1,6 @@
-//! Tests for telling whether git would wait on a repository's configuration, reaching the git
-//! directory through `.git` and `commondir` pointer files read exactly the way git 2.56.1 reads them.
+//! Tests for telling whether git would wait on a repository's configuration or on its git
+//! directory's `HEAD` or `commondir`, reaching the git directory through `.git` and `commondir`
+//! pointer files read exactly the way git 2.56.1 reads them.
 
 #![cfg(unix)]
 
@@ -8,7 +9,7 @@ use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
-use saw_git::waiting::config_waits;
+use saw_git::waiting::{config_waits, is_git_directory};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -125,4 +126,71 @@ fn a_commondir_that_is_a_broken_link_is_not_said_to_wait() {
     fs::remove_file(linked.join("commondir")).unwrap();
     std::os::unix::fs::symlink("nowhere", linked.join("commondir")).unwrap();
     assert!(!waits_through(&isolated, b"gitdir: ../common/worktrees/w\n"));
+}
+
+/// Make a git directory at `relative` with a regular, empty configuration.
+fn quiet_git_dir(isolated: &Isolated, relative: &str) -> PathBuf {
+    let git_dir = isolated.folder(relative).unwrap();
+    for folder in ["objects", "refs"] {
+        fs::create_dir_all(git_dir.join(folder)).unwrap();
+    }
+    fs::write(git_dir.join("HEAD"), b"ref: refs/heads/main\n").unwrap();
+    fs::write(git_dir.join("config"), b"").unwrap();
+    git_dir
+}
+
+fn quiet_linked_git_dir(isolated: &Isolated) -> PathBuf {
+    let linked = quiet_git_dir(isolated, "common").join("worktrees/w");
+    fs::create_dir_all(&linked).unwrap();
+    fs::write(linked.join("HEAD"), b"ref: refs/heads/w\n").unwrap();
+    fs::write(linked.join("commondir"), b"../..\n").unwrap();
+    linked
+}
+
+#[test]
+fn a_pipe_at_head_is_said_to_wait_wherever_git_reads_the_git_directory() {
+    let isolated = Isolated::new("waits-head-pipe").unwrap();
+    let plain = quiet_git_dir(&isolated, "plain/.git");
+    let bare = quiet_git_dir(&isolated, "bare.git");
+    let linked = quiet_linked_git_dir(&isolated);
+    let tree = isolated.folder("tree").unwrap();
+    fs::write(tree.join(".git"), b"gitdir: ../common/worktrees/w\n").unwrap();
+    let git = git_of(&isolated);
+    for (git_dir, start) in [(&plain, plain.parent().unwrap()), (&bare, bare.as_path()), (&linked, tree.as_path())] {
+        assert!(!config_waits(&git, start), "a regular HEAD: {}", start.display());
+        fs::remove_file(git_dir.join("HEAD")).unwrap();
+        isolated.pipe(git_dir.strip_prefix(isolated.root()).unwrap().join("HEAD").to_str().unwrap()).unwrap();
+        assert!(config_waits(&git, start), "a pipe at HEAD: {}", start.display());
+        assert!(!is_git_directory(git_dir), "{}", git_dir.display());
+    }
+}
+
+#[test]
+fn a_head_that_links_to_a_pipe_is_not_said_to_wait() {
+    let isolated = Isolated::new("waits-head-link").unwrap();
+    let bare = quiet_git_dir(&isolated, "bare.git");
+    let git = git_of(&isolated);
+    fs::remove_file(bare.join("HEAD")).unwrap();
+    let pipe = isolated.pipe("elsewhere").unwrap();
+    std::os::unix::fs::symlink(&pipe, bare.join("HEAD")).unwrap();
+    assert!(!config_waits(&git, &bare), "git reads the link, never opens it");
+}
+
+#[test]
+fn a_pipe_at_commondir_is_said_to_wait_when_git_reaches_it() {
+    let isolated = Isolated::new("waits-commondir-pipe").unwrap();
+    let linked = quiet_linked_git_dir(&isolated);
+    let tree = isolated.folder("tree").unwrap();
+    fs::write(tree.join(".git"), b"gitdir: ../common/worktrees/w\n").unwrap();
+    let git = git_of(&isolated);
+    assert!(!config_waits(&git, &tree), "a regular commondir");
+    fs::remove_file(linked.join("commondir")).unwrap();
+    isolated.pipe("common/worktrees/w/commondir").unwrap();
+    assert!(config_waits(&git, &tree), "a pipe at commondir");
+    assert!(!is_git_directory(&linked));
+    fs::remove_file(linked.join("commondir")).unwrap();
+    std::os::unix::fs::symlink(isolated.pipe("elsewhere").unwrap(), linked.join("commondir")).unwrap();
+    assert!(config_waits(&git, &tree), "a link to a pipe at commondir");
+    fs::write(linked.join("HEAD"), b"not a head\n").unwrap();
+    assert!(!config_waits(&git, &tree), "git stops at a HEAD it rejects, before commondir");
 }
