@@ -3,6 +3,7 @@
 
 pub mod app_data;
 pub mod autorun;
+pub mod credentials;
 pub mod document;
 pub mod editor;
 pub mod editors;
