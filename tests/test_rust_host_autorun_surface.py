@@ -9,6 +9,7 @@ from unittest import mock
 from stayawake.bots.security import hookscript
 from stayawake.bots.security.hygiene import coverage, mechanism, runner
 from stayawake.bots.security.hygiene.autorun import surface
+from tests.support.older_pythons import comments_closed_as_python_3_14_7
 from tests.support.rust_probe import ProbeCase
 
 AGENTS = "Library/LaunchAgents"
@@ -104,7 +105,7 @@ class AutorunSurfaceMatchesMain(ProbeCase):
         listing = {}
         with mock.patch.dict(os.environ, {"HOME": str(home)}), \
                 mock.patch.object(surface, "git_hook_dirs", lambda unread=None: list(map(Path, hook_dirs))), \
-                mock.patch.object(hookscript, "honours_exec_bit", lambda _d: True):
+                mock.patch.object(hookscript, "honours_exec_bit", lambda _d: True), comments_closed_as_python_3_14_7():
             entries, unread = surface.enumerate_entries(listing)
         return {"entries": [main_entry(e) for e in entries], "unread": [str(p) for p in unread],
                 "listing": [[str(d), sorted(names)] for d, names in sorted(listing.items())]}

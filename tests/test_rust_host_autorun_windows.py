@@ -7,6 +7,7 @@ from unittest import mock
 
 from stayawake.bots.security.hygiene.autorun import windows
 from stayawake.bots.security.hygiene.autorun.surface import AutorunEntry
+from tests.support.older_pythons import suffixes_as_python_3_14_splits_them
 from tests.support.rust_probe import ProbeCase
 from tests.support.samples import joined
 
@@ -135,7 +136,8 @@ class WindowsSurfaceMatchesMain(ProbeCase):
         folders = [str(folder), str(self.work / "absent"), str(not_a_folder)]
         [answer] = self.probe([{"ask": "startup_entries", "folders": folders}])
         unread = []
-        entries = windows.startup_entries([folder, self.work / "absent", not_a_folder], unread, AutorunEntry)
+        with suffixes_as_python_3_14_splits_them():
+            entries = windows.startup_entries([folder, self.work / "absent", not_a_folder], unread, AutorunEntry)
         self.assertEqual(answer, self.found(entries, unread))
 
     def registry(self):
