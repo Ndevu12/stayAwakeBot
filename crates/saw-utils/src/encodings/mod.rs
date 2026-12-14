@@ -3,9 +3,9 @@
 //! text past ASCII.
 
 pub mod ascii;
+pub mod base64;
 pub mod character_names;
 pub mod surrogate_escape;
-pub mod standard_base64;
 pub mod surrogate_text;
 pub mod unicode_escape;
 pub mod url_safe_base64;

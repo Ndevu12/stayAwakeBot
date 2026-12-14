@@ -8,6 +8,7 @@ use super::signals::{first_characters, forced_command, runs_fetched_or_scratch_c
 use super::{others_may_write, text_ignoring_bad_bytes};
 use crate::host::models::{HygieneIssue, WIPER_NOTE};
 use crate::host::outcome::CheckStopped;
+use crate::host::path_wording::{worded, Part};
 
 const AUTHORIZED_KEYS_FILES: &[&str] = &["authorized_keys", "authorized_keys2"];
 
@@ -48,10 +49,10 @@ pub fn check_ssh_authorized_keys(home: &Path) -> Result<Vec<HygieneIssue>, Check
             "ssh-dir-writable",
             "warning",
             "~/.ssh is world-writable",
-            &format!(
-                "{} is writable by other users — anyone on the host (or a redirected write) can drop an authorized_keys that grants SSH access.",
-                ssh_folder.display()
-            ),
+            worded(&[
+                Part::Path(&ssh_folder),
+                Part::Text(" is writable by other users — anyone on the host (or a redirected write) can drop an authorized_keys that grants SSH access."),
+            ]),
             "Restrict it: chmod 700 ~/.ssh.",
         ));
     }
@@ -60,14 +61,16 @@ pub fn check_ssh_authorized_keys(home: &Path) -> Result<Vec<HygieneIssue>, Check
         if !std::fs::metadata(&keyfile).is_ok_and(|found| found.is_file()) {
             continue;
         }
-        let shown = keyfile.display();
         if others_may_write(&keyfile) {
             issues.push(HygieneIssue::new(
                 "ssh-authorized-keys-writable",
                 "warning",
-                &format!("~/.ssh/{name} is world-writable"),
-                &format!("{shown} can be appended by any user on the host — an attacker can add a key for persistent SSH access without touching your account."),
-                &format!("Restrict it: chmod 600 {shown}."),
+                format!("~/.ssh/{name} is world-writable"),
+                worded(&[
+                    Part::Path(&keyfile),
+                    Part::Text(" can be appended by any user on the host — an attacker can add a key for persistent SSH access without touching your account."),
+                ]),
+                worded(&[Part::Text("Restrict it: chmod 600 "), Part::Path(&keyfile), Part::Text(".")]),
             ));
         }
         let Some(text) = text_ignoring_bad_bytes(&keyfile) else { continue };
@@ -88,10 +91,13 @@ pub fn check_ssh_authorized_keys(home: &Path) -> Result<Vec<HygieneIssue>, Check
                 "ssh-authorized-keys-restricted",
                 "info",
                 &format!("Restricted (forced-command) key in ~/.ssh/{name}"),
-                &format!(
-                    "{shown} has {} key(s) with a forced command / restrictive options. Legitimate for rsync/borg/git-shell keys — verify you added them.",
-                    graded.restricted
-                ),
+                worded(&[
+                    Part::Path(&keyfile),
+                    Part::Text(&format!(
+                        " has {} key(s) with a forced command / restrictive options. Legitimate for rsync/borg/git-shell keys — verify you added them.",
+                        graded.restricted
+                    )),
+                ]),
                 "If unfamiliar, remove the entry and rotate that key.",
             ));
         }

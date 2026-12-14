@@ -34,10 +34,10 @@ fn environment(value: &Value) -> Environment {
     Environment::from_variables(variables)
 }
 
-fn answer(result: Result<Vec<HygieneIssue>, CheckStopped>) -> Value {
+fn answer(result: Result<Vec<HygieneIssue>, CheckStopped>) -> String {
     match result {
-        Ok(issues) => json!({"issues": issues}),
-        Err(stopped) => json!({"stopped": [stopped.kind, stopped.message]}),
+        Ok(issues) => format!("{{\"issues\": {}}}", serde_json::to_string(&issues).unwrap()),
+        Err(stopped) => json!({"stopped": [stopped.kind, stopped.message]}).to_string(),
     }
 }
 
@@ -49,11 +49,11 @@ fn listing(value: &Value) -> GlobalSettingsListing {
     }
 }
 
-fn respond(request: &Value) -> Value {
+fn respond(request: &Value) -> String {
     let env = environment(&request["env"]);
     let home = env.home();
     match request["ask"].as_str().unwrap_or_default() {
-        "patterns" => json!([fetch_pipe_exec_source(), scratch_exec_source()]),
+        "patterns" => json!([fetch_pipe_exec_source(), scratch_exec_source()]).to_string(),
         "agents" => answer(check_agents(&installed(KNOWN_AGENTS, &home))),
         "services" => answer(check_persistence(&ServiceFolders {
             systemd_units: paths(&request["systemd"]),
@@ -66,14 +66,14 @@ fn respond(request: &Value) -> Value {
             let install = recorded_hook_install(&hook_install_record(&env));
             answer(check_git_config_execution(&pairs, &home, install.as_ref()))
         }
-        "git_predicate" => json!(git_config_predicate(&global_git_config_paths(&env), || listing(&request["listing"]))),
+        "git_predicate" => json!(git_config_predicate(&global_git_config_paths(&env), || listing(&request["listing"]))).to_string(),
         "git_listed" => {
             let work = PathBuf::from(text(&request["work"]));
             let folders = Folders { empty_hooks: work.join("hooks"), neutral: work.join("neutral") };
             let git = Git::new(folders, env.variables().clone());
-            json!(global_settings(&list_global_settings(&git)))
+            json!(global_settings(&list_global_settings(&git))).to_string()
         }
-        other => json!({"unknown": other}),
+        other => json!({"unknown": other}).to_string(),
     }
 }
 

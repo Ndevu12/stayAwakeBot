@@ -1,8 +1,8 @@
-//! Decodes standard base64 leniently, as Python's `binascii.a2b_base64` does.
+//! Decodes base64 as Python's `binascii.a2b_base64` decodes it when not strict.
 
-/// Decode base64 as Python 3.13's `base64.decodebytes` and `binascii.a2b_base64` do: characters
-/// outside the alphabet skipped, and the data ended at a full padding with no data after it. Takes
-/// the bytes. Returns the data, or the binascii error's text.
+/// Decode base64 as Python 3.13's `base64.decodebytes` does: characters outside the alphabet
+/// skipped, and the data ended at a full padding with no data after it. Takes the ASCII bytes.
+/// Returns the data, or the binascii error's text.
 pub fn decode_base64(ascii: &[u8]) -> Result<Vec<u8>, String> {
     let (mut data, mut quad_position, mut left, mut pads) = (Vec::new(), 0u32, 0u32, 0u32);
     let last_data = ascii.iter().rposition(|byte| byte.is_ascii_alphanumeric() || *byte == b'+' || *byte == b'/');

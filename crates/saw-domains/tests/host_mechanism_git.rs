@@ -67,7 +67,7 @@ fn a_global_hook_is_reported_unless_switched_off_or_saws_own() {
         ("hook.lone.command", "lone"),
     ]);
     let issues = check_git_config_execution(&settings, &env.home(), install.as_ref()).unwrap();
-    assert_eq!(issues.iter().map(|issue| issue.title.with_surrogates_replaced()).collect::<Vec<_>>(), ["git hook audit is set globally", "git hook lone is set globally"]);
+    assert_eq!(issues.iter().map(|issue| issue.title.as_str().unwrap()).collect::<Vec<_>>(), ["git hook audit is set globally", "git hook lone is set globally"]);
     assert!(issues[0].detail.with_surrogates_replaced().ends_with("in every repository on: pre-commit, pre-push. Verify you set it up."));
     assert!(issues[1].detail.with_surrogates_replaced().contains("on: no event yet."));
 }
