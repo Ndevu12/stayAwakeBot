@@ -14,6 +14,7 @@ use std::path::Path;
 use saw_platform::files::Disk;
 
 use super::entry::AutorunEntry;
+use super::provenance::Attribution;
 
 pub use content::{content_signal, poll_seconds, under_scratch, SAW_HOOK_ALTERED, SAW_HOOK_FOREIGN};
 pub use payload::{claimed_vendor, contradicts_its_name, launched_via_interpreter, payload_path, referenced_text, shell_context_text};
@@ -46,6 +47,18 @@ pub trait AttributionFacts {
     fn signed(&self) -> Option<bool>;
     /// Name the class of place the program runs from, `untrusted` for a scratch or cache path.
     fn exec_class(&self) -> &str;
+}
+
+impl AttributionFacts for Attribution {
+    fn attributed(&self) -> bool {
+        Attribution::attributed(self)
+    }
+    fn signed(&self) -> Option<bool> {
+        self.signed
+    }
+    fn exec_class(&self) -> &str {
+        self.exec_class.as_str()
+    }
 }
 
 /// What grading asks about the git hooks saw installs.

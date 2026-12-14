@@ -12,7 +12,7 @@ pub const LAUNCH_AGENT: &str = "launch-agent";
 /// A systemd user unit.
 pub const SYSTEMD_USER: &str = "systemd-user";
 /// A git hook saw installs or finds in a hooks folder.
-pub const GIT_HOOK: &str = "git-hook";
+pub const GIT_HOOK: &str = super::provenance::GIT_HOOK_LOCATION;
 /// A Windows Run or RunOnce registry value.
 pub const WINDOWS_RUN_KEY: &str = "windows-run-key";
 /// A file in a Windows Startup folder.
@@ -82,6 +82,11 @@ impl AutorunEntry {
             }
         }
         Sha256::digest(content.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// Give the parts of the entry its attribution reads. Returns them, borrowed from the entry.
+    pub fn provenance_view(&self) -> super::provenance::AutorunEntry<'_> {
+        super::provenance::AutorunEntry { location: &self.location, path: &self.path, exec_path: self.exec_path(), script: &self.script }
     }
 
     /// Give the text the content-shape detectors read: the command line joined by spaces, then the
