@@ -107,7 +107,9 @@ impl RecordsFile {
     }
 }
 
-fn unencodable(text: &[u32], start: usize, end: usize) -> Raised {
+/// Build the UnicodeEncodeError of writing a run of surrogates as UTF-8. Takes the text and where the
+/// run starts and ends. Returns it.
+pub fn unencodable(text: &[u32], start: usize, end: usize) -> Raised {
     let why = if end - start == 1 {
         format!("'utf-8' codec can't encode character '\\u{:04x}' in position {start}: surrogates not allowed", text[start])
     } else {
