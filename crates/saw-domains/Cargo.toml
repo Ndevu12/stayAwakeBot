@@ -9,6 +9,7 @@ publish.workspace = true
 saw-model = { path = "../saw-model" }
 saw-engine = { path = "../saw-engine" }
 saw-platform = { path = "../saw-platform" }
+saw-git = { path = "../saw-git" }
 saw-utils = { path = "../saw-utils" }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
