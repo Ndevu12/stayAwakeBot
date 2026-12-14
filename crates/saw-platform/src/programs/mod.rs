@@ -1,6 +1,7 @@
 //! Runs the programs saw calls.
 
 pub mod on_path;
+pub mod printed;
 pub mod streaming;
 
 pub use std::process::ExitCode;

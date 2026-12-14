@@ -35,6 +35,7 @@ RULES = {
     "assigned": lambda ch: unicodedata.category(ch) != "Cn",
     "space": str.isspace,
     "alnum": str.isalnum,
+    "alpha": str.isalpha,
     "printable": str.isprintable,
     "line_boundary": _line_boundary,
     "cased": lambda ch: _sre.unicode_iscased(ord(ch)),

@@ -1,5 +1,5 @@
 use saw_utils::characters::{
-    casefold, decimal_value, is_alnum, is_control_or_line_separator, is_digit, is_identifier, is_line_boundary, is_printable, is_space, is_word,
+    casefold, decimal_value, is_alnum, is_alpha, is_control_or_line_separator, is_digit, is_identifier, is_line_boundary, is_printable, is_space, is_word,
     lowercase_text, upper,
 };
 
@@ -7,6 +7,7 @@ use saw_utils::characters::{
 fn the_rules_read_characters_as_main_reads_them() {
     assert!(is_space('\x1c') && is_space('\u{3000}') && !is_space('\u{200b}'));
     assert!(is_alnum('\u{00b2}') && !is_alnum('\u{0301}') && !is_alnum('_') && is_word('_'));
+    assert!(is_alpha('\u{4e00}') && is_alpha('\u{02b0}') && !is_alpha('\u{00b2}') && !is_alpha('\u{0301}') && !is_alpha('_'));
     assert_eq!(decimal_value('\u{0663}'), Some(3));
     assert_eq!(decimal_value('\u{00b2}'), None);
     assert!(is_printable(' ') && !is_printable('\u{00a0}') && !is_printable('\n'));
