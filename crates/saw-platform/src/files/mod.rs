@@ -8,6 +8,7 @@ mod disk;
 mod error_names;
 mod error_reason;
 mod glob;
+pub mod presence;
 mod top_down;
 mod walk;
 mod windows;
