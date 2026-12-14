@@ -18,6 +18,9 @@ static HEREDOC_START: LazyLock<Result<Pattern, PatternError>> =
 static ARITHMETIC: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"\$?\(\("));
 static CASE_OPENS: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"(?:^|\s)case\s[^;&|]{0,256}\sin$"));
 
+/// Where a match ends, in characters, and the text of each of its groups.
+type MatchEnd = (usize, Vec<Option<String>>);
+
 /// A script held by character, with the byte offset of each character for pattern searches.
 struct Script {
     chars: Vec<char>,
@@ -41,7 +44,7 @@ impl Script {
         wanted.chars().enumerate().all(|(n, ch)| self.chars.get(at + n) == Some(&ch))
     }
 
-    fn match_end(&self, pattern: &Pattern, at: usize) -> Result<Option<(usize, Vec<Option<String>>)>, PatternError> {
+    fn match_end(&self, pattern: &Pattern, at: usize) -> Result<Option<MatchEnd>, PatternError> {
         let Some(found) = pattern.match_at(&self.text, self.offsets[at])? else { return Ok(None) };
         let end = self.offsets.partition_point(|offset| *offset < found.end());
         let groups = (1..=pattern.group_count()).map(|n| found.group(n).map(str::to_string)).collect();

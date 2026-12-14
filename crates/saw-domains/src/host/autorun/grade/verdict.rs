@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use saw_platform::files::Disk;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{joined, SurrogateStr, SurrogateText, SurrogateTextBuilder};
 use saw_utils::posix_paths::{code_points, normalised};
 
 use super::super::super::models::{HygieneIssue, WIPER_NOTE};
@@ -40,15 +40,25 @@ pub fn correlate(entries: &[AutorunEntry], attributed: &HashMap<SurrogateText, b
 
 /// Describe what an entry does in the words an operator acts on, never where it is. Takes the entry
 /// and its attribution. Returns the description.
-fn shape_of(entry: &AutorunEntry, attribution: &dyn AttributionFacts) -> String {
-    let mut tags = entry.persistence.clone();
+fn shape_of(entry: &AutorunEntry, attribution: &dyn AttributionFacts) -> SurrogateText {
+    let mut tags: Vec<SurrogateStr<'_>> = entry.persistence.iter().map(SurrogateText::view).collect();
     if attribution.signed() == Some(false) {
-        tags.push("unsigned".to_string());
+        tags.push("unsigned".into());
     }
     if attribution.exec_class() == "untrusted" {
-        tags.push("runs from a scratch path".to_string());
+        tags.push("runs from a scratch path".into());
     }
-    if tags.is_empty() { "no distinguishing shape".to_string() } else { tags.join(", ") }
+    if tags.is_empty() { "no distinguishing shape".into() } else { joined(tags, ", ") }
+}
+
+/// Write a finding's detail around an entry's shape: the words before it, the shape, then the words
+/// after it. Takes the three parts. Returns the detail.
+fn around_shape(before: &str, shape: &SurrogateText, after: &str) -> SurrogateText {
+    let mut detail = SurrogateTextBuilder::default();
+    detail.push_str(before);
+    detail.push_view(shape.view());
+    detail.push_str(after);
+    detail.finish()
 }
 
 /// Grade one entry from its four signals. Takes the entry, its attribution, its novelty, its
@@ -72,20 +82,18 @@ pub fn grade(
         if returned {
             why.push("was removed and has come back".to_string());
         }
-        let mut detail =
-            format!("An autorun entry re-executes code no package, app or signed binary accounts for — {}.", shape_of(entry, attribution));
-        if !why.is_empty() {
-            detail.push_str(&format!(" It {}.", why.join("; ")));
-        }
+        let after = if why.is_empty() { ".".to_string() } else { format!(". It {}.", why.join("; ")) };
+        let detail =
+            around_shape("An autorun entry re-executes code no package, app or signed binary accounts for — ", &shape_of(entry, attribution), &after);
         let mut issue = HygieneIssue::new(
             FOOTHOLD_ID,
             "warning",
             "Unattributed autorun foothold (re-runs after the package is gone)",
-            &detail,
-            &format!("Confirm you installed it. If not, run `saw harden` and rotate credentials LAST — {WIPER_NOTE}."),
+            detail,
+            format!("Confirm you installed it. If not, run `saw harden` and rotate credentials LAST — {WIPER_NOTE}."),
         );
         if why.iter().any(|reason| reason == SAW_HOOK_ALTERED || reason == SAW_HOOK_FOREIGN) {
-            issue.command = Some("saw hook repair".to_string());
+            issue = issue.with_command("saw hook repair");
         }
         return Some(issue);
     }
@@ -94,11 +102,12 @@ pub fn grade(
             RETURN_ID,
             "warning",
             "An autorun entry came back after it was removed",
-            &format!(
-                "An autorun entry that was gone has come back — {}. No package, app or signed binary accounts for it.",
-                shape_of(entry, attribution)
+            around_shape(
+                "An autorun entry that was gone has come back — ",
+                &shape_of(entry, attribution),
+                ". No package, app or signed binary accounts for it.",
             ),
-            &format!("Confirm you put it back. If not, run `saw harden` and rotate credentials LAST — {WIPER_NOTE}."),
+            format!("Confirm you put it back. If not, run `saw harden` and rotate credentials LAST — {WIPER_NOTE}."),
         ));
     }
     if unattributed && is_new {
@@ -107,7 +116,7 @@ pub fn grade(
             REVIEW_ID,
             "info",
             "New unattributed autorun entry since your last audit",
-            &format!("An autorun entry {verb} that no package, app or signed binary accounts for — {}.", shape_of(entry, attribution)),
+            around_shape(&format!("An autorun entry {verb} that no package, app or signed binary accounts for — "), &shape_of(entry, attribution), "."),
             "Confirm you set it up. If not, run `saw harden`.",
         ));
     }

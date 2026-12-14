@@ -48,7 +48,7 @@ pub struct AutorunEntry {
     pub body: String,
     pub shell_lines: Vec<String>,
     pub argv_is_exact: bool,
-    pub persistence: Vec<String>,
+    pub persistence: Vec<SurrogateText>,
     pub script: String,
     pub shared: String,
     pub notes: String,

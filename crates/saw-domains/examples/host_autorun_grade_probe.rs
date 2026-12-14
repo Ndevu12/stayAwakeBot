@@ -12,7 +12,10 @@ use saw_domains::host::autorun::grade::{
     content_signal, correlate, grade, runs_as_shell_text, shebang_program, shell_code_args, shell_command_lines, spawned_shell_lines,
     AttributionFacts, ContentJudges, SawHookScripts,
 };
+use saw_domains::host::document::as_document;
+use saw_domains::host::outcome::{CheckOutcome, CheckState};
 use saw_platform::files::LocalDisk;
+use saw_utils::json::writing::{to_string, Style};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde_json::{json, Value};
 
@@ -59,6 +62,15 @@ fn texts(value: &Value) -> Vec<String> {
     value.as_array().map(|items| items.iter().map(text).collect()).unwrap_or_default()
 }
 
+/// Read a text that may hold lone surrogates: a JSON string, or `{"points": [...]}` for text the
+/// JSON reader cannot hold.
+fn surrogate_text(value: &Value) -> SurrogateText {
+    match value["points"].as_array() {
+        Some(points) => SurrogateText::from_code_points(points.iter().filter_map(Value::as_u64).filter_map(|point| u32::try_from(point).ok()).collect()),
+        None => SurrogateText::from(text(value)),
+    }
+}
+
 fn entry_from(value: &Value) -> AutorunEntry {
     AutorunEntry {
         location: text(&value["location"]),
@@ -67,7 +79,7 @@ fn entry_from(value: &Value) -> AutorunEntry {
         body: text(&value["body"]),
         shell_lines: texts(&value["shell_lines"]),
         argv_is_exact: value["argv_is_exact"].as_bool().unwrap_or(true),
-        persistence: texts(&value["persistence"]),
+        persistence: value["persistence"].as_array().map(|items| items.iter().map(surrogate_text).collect()).unwrap_or_default(),
         script: text(&value["script"]),
         shared: text(&value["shared"]),
         notes: text(&value["notes"]),
@@ -107,9 +119,13 @@ fn graded(request: &Value) -> Value {
         Ok(signal) => signal,
         Err(error) => return json!({"error": error.to_string()}),
     };
-    let novel = novelty(&[entry.clone()], &load_baseline(&store_from(request)));
+    let novel = novelty(std::slice::from_ref(&entry), &load_baseline(&store_from(request)));
     let found = novel.get(&entry.key()).copied().unwrap_or(saw_domains::host::autorun::baseline::Novelty::Known);
     let issue = grade(&entry, &attribution, found, &signal, request["correlated"].as_bool().unwrap_or(false));
+    if request["ask"] == "grade_document" {
+        let outcome = CheckOutcome { label: "autorun".to_string(), state: CheckState::Found, issues: issue.into_iter().collect(), reason: None };
+        return json!(to_string(&as_document(&[outcome], ""), Style::INDENTED).expect("the document is JSON"));
+    }
     json!({"hit": signal.hit, "reasons": signal.reasons, "novel": found.name(), "issue": issue})
 }
 
@@ -124,7 +140,7 @@ fn answer(request: &Value) -> Value {
         "shell_code_args" => json!(shell_code_args(&texts(&request["argv"]))),
         "shebang_program" => json!(shebang_program(&text(&request["text"]))),
         "runs_as_shell_text" => json!(runs_as_shell_text(&text(&request["text"]))),
-        "grade" => graded(request),
+        "grade" | "grade_document" => graded(request),
         "correlate" => {
             let entries: Vec<AutorunEntry> = request["entries"].as_array().into_iter().flatten().map(entry_from).collect();
             let attributed: HashMap<SurrogateText, bool> = request["attributed"]

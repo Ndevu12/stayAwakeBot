@@ -9,6 +9,7 @@ pub mod provenance;
 
 use std::collections::HashMap;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 use self::baseline::{load_baseline, novelty, save_baseline, BaselineStatus, BaselineStore, Novelty};
@@ -23,11 +24,14 @@ pub const REMOVALS_DROPPED_ID: &str = "autorun-removals-dropped";
 /// The finding for a baseline that failed its integrity check.
 pub const BASELINE_TAMPERED_ID: &str = "autorun-baseline-tampered";
 
+/// What enumerating the surface finds: the entries, and the locations it could not read.
+pub type Enumeration = (Vec<AutorunEntry>, Vec<SurrogateText>);
+
 /// The parts the audit probe is given: the surface enumeration, which fills the listing and returns
 /// the entries with the locations it could not read, and the attribution of one entry, which
 /// answers an unknown attribution when it cannot attribute.
 pub struct AutorunSources<'a, A: AttributionFacts> {
-    pub enumerate: &'a dyn Fn(&mut DirectoryListing) -> (Vec<AutorunEntry>, Vec<String>),
+    pub enumerate: &'a dyn Fn(&mut DirectoryListing) -> Enumeration,
     pub attribute: &'a dyn Fn(&AutorunEntry) -> A,
 }
 
