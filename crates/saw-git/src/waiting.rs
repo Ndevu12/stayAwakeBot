@@ -60,7 +60,7 @@ fn read_as_git_reads(path: &Path) -> GitDirectoryReading {
     if !valid_head(&head) {
         return GitDirectoryReading::NotOne;
     }
-    if is_pipe(&path.join("commondir")) {
+    if matches!(git_opens(&path.join("commondir")), GitOpens::AWait) {
         return GitDirectoryReading::Waits;
     }
     match common_dir_as_git_reads(path) {
@@ -106,6 +106,55 @@ fn valid_head(head: &Path) -> bool {
     matches!(word.len(), 40 | 64) && word.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// What git, run by saw, meets when it opens a path to read it.
+enum GitOpens {
+    /// Something it waits on: a pipe, or its own standard output.
+    AWait,
+    /// A path each process sees as its own, opened by git on git's own descriptors.
+    ItsOwnView,
+    /// A file that saw and git both see the same.
+    SharedFile,
+}
+
+/// Tell what git, run by saw, meets when it opens a path to read it. Through a path each process
+/// sees as its own git reaches its own descriptors: saw runs git with the null device as input,
+/// its output into a pipe saw reads, and its error output into a pipe or the null device
+/// (`saw-platform` `programs::completed` and `programs::streaming::start`). git 2.56.1 opening its
+/// own output waits: its read end gets nothing until git writes. Its error output waits only where
+/// it is a pipe, and not every command has it there. The system resolves the rest of the path the
+/// same way for saw and for git: a path that does not resolve for saw, such as one ending in `/`,
+/// does not resolve for git either. Takes the path. Returns what git meets.
+fn git_opens(path: &Path) -> GitOpens {
+    match crate::settled_paths::per_process_path_reached(path) {
+        Some(reached) if names_git_standard_output(&reached) && fs::metadata(path).is_ok_and(|found| !found.is_dir()) => GitOpens::AWait,
+        Some(_) => GitOpens::ItsOwnView,
+        None if is_pipe(path) => GitOpens::AWait,
+        None => GitOpens::SharedFile,
+    }
+}
+
+/// Tell whether a per-process path is the standard output of the process opening it: `/dev/stdout`,
+/// or descriptor 1 under `/dev/fd`, `/proc/self/fd` or `/proc/thread-self/fd`. Only Linux opens
+/// a pipe for reading through it. Takes the path. Returns the answer.
+#[cfg(target_os = "linux")]
+fn names_git_standard_output(reached: &Path) -> bool {
+    use std::path::Component;
+    let parts: Vec<&str> = reached
+        .components()
+        .filter_map(|part| match part {
+            Component::Normal(name) => Some(name.to_str().unwrap_or("\u{fffd}")),
+            Component::ParentDir => Some(".."),
+            Component::RootDir | Component::CurDir | Component::Prefix(_) => None,
+        })
+        .collect();
+    matches!(parts.as_slice(), ["dev", "stdout"] | ["dev", "fd", "1"] | ["proc", "self" | "thread-self", "fd", "1"])
+}
+
+#[cfg(not(target_os = "linux"))]
+fn names_git_standard_output(_reached: &Path) -> bool {
+    false
+}
+
 #[cfg(unix)]
 fn is_pipe(path: &Path) -> bool {
     use std::os::unix::fs::FileTypeExt;
@@ -132,8 +181,10 @@ fn waits_on(git: &Git, path: &Path, examined: &mut HashSet<PathBuf>, budget: &mu
     if depth > MAX_INCLUDE_DEPTH {
         return None;
     }
-    if is_pipe(path) {
-        return Some(true);
+    match git_opens(path) {
+        GitOpens::AWait => return Some(true),
+        GitOpens::ItsOwnView => return None,
+        GitOpens::SharedFile => {}
     }
     let key = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if examined.contains(&key) {

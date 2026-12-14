@@ -194,3 +194,61 @@ fn a_pipe_at_commondir_is_said_to_wait_when_git_reaches_it() {
     fs::write(linked.join("HEAD"), b"not a head\n").unwrap();
     assert!(!config_waits(&git, &tree), "git stops at a HEAD it rejects, before commondir");
 }
+
+/// Make a bare git directory whose configuration includes `target`, and tell whether the probe
+/// says git waits.
+fn waits_including(isolated: &Isolated, name: &str, target: &str) -> bool {
+    let git_dir = quiet_git_dir(isolated, &format!("{name}.git"));
+    fs::write(git_dir.join("config"), format!("[include]\n\tpath = {target}\n")).unwrap();
+    config_waits(&git_of(isolated), &git_dir)
+}
+
+/// Make a bare git directory whose configuration includes a link to `target`, and tell whether the
+/// probe says git waits.
+fn waits_including_a_link_to(isolated: &Isolated, name: &str, target: &str) -> bool {
+    let git_dir = quiet_git_dir(isolated, &format!("{name}.git"));
+    std::os::unix::fs::symlink(target, git_dir.join("linked")).unwrap();
+    fs::write(git_dir.join("config"), b"[include]\n\tpath = linked\n").unwrap();
+    config_waits(&git_of(isolated), &git_dir)
+}
+
+#[test]
+fn an_include_of_gits_own_standard_output_is_said_to_wait_on_linux() {
+    let isolated = Isolated::new("waits-own-output").unwrap();
+    for (index, target) in ["/dev/stdout", "/dev/fd/1", "/proc/self/fd/1", "/proc/thread-self/fd/1", "/dev/./stdout"].into_iter().enumerate() {
+        assert_eq!(waits_including(&isolated, &format!("named{index}"), target), cfg!(target_os = "linux"), "{target}");
+        assert_eq!(waits_including_a_link_to(&isolated, &format!("linked{index}"), target), cfg!(target_os = "linux"), "a link to {target}");
+    }
+}
+
+#[test]
+fn an_include_of_gits_input_error_output_or_a_descriptor_it_lacks_is_not_said_to_wait() {
+    let isolated = Isolated::new("waits-own-descriptors").unwrap();
+    let (held_reader, held_writer) = std::io::pipe().unwrap();
+    let held = std::os::fd::AsRawFd::as_raw_fd(&held_reader);
+    let mut targets: Vec<String> = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0", "/dev/stderr", "/dev/fd/2", "/proc/self/fd/2", "/dev/fd/01", "/dev/fd/1/", "/dev/stdout/", "/proc/self/fd/1/.."].map(String::from).to_vec();
+    targets.extend([format!("/dev/fd/{held}"), format!("/proc/self/fd/{held}"), format!("/proc/thread-self/fd/{held}")]);
+    for (index, target) in targets.iter().enumerate() {
+        assert!(!waits_including(&isolated, &format!("named{index}"), target), "{target}");
+        assert!(!waits_including_a_link_to(&isolated, &format!("linked{index}"), target), "a link to {target}");
+    }
+    drop((held_reader, held_writer));
+}
+
+#[test]
+fn a_commondir_reaching_gits_own_descriptors_is_judged_as_git_meets_them() {
+    let isolated = Isolated::new("waits-commondir-own").unwrap();
+    let (held_reader, held_writer) = std::io::pipe().unwrap();
+    let held = std::os::fd::AsRawFd::as_raw_fd(&held_reader);
+    let linked = quiet_linked_git_dir(&isolated);
+    let tree = isolated.folder("tree").unwrap();
+    fs::write(tree.join(".git"), b"gitdir: ../common/worktrees/w\n").unwrap();
+    let git = git_of(&isolated);
+    let rows = [("/dev/stdout".to_string(), cfg!(target_os = "linux")), ("/dev/stdin".into(), false), ("/dev/stderr".into(), false), (format!("/proc/self/fd/{held}"), false)];
+    for (target, waits) in rows {
+        fs::remove_file(linked.join("commondir")).unwrap();
+        std::os::unix::fs::symlink(&target, linked.join("commondir")).unwrap();
+        assert_eq!(config_waits(&git, &tree), waits, "commondir links to {target}");
+    }
+    drop((held_reader, held_writer));
+}
