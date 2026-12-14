@@ -1,15 +1,37 @@
-//! Read one prepared host as JSON and print what the host artifacts check finds there, or the
-//! global module folders it looks in. Used to compare with `main`.
+//! Read one prepared host as JSON, each path as its bytes in hex, and print what the host artifacts
+//! check finds there, its audit document, or the global module folders it looks in. Used to compare
+//! with `main`.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use saw_domains::host::host_artifacts::{ArtifactJudges, FolderScan, HostFacts, check_host_artifacts, global_folders};
+use saw_domains::host::document::as_document;
+use saw_domains::host::host_artifacts::{ArtifactJudges, FolderScan, HostFacts, check_host_artifacts, global_folders, host_drop_files_outcome};
+use saw_domains::host::models::HygieneIssue;
 use saw_platform::env::Environment;
 use saw_utils::encodings::surrogate_escape::decoded;
-use serde_json::{Value, json};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::json::writing::{Style, to_string};
+use serde::Serialize;
+use serde_json::Value;
+
+/// One finding's id, severity, title, detail and remediation.
+#[derive(Serialize)]
+struct Shown<'f> {
+    id: &'f str,
+    severity: &'f str,
+    title: &'f SurrogateText,
+    detail: &'f SurrogateText,
+    remediation: &'f SurrogateText,
+}
+
+impl<'f> From<&'f HygieneIssue> for Shown<'f> {
+    fn from(issue: &'f HygieneIssue) -> Shown<'f> {
+        Shown { id: &issue.id, severity: &issue.severity, title: &issue.title, detail: &issue.detail, remediation: &issue.remediation }
+    }
+}
 
 /// The answers the comparison prepares on disk: a control is a sibling `<name>.controlled` file, a
 /// kit is a `kit-manifest` file, a folder's scan verdict is its `scan.json`.
@@ -32,7 +54,9 @@ impl PreparedJudges {
 
 impl ArtifactJudges for PreparedJudges {
     fn held_by_us(&self, location: &Path) -> bool {
-        PathBuf::from(format!("{}.controlled", location.display())).exists()
+        let mut marked = location.as_os_str().to_owned();
+        marked.push(".controlled");
+        PathBuf::from(marked).exists()
     }
 
     fn holds_a_kit(&self, folder: &Path) -> io::Result<bool> {
@@ -69,7 +93,7 @@ impl ArtifactJudges for PreparedJudges {
             scanned_clean: verdict["scanned_clean"].as_bool().unwrap_or(false),
             too_large: verdict["too_large"].as_bool().unwrap_or(false),
             partial: verdict["partial"].as_bool().unwrap_or(false),
-            unread: texts("unread"),
+            unread: texts("unread").into_iter().map(SurrogateText::Text).collect(),
         })
     }
 }
@@ -78,27 +102,46 @@ fn bytes_of_hex(hex: &str) -> Vec<u8> {
     (0..hex.len() / 2).filter_map(|at| u8::from_str_radix(&hex[at * 2..at * 2 + 2], 16).ok()).collect()
 }
 
+/// Name a path by its bytes. Takes the bytes. Returns the path.
+fn path_of_bytes(bytes: Vec<u8>) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        PathBuf::from(std::ffi::OsString::from_vec(bytes))
+    }
+    #[cfg(not(unix))]
+    {
+        PathBuf::from(String::from_utf8_lossy(&bytes).into_owned())
+    }
+}
+
 fn main() {
     let mut text = String::new();
     io::stdin().read_to_string(&mut text).expect("the case is read");
     let case: Value = serde_json::from_str(&text).expect("the case is JSON");
-    let path = |name: &str| PathBuf::from(case[name].as_str().unwrap_or_default());
+    let path = |name: &str| path_of_bytes(bytes_of_hex(case[name].as_str().unwrap_or_default()));
     let named = |name: &str| case[name].as_str().map(String::from);
     let variables: BTreeMap<String, String> = case["environment"].as_object().map(|entries| entries.iter().map(|(key, value)| (key.clone(), value.as_str().unwrap_or_default().to_string())).collect()).unwrap_or_default();
     let host = HostFacts {
-        home: path("home"),
+        home: path("home_bytes"),
         environment: Environment::from_variables(variables),
-        temp_folder: path("temp_folder"),
-        working_folder: path("working_folder"),
+        temp_folder: path("temp_folder_bytes"),
+        working_folder: path("working_folder_bytes"),
         host_name: case["host_name_bytes"].as_str().map(|hex| decoded(&bytes_of_hex(hex))),
         user_name: named("user_name"),
         windows: case["windows"].as_bool().unwrap_or(false),
     };
-    let answer = if case["action"] == "global_folders" {
-        json!(global_folders(&host).iter().map(|folder| folder.display().to_string()).collect::<Vec<_>>())
-    } else {
-        let found = check_host_artifacts(&host, &PreparedJudges, case["verify"].as_bool().unwrap_or(false));
-        json!(found.iter().map(|each| json!({"id": each.id, "severity": each.severity, "title": each.title, "detail": each.detail, "remediation": each.remediation})).collect::<Vec<_>>())
+    let verify = case["verify"].as_bool().unwrap_or(false);
+    let answer = match case["action"].as_str() {
+        Some("global_folders") => {
+            let folders: Vec<String> = global_folders(&host).iter().map(|folder| folder.display().to_string()).collect();
+            to_string(&folders, Style::LINE)
+        }
+        Some("document") => to_string(&to_string(&as_document(&[host_drop_files_outcome(&host, &PreparedJudges, verify)], ""), Style::INDENTED).expect("the document is JSON"), Style::LINE),
+        _ => {
+            let found = check_host_artifacts(&host, &PreparedJudges, verify);
+            to_string(&found.iter().map(Shown::from).collect::<Vec<_>>(), Style::LINE)
+        }
     };
-    println!("{answer}");
+    println!("{}", answer.expect("the answer is JSON"));
 }
