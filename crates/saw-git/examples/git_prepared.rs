@@ -41,7 +41,7 @@ fn main() -> Result<(), String> {
         let request = Request { context: context(&text("context")), repo: repo.as_deref(), args, paths: Vec::new(), settings_file: None, env: callers.as_ref(), operator_repository_variables: repository_variables.as_ref(), stdin: None, timeout: Duration::from_secs(1) };
         let answer = match git::prepare(&request, git::real_git(&inherited).as_deref(), &folders, &inherited) {
             Ok(invocation) => {
-                let argv: Vec<String> = std::iter::once(invocation.program.display().to_string()).chain(invocation.args).collect();
+                let argv: Vec<String> = std::iter::once(invocation.program.display().to_string()).chain(invocation.arguments().map(|arg| arg.to_string_lossy().into_owned())).collect();
                 let cwd = invocation.cwd.map(|p| p.display().to_string());
                 serde_json::json!({"argv": argv, "env": invocation.env, "cwd": cwd})
             }

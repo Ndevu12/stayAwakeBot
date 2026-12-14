@@ -27,6 +27,7 @@ pub mod waiting;
 pub mod went_in;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -133,6 +134,9 @@ impl<'a> Request<'a> {
 pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<String, String>) -> Result<Invocation, GitError> {
     let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
     let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
+    if request.repo.is_some_and(|repo| repo.as_os_str().is_empty()) {
+        return refuse("the repository path is empty".into());
+    }
     match (request.context.place(), request.repo) {
         (contexts::Where::NoRepository, Some(_)) => {
             return refuse("runs outside any repository, so a repository's configuration is never read".into());
@@ -162,11 +166,12 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     let Some(git) = git else { return Err(GitError::NoGit) };
     let mut args = Vec::new();
+    let mut leading_args = Vec::new();
     if let Some(repo) = request.repo {
-        args.extend(["-C".to_string(), repo.display().to_string()]);
+        leading_args.extend([OsString::from("-C"), repo.as_os_str().to_os_string()]);
     }
     if !verdict.reads_configuration {
-        args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
+        leading_args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
     }
     args.extend(callers_globals);
     args.push(sub);
@@ -189,6 +194,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         cwd: request.repo.is_none().then(|| folders.neutral.clone()),
         stdin: request.stdin.clone(),
         timeout: request.timeout,
+        leading_args,
     })
 }
 

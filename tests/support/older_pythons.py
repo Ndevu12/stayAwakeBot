@@ -58,3 +58,17 @@ def following_nesting_as_deep_as_python_3_12():
         yield
     finally:
         sys.setrecursionlimit(limit)
+
+
+# The choices of an invalid choice: bare on Python 3.12, `(choose from update, status)`, and quoted on
+# 3.11, 3.13 and 3.14, `(choose from 'update', 'status')`. Seen on 3.11.18, 3.12.16 and 3.14.11.
+CHOICES_LISTED_BARE = sys.version_info[:2] == (3, 12)
+_CHOICES = re.compile(r"\(choose from ((?:'[^']*', )*'[^']*')\)")
+
+
+def choices_as_this_python_lists_them(text: str) -> str:
+    """Word the choices of an invalid choice in the running Python's form. Takes the text 3.14.11
+    prints. Returns the text."""
+    if not CHOICES_LISTED_BARE:
+        return text
+    return _CHOICES.sub(lambda found: "(choose from " + re.sub(r"'([^']*)'", r"\1", found.group(1)) + ")", text)
