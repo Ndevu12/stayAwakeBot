@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use saw_detect::matchers::symlink::{landings, normalised};
 use saw_detect::write_sinks::{control_exec_sink, sink_label};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 #[test]
 fn a_link_into_a_system_unit_folder_names_startup() {
@@ -14,14 +15,25 @@ fn a_link_into_a_system_unit_folder_names_startup() {
 
 #[test]
 fn git_runs_code_from_hooks_settings_and_nested_control_folders() {
-    assert!(control_exec_sink("/r/.git", &[]));
-    assert!(control_exec_sink("/r/.GIT/Hooks/pre-commit", &[]));
-    assert!(control_exec_sink("/r/.git/config", &[]));
-    assert!(!control_exec_sink("/r/.git/config/x", &[]));
-    assert!(control_exec_sink("/r/.git/modules/a/b", &[]));
-    assert!(!control_exec_sink("/r/.git/objects", &[]));
-    assert!(control_exec_sink("/elsewhere/hooks/x", &["/elsewhere/hooks".to_string()]));
-    assert!(!control_exec_sink("/elsewhere/hooksx", &["/elsewhere/hooks".to_string()]));
+    let exec_sink = |landing: &str, known: &[&str]| control_exec_sink(&landing.into(), &known.iter().map(|named| SurrogateText::from(*named)).collect::<Vec<_>>());
+    assert!(exec_sink("/r/.git", &[]));
+    assert!(exec_sink("/r/.GIT/Hooks/pre-commit", &[]));
+    assert!(exec_sink("/r/.git/config", &[]));
+    assert!(!exec_sink("/r/.git/config/x", &[]));
+    assert!(exec_sink("/r/.git/modules/a/b", &[]));
+    assert!(!exec_sink("/r/.git/objects", &[]));
+    assert!(exec_sink("/elsewhere/hooks/x", &["/elsewhere/hooks"]));
+    assert!(!exec_sink("/elsewhere/hooksx", &["/elsewhere/hooks"]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_git_runs_from_is_named_by_every_byte_of_its_name() {
+    let points = |text: &str, escaped: u32| SurrogateText::from_code_points(text.chars().map(u32::from).map(|point| if point == u32::from('#') { escaped } else { point }).collect());
+    let hooks = [points("/e/hooks#", 0xDCFF)];
+    assert!(control_exec_sink(&points("/e/hooks#/x", 0xDCFF), &hooks));
+    assert!(!control_exec_sink(&points("/e/hooks#/x", 0xDCFE), &hooks));
+    assert!(!control_exec_sink(&points("/e/hooks#/x", 0xFFFD), &hooks));
 }
 
 #[test]

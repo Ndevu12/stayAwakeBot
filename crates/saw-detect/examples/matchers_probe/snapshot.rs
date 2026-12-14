@@ -126,14 +126,18 @@ fn links(request: &Json) -> Links {
         .into_iter()
         .flatten()
         .map(|link| LinkOnDisk {
-            path: link[0].as_str().unwrap_or_default().to_string(),
-            target: link[1].as_str().unwrap_or_default().to_string(),
-            resolved: link[2].as_str().unwrap_or_default().to_string(),
+            path: link[0].as_str().unwrap_or_default().into(),
+            target: link[1].as_str().unwrap_or_default().into(),
+            resolved: link[2].as_str().unwrap_or_default().into(),
             names_folder: link[3].as_bool() == Some(true),
             name_left_out: link[4].as_bool() == Some(true),
         })
         .collect();
-    Links::OnDisk { root: links["root"].as_str().unwrap_or_default().to_string(), runs_from: texts(&links["runs_from"]), links: on_disk }
+    Links::OnDisk {
+        root: links["root"].as_str().unwrap_or_default().into(),
+        runs_from: texts(&links["runs_from"]).into_iter().map(Into::into).collect(),
+        links: on_disk,
+    }
 }
 
 fn windows_of(windows: &Json) -> Vec<(u64, String)> {

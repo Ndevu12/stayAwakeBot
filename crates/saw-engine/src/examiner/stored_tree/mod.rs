@@ -91,7 +91,7 @@ impl<'a> StoredTree<'a> {
         let mut oids = Vec::new();
         for (exact, entry) in entries {
             let name = FilePath::new(exact);
-            if entry.mode == GITLINK_MODE || entry.mode == SYMLINK_MODE || self.in_a_left_out_folder(name.shown()) {
+            if entry.mode == GITLINK_MODE || entry.mode == SYMLINK_MODE || self.in_a_left_out_folder(&name) {
                 continue;
             }
             oids.push(entry.oid.clone());
@@ -104,9 +104,9 @@ impl<'a> StoredTree<'a> {
         held
     }
 
-    fn in_a_left_out_folder(&self, name: &str) -> bool {
-        let parts: Vec<&str> = name.split('/').collect();
-        parts[..parts.len() - 1].iter().any(|part| self.left_out.contains(*part))
+    fn in_a_left_out_folder(&self, name: &FilePath) -> bool {
+        let parts = name.exact().view().split_where(|point| point == u32::from('/'));
+        parts[..parts.len() - 1].iter().any(|part| self.left_out.iter().any(|left_out| part.is(left_out)))
     }
 }
 

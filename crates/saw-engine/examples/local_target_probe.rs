@@ -60,10 +60,12 @@ fn links_answer(links: Links) -> Json {
         Links::RootUnresolved => json!({"root_unresolved": true}),
         Links::Stored(stored) => json!({"stored": stored}),
         Links::OnDisk { root, runs_from, links } => {
-            let mut runs_from = runs_from;
+            let shown = |text: &saw_utils::encodings::surrogate_text::SurrogateText| text.with_surrogates_replaced();
+            let mut runs_from: Vec<String> = runs_from.iter().map(shown).collect();
             runs_from.sort();
-            let links: Vec<Json> = links.into_iter().map(|link| json!([link.path, link.target, link.resolved, link.names_folder, link.name_left_out])).collect();
-            json!({"root": root, "runs_from": runs_from, "links": links})
+            let links: Vec<Json> =
+                links.into_iter().map(|link| json!([shown(&link.path), shown(&link.target), shown(&link.resolved), link.names_folder, link.name_left_out])).collect();
+            json!({"root": shown(&root), "runs_from": runs_from, "links": links})
         }
     }
 }

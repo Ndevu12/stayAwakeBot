@@ -37,7 +37,7 @@ pub(super) fn in_dependency_cache(environment: &Environment) -> InDependencyCach
     let environment = environment.clone();
     Box::new(move |resolved| {
         let variable = |name: &str| environment.get(name).map(std::ffi::OsString::from);
-        layout::in_dependency_cache(std::path::Path::new(resolved), &variable, Some(&environment.home()))
+        layout::in_dependency_cache(resolved, &variable, Some(&environment.home()))
     })
 }
 

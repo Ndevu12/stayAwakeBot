@@ -4,6 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use saw_git::blob_ids::blob_ids;
+use saw_platform::files::path_of_text;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::history::History;
 use super::questions::READ_AT_MOST;
@@ -11,11 +13,11 @@ use super::questions::READ_AT_MOST;
 impl History<'_> {
     /// Tell whether every file is in the last commit exactly, counting Windows line endings as
     /// plain ones. Takes the paths. Returns the answer.
-    pub(super) fn is_committed(&mut self, paths: &[String]) -> bool {
+    pub(super) fn is_committed(&mut self, paths: &[SurrogateText]) -> bool {
         if !self.is_whole() {
             return false;
         }
-        let unknown: Vec<String> = paths.iter().filter(|path| !self.committed.contains_key(*path)).cloned().collect();
+        let unknown: Vec<SurrogateText> = paths.iter().filter(|path| !self.committed.contains_key(*path)).cloned().collect();
         if !unknown.is_empty() {
             let fed: String = unknown.iter().map(|path| format!("HEAD:{}\n", self.in_tree(path))).collect();
             let said = self.asked.object_sizes(&fed);
@@ -42,7 +44,7 @@ impl History<'_> {
 
     /// Read a committed file's bytes: from the repository in a bare one, from disk in a checkout.
     /// Takes the path. Returns the bytes, or None for a file that is no longer the committed blob.
-    pub(super) fn committed_bytes(&mut self, path: &str) -> Option<Vec<u8>> {
+    pub(super) fn committed_bytes(&mut self, path: &SurrogateText) -> Option<Vec<u8>> {
         let (blob, size) = self.heads.get(path).cloned()?;
         if size > READ_AT_MOST {
             return None;
@@ -50,17 +52,19 @@ impl History<'_> {
         if self.is_bare() { self.blob(&blob, size) } else { self.standing_bytes(path, &blob) }
     }
 
-    /// Name a path the way a commit's tree is asked for it. Takes the path. Returns `./path` in a
-    /// checkout, the path itself in a bare repository.
-    pub(super) fn in_tree(&mut self, path: &str) -> String {
-        if self.is_bare() { path.to_string() } else { format!("./{path}") }
+    /// Name a path the way a commit's tree is asked for it on git's input, which main writes with
+    /// each lone surrogate as `?`. Takes the path. Returns `./path` in a checkout, the path itself in
+    /// a bare repository.
+    pub(super) fn in_tree(&mut self, path: &SurrogateText) -> String {
+        let written: String = path.view().points().map(|point| char::from_u32(point).unwrap_or('?')).collect();
+        if self.is_bare() { written } else { format!("./{written}") }
     }
 
     /// Read a file on disk that is the committed blob: a regular file inside the repository folder
     /// whose bytes, or its bytes with Windows line endings made plain, have the blob's id. Takes the
     /// path and the blob's id. Returns those bytes, or None.
-    fn standing_bytes(&mut self, path: &str, committed: &str) -> Option<Vec<u8>> {
-        let place = self.repo.join(path);
+    fn standing_bytes(&mut self, path: &SurrogateText, committed: &str) -> Option<Vec<u8>> {
+        let place = self.repo.join(path_of_text(path)?);
         let found = fs::symlink_metadata(&place).ok()?;
         if !found.file_type().is_file() || !inside(self.repo, &place) || found.len() > READ_AT_MOST || !matches!(committed.len(), 40 | 64) {
             return None;

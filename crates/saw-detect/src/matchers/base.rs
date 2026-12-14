@@ -4,7 +4,7 @@
 use saw_platform::shell_pattern;
 
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_text::SurrogateStr;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use crate::matchers::content::{Corroborators, corroborated_whole};
 use saw_utils::characters::is_word;
 
@@ -47,6 +47,18 @@ fn lead_in_start(chars: &[char], start: usize) -> usize {
 /// Takes the name and the pattern. Returns the answer.
 pub fn name_matches(name: &str, pattern: &str) -> bool {
     if cfg!(windows) { shell_pattern::matches_windows(name, pattern) } else { shell_pattern::matches(name, pattern) }
+}
+
+/// Tell whether a path matches a shell pattern as main's `fnmatch` compares its `str` path on this
+/// system, each lone surrogate matching only itself. Takes the path and the pattern. Returns the
+/// answer.
+pub fn path_matches(path: &SurrogateText, pattern: &str) -> bool {
+    if cfg!(windows) {
+        let fold = |text: SurrogateStr<'_>| text.map_runs(|run| run.replace('/', "\\").to_lowercase());
+        let pattern = fold(SurrogateStr::Text(pattern));
+        return shell_pattern::Pattern::new(pattern.as_str().unwrap_or_default()).matches_code_points(&fold(path.view()).code_points());
+    }
+    shell_pattern::Pattern::new(pattern).matches_code_points(&path.code_points())
 }
 
 /// Tell whether a signature's `file_globs` let it apply to a file. Takes the relative path and the

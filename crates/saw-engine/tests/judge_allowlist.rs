@@ -57,3 +57,18 @@ fn evidence_holding_the_replacement_character_is_accepted_by_a_rule_naming_it() 
     let lone = r#"{"signature": "sig-evidence", "evidence": "a\udcffb"}"#;
     assert_eq!(left_after(found_with_evidence(&SurrogateText::Text("a\u{FFFD}b".to_string())), lone), 1);
 }
+
+fn found_at(path: SurrogateText) -> Finding {
+    let mut finding: Finding = serde_json::from_str(FOUND).unwrap();
+    finding.path = path;
+    finding
+}
+
+#[test]
+fn a_path_glob_naming_the_replacement_character_accepts_no_path_holding_a_lone_surrogate() {
+    let replaced = r#"{"signature": "sig-evidence", "path_glob": "a�*"}"#;
+    assert_eq!(left_after(found_at(lone_surrogate_evidence()), replaced), 1);
+    assert_eq!(left_after(found_at(SurrogateText::Text("a\u{FFFD}b".to_string())), replaced), 0);
+    let any_one = r#"{"signature": "sig-evidence", "path_glob": "a?b"}"#;
+    assert_eq!(left_after(found_at(lone_surrogate_evidence()), any_one), 0);
+}

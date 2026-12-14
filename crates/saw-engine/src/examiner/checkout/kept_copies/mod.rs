@@ -9,7 +9,9 @@ use std::path::Path;
 
 use saw_git::blob_copies::{committed_versions, folds_case, head_paths, index_paths, object_format, top_level, versions_at_head};
 use saw_git::repository_queries::RepositoryQueries;
-use saw_platform::files::entry_id;
+use saw_platform::files::{entry_id, path_of_text};
+use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
 
 use crate::judge::KeptCopy;
@@ -26,8 +28,8 @@ pub(super) fn proven(queries: &RepositoryQueries<'_>, root: &Path) -> Option<Vec
     }
     let top = top_level(queries)?;
     let end = top.iter().rposition(|byte| *byte != b'\n').map_or(0, |last| last + 1);
-    let top = String::from_utf8_lossy(&top[..end]);
-    if resolved(Path::new(top.as_ref())) != resolved(root) {
+    let Some(top) = path_of_text(&decoded(&top[..end])) else { return Some(Vec::new()) };
+    if resolved(&top) != resolved(root) {
         return Some(Vec::new());
     }
     let in_index = index_paths(queries);
@@ -35,19 +37,19 @@ pub(super) fn proven(queries: &RepositoryQueries<'_>, root: &Path) -> Option<Vec
     let format = object_format(queries);
     let (Some(in_index), Some(in_head), Some(_)) = (in_index, in_head, format) else { return None };
     let folds = folds_case(queries);
-    let names: BTreeSet<String> = in_index.into_iter().chain(in_head).collect();
-    let tracked: HashSet<String> = names.iter().map(|name| composed_path(name, folds)).collect();
-    let entries: HashSet<(u64, u64)> = names.iter().filter_map(|name| entry_id(&root.join(name))).collect();
+    let names: BTreeSet<SurrogateText> = in_index.into_iter().chain(in_head).collect();
+    let tracked: HashSet<SurrogateText> = names.iter().map(|name| composed(name, folds)).collect();
+    let entries: HashSet<(u64, u64)> = names.iter().filter_map(|name| entry_id(&root.join(path_of_text(name)?))).collect();
     let held: Vec<Held> = held
         .into_iter()
-        .filter(|copy| !under_any(&composed_path(&copy.path, folds), &tracked))
+        .filter(|copy| !under_any(&composed(&copy.path, folds), &tracked))
         .filter(|copy| entry_id(&root.join(&copy.exact)).is_some_and(|entry| !entries.contains(&entry)))
         .collect();
     let ids = queries.blob_ids(&held.iter().map(|copy| copy.data.as_slice()).collect::<Vec<_>>())?;
-    let copies: BTreeMap<&str, (String, String, &[u8])> =
-        held.iter().zip(ids).map(|(copy, id)| (copy.path.as_str(), (copy.path[ROLLBACK_FOLDER.len() + 1..].to_string(), id, copy.data.as_slice()))).collect();
+    let copies: BTreeMap<&SurrogateText, (SurrogateText, String, &[u8])> =
+        held.iter().zip(ids).map(|(copy, id)| (&copy.path, (original_of(&copy.path), id, copy.data.as_slice()))).collect();
     let committed = committed_versions(queries, &originals(copies.values()))?;
-    let copies: BTreeMap<&str, (String, String, &[u8])> =
+    let copies: BTreeMap<&SurrogateText, (SurrogateText, String, &[u8])> =
         copies.into_iter().filter(|(_, (original, id, _))| committed.contains(&(original.clone(), id.clone()))).collect();
     if copies.is_empty() {
         return Some(Vec::new());
@@ -57,23 +59,37 @@ pub(super) fn proven(queries: &RepositoryQueries<'_>, root: &Path) -> Option<Vec
         copies
             .into_iter()
             .map(|(path, (original, id, data))| KeptCopy {
-                path: path.to_string(),
-                fix_committed: at_head.get(&original) != Some(&id) && on_disk(&root.join(&original)).as_deref() != Some(data),
+                path: path.clone(),
+                fix_committed: at_head.get(&original) != Some(&id) && path_of_text(&original).and_then(|original| on_disk(&root.join(original))).as_deref() != Some(data),
             })
             .collect(),
     )
 }
 
+/// Name the file a kept copy is a copy of. Takes the copy's path. Returns the path after the
+/// rollback folder, as main holds it.
+fn original_of(copy: &SurrogateText) -> SurrogateText {
+    let skipped = ROLLBACK_FOLDER.chars().count() + 1;
+    SurrogateText::from_code_points(copy.view().points().skip(skipped).collect())
+}
+
+/// Give the key under which two spellings of one path meet, as main's `path_key` gives it. Takes the
+/// path and whether the repository folds case. Returns the key, each lone surrogate kept.
+fn composed(path: &SurrogateText, folds: bool) -> SurrogateText {
+    path.view().map_runs(|run| composed_path(run, folds))
+}
+
 /// Tell whether git tracks a path or a folder above it. Takes the path's key and the tracked keys.
 /// Returns the answer.
-fn under_any(key: &str, tracked: &HashSet<String>) -> bool {
-    let mut here = key;
+fn under_any(key: &SurrogateText, tracked: &HashSet<SurrogateText>) -> bool {
+    let points = key.code_points();
+    let mut end = points.len();
     loop {
-        if tracked.contains(here) {
+        if tracked.contains(&SurrogateText::from_code_points(points[..end].to_vec())) {
             return true;
         }
-        match here.rfind('/') {
-            Some(end) => here = &here[..end],
+        match points[..end].iter().rposition(|point| *point == u32::from('/')) {
+            Some(slash) => end = slash,
             None => return false,
         }
     }
@@ -86,6 +102,6 @@ fn resolved(path: &Path) -> std::path::PathBuf {
 }
 
 /// List the files copies were kept of, once each, in order. Takes the copies. Returns the paths.
-fn originals<'a>(copies: impl Iterator<Item = &'a (String, String, &'a [u8])>) -> Vec<String> {
+fn originals<'a>(copies: impl Iterator<Item = &'a (SurrogateText, String, &'a [u8])>) -> Vec<SurrogateText> {
     copies.map(|(original, _, _)| original.clone()).collect::<BTreeSet<_>>().into_iter().collect()
 }

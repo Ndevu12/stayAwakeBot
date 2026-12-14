@@ -120,6 +120,66 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         found = {finding["path"] for finding in main["findings"]}
         self.assertTrue({os.fsdecode(b"a\xff.js"), os.fsdecode(b"d\xff/x.js")} <= found, found)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_a_payload_beside_a_kept_copy_named_alike_stays_a_payload(self):
+        for byte in (b"\xfe", b"\x80", b"\xff"):
+            with self.subTest(byte=byte):
+                repository = self.new_repo(f"kept-{byte.hex()}")
+                self.write(repository, "a\ufffd.js", "module.exports = 1;\n")
+                self.commit(repository, "one")
+                self.write(repository, "a\ufffd.js", "module.exports = 9;\n")
+                self.commit(repository, "two")
+                self.write(repository, ".saw/rollback/a\ufffd.js", "module.exports = 1;\n")
+                self.write(repository, os.fsdecode(b".saw/rollback/a" + byte + b".js"), samples.loader_line() + "\n")
+                [main] = self.both(repository)
+                self.assertTrue(main["infected"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_a_payload_never_committed_is_not_dated_from_a_file_named_alike(self):
+        repository = self.new_repo("dating")
+        self.write(repository, "lib/x\ufffd.js", "module.exports = 1;\n")
+        self.commit(repository, "old")
+        self.write(repository, "other.txt", "x\n")
+        self.commit(repository, "later")
+        self.write(repository, os.fsdecode(b"lib/x\xff.js"), samples.loader_line() + "\n")
+        [main] = self.both(repository, dated=True)
+        self.assertTrue(main["findings"])
+        self.assertTrue(all(finding.get("went_in") is None for finding in main["findings"]))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_findings_in_folders_named_alike_are_dated_and_noted_by_their_own_names(self):
+        repository = self.new_repo("tasks")
+        write_task_cases(repository / "tasks\ufffd")
+        samples.write_infected_project(repository / "inf\ufffd")
+        self.commit(repository, "committed")
+        for name in (b"tasks\xff", b"tasks\xfe"):
+            write_task_cases(repository / os.fsdecode(name))
+        for name in (b"inf\xff", b"inf\xfe", b"inf\x80\x80"):
+            samples.write_infected_project(repository / os.fsdecode(name))
+        [main] = self.both(repository, dated=True)
+        self.assertTrue(main["findings"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_links_named_alike_are_each_found_by_their_own_name(self):
+        folder = self.owned(self.root / "links")
+        (folder / "k").mkdir(parents=True)
+        (self.root / "outside" / "tools").mkdir(parents=True)
+        for name in (b"l\xff", b"l\xfe"):
+            os.symlink(b"../outside/tools", os.path.join(os.fsencode(folder), name))
+        for name in (b"a\xff", b"a\xfe", "a\ufffd".encode()):
+            os.symlink(b"../../.ssh/authorized_keys", os.path.join(os.fsencode(folder / "k"), name))
+        [main] = self.both(folder)
+        found = {finding["path"] for finding in main["findings"]}
+        self.assertTrue({os.fsdecode(b"l\xff"), os.fsdecode(b"l\xfe"), os.fsdecode(b"k/a\xff")} <= found, found)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_findings_are_listed_in_the_order_main_sorts_their_paths(self):
+        folder = self.owned(self.root / "order")
+        for name in ("inf\ufffd".encode(), b"inf\xff", b"inf\xfe", b"inf\x80\x80"):
+            samples.write_infected_project(folder / os.fsdecode(name))
+        [main] = self.both(folder)
+        self.assertTrue(main["findings"])
+
     def test_every_target_a_tree_holds(self):
         tree = build_tree(self)
         samples.write_infected_project(tree / "plain" / "x" / "y" / "app")

@@ -3,6 +3,7 @@
 
 use saw_model::finding::{Confidence, Finding};
 use saw_model::judgement::{Gap, GapKind};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::Judgement;
 
@@ -25,7 +26,8 @@ pub struct RepositoryEvidence {
 /// A copy an older fix kept of a file it changed or took out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptCopy {
-    pub path: String,
+    /// Where the copy is, relative to the repository, as main holds it.
+    pub path: SurrogateText,
     pub fix_committed: bool,
 }
 
@@ -41,7 +43,7 @@ pub(super) fn judge_checkout(checkout: CheckoutEvidence, judgement: &mut Judgeme
         Some(_) => {}
     }
     if let Some(note) = repository.history_note {
-        judgement.notes.push(note);
+        judgement.notes.push(note.into());
     }
 }
 
@@ -55,7 +57,7 @@ fn keep_first_gap(judgement: &mut Judgement, detail: String) {
 
 fn grade_kept_copies(copies: &[KeptCopy], judgement: &mut Judgement) {
     for finding in &mut judgement.findings {
-        if copies.iter().any(|copy| copy.path == finding.shown_path()) {
+        if copies.iter().any(|copy| copy.path.view().points().eq(finding.path.view().points())) {
             finding.confidence = Confidence::Residue;
         }
     }
@@ -67,5 +69,5 @@ fn grade_kept_copies(copies: &[KeptCopy], judgement: &mut Judgement) {
     if fixed < copies.len() {
         note.push_str(&format!(" {} stay until their fix is committed.", copies.len() - fixed));
     }
-    judgement.notes.push(note);
+    judgement.notes.push(note.into());
 }

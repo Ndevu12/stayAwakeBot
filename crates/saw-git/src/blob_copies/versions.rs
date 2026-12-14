@@ -2,13 +2,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use crate::repository_queries::RepositoryQueries;
 
 const PATHS_PER_CALL: usize = 256;
 
-/// List every version any commit stored at the given paths. Takes the queries and the paths.
-/// Returns `(path, object id)` pairs, or None when git could not say.
-pub fn committed_versions(queries: &RepositoryQueries<'_>, originals: &[String]) -> Option<BTreeSet<(String, String)>> {
+/// List every version any commit stored at the given paths. Takes the queries and the paths as main
+/// holds them. Returns `(path, object id)` pairs, or None when git could not say.
+pub fn committed_versions(queries: &RepositoryQueries<'_>, originals: &[SurrogateText]) -> Option<BTreeSet<(SurrogateText, String)>> {
     let mut versions = BTreeSet::new();
     for chunk in originals.chunks(PATHS_PER_CALL) {
         let args = ["log", "HEAD", "--root", "-m", "--no-renames", "--format=", "--raw", "-z", "--no-abbrev", "--"];
@@ -20,7 +23,7 @@ pub fn committed_versions(queries: &RepositoryQueries<'_>, originals: &[String])
             if parts.len() != 5 || !parts[0].starts_with(b":") {
                 continue;
             }
-            let path = String::from_utf8_lossy(fields.next().unwrap_or_default()).into_owned();
+            let path = decoded(fields.next().unwrap_or_default());
             for id in &parts[2..4] {
                 if id.iter().any(|byte| *byte != b'0') {
                     versions.insert((path.clone(), String::from_utf8_lossy(id).into_owned()));
@@ -31,9 +34,9 @@ pub fn committed_versions(queries: &RepositoryQueries<'_>, originals: &[String])
     Some(versions)
 }
 
-/// Read what the current commit stores at the given paths. Takes the queries and the paths.
-/// Returns each stored path's object id, or None when git could not say.
-pub fn versions_at_head(queries: &RepositoryQueries<'_>, originals: &[String]) -> Option<BTreeMap<String, String>> {
+/// Read what the current commit stores at the given paths. Takes the queries and the paths as main
+/// holds them. Returns each stored path's object id, or None when git could not say.
+pub fn versions_at_head(queries: &RepositoryQueries<'_>, originals: &[SurrogateText]) -> Option<BTreeMap<SurrogateText, String>> {
     let mut at_head = BTreeMap::new();
     for chunk in originals.chunks(PATHS_PER_CALL) {
         let listed = queries.output(&["ls-tree", "-r", "-z", "--full-tree", "HEAD", "--"], as_paths(chunk), Vec::new())?;
@@ -41,7 +44,7 @@ pub fn versions_at_head(queries: &RepositoryQueries<'_>, originals: &[String]) -
             let tab = entry.iter().position(|byte| *byte == b'\t').unwrap_or(entry.len());
             let parts: Vec<&[u8]> = entry[..tab].split(u8::is_ascii_whitespace).filter(|part| !part.is_empty()).collect();
             if parts.len() == 3 {
-                let path = String::from_utf8_lossy(entry.get(tab + 1..).unwrap_or_default()).into_owned();
+                let path = decoded(entry.get(tab + 1..).unwrap_or_default());
                 at_head.insert(path, String::from_utf8_lossy(parts[2]).into_owned());
             }
         }
@@ -49,6 +52,8 @@ pub fn versions_at_head(queries: &RepositoryQueries<'_>, originals: &[String]) -
     Some(at_head)
 }
 
-fn as_paths(paths: &[String]) -> Vec<Vec<u8>> {
-    paths.iter().map(|path| path.as_bytes().to_vec()).collect()
+/// Encode paths to the bytes git stores for them. Takes the paths main holds. Returns their
+/// bytes, leaving out a path no bytes write.
+fn as_paths(paths: &[SurrogateText]) -> Vec<Vec<u8>> {
+    paths.iter().filter_map(encoded).collect()
 }

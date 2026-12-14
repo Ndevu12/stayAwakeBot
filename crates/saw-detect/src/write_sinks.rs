@@ -4,6 +4,7 @@
 use std::path::MAIN_SEPARATOR;
 use std::sync::LazyLock;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
 /// The words a finding uses for the parts of a repository git runs code from.
@@ -80,16 +81,18 @@ fn reaches_exec(rest: &[&str]) -> bool {
 }
 
 /// Tell whether a link lands where git runs code from. Takes where it lands and the paths the
-/// repository itself names for its hooks and settings. Returns the answer.
-pub fn control_exec_sink(landing: &str, known: &[String]) -> bool {
-    let folded = landing.to_lowercase();
+/// repository itself names for its hooks and settings, each as main holds it, a lone surrogate
+/// matching only itself. Returns the answer.
+pub fn control_exec_sink(landing: &SurrogateText, known: &[SurrogateText]) -> bool {
+    let folded = landing.view().lowercase();
     for named in known {
-        let lowered = named.to_lowercase();
-        if folded == lowered || folded.starts_with(&format!("{lowered}{MAIN_SEPARATOR}")) {
+        let lowered = named.view().lowercase();
+        let inside: Vec<u32> = lowered.view().points().chain([u32::from(MAIN_SEPARATOR)]).collect();
+        if folded.view().points().eq(lowered.view().points()) || folded.view().starts_with(SurrogateText::from_code_points(inside).view()) {
             return true;
         }
     }
-    let slashed = landing.replace(MAIN_SEPARATOR, "/");
+    let slashed = landing.with_surrogates_replaced().replace(MAIN_SEPARATOR, "/");
     let parts: Vec<&str> = slashed.split('/').collect();
     parts.iter().enumerate().any(|(at, part)| part.to_lowercase().ends_with(CONTROL_SUFFIX) && reaches_exec(&parts[at + 1..]))
 }

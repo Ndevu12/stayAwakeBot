@@ -5,6 +5,9 @@ mod versions;
 
 use std::collections::BTreeSet;
 
+use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use crate::repository_queries::RepositoryQueries;
 
 pub use versions::{committed_versions, versions_at_head};
@@ -15,13 +18,15 @@ pub fn top_level(queries: &RepositoryQueries<'_>) -> Option<Vec<u8>> {
     queries.output(&["rev-parse", "--show-toplevel"], Vec::new(), Vec::new())
 }
 
-/// List the paths the index names. Takes the queries. Returns them, or None when git could not say.
-pub fn index_paths(queries: &RepositoryQueries<'_>) -> Option<BTreeSet<String>> {
+/// List the paths the index names. Takes the queries. Returns them as main holds them, each byte
+/// that is not UTF-8 kept in a lone surrogate, or None when git could not say.
+pub fn index_paths(queries: &RepositoryQueries<'_>) -> Option<BTreeSet<SurrogateText>> {
     listed(queries, &["ls-files", "-z"])
 }
 
-/// List the paths HEAD stores. Takes the queries. Returns them, or None when git could not say.
-pub fn head_paths(queries: &RepositoryQueries<'_>) -> Option<BTreeSet<String>> {
+/// List the paths HEAD stores. Takes the queries. Returns them as main holds them, or None when git
+/// could not say.
+pub fn head_paths(queries: &RepositoryQueries<'_>) -> Option<BTreeSet<SurrogateText>> {
     listed(queries, &["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"])
 }
 
@@ -38,7 +43,7 @@ pub fn folds_case(queries: &RepositoryQueries<'_>) -> bool {
 
 /// Run a git listing. Takes the queries and the arguments. Returns the paths it names, or None when
 /// git could not say.
-fn listed(queries: &RepositoryQueries<'_>, args: &[&str]) -> Option<BTreeSet<String>> {
+fn listed(queries: &RepositoryQueries<'_>, args: &[&str]) -> Option<BTreeSet<SurrogateText>> {
     let listed = queries.output(args, Vec::new(), Vec::new())?;
-    Some(listed.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(|path| String::from_utf8_lossy(path).into_owned()).collect())
+    Some(listed.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(decoded).collect())
 }

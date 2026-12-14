@@ -1,7 +1,7 @@
 //! The shapes of what a dating asks git and what git answers.
 
 use saw_model::finding::WentIn;
-use saw_utils::characters::casefold;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const TEXT_AT_MOST: usize = 2000;
 
@@ -25,18 +25,25 @@ pub(super) fn parsed(said: Option<&str>, how: &str) -> Option<WentIn> {
 /// Tell whether a path is a plain relative one git can be asked about: no control characters,
 /// nothing git's argument checks refuse, and nothing inside a `.git` folder. Takes the path.
 /// Returns the answer.
-pub(super) fn is_plain(path: &str) -> bool {
+pub(super) fn is_plain(path: &SurrogateText) -> bool {
+    let path = path.view();
+    let starts = |wanted: char| path.points().next() == Some(u32::from(wanted));
     !path.is_empty()
-        && !path.starts_with(['/', '-'])
-        && !path.chars().any(|ch| (ch as u32) < 32 || ch == '\x7f')
-        && !path.contains("%(")
-        && path.split('/').all(|part| !matches!(part, "" | "." | "..") && !names_git(part))
+        && !starts('/')
+        && !starts('-')
+        && !path.points().any(|point| point < 32 || point == 0x7f)
+        && path.split_once_text("%(").is_none()
+        && path.split_where(|point| point == u32::from('/')).into_iter().all(|part| !part.is_one_of(&["", ".", ".."]) && !names_git_folder(part))
 }
 
-/// Tell whether a path part names a `.git` folder on some system: any case, with the trailing dots
-/// and spaces Windows drops, or as its short name `git~1`. Takes the part. Returns the answer.
-fn names_git(part: &str) -> bool {
-    matches!(casefold(part).trim_end_matches(['.', ' ']), ".git" | "git~1")
+/// Tell whether a path part names a `.git` folder on some system, each lone surrogate a character
+/// that is none of these names. Takes the part. Returns the answer.
+fn names_git_folder(part: saw_utils::encodings::surrogate_text::SurrogateStr<'_>) -> bool {
+    let mut folded = part.casefold().code_points();
+    while folded.last().is_some_and(|point| *point == u32::from('.') || *point == u32::from(' ')) {
+        folded.pop();
+    }
+    SurrogateText::from_code_points(folded).view().is_one_of(&[".git", "git~1"])
 }
 
 /// Tell whether a matched text can be searched for in history: not empty, not too long, and nothing

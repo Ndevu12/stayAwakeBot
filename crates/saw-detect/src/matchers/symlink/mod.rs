@@ -6,6 +6,9 @@ mod landings;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use saw_platform::files::path_of_text;
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
+
 pub use landings::{landings, normalised};
 
 use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
@@ -13,15 +16,15 @@ use crate::signatures::Signature;
 use crate::write_sinks::{CONTROL_EXEC_LABEL, control_exec_sink, sink_label};
 use saw_utils::patterns::PatternError;
 
-/// One symlink a scan met on disk.
+/// One symlink a scan met on disk, each path as main holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkOnDisk {
     /// Its path, relative to the scanned folder.
-    pub path: String,
+    pub path: SurrogateText,
     /// The target it names, `?` when it could not be read.
-    pub target: String,
+    pub target: SurrogateText,
     /// Where the target resolves to.
-    pub resolved: String,
+    pub resolved: SurrogateText,
     /// Whether it names a folder.
     pub names_folder: bool,
     /// Whether its name is one the scan leaves out.
@@ -37,10 +40,10 @@ pub enum Links {
     Stored(BTreeMap<String, Vec<String>>),
     /// Links met on disk, in the order the scan met them.
     OnDisk {
-        /// Where the folder resolves to.
-        root: String,
-        /// The paths the repository names for its hooks and settings.
-        runs_from: Vec<String>,
+        /// Where the folder resolves to, as main holds it.
+        root: SurrogateText,
+        /// The paths the repository names for its hooks and settings, as main holds them.
+        runs_from: Vec<SurrogateText>,
         /// The links.
         links: Vec<LinkOnDisk>,
     },
@@ -48,7 +51,7 @@ pub enum Links {
 
 /// Tells whether a resolved path lies inside a package manager's install cache. Takes the path.
 /// Returns the answer.
-pub type InDependencyCache = Box<dyn Fn(&str) -> bool + Send + Sync>;
+pub type InDependencyCache = Box<dyn Fn(&Path) -> bool + Send + Sync>;
 
 /// The matcher of symlinks.
 pub struct SymlinkMatcher {
@@ -67,40 +70,54 @@ impl SymlinkMatcher {
     fn graded(
         &self,
         link: &LinkOnDisk,
-        root: &str,
+        root: &SurrogateText,
         redirect: Option<&Signature>,
         escape: Option<&Signature>,
-        runs_from: &[String],
+        runs_from: &[SurrogateText],
     ) -> Result<Option<MatchedFinding>, PatternError> {
         let LinkOnDisk { path, target, resolved, .. } = link;
+        let path = FilePath::new(path.clone());
         if let Some(redirect) = redirect
             && control_exec_sink(resolved, runs_from)
         {
-            return Ok(Some(emit(redirect, path, format!("symlink → {target} redirects a write into {CONTROL_EXEC_LABEL}"))));
+            return Ok(Some(emit(redirect, &path, link_evidence(target, &format!(" redirects a write into {CONTROL_EXEC_LABEL}")))));
         }
-        if Path::new(resolved).starts_with(root) {
+        let resolved_path = path_of_text(resolved);
+        if let (Some(resolved), Some(root)) = (&resolved_path, path_of_text(root))
+            && resolved.starts_with(root)
+        {
             return Ok(None);
         }
         if let Some(redirect) = redirect
-            && let Some(label) = sink_label(target, resolved)?
+            && let Some(label) = sink_label(&target.with_surrogates_replaced(), &resolved.with_surrogates_replaced())?
         {
-            return Ok(Some(emit(redirect, path, format!("symlink → {target} redirects a write into {label}"))));
+            return Ok(Some(emit(redirect, &path, link_evidence(target, &format!(" redirects a write into {label}")))));
         }
         if let Some(escape) = escape.filter(|_| !link.name_left_out)
             && link.names_folder
-            && !(self.in_dependency_cache)(resolved)
+            && !resolved_path.as_deref().is_some_and(|resolved| (self.in_dependency_cache)(resolved))
         {
-            return Ok(Some(emit(escape, path, format!("symlink → {target} resolves outside the repo root (contents unscanned)"))));
+            return Ok(Some(emit(escape, &path, link_evidence(target, " resolves outside the repo root (contents unscanned)"))));
         }
         Ok(None)
     }
 }
 
+/// Write the evidence for a link, as main's f-string writes it. Takes the target the link names and
+/// the words after it. Returns the evidence, every byte of the target kept.
+fn link_evidence(target: &SurrogateText, after: &str) -> SurrogateText {
+    let mut written = SurrogateTextBuilder::default();
+    written.push_str("symlink → ");
+    written.push_view(target.view());
+    written.push_str(after);
+    written.finish()
+}
+
 /// Build a finding with words saw wrote. Takes the signature, the path and the evidence. Returns
 /// the finding.
-fn emit(signature: &Signature, path: &str, evidence: String) -> MatchedFinding {
-    let mut finding = finding_of(signature, &FilePath::of_text(path));
-    finding.evidence = Some(evidence.into());
+fn emit(signature: &Signature, path: &FilePath, evidence: SurrogateText) -> MatchedFinding {
+    let mut finding = finding_of(signature, path);
+    finding.evidence = Some(evidence);
     finding.vector = Some(signature.category());
     finding.composed_evidence = true;
     MatchedFinding { finding, matched_text: None }
@@ -115,13 +132,15 @@ fn stored_finding(
     redirect: &Signature,
 ) -> Result<Option<MatchedFinding>, PatternError> {
     let mut reaches_exec = false;
+    let at = FilePath::of_text(path);
+    let raw_text = SurrogateText::from(raw);
     for (landing, left) in landings(path, raw, stored) {
         if left && let Some(label) = sink_label(raw, &landing)? {
-            return Ok(Some(emit(redirect, path, format!("symlink → {raw} redirects a write into {label}"))));
+            return Ok(Some(emit(redirect, &at, link_evidence(&raw_text, &format!(" redirects a write into {label}")))));
         }
-        reaches_exec = reaches_exec || control_exec_sink(&landing, &[]);
+        reaches_exec = reaches_exec || control_exec_sink(&SurrogateText::from(landing), &[]);
     }
-    Ok(reaches_exec.then(|| emit(redirect, path, format!("symlink → {raw} redirects a write into {CONTROL_EXEC_LABEL}"))))
+    Ok(reaches_exec.then(|| emit(redirect, &at, link_evidence(&raw_text, &format!(" redirects a write into {CONTROL_EXEC_LABEL}")))))
 }
 
 impl Matcher for SymlinkMatcher {

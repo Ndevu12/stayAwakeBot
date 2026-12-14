@@ -5,6 +5,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use saw_platform::programs::Finished;
+use saw_utils::encodings::surrogate_escape::encoded;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::{Context, Git, LOCAL_TIMEOUT, Pass, Request};
 
@@ -38,12 +40,13 @@ impl<'a> WentInQuestions<'a> {
         self.git(&["show", "-s", FORMAT, commit, "--"], &[], None)
     }
 
-    /// Ask which first-parent commits changed how often a text occurs in a file. Takes the path,
-    /// the text and the most commits to name. Returns each commit's id and date, newest first, or None.
-    pub fn commits_changing(&self, path: &str, text: &str, candidates_at_most: usize) -> Option<String> {
+    /// Ask which first-parent commits changed how often a text occurs in a file. Takes the path as
+    /// main holds it, the text and the most commits to name. Returns each commit's id and date, newest
+    /// first, or None.
+    pub fn commits_changing(&self, path: &SurrogateText, text: &str, candidates_at_most: usize) -> Option<String> {
         let candidates_at_most = format!("-n{candidates_at_most}");
         let pickaxe = format!("-S{text}");
-        self.git(&["log", "--diff-merges=first-parent", "-s", &candidates_at_most, &pickaxe, FORMAT, "HEAD", "--"], &[path], None)
+        self.git(&["log", "--diff-merges=first-parent", "-s", &candidates_at_most, &pickaxe, FORMAT, "HEAD", "--"], &named(std::slice::from_ref(path))?, None)
     }
 
     /// Ask the id, type and size of objects. Takes one object name per line. Returns a line per
@@ -52,17 +55,17 @@ impl<'a> WentInQuestions<'a> {
         self.git(&["cat-file", OBJECT_SIZES], &[], Some(fed))
     }
 
-    /// Ask the last commit that wrote one line of a file. Takes the 1-based line and the path.
-    /// Returns its id and date, or None.
-    pub fn line_last_written(&self, line: u64, path: &str) -> Option<String> {
-        let range = format!("{line},{line}:{path}");
+    /// Ask the last commit that wrote one line of a file. Takes the 1-based line and the path as main
+    /// holds it. Returns its id and date, or None, also for a path that is not text.
+    pub fn line_last_written(&self, line: u64, path: &SurrogateText) -> Option<String> {
+        let range = format!("{line},{line}:{}", path.as_str()?);
         self.git(&["log", "-1", "-s", FORMAT, "-L", &range, "HEAD", "--"], &[], None)
     }
 
-    /// Ask the last commit that changed any of the files. Takes the paths. Returns its id and date,
-    /// or None.
-    pub fn files_last_changed(&self, paths: &[&str]) -> Option<String> {
-        self.git(&["log", "-1", FORMAT, "HEAD", "--"], paths, None)
+    /// Ask the last commit that changed any of the files. Takes the paths as main holds them.
+    /// Returns its id and date, or None.
+    pub fn files_last_changed(&self, paths: &[SurrogateText]) -> Option<String> {
+        self.git(&["log", "-1", FORMAT, "HEAD", "--"], &named(paths)?, None)
     }
 
     /// Read one blob's bytes. Takes its id and the size git gave for it. Returns the bytes, or None.
@@ -76,15 +79,15 @@ impl<'a> WentInQuestions<'a> {
         Some(rest[..rest.len().min(usize::try_from(size).unwrap_or(usize::MAX))].to_vec())
     }
 
-    fn git(&self, args: &[&str], paths: &[&str], fed: Option<&str>) -> Option<String> {
+    fn git(&self, args: &[&str], paths: &[Vec<u8>], fed: Option<&str>) -> Option<String> {
         self.git_bytes(args, paths, fed.map(|text| text.as_bytes().to_vec())).map(|output| String::from_utf8_lossy(&output).into_owned())
     }
 
-    fn git_bytes(&self, args: &[&str], paths: &[&str], fed: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    fn git_bytes(&self, args: &[&str], paths: &[Vec<u8>], fed: Option<Vec<u8>>) -> Option<Vec<u8>> {
         let left = self.deadline.checked_duration_since(Instant::now()).filter(|left| !left.is_zero())?;
         let all: Vec<&str> = HISTORY_AS_STORED.iter().copied().chain(args.iter().copied()).collect();
         let mut request = Request::new(Context::Untrusted, Some(self.repo), &all);
-        request.paths = paths.iter().map(|path| path.as_bytes().to_vec()).collect();
+        request.paths = paths.to_vec();
         request.stdin = Some(fed.unwrap_or_default());
         request.timeout = LOCAL_TIMEOUT.min(Duration::from_secs(left.as_secs().max(1)));
         let finished = match self.pass {
@@ -93,4 +96,10 @@ impl<'a> WentInQuestions<'a> {
         };
         finished.ok().filter(Finished::succeeded).map(|done| done.stdout)
     }
+}
+
+/// Encode paths to the bytes git stores for them. Takes the paths main holds. Returns their
+/// bytes, or None when one holds a lone surrogate no byte stands for.
+fn named(paths: &[SurrogateText]) -> Option<Vec<Vec<u8>>> {
+    paths.iter().map(encoded).collect()
 }

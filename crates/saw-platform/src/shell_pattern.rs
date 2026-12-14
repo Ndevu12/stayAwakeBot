@@ -16,14 +16,14 @@ enum Token {
 }
 
 impl Token {
-    fn accepts(&self, c: char) -> bool {
+    fn accepts(&self, c: u32) -> bool {
         match self {
             Token::Any => true,
-            Token::Literal(wanted) => c == *wanted,
+            Token::Literal(wanted) => c == u32::from(*wanted),
             Token::Class { negated, items } => {
                 let inside = items.iter().any(|item| match item {
-                    Item::Single(one) => c == *one,
-                    Item::Range(low, high) => *low <= c && c <= *high,
+                    Item::Single(one) => c == u32::from(*one),
+                    Item::Range(low, high) => u32::from(*low) <= c && c <= u32::from(*high),
                 });
                 inside != *negated
             }
@@ -170,7 +170,12 @@ impl Pattern {
 
     /// Tell whether a whole name matches. Takes the name.
     pub fn matches(&self, name: &str) -> bool {
-        let name: Vec<char> = name.chars().collect();
+        self.matches_code_points(&name.chars().map(u32::from).collect::<Vec<_>>())
+    }
+
+    /// Tell whether a whole name matches, each code point matching only itself, a lone surrogate
+    /// included. Takes the name's code points.
+    pub fn matches_code_points(&self, name: &[u32]) -> bool {
         let (mut t, mut n) = (0, 0);
         let mut retry: Option<(usize, usize)> = None;
         loop {

@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::{Follow, read_regular};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::super::entries::{entries_under, posix_text};
 use super::super::{ROLLBACK_FOLDER, ROLLBACK_NAME, SAW_FOLDER};
@@ -12,8 +13,8 @@ const LARGEST_COPY: u64 = 64 * 1024 * 1024;
 
 /// One file or link held under the rollback folder.
 pub(super) struct Held {
-    /// Its path relative to the repository, with forward slashes.
-    pub path: String,
+    /// Its path relative to the repository, with forward slashes, as main holds it.
+    pub path: SurrogateText,
     /// Its path relative to the repository, byte for byte.
     pub exact: PathBuf,
     /// What git would store for it.
@@ -47,7 +48,7 @@ pub(super) fn held(root: &Path) -> Vec<Held> {
         .filter_map(|entry| {
             let exact = Path::new(ROLLBACK_FOLDER).join(&entry.relative);
             let data = on_disk(&root.join(&exact))?;
-            Some(Held { path: format!("{ROLLBACK_FOLDER}/{}", posix_text(&entry.relative)), exact, data })
+            Some(Held { path: posix_text(&exact), exact, data })
         })
         .collect()
 }

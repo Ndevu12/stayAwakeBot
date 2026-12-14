@@ -1,7 +1,7 @@
 //! Applies the operator's allowlist: a rule accepts a finding by its signature, and by each path
 //! pattern, commit and evidence the rule gives.
 
-use saw_detect::matchers::base::name_matches;
+use saw_detect::matchers::base::path_matches;
 use saw_model::finding::Finding;
 use saw_model::object_id::full_object_id;
 use saw_utils::data_value::Value;
@@ -38,7 +38,7 @@ fn accepts(rule: &Value, finding: &Finding) -> bool {
         return false;
     }
     if let Some(glob) = rule.get("path_glob").filter(Value::is_truthy)
-        && !glob.as_text().is_some_and(|glob| name_matches(&finding.shown_path(), glob))
+        && !glob.as_text().is_some_and(|glob| path_matches(&finding.path, glob))
     {
         return false;
     }

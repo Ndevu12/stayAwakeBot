@@ -50,7 +50,7 @@ pub fn render_markdown(report: &ScanReport, words: &SignatureWords) -> String {
     let notes = coverage_notes(&document);
     if !notes.is_empty() {
         out.extend(["## Notes".to_string(), String::new()]);
-        out.extend(notes.iter().map(|note| format!("- {}", code(&note.as_str().into(), FIELD_LIMIT))));
+        out.extend(notes.iter().map(|note| format!("- {}", code(note, FIELD_LIMIT))));
         out.push(String::new());
     }
     if out.last().is_some_and(|line| !line.is_empty()) {
