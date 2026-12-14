@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use saw_platform::files::presence::exists;
 use saw_platform::files::{read_regular, Follow};
 
+use crate::settled_paths::per_process_path_reached;
+
 /// The most bytes read from one pointer file.
 const MOST_POINTER_BYTES: u64 = 1 << 20;
 /// The prefix git requires at the start of a `.git` file.
@@ -59,15 +61,20 @@ pub fn is_git_directory(git_dir: &Path) -> bool {
 /// every final carriage return and line feed (1049), refuses a file with nothing after the prefix
 /// (1051) and keeps the rest byte for byte (1055). `read_gitfile_gently` (964-996) then reads it to
 /// its first NUL, the end of a C string, and joins a relative target to the folder holding the file
-/// (975-980): a target that is empty before the NUL names that folder. Takes the `.git` file.
-/// Returns the git directory, or none where git finds no pointer in the file.
+/// (975-980): a target that is empty before the NUL names that folder. A `.git` file reaching a
+/// path each process sees as its own is git's null input, a pipe or a descriptor git lacks, never
+/// a regular file. Takes the `.git` file. Returns the git directory, or none where git finds no
+/// pointer in the file or the git directory is reached through a path each process sees as its own.
 pub fn gitfile_target_as_git_reads(dot_git: &Path) -> Option<PathBuf> {
+    if !seen_alike_by_git(dot_git) {
+        return None;
+    }
     let bytes = read_regular(dot_git, MOST_POINTER_BYTES, Follow::Links, None).ok()?;
     let target = without_final_line_ends(bytes.strip_prefix(GITFILE_PREFIX)?);
     if target.is_empty() {
         return None;
     }
-    joined(dot_git.parent()?, before_first_nul(target))
+    joined(dot_git.parent()?, before_first_nul(target)).filter(|git_dir| seen_alike_by_git(git_dir))
 }
 
 /// Name the common git directory of a git directory, read the way git 2.56.1 reads `commondir`
@@ -78,17 +85,29 @@ pub fn gitfile_target_as_git_reads(dot_git: &Path) -> Option<PathBuf> {
 /// C string (334-339). A relative target, an empty one included, is joined to the git directory
 /// (336-338). Takes the git directory. Returns the common directory, the git directory itself when
 /// nothing is at `commondir`, or none where git dies. A pointer that is not a regular file, or is
-/// over 1 MiB, is none too.
+/// over 1 MiB, is none too. A pointer reaching a path each process sees as its own is git's null
+/// input, read empty, a pipe git waits on or dies reading, or a descriptor git lacks: none, and the
+/// would-wait probe tells the wait apart before reading. A common directory reached through such a
+/// path is none too.
 pub fn common_dir_as_git_reads(git_dir: &Path) -> Option<PathBuf> {
     let pointer = git_dir.join("commondir");
     if fs::symlink_metadata(&pointer).is_err() {
         return Some(git_dir.to_path_buf());
     }
+    if !seen_alike_by_git(&pointer) {
+        return None;
+    }
     let bytes = read_regular(&pointer, MOST_POINTER_BYTES, Follow::Links, None).ok()?;
     if bytes.is_empty() {
         return None;
     }
-    joined(git_dir, before_first_nul(without_final_line_ends(&bytes)))
+    joined(git_dir, before_first_nul(without_final_line_ends(&bytes))).filter(|common| seen_alike_by_git(common))
+}
+
+/// Tell whether git, run by saw, reaches the same file at a path that saw reaches: true unless the
+/// path leads through one each process sees as its own. Takes the path. Returns the answer.
+fn seen_alike_by_git(path: &Path) -> bool {
+    per_process_path_reached(path).is_none()
 }
 
 fn without_final_line_ends(bytes: &[u8]) -> &[u8] {

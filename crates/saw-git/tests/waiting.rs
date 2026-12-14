@@ -249,6 +249,7 @@ fn a_commondir_reaching_gits_own_descriptors_is_judged_as_git_meets_them() {
         fs::remove_file(linked.join("commondir")).unwrap();
         std::os::unix::fs::symlink(&target, linked.join("commondir")).unwrap();
         assert_eq!(config_waits(&git, &tree), waits, "commondir links to {target}");
+        assert!(!is_git_directory(&linked), "commondir links to {target}");
     }
     drop((held_reader, held_writer));
 }
@@ -312,4 +313,21 @@ fn a_head_git_rejects_keeps_a_pipe_at_commondir_from_being_said_to_wait() {
     }
     fs::write(linked.join("HEAD"), b"0123456789ABCDEF0123456789abcdef01234567junk").unwrap();
     assert!(config_waits(&git, &tree), "a detached HEAD git accepts");
+}
+
+#[test]
+fn a_dot_git_reaching_a_per_process_path_is_not_said_to_wait() {
+    let isolated = Isolated::new("waits-dot-git-own").unwrap();
+    waiting_git_dir(&isolated, "real.git");
+    let held_file = fs::File::open(isolated.file("held", b"gitdir: ../real.git\n").unwrap()).unwrap();
+    let held = std::os::fd::AsRawFd::as_raw_fd(&held_file);
+    let tree = isolated.folder("tree").unwrap();
+    let git = git_of(&isolated);
+    fs::write(tree.join(".git"), b"gitdir: ../real.git\n").unwrap();
+    assert!(config_waits(&git, &tree), "a regular .git file pointing at a waiting git directory");
+    for target in ["/dev/stdin".to_string(), "/dev/stdout".into(), "/dev/stderr".into(), format!("/proc/self/fd/{held}")] {
+        fs::remove_file(tree.join(".git")).unwrap();
+        std::os::unix::fs::symlink(&target, tree.join(".git")).unwrap();
+        assert!(!config_waits(&git, &tree), "a .git link to {target}");
+    }
 }
