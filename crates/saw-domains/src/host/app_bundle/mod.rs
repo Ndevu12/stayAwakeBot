@@ -12,7 +12,8 @@ use std::ffi::OsString;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::{canonical_id, walk_tree, CanonicalId};
+use saw_platform::files::presence::{canonical_id, CanonicalId};
+use saw_platform::files::walk_tree;
 use saw_utils::characters::lowercase_text;
 
 use crate::host::models::HygieneIssue;

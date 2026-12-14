@@ -4,7 +4,8 @@
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 
-use saw_platform::files::{canonical_id, glob_under, walk_tree};
+use saw_platform::files::presence::canonical_id;
+use saw_platform::files::{glob_under, walk_tree};
 use saw_platform::sandbox::Isolated;
 
 #[cfg(unix)]

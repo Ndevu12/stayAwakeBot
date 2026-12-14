@@ -7,7 +7,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
-use saw_platform::files::{canonical_id, glob_under};
+use saw_platform::files::glob_under;
+use saw_platform::files::presence::canonical_id;
+
+use crate::host::app_data::user_data_folders;
 
 /// How many folders down a data folder is read.
 pub const MAX_DATA_DIRECTORY_DEPTH: usize = 7;
@@ -19,7 +22,6 @@ const FLATPAK_LEAVES: [&str; 2] = ["*/*/*/*/files/resources/app", "*/*/*/*/files
 const SNAP_LEAVES: [&str; 2] = ["*/current/resources/app", "*/current/usr/lib/*/resources/app"];
 const APPIMAGE_LEAVES: [&str; 2] = ["*/squashfs-root/resources/app", "squashfs-root/resources/app"];
 const WINDOWS_BUNDLE_VARIABLES: [&str; 4] = ["LOCALAPPDATA", "PROGRAMFILES", "PROGRAMW6432", "APPDATA"];
-const WINDOWS_DATA_VARIABLES: [&str; 2] = ["APPDATA", "LOCALAPPDATA"];
 
 /// The folders applications are installed under, and where they keep data, on one host.
 #[derive(Debug, Clone, Default)]
@@ -41,7 +43,7 @@ impl BundleBases {
             return BundleBases {
                 bundles: vec![PathBuf::from("/Applications"), home.join("Applications")],
                 packaged: Vec::new(),
-                data: vec![home.join("Library").join("Application Support")],
+                data: user_data_folders(env),
             };
         }
         if cfg!(windows) {
@@ -49,14 +51,12 @@ impl BundleBases {
             return BundleBases {
                 bundles: WINDOWS_BUNDLE_VARIABLES.iter().filter_map(set).collect(),
                 packaged: Vec::new(),
-                data: WINDOWS_DATA_VARIABLES.iter().filter_map(|name| env.get(name)).map(PathBuf::from).collect(),
+                data: user_data_folders(env),
             };
         }
         let leaves = |patterns: &[&str]| patterns.iter().map(|pattern| pattern.to_string()).collect::<Vec<_>>();
         let mut bundles: Vec<PathBuf> = ["/opt", "/usr/lib", "/usr/share", "/usr/local/lib"].map(PathBuf::from).into();
         bundles.extend([home.join(".local").join("share"), home.join("opt")]);
-        let configured = env.xdg_config_home();
-        let plain = home.join(".config");
         BundleBases {
             bundles,
             packaged: vec![
@@ -66,7 +66,7 @@ impl BundleBases {
                 (home.join("Applications"), leaves(&APPIMAGE_LEAVES)),
                 (home.join("Apps"), leaves(&APPIMAGE_LEAVES)),
             ],
-            data: if configured == plain { vec![configured] } else { vec![configured, plain] },
+            data: user_data_folders(env),
         }
     }
 }

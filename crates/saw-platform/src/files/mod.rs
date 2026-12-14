@@ -4,7 +4,6 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
-mod canonical;
 mod disk;
 mod error_names;
 mod error_reason;
@@ -17,7 +16,6 @@ mod windows;
 #[cfg(unix)]
 mod path_text;
 
-pub use canonical::{canonical_id, CanonicalId};
 pub use disk::{Disk, LocalDisk};
 pub use error_names::error_kind_name;
 pub use error_reason::error_reason;
@@ -37,7 +35,7 @@ pub enum Follow {
 }
 
 /// The identity of a file on disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileId {
     pub device: u64,
     pub inode: u64,
