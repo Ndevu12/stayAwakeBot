@@ -13,7 +13,7 @@ use saw_detect::signatures::{Signature, SignatureError};
 use saw_engine::examiner::registry::corroborators;
 use saw_engine::policy::packaged_signatures;
 use saw_platform::processes::program_gone::program_is_gone;
-use saw_platform::processes::{Process, Snapshot};
+use saw_platform::processes::{Process, Snapshot, started};
 use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::invocation::resolve_invocation;
 use saw_utils::patterns::PatternError;
@@ -27,14 +27,16 @@ const FED_ON_STANDARD_INPUT: &str = "a program handed to it on standard input";
 const NO_LONGER_ON_DISK: &str = "a program that is no longer on this disk";
 const THE_CONTENT_MATCHER: &str = "content";
 
-/// One running process holding code with no file behind it, why that code was judged, and whether
-/// the signatures identify it.
+/// One running process holding code with no file behind it, why that code was judged, whether the
+/// signatures identify it, and, for a process whose arguments are not known, the short name the
+/// system gives what it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveCode {
     pub process: Process,
     pub code: String,
     pub reason: String,
     pub confirmed: bool,
+    pub short_name: Option<String>,
 }
 
 /// One running process whose code could not be graded, and what stopped the grading.
@@ -74,14 +76,21 @@ pub struct LiveCodeFinder {
     corroborators: Corroborators,
     identifies: OnceCell<Result<ContentCheck, PatternError>>,
     program_is_gone: Box<dyn Fn(u32) -> bool>,
+    short_name: Box<dyn Fn(u32) -> Option<String>>,
     grades: HashMap<String, Graded>,
 }
 
 impl LiveCodeFinder {
-    /// Build a finder. Takes the content signatures, the corroborators they may name, and the check
-    /// of whether a process runs a program no longer on disk. Returns the finder.
-    pub fn new(content_signatures: Vec<Signature>, corroborators: Corroborators, program_is_gone: Box<dyn Fn(u32) -> bool>) -> LiveCodeFinder {
-        LiveCodeFinder { content_signatures, corroborators, identifies: OnceCell::new(), program_is_gone, grades: HashMap::new() }
+    /// Build a finder. Takes the content signatures, the corroborators they may name, the check of
+    /// whether a process runs a program no longer on disk, and the reader of the short name the
+    /// system gives what a process runs. Returns the finder.
+    pub fn new(
+        content_signatures: Vec<Signature>,
+        corroborators: Corroborators,
+        program_is_gone: Box<dyn Fn(u32) -> bool>,
+        short_name: Box<dyn Fn(u32) -> Option<String>>,
+    ) -> LiveCodeFinder {
+        LiveCodeFinder { content_signatures, corroborators, identifies: OnceCell::new(), program_is_gone, short_name, grades: HashMap::new() }
     }
 
     /// Build the finder an audit of this host runs: the signatures saw ships, the engine's
@@ -89,13 +98,19 @@ impl LiveCodeFinder {
     /// shipped signatures are malformed.
     pub fn for_this_host() -> Result<LiveCodeFinder, SignatureError> {
         let signatures = packaged_signatures()?;
-        Ok(LiveCodeFinder::new(signatures.for_matcher(THE_CONTENT_MATCHER).to_vec(), corroborators(), Box::new(program_is_gone)))
+        Ok(LiveCodeFinder::new(signatures.for_matcher(THE_CONTENT_MATCHER).to_vec(), corroborators(), Box::new(program_is_gone), Box::new(short_name)))
     }
 
     /// Swap the check of whether a process runs a program no longer on disk. Takes the check.
     /// Returns the finder.
     pub fn with_program_is_gone(self, program_is_gone: Box<dyn Fn(u32) -> bool>) -> LiveCodeFinder {
         LiveCodeFinder { program_is_gone, ..self }
+    }
+
+    /// Swap the reader of the short name the system gives what a process runs. Takes the reader.
+    /// Returns the finder.
+    pub fn with_short_name(self, short_name: Box<dyn Fn(u32) -> Option<String>>) -> LiveCodeFinder {
+        LiveCodeFinder { short_name, ..self }
     }
 
     /// List every running process executing code with no file behind it, and every process whose
@@ -111,13 +126,13 @@ impl LiveCodeFinder {
             processes_by_pid.insert(process.pid, process);
         }
         for process in &snapshot.processes {
-            if process.argv_unreadable || process.identity.as_ref().is_some_and(|identity| identity.zombie) {
+            if process.identity.as_ref().is_some_and(|identity| identity.zombie) {
                 continue;
             }
             let mut graded = None;
             let mut stopped = None;
             let mut reads_stdin = false;
-            if !process.argv.is_empty() {
+            if !process.argv_unreadable && !process.argv.is_empty() {
                 let argv: Vec<SurrogateText> = process.argv.iter().map(SurrogateText::from).collect();
                 let invocation = resolve_invocation(&argv);
                 reads_stdin = invocation.reads_stdin;
@@ -143,7 +158,10 @@ impl LiveCodeFinder {
                 }
             }
             match (graded, stopped) {
-                (Some((code, reason, confirmed)), _) => findings.found.push(LiveCode { process: process.clone(), code, reason, confirmed }),
+                (Some((code, reason, confirmed)), _) => {
+                    let short_name = if process.argv.is_empty() { (self.short_name)(process.pid) } else { None };
+                    findings.found.push(LiveCode { process: process.clone(), code, reason, confirmed, short_name });
+                }
                 (None, Some(stopped)) => findings.not_graded.push(NotGraded { process: process.clone(), stopped }),
                 (None, None) => {}
             }
@@ -172,6 +190,12 @@ impl LiveCodeFinder {
         self.grades.insert(code.to_string(), graded.clone());
         Ok(graded)
     }
+}
+
+/// Read the short name the system gives what a process runs. Takes the process id. Returns the
+/// name, or None for no name.
+fn short_name(pid: u32) -> Option<String> {
+    started(pid).map(|start| start.name).filter(|name| !name.is_empty())
 }
 
 fn pattern_stopped(error: PatternError) -> CheckStopped {

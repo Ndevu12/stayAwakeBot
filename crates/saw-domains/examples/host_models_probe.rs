@@ -156,6 +156,7 @@ fn answer(request: &Value) -> Value {
                             code: text(&item["code"]),
                             reason: text(&item["reason"]),
                             confirmed: false,
+                            short_name: None,
                         })
                         .collect()
                 })
@@ -168,7 +169,7 @@ fn answer(request: &Value) -> Value {
             let Some(found) = snapshot.processes.iter().find(|listed| listed.pid == pid).cloned() else {
                 return Value::Null;
             };
-            let live = LiveCode { code: found.argv.last().cloned().unwrap_or_default(), reason: "r".to_string(), process: found.clone(), confirmed: false };
+            let live = LiveCode { code: found.argv.last().cloned().unwrap_or_default(), reason: "r".to_string(), process: found.clone(), confirmed: false, short_name: None };
             let fingerprints: Vec<String> = found.argv.iter().map(|arg| fingerprint(arg)).collect();
             written(&(&found.argv, fingerprints, check_live_processes(&snapshot, |_| Ok(LiveCodeFindings { found: vec![live], not_graded: Vec::new() })).unwrap_or_default()))
         }

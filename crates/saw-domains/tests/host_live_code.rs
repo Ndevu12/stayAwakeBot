@@ -46,7 +46,7 @@ fn a_zombie_an_unreadable_process_and_an_unread_table_hold_nothing() {
     let mut zombie = started(9, 1, &["node", "-e", &sink()], 1);
     zombie.identity.as_mut().unwrap().zombie = true;
     let refused = Process { argv_unreadable: true, ..process(6, &["sh", "-c", &sink()]) };
-    assert!(finder(&[9, 6]).find(&table(vec![zombie, refused])).unwrap().found.is_empty());
+    assert!(finder(&[9]).find(&table(vec![zombie, refused])).unwrap().found.is_empty());
     let unsupported = Snapshot { supported: false, ..table(vec![process(1, &["node", "-e", &sink()])]) };
     assert!(finder(&[]).find(&unsupported).unwrap().found.is_empty());
 }
@@ -98,11 +98,26 @@ fn a_process_whose_code_cannot_be_graded_is_still_found_running_a_gone_program()
 }
 
 #[test]
-fn a_program_gone_from_disk_is_found_with_no_arguments_at_all() {
-    let bare = table(vec![process(5, &[]), process(6, &[]), process(7, &["cat"])]);
-    let findings = finder(&[5, 7]).find(&bare).unwrap();
-    let shown: Vec<(u32, &str)> = findings.found.iter().map(|live| (live.process.pid, live.reason.as_str())).collect();
-    assert_eq!(shown, vec![(5, "a program that is no longer on this disk"), (7, "a program that is no longer on this disk")]);
+fn a_program_gone_from_disk_is_found_with_no_arguments_or_hidden_ones() {
+    let hidden = Process { argv_unreadable: true, ..process(8, &[]) };
+    let bare = table(vec![process(5, &[]), process(6, &[]), process(7, &["cat"]), hidden]);
+    let named = |pid: u32| (pid == 5).then(|| "catcopy".to_string());
+    let findings = finder(&[5, 7, 8]).with_short_name(Box::new(named)).find(&bare).unwrap();
+    let shown: Vec<(u32, &str, Option<&str>)> =
+        findings.found.iter().map(|live| (live.process.pid, live.reason.as_str(), live.short_name.as_deref())).collect();
+    let gone = "a program that is no longer on this disk";
+    assert_eq!(shown, vec![(5, gone, Some("catcopy")), (7, gone, None), (8, gone, None)]);
+}
+
+#[test]
+fn a_process_with_no_arguments_is_named_by_its_short_name_or_by_its_pid_alone() {
+    let named = check_live_processes(&table(vec![process(5, &[])]), |snapshot| {
+        finder(&[5]).with_short_name(Box::new(|_| Some("catcopy".to_string()))).find(snapshot)
+    })
+    .unwrap();
+    assert_eq!(named[0].detail, "pid 5 (catcopy): a program that is no longer on this disk.".into());
+    let unnamed = check_live_processes(&table(vec![process(5, &[])]), |snapshot| finder(&[5]).with_short_name(Box::new(|_| None)).find(snapshot)).unwrap();
+    assert_eq!(unnamed[0].detail, "pid 5: a program that is no longer on this disk.".into());
 }
 
 #[test]

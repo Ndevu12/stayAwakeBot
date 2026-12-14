@@ -49,7 +49,7 @@ pub fn check_live_processes(
             "live-obfuscated-process",
             "warning",
             &title,
-            format!("pid {place} ({}): {}{identified}.", running_program(&first.process), first.reason),
+            format!("pid {place}{}: {}{identified}.", program_named(&first.process, first.short_name.as_deref()), first.reason),
             format!("Rotate credentials LAST — {WIPER_NOTE}."),
         ));
     }
@@ -65,8 +65,8 @@ pub fn check_live_processes(
             "unknown",
             &title,
             format!(
-                "pid {place} ({}): {}: {}. No result covers {covered}.",
-                running_program(&first.process),
+                "pid {place}{}: {}: {}. No result covers {covered}.",
+                program_named(&first.process, None),
                 first.stopped.kind,
                 first.stopped.message
             ),
@@ -87,10 +87,16 @@ fn pids_named(pids: impl Iterator<Item = u32>) -> String {
     place
 }
 
-fn running_program(process: &Process) -> String {
+/// Name what a process runs, in the form the finding shows after its pids. Takes the process and
+/// the short name the system gives what it runs. Returns the name in parentheses after a space, or
+/// nothing for a process with no arguments and no name.
+fn program_named(process: &Process, short_name: Option<&str>) -> String {
+    if process.argv.is_empty() {
+        return short_name.map_or_else(String::new, |name| format!(" ({name})"));
+    }
     let argv: Vec<SurrogateText> = process.argv.iter().map(|arg| SurrogateText::from(arg.as_str())).collect();
     match resolve_invocation(&argv).interpreter {
-        Some(interpreter) if !interpreter.code_points().is_empty() => interpreter.with_surrogates_replaced(),
-        _ => process.program().map_or_else(|| "None".to_string(), str::to_string),
+        Some(interpreter) if !interpreter.code_points().is_empty() => format!(" ({})", interpreter.with_surrogates_replaced()),
+        _ => format!(" ({})", process.program().unwrap_or_default()),
     }
 }
