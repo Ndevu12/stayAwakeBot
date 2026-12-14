@@ -18,6 +18,18 @@ git_run = importlib.import_module("stayawake.lib.git.run")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _VARIABLE = b"SAW_PROBE_VARIABLE"
+#: Variables of the suite's own environment that change an answer here. A case sets the ones it
+#: needs, and main and the rebuild both run without the rest.
+ANSWER_PREFIXES = (b"XDG_", b"SAW_", b"GIT_", b"LC_", b"PYTHON")
+ANSWER_VARIABLES = {b"HOME", b"PATH", b"LANG", b"LANGUAGE"}
+
+
+def without_answer_variables(environment):
+    """Leave out of an environment the variables that change an answer here. Takes the environment.
+    Returns the rest."""
+    return {name: value for name, value in environment.items()
+            if not name.startswith(ANSWER_PREFIXES) and name not in ANSWER_VARIABLES}
+
 _MAIN = """
 import json, os, sys
 from pathlib import Path
@@ -56,8 +68,9 @@ class AVariableThatIsNotUtf8MatchesMain(unittest.TestCase):
         cls.tool = built_example("saw-platform", "environment_text_probe")
 
     def answers(self, command: list, variables: dict[bytes, bytes]) -> dict:
-        environment = {b"PYTHONPATH": os.pathsep.join([str(REPO_ROOT / "src"), str(REPO_ROOT)]).encode(), **variables}
-        printed = subprocess.run(command + [_VARIABLE.decode()], env=environment, capture_output=True, check=True).stdout
+        search_path = os.pathsep.join([str(REPO_ROOT / "src"), str(REPO_ROOT)]).encode()
+        case = {**without_answer_variables(os.environb), b"PYTHONPATH": search_path, **variables}
+        printed = subprocess.run(command + [_VARIABLE.decode()], env=case, capture_output=True, check=True).stdout
         return json.loads(printed)
 
     def test_each_answer_keeps_the_bytes_main_keeps(self):
@@ -102,10 +115,10 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
 
     def test_a_program_saw_starts_receives_the_bytes(self):
         value = b"a\xff\x80b \xc3("
-        environment = {b"PATH": os.environb.get(b"PATH", b"/usr/bin:/bin"), _VARIABLE: value}
-        subprocess.run([str(self.tool), "child", str(self.work / "rust")], env=environment, check=True)
+        started_with = {**without_answer_variables(os.environb), _VARIABLE: value}
+        subprocess.run([str(self.tool), "child", str(self.work / "rust")], env=started_with, check=True)
         subprocess.run(["/bin/sh", "-c", 'printf %s "$SAW_PROBE_VARIABLE" > "$1"', "sh", str(self.work / "main")],
-                       env=environment, check=True)
+                       env=started_with, check=True)
         self.assertEqual((self.work / "rust").read_bytes(), value)
         self.assertEqual((self.work / "rust").read_bytes(), (self.work / "main").read_bytes())
 
