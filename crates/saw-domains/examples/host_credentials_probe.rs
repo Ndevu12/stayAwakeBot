@@ -9,11 +9,16 @@ use std::path::PathBuf;
 use saw_domains::host::credentials::helpers::{github_helpers_in, helper_name, scope_reaches_github, system_default_helper_origin};
 use saw_domains::host::credentials::settings::canonical_key;
 use saw_domains::host::credentials::stores::{object_paths, windows_removal};
-use saw_domains::host::credentials::{check_credentials, keychain_predicate, CredentialHost, HostSystem};
+use saw_domains::host::credentials::{check_credentials, keychain_predicate, plaintext_finding, CredentialHost, HostSystem};
+use saw_domains::host::document::as_document;
+use saw_domains::host::outcome::{CheckOutcome, CheckState};
 use saw_git::operator_settings::SettingEntry;
 use saw_git::{Folders, Git};
 use saw_platform::credential_stores::{system_asker, SystemCredentialStores};
 use saw_platform::env::Environment;
+use saw_platform::files::path_of_text;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::json::writing::{to_string, Style};
 use serde_json::{json, Value};
 
 fn text(value: &Value) -> String {
@@ -79,8 +84,23 @@ fn answer(request: &Value) -> Value {
                 request["origins"].as_array().map(|items| items.iter().map(|item| (text(&item[0]), text(&item[1]))).collect()).unwrap_or_default();
             json!(system_default_helper_origin(&origins))
         }
+        "plaintext_document" => plaintext_document(&request["home"]),
         other => json!({ "unknown_question": other }),
     }
+}
+
+/// Write the audit document holding only the plaintext-file finding for a home folder given as
+/// code points, in main's indented layout.
+fn plaintext_document(home: &Value) -> Value {
+    let points: Vec<u32> = home["points"].as_array().map(|all| all.iter().filter_map(Value::as_u64).map(|point| point as u32).collect()).unwrap_or_default();
+    let home = path_of_text(&SurrogateText::from_code_points(points)).expect("a home a path can name");
+    let outcome = CheckOutcome {
+        label: "credentials".to_string(),
+        state: CheckState::Found,
+        issues: vec![plaintext_finding(&home.join(".git-credentials"))],
+        reason: None,
+    };
+    json!(to_string(&as_document(&[outcome], ""), Style::INDENTED).expect("the document is JSON"))
 }
 
 fn main() {

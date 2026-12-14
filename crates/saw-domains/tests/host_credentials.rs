@@ -60,8 +60,8 @@ fn a_keychain_token_git_reads_is_in_use_and_names_no_removal() {
     let stores = FixedStores { keychain: BTreeMap::from([(GIT_ITEM.into(), Some(0)), (IMPOSSIBLE_ITEM.into(), Some(44))]), ..Default::default() };
     let (issues, predicate) = checked(&isolated, HostSystem::MacOs, &stores);
     assert_eq!(ids_of(&issues), ["cached-github-keychain"]);
-    assert_eq!(issues[0].title, "GitHub token cached in the macOS login Keychain — review its lifetime/scope");
-    assert!(issues[0].detail.contains("HTTPS auth is IN USE"));
+    assert_eq!(issues[0].title, "GitHub token cached in the macOS login Keychain — review its lifetime/scope".into());
+    assert!(issues[0].detail.with_surrogates_replaced().contains("HTTPS auth is IN USE"));
     assert_eq!(issues[0].command, None);
     assert_eq!(predicate, None);
 }
@@ -72,7 +72,7 @@ fn a_keychain_that_answers_yes_to_everything_is_not_read() {
     let stores = FixedStores { keychain: BTreeMap::from([(IMPOSSIBLE_ITEM.into(), Some(0))]), ..Default::default() };
     let (issues, predicate) = checked(&isolated, HostSystem::MacOs, &stores);
     assert_eq!(ids_of(&issues), ["cached-github-keychain-unread"]);
-    assert_eq!(issues[0].title, "The macOS login Keychain was not read");
+    assert_eq!(issues[0].title, "The macOS login Keychain was not read".into());
     assert_eq!(predicate.as_deref(), Some("This host's credential store did not answer as expected, so the keychain was not read."));
     let silent = checked(&isolated, HostSystem::MacOs, &FixedStores::default());
     assert!(silent.1.unwrap().contains("`security` did not run"));
@@ -85,8 +85,9 @@ fn an_unused_keychain_token_names_the_verified_removal() {
     isolated.file("home/.ssh/id_ed25519", b"key").unwrap();
     let stores = FixedStores { keychain: BTreeMap::from([(GIT_ITEM.into(), Some(0))]), ..Default::default() };
     let (issues, _) = checked(&isolated, HostSystem::MacOs, &stores);
-    assert!(issues[0].detail.contains("Git does not read it, so it looks unused. This machine also has an SSH key,"));
-    let command = issues[0].command.as_deref().unwrap();
+    assert!(issues[0].detail.with_surrogates_replaced().contains("Git does not read it, so it looks unused. This machine also has an SSH key,"));
+    let command = issues[0].command.as_ref().unwrap().with_surrogates_replaced();
+    let command = command.as_str();
     assert!(command.starts_with("ssh -T git@github.com"));
     assert!(command.contains("\nsecurity delete-internet-password -s github.com -r htps -t dflt"));
     assert!(command.ends_with("no credential is cached any more"));
@@ -100,12 +101,12 @@ fn windows_targets_are_each_named_for_removal() {
     let stores = FixedStores { targets: Some(listing.into()), ..Default::default() };
     let (issues, predicate) = checked(&isolated, HostSystem::Windows, &stores);
     assert_eq!(ids_of(&issues), ["cached-github-keychain"]);
-    assert!(issues[0].command.as_deref().unwrap().contains(
+    assert!(issues[0].command.as_ref().unwrap().with_surrogates_replaced().contains(
         "\nMSYS_NO_PATHCONV=1 cmdkey /delete:git:https://me@github.com   # remove it from Windows Credential Manager\n"
     ));
     assert_eq!(predicate, None);
     let unread = checked(&isolated, HostSystem::Windows, &FixedStores::default()).0;
-    assert_eq!(unread[0].title, "Windows Credential Manager was not read");
+    assert_eq!(unread[0].title, "Windows Credential Manager was not read".into());
 }
 
 #[test]
@@ -114,8 +115,8 @@ fn a_plaintext_credential_file_is_a_warning_and_an_unsearchable_one_is_unknown()
     let file = isolated.file("home/.git-credentials", b"https://u:t@github.com\n").unwrap();
     let found = checked(&isolated, HostSystem::Other, &FixedStores { file_search: Some(0), ..Default::default() }).0;
     assert_eq!(ids_of(&found), ["git-credentials-plaintext"]);
-    assert!(found[0].detail.starts_with(&format!("{} stores a github.com credential in PLAINTEXT", file.display())));
-    assert!(!found[0].detail.contains("u:t"));
+    assert!(found[0].detail.with_surrogates_replaced().starts_with(&format!("{} stores a github.com credential in PLAINTEXT", file.display())));
+    assert!(!found[0].detail.with_surrogates_replaced().contains("u:t"));
     let elsewhere = checked(&isolated, HostSystem::Other, &FixedStores { file_search: Some(1), ..Default::default() }).0;
     assert!(elsewhere.is_empty());
     let failed = checked(&isolated, HostSystem::Other, &FixedStores { file_search: Some(2), ..Default::default() }).0;

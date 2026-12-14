@@ -13,7 +13,8 @@ from pathlib import Path
 from unittest import mock
 
 from stayawake.bots.security import hookscript
-from stayawake.bots.security.hygiene import credentials
+from stayawake.bots.security.hygiene import credentials, document, outcome
+from stayawake.utils.json_documents import versioned
 from tests.support.rust_probe import ProbeCase
 
 BUS = "--dest org.freedesktop.secrets --object-path {path} --method org.freedesktop.DBus.Properties.Get {args}"
@@ -162,6 +163,29 @@ class CredentialCheckMatchesMain(ProbeCase):
         for request, answer in zip(cases, answers):
             self.assertEqual(answer, self.main_answer(request))
         self.assertEqual([a["issues"] for a in answers], [[], []])
+
+    def test_a_credential_file_path_that_is_not_utf8_keeps_mains_text(self):
+        root = self.home()
+        home = Path(os.fsdecode(os.fsencode(root["env"]["HOME"]) + b"-\xff\xe9"))
+        home.mkdir()
+        (home / ".gitconfig").write_text("")
+        (home / "bus.json").write_text("{}")
+        (home / ".git-credentials").write_text("https://u:t@github.com\n")
+        root["env"]["HOME"] = str(home)
+        issues = [issue for issue in self.main_issues(root) if issue.id == "git-credentials-plaintext"]
+        self.assertEqual(len(issues), 1)
+        self.assertIn("\udcff\udce9", issues[0].detail)
+        found = outcome.CheckOutcome("credentials", outcome.FOUND, tuple(issues), None)
+        with mock.patch.object(document, "live_process_scope_note", return_value=""):
+            expected = json.dumps(versioned("audit", document.as_document([found])), indent=2)
+        [answer] = self.probe([{"question": "plaintext_document", "home": {"points": [ord(ch) for ch in str(home)]}}])
+        self.assertEqual(answer, expected)
+
+    def main_issues(self, request):
+        """Run main's whole check in a request's environment. Takes the request. Returns the findings."""
+        with mock.patch.dict(os.environ, request["env"], clear=True), \
+                mock.patch.object(hookscript, "seeded_repositories", return_value=[]):
+            return credentials.check_credentials()
 
     def probe_with_path(self, requests):
         """Run the probe once per request, in that request's own environment. Takes the requests.

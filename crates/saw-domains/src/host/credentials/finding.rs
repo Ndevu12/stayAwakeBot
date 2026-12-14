@@ -98,6 +98,6 @@ pub fn keychain_finding(host: &CredentialHost, store: &KeychainStore) -> Hygiene
         &detail,
         &remediation,
     ));
-    issue.command = command;
+    issue.command = command.map(SurrogateText::from);
     issue
 }

@@ -7,11 +7,13 @@ pub mod helpers;
 pub mod settings;
 pub mod stores;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use saw_git::Git;
 use saw_platform::credential_stores::CredentialStoreQuestions;
 use saw_platform::env::Environment;
+use saw_platform::files::path_text;
+use saw_utils::encodings::surrogate_text::SurrogateTextBuilder;
 use saw_utils::characters::upper;
 
 use super::models::{HygieneIssue, WIPER_NOTE};
@@ -75,7 +77,7 @@ pub fn check_credentials(host: &CredentialHost) -> Vec<HygieneIssue> {
         }
     }
     match plaintext_file_names_github(host) {
-        Some(true) => issues.push(plaintext_finding(host)),
+        Some(true) => issues.push(plaintext_finding(&host.git_credentials_path())),
         Some(false) => {}
         None => issues.push(with_reference(HygieneIssue::new(
             "git-credentials-unread",
@@ -116,27 +118,31 @@ fn store_unread(store: &KeychainStore) -> HygieneIssue {
     ))
 }
 
-fn plaintext_finding(host: &CredentialHost) -> HygieneIssue {
+/// Build the warning for a github.com credential kept in a plaintext credential file. Takes the
+/// file's path. Returns the finding.
+pub fn plaintext_finding(path: &Path) -> HygieneIssue {
+    let mut detail = SurrogateTextBuilder::default();
+    detail.push_view(path_text(path).view());
+    detail.push_str(
+        " stores a github.com credential in PLAINTEXT (credential.helper=store) — any process running as you can \
+         read it. The git-HTTPS store only; your gh token and SSH keys are separate.",
+    );
     let mut issue = with_reference(HygieneIssue::new(
         "git-credentials-plaintext",
         "warning",
         "Plaintext GitHub credential in ~/.git-credentials",
-        &format!(
-            "{} stores a github.com credential in PLAINTEXT (credential.helper=store) — any process running \
-             as you can read it. The git-HTTPS store only; your gh token and SSH keys are separate.",
-            host.git_credentials_path().display()
-        ),
-        &format!("Switch to a keychain helper or SSH, then delete the file. Rotate the token LAST: {WIPER_NOTE}."),
+        detail.finish(),
+        format!("Switch to a keychain helper or SSH, then delete the file. Rotate the token LAST: {WIPER_NOTE}."),
     ));
     issue.command = Some(
         "git config --global credential.helper osxkeychain   # or: gh auth setup-git\n\
          rm ~/.git-credentials                                # after the helper is switched"
-            .to_string(),
+            .into(),
     );
     issue
 }
 
 fn with_reference(mut issue: HygieneIssue) -> HygieneIssue {
-    issue.reference = Some(CREDENTIAL_HYGIENE_DOC.to_string());
+    issue.reference = Some(CREDENTIAL_HYGIENE_DOC.into());
     issue
 }
