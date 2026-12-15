@@ -26,7 +26,7 @@ CAPABILITY_USES = {
         r"\bstd\s*::\s*net\b|\bnet\s*::|\buse\s+(?:::)?std\s*::\s*\{[^;]*\bnet\b"
         r"|\bTcpStream\b|\bTcpListener\b|\bUdpSocket\b|\bsocket\s*\("),
     "regex": re.compile(r"\bregex\s*::|\bRegex(?:Builder|Set|SetBuilder)?\s*::\s*new\b"),
-    "signature_loading": re.compile(r"(?<!fn )\b(?:load_signatures|signatures_from_text)\s*\("),
+    "signature_loading": re.compile(r"(?<!fn )\b(?:load_signatures|signatures_from_text|signature_file_bytes|signatures_from_file_bytes)\s*\("),
 }
 _LINE_COMMENT = re.compile(r"//[^\n]*")
 _BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)

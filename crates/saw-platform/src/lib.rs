@@ -24,3 +24,4 @@ pub mod search_paths;
 pub mod system_paths;
 pub mod terminal;
 pub mod workers;
+pub mod worker_pool;

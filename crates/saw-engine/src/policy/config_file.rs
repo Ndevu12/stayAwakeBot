@@ -9,6 +9,7 @@ use saw_utils::data_value::Value;
 use saw_utils::yaml;
 
 use super::allowlist_shape::{ALLOWLIST_SHAPE, applicable};
+use super::policy_bytes::FileBytes;
 
 const CONFIG_IN_A_FOLDER: &str = "config/security.yml";
 
@@ -18,10 +19,9 @@ pub(super) struct ConfigRead {
     pub(super) contents: Option<Value>,
 }
 
-/// Read the config for a run. Takes the config named on the command line, the one saw's hooks were
-/// installed with, the folder the run works in, what the run acts on, and the notices to add to.
-/// Returns the config read, or None for a refusal.
-pub(super) fn read_config(named: Option<&Path>, installed_with: Option<&Path>, working_folder: &Path, acts_on: &str, notices: &mut Vec<String>) -> Option<ConfigRead> {
+/// Choose the config a run reads and read its bytes, each notice added to a list: None inside for
+/// no config, None for a refusal.
+pub(super) fn chosen_config(named: Option<&Path>, installed_with: Option<&Path>, working_folder: &Path, acts_on: &str, notices: &mut Vec<String>) -> Option<Option<FileBytes>> {
     let path = match named {
         None => {
             if working_folder.join(CONFIG_IN_A_FOLDER).is_file() {
@@ -30,7 +30,7 @@ pub(super) fn read_config(named: Option<&Path>, installed_with: Option<&Path>, w
                 ));
             }
             match installed_with.filter(|path| path.is_absolute() && path.is_file()) {
-                None => return Some(ConfigRead { path: None, contents: None }),
+                None => return Some(None),
                 Some(path) => path,
             }
         }
@@ -41,8 +41,19 @@ pub(super) fn read_config(named: Option<&Path>, installed_with: Option<&Path>, w
         Some(path) => path,
     };
     let found = working_folder.join(path);
-    let Some(contents) = contents_of(&found) else {
-        notices.push(format!("error: config '{}' cannot be read. Correct it, or pass another with --config <path>.", path.display()));
+    let Ok(bytes) = fs::read(&found) else {
+        notices.push(unreadable(path));
+        return None;
+    };
+    Some(Some(FileBytes { named: path.to_path_buf(), path: found, bytes }))
+}
+
+/// Read the contents of the config a run chose from its bytes, each notice added to a list, or None
+/// for a refusal.
+pub(super) fn config_read(config: Option<&FileBytes>, notices: &mut Vec<String>) -> Option<ConfigRead> {
+    let Some(config) = config else { return Some(ConfigRead { path: None, contents: None }) };
+    let Some(contents) = contents_of(&config.bytes) else {
+        notices.push(unreadable(&config.named));
         return None;
     };
     let contents = contents.filter(Value::is_truthy);
@@ -52,13 +63,17 @@ pub(super) fn read_config(named: Option<&Path>, installed_with: Option<&Path>, w
     }
     let rules = contents.as_ref().and_then(|contents| contents.get("allowlist")).filter(Value::is_truthy);
     if let Some(count) = rules.as_ref().and_then(|rules| rules.as_list()).map(|rules| rules.iter().count()) {
-        notices.push(format!("config: {} ({count} allowlist rule(s) in effect)", path.display()));
+        notices.push(format!("config: {} ({count} allowlist rule(s) in effect)", config.named.display()));
     }
-    Some(ConfigRead { path: Some(found), contents })
+    Some(ConfigRead { path: Some(config.path.clone()), contents })
 }
 
-fn contents_of(path: &Path) -> Option<Option<Value>> {
-    let text = String::from_utf8(fs::read(path).ok()?).ok()?;
+fn contents_of(bytes: &[u8]) -> Option<Option<Value>> {
+    let text = String::from_utf8(bytes.to_vec()).ok()?;
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     yaml::load(&text).ok().map(Some)
+}
+
+fn unreadable(named: &Path) -> String {
+    format!("error: config '{}' cannot be read. Correct it, or pass another with --config <path>.", named.display())
 }
