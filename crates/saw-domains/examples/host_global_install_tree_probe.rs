@@ -1,5 +1,6 @@
 //! Answers questions about the global install trees the check reads, to compare with `main`.
 
+#[cfg(unix)]
 use std::rc::Rc;
 use std::ffi::OsString;
 use std::io::{self, Read};
