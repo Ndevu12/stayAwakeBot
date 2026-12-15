@@ -1,6 +1,4 @@
-//! Tests for telling whether git would wait on a repository's configuration or on its git
-//! directory's `HEAD` or `commondir`, reaching the git directory through `.git` and `commondir`
-//! pointer files read exactly the way git 2.56.1 reads them.
+//! Tests for whether git would wait on a repository's configuration, `HEAD` or `commondir`.
 
 #![cfg(unix)]
 
