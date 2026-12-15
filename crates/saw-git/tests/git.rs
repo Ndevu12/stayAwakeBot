@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use saw_git::calls::{DIFF_NAMES, MERGE_TREE, REV_PARSE_REVISION, registered_call};
+use saw_git::calls::{DIFF_LINES_AT, DIFF_NAMES, MERGE_TREE, REV_PARSE_REVISION, registered_call};
 use saw_git::*;
 
 mod support;
@@ -155,6 +155,38 @@ fn a_work_tree_file_named_as_a_diff_revision_never_runs_the_repository_s_filter(
     assert_eq!(fs::read(repo.join(".git/index")).unwrap(), index);
     support::fixture_git(&sandbox.inherited, &repo, &["diff", "--name-only", "x", named_as_an_id], &[]);
     assert!(marker.exists(), "the fixture's filter never runs for a path");
+}
+
+#[test]
+fn a_submodule_s_diff_program_never_runs_for_a_diff_of_its_commits() {
+    let sandbox = GitFixture::new("submodule-diff");
+    let repo = sandbox.repo();
+    let (program, marker) = sandbox.marker_program("submodule-diff");
+    let sub = repo.join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    let fixture = |folder: &Path, args: &[&str]| support::fixture_git(&sandbox.inherited, folder, args, &[]);
+    fixture(&sub, &["init", "-q"]);
+    fixture(&sub, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    fixture(&repo, &["add", "sub"]);
+    fixture(&repo, &["commit", "-q", "-m", "first"]);
+    let first = fixture(&repo, &["rev-parse", "HEAD"]);
+    fs::write(sub.join("a.js"), "changed\n").unwrap();
+    fixture(&sub, &["add", "a.js"]);
+    fixture(&sub, &["commit", "-q", "-m", "two"]);
+    fixture(&repo, &["add", "sub"]);
+    fixture(&repo, &["commit", "-q", "-m", "second"]);
+    let second = fixture(&repo, &["rev-parse", "HEAD"]);
+    fixture(&repo, &["config", "diff.submodule", "diff"]);
+    fixture(&sub, &["config", "diff.evil.command", &program.to_string_lossy()]);
+    fs::write(sub.join(".gitattributes"), "* diff=evil\n").unwrap();
+    disown(&repo);
+    let mut request = Request::new(Some(&repo), DIFF_LINES_AT.with(&[&first, &second]));
+    request.paths = vec![b"sub".to_vec()];
+    let answer = output(&request, real_git(&sandbox.inherited).as_deref(), &sandbox.folders, &sandbox.inherited).unwrap();
+    assert!(String::from_utf8_lossy(&answer).contains("+Subproject commit "), "{}", String::from_utf8_lossy(&answer));
+    assert!(!marker.exists(), "the submodule's diff program ran");
+    fixture(&repo, &["diff", &first, &second, "--", "sub"]);
+    assert!(marker.exists(), "the fixture's submodule diff program never runs");
 }
 
 fn call(context: Context, args: &[&str]) -> Result<Call, GitError> {

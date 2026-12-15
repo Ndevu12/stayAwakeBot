@@ -11,6 +11,7 @@ from unittest import mock
 
 from stayawake.lib.git import contexts, owned
 import importlib
+from tests.support.registered_git_calls import hardened_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -62,7 +63,7 @@ class ARepositoryNamedInBytesMatchesMain(unittest.TestCase):
             answer = git_run.stdout_bytes(self.repo, list(args), context=CONTEXTS[context])
         finally:
             owned.disown(self.repo)
-        return {"argv": [os.fsencode(arg).hex() for arg in argv], "stdout": None if answer is None else answer.hex()}
+        return {"argv": [os.fsencode(arg).hex() for arg in hardened_in_the_rebuild(context, argv)], "stdout": None if answer is None else answer.hex()}
 
     def test_each_question_reaches_the_repository_as_main_asks_it(self):
         cases = [{"repo": os.fsencode(self.repo).hex(), "hooks": os.fsencode(self.hooks).hex(),

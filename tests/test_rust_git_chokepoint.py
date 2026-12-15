@@ -11,7 +11,7 @@ from unittest import mock
 
 from stayawake.lib.git import allowlist, contexts, owned
 import importlib
-from tests.support.registered_git_calls import made_by_main, refused_in_the_rebuild
+from tests.support.registered_git_calls import hardened_in_the_rebuild, made_by_main, refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -75,7 +75,7 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
             if prepared is None:
                 return {"no_git": True}
             argv, env, cwd = prepared
-            return {"argv": argv, "env": env, "cwd": cwd}
+            return {"argv": hardened_in_the_rebuild(case["context"], argv), "env": env, "cwd": cwd}
         except allowlist.GitRefused as refused:
             return {"refused": str(refused)}
         finally:

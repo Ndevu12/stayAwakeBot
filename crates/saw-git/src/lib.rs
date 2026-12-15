@@ -50,7 +50,7 @@ use saw_platform::programs::{self, Finished, Invocation, RunError};
 pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
 pub const NETWORK_TIMEOUT: Duration = Duration::from_secs(180);
 
-const NO_DIFF_DRIVERS: &[&str] = &["--no-textconv", "--no-ext-diff"];
+const NO_DIFF_PROGRAMS: &[&str] = &["--no-textconv", "--no-ext-diff", "--submodule=short"];
 const DIFF_SUBCOMMANDS: &[&str] = &["diff", "diff-tree", "log", "show"];
 
 /// Why git gave no answer.
@@ -201,7 +201,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     let Arguments { globals: mut args, subcommand, mut words } = arguments;
     if matches!(context, Context::Untrusted | Context::SawOwned) && DIFF_SUBCOMMANDS.contains(&subcommand.as_str()) {
-        words.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
+        words.splice(0..0, NO_DIFF_PROGRAMS.iter().map(|a| a.to_string()));
     }
     args.push(subcommand);
     let mut trailing: Vec<OsString> = request.paths.iter().map(|path| os_path(path)).collect();

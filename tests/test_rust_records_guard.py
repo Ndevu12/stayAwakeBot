@@ -17,7 +17,7 @@ from unittest import mock
 from stayawake.lib.git import allowlist, inside_a_repository
 from stayawake.lib.git.run import real_git
 from tests.support.records_sandbox import RecordsSandbox
-from tests.support.registered_git_calls import refused_in_the_rebuild
+from tests.support.registered_git_calls import hardened_in_the_rebuild, refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -55,6 +55,8 @@ class TheRepositoryCheckMatchesMain(RecordsSandbox):
             self.assertEqual((rust[0], rust[1], rust_asked), (True, True, None))
             return [rust[0], False, rust[2]]
         rust, rust_asked = self._probe({**case, "op": "inside"}), self._asked()
+        if main_asked is not None:
+            main_asked = (hardened_in_the_rebuild("UNTRUSTED", main_asked[0]), main_asked[1])
         self.assertEqual(rust, main)
         self.assertEqual(rust_asked, main_asked)
         return [main[0], main_asked is not None, main[2]]

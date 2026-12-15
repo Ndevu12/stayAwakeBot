@@ -75,11 +75,31 @@ REBUILD_ONLY = {
     ],
 }
 NOT_REGISTERED = "not one of the git calls saw makes"
+HARDENED_CONTEXTS = ("UNTRUSTED", "SAW_OWNED")
+LAST_SHARED_SETTING = "fetch.recurseSubmodules=false"
+MORE_SETTINGS = ("diff.submodule=short", "diff.ignoreSubmodules=dirty", "status.submoduleSummary=false",
+                 "core.alternateRefsCommand=", "core.alternateRefsPrefixes=")
+LAST_SHARED_DIFF_OPTION = "--no-ext-diff"
+MORE_DIFF_OPTIONS = ("--submodule=short",)
 
 
 def made_by_main() -> dict[str, list[list[str]]]:
     """Return the registered calls main also makes, by context."""
     return {context: [args for args in calls if args not in REBUILD_ONLY.get(context, [])] for context, calls in REGISTERED.items()}
+
+
+def hardened_in_the_rebuild(context: str, argv: list[str]) -> list[str]:
+    """Return main's arguments with the settings and diff options the rebuild adds for a call that reads a repository."""
+    if context not in HARDENED_CONTEXTS:
+        return list(argv)
+    written = []
+    for arg in argv:
+        written.append(arg)
+        if arg == LAST_SHARED_SETTING:
+            written += [word for setting in MORE_SETTINGS for word in ("-c", setting)]
+        elif arg == LAST_SHARED_DIFF_OPTION:
+            written += MORE_DIFF_OPTIONS
+    return written
 
 
 def refused_in_the_rebuild(context: str, args: list[str]) -> str | None:

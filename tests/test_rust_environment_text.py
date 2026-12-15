@@ -12,7 +12,7 @@ from unittest import mock
 
 from stayawake.lib.git import allowlist, contexts
 import importlib
-from tests.support.registered_git_calls import refused_in_the_rebuild
+from tests.support.registered_git_calls import hardened_in_the_rebuild, refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -162,7 +162,7 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
                     except allowlist.GitRefused as refused:
                         self.assertEqual(rust, {"refused": str(refused)})
                         continue
-                self.assertEqual(rust, {"argv": argv, "env": {_written_name(k): _written(v) for k, v in main_env.items()},
+                self.assertEqual(rust, {"argv": hardened_in_the_rebuild(case["context"], argv), "env": {_written_name(k): _written(v) for k, v in main_env.items()},
                                         "cwd": cwd})
                 self.assertEqual(rust["env"]["SAW_PROBE_VARIABLE"], [ord(c) for c in os.fsdecode(b"a\xff")])
                 self.assertEqual(rust["env"][_written_name(os.fsdecode(b"SAW_\xfe"))], "x")
