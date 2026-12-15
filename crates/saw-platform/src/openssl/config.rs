@@ -9,8 +9,7 @@ pub const OPENSSL_CONF: &str = "OPENSSL_CONF";
 const MSYS_RUNTIME: &str = "msys-2.0.dll";
 const EMPTY_CONFIGURATION: &str = "NUL";
 
-/// Choose the configuration for an `openssl` on Windows from where it resolves: its install's own
-/// file, else the null device for a native one. Takes its path. Returns the file, or why not.
+/// Choose the configuration for a Windows `openssl`: its install's own file, else the null device.
 pub fn configuration_for(openssl: &Path) -> Result<OsString, String> {
     let openssl = &resolved(openssl).ok_or_else(|| missing(openssl))?;
     let folder = openssl.parent().ok_or_else(|| missing(openssl))?;

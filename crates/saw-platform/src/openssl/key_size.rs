@@ -1,10 +1,10 @@
-//! Reads an RSA private key's modulus size from its PEM, as main's signer parses the key.
+//! Reads an RSA private key's modulus size from its PEM.
 
 use saw_utils::encodings::base64::decode_base64;
 
 const RSA_ALGORITHM: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
 
-/// Return the modulus size in bytes of an unencrypted PKCS#1 or PKCS#8 RSA key, or none. Takes the PEM.
+/// Return the modulus size in bytes of an unencrypted PKCS#1 or PKCS#8 RSA key, or none.
 pub fn modulus_bytes(private_key_pem: &str) -> Option<usize> {
     let text = private_key_pem.trim();
     let body: String = text.lines().filter(|line| !line.is_empty() && !line.starts_with("-----")).collect();
@@ -28,7 +28,7 @@ fn unwrapped_pkcs8(der: &[u8]) -> Option<Vec<u8>> {
     element(sequence, after_algorithm).map(|(_, key, _)| key.to_vec())
 }
 
-/// Read one DER element. Takes the bytes and where it starts. Returns its tag, value and the end.
+/// Read one DER element's tag, value and end.
 fn element(data: &[u8], start: usize) -> Option<(u8, &[u8], usize)> {
     let tag = *data.get(start)?;
     let first = *data.get(start + 1)? as usize;

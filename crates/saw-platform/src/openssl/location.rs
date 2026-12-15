@@ -12,7 +12,7 @@ const PLATFORM_FOLDERS: &[&str] = &["mingw64", "clangarm64", "mingw32"];
 const BUNDLED_PLACES: &[&[&str]] =
     &[&["mingw64", "bin", "openssl.exe"], &["clangarm64", "bin", "openssl.exe"], &["mingw32", "bin", "openssl.exe"], &["usr", "bin", "openssl.exe"]];
 
-/// Find the `openssl` saw may run. Takes saw's environment and its git. Returns where it is.
+/// Find the `openssl` saw may run.
 pub fn find_openssl(env: &Environment, git: Option<&Path>) -> Option<PathBuf> {
     if !cfg!(windows) {
         return system_program(SYSTEM_PLACES);
@@ -25,8 +25,7 @@ pub fn find_openssl(env: &Environment, git: Option<&Path>) -> Option<PathBuf> {
     bundled.or_else(|| on_path_in_system_folders(path, pathext, true, &system_install_folders(), &runnable))
 }
 
-/// Find `openssl` on a PATH where it resolves into one of the given folders. Takes the PATH, PATHEXT,
-/// whether the rules are Windows', the folders and the test for a runnable file. Returns where it is.
+/// Find `openssl` on a PATH where it resolves into one of the given folders.
 pub fn on_path_in_system_folders(path: &str, pathext: &str, windows: bool, folders: &[PathBuf], runnable: &dyn Fn(&str) -> bool) -> Option<PathBuf> {
     let folders: Vec<PathBuf> = folders.iter().filter_map(|folder| std::fs::canonicalize(folder).ok()).collect();
     let separator = if windows { ';' } else { ':' };
@@ -38,7 +37,7 @@ pub fn on_path_in_system_folders(path: &str, pathext: &str, windows: bool, folde
         .map(|found| plain(&found))
 }
 
-/// Return where a path leads, written without a verbatim prefix. Takes the path.
+/// Return where a path leads, written without a verbatim prefix.
 pub fn resolved(path: &Path) -> Option<PathBuf> {
     std::fs::canonicalize(path).ok().map(|found| plain(&found))
 }
@@ -54,8 +53,7 @@ fn plain(path: &Path) -> PathBuf {
     }
 }
 
-/// Find the `openssl` a Git for Windows install ships. Takes its git program and the test for a
-/// runnable file. Returns the path, or none.
+/// Find the `openssl` a Git for Windows install ships.
 pub fn bundled_with_git_for_windows(git: &Path, runnable: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
     let folder = git.parent()?;
     let above = folder.parent()?;

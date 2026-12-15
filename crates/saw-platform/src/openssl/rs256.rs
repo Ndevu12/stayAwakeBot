@@ -81,7 +81,7 @@ impl Rs256Signer for OpensslSigner {
     }
 }
 
-/// Word openssl's own error lines, holding back any of the key. Takes standard error and the key.
+/// Word openssl's own error lines, holding back any of the key.
 fn reported_error(stderr: &[u8], private_key_pem: &str) -> String {
     let text = String::from_utf8_lossy(stderr);
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| line.contains(":error:")).collect();

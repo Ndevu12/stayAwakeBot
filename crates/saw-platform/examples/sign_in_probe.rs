@@ -1,5 +1,4 @@
-//! Answer GitHub sign-in questions given as JSON lines, with GitHub's API stood in for and the App's
-//! signer stood in for unless a case asks for openssl. Used to compare with `main`.
+//! Answer GitHub sign-in questions given as JSON lines, the API stood in for and the signer unless openssl is asked.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

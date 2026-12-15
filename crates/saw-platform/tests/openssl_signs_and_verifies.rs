@@ -55,7 +55,7 @@ fn openssls() -> Vec<PathBuf> {
     found
 }
 
-/// Make a key and its public half in the sandbox. Returns the key's PEM and the public half's path.
+/// Make a key and its public half in the sandbox.
 fn made_key(sandbox: &Isolated, openssl: &Path, index: usize) -> (String, String) {
     let key = sandbox.path(&format!("{index}/key.pem")).unwrap().display().to_string();
     let public = sandbox.path(&format!("{index}/public.pem")).unwrap().display().to_string();

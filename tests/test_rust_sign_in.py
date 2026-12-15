@@ -179,7 +179,7 @@ def _key_components(pem):
 
 def main_resolved(env, answers, signing=True):
     """Run main's `resolve_token` under an environment and API answers, its RSA step stood in for
-    unless `signing` is off. Takes them. Returns what the probe answers for it."""
+    unless `signing` is off."""
     calls, stderr = [], io.StringIO()
     github_app._cache.clear()
     github_app._owner_installation.clear()

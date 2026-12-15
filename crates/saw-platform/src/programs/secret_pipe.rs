@@ -4,8 +4,7 @@ use std::process::Command;
 
 use super::{awaited, program_to_start, started, Finished, Invocation, RunError};
 
-/// Run a program that reads a secret from the path it is given. Takes the invocation, the secret
-/// and its arguments given that path. Returns what it did, or why it did not finish.
+/// Run a program that reads a secret from the path it is given.
 pub fn run_reading_secret(invocation: &Invocation, secret: &[u8], arguments: &dyn Fn(&str) -> Vec<String>) -> Result<Finished, RunError> {
     platform::run(invocation, secret, arguments)
 }
