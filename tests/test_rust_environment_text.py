@@ -12,6 +12,7 @@ from unittest import mock
 
 from stayawake.lib.git import allowlist, contexts
 import importlib
+from tests.support.operator_config_reads import refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -147,6 +148,10 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
             with self.subTest(context=case["context"], args=case["args"], callers=case["env"] is not None):
                 rust = json.loads(line)
                 inherited, env = case["inherited"], case["env"]
+                rebuilt = refused_in_the_rebuild(case, inherited)
+                if rebuilt:
+                    self.assertEqual(rust, {"refused": rebuilt})
+                    continue
                 with mock.patch.object(contexts, "_hooks_dir", hooks), mock.patch.object(contexts, "_neutral_dir", neutral), \
                         mock.patch.object(allowlist, "RAISE_ON_REFUSAL", True), mock.patch.dict(os.environ, inherited, clear=True):
                     try:
