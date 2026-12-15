@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use saw_model::finding::{Finding, WentIn};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::examiner::local::GitAccess;
 use history::History;
@@ -57,7 +58,7 @@ fn went_in(history: &mut History<'_>, finding: &Finding) -> Option<WentIn> {
     }
     let path = finding.shown_path().into_owned();
     let reads: Vec<String> =
-        [path.clone()].into_iter().chain(finding.related_paths.iter().cloned()).chain(finding.payload_paths.iter().cloned()).chain(finding.also_reads.iter().cloned()).collect();
+        [path.clone()].into_iter().chain(finding.related_paths.iter().cloned()).chain(finding.payload_paths.iter().map(SurrogateText::with_surrogates_replaced)).chain(finding.also_reads.iter().cloned()).collect();
     let distinct: BTreeSet<&String> = reads.iter().collect();
     match &finding.matched_text {
         Some(text) if distinct.len() == 1 && !text.is_empty() => history.of_text(&path, text, finding.line),

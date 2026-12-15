@@ -5,8 +5,9 @@ mod refs;
 
 use std::fs;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use saw_platform::files::path_text;
 use saw_utils::program_text::{split_lines, stripped, words};
 
 use crate::own_view::OwnView;
@@ -81,9 +82,9 @@ fn checkout_dirs(view: &OwnView) -> Option<Vec<(String, PathBuf)>> {
             linked.push(path);
         }
     }
-    linked.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    linked.sort_by_key(|path| path_text(path).code_points());
     for path in linked {
-        let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path.file_name().map(|name| path_text(Path::new(name)).with_surrogates_replaced()).unwrap_or_default();
         dirs.push((format!("worktrees/{name}"), path));
     }
     Some(dirs)

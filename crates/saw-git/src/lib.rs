@@ -6,7 +6,6 @@ pub mod attributes;
 pub mod blob_copies;
 pub mod blob_ids;
 pub mod contexts;
-pub mod environment_settings;
 pub mod exec_paths;
 pub mod exec_surface;
 pub mod git_dir_pointers;
@@ -124,6 +123,8 @@ pub struct Request<'a> {
     /// The file `git config --file` reads, in the operating system's own form: a path that is
     /// not UTF-8 reaches git unchanged. Only `git config` takes one.
     pub settings_file: Option<&'a Path>,
+    /// The folder `--git-dir` names, byte for byte, given whole inside a repository.
+    pub git_dir: Option<&'a Path>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<OsString, OsString>>,
     pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
@@ -134,7 +135,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request. Takes the context, the repository or none, and the arguments. Returns the request.
     pub fn new(context: Context, repo: Option<&'a Path>, args: &[&str]) -> Self {
-        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), settings_file: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -170,8 +171,14 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if request.settings_file.is_some() && request.repo.is_some() {
         return refuse("a settings file is read only outside any repository".into());
     }
+    if request.settings_file.is_some() && verdict.operator_environment {
+        return refuse("the operator's settings read takes no settings file".into());
+    }
     if request.settings_file.is_some_and(|file| !file.is_absolute()) {
         return refuse("a settings file is named by its whole path".into());
+    }
+    if request.git_dir.is_some_and(|folder| request.repo.is_none() || !folder.is_absolute()) {
+        return refuse("a git folder is named by its whole path, inside a repository".into());
     }
     if matches!(request.context, Context::Untrusted | Context::SawOwned) && allowlist::DIFF_SUBCOMMANDS.contains(&sub.as_str()) {
         rest.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
@@ -182,8 +189,13 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if let Some(repo) = request.repo {
         leading_args.extend([OsString::from("-C"), repo.as_os_str().to_os_string()]);
     }
-    if !verdict.reads_configuration {
+    if !verdict.reads_configuration && !verdict.operator_environment {
         leading_args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
+    }
+    if let Some(folder) = request.git_dir {
+        let mut option = OsString::from("--git-dir=");
+        option.push(folder.as_os_str());
+        leading_args.push(option);
     }
     args.extend(callers_globals);
     args.push(sub);
@@ -197,7 +209,10 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     let scopes = verdict.reads_configuration.then_some(true);
     let neutral = request.repo.is_none().then_some(folders.neutral.as_path());
-    let env = contexts::child_env(request.context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
+    let mut env = contexts::child_env(request.context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
+    if verdict.operator_environment {
+        env.extend(contexts::environment_settings_variables(request.env.unwrap_or(inherited)));
+    }
     Ok(Invocation {
         program: git.to_path_buf(),
         args,

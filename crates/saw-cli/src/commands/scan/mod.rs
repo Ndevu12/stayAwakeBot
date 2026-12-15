@@ -1,5 +1,6 @@
 //! `saw scan`: the command line it accepts, and its run.
 
+mod delivery;
 mod nothing_found;
 mod run;
 mod unported;

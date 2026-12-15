@@ -120,6 +120,21 @@ class HistoryStoreMatchesMain(GitSandbox, ProbeCase):
         self.assertEqual(main["stored_entries", str(partial), True], [[], False])
         self.assertTrue(main["stored_entries", str(partial), False][1])
 
+    def test_a_checkout_whose_git_folder_name_is_not_utf8_is_listed_as_main_does(self):
+        repo = self.new_repo("bytes")
+        self.write(repo, "a.txt", "a\n")
+        self.commit(repo, "a")
+        other = self.root / os.fsdecode(b"w\xff")
+        self.git(repo, "worktree", "add", "-q", str(other), "-b", "wt")
+        self.git(other, "update-ref", "refs/bisect/bad", "HEAD")
+        self.git(other, "update-ref", "refs/worktree/kept", "HEAD")
+        self.git(other, "update-ref", "ORIG_HEAD", "HEAD")
+        named_as_text = lambda _request, answer: json.loads(json.dumps(answer).replace("\\udcff", "\\ufffd"))
+        main = self.compare([{"op": "history_tips", "repo": str(repo)}], named_as_text)[0]
+        self.assertTrue({"worktrees/w\ufffd/refs/bisect/bad", "worktrees/w\ufffd/refs/worktree/kept",
+                         "worktrees/w\ufffd/ORIG_HEAD"} <= {name for name, _tip in main[0]}, main)
+        self.assertEqual(main[1], [])
+
     def test_a_bound_cuts_the_walk_where_main_cuts_it(self):
         deep, history = repos.deep_repo(self), repos.history_repo(self)
         requests = [{"op": op, "repo": str(repo), "limit": limit} for repo in (deep, history)

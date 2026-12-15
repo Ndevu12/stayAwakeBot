@@ -8,7 +8,7 @@ use saw_detect::matchers::symlink::Links;
 use saw_git::exec_surface::read_exec_surface;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::{LocalTarget, TargetMark, written};
+use super::{LocalTarget, TargetMark};
 use crate::examiner::matcher_runs::Examined;
 
 impl<'a> Examined for LocalTarget<'a> {
@@ -93,7 +93,7 @@ impl Target for LocalTarget<'_> {
             return None;
         }
         Some(GitExecView {
-            root: written(self.folder.root()),
+            root: self.folder.root().to_path_buf(),
             max_file_bytes: u64::try_from(self.options.max_file_bytes).unwrap_or(0),
             surface: self
                 .exec_surface

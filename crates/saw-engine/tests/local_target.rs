@@ -56,7 +56,7 @@ fn what_git_runs_is_given_only_for_a_whole_repository_read_in_full() {
     let root = isolated.root().to_path_buf();
     let whole = || folder(&root, 1000);
     assert!(local(whole(), &options(1000)).git_exec_surface().is_none());
-    let surface = ExecSurface { work_tree: root.display().to_string(), ..ExecSurface::default() };
+    let surface = ExecSurface { work_tree: root.clone(), ..ExecSurface::default() };
     let given = local(whole(), &options(1000)).with_exec_surface(surface.clone());
     assert_eq!(given.git_exec_surface().map(|view| (view.max_file_bytes, view.surface.work_tree)), Some((1000, surface.work_tree.clone())));
     assert!(given.naming_one_file().git_exec_surface().is_none());

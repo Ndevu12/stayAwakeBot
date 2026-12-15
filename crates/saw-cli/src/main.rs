@@ -11,7 +11,7 @@ use saw_model::release::RELEASE;
 use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::programs::ExitCode;
-use saw_platform::terminal;
+use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
 
 const REFUSED: u8 = 2;
@@ -81,6 +81,13 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
             return ExitCode::from(DID_NOT_RUN);
         }
     };
-    let needs = ScanRun { environment: &environment, now, clock: clock::now };
+    let needs = ScanRun {
+        environment: &environment,
+        now,
+        clock: clock::now,
+        output_is_terminal: StandardStream::Output.is_terminal(),
+        error_is_terminal: StandardStream::Error.is_terminal(),
+        release: RELEASE,
+    };
     ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
 }
