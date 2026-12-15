@@ -87,7 +87,7 @@ pub fn curl_version(printed: &str) -> Option<(u32, u32, u32)> {
 }
 
 fn minimal_env() -> BTreeMap<OsString, OsString> {
-    std::env::vars_os().filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot")).collect()
+    crate::env::process_environment().into_iter().filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot")).collect()
 }
 
 /// Return the system's `curl`, or why it cannot be used.
@@ -206,12 +206,13 @@ pub fn last_headers(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Send a request. Takes the request and the environment in its order. Returns the answer, or why
-/// there is none.
-pub fn fetch(request: &Request, environment: &[(String, String)]) -> Result<Response, NetworkError> {
+/// Send a request. Takes the request and the environment in the operating system's form, in its
+/// order. Returns the answer, or why there is none.
+pub fn fetch(request: &Request, environment: &[(OsString, OsString)]) -> Result<Response, NetworkError> {
     let curl = find_curl()?;
     let host = host_of(&request.url).ok_or(NetworkError::NotHttps)?;
-    let proxy = proxy::proxy_for(&host, environment).map_err(NetworkError::BadProxy)?;
+    let environment = proxy::proxy_environment(&host, environment).map_err(NetworkError::BadProxy)?;
+    let proxy = proxy::proxy_for(&host, &environment).map_err(NetworkError::BadProxy)?;
     let folder = crate::sandbox::scratch::make_unique_folder(&std::env::temp_dir(), "saw-request-")
         .map_err(|error| NetworkError::Failed { code: None, detail: error.to_string() })?;
     let answer = fetch_in(&curl, request, proxy.as_ref(), &folder);

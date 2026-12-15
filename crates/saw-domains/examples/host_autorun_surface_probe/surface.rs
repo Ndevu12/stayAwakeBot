@@ -75,7 +75,7 @@ impl SawsOwn for NothingOurs {
 }
 
 fn check_on_this_host(request: &Value) -> Value {
-    let mut variables: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    let mut variables: Vec<(OsString, OsString)> = saw_platform::env::process_environment();
     for (name, value) in request["env"].as_object().into_iter().flatten() {
         variables.push((name.into(), value.as_str().unwrap_or("").into()));
     }

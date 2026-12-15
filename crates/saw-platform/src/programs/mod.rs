@@ -129,7 +129,7 @@ impl Runner for SystemRunner {
         let invocation = Invocation {
             program: PathBuf::from(&argv[0]),
             args: argv[1..].to_vec(),
-            env: env.cloned().unwrap_or_else(|| std::env::vars_os().collect()),
+            env: env.cloned().unwrap_or_else(|| crate::env::process_environment().into_iter().collect()),
             timeout: self.timeout,
             ..Invocation::default()
         };
@@ -155,7 +155,7 @@ impl Asker for SystemAsker {
         let invocation = Invocation {
             program: PathBuf::from(program),
             args: args.to_vec(),
-            env: std::env::vars_os().collect(),
+            env: crate::env::process_environment().into_iter().collect(),
             timeout: self.timeout,
             ..Invocation::default()
         };

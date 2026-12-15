@@ -31,8 +31,8 @@ pub struct HostFacts {
     pub working_folder: PathBuf,
     /// The host's name, as Python holds it.
     pub host_name: Option<SurrogateText>,
-    /// The name of the account saw runs as.
-    pub user_name: Option<String>,
+    /// The name of the account saw runs as, as Python holds it.
+    pub user_name: Option<SurrogateText>,
     /// Whether the host runs Windows.
     pub windows: bool,
 }

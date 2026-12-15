@@ -11,7 +11,7 @@ import yaml
 
 from tests.support.rust_probe import REPO_ROOT, ProbeCase
 from tests.support.yaml_corpus import COLLECTIONS, DOCUMENT_STREAMS, LONG_FLOATS, MALFORMED, SCALARS
-from tests.support.yaml_reference import REFERENCE_VERSION, main_answer
+from tests.support.yaml_reference import LOADER, main_answer
 
 FUZZ_SEED = 20261209
 FUZZ_CASES = 3000
@@ -117,10 +117,9 @@ class YamlReadsAsMainReadsIt(ProbeCase):
         answer = self.probe([{"utf8_hex": "\n".join(levels).encode().hex()}])[0]
         self.assertIn("value", answer)
 
-    @unittest.skipIf(yaml.__version__ == REFERENCE_VERSION, "main's pinned PyYAML is installed")
-    def test_a_later_pyyaml_merges_some_repeated_keys_differently(self):
+    def test_repeated_merge_keys_read_as_main_reads_them(self):
         text = "a: &a {xy: 1}\nb: &b {xy: 2}\nc: {<<: [*a, *b]}\n"
-        self.assertEqual(yaml.safe_load(text)["c"], {"xy": 2})
+        self.assertEqual(yaml.load(text, Loader=LOADER)["c"], {"xy": 1})
         self.assertEqual(self.probe([{"utf8_hex": text.encode().hex()}])[0], main_answer(text))
 
 

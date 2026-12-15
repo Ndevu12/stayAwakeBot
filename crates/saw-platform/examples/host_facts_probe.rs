@@ -33,7 +33,7 @@ fn main() {
         Some("lsattr") => json!(request["outputs"].as_array().into_iter().flatten().map(|case| {
             lsattr_says_immutable(case[0].as_i64().map(|code| code as i32), case[1].as_str().unwrap_or_default())
         }).collect::<Vec<_>>()),
-        _ => json!({"host_name": host_name().map(|name| name.code_points()), "login_name": login_name(&env)}),
+        _ => json!({"host_name": host_name().map(|name| name.code_points()), "login_name": login_name(&env).map(|name| name.with_surrogates_replaced())}),
     };
     println!("{answer}");
 }
