@@ -98,6 +98,44 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         main = self.both(tree, tree / "plain", tree / "mirror.git", tree / "partial")
         self.assertGreater(len(main), 4)
 
+    def clean_bare_clone(self, name: str) -> tuple:
+        """Make a bare clone of a repository holding one clean file. Takes its name. Returns the clone
+        and its commit's id."""
+        source = self.new_repo(f"{name}-source")
+        self.write(source, "README.md", "clean\n")
+        self.commit(source, "clean")
+        stored = self.owned(self.root / f"{name}.git")
+        self.git(self.root, "clone", "-q", "--bare", str(source), str(stored))
+        return stored, self.rev(source)
+
+    def payload_on_disk_is_found(self, folder):
+        """Write the loader sample into a folder, scan it with main's worker and with the engine,
+        and require the same results with the loader found. Takes the folder."""
+        write(folder / "index.js", samples.loader_line() + "\n")
+        [main] = self.both(folder)
+        self.assertTrue(any(str(finding.get("path", "")).endswith("index.js") for finding in main["findings"]), main)
+
+    def test_a_folder_whose_head_holds_an_upper_case_id_is_read_from_disk(self):
+        stored, commit = self.clean_bare_clone("upper")
+        (stored / "HEAD").write_text(commit.upper() + "\n")
+        self.payload_on_disk_is_found(stored)
+
+    def test_a_folder_whose_head_holds_an_id_and_more_is_read_from_disk(self):
+        stored, commit = self.clean_bare_clone("longer")
+        (stored / "HEAD").write_text(commit + "X\n")
+        self.payload_on_disk_is_found(stored)
+
+    def test_a_folder_whose_commondir_holds_a_nul_is_read_from_disk(self):
+        """Main's worker stops with an error at the NUL: the engine's reading alone is checked."""
+        _, commit = self.clean_bare_clone("common")
+        linked = self.owned(self.root / "linked")
+        linked.mkdir()
+        (linked / "HEAD").write_text(commit + "\n")
+        (linked / "commondir").write_bytes(b"../common.git\0junk\n")
+        write(linked / "index.js", samples.loader_line() + "\n")
+        [rust] = rusts_scans(self.tool, [str(linked)], str(self.home))
+        self.assertTrue(any(str(finding.get("path", "")).endswith("index.js") for finding in rust["findings"]), rust)
+
 
 if __name__ == "__main__":
     unittest.main()

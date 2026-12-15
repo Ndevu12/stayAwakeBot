@@ -30,11 +30,42 @@ pub fn names_per_process_path(path: &Path) -> bool {
 /// whole, leads through a per-process path, or holds a link that could not be followed.
 #[cfg(unix)]
 pub fn settled_path(path: &Path) -> Option<PathBuf> {
+    match walk(path) {
+        Walked::Settled(settled) => Some(settled),
+        Walked::PerProcess(_) | Walked::Unsettled => None,
+    }
+}
+
+/// The first per-process path a whole path leads through, with the rest of the path after it.
+#[cfg(unix)]
+pub fn per_process_path_reached(path: &Path) -> Option<PathBuf> {
+    match walk(path) {
+        Walked::PerProcess(reached) => Some(reached),
+        Walked::Settled(_) | Walked::Unsettled => None,
+    }
+}
+
+/// Where following a path's links ends.
+#[cfg(unix)]
+enum Walked {
+    /// At the path every process opens.
+    Settled(PathBuf),
+    /// At a per-process path, the rest of the path after it joined on.
+    PerProcess(PathBuf),
+    /// Nowhere: the path is not whole, or holds a link that could not be followed.
+    Unsettled,
+}
+
+#[cfg(unix)]
+fn walk(path: &Path) -> Walked {
     use std::ffi::OsString;
     use std::fs;
     use std::io::ErrorKind;
-    if !path.is_absolute() || names_per_process_path(path) {
-        return None;
+    if !path.is_absolute() {
+        return Walked::Unsettled;
+    }
+    if names_per_process_path(path) {
+        return Walked::PerProcess(path.to_path_buf());
     }
     let mut pending: Vec<OsString> = Vec::new();
     push_parts(&mut pending, path);
@@ -47,14 +78,14 @@ pub fn settled_path(path: &Path) -> Option<PathBuf> {
         }
         let candidate = settled.join(&part);
         if names_per_process_path(&candidate) {
-            return None;
+            return Walked::PerProcess(with_rest(candidate, &pending));
         }
         match fs::symlink_metadata(&candidate) {
             Ok(found) if found.file_type().is_symlink() => {
                 links += 1;
-                let target = fs::read_link(&candidate).ok().filter(|_| links <= MOST_LINKS)?;
+                let Some(target) = fs::read_link(&candidate).ok().filter(|_| links <= MOST_LINKS) else { return Walked::Unsettled };
                 if names_per_process_path(&target) {
-                    return None;
+                    return Walked::PerProcess(with_rest(target, &pending));
                 }
                 if target.has_root() {
                     settled = PathBuf::from("/");
@@ -63,10 +94,16 @@ pub fn settled_path(path: &Path) -> Option<PathBuf> {
             }
             Ok(_) => settled = candidate,
             Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => settled = candidate,
-            Err(_) => return None,
+            Err(_) => return Walked::Unsettled,
         }
     }
-    Some(settled)
+    Walked::Settled(settled)
+}
+
+#[cfg(unix)]
+fn with_rest(mut reached: PathBuf, pending: &[std::ffi::OsString]) -> PathBuf {
+    reached.extend(pending.iter().rev());
+    reached
 }
 
 #[cfg(unix)]
@@ -95,6 +132,12 @@ pub fn settled_path(path: &Path) -> Option<PathBuf> {
         Ok(true) => std::fs::canonicalize(path).ok().map(|found| without_verbatim_prefix(&found)),
         Err(_) => None,
     }
+}
+
+/// The per-process path a whole path leads through.
+#[cfg(not(unix))]
+pub fn per_process_path_reached(_path: &Path) -> Option<PathBuf> {
+    None
 }
 
 /// Write a resolved path in the form git takes: `\\?\C:\x` as `C:\x`, `\\?\UNC\host\x` as
