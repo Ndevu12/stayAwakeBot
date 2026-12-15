@@ -128,7 +128,7 @@ fn main() {
         temp_folder: path("temp_folder_bytes"),
         working_folder: path("working_folder_bytes"),
         host_name: case["host_name_bytes"].as_str().map(|hex| decoded(&bytes_of_hex(hex))),
-        user_name: named("user_name"),
+        user_name: named("user_name").map(SurrogateText::from),
         windows: case["windows"].as_bool().unwrap_or(false),
     };
     let verify = case["verify"].as_bool().unwrap_or(false);

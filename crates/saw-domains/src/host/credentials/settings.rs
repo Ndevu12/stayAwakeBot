@@ -54,25 +54,27 @@ fn entry(key: &str, value: Option<&str>) -> SettingEntry {
     SettingEntry { origin: COMMAND_LINE.to_string(), key: canonical_key(key), value: value.map(str::to_string) }
 }
 
-/// List the helper and include settings git takes from the environment, in git's order: those of
-/// `GIT_CONFIG_COUNT`, then those of `GIT_CONFIG_PARAMETERS`. Takes what the check looks at.
-/// Returns them, or none when the environment holds settings git would refuse.
+/// One variable's value as `os.environ` holds it, or none when unset.
+fn setting_variable(host: &CredentialHost, name: &str) -> Option<String> {
+    host.env.text(name).map(|value| value.with_surrogates_replaced())
+}
+
+/// The helper and include settings git takes from the environment, in git's order.
 pub fn environment_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
-    let variables = host.env.variables();
     let mut entries = Vec::new();
-    if let Some(count) = variables.get("GIT_CONFIG_COUNT").filter(|count| !count.is_empty()) {
-        let total = int_from_text(count, 10).ok()?.to_i64()?;
+    if let Some(count) = setting_variable(host, "GIT_CONFIG_COUNT").filter(|count| !count.is_empty()) {
+        let total = int_from_text(&count, 10).ok()?.to_i64()?;
         if !(0..=MOST_ENVIRONMENT_ENTRIES).contains(&total) {
             return None;
         }
         for index in 0..total {
-            let key = variables.get(&format!("GIT_CONFIG_KEY_{index}")).filter(|key| !key.is_empty())?;
-            let value = variables.get(&format!("GIT_CONFIG_VALUE_{index}"))?;
-            entries.push(entry(key, Some(value)));
+            let key = setting_variable(host, &format!("GIT_CONFIG_KEY_{index}")).filter(|key| !key.is_empty())?;
+            let value = setting_variable(host, &format!("GIT_CONFIG_VALUE_{index}"))?;
+            entries.push(entry(&key, Some(&value)));
         }
     }
-    if let Some(parameters) = variables.get("GIT_CONFIG_PARAMETERS").filter(|given| !given.is_empty()) {
-        let words = split(parameters.as_str(), Splitting { operators: false, comments: false }).ok()?;
+    if let Some(parameters) = host.env.text("GIT_CONFIG_PARAMETERS").filter(|given| !given.view().is_empty()) {
+        let words = split(parameters.view(), Splitting { operators: false, comments: false }).ok()?;
         for word in words {
             let word = word.with_surrogates_replaced();
             match word.split_once('=') {
@@ -87,10 +89,10 @@ pub fn environment_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
 
 /// Tell whether the environment the check reads points git at a repository or settings file of
 /// its own, through a non-empty `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`,
-/// `GIT_OBJECT_DIRECTORY` or `GIT_CONFIG`. Takes what the check looks at. Returns the answer.
+/// `GIT_OBJECT_DIRECTORY` or `GIT_CONFIG`, read in the operating system's form: a value that is
+/// not UTF-8 counts as set. Takes what the check looks at. Returns the answer.
 pub fn names_git_locations(host: &CredentialHost) -> bool {
-    let variables = host.env.variables();
-    GIT_LOCATION_VARIABLES.iter().any(|name| variables.get(*name).is_some_and(|value| !value.is_empty()))
+    GIT_LOCATION_VARIABLES.iter().any(|name| host.env.os_value(name).is_some_and(|value| !value.is_empty()))
 }
 
 /// Tell whether a regular settings file is at a path. Takes the path. Returns the answer, or none
@@ -183,7 +185,7 @@ fn include_target(host: &CredentialHost, origin: &str, value: &str) -> Option<Pa
         Some(rest) => {
             let (user, rest) = rest.split_once('/').unwrap_or((rest, ""));
             let home = if user.is_empty() {
-                PathBuf::from(host.env.variables().get("HOME").filter(|home| !home.is_empty())?)
+                host.env.untrimmed_path("HOME")?
             } else {
                 home_of_user(user)?
             };
