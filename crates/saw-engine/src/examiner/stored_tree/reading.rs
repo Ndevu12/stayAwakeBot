@@ -85,9 +85,10 @@ impl StoredTree<'_> {
         Some(data)
     }
 
-    fn prefix(&self, name: &str, stream: Streaming, limit: usize, gaps: &Gaps) -> Option<Vec<u8>> {
+    fn prefix(&self, name: &str, mut stream: Streaming, limit: usize, gaps: &Gaps) -> Option<Vec<u8>> {
         let mut data = Vec::new();
-        if stream.take(limit as u64).read_to_end(&mut data).is_err() {
+        let read = (&mut stream).take(limit as u64).read_to_end(&mut data).is_ok() && stream.finished();
+        if !read {
             gaps.record_unread(unread(name));
             return None;
         }
