@@ -1,4 +1,4 @@
-//! Tests that a read of the operator's configuration refuses a caller that locates a repository or settings file.
+//! Tests that a read of the operator's configuration runs only a read, with only what the caller may set.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -116,7 +116,80 @@ fn an_option_that_names_a_repository_or_folder_is_refused() {
 }
 
 #[test]
-fn a_location_option_given_as_a_setting_value_is_not_an_option() {
-    let request = Request::new(Context::OperatorConfig, None, &["-c", "user.name=-C", "config", "--get", "user.name"]);
-    prepared(&request, &BTreeMap::new()).expect("a setting's value is not an option");
+fn a_setting_given_on_the_command_line_is_refused() {
+    let given: &[&[&str]] = &[
+        &["-c", "credential.https://example.com.helper=!sh -c x"],
+        &["-c", "credential..helper=!sh -c x"],
+        &["-c", "user.name=x"],
+        &["--config-env=credential.helper=HELPER"],
+        &["--config-env", "credential.helper=HELPER"],
+    ];
+    for options in given {
+        let args: Vec<&str> = options.iter().chain(&["credential", "fill"]).copied().collect();
+        let request = Request::new(Context::OperatorConfig, None, &args);
+        let name = options[0].split('=').next().unwrap_or(options[0]);
+        assert_refused_naming(prepared(&request, &BTreeMap::new()), name);
+    }
+}
+
+#[test]
+fn a_variable_off_the_callers_list_is_refused() {
+    let inherited = written(&[("PATH", "/bin"), ("HOME", "/home/operator")]);
+    for name in ["HOME", "XDG_CONFIG_HOME", "GIT_ASKPASS", "SSH_ASKPASS", "GIT_EDITOR", "EDITOR", "GIT_EXEC_PATH", "PATH", "GIT_SSH_COMMAND"] {
+        let mut callers = inherited.clone();
+        callers.insert(OsString::from(name), OsString::from("/scanned/repo"));
+        let mut request = Request::new(Context::OperatorConfig, None, &["credential", "fill"]);
+        request.env = Some(&callers);
+        assert_refused_naming(prepared(&request, &inherited), name);
+        let named = written(&[(name, "/scanned/repo")]);
+        let mut request = Request::new(Context::OperatorConfig, None, &["credential", "fill"]);
+        request.operator_repository_variables = Some(&named);
+        assert_refused_naming(prepared(&request, &inherited), name);
+    }
+}
+
+#[test]
+fn only_a_read_of_settings_runs() {
+    let given: &[&[&str]] = &[
+        &["config", "--file", "/scanned/repo/.git/config", "--edit"],
+        &["config", "-e"],
+        &["config", "--edit"],
+        &["config", "--add", "a.b", "c"],
+        &["config", "a.b", "c"],
+        &["config", "a.b"],
+        &["config", "--unset", "a.b"],
+        &["config", "--unset-all", "a.b"],
+        &["config", "--replace-all", "a.b", "c"],
+        &["config", "--rename-section", "a", "b"],
+        &["config", "--remove-section", "a"],
+        &["config", "--local", "--get", "a.b"],
+        &["config", "--blob", "HEAD:x", "--get", "a.b"],
+        &["config", "--get", "a.b", "--list"],
+        &["config", "--get"],
+        &["config", "--list", "a.b"],
+    ];
+    for args in given {
+        let request = Request::new(Context::OperatorConfig, None, args);
+        assert!(matches!(prepared(&request, &BTreeMap::new()), Err(GitError::Refused(_))), "{args:?} was not refused");
+    }
+}
+
+#[test]
+fn the_reads_saw_makes_still_run() {
+    let file = Path::new("/nonexistent/config");
+    let given: &[(&[&str], Option<&Path>)] = &[
+        (&["config", "-z", "--show-origin", "--get-regexp", "credential"], None),
+        (&["config", "-z", "--show-origin", "--get-regexp", "credential"], Some(file)),
+        (&["config", "--type=bool", "--get", "extensions.worktreeConfig"], Some(file)),
+        (&["config", "--global", "--list", "-z"], None),
+    ];
+    let inherited = written(&[("PATH", "/bin"), ("HOME", "/home/operator"), ("GIT_CONFIG_GLOBAL", "/home/operator/.gitconfig"), ("GIT_DIR", "/operator/.git")]);
+    let mut untranslated = inherited.clone();
+    untranslated.insert(OsString::from("LC_ALL"), OsString::from("C"));
+    for (args, settings_file) in given {
+        let mut request = Request::new(Context::OperatorConfig, None, args);
+        request.settings_file = *settings_file;
+        request.env = Some(&untranslated);
+        prepared(&request, &inherited).unwrap_or_else(|error| panic!("{args:?} was refused: {error:?}"));
+    }
 }

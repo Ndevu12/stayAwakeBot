@@ -6,8 +6,6 @@ use std::path::Path;
 
 use saw_platform::env::environment_key;
 
-use crate::inside_a_repository::ACROSS_FILESYSTEMS;
-
 /// Where a context may run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Where {
@@ -143,21 +141,25 @@ fn is_one_of(key: &OsStr, names: &[&str]) -> bool {
     key.to_str().is_some_and(|key| names.contains(&key))
 }
 
-fn locates_a_repository(key: &OsStr) -> bool {
-    is_one_of(key, LOCATION_VARS) || key == ACROSS_FILESYSTEMS
-}
+/// The variables a caller may set for a command run outside any repository.
+const VARIABLES_A_CALLER_MAY_SET_OUTSIDE_A_REPOSITORY: &[&str] = &["LC_ALL"];
+pub const PROGRAM_FOLDER_VARIABLE: &str = "GIT_EXEC_PATH";
 
-/// Return the first variable a caller sets that a read outside any repository refuses, or none.
-pub fn refused_outside_a_repository(
+/// Return the variables a caller sets or changes from the inherited ones, each keyed, in order.
+pub fn variables_a_caller_sets(
     inherited: &BTreeMap<OsString, OsString>,
     callers: Option<&BTreeMap<OsString, OsString>>,
     operator_repository_variables: Option<&BTreeMap<OsString, OsString>>,
-) -> Option<OsString> {
+) -> Vec<OsString> {
     let inherited: BTreeMap<OsString, &OsString> = inherited.iter().map(|(key, value)| (environment_key(key), value)).collect();
-    let changed = callers.into_iter().flatten().filter(|(key, value)| inherited.get(&environment_key(key)) != Some(value)).map(|(key, _)| environment_key(key));
-    let named = operator_repository_variables.into_iter().flatten().map(|(key, _)| environment_key(key));
-    let changed = changed.filter(|key| locates_a_repository(key) || is_one_of(key, ISOLATION_VARS));
-    changed.chain(named.filter(|key| locates_a_repository(key))).next()
+    let changed = callers.into_iter().flatten().filter(|(key, value)| inherited.get(&environment_key(key)) != Some(value));
+    let named = operator_repository_variables.into_iter().flatten();
+    changed.chain(named).map(|(key, _)| environment_key(key)).collect()
+}
+
+/// Return the first of a caller's variables a command run outside any repository refuses, or none.
+pub fn refused_outside_a_repository(set: &[OsString]) -> Option<&OsString> {
+    set.iter().find(|key| !is_one_of(key, VARIABLES_A_CALLER_MAY_SET_OUTSIDE_A_REPOSITORY))
 }
 
 /// Build the environment git runs in, each variable's name first keyed the way `os.environ` keys it
