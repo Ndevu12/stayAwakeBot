@@ -20,7 +20,7 @@ pub const SETTINGS_HOME_VARIABLES: &[&str] = &["HOME", "XDG_CONFIG_HOME", "USERP
 const MOST_SCOPE_FILES: &[(&str, usize)] = &[("GIT_CONFIG_SYSTEM", 1), ("GIT_CONFIG_GLOBAL", 2)];
 
 /// List the global and system settings files `git var` names, the null device left out.
-/// Returns none when git did not name them exactly.
+/// None when git did not name them exactly.
 pub fn scope_files(git: &Git) -> Option<Vec<PathBuf>> {
     if git.inherited.iter().any(|(name, value)| names_a_scope_file(name) && !is_plain_path(value)) {
         return None;

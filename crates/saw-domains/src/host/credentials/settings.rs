@@ -103,7 +103,7 @@ pub fn repository_entries(host: &CredentialHost, repo: &Path) -> Option<Vec<Sett
 }
 
 /// List the operator's helper and include settings git reads, less includes every process reads alike.
-/// Returns none when git could not read them.
+/// None when git could not read them.
 pub fn operator_entries(host: &CredentialHost) -> Option<OperatorSettings> {
     let mut settings = operator_settings(host.git, HELPER_SETTINGS)?;
     settings.files.retain(|entry| !(entry.key == "include.path" && include_read_alike(host, entry)));

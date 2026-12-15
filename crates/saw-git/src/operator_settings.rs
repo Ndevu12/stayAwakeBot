@@ -106,7 +106,7 @@ pub fn git_could_not_read(stderr: &[u8], file: &Path) -> bool {
 }
 
 /// List the operator's settings a pattern matches, read by git under the operator's own environment.
-/// Returns them, or none when git could not read them.
+/// None when git could not read them.
 pub fn operator_settings(git: &Git, pattern: &str) -> Option<OperatorSettings> {
     let mut asked = OPERATOR_ENVIRONMENT_READ.to_vec();
     asked.push(pattern);
