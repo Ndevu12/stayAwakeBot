@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use saw_git::calls::{ALL, CAT_FILE_BLOB, DIFF_NAMES, INIT_BARE, MERGE_BASE, REV_PARSE_REVISION, STORED_COMMITS_CHANGING, STORED_LINE_WRITTEN, Settings, Shape, Slot, registered_call};
+use saw_git::calls::{
+    ALL, CAT_FILE_BLOB, DIFF_NAMES, INIT_BARE, MERGE_BASE, MERGE_TREE, REV_LIST_PARENTS, REV_PARSE_REVISION, SHOW_AUTHOR, STORED_COMMITS_CHANGING, STORED_LINE_WRITTEN,
+    Settings, Shape, Slot, registered_call,
+};
 use saw_git::{Call, Context, Folders, GitError, Request, prepare};
 
 const CONTEXTS: [Context; 4] = [Context::Untrusted, Context::SawOwned, Context::OperatorPush, Context::OperatorConfig];
@@ -104,6 +107,10 @@ fn every_earlier_way_past_the_option_rules_is_not_a_registered_call() {
         &["rev-parse", "--git-path", "objects"],
         &["rev-parse", "--git-path", "hooks", "--git-path", "config"],
         &["rev-parse", "--output=/elsewhere/x"],
+        &["rev-parse", "HEAD"],
+        &["diff", "--name-only", "-z", "--diff-filter=AM", "x", "HEAD", "--"],
+        &["diff", "--name-only", "-z", "--diff-filter=AM", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        &["merge-base", "--octopus", "HEAD"],
         &["ls-tree", "-z", "--full-tree", "HEAD", "--", "--output=/x"],
         &["diff", "--unified=0", "--no-color", "HEAD", "HEAD~", "--", "a"],
         &["symbolic-ref", "HEAD", "--", "refs/heads/x"],
@@ -126,9 +133,9 @@ fn every_earlier_way_past_the_option_rules_is_not_a_registered_call() {
 #[test]
 fn a_registered_call_runs_only_under_its_own_context() {
     for context in [Context::SawOwned, Context::OperatorPush, Context::OperatorConfig] {
-        assert!(refused(context, &["rev-parse", "HEAD"]), "{context:?}");
+        assert!(refused(context, &["rev-parse", "--verify", "--end-of-options", "HEAD"]), "{context:?}");
     }
-    assert!(registered_call(Context::Untrusted, &strings(&["rev-parse", "HEAD"])).is_ok());
+    assert!(registered_call(Context::Untrusted, &strings(&["rev-parse", "--verify", "--end-of-options", "HEAD"])).is_ok());
     assert!(refused(Context::Untrusted, &["init", "-q"]));
 }
 
@@ -144,6 +151,12 @@ fn a_value_that_does_not_fit_its_slot_is_refused_before_git_runs() {
         REV_PARSE_REVISION.call(),
         CAT_FILE_BLOB.with(&["HEAD:a.js"]),
         DIFF_NAMES.with(&["AM;", "HEAD", "HEAD~"]),
+        DIFF_NAMES.with(&["AM", "x", "0123456789abcdef0123456789abcdef01234567"]),
+        DIFF_NAMES.with(&["AM", "0123456789ABCDEF0123456789ABCDEF01234567", "0123456789abcdef0123456789abcdef01234567"]),
+        DIFF_NAMES.with(&["AM", "0123456", "0123456789abcdef0123456789abcdef01234567"]),
+        SHOW_AUTHOR.with(&["HEAD"]),
+        REV_LIST_PARENTS.with(&["HEAD"]),
+        MERGE_TREE.with(&["HEAD", "HEAD~"]),
         MERGE_BASE.with(&["HEAD", "--all"]),
         STORED_COMMITS_CHANGING.with(&["5x", "needle"]),
         STORED_COMMITS_CHANGING.with(&["5", ""]),
@@ -170,6 +183,7 @@ fn a_joined_value_may_start_with_a_dash_inside_its_one_argument() {
 fn a_refusal_names_the_call_and_why() {
     let Err(GitError::Refused(message)) = registered_call(Context::Untrusted, &strings(&["checkout", "x"])) else { panic!("not refused") };
     assert_eq!(message, "saw refused to run git checkout x as UNTRUSTED: not one of the git calls saw makes");
-    let Err(GitError::Refused(message)) = registered_call(Context::Untrusted, &strings(&["rev-parse", "--output=x"])) else { panic!("not refused") };
-    assert_eq!(message, "saw refused to run git rev-parse --output=x as UNTRUSTED: `--output=x` is not a revision");
+    let asked = strings(&["rev-parse", "--verify", "--end-of-options", "--output=x"]);
+    let Err(GitError::Refused(message)) = registered_call(Context::Untrusted, &asked) else { panic!("not refused") };
+    assert_eq!(message, "saw refused to run git rev-parse --verify --end-of-options as UNTRUSTED: `--output=x` is not a revision");
 }

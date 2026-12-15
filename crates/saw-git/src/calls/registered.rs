@@ -34,7 +34,7 @@ macro_rules! registered {
 
 registered! {
     /// Read one blob.
-    CAT_FILE_BLOB = untrusted("cat-file", &[Fixed("blob"), Value(ObjectId)]);
+    CAT_FILE_BLOB = untrusted("cat-file", &[Fixed("blob"), Fixed("--end-of-options"), Value(ObjectId)]);
     /// Read the objects named on the input.
     CAT_FILE_BATCH = untrusted("cat-file", &[Fixed("--batch")]);
     /// Read the id, type and size of the objects named on the input.
@@ -58,9 +58,9 @@ registered! {
     /// Ask the repository's object format.
     REV_PARSE_OBJECT_FORMAT = untrusted("rev-parse", &[Fixed("--show-object-format")]);
     /// Name the object a revision names.
-    REV_PARSE_REVISION = untrusted("rev-parse", &[Value(Revision)]);
+    REV_PARSE_REVISION = untrusted("rev-parse", &[Fixed("--verify"), Fixed("--end-of-options"), Value(Revision)]);
     /// Read a commit's author, email, date and subject.
-    SHOW_AUTHOR = untrusted("show", &[Fixed("-s"), Fixed("--format=%an%x09%ae%x09%cI%x09%s"), Value(Revision)]);
+    SHOW_AUTHOR = untrusted("show", &[Fixed("-s"), Fixed("--format=%an%x09%ae%x09%cI%x09%s"), Value(ObjectId), Fixed("--")]);
     /// Name the blob for the input's bytes, writing none.
     HASH_OBJECT = untrusted("hash-object", &[Fixed("--no-filters"), Fixed("--stdin")]);
     /// Read whether the filesystem keeps an executable bit.
@@ -87,7 +87,7 @@ registered! {
     /// List a tree's folders at paths.
     LS_TREE_FOLDERS_AT = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Fixed("-d"), Value(Revision), Fixed("--")]).taking_paths();
     /// List every file a tree holds.
-    LS_TREE_ALL = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Fixed("-r"), Value(Revision)]);
+    LS_TREE_ALL = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Fixed("-r"), Value(Revision), Fixed("--")]);
     /// List a tree's entries and the folders above them at paths.
     LS_TREE_ENTRIES_AT = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Fixed("-r"), Fixed("-t"), Value(Revision), Fixed("--")]).taking_paths();
     /// List the paths HEAD stores.
@@ -105,7 +105,7 @@ registered! {
         Fixed("--format=%x01%H"),
     ]);
     /// List a commit and its parents.
-    REV_LIST_PARENTS = untrusted("rev-list", &[Fixed("--parents"), Fixed("-n"), Fixed("1"), Value(Revision)]);
+    REV_LIST_PARENTS = untrusted("rev-list", &[Fixed("--parents"), Fixed("-n"), Fixed("1"), Value(ObjectId), Fixed("--")]);
     /// List one commit any ref reaches.
     REV_LIST_ANY_COMMIT = untrusted("rev-list", &[Fixed("--max-count=1"), Fixed("--all")]);
     /// List the stash entries.
@@ -117,11 +117,11 @@ registered! {
     /// List each commit the input's revisions reach with its tree.
     REV_LIST_TREES_OF = untrusted("rev-list", &[Fixed("--stdin"), Fixed("--format=%T")]);
     /// List the paths that differ between two revisions.
-    DIFF_NAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Joined("--diff-filter=", DiffFilter), Value(Revision), Value(Revision)]);
+    DIFF_NAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Show the lines a diff between two revisions changes at paths.
-    DIFF_LINES_AT = untrusted("diff", &[Fixed("--unified=0"), Fixed("--no-color"), Value(Revision), Value(Revision), Fixed("--")]).taking_paths();
+    DIFF_LINES_AT = untrusted("diff", &[Fixed("--unified=0"), Fixed("--no-color"), Value(ObjectId), Value(ObjectId), Fixed("--")]).taking_paths();
     /// Name the merge base of revisions.
-    MERGE_BASE = untrusted("merge-base", &[Fixed("--octopus"), Each(Revision)]);
+    MERGE_BASE = untrusted("merge-base", &[Fixed("--octopus"), Fixed("--end-of-options"), Each(ObjectId)]);
     /// List every ref's name.
     FOR_EACH_REF_NAMES = untrusted("for-each-ref", &[Fixed("--format=%(refname)")]);
     /// List the names of the refs a pattern matches.
@@ -129,13 +129,13 @@ registered! {
     /// List the refs patterns match with their tips.
     FOR_EACH_REF_TIPS = untrusted("for-each-ref", &[REF_TIPS, Each(RefPattern)]).in_a_git_dir();
     /// List the refs patterns match whose history holds a commit, with their tips.
-    FOR_EACH_REF_TIPS_CONTAINING = untrusted("for-each-ref", &[Fixed("--contains"), Value(Revision), REF_TIPS, Each(RefPattern)]).in_a_git_dir();
+    FOR_EACH_REF_TIPS_CONTAINING = untrusted("for-each-ref", &[Joined("--contains=", Revision), REF_TIPS, Each(RefPattern)]).in_a_git_dir();
     /// List the checkouts.
     WORKTREE_LIST = untrusted("worktree", &[Fixed("list"), Fixed("--porcelain")]);
     /// Ask whether the history is cut short and whether the repository is bare, from the objects stored.
     STORED_REPOSITORY_KIND = untrusted("rev-parse", &[Fixed("--is-shallow-repository"), Fixed("--is-bare-repository")]).after(AS_STORED);
     /// Read a commit's id and date, from the objects stored.
-    STORED_COMMIT_DATE = untrusted("show", &[Fixed("-s"), COMMIT_AND_DATE, Value(Revision), Fixed("--")]).after(AS_STORED);
+    STORED_COMMIT_DATE = untrusted("show", &[Fixed("-s"), COMMIT_AND_DATE, Value(ObjectId), Fixed("--")]).after(AS_STORED);
     /// List the first-parent commits that changed how often a text occurs at paths, from the objects stored.
     STORED_COMMITS_CHANGING = untrusted("log", &[
         Fixed("--diff-merges=first-parent"), Fixed("-s"), Joined("-n", Count), Joined("-S", Text), COMMIT_AND_DATE, Fixed("HEAD"), Fixed("--"),
@@ -155,7 +155,7 @@ registered! {
     /// Make a bare repository with no template at a whole path.
     INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Value(AbsolutePath)]);
     /// Merge two commits into a tree, naming the conflicted paths.
-    MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(Revision), Value(Revision)]);
+    MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Fixed("--end-of-options"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.
     REV_LIST_OBJECTS = saw_owned("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]);
     /// Pack the objects the input's revisions reach under a whole path.

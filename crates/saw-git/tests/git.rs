@@ -59,7 +59,7 @@ impl GitFixture {
 fn a_command_that_succeeds_answers_with_its_output() {
     let sandbox = GitFixture::new("answers");
     let repo = sandbox.repo();
-    let head = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "HEAD"]).unwrap();
+    let head = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "--verify", "--end-of-options", "HEAD"]).unwrap();
     assert_eq!(String::from_utf8(head).unwrap().trim().len(), 40);
 }
 
@@ -70,7 +70,7 @@ fn a_streamed_command_reads_what_a_run_answers_and_a_refused_one_never_starts() 
     let git = git_of(&sandbox);
     let mut streamed = Vec::new();
     git.stream(None, &Request::new(Some(&repo), REV_PARSE_REVISION.with(&["HEAD"]))).unwrap().read_to_end(&mut streamed).unwrap();
-    assert_eq!(streamed, sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "HEAD"]).unwrap());
+    assert_eq!(streamed, sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "--verify", "--end-of-options", "HEAD"]).unwrap());
     let refused = git.stream(None, &Request::new(Some(&repo), REV_PARSE_REVISION.with(&["--output=x"])));
     assert!(matches!(refused, Err(GitError::Refused(_))));
 }
@@ -79,7 +79,7 @@ fn a_streamed_command_reads_what_a_run_answers_and_a_refused_one_never_starts() 
 fn a_command_that_fails_is_an_error_never_an_empty_answer() {
     let sandbox = GitFixture::new("fails");
     let repo = sandbox.repo();
-    let answer = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "no-such-ref"]);
+    let answer = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "--verify", "--end-of-options", "no-such-ref"]);
     assert!(matches!(answer, Err(GitError::Failed(_))));
 }
 
@@ -98,7 +98,7 @@ fn a_hook_the_repository_holds_never_runs() {
     let repo = sandbox.repo();
     let (program, marker) = sandbox.marker_program("post-checkout");
     fs::copy(&program, repo.join(".git/hooks/post-checkout")).unwrap();
-    let head = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "HEAD"]).unwrap();
+    let head = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "--verify", "--end-of-options", "HEAD"]).unwrap();
     let head = String::from_utf8(head).unwrap();
     let merged = Request::new(Some(&repo), MERGE_TREE.with(&[head.trim(), head.trim()]));
     let invocation = prepare(&merged, real_git(&sandbox.inherited).as_deref(), &sandbox.folders, &sandbox.inherited).unwrap();
@@ -120,7 +120,9 @@ fn a_program_the_repository_configures_never_runs() {
     fs::write(&config, text).unwrap();
     disown(&repo);
     sandbox.ask(Context::Untrusted, &repo, &["ls-files", "-z"]).unwrap();
-    sandbox.ask(Context::Untrusted, &repo, &["show", "-s", "--format=%an%x09%ae%x09%cI%x09%s", "HEAD"]).unwrap();
+    let head = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "--verify", "--end-of-options", "HEAD"]).unwrap();
+    let head = String::from_utf8(head).unwrap();
+    sandbox.ask(Context::Untrusted, &repo, &["show", "-s", "--format=%an%x09%ae%x09%cI%x09%s", head.trim(), "--"]).unwrap();
     assert!(!marker.exists(), "a program the repository configures ran");
 }
 
@@ -164,7 +166,7 @@ fn a_recording_keeps_what_its_own_work_did_not_run() {
     let ask = |args: &[&str]| git.run_in(&pass, &Request::new(Some(&repo), call(Context::Untrusted, args).unwrap())).is_err();
     assert!(ask(&["log", "--merges", "--branches", "--tags", "--remotes", "--diff-merges=first-parent", "--name-only", "--format=%x01%H"]));
     let ((inner, asked), outer) = stalls_recorded(|| {
-        assert!(ask(&["rev-parse", "HEAD"]));
+        assert!(ask(&["rev-parse", "--verify", "--end-of-options", "HEAD"]));
         stalls_recorded(|| ask(&["ls-files", "-z"]))
     });
     assert!(inner);

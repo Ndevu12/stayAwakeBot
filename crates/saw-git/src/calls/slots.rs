@@ -7,15 +7,14 @@ pub const SCOPE_FILE_VARIABLES: &[&str] = &["GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLO
 const GIT_PATH_NAMES: &[&str] = &["hooks", "config"];
 const OBJECT_FORMATS: &[&str] = &["sha1", "sha256"];
 const DIFF_FILTER_LETTERS: &str = "ACDMRTUXBacdmrtuxb*";
-const SHORTEST_OBJECT_ID: usize = 4;
-const LONGEST_OBJECT_ID: usize = 64;
+const OBJECT_ID_LENGTHS: [usize; 2] = [40, 64];
 
 /// One kind of value a call's slot takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
     /// A revision, tree or object name.
     Revision,
-    /// An object id in hex.
+    /// A whole object id in lowercase hex.
     ObjectId,
     /// A count in decimal digits.
     Count,
@@ -68,7 +67,7 @@ impl Slot {
         }
         match self {
             Slot::Revision | Slot::Pattern | Slot::Text => true,
-            Slot::ObjectId => (SHORTEST_OBJECT_ID..=LONGEST_OBJECT_ID).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            Slot::ObjectId => OBJECT_ID_LENGTHS.contains(&value.len()) && value.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
             Slot::Count => value.bytes().all(|byte| byte.is_ascii_digit()),
             Slot::LineRange => is_line_range(value),
             Slot::RefPattern => value.starts_with("refs/"),
