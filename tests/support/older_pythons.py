@@ -125,3 +125,21 @@ def suffixes_as_python_3_14_splits_them():
     with mock.patch.object(pathlib.PurePath, "suffix", property(lambda path: os.path.splitext(path.name)[1])), \
             mock.patch.object(pathlib.PurePath, "stem", property(lambda path: os.path.splitext(path.name)[0])):
         yield
+
+
+# Path.is_symlink answers False for a path that cannot be looked up from CPython 3.14 on, by
+# os.path.islink. 3.11, 3.12 and 3.13 raise the error for any refusal other than a missing path: a
+# file under a folder that cannot be searched raises PermissionError there. Seen on 3.11.18 and
+# 3.12.16, and in the 3.13 source.
+IS_SYMLINK_RAISES_ON_A_REFUSED_LOOKUP = sys.version_info[:2] < (3, 14)
+
+
+@contextlib.contextmanager
+def links_told_as_python_3_14():
+    """Let Path.is_symlink answer by os.path.islink, as 3.14 and later do. Does nothing on 3.14 and
+    later."""
+    if not IS_SYMLINK_RAISES_ON_A_REFUSED_LOOKUP:
+        yield
+        return
+    with mock.patch.object(pathlib.Path, "is_symlink", lambda path: os.path.islink(path)):
+        yield

@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::files::{path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path;
+use saw_platform::system_paths::folder_part;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::posix_paths::folder_part;
 
 use super::layout::{INSTALLED_DIR, installed_trees, linked_outside, outside_package_links, package_dirs};
 use super::manifest::read_manifest;

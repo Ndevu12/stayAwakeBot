@@ -1,6 +1,5 @@
 //! The matchers' reading of a local folder.
 
-#[cfg(unix)]
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::GitExecView;
@@ -96,7 +95,6 @@ impl Target for LocalTarget<'_> {
         }
     }
 
-    #[cfg(unix)]
     fn installed_place(&self) -> Option<&ScanPlace> {
         Some(&self.installed)
     }
