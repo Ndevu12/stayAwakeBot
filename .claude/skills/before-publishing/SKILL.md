@@ -49,6 +49,8 @@ python3 .claude/skills/before-publishing/wording_check.py change.diff
   how saw decides, why, a gap in what it reads, or a limit someone could tune against.
 - Doc comment: one line saying what the item does. No source line numbers, versions or file
   citations, and no retelling of another program's source.
+- Rust names and doc comments say what the code does, never named or documented after Python's
+  behaviour, and carry no Takes/Returns lists.
 - Commit message: a title, plus at most one short sentence. Pull requests merge with merge commits,
   so every commit message on the branch lands on the base.
 - Pull request body: two or three one-sentence paragraphs (what changed, what the reader sees, what

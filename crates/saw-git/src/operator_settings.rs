@@ -1,14 +1,16 @@
-//! Reads the operator's git settings outside any repository: the entries a query matches, each with
-//! where it was set, and whether a named settings file turns one setting on.
+//! Reads the operator's git settings outside any repository, and the settings of one named file,
+//! each entry with where it was set.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use saw_platform::programs::Finished;
 use saw_utils::program_text::{decoded_text, stripped};
 
-use crate::operator_scopes::{Scopes, operator_settings_files, there_but_unreadable};
+use crate::allowlist::OPERATOR_ENVIRONMENT_READ;
+use crate::operator_scopes::{path_of_git_bytes, there_but_unreadable};
 use crate::settled_paths::settled_path;
-use crate::{Context, Git, Request, prepare};
+use crate::{Context, Git, Request};
 
 /// How long each settings question may take, as main allows.
 const SETTINGS_TIMEOUT: Duration = Duration::from_secs(10);
@@ -40,44 +42,46 @@ impl SettingEntry {
     }
 }
 
+/// The operator's settings a pattern matches, from its settings files and from its environment.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OperatorSettings {
+    pub files: Vec<SettingEntry>,
+    pub environment: Vec<SettingEntry>,
+}
+
 /// The word `--show-origin` puts before the path of a settings file.
 const FILE_ORIGIN: &[u8] = b"file:";
 
-fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
-    answered_bytes(git, file, args).map(|printed| decoded_text(&printed))
-}
+/// The scopes `--show-scope` names for the operator's settings files.
+const FILE_SCOPES: &[&[u8]] = &[b"system", b"global"];
+/// The scope `--show-scope` names for settings the environment gives.
+const ENVIRONMENT_SCOPE: &[u8] = b"command";
 
-fn answered_bytes(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Vec<u8>> {
-    let settled = match file {
-        Some(file) => Some(settled_path(file)?),
-        None => None,
-    };
-    let file = settled.as_deref();
+/// Ask git one settings question outside any repository, untranslated, `--file` reading any file given.
+pub(crate) fn settings_answer(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Finished> {
     let mut untranslated = git.inherited.clone();
     untranslated.insert("LC_ALL".into(), "C".into());
     let mut request = Request::new(Context::OperatorConfig, None, args);
     request.settings_file = file;
     request.env = Some(&untranslated);
     request.timeout = SETTINGS_TIMEOUT;
-    let unreadable = match file {
-        Some(file) => there_but_unreadable(file),
-        None => scope_file_unreadable(git, &request),
-    };
-    if unreadable {
+    git.run(&request).ok()
+}
+
+fn answered(git: &Git, file: &Path, args: &[&str]) -> Option<String> {
+    answered_bytes(git, file, args).map(|printed| decoded_text(&printed))
+}
+
+fn answered_bytes(git: &Git, file: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let file = settled_path(file)?;
+    if there_but_unreadable(&file) {
         return None;
     }
-    let done = git.run(&request).ok()?;
-    if file.is_some_and(|file| git_could_not_read(&done.stderr, file)) {
+    let done = settings_answer(git, Some(&file), args)?;
+    if git_could_not_read(&done.stderr, &file) {
         return None;
     }
     matches!(done.code, Some(0 | 1)).then_some(done.stdout)
-}
-
-fn scope_file_unreadable(git: &Git, request: &Request) -> bool {
-    let Some(program) = git.program.as_deref() else { return false };
-    let Ok(invocation) = prepare(request, Some(program), &git.folders, &git.inherited) else { return false };
-    let files = operator_settings_files(Scopes::of(&request.args), &invocation.env, program);
-    files.iter().any(|file| settled_path(file).is_none_or(|settled| there_but_unreadable(&settled)))
 }
 
 /// The most bytes of one message git prints, its `warning: ` included.
@@ -101,54 +105,63 @@ pub fn git_could_not_read(stderr: &[u8], file: &Path) -> bool {
     stderr.starts_with(&warning) || stderr.windows(after_line_break.len()).any(|window| window == after_line_break.as_slice())
 }
 
-/// List the settings `git config -z --show-origin` prints, in git's order. Takes the arguments
-/// that follow `--show-origin`. Returns the entries, or none when git could not read the settings.
-pub fn settings_with_origin(git: &Git, args: &[&str]) -> Option<Vec<SettingEntry>> {
-    entries_read(git, None, args)
+/// List the operator's settings a pattern matches, read by git under the operator's own environment.
+/// None when git could not read them.
+pub fn operator_settings(git: &Git, pattern: &str) -> Option<OperatorSettings> {
+    let mut asked = OPERATOR_ENVIRONMENT_READ.to_vec();
+    asked.push(pattern);
+    let done = settings_answer(git, None, &asked)?;
+    if !matches!(done.code, Some(0 | 1)) {
+        return None;
+    }
+    let fields: Vec<&[u8]> = done.stdout.split(|byte| *byte == 0).collect();
+    let mut settings = OperatorSettings::default();
+    for triple in fields.chunks_exact(3) {
+        let entry = entry_from(triple[1], triple[2], None);
+        match triple[0] {
+            scope if FILE_SCOPES.contains(&scope) => settings.files.push(entry),
+            ENVIRONMENT_SCOPE => settings.environment.push(entry),
+            _ => return None,
+        }
+    }
+    Some(settings)
 }
 
 /// List the settings one file holds, as `git config --file` prints them with `-z --show-origin`, in
 /// git's order, each origin naming the file by the path given. Takes the file and the arguments
 /// that follow `--show-origin`. Returns the entries, or none when git could not read the file.
 pub fn file_settings_with_origin(git: &Git, file: &Path, args: &[&str]) -> Option<Vec<SettingEntry>> {
-    entries_read(git, Some(file), args)
+    let mut asked = vec!["config", "-z", "--show-origin"];
+    asked.extend_from_slice(args);
+    let printed = answered_bytes(git, file, &asked)?;
+    let settled = origin_bytes(&settled_path(file)?);
+    let fields: Vec<&[u8]> = printed.split(|byte| *byte == 0).collect();
+    Some(fields.chunks_exact(2).map(|pair| entry_from(pair[0], pair[1], Some((&settled, file)))).collect())
+}
+
+/// Read one entry git printed, named by the given path when its origin is the settled file.
+fn entry_from(origin: &[u8], field: &[u8], renamed: Option<(&[u8], &Path)>) -> SettingEntry {
+    let (key, value) = match field.iter().position(|byte| *byte == b'\n') {
+        Some(at) => (&field[..at], Some(&field[at + 1..])),
+        None => (field, None),
+    };
+    let (origin, file) = match renamed {
+        Some((settled, given)) if origin == settled => (origin_text(given), Some(given.to_path_buf())),
+        _ => (decoded_text(origin), settings_file_named(origin)),
+    };
+    SettingEntry {
+        origin,
+        key: decoded_text(key),
+        value: value.map(decoded_text),
+        file,
+        exact: is_text_as_printed(key) && value.is_none_or(is_text_as_printed),
+    }
 }
 
 /// Write the origin git prints for a settings file read by `--file`. Takes the file. Returns the
 /// origin.
 fn origin_text(file: &Path) -> String {
     format!("file:{}", decoded_text(file.as_os_str().as_encoded_bytes()))
-}
-
-/// The entries `git config -z --show-origin` prints.
-fn entries_read(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Vec<SettingEntry>> {
-    let mut asked = vec!["config", "-z", "--show-origin"];
-    asked.extend_from_slice(args);
-    let printed = answered_bytes(git, file, &asked)?;
-    let renamed = file.and_then(|file| Some((origin_bytes(&settled_path(file)?), file)));
-    let fields: Vec<&[u8]> = printed.split(|byte| *byte == 0).collect();
-    Some(
-        fields
-            .chunks_exact(2)
-            .map(|pair| {
-                let (key, value) = match pair[1].iter().position(|byte| *byte == b'\n') {
-                    Some(at) => (&pair[1][..at], Some(&pair[1][at + 1..])),
-                    None => (pair[1], None),
-                };
-                let (origin, file) = match renamed {
-                    Some((ref settled, given)) if pair[0] == settled.as_slice() => (origin_text(given), Some(given.to_path_buf())),
-                    _ => (decoded_text(pair[0]), settings_file_named(pair[0])),
-                };
-                SettingEntry {
-                    origin,
-                    key: decoded_text(key),
-                    value: value.map(decoded_text),
-                    file,
-                    exact: is_text_as_printed(key) && value.is_none_or(is_text_as_printed),
-                }
-            })
-            .collect(),
-    )
 }
 
 /// Write the origin git prints for a settings file read by `--file`, in git's bytes. Takes the
@@ -166,21 +179,12 @@ fn is_text_as_printed(field: &[u8]) -> bool {
 /// Name the settings file an origin names, in git's own bytes. Takes the origin. Returns the file,
 /// or none for an origin that is not a file, or, on Windows, a path that is not UTF-8.
 fn settings_file_named(origin: &[u8]) -> Option<PathBuf> {
-    let path = origin.strip_prefix(FILE_ORIGIN)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        Some(PathBuf::from(std::ffi::OsStr::from_bytes(path)))
-    }
-    #[cfg(not(unix))]
-    {
-        std::str::from_utf8(path).ok().map(PathBuf::from)
-    }
+    path_of_git_bytes(origin.strip_prefix(FILE_ORIGIN)?)
 }
 
 /// Tell whether a settings file turns a boolean setting on, as `git config --type=bool --get`
 /// reads it. Takes the file and the key. Returns the answer, or none when git could not read it.
 pub fn file_turns_on(git: &Git, file: &Path, key: &str) -> Option<bool> {
-    let printed = answered(git, Some(file), &["config", "--type=bool", "--get", key])?;
+    let printed = answered(git, file, &["config", "--type=bool", "--get", key])?;
     Some(stripped(&printed) == "true")
 }

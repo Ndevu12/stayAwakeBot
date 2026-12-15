@@ -2,6 +2,7 @@
 
 use saw_model::finding::{Confidence, Finding};
 use saw_git::history::reads::HistoryReads;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::text_forms::listed;
 
 use saw_git::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
@@ -75,7 +76,7 @@ pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvi
     let confidence = if signature.text("confidence") == Some("heuristic") { Confidence::Heuristic } else { Confidence::Confirmed };
     let mut finding = merge_finding(signature, merge, evidence, confidence);
     finding.related_paths = paths;
-    finding.payload_paths = loader_paths;
+    finding.payload_paths = loader_paths.iter().map(SurrogateText::from).collect();
     Some(finding)
 }
 
@@ -97,7 +98,7 @@ pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvid
     );
     let mut finding = merge_finding(signature, merge, evidence, Confidence::Confirmed);
     finding.related_paths = read.flagged.keys().cloned().collect();
-    finding.payload_paths = paths;
+    finding.payload_paths = paths.iter().map(SurrogateText::from).collect();
     finding
 }
 

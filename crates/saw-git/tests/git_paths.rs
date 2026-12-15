@@ -94,20 +94,22 @@ fn a_named_settings_read_in_a_repository_still_reads_that_repository() {
 
 #[cfg(unix)]
 #[test]
-fn a_followed_line_names_its_path_byte_for_byte() {
+fn a_git_folder_that_is_not_utf8_reaches_git_byte_for_byte() {
+    use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
-    use saw_git::FollowedLine;
-    let mut request = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["log", "-1", "HEAD", "--"]);
-    request.followed_line = Some(FollowedLine { line: 7, path: b"c\xff.js" });
-    let prepared = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()).expect("a log is allowed");
-    let trailing: Vec<&[u8]> = prepared.paths.iter().map(|path| path.as_bytes()).take(2).collect();
-    assert_eq!(trailing, vec![&b"-L"[..], b"7,7:c\xff.js"]);
+    let mut request = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["for-each-ref"]);
+    request.git_dir = Some(Path::new(OsStr::from_bytes(b"/nonexistent/repo/.git/worktrees/w\xff")));
+    let prepared = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()).expect("a ref listing is allowed");
+    assert_eq!(prepared.leading_args.last().map(|option| option.as_bytes()), Some(&b"--git-dir=/nonexistent/repo/.git/worktrees/w\xff"[..]));
 }
 
 #[test]
-fn a_followed_line_goes_only_to_git_log() {
-    let mut request = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["show", "HEAD", "--"]);
-    request.followed_line = Some(saw_git::FollowedLine { line: 1, path: b"a.js" });
-    let refused = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new());
-    assert!(matches!(refused, Err(GitError::Refused(_))));
+fn a_git_folder_is_named_whole_inside_a_repository() {
+    let mut outside = Request::new(Context::OperatorConfig, None, &["config", "--get", "x"]);
+    outside.git_dir = Some(Path::new("/nonexistent/repo/.git"));
+    let mut relative = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["for-each-ref"]);
+    relative.git_dir = Some(Path::new(".git"));
+    for request in [outside, relative] {
+        assert!(matches!(prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()), Err(GitError::Refused(_))));
+    }
 }

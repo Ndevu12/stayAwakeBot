@@ -98,7 +98,7 @@ pub struct Finding {
     pub vector: Option<String>,
     pub confidence: Confidence,
     pub related_paths: Vec<String>,
-    pub payload_paths: Vec<String>,
+    pub payload_paths: Vec<SurrogateText>,
     pub commit_sha: Option<String>,
     pub refs: Vec<String>,
     pub composed_evidence: bool,

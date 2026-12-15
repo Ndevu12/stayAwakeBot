@@ -3,9 +3,12 @@
 
 use std::sync::LazyLock;
 
-use saw_platform::files::Disk;
+use std::path::{Path, PathBuf};
+
+use saw_platform::files::exact_paths::{normalised, starts_at_root};
+use saw_platform::files::{Disk, path_text};
 use saw_utils::characters::is_space;
-use saw_utils::encodings::surrogate_text::SurrogateStr;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::patterns::{Pattern, PatternError};
 
 use super::SawsOwnHooks;
@@ -16,7 +19,6 @@ use crate::matchers::base::ContentCheck;
 use crate::matchers::command_shape::{compiled, fetches_or_decodes_then_runs, not_plain, runs_downloaded_or_decoded_code, split_quotes_joined};
 use crate::matchers::content::Corroborators;
 use crate::matchers::payload_command::may_run_a_font;
-use crate::matchers::symlink::normalised;
 use crate::obfuscation::AnalyzeFile;
 
 static INLINE_INTERPRETER_CODE: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| {
@@ -40,23 +42,23 @@ pub enum Tier {
 /// How one thing git runs is graded, and the files a remediation would remove.
 pub struct Judgement {
     pub tier: Tier,
-    pub place: String,
+    pub place: PathBuf,
     pub subject: String,
     pub reason: String,
-    pub value: Option<String>,
-    pub payload_files: Vec<String>,
+    pub value: Option<SurrogateText>,
+    pub payload_files: Vec<PathBuf>,
 }
 
 impl Judgement {
     /// Build a judgement. Takes the tier, where it was found, what it is and why. Returns it, with no
     /// value and no payload files.
-    pub fn new(tier: Tier, place: &str, subject: &str, reason: String) -> Judgement {
-        Judgement { tier, place: place.to_string(), subject: subject.to_string(), reason, value: None, payload_files: Vec::new() }
+    pub fn new(tier: Tier, place: &Path, subject: &str, reason: String) -> Judgement {
+        Judgement { tier, place: place.to_path_buf(), subject: subject.to_string(), reason, value: None, payload_files: Vec::new() }
     }
 
     /// Set the value the judgement names. Takes it. Returns the judgement.
-    fn valued(mut self, value: &Option<String>) -> Judgement {
-        self.value = value.clone();
+    fn valued(mut self, value: Option<SurrogateText>) -> Judgement {
+        self.value = value;
         self
     }
 }
@@ -98,14 +100,14 @@ impl Grader<'_> {
 
     /// Read a file a command names, within the largest size read. Takes its path. Returns its text,
     /// empty when it cannot be read, or None when it is too large or cannot be looked at.
-    fn text_of(&self, path: &str) -> Option<String> {
+    fn text_of(&self, path: &Path) -> Option<String> {
         let size = self.disk.size(path)?;
         (size <= self.max_bytes).then(|| self.disk.read_regular_text(path).unwrap_or_default())
     }
 
     /// Say what a file a command names carries. Takes its path. Returns the reason, None for none,
     /// or why a search stopped.
-    fn carried_by(&self, path: &str) -> Result<Option<String>, PatternError> {
+    fn carried_by(&self, path: &Path) -> Result<Option<String>, PatternError> {
         let Some(text) = self.text_of(path) else { return Ok(None) };
         if !text.is_empty()
             && let Some(id) = self.known_payload(&text)?
@@ -126,17 +128,18 @@ impl Grader<'_> {
     /// Grade a configured command. Takes it. Returns the judgement, None for one that runs nothing,
     /// or why a search stopped.
     pub fn command(&self, configured: &ConfiguredCommand) -> Result<Option<Judgement>, PatternError> {
-        let (key, place, value) = (configured.key.as_str(), configured.source.as_str(), &configured.value);
+        let (key, place, value) = (configured.key.as_str(), configured.source.as_path(), &configured.value);
         let base = self.surface.work_tree_of(&configured.git_dir);
-        let judged = |tier, reason: &str| Some(Judgement::new(tier, place, key, reason.to_string()).valued(value));
+        let value_text = || value.as_deref().map(SurrogateText::from);
+        let judged = |tier, reason: &str| Some(Judgement::new(tier, place, key, reason.to_string()).valued(value_text()));
         if configured.runs == Runs::EnablesTransport {
             let always = value.as_deref().unwrap_or_default().trim_matches(is_space).to_lowercase() == "always";
             return Ok(if always { judged(Tier::Heuristic, "switches on a transport that runs a command line") } else { None });
         }
         if configured.runs == Runs::HooksDirectory {
             let Some(folder) = value.as_deref().filter(|folder| !folder.is_empty()) else { return Ok(None) };
-            let expanded = self.disk.expand_user(folder);
-            let directory = normalised(&if expanded.starts_with('/') { expanded } else { joined(base, folder) });
+            let expanded = self.disk.expand_user(Path::new(folder));
+            let directory = normalised(&if starts_at_root(&expanded) { expanded } else { joined(base, Path::new(folder)) });
             return Ok(match unsafe_location(&directory, self.surface, self.disk) {
                 Some(why) => judged(Tier::Heuristic, &format!("runs hooks from a directory {why}")),
                 None => judged(Tier::Informational, "runs hooks from this directory"),
@@ -149,14 +152,14 @@ impl Grader<'_> {
         if may_run_a_font(SurrogateStr::Text(text), self.font_tools, true)? {
             return Ok(judged(Tier::Confirmed, "its command runs a font file"));
         }
-        let mut carriers: Vec<(String, String)> = Vec::new();
+        let mut carriers: Vec<(PathBuf, String)> = Vec::new();
         for path in pointed_files(text, self.surface, base, self.disk) {
             if let Some(found) = self.carried_by(&path)? {
                 carriers.push((path, found));
             }
         }
         if let Some((_, found)) = carriers.first() {
-            let mut judgement = Judgement::new(Tier::Confirmed, place, key, format!("runs a file that matches {found}")).valued(value);
+            let mut judgement = Judgement::new(Tier::Confirmed, place, key, format!("runs a file that matches {found}")).valued(value_text());
             judgement.payload_files = carriers.into_iter().map(|(path, _)| path).collect();
             return Ok(Some(judgement));
         }
@@ -169,7 +172,7 @@ impl Grader<'_> {
 
     /// Explain what about a command line is configured the way malicious setups are. Takes the
     /// command, its line and the folder git runs it from. Returns the reasons, or why a search stopped.
-    fn reasons(&self, configured: &ConfiguredCommand, text: &str, base: &str) -> Result<Vec<String>, PatternError> {
+    fn reasons(&self, configured: &ConfiguredCommand, text: &str, base: &Path) -> Result<Vec<String>, PatternError> {
         let mut reasons = Vec::new();
         if configured.runs == Runs::ExtTransport {
             reasons.push("rewrites a remote address into a command line".to_string());
@@ -199,7 +202,7 @@ impl Grader<'_> {
                 && !in_git_dir_outside_hooks(&include.target, &own, self.disk)
             {
                 let reason = format!("pulls configuration from a file {why}");
-                found.push(Judgement::new(Tier::Heuristic, &include.source, "include", reason).valued(&Some(include.target.clone())));
+                found.push(Judgement::new(Tier::Heuristic, &include.source, "include", reason).valued(Some(path_text(&include.target))));
             }
         }
         found

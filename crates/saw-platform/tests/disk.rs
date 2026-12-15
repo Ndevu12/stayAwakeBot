@@ -14,10 +14,10 @@ fn text_is_read_with_bad_bytes_replaced_and_every_line_ending_a_line_feed() {
     let isolated = Isolated::new("disk-text").unwrap();
     let file = isolated.file("script.sh", b"one\r\ntwo\rthree\n\xff\xed\xa0\x80end").unwrap();
     let disk = LocalDisk::new(isolated.root().to_path_buf());
-    let path = file.to_string_lossy();
-    assert_eq!(disk.read_regular_text(&path).unwrap(), "one\ntwo\nthree\n\u{fffd}\u{fffd}\u{fffd}\u{fffd}end");
-    assert_eq!(disk.size(&path), Some(22));
-    assert!(disk.is_regular_file(&path));
+    let path = file.as_path();
+    assert_eq!(disk.read_regular_text(path).unwrap(), "one\ntwo\nthree\n\u{fffd}\u{fffd}\u{fffd}\u{fffd}end");
+    assert_eq!(disk.size(path), Some(22));
+    assert!(disk.is_regular_file(path));
 }
 
 #[test]
@@ -26,9 +26,9 @@ fn a_pipe_or_a_folder_is_not_read() {
     let pipe = isolated.pipe("named").unwrap();
     let folder = isolated.folder("hooks").unwrap();
     let disk = LocalDisk::new(isolated.root().to_path_buf());
-    assert_eq!(disk.read_regular_text(&pipe.to_string_lossy()), None);
-    assert_eq!(disk.read_regular_text(&folder.to_string_lossy()), None);
-    assert_eq!(disk.size(&isolated.root().join("absent").to_string_lossy()), None);
+    assert_eq!(disk.read_regular_text(&pipe), None);
+    assert_eq!(disk.read_regular_text(&folder), None);
+    assert_eq!(disk.size(&isolated.root().join("absent")), None);
 }
 
 #[test]
@@ -39,9 +39,9 @@ fn a_folder_anyone_may_write_to_is_told_apart() {
     std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755)).unwrap();
     let disk = LocalDisk::new(isolated.root().to_path_buf());
-    assert!(disk.others_may_write(&open.to_string_lossy()));
-    assert!(!disk.others_may_write(&closed.to_string_lossy()));
-    assert!(!disk.others_may_write(&isolated.root().join("absent").to_string_lossy()));
+    assert!(disk.others_may_write(&open));
+    assert!(!disk.others_may_write(&closed));
+    assert!(!disk.others_may_write(&isolated.root().join("absent")));
 }
 
 #[test]

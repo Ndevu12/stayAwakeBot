@@ -25,7 +25,7 @@ pub struct Snapshot {
     bytes: BTreeMap<(String, usize), Vec<u8>>,
     scan_build_outputs: bool,
     links: Links,
-    git_exec: Option<(String, u64, ExecSurface)>,
+    git_exec: Option<(PathBuf, u64, ExecSurface)>,
     disk: LocalDisk,
     pub unread: RefCell<Vec<String>>,
     dependency_advisories: bool,
@@ -174,7 +174,7 @@ pub fn snapshot(request: &Json) -> Snapshot {
     let disk = LocalDisk::new(PathBuf::from(git["home"].as_str().unwrap_or("/")));
     let git_exec = git["surface"]
         .is_object()
-        .then(|| (git["root"].as_str().unwrap_or_default().to_string(), git["max_file_bytes"].as_u64().unwrap_or(0), git_exec::surface(&git["surface"])));
+        .then(|| (PathBuf::from(git["root"].as_str().unwrap_or_default()), git["max_file_bytes"].as_u64().unwrap_or(0), git_exec::surface(&git["surface"])));
     Snapshot {
         files,
         texts,
