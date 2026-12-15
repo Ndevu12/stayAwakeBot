@@ -49,8 +49,7 @@ pub fn name_matches(name: &str, pattern: &str) -> bool {
     if cfg!(windows) { shell_pattern::matches_windows(name, pattern) } else { shell_pattern::matches(name, pattern) }
 }
 
-/// Tell whether a path matches a shell pattern as `fnmatch` does on this system, each lone
-/// surrogate matching only itself.
+/// Whether a path matches a shell pattern, a lone surrogate matching only itself.
 pub fn path_matches(path: &SurrogateText, pattern: SurrogateStr<'_>) -> bool {
     if cfg!(windows) {
         let fold = |text: SurrogateStr<'_>| text.map_runs(|run| run.replace('/', "\\").to_lowercase());
