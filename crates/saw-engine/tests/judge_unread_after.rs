@@ -1,4 +1,5 @@
-//! Tests for recording more of a subject unread after it was judged.
+//! Tests for what is added to a judgement after it was judged: more of the subject unread, and
+//! the sentence naming a payload its history stores.
 
 use std::collections::HashMap;
 
@@ -38,4 +39,13 @@ fn more_unread_reads_as_if_the_judge_had_been_given_it() {
     first.add_unread(["a".to_string()]);
     assert_eq!(first.error(), judged(&["a"], &["merge m"]).error());
     assert_eq!(first.error(), Some("1 path(s) unreadable: a; merge m".to_string()));
+}
+
+#[test]
+fn the_sentence_naming_a_stored_payload_is_kept_and_shown() {
+    let mut later = judged(&[], &[]);
+    assert_eq!(later.stored_payload(), None);
+    later.keep_stored_payload("1 file(s) are still stored with the payload".to_string());
+    assert_eq!(later.stored_payload(), Some("1 file(s) are still stored with the payload"));
+    assert_eq!(saw_model::documents::scan::TargetResult::from(&later).stored_payload.as_deref(), Some("1 file(s) are still stored with the payload"));
 }
