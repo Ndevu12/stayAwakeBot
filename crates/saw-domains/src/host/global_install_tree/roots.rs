@@ -5,11 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::{Follow, path_of_text, path_text, read_regular};
-use saw_platform::search_paths::variable;
+use saw_platform::os_text::os_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::path_variables::expanded_variables;
 use saw_utils::patterns::{Pattern, PatternError};
-use saw_utils::posix_paths::{PurePosixPath, code_points};
+use saw_utils::posix_paths::PurePosixPath;
 use saw_utils::program_text::decoded_text;
 use saw_utils::windows_paths::{PureWindowsPath, lowered};
 
@@ -50,16 +50,11 @@ pub fn global_module_roots(host: &HostFacts, held_by_us: &dyn Fn(&Path) -> bool)
     Ok(roots)
 }
 
-/// Read one variable by this system's rules for names. Takes the host's facts and the name.
-/// Returns its value, or none when it is unset.
-fn named<'h>(host: &'h HostFacts, name: &str) -> Option<&'h str> {
-    variable(host.environment.variables(), name)
-}
-
 /// The prefixes npm's own configuration names, in npm's precedence.
 fn declared_prefixes(host: &HostFacts) -> Result<Vec<PathBuf>, PatternError> {
-    let mut prefixes: Vec<PathBuf> = named(host, "npm_config_prefix").filter(|raw| usable_prefix(&code_points(raw), host.windows)).map(PathBuf::from).into_iter().collect();
-    let user_file = named(host, "NPM_CONFIG_USERCONFIG").filter(|named| !named.is_empty()).map_or_else(|| host.home.join(".npmrc"), PathBuf::from);
+    let env = &host.environment;
+    let mut prefixes: Vec<PathBuf> = env.os_value("npm_config_prefix").filter(|raw| usable_prefix(&os_text(raw).code_points(), host.windows)).map(PathBuf::from).into_iter().collect();
+    let user_file = env.untrimmed_path("NPM_CONFIG_USERCONFIG").unwrap_or_else(|| host.home.join(".npmrc"));
     prefixes.extend(prefix_from_npmrc(&user_file, host)?);
     Ok(prefixes)
 }
@@ -69,9 +64,9 @@ fn prefix_from_npmrc(file: &Path, host: &HostFacts) -> Result<Option<PathBuf>, P
     let Ok(bytes) = read_regular(file, u64::MAX, Follow::Links, None) else { return Ok(None) };
     let text = decoded_text(&bytes);
     let Some(found) = Pattern::new(PREFIX_LINE)?.search(&text)? else { return Ok(None) };
-    let value_of = |name: &str| named(host, name).map(String::from);
+    let value_of = |name: &str| host.environment.text(name);
     let raw = expanded_variables(found.group(1).unwrap_or_default(), &value_of, host.windows)?;
-    Ok(usable_prefix(&code_points(&raw), host.windows).then(|| PathBuf::from(raw)))
+    Ok(path_of_text(&raw).filter(|_| usable_prefix(&raw.code_points(), host.windows)))
 }
 
 /// The prefixes a Node version manager owns, one per installed version.
@@ -79,7 +74,7 @@ fn managed_prefixes(host: &HostFacts) -> Vec<PathBuf> {
     let mut prefixes = Vec::new();
     for (name, parts) in MANAGED_PREFIXES {
         let mut bases = vec![host.home.join(parts[0])];
-        bases.extend(named(host, name).filter(|named| !named.is_empty()).map(PathBuf::from));
+        bases.extend(host.environment.untrimmed_path(name));
         for base in bases {
             prefixes.extend(versions_under(&pathlib_form(&base, host.windows), &parts[1..], host.windows));
         }

@@ -9,7 +9,6 @@ use saw_domains::host::global_install_tree::global_module_roots;
 use saw_domains::host::host_artifacts::HostFacts;
 use saw_platform::env::Environment;
 use saw_platform::files::path_text;
-use saw_platform::search_paths::variable;
 use saw_utils::json::writing::{Style, to_string};
 use saw_utils::path_variables::expanded_variables;
 use serde_json::Value;
@@ -59,7 +58,7 @@ fn main() -> Result<(), String> {
     };
     let answer = match case["action"].as_str() {
         Some("expand") => {
-            let value_of = |name: &str| variable(environment.variables(), name).map(String::from);
+            let value_of = |name: &str| environment.text(name);
             let windows = case["windows"].as_bool().unwrap_or(false);
             to_string(&expanded_variables(case["text"].as_str().unwrap_or_default(), &value_of, windows).map_err(|error| error.to_string())?, Style::LINE)
         }
