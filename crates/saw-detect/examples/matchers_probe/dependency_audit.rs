@@ -64,7 +64,7 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
         let loader = Box::new(move || {
             let reading = load_corpus(&loaded_from);
             printed.borrow_mut().extend(reading.warnings);
-            reading.corpus
+            reading.corpus.map(|corpus| corpus.map(Rc::new))
         });
         AdvisoryStore::new(served, loader, Box::new(move || cache_status(&status_of, &now)))
     });

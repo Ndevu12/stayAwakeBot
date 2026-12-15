@@ -4,19 +4,12 @@
 use super::document::WHAT_A_CLEAN_AUDIT_MEANS;
 use super::models::HygieneIssue;
 use super::outcome::CheckStopped;
+pub use saw_platform::watch::schedule::ScheduleState;
 
 pub const STOPPED_ID: &str = "self-check-stopped";
 pub const CAME_BACK_ID: &str = "self-check-code-came-back";
 pub const NOT_STOPPED_ID: &str = "self-check-code-not-stopped";
 
-/// What the scheduled item that runs `saw watch` is to saw.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScheduleState {
-    Pristine,
-    Altered,
-    Absent,
-    Unreadable,
-}
 
 /// A kind of matter the watcher still has open for the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
