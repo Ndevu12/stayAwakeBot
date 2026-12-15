@@ -27,6 +27,9 @@ NOT_READ_YET = re.compile(r"\bnot (?:yet|ported)\b|\bhas not (?:been )?ported\b|
                           r"|\b(?:cannot|can't|could not) be (?:read|checked|scanned|covered)\b(?=[^.]*\byet\b)"
                           r"|\bpass(?:es|ing)? over\b", re.I)
 PLATFORM = re.compile(r"\b(?:Windows|macOS|Linux|Unix|BSD|POSIX)\b")
+SOURCE_CITATION = re.compile(r"\b\w+\.(?:c|h|py)\b|\blines? \d|\(\d{3,4}(?:-\d{3,4})?\)|\b\d{3,4}-\d{3,4}\b"
+                             r"|\bgit v?2\.\d|\bv\d+\.\d+\.\d+")
+LONGEST_DOC = 2
 LIMIT = re.compile(r"\b(?:not|never|cannot|can't|could not|yet|stand-in|rather than|instead of)\b", re.I)
 
 
@@ -61,9 +64,25 @@ def doc_lines(diff: str):
                 yield current, body.lstrip("#").strip(), "comment"
 
 
+def long_doc_comments(diff: str):
+    current, run = "", 0
+    for line in diff.splitlines() + [""]:
+        if line.startswith("+++ "):
+            current, run = line[6:], 0
+            continue
+        if current.endswith(".rs") and re.match(r"^\+\s*//[/!]", line):
+            run += 1
+            continue
+        if run > LONGEST_DOC:
+            yield current, run
+        run = 0
+
+
 def check_diff(diff: str) -> list[str]:
-    problems = []
+    problems = [f"{path}: a doc comment of {lines} lines, the rule is at most {LONGEST_DOC}" for path, lines in long_doc_comments(diff)]
     for path, text, kind in doc_lines(diff):
+        if kind in ("doc", "comment") and SOURCE_CITATION.search(text):
+            problems.append(f"{path}: cites source lines or versions: {text}")
         if kind == "safety" and re.search(r"\b(as|because|since|so)\b", text):
             problems.append(f"{path}: SAFETY note gives a reason: {text}")
         if kind in ("doc", "comment") and REASON.search(text):
