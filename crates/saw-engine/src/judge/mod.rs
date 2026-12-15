@@ -60,7 +60,9 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
         }
     }
     if !merges.is_empty() {
-        judgement.coverage.gaps.push(Gap { kind: GapKind::Unchecked, detail: merges.join("; ") });
+        let joined = merges.join("; ");
+        judgement.coverage.gaps.push(Gap { kind: GapKind::Unchecked, detail: joined.clone() });
+        judgement.merges_left_unchecked = Some(joined);
     }
     judgement.notes.extend(evidence.coverage_notes);
     for note in unread_rule_notes(allowlist) {
