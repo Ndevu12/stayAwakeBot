@@ -1,7 +1,7 @@
 //! Reads the operator's git settings outside any repository: the entries a query matches, each with
 //! where it was set, and whether a named settings file turns one setting on.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use saw_utils::program_text::{decoded_text, stripped};
@@ -13,16 +13,41 @@ use crate::{Context, Git, Request, prepare};
 /// How long each settings question may take, as main allows.
 const SETTINGS_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// One setting git printed: where it was set, its key, and its value, none for a key written
-/// without one.
+/// One setting git printed, with the file it was set in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingEntry {
     pub origin: String,
     pub key: String,
     pub value: Option<String>,
+    /// The settings file git names as where it was set, byte for byte, or none for a setting not set
+    /// in a file or a file this system cannot name from git's bytes.
+    pub file: Option<PathBuf>,
+    /// Whether the key and the value above are git's own bytes: UTF-8 with no carriage return.
+    pub exact: bool,
 }
 
+impl SettingEntry {
+    /// Make a setting from text that is git's own: where it was set, its key and its value. A
+    /// `file:` origin names the settings file. Takes them. Returns the setting.
+    pub fn from_text(origin: &str, key: &str, value: Option<&str>) -> SettingEntry {
+        SettingEntry {
+            origin: origin.to_string(),
+            key: key.to_string(),
+            value: value.map(str::to_string),
+            file: settings_file_named(origin.as_bytes()),
+            exact: true,
+        }
+    }
+}
+
+/// The word `--show-origin` puts before the path of a settings file.
+const FILE_ORIGIN: &[u8] = b"file:";
+
 fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
+    answered_bytes(git, file, args).map(|printed| decoded_text(&printed))
+}
+
+fn answered_bytes(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Vec<u8>> {
     let settled = match file {
         Some(file) => Some(settled_path(file)?),
         None => None,
@@ -45,7 +70,7 @@ fn answered(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<String> {
     if file.is_some_and(|file| git_could_not_read(&done.stderr, file)) {
         return None;
     }
-    matches!(done.code, Some(0 | 1)).then(|| decoded_text(&done.stdout))
+    matches!(done.code, Some(0 | 1)).then_some(done.stdout)
 }
 
 fn scope_file_unreadable(git: &Git, request: &Request) -> bool {
@@ -95,28 +120,62 @@ fn origin_text(file: &Path) -> String {
     format!("file:{}", decoded_text(file.as_os_str().as_encoded_bytes()))
 }
 
+/// The entries `git config -z --show-origin` prints.
 fn entries_read(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Vec<SettingEntry>> {
     let mut asked = vec!["config", "-z", "--show-origin"];
     asked.extend_from_slice(args);
-    let printed = answered(git, file, &asked)?;
-    let renamed = file.and_then(|file| Some((origin_text(&settled_path(file)?), origin_text(file))));
-    let fields: Vec<&str> = printed.split('\0').collect();
+    let printed = answered_bytes(git, file, &asked)?;
+    let renamed = file.and_then(|file| Some((origin_bytes(&settled_path(file)?), file)));
+    let fields: Vec<&[u8]> = printed.split(|byte| *byte == 0).collect();
     Some(
         fields
             .chunks_exact(2)
             .map(|pair| {
-                let (key, value) = match pair[1].split_once('\n') {
-                    Some((key, value)) => (key, Some(value.to_string())),
+                let (key, value) = match pair[1].iter().position(|byte| *byte == b'\n') {
+                    Some(at) => (&pair[1][..at], Some(&pair[1][at + 1..])),
                     None => (pair[1], None),
                 };
-                let origin = match &renamed {
-                    Some((settled, given)) if pair[0] == settled => given.clone(),
-                    _ => pair[0].to_string(),
+                let (origin, file) = match renamed {
+                    Some((ref settled, given)) if pair[0] == settled.as_slice() => (origin_text(given), Some(given.to_path_buf())),
+                    _ => (decoded_text(pair[0]), settings_file_named(pair[0])),
                 };
-                SettingEntry { origin, key: key.to_string(), value }
+                SettingEntry {
+                    origin,
+                    key: decoded_text(key),
+                    value: value.map(decoded_text),
+                    file,
+                    exact: is_text_as_printed(key) && value.is_none_or(is_text_as_printed),
+                }
             })
             .collect(),
     )
+}
+
+/// Write the origin git prints for a settings file read by `--file`, in git's bytes. Takes the
+/// file. Returns the origin.
+fn origin_bytes(file: &Path) -> Vec<u8> {
+    [FILE_ORIGIN, file.as_os_str().as_encoded_bytes()].concat()
+}
+
+/// Tell whether decoding a field as text keeps git's bytes: it is UTF-8 and holds no carriage
+/// return. Takes the field. Returns the answer.
+fn is_text_as_printed(field: &[u8]) -> bool {
+    std::str::from_utf8(field).is_ok() && !field.contains(&b'\r')
+}
+
+/// Name the settings file an origin names, in git's own bytes. Takes the origin. Returns the file,
+/// or none for an origin that is not a file, or, on Windows, a path that is not UTF-8.
+fn settings_file_named(origin: &[u8]) -> Option<PathBuf> {
+    let path = origin.strip_prefix(FILE_ORIGIN)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Some(PathBuf::from(std::ffi::OsStr::from_bytes(path)))
+    }
+    #[cfg(not(unix))]
+    {
+        std::str::from_utf8(path).ok().map(PathBuf::from)
+    }
 }
 
 /// Tell whether a settings file turns a boolean setting on, as `git config --type=bool --get`

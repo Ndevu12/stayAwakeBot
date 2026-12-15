@@ -1,11 +1,11 @@
 """saw reads an environment that names a variable twice as main's `os.environ` reads it: the first
 entry wins, for a variable a host check reads and for the proxy a download goes through."""
-import ctypes
 import json
 import os
 import sys
 import unittest
 
+from tests.support.environment_block import run_with_entries
 from tests.support.rust_probe import built_example
 
 HOST = "osv-vulnerabilities.storage.googleapis.com"
@@ -35,36 +35,6 @@ def suite_environment():
     each entry as `name=value` bytes."""
     return [name + b"=" + value for name, value in os.environb.items()
             if name not in ANSWER_VARIABLES and not name.lower().endswith(b"_proxy")]
-
-
-def run_with_entries(argv, entries, given=b""):
-    """Start a program with an environment block written entry by entry, a name given twice kept
-    twice. Takes the program and its arguments, the entries and what to write to its input. Returns
-    what it printed."""
-    libc = ctypes.CDLL(None, use_errno=True)
-    to_child, child_input = os.pipe()
-    child_output, from_child = os.pipe()
-    pid = os.fork()
-    if pid == 0:
-        try:
-            os.dup2(to_child, 0)
-            os.dup2(from_child, 1)
-            program = [os.fsencode(arg) for arg in argv]
-            arguments = (ctypes.c_char_p * (len(program) + 1))(*program, None)
-            environment = (ctypes.c_char_p * (len(entries) + 1))(*entries, None)
-            libc.execve(program[0], arguments, environment)
-        finally:
-            os._exit(127)
-    os.close(to_child)
-    os.close(from_child)
-    os.write(child_input, given)
-    os.close(child_input)
-    with os.fdopen(child_output, "rb") as printed:
-        output = printed.read()
-    _, status = os.waitpid(pid, 0)
-    if os.waitstatus_to_exitcode(status) != 0:
-        raise AssertionError(f"{argv[0]} ended with {status}: {output!r}")
-    return output
 
 
 @unittest.skipIf(sys.platform == "win32", "an environment block with a name given twice is written with execve")

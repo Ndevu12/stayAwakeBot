@@ -13,7 +13,7 @@ mod settings;
 
 use std::path::{Path, PathBuf};
 
-use saw_detect::signatures::{Signatures, load_signatures};
+use saw_detect::signatures::{SignatureError, Signatures, load_signatures};
 use saw_utils::data_value::Value;
 
 pub use advisory_database::AdvisoryDatabase;
@@ -88,6 +88,11 @@ impl Policy {
 pub struct Resolution {
     pub notices: Vec<String>,
     pub policy: Option<Policy>,
+}
+
+/// Load the signatures saw ships, whatever a config names. Returns them, or why they are malformed.
+pub fn packaged_signatures() -> Result<Signatures, SignatureError> {
+    load_signatures(None)
 }
 
 /// Resolve the policy of a run. Takes the request. Returns the resolution.
