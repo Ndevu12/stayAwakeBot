@@ -10,7 +10,7 @@ use saw_utils::patterns::PatternError;
 
 mod loading;
 
-pub use loading::{load_signatures, runs_on_this_machine, signatures_from_text};
+pub use loading::{load_signatures, runs_on_this_machine, signature_file_bytes, signatures_from_file_bytes, signatures_from_text};
 
 /// Why the signature database could not be loaded.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -3,6 +3,7 @@
 mod delivery;
 mod nothing_found;
 mod run;
+mod targets;
 mod unported;
 
 use crate::arguments::{Command, Count, Opt, Positional};

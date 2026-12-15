@@ -9,6 +9,7 @@ mod build_identity;
 mod config_file;
 mod fingerprint;
 mod options;
+mod policy_bytes;
 mod settings;
 mod words;
 
@@ -22,10 +23,10 @@ pub use allowlist_shape::ALLOWLIST_SHAPE;
 pub use build_identity::{BuildIdentity, this_target};
 pub use fingerprint::PolicyFingerprint;
 pub use options::{ScanOptions, Switches};
+pub use policy_bytes::PolicyBytes;
 pub use words::signature_words;
 
-use options::{UnusableSetting, scan_options};
-use settings::{switch, worker_count};
+use policy_bytes::SignatureBytes;
 
 /// What a run asks of the resolver.
 #[derive(Debug, Clone)]
@@ -52,6 +53,7 @@ pub struct Policy {
     allowlist: Vec<Value>,
     configured_local_targets: Result<Vec<String>, String>,
     reports_dir: Result<Option<String>, String>,
+    bytes: PolicyBytes,
 }
 
 impl Policy {
@@ -68,6 +70,11 @@ impl Policy {
     /// Return the worker count the config sets.
     pub fn jobs(&self) -> Option<u64> {
         self.jobs
+    }
+
+    /// Return the bytes the policy was built from, which build it again on another thread.
+    pub fn bytes(&self) -> &PolicyBytes {
+        &self.bytes
     }
 
     /// Return whether the config makes a run stop when the advisory database cannot be used.
@@ -119,51 +126,9 @@ pub fn resolve(request: &PolicyRequest) -> Resolution {
 }
 
 fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Policy> {
-    let read = config_file::read_config(request.named_config, request.installed_with, request.working_folder, request.acts_on, notices)?;
-    let settings = read.contents.as_ref().and_then(|contents| contents.get("settings"));
-    if settings.as_ref().is_some_and(|settings| settings.as_map().is_none()) {
-        notices.push(unusable(&read.path, "settings"));
-        return None;
-    }
-    let options = scan_options(settings.as_ref(), request.switches).map_err(|UnusableSetting(name)| notices.push(unusable(&read.path, name))).ok()?;
-    let setting = |name: &str| settings.as_ref().and_then(|settings| settings.get(name));
-    let signatures_path = match setting("signatures_path").filter(Value::is_truthy) {
-        None => None,
-        Some(Value::Text(path)) => Some(request.working_folder.join(path)),
-        Some(_) => {
-            notices.push(unusable(&read.path, "signatures_path"));
-            return None;
-        }
-    };
-    let signatures = load_signatures(signatures_path.as_deref()).map_err(|error| notices.push(format!("error: {}", error.0))).ok()?;
-    let configured_local_targets = local_targets(read.contents.as_ref()).ok_or_else(|| unusable(&read.path, "targets"));
-    let reports_dir = match setting("reports_dir").filter(Value::is_truthy) {
-        None => Ok(None),
-        Some(folder) => folder.as_text().map(|text| Some(text.to_string())).ok_or_else(|| unusable(&read.path, "reports_dir")),
-    };
-    let jobs = match request.switches.jobs {
-        Some(count) => Some(count),
-        None => worker_count(setting("jobs").as_ref()).map_err(|()| notices.push(unusable(&read.path, "jobs"))).ok()?,
-    };
-    Some(Policy {
-        jobs,
-        requires_advisory_db: switch(setting("require_db").as_ref(), false),
-        allowlist: read.contents.as_ref().and_then(|contents| contents.get("allowlist")).and_then(|rules| rules.as_list().map(|rules| rules.iter().collect())).unwrap_or_default(),
-        config: read.path,
-        options,
-        signatures,
-        configured_local_targets,
-        reports_dir,
-    })
-}
-
-/// Read the local targets a config names in `targets.local`. Takes the config's contents. Returns
-/// the paths and patterns, or None for a value that is not a list of text.
-fn local_targets(contents: Option<&Value>) -> Option<Vec<String>> {
-    let Some(targets) = contents.and_then(|contents| contents.get("targets")).filter(Value::is_truthy) else { return Some(Vec::new()) };
-    targets.as_map()?;
-    let Some(local) = targets.get("local").filter(Value::is_truthy) else { return Some(Vec::new()) };
-    local.as_list()?.iter().map(|item| item.as_text().map(String::from)).collect()
+    let config = config_file::chosen_config(request.named_config, request.installed_with, request.working_folder, request.acts_on, notices)?;
+    let bytes = PolicyBytes { working_folder: request.working_folder.to_path_buf(), switches: request.switches, config, signatures: None };
+    bytes.built(notices, SignatureBytes::ReadFromDisk)
 }
 
 fn unusable(config: &Option<PathBuf>, setting: &str) -> String {

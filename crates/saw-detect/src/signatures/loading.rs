@@ -24,16 +24,22 @@ const REMEDIATION_VERBS: [&str; 7] =
 /// Load the signature database. Takes the path of a database file, or None for the packaged one.
 /// Returns the signatures grouped by matcher, or why the database is malformed.
 pub fn load_signatures(path: Option<&Path>) -> Result<Signatures, SignatureError> {
-    let (text, source) = match path {
-        Some(path) => {
-            let bytes = files::read_regular(path, u64::MAX, Follow::Links, None)
-                .map_err(|error| SignatureError(format!("{}: {error}", path.display())))?;
-            let text = String::from_utf8(bytes).map_err(|error| SignatureError(decode_error_text(error.as_bytes()).unwrap_or_default()))?;
-            (text.replace("\r\n", "\n").replace('\r', "\n"), path.display().to_string())
-        }
-        None => (PACKAGED.to_string(), "packaged default".to_string()),
-    };
-    signatures_from_text(&text, &source)
+    match path {
+        Some(path) => signatures_from_file_bytes(&signature_file_bytes(path)?, path),
+        None => signatures_from_text(PACKAGED, "packaged default"),
+    }
+}
+
+/// Read the bytes of a signature database file, or why they cannot be read.
+pub fn signature_file_bytes(path: &Path) -> Result<Vec<u8>, SignatureError> {
+    files::read_regular(path, u64::MAX, Follow::Links, None).map_err(|error| SignatureError(format!("{}: {error}", path.display())))
+}
+
+/// Load the signatures, grouped by matcher, from the bytes of a database file at a path, or why
+/// the database is malformed.
+pub fn signatures_from_file_bytes(bytes: &[u8], path: &Path) -> Result<Signatures, SignatureError> {
+    let text = String::from_utf8(bytes.to_vec()).map_err(|error| SignatureError(decode_error_text(error.as_bytes()).unwrap_or_default()))?;
+    signatures_from_text(&text.replace("\r\n", "\n").replace('\r', "\n"), &path.display().to_string())
 }
 
 /// Read a signature database from its text. Takes the text and the name of where it came from.

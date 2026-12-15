@@ -16,13 +16,13 @@ use saw_platform::sandbox::write::WriteError;
 use saw_present::advisory_database::did_not_complete;
 use saw_present::scan_output::delivery::deliver;
 use saw_present::scan_output::dependency_block::dependency_block;
-use saw_present::scan_output::target_line::finished_target_line;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::{Now, iso_text};
 use saw_utils::safe_text::{PLAIN_LIMIT, plain};
 
 use super::delivery::{FilesAsked, delivery, files_asked};
 use super::nothing_found::why_nothing_at;
+use super::targets::scanned_targets;
 use super::unported::first_unported;
 use crate::arguments::{Parsed, Value};
 
@@ -138,19 +138,7 @@ fn scan_in(session: &ScanSession, parsed: &Parsed, needs: &ScanRun, policy: &Pol
         writeln!(err, "Nothing was scanned.")?;
         return Ok(REFUSED);
     }
-    let (total, mut done, mut unwritten) = (plan.targets.len(), 0, None);
-    let results = run.scan_each(&plan.targets, |result| {
-        done += 1;
-        if total > 1 && unwritten.is_none() {
-            unwritten = writeln!(err, "{}", finished_target_line(done, total, result)).err();
-        }
-    });
-    if let Some(error) = unwritten {
-        return Err(error);
-    }
-    for warning in session.warnings() {
-        writeln!(err, "{warning}")?;
-    }
+    let results = scanned_targets(session, policy, parsed.flag("json"), &plan.targets, err)?;
     let report = ScanReport { generated_at: iso_text(&(needs.clock)()?), results };
     deliver(&report, &signature_words(), &delivery(parsed, needs, files), session.scratch(), out, err)?;
     if let Some(block) = dependency_block(&report.results) {

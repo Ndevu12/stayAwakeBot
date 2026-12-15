@@ -12,16 +12,22 @@ use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::Scratch;
+use saw_platform::worker_pool::run_ordered;
+use saw_platform::workers::resolve_jobs;
 
 use super::LocalRun;
+use super::concurrent::ConcurrentRun;
+use super::run::TargetScan;
 use crate::examiner::matchers::MatcherSet;
 use crate::examiner::registry::{MatcherInputs, every_matcher};
+use crate::planner::PlannedTarget;
 use crate::policy::Policy;
 
 /// What one scan run reads with, and the warnings the advisory database gave while it was read.
 pub struct ScanSession {
     sandbox: Sandbox,
     git: Git,
+    now: Now,
     matchers: MatcherSet,
     warnings: Rc<RefCell<Vec<String>>>,
 }
@@ -36,17 +42,9 @@ impl ScanSession {
         std::fs::create_dir_all(&neutral)?;
         let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
         let git = Git::new(folders, sandbox.env().os_variables().clone());
-        let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
-        let kept = Rc::clone(&warnings);
-        let matchers = every_matcher(&MatcherInputs {
-            every_signature: &every,
-            environment: sandbox.env(),
-            advisories: sandbox.stores().advisories(),
-            now,
-            warn: Rc::new(move |warning| kept.borrow_mut().push(warning.to_string())),
-        });
-        Ok(ScanSession { sandbox, git, matchers, warnings })
+        let matchers = matchers_for(sandbox.env(), sandbox.stores().advisories(), policy, now, &warnings);
+        Ok(ScanSession { sandbox, git, now, matchers, warnings })
     }
 
     /// Return the home folder `~` names.
@@ -69,6 +67,27 @@ impl ScanSession {
         }
     }
 
+    /// Scan the targets of a local run on the workers the policy's count gives for them, calling
+    /// `finished` as each finishes, and give each target's scan in the targets' order.
+    pub fn scan_targets(&self, policy: &Policy, date_findings: bool, targets: &[PlannedTarget], mut finished: impl FnMut(&TargetScan)) -> Vec<TargetScan> {
+        let asked = policy.jobs().map(|count| i64::try_from(count).unwrap_or(i64::MAX));
+        let workers = resolve_jobs(asked, targets.len());
+        if workers <= 1 {
+            return self.local_run(policy, date_findings).scan_each(targets, finished);
+        }
+        let concurrent = ConcurrentRun {
+            git: &self.git,
+            scratch: self.sandbox.scratch(),
+            environment: self.sandbox.env(),
+            advisories: self.sandbox.stores().advisories(),
+            now: self.now,
+            home: self.home(),
+            bytes: policy.bytes(),
+            date_findings,
+        };
+        run_ordered(targets, workers, &concurrent, |_, scan| finished(scan))
+    }
+
     /// Return the run's scratch area, where it keeps what it gives the operator.
     pub fn scratch(&self) -> &Scratch {
         self.sandbox.scratch()
@@ -83,4 +102,17 @@ impl ScanSession {
     pub fn warnings(&self) -> Vec<String> {
         self.warnings.borrow().clone()
     }
+}
+
+/// Build every matcher under a policy, each warning the advisory database gives pushed onto a list.
+pub(super) fn matchers_for(environment: &Environment, advisories: PathBuf, policy: &Policy, now: Now, warnings: &Rc<RefCell<Vec<String>>>) -> MatcherSet {
+    let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
+    let kept = Rc::clone(warnings);
+    every_matcher(&MatcherInputs {
+        every_signature: &every,
+        environment,
+        advisories,
+        now,
+        warn: Rc::new(move |warning| kept.borrow_mut().push(warning.to_string())),
+    })
 }

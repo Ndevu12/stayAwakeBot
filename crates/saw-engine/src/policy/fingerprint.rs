@@ -25,7 +25,7 @@ impl Policy {
     /// Returns the fingerprint, or None when a judgement under the policy depends on what saw
     /// cannot name: an external audit, or a database manifest that cannot be read.
     pub fn fingerprint(&self, build: &BuildIdentity, database: &AdvisoryDatabase) -> Option<PolicyFingerprint> {
-        let Policy { config: _, options, jobs: _, requires_advisory_db, signatures, allowlist, configured_local_targets: _, reports_dir: _ } = self;
+        let Policy { config: _, options, jobs: _, requires_advisory_db, signatures, allowlist, configured_local_targets: _, reports_dir: _, bytes: _ } = self;
         let ScanOptions {
             exclude_dirs,
             keep_dirs,
