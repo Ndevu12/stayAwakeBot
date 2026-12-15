@@ -6,7 +6,7 @@ use std::io::{self, BufRead};
 use saw_domains::host::document::{as_document, finding_groups, rotation_sentence, scope_notes, shown};
 use saw_domains::host::models::{self, HygieneIssue};
 use saw_domains::host::outcome::{blocked_issue, run_probe, CheckOutcome, CheckState, CheckStopped};
-use saw_domains::host::live_processes::{check_live_processes, fingerprint, LiveCode};
+use saw_domains::host::live_processes::{check_live_processes, fingerprint, LiveCode, LiveCodeFindings};
 use saw_platform::processes::{self, Process, Snapshot};
 use saw_utils::json::writing::{to_string, Style};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -155,11 +155,13 @@ fn answer(request: &Value) -> Value {
                             process: snapshot.processes[item["at"].as_u64().unwrap_or_default() as usize].clone(),
                             code: text(&item["code"]),
                             reason: text(&item["reason"]),
+                            confirmed: false,
+                            short_name: None,
                         })
                         .collect()
                 })
                 .unwrap_or_default();
-            written(&(check_live_processes(&snapshot, |_| holding), snapshot.scope_note(), fingerprint(&text(&request["code"]))))
+            written(&(check_live_processes(&snapshot, |_| Ok(LiveCodeFindings { found: holding, not_graded: Vec::new() })).unwrap_or_default(), snapshot.scope_note(), fingerprint(&text(&request["code"]))))
         }
         "running_process" => {
             let snapshot = processes::snapshot();
@@ -167,9 +169,9 @@ fn answer(request: &Value) -> Value {
             let Some(found) = snapshot.processes.iter().find(|listed| listed.pid == pid).cloned() else {
                 return Value::Null;
             };
-            let live = LiveCode { code: found.argv.last().cloned().unwrap_or_default(), reason: "r".to_string(), process: found.clone() };
+            let live = LiveCode { code: found.argv.last().cloned().unwrap_or_default(), reason: "r".to_string(), process: found.clone(), confirmed: false, short_name: None };
             let fingerprints: Vec<String> = found.argv.iter().map(|arg| fingerprint(arg)).collect();
-            written(&(&found.argv, fingerprints, check_live_processes(&snapshot, |_| vec![live])))
+            written(&(&found.argv, fingerprints, check_live_processes(&snapshot, |_| Ok(LiveCodeFindings { found: vec![live], not_graded: Vec::new() })).unwrap_or_default()))
         }
         "document" => {
             let outcomes: Vec<CheckOutcome> = request["outcomes"]
