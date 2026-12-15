@@ -19,7 +19,7 @@ pub fn user_data_folders(env: &Environment) -> Vec<PathBuf> {
         return vec![home.join("Library").join("Application Support")];
     }
     if cfg!(windows) {
-        return WINDOWS_BASES.iter().filter_map(|name| env.get(name)).map(PathBuf::from).collect();
+        return WINDOWS_BASES.iter().filter_map(|name| env.path(name)).collect();
     }
     let configured = env.xdg_config_home();
     let plain = home.join(".config");
