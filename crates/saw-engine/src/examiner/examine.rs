@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use saw_detect::matchers::{Matcher, MatcherError, Target};
 use saw_detect::signatures::{Signature, Signatures};
+use saw_git::stalls_recorded;
 use saw_model::finding::Finding;
 use saw_model::judgement::Source;
 
@@ -16,6 +17,8 @@ use crate::judge::Evidence;
 /// matcher found, in the order the signatures name the matchers, with the target's read errors and
 /// notes. A matcher that cannot read a file has that file recorded unread and is run again without
 /// it. A matcher that cannot go on is recorded unread under its name, and the other matchers run.
+/// Each git command a matcher's pass did not run, or that did not answer, is recorded unread under
+/// the matcher's name after what the matcher recorded, as main records it.
 pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Signatures) -> Evidence {
     let order: Vec<String> = signatures.groups().iter().map(|(name, _)| name.clone()).collect();
     let mut by_matcher = HashMap::new();
@@ -23,7 +26,11 @@ pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Sig
     for name in &order {
         let Some(matcher) = matchers.get(name) else { continue };
         let reads = if matcher.partitionable() { target } else { &*whole.get_or_insert_with(|| target.unnarrowed()) };
-        by_matcher.insert(name.clone(), findings_of(matcher, reads, signatures.for_matcher(name)));
+        let (found, stalled) = stalls_recorded(|| findings_of(matcher, reads, signatures.for_matcher(name)));
+        for why in stalled {
+            reads.record_unread(format!("{name}: {why}"));
+        }
+        by_matcher.insert(name.clone(), found);
     }
     let gaps = target.folder().gaps();
     Evidence {

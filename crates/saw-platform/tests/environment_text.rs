@@ -43,6 +43,22 @@ fn a_name_is_keyed_the_way_os_environ_keys_it_here() {
     }
 }
 
+#[test]
+fn a_name_given_twice_keeps_the_value_of_its_first_entry() {
+    use saw_platform::env::as_os_environ;
+    let given = |pairs: &[(&str, &str)]| pairs.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect::<Vec<_>>();
+    let held = as_os_environ(given(&[("no_proxy", "x"), ("HOME", "/h/first"), ("no_proxy", "googleapis.com"), ("HOME", "/h/second")]));
+    assert_eq!(held, given(&[("no_proxy", "x"), ("HOME", "/h/first")]));
+    let spellings = as_os_environ(given(&[("Path", "a"), ("PATH", "b"), ("Path", "c")]));
+    if cfg!(windows) {
+        assert_eq!(spellings, given(&[("PATH", "b")]));
+    } else {
+        assert_eq!(spellings, given(&[("Path", "a"), ("PATH", "b")]));
+    }
+    let env = Environment::from_os_variables(held);
+    assert_eq!(env.os_value("no_proxy"), Some(std::ffi::OsStr::new("x")));
+}
+
 #[cfg(unix)]
 mod not_utf8 {
     use std::ffi::OsString;
@@ -115,6 +131,22 @@ mod not_utf8 {
         assert_ne!(env.home(), PathBuf::from("/elsewhere"));
         assert_eq!(env.os_value("SAW_PROBE_VARIABLE"), None);
         assert_eq!(env.get("Saw_Probe_Variable").as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn a_login_name_that_is_not_utf8_is_read_as_python_holds_it() {
+        let isolated = Isolated::new("not-utf8-login").unwrap();
+        let env = environment_with(&isolated, &[("LOGNAME", bytes(b"d\xffev")), ("USER", bytes(b"other"))]);
+        let name = saw_platform::host_names::login_name(&env).unwrap();
+        assert_eq!(name.code_points(), [0x64, 0xdcff, 0x65, 0x76]);
+    }
+
+    #[test]
+    fn a_ci_variable_that_is_not_utf8_is_on() {
+        let isolated = Isolated::new("not-utf8-ci").unwrap();
+        assert!(environment_with(&isolated, &[("CI", bytes(b"\xff"))]).is_ci());
+        assert!(!environment_with(&isolated, &[("CI", bytes(b" off "))]).is_ci());
+        assert!(!environment_with(&isolated, &[("CI", bytes(b" "))]).is_ci());
     }
 
     #[test]

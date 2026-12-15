@@ -13,7 +13,6 @@ pub mod filename;
 pub mod git_exec_surface;
 pub mod git_history;
 pub mod heuristic;
-#[cfg(unix)]
 pub mod installed_package_audit;
 pub mod npm_manifest;
 pub mod obfuscation;
@@ -30,7 +29,6 @@ use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
 
 use saw_utils::patterns::PatternError;
-#[cfg(unix)]
 use crate::dependencies::installed::ScanPlace;
 use crate::matchers::git_exec_surface::GitExecView;
 use crate::matchers::git_history::{HistoryNote, HistoryView};
@@ -98,7 +96,6 @@ pub trait Target {
 
     /// Read the folder whose installed packages the scan reads. Returns it, or None for a target
     /// that does not read a checkout.
-    #[cfg(unix)]
     fn installed_place(&self) -> Option<&ScanPlace>;
 
     /// Tell whether the scan reads every source file of each installed package, as `--deep` asks.

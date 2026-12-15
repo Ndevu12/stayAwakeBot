@@ -1,6 +1,7 @@
 //! Downloads an ecosystem's OSV export, the only request `saw db update` makes. It names only the
 //! ecosystem, never a package the operator uses.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
@@ -28,8 +29,8 @@ pub trait ExportSource {
 
 /// The exports OSV publishes, downloaded over HTTPS through the system's proxy settings.
 pub struct OsvExports {
-    /// The environment the proxy is read from, in its order.
-    pub environment: Vec<(String, String)>,
+    /// The environment the proxy is read from, in the operating system's form and its order.
+    pub environment: Vec<(OsString, OsString)>,
 }
 
 impl ExportSource for OsvExports {

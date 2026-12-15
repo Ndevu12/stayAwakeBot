@@ -26,6 +26,12 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
+- The live-code check reports a running process it could not examine on its own and still checks
+  every other process, and it finds a program gone from disk that runs with no arguments or hides them.
+- The host audit and `saw db update` now honour an environment variable whose value is not valid
+  UTF-8, as they honour any other value, and read a variable set twice from its first entry.
+- A scan no longer reads as clean when git would wait on a repository's settings and saw skips it:
+  each git command it did not run is listed as a gap, and the files on disk are still checked.
 - A merge commit flagged for adding code of its own now says whether it added lines to files a side
   already had or brought in new files. (#2081)
 

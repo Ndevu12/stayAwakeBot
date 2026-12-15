@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::files::{Follow, open_regular, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path;
+use saw_platform::system_paths::PurePath;
 use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
-use saw_utils::posix_paths::PurePosixPath;
 
 use crate::dependencies::installed::ScanPlace;
 use crate::matchers::git_exec_surface::GitExecView;
@@ -34,12 +34,12 @@ impl LockRoot {
     pub(super) fn of(owner: &Path, folder: &SurrogateText, lockfile_names: &[String]) -> LockRoot {
         let top = folder.as_str() == Some(".") || folder.as_str() == Some("");
         let start = if top { owner.to_path_buf() } else { path_of_text(folder).map_or_else(|| owner.to_path_buf(), |folder| owner.join(folder)) };
-        let real_owner = PurePosixPath::new(&path_text(&real_path(owner)).code_points());
+        let real_owner = PurePath::new(&path_text(&real_path(owner)).code_points());
         let mut files = Vec::new();
         for directory in directories_up_to(&start, owner) {
-            let real = PurePosixPath::new(&path_text(&real_path(&directory)).code_points());
+            let real = PurePath::new(&path_text(&real_path(&directory)).code_points());
             let Some(relative) = real.relative_to(&real_owner) else { continue };
-            let prefix = SurrogateText::from_code_points(relative.text());
+            let prefix = SurrogateText::from_code_points(relative.posix_text());
             let top = prefix.view().is(".") || prefix.view().is_empty();
             for name in lockfile_names {
                 let path = directory.join(name);

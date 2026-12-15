@@ -1,8 +1,6 @@
 //! Asks the platform's credential store whether it holds git's github.com entry, reading names and
 //! attributes only, and names the store and the command that removes the entry.
 
-use std::path::PathBuf;
-
 use saw_utils::characters::lowercase_text;
 use saw_utils::program_text::{split_lines, stripped, words};
 
@@ -96,10 +94,7 @@ fn macos_keychain_has_github(host: &CredentialHost) -> Option<bool> {
 }
 
 fn secret_store_on_disk(host: &CredentialHost) -> bool {
-    let data = match host.env.variables().get("XDG_DATA_HOME").filter(|given| !given.is_empty()) {
-        Some(given) => PathBuf::from(given),
-        None => host.env.home().join(".local").join("share"),
-    };
+    let data = host.env.untrimmed_path("XDG_DATA_HOME").unwrap_or_else(|| host.env.home().join(".local").join("share"));
     [("keyrings", ".keyring"), ("kwalletd", ".kwl")].iter().any(|(folder, suffix)| {
         std::fs::read_dir(data.join(folder))
             .map(|entries| entries.flatten().any(|entry| python_suffix(&entry.file_name().to_string_lossy()) == *suffix))

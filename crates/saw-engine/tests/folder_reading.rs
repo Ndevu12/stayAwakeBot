@@ -52,7 +52,7 @@ fn a_root_that_cannot_be_listed_is_recorded_as_the_folder_itself() {
     let isolated = Isolated::new("locked-root").unwrap();
     let root = isolated.root().join("locked");
     fs::create_dir(&root).unwrap();
-    fs::set_permissions(&root, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o000)).unwrap();
     let listed = fs::read_dir(&root).is_ok();
     let reading = folder(&root, 1000);
     let files = reading.files();

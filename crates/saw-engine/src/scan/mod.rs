@@ -3,7 +3,10 @@
 //! the operator.
 
 mod disclosures;
+mod git_not_run;
+mod unknown_bareness;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -23,6 +26,8 @@ use crate::examiner::stored_tree::StoredTree;
 use crate::judge::{Judgement, judge};
 use crate::planner::{LocalPlanner, PlannedTarget};
 use crate::policy::ScanOptions;
+use git_not_run::StallMark;
+use unknown_bareness::with_the_files_on_disk;
 
 /// The matchers that answer about a file entry, which run for a target naming one file beside
 /// the ones that read files one by one.
@@ -48,17 +53,40 @@ pub struct LocalScan<'a> {
     pub date_findings: bool,
 }
 
+/// Where a target's files are read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// The files on disk.
+    OnDisk,
+    /// The files HEAD holds, for a git folder git takes as bare.
+    StoredTree,
+    /// Both, for a git folder git says nothing about: HEAD's files as main reads them, and the files
+    /// on disk, which main does not read.
+    StoredTreeAndDisk,
+}
+
 impl LocalScan<'_> {
     /// Scan one target. Takes the target and the name it is shown by. Returns the judgement.
     pub fn scan(&self, planned: &PlannedTarget, display: &str) -> Judgement {
-        let target = self.target_of(planned, display);
+        let stalls = StallMark::of(self.git.and_then(|access| access.pass));
+        let reading = self.reading_of(planned);
+        let target = self.target_of(planned, display, reading);
+        let on_disk = (reading == Reading::StoredTreeAndDisk).then(|| self.target_of(planned, display, Reading::OnDisk));
+        let readings: Vec<&LocalTarget<'_>> = std::iter::once(&target).chain(on_disk.as_ref()).collect();
         let nothing_to_read = !planned.is_repo()
-            && !target.files().iter().any(|name| target.folder().path_of(name).is_some_and(|path| holds_content(&path)));
+            && !readings.iter().any(|read| read.files().iter().any(|name| read.folder().path_of(name).is_some_and(|path| holds_content(&path))));
         let chosen = self.signatures.only(|name| self.runs_on(name, planned));
-        let mut judged = judge(examine(&target, self.matchers, &chosen), self.allowlist, &chosen.every_signature());
+        let mut evidence = examine(&target, self.matchers, &chosen);
+        if let Some(on_disk) = &on_disk {
+            evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
+        }
+        let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
+        let matchers = evidence.matcher_order.clone();
+        let mut judged = judge(evidence, self.allowlist, &chosen.every_signature());
         if self.date_findings {
             target.date(&mut judged);
         }
+        judged.add_unread(stalls.outside_the_matchers(&recorded, &matchers));
         if planned.is_repo() && !planned.names_one_file() && self.options.history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
             judged.add_notes([HISTORY_UNREAD.to_string()]);
@@ -68,15 +96,17 @@ impl LocalScan<'_> {
         } else if let Some(why) = unsure_reason(planned, self.signatures) {
             judged.unsure(why);
         }
-        judged.add_notes(notes_for(planned, &target.folder().gaps().left_out()));
+        let left_out: BTreeSet<String> = readings.iter().flat_map(|read| read.folder().gaps().left_out()).collect();
+        judged.add_notes(notes_for(planned, &left_out));
         judged
     }
 
     /// Build the reading of a target: its folder, narrowed to the files it names, read from the
-    /// files HEAD holds for a repository with no working tree. Takes the target and its name.
-    /// Returns the reading.
-    fn target_of(&self, planned: &PlannedTarget, display: &str) -> LocalTarget<'_> {
-        let whole = Folder::new(planned.root.clone(), display.to_string(), planned.within.clone(), self.options);
+    /// files HEAD holds for a reading that holds them. Takes the target, its name and where its
+    /// files are read from. Returns the reading.
+    fn target_of(&self, planned: &PlannedTarget, display: &str, reading: Reading) -> LocalTarget<'_> {
+        let within = planned.within.as_ref().map(|within| within.to_string_lossy().into_owned());
+        let whole = Folder::new(planned.root.clone(), display.to_string(), within.clone(), self.options);
         let folder = match &planned.include_only {
             Some(names) => whole.narrowed_to(names.iter().map(|name| exact_name(name)).collect()),
             None => whole,
@@ -88,18 +118,26 @@ impl LocalScan<'_> {
         if !planned.is_repo() {
             target = target.not_a_repository();
         }
-        match self.git {
-            Some(access) if self.reads_the_stored_tree(planned) => {
-                target.reading_the_stored_tree(StoredTree::new(&planned.root, access.git, access.pass, planned.within.as_deref().map(exact_name), self.options))
+        match (self.git, reading) {
+            (Some(access), Reading::StoredTree | Reading::StoredTreeAndDisk) => {
+                target.reading_the_stored_tree(StoredTree::new(&planned.root, access.git, access.pass, within, self.options))
             }
             _ => target,
         }
     }
 
-    /// Tell whether a target is read from the files HEAD holds: a git directory git takes as
-    /// bare or gives no answer about. Takes the target. Returns the answer.
-    fn reads_the_stored_tree(&self, planned: &PlannedTarget) -> bool {
-        !planned.names_one_file() && is_git_directory(&planned.root) && self.planner.is_bare_repository(&planned.root) != Some(false)
+    /// Tell where a target's files are read from: the files HEAD holds for a git directory git
+    /// takes as bare, those and the files on disk for one git gives no answer about, else the files
+    /// on disk. A scan that asks no git reads the files on disk. Takes the target. Returns where.
+    fn reading_of(&self, planned: &PlannedTarget) -> Reading {
+        if self.git.is_none() || planned.names_one_file() || !is_git_directory(&planned.root) {
+            return Reading::OnDisk;
+        }
+        match self.planner.is_bare_repository(&planned.root) {
+            Some(false) => Reading::OnDisk,
+            Some(true) => Reading::StoredTree,
+            None => Reading::StoredTreeAndDisk,
+        }
     }
 
     /// Tell whether a matcher runs on a target of this shape. Takes the matcher's name and the

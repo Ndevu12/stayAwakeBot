@@ -11,7 +11,7 @@ use saw_utils::encodings::surrogate_text::SurrogateStr;
 use saw_utils::patterns::PatternError;
 
 /// Build the corroborators over the check of whether code runs beyond decoding it. Returns them.
-pub(super) fn corroborators() -> Corroborators {
+pub fn corroborators() -> Corroborators {
     Corroborators::new(Box::new(runs_code_beyond_decoding))
 }
 

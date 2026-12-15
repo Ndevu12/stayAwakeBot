@@ -53,6 +53,7 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
     if !evidence.read_errors.is_empty() {
         judgement.coverage.gaps.push(Gap { kind: GapKind::Unreadable, detail: notes::unreadable(&evidence.read_errors) });
     }
+    judgement.read_errors = evidence.read_errors;
     let mut merges: Vec<String> = Vec::new();
     for merge in evidence.merges_left_unchecked {
         if !merges.contains(&merge) {

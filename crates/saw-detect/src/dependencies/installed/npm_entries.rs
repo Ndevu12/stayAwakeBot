@@ -3,9 +3,10 @@
 use std::path::Path;
 
 use saw_platform::files::path_text;
+use saw_platform::system_paths::{absolute, common_path, has_extension, join, normalised};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::posix_paths::{absolute, code_points, common_path, has_extension, join, normalised};
+use saw_utils::posix_paths::code_points;
 
 use super::{InstalledError, ScanPlace};
 
@@ -16,11 +17,10 @@ pub(super) fn working_folder() -> Result<Vec<u32>, InstalledError> {
     std::env::current_dir().map(|folder| path_text(&folder).code_points()).map_err(InstalledError::WorkingFolder)
 }
 
-/// Make a path absolute, reading the working folder only when the path is relative. Takes the path.
-/// Returns it, or why the working folder could not be read.
+/// Make a path absolute, as `os.path.abspath` does. Takes the path. Returns it, or why the working
+/// folder could not be read.
 pub(super) fn made_absolute(path: &[u32]) -> Result<Vec<u32>, InstalledError> {
-    let folder = if saw_utils::posix_paths::is_absolute(path) { Vec::new() } else { working_folder()? };
-    Ok(absolute(path, &folder))
+    absolute(path, working_folder)
 }
 
 fn candidates(manifest: &Value) -> Vec<Vec<u32>> {

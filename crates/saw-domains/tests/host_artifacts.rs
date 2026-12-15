@@ -45,7 +45,7 @@ fn host_in(isolated: &Isolated) -> HostFacts {
         temp_folder: isolated.root().join("tmp"),
         working_folder: isolated.root().to_path_buf(),
         host_name: Some(SurrogateText::Text("box.example".into())),
-        user_name: Some("dev".into()),
+        user_name: Some(SurrogateText::from("dev")),
         windows: false,
     }
 }

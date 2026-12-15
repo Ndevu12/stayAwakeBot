@@ -16,6 +16,8 @@ pub struct Judgement {
     pub(super) notes: Vec<SurrogateText>,
     pub(super) stored_payload: Option<String>,
     pub(super) coverage: Coverage,
+    /// What could not be read, which the unreadable gap names.
+    pub(super) read_errors: Vec<String>,
 }
 
 impl Judgement {
@@ -31,6 +33,7 @@ impl Judgement {
             notes: Vec::new(),
             stored_payload: None,
             coverage: Coverage::default(),
+            read_errors: Vec::new(),
         }
     }
 
