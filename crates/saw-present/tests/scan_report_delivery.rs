@@ -11,7 +11,7 @@ use saw_model::scan_report::{ScanReport, ScanResult};
 use saw_model::signature_words::SignatureWords;
 use saw_platform::sandbox::Isolated;
 use saw_present::scan_output::delivery::{Delivery, deliver, file_uri, path_link, report_pointer, spills, write_bundle};
-use saw_present::scan_output::target_line::finished_target_line;
+use saw_present::scan_output::target_line::{finished_target_line, stopped_target_line};
 
 fn result(target: &str) -> ScanResult {
     serde_json::from_value(serde_json::json!({"target": target, "source": "local"})).unwrap()
@@ -107,4 +107,9 @@ fn a_finished_target_line_names_its_place_verdict_and_findings() {
     assert_eq!(finished_target_line(2, 26, &result("~/a")), "  [2/26] [clean   ]  ~/a  (0 findings)");
     let failed = ScanResult { error: Some("unreadable".to_string()), ..result("b") };
     assert_eq!(finished_target_line(1, 2, &failed), "  [1/2] [ERROR   ]  b  (0 findings)");
+}
+
+#[test]
+fn a_stopped_target_line_names_why_its_scan_stopped() {
+    assert_eq!(stopped_target_line(3, 8, "~/c", "the scan stopped"), "  [3/8] [ERROR   ]  ~/c  (the scan stopped)");
 }

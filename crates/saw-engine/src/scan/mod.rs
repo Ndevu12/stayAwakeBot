@@ -2,6 +2,7 @@
 //! that answer about a target of its shape, judges what they find, and adds what the target owes
 //! the operator.
 
+mod concurrent;
 mod disclosures;
 mod git_not_run;
 mod history;
@@ -19,7 +20,7 @@ use saw_git::waiting::is_git_directory;
 use saw_utils::data_value::Value;
 
 pub use disclosures::{anchored_segments, notes_for, unsure_reason};
-pub use run::LocalRun;
+pub use run::{LocalRun, TargetScan};
 pub use session::ScanSession;
 
 use crate::examiner::checkout::CHECKED_OUT_ONLY;

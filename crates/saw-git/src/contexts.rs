@@ -1,6 +1,6 @@
 //! The contexts a git command runs under.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
@@ -142,6 +142,34 @@ pub fn environment_settings_variables(source: &BTreeMap<OsString, OsString>) -> 
 
 fn is_one_of(key: &OsStr, names: &[&str]) -> bool {
     key.to_str().is_some_and(|key| names.contains(&key))
+}
+
+/// The variables a caller may set for a command run outside any repository.
+const VARIABLES_A_CALLER_MAY_SET_OUTSIDE_A_REPOSITORY: &[&str] = &["LC_ALL"];
+pub const PROGRAM_FOLDER_VARIABLE: &str = "GIT_EXEC_PATH";
+
+/// Return the variables a caller sets or changes from the inherited ones, each keyed, in order.
+pub fn variables_a_caller_sets(
+    inherited: &BTreeMap<OsString, OsString>,
+    callers: Option<&BTreeMap<OsString, OsString>>,
+    operator_repository_variables: Option<&BTreeMap<OsString, OsString>>,
+) -> Vec<OsString> {
+    let inherited: BTreeMap<OsString, &OsString> = inherited.iter().map(|(key, value)| (environment_key(key), value)).collect();
+    let changed = callers.into_iter().flatten().filter(|(key, value)| inherited.get(&environment_key(key)) != Some(value));
+    let named = operator_repository_variables.into_iter().flatten();
+    changed.chain(named).map(|(key, _)| environment_key(key)).collect()
+}
+
+/// Return the inherited variables a caller's environment leaves out, each keyed, in order.
+pub fn variables_a_caller_drops(inherited: &BTreeMap<OsString, OsString>, callers: Option<&BTreeMap<OsString, OsString>>) -> Vec<OsString> {
+    let Some(callers) = callers else { return Vec::new() };
+    let kept: BTreeSet<OsString> = callers.keys().map(|key| environment_key(key)).collect();
+    inherited.keys().map(|key| environment_key(key)).filter(|key| !kept.contains(key)).collect()
+}
+
+/// Return the first of a caller's variables a command run outside any repository refuses, or none.
+pub fn refused_outside_a_repository(set: &[OsString]) -> Option<&OsString> {
+    set.iter().find(|key| !is_one_of(key, VARIABLES_A_CALLER_MAY_SET_OUTSIDE_A_REPOSITORY))
 }
 
 /// Build the environment git runs in, each variable's name first keyed the way `os.environ` keys it

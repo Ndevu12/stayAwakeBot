@@ -23,3 +23,10 @@ pub fn finished_target_line(done: usize, total: usize, result: &ScanResult) -> S
     let name = plain(&SurrogateText::from(result.target.as_str()), NAME_LIMIT);
     format!("  [{done}/{total}] [{tag:<8}]  {name}  ({} findings)", result.findings.len())
 }
+
+/// Write the line for a target whose scan stopped: its place, the error tag, its name and why it
+/// stopped.
+pub fn stopped_target_line(done: usize, total: usize, target: &str, why: &str) -> String {
+    let name = plain(&SurrogateText::from(target), NAME_LIMIT);
+    format!("  [{done}/{total}] [{:<8}]  {name}  ({why})", "ERROR")
+}

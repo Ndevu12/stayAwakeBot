@@ -7,7 +7,8 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, git_could_not_read};
+use saw_git::global_settings::list_global_settings;
+use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, git_could_not_read, operator_settings};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -34,6 +35,27 @@ fn a_readable_settings_file_gives_its_entries() {
     let entries = file_settings_with_origin(&git, &file, "credential").expect("a readable file is read");
     assert_eq!(entries.len(), 1);
     assert_eq!(file_turns_on(&git, &file, "extensions.worktreeConfig"), Some(true));
+}
+
+#[test]
+fn saws_reads_run_with_the_operators_own_home_and_git_variables() {
+    let isolated = Isolated::new("settings-operator").unwrap();
+    let home = isolated.folder("home").unwrap();
+    let settings = isolated.file("home/.gitconfig", HELPER).unwrap();
+    let elsewhere = isolated.folder("elsewhere/.git").unwrap();
+    let mut inherited = isolated.sandbox().env().os_variables().clone();
+    for (name, value) in [("HOME", home.as_os_str()), ("XDG_CONFIG_HOME", home.as_os_str()), ("GIT_DIR", elsewhere.as_os_str())] {
+        inherited.insert(name.into(), value.to_os_string());
+    }
+    inherited.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
+    inherited.remove(std::ffi::OsStr::new("GIT_CONFIG_GLOBAL"));
+    let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
+    let git = Git::new(folders, inherited);
+    let read = operator_settings(&git, "credential").expect("the operator's settings are read");
+    assert_eq!(read.files.len(), 1);
+    let listed = list_global_settings(&git).expect("the global settings are listed");
+    assert_eq!(listed.code, Some(0), "{}", String::from_utf8_lossy(&listed.stderr));
+    assert_eq!(file_turns_on(&git, &settings, "extensions.worktreeConfig"), Some(true));
 }
 
 #[test]
