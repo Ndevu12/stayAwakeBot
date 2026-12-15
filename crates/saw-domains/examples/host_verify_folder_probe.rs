@@ -1,7 +1,4 @@
-//! Content-verify the folders named on standard input, given as JSON lines, with every matcher saw
-//! examines with and the signatures of the config the first argument names. Answers the
-//! verification's account of each folder, what the host drop-files check reads of it, or the
-//! application-bundle check run with it. Used to compare with `main`.
+//! Content-verifies the folders named on standard input, to compare with `main`.
 
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
