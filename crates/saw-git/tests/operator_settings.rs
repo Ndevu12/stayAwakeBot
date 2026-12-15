@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use saw_git::global_settings::list_global_settings;
-use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, git_could_not_read, settings_with_origin};
+use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, git_could_not_read, operator_settings};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -51,8 +51,8 @@ fn saws_reads_run_with_the_operators_own_home_and_git_variables() {
     inherited.remove(std::ffi::OsStr::new("GIT_CONFIG_GLOBAL"));
     let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
     let git = Git::new(folders, inherited);
-    let entries = settings_with_origin(&git, &["--get-regexp", "credential"]).expect("the operator's settings are read");
-    assert_eq!(entries.len(), 1);
+    let read = operator_settings(&git, "credential").expect("the operator's settings are read");
+    assert_eq!(read.files.len(), 1);
     let listed = list_global_settings(&git).expect("the global settings are listed");
     assert_eq!(listed.code, Some(0), "{}", String::from_utf8_lossy(&listed.stderr));
     assert_eq!(file_turns_on(&git, &settings, "extensions.worktreeConfig"), Some(true));
