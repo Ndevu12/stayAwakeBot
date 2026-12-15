@@ -17,13 +17,13 @@ from tests.support.examination import EXAMINED, LEFT_OUT, ids_as_text, standing_
 
 
 def mains_scans(patterns: list[str], home: str, *, dated: bool = False, advisories: str | None = None,
-                printed: list[str] | None = None) -> list[dict]:
+                printed: list[str] | None = None, history: bool = False) -> list[dict]:
     """Scan each local target some patterns name with main's worker, named as main's run names it: with
     every matcher and nothing stood in for when given the advisory database's folder, else with the
     matchers the probes examine, stood in for as they stand them in. Takes the patterns, the home
-    folder, whether findings are dated, the database's folder and a list each line the worker
-    printed is added to. Returns main's results."""
-    options = ScanOptions(exclude_dirs=set(LEFT_OUT), date_findings=dated)
+    folder, whether findings are dated, the database's folder, a list each line the worker printed is
+    added to and whether history is read. Returns main's results."""
+    options = ScanOptions(exclude_dirs=set(LEFT_OUT), date_findings=dated, history=history)
     signatures = load_signatures()
     if advisories is None:
         signatures = {name: found for name, found in signatures.items() if name in EXAMINED}
@@ -39,16 +39,19 @@ def mains_scans(patterns: list[str], home: str, *, dated: bool = False, advisori
 
 
 def rusts_scans(tool: Path, patterns: list[str], home: str, *, dated: bool = False,
-                advisories: str | None = None, warned: list[str] | None = None) -> list[dict]:
+                advisories: str | None = None, warned: list[str] | None = None,
+                history: bool = False) -> list[dict]:
     """Scan each local target some patterns name with the engine's probe, run with the home folder
     main is given: with every matcher saw examines with when given the advisory database's folder.
-    Takes the probe, the patterns, the home folder, whether findings are dated, the database's folder
-    and a list each warning the probe gives is added to. Returns the engine's results."""
+    Takes the probe, the patterns, the home folder, whether findings are dated, the database's folder,
+    a list each warning the probe gives is added to and whether history is read. Returns the
+    engine's results."""
     with tempfile.TemporaryDirectory(prefix="saw-scan-config-") as folder:
         config = Path(folder) / "saw.yml"
         config.write_text("{}\n")
         request = {"patterns": patterns, "config": str(config), "matchers": list(EXAMINED),
                    "exclude_dirs": sorted(LEFT_OUT), "date_findings": dated, "registry": advisories is not None,
+                   "history": history,
                    "now": [time.time_ns() // 1000, int(datetime.now().astimezone().utcoffset().total_seconds())]}
         database = {} if advisories is None else {"SAW_ADVISORY_CACHE_DIR": advisories}
         answer = subprocess.run([str(tool)], input=json.dumps(request), capture_output=True, text=True,
