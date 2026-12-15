@@ -47,8 +47,10 @@ class TestTheDocumentMatchesTheReport(unittest.TestCase):
             CheckOutcome("OS-service persistence", "unknown", (unread,)),
             CheckOutcome("cached credentials", BLOCKED, (blocked,), "The keychain did not answer."),
         ]
-        document = hygiene.as_document(outcomes)
-        report = _flowed(issues)
+        processes = hygiene.document.live_process_scope_note()
+        with mock.patch.object(hygiene.document, "live_process_scope_note", return_value=processes):
+            document = hygiene.as_document(outcomes)
+            report = _flowed(issues)
         blob = json.dumps(document)
         for issue in issues:
             self.assertIn(issue.title, blob)

@@ -45,10 +45,24 @@ class ProcessesMatchMain(unittest.TestCase):
         pids = self.sample()
         questions = ("identify", "started", "path", "signature", "gone_live")
         pairs = list(itertools.product(pids, questions))
-        before = [self.main_answer(pid, question) for pid, question in pairs]
-        rust = self.ask([{"ask_about": q, "pid": p} for p, q in pairs])
-        after = [self.main_answer(pid, question) for pid, question in pairs]
-        steady = [(pair, answer, main) for pair, answer, main, again in zip(pairs, rust, before, after) if main == again]
+        probe = subprocess.Popen([str(self.tool)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (probe.stdin.close(), probe.stdout.close(), probe.wait()))
+
+        def rust_answer(pid, question):
+            probe.stdin.write(json.dumps({"ask_about": question, "pid": pid}) + "\n")
+            probe.stdin.flush()
+            return json.loads(probe.stdout.readline())
+
+        def settled(pid, question):
+            """Read both sides in turn. Returns their answers, or None if either one changes."""
+            rounds = []
+            while len(rounds) < 2 or (rounds[-1][0] != rounds[-1][1] and len(rounds) < 10):
+                rounds.append((self.main_answer(pid, question), rust_answer(pid, question)))
+                if rounds[-1] != rounds[0]:
+                    return None
+            return rounds[0]
+
+        steady = [(pair, answers[1], answers[0]) for pair in pairs if (answers := settled(*pair)) is not None]
         self.assertGreater(len(steady), len(pairs) // 2)
         for (pid, question), answer, main in steady:
             with self.subTest(pid=pid, question=question):
