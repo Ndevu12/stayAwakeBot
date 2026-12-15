@@ -12,18 +12,16 @@ import unittest
 
 from tests.support import samples
 from tests.support.gitrepo import GitSandbox
-from tests.support.isolation import environment_for
 from tests.support.planner_trees import write
 from tests.support.rust_probe import built_example
-from tests.support.scan_report_runs import entries, environment, kept_by_purpose, mains_run, reset, rusts_run
-from tests.test_rust_scan_output_files import _labelled
+from tests.support.scan_report_sides import BothSides
 
 _FLEET = 26
 _MANY_FILES = 201
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
-class ScanReportsAreDeliveredAsMainDeliversThem(GitSandbox):
+class ScanReportsAreDeliveredAsMainDeliversThem(BothSides, GitSandbox):
     maxDiff = None
 
     @classmethod
@@ -38,31 +36,6 @@ class ScanReportsAreDeliveredAsMainDeliversThem(GitSandbox):
         self.kept_home = self.home / ".local" / "state" / "saw" / "reports"
         self.clean = write(self.root / "targets" / "clean" / "index.js", "console.log('hello');\n").parent
         self.infected = samples.write_infected_project(self.root / "targets" / "infected" / "app").parent
-
-    def both(self, *argv: str, extra: dict = None, prepare=None, relabel: bool = True) -> dict:
-        """Run main's `saw scan` and the Rust one on a fresh output folder each, and require the same
-        streams, exit status and files. Takes the arguments, the case's variables, what to put in the
-        output folder first and whether to relabel main's Markdown. Returns main's run."""
-        sides = {}
-        for side in ("main", "rust"):
-            reset(self.out, self.kept_home)
-            self.out.mkdir()
-            self.home.mkdir(exist_ok=True)
-            if prepare:
-                prepare(self.out)
-            variables = environment({**environment_for(self.home), "TMPDIR": str(self.root)}, extra or {})
-            answer = (mains_run(list(argv), variables, self.out) if side == "main"
-                      else rusts_run(self.probe, list(argv), variables, self.out))
-            answer["kept"] = kept_by_purpose(answer, self.kept_home)
-            answer["files"] = entries(self.out)
-            sides[side] = answer
-        if relabel:
-            for found in [sides["main"]["files"], *(kept for _, kept in sides["main"]["kept"].values())]:
-                for name, entry in found.items():
-                    if name.endswith(".md") and entry[0] != "link":
-                        entry[1] = _labelled(entry[1])
-        self.assertEqual(sides["rust"], sides["main"])
-        return sides["main"]
 
     def test_a_clean_folder_and_an_infected_project_print_the_terminal_report(self):
         self.assertEqual(self.both(str(self.clean))["status"], 0)

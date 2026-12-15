@@ -110,7 +110,10 @@ fn every_byte_of_each_path_git_reports_is_kept() {
     let submodule = named(&repo, b"s\xff");
     fs::create_dir_all(&submodule).unwrap();
     init(&git, &submodule);
-    run_git(&git, &submodule, &["-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "--allow-empty", "-m", "c"], &[]);
+    let mut identity = fs::read(submodule.join(".git/config")).unwrap();
+    identity.extend_from_slice(b"[user]\n\tname = t\n\temail = t@t.invalid\n");
+    fs::write(submodule.join(".git/config"), identity).unwrap();
+    run_git(&git, &submodule, &["commit", "-q", "--allow-empty", "-m", "c"], &[]);
     run_git(&git, &repo, &["add", "--"], &[b"s\xff"]);
     let submodule_hook = submodule.join(".git/hooks/post-checkout");
     fs::write(&submodule_hook, "#!/bin/sh\n").unwrap();

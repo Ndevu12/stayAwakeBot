@@ -165,6 +165,18 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         }
         _ => {}
     }
+    let set = contexts::variables_a_caller_sets(inherited, request.env, request.operator_repository_variables);
+    if request.context.place() == contexts::Where::NoRepository {
+        if let Some(name) = contexts::refused_outside_a_repository(&set) {
+            return refuse(format!("runs outside any repository, so {} may not be set", name.to_string_lossy()));
+        }
+        if let Some(name) = contexts::variables_a_caller_drops(inherited, request.env).first() {
+            return refuse(format!("runs outside any repository, so {} may not be dropped", name.to_string_lossy()));
+        }
+    }
+    if set.iter().any(|name| name == contexts::PROGRAM_FOLDER_VARIABLE) {
+        return refuse(format!("a caller may not set {}", contexts::PROGRAM_FOLDER_VARIABLE));
+    }
     if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
         return refuse("paths are given only after `--`".into());
     }
