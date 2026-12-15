@@ -14,7 +14,6 @@ use saw_domains::host::credentials::stores::{object_paths, windows_removal};
 use saw_domains::host::credentials::{check_credentials, keychain_predicate, plaintext_finding, CredentialHost, HostSystem};
 use saw_domains::host::document::as_document;
 use saw_domains::host::outcome::{CheckOutcome, CheckState};
-use saw_git::environment_settings::canonical_key;
 use saw_git::operator_settings::SettingEntry;
 use saw_git::{Folders, Git};
 use saw_platform::credential_stores::{system_asker, SystemCredentialStores};
@@ -115,7 +114,6 @@ fn answer(request: &Value) -> Value {
         "repository_entries" => repository_settings(request),
         "helper_name" => json!(helper_name(&text(&request["value"]))),
         "scope" => json!(scope_reaches_github(&text(&request["value"]))),
-        "canonical_key" => json!(canonical_key(text(&request["value"]).as_bytes()).map(|key| String::from_utf8_lossy(&key).into_owned())),
         "reads_no_store" => json!(runs_a_helper_that_reads_no_store(&text(&request["value"]))),
         "object_paths" => json!(object_paths(&text(&request["value"]))),
         "windows_removal" => json!(windows_removal(&texts(&request["targets"]))),

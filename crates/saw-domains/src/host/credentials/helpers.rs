@@ -7,7 +7,7 @@ use saw_utils::characters::lowercase_text;
 use saw_utils::program_text::stripped;
 use saw_utils::shell_words::{split, Splitting};
 
-use super::settings::{environment_entries, names_git_locations, operator_entries, repeats_settings_variables, repository_entries};
+use super::settings::{operator_entries, operator_reach_unknown, repository_entries};
 use super::{CredentialHost, KeychainStore};
 
 /// One helper set up for github.com: where it was set, and the value that names it.
@@ -119,9 +119,7 @@ pub fn github_helpers_in(entries: &[SettingEntry]) -> PlaceHelpers {
 /// in repositories. Returns one entry per place, or none when the operator's settings could not be read.
 pub fn github_helpers(host: &CredentialHost, in_repositories: bool) -> Option<Vec<PlaceHelpers>> {
     let operator = operator_entries(host)?;
-    let environment = environment_entries(host).filter(|_| !repeats_settings_variables(host));
-    let environment_unknown = environment.is_none() || names_git_locations(host);
-    let environment = environment.unwrap_or_default();
+    let operator_unknown = operator_reach_unknown(host);
     let mut places: Vec<Option<Vec<SettingEntry>>> = vec![Some(Vec::new())];
     if in_repositories {
         places.extend(host.seeded_repositories.iter().map(|repo| repository_entries(host, repo)));
@@ -132,9 +130,9 @@ pub fn github_helpers(host: &CredentialHost, in_repositories: bool) -> Option<Ve
             .map(|local| {
                 let local_unknown = local.is_none();
                 let combined: Vec<SettingEntry> =
-                    operator.iter().chain(local.iter().flatten()).chain(environment.iter()).cloned().collect();
+                    operator.files.iter().chain(local.iter().flatten()).chain(operator.environment.iter()).cloned().collect();
                 let (helpers, reach_unknown) = github_helpers_in(&combined);
-                (helpers, reach_unknown || environment_unknown || local_unknown)
+                (helpers, reach_unknown || operator_unknown || local_unknown)
             })
             .collect(),
     )
