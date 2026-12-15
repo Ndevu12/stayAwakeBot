@@ -46,7 +46,7 @@ pub struct TargetResult {
     pub summary: TargetSummary,
     pub findings: Vec<Finding>,
     pub advisories: Vec<Finding>,
-    /// The notes, every file a note names as main holds its path.
+    /// The notes, every byte of each path a note names kept.
     pub notes: Vec<SurrogateText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub informational: Vec<Finding>,

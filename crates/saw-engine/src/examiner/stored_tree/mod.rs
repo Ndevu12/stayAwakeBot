@@ -56,8 +56,7 @@ impl<'a> StoredTree<'a> {
         }
     }
 
-    /// List every file HEAD holds under the folder the reading is kept to. Takes where to record
-    /// what could not be read. Returns their names, every byte kept.
+    /// List every file HEAD holds under the folder the reading is kept to, recording what could not be read.
     pub fn files(&self, gaps: &Gaps) -> Vec<FilePath> {
         let held = self.held(gaps);
         let Some(within) = self.within.as_ref().map(SurrogateText::code_points).filter(|within| !within.is_empty()) else { return held.listed.clone() };

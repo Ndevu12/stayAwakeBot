@@ -54,16 +54,14 @@ impl<'a> WentInQuestions<'a> {
         self.git(&["cat-file", OBJECT_SIZES], &[], Some(fed))
     }
 
-    /// Ask the last commit that wrote one line of a file. Takes the 1-based line and the path as main
-    /// holds it. Returns its id and date, or None.
+    /// Ask the id and date of the last commit that wrote one line of a file, the line counted from 1.
     pub fn line_last_written(&self, line: u64, path: &SurrogateText) -> Option<String> {
         let path = encoded(path)?;
         let followed = FollowedLine { line, path: &path };
         self.git_following(&["log", "-1", "-s", FORMAT, "HEAD", "--"], Some(followed))
     }
 
-    /// Ask the last commit that changed any of the files. Takes the paths as main holds them.
-    /// Returns its id and date, or None.
+    /// Ask the id and date of the last commit that changed any of the files.
     pub fn files_last_changed(&self, paths: &[SurrogateText]) -> Option<String> {
         self.git(&["log", "-1", FORMAT, "HEAD", "--"], &named(paths)?, None)
     }
@@ -103,8 +101,7 @@ impl<'a> WentInQuestions<'a> {
     }
 }
 
-/// Encode paths to the bytes git stores for them. Takes the paths main holds. Returns their
-/// bytes, or None when one holds a lone surrogate no byte stands for.
+/// Encode paths to the bytes git stores for them, None when one holds a lone surrogate no byte stands for.
 fn named(paths: &[SurrogateText]) -> Option<Vec<Vec<u8>>> {
     paths.iter().map(encoded).collect()
 }

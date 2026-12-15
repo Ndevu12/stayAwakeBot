@@ -1,4 +1,4 @@
-//! A file's path in a scanned folder, named as main names it: every byte of its name kept.
+//! A file's path in a scanned folder, every byte of its name kept.
 
 use std::cmp::Ordering;
 
@@ -13,30 +13,29 @@ pub struct FilePath {
 }
 
 impl FilePath {
-    /// Name a file by its path as main holds it. Takes the path. Returns the file's path.
+    /// Name a file by its exact path, each byte that is not UTF-8 a lone surrogate.
     pub fn new(exact: SurrogateText) -> FilePath {
         let shown = exact.with_surrogates_replaced();
         FilePath { exact, shown }
     }
 
-    /// Name a file by a path that is text. Takes the path. Returns the file's path.
+    /// Name a file by a path that is text.
     pub fn of_text(path: impl Into<String>) -> FilePath {
         let shown = path.into();
         FilePath { exact: SurrogateText::Text(shown.clone()), shown }
     }
 
-    /// Return the path as main holds it, every byte of each name kept. Returns it.
+    /// The exact path, every byte of each name kept.
     pub fn exact(&self) -> &SurrogateText {
         &self.exact
     }
 
-    /// Return the text the matchers test, each lone surrogate written as U+FFFD. Returns it.
+    /// The text the matchers test, each lone surrogate written as U+FFFD.
     pub fn shown(&self) -> &str {
         &self.shown
     }
 
-    /// Write text that starts with the path, as main's f-string writes it. Takes the text after the
-    /// path. Returns the whole text, every byte of the path kept.
+    /// Write the path followed by the given text, every byte of the path kept.
     pub fn exact_followed_by(&self, rest: &str) -> SurrogateText {
         let mut written = SurrogateTextBuilder::with_capacity(self.shown.len() + rest.len());
         written.push_view(self.exact.view());
@@ -44,8 +43,7 @@ impl FilePath {
         written.finish()
     }
 
-    /// Name a file in the same folder. Takes its name. Returns its path, every byte of the folder's
-    /// name kept.
+    /// Name a file of the given name in the same folder, every byte of the folder's name kept.
     pub fn beside(&self, name: &str) -> FilePath {
         let mut points = self.exact.code_points();
         let folder_end = points.iter().rposition(|point| *point == u32::from('/')).map_or(0, |slash| slash + 1);
@@ -61,7 +59,7 @@ impl PartialOrd for FilePath {
     }
 }
 
-/// Paths sort as main sorts its `str` paths: by code point.
+/// Paths sort by code point.
 impl Ord for FilePath {
     fn cmp(&self, other: &FilePath) -> Ordering {
         self.exact.view().points().cmp(other.exact.view().points())

@@ -223,8 +223,7 @@ pub fn remediation_of(verb: &str) -> Remediation {
     }
 }
 
-/// Start a finding of a signature at a path, every other field at its default. Takes the signature
-/// and the relative path. Returns the finding, at the path as main names it.
+/// Start a finding of a signature at a relative path, every other field at its default.
 pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
     Finding {
         signature_id: signature.id(),

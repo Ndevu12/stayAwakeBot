@@ -38,7 +38,7 @@ pub struct ResolvedDependency {
 }
 
 impl ResolvedDependency {
-    /// Return the bare file name of the declaring file, every byte kept. Returns it.
+    /// The bare file name of the declaring file, every byte kept.
     pub fn source_name(&self) -> SurrogateStr<'_> {
         self.source_path.exact().view().after_last('/')
     }

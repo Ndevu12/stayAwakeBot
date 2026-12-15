@@ -47,9 +47,7 @@ impl LocalTarget<'_> {
     }
 }
 
-/// Describe a link met on disk. Takes the folder's root and the link. Returns the link with the
-/// target it names, `?` when that cannot be read, and where it resolves to, each path as main holds
-/// it.
+/// Describe a link met on disk: the target it names, `?` when that cannot be read, and where it resolves to.
 fn on_disk(root: &Path, link: LinkMet) -> LinkOnDisk {
     let path = root.join(&link.path);
     LinkOnDisk {

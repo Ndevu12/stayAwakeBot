@@ -66,15 +66,13 @@ pub(super) fn proven(queries: &RepositoryQueries<'_>, root: &Path) -> Option<Vec
     )
 }
 
-/// Name the file a kept copy is a copy of. Takes the copy's path. Returns the path after the
-/// rollback folder, as main holds it.
+/// Name the file a kept copy is a copy of: the copy's path after the rollback folder.
 fn original_of(copy: &SurrogateText) -> SurrogateText {
     let skipped = ROLLBACK_FOLDER.chars().count() + 1;
     SurrogateText::from_code_points(copy.view().points().skip(skipped).collect())
 }
 
-/// Give the key under which two spellings of one path meet, as main's `path_key` gives it. Takes the
-/// path and whether the repository folds case. Returns the key, each lone surrogate kept.
+/// Give the key under which two spellings of one path meet, each lone surrogate kept.
 fn composed(path: &SurrogateText, folds: bool) -> SurrogateText {
     path.view().map_runs(|run| composed_path(run, folds))
 }

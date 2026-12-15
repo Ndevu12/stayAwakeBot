@@ -13,7 +13,7 @@ const LARGEST_COPY: u64 = 64 * 1024 * 1024;
 
 /// One file or link held under the rollback folder.
 pub(super) struct Held {
-    /// Its path relative to the repository, with forward slashes, as main holds it.
+    /// Its path relative to the repository, with forward slashes, every byte kept.
     pub path: SurrogateText,
     /// Its path relative to the repository, byte for byte.
     pub exact: PathBuf,

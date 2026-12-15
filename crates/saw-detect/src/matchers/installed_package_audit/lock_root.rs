@@ -53,8 +53,7 @@ impl LockRoot {
         LockRoot { root: owner.to_path_buf(), files }
     }
 
-    /// Find a lockfile on disk. Takes its path relative to the project. Returns where it is, or None
-    /// for a path no file can have.
+    /// Find a lockfile on disk by its path relative to the project, None for a path no file can have.
     fn place_of(&self, path: &FilePath) -> Option<PathBuf> {
         match self.files.iter().find(|(listed, _)| listed == path) {
             Some((_, place)) => Some(place.clone()),

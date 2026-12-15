@@ -18,14 +18,12 @@ pub fn top_level(queries: &RepositoryQueries<'_>) -> Option<Vec<u8>> {
     queries.output(&["rev-parse", "--show-toplevel"], Vec::new(), Vec::new())
 }
 
-/// List the paths the index names. Takes the queries. Returns them as main holds them, each byte
-/// that is not UTF-8 kept in a lone surrogate, or None when git could not say.
+/// List the paths the index names, each byte that is not UTF-8 kept in a lone surrogate, None when git could not say.
 pub fn index_paths(queries: &RepositoryQueries<'_>) -> Option<BTreeSet<SurrogateText>> {
     listed(queries, &["ls-files", "-z"])
 }
 
-/// List the paths HEAD stores. Takes the queries. Returns them as main holds them, or None when git
-/// could not say.
+/// List the paths HEAD stores, None when git could not say.
 pub fn head_paths(queries: &RepositoryQueries<'_>) -> Option<BTreeSet<SurrogateText>> {
     listed(queries, &["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"])
 }

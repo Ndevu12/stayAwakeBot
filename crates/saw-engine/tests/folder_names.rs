@@ -143,7 +143,7 @@ mod names_that_are_not_text {
     }
 
     #[test]
-    fn a_marker_behind_a_name_written_alike_is_found_at_the_path_main_names_it_by() {
+    fn a_marker_behind_a_name_written_alike_is_found_at_its_exact_path() {
         let isolated = Isolated::new("marker-behind-a-decoy").unwrap();
         let tree = isolated.folder("tree").unwrap();
         for (name, text) in [(&b"a\xff.js"[..], "marker"), (b"a\xfe.js", "decoy"), (b"a\xef\xbf\xbd.js", "decoy"), (b"d\xfe/x.js", "decoy"), (b"d\xff/x.js", "marker")] {

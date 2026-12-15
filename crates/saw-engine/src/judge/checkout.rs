@@ -26,7 +26,7 @@ pub struct RepositoryEvidence {
 /// A copy an older fix kept of a file it changed or took out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptCopy {
-    /// Where the copy is, relative to the repository, as main holds it.
+    /// Where the copy is, relative to the repository, every byte kept.
     pub path: SurrogateText,
     pub fix_committed: bool,
 }

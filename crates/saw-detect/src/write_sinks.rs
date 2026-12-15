@@ -87,9 +87,7 @@ fn reaches_exec(rest: &[&str]) -> bool {
     NESTED_CONTROL.contains(&head.as_str()) && (1..=rest.len()).any(|from| reaches_exec(&rest[from..]))
 }
 
-/// Tell whether a link lands where git runs code from. Takes where it lands and the paths the
-/// repository itself names for its hooks and settings, each as main holds it, a lone surrogate
-/// matching only itself. Returns the answer.
+/// Tell whether a link lands where git runs code from, given the paths the repository names for its hooks and settings.
 pub fn control_exec_sink(landing: &SurrogateText, known: &[SurrogateText]) -> bool {
     let folded = landing.view().lowercase();
     for named in known {

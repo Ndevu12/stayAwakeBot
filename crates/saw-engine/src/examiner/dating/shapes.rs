@@ -36,8 +36,7 @@ pub(super) fn is_plain(path: &SurrogateText) -> bool {
         && path.split_where(|point| point == u32::from('/')).into_iter().all(|part| !part.is_one_of(&["", ".", ".."]) && !names_git_folder(part))
 }
 
-/// Tell whether a path part names a `.git` folder on some system, each lone surrogate a character
-/// that is none of these names. Takes the part. Returns the answer.
+/// Tell whether a path part names a `.git` folder on some system, each lone surrogate a character none of them hold.
 fn names_git_folder(part: saw_utils::encodings::surrogate_text::SurrogateStr<'_>) -> bool {
     let mut folded = part.casefold().code_points();
     while folded.last().is_some_and(|point| *point == u32::from('.') || *point == u32::from(' ')) {

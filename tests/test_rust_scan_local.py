@@ -93,8 +93,7 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         self.assertTrue(main["error"])
 
     def write_names_written_alike(self, folder):
-        """Write a confirmed loader behind names that differ from a decoy's only in bytes that are not
-        UTF-8, or from a name holding U+FFFD, in a file and in a folder. Takes the folder."""
+        """Write a confirmed loader under names that differ from a decoy's in bytes that are not UTF-8 or in U+FFFD."""
         for name, text in ((b"a\xff.js", samples.loader_line()), (b"a\xfe.js", "module.exports = 1;\n"),
                            ("a\ufffd.js".encode(), "module.exports = 2;\n"), (b"d\xfe/x.js", "module.exports = 3;\n"),
                            (b"d\xff/x.js", samples.loader_line())):

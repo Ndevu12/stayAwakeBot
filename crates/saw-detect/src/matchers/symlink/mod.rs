@@ -16,7 +16,7 @@ use crate::signatures::Signature;
 use crate::write_sinks::{CONTROL_EXEC_LABEL, control_exec_sink, sink_label};
 use saw_utils::patterns::PatternError;
 
-/// One symlink a scan met on disk, each path as main holds it.
+/// One symlink a scan met on disk, every byte of each path kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkOnDisk {
     /// Its path, relative to the scanned folder.
@@ -40,9 +40,9 @@ pub enum Links {
     Stored(BTreeMap<String, Vec<String>>),
     /// Links met on disk, in the order the scan met them.
     OnDisk {
-        /// Where the folder resolves to, as main holds it.
+        /// Where the folder resolves to, every byte kept.
         root: SurrogateText,
-        /// The paths the repository names for its hooks and settings, as main holds them.
+        /// The paths the repository names for its hooks and settings, every byte kept.
         runs_from: Vec<SurrogateText>,
         /// The links.
         links: Vec<LinkOnDisk>,
@@ -103,8 +103,7 @@ impl SymlinkMatcher {
     }
 }
 
-/// Write the evidence for a link, as main's f-string writes it. Takes the target the link names and
-/// the words after it. Returns the evidence, every byte of the target kept.
+/// Write the evidence for a link: the target it names, every byte kept, then the given words.
 fn link_evidence(target: &SurrogateText, after: &str) -> SurrogateText {
     let mut written = SurrogateTextBuilder::default();
     written.push_str("symlink → ");

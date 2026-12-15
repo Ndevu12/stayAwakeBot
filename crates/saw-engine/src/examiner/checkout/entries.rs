@@ -35,8 +35,7 @@ fn list(folder: &Path, relative: &Path, enter: &dyn Fn(&Path) -> bool, found: &m
     }
 }
 
-/// Write a relative path with forward slashes, as main's `as_posix()` writes it. Takes the path.
-/// Returns the text, each byte of a name that is not UTF-8 kept in a lone surrogate.
+/// Write a relative path with forward slashes, each byte of a name that is not UTF-8 kept in a lone surrogate.
 pub(super) fn posix_text(relative: &Path) -> SurrogateText {
     let mut written = SurrogateTextBuilder::default();
     for (at, part) in relative.components().enumerate() {

@@ -63,8 +63,7 @@ impl PartialOrd for SurrogateText {
     }
 }
 
-/// Text sorts as Python sorts a `str`: by code point. The same code points held both ways sort Rust
-/// text first, which keeps the order whole where equality tells the two apart.
+/// Text sorts by code point, Rust text first where both hold the same code points.
 impl Ord for SurrogateText {
     fn cmp(&self, other: &SurrogateText) -> std::cmp::Ordering {
         let held_as_points = |text: &SurrogateText| matches!(text, SurrogateText::CodePoints(_));

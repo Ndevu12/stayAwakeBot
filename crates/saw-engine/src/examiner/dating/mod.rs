@@ -16,10 +16,7 @@ use history::History;
 
 const NAMED_AT_MOST: usize = 5;
 
-/// Date each finding from the repository's history: the commit a finding names, the commit that
-/// added its matched text, or the last commit that changed a file it reads. Takes the findings, the
-/// repository folder they were read from and the git to ask. Returns a note for each reason
-/// findings were left undated, every file it names as main holds its path.
+/// Date each finding from the repository's history and note each reason findings were left undated.
 pub fn date_findings(findings: &mut [Finding], repo: &Path, access: GitAccess<'_>) -> Vec<SurrogateText> {
     let mut history = History::new(access, repo);
     for finding in findings.iter_mut() {

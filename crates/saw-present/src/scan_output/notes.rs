@@ -15,9 +15,7 @@ pub fn stored_payloads(document: &ScanDocument) -> Vec<String> {
         .collect()
 }
 
-/// Gather the coverage notes, named by the targets that owe them when they are not true of every
-/// target. Takes the document. Returns the notes, each once, in the order first met, every file a
-/// note names as main holds its path.
+/// Gather the coverage notes once each, in the order first met, named by the targets owing them when not true of all.
 pub fn coverage_notes(document: &ScanDocument) -> Vec<SurrogateText> {
     let results = &document.results;
     let per_target: Vec<(&str, Vec<&SurrogateText>)> = results

@@ -186,8 +186,7 @@ impl Pattern {
         self.matches_code_points(&name.chars().map(u32::from).collect::<Vec<_>>())
     }
 
-    /// Tell whether a whole name matches, each code point matching only itself, a lone surrogate
-    /// included. Takes the name's code points.
+    /// Tell whether a whole name's code points match, each matching only itself, a lone surrogate included.
     pub fn matches_code_points(&self, name: &[u32]) -> bool {
         let (mut t, mut n) = (0, 0);
         let mut retry: Option<(usize, usize)> = None;

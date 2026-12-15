@@ -1,6 +1,4 @@
-//! Reads the folder a request on standard input names and prints each read's answer as JSON. Used
-//! to compare the engine's folder reading with main's. A name that is not UTF-8 is written, and read,
-//! as `{"bytes": hex}`.
+//! Reads the folder a request on standard input names and prints each answer as JSON, a non-UTF-8 name as `{"bytes": hex}`.
 
 use std::collections::BTreeSet;
 use std::io::Read;

@@ -73,9 +73,7 @@ impl Folder {
         &self.gaps
     }
 
-    /// List the files to read: the ones this reading was narrowed to, else every file the walk
-    /// finds, walking once. Returns their names, relative to the root and written with `/`, every
-    /// byte kept.
+    /// List the files to read: the ones this reading was narrowed to, else every file one walk finds, every byte kept.
     pub fn files(&self) -> Vec<FilePath> {
         self.names().listed.clone()
     }
