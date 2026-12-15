@@ -13,6 +13,7 @@ mod repr;
 mod serialization;
 mod shared;
 mod times;
+mod whole_number;
 
 pub use document::{Document, documents_in_memory};
 pub use shared::{Element, Shared};
