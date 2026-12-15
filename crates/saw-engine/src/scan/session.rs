@@ -68,6 +68,11 @@ impl ScanSession {
         }
     }
 
+    /// Remove what the run made in its scratch area. Returns a reason for each part left behind.
+    pub fn release(&self) -> Vec<String> {
+        self.sandbox.scratch().release()
+    }
+
     /// Return the warnings the advisory database gave, in order.
     pub fn warnings(&self) -> Vec<String> {
         self.warnings.borrow().clone()

@@ -8,6 +8,7 @@ use serde_json::Value as Json;
 use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
 use saw_cli::commands::scan::{self, ScanRun};
+use saw_platform::env::Environment;
 use saw_platform::sandbox::Isolated;
 use saw_utils::local_time::Now;
 
@@ -15,9 +16,13 @@ use saw_utils::local_time::Now;
 const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_seconds: 0 };
 
 fn run(isolated: &Isolated, argv: &[&str]) -> (String, String, u8) {
+    run_in(isolated.sandbox().env(), argv)
+}
+
+fn run_in(environment: &Environment, argv: &[&str]) -> (String, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW) };
+    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW) };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status)
@@ -90,4 +95,34 @@ fn an_alias_of_scan_names_the_scan_command() {
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused") };
     let (command, _) = commands::command_at(&commands::root(), &parsed.command);
     assert_eq!(command.name, "scan");
+}
+
+#[test]
+fn what_the_settings_ask_that_this_build_does_not_run_refuses_naming_it() {
+    let isolated = Isolated::new("scan-settings").unwrap();
+    let folder = project(&isolated);
+    for (settings, named) in [
+        ("external_audit: true", "the external audit the config turns on is"),
+        ("reports_dir: /tmp/reports", "the report files the config or the environment asks for are"),
+    ] {
+        let config = isolated.root().join("security.yml");
+        fs::write(&config, format!("settings:\n  {settings}\n")).unwrap();
+        let (out, err, status) = run(&isolated, &[folder.as_str(), "--json", "-c", config.to_str().unwrap()]);
+        assert_eq!((out.as_str(), status), ("", 3));
+        assert!(err.ends_with(&format!("saw scan: {named} not yet available in this build\n")), "{err}");
+    }
+    let mut variables = isolated.sandbox().env().os_variables().clone();
+    variables.insert("STAYAWAKE_REPORTS_DIR".into(), "/tmp/reports".into());
+    let (out, err, status) = run_in(&Environment::from_os_variables(variables), &[folder.as_str(), "--json"]);
+    assert_eq!((out.as_str(), status), ("", 3), "{err}");
+}
+
+#[test]
+fn a_scan_leaves_nothing_in_the_temporary_folder() {
+    let isolated = Isolated::new("scan-scratch").unwrap();
+    let folder = project(&isolated);
+    let (_, err, status) = run(&isolated, &[folder.as_str(), "--json"]);
+    assert_eq!(status, 0, "{err}");
+    let left: Vec<_> = fs::read_dir(isolated.root().join("tmp")).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+    assert!(left.is_empty(), "{left:?} {err}");
 }

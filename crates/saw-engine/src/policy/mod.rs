@@ -51,6 +51,7 @@ pub struct Policy {
     signatures: Signatures,
     allowlist: Vec<Value>,
     configured_local_targets: Result<Vec<String>, String>,
+    reports_dir: Option<Value>,
 }
 
 impl Policy {
@@ -82,6 +83,11 @@ impl Policy {
     /// Return the allowlist rules.
     pub fn allowlist(&self) -> &[Value] {
         &self.allowlist
+    }
+
+    /// Return the folder the config's settings name for report files, if any.
+    pub fn reports_dir(&self) -> Option<&Value> {
+        self.reports_dir.as_ref()
     }
 
     /// Return the local paths and patterns the config names for a run that names none. Returns
@@ -142,6 +148,7 @@ fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Polic
         options,
         signatures,
         configured_local_targets,
+        reports_dir: setting("reports_dir").filter(Value::is_truthy),
     })
 }
 
