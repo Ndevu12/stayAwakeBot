@@ -31,8 +31,14 @@ SOURCE_CITATION = re.compile(r"\b\w+\.(?:c|h|py)\b|\blines? \d|\(\d{3,4}(?:-\d{3
                              r"|\bgit v?2\.\d|\bv\d+\.\d+\.\d+")
 LONGEST_DOC = 2
 LIMIT = re.compile(r"\b(?:not|never|cannot|can't|could not|yet|stand-in|rather than|instead of)\b", re.I)
-PYTHON_NAME = re.compile(r"python", re.I)
-PYTHON_IN_DOC = re.compile(r"\bPython\b|\bos\.path\b|\bPurePosixPath\b|\bPath\(|\bos\.fs(?:de|en)code\b|\bfnmatch\b")
+GENERAL_WORDS = ("paths", "path", "text", "string", "str", "bytes", "sorted", "sort", "joined", "join", "normpath", "os",
+                 "style", "like", "way", "form", "view", "holds", "reads", "writes")
+PYTHON_NAME = re.compile(rf"python_(?:{'|'.join(GENERAL_WORDS)})(?![a-z0-9])|(?<![a-z0-9])(?:{'|'.join(GENERAL_WORDS)})_python"
+                         rf"|Python(?:{'|'.join(w.capitalize() for w in GENERAL_WORDS)})(?![a-z])", re.I)
+PYTHON_BEHAVIOUR = ("as Python", "the way Python", "Python's", "Python holds", "Python reads", "Python writes",
+                    "Python sorts", "os.path", "PurePosixPath", "Path(", "os.fsdecode", "os.fsencode", "fnmatch",
+                    "as main does", "as main's")
+PYTHON_IN_DOC = re.compile("|".join(rf"(?<!\w){re.escape(phrase)}" for phrase in PYTHON_BEHAVIOUR))
 TAKES_RETURNS = re.compile(r"(?:^|[.!?]\s)\s*(?:Takes|Returns) ")
 RUST_LITERAL = re.compile(r"r(#*)\".*?\"\1|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])'")
 
