@@ -51,7 +51,7 @@ pub struct Policy {
     signatures: Signatures,
     allowlist: Vec<Value>,
     configured_local_targets: Result<Vec<String>, String>,
-    reports_dir: Option<Value>,
+    reports_dir: Result<Option<String>, String>,
 }
 
 impl Policy {
@@ -85,9 +85,10 @@ impl Policy {
         &self.allowlist
     }
 
-    /// Return the folder the config's settings name for report files, if any.
-    pub fn reports_dir(&self) -> Option<&Value> {
-        self.reports_dir.as_ref()
+    /// Return the folder the config's settings name for report files, if any. Returns the notice
+    /// for a setting that is not text.
+    pub fn reports_dir(&self) -> Result<Option<&str>, &str> {
+        self.reports_dir.as_ref().map(Option::as_deref).map_err(String::as_str)
     }
 
     /// Return the local paths and patterns the config names for a run that names none. Returns
@@ -136,6 +137,10 @@ fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Polic
     };
     let signatures = load_signatures(signatures_path.as_deref()).map_err(|error| notices.push(format!("error: {}", error.0))).ok()?;
     let configured_local_targets = local_targets(read.contents.as_ref()).ok_or_else(|| unusable(&read.path, "targets"));
+    let reports_dir = match setting("reports_dir").filter(Value::is_truthy) {
+        None => Ok(None),
+        Some(folder) => folder.as_text().map(|text| Some(text.to_string())).ok_or_else(|| unusable(&read.path, "reports_dir")),
+    };
     let jobs = match request.switches.jobs {
         Some(count) => Some(count),
         None => worker_count(setting("jobs").as_ref()).map_err(|()| notices.push(unusable(&read.path, "jobs"))).ok()?,
@@ -148,7 +153,7 @@ fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Polic
         options,
         signatures,
         configured_local_targets,
-        reports_dir: setting("reports_dir").filter(Value::is_truthy),
+        reports_dir,
     })
 }
 
