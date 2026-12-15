@@ -1,7 +1,13 @@
-//! `saw scan`: the command line it accepts.
+//! `saw scan`: the command line it accepts, and its run.
+
+mod nothing_found;
+mod run;
+mod unported;
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;
+
+pub use run::{ScanRun, run};
 
 /// Return the `scan` command.
 pub fn command() -> Command {

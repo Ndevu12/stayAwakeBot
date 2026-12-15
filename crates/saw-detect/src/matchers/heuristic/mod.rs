@@ -28,14 +28,10 @@ static CONCEALMENT_CHARACTER: LazyLock<Result<Pattern, PatternError>> =
 fn compiled(pattern: &'static LazyLock<Result<Pattern, PatternError>>) -> Result<&'static Pattern, PatternError> {
     pattern.as_ref().map_err(Clone::clone)
 }
-fn threshold_of(signature: &Signature) -> i64 {
+fn threshold_of(signature: &Signature) -> Result<i64, MatcherError> {
     match signature.get("threshold") {
-        Some(Value::Integer(value)) => *value,
-        Some(Value::UnboundedInteger(value)) => if value.is_negative() { i64::MIN } else { i64::MAX },
-        Some(Value::Float(value)) => value.trunc() as i64,
-        Some(Value::Bool(value)) => i64::from(*value),
-        Some(Value::Text(text)) => text.trim_matches(is_space).parse().unwrap_or(DEFAULT_THRESHOLD),
-        _ => DEFAULT_THRESHOLD,
+        None => Ok(DEFAULT_THRESHOLD),
+        Some(value) => value.whole_number().ok_or_else(|| MatcherError::Unscannable(format!("the threshold of {} is not a whole number", signature.id()))),
     }
 }
 
@@ -62,9 +58,9 @@ impl HeuristicMatcher {
         HeuristicMatcher { analyze, corroborators, all_signatures }
     }
 
-    fn oversized_line(&self, target: &dyn Target, path: &str, signature: &Signature, loader_check: &ContentCheck) -> Result<Option<MatchedFinding>, PatternError> {
+    fn oversized_line(&self, target: &dyn Target, path: &str, signature: &Signature, loader_check: &ContentCheck) -> Result<Option<MatchedFinding>, MatcherError> {
         let Some(text) = target.read_text(path) else { return Ok(None) };
-        let threshold = threshold_of(signature);
+        let threshold = threshold_of(signature)?;
         let long = split_lines(&text).into_iter().enumerate().map(|(index, line)| (index as u64 + 1, line.chars().count())).find(|(_, length)| *length as i64 > threshold);
         let Some((line, length)) = long else { return Ok(None) };
         if is_generated_context(path)? {
@@ -82,7 +78,7 @@ impl HeuristicMatcher {
         // that ran past its budget has no answer main lacks, so it stops the scan.
         let verdict = match (self.analyze)(&text, &ext, false) {
             Err(AnalysisError::PastTheLastCodePoint(_)) => None,
-            Err(AnalysisError::Pattern(error)) => return Err(error),
+            Err(AnalysisError::Pattern(error)) => return Err(error.into()),
             Ok(verdict) => verdict,
         };
         Ok(verdict.map(|reason| emit(signature, path, format!("line {line}: {length} chars; {reason}"), Some(line))))

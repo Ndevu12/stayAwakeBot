@@ -35,3 +35,21 @@ def _shown(finding: dict) -> dict:
     if finding.get("evidence"):
         finding["evidence"] = _LONE_SURROGATE.sub("�", finding["evidence"])
     return finding
+
+
+_MAGIC_EXTS = (".woff2", ".woff", ".ttf", ".otf", ".eot", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".wasm",
+               ".pdf")
+
+
+def _hex(raw):
+    return None if raw is None else raw.hex()
+
+
+def snapshot(target) -> dict:
+    """Read a target the way the matcher probe takes it. Takes the target. Returns its files, texts, bytes and
+    source windows."""
+    files = list(target.iter_files())
+    reads = {rel: {str(limit): _hex(target.read_bytes(rel, limit=limit)) for limit in (512, 1_000_001)}
+             for rel in files if rel.lower().endswith(_MAGIC_EXTS)}
+    return {"files": files, "texts": {rel: target.read_text(rel) for rel in files}, "bytes": reads,
+            "windows": {rel: [list(window) for window in target.read_source_windows(rel)] for rel in files}}
