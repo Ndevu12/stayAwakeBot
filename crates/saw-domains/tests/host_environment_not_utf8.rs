@@ -153,13 +153,13 @@ fn a_settings_count_that_is_not_utf8_leaves_the_reach_unknown() {
 }
 
 #[test]
-fn a_helper_set_in_the_environment_with_bytes_that_are_not_utf8_is_seen() {
+fn a_helper_set_in_the_environment_with_bytes_that_are_not_utf8_leaves_the_reach_unknown() {
     let isolated = Isolated::new("not-utf8-config-parameters").unwrap();
     if !has_git(&isolated) {
         return;
     }
     let parameters = variables_with(&isolated, &[("GIT_CONFIG_PARAMETERS", not_utf8(b"'credential.helper=!ev\xffil'"))]);
-    assert_eq!(operator_reach(&isolated, parameters), Some((vec!["!ev\u{fffd}il".to_string()], false)));
+    assert_eq!(operator_reach(&isolated, parameters), Some((Vec::new(), true)));
     let counted = variables_with(
         &isolated,
         &[
@@ -168,7 +168,7 @@ fn a_helper_set_in_the_environment_with_bytes_that_are_not_utf8_is_seen() {
             ("GIT_CONFIG_VALUE_0", not_utf8(b"!ev\xffil")),
         ],
     );
-    assert_eq!(operator_reach(&isolated, counted), Some((vec!["!ev\u{fffd}il".to_string()], false)));
+    assert_eq!(operator_reach(&isolated, counted), Some((Vec::new(), true)));
 }
 
 #[test]

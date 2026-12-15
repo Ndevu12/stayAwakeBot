@@ -6,6 +6,7 @@ pub mod attributes;
 pub mod blob_copies;
 pub mod blob_ids;
 pub mod contexts;
+pub mod environment_settings;
 pub mod exec_paths;
 pub mod exec_surface;
 pub mod git_dir_pointers;

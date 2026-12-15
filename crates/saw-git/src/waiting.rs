@@ -6,34 +6,60 @@ use std::path::{Path, PathBuf};
 
 use crate::Git;
 use crate::exec_surface::config::{MAX_INCLUDE_DEPTH, list_config_file};
+use crate::git_dir_pointers::{common_dir_as_git_reads, gitfile_target_as_git_reads};
+use saw_platform::files::{Follow, head_and_tail};
 
 pub const MAX_WAIT_FILES: usize = 256;
 
-/// Tell whether every git command in a repository would wait on its configuration. Takes the git
-/// handle and the repository. Returns the answer, false when it cannot be said.
+/// Whether every git command in a repository would wait on its configuration, `HEAD` or `commondir`.
 pub fn config_waits(git: &Git, start: &Path) -> bool {
     let Some(git_dir) = plain_git_dir(start) else { return false };
-    let common = if fs::symlink_metadata(git_dir.join("commondir")).is_ok() {
-        match followed(&git_dir.join("commondir"), "") {
-            Some(common) => common,
-            None => return false,
+    match git_would_treat_as_git_directory(&git_dir) {
+        GitDirectoryReading::Waits => true,
+        GitDirectoryReading::NotOne => false,
+        GitDirectoryReading::Common(common) => {
+            let mut budget = MAX_WAIT_FILES;
+            owned_by_this_user(&git_dir) && waits_on(git, &common.join("config"), &mut HashSet::new(), &mut budget, 0) == Some(true)
         }
-    } else {
-        git_dir
-    };
-    let mut budget = MAX_WAIT_FILES;
-    waits_on(git, &common.join("config"), &mut HashSet::new(), &mut budget, 0) == Some(true)
+    }
 }
 
 fn plain_git_dir(start: &Path) -> Option<PathBuf> {
     let top = fs::canonicalize(start).ok()?;
     let dot_git = top.join(".git");
-    let git_dir = match fs::symlink_metadata(&dot_git) {
-        Ok(found) if found.is_dir() => dot_git,
-        Ok(_) => followed(&dot_git, "gitdir:")?,
-        Err(_) => top,
-    };
-    (is_git_directory(&git_dir) && owned_by_this_user(&git_dir)).then_some(git_dir)
+    match fs::symlink_metadata(&dot_git) {
+        Ok(found) if found.is_dir() => Some(dot_git),
+        Ok(_) => gitfile_target_as_git_reads(&dot_git),
+        Err(_) => Some(top),
+    }
+}
+
+/// What git finds when it reads a folder for a git directory.
+enum GitDirectoryReading {
+    /// A git directory, and the common directory it shares.
+    Common(PathBuf),
+    /// git opening `HEAD` or `commondir` waits for a writer.
+    Waits,
+    /// No git directory.
+    NotOne,
+}
+
+/// What git's `is_git_directory` finds in a folder.
+fn git_would_treat_as_git_directory(path: &Path) -> GitDirectoryReading {
+    let head = path.join("HEAD");
+    if is_pipe_at_name(&head) {
+        return GitDirectoryReading::Waits;
+    }
+    if !git_accepts_head(&head) {
+        return GitDirectoryReading::NotOne;
+    }
+    if matches!(git_opens(&path.join("commondir")), GitOpens::AWait) {
+        return GitDirectoryReading::Waits;
+    }
+    match common_dir_as_git_reads(path) {
+        Some(common) if common.join("objects").is_dir() && common.join("refs").is_dir() => GitDirectoryReading::Common(common),
+        _ => GitDirectoryReading::NotOne,
+    }
 }
 
 #[cfg(unix)]
@@ -63,7 +89,7 @@ fn followed(pointer: &Path, prefix: &str) -> Option<PathBuf> {
     fs::canonicalize(pointer.parent()?.join(value)).ok()
 }
 
-/// Tell whether a path is a git directory. Takes the path. Returns the answer.
+/// Whether a path is a git directory, read as main reads it.
 pub fn is_git_directory(path: &Path) -> bool {
     let common = if fs::symlink_metadata(path.join("commondir")).is_ok() {
         followed(&path.join("commondir"), "")
@@ -85,6 +111,67 @@ fn valid_head(head: &Path) -> bool {
     matches!(word.len(), 40 | 64) && word.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// The most bytes of `HEAD` git reads.
+const MOST_HEAD_BYTES_READ: u64 = 255;
+
+/// The hex digits that start a detached `HEAD`.
+const SHORTEST_ID_DIGITS: usize = 40;
+
+/// Whether git's `validate_headref` accepts a `HEAD`.
+fn git_accepts_head(head: &Path) -> bool {
+    if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
+        return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
+    }
+    let Ok((bytes, _)) = head_and_tail(head, MOST_HEAD_BYTES_READ, Follow::NoLinks) else { return false };
+    if let Some(named) = bytes.strip_prefix(b"ref:") {
+        let named = named.iter().position(|byte| !matches!(byte, b'\t' | b'\n' | b'\r' | b' ')).map_or(&[][..], |first| &named[first..]);
+        if named.starts_with(b"refs/") {
+            return true;
+        }
+    }
+    bytes.get(..SHORTEST_ID_DIGITS).is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+}
+
+/// What git, run by saw, meets when it opens a path to read it.
+enum GitOpens {
+    /// Something it waits on: a pipe, or its own standard output.
+    AWait,
+    /// A path each process sees as its own, opened by git on git's own descriptors.
+    ItsOwnView,
+    /// A file that saw and git both see the same.
+    SharedFile,
+}
+
+/// What git, run by saw, meets when it opens a path to read it.
+fn git_opens(path: &Path) -> GitOpens {
+    match crate::settled_paths::per_process_path_reached(path) {
+        Some(reached) if names_git_standard_output(&reached) && fs::metadata(path).is_ok_and(|found| !found.is_dir()) => GitOpens::AWait,
+        Some(_) => GitOpens::ItsOwnView,
+        None if is_pipe(path) => GitOpens::AWait,
+        None => GitOpens::SharedFile,
+    }
+}
+
+/// Whether a per-process path is the opening process's standard output (Linux only).
+#[cfg(target_os = "linux")]
+fn names_git_standard_output(reached: &Path) -> bool {
+    use std::path::Component;
+    let parts: Vec<&str> = reached
+        .components()
+        .filter_map(|part| match part {
+            Component::Normal(name) => Some(name.to_str().unwrap_or("\u{fffd}")),
+            Component::ParentDir => Some(".."),
+            Component::RootDir | Component::CurDir | Component::Prefix(_) => None,
+        })
+        .collect();
+    matches!(parts.as_slice(), ["dev", "stdout"] | ["dev", "fd", "1"] | ["proc", "self" | "thread-self", "fd", "1"])
+}
+
+#[cfg(not(target_os = "linux"))]
+fn names_git_standard_output(_reached: &Path) -> bool {
+    false
+}
+
 #[cfg(unix)]
 fn is_pipe(path: &Path) -> bool {
     use std::os::unix::fs::FileTypeExt;
@@ -96,12 +183,25 @@ fn is_pipe(_path: &Path) -> bool {
     false
 }
 
+#[cfg(unix)]
+fn is_pipe_at_name(path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_fifo())
+}
+
+#[cfg(not(unix))]
+fn is_pipe_at_name(_path: &Path) -> bool {
+    false
+}
+
 fn waits_on(git: &Git, path: &Path, examined: &mut HashSet<PathBuf>, budget: &mut usize, depth: usize) -> Option<bool> {
     if depth > MAX_INCLUDE_DEPTH {
         return None;
     }
-    if is_pipe(path) {
-        return Some(true);
+    match git_opens(path) {
+        GitOpens::AWait => return Some(true),
+        GitOpens::ItsOwnView => return None,
+        GitOpens::SharedFile => {}
     }
     let key = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if examined.contains(&key) {
