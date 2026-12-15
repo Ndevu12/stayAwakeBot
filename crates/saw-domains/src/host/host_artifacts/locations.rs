@@ -36,7 +36,7 @@ pub fn shown(path: &Path) -> String {
     path.display().to_string()
 }
 
-fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
+pub fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
     let env = &host.environment;
     let mut roots: Vec<PathBuf> = DECLARED_PREFIXES
         .iter()
@@ -60,7 +60,7 @@ fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
 /// Tell whether a declared prefix may be acted on: absolute and already written in its normal form.
 /// Takes the prefix as Python's text, its code points, and whether the rules are Windows'. Returns
 /// the answer.
-fn usable_prefix(points: &[u32], windows: bool) -> bool {
+pub fn usable_prefix(points: &[u32], windows: bool) -> bool {
     if points.iter().all(|point| char::from_u32(*point).is_some_and(char::is_whitespace)) {
         return false;
     }
