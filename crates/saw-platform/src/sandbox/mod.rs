@@ -7,6 +7,7 @@ pub mod stores;
 pub mod write;
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -58,7 +59,7 @@ impl Isolated {
         let made = scratch::make_unique_folder(&parent, &format!("saw-sandbox-{}-", scratch::slug(name)))?;
         let root = fs::canonicalize(made)?;
         let home = root.join("home");
-        let mut variables = BTreeMap::new();
+        let mut variables: BTreeMap<OsString, OsString> = BTreeMap::new();
         for (key, folder) in [
             ("HOME", home.clone()),
             ("XDG_CONFIG_HOME", home.join(".config")),
@@ -67,12 +68,12 @@ impl Isolated {
             ("TMPDIR", root.join("tmp")),
         ] {
             fs::create_dir_all(&folder)?;
-            variables.insert(key.to_string(), folder.display().to_string());
+            variables.insert(key.into(), folder.into_os_string());
         }
-        if let Ok(path) = std::env::var("PATH") {
-            variables.insert("PATH".to_string(), path);
+        if let Some(path) = std::env::var_os("PATH") {
+            variables.insert("PATH".into(), path);
         }
-        Ok(Isolated { sandbox: Sandbox::new(Environment::from_variables(variables)), root })
+        Ok(Isolated { sandbox: Sandbox::new(Environment::from_os_variables(variables)), root })
     }
 
     /// Return the private root.

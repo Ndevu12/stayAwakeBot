@@ -11,7 +11,7 @@ fn main() -> Result<(), String> {
     let mut lines = io::stdin().lock().lines();
     let folders_line = lines.next().ok_or("no folders")?.map_err(|e| e.to_string())?;
     let (hooks, neutral) = folders_line.split_once('\t').ok_or("folders are hooks<TAB>neutral")?;
-    let inherited: BTreeMap<String, String> = std::env::vars().collect();
+    let inherited: BTreeMap<std::ffi::OsString, std::ffi::OsString> = saw_platform::env::Environment::from_process().os_variables().clone();
     let git = Git::new(Folders { empty_hooks: hooks.into(), neutral: neutral.into() }, inherited);
     let mut out = io::stdout();
     for line in lines {

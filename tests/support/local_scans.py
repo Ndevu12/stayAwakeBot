@@ -4,7 +4,10 @@ import json
 import os
 import subprocess
 import tempfile
+import time
+from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 from stayawake.bots.security import resolution
 from stayawake.bots.security.service.workers import LocalScanJob, scan_local
@@ -13,27 +16,43 @@ from stayawake.bots.security.targets.base import ScanOptions
 from tests.support.examination import EXAMINED, LEFT_OUT, ids_as_text, standing_in_as_the_probes_do
 
 
-def mains_scans(patterns: list[str], home: str, *, dated: bool = False) -> list[dict]:
-    """Scan each local target some patterns name with main's worker, named as main's run names it.
-    Takes the patterns, the home folder and whether findings are dated. Returns main's results."""
+def mains_scans(patterns: list[str], home: str, *, dated: bool = False, advisories: str | None = None,
+                printed: list[str] | None = None) -> list[dict]:
+    """Scan each local target some patterns name with main's worker, named as main's run names it: with
+    every matcher and nothing stood in for when given the advisory database's folder, else with the
+    matchers the probes examine, stood in for as they stand them in. Takes the patterns, the home
+    folder, whether findings are dated, the database's folder and a list each line the worker
+    printed is added to. Returns main's results."""
     options = ScanOptions(exclude_dirs=set(LEFT_OUT), date_findings=dated)
-    signatures = {name: found for name, found in load_signatures().items() if name in EXAMINED}
-    with standing_in_as_the_probes_do(home):
+    signatures = load_signatures()
+    if advisories is None:
+        signatures = {name: found for name, found in signatures.items() if name in EXAMINED}
+    setting = (standing_in_as_the_probes_do(home) if advisories is None
+               else mock.patch.dict(os.environ, {"HOME": home, "SAW_ADVISORY_CACHE_DIR": advisories}))
+    with setting:
         scopes = resolution.resolve_local_targets(patterns, options)
         scans = [scan_local(LocalScanJob(scope, str(scope.label).replace(home, "~"), options, signatures, []))
                  for scope in scopes]
+    if printed is not None:
+        printed.extend(line for scan in scans for line in scan.diagnostics.splitlines())
     return [ids_as_text(json.loads(json.dumps(scan.result.to_dict()))) for scan in scans]
 
 
-def rusts_scans(tool: Path, patterns: list[str], home: str, *, dated: bool = False) -> list[dict]:
+def rusts_scans(tool: Path, patterns: list[str], home: str, *, dated: bool = False,
+                advisories: str | None = None, warned: list[str] | None = None) -> list[dict]:
     """Scan each local target some patterns name with the engine's probe, run with the home folder
-    main is given. Takes the probe, the patterns, the home folder and whether findings are dated.
-    Returns the engine's results."""
+    main is given: with every matcher saw examines with when given the advisory database's folder.
+    Takes the probe, the patterns, the home folder, whether findings are dated, the database's folder
+    and a list each warning the probe gives is added to. Returns the engine's results."""
     with tempfile.TemporaryDirectory(prefix="saw-scan-config-") as folder:
         config = Path(folder) / "saw.yml"
         config.write_text("{}\n")
         request = {"patterns": patterns, "config": str(config), "matchers": list(EXAMINED),
-                   "exclude_dirs": sorted(LEFT_OUT), "date_findings": dated}
+                   "exclude_dirs": sorted(LEFT_OUT), "date_findings": dated, "registry": advisories is not None,
+                   "now": [time.time_ns() // 1000, int(datetime.now().astimezone().utcoffset().total_seconds())]}
+        database = {} if advisories is None else {"SAW_ADVISORY_CACHE_DIR": advisories}
         answer = subprocess.run([str(tool)], input=json.dumps(request), capture_output=True, text=True,
-                                check=True, env={**os.environ, "HOME": home})
+                                check=True, env={**os.environ, "HOME": home, **database})
+    if warned is not None:
+        warned.extend(answer.stderr.splitlines())
     return json.loads(answer.stdout)

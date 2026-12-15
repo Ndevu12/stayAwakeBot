@@ -36,6 +36,8 @@ pub enum Value {
     Map(Shared<(Value, Value)>),
     Set(Shared<Value>),
     Pair(Rc<(Value, Value)>),
+    /// A key archiver's object reference, which only a binary property list holds.
+    Uid(u64),
 }
 
 impl Value {
@@ -136,7 +138,7 @@ impl Value {
             Value::Bytes(bytes) => !bytes.is_empty(),
             Value::List(items) | Value::Set(items) => !items.is_empty(),
             Value::Map(entries) => !entries.is_empty(),
-            Value::UnboundedInteger(_) | Value::Date(_) | Value::DateTime(_) | Value::Time(_) | Value::Pair(_) => true,
+            Value::UnboundedInteger(_) | Value::Date(_) | Value::DateTime(_) | Value::Time(_) | Value::Pair(_) | Value::Uid(_) => true,
         }
     }
 }

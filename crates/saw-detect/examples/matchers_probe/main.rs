@@ -5,9 +5,7 @@
 mod advisories;
 mod dependency_audit;
 mod git_exec;
-#[cfg(unix)]
 mod installed;
-#[cfg(unix)]
 mod installed_package_audit;
 mod git_history;
 mod obfuscation;
@@ -52,7 +50,7 @@ fn scan_answer(request: &Json) -> Json {
         Err(error) => return json!({"error": error.0}),
     };
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
-    let corroborators = || Corroborators::new(Box::new(move |_| exec_sink));
+    let corroborators = || Corroborators::new(Box::new(move |_| Ok(exec_sink)));
     let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();
     let name = request["matcher"].as_str().unwrap_or_default();
     let matcher: Box<dyn Matcher> = match name {
@@ -108,13 +106,9 @@ fn main() {
         let answer = match request["kind"].as_str() {
             Some("scan") => scan_answer(&request),
             Some("signatures") => signatures_answer(&request),
-            #[cfg(unix)]
             Some("installed") => installed::installed_answer(&request),
-            #[cfg(unix)]
             Some("installed_layout") => installed::layout_answer(&request),
-            #[cfg(unix)]
             Some("dependency_cache") => installed::dependency_cache_answer(&request),
-            #[cfg(unix)]
             Some("installed-package-audit") => installed_package_audit::audit_answer(&request),
             Some("advisory-corpus") => advisories::corpus_answer(&request),
             Some("advisory-status") => advisories::status_answer(&request),

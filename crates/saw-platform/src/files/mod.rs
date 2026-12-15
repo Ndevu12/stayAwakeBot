@@ -4,10 +4,13 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
+mod access;
 mod disk;
 mod error_names;
 mod error_reason;
+mod execute_access;
 mod glob;
+mod path_glob;
 pub mod presence;
 mod top_down;
 mod walk;
@@ -15,11 +18,14 @@ mod windows;
 #[cfg(any(unix, windows))]
 mod path_text;
 
+pub use access::user_may_write;
 pub use disk::{Disk, LocalDisk};
 pub use error_names::error_kind_name;
 pub use error_reason::error_reason;
+pub use execute_access::may_execute;
 pub use glob::glob;
-pub use top_down::walk_folders;
+pub use path_glob::glob_under;
+pub use top_down::{walk_folders, walk_tree};
 pub use walk::{walk, LinkMet, Walk};
 pub use windows::{windows, Window};
 #[cfg(any(unix, windows))]

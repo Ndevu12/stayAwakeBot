@@ -39,7 +39,7 @@ fn main() -> Result<(), String> {
         neutral: scratch.new_dir("git neutral", None).map_err(|error| error.to_string())?.join("dir"),
     };
     std::fs::create_dir_all(&folders.neutral).map_err(|error| error.to_string())?;
-    let git = Git::new(folders, sandbox.env().variables().clone());
+    let git = Git::new(folders, sandbox.env().os_variables().clone());
     let root = PathBuf::from(request["root"].as_str().ok_or("root")?);
     let whole = Folder::new(root, "folder".into(), request["within"].as_str().map(String::from), &options);
     let folder = match request["include_only"].as_array() {

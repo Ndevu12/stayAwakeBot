@@ -1,14 +1,18 @@
-//! Plans the local targets a request on standard input names, scans each as main's worker does with
-//! the matchers that need no advisory store, and prints each target's result in main's form. Used
-//! to compare the engine's scan of local targets with main's.
+//! Plans the local targets a request on standard input names, scans each as main's worker does, and
+//! prints each target's result in main's form: with every matcher saw examines with when the request
+//! asks for the registry, else with the matchers that need no advisory store, stood in for as main's
+//! tests stand them in. Used to compare the engine's scan of local targets with main's.
 
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use serde_json::Value as Json;
 
+use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::signatures::Signature;
+use saw_engine::examiner::registry::{MatcherInputs, every_matcher};
 use saw_engine::examiner::local::GitAccess;
 use saw_engine::planner::LocalPlanner;
 use saw_engine::policy::{PolicyRequest, ScanOptions, Switches, resolve};
@@ -37,8 +41,9 @@ fn main() -> Result<(), String> {
         switches: Switches::default(),
     });
     let policy = resolution.policy.ok_or_else(|| resolution.notices.join("; "))?;
+    let registry = request["registry"].as_bool() == Some(true);
     let examined = texts(&request["matchers"]);
-    let signatures = policy.signatures().only(|name| examined.iter().any(|kept| kept == name));
+    let signatures = policy.signatures().only(|name| registry || examined.iter().any(|kept| kept == name));
     let every: Vec<Signature> = signatures.every_signature().into_iter().cloned().collect();
     let options = ScanOptions {
         exclude_dirs: texts(&request["exclude_dirs"]).into_iter().collect::<BTreeSet<_>>(),
@@ -48,7 +53,7 @@ fn main() -> Result<(), String> {
         scan_build_outputs: false,
         deep: false,
         history: request["history"].as_bool() == Some(true),
-        dependency_advisories: false,
+        dependency_advisories: registry,
         external_audit: false,
     };
     let sandbox = Sandbox::new(Environment::from_process());
@@ -58,11 +63,24 @@ fn main() -> Result<(), String> {
         neutral: scratch.new_dir("git neutral", None).map_err(|error| error.to_string())?.join("dir"),
     };
     std::fs::create_dir_all(&folders.neutral).map_err(|error| error.to_string())?;
-    let git = Git::new(folders, sandbox.env().variables().clone());
+    let git = Git::new(folders, sandbox.env().os_variables().clone());
     let home = sandbox.env().home();
     let planner = LocalPlanner::new(&git, None, home.clone(), &options);
     let plan = planner.resolve_local_targets(&texts(&request["patterns"])).map_err(|error| error.to_string())?;
-    let matchers = matchers(&every);
+    let matchers = if registry {
+        every_matcher(&MatcherInputs {
+            every_signature: &every,
+            environment: sandbox.env(),
+            advisories: sandbox.stores().advisories(),
+            now: Now {
+                utc_microseconds: i128::from(request["now"][0].as_i64().unwrap_or_default()),
+                local_offset_seconds: request["now"][1].as_i64().unwrap_or_default(),
+            },
+            warn: Rc::new(|warning| eprintln!("{warning}")),
+        })
+    } else {
+        matchers(&every)
+    };
     let scan = LocalScan {
         planner: &planner,
         options: &options,

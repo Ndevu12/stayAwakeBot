@@ -71,7 +71,7 @@ fn answer(case: &Value, view: &OwnView) -> Value {
 
 fn main() -> Result<(), String> {
     let mut out = io::stdout();
-    let inherited = Environment::from_process().variables().clone();
+    let inherited = Environment::from_process().os_variables().clone();
     for line in io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
         let case: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;

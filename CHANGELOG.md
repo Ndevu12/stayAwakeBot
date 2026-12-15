@@ -25,6 +25,9 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- The credential audit no longer advises removing a cached GitHub token that git may still use.
+- A scan no longer reads as clean when git would wait on a repository's settings and saw skips it:
+  each git command it did not run is listed as a gap, and the files on disk are still checked.
 - A merge commit flagged for adding code of its own now says whether it added lines to files a side
   already had or brought in new files. (#2081)
 

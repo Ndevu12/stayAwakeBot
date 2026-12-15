@@ -75,3 +75,19 @@ fn a_settings_file_request_reads_named_configuration_only() {
     let named = Request::new(Context::OperatorConfig, None, &["config", "--file", "/nonexistent/config", "--get", "x"]);
     assert!(reads_named_configuration_only(&named));
 }
+
+#[test]
+fn a_settings_file_read_in_a_repository_is_refused() {
+    let mut request = Request::new(Context::OperatorConfig, Some(Path::new("/nonexistent/repo")), &["config", "--get-regexp", "x"]);
+    request.settings_file = Some(Path::new("/nonexistent/config"));
+    let refused = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new());
+    assert!(matches!(refused, Err(GitError::Refused(_))));
+}
+
+#[test]
+fn a_named_settings_read_in_a_repository_still_reads_that_repository() {
+    let repo = Path::new("/nonexistent/repo");
+    for args in [&["config", "--file", "/nonexistent/config", "--get", "x"][..], &["config", "--global", "--get", "x"], &["config", "--blob", "HEAD:x", "--get", "x"]] {
+        assert!(!reads_named_configuration_only(&Request::new(Context::Untrusted, Some(repo), args)), "{args:?}");
+    }
+}

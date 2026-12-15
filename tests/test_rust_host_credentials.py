@@ -99,6 +99,9 @@ class CredentialCheckMatchesMain(ProbeCase):
         git_dir = (home / f"{name}-gitdir") if pointer else (repo / ".git")
         git_dir.mkdir(parents=True)
         repo.mkdir(exist_ok=True)
+        for folder in ("objects", "refs"):
+            (git_dir / folder).mkdir()
+        (git_dir / "HEAD").write_text("ref: refs/heads/main\n")
         (git_dir / "config").write_text(config)
         if worktree is not None:
             (git_dir / "config.worktree").write_text(worktree)
@@ -138,6 +141,8 @@ class CredentialCheckMatchesMain(ProbeCase):
             self.home(bus=unlocked),
             self.home(bus={**collections("/a/one")}),
             self.home(files={".git-credentials": "https://u:t@gitlab.com\n"}),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = libsecret\n", env={"GIT_CONFIG_SYSTEM": os.devnull}),
+            self.home(bus=found, gitconfig="[credential]\n\thelper = libsecret\n", env={"GIT_CONFIG_GLOBAL": os.devnull}),
         ]
         in_repo = self.home(bus=found, gitconfig="[credential]\n\thelper = store\n", repos=("plain", "linked", "gone"))
         self.repository(in_repo, "plain", "[credential]\n\thelper = libsecret\n")
@@ -161,6 +166,186 @@ class CredentialCheckMatchesMain(ProbeCase):
                 self.assertEqual(answer, self.main_answer(request))
         self.assertLessEqual({"cached-github-keychain", "cached-github-keychain-unread", "git-credentials-plaintext"},
                              {issue["id"] for answer in answers for issue in answer["issues"]})
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads a mode-000 settings file")
+    def test_a_repository_settings_file_git_cannot_read_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        for name in ("locked", "a\nb"):
+            with self.subTest(name=name):
+                request = self.home(bus=found, repos=(name,))
+                self.repository(request, name, "[credential]\n\thelper = libsecret\n")
+                settings = Path(request["env"]["HOME"], name, ".git", "config")
+                settings.chmod(0)
+                self.addCleanup(settings.chmod, 0o600)
+                self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
+
+    def assert_main_calls_it_unused_and_the_rebuild_cannot_tell(self, request):
+        """Assert main reads a settings file it could not read as holding nothing, and the rebuild
+        says it could not tell. Takes the request."""
+        [mains] = self.main_answer(request)["issues"]
+        self.assertEqual(mains["id"], "cached-github-keychain")
+        self.assertIn("Git does not read it, so it looks unused.", mains["detail"])
+        [answer] = self.probe_with_path([request])
+        [rusts] = answer["issues"]
+        self.assertEqual(rusts["id"], "cached-github-keychain")
+        self.assertIn("Could not tell whether HTTPS auth is in use", rusts["detail"])
+        self.assertNotIn("Git does not read it", rusts["detail"])
+
+    def test_repository_settings_that_are_not_a_regular_file_leave_https_use_unknown_where_main_calls_it_unused(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        for kind in ("folder", "pipe"):
+            with self.subTest(kind=kind):
+                request = self.home(bus=found, repos=("odd",))
+                self.repository(request, "odd", "")
+                settings = Path(request["env"]["HOME"], "odd", ".git", "config")
+                settings.unlink()
+                settings.mkdir() if kind == "folder" else os.mkfifo(settings)
+                self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
+
+    def test_repository_settings_reached_through_the_process_folder_leave_https_use_unknown_where_main_calls_it_unused(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        for kind in ("gitdir", "config"):
+            with self.subTest(kind=kind):
+                request = self.home(bus=found, repos=("planted",))
+                planted = Path(request["neutral"])
+                (planted / "g").mkdir()
+                (planted / "g" / "config").write_text("[credential]\n\thelper = !evil-helper\n")
+                (planted / "cfg").write_text("[credential]\n\thelper = !evil-helper\n")
+                repo = Path(request["env"]["HOME"], "planted")
+                if kind == "gitdir":
+                    repo.mkdir()
+                    (repo / ".git").write_text("gitdir: /proc/self/cwd/g\n")
+                else:
+                    self.repository(request, "planted", "")
+                    (repo / ".git" / "config").unlink()
+                    (repo / ".git" / "config").symlink_to("/proc/self/cwd/cfg")
+                self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
+
+    def test_a_helper_only_an_included_repository_file_sets_leaves_https_use_unknown_as_in_main(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found, repos=("included",))
+        self.repository(request, "included", "[include]\n\tpath = extra\n")
+        Path(request["env"]["HOME"], "included", ".git", "extra").write_text("[credential]\n\thelper = !evil-helper\n")
+        [mains] = self.main_answer(request)["issues"]
+        [answer] = self.probe_with_path([request])
+        for issue in (mains, *answer["issues"]):
+            self.assertIn("Could not tell whether HTTPS auth is in use", issue["detail"])
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads a mode-000 settings file")
+    def test_a_home_settings_file_git_cannot_read_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found, gitconfig="[credential]\n\thelper = libsecret\n")
+        settings = Path(request["env"]["HOME"], ".gitconfig")
+        settings.chmod(0)
+        self.addCleanup(settings.chmod, 0o600)
+        self.assert_main_calls_it_unused_and_the_rebuild_cannot_tell(request)
+
+    def test_a_home_reached_through_a_linked_folder_names_main_paths_byte_for_byte(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        found = {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+        request = self.home(bus=found, gitconfig="[credential]\n\thelper = store\n",
+                            files={".git-credentials": "https://u:t@github.com\n"}, repos=("plain", "linked"))
+        self.repository(request, "plain", "[credential]\n\thelper = libsecret\n")
+        self.repository(request, "linked", "[extensions]\n\tworktreeConfig = true\n",
+                        worktree="[credential]\n\thelper = cache\n", pointer=True)
+        home = Path(request["env"]["HOME"])
+        link = home.parent / "linked-home"
+        link.symlink_to(home, target_is_directory=True)
+        request["env"]["HOME"] = str(link)
+        request["repos"] = [str(link / "plain"), str(link / "linked")]
+        [answer] = self.probe_with_path([request])
+        self.assertEqual(answer, self.main_answer(request))
+        for repo in request["repos"]:
+            with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True):
+                expected = [list(entry) for entry in credentials._repository_entries(Path(repo))]
+            self.assertTrue(expected)
+            [entries] = self.probe_with_path([{**request, "question": "repository_entries", "repo": repo}])
+            self.assertEqual(entries, expected)
+        self.assertEqual(self.main_origins(request, request["repos"][0]), [f"file:{link}/plain/.git/config"])
+
+    def main_origins(self, request, repo):
+        """List the origins main gives a repository's own settings. Takes the request and the
+        repository. Returns them."""
+        with mock.patch.dict(os.environ, {**without_answer_variables(os.environ), **request["env"]}, clear=True):
+            return [origin for origin, _, _ in credentials._repository_entries(Path(repo))]
+
+    def assert_main_calls_it_unused_and_the_rebuild_says(self, request, rebuild_says):
+        """Assert main calls the cached token unused, and the rebuild says what it says instead.
+        Takes the request and the rebuild's sentence."""
+        [mains] = self.main_answer(request)["issues"]
+        self.assertIn("Git does not read it, so it looks unused.", mains["detail"])
+        [answer] = self.probe_with_path([request])
+        [rusts] = answer["issues"]
+        self.assertEqual(rusts["id"], mains["id"])
+        self.assertIn(rebuild_says, rusts["detail"])
+
+    def plant_git_directory(self, folder, helper):
+        """Make a git directory git takes, setting a helper. Takes its folder and the helper."""
+        for name in ("objects", "refs"):
+            (folder / name).mkdir(parents=True)
+        (folder / "HEAD").write_text("ref: refs/heads/main\n")
+        (folder / "config").write_text(f"[credential]\n\thelper = {helper}\n")
+
+    def found_store(self):
+        login = "/org/freedesktop/secrets/collection/login"
+        return {**collections(login), **locked(login, "false"), SEARCH: f"([objectpath '{login}/1'],)\n"}
+
+    def test_git_directory_pointers_read_as_git_reads_them_find_the_helper_main_misses(self):
+        for kind in ("gitfile", "commondir"):
+            with self.subTest(kind=kind):
+                request = self.home(bus=self.found_store(), repos=("pointed",))
+                repo = Path(request["env"]["HOME"], "pointed")
+                repo.mkdir()
+                if kind == "gitfile":
+                    self.plant_git_directory(repo / "wt ", "libsecret")
+                    (repo / ".git").write_text("gitdir: wt \n")
+                else:
+                    self.plant_git_directory(repo.parent / "c2 ", "libsecret")
+                    (repo / "g").mkdir()
+                    (repo / "g" / "HEAD").write_text("ref: refs/heads/main\n")
+                    (repo / "g" / "commondir").write_text("../../c2 \n")
+                    (repo / ".git").write_text("gitdir: g\n")
+                self.assert_main_calls_it_unused_and_the_rebuild_says(request, "HTTPS auth is IN USE")
+
+    def test_a_git_folder_with_a_head_that_is_not_canonical_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        request = self.home(bus=self.found_store(), repos=("parent/child",))
+        home = Path(request["env"]["HOME"])
+        self.plant_git_directory(home / "parent" / ".git", "libsecret")
+        child = home / "parent" / "child" / ".git"
+        self.plant_git_directory(child, "")
+        (child / "config").write_text("")
+        (child / "HEAD").write_text(" " + "a" * 40 + "\n")
+        self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
+
+    def test_a_git_directory_named_in_the_environment_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        request = self.home(bus=self.found_store())
+        planted = Path(request["env"]["HOME"], "planted")
+        self.plant_git_directory(planted, "libsecret")
+        request["env"]["GIT_DIR"] = str(planted)
+        self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
+
+    def test_repositories_on_branches_with_non_ascii_or_long_names_read_as_main_reads_them(self):
+        for branch in ("fix-\u00e9", "feat/\u65e5\u672c\u8a9e", "/".join(["segment-" * 10] * 4)):
+            with self.subTest(branch=branch[:20]):
+                request = self.home(bus=self.found_store(), repos=("named",))
+                self.repository(request, "named", "[credential]\n\thelper = libsecret\n")
+                Path(request["env"]["HOME"], "named", ".git", "HEAD").write_text(f"ref: refs/heads/{branch}\n", encoding="utf-8")
+                [answer] = self.probe_with_path([request])
+                self.assertEqual(answer, self.main_answer(request))
+                self.assertIn("HTTPS auth is IN USE", answer["issues"][0]["detail"])
+
+    def test_an_operator_include_through_the_process_folder_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        request = self.home(bus=self.found_store(), gitconfig="[include]\n\tpath = /proc/self/cwd/planted\n")
+        self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
+
+    def test_a_relative_global_settings_file_leaves_https_use_unknown_where_main_calls_it_unused(self):
+        request = self.home(bus=self.found_store(), env={"GIT_CONFIG_GLOBAL": "planted/gitconfig"})
+        self.assert_main_calls_it_unused_and_the_rebuild_says(request, "Could not tell whether HTTPS auth is in use")
 
     def test_a_secret_store_run_by_gnome_keyring_counts_as_searching_locked_items(self):
         program = self.work / "gnome-keyring-daemon"

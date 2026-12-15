@@ -3,6 +3,7 @@
 pub mod session_bus;
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::files::{read_regular, Follow};
@@ -62,7 +63,7 @@ pub struct Manager {
     pub platform: Platform,
     pub program: PathBuf,
     pub account: Option<u32>,
-    pub env: Option<BTreeMap<String, String>>,
+    pub env: Option<BTreeMap<OsString, OsString>>,
 }
 
 impl Manager {

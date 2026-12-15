@@ -28,7 +28,7 @@ impl RecordPlaces {
         let mut inherited: BTreeMap<String, String> = isolated.sandbox().env().variables().clone();
         inherited.insert(XDG_CACHE_HOME.into(), isolated.root().join(cache).display().to_string());
         let folder = Stores::new(&Environment::from_variables(inherited.clone())).records_folder();
-        RecordPlaces { git: Git::new(folders, inherited), isolated, folder }
+        RecordPlaces { git: Git::new(folders, saw_platform::env::os_variables_from(&inherited)), isolated, folder }
     }
 
     fn records(&self) -> Records<'_> {

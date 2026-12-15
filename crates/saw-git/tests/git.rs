@@ -3,6 +3,7 @@
 #![cfg(unix)]
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -15,7 +16,7 @@ struct GitFixture {
     isolated: saw_platform::sandbox::Isolated,
     root: PathBuf,
     folders: Folders,
-    inherited: BTreeMap<String, String>,
+    inherited: BTreeMap<OsString, OsString>,
 }
 
 impl GitFixture {
@@ -23,7 +24,7 @@ impl GitFixture {
         let isolated = saw_platform::sandbox::Isolated::new(name).unwrap();
         let root = isolated.root().to_path_buf();
         let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-        let inherited = isolated.sandbox().env().variables().clone();
+        let inherited = isolated.sandbox().env().os_variables().clone();
         GitFixture { isolated, root, folders, inherited }
     }
 
@@ -40,7 +41,7 @@ impl GitFixture {
         repo
     }
 
-    fn identity(&self) -> BTreeMap<String, String> {
+    fn identity(&self) -> BTreeMap<OsString, OsString> {
         let mut env = self.inherited.clone();
         for (key, value) in [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid"),
                              ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")] {
@@ -150,6 +151,29 @@ fn a_repository_whose_configuration_would_wait_is_not_asked_and_is_recorded() {
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(pass.stalled().len(), 2);
     assert!(pass.stalled()[0].starts_with("git rev-parse was not run"));
+}
+
+#[test]
+fn a_recording_keeps_what_its_own_work_did_not_run() {
+    let sandbox = GitFixture::new("waits-recorded");
+    let repo = sandbox.repo();
+    disown(&repo);
+    fs::remove_file(repo.join(".git/config")).unwrap();
+    sandbox.isolated.pipe("repo/.git/config").unwrap();
+    let git = git_of(&sandbox);
+    let pass = Pass::default();
+    let ask = |args: &[&str]| git.run_in(&pass, &Request::new(Context::Untrusted, Some(&repo), args)).is_err();
+    assert!(ask(&["log", "-1"]));
+    let ((inner, asked), outer) = stalls_recorded(|| {
+        assert!(ask(&["rev-parse", "HEAD"]));
+        stalls_recorded(|| ask(&["ls-files"]))
+    });
+    assert!(inner);
+    let said = |sub: &str| format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display());
+    assert_eq!(outer, [said("rev-parse")]);
+    assert_eq!(asked, [said("ls-files")]);
+    assert_eq!(pass.stalled(), [said("log"), said("rev-parse"), said("ls-files")]);
+    assert!(stalls_recorded(|| ()).1.is_empty());
 }
 
 #[test]

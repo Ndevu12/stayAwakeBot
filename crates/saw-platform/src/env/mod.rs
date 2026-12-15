@@ -1,10 +1,19 @@
 //! Reads the environment variables saw uses.
 
+mod home;
+mod names;
+
+pub use names::environment_key;
+
 use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
 use saw_utils::characters::is_space;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::numbers::{float_from_text, int_from_text};
+
+use crate::os_text::{os_string_of_text, os_text};
 
 pub const GH_SECURITY_TOKEN: &str = "GH_SECURITY_TOKEN";
 pub const GITHUB_TOKEN: &str = "GITHUB_TOKEN";
@@ -35,16 +44,23 @@ pub const PAGER: &str = "PAGER";
 pub const NO_STREAM: &[&str] = &["STAYAWAKE_NO_STREAM", "NO_STREAM"];
 pub const STREAM: &str = "STAYAWAKE_STREAM";
 
+/// Hold variables given in Rust text in the operating system's form. Takes them. Returns them.
+pub fn os_variables_from(variables: &BTreeMap<String, String>) -> BTreeMap<OsString, OsString> {
+    variables.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect()
+}
+
 const RUNNER_MARKERS: &[&str] = &[GITHUB_ACTIONS, GITLAB_CI, CIRCLECI, BUILDKITE, RUNNER_OS];
 
-/// The environment saw reads, held as a snapshot.
+/// The environment saw reads, held in a snapshot: every variable in the operating system's form,
+/// and those whose name and value are UTF-8 in Rust text.
 #[derive(Debug, Clone, Default)]
 pub struct Environment {
+    os_variables: BTreeMap<OsString, OsString>,
     variables: BTreeMap<String, String>,
 }
 
-fn truthy(value: Option<&str>) -> bool {
-    !matches!(value.unwrap_or("").to_lowercase().as_str(), "" | "0" | "false" | "no" | "off")
+fn truthy(value: Option<SurrogateText>) -> bool {
+    value.is_some_and(|value| !value.view().lowercase().view().is_one_of(&["0", "false", "no", "off"]))
 }
 
 /// Read an account id from text as Python's `int` reads it. Takes the text. Returns the id, or none
@@ -56,33 +72,82 @@ pub fn account_id(text: &str) -> Option<u32> {
 impl Environment {
     /// Take a snapshot of this process's environment. Returns it.
     pub fn from_process() -> Environment {
-        Environment { variables: std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect() }
+        Environment::from_os_variables(std::env::vars_os())
     }
 
     /// Make an environment from given variables. Takes them. Returns the environment.
     pub fn from_variables(variables: BTreeMap<String, String>) -> Environment {
-        Environment { variables }
+        Environment::from_os_variables(os_variables_from(&variables))
     }
 
-    /// Return every variable, as given.
+    /// Make an environment from variables in the operating system's form, each name keyed the way
+    /// `os.environ` keys it, a later variable replacing an earlier one of the same key. Takes them.
+    /// Returns the environment.
+    pub fn from_os_variables(given: impl IntoIterator<Item = (OsString, OsString)>) -> Environment {
+        let os_variables: BTreeMap<OsString, OsString> = given.into_iter().map(|(name, value)| (environment_key(&name), value)).collect();
+        let variables = os_variables
+            .iter()
+            .filter_map(|(name, value)| Some((name.to_str()?.to_string(), value.to_str()?.to_string())))
+            .collect();
+        Environment { os_variables, variables }
+    }
+
+    /// Return every variable whose name and value are UTF-8, as given.
     pub fn variables(&self) -> &BTreeMap<String, String> {
         &self.variables
     }
 
+    /// Return every variable in the operating system's form.
+    pub fn os_variables(&self) -> &BTreeMap<OsString, OsString> {
+        &self.os_variables
+    }
+
+    /// Read one variable in the operating system's form. Takes its name. Returns the value, or none
+    /// when it is unset.
+    pub fn os_value(&self, name: &str) -> Option<&OsStr> {
+        self.os_variables.get(&environment_key(OsStr::new(name))).map(OsString::as_os_str)
+    }
+
+    /// Read one variable as Python's `os.environ` holds it. Takes its name. Returns the value, or
+    /// none when it is unset.
+    pub fn text(&self, name: &str) -> Option<SurrogateText> {
+        self.os_value(name).map(os_text)
+    }
+
+    /// Read one variable that names a path, trimmed as `get` trims. Takes its name. Returns the
+    /// path, or none when it is unset or blank.
+    pub fn path(&self, name: &str) -> Option<PathBuf> {
+        os_string_of_text(&self.trimmed_text(name)?).map(PathBuf::from)
+    }
+
+    /// Read one variable that names a path, untrimmed. Takes its name. Returns the path, or none when
+    /// it is unset or empty.
+    pub fn untrimmed_path(&self, name: &str) -> Option<PathBuf> {
+        self.os_value(name).filter(|value| !value.is_empty()).map(PathBuf::from)
+    }
+
     /// Read one variable, trimmed. Takes its name. Returns the value, or none when it is unset or blank.
     pub fn get(&self, name: &str) -> Option<String> {
-        let value = self.variables.get(name)?.trim_matches(is_space);
+        let value = self.variables.get(environment_key(OsStr::new(name)).to_str()?)?.trim_matches(is_space);
         (!value.is_empty()).then(|| value.to_string())
+    }
+
+    /// Read one variable as `os.environ` holds it, trimmed as `get` trims. Takes its name. Returns
+    /// the value, or none when it is unset or blank.
+    pub fn trimmed_text(&self, name: &str) -> Option<SurrogateText> {
+        let text = self.text(name)?;
+        let trimmed = text.view().trim_where(|point| char::from_u32(point).is_some_and(is_space));
+        (!trimmed.is_empty()).then(|| trimmed.to_text())
     }
 
     /// Tell whether any of the variables holds a value. Takes their names. Returns the answer.
     pub fn any_set(&self, names: &[&str]) -> bool {
-        names.iter().any(|name| self.get(name).is_some())
+        names.iter().any(|name| self.trimmed_text(name).is_some())
     }
 
     /// Return the home folder as Python's `expanduser("~")` finds it.
     pub fn home(&self) -> PathBuf {
-        home_of(&self.variables)
+        home::home_of(&self.os_variables)
     }
 
     /// Tell whether this is an ephemeral CI runner. Returns the answer.
@@ -91,7 +156,7 @@ impl Environment {
     }
 
     fn has_persistent_home(&self) -> bool {
-        let home = self.get("HOME").map(PathBuf::from).unwrap_or_else(|| self.home());
+        let home = self.path("HOME").unwrap_or_else(|| self.home());
         let Ok(entries) = std::fs::read_dir(home.join(".ssh")) else { return false };
         entries.flatten().any(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -124,17 +189,17 @@ impl Environment {
 
     /// Tell whether colour is switched off.
     pub fn no_color(&self) -> bool {
-        self.get(NO_COLOR).is_some()
+        self.trimmed_text(NO_COLOR).is_some()
     }
 
     /// Tell whether colour is forced on.
     pub fn clicolor_force(&self) -> bool {
-        truthy(self.get(CLICOLOR_FORCE).as_deref())
+        truthy(self.trimmed_text(CLICOLOR_FORCE))
     }
 
     /// Tell whether this runs under CI.
     pub fn is_ci(&self) -> bool {
-        truthy(self.get(CI).as_deref())
+        truthy(self.trimmed_text(CI))
     }
 
     /// Tell whether live output was asked off.
@@ -144,12 +209,12 @@ impl Environment {
 
     /// Tell whether live output was asked for.
     pub fn stream_forced(&self) -> bool {
-        truthy(self.get(STREAM).as_deref())
+        truthy(self.trimmed_text(STREAM))
     }
 
     /// Tell whether saw's git hooks are switched off.
     pub fn hook_disabled(&self) -> bool {
-        truthy(self.get(SAW_HOOK_DISABLED).as_deref())
+        truthy(self.trimmed_text(SAW_HOOK_DISABLED))
     }
 
     /// Return the time a hook scan may take, in seconds. Takes the hook event. Returns zero for no
@@ -166,47 +231,21 @@ impl Environment {
 
     /// Return the configuration folder base.
     pub fn xdg_config_home(&self) -> PathBuf {
-        self.get(XDG_CONFIG_HOME).map(PathBuf::from).unwrap_or_else(|| self.home().join(".config"))
+        self.path(XDG_CONFIG_HOME).unwrap_or_else(|| self.home().join(".config"))
     }
 
     /// Return the cache folder base.
     pub fn xdg_cache_home(&self) -> PathBuf {
-        self.get(XDG_CACHE_HOME).map(PathBuf::from).unwrap_or_else(|| self.home().join(".cache"))
+        self.path(XDG_CACHE_HOME).unwrap_or_else(|| self.home().join(".cache"))
     }
 
     /// Return the state folder base.
     pub fn xdg_state_home(&self) -> PathBuf {
-        self.get(XDG_STATE_HOME).map(PathBuf::from).unwrap_or_else(|| self.home().join(".local").join("state"))
+        self.path(XDG_STATE_HOME).unwrap_or_else(|| self.home().join(".local").join("state"))
     }
 
     /// Return the autorun baseline file given in the environment, or none.
     pub fn autorun_baseline_path(&self) -> Option<PathBuf> {
-        self.get(SAW_AUTORUN_BASELINE).map(PathBuf::from)
+        self.path(SAW_AUTORUN_BASELINE)
     }
-}
-
-#[cfg(unix)]
-fn home_of(variables: &BTreeMap<String, String>) -> PathBuf {
-    let home = match variables.get("HOME") {
-        Some(home) => home.clone(),
-        None => crate::account::home_folder().map(|p| p.display().to_string()).unwrap_or_else(|| "~".into()),
-    };
-    let trimmed = home.trim_end_matches('/');
-    PathBuf::from(if trimmed.is_empty() { "/" } else { trimmed })
-}
-
-#[cfg(windows)]
-fn home_of(variables: &BTreeMap<String, String>) -> PathBuf {
-    if let Some(profile) = variables.get("USERPROFILE") {
-        return PathBuf::from(profile);
-    }
-    match (variables.get("HOMEDRIVE"), variables.get("HOMEPATH")) {
-        (drive, Some(path)) => PathBuf::from(format!("{}{}", drive.map(String::as_str).unwrap_or(""), path)),
-        _ => PathBuf::from("~"),
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-fn home_of(_variables: &BTreeMap<String, String>) -> PathBuf {
-    PathBuf::from("~")
 }

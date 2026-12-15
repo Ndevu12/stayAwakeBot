@@ -25,14 +25,14 @@ fn stand_in_dependency_cache(resolved: &str) -> bool {
 
 fn stand_in_saws_own_hooks() -> SawsOwnHooks {
     SawsOwnHooks {
-        claims_to_be_saws: Box::new(|text| text.contains("STAND-IN SAW HOOK")),
-        is_exactly_saws: Box::new(|text| text.contains("STAND-IN UNALTERED")),
+        claims_to_be_saws: Box::new(|text| Ok(text.contains("STAND-IN SAW HOOK"))),
+        is_exactly_saws: Box::new(|text| Ok(text.contains("STAND-IN UNALTERED"))),
     }
 }
 
 /// Build the matchers. Takes every signature. Returns them.
 pub fn matchers(every: &[Signature]) -> MatcherSet {
-    let corroborators = || Corroborators::new(Box::new(|_| false));
+    let corroborators = || Corroborators::new(Box::new(|_| Ok(false)));
     let built: Vec<Box<dyn Matcher>> = vec![
         Box::new(ContentMatcher::new(corroborators())),
         Box::new(FilenameMatcher),

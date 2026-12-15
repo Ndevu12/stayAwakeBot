@@ -111,6 +111,7 @@ fn type_name(value: &Value) -> &'static str {
         Value::Map(_) => "dict",
         Value::Set(_) => "set",
         Value::Pair(_) => "tuple",
+        Value::Uid(_) => "UID",
     }
 }
 

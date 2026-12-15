@@ -82,7 +82,6 @@ impl Target for Repository<'_> {
         }
     }
 
-    #[cfg(unix)]
     fn installed_place(&self) -> Option<&saw_detect::dependencies::installed::ScanPlace> {
         None
     }
@@ -151,11 +150,11 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
         Err(error) => return json!({"error": error.to_string()}),
     };
     let _ = std::fs::create_dir_all(&folders.neutral);
-    let git = Git::new(folders, sandbox.env().variables().clone());
+    let git = Git::new(folders, sandbox.env().os_variables().clone());
     let repo = PathBuf::from(request["repo"].as_str().unwrap_or_default());
     let exec_sink = request["exec_sink"].as_bool() == Some(true);
     let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();
-    let matcher = GitHistoryMatcher::new(Box::new(analyze_delta), Corroborators::new(Box::new(move |_| exec_sink)), every, limits(&request["limits"]));
+    let matcher = GitHistoryMatcher::new(Box::new(analyze_delta), Corroborators::new(Box::new(move |_| Ok(exec_sink))), every, limits(&request["limits"]));
     let target = Repository {
         history: GitHistory::new(&repo, &git, None, sandbox.scratch()),
         merge_scope: request["merge_scope"].is_array().then(|| texts(&request["merge_scope"])),

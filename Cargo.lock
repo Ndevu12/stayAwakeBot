@@ -134,6 +134,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "saw-act"
 version = "0.0.0"
 dependencies = [
@@ -174,6 +183,8 @@ dependencies = [
 name = "saw-domains"
 version = "0.0.0"
 dependencies = [
+ "roxmltree",
+ "saw-detect",
  "saw-engine",
  "saw-git",
  "saw-model",
@@ -233,6 +244,7 @@ name = "saw-present"
 version = "0.0.0"
 dependencies = [
  "saw-model",
+ "saw-platform",
  "saw-ui",
  "saw-utils",
  "serde_json",
@@ -252,6 +264,7 @@ name = "saw-utils"
 version = "0.0.0"
 dependencies = [
  "flate2",
+ "roxmltree",
  "serde",
  "serde_json",
  "unicode-normalization",

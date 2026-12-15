@@ -49,7 +49,7 @@ impl Shelf {
         let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the current repository", switches: Switches::default() };
         let build = BuildIdentity::from_commit(&"1".repeat(40)).unwrap();
         let policy = resolve(&request).policy.expect("a policy").fingerprint(&build, &AdvisoryDatabase::Absent).unwrap();
-        Shelf { git: Git::new(folders, inherited), folder: stores.records_folder(), record, policy, isolated }
+        Shelf { git: Git::new(folders, saw_platform::env::os_variables_from(&inherited)), folder: stores.records_folder(), record, policy, isolated }
     }
 
     fn records(&self) -> Records<'_> {
