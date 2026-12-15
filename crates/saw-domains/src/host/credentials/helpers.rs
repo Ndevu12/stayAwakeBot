@@ -7,7 +7,7 @@ use saw_utils::characters::lowercase_text;
 use saw_utils::program_text::stripped;
 use saw_utils::shell_words::{split, Splitting};
 
-use super::settings::{environment_entries, names_git_locations, operator_entries, repository_entries};
+use super::settings::{environment_entries, names_git_locations, operator_entries, repeats_settings_variables, repository_entries};
 use super::{CredentialHost, KeychainStore};
 
 /// One helper set up for github.com: where it was set, and the value that names it.
@@ -41,6 +41,10 @@ pub fn system_default_helper_origin(origins: &[HelperOrigin]) -> Option<String> 
     Some(origin_path(&set[0].0).to_string())
 }
 
+/// The characters an argument after `store` or `cache` may hold for the shell to pass it to git
+/// unchanged: none of them quotes, expands to a command, or ends one.
+const PLAIN_ARGUMENT_CHARACTERS: &[u8] = b" \t-_./=,:@%+~";
+
 /// Name the helper a `credential.helper` value runs, in git's own naming: `osxkeychain` for both
 /// `osxkeychain` and `/usr/local/bin/git-credential-osxkeychain`. Takes the value. Returns the name,
 /// or none for a shell snippet or a value that does not split.
@@ -53,6 +57,13 @@ pub fn helper_name(value: &str) -> Option<String> {
     let name = lowercase_text(first.rsplit('/').next().unwrap_or_default());
     let name = name.strip_suffix(".exe").unwrap_or(&name);
     Some(name.strip_prefix("git-credential-").unwrap_or(name).to_string())
+}
+
+/// Whether a `credential.helper` value runs git's own `store` or `cache` with plain arguments.
+pub fn runs_a_helper_that_reads_no_store(value: &str) -> bool {
+    let (name, arguments) = value.split_at(value.find([' ', '\t']).unwrap_or(value.len()));
+    HELPERS_THAT_READ_NO_STORE.contains(&name)
+        && arguments.bytes().all(|byte| byte.is_ascii_alphanumeric() || PLAIN_ARGUMENT_CHARACTERS.contains(&byte))
 }
 
 /// Tell whether a `credential.<url>` scope applies to https://github.com under git's matching. Takes
@@ -78,14 +89,14 @@ fn scope_of(key: &str) -> &str {
 }
 
 /// Pick out the helpers settings set up for https://github.com. Takes settings in git's order.
-/// Returns the helpers in git's order, and whether the settings also hold an include or a key with
-/// no value, whose reach is unknown.
+/// Returns the helpers in git's order, and whether the settings also hold an include, a key with no
+/// value, or a key or value that is not git's own bytes, whose reach is unknown.
 pub fn github_helpers_in(entries: &[SettingEntry]) -> PlaceHelpers {
     let mut helpers: Vec<HelperOrigin> = Vec::new();
     let mut scoped: Vec<HelperOrigin> = Vec::new();
     let mut reach_unknown = false;
-    for SettingEntry { origin, key, value } in entries {
-        let Some(value) = value.as_deref().filter(|_| key != "include.path" && !key.starts_with("includeif.")) else {
+    for SettingEntry { origin, key, value, exact, .. } in entries {
+        let Some(value) = value.as_deref().filter(|_| *exact && key != "include.path" && !key.starts_with("includeif.")) else {
             reach_unknown = true;
             continue;
         };
@@ -108,7 +119,7 @@ pub fn github_helpers_in(entries: &[SettingEntry]) -> PlaceHelpers {
 /// in repositories. Returns one entry per place, or none when the operator's settings could not be read.
 pub fn github_helpers(host: &CredentialHost, in_repositories: bool) -> Option<Vec<PlaceHelpers>> {
     let operator = operator_entries(host)?;
-    let environment = environment_entries(host);
+    let environment = environment_entries(host).filter(|_| !repeats_settings_variables(host));
     let environment_unknown = environment.is_none() || names_git_locations(host);
     let environment = environment.unwrap_or_default();
     let mut places: Vec<Option<Vec<SettingEntry>>> = vec![Some(Vec::new())];
@@ -141,12 +152,11 @@ pub fn credential_helper_origins(host: &CredentialHost) -> Vec<HelperOrigin> {
 /// could not be told.
 pub fn https_token_status(host: &CredentialHost, store: &KeychainStore) -> Option<bool> {
     let places = github_helpers(host, true)?;
-    let names: Vec<Option<String>> =
-        places.iter().flat_map(|(helpers, _)| helpers.iter().map(|(_, value)| helper_name(value))).collect();
-    if names.iter().flatten().any(|name| store.helpers.contains(&name.as_str())) {
+    let values: Vec<&str> = places.iter().flat_map(|(helpers, _)| helpers.iter().map(|(_, value)| value.as_str())).collect();
+    if values.iter().filter_map(|value| helper_name(value)).any(|name| store.helpers.contains(&name.as_str())) {
         return Some(true);
     }
-    let reads_unknown_store = names.iter().any(|name| name.as_deref().is_none_or(|name| !HELPERS_THAT_READ_NO_STORE.contains(&name)));
+    let reads_unknown_store = !values.iter().all(|value| runs_a_helper_that_reads_no_store(value));
     if places.iter().any(|(_, reach_unknown)| *reach_unknown) || reads_unknown_store {
         return None;
     }

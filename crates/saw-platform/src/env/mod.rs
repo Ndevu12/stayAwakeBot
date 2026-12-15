@@ -7,7 +7,7 @@ mod os_environ;
 pub use names::environment_key;
 pub use os_environ::{as_os_environ, process_environment};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
@@ -51,14 +51,22 @@ pub fn os_variables_from(variables: &BTreeMap<String, String>) -> BTreeMap<OsStr
     variables.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect()
 }
 
+/// List each name given more than once, keyed the way `os.environ` keys it. Takes the variables
+/// in the order given. Returns the names.
+fn names_given_twice(given: &[(OsString, OsString)]) -> BTreeSet<OsString> {
+    let mut seen = BTreeSet::new();
+    given.iter().map(|(name, _)| environment_key(name)).filter(|key| !seen.insert(key.clone())).collect()
+}
+
 const RUNNER_MARKERS: &[&str] = &[GITHUB_ACTIONS, GITLAB_CI, CIRCLECI, BUILDKITE, RUNNER_OS];
 
 /// The environment saw reads, held in a snapshot: every variable in the operating system's form,
-/// and those whose name and value are UTF-8 in Rust text.
+/// those whose name and value are UTF-8 in Rust text, and the names it was given more than once.
 #[derive(Debug, Clone, Default)]
 pub struct Environment {
     os_variables: BTreeMap<OsString, OsString>,
     variables: BTreeMap<String, String>,
+    repeated_names: BTreeSet<OsString>,
 }
 
 fn truthy(value: Option<SurrogateText>) -> bool {
@@ -72,10 +80,15 @@ pub fn account_id(text: &str) -> Option<u32> {
 }
 
 impl Environment {
-    /// Take a snapshot of this process's environment, each variable holding the value
-    /// `os.environ` gives it. Returns it.
+    /// A snapshot of this process's environment, with the names given more than once.
     pub fn from_process() -> Environment {
-        Environment::from_os_variables(process_environment())
+        Environment::from_process_entries(std::env::vars_os().collect())
+    }
+
+    /// An environment from a process's entries, with the names given more than once.
+    pub fn from_process_entries(entries: Vec<(OsString, OsString)>) -> Environment {
+        let repeated_names = names_given_twice(&entries);
+        Environment { repeated_names, ..Environment::from_os_variables(as_os_environ(entries)) }
     }
 
     /// Make an environment from given variables. Takes them. Returns the environment.
@@ -84,15 +97,23 @@ impl Environment {
     }
 
     /// Make an environment from variables in the operating system's form, each name keyed the way
-    /// `os.environ` keys it, a later variable replacing an earlier one of the same key. Takes them.
-    /// Returns the environment.
+    /// `os.environ` keys it, a later variable replacing an earlier one of the same key, and each key
+    /// given more than once noted as repeated. Takes them. Returns the environment.
     pub fn from_os_variables(given: impl IntoIterator<Item = (OsString, OsString)>) -> Environment {
+        let given: Vec<(OsString, OsString)> = given.into_iter().collect();
+        let repeated_names = names_given_twice(&given);
         let os_variables: BTreeMap<OsString, OsString> = given.into_iter().map(|(name, value)| (environment_key(&name), value)).collect();
         let variables = os_variables
             .iter()
             .filter_map(|(name, value)| Some((name.to_str()?.to_string(), value.to_str()?.to_string())))
             .collect();
-        Environment { os_variables, variables }
+        Environment { os_variables, variables, repeated_names }
+    }
+
+    /// Return each name the environment was given more than once, keyed the way `os.environ` keys
+    /// it.
+    pub fn repeated_names(&self) -> &BTreeSet<OsString> {
+        &self.repeated_names
     }
 
     /// Return every variable whose name and value are UTF-8, as given.
