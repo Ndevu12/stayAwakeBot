@@ -2,6 +2,7 @@
 //! report; none works them out again.
 
 mod branches;
+pub mod dependency_block;
 mod evidence;
 mod host_note;
 pub mod json;
