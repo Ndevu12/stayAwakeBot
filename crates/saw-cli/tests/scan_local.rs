@@ -101,9 +101,11 @@ fn an_alias_of_scan_names_the_scan_command() {
 fn what_the_settings_ask_that_this_build_does_not_run_refuses_naming_it() {
     let isolated = Isolated::new("scan-settings").unwrap();
     let folder = project(&isolated);
+    let reports = isolated.root().join("reports");
+    let reports_setting = format!("reports_dir: {}", reports.display());
     for (settings, named) in [
         ("external_audit: true", "the external audit the config turns on is"),
-        ("reports_dir: /tmp/reports", "the report files the config or the environment asks for are"),
+        (reports_setting.as_str(), "the report files the config or the environment asks for are"),
     ] {
         let config = isolated.root().join("security.yml");
         fs::write(&config, format!("settings:\n  {settings}\n")).unwrap();
@@ -112,7 +114,7 @@ fn what_the_settings_ask_that_this_build_does_not_run_refuses_naming_it() {
         assert!(err.ends_with(&format!("saw scan: {named} not yet available in this build\n")), "{err}");
     }
     let mut variables = isolated.sandbox().env().os_variables().clone();
-    variables.insert("STAYAWAKE_REPORTS_DIR".into(), "/tmp/reports".into());
+    variables.insert("STAYAWAKE_REPORTS_DIR".into(), reports.into_os_string());
     let (out, err, status) = run_in(&Environment::from_os_variables(variables), &[folder.as_str(), "--json"]);
     assert_eq!((out.as_str(), status), ("", 3), "{err}");
 }
