@@ -7,7 +7,7 @@ use saw_platform::env::Environment;
 use saw_platform::network::github::app_installation::Rs256Signer;
 use saw_platform::openssl::config::configuration_for;
 use saw_platform::openssl::key_size::modulus_bytes;
-use saw_platform::openssl::location::{bundled_with_git_for_windows, find_openssl, on_path_in_system_folders};
+use saw_platform::openssl::location::{bundled_with_git_for_windows, on_path_in_system_folders};
 use saw_platform::openssl::rs256::{OpensslSigner, OPENSSL_TIME_LIMIT};
 use saw_platform::sandbox::Isolated;
 
@@ -85,7 +85,7 @@ fn a_repositorys_openssl_on_path_is_never_taken_off_windows() {
     let planted = stand_in(&sandbox, "repo/node_modules/.bin/openssl", "exit 0\n");
     let path = format!("{}:/usr/bin:/bin", planted.parent().unwrap().display());
     let env = Environment::from_variables([("PATH".to_string(), path)].into_iter().collect());
-    let found = find_openssl(&env, None);
+    let found = saw_platform::openssl::location::find_openssl(&env, None);
     assert_ne!(found.as_deref(), Some(planted.as_path()));
     assert!(found.as_deref().is_some_and(|program| program == Path::new("/usr/bin/openssl") || program == Path::new("/bin/openssl")), "{found:?}");
 }
@@ -94,13 +94,15 @@ fn a_repositorys_openssl_on_path_is_never_taken_off_windows() {
 #[test]
 fn the_key_reaches_openssl_through_a_pipe_and_never_its_arguments() {
     let sandbox = Isolated::new("openssl-pipe").unwrap();
-    let program = stand_in(&sandbox, "bin/openssl", "printf '%s\\n' \"$@\" > \"$0.args\"\ncat /dev/fd/3 > \"$0.key\"\ncat > \"$0.data\"\nhead -c 256 /dev/zero\n");
+    let program = stand_in(&sandbox, "bin/openssl", "pwd -P > \"$0.cwd\"\nprintf '%s\\n' \"$@\" > \"$0.args\"\ncat /dev/fd/3 > \"$0.key\"\ncat > \"$0.data\"\nhead -c 256 /dev/zero\n");
     let signer = OpensslSigner { openssl: Some(program.clone()), timeout: OPENSSL_TIME_LIMIT };
     let key = SHAPED_KEY;
     assert_eq!(signer.sign(key, b"header.payload").unwrap(), vec![0u8; 256]);
     let read = |suffix: &str| std::fs::read(format!("{}.{suffix}", program.display())).unwrap();
     assert_eq!(read("key"), key.as_bytes());
     assert_eq!(read("data"), b"header.payload");
+    let install_folder = std::fs::canonicalize(program.parent().unwrap()).unwrap();
+    assert_eq!(String::from_utf8(read("cwd")).unwrap().trim_end(), install_folder.display().to_string());
     let arguments = String::from_utf8(read("args")).unwrap();
     assert_eq!(arguments, "dgst\n-sha256\n-binary\n-passin\npass:\n-sign\n/dev/fd/3\n");
 }

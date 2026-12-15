@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use super::config::{configuration_for, OPENSSL_CONF};
 use super::key_size::modulus_bytes;
-use super::location::find_openssl;
+use super::location::{find_openssl, resolved};
 use crate::env::Environment;
 use crate::network::github::app_installation::Rs256Signer;
 use crate::programs::secret_pipe::run_reading_secret;
@@ -50,9 +50,14 @@ impl Rs256Signer for OpensslSigner {
         if cfg!(windows) {
             env.insert(OPENSSL_CONF.into(), configuration_for(openssl)?);
         }
+        let install_folder = resolved(openssl).and_then(|found| found.parent().map(Path::to_path_buf));
+        let Some(install_folder) = install_folder else {
+            return Err(format!("openssl at {} cannot be found where it leads", openssl.display()));
+        };
         let invocation = Invocation {
             program: openssl.clone(),
             env,
+            cwd: Some(install_folder),
             stdin: Some(message.to_vec()),
             timeout: self.timeout,
             ..Invocation::default()

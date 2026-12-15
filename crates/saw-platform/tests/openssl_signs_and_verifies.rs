@@ -129,6 +129,7 @@ fn on_windows_an_openssl_on_path_is_taken_only_from_a_system_folder() {
     let planted = sandbox.file("tools/openssl.exe", b"").unwrap();
     let folders = system_install_folders();
     assert!(!folders.is_empty(), "Windows names its program folders");
+    assert!(folders.iter().all(|folder| folder.file_name().is_some_and(|name| name.to_string_lossy().to_lowercase().starts_with("program files"))), "{folders:?}");
     let runnable = |candidate: &str| runnable_file(Path::new(candidate));
     let planted_path = planted.parent().unwrap().display().to_string();
     assert_eq!(on_path_in_system_folders(&planted_path, ".EXE", true, &folders, &runnable), None);

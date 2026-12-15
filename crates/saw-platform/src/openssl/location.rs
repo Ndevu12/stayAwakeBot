@@ -25,7 +25,7 @@ pub fn find_openssl(env: &Environment, git: Option<&Path>) -> Option<PathBuf> {
     bundled.or_else(|| on_path_in_system_folders(path, pathext, true, &system_install_folders(), &runnable))
 }
 
-/// Find `openssl` on a PATH where it resolves into one of the system folders. Takes the PATH, PATHEXT,
+/// Find `openssl` on a PATH where it resolves into one of the given folders. Takes the PATH, PATHEXT,
 /// whether the rules are Windows', the folders and the test for a runnable file. Returns where it is.
 pub fn on_path_in_system_folders(path: &str, pathext: &str, windows: bool, folders: &[PathBuf], runnable: &dyn Fn(&str) -> bool) -> Option<PathBuf> {
     let folders: Vec<PathBuf> = folders.iter().filter_map(|folder| std::fs::canonicalize(folder).ok()).collect();

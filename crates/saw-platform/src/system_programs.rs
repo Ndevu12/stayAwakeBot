@@ -46,14 +46,14 @@ pub fn system_program(candidates: &[&str]) -> Option<PathBuf> {
     candidates.iter().find(|candidate| owned_by_the_system(candidate, &root)).map(PathBuf::from)
 }
 
-/// Return the Program Files, Program Files (x86) and Windows folders the system names.
+/// Return the Program Files and Program Files (x86) folders the system names.
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub fn system_install_folders() -> Vec<PathBuf> {
     use windows_sys::Win32::System::Com::CoTaskMemFree;
-    use windows_sys::Win32::UI::Shell::{SHGetKnownFolderPath, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_Windows, KF_FLAG_DEFAULT};
+    use windows_sys::Win32::UI::Shell::{SHGetKnownFolderPath, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, KF_FLAG_DEFAULT};
     let mut folders = Vec::new();
-    for known in [FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_Windows] {
+    for known in [FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86] {
         let mut found: windows_sys::core::PWSTR = std::ptr::null_mut();
         // SAFETY: `known` outlives the call and `found` is a local that receives the string.
         let status = unsafe { SHGetKnownFolderPath(&known, KF_FLAG_DEFAULT as u32, std::ptr::null_mut(), &mut found) };
@@ -73,7 +73,7 @@ pub fn system_install_folders() -> Vec<PathBuf> {
     folders
 }
 
-/// Return no folders: only Windows names its program folders.
+/// Return no folders: only Windows names its Program Files folders.
 #[cfg(not(windows))]
 pub fn system_install_folders() -> Vec<PathBuf> {
     Vec::new()
