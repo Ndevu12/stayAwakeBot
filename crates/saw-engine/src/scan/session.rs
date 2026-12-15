@@ -11,6 +11,7 @@ use saw_detect::signatures::Signature;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Sandbox;
+use saw_platform::sandbox::scratch::Scratch;
 
 use super::LocalRun;
 use crate::examiner::matchers::MatcherSet;
@@ -66,6 +67,11 @@ impl ScanSession {
             allowlist: policy.allowlist(),
             date_findings,
         }
+    }
+
+    /// Return the run's scratch area, where it keeps what it gives the operator.
+    pub fn scratch(&self) -> &Scratch {
+        self.sandbox.scratch()
     }
 
     /// Remove what the run made in its scratch area. Returns a reason for each part left behind.

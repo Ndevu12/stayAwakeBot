@@ -1,5 +1,7 @@
 //! What git runs for a repository, as read from its configuration and its hook folders.
 
+use std::path::{Path, PathBuf};
+
 /// How git reads the command it runs from a configuration value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Runs {
@@ -50,36 +52,36 @@ impl Runs {
 pub struct ConfiguredCommand {
     pub key: String,
     pub value: Option<String>,
-    pub source: String,
+    pub source: PathBuf,
     pub runs: Runs,
     pub fires_on_its_own: bool,
     pub command: Option<String>,
-    pub git_dir: String,
+    pub git_dir: PathBuf,
 }
 
 /// A hook script git may run.
 #[derive(Debug, Clone)]
 pub struct Hook {
     pub name: String,
-    pub path: String,
+    pub path: PathBuf,
     pub runs: bool,
 }
 
 /// A configuration file another one pulls in.
 #[derive(Debug, Clone)]
 pub struct Include {
-    pub source: String,
-    pub target: String,
+    pub source: PathBuf,
+    pub target: PathBuf,
 }
 
 /// Everything git runs for one repository, and the folders it reads them from.
 #[derive(Debug, Clone, Default)]
 pub struct ExecSurface {
-    pub work_tree: String,
-    pub git_dir: Option<String>,
-    pub common_dir: Option<String>,
-    pub git_dirs: Vec<String>,
-    pub work_trees: Vec<(String, String)>,
+    pub work_tree: PathBuf,
+    pub git_dir: Option<PathBuf>,
+    pub common_dir: Option<PathBuf>,
+    pub git_dirs: Vec<PathBuf>,
+    pub work_trees: Vec<(PathBuf, PathBuf)>,
     pub commands: Vec<ConfiguredCommand>,
     pub hooks: Vec<Hook>,
     pub includes: Vec<Include>,
@@ -89,7 +91,7 @@ pub struct ExecSurface {
 impl ExecSurface {
     /// Find the working tree a git folder runs its commands from. Takes the git folder. Returns it,
     /// the repository's own working tree when the git folder has none listed.
-    pub fn work_tree_of(&self, git_dir: &str) -> &str {
+    pub fn work_tree_of(&self, git_dir: &Path) -> &Path {
         self.work_trees.iter().rev().find(|(listed, _)| listed == git_dir).map_or(&self.work_tree, |(_, tree)| tree)
     }
 }

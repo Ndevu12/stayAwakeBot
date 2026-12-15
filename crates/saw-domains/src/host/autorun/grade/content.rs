@@ -2,6 +2,7 @@
 //! scratch folder, a name its path contradicts, an altered saw hook, a dropper, a wipe, and a short
 //! poll interval as corroboration.
 
+use std::path::Path;
 use std::sync::LazyLock;
 
 use saw_detect::matchers::command_shape::FETCH_OR_DECODE_THEN_RUN;
@@ -114,7 +115,7 @@ fn shared_reasons(text: &str) -> Result<Vec<&'static str>, PatternError> {
 /// Tell whether a path, read as written with `~` expanded and normalised, is a scratch folder or
 /// under one. Takes the path and the disk. Returns the answer.
 pub fn under_scratch(path: &str, disk: &dyn Disk) -> bool {
-    let written: String = normalised(&code_points(&disk.expand_user(path))).into_iter().filter_map(char::from_u32).collect();
+    let written: String = normalised(&code_points(&disk.expand_user(Path::new(path)).to_string_lossy())).into_iter().filter_map(char::from_u32).collect();
     SCRATCH_ROOTS.iter().any(|root| written == *root || written.strip_prefix(root).is_some_and(|rest| rest.starts_with('/')))
 }
 
