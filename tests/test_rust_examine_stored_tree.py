@@ -3,6 +3,7 @@ records there what main's scan of the same repository finds and records."""
 import json
 import os
 import shutil
+import stat
 import subprocess
 import unittest
 from pathlib import Path
@@ -106,6 +107,13 @@ class AStoredFileGitCannotReadIsAGap(GitSandbox):
         return json.loads(subprocess.run([str(self.reader)], input=json.dumps(request), capture_output=True, text=True,
                                          check=True).stdout)
 
+    def marker_program(self, name: str) -> tuple[Path, Path]:
+        """Write a program that leaves a marker when it runs. Takes its name. Returns it and the marker."""
+        program, marker = self.root / name, self.root / f"{name}-ran"
+        program.write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 1\n")
+        program.chmod(program.stat().st_mode | stat.S_IXUSR)
+        return program, marker
+
     def test_a_stored_file_git_stops_reading_part_way_is_recorded_unread(self):
         self.write(self.work, "kept.js", "let kept = 1;\n" * 400)
         self.write(self.work, "broken.js", os.urandom(3_000).hex() + "\n")
@@ -122,6 +130,26 @@ class AStoredFileGitCannotReadIsAGap(GitSandbox):
         broken = self.read(bare, "broken.js", 10)
         self.assertIsNone(broken["bytes"])
         self.assertTrue(any("broken.js" in error for error in broken["read_errors"]), broken)
+
+    @unittest.skipUnless(os.name == "posix", "runs a program as git's upload-pack")
+    def test_a_blob_a_partial_clone_lacks_starts_no_fetch_and_is_recorded_unread(self):
+        self.write(self.work, "app.js", "let app = 1;\n" * 400)
+        self.commit(self.work, "files")
+        self.git(self.work, "config", "uploadpack.allowFilter", "true")
+        partial = self.owned(self.root / "partial.git")
+        self.git(self.root, "clone", "-q", "--bare", "--filter=blob:none", f"file://{self.work}", str(partial))
+        blob = self.git(partial, "rev-parse", "HEAD:app.js").strip()
+        program, marker = self.marker_program("upload-pack")
+        self.git(partial, "config", "remote.origin.uploadpack", str(program))
+        self.git(partial, "config", "protocol.file.allow", "always")
+        read = self.read(partial, "app.js", 10)
+        self.assertIsNone(read["bytes"])
+        self.assertTrue(any("app.js" in error for error in read["read_errors"]), read)
+        self.assertFalse(marker.exists(), "git fetched the missing blob")
+        lazy = {key: value for key, value in os.environ.items() if key not in ("GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL")}
+        subprocess.run(["git", "-C", str(partial), "cat-file", "-s", blob], env=lazy, capture_output=True,
+                       stdin=subprocess.DEVNULL, timeout=60)
+        self.assertTrue(marker.exists(), "the fixture's promisor never fetches")
 
 
 if __name__ == "__main__":
