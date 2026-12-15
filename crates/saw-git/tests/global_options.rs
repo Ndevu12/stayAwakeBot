@@ -52,3 +52,33 @@ fn the_options_saws_callers_give_still_run() {
     answer(Context::Untrusted, Some(repo), &["-c", "core.commitGraph=false", "rev-list", "--all"]).expect("a setting saw gives runs");
     answer(Context::Untrusted, Some(repo), &["--git-dir=/nonexistent/repo/.git", "cat-file", "--batch-check"]).expect("a folder saw names runs");
 }
+
+#[test]
+fn a_setting_off_the_list_is_refused_in_every_context() {
+    let repo = Path::new("/nonexistent/repo");
+    let given: &[(Context, &[&str], &str)] = &[
+        (Context::SawOwned, &["-c", "alias.x=!touch marker", "x"], "alias.x"),
+        (Context::SawOwned, &["-c", "credential.https://example.com.helper=!touch marker", "credential", "fill"], "credential.https://example.com.helper"),
+        (Context::Untrusted, &["-c", "gpg.program=/tmp/marker", "-c", "log.showSignature=true", "log", "-1"], "gpg.program"),
+        (Context::Untrusted, &["-c", "gpg.program=/tmp/marker", "-c", "pretty.x=%G?", "log", "--format=x"], "gpg.program"),
+        (Context::Untrusted, &["-c", "core.commitGraph=false", "-c", "Pretty.X=%G?", "log", "--format=X"], "pretty.x"),
+        (Context::Untrusted, &["-c", "core.x.commitGraph=false", "rev-list", "--all"], "core.x.commitgraph"),
+        (Context::OperatorPush, &["-c", "core.sshCommand=touch marker", "fetch", "origin"], "core.sshcommand"),
+    ];
+    for (context, args, key) in given {
+        let place = (*context == Context::Untrusted).then_some(repo);
+        match answer(*context, place, args) {
+            Err(GitError::Refused(why)) => assert!(why.contains(&format!("`{key}`")), "{why}"),
+            other => panic!("{args:?} as {} was not refused: {other:?}", context.name()),
+        }
+    }
+}
+
+#[test]
+fn a_setting_on_the_list_is_named_in_any_case() {
+    let repo = Path::new("/nonexistent/repo");
+    for key in ["core.commitGraph", "CORE.COMMITGRAPH", "core.commitgraph"] {
+        let setting = format!("{key}=false");
+        answer(Context::Untrusted, Some(repo), &["-c", &setting, "rev-list", "--all"]).unwrap_or_else(|error| panic!("{key}: {error:?}"));
+    }
+}

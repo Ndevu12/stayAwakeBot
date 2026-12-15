@@ -4,6 +4,7 @@ from stayawake.lib.git import allowlist
 VARIABLES_A_CALLER_MAY_SET = {"LC_ALL"}
 GLOBAL_OPTIONS_WITH_VALUE = {"-c"}
 GLOBAL_OPTIONS_JOINED = ("--git-dir=",)
+SETTINGS_A_CALLER_MAY_GIVE = {"core.commitgraph"}
 CONFIG_READS = {"--get", "--get-all", "--get-regexp", "--list", "-l"}
 CONFIG_READ_OPTIONS = {"-z", "--null", "--show-origin", "--show-scope", "--includes", "--global", "--system", "--type=bool"}
 
@@ -35,6 +36,25 @@ def _unlisted_option(global_options: list[str]) -> str | None:
     return None
 
 
+def _folded_key(key: str) -> str:
+    """Return a setting's name with its section and variable in lower case."""
+    first, last = key.find("."), key.rfind(".")
+    return key[:first].lower() + key[first:last] + key[last:].lower() if 0 <= first < last else key.lower()
+
+
+def _refused_setting(global_options: list[str]) -> str | None:
+    """Return the first setting given with `-c` that the rebuild does not take, or None."""
+    i = 0
+    while i < len(global_options):
+        if global_options[i] == "-c" and i + 1 < len(global_options):
+            if (key := _folded_key(global_options[i + 1].split("=")[0])) not in SETTINGS_A_CALLER_MAY_GIVE:
+                return key
+            i += 2
+            continue
+        i += 1
+    return None
+
+
 def _environment_refusal(case: dict, inherited: dict) -> str:
     """Return why the rebuild refuses an operator-config case's environment, or an empty string."""
     callers, named = case["env"] or {}, case["named"] or {}
@@ -56,11 +76,11 @@ def _refusal(case: dict, inherited: dict) -> str:
     global_options, sub, rest = allowlist.split(list(case["args"]))
     if unlisted := _unlisted_option(global_options):
         return f"`{unlisted}` is not a git option saw gives"
-    if context != "OPERATOR_CONFIG":
-        return ""
-    if "-c" in global_options:
+    if context == "OPERATOR_CONFIG" and "-c" in global_options:
         return "runs outside any repository, so `-c` may not be given"
-    return _config_read_refusal(rest) if sub == "config" else ""
+    if refused := _refused_setting(global_options):
+        return f"a caller may not set `{refused}`"
+    return _config_read_refusal(rest) if context == "OPERATOR_CONFIG" and sub == "config" else ""
 
 
 def refused_in_the_rebuild(case: dict, inherited: dict) -> str | None:

@@ -52,14 +52,6 @@ pub const HOOK_NAMES: &[&str] = &[
     "reference-transaction", "sendemail-validate", "update",
 ];
 
-pub const KEYS_A_CALLER_MAY_NOT_SET: &[&str] = &[
-    "core.hookspath", "core.fsmonitor", "diff.external", "core.pager", "core.editor", "sequence.editor",
-    "protocol.allow", "credential.helper", "core.askpass", "core.sshcommand", "gc.auto", "maintenance.auto",
-    "submodule.recurse", "fetch.recursesubmodules",
-];
-
-pub const KEY_PREFIXES_A_CALLER_MAY_NOT_SET: &[&str] = &["protocol.", "hook.", "include.", "includeif."];
-
 const LOCATION_VARS: &[&str] = &[
     "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES", "GIT_PREFIX",

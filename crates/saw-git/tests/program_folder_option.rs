@@ -64,6 +64,6 @@ fn an_exec_path_a_caller_sets_in_the_environment_is_refused_in_every_context() {
 
 #[test]
 fn an_exec_path_given_as_a_setting_value_is_not_an_option() {
-    let request = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["-c", "x.y=--exec-path", "rev-parse", "HEAD"]);
+    let request = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["-c", "core.commitGraph=--exec-path", "rev-parse", "HEAD"]);
     prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()).expect("a setting's value is not an option");
 }

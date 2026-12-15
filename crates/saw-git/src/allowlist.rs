@@ -1,11 +1,13 @@
 //! The git commands each context may run.
 
-use crate::contexts::{Context, KEY_PREFIXES_A_CALLER_MAY_NOT_SET, KEYS_A_CALLER_MAY_NOT_SET, Where};
+use crate::contexts::{Context, Where};
 
 /// The global options a caller may give, each followed by its value.
 const GLOBAL_OPTIONS_WITH_VALUE: &[&str] = &["-c"];
 /// The global options a caller may give, each joined to its value.
 const GLOBAL_OPTIONS_JOINED: &[&str] = &["--git-dir="];
+/// The settings a caller may give with `-c`, in folded form.
+const SETTINGS_A_CALLER_MAY_GIVE: &[&str] = &["core.commitgraph"];
 const REPOSITORY_OPTIONS: &[&str] = &["--git-dir"];
 const SETTING_OPTIONS: &[&str] = &["-c"];
 const CONFIG_READS: &[&str] = &["--get", "--get-all", "--get-regexp", "--list", "-l"];
@@ -81,12 +83,19 @@ fn named(arg: &str, flags: &[&str]) -> bool {
     flags.contains(&arg) || flags.contains(&arg.split('=').next().unwrap_or(arg))
 }
 
+fn folded_key(key: &str) -> String {
+    match (key.find('.'), key.rfind('.')) {
+        (Some(first), Some(last)) if first < last => format!("{}{}{}", key[..first].to_ascii_lowercase(), &key[first..last], key[last..].to_ascii_lowercase()),
+        _ => key.to_ascii_lowercase(),
+    }
+}
+
 fn config_keys_set(global_options: &[String]) -> Vec<String> {
     let mut keys = Vec::new();
     let mut i = 0;
     while i < global_options.len() {
         if global_options[i] == "-c" && i + 1 < global_options.len() {
-            keys.push(global_options[i + 1].split('=').next().unwrap_or("").to_lowercase());
+            keys.push(folded_key(global_options[i + 1].split('=').next().unwrap_or("")));
             i += 2;
             continue;
         }
@@ -211,13 +220,8 @@ pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict 
             return refuse(format!("runs outside any repository, so `{option}` may not be given"));
         }
     }
-    for key in config_keys_set(&global_options) {
-        if key == "*"
-            || KEYS_A_CALLER_MAY_NOT_SET.contains(&key.as_str())
-            || KEY_PREFIXES_A_CALLER_MAY_NOT_SET.iter().any(|prefix| key.starts_with(prefix))
-        {
-            return refuse(format!("a caller may not set `{key}`"));
-        }
+    if let Some(key) = config_keys_set(&global_options).into_iter().find(|key| !SETTINGS_A_CALLER_MAY_GIVE.contains(&key.as_str())) {
+        return refuse(format!("a caller may not set `{key}`"));
     }
     if context.place() == Where::NoRepository {
         if let Some(option) = option_among(&global_options, REPOSITORY_OPTIONS) {
