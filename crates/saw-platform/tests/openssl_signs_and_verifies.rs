@@ -170,7 +170,7 @@ fn on_windows_an_openssl_on_path_is_taken_only_from_a_system_folder() {
 fn on_windows_the_key_reaches_the_program_through_a_pipe_and_never_its_arguments() {
     let sandbox = Isolated::new("openssl-windows-pipe").unwrap();
     sandbox.file("standin/signature.bin", &[7u8; 256]).unwrap();
-    let script = "@echo off\r\necho %*> \"%~dp0args.txt\"\r\ntype \"%~7\" > \"%~dp0key.txt\"\r\ntype \"%~dp0signature.bin\"\r\n";
+    let script = "@echo off\r\necho %*> \"%~dp0args.txt\"\r\ntype \"%~7\" > \"%~dp0key.txt\"\r\ncopy /b \"%~7\" \"%~dp0key.bin\" > nul\r\ntype \"%~dp0signature.bin\"\r\n";
     let program = resolved(&sandbox.file("standin/openssl.cmd", script.as_bytes()).unwrap()).unwrap();
     let made = sandbox.path("made/key.pem").unwrap();
     ran(&openssls()[0], &["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", &for_openssl(&made)]);
@@ -179,8 +179,22 @@ fn on_windows_the_key_reaches_the_program_through_a_pipe_and_never_its_arguments
     let signer = OpensslSigner { openssl: Some(program.clone()), timeout: OPENSSL_TIME_LIMIT };
     assert_eq!(signer.sign(key, SIGNING_INPUT).unwrap(), vec![7u8; 256]);
     let folder = program.parent().unwrap();
-    assert_eq!(std::fs::read(folder.join("key.txt")).unwrap(), key.as_bytes());
+    let typed = std::fs::read(folder.join("key.txt")).unwrap();
+    let copied = std::fs::read(folder.join("key.bin")).unwrap_or_default();
+    let reports = [("type", difference(&typed, key.as_bytes())), ("copy /b", difference(&copied, key.as_bytes()))];
+    assert!(reports.iter().all(|(_, report)| report.is_none()), "{reports:?}");
     let arguments = std::fs::read_to_string(folder.join("args.txt")).unwrap();
     assert!(arguments.contains(r"-sign \\.\pipe\saw-secret-"), "{arguments}");
     assert!(key.lines().filter(|line| !line.starts_with("-----")).all(|line| !arguments.contains(line)), "{arguments}");
+}
+
+/// Describe where two byte strings first differ, with their lengths and the bytes around it.
+#[cfg(windows)]
+fn difference(got: &[u8], want: &[u8]) -> Option<String> {
+    if got == want {
+        return None;
+    }
+    let first = got.iter().zip(want).position(|(a, b)| a != b).unwrap_or(got.len().min(want.len()));
+    let around = |bytes: &[u8]| format!("{:?}", String::from_utf8_lossy(&bytes[first.saturating_sub(8)..(first + 16).min(bytes.len())]));
+    Some(format!("got {} bytes, want {}, first difference at {first}: got {} want {}", got.len(), want.len(), around(got), around(want)))
 }
