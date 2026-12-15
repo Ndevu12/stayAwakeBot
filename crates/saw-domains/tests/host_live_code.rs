@@ -1,6 +1,4 @@
-//! The live-code finder picks the processes holding code with no file behind it, the Erlang VM's
-//! own disk helper is not one of them, and a process whose code cannot be graded does not hide the
-//! others.
+//! Tests for the live-code finder.
 
 use saw_domains::host::live_code::erlang_port::{port_programs, port_programs_from_text};
 use saw_domains::host::live_code::LiveCodeFinder;

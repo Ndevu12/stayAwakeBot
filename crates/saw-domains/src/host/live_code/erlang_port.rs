@@ -86,10 +86,7 @@ fn parent<'p>(process: &Process, processes_by_pid: &HashMap<u32, &'p Process>) -
     Some(parent)
 }
 
-/// Tell whether a process is a shell the Erlang VM runs for one of its own port programs: its
-/// arguments are that port program's, its parent is the VM's helper, or the shell the helper runs
-/// the port's command in, and the helper's parent is the VM. Takes the process, every process by pid
-/// and the port programs. Returns false when any of them cannot be read.
+/// Whether a process is a shell the Erlang VM runs for one of its own port programs.
 pub fn runs_for_the_erlang_vm(process: &Process, processes_by_pid: &HashMap<u32, &Process>, programs: &PortPrograms) -> bool {
     if !programs.port_argvs.contains(&process.argv) {
         return false;

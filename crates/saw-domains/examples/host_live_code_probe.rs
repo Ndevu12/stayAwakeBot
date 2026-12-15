@@ -1,6 +1,4 @@
-//! Answer questions about which running processes hold code with no file behind it, given as JSON
-//! lines: the processes a finder picks over one or more looks and those it could not grade, and the
-//! finding the audit makes of them. Used to compare with `main`.
+//! Answers JSON-line questions about running processes holding code with no file behind it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead};

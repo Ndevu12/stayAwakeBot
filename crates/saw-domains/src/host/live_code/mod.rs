@@ -27,9 +27,7 @@ const FED_ON_STANDARD_INPUT: &str = "a program handed to it on standard input";
 const NO_LONGER_ON_DISK: &str = "a program that is no longer on this disk";
 const THE_CONTENT_MATCHER: &str = "content";
 
-/// One running process holding code with no file behind it, why that code was judged, whether the
-/// signatures identify it, and, for a process whose arguments are not known, the short name the
-/// system gives what it runs.
+/// One running process holding code with no file behind it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveCode {
     pub process: Process,
@@ -81,9 +79,7 @@ pub struct LiveCodeFinder {
 }
 
 impl LiveCodeFinder {
-    /// Build a finder. Takes the content signatures, the corroborators they may name, the check of
-    /// whether a process runs a program no longer on disk, and the reader of the short name the
-    /// system gives what a process runs. Returns the finder.
+    /// Build a finder.
     pub fn new(
         content_signatures: Vec<Signature>,
         corroborators: Corroborators,
@@ -93,9 +89,7 @@ impl LiveCodeFinder {
         LiveCodeFinder { content_signatures, corroborators, identifies: OnceCell::new(), program_is_gone, short_name, grades: HashMap::new() }
     }
 
-    /// Build the finder an audit of this host runs: the signatures saw ships, the engine's
-    /// corroborators and this system's reading of what a process runs. Returns the finder, or why the
-    /// shipped signatures are malformed.
+    /// The finder an audit of this host runs.
     pub fn for_this_host() -> Result<LiveCodeFinder, SignatureError> {
         let signatures = packaged_signatures()?;
         Ok(LiveCodeFinder::new(signatures.for_matcher(THE_CONTENT_MATCHER).to_vec(), corroborators(), Box::new(program_is_gone), Box::new(short_name)))
@@ -113,10 +107,7 @@ impl LiveCodeFinder {
         LiveCodeFinder { short_name, ..self }
     }
 
-    /// List every running process executing code with no file behind it, and every process whose
-    /// code could not be graded, found or not. The grading of one process never stops the grading of
-    /// another. Takes the process table. Returns them in the table's order, the processes found with
-    /// no arguments read after the others, or what stopped the whole check.
+    /// Every running process executing code with no file behind it, and every one not graded.
     pub fn find(&mut self, snapshot: &Snapshot) -> Result<LiveCodeFindings, CheckStopped> {
         let mut findings = LiveCodeFindings::default();
         let mut found_without_arguments = Vec::new();
@@ -176,10 +167,7 @@ impl LiveCodeFinder {
         Ok(findings)
     }
 
-    /// Grade one code argument, once. Takes the code. Returns, inside, why it is live code and
-    /// whether the signatures identify it, None for code that is not live, or what stopped the
-    /// grading of this code. Returns outside what stopped the whole check: the signatures that
-    /// identify code could not be built.
+    /// Grade one code argument, once.
     fn graded(&mut self, code: &str) -> Result<Graded, CheckStopped> {
         if let Some(graded) = self.grades.get(code) {
             return Ok(graded.clone());

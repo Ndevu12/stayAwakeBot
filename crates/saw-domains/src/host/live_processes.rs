@@ -87,9 +87,7 @@ fn pids_named(pids: impl Iterator<Item = u32>) -> String {
     place
 }
 
-/// Name what a process runs, in the form the finding shows after its pids. Takes the process and
-/// the short name the system gives what it runs. Returns the name in parentheses after a space, or
-/// nothing for a process with no arguments and no name.
+/// The name a finding gives a process after its pids.
 fn program_named(process: &Process, short_name: Option<&str>) -> String {
     if process.argv.is_empty() {
         return short_name.map_or_else(String::new, |name| format!(" ({name})"));
