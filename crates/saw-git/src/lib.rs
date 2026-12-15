@@ -155,6 +155,11 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         }
         _ => {}
     }
+    if request.context.place() == contexts::Where::NoRepository {
+        if let Some(name) = contexts::location_a_caller_sets(inherited, request.env, request.operator_repository_variables) {
+            return refuse(format!("runs outside any repository, so {} may not be set", name.to_string_lossy()));
+        }
+    }
     if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
         return refuse("paths are given only after `--`".into());
     }

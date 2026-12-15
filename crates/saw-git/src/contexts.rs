@@ -6,6 +6,8 @@ use std::path::Path;
 
 use saw_platform::env::environment_key;
 
+use crate::inside_a_repository::ACROSS_FILESYSTEMS;
+
 /// Where a context may run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Where {
@@ -139,6 +141,22 @@ fn injects_config(key: &OsStr) -> bool {
 
 fn is_one_of(key: &OsStr, names: &[&str]) -> bool {
     key.to_str().is_some_and(|key| names.contains(&key))
+}
+
+fn locates_a_repository(key: &OsStr) -> bool {
+    is_one_of(key, LOCATION_VARS) || key == ACROSS_FILESYSTEMS
+}
+
+/// Return the first variable a caller sets that locates a repository, or none.
+pub fn location_a_caller_sets(
+    inherited: &BTreeMap<OsString, OsString>,
+    callers: Option<&BTreeMap<OsString, OsString>>,
+    operator_repository_variables: Option<&BTreeMap<OsString, OsString>>,
+) -> Option<OsString> {
+    let inherited: BTreeMap<OsString, &OsString> = inherited.iter().map(|(key, value)| (environment_key(key), value)).collect();
+    let changed = callers.into_iter().flatten().map(|(key, value)| (environment_key(key), value)).filter(|(key, value)| inherited.get(key) != Some(value));
+    let named = operator_repository_variables.into_iter().flatten().map(|(key, value)| (environment_key(key), value));
+    changed.chain(named).map(|(key, _)| key).find(|key| locates_a_repository(key))
 }
 
 /// Build the environment git runs in, each variable's name first keyed the way `os.environ` keys it
