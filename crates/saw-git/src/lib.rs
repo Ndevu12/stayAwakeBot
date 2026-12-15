@@ -169,6 +169,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if request.settings_file.is_some() && request.repo.is_some() {
         return refuse("a settings file is read only outside any repository".into());
     }
+    if request.settings_file.is_some() && verdict.operator_environment {
+        return refuse("the operator's settings read takes no settings file".into());
+    }
     if request.settings_file.is_some_and(|file| !file.is_absolute()) {
         return refuse("a settings file is named by its whole path".into());
     }

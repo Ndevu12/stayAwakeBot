@@ -189,7 +189,9 @@ pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict 
             format!("`git {sub}` is not a configuration or credential question")
         }
         Context::OperatorConfig if sub == "credential" && rest != ["fill"] => "`git credential` other than fill".into(),
-        Context::OperatorConfig if sub == "var" && !(rest.len() == 1 && OPERATOR_SCOPE_FILE_NAMES.contains(&rest[0].as_str())) => {
+        Context::OperatorConfig
+            if sub == "var" && !(global_options.is_empty() && rest.len() == 1 && OPERATOR_SCOPE_FILE_NAMES.contains(&rest[0].as_str())) =>
+        {
             "`git var` other than GIT_CONFIG_SYSTEM or GIT_CONFIG_GLOBAL".into()
         }
         Context::OperatorConfig => String::new(),

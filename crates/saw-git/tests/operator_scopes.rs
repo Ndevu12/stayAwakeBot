@@ -68,6 +68,20 @@ fn git_var_answers_only_the_two_settings_file_names() {
         assert!(matches!(refused, Err(GitError::Refused(_))), "{args:?}");
     }
     assert!(git.run(&Request::new(Context::Untrusted, None, &["var", "GIT_CONFIG_GLOBAL"])).is_err());
+    for args in [&["--exec-path=/e", "var", "GIT_CONFIG_GLOBAL"][..], &["-p", "var", "GIT_CONFIG_SYSTEM"], &["-c", "a.b=c", "var", "GIT_CONFIG_GLOBAL"]] {
+        let refused = git.run(&Request::new(Context::OperatorConfig, None, args));
+        assert!(matches!(refused, Err(GitError::Refused(_))), "{args:?}");
+    }
+}
+
+#[test]
+fn the_operator_s_settings_read_takes_no_settings_file() {
+    let isolated = Isolated::new("scopes-read-file").unwrap();
+    let file = isolated.file("named.cfg", HELPER).unwrap();
+    let git = git_with(&isolated, &[]);
+    let mut request = Request::new(Context::OperatorConfig, None, &["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "credential"]);
+    request.settings_file = Some(&file);
+    assert!(matches!(git.run(&request), Err(GitError::Refused(_))));
 }
 
 #[test]
