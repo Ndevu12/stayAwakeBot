@@ -17,11 +17,12 @@ const MOST_REPORTED: usize = 300;
 const SHORTEST_KEY_PIECE_CHECKED: usize = 16;
 
 #[cfg(windows)]
-const INSTALL_OPENSSL: &str = "winget install --id Git.Git -e";
+const MISSING_OPENSSL: &str =
+    "the GitHub App key needs openssl from Git for Windows or Program Files, and none is installed; run `winget install --id Git.Git -e`";
 #[cfg(target_os = "macos")]
-const INSTALL_OPENSSL: &str = "brew install openssl";
+const MISSING_OPENSSL: &str = "the GitHub App key needs the system's openssl at /usr/bin/openssl, which is missing";
 #[cfg(not(any(windows, target_os = "macos")))]
-const INSTALL_OPENSSL: &str = "sudo apt install openssl";
+const MISSING_OPENSSL: &str = "the GitHub App key needs openssl, which is not installed; run `sudo apt install openssl`";
 
 /// Signs with the `openssl` found for saw, or reports that there is none.
 #[derive(Debug, Clone)]
@@ -31,9 +32,9 @@ pub struct OpensslSigner {
 }
 
 impl OpensslSigner {
-    /// Use the `openssl` found for saw's environment, the git it runs and the repositories it reads.
-    pub fn found(env: &Environment, git: Option<&Path>, repositories: &[PathBuf]) -> Self {
-        OpensslSigner { openssl: find_openssl(env, git, repositories), timeout: OPENSSL_TIME_LIMIT }
+    /// Use the `openssl` found for saw's environment and the git it runs.
+    pub fn found(env: &Environment, git: Option<&Path>) -> Self {
+        OpensslSigner { openssl: find_openssl(env, git), timeout: OPENSSL_TIME_LIMIT }
     }
 }
 
@@ -43,7 +44,7 @@ impl Rs256Signer for OpensslSigner {
             return Err(ENCRYPTED.into());
         }
         let Some(openssl) = &self.openssl else {
-            return Err(format!("the GitHub App key needs openssl, which is not installed; run `{INSTALL_OPENSSL}`"));
+            return Err(MISSING_OPENSSL.into());
         };
         let mut env = crate::network::minimal_env();
         if cfg!(windows) {

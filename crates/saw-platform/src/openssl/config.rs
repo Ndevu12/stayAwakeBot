@@ -3,13 +3,16 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use super::location::resolved;
+
 pub const OPENSSL_CONF: &str = "OPENSSL_CONF";
 const MSYS_RUNTIME: &str = "msys-2.0.dll";
 const EMPTY_CONFIGURATION: &str = "NUL";
 
-/// Choose the configuration for an `openssl` on Windows: its own install's file, else the null
-/// device for a native one. Takes its path. Returns the file, or why there is none to give it.
+/// Choose the configuration for an `openssl` on Windows from where it resolves: its install's own
+/// file, else the null device for a native one. Takes its path. Returns the file, or why not.
 pub fn configuration_for(openssl: &Path) -> Result<OsString, String> {
+    let openssl = &resolved(openssl).ok_or_else(|| missing(openssl))?;
     let folder = openssl.parent().ok_or_else(|| missing(openssl))?;
     let install = folder.parent().ok_or_else(|| missing(openssl))?;
     if folder.join(MSYS_RUNTIME).is_file() {
