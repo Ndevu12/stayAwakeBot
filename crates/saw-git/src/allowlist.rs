@@ -2,10 +2,12 @@
 
 use crate::contexts::{Context, KEY_PREFIXES_A_CALLER_MAY_NOT_SET, KEYS_A_CALLER_MAY_NOT_SET, Where};
 
-const GLOBAL_OPTIONS_WITH_VALUE: &[&str] = &["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"];
-const REPOSITORY_OPTIONS: &[&str] = &["-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--bare"];
-const PROGRAM_FOLDER_OPTIONS: &[&str] = &["--exec-path"];
-const SETTING_OPTIONS: &[&str] = &["-c", "--config-env"];
+/// The global options a caller may give, each followed by its value.
+const GLOBAL_OPTIONS_WITH_VALUE: &[&str] = &["-c"];
+/// The global options a caller may give, each joined to its value.
+const GLOBAL_OPTIONS_JOINED: &[&str] = &["--git-dir="];
+const REPOSITORY_OPTIONS: &[&str] = &["--git-dir"];
+const SETTING_OPTIONS: &[&str] = &["-c"];
 const CONFIG_READS: &[&str] = &["--get", "--get-all", "--get-regexp", "--list", "-l"];
 const CONFIG_READ_OPTIONS: &[&str] = &["-z", "--null", "--show-origin", "--show-scope", "--includes", "--global", "--system", "--type=bool"];
 
@@ -88,12 +90,24 @@ fn config_keys_set(global_options: &[String]) -> Vec<String> {
             i += 2;
             continue;
         }
-        if global_options[i] == "--config-env" || global_options[i].starts_with("--config-env=") {
-            keys.push("*".into());
-        }
         i += 1;
     }
     keys
+}
+
+fn unlisted_option(global_options: &[String]) -> Option<&str> {
+    let mut i = 0;
+    while i < global_options.len() {
+        let option = global_options[i].as_str();
+        if GLOBAL_OPTIONS_WITH_VALUE.contains(&option) {
+            i += 2;
+        } else if GLOBAL_OPTIONS_JOINED.iter().any(|joined| option.starts_with(joined)) {
+            i += 1;
+        } else {
+            return Some(option.split('=').next().unwrap_or(option));
+        }
+    }
+    None
 }
 
 fn option_among<'a>(global_options: &'a [String], refused: &[&str]) -> Option<&'a str> {
@@ -189,6 +203,9 @@ fn reads_configuration(sub: &str, rest: &[String]) -> bool {
 pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict {
     let (global_options, sub, rest) = split(args);
     let refuse = |why: String| Verdict { refusal: why, subcommand: sub.clone(), reads_configuration: false };
+    if let Some(option) = unlisted_option(&global_options) {
+        return refuse(format!("`{option}` is not a git option saw gives"));
+    }
     if context.place() == Where::NoRepository {
         if let Some(option) = option_among(&global_options, SETTING_OPTIONS) {
             return refuse(format!("runs outside any repository, so `{option}` may not be given"));
@@ -201,9 +218,6 @@ pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict 
         {
             return refuse(format!("a caller may not set `{key}`"));
         }
-    }
-    if let Some(option) = option_among(&global_options, PROGRAM_FOLDER_OPTIONS) {
-        return refuse(format!("`{option}` points git at a folder of programs to run"));
     }
     if context.place() == Where::NoRepository {
         if let Some(option) = option_among(&global_options, REPOSITORY_OPTIONS) {
