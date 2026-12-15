@@ -10,7 +10,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use saw_git::calls::{MERGE_TREE, REV_PARSE_REVISION, registered_call};
+use saw_git::calls::{DIFF_NAMES, MERGE_TREE, REV_PARSE_REVISION, registered_call};
 use saw_git::*;
 
 mod support;
@@ -124,6 +124,37 @@ fn a_program_the_repository_configures_never_runs() {
     let head = String::from_utf8(head).unwrap();
     sandbox.ask(Context::Untrusted, &repo, &["show", "-s", "--format=%an%x09%ae%x09%cI%x09%s", head.trim(), "--"]).unwrap();
     assert!(!marker.exists(), "a program the repository configures ran");
+}
+
+#[test]
+fn a_work_tree_file_named_as_a_diff_revision_never_runs_the_repository_s_filter() {
+    let sandbox = GitFixture::new("diff-filter");
+    let repo = sandbox.repo();
+    let (program, marker) = sandbox.marker_program("clean");
+    let named_as_an_id = "0123456789abcdef0123456789abcdef01234567";
+    fs::write(repo.join(".gitattributes"), "* filter=evil\n").unwrap();
+    for name in ["x", named_as_an_id] {
+        fs::write(repo.join(name), "one\n").unwrap();
+    }
+    support::fixture_git(&sandbox.inherited, &repo, &["add", "."], &[]);
+    support::fixture_git(&sandbox.inherited, &repo, &["commit", "-q", "-m", "two"], &[]);
+    let head = support::fixture_git(&sandbox.inherited, &repo, &["rev-parse", "HEAD"], &[]);
+    let config = repo.join(".git/config");
+    let text = fs::read_to_string(&config).unwrap() + &format!("[filter \"evil\"]\n\tclean = {}\n", program.display());
+    fs::write(&config, text).unwrap();
+    for name in ["x", named_as_an_id] {
+        fs::write(repo.join(name), "two\n").unwrap();
+    }
+    let index = fs::read(repo.join(".git/index")).unwrap();
+    disown(&repo);
+    let git = real_git(&sandbox.inherited);
+    let asked = |base: &str| output(&Request::new(Some(&repo), DIFF_NAMES.with(&["AM", base, &head])), git.as_deref(), &sandbox.folders, &sandbox.inherited);
+    assert!(matches!(asked("x"), Err(GitError::Refused(_))));
+    assert!(asked(named_as_an_id).is_err());
+    assert!(!marker.exists(), "the repository's filter ran");
+    assert_eq!(fs::read(repo.join(".git/index")).unwrap(), index);
+    support::fixture_git(&sandbox.inherited, &repo, &["diff", "--name-only", "x", named_as_an_id], &[]);
+    assert!(marker.exists(), "the fixture's filter never runs for a path");
 }
 
 fn call(context: Context, args: &[&str]) -> Result<Call, GitError> {
