@@ -7,7 +7,7 @@ mod target;
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use saw_detect::dependencies::installed::ScanPlace;
@@ -165,17 +165,4 @@ impl<'a> LocalTarget<'a> {
     pub fn replay_warnings(&self) -> Vec<String> {
         self.notes.replay_warnings.borrow().clone()
     }
-}
-
-/// Write a path in the form the matchers compare. Takes the path. Returns its text, each byte that
-/// is not UTF-8 written U+FFFD.
-#[cfg(unix)]
-fn written(path: &Path) -> String {
-    saw_platform::files::path_text(path).with_surrogates_replaced()
-}
-
-/// Write a path in the form the matchers compare. Takes the path. Returns its text.
-#[cfg(not(unix))]
-fn written(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
 }
