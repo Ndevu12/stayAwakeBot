@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::config::Reader;
-use saw_platform::files::python_paths::path_of_points;
+use saw_platform::files::exact_paths::from_code_points;
 use saw_platform::sandbox::paths::tidy;
 use saw_utils::encodings::surrogate_escape::decoded;
 use saw_platform::programs::Finished;
@@ -24,13 +24,12 @@ pub struct RepositorySettings {
     pub git_runs_here: bool,
 }
 
-/// Turn the bytes git printed for a path into the path, as `os.fsdecode` reads them. Takes the
-/// bytes. Returns the path, every byte kept.
+/// Turn the bytes git printed for a path into the path, every byte kept.
 fn exact_path(bytes: &[u8]) -> PathBuf {
-    path_of_points(decoded(bytes).code_points())
+    from_code_points(decoded(bytes).code_points())
 }
 
-/// Turn the bytes git printed for a path into the tidy path. Takes the bytes. Returns the path.
+/// Turn the bytes git printed for a path into the tidy path.
 fn path_of(bytes: &[u8]) -> PathBuf {
     tidy(exact_path(bytes))
 }

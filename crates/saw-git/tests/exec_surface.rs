@@ -76,15 +76,13 @@ fn a_repository_lists_its_commands_its_hooks_and_its_includes() {
     assert_eq!(surface.git_dirs, [dot_git.clone()]);
 }
 
-/// Name a path inside a folder by the bytes of its name. Takes the folder and the name. Returns the
-/// path.
+/// Name a path inside a folder by the bytes of its name.
 fn named(folder: &Path, name: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt;
     folder.join(std::ffi::OsStr::from_bytes(name))
 }
 
-/// Run git in a repository saw made. Takes the handle, the repository, the arguments and the paths
-/// after them. Returns nothing, failing the test when git fails.
+/// Run git in a repository saw made, failing the test when git fails.
 fn run_git(git: &Git, repo: &Path, args: &[&str], paths: &[&[u8]]) {
     let mut request = Request::new(Context::SawOwned, Some(repo), args);
     request.paths = paths.iter().map(|path| path.to_vec()).collect();

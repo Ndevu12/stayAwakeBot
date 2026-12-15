@@ -26,8 +26,7 @@ pub fn lexists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-/// List a folder's entries sorted by name as Python sorts them, by the text it holds for each name.
-/// Takes the folder. Returns them, or the error.
+/// List a folder's entries sorted by the code points of each name.
 fn sorted_entries(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut found = fs::read_dir(folder)?.map(|entry| entry.map(|entry| entry.path())).collect::<std::io::Result<Vec<_>>>()?;
     found.sort_by_cached_key(|path| path_text(path).code_points());

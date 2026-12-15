@@ -16,12 +16,12 @@ RUNS_THE_SCRIPT = b"[core]\n\tfsmonitor = sh ./scripts/run.sh\n"
 
 
 def named(folder: Path, name: bytes) -> Path:
-    """Name a path by its bytes. Takes the folder and the name. Returns the path."""
+    """Name a path inside a folder by its bytes."""
     return Path(os.fsdecode(os.path.join(os.fsencode(folder), name)))
 
 
 def put(folder: Path, rel: bytes, data: bytes | str, *, runs: bool = False) -> None:
-    """Write a file named by its bytes. Takes the folder, the name, the content and whether it runs."""
+    """Write a file named by its bytes, runnable when asked."""
     path = os.path.join(os.fsencode(folder), rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as file:
@@ -31,7 +31,7 @@ def put(folder: Path, rel: bytes, data: bytes | str, *, runs: bool = False) -> N
 
 
 def add_settings(repo: Path, settings: bytes) -> None:
-    """Add settings to a repository's own settings file. Takes the repository and the settings."""
+    """Add settings to a repository's own settings file."""
     with open(os.path.join(os.fsencode(repo), b".git/config"), "ab") as file:
         file.write(settings)
 
@@ -49,8 +49,7 @@ class GitRunsAreReadUnderAnyNameAsMainReadsThem(GitSandbox):
         self.home.mkdir()
 
     def findings(self, pattern: str) -> list[dict]:
-        """Scan what a pattern names with main's worker and with the engine, and require the same
-        verdicts and findings. Takes the pattern. Returns main's findings, every target's in turn."""
+        """Scan what a pattern names on both sides and require the same verdicts and findings."""
         main = mains_scans([pattern], str(self.home))
         rust = rusts_scans(self.tool, [pattern], str(self.home))
         self.assertEqual([(found["verdict"], found["findings"]) for found in main],
@@ -58,8 +57,7 @@ class GitRunsAreReadUnderAnyNameAsMainReadsThem(GitSandbox):
         return [finding for found in main for finding in found["findings"]]
 
     def repository(self, folder: Path, name: bytes) -> Path:
-        """Make a committed repository holding a script that fetches and runs code. Takes the folder
-        and the repository's name. Returns it."""
+        """Make a committed repository holding a script that fetches and runs code."""
         repo = named(folder, name)
         repo.mkdir(parents=True)
         self.git(repo, "init", "-q", "-b", "main")
@@ -71,8 +69,7 @@ class GitRunsAreReadUnderAnyNameAsMainReadsThem(GitSandbox):
         return repo
 
     def flagged(self, pattern: str) -> set[tuple[str, str]]:
-        """Scan what a pattern names on both sides. Takes the pattern. Returns each finding's
-        signature and path."""
+        """List each finding's signature and path for what a pattern names, scanned on both sides."""
         return {(finding["signature_id"], finding["path"]) for finding in self.findings(pattern)}
 
     def test_what_git_runs_in_a_repository_whose_folder_is_not_utf8_is_found(self):

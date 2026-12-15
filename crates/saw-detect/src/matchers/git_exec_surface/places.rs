@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::python_paths::{joined as joined_text, normpath, path_of_points, starts_at_root};
+use saw_platform::files::exact_paths::{from_code_points, joined as joined_text, normalised, starts_at_root};
 use saw_platform::files::{Disk, path_text};
 use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -17,20 +17,19 @@ const MOST_PROGRAM_TOKENS: usize = 2;
 const MOST_POINTED_FILES: usize = 8;
 pub const INSIDE_A_GIT_DIRECTORY: &str = "inside the git directory, outside its hooks";
 
-/// Read a path as Python's `PurePosixPath` reads the text it holds for it. Takes the path. Returns
-/// its root and its parts, every byte kept.
+/// Split a path into its root and its parts, every byte kept.
 fn pure(path: &Path) -> PurePosixPath {
     PurePosixPath::new(&path_text(path).code_points())
 }
 
-/// Write a path as `str(Path(path))` does. Takes the path. Returns the text, every byte kept.
+/// Write a path as text with repeated slashes and `.` parts dropped, every byte kept.
 pub fn shown_text(path: &Path) -> SurrogateText {
     SurrogateText::from_code_points(pure(path).text())
 }
 
-/// Write a path as `Path(path)` holds it. Takes the path. Returns it.
+/// Rewrite a path with repeated slashes and `.` parts dropped, every byte kept.
 pub fn shown(path: &Path) -> PathBuf {
-    path_of_points(pure(path).text())
+    from_code_points(pure(path).text())
 }
 
 /// Tell whether a path is a folder or sits inside it. Takes the path and the folder. Returns the
@@ -54,7 +53,7 @@ pub fn joined(folder: &Path, path: &Path) -> PathBuf {
 /// Return the folder a path sits in as `Path.parent` does. Takes the path. Returns the folder.
 fn parent(path: &Path) -> PathBuf {
     let read = pure(path);
-    path_of_points(read.first_parts(read.parts().len().saturating_sub(1)).text())
+    from_code_points(read.first_parts(read.parts().len().saturating_sub(1)).text())
 }
 
 /// Split a command line into words as `shlex.split` does, or at white space when it does not
@@ -69,7 +68,7 @@ pub fn words(text: &str) -> Vec<String> {
 /// Tell whether a path leads under a shared scratch folder, read as written. Takes the path and the
 /// disk. Returns the answer.
 fn under_scratch(path: &Path, disk: &dyn Disk) -> bool {
-    let written = normpath(&disk.expand_user(path));
+    let written = normalised(&disk.expand_user(path));
     SCRATCH_ROOTS.iter().any(|root| within(&written, Path::new(root)))
 }
 
@@ -118,7 +117,7 @@ pub fn program_paths(text: &str, work_tree: &Path, disk: &dyn Disk) -> Vec<PathB
         if word.contains('/') || word.starts_with('~') {
             let expanded = disk.expand_user(Path::new(&word));
             let placed = if starts_at_root(&expanded) { expanded } else { joined(work_tree, &expanded) };
-            found.push(Some(normpath(&placed)));
+            found.push(Some(normalised(&placed)));
         } else {
             found.push(None);
         }

@@ -8,7 +8,7 @@ use saw_platform::env::Environment;
 
 use saw_utils::characters::lowercase_text;
 
-use super::places::{self, normpath, parent, shown};
+use super::places::{self, normalised, parent, shown};
 use super::reading::{ConfigEntry, Included, Reading};
 use crate::{Context, Git, Pass, Request, records};
 use saw_platform::sandbox::paths::real_path;
@@ -88,7 +88,7 @@ impl<'g> Reader<'g> {
     /// List one configuration file once in this reading. Takes the file. Returns its pairs, or the
     /// reason git listed none.
     fn listed(&mut self, path: &Path) -> Listed {
-        let written = normpath(path);
+        let written = normalised(path);
         if !self.files_read.contains_key(&written) {
             let listed = list_config_file(self.git, path);
             self.files_read.insert(written.clone(), listed);

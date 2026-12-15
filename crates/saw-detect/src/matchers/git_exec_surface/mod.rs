@@ -8,7 +8,7 @@ mod surface;
 
 use std::path::Path;
 
-use saw_platform::files::python_paths::normpath;
+use saw_platform::files::exact_paths::normalised;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::patterns::PatternError;
@@ -61,7 +61,7 @@ fn signature_of(tier: Tier) -> &'static str {
 /// Write a path the way a finding names it. Takes the path, the scanned folder and the home folder.
 /// Returns it relative to the folder, else with the home folder written as `~`.
 pub fn shown_path(path: &Path, root: &Path, home: &Path) -> SurrogateText {
-    relative_to(&normpath(path), &normpath(root)).unwrap_or_else(|| first_replaced(&shown_text(path).code_points(), &shown_text(home).code_points(), '~'))
+    relative_to(&normalised(path), &normalised(root)).unwrap_or_else(|| first_replaced(&shown_text(path).code_points(), &shown_text(home).code_points(), '~'))
 }
 
 /// Replace the first run of text in a text with one character, as `str.replace(run, with, 1)` does.

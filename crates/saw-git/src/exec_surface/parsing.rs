@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use super::config::{Reader, expanded_by_git};
 use super::keys::rule_for;
 use super::layout::{MAX_GIT_DIRS, hooks_in, last, lexists, module_git_dirs};
-use super::places::{normpath, shown};
+use super::places::{normalised, shown};
 use super::reading::{Command, ConfigEntry, Reading};
 use super::surface::Runs;
 
@@ -84,7 +84,7 @@ impl Reader<'_> {
         let hooks_dir = self.hooks_dir(work_tree, &common_dir, &entries, &mut Vec::new());
         surface.hooks = hooks_in(&hooks_dir, true, &mut surface);
         let default_hooks = common_dir.join("hooks");
-        if normpath(&hooks_dir) != normpath(&default_hooks) {
+        if normalised(&hooks_dir) != normalised(&default_hooks) {
             let more = hooks_in(&default_hooks, false, &mut surface);
             surface.hooks.extend(more);
         }

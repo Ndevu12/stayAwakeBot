@@ -5,7 +5,7 @@ use std::path::Path;
 use saw_detect::matchers::git_exec_surface::{relative_to, shown_path, shown_text};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-/// Write text in the form the grading writes. Takes the text. Returns it.
+/// Write text in the form the grading writes.
 fn text(written: &str) -> SurrogateText {
     SurrogateText::from(written)
 }
@@ -44,13 +44,12 @@ mod names_that_are_not_utf8 {
     use saw_detect::matchers::git_exec_surface::{relative_to, shown_path};
     use saw_utils::encodings::surrogate_text::SurrogateText;
 
-    /// Name a path by its bytes. Takes them. Returns the path.
+    /// Name a path by its bytes.
     fn path(bytes: &[u8]) -> &Path {
         Path::new(OsStr::from_bytes(bytes))
     }
 
-    /// Write text as Python holds it, each byte that is not UTF-8 a lone surrogate. Takes the code
-    /// points. Returns the text.
+    /// Write text from code points, each byte that is not UTF-8 a lone surrogate.
     fn held(points: &[u32]) -> SurrogateText {
         SurrogateText::from_code_points(points.to_vec())
     }

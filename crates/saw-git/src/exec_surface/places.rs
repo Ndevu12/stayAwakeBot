@@ -4,16 +4,12 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::python_paths::{self, joined};
+pub use saw_platform::files::exact_paths::normalised;
+use saw_platform::files::exact_paths::joined;
 use saw_platform::files::{self, Follow, path_text};
 use saw_platform::sandbox::paths::{expand_user_path, real_path, tidy};
 
-/// Normalise a path as `os.path.normpath` does. Takes the path. Returns it, every byte kept.
-pub fn normpath(path: &Path) -> PathBuf {
-    python_paths::normpath(path)
-}
-
-/// Expand a leading `~` or `~user` as `os.path.expanduser` does, the value kept for a home not found.
+/// Expand a leading `~` or `~user`, the value kept for a home not found.
 pub fn expanded_user(value: &Path, home: Option<&Path>) -> PathBuf {
     let text = path_text(value);
     let bare = text.view().is("~") || text.view().starts_with("~/");
@@ -23,10 +19,9 @@ pub fn expanded_user(value: &Path, home: Option<&Path>) -> PathBuf {
     }
 }
 
-/// Resolve a path git reads from configuration. Takes the folder it is relative to, the value and
-/// the home folder. Returns the path, `~` expanded and normalised, every byte of each kept.
+/// Resolve a path git reads from configuration, `~` expanded and normalised, every byte kept.
 pub fn resolve(base: &Path, value: &Path, home: Option<&Path>) -> PathBuf {
-    tidy(normpath(&joined(base, &expanded_user(value, home))))
+    tidy(normalised(&joined(base, &expanded_user(value, home))))
 }
 
 /// Find the file the system opens for a path from configuration, if it differs from the one
@@ -36,7 +31,7 @@ pub fn opened_instead(base: &Path, value: &Path, home: Option<&Path>) -> Option<
     let joined = joined(base, &expanded_user(value, home));
     std::fs::canonicalize(&joined).ok()?;
     let opened = real_path(&joined);
-    let as_written = real_path(&normpath(&joined));
+    let as_written = real_path(&normalised(&joined));
     (opened.as_os_str() != as_written.as_os_str()).then(|| tidy(opened))
 }
 
@@ -93,8 +88,7 @@ pub fn exception_name(error: &io::Error) -> &'static str {
     }
 }
 
-/// Write a path into a message, each byte that is not UTF-8 written as U+FFFD. Takes the path.
-/// Returns the text.
+/// Write a path into a message, each byte that is not UTF-8 written as U+FFFD.
 pub fn shown(path: &Path) -> String {
     path_text(path).with_surrogates_replaced()
 }

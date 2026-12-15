@@ -9,7 +9,7 @@ use saw_utils::json::reading::loads;
 
 use super::surface::Runs;
 use super::places::expanded_user;
-use saw_platform::files::python_paths::starts_at_root;
+use saw_platform::files::exact_paths::starts_at_root;
 use saw_platform::shell_pattern;
 
 const KEY_LIST: &str = include_str!("../../../../src/stayawake/lib/data/git_exec_keys.json");
