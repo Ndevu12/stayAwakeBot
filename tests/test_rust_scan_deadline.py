@@ -17,6 +17,7 @@ from tests.support.scan_report_sides import BothSides
 
 _FILES_TO_OUTLAST_HALF_A_SECOND = 20_000
 _FILES_TO_OUTLAST_EIGHT_SECONDS = 60_000
+_FOLDERS_TO_OUTLAST_A_MILLISECOND = 20_000
 _BEFORE_THE_TARGETS = "the scan reached its deadline before it found its targets"
 
 
@@ -44,6 +45,13 @@ class TheDeadlineStopsTheScanAsMainStopsIt(BothSides, GitSandbox):
                 str(samples.write_infected_project(self.root / "targets" / "infected" / "app").parent),
                 str(repository)]
 
+    def wide_glob(self, folders: int) -> str:
+        """Make a folder of empty folders. Takes how many. Returns a glob naming each of them."""
+        wide = self.root / "targets" / "wide"
+        for index in range(folders):
+            (wide / f"d{index}").mkdir(parents=True)
+        return str(wide / "*")
+
     def large_tree(self, files: int) -> str:
         """Make a folder of small files. Takes how many. Returns it."""
         tree = self.root / "targets" / "large"
@@ -67,7 +75,7 @@ class TheDeadlineStopsTheScanAsMainStopsIt(BothSides, GitSandbox):
                 self.assertEqual(given["status"], 1)
 
     def test_a_deadline_reached_while_the_targets_are_found_names_the_paths_asked(self):
-        targets = self.small_targets()
+        targets = [self.wide_glob(_FOLDERS_TO_OUTLAST_A_MILLISECOND), *self.small_targets()]
         for shown in (["--json"], ["-d", "reports"]):
             with self.subTest(shown=shown):
                 scanned = self.both(*targets, *shown, "--deadline", "0.001")
