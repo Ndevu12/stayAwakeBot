@@ -1,6 +1,6 @@
 //! The contexts a git command runs under.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
@@ -155,6 +155,13 @@ pub fn variables_a_caller_sets(
     let changed = callers.into_iter().flatten().filter(|(key, value)| inherited.get(&environment_key(key)) != Some(value));
     let named = operator_repository_variables.into_iter().flatten();
     changed.chain(named).map(|(key, _)| environment_key(key)).collect()
+}
+
+/// Return the inherited variables a caller's environment leaves out, each keyed, in order.
+pub fn variables_a_caller_drops(inherited: &BTreeMap<OsString, OsString>, callers: Option<&BTreeMap<OsString, OsString>>) -> Vec<OsString> {
+    let Some(callers) = callers else { return Vec::new() };
+    let kept: BTreeSet<OsString> = callers.keys().map(|key| environment_key(key)).collect();
+    inherited.keys().map(|key| environment_key(key)).filter(|key| !kept.contains(key)).collect()
 }
 
 /// Return the first of a caller's variables a command run outside any repository refuses, or none.

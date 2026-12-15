@@ -26,6 +26,9 @@ def _refusal(case: dict, inherited: dict) -> str:
     refused = [name for name in changed + sorted(named) if name not in VARIABLES_A_CALLER_MAY_SET]
     if refused:
         return f"runs outside any repository, so {refused[0]} may not be set"
+    dropped = sorted(name for name in inherited if name not in callers) if case["env"] is not None else []
+    if dropped:
+        return f"runs outside any repository, so {dropped[0]} may not be dropped"
     global_options, sub, rest = allowlist.split(list(case["args"]))
     setting = next((option for option in global_options if option == "-c" or option.split("=")[0] == "--config-env"), None)
     if setting:

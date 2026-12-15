@@ -160,6 +160,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         if let Some(name) = contexts::refused_outside_a_repository(&set) {
             return refuse(format!("runs outside any repository, so {} may not be set", name.to_string_lossy()));
         }
+        if let Some(name) = contexts::variables_a_caller_drops(inherited, request.env).first() {
+            return refuse(format!("runs outside any repository, so {} may not be dropped", name.to_string_lossy()));
+        }
     }
     if set.iter().any(|name| name == contexts::PROGRAM_FOLDER_VARIABLE) {
         return refuse(format!("a caller may not set {}", contexts::PROGRAM_FOLDER_VARIABLE));

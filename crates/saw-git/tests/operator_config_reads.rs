@@ -193,3 +193,15 @@ fn the_reads_saw_makes_still_run() {
         prepared(&request, &inherited).unwrap_or_else(|error| panic!("{args:?} was refused: {error:?}"));
     }
 }
+
+#[test]
+fn an_inherited_variable_the_caller_drops_is_refused() {
+    let inherited = written(&[("PATH", "/bin"), ("HOME", "/home/operator"), ("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_CONFIG_GLOBAL", "/home/operator/.gitconfig")]);
+    for name in ["HOME", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "PATH"] {
+        let mut callers = inherited.clone();
+        callers.remove(std::ffi::OsStr::new(name));
+        let mut request = Request::new(Context::OperatorConfig, None, &["config", "--global", "--list", "-z"]);
+        request.env = Some(&callers);
+        assert_refused_naming(prepared(&request, &inherited), name);
+    }
+}
