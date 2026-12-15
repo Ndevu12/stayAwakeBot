@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::config::{configuration_for, OPENSSL_CONF};
 use super::key_size::modulus_bytes;
 use super::location::find_openssl;
 use crate::env::Environment;
@@ -44,9 +45,13 @@ impl Rs256Signer for OpensslSigner {
         let Some(openssl) = &self.openssl else {
             return Err(format!("the GitHub App key needs openssl, which is not installed; run `{INSTALL_OPENSSL}`"));
         };
+        let mut env = crate::network::minimal_env();
+        if cfg!(windows) {
+            env.insert(OPENSSL_CONF.into(), configuration_for(openssl)?);
+        }
         let invocation = Invocation {
             program: openssl.clone(),
-            env: crate::network::minimal_env(),
+            env,
             stdin: Some(message.to_vec()),
             timeout: self.timeout,
             ..Invocation::default()

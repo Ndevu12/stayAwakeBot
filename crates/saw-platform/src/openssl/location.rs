@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use crate::env::Environment;
 use crate::programs::on_path::{find_program, runnable_file, DEFAULT_PATHEXT, PATHEXT};
-use crate::search_paths::{is_in_folder, names_the_working_folder, search_folder, variable, SearchRules, PATH};
+use crate::files::presence::canonical_id;
+use crate::search_paths::{search_folder, variable, SearchRules, PATH};
 
 const SYSTEM_PLACES: &[&str] = &["/usr/bin/openssl", "/bin/openssl"];
 const PLATFORM_FOLDERS: &[&str] = &["mingw64", "clangarm64", "mingw32"];
@@ -25,16 +26,33 @@ pub fn find_openssl(env: &Environment, git: Option<&Path>, repositories: &[PathB
     bundled.or_else(|| on_path_outside(path, pathext, &SearchRules::for_this_process(env), repositories, &runnable))
 }
 
-/// Find `openssl` on a PATH, skipping every folder that is not absolute, is the working folder or
-/// in it, or is in a repository saw reads. Returns the path, or none.
+/// Find `openssl` on a PATH, skipping every folder that is not absolute, cannot be resolved, is the
+/// working folder or in it, or is in a repository saw reads. Returns the path, or none.
 pub fn on_path_outside(path: &str, pathext: &str, rules: &SearchRules, repositories: &[PathBuf], runnable: &dyn Fn(&str) -> bool) -> Option<PathBuf> {
     let separator = if rules.windows { ';' } else { ':' };
     let kept: Vec<&str> = path
         .split(separator)
-        .filter(|entry| !names_the_working_folder(entry, rules))
-        .filter(|entry| search_folder(entry, rules.windows).is_some_and(|folder| !repositories.iter().any(|repository| is_in_folder(Path::new(folder), repository))))
+        .filter(|entry| search_folder(entry, rules.windows).is_some_and(|folder| outside(Path::new(folder), rules, repositories)))
         .collect();
     find_program("openssl", &kept.join(&separator.to_string()), rules.windows, pathext, runnable).map(PathBuf::from)
+}
+
+/// Tell whether a folder resolves to a place outside the working folder and the repositories.
+fn outside(folder: &Path, rules: &SearchRules, repositories: &[PathBuf]) -> bool {
+    let Ok(resolved) = std::fs::canonicalize(folder) else { return false };
+    if let Some(working) = rules.working_folder.as_deref() {
+        let above_home = std::fs::canonicalize(&rules.home).is_ok_and(|home| inside(&home, working));
+        if canonical_id(&resolved) == canonical_id(working) || (!above_home && inside(&resolved, working)) {
+            return false;
+        }
+    }
+    !repositories.iter().any(|repository| inside(&resolved, repository))
+}
+
+/// Tell whether a resolved path is a folder or inside it, by identity or by resolved name.
+fn inside(resolved: &Path, folder: &Path) -> bool {
+    let folder_id = canonical_id(folder);
+    resolved.ancestors().any(|ancestor| canonical_id(ancestor) == folder_id) || std::fs::canonicalize(folder).is_ok_and(|folder| resolved.starts_with(folder))
 }
 
 /// Find the `openssl` a Git for Windows install ships. Takes its git program and the test for a

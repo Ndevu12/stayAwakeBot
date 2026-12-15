@@ -6,6 +6,7 @@ use saw_platform::search_paths::SearchRules;
 
 use saw_platform::env::Environment;
 use saw_platform::network::github::app_installation::Rs256Signer;
+use saw_platform::openssl::config::configuration_for;
 use saw_platform::openssl::key_size::modulus_bytes;
 use saw_platform::openssl::location::{bundled_with_git_for_windows, find_openssl, on_path_outside};
 use saw_platform::openssl::rs256::{OpensslSigner, OPENSSL_TIME_LIMIT};
@@ -177,4 +178,53 @@ fn a_git_without_a_bundled_openssl_finds_none() {
     for git in ["cmd/git.exe", "mingw64/bin/git.exe", "tools/git.exe"] {
         assert_eq!(bundled(&root.join(git)), None, "{git}");
     }
+}
+
+#[test]
+fn a_folder_spelled_another_way_into_the_working_folder_or_a_repository_is_skipped() {
+    let sandbox = Isolated::new("openssl-path-spelled").unwrap();
+    let name = if cfg!(windows) { "openssl.exe" } else { "openssl" };
+    let separator = if cfg!(windows) { ";" } else { ":" };
+    for folder in ["work/node_modules/.bin", "scanned/bin", "tools/bin"] {
+        sandbox.file(&format!("{folder}/{name}"), b"").unwrap();
+    }
+    let root = sandbox.root();
+    let rules = SearchRules { working_folder: Some(root.join("work")), home: root.join("home"), windows: cfg!(windows) };
+    let runnable = |candidate: &str| Path::new(candidate).is_file();
+    let mut spellings = vec![
+        root.join("tools").join("..").join("work").join("node_modules").join(".bin"),
+        root.join("work").join(".").join("node_modules").join(".bin"),
+        root.join("tools").join("..").join("scanned").join("bin"),
+        root.join("nowhere").join("bin"),
+    ];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("work"), root.join("linked-work")).unwrap();
+        std::os::unix::fs::symlink(root.join("scanned").join("bin"), root.join("linked-scanned")).unwrap();
+        spellings.push(root.join("linked-work").join("node_modules").join(".bin"));
+        spellings.push(root.join("linked-scanned"));
+    }
+    let repositories = [root.join("tools").join("..").join("scanned")];
+    for spelled in &spellings {
+        let path = spelled.display().to_string();
+        assert_eq!(on_path_outside(&path, ".EXE", &rules, &repositories, &runnable), None, "{path}");
+    }
+    let outside = root.join("work").join("..").join("tools").join("bin");
+    let path = spellings.iter().chain([&outside]).map(|entry| entry.display().to_string()).collect::<Vec<_>>().join(separator);
+    assert_eq!(on_path_outside(&path, ".EXE", &rules, &repositories, &runnable), Some(outside.join(name)));
+}
+
+#[test]
+fn a_windows_openssl_reads_only_its_own_install_configuration() {
+    let sandbox = Isolated::new("openssl-configuration").unwrap();
+    let root = sandbox.root();
+    for file in ["native/bin/openssl.exe", "native/etc/ssl/openssl.cnf", "bare/bin/openssl.exe", "msys/bin/openssl.exe", "msys/bin/msys-2.0.dll", "msys/ssl/openssl.cnf", "msys-bare/bin/openssl.exe", "msys-bare/bin/msys-2.0.dll"] {
+        sandbox.file(file, b"").unwrap();
+    }
+    let openssl = |install: &str| root.join(install).join("bin").join("openssl.exe");
+    assert_eq!(configuration_for(&openssl("native")), Ok(root.join("native").join("etc").join("ssl").join("openssl.cnf").into_os_string()));
+    assert_eq!(configuration_for(&openssl("bare")), Ok("NUL".into()));
+    assert_eq!(configuration_for(&openssl("msys")), Ok(root.join("msys").join("ssl").join("openssl.cnf").into_os_string()));
+    let why = configuration_for(&openssl("msys-bare")).unwrap_err();
+    assert!(why.ends_with("has no configuration file of its own beside it"), "{why}");
 }
