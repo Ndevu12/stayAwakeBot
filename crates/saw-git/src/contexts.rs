@@ -147,16 +147,17 @@ fn locates_a_repository(key: &OsStr) -> bool {
     is_one_of(key, LOCATION_VARS) || key == ACROSS_FILESYSTEMS
 }
 
-/// Return the first variable a caller sets that locates a repository, or none.
-pub fn location_a_caller_sets(
+/// Return the first variable a caller sets that a read outside any repository refuses, or none.
+pub fn refused_outside_a_repository(
     inherited: &BTreeMap<OsString, OsString>,
     callers: Option<&BTreeMap<OsString, OsString>>,
     operator_repository_variables: Option<&BTreeMap<OsString, OsString>>,
 ) -> Option<OsString> {
     let inherited: BTreeMap<OsString, &OsString> = inherited.iter().map(|(key, value)| (environment_key(key), value)).collect();
-    let changed = callers.into_iter().flatten().map(|(key, value)| (environment_key(key), value)).filter(|(key, value)| inherited.get(key) != Some(value));
-    let named = operator_repository_variables.into_iter().flatten().map(|(key, value)| (environment_key(key), value));
-    changed.chain(named).map(|(key, _)| key).find(|key| locates_a_repository(key))
+    let changed = callers.into_iter().flatten().filter(|(key, value)| inherited.get(&environment_key(key)) != Some(value)).map(|(key, _)| environment_key(key));
+    let named = operator_repository_variables.into_iter().flatten().map(|(key, _)| environment_key(key));
+    let changed = changed.filter(|key| locates_a_repository(key) || is_one_of(key, ISOLATION_VARS));
+    changed.chain(named.filter(|key| locates_a_repository(key))).next()
 }
 
 /// Build the environment git runs in, each variable's name first keyed the way `os.environ` keys it

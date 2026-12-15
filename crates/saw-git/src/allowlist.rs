@@ -1,8 +1,9 @@
 //! The git commands each context may run.
 
-use crate::contexts::{Context, KEY_PREFIXES_A_CALLER_MAY_NOT_SET, KEYS_A_CALLER_MAY_NOT_SET};
+use crate::contexts::{Context, KEY_PREFIXES_A_CALLER_MAY_NOT_SET, KEYS_A_CALLER_MAY_NOT_SET, Where};
 
 const GLOBAL_OPTIONS_WITH_VALUE: &[&str] = &["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"];
+const REPOSITORY_OPTIONS: &[&str] = &["-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--bare"];
 
 pub const UNTRUSTED_SUBCOMMANDS: &[&str] = &[
     "cat-file", "ls-tree", "rev-list", "rev-parse", "for-each-ref", "show-ref", "merge-base", "diff", "diff-tree",
@@ -91,6 +92,18 @@ fn config_keys_set(global_options: &[String]) -> Vec<String> {
     keys
 }
 
+fn repository_option(global_options: &[String]) -> Option<&str> {
+    let mut i = 0;
+    while i < global_options.len() {
+        let option = global_options[i].as_str();
+        if named(option, REPOSITORY_OPTIONS) {
+            return Some(option.split('=').next().unwrap_or(option));
+        }
+        i += if GLOBAL_OPTIONS_WITH_VALUE.contains(&option) { 2 } else { 1 };
+    }
+    None
+}
+
 fn positionals_before_separator(rest: &[String]) -> Vec<&str> {
     rest.iter().take_while(|arg| *arg != "--").filter(|arg| !arg.starts_with('-')).map(String::as_str).collect()
 }
@@ -160,6 +173,11 @@ pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict 
             || KEY_PREFIXES_A_CALLER_MAY_NOT_SET.iter().any(|prefix| key.starts_with(prefix))
         {
             return refuse(format!("a caller may not set `{key}`"));
+        }
+    }
+    if context.place() == Where::NoRepository {
+        if let Some(option) = repository_option(&global_options) {
+            return refuse(format!("runs outside any repository, so `{option}` may not be given"));
         }
     }
     if sub.is_empty() {
