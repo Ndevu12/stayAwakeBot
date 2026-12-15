@@ -1,15 +1,11 @@
 //! Examines one local target: runs every matcher its signatures name and gathers what they found,
 //! with what could not be read.
 
-use std::collections::HashMap;
-
-use saw_detect::matchers::{Matcher, MatcherError, Target};
-use saw_detect::signatures::{Signature, Signatures};
-use saw_git::stalls_recorded;
-use saw_model::finding::Finding;
+use saw_detect::signatures::Signatures;
 use saw_model::judgement::Source;
 
 use crate::examiner::local::LocalTarget;
+use crate::examiner::matcher_runs::{MatcherFindings, run_matchers};
 use crate::examiner::matchers::MatcherSet;
 use crate::judge::Evidence;
 
@@ -20,18 +16,7 @@ use crate::judge::Evidence;
 /// Each git command a matcher's pass did not run, or that did not answer, is recorded unread under
 /// the matcher's name after what the matcher recorded, as main records it.
 pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Signatures) -> Evidence {
-    let order: Vec<String> = signatures.groups().iter().map(|(name, _)| name.clone()).collect();
-    let mut by_matcher = HashMap::new();
-    let mut whole = None;
-    for name in &order {
-        let Some(matcher) = matchers.get(name) else { continue };
-        let reads = if matcher.partitionable() { target } else { &*whole.get_or_insert_with(|| target.unnarrowed()) };
-        let (found, stalled) = stalls_recorded(|| findings_of(matcher, reads, signatures.for_matcher(name)));
-        for why in stalled {
-            reads.record_unread(format!("{name}: {why}"));
-        }
-        by_matcher.insert(name.clone(), found);
-    }
+    let MatcherFindings { order, by_matcher } = run_matchers(target, matchers, signatures);
     let gaps = target.folder().gaps();
     Evidence {
         target: target.folder().display().to_string(),
@@ -42,25 +27,5 @@ pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Sig
         coverage_notes: gaps.coverage_notes(),
         merges_left_unchecked: target.merges_left_unchecked(),
         checkout: target.checkout_evidence(),
-    }
-}
-
-/// Run one matcher over a target until it reads every file it can. Takes the matcher, the target
-/// and the signatures it is served. Returns its findings.
-fn findings_of(matcher: &dyn Matcher, target: &LocalTarget<'_>, served: &[Signature]) -> Vec<Finding> {
-    loop {
-        let mark = target.mark();
-        match matcher.scan(target, served) {
-            Ok(found) => return found.into_iter().map(|matched| Finding { matched_text: matched.matched_text, ..matched.finding }).collect(),
-            Err(MatcherError::Unreadable { path, error }) if !target.is_set_aside(&path) => {
-                target.rewind(mark);
-                target.record_unread(format!("{}: {}: {error}", matcher.handles(), path.shown()));
-                target.set_aside(path);
-            }
-            Err(error) => {
-                target.record_unread(format!("{}: {error}", matcher.handles()));
-                return Vec::new();
-            }
-        }
     }
 }

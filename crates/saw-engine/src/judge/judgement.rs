@@ -82,6 +82,11 @@ impl Judgement {
         self.stored_payload.as_deref()
     }
 
+    /// Record the sentence that names the payloads the subject's history still stores. Takes it.
+    pub fn keep_stored_payload(&mut self, sentence: String) {
+        self.stored_payload = Some(sentence);
+    }
+
     /// Return the merge commits the history check left unchecked, joined, if any.
     pub fn merges_left_unchecked(&self) -> Option<&str> {
         self.merges_left_unchecked.as_deref()

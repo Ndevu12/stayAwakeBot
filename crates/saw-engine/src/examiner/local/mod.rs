@@ -20,6 +20,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 
 use crate::examiner::folder::{Folder, GapsMark};
+use crate::examiner::history_notes::HistoryNotes;
 use crate::examiner::stored_tree::StoredTree;
 use crate::policy::ScanOptions;
 
@@ -49,13 +50,6 @@ pub struct LocalTarget<'a> {
     installed: ScanPlace,
     notes: Rc<HistoryNotes>,
     set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
-}
-
-/// The notes the history matcher leaves beside its findings, shared by every reading of a target.
-#[derive(Debug, Default)]
-struct HistoryNotes {
-    merges_left_unchecked: RefCell<Vec<String>>,
-    replay_warnings: RefCell<Vec<String>>,
 }
 
 /// How much a target's records held at one moment.

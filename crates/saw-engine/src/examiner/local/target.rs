@@ -7,7 +7,32 @@ use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
 use saw_git::exec_surface::read_exec_surface;
 
-use super::LocalTarget;
+use super::{LocalTarget, TargetMark};
+use crate::examiner::matcher_runs::Examined;
+
+impl<'a> Examined for LocalTarget<'a> {
+    type Mark = TargetMark;
+
+    fn unnarrowed(&self) -> Option<LocalTarget<'a>> {
+        Some(LocalTarget::unnarrowed(self))
+    }
+
+    fn mark(&self) -> TargetMark {
+        LocalTarget::mark(self)
+    }
+
+    fn rewind(&self, mark: TargetMark) {
+        LocalTarget::rewind(self, mark);
+    }
+
+    fn set_aside(&self, name: String) {
+        LocalTarget::set_aside(self, name);
+    }
+
+    fn is_set_aside(&self, name: &str) -> bool {
+        LocalTarget::is_set_aside(self, name)
+    }
+}
 
 impl Target for LocalTarget<'_> {
     fn files(&self) -> Vec<FilePath> {
@@ -76,11 +101,7 @@ impl Target for LocalTarget<'_> {
     }
 
     fn record_history_note(&self, note: HistoryNote) {
-        match note {
-            HistoryNote::MergesLeftUnchecked(note) => self.notes.merges_left_unchecked.borrow_mut().push(note),
-            HistoryNote::NotKnownClean(note) => self.folder.gaps().record_coverage_note(note),
-            HistoryNote::ReplayUnavailable(warning) => self.notes.replay_warnings.borrow_mut().push(warning),
-        }
+        self.notes.keep(note, self.folder.gaps());
     }
 
     fn installed_place(&self) -> Option<&ScanPlace> {
