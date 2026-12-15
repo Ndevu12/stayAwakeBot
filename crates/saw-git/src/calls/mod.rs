@@ -118,6 +118,11 @@ impl Shape {
         Call { shape: self, values: values.iter().map(|value| value.to_string()).collect() }
     }
 
+    /// The words after the subcommand, in order.
+    pub fn words(&self) -> &'static [Word] {
+        self.words
+    }
+
     /// The kinds of the call's slots, in order.
     pub fn slots(&self) -> Vec<Slot> {
         self.words

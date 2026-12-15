@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::calls::{
     ALL, CAT_FILE_BLOB, DIFF_NAMES, INIT_BARE, MERGE_BASE, MERGE_TREE, REV_LIST_PARENTS, REV_PARSE_REVISION, SHOW_AUTHOR, STORED_COMMITS_CHANGING, STORED_LINE_WRITTEN,
-    Settings, Shape, Slot, registered_call,
+    Settings, Shape, Slot, Word, registered_call,
 };
 use saw_git::{Call, Context, Folders, GitError, Request, prepare};
 
@@ -186,4 +186,23 @@ fn a_refusal_names_the_call_and_why() {
     let asked = strings(&["rev-parse", "--verify", "--end-of-options", "--output=x"]);
     let Err(GitError::Refused(message)) = registered_call(Context::Untrusted, &asked) else { panic!("not refused") };
     assert_eq!(message, "saw refused to run git rev-parse --verify --end-of-options as UNTRUSTED: `--output=x` is not a revision");
+}
+
+#[test]
+fn each_revision_or_object_id_ends_the_options_or_comes_before_a_double_dash() {
+    for shape in ALL {
+        let words = shape.words();
+        for (at, word) in words.iter().enumerate() {
+            let (Word::Value(kind) | Word::Each(kind)) = word else { continue };
+            if !matches!(kind, Slot::Revision | Slot::ObjectId) {
+                continue;
+            }
+            let options_ended = words[..at].contains(&Word::Fixed("--end-of-options"));
+            let paths_follow = words[at + 1..].contains(&Word::Fixed("--"));
+            assert!(options_ended || paths_follow, "{} {words:?}", shape.subcommand());
+            if options_ended && shape.subcommand() == "rev-parse" {
+                assert!(words.contains(&Word::Fixed("--verify")), "{words:?}");
+            }
+        }
+    }
 }
