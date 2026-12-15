@@ -78,6 +78,11 @@ impl Judgement {
         self.stored_payload.as_deref()
     }
 
+    /// Record the sentence that names the payloads the subject's history still stores. Takes it.
+    pub fn keep_stored_payload(&mut self, sentence: String) {
+        self.stored_payload = Some(sentence);
+    }
+
     /// Return how much of the subject was read.
     pub fn coverage(&self) -> &Coverage {
         &self.coverage

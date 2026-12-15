@@ -4,6 +4,7 @@
 
 mod disclosures;
 mod git_not_run;
+mod history;
 mod unknown_bareness;
 
 use std::collections::BTreeSet;
@@ -35,11 +36,6 @@ const ANSWER_ABOUT_ONE_FILE: [&str; 2] = ["symlink", "dependency-audit"];
 
 /// The matcher that asks git about the tree, left out for a folder that is not a repository.
 const ASKS_GIT_ABOUT_THE_TREE: &str = "git-history";
-
-/// What main says when a history read fails, here for a scan that asks for one the engine does
-/// not read yet.
-const HISTORY_UNREAD: &str = "History could not be read (NotImplementedError), so whether this repository still stores a \
-                              payload is UNKNOWN, not no.";
 
 /// What every scan of a local target in one run shares.
 pub struct LocalScan<'a> {
@@ -89,7 +85,11 @@ impl LocalScan<'_> {
         judged.add_unread(stalls.outside_the_matchers(&recorded, &matchers));
         if planned.is_repo() && !planned.names_one_file() && self.options.history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
-            judged.add_notes([HISTORY_UNREAD.to_string()]);
+            let reading = self.history_reading(&planned.root);
+            judged.add_notes([reading.text.clone()]);
+            if reading.found_payload {
+                judged.keep_stored_payload(reading.text);
+            }
         }
         if nothing_to_read && judged.findings().is_empty() {
             judged.nothing_was_read();
