@@ -9,7 +9,7 @@ use saw_platform::search_paths::variable;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::path_variables::expanded_variables;
 use saw_utils::patterns::{Pattern, PatternError};
-use saw_utils::posix_paths::PurePosixPath;
+use saw_utils::posix_paths::{PurePosixPath, code_points};
 use saw_utils::program_text::decoded_text;
 use saw_utils::windows_paths::{PureWindowsPath, lowered};
 
@@ -58,7 +58,7 @@ fn named<'h>(host: &'h HostFacts, name: &str) -> Option<&'h str> {
 
 /// The prefixes npm's own configuration names, in npm's precedence.
 fn declared_prefixes(host: &HostFacts) -> Result<Vec<PathBuf>, PatternError> {
-    let mut prefixes: Vec<PathBuf> = named(host, "npm_config_prefix").filter(|raw| usable_prefix(raw, host.windows)).map(PathBuf::from).into_iter().collect();
+    let mut prefixes: Vec<PathBuf> = named(host, "npm_config_prefix").filter(|raw| usable_prefix(&code_points(raw), host.windows)).map(PathBuf::from).into_iter().collect();
     let user_file = named(host, "NPM_CONFIG_USERCONFIG").filter(|named| !named.is_empty()).map_or_else(|| host.home.join(".npmrc"), PathBuf::from);
     prefixes.extend(prefix_from_npmrc(&user_file, host)?);
     Ok(prefixes)
@@ -71,7 +71,7 @@ fn prefix_from_npmrc(file: &Path, host: &HostFacts) -> Result<Option<PathBuf>, P
     let Some(found) = Pattern::new(PREFIX_LINE)?.search(&text)? else { return Ok(None) };
     let value_of = |name: &str| named(host, name).map(String::from);
     let raw = expanded_variables(found.group(1).unwrap_or_default(), &value_of, host.windows)?;
-    Ok(usable_prefix(&raw, host.windows).then(|| PathBuf::from(raw)))
+    Ok(usable_prefix(&code_points(&raw), host.windows).then(|| PathBuf::from(raw)))
 }
 
 /// The prefixes a Node version manager owns, one per installed version.
