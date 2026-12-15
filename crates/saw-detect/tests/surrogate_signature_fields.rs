@@ -23,7 +23,7 @@ fn file_globs_holding_a_lone_surrogate_keep_their_other_characters() {
 #[test]
 fn a_prefilter_holding_a_lone_surrogate_holds_its_signature_back() {
     let pattern = Pattern::ignoring_case("evil").expect("compiles");
-    let corroborators = Corroborators::new(Box::new(|_| true));
+    let corroborators = Corroborators::new(Box::new(|_| Ok(true)));
     let held = signature(r#"pattern: evil, prefilter: "\ud800""#);
     assert!(matching_signatures("evil", &[(&held, &pattern)], &corroborators).expect("answers").is_empty());
     let plain = signature("pattern: evil, prefilter: ev");

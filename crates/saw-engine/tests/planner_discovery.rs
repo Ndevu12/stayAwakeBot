@@ -76,7 +76,7 @@ fn a_folder_the_walk_cannot_list_is_reported_and_left_unsearched() {
     let tree = isolated.folder("tree").unwrap();
     let locked = tree.join("locked");
     work_tree(&locked.join("r"));
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     let listable_anyway = fs::read_dir(&locked).is_ok();
     let planner = LocalPlanner::new(&git, None, isolated.root().join("home"), &options(&[]));
     let found = planner.discover_local_repos(&[pattern(&tree)]);

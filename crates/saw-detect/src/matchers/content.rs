@@ -23,13 +23,13 @@ static PYTHON_EXEC_SINK: LazyLock<Result<Pattern, PatternError>> = LazyLock::new
 
 /// Answers whether text carries the property a signature's `corroborate` field names.
 pub struct Corroborators {
-    exec_sink: Box<dyn Fn(SurrogateStr<'_>) -> bool + Send + Sync>,
+    exec_sink: Box<dyn Fn(SurrogateStr<'_>) -> Result<bool, PatternError> + Send + Sync>,
 }
 
 impl Corroborators {
-    /// Build the corroborators. Takes the check of whether text runs code beyond decoding it.
-    /// Returns them.
-    pub fn new(exec_sink: Box<dyn Fn(SurrogateStr<'_>) -> bool + Send + Sync>) -> Corroborators {
+    /// Build the corroborators. Takes the check of whether text runs code beyond decoding it, which
+    /// answers or says why its search stopped. Returns them.
+    pub fn new(exec_sink: Box<dyn Fn(SurrogateStr<'_>) -> Result<bool, PatternError> + Send + Sync>) -> Corroborators {
         Corroborators { exec_sink }
     }
 
@@ -37,7 +37,7 @@ impl Corroborators {
     /// None when the name is not a known property, or why a search stopped.
     pub fn holds(&self, name: &str, text: SurrogateStr<'_>) -> Result<Option<bool>, PatternError> {
         Ok(match name {
-            "exec-sink" => Some((self.exec_sink)(text)),
+            "exec-sink" => Some((self.exec_sink)(text)?),
             "runs-fetched-stage" => Some(self.runs_fetched_stage(text)?),
             _ => None,
         })
@@ -46,7 +46,7 @@ impl Corroborators {
     /// Tell whether code runs a fetched stage: an exec sink, or a Python process spawn. Takes the
     /// text. Returns the answer, or why the pattern does not compile or its search stopped.
     fn runs_fetched_stage(&self, window: SurrogateStr<'_>) -> Result<bool, PatternError> {
-        Ok((self.exec_sink)(window) || PYTHON_EXEC_SINK.as_ref().map_err(Clone::clone)?.is_match_text(window)?)
+        Ok((self.exec_sink)(window)? || PYTHON_EXEC_SINK.as_ref().map_err(Clone::clone)?.is_match_text(window)?)
     }
 }
 
