@@ -59,9 +59,7 @@ fn secret_store_use(host: &CredentialHost) -> Option<bool> {
     https_token_status(host, &KeychainStore::of(HostSystem::Linux).unwrap())
 }
 
-/// Tell whether git reads the Linux secret store's github.com token, in the sandbox's environment
-/// with the given variables added after it. Takes the sandbox and the variables as bytes. Returns
-/// the check's answer.
+/// Whether the check says git reads the Linux secret store's github.com token.
 fn https_use(isolated: &Isolated, added: &[(&str, &[u8])]) -> Option<bool> {
     let mut given = sandbox_entries(isolated);
     given.extend(added.iter().map(|(name, value)| (OsString::from(name), OsString::from_vec(value.to_vec()))));
@@ -141,9 +139,7 @@ fn only_git_s_own_store_or_cache_with_plain_arguments_reads_no_store() {
     }
 }
 
-/// Write the operator's settings to include a file through a folder linked to the process's own
-/// working folder, named with the given bytes. Takes the sandbox and the folder's name. Returns
-/// nothing.
+/// Write settings that include a file through a folder linked to the working folder.
 fn include_through_process_folder(isolated: &Isolated, name: &[u8]) {
     let links = isolated.folder("links").unwrap();
     let link = links.join(OsStr::from_bytes(name));

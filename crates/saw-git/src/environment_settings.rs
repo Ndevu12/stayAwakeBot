@@ -17,8 +17,7 @@ pub struct EnvironmentSetting {
 /// Why the settings the environment gives git cannot be listed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unlisted {
-    /// git refuses them: it stops with `unable to parse command-line config` before it reads
-    /// anything else (`do_git_config_sequence`, config.c lines 1613-1614).
+    /// git refuses them and stops.
     GitRefuses,
     /// A variable holds text this system cannot hand git exactly, or `GIT_CONFIG_COUNT` names more
     /// settings than saw reads.
@@ -131,8 +130,7 @@ fn old_style_setting(entry: &[u8]) -> Result<EnvironmentSetting, Unlisted> {
     setting(key, value)
 }
 
-/// Make one setting as `config_parse_pair` does (config.c lines 623-641): an empty key or one
-/// `git_config_parse_key` refuses stops git. Takes the key and the value. Returns the setting.
+/// One setting, or a refusal for a key git refuses.
 fn setting(key: &[u8], value: Option<&[u8]>) -> Result<EnvironmentSetting, Unlisted> {
     let key = canonical_key(key).ok_or(Unlisted::GitRefuses)?;
     Ok(EnvironmentSetting { key, value: value.map(<[u8]>::to_vec) })
@@ -189,8 +187,7 @@ fn dequoted_step(text: &[u8], start: usize) -> Option<(Vec<u8>, Option<usize>)> 
     }
 }
 
-/// Tell whether a byte is white space to git's own `isspace` (ctype.c): a space, tab, line feed or
-/// carriage return. Takes the byte. Returns the answer.
+/// Whether a byte is white space to git.
 fn is_git_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
 }
