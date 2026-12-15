@@ -17,6 +17,8 @@ pub struct Judgement {
     pub(super) coverage: Coverage,
     /// What could not be read, which the unreadable gap names.
     pub(super) read_errors: Vec<String>,
+    /// The merge commits the history check left unchecked, joined as their gap names them.
+    pub(super) merges_left_unchecked: Option<String>,
 }
 
 impl Judgement {
@@ -33,6 +35,7 @@ impl Judgement {
             stored_payload: None,
             coverage: Coverage::default(),
             read_errors: Vec::new(),
+            merges_left_unchecked: None,
         }
     }
 
@@ -76,6 +79,11 @@ impl Judgement {
     /// Return the path of a copy of a payload the subject stores, if any.
     pub fn stored_payload(&self) -> Option<&str> {
         self.stored_payload.as_deref()
+    }
+
+    /// Return the merge commits the history check left unchecked, joined, if any.
+    pub fn merges_left_unchecked(&self) -> Option<&str> {
+        self.merges_left_unchecked.as_deref()
     }
 
     /// Return how much of the subject was read.
