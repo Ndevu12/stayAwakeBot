@@ -46,6 +46,39 @@ pub fn system_program(candidates: &[&str]) -> Option<PathBuf> {
     candidates.iter().find(|candidate| owned_by_the_system(candidate, &root)).map(PathBuf::from)
 }
 
+/// Return the Program Files and Program Files (x86) folders the system names.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn system_install_folders() -> Vec<PathBuf> {
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{SHGetKnownFolderPath, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, KF_FLAG_DEFAULT};
+    let mut folders = Vec::new();
+    for known in [FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86] {
+        let mut found: windows_sys::core::PWSTR = std::ptr::null_mut();
+        // SAFETY: `known` outlives the call and `found` is a local that receives the string.
+        let status = unsafe { SHGetKnownFolderPath(&known, KF_FLAG_DEFAULT as u32, std::ptr::null_mut(), &mut found) };
+        if status == 0 && !found.is_null() {
+            let mut length = 0;
+            // SAFETY: the string ends with a NUL inside its allocation.
+            while unsafe { *found.add(length) } != 0 {
+                length += 1;
+            }
+            // SAFETY: `length` units were read above from this string.
+            let wide = unsafe { std::slice::from_raw_parts(found, length) };
+            folders.push(PathBuf::from(<std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(wide)));
+        }
+        // SAFETY: the string came from SHGetKnownFolderPath, which needs it freed even on failure.
+        unsafe { CoTaskMemFree(found as *const _) };
+    }
+    folders
+}
+
+/// Return no folders: only Windows names its Program Files folders.
+#[cfg(not(windows))]
+pub fn system_install_folders() -> Vec<PathBuf> {
+    Vec::new()
+}
+
 /// Tell whether this process may run a file. Takes its path. Returns the answer.
 #[cfg(unix)]
 #[allow(unsafe_code)]
