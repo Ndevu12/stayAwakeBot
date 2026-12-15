@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::files::path_text;
 use saw_platform::sandbox::paths::real_path;
+use saw_platform::system_paths::PurePath;
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::posix_paths::PurePosixPath;
 
 use super::text_of_code_points;
 
@@ -35,7 +35,7 @@ pub(super) fn holding_install(package: &Path) -> PathBuf {
 /// folder. Returns it written with `/`, `.` when the install sits at the top of the project or
 /// when the folder cannot be named.
 pub(super) fn folder_of(project: &Path, real_tree: &Path) -> SurrogateText {
-    let holder = PurePosixPath::new(&path_text(&real_path(parent_of(real_tree))).code_points());
-    let project = PurePosixPath::new(&path_text(&real_path(project)).code_points());
-    holder.relative_to(&project).map_or_else(|| SurrogateText::Text(".".to_string()), |relative| text_of_code_points(&relative.text()))
+    let holder = PurePath::new(&path_text(&real_path(parent_of(real_tree))).code_points());
+    let project = PurePath::new(&path_text(&real_path(project)).code_points());
+    holder.relative_to(&project).map_or_else(|| SurrogateText::Text(".".to_string()), |relative| text_of_code_points(&relative.posix_text()))
 }
