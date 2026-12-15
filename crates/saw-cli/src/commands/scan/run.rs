@@ -1,7 +1,6 @@
 //! `saw scan`'s run of local targets, as main's scan service runs one: the policy, the targets the
 //! command line or the config names, the scan of each, the report and the verdict.
 
-use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -12,14 +11,17 @@ use saw_engine::policy::{Policy, PolicyRequest, Switches, resolve, signature_wor
 use saw_engine::scan::ScanSession;
 use saw_model::advisory_cache::CacheReading;
 use saw_model::scan_report::ScanReport;
-use saw_platform::env::{Environment, STAYAWAKE_REPORTS_DIR};
+use saw_platform::env::Environment;
+use saw_platform::sandbox::write::WriteError;
 use saw_present::advisory_database::did_not_complete;
+use saw_present::scan_output::delivery::deliver;
 use saw_present::scan_output::dependency_block::dependency_block;
-use saw_present::scan_output::json::render_json;
+use saw_present::scan_output::target_line::finished_target_line;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::{Now, iso_text};
 use saw_utils::safe_text::{PLAIN_LIMIT, plain};
 
+use super::delivery::{FilesAsked, delivery, files_asked};
 use super::nothing_found::why_nothing_at;
 use super::unported::first_unported;
 use crate::arguments::{Parsed, Value};
@@ -37,6 +39,12 @@ pub struct ScanRun<'a> {
     pub now: Now,
     /// Read the clock when the report is written.
     pub clock: fn() -> io::Result<Now>,
+    /// Whether standard output is a terminal.
+    pub output_is_terminal: bool,
+    /// Whether standard error is a terminal.
+    pub error_is_terminal: bool,
+    /// The release saw is, which the SARIF log names.
+    pub release: &'a str,
 }
 
 /// Run a `saw scan` command line. Takes the parsed line, what the run needs, and the output and
@@ -45,7 +53,11 @@ pub fn run(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut dyn 
     match scanned(parsed, needs, out, err) {
         Ok(code) => code,
         Err(error) => {
-            let _ = writeln!(err, "{}", did_not_complete("scan", "OSError", &error.to_string()));
+            let (raised, text) = match error.get_ref().and_then(|inner| inner.downcast_ref::<WriteError>()) {
+                Some(WriteError::Redirected(why)) => ("RedirectedPath", why.clone()),
+                _ => ("OSError", error.to_string()),
+            };
+            let _ = writeln!(err, "{}", did_not_complete("scan", raised, &text));
             DID_NOT_RUN
         }
     }
@@ -54,10 +66,6 @@ pub fn run(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut dyn 
 fn scanned(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
     if let Some(option) = first_unported(parsed) {
         writeln!(err, "saw scan: {option} is not yet available in this build")?;
-        return Ok(NOT_PORTED);
-    }
-    if !parsed.flag("json") {
-        writeln!(err, "saw scan: the terminal report is not yet available in this build; pass --json")?;
         return Ok(NOT_PORTED);
     }
     let working_folder = std::env::current_dir()?;
@@ -73,28 +81,35 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut dyn 
         writeln!(err, "{notice}")?;
     }
     let Some(policy) = resolution.policy else { return Ok(REFUSED) };
-    if let Some(asked) = not_yet_asked_by_the_settings(&policy, needs.environment) {
-        writeln!(err, "saw scan: {asked} not yet available in this build")?;
+    if policy.options().external_audit {
+        writeln!(err, "saw scan: the external audit the config turns on is not yet available in this build")?;
         return Ok(NOT_PORTED);
     }
+    let files = match files_asked(parsed, needs.environment, &policy) {
+        Ok(files) => files,
+        Err(unusable) => {
+            writeln!(err, "{unusable}")?;
+            return Ok(REFUSED);
+        }
+    };
     if (parsed.flag("require_db") || policy.requires_advisory_db()) && !database_usable(needs, err)? {
         return Ok(REFUSED);
     }
-    scan_local(parsed, needs, &policy, out, err)
+    scan_local(parsed, needs, &policy, &files, out, err)
 }
 
-fn scan_local(parsed: &Parsed, needs: &ScanRun, policy: &Policy, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+fn scan_local(parsed: &Parsed, needs: &ScanRun, policy: &Policy, files: &FilesAsked, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
     let session = ScanSession::open(needs.environment.clone(), policy, needs.now)?;
-    let scanned = scan_in(&session, parsed, needs, policy, out, err);
+    let scanned = scan_in(&session, parsed, needs, policy, files, out, err);
     for reason in session.release() {
         writeln!(err, "saw: left behind {}", plain(&SurrogateText::from(reason.as_str()), PLAIN_LIMIT))?;
     }
     scanned
 }
 
-fn scan_in(session: &ScanSession, parsed: &Parsed, needs: &ScanRun, policy: &Policy, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+fn scan_in(session: &ScanSession, parsed: &Parsed, needs: &ScanRun, policy: &Policy, files: &FilesAsked, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
     let home = session.home();
-    let run = session.local_run(policy, true);
+    let run = session.local_run(policy, parsed.flag("json"));
     let mut patterns: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
     if patterns.is_empty() {
         let configured = match policy.configured_local_targets() {
@@ -123,28 +138,25 @@ fn scan_in(session: &ScanSession, parsed: &Parsed, needs: &ScanRun, policy: &Pol
         writeln!(err, "Nothing was scanned.")?;
         return Ok(REFUSED);
     }
-    let results = run.scan_each(&plan.targets, |_| ());
+    let (total, mut done, mut unwritten) = (plan.targets.len(), 0, None);
+    let results = run.scan_each(&plan.targets, |result| {
+        done += 1;
+        if total > 1 && unwritten.is_none() {
+            unwritten = writeln!(err, "{}", finished_target_line(done, total, result)).err();
+        }
+    });
+    if let Some(error) = unwritten {
+        return Err(error);
+    }
     for warning in session.warnings() {
         writeln!(err, "{warning}")?;
     }
     let report = ScanReport { generated_at: iso_text(&(needs.clock)()?), results };
-    let written = render_json(&report, &signature_words()).map_err(io::Error::other)?;
-    out.write_all(written.as_bytes())?;
-    out.flush()?;
+    deliver(&report, &signature_words(), &delivery(parsed, needs, files), session.scratch(), out, err)?;
     if let Some(block) = dependency_block(&report.results) {
         writeln!(err, "{block}")?;
     }
     verdict(&report, err)
-}
-
-/// Name what the config or the environment asks of a scan that this build does not run yet. Takes
-/// the policy and the environment. Returns the words naming it, or None when nothing is asked.
-fn not_yet_asked_by_the_settings(policy: &Policy, environment: &Environment) -> Option<&'static str> {
-    if policy.options().external_audit {
-        return Some("the external audit the config turns on is");
-    }
-    let named = environment.os_variables().get(OsStr::new(STAYAWAKE_REPORTS_DIR)).is_some_and(|folder| !folder.is_empty());
-    (named || policy.reports_dir().is_some()).then_some("the report files the config or the environment asks for are")
 }
 
 /// Read the switches that widen or narrow what the policy reads. Takes the parsed line. Returns
