@@ -165,36 +165,51 @@ fn on_windows_an_openssl_on_path_is_taken_only_from_a_system_folder() {
     assert!(resolved_git.is_some_and(|git| bundled_with_git_for_windows(&git, &runnable_file).is_some()));
 }
 
-#[cfg(windows)]
+const STAND_IN: &str = r#"use std::io::{Read, Write};
+fn main() {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let here = std::env::current_exe().unwrap().with_file_name("");
+    std::fs::write(here.join("arguments.txt"), arguments.join("\n")).unwrap();
+    std::fs::write(here.join("key.bin"), std::fs::read(&arguments[6]).unwrap()).unwrap();
+    let mut signed = Vec::new();
+    std::io::stdin().read_to_end(&mut signed).unwrap();
+    std::fs::write(here.join("signed.bin"), signed).unwrap();
+    std::io::stdout().write_all(&[7u8; 256]).unwrap();
+}
+"#;
+
+/// Build a stand-in openssl that keeps its arguments, the bytes read from the key path and its input.
+fn built_stand_in(sandbox: &Isolated) -> PathBuf {
+    let source = for_openssl(&sandbox.file("standin/source.rs", STAND_IN.as_bytes()).unwrap());
+    let program = for_openssl(&sandbox.path(&format!("standin/openssl{}", std::env::consts::EXE_SUFFIX)).unwrap());
+    let beside_cargo = Path::new(env!("CARGO")).with_file_name(format!("rustc{}", std::env::consts::EXE_SUFFIX));
+    let rustc = Some(beside_cargo).filter(|rustc| rustc.is_file()).or_else(|| program_on_path("rustc", &Environment::from_process())).expect("rustc is found");
+    ran(&rustc, &["--edition", "2021", "-o", &program, &source]);
+    PathBuf::from(program)
+}
+
 #[test]
-fn on_windows_the_key_reaches_the_program_through_a_pipe_and_never_its_arguments() {
-    let sandbox = Isolated::new("openssl-windows-pipe").unwrap();
-    sandbox.file("standin/signature.bin", &[7u8; 256]).unwrap();
-    let script = "@echo off\r\necho %*> \"%~dp0args.txt\"\r\ntype \"%~7\" > \"%~dp0key.txt\"\r\ncopy /b \"%~7\" \"%~dp0key.bin\" > nul\r\ntype \"%~dp0signature.bin\"\r\n";
-    let program = resolved(&sandbox.file("standin/openssl.cmd", script.as_bytes()).unwrap()).unwrap();
+fn the_key_reaches_the_program_exactly_through_a_pipe_and_never_its_arguments() {
+    let sandbox = Isolated::new("openssl-key-through-a-pipe").unwrap();
+    let program = built_stand_in(&sandbox);
     let made = sandbox.path("made/key.pem").unwrap();
     ran(&openssls()[0], &["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", &for_openssl(&made)]);
     let key = std::fs::read_to_string(&made).unwrap();
-    let key = key.as_str();
     let signer = OpensslSigner { openssl: Some(program.clone()), timeout: OPENSSL_TIME_LIMIT };
-    assert_eq!(signer.sign(key, SIGNING_INPUT).unwrap(), vec![7u8; 256]);
+    assert_eq!(signer.sign(&key, SIGNING_INPUT).unwrap(), vec![7u8; 256]);
     let folder = program.parent().unwrap();
-    let typed = std::fs::read(folder.join("key.txt")).unwrap();
-    let copied = std::fs::read(folder.join("key.bin")).unwrap_or_default();
-    let reports = [("type", difference(&typed, key.as_bytes())), ("copy /b", difference(&copied, key.as_bytes()))];
-    assert!(reports.iter().all(|(_, report)| report.is_none()), "{reports:?}");
-    let arguments = std::fs::read_to_string(folder.join("args.txt")).unwrap();
-    assert!(arguments.contains(r"-sign \\.\pipe\saw-secret-"), "{arguments}");
+    let received = std::fs::read(folder.join("key.bin")).unwrap();
+    assert!(received == key.as_bytes(), "{}", difference(&received, key.as_bytes()));
+    assert_eq!(std::fs::read(folder.join("signed.bin")).unwrap(), SIGNING_INPUT);
+    let arguments = std::fs::read_to_string(folder.join("arguments.txt")).unwrap();
+    let key_path = if cfg!(windows) { r"\\.\pipe\saw-secret-" } else { "/dev/fd/3" };
+    assert!(arguments.starts_with("dgst\n-sha256\n-binary\n-passin\npass:\n-sign\n") && arguments.contains(key_path), "{arguments}");
     assert!(key.lines().filter(|line| !line.starts_with("-----")).all(|line| !arguments.contains(line)), "{arguments}");
 }
 
 /// Describe where two byte strings first differ, with their lengths and the bytes around it.
-#[cfg(windows)]
-fn difference(got: &[u8], want: &[u8]) -> Option<String> {
-    if got == want {
-        return None;
-    }
+fn difference(got: &[u8], want: &[u8]) -> String {
     let first = got.iter().zip(want).position(|(a, b)| a != b).unwrap_or(got.len().min(want.len()));
-    let around = |bytes: &[u8]| format!("{:?}", String::from_utf8_lossy(&bytes[first.saturating_sub(8)..(first + 16).min(bytes.len())]));
-    Some(format!("got {} bytes, want {}, first difference at {first}: got {} want {}", got.len(), want.len(), around(got), around(want)))
+    let around = |bytes: &[u8]| format!("{:?}", String::from_utf8_lossy(&bytes[first.saturating_sub(8).min(bytes.len())..(first + 16).min(bytes.len())]));
+    format!("got {} bytes, want {}, first difference at {first}: got {} want {}", got.len(), want.len(), around(got), around(want))
 }
