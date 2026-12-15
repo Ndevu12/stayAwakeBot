@@ -1,12 +1,12 @@
-//! Reads a repository's git directory for the credential check, proving the canonical form of each
-//! part: the `.git` file's `gitdir: ` pointer, the `commondir` pointer, and the git directory
-//! itself. A part that is not in its canonical form is an unknown, never a guess at git's reading.
+//! Reads the `.git` file and `commondir` pointers.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::presence::exists;
 use saw_platform::files::{read_regular, Follow};
+
+use crate::settled_paths::per_process_path_reached;
 
 /// The most bytes read from one pointer file.
 const MOST_POINTER_BYTES: u64 = 1 << 20;
@@ -50,6 +50,49 @@ pub fn common_dir(git_dir: &Path) -> Option<PathBuf> {
 pub fn is_git_directory(git_dir: &Path) -> bool {
     let Some(common) = common_dir(git_dir) else { return false };
     canonical_head(&git_dir.join("HEAD")) && searchable_folder(&common.join("objects")) && searchable_folder(&common.join("refs"))
+}
+
+/// The git directory a `.git` file points at, in git's reading.
+pub fn gitfile_target_as_git_reads(dot_git: &Path) -> Option<PathBuf> {
+    if !seen_alike_by_git(dot_git) {
+        return None;
+    }
+    let bytes = read_regular(dot_git, MOST_POINTER_BYTES, Follow::Links, None).ok()?;
+    let target = without_final_line_ends(bytes.strip_prefix(GITFILE_PREFIX)?);
+    if target.is_empty() {
+        return None;
+    }
+    joined(dot_git.parent()?, before_first_nul(target)).filter(|git_dir| seen_alike_by_git(git_dir))
+}
+
+/// The common directory a `commondir` names, in git's reading.
+pub fn common_dir_as_git_reads(git_dir: &Path) -> Option<PathBuf> {
+    let pointer = git_dir.join("commondir");
+    if fs::symlink_metadata(&pointer).is_err() {
+        return Some(git_dir.to_path_buf());
+    }
+    if !seen_alike_by_git(&pointer) {
+        return None;
+    }
+    let bytes = read_regular(&pointer, MOST_POINTER_BYTES, Follow::Links, None).ok()?;
+    if bytes.is_empty() {
+        return None;
+    }
+    joined(git_dir, before_first_nul(without_final_line_ends(&bytes))).filter(|common| seen_alike_by_git(common))
+}
+
+/// True unless the path leads through one each process sees as its own.
+fn seen_alike_by_git(path: &Path) -> bool {
+    per_process_path_reached(path).is_none()
+}
+
+fn without_final_line_ends(bytes: &[u8]) -> &[u8] {
+    let kept = bytes.iter().rposition(|byte| !matches!(byte, b'\r' | b'\n')).map_or(0, |last| last + 1);
+    &bytes[..kept]
+}
+
+fn before_first_nul(bytes: &[u8]) -> &[u8] {
+    bytes.split(|byte| *byte == 0).next().unwrap_or(bytes)
 }
 
 fn canonical_pointer(bytes: &[u8]) -> Option<&[u8]> {

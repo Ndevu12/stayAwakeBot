@@ -6,7 +6,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use saw_git::operator_settings::file_settings_with_origin;
-use saw_git::settled_paths::{names_per_process_path, settled_path};
+use saw_git::settled_paths::{names_per_process_path, per_process_path_reached, settled_path};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -44,6 +44,20 @@ fn a_path_through_a_per_process_link_does_not_settle() {
     let chained = isolated.root().join("chained");
     symlink(isolated.root().join("cwd"), &chained).unwrap();
     assert_eq!(settled_path(&chained), None);
+}
+
+#[test]
+fn the_per_process_path_a_path_reaches_is_named_with_the_rest_of_the_path() {
+    let isolated = Isolated::new("settled-reached").unwrap();
+    let link = isolated.root().join("out");
+    symlink("/dev/stdout", &link).unwrap();
+    let chained = isolated.root().join("chained");
+    symlink(&link, &chained).unwrap();
+    assert_eq!(per_process_path_reached(Path::new("/dev/fd/1")), Some(PathBuf::from("/dev/fd/1")));
+    assert_eq!(per_process_path_reached(&link), Some(PathBuf::from("/dev/stdout")));
+    assert_eq!(per_process_path_reached(&chained.join("below/x")), Some(PathBuf::from("/dev/stdout/below/x")));
+    assert_eq!(per_process_path_reached(&isolated.root().join("plain/config")), None);
+    assert_eq!(per_process_path_reached(Path::new("relative/dev/stdout")), None);
 }
 
 #[test]

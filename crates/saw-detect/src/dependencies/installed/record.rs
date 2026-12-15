@@ -7,11 +7,12 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 
 use saw_platform::files::{Follow, path_of_text, path_text, read_regular};
+use saw_platform::system_paths::{common_path, join, normalised};
 use saw_utils::csv::{rows, rows_before_failed_read};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::encodings::url_safe_base64::encode_url_safe_unpadded;
 use saw_utils::encodings::utf8::without_unfinished_character;
-use saw_utils::posix_paths::{code_points, common_path, join, normalised};
+use saw_utils::posix_paths::code_points;
 
 use super::npm_entries::made_absolute;
 use super::python::{PythonInstalledTree, RecordOpener, is_folder_itself, sorted_entries};

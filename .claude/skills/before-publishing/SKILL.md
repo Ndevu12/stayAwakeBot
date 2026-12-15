@@ -47,6 +47,8 @@ python3 .claude/skills/before-publishing/wording_check.py change.diff
 - It must print `0 problem(s)`. The checker is a net, not the judge: read every doc line you added,
   every sentence of the body and of every commit message on the branch, and cut anything that says
   how saw decides, why, a gap in what it reads, or a limit someone could tune against.
+- Doc comment: one line saying what the item does. No source line numbers, versions or file
+  citations, and no retelling of another program's source.
 - Commit message: a title, plus at most one short sentence. Pull requests merge with merge commits,
   so every commit message on the branch lands on the base.
 - Pull request body: two or three one-sentence paragraphs (what changed, what the reader sees, what

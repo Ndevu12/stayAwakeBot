@@ -17,7 +17,7 @@ mod locations;
 mod probe;
 mod staging_kits;
 
-pub use locations::{global_folders, temp_folders};
+pub use locations::{global_folders, npm_prefix_roots, temp_folders, usable_prefix};
 
 /// What this check needs to know about the host it runs on.
 pub struct HostFacts {
@@ -31,8 +31,8 @@ pub struct HostFacts {
     pub working_folder: PathBuf,
     /// The host's name, as Python holds it.
     pub host_name: Option<SurrogateText>,
-    /// The name of the account saw runs as.
-    pub user_name: Option<String>,
+    /// The name of the account saw runs as, as Python holds it.
+    pub user_name: Option<SurrogateText>,
     /// Whether the host runs Windows.
     pub windows: bool,
 }

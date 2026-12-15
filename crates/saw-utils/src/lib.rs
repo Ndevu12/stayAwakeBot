@@ -1,8 +1,8 @@
 //! The pure helpers every saw crate shares: the narrow ZIP archive reader, character and number
 //! rules, text encodings, the data value readers return, the CSV, JSON, JSON-with-comments, TOML
 //! and YAML readers and writer, the pattern engine, the reading of command lines, the rules of
-//! POSIX paths, the form git compares a path in, a GitHub workflow's triggers and jobs, a program's
-//! output read as text, and text made safe to print.
+//! POSIX paths, the environment variables a path names, the form git compares a path in, a GitHub
+//! workflow's triggers and jobs, a program's output read as text, and text made safe to print.
 
 pub mod archive;
 pub mod characters;
@@ -17,6 +17,7 @@ pub mod json;
 pub mod jsonc;
 pub mod local_time;
 pub mod numbers;
+pub mod path_variables;
 pub mod pathsafe;
 pub mod patterns;
 pub mod plist;
