@@ -129,6 +129,15 @@ fn injects_config(key: &OsStr) -> bool {
     key == "GIT_CONFIG" || CONFIG_INJECTION_PREFIXES.iter().any(|prefix| key.as_encoded_bytes().starts_with(prefix.as_bytes()))
 }
 
+/// Return the variables that give git settings, `GIT_CONFIG` left out, keyed as `child_env` keys them.
+pub fn environment_settings_variables(source: &BTreeMap<OsString, OsString>) -> BTreeMap<OsString, OsString> {
+    source
+        .iter()
+        .map(|(key, value)| (environment_key(key), value.clone()))
+        .filter(|(key, _)| key != "GIT_CONFIG" && injects_config(key))
+        .collect()
+}
+
 fn is_one_of(key: &OsStr, names: &[&str]) -> bool {
     key.to_str().is_some_and(|key| names.contains(&key))
 }

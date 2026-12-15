@@ -92,16 +92,15 @@ fn main() -> Result<(), String> {
         date_findings: request["date_findings"].as_bool() == Some(true),
     };
     let shown_home = home.to_string_lossy().into_owned();
-    let results = plan
+    let results: Vec<TargetResult> = plan
         .targets
         .iter()
         .map(|planned| {
             let display = planned.label().to_string_lossy().replace(&shown_home, "~");
-            serde_json::to_value(TargetResult::from(&scan.scan(planned, &display)))
+            TargetResult::from(&scan.scan(planned, &display))
         })
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
-    println!("{}", Json::Array(results));
+        .collect();
+    println!("{}", serde_json::to_string(&results).map_err(|error| error.to_string())?);
     Ok(())
 }
 

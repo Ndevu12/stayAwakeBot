@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 
 use saw_utils::characters::{is_space, lowercase};
 use saw_utils::data_value::Value;
-use saw_utils::numbers::{UnboundedInt, int_from_text};
 
 /// Read a switch, where a quoted "false", "no", "off" or "0" is off. Takes the value and what an
 /// absent or unrecognised value means. Returns the switch.
@@ -24,20 +23,6 @@ pub(super) fn switch(value: Option<&Value>, default: bool) -> bool {
     }
 }
 
-/// Read a whole number as main's `int()` reads a setting. Takes the value. Returns the number,
-/// held at the bounds of i64, or None where main stops with an error.
-pub(super) fn whole_number(value: &Value) -> Option<i64> {
-    match value {
-        Value::Bool(on) => Some(i64::from(*on)),
-        Value::Integer(number) => Some(*number),
-        Value::UnboundedInteger(number) => Some(held(number)),
-        Value::Float(number) if number.is_finite() => Some(number.trunc() as i64),
-        Value::Text(text) => int_from_text(text, 10).ok().map(|number| held(&number)),
-        Value::Bytes(bytes) if bytes.is_ascii() => int_from_text(std::str::from_utf8(bytes).ok()?, 10).ok().map(|number| held(&number)),
-        _ => None,
-    }
-}
-
 /// Read a worker count. Takes the value. Returns the count, at least one, or None for as many as
 /// the machine allows: absent, "auto", empty or not a number. Returns an error for an infinite
 /// number, where main stops.
@@ -51,7 +36,7 @@ pub(super) fn worker_count(value: Option<&Value>) -> Result<Option<u64>, ()> {
     if matches!(value, Value::Float(number) if number.is_infinite()) {
         return Err(());
     }
-    Ok(whole_number(value).map(|count| count.max(1) as u64))
+    Ok(value.whole_number().map(|count| count.max(1) as u64))
 }
 
 /// Read a set of folder names as main's `set()` reads a setting: the items of a list or set, the
@@ -76,8 +61,4 @@ pub(super) fn folder_names(value: &Value) -> Option<BTreeSet<String>> {
 
 fn folded(text: &str) -> String {
     text.trim_matches(is_space).chars().map(lowercase).collect()
-}
-
-fn held(number: &UnboundedInt) -> i64 {
-    number.to_i64().unwrap_or(if number.is_negative() { i64::MIN } else { i64::MAX })
 }

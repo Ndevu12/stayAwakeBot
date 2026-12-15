@@ -2,6 +2,7 @@
 //! one graded finding, and finds the payloads several unattributed entries share.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use saw_platform::files::Disk;
 use saw_utils::encodings::surrogate_text::{joined, SurrogateStr, SurrogateText, SurrogateTextBuilder};
@@ -25,7 +26,7 @@ pub const RETURN_ID: &str = "autorun-entry-returned";
 pub fn correlate(entries: &[AutorunEntry], attributed: &HashMap<SurrogateText, bool>, disk: &dyn Disk) -> HashSet<SurrogateText> {
     let unattributed_program = |entry: &AutorunEntry| {
         let program = entry.exec_path().filter(|program| !program.is_empty())?;
-        (!attributed.get(&entry.key()).copied().unwrap_or(false)).then(|| normalised(&code_points(&disk.expand_user(program))))
+        (!attributed.get(&entry.key()).copied().unwrap_or(false)).then(|| normalised(&code_points(&disk.expand_user(Path::new(program)).to_string_lossy())))
     };
     let mut counts: HashMap<Vec<u32>, usize> = HashMap::new();
     for program in entries.iter().filter_map(unattributed_program) {

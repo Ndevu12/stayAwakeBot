@@ -12,7 +12,7 @@ mod reading;
 mod surface;
 mod with_git;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use saw_platform::sandbox::paths::tidy;
 
@@ -23,14 +23,13 @@ pub use surface::{ConfiguredCommand, ExecSurface, Hook, Include, Runs};
 use crate::waiting::is_git_directory;
 use crate::{Git, Pass};
 use config::Reader;
-use places::shown;
 
 /// Read what git would execute for a working tree: by parsing the repository's settings, and then
 /// with git for the repository and every submodule at any depth, each in every view of it. Takes
 /// the git handle, the pass git is asked within or none, and the tree. Returns the surface, with
 /// what could not be read listed in `unexamined`, or none for a folder that is no git working tree.
 pub fn read_exec_surface(git: &Git, pass: Option<&Pass>, work_tree: &Path) -> Option<ExecSurface> {
-    let root = tidy(PathBuf::from(shown(work_tree)));
+    let root = tidy(work_tree.to_path_buf());
     let mut reader = Reader::new(git, pass);
     let parsed = reader.read_by_parsing(&root);
     if parsed.is_none() && !is_git_directory(&root) {

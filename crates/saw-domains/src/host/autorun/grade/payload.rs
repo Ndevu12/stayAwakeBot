@@ -65,7 +65,7 @@ pub fn contradicts_its_name(entry: &AutorunEntry, disk: &dyn Disk) -> Option<Str
 /// Tell whether this account could place what sits at a path, asking its nearest existing ancestor.
 /// Takes the path and the disk. Returns the answer.
 fn user_could_place(path: &Path, disk: &dyn Disk) -> bool {
-    let exists = |at: &Path| disk.size(&at.to_string_lossy()).is_some();
+    let exists = |at: &Path| disk.size(at).is_some();
     let mut at = path.to_path_buf();
     while !exists(&at) {
         let parent = python_parent(&at);
@@ -74,7 +74,7 @@ fn user_could_place(path: &Path, disk: &dyn Disk) -> bool {
         }
         at = parent;
     }
-    disk.user_may_write(&at.to_string_lossy())
+    disk.user_may_write(&at)
 }
 
 /// Give a path's parent as `PurePath.parent` does: `.` for a bare name, itself at a root. Takes the
@@ -133,9 +133,9 @@ pub fn shell_context_text(entry: &AutorunEntry, referenced: &str) -> Result<Vec<
 /// Read the start of an entry's payload, when it is an absolute path to a regular file, decoded as
 /// UTF-8 with each bad sequence replaced. Takes the entry and the disk. Returns the text, or empty.
 pub fn referenced_text(entry: &AutorunEntry, disk: &dyn Disk) -> String {
-    let payload = disk.expand_user(&payload_path(entry).unwrap_or_default());
-    let path = Path::new(&payload);
-    if !path.is_absolute() || !disk.is_regular_file(&payload) {
+    let payload = disk.expand_user(Path::new(&payload_path(entry).unwrap_or_default()));
+    let path = payload.as_path();
+    if !path.is_absolute() || !disk.is_regular_file(path) {
         return String::new();
     }
     let Ok((file, _)) = open_regular(path, Follow::Links, None) else { return String::new() };

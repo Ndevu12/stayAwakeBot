@@ -2,6 +2,8 @@
 //! report; none works them out again.
 
 mod branches;
+pub mod delivery;
+pub mod dependency_block;
 mod evidence;
 mod host_note;
 pub mod json;
@@ -12,5 +14,6 @@ mod order;
 mod redaction;
 mod safe;
 pub mod sarif;
+pub mod target_line;
 pub mod terminal;
 mod words;

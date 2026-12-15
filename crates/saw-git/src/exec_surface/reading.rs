@@ -4,7 +4,6 @@
 use std::path::{Path, PathBuf};
 
 use super::keys::ExecKey;
-use super::places::shown;
 use super::surface::{ConfiguredCommand, ExecSurface, Hook, Include};
 
 /// One key set in a configuration file.
@@ -83,26 +82,26 @@ impl Reading {
     /// Give the surface this reading holds. Returns it.
     pub fn into_surface(self) -> ExecSurface {
         ExecSurface {
-            work_tree: shown(&self.work_tree),
-            git_dir: self.git_dir.as_deref().map(shown),
-            common_dir: self.common_dir.as_deref().map(shown),
-            git_dirs: self.git_dirs.iter().map(|path| shown(path)).collect(),
-            work_trees: self.work_trees.iter().map(|(git_dir, tree)| (shown(git_dir), shown(tree))).collect(),
+            work_tree: self.work_tree,
+            git_dir: self.git_dir,
+            common_dir: self.common_dir,
+            git_dirs: self.git_dirs,
+            work_trees: self.work_trees,
             commands: self
                 .commands
                 .into_iter()
                 .map(|found| ConfiguredCommand {
                     key: found.entry.key,
                     value: found.entry.value,
-                    source: shown(&found.entry.source),
+                    source: found.entry.source,
                     runs: found.rule.runs,
                     fires_on_its_own: found.rule.fires_on_its_own,
                     command: found.command,
-                    git_dir: shown(&found.git_dir),
+                    git_dir: found.git_dir,
                 })
                 .collect(),
-            hooks: self.hooks.into_iter().map(|hook| Hook { name: hook.name, path: shown(&hook.path), runs: hook.runs }).collect(),
-            includes: self.includes.iter().map(|include| Include { source: shown(&include.source), target: shown(&include.target) }).collect(),
+            hooks: self.hooks.into_iter().map(|hook| Hook { name: hook.name, path: hook.path, runs: hook.runs }).collect(),
+            includes: self.includes.into_iter().map(|include| Include { source: include.source, target: include.target }).collect(),
             unexamined: self.unexamined,
         }
     }

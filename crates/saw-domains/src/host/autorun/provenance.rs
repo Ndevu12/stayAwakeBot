@@ -95,7 +95,7 @@ fn text_of(points: &[u32]) -> String {
 
 /// Expand a leading `~` and normalise a path as main does. Takes the path and the disk. Returns it.
 fn normalised_path(exec_path: &str, disk: &dyn Disk) -> String {
-    text_of(&normalised(&code_points(&disk.expand_user(exec_path))))
+    text_of(&normalised(&code_points(&disk.expand_user(Path::new(exec_path)).to_string_lossy())))
 }
 
 fn holds_part(low: &str, parts: &[&str]) -> bool {
@@ -159,7 +159,7 @@ fn homebrew_owner(exec_path: &str, disk: &dyn Disk) -> Option<String> {
     if cfg!(windows) {
         return None;
     }
-    let resolved = disk.real_path(&normalised_path(exec_path, disk)).to_lowercase();
+    let resolved = disk.real_path(Path::new(&normalised_path(exec_path, disk))).to_string_lossy().to_lowercase();
     let rest = BREW_CELLARS.iter().find_map(|cellar| resolved.strip_prefix(cellar))?;
     let formula = rest.split('/').next().unwrap_or("");
     Some(if formula.is_empty() { "homebrew".to_string() } else { formula.to_string() })
@@ -172,7 +172,7 @@ fn codesigned(exec_path: &str, machine: &Machine<'_>) -> Option<bool> {
         return None;
     }
     let path = normalised_path(exec_path, machine.disk);
-    if !machine.disk.is_regular_file(&path) {
+    if !machine.disk.is_regular_file(Path::new(&path)) {
         return None;
     }
     let argv = ["codesign".to_string(), "--verify".to_string(), "-R=anchor apple generic".to_string(), path];

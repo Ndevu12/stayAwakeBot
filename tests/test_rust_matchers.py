@@ -16,7 +16,7 @@ from tests.support.lone_surrogate_cases import write_lone_surrogate_cases
 from tests.support.structural_cases import write_structural_cases
 from tests.support.workflow_cases import write_workflow_cases
 from tests.support.symlink_cases import named_target, run_main_symlink, stored_target, write_symlink_cases
-from tests.support.matcher_findings import PACKED, written
+from tests.support.matcher_findings import PACKED, snapshot, written
 from tests.support.rust_probe import REPO_ROOT, ProbeCase
 
 _GET_TX = samples.joined("eth_getTransaction", "ByHash")
@@ -29,19 +29,6 @@ _GATED_WIPE = samples.joined("const selfDestruct = false;\nif (selfDestruct) fs.
 PORTED = ("content", "filename", "structural-json", "npm-manifest", "destructive", "obfuscation", "heuristic", "symlink",
           "task-package-script", "workflow-yaml", "config-secret")
 _TAKE_EVERY_SIGNATURE = ("structural-json", "destructive", "obfuscation", "heuristic", "task-package-script")
-
-_MAGIC_EXTS = (".woff2", ".woff", ".ttf", ".otf", ".eot", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".wasm",
-               ".pdf")
-
-def _hex(raw):
-    return None if raw is None else raw.hex()
-
-def _snapshot(target: Target) -> dict:
-    files = list(target.iter_files())
-    reads = {rel: {str(limit): _hex(target.read_bytes(rel, limit=limit)) for limit in (512, 1_000_001)}
-             for rel in files if rel.lower().endswith(_MAGIC_EXTS)}
-    return {"files": files, "texts": {rel: target.read_text(rel) for rel in files}, "bytes": reads,
-            "windows": {rel: [list(window) for window in target.read_source_windows(rel)] for rel in files}}
 
 def _main_findings(name: str, target: Target, signatures: list, every: list, exec_sink: bool, runner: bool) -> list:
     return _main_run(name, target, signatures, every, exec_sink, runner)[0]
@@ -146,13 +133,13 @@ class MatchersMatchMain(ProbeCase):
         requests, expected = [], []
         every = every_signature(signatures)
         for target, names in self._targets():
-            snapshot = dict(_snapshot(target) if len(names) > 1 else {}, scan_build_outputs=target.opts.scan_build_outputs)
+            folder = dict(snapshot(target) if len(names) > 1 else {}, scan_build_outputs=target.opts.scan_build_outputs)
             for name in names:
                 served = signatures.get(name, [])
                 for exec_sink, runner in ((False, False), (True, True)):
                     found, added = _main_run(name, target, served, every, exec_sink, runner)
                     requests.append({"kind": "scan", "matcher": name, "exec_sink": exec_sink, "ephemeral_runner": runner,
-                                     **snapshot, **added})
+                                     **folder, **added})
                     expected.append(found)
         answers = self.probe(requests)
         for request, answer, main in zip(requests, answers, expected):
@@ -182,7 +169,7 @@ class MatchersMatchMain(ProbeCase):
                 with self.assertRaises(ValueError) as raised:
                     _main_findings(name, target, served, [], False, False)
                 request = {"kind": "scan", "matcher": name, "exec_sink": False, "ephemeral_runner": False,
-                           **dict(_snapshot(target), scan_build_outputs=False)}
+                           **dict(snapshot(target), scan_build_outputs=False)}
                 self.assertEqual(self.probe([request]), [{"error": f"{unread}: {raised.exception}"}])
 
 if __name__ == "__main__":

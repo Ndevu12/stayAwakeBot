@@ -10,6 +10,7 @@ mod config_file;
 mod fingerprint;
 mod options;
 mod settings;
+mod words;
 
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,7 @@ pub use allowlist_shape::ALLOWLIST_SHAPE;
 pub use build_identity::{BuildIdentity, this_target};
 pub use fingerprint::PolicyFingerprint;
 pub use options::{ScanOptions, Switches};
+pub use words::signature_words;
 
 use options::{UnusableSetting, scan_options};
 use settings::{switch, worker_count};
@@ -48,6 +50,8 @@ pub struct Policy {
     requires_advisory_db: bool,
     signatures: Signatures,
     allowlist: Vec<Value>,
+    configured_local_targets: Result<Vec<String>, String>,
+    reports_dir: Result<Option<String>, String>,
 }
 
 impl Policy {
@@ -79,6 +83,18 @@ impl Policy {
     /// Return the allowlist rules.
     pub fn allowlist(&self) -> &[Value] {
         &self.allowlist
+    }
+
+    /// Return the folder the config's settings name for report files, if any. Returns the notice
+    /// for a setting that is not text.
+    pub fn reports_dir(&self) -> Result<Option<&str>, &str> {
+        self.reports_dir.as_ref().map(Option::as_deref).map_err(String::as_str)
+    }
+
+    /// Return the local paths and patterns the config names for a run that names none. Returns
+    /// them, or the error to show when the config names them in a form that cannot be used.
+    pub fn configured_local_targets(&self) -> Result<&[String], &str> {
+        self.configured_local_targets.as_deref().map_err(String::as_str)
     }
 }
 
@@ -120,6 +136,11 @@ fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Polic
         }
     };
     let signatures = load_signatures(signatures_path.as_deref()).map_err(|error| notices.push(format!("error: {}", error.0))).ok()?;
+    let configured_local_targets = local_targets(read.contents.as_ref()).ok_or_else(|| unusable(&read.path, "targets"));
+    let reports_dir = match setting("reports_dir").filter(Value::is_truthy) {
+        None => Ok(None),
+        Some(folder) => folder.as_text().map(|text| Some(text.to_string())).ok_or_else(|| unusable(&read.path, "reports_dir")),
+    };
     let jobs = match request.switches.jobs {
         Some(count) => Some(count),
         None => worker_count(setting("jobs").as_ref()).map_err(|()| notices.push(unusable(&read.path, "jobs"))).ok()?,
@@ -131,7 +152,18 @@ fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Polic
         config: read.path,
         options,
         signatures,
+        configured_local_targets,
+        reports_dir,
     })
+}
+
+/// Read the local targets a config names in `targets.local`. Takes the config's contents. Returns
+/// the paths and patterns, or None for a value that is not a list of text.
+fn local_targets(contents: Option<&Value>) -> Option<Vec<String>> {
+    let Some(targets) = contents.and_then(|contents| contents.get("targets")).filter(Value::is_truthy) else { return Some(Vec::new()) };
+    targets.as_map()?;
+    let Some(local) = targets.get("local").filter(Value::is_truthy) else { return Some(Vec::new()) };
+    local.as_list()?.iter().map(|item| item.as_text().map(String::from)).collect()
 }
 
 fn unusable(config: &Option<PathBuf>, setting: &str) -> String {

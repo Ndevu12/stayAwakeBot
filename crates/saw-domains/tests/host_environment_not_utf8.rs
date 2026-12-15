@@ -143,13 +143,13 @@ fn a_git_location_variable_that_is_not_utf8_leaves_the_reach_unknown() {
 }
 
 #[test]
-fn a_settings_count_that_is_not_utf8_leaves_the_reach_unknown() {
+fn a_settings_count_that_is_not_utf8_leaves_the_settings_unread() {
     let isolated = Isolated::new("not-utf8-config-count").unwrap();
     if !has_git(&isolated) {
         return;
     }
     let variables = variables_with(&isolated, &[("GIT_CONFIG_COUNT", not_utf8(b"1\xff"))]);
-    assert_eq!(operator_reach(&isolated, variables), Some((Vec::new(), true)));
+    assert_eq!(operator_reach(&isolated, variables), None);
 }
 
 #[test]

@@ -31,6 +31,16 @@ SOURCE_CITATION = re.compile(r"\b\w+\.(?:c|h|py)\b|\blines? \d|\(\d{3,4}(?:-\d{3
                              r"|\bgit v?2\.\d|\bv\d+\.\d+\.\d+")
 LONGEST_DOC = 2
 LIMIT = re.compile(r"\b(?:not|never|cannot|can't|could not|yet|stand-in|rather than|instead of)\b", re.I)
+GENERAL_WORDS = ("paths", "path", "text", "string", "str", "bytes", "sorted", "sort", "joined", "join", "normpath", "os",
+                 "style", "like", "way", "form", "view", "holds", "reads", "writes")
+PYTHON_NAME = re.compile(rf"python_(?:{'|'.join(GENERAL_WORDS)})(?![a-z0-9])|(?<![a-z0-9])(?:{'|'.join(GENERAL_WORDS)})_python"
+                         rf"|Python(?:{'|'.join(w.capitalize() for w in GENERAL_WORDS)})(?![a-z])", re.I)
+PYTHON_BEHAVIOUR = ("as Python", "the way Python", "Python's", "Python holds", "Python reads", "Python writes",
+                    "Python sorts", "os.path", "PurePosixPath", "Path(", "os.fsdecode", "os.fsencode", "fnmatch",
+                    "as main does", "as main's")
+PYTHON_IN_DOC = re.compile("|".join(rf"(?<!\w){re.escape(phrase)}" for phrase in PYTHON_BEHAVIOUR))
+TAKES_RETURNS = re.compile(r"(?:^|[.!?]\s)\s*(?:Takes|Returns) ")
+RUST_LITERAL = re.compile(r"r(#*)\".*?\"\1|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])'")
 
 
 def doc_lines(diff: str):
@@ -78,6 +88,24 @@ def long_doc_comments(diff: str):
         run = 0
 
 
+def rust_lines(diff: str):
+    current, previous = "", ""
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            current = line[6:]
+            if previous == "--- /dev/null" and current.endswith(".rs"):
+                yield current, Path(current).name, "file"
+        elif line.startswith(("rename to ", "copy to ")) and line.endswith(".rs"):
+            yield line.split(" to ", 1)[1], Path(line).name, "file"
+        elif current.endswith(".rs") and line.startswith("+"):
+            body = line[1:].strip()
+            if body.startswith(("///", "//!")):
+                yield current, body[3:].strip(), "doc"
+            elif not body.startswith("//"):
+                yield current, RUST_LITERAL.sub('""', body).split("//")[0], "code"
+        previous = line
+
+
 def check_diff(diff: str) -> list[str]:
     problems = [f"{path}: a doc comment of {lines} lines, the rule is at most {LONGEST_DOC}" for path, lines in long_doc_comments(diff)]
     for path, text, kind in doc_lines(diff):
@@ -89,6 +117,13 @@ def check_diff(diff: str) -> list[str]:
             problems.append(f"{path}: reason or rule clause: {text}")
         if kind == "doc" and RULE_IN_RETURNS.search(text):
             problems.append(f"{path}: Returns clause lists a decision rule: {text}")
+    for path, text, kind in rust_lines(diff):
+        if kind in ("file", "code") and PYTHON_NAME.search(text):
+            problems.append(f"{path}: names Rust after Python: {text.strip()}")
+        if kind == "doc" and PYTHON_IN_DOC.search(text):
+            problems.append(f"{path}: doc comment retells Python: {text}")
+        if kind == "doc" and TAKES_RETURNS.search(text):
+            problems.append(f"{path}: doc comment lists Takes/Returns: {text}")
     return problems
 
 

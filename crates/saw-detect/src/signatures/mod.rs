@@ -55,13 +55,20 @@ impl Signature {
         self.text(field).filter(|text| !text.is_empty())
     }
 
-    /// Return the pattern the signature matches with. Returns it, None when the field is missing,
-    /// empty or not text, or the error for a pattern holding a lone surrogate.
+    /// Return the pattern the signature matches with. Returns it, None when the field is missing
+    /// or empty, or the error for a pattern that is not text or holds a lone surrogate.
     pub fn pattern(&self) -> Result<Option<&str>, PatternError> {
         match self.get("pattern") {
             Some(Value::TextWithSurrogates(_)) => Err(PatternError::Unsupported(format!("a lone surrogate in the pattern of {}", self.id()))),
+            _ if self.is_set_but_not_text("pattern") => Err(PatternError::Invalid(format!("the pattern of {} is not text", self.id()))),
             _ => Ok(self.non_empty_text("pattern")),
         }
+    }
+
+    /// Tell whether a field holds a value main takes as set that is not text. Takes the field name.
+    /// Returns the answer.
+    pub fn is_set_but_not_text(&self, field: &str) -> bool {
+        self.get(field).is_some_and(|value| value.is_truthy() && !matches!(value, Value::Text(_) | Value::TextWithSurrogates(_)))
     }
 
     /// Return a field written as text. Takes the field name. Returns the text, empty when missing.

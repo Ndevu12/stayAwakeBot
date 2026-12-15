@@ -5,12 +5,13 @@ use std::io;
 use saw_cli::arguments::{self, Outcome, Parsed};
 use saw_cli::commands;
 use saw_cli::commands::db::{self, DbRun};
+use saw_cli::commands::scan::{self, ScanRun};
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::programs::ExitCode;
-use saw_platform::terminal;
+use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
 
 const REFUSED: u8 = 2;
@@ -32,7 +33,8 @@ fn main() -> ExitCode {
             print!("{}", help::render(&command, &prog, terminal::columns(&Environment::from_process())));
             ExitCode::SUCCESS
         }
-        Ok(Outcome::Run(parsed)) if parsed.command.first().map(String::as_str) == Some("db") => run_db(&parsed),
+        Ok(Outcome::Run(parsed)) if command_name(&parsed) == "db" => run_db(&parsed),
+        Ok(Outcome::Run(parsed)) if command_name(&parsed) == "scan" => run_scan(&parsed),
         Ok(Outcome::Run(_)) => {
             eprintln!("saw: this command is not yet available in this build");
             ExitCode::from(NOT_PORTED)
@@ -45,6 +47,13 @@ fn main() -> ExitCode {
             ExitCode::from(REFUSED)
         }
     }
+}
+
+/// Name the command a parsed line runs, reading an alias for the command it stands for. Takes the
+/// line. Returns the name, empty for none.
+fn command_name(parsed: &Parsed) -> &'static str {
+    let (command, _) = commands::command_at(&commands::root(), &parsed.command[..parsed.command.len().min(1)]);
+    if parsed.command.is_empty() { "" } else { command.name }
 }
 
 /// Run a `saw db` command line with the system's environment, clock and the advisory host.
@@ -60,4 +69,25 @@ fn run_db(parsed: &Parsed) -> ExitCode {
     let exports = OsvExports { environment: process_environment() };
     let needs = DbRun { environment: &environment, now, exports: &exports };
     ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
+}
+
+/// Run a `saw scan` command line with the system's environment and clock.
+fn run_scan(parsed: &Parsed) -> ExitCode {
+    let environment = Environment::from_process();
+    let now = match clock::now() {
+        Ok(now) => now,
+        Err(error) => {
+            eprintln!("saw scan: the command did not complete. OSError: {error}");
+            return ExitCode::from(DID_NOT_RUN);
+        }
+    };
+    let needs = ScanRun {
+        environment: &environment,
+        now,
+        clock: clock::now,
+        output_is_terminal: StandardStream::Output.is_terminal(),
+        error_is_terminal: StandardStream::Error.is_terminal(),
+        release: RELEASE,
+    };
+    ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
 }
