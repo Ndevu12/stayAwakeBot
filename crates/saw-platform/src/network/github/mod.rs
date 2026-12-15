@@ -1,8 +1,10 @@
 //! Reads GitHub's REST API as main's GitHub adapter does: the same addresses, headers and timeout,
 //! and the same cause named when a read fails.
 
+pub mod app_installation;
 pub mod branch_protection;
 pub mod contents;
+pub mod sign_in;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -78,11 +80,17 @@ pub fn quoted_path(text: &str) -> String {
 /// Build a GET request for an API path, with main's headers. Takes the path, with its leading
 /// slash, and the token. Returns the request.
 pub fn api_request(path: &str, token: Option<&str>) -> Request {
+    api_call("GET", path, token)
+}
+
+/// Build a request for an API path, with main's headers and no body. Takes the method, the path,
+/// with its leading slash, and the token. Returns the request.
+pub fn api_call(method: &str, path: &str, token: Option<&str>) -> Request {
     let mut headers = vec![("Accept".to_string(), "application/vnd.github+json".to_string()), ("User-Agent".to_string(), "StayAwakeBot/1.0".to_string())];
     if let Some(token) = token.filter(|token| !token.is_empty()) {
         headers.push(("Authorization".to_string(), format!("Bearer {token}")));
     }
-    Request { method: "GET".into(), url: format!("{API}{path}"), headers, timeout: REQUEST_LIMIT, ..Request::default() }
+    Request { method: method.into(), url: format!("{API}{path}"), headers, timeout: REQUEST_LIMIT, ..Request::default() }
 }
 
 /// Read a whole number as Python's `int` reads text: blanks around it, an optional sign, and
@@ -117,7 +125,13 @@ fn refused(answer: &Response) -> ReadFailure {
 /// Read an API path's JSON. Takes the fetch, the path and the token. Returns the value, null for an
 /// empty answer, or the failure: `network` when no answer came or it is not UTF-8 JSON.
 pub fn read(fetch: Fetch<'_>, path: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
-    let request = api_request(path, token);
+    send(fetch, "GET", path, token)
+}
+
+/// Send a request with no body to an API path and read its JSON. Takes the fetch, the method, the
+/// path and the token. Returns the value, null for an empty answer, or the failure, as `read` does.
+pub fn send(fetch: Fetch<'_>, method: &str, path: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
+    let request = api_call(method, path, token);
     if !request.url.is_ascii() {
         return Err(ReadFailure::new(ReadCause::Network, "the address is not ASCII"));
     }
@@ -136,4 +150,12 @@ pub fn read(fetch: Fetch<'_>, path: &str, token: Option<&str>) -> Result<Value, 
 /// Returns the value, null for an empty answer, or none when the read failed.
 pub fn read_json(fetch: Fetch<'_>, path: &str, token: Option<&str>) -> Option<Value> {
     read(fetch, path, token).ok()
+}
+
+/// Word a failed call as main reports it on standard error. Takes the failure. Returns the line.
+pub fn failure_line(failure: &ReadFailure) -> String {
+    match failure.status {
+        Some(status) => format!("GitHub API error: {status} {}", failure.detail),
+        None => format!("GitHub API request failed: {}", failure.detail),
+    }
 }

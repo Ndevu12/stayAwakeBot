@@ -69,8 +69,8 @@ pub struct Environment {
     repeated_names: BTreeSet<OsString>,
 }
 
-fn truthy(value: Option<&str>) -> bool {
-    !matches!(value.unwrap_or("").to_lowercase().as_str(), "" | "0" | "false" | "no" | "off")
+fn truthy(value: Option<SurrogateText>) -> bool {
+    value.is_some_and(|value| !value.view().lowercase().view().is_one_of(&["0", "false", "no", "off"]))
 }
 
 /// Read an account id from text as Python's `int` reads it. Takes the text. Returns the id, or none
@@ -141,12 +141,7 @@ impl Environment {
     /// Read one variable that names a path, trimmed as `get` trims. Takes its name. Returns the
     /// path, or none when it is unset or blank.
     pub fn path(&self, name: &str) -> Option<PathBuf> {
-        let text = self.text(name)?;
-        let trimmed = text.view().trim_where(|point| char::from_u32(point).is_some_and(is_space));
-        if trimmed.is_empty() {
-            return None;
-        }
-        os_string_of_text(&trimmed.to_text()).map(PathBuf::from)
+        os_string_of_text(&self.trimmed_text(name)?).map(PathBuf::from)
     }
 
     /// Read one variable that names a path, untrimmed. Takes its name. Returns the path, or none when
@@ -161,9 +156,17 @@ impl Environment {
         (!value.is_empty()).then(|| value.to_string())
     }
 
+    /// Read one variable as `os.environ` holds it, trimmed as `get` trims. Takes its name. Returns
+    /// the value, or none when it is unset or blank.
+    pub fn trimmed_text(&self, name: &str) -> Option<SurrogateText> {
+        let text = self.text(name)?;
+        let trimmed = text.view().trim_where(|point| char::from_u32(point).is_some_and(is_space));
+        (!trimmed.is_empty()).then(|| trimmed.to_text())
+    }
+
     /// Tell whether any of the variables holds a value. Takes their names. Returns the answer.
     pub fn any_set(&self, names: &[&str]) -> bool {
-        names.iter().any(|name| self.get(name).is_some())
+        names.iter().any(|name| self.trimmed_text(name).is_some())
     }
 
     /// Return the home folder as Python's `expanduser("~")` finds it.
@@ -210,19 +213,17 @@ impl Environment {
 
     /// Tell whether colour is switched off.
     pub fn no_color(&self) -> bool {
-        self.get(NO_COLOR).is_some()
+        self.trimmed_text(NO_COLOR).is_some()
     }
 
     /// Tell whether colour is forced on.
     pub fn clicolor_force(&self) -> bool {
-        truthy(self.get(CLICOLOR_FORCE).as_deref())
+        truthy(self.trimmed_text(CLICOLOR_FORCE))
     }
 
-    /// Tell whether this runs under CI, the variable read in the text Python's `os.environ` holds:
-    /// a value that is not UTF-8 counts as on, matching main.
+    /// Tell whether this runs under CI.
     pub fn is_ci(&self) -> bool {
-        let value = self.text(CI).map(|value| value.with_surrogates_replaced());
-        truthy(value.as_deref().map(|value| value.trim_matches(is_space)))
+        truthy(self.trimmed_text(CI))
     }
 
     /// Tell whether live output was asked off.
@@ -232,12 +233,12 @@ impl Environment {
 
     /// Tell whether live output was asked for.
     pub fn stream_forced(&self) -> bool {
-        truthy(self.get(STREAM).as_deref())
+        truthy(self.trimmed_text(STREAM))
     }
 
     /// Tell whether saw's git hooks are switched off.
     pub fn hook_disabled(&self) -> bool {
-        truthy(self.get(SAW_HOOK_DISABLED).as_deref())
+        truthy(self.trimmed_text(SAW_HOOK_DISABLED))
     }
 
     /// Return the time a hook scan may take, in seconds. Takes the hook event. Returns zero for no
