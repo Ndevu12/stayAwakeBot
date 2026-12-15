@@ -11,7 +11,11 @@ pub const UNTRUSTED_SUBCOMMANDS: &[&str] = &[
 ];
 pub const DIFF_SUBCOMMANDS: &[&str] = &["diff", "diff-tree", "log", "show"];
 pub const NETWORK_SUBCOMMANDS: &[&str] = &["push", "fetch", "ls-remote", "clone", "pull"];
-pub const OPERATOR_CONFIG_SUBCOMMANDS: &[&str] = &["config", "credential", "version"];
+pub const OPERATOR_CONFIG_SUBCOMMANDS: &[&str] = &["config", "credential", "version", "var"];
+/// The names `git var` may be asked for under the operator-config context.
+pub const OPERATOR_SCOPE_FILE_NAMES: &[&str] = &["GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL"];
+/// The operator's settings read that runs under the operator's own environment, before its pattern.
+pub const OPERATOR_ENVIRONMENT_READ: &[&str] = &["config", "--show-origin", "--show-scope", "-z", "--get-regexp"];
 
 const SIGNATURE_READERS: &[&str] = &["--show-signature"];
 const TEXT_CONVERTERS: &[&str] = &["--textconv", "--ext-diff", "--filters"];
@@ -55,6 +59,8 @@ pub struct Verdict {
     pub refusal: String,
     pub subcommand: String,
     pub reads_configuration: bool,
+    /// Whether the command reads the operator's settings under the operator's own environment.
+    pub operator_environment: bool,
 }
 
 /// Separate git's own options from the subcommand. Takes the arguments. Returns the global options,
@@ -153,7 +159,7 @@ fn reads_configuration(sub: &str, rest: &[String]) -> bool {
 /// a private index. Returns the verdict.
 pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict {
     let (global_options, sub, rest) = split(args);
-    let refuse = |why: String| Verdict { refusal: why, subcommand: sub.clone(), reads_configuration: false };
+    let refuse = |why: String| Verdict { refusal: why, subcommand: sub.clone(), ..Verdict::default() };
     for key in config_keys_set(&global_options) {
         if key == "*"
             || KEYS_A_CALLER_MAY_NOT_SET.contains(&key.as_str())
@@ -169,7 +175,7 @@ pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict 
         Context::Untrusted => {
             let why = untrusted(&sub, &rest, private_index);
             let reads = why.is_empty() && reads_configuration(&sub, &rest);
-            return Verdict { refusal: why, subcommand: sub, reads_configuration: reads };
+            return Verdict { refusal: why, subcommand: sub, reads_configuration: reads, operator_environment: false };
         }
         Context::SawOwned if NETWORK_SUBCOMMANDS.contains(&sub.as_str()) => {
             format!("`git {sub}` reaches a remote; that is OPERATOR_PUSH")
@@ -183,7 +189,18 @@ pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict 
             format!("`git {sub}` is not a configuration or credential question")
         }
         Context::OperatorConfig if sub == "credential" && rest != ["fill"] => "`git credential` other than fill".into(),
+        Context::OperatorConfig if sub == "var" && !(rest.len() == 1 && OPERATOR_SCOPE_FILE_NAMES.contains(&rest[0].as_str())) => {
+            "`git var` other than GIT_CONFIG_SYSTEM or GIT_CONFIG_GLOBAL".into()
+        }
         Context::OperatorConfig => String::new(),
     };
-    Verdict { refusal: why, subcommand: sub, reads_configuration: false }
+    let operator_environment = why.is_empty() && context == Context::OperatorConfig && is_operator_environment_read(args);
+    Verdict { refusal: why, subcommand: sub, reads_configuration: false, operator_environment }
+}
+
+/// Whether the arguments are exactly the operator's settings read, with one pattern.
+fn is_operator_environment_read(args: &[String]) -> bool {
+    args.len() == OPERATOR_ENVIRONMENT_READ.len() + 1
+        && args.iter().zip(OPERATOR_ENVIRONMENT_READ).all(|(given, wanted)| given == wanted)
+        && args.last().is_some_and(|pattern| !pattern.starts_with('-'))
 }

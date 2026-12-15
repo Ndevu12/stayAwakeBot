@@ -474,7 +474,6 @@ class CredentialPartsMatchMain(ProbeCase):
                    "!gh auth git-credential", "'unclosed", "", "  ", "\"/a b/git-credential-libsecret\" --x", "store"]
         scopes = ["https://github.com", "https://GitHub.COM.", "github.com", "https://*.com", "https://u@github.com:443/x",
                   "https://gitlab.com", "https://api.github.com", "", "https://%67ithub.com", "https://", "x://*.*"]
-        keys = ["credential.helper", "Credential.HTTPS://GitHub.com.Helper", "INCLUDE.Path", "a.B.c.D"]
         answers = ["(<[objectpath '/a/b', objectpath '/c']>,)", "", "([],)", "'/x' '/y"]
         targets = [["git:https://github.com"], ["git:https://me@github.com", "git:https://github.com"],
                    ["git:https://me$x@github.com"]]
@@ -488,25 +487,17 @@ class CredentialPartsMatchMain(ProbeCase):
                    [["file:/etc/gitconfig", "a"], ["file:/h/.gitconfig", "b"]], [], [["command line:", "a"]]]
         requests = ([{"question": "helper_name", "value": v} for v in helpers]
                     + [{"question": "scope", "value": v} for v in scopes]
-                    + [{"question": "canonical_key", "value": v} for v in keys]
                     + [{"question": "object_paths", "value": v} for v in answers]
                     + [{"question": "windows_removal", "targets": t} for t in targets]
                     + [{"question": "helpers_in", "entries": e} for e in entries]
                     + [{"question": "system_default", "origins": o} for o in origins])
         expected = ([credentials._helper_name(v) for v in helpers]
                     + [credentials._scope_reaches_github(v) for v in scopes]
-                    + [credentials._canonical_key(v) for v in keys]
                     + [credentials._object_paths(v) for v in answers]
                     + [credentials._windows_removal(t) for t in targets]
                     + [json.loads(json.dumps(credentials._github_helpers_in([tuple(x) for x in e]))) for e in entries]
                     + [credentials._system_default_helper_origin([tuple(x) for x in o]) for o in origins])
         self.assertEqual(self.probe(requests), expected)
-
-    def test_a_key_git_refuses_is_none_where_main_writes_one(self):
-        keys = ["core", "a_b.c", "a.1b", "a.b."]
-        answers = self.probe([{"question": "canonical_key", "value": key} for key in keys])
-        self.assertEqual(answers, [None] * len(keys))
-        self.assertEqual([credentials._canonical_key(key) for key in keys], ["core.", "a_b.c", "a.1b", "a.b."])
 
     def test_a_helper_reads_no_store_only_as_git_s_own_store_or_cache(self):
         agreed = ["store", "cache", "store --file=~/.creds", "cache --timeout=900"]

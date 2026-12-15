@@ -1,12 +1,10 @@
-//! Collects the git settings that can set up a credential helper, from the three places git takes
-//! them: the operator's own settings, the environment, and a repository's own settings files.
+//! Collects the git settings that can set up a credential helper.
 
 use std::path::{Path, PathBuf};
 
-use saw_git::environment_settings::environment_settings;
-use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, settings_with_origin, SettingEntry};
 use saw_git::git_dir_pointers::{common_dir, gitfile_target, is_git_directory};
-use saw_git::operator_scopes::there_but_unreadable;
+use saw_git::operator_scopes::{scope_files_read_alike, there_but_unreadable, SETTINGS_HOME_VARIABLES};
+use saw_git::operator_settings::{file_settings_with_origin, file_turns_on, operator_settings, OperatorSettings, SettingEntry};
 use saw_git::settled_paths::settled_path;
 use saw_platform::account::home_of_user;
 use saw_platform::files::presence::{exists, is_folder, is_regular_file};
@@ -22,37 +20,10 @@ pub const REPOSITORY_HELPER_SETTINGS: &str = r"^(credential\.(.*\.)?helper|inclu
 /// The variables that point the operator's git at a repository or settings file of their own.
 pub const GIT_LOCATION_VARIABLES: &[&str] = &["GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_CONFIG"];
 
-/// The variables outside git's own `GIT_` names that change which settings files git reads: the
-/// home it reads them under, and on Windows the variables git for Windows takes a home from.
-pub const SETTINGS_HOME_VARIABLES: &[&str] = &["HOME", "XDG_CONFIG_HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"];
-
-/// Where git says an environment setting was set.
-const COMMAND_LINE: &str = "command line:";
-
 /// Tell whether a path is a regular file, failing closed: a path whose kind cannot be told is not
 /// called absent. Takes the path. Returns the answer, or none when it could not be told.
 pub fn is_file(path: &Path) -> Option<bool> {
     is_regular_file(path).ok()
-}
-
-fn names_helper_or_include(key: &[u8]) -> bool {
-    (key.starts_with(b"credential.") && key.ends_with(b".helper"))
-        || key == b"include.path"
-        || (key.starts_with(b"includeif.") && key.ends_with(b".path"))
-}
-
-/// The helper and include settings git takes from the environment, in git's order.
-pub fn environment_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
-    let mut entries = Vec::new();
-    for setting in environment_settings(host.env.os_variables()).ok()? {
-        if !names_helper_or_include(&setting.key) {
-            continue;
-        }
-        let key = std::str::from_utf8(&setting.key).ok()?;
-        let value = setting.value.as_deref().map(std::str::from_utf8).transpose().ok()?;
-        entries.push(SettingEntry::from_text(COMMAND_LINE, key, value));
-    }
-    Some(entries)
 }
 
 /// Tell whether the environment the check reads points git at a repository or settings file of
@@ -131,13 +102,20 @@ pub fn repository_entries(host: &CredentialHost, repo: &Path) -> Option<Vec<Sett
     Some(entries)
 }
 
-/// List the operator's own helper and include settings, outside any repository. An include whose
-/// target settles into one readable file every process opens is left out: git's read took its
-/// settings in already. Takes what the check looks at. Returns them, or none when git could not
-/// read them.
-pub fn operator_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
-    let entries = settings_with_origin(host.git, &["--get-regexp", HELPER_SETTINGS])?;
-    Some(entries.into_iter().filter(|entry| !(entry.key == "include.path" && include_read_alike(host, entry))).collect())
+/// List the operator's helper and include settings git reads, less includes every process reads alike.
+/// Returns none when git could not read them.
+pub fn operator_entries(host: &CredentialHost) -> Option<OperatorSettings> {
+    let mut settings = operator_settings(host.git, HELPER_SETTINGS)?;
+    settings.files.retain(|entry| !(entry.key == "include.path" && include_read_alike(host, entry)));
+    if repeats_settings_variables(host) {
+        settings.environment.clear();
+    }
+    Some(settings)
+}
+
+/// Tell whether git's read of the operator's settings may differ from the operator's own git.
+pub fn operator_reach_unknown(host: &CredentialHost) -> bool {
+    !scope_files_read_alike(host.git) || repeats_settings_variables(host) || names_git_locations(host)
 }
 
 /// Whether every process reads the same file for an include.
