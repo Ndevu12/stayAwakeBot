@@ -15,10 +15,10 @@ use crate::host::path_wording::{worded, Part};
 const BASH_STARTUP_FILES: &[&str] = &[".bashrc", ".bash_profile", ".bash_login", ".profile"];
 const ZSH_STARTUP_FILES: &[&str] = &[".zshrc", ".zprofile", ".zshenv", ".zlogin"];
 
-/// Read a folder an environment variable names, as main reads it: set and not empty. Takes the
-/// environment and the variable. Returns the folder, or None.
+/// Read a folder an environment variable names, as main reads it: set and not empty, in the
+/// operating system's form. Takes the environment and the variable. Returns the folder, or None.
 fn folder_named_by(env: &Environment, variable: &str) -> Option<PathBuf> {
-    env.variables().get(variable).filter(|value| !value.is_empty()).map(PathBuf::from)
+    env.untrimmed_path(variable)
 }
 
 /// List where shell startup files live: bash's in the home folder, zsh's under `ZDOTDIR`, fish's and

@@ -49,15 +49,14 @@ pub fn global_settings(listing: &GlobalSettingsListing) -> Vec<(String, String)>
         .collect()
 }
 
-/// Name where git looks for a global configuration, in its own order. Takes the environment.
-/// Returns the paths.
+/// Name where git looks for a global configuration, in its own order, each variable read in the
+/// operating system's form. Takes the environment. Returns the paths.
 pub fn global_git_config_paths(env: &Environment) -> Vec<PathBuf> {
-    let set = |name: &str| env.variables().get(name).filter(|value| !value.is_empty()).map(PathBuf::from);
-    if let Some(chosen) = set("GIT_CONFIG_GLOBAL") {
+    if let Some(chosen) = env.untrimmed_path("GIT_CONFIG_GLOBAL") {
         return vec![chosen];
     }
     let home = env.home();
-    let base = set("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
+    let base = env.untrimmed_path("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
     vec![base.join("git").join("config"), home.join(".gitconfig")]
 }
 

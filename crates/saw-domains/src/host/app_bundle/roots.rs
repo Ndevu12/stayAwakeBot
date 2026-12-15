@@ -47,9 +47,8 @@ impl BundleBases {
             };
         }
         if cfg!(windows) {
-            let set = |name: &&str| env.variables().get(*name).filter(|value| !value.is_empty()).map(PathBuf::from);
             return BundleBases {
-                bundles: WINDOWS_BUNDLE_VARIABLES.iter().filter_map(set).collect(),
+                bundles: WINDOWS_BUNDLE_VARIABLES.iter().filter_map(|name| env.untrimmed_path(name)).collect(),
                 packaged: Vec::new(),
                 data: user_data_folders(env),
             };

@@ -40,7 +40,7 @@ fn a_folder_without_the_flag_holds_no_denial() {
 fn the_login_name_is_the_first_of_the_variables_main_reads() {
     let named = |pairs: &[(&str, &str)]| {
         let variables: BTreeMap<String, String> = pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
-        login_name(&Environment::from_variables(variables))
+        login_name(&Environment::from_variables(variables)).map(|name| name.with_surrogates_replaced())
     };
     assert_eq!(named(&[("USERNAME", "fourth"), ("LNAME", "third")]).as_deref(), Some("third"));
     assert_eq!(named(&[("LOGNAME", "first"), ("USER", "second")]).as_deref(), Some("first"));
