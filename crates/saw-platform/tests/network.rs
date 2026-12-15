@@ -74,3 +74,44 @@ fn versions_and_headers_are_read() {
     assert_eq!(response.header("location"), None);
     assert_eq!(quoted("a\"b\\c\td"), "\"a\\\"b\\\\c\\td\"");
 }
+
+#[cfg(unix)]
+mod proxy_not_utf8 {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+
+    use saw_platform::network::proxy::{proxy_environment, proxy_for_with};
+    use saw_platform::network::system_proxy::SystemProxies;
+
+    const HOST: &str = "osv-vulnerabilities.storage.googleapis.com";
+
+    fn pairs(given: &[(&str, &[u8])]) -> Vec<(OsString, OsString)> {
+        given.iter().map(|(name, value)| (OsString::from(name), OsString::from_vec(value.to_vec()))).collect()
+    }
+
+    fn no_system_settings() -> Result<SystemProxies, String> {
+        Err("the system's proxy settings were read".into())
+    }
+
+    #[test]
+    fn an_https_proxy_that_is_not_utf8_stops_the_request_before_it_is_sent() {
+        for given in [
+            pairs(&[("https_proxy", b"http://pr\xffoxy:8080")]),
+            pairs(&[("HTTPS_PROXY", b"http://u:p\xff@proxy:8080")]),
+            pairs(&[("HTTPS_PROXY", b"http://127.0.0.1:9"), ("https_proxy", b"http://pr\xffoxy:8080")]),
+        ] {
+            assert_eq!(proxy_environment(HOST, &given), Err("the https proxy setting is not text".to_string()), "{given:?}");
+        }
+    }
+
+    #[test]
+    fn a_proxy_variable_that_is_not_utf8_is_kept_where_it_cannot_change_the_request() {
+        let kept = proxy_environment(HOST, &pairs(&[("ftp_proxy", b"http://f\xff:1")])).unwrap();
+        assert_eq!(kept, [("ftp_proxy".to_string(), "http://f\u{fffd}:1".to_string())]);
+        assert_eq!(proxy_for_with(HOST, &kept, &no_system_settings), Ok(None), "a set proxy variable leaves the system's settings unread");
+        let chosen = proxy_environment(HOST, &pairs(&[("HTTPS_PROXY", b"http://pr\xffoxy:8080"), ("https_proxy", b"http://proxy:8080"), ("no_proxy", b"a\xff,b")])).unwrap();
+        assert_eq!(proxy_for_with(HOST, &chosen, &no_system_settings).unwrap().map(|proxy| proxy.hostport), Some("proxy:8080".to_string()));
+        let around = proxy_environment(HOST, &pairs(&[("https_proxy", b"http://pr\xffoxy:8080"), ("no_proxy", b"googleapis.com")])).unwrap();
+        assert_eq!(proxy_for_with(HOST, &around, &no_system_settings), Ok(None));
+    }
+}

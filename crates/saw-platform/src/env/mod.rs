@@ -2,10 +2,12 @@
 
 mod home;
 mod names;
+mod os_environ;
 
 pub use names::environment_key;
+pub use os_environ::{as_os_environ, process_environment};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
@@ -49,18 +51,26 @@ pub fn os_variables_from(variables: &BTreeMap<String, String>) -> BTreeMap<OsStr
     variables.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect()
 }
 
+/// List each name given more than once, keyed the way `os.environ` keys it. Takes the variables
+/// in the order given. Returns the names.
+fn names_given_twice(given: &[(OsString, OsString)]) -> BTreeSet<OsString> {
+    let mut seen = BTreeSet::new();
+    given.iter().map(|(name, _)| environment_key(name)).filter(|key| !seen.insert(key.clone())).collect()
+}
+
 const RUNNER_MARKERS: &[&str] = &[GITHUB_ACTIONS, GITLAB_CI, CIRCLECI, BUILDKITE, RUNNER_OS];
 
 /// The environment saw reads, held in a snapshot: every variable in the operating system's form,
-/// and those whose name and value are UTF-8 in Rust text.
+/// those whose name and value are UTF-8 in Rust text, and the names it was given more than once.
 #[derive(Debug, Clone, Default)]
 pub struct Environment {
     os_variables: BTreeMap<OsString, OsString>,
     variables: BTreeMap<String, String>,
+    repeated_names: BTreeSet<OsString>,
 }
 
-fn truthy(value: Option<&str>) -> bool {
-    !matches!(value.unwrap_or("").to_lowercase().as_str(), "" | "0" | "false" | "no" | "off")
+fn truthy(value: Option<SurrogateText>) -> bool {
+    value.is_some_and(|value| !value.view().lowercase().view().is_one_of(&["0", "false", "no", "off"]))
 }
 
 /// Read an account id from text as Python's `int` reads it. Takes the text. Returns the id, or none
@@ -70,9 +80,15 @@ pub fn account_id(text: &str) -> Option<u32> {
 }
 
 impl Environment {
-    /// Take a snapshot of this process's environment. Returns it.
+    /// A snapshot of this process's environment, with the names given more than once.
     pub fn from_process() -> Environment {
-        Environment::from_os_variables(std::env::vars_os())
+        Environment::from_process_entries(std::env::vars_os().collect())
+    }
+
+    /// An environment from a process's entries, with the names given more than once.
+    pub fn from_process_entries(entries: Vec<(OsString, OsString)>) -> Environment {
+        let repeated_names = names_given_twice(&entries);
+        Environment { repeated_names, ..Environment::from_os_variables(as_os_environ(entries)) }
     }
 
     /// Make an environment from given variables. Takes them. Returns the environment.
@@ -81,15 +97,23 @@ impl Environment {
     }
 
     /// Make an environment from variables in the operating system's form, each name keyed the way
-    /// `os.environ` keys it, a later variable replacing an earlier one of the same key. Takes them.
-    /// Returns the environment.
+    /// `os.environ` keys it, a later variable replacing an earlier one of the same key, and each key
+    /// given more than once noted as repeated. Takes them. Returns the environment.
     pub fn from_os_variables(given: impl IntoIterator<Item = (OsString, OsString)>) -> Environment {
+        let given: Vec<(OsString, OsString)> = given.into_iter().collect();
+        let repeated_names = names_given_twice(&given);
         let os_variables: BTreeMap<OsString, OsString> = given.into_iter().map(|(name, value)| (environment_key(&name), value)).collect();
         let variables = os_variables
             .iter()
             .filter_map(|(name, value)| Some((name.to_str()?.to_string(), value.to_str()?.to_string())))
             .collect();
-        Environment { os_variables, variables }
+        Environment { os_variables, variables, repeated_names }
+    }
+
+    /// Return each name the environment was given more than once, keyed the way `os.environ` keys
+    /// it.
+    pub fn repeated_names(&self) -> &BTreeSet<OsString> {
+        &self.repeated_names
     }
 
     /// Return every variable whose name and value are UTF-8, as given.
@@ -117,12 +141,7 @@ impl Environment {
     /// Read one variable that names a path, trimmed as `get` trims. Takes its name. Returns the
     /// path, or none when it is unset or blank.
     pub fn path(&self, name: &str) -> Option<PathBuf> {
-        let text = self.text(name)?;
-        let trimmed = text.view().trim_where(|point| char::from_u32(point).is_some_and(is_space));
-        if trimmed.is_empty() {
-            return None;
-        }
-        os_string_of_text(&trimmed.to_text()).map(PathBuf::from)
+        os_string_of_text(&self.trimmed_text(name)?).map(PathBuf::from)
     }
 
     /// Read one variable that names a path, untrimmed. Takes its name. Returns the path, or none when
@@ -137,9 +156,17 @@ impl Environment {
         (!value.is_empty()).then(|| value.to_string())
     }
 
+    /// Read one variable as `os.environ` holds it, trimmed as `get` trims. Takes its name. Returns
+    /// the value, or none when it is unset or blank.
+    pub fn trimmed_text(&self, name: &str) -> Option<SurrogateText> {
+        let text = self.text(name)?;
+        let trimmed = text.view().trim_where(|point| char::from_u32(point).is_some_and(is_space));
+        (!trimmed.is_empty()).then(|| trimmed.to_text())
+    }
+
     /// Tell whether any of the variables holds a value. Takes their names. Returns the answer.
     pub fn any_set(&self, names: &[&str]) -> bool {
-        names.iter().any(|name| self.get(name).is_some())
+        names.iter().any(|name| self.trimmed_text(name).is_some())
     }
 
     /// Return the home folder as Python's `expanduser("~")` finds it.
@@ -186,17 +213,17 @@ impl Environment {
 
     /// Tell whether colour is switched off.
     pub fn no_color(&self) -> bool {
-        self.get(NO_COLOR).is_some()
+        self.trimmed_text(NO_COLOR).is_some()
     }
 
     /// Tell whether colour is forced on.
     pub fn clicolor_force(&self) -> bool {
-        truthy(self.get(CLICOLOR_FORCE).as_deref())
+        truthy(self.trimmed_text(CLICOLOR_FORCE))
     }
 
     /// Tell whether this runs under CI.
     pub fn is_ci(&self) -> bool {
-        truthy(self.get(CI).as_deref())
+        truthy(self.trimmed_text(CI))
     }
 
     /// Tell whether live output was asked off.
@@ -206,12 +233,12 @@ impl Environment {
 
     /// Tell whether live output was asked for.
     pub fn stream_forced(&self) -> bool {
-        truthy(self.get(STREAM).as_deref())
+        truthy(self.trimmed_text(STREAM))
     }
 
     /// Tell whether saw's git hooks are switched off.
     pub fn hook_disabled(&self) -> bool {
-        truthy(self.get(SAW_HOOK_DISABLED).as_deref())
+        truthy(self.trimmed_text(SAW_HOOK_DISABLED))
     }
 
     /// Return the time a hook scan may take, in seconds. Takes the hook event. Returns zero for no
