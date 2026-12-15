@@ -4,72 +4,35 @@
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::{self, Follow};
-use saw_platform::sandbox::paths::{expand_user, real_path, tidy};
+pub use saw_platform::files::exact_paths::normalised;
+use saw_platform::files::exact_paths::joined;
+use saw_platform::files::{self, Follow, path_text};
+use saw_platform::sandbox::paths::{expand_user_path, real_path, tidy};
 
-/// Normalise a path's text as `os.path.normpath` does. Takes the text. Returns it.
-pub fn normpath(text: &str) -> String {
-    if text.is_empty() {
-        return ".".into();
-    }
-    let slashes = match (text.starts_with('/'), text.starts_with("//") && !text.starts_with("///")) {
-        (true, true) => 2,
-        (true, false) => 1,
-        _ => 0,
-    };
-    let mut kept: Vec<&str> = Vec::new();
-    for part in text.split('/') {
-        if part.is_empty() || part == "." {
-            continue;
-        }
-        if part != ".." || (slashes == 0 && kept.is_empty()) || kept.last() == Some(&"..") {
-            kept.push(part);
-        } else {
-            kept.pop();
-        }
-    }
-    let written = format!("{}{}", "/".repeat(slashes), kept.join("/"));
-    if written.is_empty() { ".".into() } else { written }
-}
-
-/// Join a value to a folder as `os.path.join` does. Takes the folder and the value. Returns the text.
-pub fn join_text(base: &Path, value: &str) -> String {
-    let base = base.to_string_lossy();
-    if value.starts_with('/') || base.is_empty() {
-        value.to_string()
-    } else if base.ends_with('/') {
-        format!("{base}{value}")
-    } else {
-        format!("{base}/{value}")
-    }
-}
-
-/// Expand a leading `~` or `~user` as `os.path.expanduser` does. Takes the text and the home folder
-/// a bare `~` names, or none. Returns the expanded text, or the text itself for a home not found.
-pub fn expanded_user(value: &str, home: Option<&Path>) -> String {
-    let bare = value == "~" || value.starts_with("~/");
+/// Expand a leading `~` or `~user`, the value kept for a home not found.
+pub fn expanded_user(value: &Path, home: Option<&Path>) -> PathBuf {
+    let text = path_text(value);
+    let bare = text.view().is("~") || text.view().starts_with("~/");
     match home {
-        None if bare => value.to_string(),
-        _ => expand_user(value, home.unwrap_or(Path::new("/"))).to_string_lossy().into_owned(),
+        None if bare => value.to_path_buf(),
+        _ => expand_user_path(value, home.unwrap_or(Path::new("/"))),
     }
 }
 
-/// Resolve a path git reads from configuration. Takes the folder it is relative to, the value and
-/// the home folder. Returns the path, `~` expanded and normalised.
-pub fn resolve(base: &Path, value: &str, home: Option<&Path>) -> PathBuf {
-    let expanded = expanded_user(value, home);
-    tidy(PathBuf::from(normpath(&join_text(base, &expanded))))
+/// Resolve a path git reads from configuration, `~` expanded and normalised, every byte kept.
+pub fn resolve(base: &Path, value: &Path, home: Option<&Path>) -> PathBuf {
+    tidy(normalised(&joined(base, &expanded_user(value, home))))
 }
 
 /// Find the file the system opens for a path from configuration, if it differs from the one
 /// `resolve` names. Takes the folder it is relative to, the value and the home folder. Returns
 /// that file, or None for the same file or for a path that opens nothing.
-pub fn opened_instead(base: &Path, value: &str, home: Option<&Path>) -> Option<PathBuf> {
-    let joined = join_text(base, &expanded_user(value, home));
+pub fn opened_instead(base: &Path, value: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    let joined = joined(base, &expanded_user(value, home));
     std::fs::canonicalize(&joined).ok()?;
-    let opened = real_path(Path::new(&joined));
-    let as_written = real_path(Path::new(&normpath(&joined)));
-    (opened.as_os_str() != as_written.as_os_str()).then(|| tidy(PathBuf::from(opened.to_string_lossy().into_owned())))
+    let opened = real_path(&joined);
+    let as_written = real_path(&normalised(&joined));
+    (opened.as_os_str() != as_written.as_os_str()).then(|| tidy(opened))
 }
 
 /// Give a path's parent as Python's `Path.parent` does. Takes the path. Returns the parent, the
@@ -125,7 +88,7 @@ pub fn exception_name(error: &io::Error) -> &'static str {
     }
 }
 
-/// Write a path the way main writes it into a message. Takes the path. Returns the text.
+/// Write a path into a message, each byte that is not UTF-8 written as U+FFFD.
 pub fn shown(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
+    path_text(path).with_surrogates_replaced()
 }
