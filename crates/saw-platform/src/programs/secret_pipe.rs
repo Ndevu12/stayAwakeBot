@@ -64,7 +64,8 @@ mod platform {
     use std::fs::File;
     use std::io::{self, Write};
     use std::os::windows::io::{AsRawHandle, FromRawHandle, RawHandle};
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use std::sync::Arc;
     use std::thread;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -79,7 +80,8 @@ mod platform {
 
     use super::{awaited, command_for, started, Finished, Invocation, RunError};
 
-    const INSTANCES: u32 = 2;
+    const LISTENING: u32 = 4;
+    const MOST_INSTANCES: u32 = 16;
     const BUFFER: u32 = 64 * 1024;
     const SDDL_REVISION_1: u32 = 1;
     const STOP_LIMIT: Duration = Duration::from_secs(2);
@@ -122,7 +124,7 @@ mod platform {
         let attributes = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: owner_only.0, bInheritHandle: 0 };
         let mode = PIPE_ACCESS_OUTBOUND | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 };
         // SAFETY: `name` is NUL-terminated and `attributes` outlives the call.
-        let handle = unsafe { CreateNamedPipeW(name.as_ptr(), mode, PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, INSTANCES, BUFFER, 0, 0, &attributes) };
+        let handle = unsafe { CreateNamedPipeW(name.as_ptr(), mode, PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, MOST_INSTANCES, BUFFER, 0, 0, &attributes) };
         if handle == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
         }
@@ -146,25 +148,39 @@ mod platform {
         }
     }
 
+    /// Serve the secret on one instance after another until saw stops the pipe.
+    fn serve_until_stopped(mut pipe: File, name: &[u16], secret: &[u8], program: u32, stopped: &AtomicBool) {
+        loop {
+            serve(pipe, secret, program);
+            if stopped.load(Ordering::SeqCst) {
+                return;
+            }
+            let Ok(next) = OwnerOnly::new().and_then(|owner_only| instance(name, false, &owner_only)) else { return };
+            pipe = next;
+        }
+    }
+
     pub(super) fn run(invocation: &Invocation, secret: &[u8], arguments: &dyn Fn(&str) -> Vec<String>) -> Result<Finished, RunError> {
         let name = pipe_name();
         let wide_name = wide(&name);
         let owner_only = OwnerOnly::new().map_err(RunError::Io)?;
         let mut pipes = Vec::new();
-        for index in 0..INSTANCES {
+        for index in 0..LISTENING {
             pipes.push(instance(&wide_name, index == 0, &owner_only).map_err(RunError::Io)?);
         }
         let invocation = Invocation { args: arguments(&name), ..invocation.clone() };
         let mut running = started(command_for(&invocation)?, &invocation)?;
         let program = running.child.id();
+        let stopped = Arc::new(AtomicBool::new(false));
         let servers: Vec<_> = pipes
             .into_iter()
             .map(|pipe| {
-                let secret = secret.to_vec();
-                thread::spawn(move || serve(pipe, &secret, program))
+                let (secret, name, stopped) = (secret.to_vec(), wide_name.clone(), Arc::clone(&stopped));
+                thread::spawn(move || serve_until_stopped(pipe, &name, &secret, program, &stopped))
             })
             .collect();
         let done = awaited(&mut running, &invocation);
+        stopped.store(true, Ordering::SeqCst);
         let stopping = Instant::now();
         let mut all_stopped = true;
         for server in servers {
