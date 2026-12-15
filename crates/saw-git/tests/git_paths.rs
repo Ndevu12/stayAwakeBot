@@ -91,3 +91,25 @@ fn a_named_settings_read_in_a_repository_still_reads_that_repository() {
         assert!(!reads_named_configuration_only(&Request::new(Context::Untrusted, Some(repo), args)), "{args:?}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_git_folder_that_is_not_utf8_reaches_git_byte_for_byte() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let mut request = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["for-each-ref"]);
+    request.git_dir = Some(Path::new(OsStr::from_bytes(b"/nonexistent/repo/.git/worktrees/w\xff")));
+    let prepared = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()).expect("a ref listing is allowed");
+    assert_eq!(prepared.leading_args.last().map(|option| option.as_bytes()), Some(&b"--git-dir=/nonexistent/repo/.git/worktrees/w\xff"[..]));
+}
+
+#[test]
+fn a_git_folder_is_named_whole_inside_a_repository() {
+    let mut outside = Request::new(Context::OperatorConfig, None, &["config", "--get", "x"]);
+    outside.git_dir = Some(Path::new("/nonexistent/repo/.git"));
+    let mut relative = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["for-each-ref"]);
+    relative.git_dir = Some(Path::new(".git"));
+    for request in [outside, relative] {
+        assert!(matches!(prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()), Err(GitError::Refused(_))));
+    }
+}
