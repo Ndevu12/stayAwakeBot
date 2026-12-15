@@ -52,9 +52,8 @@ impl History<'_> {
         if self.is_bare() { self.blob(&blob, size) } else { self.standing_bytes(path, &blob) }
     }
 
-    /// Name a path the way a commit's tree is asked for it on git's input, which main writes with
-    /// each lone surrogate as `?`. Takes the path. Returns `./path` in a checkout, the path itself in
-    /// a bare repository.
+    /// Name a path for git's input, each lone surrogate as `?`: `./path` in a checkout, the path
+    /// itself in a bare repository.
     pub(super) fn in_tree(&mut self, path: &SurrogateText) -> String {
         let written: String = path.view().points().map(|point| char::from_u32(point).unwrap_or('?')).collect();
         if self.is_bare() { written } else { format!("./{written}") }

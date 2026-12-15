@@ -40,9 +40,8 @@ impl<'a> WentInQuestions<'a> {
         self.git(&["show", "-s", FORMAT, commit, "--"], &[], None)
     }
 
-    /// Ask which first-parent commits changed how often a text occurs in a file. Takes the path as
-    /// main holds it, the text and the most commits to name. Returns each commit's id and date, newest
-    /// first, or None.
+    /// Ask which first-parent commits changed how often a text occurs in a file, newest first. Takes
+    /// the path, the text and the most commits to name.
     pub fn commits_changing(&self, path: &SurrogateText, text: &str, candidates_at_most: usize) -> Option<String> {
         let candidates_at_most = format!("-n{candidates_at_most}");
         let pickaxe = format!("-S{text}");

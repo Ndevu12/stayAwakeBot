@@ -1,7 +1,4 @@
-//! Tests for how a folder's files are named and found. Every byte of each name is kept: two files
-//! whose names differ only in bytes that are not UTF-8 are two files, each read by its exact path.
-//! A name built beside a listed one reads the file main reads. A name no file can have is recorded
-//! as unread.
+//! Tests that a folder's files are named and found by every byte of each name.
 
 mod support {
     pub mod folder_readings;

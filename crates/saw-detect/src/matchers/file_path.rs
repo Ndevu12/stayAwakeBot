@@ -4,9 +4,8 @@ use std::cmp::Ordering;
 
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
-/// A file's path relative to the scanned folder, written with `/`. Holds the path main's `str`
-/// holds, each byte that is not UTF-8 kept in a lone surrogate, and the text the matchers test, each
-/// lone surrogate written as U+FFFD.
+/// A file's path relative to the scanned folder, written with `/`, each byte that is not UTF-8 a
+/// lone surrogate, and the text the matchers test with each lone surrogate as U+FFFD.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FilePath {
     exact: SurrogateText,

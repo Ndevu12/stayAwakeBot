@@ -85,9 +85,8 @@ impl Folder {
         self.narrowed.as_ref().map(|names| names.listed.clone())
     }
 
-    /// Narrow the reading to some of the folder's files, recording each name no file can have.
-    /// Takes their names, every byte kept. Returns the narrowed reading, which records what it
-    /// cannot read where this one does.
+    /// Narrow the reading to some of the folder's files, every byte of each name kept, recording
+    /// each name no file can have.
     pub fn narrowed_to(&self, names: Vec<SurrogateText>) -> Folder {
         let names = Names::given(names);
         for name in &names.unnameable {
@@ -118,9 +117,8 @@ impl Folder {
         Names::of(found.files)
     }
 
-    /// Return the path of a file under the root. Takes its name. Returns the path its exact name
-    /// writes, with its `.` parts, repeated `/` and trailing `/` dropped, or None for a name no file
-    /// can have.
+    /// Return the path a file's exact name writes under the root, `.` parts, repeated `/` and a
+    /// trailing `/` dropped, or None for a name no file can have.
     pub(crate) fn path_of(&self, name: &FilePath) -> Option<PathBuf> {
         let relative = path_of_name(name.exact())?;
         let mut path = self.root.clone();
