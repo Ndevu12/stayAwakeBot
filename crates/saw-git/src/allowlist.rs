@@ -4,6 +4,7 @@ use crate::contexts::{Context, KEY_PREFIXES_A_CALLER_MAY_NOT_SET, KEYS_A_CALLER_
 
 const GLOBAL_OPTIONS_WITH_VALUE: &[&str] = &["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"];
 const REPOSITORY_OPTIONS: &[&str] = &["-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--bare"];
+const PROGRAM_FOLDER_OPTIONS: &[&str] = &["--exec-path"];
 
 pub const UNTRUSTED_SUBCOMMANDS: &[&str] = &[
     "cat-file", "ls-tree", "rev-list", "rev-parse", "for-each-ref", "show-ref", "merge-base", "diff", "diff-tree",
@@ -92,11 +93,11 @@ fn config_keys_set(global_options: &[String]) -> Vec<String> {
     keys
 }
 
-fn repository_option(global_options: &[String]) -> Option<&str> {
+fn option_among<'a>(global_options: &'a [String], refused: &[&str]) -> Option<&'a str> {
     let mut i = 0;
     while i < global_options.len() {
         let option = global_options[i].as_str();
-        if named(option, REPOSITORY_OPTIONS) {
+        if named(option, refused) {
             return Some(option.split('=').next().unwrap_or(option));
         }
         i += if GLOBAL_OPTIONS_WITH_VALUE.contains(&option) { 2 } else { 1 };
@@ -175,8 +176,11 @@ pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict 
             return refuse(format!("a caller may not set `{key}`"));
         }
     }
+    if let Some(option) = option_among(&global_options, PROGRAM_FOLDER_OPTIONS) {
+        return refuse(format!("`{option}` points git at a folder of programs to run"));
+    }
     if context.place() == Where::NoRepository {
-        if let Some(option) = repository_option(&global_options) {
+        if let Some(option) = option_among(&global_options, REPOSITORY_OPTIONS) {
             return refuse(format!("runs outside any repository, so `{option}` may not be given"));
         }
     }
