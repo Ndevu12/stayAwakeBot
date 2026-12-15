@@ -5,7 +5,7 @@ use super::Slot::{
     SettingName, Text,
 };
 use super::Word::{Each, Fixed, Joined, Value};
-use super::{Shape, Word};
+use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
@@ -36,11 +36,11 @@ registered! {
     /// Read one blob.
     CAT_FILE_BLOB = untrusted("cat-file", &[Fixed("blob"), Value(ObjectId)]);
     /// Read the objects named on the input.
-    CAT_FILE_BATCH = untrusted("cat-file", &[Fixed("--batch")]);
+    CAT_FILE_BATCH = untrusted("cat-file", &[Fixed("--batch")]).fed(Feed::ObjectNames);
     /// Read the id, type and size of the objects named on the input.
-    CAT_FILE_BATCH_CHECK = untrusted("cat-file", &[Fixed("--batch-check")]).in_a_git_dir();
+    CAT_FILE_BATCH_CHECK = untrusted("cat-file", &[Fixed("--batch-check")]).in_a_git_dir().fed(Feed::ObjectNames);
     /// Read the id of each object named on the input.
-    CAT_FILE_OBJECT_IDS = untrusted("cat-file", &[Fixed("--batch-check=%(objectname)")]);
+    CAT_FILE_OBJECT_IDS = untrusted("cat-file", &[Fixed("--batch-check=%(objectname)")]).fed(Feed::ObjectIds);
     /// Ask whether a place is in a work tree, in a git folder or a bare repository.
     REV_PARSE_PLACEMENT = untrusted("rev-parse", &[Fixed("--is-inside-work-tree"), Fixed("--is-inside-git-dir"), Fixed("--is-bare-repository")]);
     /// Ask whether a repository is bare.
@@ -62,7 +62,7 @@ registered! {
     /// Read a commit's author, email, date and subject.
     SHOW_AUTHOR = untrusted("show", &[Fixed("-s"), Fixed("--format=%an%x09%ae%x09%cI%x09%s"), Value(ObjectId), Fixed("--")]);
     /// Name the blob for the input's bytes, writing none.
-    HASH_OBJECT = untrusted("hash-object", &[Fixed("--no-filters"), Fixed("--stdin")]);
+    HASH_OBJECT = untrusted("hash-object", &[Fixed("--no-filters"), Fixed("--stdin")]).fed(Feed::Content);
     /// Read whether the filesystem keeps an executable bit.
     CONFIG_FILE_MODE = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("core.fileMode")]).reading_settings();
     /// Read whether names that differ in case are one.
@@ -115,7 +115,7 @@ registered! {
     /// List each commit any ref reaches with its tree.
     REV_LIST_ALL_TREES = untrusted("rev-list", &[Fixed("--all"), Fixed("--format=%T")]);
     /// List each commit the input's revisions reach with its tree.
-    REV_LIST_TREES_OF = untrusted("rev-list", &[Fixed("--stdin"), Fixed("--format=%T")]);
+    REV_LIST_TREES_OF = untrusted("rev-list", &[Fixed("--stdin"), Fixed("--format=%T")]).fed(Feed::ObjectIds);
     /// List the paths that differ between two revisions.
     DIFF_NAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Show the lines a diff between two revisions changes at paths.
@@ -143,13 +143,13 @@ registered! {
     .after(AS_STORED)
     .taking_paths();
     /// Read the id, type and size of the objects named on the input, from the objects stored.
-    STORED_OBJECT_SIZES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype) %(objectsize)")]).after(AS_STORED);
+    STORED_OBJECT_SIZES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype) %(objectsize)")]).after(AS_STORED).fed(Feed::ObjectNames);
     /// Read the last commit that wrote one line of a file, from the objects stored.
     STORED_LINE_WRITTEN = untrusted("log", &[Fixed("-1"), Fixed("-s"), COMMIT_AND_DATE, Fixed("-L"), Value(LineRange), Fixed("HEAD"), Fixed("--")]).after(AS_STORED);
     /// Read the last commit that changed paths, from the objects stored.
     STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Fixed("HEAD"), Fixed("--")]).after(AS_STORED).taking_paths();
     /// Read the objects named on the input, from the objects stored.
-    STORED_OBJECTS = untrusted("cat-file", &[Fixed("--batch")]).after(AS_STORED);
+    STORED_OBJECTS = untrusted("cat-file", &[Fixed("--batch")]).after(AS_STORED).fed(Feed::ObjectIds);
     /// Make a repository in a folder this run owns.
     INIT = saw_owned("init", &[Fixed("-q")]);
     /// Make a bare repository with no template at a whole path.
@@ -157,9 +157,9 @@ registered! {
     /// Merge two commits into a tree, naming the conflicted paths.
     MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.
-    REV_LIST_OBJECTS = saw_owned("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]);
+    REV_LIST_OBJECTS = saw_owned("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
     /// Pack the objects the input's revisions reach under a whole path.
-    PACK_OBJECTS = saw_owned("pack-objects", &[Fixed("--revs"), Fixed("--local"), Fixed("-q"), Value(AbsolutePath)]);
+    PACK_OBJECTS = saw_owned("pack-objects", &[Fixed("--revs"), Fixed("--local"), Fixed("-q"), Value(AbsolutePath)]).fed(Feed::ObjectIdsOrExcluded);
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// List the operator's settings a pattern matches, with their scopes and files.

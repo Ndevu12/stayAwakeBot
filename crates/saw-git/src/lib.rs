@@ -168,6 +168,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         Ok(arguments) => arguments,
         Err(why) => return refuse(&why),
     };
+    if let Some(why) = request.stdin.as_deref().and_then(|fed| shape.feed().refusal(fed)) {
+        return refuse(&why);
+    }
     if request.settings_file.is_some() && !shape.reads_a_settings_file() {
         return refuse("the call reads no named settings file");
     }

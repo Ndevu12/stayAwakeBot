@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use saw_git::calls::{
-    ALL, CAT_FILE_BLOB, DIFF_NAMES, INIT_BARE, MERGE_BASE, MERGE_TREE, REV_LIST_PARENTS, REV_PARSE_REVISION, SHOW_AUTHOR, STORED_COMMITS_CHANGING, STORED_LINE_WRITTEN,
-    Settings, Shape, Slot, Word, registered_call,
+    ALL, CAT_FILE_BATCH, CAT_FILE_BLOB, CAT_FILE_OBJECT_IDS, DIFF_NAMES, HASH_OBJECT, INIT_BARE, LS_FILES, MERGE_BASE, MERGE_TREE, PACK_OBJECTS, REV_LIST_OBJECTS,
+    REV_LIST_PARENTS, REV_LIST_TREES_OF, REV_PARSE_REVISION, SHOW_AUTHOR, STORED_COMMITS_CHANGING, STORED_LINE_WRITTEN, Settings, Shape, Slot, Word, registered_call,
 };
 use saw_git::{Call, Context, Folders, GitError, Request, prepare};
 
@@ -209,4 +209,46 @@ fn each_revision_or_object_id_git_could_read_as_a_path_comes_before_a_double_das
             assert!(words[at + 1..].contains(&Word::Fixed("--")), "{} {words:?}", shape.subcommand());
         }
     }
+}
+
+#[test]
+fn a_call_reads_on_its_input_only_lines_of_its_declared_kind() {
+    let repo = Some(Path::new("/nonexistent/repo"));
+    let id = "0123456789abcdef0123456789abcdef01234567";
+    let fed = |call: Call, input: &str| {
+        let place = if call.shape().context() == Context::SawOwned { None } else { repo };
+        let mut request = Request::new(place, call);
+        request.stdin = Some(input.as_bytes().to_vec());
+        prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new())
+    };
+    let refused = [
+        (REV_LIST_TREES_OF.call(), "--alternate-refs\n".to_string()),
+        (REV_LIST_TREES_OF.call(), format!("{id}\n--all\n")),
+        (REV_LIST_TREES_OF.call(), "HEAD\n".to_string()),
+        (REV_LIST_TREES_OF.call(), format!("^{id}\n")),
+        (REV_LIST_OBJECTS.call(), "--alternate-refs\n".to_string()),
+        (REV_LIST_OBJECTS.call(), format!("{id}\n\n^{id}\n")),
+        (PACK_OBJECTS.with(&["/saw/pack"]), "--not\n".to_string()),
+        (CAT_FILE_BATCH.call(), "--batch-all-objects\n".to_string()),
+        (CAT_FILE_OBJECT_IDS.call(), "HEAD\n".to_string()),
+        (LS_FILES.call(), "x\n".to_string()),
+    ];
+    for (call, input) in refused {
+        let shown = call.shown();
+        assert!(matches!(fed(call, &input), Err(GitError::Refused(_))), "{shown} {input:?}");
+    }
+    let admitted = [
+        (REV_LIST_TREES_OF.call(), format!("{id}\n")),
+        (REV_LIST_OBJECTS.call(), format!("{id}\n^{id}\n")),
+        (PACK_OBJECTS.with(&["/saw/pack"]), format!("{id}\n^{id}\n")),
+        (CAT_FILE_BATCH.call(), format!("{id}\nHEAD:a.js\n{id}^{{tree}}")),
+        (HASH_OBJECT.call(), "--alternate-refs\n-x\0".to_string()),
+        (LS_FILES.call(), String::new()),
+    ];
+    for (call, input) in admitted {
+        let shown = call.shown();
+        assert!(fed(call, &input).is_ok(), "{shown} {input:?}");
+    }
+    let Err(GitError::Refused(message)) = fed(REV_LIST_TREES_OF.call(), "--alternate-refs\n") else { panic!("not refused") };
+    assert_eq!(message, "saw refused to run git rev-list --stdin --format=%T as UNTRUSTED: `--alternate-refs` on the input is not a whole object id");
 }

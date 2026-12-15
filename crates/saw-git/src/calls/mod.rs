@@ -1,8 +1,10 @@
 //! The git calls saw makes, each declared once by its exact shape and filled with checked values.
 
+mod feeds;
 mod registered;
 mod slots;
 
+pub use feeds::Feed;
 pub use registered::*;
 pub use slots::{SCOPE_FILE_VARIABLES, Slot};
 
@@ -47,11 +49,12 @@ pub struct Shape {
     settings_file: bool,
     git_dir: bool,
     settings: Settings,
+    feed: Feed,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -78,6 +81,10 @@ impl Shape {
         Shape { settings: Settings::OperatorEnvironment, ..self }
     }
 
+    const fn fed(self, feed: Feed) -> Shape {
+        Shape { feed, ..self }
+    }
+
     /// The context the call runs under.
     pub fn context(&self) -> Context {
         self.context
@@ -101,6 +108,11 @@ impl Shape {
     /// Whether the call reads one named settings file.
     pub fn reads_a_settings_file(&self) -> bool {
         self.settings_file
+    }
+
+    /// What the call reads on its input.
+    pub fn feed(&self) -> Feed {
+        self.feed
     }
 
     /// Whether the call may name another git folder.
