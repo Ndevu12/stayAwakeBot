@@ -1,35 +1,30 @@
 //! The matchers' reading of one round of stored versions.
 
 use saw_detect::dependencies::installed::ScanPlace;
-use saw_detect::matchers::Target;
+use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
-use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::StoredVersions;
 use crate::examiner::folder::GapsMark;
 use crate::examiner::matcher_runs::Examined;
 
 impl Target for StoredVersions<'_> {
-    fn files(&self) -> Vec<String> {
-        self.versions.iter().map(|(path, _)| path).filter(|path| !self.is_set_aside(path)).cloned().collect()
+    fn files(&self) -> Vec<FilePath> {
+        self.versions.iter().map(|(path, _)| FilePath::of_text(path.as_str())).filter(|path| !self.is_set_aside(path)).collect()
     }
 
-    fn read_text(&self, path: &str) -> Option<String> {
-        if self.is_set_aside(path) { None } else { self.text_of(path) }
+    fn read_text(&self, path: &FilePath) -> Option<String> {
+        if self.is_set_aside(path) { None } else { self.text_of(path.shown()) }
     }
 
-    fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
-        if self.is_set_aside(path) { Vec::new() } else { self.windows_of(path) }
+    fn source_windows(&self, path: &FilePath) -> Vec<(u64, String)> {
+        if self.is_set_aside(path) { Vec::new() } else { self.windows_of(path.shown()) }
     }
 
-    fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)> {
-        self.source_windows(&path.with_surrogates_replaced())
-    }
-
-    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
-        if self.is_set_aside(path) { None } else { self.bytes_of(path, limit) }
+    fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
+        if self.is_set_aside(path) { None } else { self.bytes_of(path.shown(), limit) }
     }
 
     fn scan_build_outputs(&self) -> bool {
@@ -108,11 +103,11 @@ impl Examined for StoredVersions<'_> {
         self.notes.merges_left_unchecked.borrow_mut().truncate(mark.merges_left_unchecked);
     }
 
-    fn set_aside(&self, name: String) {
+    fn set_aside(&self, name: FilePath) {
         self.set_aside.borrow_mut().insert(name);
     }
 
-    fn is_set_aside(&self, name: &str) -> bool {
+    fn is_set_aside(&self, name: &FilePath) -> bool {
         self.set_aside.borrow().contains(name)
     }
 }

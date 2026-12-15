@@ -25,11 +25,11 @@ impl<'a> Examined for LocalTarget<'a> {
         LocalTarget::rewind(self, mark);
     }
 
-    fn set_aside(&self, name: String) {
+    fn set_aside(&self, name: FilePath) {
         LocalTarget::set_aside(self, name);
     }
 
-    fn is_set_aside(&self, name: &str) -> bool {
+    fn is_set_aside(&self, name: &FilePath) -> bool {
         LocalTarget::is_set_aside(self, name)
     }
 }
