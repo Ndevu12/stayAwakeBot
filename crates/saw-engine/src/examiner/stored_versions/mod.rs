@@ -16,6 +16,7 @@ use crate::examiner::folder::Gaps;
 use crate::examiner::history_notes::HistoryNotes;
 use crate::examiner::local::GitAccess;
 use crate::policy::ScanOptions;
+use saw_platform::deadline::Deadline;
 
 /// What a reading of stored versions shares with the reading of what a checkout of them also
 /// holds: what could not be read, and each version's size.
@@ -52,6 +53,7 @@ pub struct StoredVersions<'a> {
     lfs: LfsFound,
     notes: HistoryNotes,
     set_aside: RefCell<BTreeSet<String>>,
+    deadline: Deadline,
 }
 
 impl<'a> StoredVersions<'a> {
@@ -91,7 +93,13 @@ impl<'a> StoredVersions<'a> {
             lfs: LfsFound::default(),
             notes: HistoryNotes::default(),
             set_aside: RefCell::default(),
+            deadline: Deadline::none(),
         }
+    }
+
+    /// Stop the reading at a deadline.
+    pub fn until(self, deadline: Deadline) -> StoredVersions<'a> {
+        StoredVersions { deadline, ..self }
     }
 
     /// Build the reading of what a checkout of these versions also holds: a Git LFS object read as
@@ -107,6 +115,7 @@ impl<'a> StoredVersions<'a> {
         let versions = paths.into_iter().map(|path| (path.clone(), self.id_of[path].clone())).collect();
         let mut beside = StoredVersions::of(&self.root, self.access, &self.options, versions, BTreeMap::new(), Rc::clone(&self.shared));
         beside.reads_git_lfs = false;
+        beside.deadline = self.deadline;
         beside.merge_scope = Some(Vec::new());
         *beside.lfs.objects.get_mut() = objects_beside.iter().map(|(path, object)| (self.id_of[path].clone(), object.clone())).collect();
         Some(beside)

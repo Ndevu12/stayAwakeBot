@@ -6,6 +6,7 @@ use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
 use saw_git::exec_surface::read_exec_surface;
+use saw_platform::deadline::Deadline;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{LocalTarget, TargetMark};
@@ -52,7 +53,12 @@ impl Target for LocalTarget<'_> {
         }
     }
 
+    fn deadline(&self) -> Deadline {
+        self.deadline
+    }
+
     fn read_text(&self, path: &str) -> Option<String> {
+        self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => None,
             Some(tree) => tree.read_text(path, self.folder.gaps()),
@@ -61,6 +67,7 @@ impl Target for LocalTarget<'_> {
     }
 
     fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
+        self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => Vec::new(),
             Some(tree) => tree.source_windows(path, self.folder.gaps()),
@@ -73,6 +80,7 @@ impl Target for LocalTarget<'_> {
     }
 
     fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
+        self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => None,
             Some(tree) => tree.read_bytes(path, limit, self.folder.gaps()),

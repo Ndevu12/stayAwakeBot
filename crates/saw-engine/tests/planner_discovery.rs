@@ -90,3 +90,19 @@ fn a_folder_the_walk_cannot_list_is_reported_and_left_unsearched() {
     let planned: Vec<_> = plan.targets.iter().map(|target| (target.root.clone(), target.kind.name())).collect();
     assert_eq!(planned, [(tree, "directory"), (locked, "directory")]);
 }
+
+#[test]
+fn a_sweep_past_its_deadline_stops_before_the_next_folder_it_would_visit() {
+    let isolated = Isolated::new("planner-deadline").unwrap();
+    let git = git_for(&isolated);
+    let tree = isolated.folder("tree").unwrap();
+    work_tree(&tree.join("a"));
+    let passed = saw_platform::deadline::Deadline::after_seconds(0.000_001);
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let planner = LocalPlanner::new(&git, None, isolated.root().join("home"), &options(&[])).until(passed);
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| planner.discover_local_repos(&[pattern(&tree)])));
+    let carried = stopped.expect_err("the sweep ran past its deadline");
+    assert!(saw_platform::deadline::reached(&*carried));
+    let unlimited = LocalPlanner::new(&git, None, isolated.root().join("home"), &options(&[]));
+    assert_eq!(unlimited.discover_local_repos(&[pattern(&tree)]).repositories, vec![tree.join("a")]);
+}

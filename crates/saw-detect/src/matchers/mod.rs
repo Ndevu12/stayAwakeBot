@@ -24,6 +24,7 @@ pub mod workflow;
 use std::fmt;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
+use saw_platform::deadline::Deadline;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
@@ -125,6 +126,11 @@ pub trait Target {
     /// Leave a note on what the scan covers, once: a note the scan already holds is not added again.
     /// Takes the note.
     fn record_coverage_note(&self, note: String);
+
+    /// Give the deadline reading the target stops at, none for a target given none.
+    fn deadline(&self) -> Deadline {
+        Deadline::none()
+    }
 }
 
 /// A finding and the exact text its signature matched, when it matched text.

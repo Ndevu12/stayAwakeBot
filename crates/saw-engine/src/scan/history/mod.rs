@@ -4,13 +4,14 @@
 mod sentences;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::Path;
 
 use saw_git::own_view::OwnView;
 use saw_git::stored::{DEFAULT_LIMIT, holds_its_objects, stored_link_targets, versions_by_path};
 use saw_model::finding::{Confidence, Finding};
 use saw_model::judgement::Source;
+use saw_platform::deadline::reached;
 
 use super::LocalScan;
 use crate::examiner::matcher_runs::{MatcherFindings, run_matchers};
@@ -39,7 +40,11 @@ impl LocalScan<'_> {
     /// Read what a repository's history still stores, a fault included. Takes the repository's
     /// root. Returns the sentence the read comes to and whether it found a confirmed payload.
     pub(super) fn history_reading(&self, root: &Path) -> HistoryReading {
-        catch_unwind(AssertUnwindSafe(|| self.read_history(root))).unwrap_or_else(|_| sentences::stopped(FAULT))
+        match catch_unwind(AssertUnwindSafe(|| self.read_history(root))) {
+            Ok(reading) => reading,
+            Err(carried) if reached(&*carried) => resume_unwind(carried),
+            Err(_) => sentences::stopped(FAULT),
+        }
     }
 
     fn read_history(&self, root: &Path) -> HistoryReading {
@@ -55,8 +60,9 @@ impl LocalScan<'_> {
         let links: BTreeMap<String, Vec<String>> = links.into_iter().collect();
         let mut tally = Tally::default();
         for index in 0..ROUNDS {
+            self.deadline.stop_if_passed();
             let round_links = if index == 0 { links.clone() } else { BTreeMap::new() };
-            let round = StoredVersions::round(root, access, self.options, &versions, index, round_links);
+            let round = StoredVersions::round(root, access, self.options, &versions, index, round_links).until(self.deadline);
             if index > 0 && round.is_empty() {
                 break;
             }

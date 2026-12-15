@@ -45,6 +45,7 @@ pub fn run_matchers<T: Examined>(target: &T, matchers: &MatcherSet, signatures: 
     let mut by_matcher = HashMap::new();
     let mut whole: Option<Option<T>> = None;
     for name in &order {
+        target.deadline().stop_if_passed();
         let Some(matcher) = matchers.get(name) else { continue };
         let reads = if matcher.partitionable() { target } else { whole.get_or_insert_with(|| target.unnarrowed()).as_ref().unwrap_or(target) };
         let (found, stalled) = stalls_recorded(|| findings_of(matcher, reads, signatures.for_matcher(name)));

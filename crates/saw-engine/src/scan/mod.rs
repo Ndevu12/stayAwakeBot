@@ -17,10 +17,11 @@ use std::path::PathBuf;
 use saw_detect::matchers::Target;
 use saw_detect::signatures::Signatures;
 use saw_git::waiting::is_git_directory;
+use saw_platform::deadline::Deadline;
 use saw_utils::data_value::Value;
 
 pub use disclosures::{anchored_segments, notes_for, unsure_reason};
-pub use run::{LocalRun, TargetScan};
+pub use run::{DEADLINE_REASON, LocalRun, TargetScan, deadline_before_targets};
 pub use session::ScanSession;
 
 use crate::examiner::checkout::CHECKED_OUT_ONLY;
@@ -52,6 +53,8 @@ pub struct LocalScan<'a> {
     pub home: PathBuf,
     pub git: Option<GitAccess<'a>>,
     pub date_findings: bool,
+    /// The deadline the scan stops at.
+    pub deadline: Deadline,
 }
 
 /// Where a target's files are read from.
@@ -116,7 +119,7 @@ impl LocalScan<'_> {
             Some(names) => whole.narrowed_to(names.iter().map(|name| exact_name(name)).collect()),
             None => whole,
         };
-        let mut target = LocalTarget::new(folder, self.options, self.home.clone(), self.git);
+        let mut target = LocalTarget::new(folder, self.options, self.home.clone(), self.git).until(self.deadline);
         if planned.names_one_file() {
             target = target.naming_one_file();
         }

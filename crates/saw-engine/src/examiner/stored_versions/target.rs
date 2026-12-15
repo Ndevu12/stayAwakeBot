@@ -5,6 +5,7 @@ use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
+use saw_platform::deadline::Deadline;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::StoredVersions;
@@ -16,11 +17,17 @@ impl Target for StoredVersions<'_> {
         self.versions.iter().map(|(path, _)| path).filter(|path| !self.is_set_aside(path)).cloned().collect()
     }
 
+    fn deadline(&self) -> Deadline {
+        self.deadline
+    }
+
     fn read_text(&self, path: &str) -> Option<String> {
+        self.deadline.stop_if_passed();
         if self.is_set_aside(path) { None } else { self.text_of(path) }
     }
 
     fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
+        self.deadline.stop_if_passed();
         if self.is_set_aside(path) { Vec::new() } else { self.windows_of(path) }
     }
 
@@ -29,6 +36,7 @@ impl Target for StoredVersions<'_> {
     }
 
     fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
+        self.deadline.stop_if_passed();
         if self.is_set_aside(path) { None } else { self.bytes_of(path, limit) }
     }
 

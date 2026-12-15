@@ -43,6 +43,7 @@ pub use notice::Notice;
 pub use program::{is_standin, real_git};
 pub use stall_record::stalls_recorded;
 
+use saw_platform::deadline::Deadline;
 use saw_platform::env::environment_key;
 use saw_platform::programs::{self, Finished, Invocation, RunError};
 
@@ -245,41 +246,68 @@ fn os_path(bytes: &[u8]) -> std::ffi::OsString {
 /// Run one git command. Takes the request, the git program or none, saw's folders and the inherited
 /// environment. Returns what git did, whatever its exit code, or why it gave no answer.
 pub(crate) fn run(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Finished, GitError> {
-    let invocation = prepare(request, git, folders, inherited)?;
+    run_until(request, git, folders, inherited, Deadline::none())
+}
+
+/// Run one git command, its time limit cut to the time left before a deadline, giving what git did or
+/// why it gave no answer.
+fn run_until(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>, deadline: Deadline) -> Result<Finished, GitError> {
+    let invocation = within_deadline(prepare(request, git, folders, inherited)?, deadline)?;
     programs::run(&invocation).map_err(GitError::NotRun)
+}
+
+/// Cut an invocation's time limit to the time left before a deadline, giving a time-out for a
+/// deadline already passed.
+pub(crate) fn within_deadline(mut invocation: Invocation, deadline: Deadline) -> Result<Invocation, GitError> {
+    if deadline.passed() {
+        return Err(GitError::NotRun(RunError::TimedOut(Duration::ZERO)));
+    }
+    invocation.timeout = deadline.capped(invocation.timeout);
+    Ok(invocation)
 }
 
 /// Run one git command that must succeed. Takes the same as `run`. Returns its standard output, or
 /// why there is none.
 pub fn output(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Vec<u8>, GitError> {
-    let done = run(request, git, folders, inherited)?;
+    succeeded(run(request, git, folders, inherited))
+}
+
+/// Give the standard output of a git command that succeeded, or why there is none.
+fn succeeded(answer: Result<Finished, GitError>) -> Result<Vec<u8>, GitError> {
+    let done = answer?;
     if done.succeeded() { Ok(done.stdout) } else { Err(GitError::Failed(done)) }
 }
 
-/// The git program, none when PATH holds only git stand-ins, saw's folders and the inherited
-/// environment.
+/// The git program, none when PATH holds only git stand-ins, saw's folders, the inherited
+/// environment and the deadline each command's time limit is cut to.
 #[derive(Debug, Clone)]
 pub struct Git {
     pub program: Option<PathBuf>,
     pub folders: Folders,
     pub inherited: BTreeMap<OsString, OsString>,
+    pub deadline: Deadline,
 }
 
 impl Git {
     /// Build the git handle. Takes saw's folders and the inherited environment. Returns the handle,
-    /// with the git saw runs found on that environment's PATH.
+    /// with the git saw runs found on that environment's PATH and no deadline.
     pub fn new(folders: Folders, inherited: BTreeMap<OsString, OsString>) -> Self {
-        Git { program: real_git(&inherited), folders, inherited }
+        Git { program: real_git(&inherited), folders, inherited, deadline: Deadline::none() }
+    }
+
+    /// Give the handle a deadline each command's time limit is cut to.
+    pub fn until(self, deadline: Deadline) -> Self {
+        Git { deadline, ..self }
     }
 
     /// Run one command. Takes the request. Returns what git did, or why it gave no answer.
     pub fn run(&self, request: &Request) -> Result<Finished, GitError> {
-        run(request, self.program.as_deref(), &self.folders, &self.inherited)
+        run_until(request, self.program.as_deref(), &self.folders, &self.inherited, self.deadline)
     }
 
     /// Run one command that must succeed. Takes the request. Returns its standard output, or why there is none.
     pub fn output(&self, request: &Request) -> Result<Vec<u8>, GitError> {
-        output(request, self.program.as_deref(), &self.folders, &self.inherited)
+        succeeded(self.run(request))
     }
 
     /// Run one command within a pass. Takes the pass and the request. Returns what git did, or why

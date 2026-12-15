@@ -2,6 +2,7 @@
 
 use std::sync::LazyLock;
 
+use saw_platform::deadline::Deadline;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateStr;
 
@@ -65,18 +66,18 @@ fn corroborated(corroborators: &Corroborators, name: &str, text: &str, start: us
     corroborated_whole(corroborators, name, SurrogateStr::Text(&text[before..after]))
 }
 
-/// List the signatures one text carries, matched the way the content scan matches a file. Takes the
-/// text, the signatures with their compiled patterns, already held to the file's globs, and the
-/// corroborators. Returns each signature that fires with its match, in the order given, or why a
-/// search stopped.
+/// List each signature of those held to a file's globs that fires in one text, with its match, in
+/// the order given, stopping at a deadline, or say why a search stopped.
 pub fn matching_signatures<'s, 't>(
     text: &'t str,
     signatures: &[(&'s Signature, &Pattern)],
     corroborators: &Corroborators,
+    deadline: Deadline,
 ) -> Result<Vec<(&'s Signature, Found<'t>)>, PatternError> {
     let mut fired = Vec::new();
     let mut lowered: Option<String> = None;
     for (signature, pattern) in signatures {
+        deadline.stop_if_passed();
         let prefilter = match signature.get("prefilter") {
             Some(Value::TextWithSurrogates(_)) => continue,
             _ if signature.is_set_but_not_text("prefilter") => return Err(PatternError::Invalid(format!("the prefilter of {} is not text", signature.id()))),
@@ -138,7 +139,7 @@ impl Matcher for ContentMatcher {
             for (base_line, text) in target.source_windows(&path) {
                 let pending: Vec<(&Signature, &Pattern)> =
                     applicable.iter().filter(|(signature, _)| !fired.contains(&signature.id())).copied().collect();
-                for (signature, found) in matching_signatures(&text, &pending, &self.corroborators)? {
+                for (signature, found) in matching_signatures(&text, &pending, &self.corroborators, target.deadline())? {
                     fired.push(signature.id());
                     let mut finding = finding_of(signature, &path);
                     finding.line = Some(base_line + text[..found.start()].matches('\n').count() as u64 + 1);

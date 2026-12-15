@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::{Context, Git, GitError, Pass, Request, prepare, reads_named_configuration_only};
+use super::{Context, Git, GitError, Pass, Request, prepare, reads_named_configuration_only, within_deadline};
 use saw_platform::programs::streaming::{self, Streaming};
 
 impl Git {
@@ -16,7 +16,7 @@ impl Git {
                 return Err(GitError::WouldWait(repo.to_path_buf()));
             }
         }
-        let invocation = prepare(request, self.program.as_deref(), &self.folders, &self.inherited)?;
+        let invocation = within_deadline(prepare(request, self.program.as_deref(), &self.folders, &self.inherited)?, self.deadline)?;
         streaming::start(&invocation).map_err(GitError::NotRun)
     }
 }

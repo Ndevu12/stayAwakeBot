@@ -18,6 +18,7 @@ use saw_engine::planner::LocalPlanner;
 use saw_engine::policy::{PolicyRequest, ScanOptions, Switches, resolve};
 use saw_engine::scan::LocalScan;
 use saw_model::documents::scan::TargetResult;
+use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
@@ -90,6 +91,7 @@ fn main() -> Result<(), String> {
         home: home.clone(),
         git: Some(GitAccess { git: &git, pass: None, scratch }),
         date_findings: request["date_findings"].as_bool() == Some(true),
+        deadline: Deadline::none(),
     };
     let shown_home = home.to_string_lossy().into_owned();
     let results: Vec<TargetResult> = plan

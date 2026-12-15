@@ -9,6 +9,7 @@ use std::rc::Rc;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::signatures::Signature;
 use saw_git::{Folders, Git};
+use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::Scratch;
@@ -30,21 +31,22 @@ pub struct ScanSession {
     now: Now,
     matchers: MatcherSet,
     warnings: Rc<RefCell<Vec<String>>>,
+    deadline: Deadline,
 }
 
 impl ScanSession {
-    /// Open a session. Takes the environment, the policy and the moment the advisory database's
-    /// age is counted to. Returns the session, or why its folders could not be made.
-    pub fn open(environment: Environment, policy: &Policy, now: Now) -> io::Result<ScanSession> {
+    /// Open a session from the environment, the policy, the moment the advisory database's age is
+    /// counted to and the deadline the run stops at, or say why its folders could not be made.
+    pub fn open(environment: Environment, policy: &Policy, now: Now, deadline: Deadline) -> io::Result<ScanSession> {
         let sandbox = Sandbox::new(environment);
         let scratch = sandbox.scratch();
         let neutral = scratch.new_dir("git neutral", None)?.join("dir");
         std::fs::create_dir_all(&neutral)?;
         let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
-        let git = Git::new(folders, sandbox.env().os_variables().clone());
+        let git = Git::new(folders, sandbox.env().os_variables().clone()).until(deadline);
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
         let matchers = matchers_for(sandbox.env(), sandbox.stores().advisories(), policy, now, &warnings);
-        Ok(ScanSession { sandbox, git, now, matchers, warnings })
+        Ok(ScanSession { sandbox, git, now, matchers, warnings, deadline })
     }
 
     /// Return the home folder `~` names.
@@ -64,11 +66,17 @@ impl ScanSession {
             matchers: &self.matchers,
             allowlist: policy.allowlist(),
             date_findings,
+            deadline: self.deadline,
         }
     }
 
+    /// Tell whether the run's deadline has passed, never for a run with no deadline.
+    pub fn deadline_passed(&self) -> bool {
+        self.deadline.passed()
+    }
+
     /// Scan the targets of a local run on the workers the policy's count gives for them, calling
-    /// `finished` as each finishes, and give each target's scan in the targets' order.
+    /// `finished` as each finishes in time, and give each target's scan in the targets' order.
     pub fn scan_targets(&self, policy: &Policy, date_findings: bool, targets: &[PlannedTarget], mut finished: impl FnMut(&TargetScan)) -> Vec<TargetScan> {
         let asked = policy.jobs().map(|count| i64::try_from(count).unwrap_or(i64::MAX));
         let workers = resolve_jobs(asked, targets.len());
@@ -84,8 +92,9 @@ impl ScanSession {
             home: self.home(),
             bytes: policy.bytes(),
             date_findings,
+            deadline: self.deadline,
         };
-        run_ordered(targets, workers, &concurrent, |_, scan| finished(scan))
+        run_ordered(targets, workers, &concurrent, self.deadline, |_, scan| finished(scan))
     }
 
     /// Return the run's scratch area, where it keeps what it gives the operator.
