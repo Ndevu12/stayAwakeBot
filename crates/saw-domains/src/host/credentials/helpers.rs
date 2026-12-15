@@ -59,10 +59,7 @@ pub fn helper_name(value: &str) -> Option<String> {
     Some(name.strip_prefix("git-credential-").unwrap_or(name).to_string())
 }
 
-/// Tell whether git runs a `credential.helper` value as its own `store` or `cache` helper with plain
-/// arguments, the way `credential_do` builds the command (credential.c lines 484-502): a value
-/// starting with `!` runs the shell command after it, an absolute path runs that program, and any
-/// other value runs `git credential-<value>` through the shell. Takes the value. Returns the answer.
+/// Whether a `credential.helper` value runs git's own `store` or `cache` with plain arguments.
 pub fn runs_a_helper_that_reads_no_store(value: &str) -> bool {
     let (name, arguments) = value.split_at(value.find([' ', '\t']).unwrap_or(value.len()));
     HELPERS_THAT_READ_NO_STORE.contains(&name)

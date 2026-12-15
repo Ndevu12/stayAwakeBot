@@ -41,9 +41,7 @@ fn names_helper_or_include(key: &[u8]) -> bool {
         || (key.starts_with(b"includeif.") && key.ends_with(b".path"))
 }
 
-/// List the helper and include settings git takes from the environment, in git's order and in
-/// git's reading: those of `GIT_CONFIG_COUNT`, then those of `GIT_CONFIG_PARAMETERS`. Takes what the
-/// check looks at. Returns them, or none for settings git refuses or text saw cannot hold.
+/// The helper and include settings git takes from the environment, in git's order.
 pub fn environment_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
     let mut entries = Vec::new();
     for setting in environment_settings(host.env.os_variables()).ok()? {
@@ -65,9 +63,7 @@ pub fn names_git_locations(host: &CredentialHost) -> bool {
     GIT_LOCATION_VARIABLES.iter().any(|name| host.env.os_value(name).is_some_and(|value| !value.is_empty()))
 }
 
-/// Tell whether the environment was given a variable that changes git's settings more than once:
-/// any `GIT_` variable, or one that names the home git reads settings under. Takes what the check
-/// looks at. Returns the answer.
+/// Whether a variable that changes git's settings was given more than once.
 pub fn repeats_settings_variables(host: &CredentialHost) -> bool {
     host.env.repeated_names().iter().any(|name| {
         let name = name.as_encoded_bytes();
@@ -144,9 +140,7 @@ pub fn operator_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
     Some(entries.into_iter().filter(|entry| !(entry.key == "include.path" && include_read_alike(host, entry))).collect())
 }
 
-/// Tell whether every process reads the same file for an include: its key and path are git's own
-/// bytes, its target settles without a per-process path, and is either absent for every process or a
-/// readable regular file. Takes what the check looks at and the include. Returns the answer.
+/// Whether every process reads the same file for an include.
 fn include_read_alike(host: &CredentialHost, include: &SettingEntry) -> bool {
     let Some(value) = include.value.as_deref().filter(|value| include.exact && !value.is_empty()) else { return false };
     let Some(settled) = include_target(host, include.file.as_deref(), value).and_then(|target| settled_path(&target)) else { return false };

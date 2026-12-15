@@ -13,9 +13,7 @@ use crate::{Context, Git, Request, prepare};
 /// How long each settings question may take, as main allows.
 const SETTINGS_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// One setting git printed: where it was set, its key and its value as text, none for a key written
-/// without one, with the settings file it was set in and whether the key and the value are git's
-/// own bytes.
+/// One setting git printed, with the file it was set in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingEntry {
     pub origin: String,
@@ -122,10 +120,7 @@ fn origin_text(file: &Path) -> String {
     format!("file:{}", decoded_text(file.as_os_str().as_encoded_bytes()))
 }
 
-/// Read the entries `git config -z --show-origin` prints, each field split from git's own bytes:
-/// fields end at a NUL, and a key and its value are apart at the first line break. Each field's text
-/// is decoded the way main decodes it, and the entry says whether its key and value are git's bytes
-/// and names its settings file in git's bytes.
+/// The entries `git config -z --show-origin` prints.
 fn entries_read(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Vec<SettingEntry>> {
     let mut asked = vec!["config", "-z", "--show-origin"];
     asked.extend_from_slice(args);

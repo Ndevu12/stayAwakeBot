@@ -80,16 +80,12 @@ pub fn account_id(text: &str) -> Option<u32> {
 }
 
 impl Environment {
-    /// Take a snapshot of this process's environment, each variable holding the value
-    /// `os.environ` gives it, and each name the system gave it more than once noted as repeated.
-    /// Returns it.
+    /// A snapshot of this process's environment, with the names given more than once.
     pub fn from_process() -> Environment {
         Environment::from_process_entries(std::env::vars_os().collect())
     }
 
-    /// Make an environment from the entries a process was given, in the order the system gives
-    /// them: each variable holding the value `os.environ` gives it, and each name given more than
-    /// once noted as repeated. Takes the entries. Returns the environment.
+    /// An environment from a process's entries, with the names given more than once.
     pub fn from_process_entries(entries: Vec<(OsString, OsString)>) -> Environment {
         let repeated_names = names_given_twice(&entries);
         Environment { repeated_names, ..Environment::from_os_variables(as_os_environ(entries)) }

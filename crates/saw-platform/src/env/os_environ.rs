@@ -6,10 +6,7 @@ use std::ffi::OsString;
 
 use super::names::environment_key;
 
-/// Hold given variables the way `os.environ` holds the process environment, in the order given. A
-/// name given twice keeps the value of its first entry. On Windows, names that differ only in case
-/// are one variable, keyed in upper case, in the place of its first spelling and holding the value
-/// of its last. Takes the variables in the order the system gives them. Returns each variable once.
+/// Each variable once, held the way `os.environ` holds it.
 pub fn as_os_environ(given: impl IntoIterator<Item = (OsString, OsString)>) -> Vec<(OsString, OsString)> {
     let mut seen = HashSet::new();
     let first_entries: Vec<(OsString, OsString)> = given.into_iter().filter(|(name, _)| seen.insert(name.clone())).collect();

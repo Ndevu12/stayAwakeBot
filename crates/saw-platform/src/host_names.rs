@@ -7,9 +7,7 @@ use crate::env::Environment;
 
 const LOGIN_VARIABLES: [&str; 4] = ["LOGNAME", "USER", "LNAME", "USERNAME"];
 
-/// Return the login name as Python's text: the first of `LOGNAME`, `USER`, `LNAME` and `USERNAME`
-/// that holds a value, its bytes kept as `os.environ` keeps them, else the name of the account saw
-/// runs as. Takes the environment. Returns the name, or none when neither gives one.
+/// The login name the environment or the account gives.
 pub fn login_name(env: &Environment) -> Option<SurrogateText> {
     if let Some(named) = LOGIN_VARIABLES.iter().find_map(|name| env.text(name).filter(|value| !value.view().is_empty())) {
         return Some(named);

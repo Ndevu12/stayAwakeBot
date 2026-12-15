@@ -16,9 +16,7 @@ use super::MAX_READ;
 use crate::host::autorun::entry::{path_key, AutorunEntry, WINDOWS_STARTUP_FOLDER};
 use crate::host::autorun::name_order::path_order;
 
-/// Give the Startup folders the environment names: the account's and every account's, each
-/// variable read in the operating system's form. Takes the environment. Returns the folders that
-/// are named.
+/// The Startup folders the environment names, for this account and every account.
 pub fn startup_folders(env: &Environment) -> Vec<PathBuf> {
     let mut folders = Vec::new();
     for (variable, last) in [("APPDATA", "Startup"), ("PROGRAMDATA", "StartUp")] {

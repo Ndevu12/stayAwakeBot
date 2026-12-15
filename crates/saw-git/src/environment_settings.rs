@@ -1,6 +1,4 @@
-//! Reads the settings git takes from the environment, the way git v2.56.1's `config.c` reads them
-//! in `git_config_from_parameters`: first those `GIT_CONFIG_COUNT` counts, each a
-//! `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`, then those `GIT_CONFIG_PARAMETERS` lists.
+//! The settings git takes from `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS`.
 
 use std::collections::BTreeMap;
 use std::ffi::{c_int, c_ulong, OsStr, OsString};
@@ -27,9 +25,7 @@ pub enum Unlisted {
     NotCarried,
 }
 
-/// List the settings git takes from an environment, in git's order. A counted key or value that is
-/// missing stops git (config.c lines 759-782). Takes the environment, each name keyed the way the
-/// system keys it. Returns them, or why they cannot be listed.
+/// The settings git takes from an environment, in git's order.
 pub fn environment_settings(env: &BTreeMap<OsString, OsString>) -> Result<Vec<EnvironmentSetting>, Unlisted> {
     let get = |name: &str| env.get(OsStr::new(name)).map(|value| git_bytes(value)).transpose();
     let mut settings = Vec::new();
@@ -46,17 +42,12 @@ pub fn environment_settings(env: &BTreeMap<OsString, OsString>) -> Result<Vec<En
     Ok(settings)
 }
 
-/// Hold a variable's value in the bytes git reads: the bytes themselves on Unix, and on Windows the
-/// UTF-8 git for Windows converts the environment into. Takes the value. Returns them, or
-/// `NotCarried` for a Windows value that is not valid text.
+/// A variable's value in the bytes git reads.
 fn git_bytes(value: &OsStr) -> Result<&[u8], Unlisted> {
     if cfg!(windows) { value.to_str().map(str::as_bytes).ok_or(Unlisted::NotCarried) } else { Ok(value.as_encoded_bytes()) }
 }
 
-/// Read `GIT_CONFIG_COUNT` the way git does (config.c lines 744-757): `strtoul` in base 10, which skips
-/// leading C white space, takes one sign, negates modulo the width of an `unsigned long` and
-/// saturates on overflow, then a refusal for anything after the digits, or no digits in a value
-/// that is not empty, and for a count above `INT_MAX`. Takes the value. Returns the count.
+/// The count `GIT_CONFIG_COUNT` gives git.
 fn counted_settings(text: &[u8]) -> Result<u128, Unlisted> {
     let mut at = text.iter().position(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')).unwrap_or(text.len());
     let negative = text.get(at) == Some(&b'-');
@@ -90,11 +81,7 @@ fn counted_settings(text: &[u8]) -> Result<u128, Unlisted> {
     Ok(count)
 }
 
-/// Read a `GIT_CONFIG_PARAMETERS` list as `parse_config_env_list` does (config.c lines 682-732):
-/// each entry a single-quoted key, then either the old style, the key's own `key=value` text split
-/// at its first `=`, or the new style, `=` and a single-quoted value, or `=` alone for a key given
-/// without one, entries apart by git's white space. Takes the list and the settings read before it.
-/// Adds its settings to them, or returns `GitRefuses` where git stops with `bogus format`.
+/// Add the settings a `GIT_CONFIG_PARAMETERS` list holds.
 fn listed_settings(text: &[u8], settings: &mut Vec<EnvironmentSetting>) -> Result<(), Unlisted> {
     let mut cursor = Some(0);
     while let Some(at) = cursor.filter(|at| *at < text.len()) {
@@ -135,9 +122,7 @@ fn listed_settings(text: &[u8], settings: &mut Vec<EnvironmentSetting>) -> Resul
     Ok(())
 }
 
-/// Read one old-style `key=value` entry as `git_config_parse_parameter` does (config.c lines
-/// 653-680): split at the first `=`, a key with none given without a value, an empty key refused.
-/// Takes the entry. Returns the setting.
+/// One old-style `key=value` entry.
 fn old_style_setting(entry: &[u8]) -> Result<EnvironmentSetting, Unlisted> {
     let (key, value) = match entry.iter().position(|byte| *byte == b'=') {
         Some(at) => (&entry[..at], Some(&entry[at + 1..])),
@@ -153,10 +138,7 @@ fn setting(key: &[u8], value: Option<&[u8]>) -> Result<EnvironmentSetting, Unlis
     Ok(EnvironmentSetting { key, value: value.map(<[u8]>::to_vec) })
 }
 
-/// Write a key in git's canonical form, as `do_parse_config_key` does (config.c lines 548-611):
-/// the section and the name lower-cased and made only of ASCII letters, digits and `-`, the name
-/// starting with a letter, and the subsection between them kept as written but for a line break,
-/// which git refuses. Takes the key. Returns it, or none for a key git refuses.
+/// A key in git's canonical form, or none for a key git refuses.
 pub fn canonical_key(key: &[u8]) -> Option<Vec<u8>> {
     let last_dot = key.iter().rposition(|byte| *byte == b'.')?;
     if last_dot == 0 || last_dot + 1 == key.len() {
@@ -181,10 +163,7 @@ pub fn canonical_key(key: &[u8]) -> Option<Vec<u8>> {
     Some(canonical)
 }
 
-/// Undo one single-quoted word as `sq_dequote_step` does (quote.c lines 123-167): text between
-/// single quotes kept as written, and a `\'` or `\!` between two quoted parts taken as that
-/// character. Takes the text and where the word starts. Returns the word and where the text goes on
-/// after it, none at its end, or none for a word git refuses.
+/// One single-quoted word and where the text goes on after it.
 fn dequoted_step(text: &[u8], start: usize) -> Option<(Vec<u8>, Option<usize>)> {
     if text.get(start) != Some(&b'\'') {
         return None;
