@@ -34,7 +34,7 @@ macro_rules! registered {
 
 registered! {
     /// Read one blob.
-    CAT_FILE_BLOB = untrusted("cat-file", &[Fixed("blob"), Fixed("--end-of-options"), Value(ObjectId)]);
+    CAT_FILE_BLOB = untrusted("cat-file", &[Fixed("blob"), Value(ObjectId)]);
     /// Read the objects named on the input.
     CAT_FILE_BATCH = untrusted("cat-file", &[Fixed("--batch")]);
     /// Read the id, type and size of the objects named on the input.
@@ -58,7 +58,7 @@ registered! {
     /// Ask the repository's object format.
     REV_PARSE_OBJECT_FORMAT = untrusted("rev-parse", &[Fixed("--show-object-format")]);
     /// Name the object a revision names.
-    REV_PARSE_REVISION = untrusted("rev-parse", &[Fixed("--verify"), Fixed("--end-of-options"), Value(Revision)]);
+    REV_PARSE_REVISION = untrusted("rev-parse", &[Fixed("--verify"), Value(Revision)]);
     /// Read a commit's author, email, date and subject.
     SHOW_AUTHOR = untrusted("show", &[Fixed("-s"), Fixed("--format=%an%x09%ae%x09%cI%x09%s"), Value(ObjectId), Fixed("--")]);
     /// Name the blob for the input's bytes, writing none.
@@ -121,7 +121,7 @@ registered! {
     /// Show the lines a diff between two revisions changes at paths.
     DIFF_LINES_AT = untrusted("diff", &[Fixed("--unified=0"), Fixed("--no-color"), Value(ObjectId), Value(ObjectId), Fixed("--")]).taking_paths();
     /// Name the merge base of revisions.
-    MERGE_BASE = untrusted("merge-base", &[Fixed("--octopus"), Fixed("--end-of-options"), Each(ObjectId)]);
+    MERGE_BASE = untrusted("merge-base", &[Fixed("--octopus"), Each(ObjectId)]);
     /// List every ref's name.
     FOR_EACH_REF_NAMES = untrusted("for-each-ref", &[Fixed("--format=%(refname)")]);
     /// List the names of the refs a pattern matches.
@@ -155,7 +155,7 @@ registered! {
     /// Make a bare repository with no template at a whole path.
     INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Value(AbsolutePath)]);
     /// Merge two commits into a tree, naming the conflicted paths.
-    MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Fixed("--end-of-options"), Value(ObjectId), Value(ObjectId)]);
+    MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.
     REV_LIST_OBJECTS = saw_owned("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]);
     /// Pack the objects the input's revisions reach under a whole path.

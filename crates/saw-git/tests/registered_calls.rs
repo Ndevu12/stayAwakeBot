@@ -133,9 +133,9 @@ fn every_earlier_way_past_the_option_rules_is_not_a_registered_call() {
 #[test]
 fn a_registered_call_runs_only_under_its_own_context() {
     for context in [Context::SawOwned, Context::OperatorPush, Context::OperatorConfig] {
-        assert!(refused(context, &["rev-parse", "--verify", "--end-of-options", "HEAD"]), "{context:?}");
+        assert!(refused(context, &["rev-parse", "--verify", "HEAD"]), "{context:?}");
     }
-    assert!(registered_call(Context::Untrusted, &strings(&["rev-parse", "--verify", "--end-of-options", "HEAD"])).is_ok());
+    assert!(registered_call(Context::Untrusted, &strings(&["rev-parse", "--verify", "HEAD"])).is_ok());
     assert!(refused(Context::Untrusted, &["init", "-q"]));
 }
 
@@ -183,26 +183,30 @@ fn a_joined_value_may_start_with_a_dash_inside_its_one_argument() {
 fn a_refusal_names_the_call_and_why() {
     let Err(GitError::Refused(message)) = registered_call(Context::Untrusted, &strings(&["checkout", "x"])) else { panic!("not refused") };
     assert_eq!(message, "saw refused to run git checkout x as UNTRUSTED: not one of the git calls saw makes");
-    let asked = strings(&["rev-parse", "--verify", "--end-of-options", "--output=x"]);
+    let asked = strings(&["rev-parse", "--verify", "--output=x"]);
     let Err(GitError::Refused(message)) = registered_call(Context::Untrusted, &asked) else { panic!("not refused") };
-    assert_eq!(message, "saw refused to run git rev-parse --verify --end-of-options as UNTRUSTED: `--output=x` is not a revision");
+    assert_eq!(message, "saw refused to run git rev-parse --verify --output=x as UNTRUSTED: `--output=x` is not a revision");
 }
 
 #[test]
-fn each_revision_or_object_id_ends_the_options_or_comes_before_a_double_dash() {
+fn each_revision_or_object_id_git_could_read_as_a_path_comes_before_a_double_dash() {
+    let reading_no_paths = ["cat-file", "merge-base", "merge-tree"];
     for shape in ALL {
         let words = shape.words();
         for (at, word) in words.iter().enumerate() {
-            let (Word::Value(kind) | Word::Each(kind)) = word else { continue };
-            if !matches!(kind, Slot::Revision | Slot::ObjectId) {
+            let open = match word {
+                Word::Value(Slot::ObjectId) | Word::Each(Slot::ObjectId) => !reading_no_paths.contains(&shape.subcommand()),
+                Word::Value(Slot::Revision) | Word::Each(Slot::Revision) => true,
+                _ => false,
+            };
+            if !open {
                 continue;
             }
-            let options_ended = words[..at].contains(&Word::Fixed("--end-of-options"));
-            let paths_follow = words[at + 1..].contains(&Word::Fixed("--"));
-            assert!(options_ended || paths_follow, "{} {words:?}", shape.subcommand());
-            if options_ended && shape.subcommand() == "rev-parse" {
-                assert!(words.contains(&Word::Fixed("--verify")), "{words:?}");
+            if shape.subcommand() == "rev-parse" {
+                assert!(words[..at].contains(&Word::Fixed("--verify")), "{words:?}");
+                continue;
             }
+            assert!(words[at + 1..].contains(&Word::Fixed("--")), "{} {words:?}", shape.subcommand());
         }
     }
 }

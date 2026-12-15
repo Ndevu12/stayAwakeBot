@@ -2,7 +2,7 @@
 
 REGISTERED = {
     "UNTRUSTED": [
-        ["cat-file", "blob", "--end-of-options", "0123456789abcdef0123456789abcdef01234567"],
+        ["cat-file", "blob", "0123456789abcdef0123456789abcdef01234567"],
         ["cat-file", "--batch"],
         ["cat-file", "--batch-check"],
         ["cat-file", "--batch-check=%(objectname)"],
@@ -14,7 +14,7 @@ REGISTERED = {
         ["rev-parse", "--is-inside-work-tree"],
         ["rev-parse", "--show-toplevel"],
         ["rev-parse", "--show-object-format"],
-        ["rev-parse", "--verify", "--end-of-options", "HEAD"],
+        ["rev-parse", "--verify", "HEAD"],
         ["show", "-s", "--format=%an%x09%ae%x09%cI%x09%s", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["hash-object", "--no-filters", "--stdin"],
         ["config", "--type=bool", "--get", "core.fileMode"],
@@ -41,7 +41,7 @@ REGISTERED = {
         ["rev-list", "--stdin", "--format=%T"],
         ["diff", "--name-only", "-z", "--diff-filter=AM", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff", "--unified=0", "--no-color", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
-        ["merge-base", "--octopus", "--end-of-options", "0123456789abcdef0123456789abcdef01234567"],
+        ["merge-base", "--octopus", "0123456789abcdef0123456789abcdef01234567"],
         ["for-each-ref", "--format=%(refname)"],
         ["for-each-ref", "--format=%(refname)", "refs/heads/"],
         ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", "refs/heads/"],
@@ -58,7 +58,7 @@ REGISTERED = {
     "SAW_OWNED": [
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "/saw/repo.git"],
-        ["merge-tree", "--write-tree", "--name-only", "--end-of-options", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "/saw/repo.git"],
     ],

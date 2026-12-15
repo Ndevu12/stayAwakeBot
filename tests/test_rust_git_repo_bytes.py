@@ -24,7 +24,7 @@ QUESTIONS = [
     ("UNTRUSTED", ["config", "--get-regexp", "^saw\\.marker$"]),
     ("UNTRUSTED", ["log", "--merges", "--branches", "--tags", "--remotes", "--diff-merges=first-parent", "--name-only",
                    "--format=%x01%H"]),
-    ("UNTRUSTED", ["rev-parse", "--verify", "--end-of-options", "HEAD"]),
+    ("UNTRUSTED", ["rev-parse", "--verify", "HEAD"]),
     ("SAW_OWNED", ["init", "-q"]),
 ]
 
