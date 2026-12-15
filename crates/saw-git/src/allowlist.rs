@@ -1,8 +1,17 @@
 //! The git commands each context may run.
 
-use crate::contexts::{Context, KEY_PREFIXES_A_CALLER_MAY_NOT_SET, KEYS_A_CALLER_MAY_NOT_SET};
+use crate::contexts::{Context, Where};
 
-const GLOBAL_OPTIONS_WITH_VALUE: &[&str] = &["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"];
+/// The global options a caller may give, each followed by its value.
+const GLOBAL_OPTIONS_WITH_VALUE: &[&str] = &["-c"];
+/// The global options a caller may give, each joined to its value.
+const GLOBAL_OPTIONS_JOINED: &[&str] = &["--git-dir="];
+/// The settings a caller may give with `-c`, in folded form.
+const SETTINGS_A_CALLER_MAY_GIVE: &[&str] = &["core.commitgraph"];
+const REPOSITORY_OPTIONS: &[&str] = &["--git-dir"];
+const SETTING_OPTIONS: &[&str] = &["-c"];
+const CONFIG_READS: &[&str] = &["--get", "--get-all", "--get-regexp", "--list", "-l"];
+const CONFIG_READ_OPTIONS: &[&str] = &["-z", "--null", "--show-origin", "--show-scope", "--includes", "--global", "--system", "--type=bool"];
 
 pub const UNTRUSTED_SUBCOMMANDS: &[&str] = &[
     "cat-file", "ls-tree", "rev-list", "rev-parse", "for-each-ref", "show-ref", "merge-base", "diff", "diff-tree",
@@ -80,21 +89,70 @@ fn named(arg: &str, flags: &[&str]) -> bool {
     flags.contains(&arg) || flags.contains(&arg.split('=').next().unwrap_or(arg))
 }
 
+fn folded_key(key: &str) -> String {
+    match (key.find('.'), key.rfind('.')) {
+        (Some(first), Some(last)) if first < last => format!("{}{}{}", key[..first].to_ascii_lowercase(), &key[first..last], key[last..].to_ascii_lowercase()),
+        _ => key.to_ascii_lowercase(),
+    }
+}
+
 fn config_keys_set(global_options: &[String]) -> Vec<String> {
     let mut keys = Vec::new();
     let mut i = 0;
     while i < global_options.len() {
         if global_options[i] == "-c" && i + 1 < global_options.len() {
-            keys.push(global_options[i + 1].split('=').next().unwrap_or("").to_lowercase());
+            keys.push(folded_key(global_options[i + 1].split('=').next().unwrap_or("")));
             i += 2;
             continue;
-        }
-        if global_options[i] == "--config-env" || global_options[i].starts_with("--config-env=") {
-            keys.push("*".into());
         }
         i += 1;
     }
     keys
+}
+
+fn unlisted_option(global_options: &[String]) -> Option<&str> {
+    let mut i = 0;
+    while i < global_options.len() {
+        let option = global_options[i].as_str();
+        if GLOBAL_OPTIONS_WITH_VALUE.contains(&option) {
+            i += 2;
+        } else if GLOBAL_OPTIONS_JOINED.iter().any(|joined| option.starts_with(joined)) {
+            i += 1;
+        } else {
+            return Some(option.split('=').next().unwrap_or(option));
+        }
+    }
+    None
+}
+
+fn option_among<'a>(global_options: &'a [String], refused: &[&str]) -> Option<&'a str> {
+    let mut i = 0;
+    while i < global_options.len() {
+        let option = global_options[i].as_str();
+        if named(option, refused) {
+            return Some(option.split('=').next().unwrap_or(option));
+        }
+        i += if GLOBAL_OPTIONS_WITH_VALUE.contains(&option) { 2 } else { 1 };
+    }
+    None
+}
+
+fn config_read_refusal(rest: &[String]) -> String {
+    let (mut reads, mut names, mut listing) = (0, 0, false);
+    for arg in rest.iter().map(String::as_str) {
+        if CONFIG_READS.contains(&arg) {
+            reads += 1;
+            listing = matches!(arg, "--list" | "-l");
+        } else if !arg.starts_with('-') {
+            names += 1;
+        } else if !CONFIG_READ_OPTIONS.contains(&arg) {
+            return format!("`git config {arg}` is not a read");
+        }
+    }
+    if reads != 1 || names != usize::from(!listing) {
+        return "`git config` other than one read".into();
+    }
+    String::new()
 }
 
 fn positionals_before_separator(rest: &[String]) -> Vec<&str> {
@@ -160,12 +218,20 @@ fn reads_configuration(sub: &str, rest: &[String]) -> bool {
 pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict {
     let (global_options, sub, rest) = split(args);
     let refuse = |why: String| Verdict { refusal: why, subcommand: sub.clone(), ..Verdict::default() };
-    for key in config_keys_set(&global_options) {
-        if key == "*"
-            || KEYS_A_CALLER_MAY_NOT_SET.contains(&key.as_str())
-            || KEY_PREFIXES_A_CALLER_MAY_NOT_SET.iter().any(|prefix| key.starts_with(prefix))
-        {
-            return refuse(format!("a caller may not set `{key}`"));
+    if let Some(option) = unlisted_option(&global_options) {
+        return refuse(format!("`{option}` is not a git option saw gives"));
+    }
+    if context.place() == Where::NoRepository {
+        if let Some(option) = option_among(&global_options, SETTING_OPTIONS) {
+            return refuse(format!("runs outside any repository, so `{option}` may not be given"));
+        }
+    }
+    if let Some(key) = config_keys_set(&global_options).into_iter().find(|key| !SETTINGS_A_CALLER_MAY_GIVE.contains(&key.as_str())) {
+        return refuse(format!("a caller may not set `{key}`"));
+    }
+    if context.place() == Where::NoRepository {
+        if let Some(option) = option_among(&global_options, REPOSITORY_OPTIONS) {
+            return refuse(format!("runs outside any repository, so `{option}` may not be given"));
         }
     }
     if sub.is_empty() {
@@ -189,6 +255,7 @@ pub fn judge(context: Context, args: &[String], private_index: bool) -> Verdict 
             format!("`git {sub}` is not a configuration or credential question")
         }
         Context::OperatorConfig if sub == "credential" && rest != ["fill"] => "`git credential` other than fill".into(),
+        Context::OperatorConfig if sub == "config" => config_read_refusal(&rest),
         Context::OperatorConfig
             if sub == "var" && !(global_options.is_empty() && rest.len() == 1 && OPERATOR_SCOPE_FILE_NAMES.contains(&rest[0].as_str())) =>
         {
