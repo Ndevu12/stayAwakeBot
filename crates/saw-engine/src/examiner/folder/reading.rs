@@ -6,7 +6,7 @@ use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
 use saw_detect::extensions::{extension_of, is_source_ext};
-use saw_detect::write_sinks::sink_label;
+use saw_detect::write_sinks::link_sink_label;
 use saw_platform::files::{Follow, ReadError, head_and_tail, open_regular};
 use saw_platform::sandbox::paths::real_path;
 
@@ -125,7 +125,7 @@ impl Folder {
         }
         let Ok(target) = fs::read_link(path) else { return false };
         let resolved = real_path(path);
-        if matches!(sink_label(&target.to_string_lossy(), &resolved.to_string_lossy()), Ok(None)) {
+        if matches!(link_sink_label(&target, &resolved), Ok(None)) {
             return false;
         }
         self.gaps.record_coverage_note_once(format!(

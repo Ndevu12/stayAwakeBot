@@ -121,6 +121,8 @@ pub struct Request<'a> {
     /// The file `git config --file` reads, in the operating system's own form: a path that is
     /// not UTF-8 reaches git unchanged. Only `git config` takes one.
     pub settings_file: Option<&'a Path>,
+    /// The line `git log -L` follows, its path the bytes git stores.
+    pub followed_line: Option<FollowedLine<'a>>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<OsString, OsString>>,
     pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
@@ -128,10 +130,17 @@ pub struct Request<'a> {
     pub timeout: Duration,
 }
 
+/// One line of one file, its path the bytes git stores.
+#[derive(Debug, Clone, Copy)]
+pub struct FollowedLine<'a> {
+    pub line: u64,
+    pub path: &'a [u8],
+}
+
 impl<'a> Request<'a> {
     /// Make a request. Takes the context, the repository or none, and the arguments. Returns the request.
     pub fn new(context: Context, repo: Option<&'a Path>, args: &[&str]) -> Self {
-        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), settings_file: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), settings_file: None, followed_line: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -167,6 +176,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if request.settings_file.is_some() && request.repo.is_some() {
         return refuse("a settings file is read only outside any repository".into());
     }
+    if request.followed_line.is_some() && (sub != "log" || request.settings_file.is_some()) {
+        return refuse("a followed line is given only to `git log`".into());
+    }
     if request.settings_file.is_some_and(|file| !file.is_absolute()) {
         return refuse("a settings file is named by its whole path".into());
     }
@@ -190,7 +202,14 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
             args.push("--file".to_string());
             trailing = std::iter::once(file.as_os_str().to_os_string()).chain(rest.into_iter().map(Into::into)).collect();
         }
-        None => args.extend(rest),
+        None => match request.followed_line {
+            Some(followed) => {
+                let mut range = format!("{0},{0}:", followed.line).into_bytes();
+                range.extend_from_slice(followed.path);
+                trailing = [OsString::from("-L"), os_path(&range)].into_iter().chain(rest.into_iter().map(Into::into)).chain(trailing).collect();
+            }
+            None => args.extend(rest),
+        },
     }
     let scopes = verdict.reads_configuration.then_some(true);
     let neutral = request.repo.is_none().then_some(folders.neutral.as_path());

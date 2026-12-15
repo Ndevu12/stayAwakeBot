@@ -8,7 +8,7 @@ use saw_platform::programs::Finished;
 use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::{Context, Git, LOCAL_TIMEOUT, Pass, Request};
+use crate::{Context, FollowedLine, Git, LOCAL_TIMEOUT, Pass, Request};
 
 const HISTORY_AS_STORED: [&str; 2] = ["-c", "core.commitGraph=false"];
 const FORMAT: &str = "--format=%H %cs";
@@ -56,10 +56,11 @@ impl<'a> WentInQuestions<'a> {
     }
 
     /// Ask the last commit that wrote one line of a file. Takes the 1-based line and the path as main
-    /// holds it. Returns its id and date, or None, also for a path that is not text.
+    /// holds it. Returns its id and date, or None.
     pub fn line_last_written(&self, line: u64, path: &SurrogateText) -> Option<String> {
-        let range = format!("{line},{line}:{}", path.as_str()?);
-        self.git(&["log", "-1", "-s", FORMAT, "-L", &range, "HEAD", "--"], &[], None)
+        let path = encoded(path)?;
+        let followed = FollowedLine { line, path: &path };
+        self.git_following(&["log", "-1", "-s", FORMAT, "HEAD", "--"], Some(followed))
     }
 
     /// Ask the last commit that changed any of the files. Takes the paths as main holds them.
@@ -70,7 +71,7 @@ impl<'a> WentInQuestions<'a> {
 
     /// Read one blob's bytes. Takes its id and the size git gave for it. Returns the bytes, or None.
     pub fn blob(&self, blob: &str, size: u64) -> Option<Vec<u8>> {
-        let output = self.git_bytes(&["cat-file", "--batch"], &[], Some(format!("{blob}\n").into_bytes())).unwrap_or_default();
+        let output = self.git_bytes(&["cat-file", "--batch"], &[], Some(format!("{blob}\n").into_bytes()), None).unwrap_or_default();
         let end = output.iter().position(|byte| *byte == b'\n').unwrap_or(output.len());
         if output[..end] != *format!("{blob} blob {size}").as_bytes() {
             return None;
@@ -80,14 +81,19 @@ impl<'a> WentInQuestions<'a> {
     }
 
     fn git(&self, args: &[&str], paths: &[Vec<u8>], fed: Option<&str>) -> Option<String> {
-        self.git_bytes(args, paths, fed.map(|text| text.as_bytes().to_vec())).map(|output| String::from_utf8_lossy(&output).into_owned())
+        self.git_bytes(args, paths, fed.map(|text| text.as_bytes().to_vec()), None).map(|output| String::from_utf8_lossy(&output).into_owned())
     }
 
-    fn git_bytes(&self, args: &[&str], paths: &[Vec<u8>], fed: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    fn git_following(&self, args: &[&str], followed: Option<FollowedLine>) -> Option<String> {
+        self.git_bytes(args, &[], None, followed).map(|output| String::from_utf8_lossy(&output).into_owned())
+    }
+
+    fn git_bytes(&self, args: &[&str], paths: &[Vec<u8>], fed: Option<Vec<u8>>, followed: Option<FollowedLine>) -> Option<Vec<u8>> {
         let left = self.deadline.checked_duration_since(Instant::now()).filter(|left| !left.is_zero())?;
         let all: Vec<&str> = HISTORY_AS_STORED.iter().copied().chain(args.iter().copied()).collect();
         let mut request = Request::new(Context::Untrusted, Some(self.repo), &all);
         request.paths = paths.to_vec();
+        request.followed_line = followed;
         request.stdin = Some(fed.unwrap_or_default());
         request.timeout = LOCAL_TIMEOUT.min(Duration::from_secs(left.as_secs().max(1)));
         let finished = match self.pass {

@@ -91,3 +91,23 @@ fn a_named_settings_read_in_a_repository_still_reads_that_repository() {
         assert!(!reads_named_configuration_only(&Request::new(Context::Untrusted, Some(repo), args)), "{args:?}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_followed_line_names_its_path_byte_for_byte() {
+    use std::os::unix::ffi::OsStrExt;
+    use saw_git::FollowedLine;
+    let mut request = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["log", "-1", "HEAD", "--"]);
+    request.followed_line = Some(FollowedLine { line: 7, path: b"c\xff.js" });
+    let prepared = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()).expect("a log is allowed");
+    let trailing: Vec<&[u8]> = prepared.paths.iter().map(|path| path.as_bytes()).take(2).collect();
+    assert_eq!(trailing, vec![&b"-L"[..], b"7,7:c\xff.js"]);
+}
+
+#[test]
+fn a_followed_line_goes_only_to_git_log() {
+    let mut request = Request::new(Context::Untrusted, Some(Path::new("/nonexistent/repo")), &["show", "HEAD", "--"]);
+    request.followed_line = Some(saw_git::FollowedLine { line: 1, path: b"a.js" });
+    let refused = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new());
+    assert!(matches!(refused, Err(GitError::Refused(_))));
+}

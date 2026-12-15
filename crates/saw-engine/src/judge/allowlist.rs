@@ -38,7 +38,7 @@ fn accepts(rule: &Value, finding: &Finding) -> bool {
         return false;
     }
     if let Some(glob) = rule.get("path_glob").filter(Value::is_truthy)
-        && !glob.as_text().is_some_and(|glob| path_matches(&finding.path, glob))
+        && !glob.to_surrogate_text().is_some_and(|glob| path_matches(&finding.path, glob.view()))
     {
         return false;
     }

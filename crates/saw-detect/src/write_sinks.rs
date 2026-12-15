@@ -1,9 +1,10 @@
 //! Where a planted symlink redirects a write: the files and folders a write into runs code or
 //! exposes a credential, and the parts of a repository git runs code from.
 
-use std::path::MAIN_SEPARATOR;
+use std::path::{MAIN_SEPARATOR, Path};
 use std::sync::LazyLock;
 
+use saw_platform::files::path_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
@@ -66,6 +67,12 @@ pub fn sink_label(raw_target: &str, resolved: &str) -> Result<Option<&'static st
         }
     }
     Ok(None)
+}
+
+/// Name the sensitive place a link's target or resolved path writes into, one character per byte
+/// that is not UTF-8.
+pub fn link_sink_label(raw_target: &Path, resolved: &Path) -> Result<Option<&'static str>, PatternError> {
+    sink_label(&path_text(raw_target).with_surrogates_replaced(), &path_text(resolved).with_surrogates_replaced())
 }
 
 /// Tell whether the path components after a control folder reach what git runs code from. Takes

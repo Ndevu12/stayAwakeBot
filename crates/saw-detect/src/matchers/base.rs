@@ -49,16 +49,14 @@ pub fn name_matches(name: &str, pattern: &str) -> bool {
     if cfg!(windows) { shell_pattern::matches_windows(name, pattern) } else { shell_pattern::matches(name, pattern) }
 }
 
-/// Tell whether a path matches a shell pattern as main's `fnmatch` compares its `str` path on this
-/// system, each lone surrogate matching only itself. Takes the path and the pattern. Returns the
-/// answer.
-pub fn path_matches(path: &SurrogateText, pattern: &str) -> bool {
+/// Tell whether a path matches a shell pattern as `fnmatch` does on this system, each lone
+/// surrogate matching only itself.
+pub fn path_matches(path: &SurrogateText, pattern: SurrogateStr<'_>) -> bool {
     if cfg!(windows) {
         let fold = |text: SurrogateStr<'_>| text.map_runs(|run| run.replace('/', "\\").to_lowercase());
-        let pattern = fold(SurrogateStr::Text(pattern));
-        return shell_pattern::Pattern::new(pattern.as_str().unwrap_or_default()).matches_code_points(&fold(path.view()).code_points());
+        return shell_pattern::Pattern::of_code_points(&fold(pattern).code_points()).matches_code_points(&fold(path.view()).code_points());
     }
-    shell_pattern::Pattern::new(pattern).matches_code_points(&path.code_points())
+    shell_pattern::Pattern::of_code_points(&pattern.points().collect::<Vec<_>>()).matches_code_points(&path.code_points())
 }
 
 /// Tell whether a signature's `file_globs` let it apply to a file. Takes the relative path and the

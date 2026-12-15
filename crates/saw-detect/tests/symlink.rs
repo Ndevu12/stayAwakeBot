@@ -51,3 +51,23 @@ fn a_stored_link_follows_the_links_beside_it() {
     let landed: Vec<(String, bool)> = landings("c/x", "y", &stored).into_iter().collect();
     assert_eq!(landed, vec![("/.bashrc".to_string(), true)]);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_on_disk_counts_one_character_for_each_byte_that_is_not_utf8() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
+    use saw_detect::write_sinks::link_sink_label;
+    let folder = |tail: &[u8]| {
+        let mut bytes = b"/home/someone/.".to_vec();
+        bytes.extend(std::iter::repeat_n(b'a', 62));
+        bytes.extend_from_slice(tail);
+        bytes.extend_from_slice(b"/bin/tool");
+        bytes
+    };
+    let three_bytes = folder(b"\xf0\x9f\x98");
+    let resolved = Path::new("/repo/x");
+    assert_eq!(link_sink_label(Path::new(OsStr::from_bytes(&three_bytes)), resolved), Ok(None));
+    assert_eq!(link_sink_label(Path::new(OsStr::from_bytes(&folder(b"\xff"))), resolved), Ok(Some("PATH executable dir")));
+}

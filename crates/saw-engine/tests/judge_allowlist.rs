@@ -72,3 +72,13 @@ fn a_path_glob_naming_the_replacement_character_accepts_no_path_holding_a_lone_s
     let any_one = r#"{"signature": "sig-evidence", "path_glob": "a?b"}"#;
     assert_eq!(left_after(found_at(lone_surrogate_evidence()), any_one), 0);
 }
+
+#[test]
+fn a_path_glob_naming_a_lone_surrogate_accepts_the_path_holding_it() {
+    let exact = r#"{"signature": "sig-evidence", "path_glob": "a\udcffb"}"#;
+    assert_eq!(left_after(found_at(lone_surrogate_evidence()), exact), 0);
+    assert_eq!(left_after(found_at(SurrogateText::Text("a\u{FFFD}b".to_string())), exact), 1);
+    let ranged = r#"{"signature": "sig-evidence", "path_glob": "a[\udc80-\udcff]*"}"#;
+    assert_eq!(left_after(found_at(lone_surrogate_evidence()), ranged), 0);
+    assert_eq!(left_after(found_at(SurrogateText::Text("a\u{FFFD}b".to_string())), ranged), 1);
+}
