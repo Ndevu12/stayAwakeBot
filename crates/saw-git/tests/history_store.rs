@@ -86,6 +86,32 @@ fn the_tips_name_each_stash_entry_and_each_checkout() {
 }
 
 #[test]
+fn a_checkout_whose_git_folder_name_is_not_utf8_keeps_its_own_refs_listed() {
+    use std::os::unix::ffi::OsStrExt;
+    let isolated = Isolated::new("history-store-tips-bytes").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git, "repo");
+    let head = commit(&git, &repo, &[("a.txt", "one\n")]);
+    let mut env: BTreeMap<std::ffi::OsString, std::ffi::OsString> = git.inherited.clone();
+    env.extend(IDENTITY.iter().map(|(key, value)| (key.into(), value.into())));
+    let other = isolated.root().join(std::ffi::OsStr::from_bytes(b"w\xff"));
+    let mut add = Request::new(Context::SawOwned, Some(&repo), &["worktree", "add", "-q", "-b", "wt", "--"]);
+    add.paths = vec![other.as_os_str().as_bytes().to_vec()];
+    add.env = Some(&env);
+    git.output(&add).unwrap();
+    own(&other);
+    for named in ["refs/bisect/bad", "refs/worktree/kept", "ORIG_HEAD"] {
+        make(&git, &other, &["update-ref", named, "HEAD"]);
+    }
+    let (tips, unsure) = history_tips(&OwnView::new(&git, None, &repo));
+    for named in ["refs/bisect/bad", "refs/worktree/kept", "ORIG_HEAD"] {
+        let label = format!("worktrees/w\u{FFFD}/{named}");
+        assert!(tips.iter().any(|(name, tip)| *name == label && *tip == head), "{label} {tips:?}");
+    }
+    assert!(unsure.is_empty(), "{unsure:?}");
+}
+
+#[test]
 fn a_missing_object_leaves_the_walk_incomplete() {
     let isolated = Isolated::new("history-store-missing").unwrap();
     let git = git_in(&isolated);

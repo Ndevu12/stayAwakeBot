@@ -47,34 +47,34 @@ struct SandboxedDisk {
 }
 
 impl SandboxedDisk {
-    fn inside(&self, path: &str) -> bool {
-        Path::new(&self.local.expand_user(path)).starts_with(&self.root)
+    fn inside(&self, path: &Path) -> bool {
+        self.local.expand_user(path).starts_with(&self.root)
     }
 }
 
 impl Disk for SandboxedDisk {
-    fn real_path(&self, path: &str) -> String {
-        if self.inside(path) { self.local.real_path(path) } else { path.to_string() }
+    fn real_path(&self, path: &Path) -> PathBuf {
+        if self.inside(path) { self.local.real_path(path) } else { path.to_path_buf() }
     }
-    fn expand_user(&self, path: &str) -> String {
+    fn expand_user(&self, path: &Path) -> PathBuf {
         self.local.expand_user(path)
     }
-    fn home(&self) -> String {
+    fn home(&self) -> PathBuf {
         self.local.home()
     }
-    fn size(&self, path: &str) -> Option<u64> {
+    fn size(&self, path: &Path) -> Option<u64> {
         self.inside(path).then(|| self.local.size(path)).flatten()
     }
-    fn is_regular_file(&self, path: &str) -> bool {
+    fn is_regular_file(&self, path: &Path) -> bool {
         self.inside(path) && self.local.is_regular_file(path)
     }
-    fn read_regular_text(&self, path: &str) -> Option<String> {
+    fn read_regular_text(&self, path: &Path) -> Option<String> {
         self.inside(path).then(|| self.local.read_regular_text(path)).flatten()
     }
-    fn others_may_write(&self, path: &str) -> bool {
+    fn others_may_write(&self, path: &Path) -> bool {
         self.inside(path) && self.local.others_may_write(path)
     }
-    fn user_may_write(&self, path: &str) -> bool {
+    fn user_may_write(&self, path: &Path) -> bool {
         self.inside(path) && self.local.user_may_write(path)
     }
 }
@@ -86,28 +86,28 @@ struct WritableAnswer {
 }
 
 impl Disk for WritableAnswer {
-    fn real_path(&self, path: &str) -> String {
+    fn real_path(&self, path: &Path) -> PathBuf {
         self.sandboxed.real_path(path)
     }
-    fn expand_user(&self, path: &str) -> String {
+    fn expand_user(&self, path: &Path) -> PathBuf {
         self.sandboxed.expand_user(path)
     }
-    fn home(&self) -> String {
+    fn home(&self) -> PathBuf {
         self.sandboxed.home()
     }
-    fn size(&self, path: &str) -> Option<u64> {
+    fn size(&self, path: &Path) -> Option<u64> {
         self.sandboxed.size(path)
     }
-    fn is_regular_file(&self, path: &str) -> bool {
+    fn is_regular_file(&self, path: &Path) -> bool {
         self.sandboxed.is_regular_file(path)
     }
-    fn read_regular_text(&self, path: &str) -> Option<String> {
+    fn read_regular_text(&self, path: &Path) -> Option<String> {
         self.sandboxed.read_regular_text(path)
     }
-    fn others_may_write(&self, path: &str) -> bool {
+    fn others_may_write(&self, path: &Path) -> bool {
         self.sandboxed.others_may_write(path)
     }
-    fn user_may_write(&self, _path: &str) -> bool {
+    fn user_may_write(&self, _path: &Path) -> bool {
         self.writable
     }
 }

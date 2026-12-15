@@ -5,23 +5,25 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
+use saw_git::exec_surface::places::shown;
 use saw_git::exec_surface::{ExecSurface, read_exec_surface};
 use saw_git::{Folders, Git};
 use serde_json::{Value, json};
 
 fn written(surface: &ExecSurface) -> Value {
+    let path = |path: &Path| shown(path);
     json!({
-        "work_tree": surface.work_tree,
-        "git_dir": surface.git_dir,
-        "common_dir": surface.common_dir,
-        "git_dirs": surface.git_dirs,
-        "work_trees": surface.work_trees.iter().map(|(git_dir, tree)| json!([git_dir, tree])).collect::<Vec<_>>(),
+        "work_tree": path(&surface.work_tree),
+        "git_dir": surface.git_dir.as_deref().map(path),
+        "common_dir": surface.common_dir.as_deref().map(path),
+        "git_dirs": surface.git_dirs.iter().map(|git_dir| path(git_dir)).collect::<Vec<_>>(),
+        "work_trees": surface.work_trees.iter().map(|(git_dir, tree)| json!([path(git_dir), path(tree)])).collect::<Vec<_>>(),
         "commands": surface.commands.iter().map(|command| json!({
-            "key": command.key, "value": command.value, "source": command.source, "runs": command.runs.name(),
-            "fires_on_its_own": command.fires_on_its_own, "command": command.command, "git_dir": command.git_dir,
+            "key": command.key, "value": command.value, "source": path(&command.source), "runs": command.runs.name(),
+            "fires_on_its_own": command.fires_on_its_own, "command": command.command, "git_dir": path(&command.git_dir),
         })).collect::<Vec<_>>(),
-        "hooks": surface.hooks.iter().map(|hook| json!({"name": hook.name, "path": hook.path, "runs": hook.runs})).collect::<Vec<_>>(),
-        "includes": surface.includes.iter().map(|include| json!({"source": include.source, "target": include.target})).collect::<Vec<_>>(),
+        "hooks": surface.hooks.iter().map(|hook| json!({"name": hook.name, "path": path(&hook.path), "runs": hook.runs})).collect::<Vec<_>>(),
+        "includes": surface.includes.iter().map(|include| json!({"source": path(&include.source), "target": path(&include.target)})).collect::<Vec<_>>(),
         "unexamined": surface.unexamined,
     })
 }

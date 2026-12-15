@@ -87,7 +87,7 @@ impl Reader<'_> {
             }
             Some(answer) => match answer.hooks_paths.last() {
                 None => Some(common_dir.join("hooks")),
-                Some(last) if last.is_empty() => None,
+                Some(last) if last.as_os_str().is_empty() => None,
                 Some(last) => Some(self.resolve(answer.toplevel.as_deref().unwrap_or(tree), last)),
             },
         };
@@ -163,7 +163,7 @@ impl Reader<'_> {
             found.push((module, Some(module_tree)));
         }
         for path in self.gitlinks(tree).unwrap_or_default() {
-            let module_tree = tree.join(tidy(PathBuf::from(&path)));
+            let module_tree = tree.join(tidy(path));
             let Some(module) = module_tree.is_dir().then(|| self.git_dir_of(&module_tree)).flatten() else { continue };
             surface.set_default_work_tree(&module, &module_tree);
             found.push((module, Some(module_tree)));
