@@ -1,6 +1,4 @@
-//! Reports what the packages `npm install -g` wrote carry. Their tree sits outside every repository
-//! and, on most installs, outside the home folder. A repository scan never reads it, and wiping the
-//! home folder does not remove it.
+//! Reports what the packages `npm install -g` wrote carry.
 
 #[cfg(unix)]
 mod global_tree;
@@ -43,9 +41,7 @@ pub struct GlobalTreeParts<'a> {
     pub held_by_us: &'a dyn Fn(&Path) -> bool,
 }
 
-/// Report what the globally installed packages carry. Nothing is reported for a location a saw
-/// control holds, and nothing for being absent from a lockfile. Takes the host's facts and the
-/// parts it asks. Returns a finding for each the package audit reports, or what stopped the check.
+/// Report what the globally installed packages carry.
 pub fn check_global_install_tree(host: &HostFacts, parts: &GlobalTreeParts<'_>) -> Result<Vec<HygieneIssue>, CheckStopped> {
     let roots = global_module_roots(host, parts.held_by_us).map_err(|error| stopped(&error))?;
     if cfg!(not(unix)) && !roots.is_empty() {

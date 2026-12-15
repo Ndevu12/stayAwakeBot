@@ -1,8 +1,4 @@
-//! Answer, in this process's environment, which global install trees the check reads, the audit
-//! document it gives, or how a path's variables expand. Used to compare with `main`.
-//!
-//! A location is held by a saw control when it is outside the sandbox the case names, or when a
-//! sibling `<location>.controlled` exists.
+//! Answers questions about the global install trees the check reads, to compare with `main`.
 
 use std::ffi::OsString;
 use std::io::{self, Read};

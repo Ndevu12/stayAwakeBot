@@ -1,6 +1,4 @@
-//! Names every folder `npm install -g` writes packages into on this host, however Node was
-//! installed: the prefixes npm's configuration names, one per version a Node version manager keeps,
-//! and Node's own install prefixes.
+//! Names every folder `npm install -g` writes packages into on this host.
 
 use std::collections::HashSet;
 use std::fs;
@@ -30,11 +28,7 @@ const MANAGED_PREFIXES: [(&str, &[&str]); 3] = [
 /// Where a prefix keeps its global packages: Windows' layout, then Unix's.
 const PACKAGE_FOLDERS: [&[&str]; 2] = [&["node_modules"], &["lib", "node_modules"]];
 
-/// List every folder a global install writes packages into on this host. Both layouts are asked of
-/// every prefix: the system a path was written for is not always the one reading it. Takes
-/// the host's facts and whether a location is held by a saw control. Returns the folders that exist
-/// and that no control holds, each once, in the order their prefixes are named, or why a
-/// configuration file could not be searched.
+/// Every folder a global install writes packages into on this host.
 pub fn global_module_roots(host: &HostFacts, held_by_us: &dyn Fn(&Path) -> bool) -> Result<Vec<PathBuf>, PatternError> {
     let mut prefixes = declared_prefixes(host)?;
     prefixes.extend(managed_prefixes(host));
@@ -62,9 +56,7 @@ fn named<'h>(host: &'h HostFacts, name: &str) -> Option<&'h str> {
     variable(host.environment.variables(), name)
 }
 
-/// List the prefixes npm's own configuration names, in the precedence npm documents: the
-/// environment first, then the per-user file. Takes the host's facts. Returns them, or why the
-/// file could not be searched.
+/// The prefixes npm's own configuration names, in npm's precedence.
 fn declared_prefixes(host: &HostFacts) -> Result<Vec<PathBuf>, PatternError> {
     let mut prefixes: Vec<PathBuf> = named(host, "npm_config_prefix").filter(|raw| usable_prefix(raw, host.windows)).map(PathBuf::from).into_iter().collect();
     let user_file = named(host, "NPM_CONFIG_USERCONFIG").filter(|named| !named.is_empty()).map_or_else(|| host.home.join(".npmrc"), PathBuf::from);
@@ -72,9 +64,7 @@ fn declared_prefixes(host: &HostFacts) -> Result<Vec<PathBuf>, PatternError> {
     Ok(prefixes)
 }
 
-/// Read the `prefix=` an npm configuration file sets. Takes the file and the host's facts. Returns
-/// the prefix, none when the file cannot be read or sets no usable one, or why it could not be
-/// searched.
+/// The `prefix=` an npm configuration file sets.
 fn prefix_from_npmrc(file: &Path, host: &HostFacts) -> Result<Option<PathBuf>, PatternError> {
     let Ok(bytes) = read_regular(file, u64::MAX, Follow::Links, None) else { return Ok(None) };
     let text = decoded_text(&bytes);
@@ -84,10 +74,7 @@ fn prefix_from_npmrc(file: &Path, host: &HostFacts) -> Result<Option<PathBuf>, P
     Ok(usable_prefix(&raw, host.windows).then(|| PathBuf::from(raw)))
 }
 
-/// List the prefixes a Node version manager owns, one per installed version: a payload under a
-/// version that is not current is still read. Both the location the environment
-/// names and the default one are read: naming another location does not remove what is already
-/// installed at the default. Takes the host's facts. Returns them.
+/// The prefixes a Node version manager owns, one per installed version.
 fn managed_prefixes(host: &HostFacts) -> Vec<PathBuf> {
     let mut prefixes = Vec::new();
     for (name, parts) in MANAGED_PREFIXES {
@@ -100,9 +87,7 @@ fn managed_prefixes(host: &HostFacts) -> Vec<PathBuf> {
     prefixes
 }
 
-/// List the folders a pattern with one `*` part names under a base. Takes the base, the pattern's
-/// parts and whether Windows' rules apply. Returns the folders that exist, in the order of the
-/// part `*` stands for, without case on Windows.
+/// The folders a pattern with one `*` part names under a base.
 fn versions_under(base: &Path, pattern: &[&str], windows: bool) -> Vec<PathBuf> {
     let star = pattern.iter().position(|part| *part == "*").unwrap_or(pattern.len());
     let folder = pattern[..star].iter().fold(base.to_path_buf(), |path, part| path.join(part));

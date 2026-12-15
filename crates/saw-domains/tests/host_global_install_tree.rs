@@ -1,6 +1,4 @@
-//! The global install tree check finds every folder `npm install -g` writes into, however Node was
-//! installed, and leaves out a folder a saw control holds. A check that cannot read the tree is
-//! blocked, never clean.
+//! Tests for the global install tree check.
 
 use std::collections::BTreeMap;
 use std::fs;

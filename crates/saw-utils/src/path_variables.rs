@@ -1,15 +1,11 @@
-//! Expands the environment variables a path names, as Python's `os.path.expandvars` does on each
-//! system: `$name` and `${name}` on POSIX, and also `%name%` and quoted text left alone on Windows.
-//! A variable that is not set is left unchanged.
+//! Expands the environment variables a path names, the way `os.path.expandvars` does.
 
 use crate::patterns::{Found, Pattern, PatternError};
 
 const POSIX_FORMS: &str = r"(?a)\$(\w+|\{[^}]*\}?)";
 const WINDOWS_FORMS: &str = r"(?a)'[^']*'?|%(%|[^%]*%?)|\$(\$|[-\w]+|\{[^}]*\}?)";
 
-/// Expand the variables a path names. Takes the path, the value of a variable by its name, none when
-/// it is not set, and whether Windows' rules apply. Returns the path with each set variable's value
-/// in place of its name, or why the forms could not be searched.
+/// Expand the variables a path names.
 pub fn expanded_variables(path: &str, value_of: &dyn Fn(&str) -> Option<String>, windows: bool) -> Result<String, PatternError> {
     if !path.contains('$') && !(windows && path.contains('%')) {
         return Ok(path.to_string());

@@ -10,9 +10,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 /// npm's own reader of installed packages, which the global tree reads with.
 static NPM: NpmInstalledTree = NpmInstalledTree;
 
-/// The globally installed packages under one prefix. No lockfile governs a global tree. None of its
-/// packages is reported for being absent from one: that would describe every package here, npm's
-/// own included.
+/// The globally installed packages under one prefix.
 pub struct GlobalNpmInstalledTree;
 
 impl InstalledTree for GlobalNpmInstalledTree {
@@ -49,9 +47,7 @@ impl InstalledTree for GlobalNpmInstalledTree {
     }
 }
 
-/// Build the package audit this check runs: the global tree only, and no lockfile reader. Takes the
-/// corroborators, every signature, the builder of the advisory store and the home folder a path
-/// under it is shown from. Returns the audit.
+/// The package audit this check runs over the global tree.
 pub fn global_tree_audit(corroborators: Corroborators, signatures: &Signatures, store_factory: StoreFactory, home: SurrogateText) -> InstalledPackageAuditMatcher {
     let every = signatures.every_signature().into_iter().cloned().collect();
     InstalledPackageAuditMatcher::new(corroborators, every, store_factory, home)
