@@ -11,6 +11,7 @@ from unittest import mock
 
 from stayawake.lib.git import allowlist, contexts, owned
 import importlib
+from tests.support.operator_config_reads import refused_outside_a_repository
 from tests.support.registered_git_calls import hardened_in_the_rebuild, made_by_main, refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
@@ -91,7 +92,7 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
                               env=sorted(case["env"]) if case["env"] else None, named=bool(case["named"]),
                               path=case["inherited"].get("PATH")):
                 rust = json.loads(line)
-                rebuilt = refused_in_the_rebuild(case["context"], case["args"])
+                rebuilt = refused_in_the_rebuild(case["context"], case["args"]) or refused_outside_a_repository(case, case["inherited"])
                 self.assertEqual(rust, {"refused": rebuilt} if rebuilt else self._main(case))
                 answers.append(rust)
         return answers

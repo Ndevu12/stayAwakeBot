@@ -12,6 +12,7 @@ from unittest import mock
 
 from stayawake.lib.git import allowlist, contexts
 import importlib
+from tests.support.operator_config_reads import refused_outside_a_repository
 from tests.support.registered_git_calls import hardened_in_the_rebuild, refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
@@ -150,7 +151,7 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
             with self.subTest(context=case["context"], args=case["args"], callers=case["env"] is not None):
                 rust = json.loads(line)
                 inherited, env = case["inherited"], case["env"]
-                rebuilt = refused_in_the_rebuild(case["context"], case["args"])
+                rebuilt = refused_in_the_rebuild(case["context"], case["args"]) or refused_outside_a_repository(case, inherited)
                 if rebuilt:
                     self.assertEqual(rust, {"refused": rebuilt})
                     continue
