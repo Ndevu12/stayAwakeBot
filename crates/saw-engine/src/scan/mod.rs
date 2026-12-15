@@ -4,6 +4,8 @@
 
 mod disclosures;
 mod git_not_run;
+mod run;
+mod session;
 mod unknown_bareness;
 
 use std::collections::BTreeSet;
@@ -16,6 +18,8 @@ use saw_git::waiting::is_git_directory;
 use saw_utils::data_value::Value;
 
 pub use disclosures::{anchored_segments, notes_for, unsure_reason};
+pub use run::LocalRun;
+pub use session::ScanSession;
 
 use crate::examiner::checkout::CHECKED_OUT_ONLY;
 use crate::examiner::examine::examine;

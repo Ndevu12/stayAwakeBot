@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use saw_utils::data_value::Value;
 
-use super::settings::{folder_names, switch, whole_number};
+use super::settings::{folder_names, switch};
 
 const SAW_FOLDER: &str = ".saw";
 const LEFT_OUT_BY_DEFAULT: [&str; 5] = [".git", "node_modules", ".next", "dist", "build"];
@@ -50,7 +50,7 @@ pub(super) fn scan_options(settings: Option<&Value>, switches: Switches) -> Resu
     };
     let number = |name: &'static str, default: i64| match setting(name) {
         None => Ok(default),
-        Some(value) => whole_number(&value).ok_or(UnusableSetting(name)),
+        Some(value) => value.whole_number().ok_or(UnusableSetting(name)),
     };
     let scan_build_outputs = switch(setting("scan_build_outputs").as_ref(), false);
     let mut exclude_dirs: BTreeSet<String> = folders("exclude_dirs", &LEFT_OUT_BY_DEFAULT)?;

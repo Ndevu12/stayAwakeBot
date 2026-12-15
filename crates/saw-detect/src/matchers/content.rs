@@ -79,6 +79,7 @@ pub fn matching_signatures<'s, 't>(
     for (signature, pattern) in signatures {
         let prefilter = match signature.get("prefilter") {
             Some(Value::TextWithSurrogates(_)) => continue,
+            _ if signature.is_set_but_not_text("prefilter") => return Err(PatternError::Invalid(format!("the prefilter of {} is not text", signature.id()))),
             _ => signature.non_empty_text("prefilter"),
         };
         if let Some(prefilter) = prefilter {
