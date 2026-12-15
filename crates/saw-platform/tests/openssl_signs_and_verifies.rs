@@ -9,8 +9,9 @@ use saw_platform::openssl::key_size::modulus_bytes;
 use saw_platform::openssl::location::{bundled_with_git_for_windows, find_openssl};
 #[cfg(windows)]
 use saw_platform::openssl::config::{configuration_for, OPENSSL_CONF};
+use saw_platform::openssl::location::resolved;
 #[cfg(windows)]
-use saw_platform::openssl::location::{on_path_in_system_folders, resolved};
+use saw_platform::openssl::location::on_path_in_system_folders;
 #[cfg(windows)]
 use saw_platform::programs::on_path::runnable_file;
 #[cfg(windows)]
@@ -37,28 +38,48 @@ fn ran(program: &Path, args: &[&str]) -> Finished {
     done
 }
 
-/// List the lookup's pick and, on Windows, each copy Git for Windows ships.
+/// Name a sandbox path as openssl is given it: its folder resolved, with no verbatim prefix.
+fn for_openssl(path: &Path) -> String {
+    let folder = resolved(path.parent().unwrap()).unwrap();
+    folder.join(path.file_name().unwrap()).display().to_string()
+}
+
+/// List each copy of openssl Git for Windows ships beside the git on PATH, naming every place tried
+/// when there is none.
+fn bundled_copies() -> Vec<PathBuf> {
+    let git = program_on_path("git", &Environment::from_process());
+    let tried = std::cell::RefCell::new(Vec::new());
+    let mut copies = Vec::new();
+    if let Some(git) = &git {
+        for place in [["mingw64", "bin", "openssl.exe"], ["usr", "bin", "openssl.exe"]] {
+            let ending: PathBuf = place.iter().collect();
+            let present = |candidate: &Path| {
+                tried.borrow_mut().push(candidate.to_path_buf());
+                candidate.ends_with(&ending) && candidate.is_file()
+            };
+            copies.extend(bundled_with_git_for_windows(git, &present));
+        }
+    }
+    assert!(!cfg!(windows) || !copies.is_empty(), "no openssl beside git {git:?}; tried {:?}", tried.borrow());
+    copies
+}
+
+/// List the lookup's pick and each copy Git for Windows ships.
 fn openssls() -> Vec<PathBuf> {
     let env = Environment::from_process();
     let git = program_on_path("git", &env);
     let mut found: Vec<PathBuf> = find_openssl(&env, git.as_deref()).into_iter().collect();
     if cfg!(windows) {
-        let git = git.expect("git is on PATH");
-        for place in [["mingw64", "bin", "openssl.exe"], ["usr", "bin", "openssl.exe"]] {
-            let ending: PathBuf = place.iter().collect();
-            let forced = bundled_with_git_for_windows(&git, &|candidate: &Path| candidate.ends_with(&ending) && candidate.is_file());
-            found.extend(forced);
-        }
-        assert!(found.len() >= 2, "Git for Windows ships an openssl: {found:?}");
+        found.extend(bundled_copies());
     }
-    assert!(!found.is_empty(), "openssl is found");
+    assert!(!found.is_empty(), "openssl is found, git {git:?}");
     found
 }
 
 /// Make a key and its public half in the sandbox.
 fn made_key(sandbox: &Isolated, openssl: &Path, index: usize) -> (String, String) {
-    let key = sandbox.path(&format!("{index}/key.pem")).unwrap().display().to_string();
-    let public = sandbox.path(&format!("{index}/public.pem")).unwrap().display().to_string();
+    let key = for_openssl(&sandbox.path(&format!("{index}/key.pem")).unwrap());
+    let public = for_openssl(&sandbox.path(&format!("{index}/public.pem")).unwrap());
     ran(openssl, &["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", &key]);
     ran(openssl, &["pkey", "-in", &key, "-pubout", "-out", &public]);
     (std::fs::read_to_string(&key).unwrap(), public)
@@ -66,8 +87,8 @@ fn made_key(sandbox: &Isolated, openssl: &Path, index: usize) -> (String, String
 
 fn verifies(sandbox: &Isolated, openssl: &Path, index: usize, signature: &[u8], public: &str) {
     assert_eq!(signature.len(), 256, "{}", openssl.display());
-    let signed = sandbox.file(&format!("{index}/signed"), SIGNING_INPUT).unwrap().display().to_string();
-    let signature_file = sandbox.file(&format!("{index}/signature"), signature).unwrap().display().to_string();
+    let signed = for_openssl(&sandbox.file(&format!("{index}/signed"), SIGNING_INPUT).unwrap());
+    let signature_file = for_openssl(&sandbox.file(&format!("{index}/signature"), signature).unwrap());
     let verified = ran(openssl, &["dgst", "-sha256", "-verify", public, "-signature", &signature_file, &signed]);
     assert!(String::from_utf8_lossy(&verified.stdout).contains("Verified OK"), "{}", openssl.display());
 }
@@ -88,19 +109,22 @@ fn every_openssl_found_signs_a_jwt_that_verifies() {
     }
 }
 
+/// Find a native openssl: one with no MSYS runtime beside it, from Git for Windows or on PATH.
 #[cfg(windows)]
-fn git_for_windows_copy(place: [&str; 3]) -> PathBuf {
-    let git = program_on_path("git", &Environment::from_process()).expect("git is on PATH");
-    let ending: PathBuf = place.iter().collect();
-    bundled_with_git_for_windows(&git, &|candidate: &Path| candidate.ends_with(&ending) && candidate.is_file()).expect("Git for Windows ships this openssl")
+fn native_openssl() -> PathBuf {
+    let env = Environment::from_process();
+    let path = env.variables().iter().find(|(name, _)| name.eq_ignore_ascii_case("PATH")).map(|(_, value)| value.clone()).unwrap_or_default();
+    let on_path = path.split(';').filter(|entry| !entry.is_empty()).map(|entry| Path::new(entry.trim_matches('"')).join("openssl.exe"));
+    let candidates: Vec<PathBuf> = bundled_copies().into_iter().chain(on_path).collect();
+    let native = candidates.iter().find(|candidate| candidate.is_file() && !candidate.with_file_name("msys-2.0.dll").is_file());
+    native.cloned().unwrap_or_else(|| panic!("no native openssl among {candidates:?}"))
 }
 
 #[cfg(windows)]
 #[test]
 fn on_windows_each_bundled_openssl_signs_with_its_own_configuration() {
     let sandbox = Isolated::new("openssl-windows-configuration").unwrap();
-    for (index, place) in [["mingw64", "bin", "openssl.exe"], ["usr", "bin", "openssl.exe"]].into_iter().enumerate() {
-        let openssl = git_for_windows_copy(place);
+    for (index, openssl) in bundled_copies().into_iter().enumerate() {
         let own = configuration_for(&openssl).unwrap_or_else(|why| panic!("{}: {why}", openssl.display()));
         assert!(Path::new(&own).is_file() && Path::new(&own).ends_with("openssl.cnf"), "{}: {own:?}", openssl.display());
         signs_and_verifies(&sandbox, &openssl, index);
@@ -111,7 +135,7 @@ fn on_windows_each_bundled_openssl_signs_with_its_own_configuration() {
 #[test]
 fn on_windows_a_native_openssl_signs_with_the_null_configuration() {
     let sandbox = Isolated::new("openssl-windows-null-configuration").unwrap();
-    let openssl = git_for_windows_copy(["mingw64", "bin", "openssl.exe"]);
+    let openssl = native_openssl();
     let (pem, public) = made_key(&sandbox, &openssl, 0);
     let mut env: std::collections::BTreeMap<_, _> = process_environment().into_iter().filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot")).collect();
     env.insert(OPENSSL_CONF.into(), "NUL".into());
@@ -133,10 +157,30 @@ fn on_windows_an_openssl_on_path_is_taken_only_from_a_system_folder() {
     let runnable = |candidate: &str| runnable_file(Path::new(candidate));
     let planted_path = planted.parent().unwrap().display().to_string();
     assert_eq!(on_path_in_system_folders(&planted_path, ".EXE", true, &folders, &runnable), None);
-    let git_copy = git_for_windows_copy(["mingw64", "bin", "openssl.exe"]);
+    let git_copy = bundled_copies().remove(0);
     let path = format!("{planted_path};{}", git_copy.parent().unwrap().display());
     let found = on_path_in_system_folders(&path, ".EXE", true, &folders, &runnable);
     assert_eq!(found.as_deref().and_then(resolved), resolved(&git_copy), "{found:?}");
     let resolved_git = resolved(&program_on_path("git", &Environment::from_process()).unwrap());
     assert!(resolved_git.is_some_and(|git| bundled_with_git_for_windows(&git, &runnable_file).is_some()));
+}
+
+#[cfg(windows)]
+#[test]
+fn on_windows_the_key_reaches_the_program_through_a_pipe_and_never_its_arguments() {
+    let sandbox = Isolated::new("openssl-windows-pipe").unwrap();
+    sandbox.file("standin/signature.bin", &[7u8; 256]).unwrap();
+    let script = "@echo off\r\necho %*> \"%~dp0args.txt\"\r\ntype \"%~7\" > \"%~dp0key.txt\"\r\ntype \"%~dp0signature.bin\"\r\n";
+    let program = resolved(&sandbox.file("standin/openssl.cmd", script.as_bytes()).unwrap()).unwrap();
+    let made = sandbox.path("made/key.pem").unwrap();
+    ran(&openssls()[0], &["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", &for_openssl(&made)]);
+    let key = std::fs::read_to_string(&made).unwrap();
+    let key = key.as_str();
+    let signer = OpensslSigner { openssl: Some(program.clone()), timeout: OPENSSL_TIME_LIMIT };
+    assert_eq!(signer.sign(key, SIGNING_INPUT).unwrap(), vec![7u8; 256]);
+    let folder = program.parent().unwrap();
+    assert_eq!(std::fs::read(folder.join("key.txt")).unwrap(), key.as_bytes());
+    let arguments = std::fs::read_to_string(folder.join("args.txt")).unwrap();
+    assert!(arguments.contains(r"-sign \\.\pipe\saw-secret-"), "{arguments}");
+    assert!(key.lines().filter(|line| !line.starts_with("-----")).all(|line| !arguments.contains(line)), "{arguments}");
 }
