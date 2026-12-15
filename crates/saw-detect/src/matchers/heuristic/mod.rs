@@ -8,7 +8,7 @@ use crate::extensions::extension_of;
 use crate::lines::split_lines;
 use crate::matchers::base::{ContentCheck, build_corroborated_loader_check, globs_ok};
 use crate::matchers::content::Corroborators;
-use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::obfuscation::{AUTHORED_OBFUSCATABLE_EXTS, AnalysisError, AnalyzeFile, is_generated_context};
 use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateStr;
@@ -35,7 +35,7 @@ fn threshold_of(signature: &Signature) -> Result<i64, MatcherError> {
     }
 }
 
-fn emit(signature: &Signature, path: &str, evidence: String, line: Option<u64>) -> MatchedFinding {
+fn emit(signature: &Signature, path: &FilePath, evidence: String, line: Option<u64>) -> MatchedFinding {
     let mut finding = finding_of(signature, path);
     finding.line = line;
     finding.evidence = Some(evidence.into());
@@ -58,18 +58,18 @@ impl HeuristicMatcher {
         HeuristicMatcher { analyze, corroborators, all_signatures }
     }
 
-    fn oversized_line(&self, target: &dyn Target, path: &str, signature: &Signature, loader_check: &ContentCheck) -> Result<Option<MatchedFinding>, MatcherError> {
+    fn oversized_line(&self, target: &dyn Target, path: &FilePath, signature: &Signature, loader_check: &ContentCheck) -> Result<Option<MatchedFinding>, MatcherError> {
         let Some(text) = target.read_text(path) else { return Ok(None) };
         let threshold = threshold_of(signature)?;
         let long = split_lines(&text).into_iter().enumerate().map(|(index, line)| (index as u64 + 1, line.chars().count())).find(|(_, length)| *length as i64 > threshold);
         let Some((line, length)) = long else { return Ok(None) };
-        if is_generated_context(path)? {
+        if is_generated_context(path.shown())? {
             return Ok(None);
         }
         if let Some(hit) = loader_check.check(SurrogateStr::Text(&text), &self.corroborators)? {
             return Ok(Some(emit(signature, path, format!("line {line}: {length} chars; loader fingerprint: {hit}"), Some(line))));
         }
-        let ext = extension_of(path);
+        let ext = extension_of(path.shown());
         if !AUTHORED_OBFUSCATABLE_EXTS.contains(&ext.as_str()) {
             return Ok(None);
         }
@@ -84,8 +84,8 @@ impl HeuristicMatcher {
         Ok(verdict.map(|reason| emit(signature, path, format!("line {line}: {length} chars; {reason}"), Some(line))))
     }
 
-    fn whitespace_concealment(&self, target: &dyn Target, path: &str, signature: &Signature) -> Result<Option<MatchedFinding>, PatternError> {
-        if is_generated_context(path)? {
+    fn whitespace_concealment(&self, target: &dyn Target, path: &FilePath, signature: &Signature) -> Result<Option<MatchedFinding>, PatternError> {
+        if is_generated_context(path.shown())? {
             return Ok(None);
         }
         let Some(text) = target.read_text(path) else { return Ok(None) };
@@ -130,17 +130,17 @@ impl Matcher for HeuristicMatcher {
         let mut findings = Vec::new();
         for path in target.files() {
             if let Some(long_line) = long_line
-                && globs_ok(&path, long_line)
+                && globs_ok(path.shown(), long_line)
             {
                 findings.extend(self.oversized_line(target, &path, long_line, &loader_check)?);
             }
             for signature in &masquerade {
-                if globs_ok(&path, signature) {
+                if globs_ok(path.shown(), signature) {
                     findings.extend(self.magic_byte_masquerade(target, &path, signature, svg_image)?);
                 }
             }
             if let Some(concealment) = concealment
-                && globs_ok(&path, concealment)
+                && globs_ok(path.shown(), concealment)
             {
                 findings.extend(self.whitespace_concealment(target, &path, concealment)?);
             }
