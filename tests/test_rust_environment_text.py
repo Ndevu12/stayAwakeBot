@@ -136,8 +136,8 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
         cases = [{"context": context, "repo": None, "owned": False, "args": args, "env": env, "named": None,
                   "inherited": inherited, "hooks": str(hooks), "neutral": str(neutral)}
                  for context in ("UNTRUSTED", "SAW_OWNED", "OPERATOR_PUSH", "OPERATOR_CONFIG")
-                 for args in (["config", "--global", "--list", "-z"], ["config", "--get-regexp", "^credential"],
-                              ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "/saw/repo.git"], ["ls-remote", "u"])
+                 for args in (["config", "--global", "--list", "-z"], ["config", "--get-regexp", "--", "^credential"],
+                              ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"], ["ls-remote", "u"])
                  for env in callers]
         sent = [{**case, "inherited": {_written_name(k): _written(v) for k, v in case["inherited"].items()},
                  "env": None if case["env"] is None else {_written_name(k): _written(v) for k, v in case["env"].items()}}

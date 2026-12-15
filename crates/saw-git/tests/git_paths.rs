@@ -50,7 +50,7 @@ fn a_settings_file_that_is_not_utf8_follows_file_byte_for_byte() {
     let prepared = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()).expect("a config read is allowed");
     assert_eq!(prepared.args.last().map(String::as_str), Some("--file"));
     let trailing: Vec<&[u8]> = prepared.paths.iter().map(|path| path.as_bytes()).collect();
-    assert_eq!(trailing, vec![&b"/nonexistent/r\xff/.git/config"[..], b"-z", b"--show-origin", b"--get-regexp", b"x"]);
+    assert_eq!(trailing, vec![&b"/nonexistent/r\xff/.git/config"[..], b"-z", b"--show-origin", b"--get-regexp", b"--", b"x"]);
 }
 
 #[test]

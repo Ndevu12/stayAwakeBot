@@ -189,15 +189,18 @@ fn a_refusal_names_the_call_and_why() {
 }
 
 #[test]
-fn each_revision_or_object_id_git_could_read_as_a_path_comes_before_a_double_dash() {
+fn each_open_value_or_named_revision_ends_the_options_or_comes_before_the_paths() {
+    let closed_sets = [Slot::Count, Slot::DiffFilter, Slot::GitPathName, Slot::ScopeFileVariable, Slot::ObjectFormat];
     let reading_no_paths = ["cat-file", "merge-base", "merge-tree"];
+    let reading_paths = ["diff", "log", "show", "rev-list", "ls-tree"];
     for shape in ALL {
         let words = shape.words();
         for (at, word) in words.iter().enumerate() {
             let open = match word {
                 Word::Value(Slot::ObjectId) | Word::Each(Slot::ObjectId) => !reading_no_paths.contains(&shape.subcommand()),
-                Word::Value(Slot::Revision) | Word::Each(Slot::Revision) => true,
-                _ => false,
+                Word::Value(kind) | Word::Each(kind) => !closed_sets.contains(kind),
+                Word::Fixed(fixed) => *fixed == "HEAD" || fixed.starts_with("refs/"),
+                Word::Joined(..) => false,
             };
             if !open {
                 continue;
@@ -206,7 +209,9 @@ fn each_revision_or_object_id_git_could_read_as_a_path_comes_before_a_double_das
                 assert!(words[..at].contains(&Word::Fixed("--verify")), "{words:?}");
                 continue;
             }
-            assert!(words[at + 1..].contains(&Word::Fixed("--")), "{} {words:?}", shape.subcommand());
+            let paths_follow = words[at + 1..].contains(&Word::Fixed("--"));
+            let options_ended = words[..at].contains(&Word::Fixed("--")) && !reading_paths.contains(&shape.subcommand());
+            assert!(paths_follow || options_ended, "{} {words:?}", shape.subcommand());
         }
     }
 }

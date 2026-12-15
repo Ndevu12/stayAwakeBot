@@ -75,7 +75,7 @@ registered! {
     /// Read the hooks folders the settings name.
     CONFIG_HOOKS_PATHS = untrusted("config", &[Fixed("--type=path"), Fixed("--get-all"), Fixed("core.hookspath")]).reading_settings();
     /// List the settings whose names match a pattern.
-    CONFIG_MATCHING = untrusted("config", &[Fixed("--get-regexp"), Value(Pattern)]).reading_settings();
+    CONFIG_MATCHING = untrusted("config", &[Fixed("--get-regexp"), Fixed("--"), Value(Pattern)]).reading_settings();
     /// List one settings file's own settings.
     CONFIG_FILE_LIST = untrusted("config", &[Fixed("--no-includes"), Fixed("--list"), Fixed("-z")]).reading_a_settings_file().reading_settings();
     /// List the paths the index names.
@@ -91,7 +91,7 @@ registered! {
     /// List a tree's entries and the folders above them at paths.
     LS_TREE_ENTRIES_AT = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Fixed("-r"), Fixed("-t"), Value(Revision), Fixed("--")]).taking_paths();
     /// List the paths HEAD stores.
-    LS_TREE_HEAD_NAMES = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Fixed("--full-tree"), Fixed("HEAD")]);
+    LS_TREE_HEAD_NAMES = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Fixed("--full-tree"), Fixed("HEAD"), Fixed("--")]);
     /// List what HEAD stores at paths.
     LS_TREE_HEAD_AT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--full-tree"), Fixed("HEAD"), Fixed("--")]).taking_paths();
     /// List every version HEAD's history stored at paths.
@@ -109,9 +109,9 @@ registered! {
     /// List one commit any ref reaches.
     REV_LIST_ANY_COMMIT = untrusted("rev-list", &[Fixed("--max-count=1"), Fixed("--all")]);
     /// List the stash entries.
-    REV_LIST_STASH = untrusted("rev-list", &[Fixed("-g"), Fixed("refs/stash")]);
+    REV_LIST_STASH = untrusted("rev-list", &[Fixed("-g"), Fixed("refs/stash"), Fixed("--")]);
     /// Count the commits HEAD reaches.
-    REV_LIST_COUNT_HEAD = untrusted("rev-list", &[Fixed("--count"), Fixed("HEAD")]);
+    REV_LIST_COUNT_HEAD = untrusted("rev-list", &[Fixed("--count"), Fixed("HEAD"), Fixed("--")]);
     /// List each commit any ref reaches with its tree.
     REV_LIST_ALL_TREES = untrusted("rev-list", &[Fixed("--all"), Fixed("--format=%T")]);
     /// List each commit the input's revisions reach with its tree.
@@ -125,11 +125,11 @@ registered! {
     /// List every ref's name.
     FOR_EACH_REF_NAMES = untrusted("for-each-ref", &[Fixed("--format=%(refname)")]);
     /// List the names of the refs a pattern matches.
-    FOR_EACH_REF_NAMES_UNDER = untrusted("for-each-ref", &[Fixed("--format=%(refname)"), Value(RefPattern)]);
+    FOR_EACH_REF_NAMES_UNDER = untrusted("for-each-ref", &[Fixed("--format=%(refname)"), Fixed("--"), Value(RefPattern)]);
     /// List the refs patterns match with their tips.
-    FOR_EACH_REF_TIPS = untrusted("for-each-ref", &[REF_TIPS, Each(RefPattern)]).in_a_git_dir();
+    FOR_EACH_REF_TIPS = untrusted("for-each-ref", &[REF_TIPS, Fixed("--"), Each(RefPattern)]).in_a_git_dir();
     /// List the refs patterns match whose history holds a commit, with their tips.
-    FOR_EACH_REF_TIPS_CONTAINING = untrusted("for-each-ref", &[Joined("--contains=", Revision), REF_TIPS, Each(RefPattern)]).in_a_git_dir();
+    FOR_EACH_REF_TIPS_CONTAINING = untrusted("for-each-ref", &[Joined("--contains=", Revision), REF_TIPS, Fixed("--"), Each(RefPattern)]).in_a_git_dir();
     /// List the checkouts.
     WORKTREE_LIST = untrusted("worktree", &[Fixed("list"), Fixed("--porcelain")]);
     /// Ask whether the history is cut short and whether the repository is bare, from the objects stored.
@@ -145,7 +145,7 @@ registered! {
     /// Read the id, type and size of the objects named on the input, from the objects stored.
     STORED_OBJECT_SIZES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype) %(objectsize)")]).after(AS_STORED).fed(Feed::ObjectNames);
     /// Read the last commit that wrote one line of a file, from the objects stored.
-    STORED_LINE_WRITTEN = untrusted("log", &[Fixed("-1"), Fixed("-s"), COMMIT_AND_DATE, Fixed("-L"), Value(LineRange), Fixed("HEAD"), Fixed("--")]).after(AS_STORED);
+    STORED_LINE_WRITTEN = untrusted("log", &[Fixed("-1"), Fixed("-s"), COMMIT_AND_DATE, Joined("-L", LineRange), Fixed("HEAD"), Fixed("--")]).after(AS_STORED);
     /// Read the last commit that changed paths, from the objects stored.
     STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Fixed("HEAD"), Fixed("--")]).after(AS_STORED).taking_paths();
     /// Read the objects named on the input, from the objects stored.
@@ -153,22 +153,22 @@ registered! {
     /// Make a repository in a folder this run owns.
     INIT = saw_owned("init", &[Fixed("-q")]);
     /// Make a bare repository with no template at a whole path.
-    INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Value(AbsolutePath)]);
+    INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
     /// Merge two commits into a tree, naming the conflicted paths.
     MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.
     REV_LIST_OBJECTS = saw_owned("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
     /// Pack the objects the input's revisions reach under a whole path.
-    PACK_OBJECTS = saw_owned("pack-objects", &[Fixed("--revs"), Fixed("--local"), Fixed("-q"), Value(AbsolutePath)]).fed(Feed::ObjectIdsOrExcluded);
+    PACK_OBJECTS = saw_owned("pack-objects", &[Fixed("--revs"), Fixed("--local"), Fixed("-q"), Fixed("--"), Value(AbsolutePath)]).fed(Feed::ObjectIdsOrExcluded);
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// List the operator's settings a pattern matches, with their scopes and files.
-    OPERATOR_SETTINGS = operator_config("config", &[Fixed("--show-origin"), Fixed("--show-scope"), Fixed("-z"), Fixed("--get-regexp"), Value(Pattern)])
+    OPERATOR_SETTINGS = operator_config("config", &[Fixed("--show-origin"), Fixed("--show-scope"), Fixed("-z"), Fixed("--get-regexp"), Fixed("--"), Value(Pattern)])
         .under_operator_environment();
     /// List the settings of one file a pattern matches, with their files.
-    FILE_SETTINGS_WITH_ORIGIN = operator_config("config", &[Fixed("-z"), Fixed("--show-origin"), Fixed("--get-regexp"), Value(Pattern)]).reading_a_settings_file();
+    FILE_SETTINGS_WITH_ORIGIN = operator_config("config", &[Fixed("-z"), Fixed("--show-origin"), Fixed("--get-regexp"), Fixed("--"), Value(Pattern)]).reading_a_settings_file();
     /// Read one boolean setting of one file.
-    FILE_BOOLEAN = operator_config("config", &[Fixed("--type=bool"), Fixed("--get"), Value(SettingName)]).reading_a_settings_file();
+    FILE_BOOLEAN = operator_config("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]).reading_a_settings_file();
     /// Name the files git reads a scope's settings from.
     VAR_SCOPE_FILE = operator_config("var", &[Value(ScopeFileVariable)]);
 }
