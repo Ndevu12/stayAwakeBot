@@ -15,8 +15,11 @@ _IDENTITY = {"GIT_AUTHOR_NAME": "corpus", "GIT_AUTHOR_EMAIL": "corpus@example.in
              "GIT_AUTHOR_DATE": _FIXED_TIME, "GIT_COMMITTER_DATE": _FIXED_TIME}
 
 
-def _git(repo: Path, *args: str) -> None:
-    subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+def _git(repo: Path, *args: str, hooks: bool = False) -> None:
+    """Run git in a corpus repository. Takes the repository, the arguments, and whether the
+    machine's hooks run."""
+    hooks_off = () if hooks else ("-c", "core.hooksPath=/dev/null")
+    subprocess.run(["git", "-c", "commit.gpgsign=false", *hooks_off, *args],
                    cwd=repo, env={**os.environ, **_IDENTITY}, check=True, capture_output=True)
 
 
@@ -36,8 +39,8 @@ def build(dest: Path) -> list[Path]:
     shutil.copytree(projects / "clean", infected_history)
     _git(infected_history, "init", "-q", "-b", "main")
     _commit_all(infected_history, "clean project")
-    _git(infected_history, "switch", "-q", "-c", "elsewhere")
+    _git(infected_history, "switch", "-q", "-c", "elsewhere", hooks=True)
     shutil.copytree(projects / "infected", infected_history, dirs_exist_ok=True)
     _commit_all(infected_history, "infected project")
-    _git(infected_history, "switch", "-q", "main")
+    _git(infected_history, "switch", "-q", "main", hooks=True)
     return [projects / "clean", projects / "infected", clean_repo, infected_history]
