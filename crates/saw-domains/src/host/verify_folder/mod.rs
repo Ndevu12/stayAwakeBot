@@ -56,8 +56,7 @@ pub struct FolderVerifier<'a> {
 }
 
 impl FolderVerifier<'_> {
-    /// Content-scan one suspect folder. Takes the folder. Returns the scan's account of it: its
-    /// markers, clean, too large, partly unread with what went unread, or what stopped the scan.
+    /// Content-scan one suspect folder into the scan's account of it.
     pub fn verify(&self, folder: &Path) -> FolderVerdict {
         if !fs::metadata(folder).is_ok_and(|found| found.is_dir()) {
             return FolderVerdict { error: Some("not a directory".to_string()), ..FolderVerdict::default() };
@@ -93,7 +92,7 @@ impl FolderVerifier<'_> {
     }
 }
 
-/// Build the options a verification reads with: every folder but `.git`, advisories on. Returns them.
+/// Build the options a verification reads with: every folder but `.git`, advisories on.
 fn verify_options() -> ScanOptions {
     ScanOptions {
         exclude_dirs: BTreeSet::from([survey::LEFT_OUT.to_string()]),

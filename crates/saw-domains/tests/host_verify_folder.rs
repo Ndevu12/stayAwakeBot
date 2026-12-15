@@ -19,8 +19,7 @@ fn payload() -> String {
     ["const x = String.from", "CharCode(127) + String.from", "CharCode(127); ev", "al(x);"].concat()
 }
 
-/// Verify each folder of a sandbox with the shipped signatures. Takes the sandbox, the most files a
-/// scan takes and the folders. Returns each verdict.
+/// Verify each folder of a sandbox with the shipped signatures.
 fn verified(isolated: &Isolated, max_files: usize, folders: &[&str]) -> Vec<FolderVerdict> {
     let config = isolated.file("config.yml", b"").unwrap();
     let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };

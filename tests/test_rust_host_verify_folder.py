@@ -53,7 +53,7 @@ class VerifyFolderMatchesMain(GitSandbox):
 
     def environment_from(self, variables) -> dict:
         """Build the environment both sides verify in: the suite's own, less what changes an answer, with a
-        sandboxed home and advisory database. Takes the suite's variables. Returns the environment."""
+        sandboxed home and advisory database."""
         kept = {key: value for key, value in variables.items()
                 if key not in ANSWER_CHANGING and not key.startswith(("SAW_", "STAYAWAKE"))}
         return dict(kept, HOME=str(self.home), SAW_ADVISORY_CACHE_DIR=str(self.advisories))

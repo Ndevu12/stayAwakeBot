@@ -49,8 +49,7 @@ enum Coverage {
     Opaque,
 }
 
-/// Walk a folder top down, leaving each folder link unfollowed, the way the content scan walks it,
-/// and classify every file. Takes the folder and the most files a scan takes. Returns what it found.
+/// Walk a folder top down the way the content scan walks it, folder links unfollowed, and classify every file.
 pub fn survey(root: &Path, most_files: usize) -> Survey {
     let root_resolved = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let mut found = Survey { files: Some(0), complete: true, scannable: true, unread: Vec::new() };
@@ -114,8 +113,7 @@ fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
 }
 
-/// Tell whether a folder link points outside the folder walked. Takes the link and the walked
-/// folder's resolved path. Returns the answer, true for a link that cannot be resolved.
+/// Tell whether a folder link points outside the folder walked, or cannot be resolved.
 fn escapes_root(path: &Path, root_resolved: &Path) -> bool {
     if !is_link(path) {
         return false;

@@ -72,8 +72,7 @@ pub struct FolderScan {
 }
 
 impl From<&FolderVerdict> for FolderScan {
-    /// Read what a content scan of one folder found from the scan's account of it. Takes the
-    /// account. Returns what it found.
+    /// Read what a content scan of one folder found from the scan's account of it.
     fn from(verdict: &FolderVerdict) -> FolderScan {
         FolderScan {
             files: verdict.files,
