@@ -180,3 +180,47 @@ fn a_secret_store_kept_under_a_data_folder_that_is_not_text_is_unread_not_absent
     given.push(("XDG_DATA_HOME".into(), data.into_os_string()));
     assert_eq!(with_host(&isolated, given, |host| detect_cached_credential(host).map(|(_, present)| present)), Some(None));
 }
+
+#[test]
+fn a_conditional_include_of_any_kind_leaves_https_use_unknown() {
+    for condition in ["gitdir:~/work/", "onbranch:main", "hasconfig:remote.*.url:https://github.com/**"] {
+        let isolated = Isolated::new("operator-include-if").unwrap();
+        let evil = isolated.file("evil.cfg", b"[credential]\n\thelper = libsecret\n").unwrap();
+        let settings = [format!("[includeIf \"{condition}\"]\n\tpath = \"").as_bytes(), evil.as_os_str().as_bytes(), b"\"\n"].concat();
+        isolated.file("home/.gitconfig", &settings).unwrap();
+        assert_eq!(https_use(&isolated, &[]), None, "{condition}");
+    }
+}
+
+#[test]
+fn an_include_or_settings_file_reached_through_the_process_folder_leaves_https_use_unknown() {
+    let isolated = Isolated::new("operator-include-process").unwrap();
+    include_through_process_folder(&isolated, b"plain");
+    assert_eq!(https_use(&isolated, &[]), None);
+    let isolated = Isolated::new("operator-include-proc").unwrap();
+    isolated.file("home/.gitconfig", b"[include]\n\tpath = /proc/self/cwd/planted.cfg\n").unwrap();
+    assert_eq!(https_use(&isolated, &[]), None);
+    let isolated = Isolated::new("operator-global-proc").unwrap();
+    assert_eq!(https_use(&isolated, &[("GIT_CONFIG_GLOBAL", b"/proc/self/cwd/planted.cfg")]), None);
+}
+
+#[test]
+fn a_home_that_climbs_out_of_a_linked_folder_leaves_https_use_unknown() {
+    let isolated = Isolated::new("operator-home-climbs").unwrap();
+    let links = isolated.folder("links").unwrap();
+    symlink("/proc/self/cwd", links.join("here")).unwrap();
+    let mut given = sandbox_entries(&isolated);
+    given.retain(|(name, _)| name != "HOME" && name != "XDG_CONFIG_HOME");
+    given.push(("HOME".into(), OsString::from_vec([links.join("here").as_os_str().as_bytes(), b"/.."].concat())));
+    assert_eq!(with_host(&isolated, given, secret_store_use), None);
+}
+
+#[test]
+fn a_helper_the_operator_s_settings_set_is_read_as_git_reads_it() {
+    let isolated = Isolated::new("operator-helper-read").unwrap();
+    isolated.file("home/.gitconfig", b"[credential \"https://github.com\"]\n\thelper = /usr/lib/git-core/git-credential-libsecret\n").unwrap();
+    assert_eq!(https_use(&isolated, &[]), Some(true));
+    let isolated = Isolated::new("operator-helper-store").unwrap();
+    isolated.file("home/.gitconfig", b"[credential]\n\thelper = store\n").unwrap();
+    assert_eq!(https_use(&isolated, &[]), Some(false));
+}

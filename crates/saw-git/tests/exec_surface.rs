@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_git::exec_surface::{Runs, exec_keys, read_exec_surface, rule_for};
 use saw_git::{Context, Folders, Git, Request, own};
@@ -70,8 +70,57 @@ fn a_repository_lists_its_commands_its_hooks_and_its_includes() {
     assert_eq!(commands, [("core.pager", Some("sh ./pager.sh")), ("alias.run", Some("sh run"))]);
     let hooks: Vec<(&str, bool)> = surface.hooks.iter().map(|hook| (hook.name.as_str(), hook.runs)).collect();
     assert_eq!(hooks, [("post-merge", false), ("pre-commit", true)]);
-    let targets: Vec<String> = surface.includes.iter().map(|include| include.target.clone()).collect();
-    let named = |name: &str| dot_git.join(name).display().to_string();
+    let targets: Vec<PathBuf> = surface.includes.iter().map(|include| include.target.clone()).collect();
+    let named = |name: &str| dot_git.join(name);
     assert_eq!(targets, [named("a.cfg"), named("b.cfg"), named("a.cfg"), named("missing.cfg")]);
-    assert_eq!(surface.git_dirs, [dot_git.display().to_string()]);
+    assert_eq!(surface.git_dirs, [dot_git.clone()]);
+}
+
+/// Name a path inside a folder by the bytes of its name.
+fn named(folder: &Path, name: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    folder.join(std::ffi::OsStr::from_bytes(name))
+}
+
+/// Run git in a repository saw made, failing the test when git fails.
+fn run_git(git: &Git, repo: &Path, args: &[&str], paths: &[&[u8]]) {
+    let mut request = Request::new(Context::SawOwned, Some(repo), args);
+    request.paths = paths.iter().map(|path| path.to_vec()).collect();
+    git.output(&request).unwrap();
+}
+
+#[test]
+fn every_byte_of_each_path_git_reports_is_kept() {
+    let isolated = Isolated::new("exec-surface-bytes").unwrap();
+    let git = git_in(&isolated);
+    let repo = named(&isolated.folder("work").unwrap(), b"r\xff");
+    fs::create_dir_all(&repo).unwrap();
+    init(&git, &repo);
+    let dot_git = repo.join(".git");
+    let mut config = fs::read(dot_git.join("config")).unwrap();
+    config.extend_from_slice(b"[include]\n\tpath = e\xff.cfg\n[core]\n\thooksPath = h\xff\n");
+    fs::write(dot_git.join("config"), config).unwrap();
+    fs::write(named(&dot_git, b"e\xff.cfg"), "[core]\n\tfsmonitor = sh ./run.sh\n").unwrap();
+    fs::write(dot_git.join("e\u{fffd}.cfg"), "[core]\n\tpager = less\n").unwrap();
+    for hooks in [named(&repo, b"h\xff"), repo.join("h\u{fffd}")] {
+        fs::create_dir_all(&hooks).unwrap();
+        fs::write(hooks.join("post-checkout"), "#!/bin/sh\n").unwrap();
+        fs::set_permissions(hooks.join("post-checkout"), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let submodule = named(&repo, b"s\xff");
+    fs::create_dir_all(&submodule).unwrap();
+    init(&git, &submodule);
+    run_git(&git, &submodule, &["-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "--allow-empty", "-m", "c"], &[]);
+    run_git(&git, &repo, &["add", "--"], &[b"s\xff"]);
+    let submodule_hook = submodule.join(".git/hooks/post-checkout");
+    fs::write(&submodule_hook, "#!/bin/sh\n").unwrap();
+    fs::set_permissions(&submodule_hook, fs::Permissions::from_mode(0o755)).unwrap();
+    let surface = read_exec_surface(&git, None, &repo).unwrap();
+    assert_eq!(surface.work_tree, repo);
+    let fsmonitor: Vec<&PathBuf> = surface.commands.iter().filter(|command| command.key == "core.fsmonitor").map(|command| &command.source).collect();
+    assert_eq!(fsmonitor, [&named(&dot_git, b"e\xff.cfg")]);
+    let pager: Vec<&PathBuf> = surface.commands.iter().filter(|command| command.key == "core.pager").map(|command| &command.source).collect();
+    assert_eq!(pager, [&dot_git.join("e\u{fffd}.cfg")]);
+    let running: Vec<&PathBuf> = surface.hooks.iter().filter(|hook| hook.runs).map(|hook| &hook.path).collect();
+    assert_eq!(running, [&repo.join("h\u{fffd}/post-checkout"), &named(&repo, b"h\xff/post-checkout"), &submodule_hook]);
 }
