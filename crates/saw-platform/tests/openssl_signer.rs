@@ -7,7 +7,7 @@ use saw_platform::env::Environment;
 use saw_platform::network::github::app_installation::Rs256Signer;
 use saw_platform::openssl::config::configuration_for;
 use saw_platform::openssl::key_size::modulus_bytes;
-use saw_platform::openssl::location::{bundled_with_git_for_windows, on_path_in_system_folders};
+use saw_platform::openssl::location::{bundled_with_git_for_windows, on_path_in_system_folders, resolved};
 use saw_platform::openssl::rs256::{OpensslSigner, OPENSSL_TIME_LIMIT};
 use saw_platform::sandbox::Isolated;
 
@@ -166,7 +166,7 @@ fn a_git_without_a_bundled_openssl_finds_none() {
 #[test]
 fn a_windows_openssl_reads_only_its_own_install_configuration() {
     let sandbox = Isolated::new("openssl-configuration").unwrap();
-    let root = sandbox.root();
+    let root = &resolved(sandbox.root()).unwrap();
     for file in ["native/bin/openssl.exe", "native/etc/ssl/openssl.cnf", "bare/bin/openssl.exe", "msys/bin/openssl.exe", "msys/bin/msys-2.0.dll", "msys/ssl/openssl.cnf", "msys-bare/bin/openssl.exe", "msys-bare/bin/msys-2.0.dll"] {
         sandbox.file(file, b"").unwrap();
     }
