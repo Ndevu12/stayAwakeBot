@@ -102,10 +102,7 @@ fn holds_part(low: &str, parts: &[&str]) -> bool {
     parts.iter().any(|part| low.contains(&format!("/{part}/")) || low.ends_with(&format!("/{part}")))
 }
 
-/// Hold every variable in the text a `%VARIABLE%` expands to, read in the operating system's form:
-/// a value that is not UTF-8 is still expanded, each byte that is not text written in the
-/// replacement character. Like the lone surrogate Python keeps there, that character matches none
-/// of the folder names a path is graded by. Takes the environment. Returns the variables.
+/// The variables a `%VARIABLE%` can expand to, values not UTF-8 included.
 fn expandable_variables(env: &Environment) -> BTreeMap<String, String> {
     env.os_variables().iter().map(|(name, value)| (os_text(name).with_surrogates_replaced(), os_text(value).with_surrogates_replaced())).collect()
 }

@@ -107,13 +107,7 @@ pub fn parse_proxy(proxy: &str) -> Result<(Option<String>, Option<String>, Strin
     Ok((user, password, hostport.to_string()))
 }
 
-/// Read the environment in the text the proxy choice reads, in its order: each name and value in
-/// the text Python's `os.environ` holds, each byte that is not text written in the replacement
-/// character. Every variable is kept: a proxy variable that is not UTF-8 is never passed over as
-/// unset, and a replaced `no_proxy` entry matches no host, like the lone surrogate Python keeps
-/// there. Takes the host a request goes to, with its port when it has one, and the environment in
-/// the operating system's form, in its order. Returns the text, or why the proxy cannot be read:
-/// the https proxy the request would go through holds bytes that are not text.
+/// The environment as text for the proxy choice, or why the https proxy cannot be read.
 pub fn proxy_environment(host: &str, environment: &[(OsString, OsString)]) -> Result<Vec<(String, String)>, String> {
     let mut text = Vec::with_capacity(environment.len());
     let mut not_text = Vec::new();

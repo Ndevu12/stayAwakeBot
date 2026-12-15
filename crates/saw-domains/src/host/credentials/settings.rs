@@ -54,17 +54,12 @@ fn entry(key: &str, value: Option<&str>) -> SettingEntry {
     SettingEntry { origin: COMMAND_LINE.to_string(), key: canonical_key(key), value: value.map(str::to_string) }
 }
 
-/// Read one variable in the text Python's `os.environ` holds for it, each byte that is not text
-/// written in the replacement character, like the words of `GIT_CONFIG_PARAMETERS`. Takes what
-/// the check looks at and the name. Returns the value, or none when it is unset.
+/// One variable's value as `os.environ` holds it, or none when unset.
 fn setting_variable(host: &CredentialHost, name: &str) -> Option<String> {
     host.env.text(name).map(|value| value.with_surrogates_replaced())
 }
 
-/// List the helper and include settings git takes from the environment, in git's order: those of
-/// `GIT_CONFIG_COUNT`, then those of `GIT_CONFIG_PARAMETERS`. Each variable is read in the
-/// operating system's form: one that is not UTF-8 is read, never passed over as unset. Takes what
-/// the check looks at. Returns them, or none when the environment holds settings git would refuse.
+/// The helper and include settings git takes from the environment, in git's order.
 pub fn environment_entries(host: &CredentialHost) -> Option<Vec<SettingEntry>> {
     let mut entries = Vec::new();
     if let Some(count) = setting_variable(host, "GIT_CONFIG_COUNT").filter(|count| !count.is_empty()) {
