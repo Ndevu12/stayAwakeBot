@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::key_size::modulus_bytes;
 use super::location::find_openssl;
 use crate::env::Environment;
 use crate::network::github::app_installation::Rs256Signer;
@@ -11,10 +12,8 @@ use crate::programs::{Invocation, RunError};
 
 pub const OPENSSL_TIME_LIMIT: Duration = Duration::from_secs(10);
 const ENCRYPTED: &str = "encrypted private keys are unsupported — provide an unencrypted PEM";
-const SMALLEST_SIGNATURE: usize = 62;
-const LARGEST_SIGNATURE: usize = 2048;
 const MOST_REPORTED: usize = 300;
-const SHORTEST_KEY_LINE_CHECKED: usize = 16;
+const SHORTEST_KEY_PIECE_CHECKED: usize = 16;
 
 #[cfg(windows)]
 const INSTALL_OPENSSL: &str = "winget install --id Git.Git -e";
@@ -31,9 +30,9 @@ pub struct OpensslSigner {
 }
 
 impl OpensslSigner {
-    /// Use the `openssl` found for saw's environment and the git saw runs.
-    pub fn found(env: &Environment, git: Option<&Path>) -> Self {
-        OpensslSigner { openssl: find_openssl(env, git), timeout: OPENSSL_TIME_LIMIT }
+    /// Use the `openssl` found for saw's environment, the git it runs and the repositories it reads.
+    pub fn found(env: &Environment, git: Option<&Path>, repositories: &[PathBuf]) -> Self {
+        OpensslSigner { openssl: find_openssl(env, git, repositories), timeout: OPENSSL_TIME_LIMIT }
     }
 }
 
@@ -61,19 +60,22 @@ impl Rs256Signer for OpensslSigner {
         if !done.succeeded() {
             return Err(format!("openssl refused the private key: {}", reported_error(&done.stderr, private_key_pem)));
         }
-        if !(SMALLEST_SIGNATURE..=LARGEST_SIGNATURE).contains(&done.stdout.len()) {
-            return Err(format!("openssl answered {} bytes, which is not an RS256 signature", done.stdout.len()));
+        let Some(expected) = modulus_bytes(private_key_pem) else {
+            return Err("the private key is not an unencrypted RSA key in PEM".into());
+        };
+        if done.stdout.len() != expected {
+            return Err(format!("openssl answered {} bytes, not the key's {expected}-byte RS256 signature", done.stdout.len()));
         }
         Ok(done.stdout)
     }
 }
 
-/// Word what openssl wrote on standard error, holding back any of the key. Takes it and the key.
+/// Word openssl's own error lines, holding back any of the key. Takes standard error and the key.
 fn reported_error(stderr: &[u8], private_key_pem: &str) -> String {
     let text = String::from_utf8_lossy(stderr);
-    let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
-    let key_lines: Vec<&str> = private_key_pem.lines().map(str::trim).filter(|line| line.len() >= SHORTEST_KEY_LINE_CHECKED && !line.starts_with("-----")).collect();
-    if lines.is_empty() || lines.iter().any(|line| key_lines.iter().any(|key| line.contains(key))) {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|line| line.contains(":error:")).collect();
+    let key_pieces: Vec<&str> = private_key_pem.split(|c: char| c.is_whitespace() || c == '-').filter(|piece| piece.len() >= SHORTEST_KEY_PIECE_CHECKED).collect();
+    if lines.is_empty() || lines.iter().any(|line| key_pieces.iter().any(|piece| line.contains(piece))) {
         return "it gave no reason that can be shown".into();
     }
     let joined = lines.join("; ");

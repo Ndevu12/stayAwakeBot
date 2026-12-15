@@ -184,7 +184,7 @@ pub fn run_in_saws_environment(invocation: &Invocation) -> Result<Finished, RunE
 }
 
 fn completed(command: Command, invocation: &Invocation) -> Result<Finished, RunError> {
-    awaited(started(command, invocation)?, invocation)
+    awaited(&mut started(command, invocation)?, invocation)
 }
 
 struct Running {
@@ -215,7 +215,7 @@ fn started(mut command: Command, invocation: &Invocation) -> Result<Running, Run
     Ok(Running { child, feeder, stdout, stderr, started: Instant::now() })
 }
 
-fn awaited(mut running: Running, invocation: &Invocation) -> Result<Finished, RunError> {
+fn awaited(running: &mut Running, invocation: &Invocation) -> Result<Finished, RunError> {
     let status = loop {
         if let Some(status) = running.child.try_wait().map_err(RunError::Io)? {
             break status;
@@ -227,12 +227,12 @@ fn awaited(mut running: Running, invocation: &Invocation) -> Result<Finished, Ru
         }
         thread::sleep(POLL);
     };
-    drop(running.feeder);
+    drop(running.feeder.take());
     let deadline = running.started + invocation.timeout;
     Ok(Finished {
         code: status.code(),
-        stdout: collected(running.stdout, deadline, invocation.timeout)?,
-        stderr: collected(running.stderr, deadline, invocation.timeout)?,
+        stdout: collected(running.stdout.take(), deadline, invocation.timeout)?,
+        stderr: collected(running.stderr.take(), deadline, invocation.timeout)?,
     })
 }
 

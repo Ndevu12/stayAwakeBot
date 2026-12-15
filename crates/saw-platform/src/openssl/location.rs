@@ -1,18 +1,40 @@
-//! Finds the `openssl` saw signs with: the one on PATH, else the one Git for Windows ships.
+//! Finds the `openssl` saw signs with.
 
 use std::path::{Path, PathBuf};
 
 use crate::env::Environment;
-use crate::programs::on_path::{program_on_path, runnable_file};
+use crate::programs::on_path::{find_program, runnable_file, DEFAULT_PATHEXT, PATHEXT};
+use crate::search_paths::{is_in_folder, names_the_working_folder, search_folder, variable, SearchRules, PATH};
 
+const SYSTEM_PLACES: &[&str] = &["/usr/bin/openssl", "/bin/openssl"];
 const PLATFORM_FOLDERS: &[&str] = &["mingw64", "clangarm64", "mingw32"];
 const BUNDLED_PLACES: &[&[&str]] =
     &[&["mingw64", "bin", "openssl.exe"], &["clangarm64", "bin", "openssl.exe"], &["mingw32", "bin", "openssl.exe"], &["usr", "bin", "openssl.exe"]];
 
-/// Find `openssl`. Takes saw's environment and the git saw runs, if any. Returns its path, or none.
-pub fn find_openssl(env: &Environment, git: Option<&Path>) -> Option<PathBuf> {
-    let bundled = || git.filter(|_| cfg!(windows)).and_then(|git| bundled_with_git_for_windows(git, &runnable_file));
-    program_on_path("openssl", env).or_else(bundled)
+/// Find `openssl`. Takes saw's environment, the git saw runs and the repositories saw reads.
+/// Returns its path, or none.
+pub fn find_openssl(env: &Environment, git: Option<&Path>, repositories: &[PathBuf]) -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return crate::system_programs::system_program(SYSTEM_PLACES);
+    }
+    let variables = env.variables();
+    let path = variable(variables, PATH).unwrap_or_default();
+    let pathext = variable(variables, PATHEXT).unwrap_or(DEFAULT_PATHEXT);
+    let bundled = git.and_then(|git| bundled_with_git_for_windows(git, &runnable_file));
+    let runnable = |candidate: &str| runnable_file(Path::new(candidate));
+    bundled.or_else(|| on_path_outside(path, pathext, &SearchRules::for_this_process(env), repositories, &runnable))
+}
+
+/// Find `openssl` on a PATH, skipping every folder that is not absolute, is the working folder or
+/// in it, or is in a repository saw reads. Returns the path, or none.
+pub fn on_path_outside(path: &str, pathext: &str, rules: &SearchRules, repositories: &[PathBuf], runnable: &dyn Fn(&str) -> bool) -> Option<PathBuf> {
+    let separator = if rules.windows { ';' } else { ':' };
+    let kept: Vec<&str> = path
+        .split(separator)
+        .filter(|entry| !names_the_working_folder(entry, rules))
+        .filter(|entry| search_folder(entry, rules.windows).is_some_and(|folder| !repositories.iter().any(|repository| is_in_folder(Path::new(folder), repository))))
+        .collect();
+    find_program("openssl", &kept.join(&separator.to_string()), rules.windows, pathext, runnable).map(PathBuf::from)
 }
 
 /// Find the `openssl` a Git for Windows install ships. Takes its git program and the test for a

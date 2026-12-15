@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::network::github::app_installation::Rs256Signer;
+use saw_platform::openssl::key_size::modulus_bytes;
 use saw_platform::openssl::location::{bundled_with_git_for_windows, find_openssl};
 use saw_platform::openssl::rs256::{OpensslSigner, OPENSSL_TIME_LIMIT};
 use saw_platform::programs::on_path::program_on_path;
@@ -30,7 +31,7 @@ fn ran(program: &Path, args: &[&str]) -> Finished {
 fn openssls() -> Vec<PathBuf> {
     let env = Environment::from_process();
     let git = program_on_path("git", &env);
-    let mut found: Vec<PathBuf> = find_openssl(&env, git.as_deref()).into_iter().collect();
+    let mut found: Vec<PathBuf> = find_openssl(&env, git.as_deref(), &[]).into_iter().collect();
     if cfg!(windows) {
         let git = git.expect("git is on PATH");
         for place in [["mingw64", "bin", "openssl.exe"], ["usr", "bin", "openssl.exe"]] {
@@ -55,6 +56,7 @@ fn signs_and_verifies(sandbox: &Isolated, openssl: &Path, index: usize) {
     let signer = OpensslSigner { openssl: Some(openssl.to_path_buf()), timeout: OPENSSL_TIME_LIMIT };
     let signature = signer.sign(&pem, SIGNING_INPUT).unwrap_or_else(|why| panic!("{}: {why}", openssl.display()));
     assert_eq!(signature.len(), 256, "{}", openssl.display());
+    assert_eq!(modulus_bytes(&pem), Some(256));
     let signed = sandbox.file(&format!("{index}/signed"), SIGNING_INPUT).unwrap().display().to_string();
     let signature_file = sandbox.file(&format!("{index}/signature"), &signature).unwrap().display().to_string();
     let verified = ran(openssl, &["dgst", "-sha256", "-verify", &public_text, "-signature", &signature_file, &signed]);
@@ -76,12 +78,15 @@ fn on_windows_the_key_reaches_the_program_through_a_pipe_and_never_its_arguments
     sandbox.file("standin/signature.bin", &[7u8; 256]).unwrap();
     let script = "@echo off\r\necho %*> \"%~dp0args.txt\"\r\ntype \"%~7\" > \"%~dp0key.txt\"\r\ntype \"%~dp0signature.bin\"\r\n";
     let program = sandbox.file("standin/openssl.cmd", script.as_bytes()).unwrap();
-    let key = "-----BEGIN PRIVATE KEY-----\r\nSECRET-KEY-BODY\r\n-----END PRIVATE KEY-----\r\n";
+    let made = sandbox.path("made/key.pem").unwrap();
+    ran(&openssls()[0], &["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", &made.display().to_string()]);
+    let key = std::fs::read_to_string(&made).unwrap();
+    let key = key.as_str();
     let signer = OpensslSigner { openssl: Some(program.clone()), timeout: OPENSSL_TIME_LIMIT };
     assert_eq!(signer.sign(key, SIGNING_INPUT).unwrap(), vec![7u8; 256]);
     let folder = program.parent().unwrap();
     assert_eq!(std::fs::read(folder.join("key.txt")).unwrap(), key.as_bytes());
     let arguments = std::fs::read_to_string(folder.join("args.txt")).unwrap();
     assert!(arguments.contains(r"-sign \\.\pipe\saw-secret-"), "{arguments}");
-    assert!(!arguments.contains("SECRET-KEY-BODY"), "{arguments}");
+    assert!(key.lines().filter(|line| !line.starts_with("-----")).all(|line| !arguments.contains(line)), "{arguments}");
 }

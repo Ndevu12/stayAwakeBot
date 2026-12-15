@@ -53,7 +53,7 @@ fn resolved(case: &Value) -> Value {
         calls.borrow_mut().push(json!([request.method, path, authorization]));
         answer_from(&case["answers"], request)
     };
-    let openssl = OpensslSigner::found(&env, None);
+    let openssl = OpensslSigner::found(&env, None, &[]);
     let signer: &dyn Rs256Signer = if case["signer"] == "openssl" { &openssl } else { &StandInSigner };
     let app = AppMinting { env: &env, fetch: &fetch, signer, now_seconds: case["now"].as_i64().unwrap_or(0) };
     let asker = SystemAsker { timeout: GH_TIME_LIMIT };

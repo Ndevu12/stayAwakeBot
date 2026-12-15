@@ -2,21 +2,26 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_platform::search_paths::SearchRules;
+
 use saw_platform::env::Environment;
 use saw_platform::network::github::app_installation::Rs256Signer;
-use saw_platform::openssl::location::bundled_with_git_for_windows;
+use saw_platform::openssl::key_size::modulus_bytes;
+use saw_platform::openssl::location::{bundled_with_git_for_windows, find_openssl, on_path_outside};
 use saw_platform::openssl::rs256::{OpensslSigner, OPENSSL_TIME_LIMIT};
 use saw_platform::sandbox::Isolated;
 
+/// A PKCS#1 key whose modulus is 256 bytes, which no signer can use.
+const SHAPED_KEY: &str = "-----BEGIN RSA PRIVATE KEY-----\nMIIBCAIBAAKCAQEAwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB\nwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB\nwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB\nwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB\nwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB\nwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwQ==\n-----END RSA PRIVATE KEY-----\n";
 const NOT_A_KEY: &str = "-----BEGIN PRIVATE KEY-----\nTUlJRXZnSUJBREFOQmdrcWhraUc5dzBCQVFFRkFBU0NCS2d3Z2dTa0FnRUFBb0lCQVFD\n-----END PRIVATE KEY-----\n";
 
 fn system_signer() -> Option<OpensslSigner> {
-    let signer = OpensslSigner::found(&Environment::from_process(), None);
+    let signer = OpensslSigner::found(&Environment::from_process(), None, &[]);
     if signer.openssl.is_none() && cfg!(windows) {
-        eprintln!("no openssl on PATH on this Windows machine");
+        eprintln!("no openssl on this Windows machine");
         return None;
     }
-    assert!(signer.openssl.is_some(), "openssl is on PATH off Windows");
+    assert!(signer.openssl.is_some(), "the system's openssl is found off Windows");
     Some(signer)
 }
 
@@ -52,13 +57,64 @@ fn a_key_openssl_refuses_is_named_with_its_reason_and_none_of_the_key() {
     assert!(!why.contains("TUlJRXZnSUJBREFOQmdr"), "{why}");
 }
 
+#[test]
+fn a_one_line_key_openssl_refuses_is_never_echoed() {
+    let _sandbox = Isolated::new("openssl-one-line").unwrap();
+    let Some(signer) = system_signer() else { return };
+    let one_line = "-----BEGIN PRIVATE KEY-----TUlJRXZnSUJBREFOQmdrcWhraUc5dzBCQVFFRkFBU0NC-----END PRIVATE KEY-----";
+    let why = signer.sign(one_line, b"header.payload").unwrap_err();
+    assert!(why.starts_with("openssl refused the private key: "), "{why}");
+    assert!(!why.contains("TUlJRXZnSUJBREFOQmdr"), "{why}");
+    let reason = why.trim_start_matches("openssl refused the private key: ");
+    assert!(reason == "it gave no reason that can be shown" || reason.split("; ").all(|line| line.contains(":error:")), "{why}");
+}
+
+#[test]
+fn the_modulus_size_is_read_from_the_key() {
+    assert_eq!(modulus_bytes(SHAPED_KEY), Some(256));
+    assert_eq!(modulus_bytes(&SHAPED_KEY.replace('\n', "\r\n")), Some(256));
+    assert_eq!(modulus_bytes(NOT_A_KEY), None);
+    assert_eq!(modulus_bytes(""), None);
+    assert_eq!(modulus_bytes(&SHAPED_KEY.replace("RSA PRIVATE KEY", "PRIVATE KEY")), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_repositorys_openssl_on_path_is_never_taken_off_windows() {
+    let sandbox = Isolated::new("openssl-system-only").unwrap();
+    let planted = stand_in(&sandbox, "repo/node_modules/.bin/openssl", "exit 0\n");
+    let path = format!("{}:/usr/bin:/bin", planted.parent().unwrap().display());
+    let env = Environment::from_variables([("PATH".to_string(), path)].into_iter().collect());
+    let found = find_openssl(&env, None, &[]);
+    assert_ne!(found.as_deref(), Some(planted.as_path()));
+    assert!(found.as_deref().is_some_and(|program| program == Path::new("/usr/bin/openssl") || program == Path::new("/bin/openssl")), "{found:?}");
+}
+
+#[test]
+fn path_folders_in_the_working_folder_or_a_repository_are_skipped() {
+    let sandbox = Isolated::new("openssl-path-outside").unwrap();
+    let name = if cfg!(windows) { "openssl.exe" } else { "openssl" };
+    let separator = if cfg!(windows) { ";" } else { ":" };
+    for folder in ["work/node_modules/.bin", "scanned/bin", "tools/bin"] {
+        sandbox.file(&format!("{folder}/{name}"), b"").unwrap();
+    }
+    let root = sandbox.root();
+    let rules = SearchRules { working_folder: Some(root.join("work")), home: root.join("home"), windows: cfg!(windows) };
+    let entries = [root.join("work").join("node_modules").join(".bin"), root.join("scanned").join("bin"), root.join("tools").join("bin")];
+    let path = [".".to_string()].into_iter().chain(entries.iter().map(|entry| entry.display().to_string())).collect::<Vec<_>>().join(separator);
+    let runnable = |candidate: &str| Path::new(candidate).is_file();
+    let found = on_path_outside(&path, ".EXE", &rules, &[root.join("scanned")], &runnable);
+    assert_eq!(found, Some(entries[2].join(name)));
+    assert_eq!(on_path_outside(&entries[..2].iter().map(|entry| entry.display().to_string()).collect::<Vec<_>>().join(separator), ".EXE", &rules, &[root.join("scanned")], &runnable), None);
+}
+
 #[cfg(unix)]
 #[test]
 fn the_key_reaches_openssl_through_a_pipe_and_never_its_arguments() {
     let sandbox = Isolated::new("openssl-pipe").unwrap();
     let program = stand_in(&sandbox, "bin/openssl", "printf '%s\\n' \"$@\" > \"$0.args\"\ncat /dev/fd/3 > \"$0.key\"\ncat > \"$0.data\"\nhead -c 256 /dev/zero\n");
     let signer = OpensslSigner { openssl: Some(program.clone()), timeout: OPENSSL_TIME_LIMIT };
-    let key = "-----BEGIN PRIVATE KEY-----\nSECRET-KEY-BODY\n-----END PRIVATE KEY-----\n";
+    let key = SHAPED_KEY;
     assert_eq!(signer.sign(key, b"header.payload").unwrap(), vec![0u8; 256]);
     let read = |suffix: &str| std::fs::read(format!("{}.{suffix}", program.display())).unwrap();
     assert_eq!(read("key"), key.as_bytes());
@@ -71,9 +127,10 @@ fn the_key_reaches_openssl_through_a_pipe_and_never_its_arguments() {
 #[test]
 fn an_answer_that_is_not_a_signature_is_named() {
     let sandbox = Isolated::new("openssl-malformed").unwrap();
-    let program = stand_in(&sandbox, "bin/openssl", "cat > /dev/null\nprintf 'not a signature'\n");
+    let program = stand_in(&sandbox, "bin/openssl", "cat > /dev/null\nhead -c 255 /dev/zero\n");
     let signer = OpensslSigner { openssl: Some(program), timeout: OPENSSL_TIME_LIMIT };
-    assert_eq!(signer.sign(NOT_A_KEY, b"x").unwrap_err(), "openssl answered 15 bytes, which is not an RS256 signature");
+    assert_eq!(signer.sign(SHAPED_KEY, b"x").unwrap_err(), "openssl answered 255 bytes, not the key's 256-byte RS256 signature");
+    assert_eq!(signer.sign(NOT_A_KEY, b"x").unwrap_err(), "the private key is not an unencrypted RSA key in PEM");
 }
 
 #[cfg(unix)]

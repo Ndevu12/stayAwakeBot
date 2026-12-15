@@ -52,7 +52,7 @@ mod platform {
         let feeder = thread::spawn(move || {
             let _ = writer.write_all(&secret);
         });
-        let done = started(command, &invocation).and_then(|running| awaited(running, &invocation));
+        let done = started(command, &invocation).and_then(|mut running| awaited(&mut running, &invocation));
         drop(reader);
         let _ = feeder.join();
         done
@@ -64,7 +64,7 @@ mod platform {
 mod platform {
     use std::fs::File;
     use std::io::{self, Write};
-    use std::os::windows::io::{FromRawHandle, RawHandle};
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, RawHandle};
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::thread;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -73,6 +73,7 @@ mod platform {
     use windows_sys::Win32::Security::Authorization::ConvertStringSecurityDescriptorToSecurityDescriptorW;
     use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
     use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_OUTBOUND};
+    use windows_sys::Win32::System::IO::CancelSynchronousIo;
     use windows_sys::Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeClientProcessId, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
     };
@@ -82,7 +83,7 @@ mod platform {
     const INSTANCES: u32 = 2;
     const BUFFER: u32 = 64 * 1024;
     const SDDL_REVISION_1: u32 = 1;
-    const WAKE_LIMIT: Duration = Duration::from_secs(2);
+    const STOP_LIMIT: Duration = Duration::from_secs(2);
     static NEXT: AtomicU32 = AtomicU32::new(0);
 
     fn wide(text: &str) -> Vec<u16> {
@@ -132,7 +133,7 @@ mod platform {
 
     /// Hand the secret to the first client of a pipe that is the program saw started.
     fn serve(pipe: File, secret: &[u8], program: u32) {
-        let handle = std::os::windows::io::AsRawHandle::as_raw_handle(&pipe);
+        let handle = pipe.as_raw_handle();
         // SAFETY: the handle is an open pipe instance that `pipe` owns.
         let connected = unsafe { ConnectNamedPipe(handle as _, std::ptr::null_mut()) } != 0 || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
         let mut client = 0u32;
@@ -155,7 +156,7 @@ mod platform {
             pipes.push(instance(&wide_name, index == 0, &owner_only).map_err(RunError::Io)?);
         }
         let invocation = Invocation { args: arguments(&name), ..invocation.clone() };
-        let running = started(command_for(&invocation)?, &invocation)?;
+        let mut running = started(command_for(&invocation)?, &invocation)?;
         let program = running.child.id();
         let servers: Vec<_> = pipes
             .into_iter()
@@ -164,16 +165,24 @@ mod platform {
                 thread::spawn(move || serve(pipe, &secret, program))
             })
             .collect();
-        let done = awaited(running, &invocation);
-        let woken = Instant::now();
+        let done = awaited(&mut running, &invocation);
+        let stopping = Instant::now();
+        let mut all_stopped = true;
         for server in servers {
-            while !server.is_finished() && woken.elapsed() < WAKE_LIMIT {
+            while !server.is_finished() && stopping.elapsed() < STOP_LIMIT {
                 let _ = std::fs::OpenOptions::new().read(true).open(&name);
+                // SAFETY: the handle is the server thread's own, open until it is joined.
+                unsafe { CancelSynchronousIo(server.as_raw_handle() as _) };
                 thread::sleep(Duration::from_millis(5));
             }
             if server.is_finished() {
                 let _ = server.join();
+            } else {
+                all_stopped = false;
             }
+        }
+        if !all_stopped {
+            std::mem::forget(running);
         }
         done
     }

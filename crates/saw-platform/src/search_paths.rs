@@ -101,6 +101,12 @@ pub fn names_the_working_folder(entry: &str, rules: &SearchRules) -> bool {
     Path::new(folder).is_absolute() && is_the_working_folder_or_in_it(Path::new(folder), rules)
 }
 
+/// Tell whether a path is a folder or inside it, both followed to where they lead. Takes the path
+/// and the folder.
+pub fn is_in_folder(path: &Path, folder: &Path) -> bool {
+    holds(&normcase(&real_path(folder)), &normcase(&real_path(path)))
+}
+
 fn is_the_working_folder_or_in_it(folder: &Path, rules: &SearchRules) -> bool {
     let Some(working) = rules.working_folder.as_deref() else { return false };
     let working = normcase(&real_path(working));
