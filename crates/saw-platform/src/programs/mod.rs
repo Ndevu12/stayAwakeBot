@@ -3,6 +3,7 @@
 pub mod locale_text;
 pub mod on_path;
 pub mod printed;
+pub mod secret_pipe;
 pub mod streaming;
 
 pub use std::process::ExitCode;
@@ -182,7 +183,19 @@ pub fn run_in_saws_environment(invocation: &Invocation) -> Result<Finished, RunE
     completed(Command::new(program_to_start(invocation)?), invocation)
 }
 
-fn completed(mut command: Command, invocation: &Invocation) -> Result<Finished, RunError> {
+fn completed(command: Command, invocation: &Invocation) -> Result<Finished, RunError> {
+    awaited(started(command, invocation)?, invocation)
+}
+
+struct Running {
+    child: std::process::Child,
+    feeder: Option<thread::JoinHandle<()>>,
+    stdout: Drained,
+    stderr: Drained,
+    started: Instant,
+}
+
+fn started(mut command: Command, invocation: &Invocation) -> Result<Running, RunError> {
     command.args(invocation.arguments());
     if let Some(cwd) = &invocation.cwd {
         command.current_dir(cwd);
@@ -199,24 +212,27 @@ fn completed(mut command: Command, invocation: &Invocation) -> Result<Finished, 
     });
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
-    let started = Instant::now();
+    Ok(Running { child, feeder, stdout, stderr, started: Instant::now() })
+}
+
+fn awaited(mut running: Running, invocation: &Invocation) -> Result<Finished, RunError> {
     let status = loop {
-        if let Some(status) = child.try_wait().map_err(RunError::Io)? {
+        if let Some(status) = running.child.try_wait().map_err(RunError::Io)? {
             break status;
         }
-        if started.elapsed() >= invocation.timeout {
-            let _ = child.kill();
-            let _ = child.wait();
+        if running.started.elapsed() >= invocation.timeout {
+            let _ = running.child.kill();
+            let _ = running.child.wait();
             return Err(RunError::TimedOut(invocation.timeout));
         }
         thread::sleep(POLL);
     };
-    drop(feeder);
-    let deadline = started + invocation.timeout;
+    drop(running.feeder);
+    let deadline = running.started + invocation.timeout;
     Ok(Finished {
         code: status.code(),
-        stdout: collected(stdout, deadline, invocation.timeout)?,
-        stderr: collected(stderr, deadline, invocation.timeout)?,
+        stdout: collected(running.stdout, deadline, invocation.timeout)?,
+        stderr: collected(running.stderr, deadline, invocation.timeout)?,
     })
 }
 

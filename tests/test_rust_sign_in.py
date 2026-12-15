@@ -8,7 +8,9 @@ import email.message
 import io
 import json
 import os
+import shutil
 import stat
+import subprocess
 import unittest
 import urllib.error
 import urllib.request
@@ -175,18 +177,20 @@ def _key_components(pem):
     return 1, 1, 1
 
 
-def main_resolved(env, answers):
-    """Run main's `resolve_token` under an environment and API answers. Takes them. Returns what the
-    probe answers for it."""
+def main_resolved(env, answers, signing=True):
+    """Run main's `resolve_token` under an environment and API answers, its RSA step stood in for
+    unless `signing` is off. Takes them. Returns what the probe answers for it."""
     calls, stderr = [], io.StringIO()
     github_app._cache.clear()
     github_app._owner_installation.clear()
-    with mock.patch.dict(os.environ, env, clear=True), \
-            mock.patch.object(urllib.request, "urlopen", _answering(answers, calls)), \
-            mock.patch.object(jwt, "_rsa_components", _key_components), \
-            mock.patch.object(jwt, "_sign", return_value=b"stand-in signature"), \
-            mock.patch.object(github_app.time, "time", return_value=float(NOW)), \
-            contextlib.redirect_stderr(stderr):
+    with contextlib.ExitStack() as stack:
+        if signing:
+            stack.enter_context(mock.patch.object(jwt, "_rsa_components", _key_components))
+            stack.enter_context(mock.patch.object(jwt, "_sign", return_value=b"stand-in signature"))
+        stack.enter_context(mock.patch.dict(os.environ, env, clear=True))
+        stack.enter_context(mock.patch.object(urllib.request, "urlopen", _answering(answers, calls)))
+        stack.enter_context(mock.patch.object(github_app.time, "time", return_value=float(NOW)))
+        stack.enter_context(contextlib.redirect_stderr(stderr))
         token, source = auth.resolve_token()
     return {"token": token if token is None else str(token), "source": source,
             "reported": stderr.getvalue().splitlines(), "calls": calls}
@@ -254,6 +258,48 @@ class SignInMatchesMain(ProbeCase):
                     expected.append({"hint": auth.no_credential_hint(action), "installed": auth.gh_installed()})
                 requests.append({"ask": "hint", "env": env, "action": action})
         self.assertEqual(self.probe(requests), expected)
+
+
+OPENSSL = shutil.which("openssl")
+
+
+@unittest.skipIf(os.name == "nt" or OPENSSL is None, "the stand-in GitHub CLIs are shell scripts, and keys are made with openssl")
+class OpensslSignsAsMain(ProbeCase):
+    """The App's JWT signed through openssl is main's own signed JWT, byte for byte, for the same key
+    and clock, whether the key comes from the variable, the key file or the App's file."""
+    package = "saw-platform"
+    example = "sign_in_probe"
+
+    def _key(self, name, *options):
+        path = self.work / name
+        subprocess.run([OPENSSL, "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(path)],
+                       check=True, capture_output=True, env=dict(os.environ))
+        if options:
+            subprocess.run([OPENSSL, "pkey", "-in", str(path), "-out", str(path), *options], check=True, capture_output=True,
+                           env=dict(os.environ))
+        return path.read_text(encoding="ascii")
+
+    def test_the_signed_jwt_is_mains_byte_for_byte(self):
+        pkcs8, pkcs1 = self._key("pkcs8.pem"), self._key("pkcs1.pem", "-traditional")
+        minted = {"POST /app/installations/42/access_tokens": _token_answer(MINTED)}
+        app_file = json.dumps({"app_id": "12", "private_key_pem": pkcs8, "installation_id": "42"}).encode()
+        cases = {
+            "key in the variable": ({"GH_APP_ID": "7", "GH_APP_PRIVATE_KEY": pkcs8, "GH_APP_INSTALLATION_ID": "42"}, {}),
+            "key file": ({"GH_APP_ID": "7", "GH_APP_PRIVATE_KEY_PATH": "{home}/key.pem", "GH_APP_INSTALLATION_ID": "42"},
+                         {"key.pem": pkcs1.replace("\n", "\r\n").encode()}),
+            "App file": ({}, {".config/saw/github-app.json": app_file}),
+        }
+        requests, expected = [], []
+        for name, (variables, files) in cases.items():
+            homes = [SignInMatchesMain._home(self, side, name, GH_SIGNED_IN, files) for side in ("main", "rust")]
+            envs = [{**SignInMatchesMain._env(self, home, variables), "PATH": f"{home / 'bin'}{os.pathsep}{Path(OPENSSL).parent}"}
+                    for home in homes]
+            expected.append(main_resolved(envs[0], minted, signing=False))
+            requests.append({"ask": "resolve", "env": envs[1], "answers": minted, "now": NOW, "signer": "openssl"})
+        for name, want, got in zip(cases, expected, self.probe(requests)):
+            with self.subTest(name):
+                self.assertEqual(got, want)
+                self.assertTrue(got["calls"] and got["calls"][0][2].startswith("Bearer ey"), got)
 
 
 if __name__ == "__main__":

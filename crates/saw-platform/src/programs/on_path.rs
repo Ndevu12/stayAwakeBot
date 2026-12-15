@@ -73,6 +73,7 @@ fn names(name: &str, windows: bool, pathext: &str) -> Vec<String> {
     extensions.iter().map(|extension| format!("{name}{extension}")).collect()
 }
 
-fn runnable_file(candidate: &Path) -> bool {
+/// Tell whether a path is a file this process may run. Takes the path.
+pub fn runnable_file(candidate: &Path) -> bool {
     std::fs::metadata(candidate).is_ok_and(|found| found.is_file()) && is_runnable(candidate)
 }

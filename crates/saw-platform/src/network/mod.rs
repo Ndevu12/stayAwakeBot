@@ -86,7 +86,8 @@ pub fn curl_version(printed: &str) -> Option<(u32, u32, u32)> {
     Some((parts.next()??, parts.next()??, parts.next().flatten().unwrap_or(0)))
 }
 
-fn minimal_env() -> BTreeMap<OsString, OsString> {
+/// Return the environment a system program is given: the Windows system root alone.
+pub(crate) fn minimal_env() -> BTreeMap<OsString, OsString> {
     crate::env::process_environment().into_iter().filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot")).collect()
 }
 

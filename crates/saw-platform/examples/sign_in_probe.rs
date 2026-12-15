@@ -1,5 +1,5 @@
-//! Answer GitHub sign-in questions given as JSON lines, with GitHub's API and the App's signer stood
-//! in for. Used to compare with `main`.
+//! Answer GitHub sign-in questions given as JSON lines, with GitHub's API stood in for and the App's
+//! signer stood in for unless a case asks for openssl. Used to compare with `main`.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -10,6 +10,7 @@ use saw_platform::network::github::app_installation::{AppMinting, Rs256Signer};
 use saw_platform::network::github::sign_in::{gh_installed, no_credential_hint, resolve_token, GH_TIME_LIMIT, GITHUB_HOST};
 use saw_platform::network::github::API;
 use saw_platform::network::{NetworkError, Request, Response};
+use saw_platform::openssl::rs256::OpensslSigner;
 use saw_platform::programs::SystemAsker;
 use serde_json::{json, Value};
 
@@ -52,7 +53,9 @@ fn resolved(case: &Value) -> Value {
         calls.borrow_mut().push(json!([request.method, path, authorization]));
         answer_from(&case["answers"], request)
     };
-    let app = AppMinting { env: &env, fetch: &fetch, signer: &StandInSigner, now_seconds: case["now"].as_i64().unwrap_or(0) };
+    let openssl = OpensslSigner::found(&env, None);
+    let signer: &dyn Rs256Signer = if case["signer"] == "openssl" { &openssl } else { &StandInSigner };
+    let app = AppMinting { env: &env, fetch: &fetch, signer, now_seconds: case["now"].as_i64().unwrap_or(0) };
     let asker = SystemAsker { timeout: GH_TIME_LIMIT };
     let found = resolve_token(&env, &asker, &app, GITHUB_HOST);
     json!({
