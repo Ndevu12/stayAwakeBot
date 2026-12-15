@@ -36,9 +36,7 @@ pub fn settled_path(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Name the per-process path a whole path leads through, following each link along it the way
-/// `settled_path` does. Takes the path. Returns the first per-process path met, with the rest of
-/// the path after it, or none for a path that leads through none or could not be followed.
+/// The first per-process path a whole path leads through, with the rest of the path after it.
 #[cfg(unix)]
 pub fn per_process_path_reached(path: &Path) -> Option<PathBuf> {
     match walk(path) {
@@ -136,8 +134,7 @@ pub fn settled_path(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Name the per-process path a whole path leads through. Takes the path. Returns none: no path on
-/// this system is seen differently by each process.
+/// The per-process path a whole path leads through.
 #[cfg(not(unix))]
 pub fn per_process_path_reached(_path: &Path) -> Option<PathBuf> {
     None

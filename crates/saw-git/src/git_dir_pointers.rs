@@ -1,7 +1,4 @@
-//! Reads a repository's git directory pointers: the `.git` file's `gitdir: ` pointer and the
-//! `commondir` pointer. The credential check reads them in canonical form only, with the git
-//! directory itself: a part in any other form is an unknown, never a guess at git's reading. The
-//! would-wait probe reads them exactly the way git reads them.
+//! Reads the `.git` file and `commondir` pointers.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,16 +52,7 @@ pub fn is_git_directory(git_dir: &Path) -> bool {
     canonical_head(&git_dir.join("HEAD")) && searchable_folder(&common.join("objects")) && searchable_folder(&common.join("refs"))
 }
 
-/// Name the git directory a `.git` file points at, read the way git 2.56.1 reads it (git/git tag
-/// v2.56.1, commit 766ce5124ba6, `setup.c`). `read_gitfile_raw` (lines 1005-1060) takes only a
-/// regular file of at most 1 MiB (1007, 1025), requires the exact `gitdir: ` prefix (1045), strips
-/// every final carriage return and line feed (1049), refuses a file with nothing after the prefix
-/// (1051) and keeps the rest byte for byte (1055). `read_gitfile_gently` (964-996) then reads it to
-/// its first NUL, the end of a C string, and joins a relative target to the folder holding the file
-/// (975-980): a target that is empty before the NUL names that folder. A `.git` file reaching a
-/// path each process sees as its own is git's null input, a pipe or a descriptor git lacks, never
-/// a regular file. Takes the `.git` file. Returns the git directory, or none where git finds no
-/// pointer in the file or the git directory is reached through a path each process sees as its own.
+/// The git directory a `.git` file points at, in git's reading.
 pub fn gitfile_target_as_git_reads(dot_git: &Path) -> Option<PathBuf> {
     if !seen_alike_by_git(dot_git) {
         return None;
@@ -77,18 +65,7 @@ pub fn gitfile_target_as_git_reads(dot_git: &Path) -> Option<PathBuf> {
     joined(dot_git.parent()?, before_first_nul(target)).filter(|git_dir| seen_alike_by_git(git_dir))
 }
 
-/// Name the common git directory of a git directory, read the way git 2.56.1 reads `commondir`
-/// (git/git tag v2.56.1, commit 766ce5124ba6, `setup.c` `get_common_dir_noenv`, lines 321-348).
-/// Anything `lstat` finds at the name counts: it is present (328, `dir.c` `file_exists`
-/// 3191-3195). git dies when it cannot read it or it is empty (329-330). Every final carriage
-/// return and line feed is stripped (331-333), and the rest is read to its first NUL, the end of a
-/// C string (334-339). A relative target, an empty one included, is joined to the git directory
-/// (336-338). Takes the git directory. Returns the common directory, the git directory itself when
-/// nothing is at `commondir`, or none where git dies. A pointer that is not a regular file, or is
-/// over 1 MiB, is none too. A pointer reaching a path each process sees as its own is git's null
-/// input, read empty, a pipe git waits on or dies reading, or a descriptor git lacks: none, and the
-/// would-wait probe tells the wait apart before reading. A common directory reached through such a
-/// path is none too.
+/// The common directory a `commondir` names, in git's reading.
 pub fn common_dir_as_git_reads(git_dir: &Path) -> Option<PathBuf> {
     let pointer = git_dir.join("commondir");
     if fs::symlink_metadata(&pointer).is_err() {
@@ -104,8 +81,7 @@ pub fn common_dir_as_git_reads(git_dir: &Path) -> Option<PathBuf> {
     joined(git_dir, before_first_nul(without_final_line_ends(&bytes))).filter(|common| seen_alike_by_git(common))
 }
 
-/// Tell whether git, run by saw, reaches the same file at a path that saw reaches: true unless the
-/// path leads through one each process sees as its own. Takes the path. Returns the answer.
+/// True unless the path leads through one each process sees as its own.
 fn seen_alike_by_git(path: &Path) -> bool {
     per_process_path_reached(path).is_none()
 }

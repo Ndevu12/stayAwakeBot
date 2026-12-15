@@ -11,9 +11,7 @@ use saw_platform::files::{Follow, head_and_tail};
 
 pub const MAX_WAIT_FILES: usize = 256;
 
-/// Tell whether every git command in a repository would wait on its configuration, or on the
-/// `HEAD` or `commondir` of its git directory. Takes the git handle and the repository. Returns the
-/// answer, false when it cannot be said.
+/// Whether every git command in a repository would wait on its configuration, `HEAD` or `commondir`.
 pub fn config_waits(git: &Git, start: &Path) -> bool {
     let Some(git_dir) = plain_git_dir(start) else { return false };
     match git_would_treat_as_git_directory(&git_dir) {
@@ -46,13 +44,7 @@ enum GitDirectoryReading {
     NotOne,
 }
 
-/// Read a folder in the order git 2.56.1's `is_git_directory` reads it (git/git tag v2.56.1, commit
-/// 766ce5124ba6, `setup.c` 413-451), deciding from file metadata alone, with no file opened.
-/// `validate_headref` (350-400) looks at `HEAD` with `lstat` and opens anything but a link (373):
-/// opening a pipe waits for a writer. The `commondir` reader opens anything `lstat` finds, a link
-/// followed (328-329, `strbuf.c` `strbuf_read_file` 776-794). git's discovery reads a git directory
-/// this way before it checks the folder's owner (1641 before 1677, 1700 before 1705). Takes the
-/// folder. Returns what git finds.
+/// What git's `is_git_directory` finds in a folder.
 fn git_would_treat_as_git_directory(path: &Path) -> GitDirectoryReading {
     let head = path.join("HEAD");
     if is_pipe_at_name(&head) {
@@ -97,9 +89,7 @@ fn followed(pointer: &Path, prefix: &str) -> Option<PathBuf> {
     fs::canonicalize(pointer.parent()?.join(value)).ok()
 }
 
-/// Tell whether a path is a git directory, for the scan, the planner and the exec surface. The
-/// would-wait probe reads a git directory the way git does, through its own reader. Takes the
-/// path. Returns the answer.
+/// Whether a path is a git directory, read as main reads it.
 pub fn is_git_directory(path: &Path) -> bool {
     let common = if fs::symlink_metadata(path.join("commondir")).is_ok() {
         followed(&path.join("commondir"), "")
@@ -121,20 +111,13 @@ fn valid_head(head: &Path) -> bool {
     matches!(word.len(), 40 | 64) && word.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// The most bytes of `HEAD` git reads: its 256-byte buffer, less the NUL that ends it.
+/// The most bytes of `HEAD` git reads.
 const MOST_HEAD_BYTES_READ: u64 = 255;
 
-/// The first hex digits of a detached `HEAD`: a SHA-1 id, the shortest id git reads.
+/// The hex digits that start a detached `HEAD`.
 const SHORTEST_ID_DIGITS: usize = 40;
 
-/// Tell whether git 2.56.1's `validate_headref` accepts a `HEAD` (git/git tag v2.56.1, commit
-/// 766ce5124ba6, `setup.c` 350-400). A link is accepted when it points into `refs/` (363-368).
-/// Anything else is opened and its first 255 bytes read (374-381): a symbolic ref is `ref:`, any
-/// run of git's whitespace, then `refs/` (386-391). git's whitespace is tab, line feed, carriage
-/// return and space alone (`sane-ctype.h` 40, `ctype.c` 21-23). A detached `HEAD` is one whose
-/// first 40 bytes are hex digits of either case, whatever follows them (396-397, `hex.c`
-/// `get_oid_hex_any` 43-51 and `get_hash_hex_algop` 8-19, `hex-ll.c` `hexval_table`). Takes the
-/// `HEAD`, never a pipe. Returns the answer.
+/// Whether git's `validate_headref` accepts a `HEAD`.
 fn git_accepts_head(head: &Path) -> bool {
     if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
         return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
@@ -159,14 +142,7 @@ enum GitOpens {
     SharedFile,
 }
 
-/// Tell what git, run by saw, meets when it opens a path to read it. Through a path each process
-/// sees as its own git reaches its own descriptors: saw runs git with the null device as input,
-/// its output into a pipe saw reads, and its error output into a pipe or the null device
-/// (`saw-platform` `programs::completed` and `programs::streaming::start`). git 2.56.1 opening its
-/// own output waits: its read end gets nothing until git writes. Its error output waits only where
-/// it is a pipe, and not every command has it there. The system resolves the rest of the path the
-/// same way for saw and for git: a path that does not resolve for saw, such as one ending in `/`,
-/// does not resolve for git either. Takes the path. Returns what git meets.
+/// What git, run by saw, meets when it opens a path to read it.
 fn git_opens(path: &Path) -> GitOpens {
     match crate::settled_paths::per_process_path_reached(path) {
         Some(reached) if names_git_standard_output(&reached) && fs::metadata(path).is_ok_and(|found| !found.is_dir()) => GitOpens::AWait,
@@ -176,9 +152,7 @@ fn git_opens(path: &Path) -> GitOpens {
     }
 }
 
-/// Tell whether a per-process path is the standard output of the process opening it: `/dev/stdout`,
-/// or descriptor 1 under `/dev/fd`, `/proc/self/fd` or `/proc/thread-self/fd`. Only Linux opens
-/// a pipe for reading through it. Takes the path. Returns the answer.
+/// Whether a per-process path is the opening process's standard output (Linux only).
 #[cfg(target_os = "linux")]
 fn names_git_standard_output(reached: &Path) -> bool {
     use std::path::Component;
