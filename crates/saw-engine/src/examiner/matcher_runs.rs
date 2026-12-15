@@ -1,0 +1,77 @@
+//! Runs every matcher a target's signatures name over it, each until it reads every file it can,
+//! and records what a matcher's pass left unread.
+
+use std::collections::HashMap;
+
+use saw_detect::matchers::{Matcher, MatcherError, Target};
+use saw_detect::signatures::{Signature, Signatures};
+use saw_git::stalls_recorded;
+use saw_model::finding::Finding;
+
+use crate::examiner::matchers::MatcherSet;
+
+/// A target the matchers can be run over again without a file one of them could not read.
+pub trait Examined: Target + Sized {
+    /// How much the target's records held at one moment.
+    type Mark: Copy;
+
+    /// Return the target read in full, or None for one read in full already.
+    fn unnarrowed(&self) -> Option<Self>;
+
+    /// Mark how much the target's records hold. Returns the mark.
+    fn mark(&self) -> Self::Mark;
+
+    /// Drop what the target recorded after a mark. Takes the mark.
+    fn rewind(&self, mark: Self::Mark);
+
+    /// Leave a file out of every reading of the target. Takes its name.
+    fn set_aside(&self, name: String);
+
+    /// Tell whether a file is left out of every reading of the target. Takes its name. Returns it.
+    fn is_set_aside(&self, name: &str) -> bool;
+}
+
+/// What the matchers found in a target: each matcher's findings, and the matchers in the order the
+/// signatures name them.
+pub struct MatcherFindings {
+    pub order: Vec<String>,
+    pub by_matcher: HashMap<String, Vec<Finding>>,
+}
+
+/// Run every matcher the signatures name over a target, recording each git command a pass did not
+/// run under the matcher's name. Takes the target, the matchers and the signatures. Returns them.
+pub fn run_matchers<T: Examined>(target: &T, matchers: &MatcherSet, signatures: &Signatures) -> MatcherFindings {
+    let order: Vec<String> = signatures.groups().iter().map(|(name, _)| name.clone()).collect();
+    let mut by_matcher = HashMap::new();
+    let mut whole: Option<Option<T>> = None;
+    for name in &order {
+        let Some(matcher) = matchers.get(name) else { continue };
+        let reads = if matcher.partitionable() { target } else { whole.get_or_insert_with(|| target.unnarrowed()).as_ref().unwrap_or(target) };
+        let (found, stalled) = stalls_recorded(|| findings_of(matcher, reads, signatures.for_matcher(name)));
+        for why in stalled {
+            reads.record_unread(format!("{name}: {why}"));
+        }
+        by_matcher.insert(name.clone(), found);
+    }
+    MatcherFindings { order, by_matcher }
+}
+
+/// Run one matcher over a target, setting aside each file it cannot read and running it again.
+/// Takes the matcher, the target and the signatures it is served. Returns its findings.
+fn findings_of<T: Examined>(matcher: &dyn Matcher, target: &T, served: &[Signature]) -> Vec<Finding> {
+    loop {
+        let mark = target.mark();
+        match matcher.scan(target, served) {
+            Ok(found) => return found.into_iter().map(|matched| Finding { matched_text: matched.matched_text, ..matched.finding }).collect(),
+            Err(MatcherError::Unreadable { path, error }) if !target.is_set_aside(&path) => {
+                target.rewind(mark);
+                target.record_unread(format!("{}: {path}: {error}", matcher.handles()));
+                target.set_aside(path);
+            }
+            Err(error) => {
+                target.record_unread(format!("{}: {error}", matcher.handles()));
+                return Vec::new();
+            }
+        }
+    }
+}
