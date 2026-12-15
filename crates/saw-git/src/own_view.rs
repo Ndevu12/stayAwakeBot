@@ -75,11 +75,11 @@ impl<'a> OwnView<'a> {
         self.finished(&request).filter(Finished::succeeded).map(|done| done.stdout)
     }
 
-    /// Run one read-only command in the repository, as main's `run` does under its untrusted
-    /// context. Takes the arguments and the bytes to write, None for none. Returns what git did, or
-    /// None when it could not run.
-    pub(crate) fn untrusted(&self, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Finished> {
+    /// Run one read-only command against one git folder, or the repository's own for None. Takes
+    /// the folder, the arguments and the bytes to write. Returns what git did, or None.
+    pub(crate) fn untrusted_in(&self, git_dir: Option<&Path>, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Finished> {
         let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
+        request.git_dir = git_dir;
         request.stdin = stdin;
         self.finished(&request)
     }
@@ -87,6 +87,12 @@ impl<'a> OwnView<'a> {
     /// Run one read-only command that must succeed, as main's `answer` does. Takes the arguments.
     /// Returns its output read as text, or None when git could not answer.
     pub(crate) fn answer(&self, args: &[&str]) -> Option<String> {
-        self.untrusted(args, None).filter(Finished::succeeded).map(|done| decoded_text(&done.stdout))
+        self.answer_in(None, args)
+    }
+
+    /// Run one read-only command that must succeed against one git folder, or the repository's own
+    /// for None. Takes the folder and the arguments. Returns its output read as text, or None.
+    pub(crate) fn answer_in(&self, git_dir: Option<&Path>, args: &[&str]) -> Option<String> {
+        self.untrusted_in(git_dir, args, None).filter(Finished::succeeded).map(|done| decoded_text(&done.stdout))
     }
 }
