@@ -64,9 +64,7 @@ pub fn shown_path(path: &Path, root: &Path, home: &Path) -> SurrogateText {
     relative_to(&normpath(path), &normpath(root)).unwrap_or_else(|| first_replaced(&shown_text(path).code_points(), &shown_text(home).code_points(), '~'))
 }
 
-/// Replace the first place a run of text appears in a text, as `str.replace` with a count of one
-/// does. Takes the text, the run and the character it becomes. Returns the text, every code point
-/// kept.
+/// Replace the first run of text in a text with one character, as `str.replace(run, with, 1)` does.
 fn first_replaced(text: &[u32], run: &[u32], with: char) -> SurrogateText {
     let at = if run.is_empty() { Some(0) } else { text.windows(run.len()).position(|window| window == run) };
     let Some(at) = at else { return SurrogateText::from_code_points(text.to_vec()) };

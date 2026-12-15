@@ -13,9 +13,7 @@ pub fn normpath(path: &Path) -> PathBuf {
     python_paths::normpath(path)
 }
 
-/// Expand a leading `~` or `~user` as `os.path.expanduser` does. Takes the value and the home
-/// folder a bare `~` names, or none. Returns the expanded path, or the value itself for a home not
-/// found.
+/// Expand a leading `~` or `~user` as `os.path.expanduser` does, the value kept for a home not found.
 pub fn expanded_user(value: &Path, home: Option<&Path>) -> PathBuf {
     let text = path_text(value);
     let bare = text.view().is("~") || text.view().starts_with("~/");
