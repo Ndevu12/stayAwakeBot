@@ -1,5 +1,6 @@
 //! Answers questions about the global install trees the check reads, to compare with `main`.
 
+use std::rc::Rc;
 use std::ffi::OsString;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -30,9 +31,9 @@ fn audit_document(host: &HostFacts, held_by_us: &dyn Fn(&Path) -> bool, working_
     let database = host.environment.get("SAW_ADVISORY_CACHE_DIR").map(PathBuf::from).ok_or("SAW_ADVISORY_CACHE_DIR")?;
     let stores = Box::new(move |signatures: &[Signature]| {
         let (folder, reported) = (database.clone(), database.clone());
-        AdvisoryStore::new(signatures, Box::new(move || load_corpus(&folder).corpus), Box::new(move || Ok(CacheStatus::Absent { cache_dir: reported.clone() })))
+        AdvisoryStore::new(signatures, Box::new(move || load_corpus(&folder).corpus.map(|corpus| corpus.map(Rc::new))), Box::new(move || Ok(CacheStatus::Absent { cache_dir: reported.clone() })))
     });
-    let audit = global_tree_audit(Corroborators::new(Box::new(|_| false)), policy.signatures(), stores, path_text(&host.home));
+    let audit = global_tree_audit(Corroborators::new(Box::new(|_| Ok(false))), policy.signatures(), stores, path_text(&host.home));
     let parts = GlobalTreeParts { audit: &audit, signatures: policy.signatures(), held_by_us };
     to_string(&as_document(&[global_install_tree_outcome(host, &parts)], ""), Style::INDENTED).map_err(|error| error.to_string())
 }
