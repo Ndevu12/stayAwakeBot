@@ -7,7 +7,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_git::exec_surface::{Runs, exec_keys, read_exec_surface, rule_for};
-use saw_git::{Context, Folders, Git, Request, own};
+use saw_git::{Folders, Git};
+
+mod support;
 use saw_platform::sandbox::Isolated;
 
 fn git_in(isolated: &Isolated) -> Git {
@@ -16,8 +18,7 @@ fn git_in(isolated: &Isolated) -> Git {
 }
 
 fn init(git: &Git, repo: &Path) {
-    own(repo);
-    git.output(&Request::new(Context::SawOwned, Some(repo), &["init", "-q"])).unwrap();
+    support::fixture_git(&git.inherited, repo, &["init", "-q"], &[]);
 }
 
 #[test]
@@ -82,11 +83,11 @@ fn named(folder: &Path, name: &[u8]) -> PathBuf {
     folder.join(std::ffi::OsStr::from_bytes(name))
 }
 
-/// Run git in a repository saw made, failing the test when git fails.
+/// Run git in a test repository, failing the test when git fails.
 fn run_git(git: &Git, repo: &Path, args: &[&str], paths: &[&[u8]]) {
-    let mut request = Request::new(Context::SawOwned, Some(repo), args);
-    request.paths = paths.iter().map(|path| path.to_vec()).collect();
-    git.output(&request).unwrap();
+    use std::os::unix::ffi::OsStrExt;
+    let paths: Vec<&std::ffi::OsStr> = paths.iter().map(|path| std::ffi::OsStr::from_bytes(path)).collect();
+    support::fixture_git(&git.inherited, repo, args, &paths);
 }
 
 #[test]

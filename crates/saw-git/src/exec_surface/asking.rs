@@ -8,7 +8,10 @@ use saw_platform::files::exact_paths::from_code_points;
 use saw_platform::sandbox::paths::tidy;
 use saw_utils::encodings::surrogate_escape::decoded;
 use saw_platform::programs::Finished;
-use crate::{Context, Request};
+use crate::calls::{
+    CONFIG_HOOKS_PATHS, CONFIG_HOOKS_PATHS_WITH_SCOPES, CONFIG_LIST_WITH_SCOPES, LS_FILES_STAGE, REV_PARSE_IS_BARE, REV_PARSE_IS_BARE_AND_TOP_LEVEL,
+};
+use crate::{Call, Request};
 
 const REPOSITORY_SCOPES: &[&[u8]] = &[b"local", b"worktree"];
 const HOOKS_PATH: &[u8] = b"core.hookspath";
@@ -35,10 +38,9 @@ fn path_of(bytes: &[u8]) -> PathBuf {
 }
 
 impl Reader<'_> {
-    /// Run one read-only git command in a place. Takes the place and the arguments. Returns what
-    /// git did, or none when it gave no answer.
-    fn asked(&self, place: &Path, args: &[&str]) -> Option<Finished> {
-        let request = Request::new(Context::Untrusted, Some(place), args);
+    /// Make one call in a place.
+    fn asked(&self, place: &Path, call: Call) -> Option<Finished> {
+        let request = Request::new(Some(place), call);
         match self.pass {
             Some(pass) => self.git.run_in(pass, &request),
             None => self.git.run(&request),
@@ -46,27 +48,26 @@ impl Reader<'_> {
         .ok()
     }
 
-    /// Run one read-only git command that must succeed. Takes the place and the arguments. Returns
-    /// its standard output, or none.
-    fn output_of(&self, place: &Path, args: &[&str]) -> Option<Vec<u8>> {
-        self.asked(place, args).filter(Finished::succeeded).map(|done| done.stdout)
+    /// Read the standard output of one call in a place that must succeed.
+    fn output_of(&self, place: &Path, call: Call) -> Option<Vec<u8>> {
+        self.asked(place, call).filter(Finished::succeeded).map(|done| done.stdout)
     }
 
     /// Ask git what it reads for the repository view at a place. Takes a working tree, or a git
     /// folder for a repository with none. Returns the answer, one that says git runs nothing when git
     /// refuses the repository, or none when git did not give one.
     pub fn repository_settings(&self, place: &Path) -> Option<RepositorySettings> {
-        let toplevel = match self.output_of(place, &["rev-parse", "--is-bare-repository", "--show-toplevel"]) {
+        let toplevel = match self.output_of(place, REV_PARSE_IS_BARE_AND_TOP_LEVEL.call()) {
             Some(state) => state.split(|b| *b == b'\n').nth(1).filter(|line| !line.is_empty()).map(path_of),
             None => {
-                let bare = self.asked(place, &["rev-parse", "--is-bare-repository"])?;
+                let bare = self.asked(place, REV_PARSE_IS_BARE.call())?;
                 if !bare.succeeded() {
                     return Some(RepositorySettings::default());
                 }
                 None
             }
         };
-        let listed = self.output_of(place, &["config", "--list", "--show-origin", "--show-scope", "-z"])?;
+        let listed = self.output_of(place, CONFIG_LIST_WITH_SCOPES.call())?;
         let mut files: Vec<PathBuf> = Vec::new();
         let mut sets_hooks_path = false;
         let fields: Vec<&[u8]> = listed.split(|b| *b == 0).collect();
@@ -83,10 +84,10 @@ impl Reader<'_> {
         }
         let mut hooks_paths = Vec::new();
         if sets_hooks_path {
-            let expanded = match self.output_of(place, &["config", "--type=path", "--show-scope", "-z", "--get-all", "core.hookspath"]) {
+            let expanded = match self.output_of(place, CONFIG_HOOKS_PATHS_WITH_SCOPES.call()) {
                 Some(expanded) => expanded,
                 None => {
-                    let unset = self.asked(place, &["config", "--type=path", "--get-all", "core.hookspath"])?;
+                    let unset = self.asked(place, CONFIG_HOOKS_PATHS.call())?;
                     if unset.code != Some(1) {
                         return None;
                     }
@@ -106,7 +107,7 @@ impl Reader<'_> {
     /// Ask git which paths its index records as submodules. Takes a working tree. Returns the paths,
     /// relative to it, or none when git did not answer.
     pub fn gitlinks(&self, place: &Path) -> Option<Vec<PathBuf>> {
-        let listed = self.output_of(place, &["ls-files", "--stage", "-z"])?;
+        let listed = self.output_of(place, LS_FILES_STAGE.call())?;
         let found = listed
             .split(|b| *b == 0)
             .filter_map(|record| {

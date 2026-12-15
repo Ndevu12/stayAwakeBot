@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{Context, Git, Pass, Request};
+use crate::calls::REV_PARSE_GIT_PATH;
+use crate::{Git, Pass, Request};
 use saw_platform::sandbox::paths::real_path;
 
 /// Ask a repository where it executes from, as main's `exec_paths` does. Takes the git handle, the
@@ -13,7 +14,7 @@ pub fn exec_paths(git: &Git, pass: Option<&Pass>, repo: &Path) -> Vec<PathBuf> {
     let root = real_path(repo);
     let mut found = Vec::new();
     for what in ["hooks", "config"] {
-        let request = Request::new(Context::Untrusted, Some(repo), &["rev-parse", "--git-path", what]);
+        let request = Request::new(Some(repo), REV_PARSE_GIT_PATH.with(&[what]));
         let answer = match pass {
             Some(pass) => git.run_in(pass, &request),
             None => git.run(&request),

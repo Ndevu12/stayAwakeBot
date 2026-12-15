@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use saw_utils::program_text::{decoded_text, split_lines, stripped, words};
 
+use crate::calls::{CAT_FILE_BATCH_CHECK, CONFIG_MATCHING};
 use crate::own_view::OwnView;
 use crate::stored::by_path::StoredEntry;
 
@@ -13,7 +14,7 @@ const FETCHES_ON_DEMAND: &str = r"^(remote\..*\.promisor|extensions\.partialclon
 /// Ask whether a repository holds the objects it names. Takes the view. Returns False when it would
 /// reach a remote for them, or when the question could not be answered.
 pub fn holds_its_objects(view: &OwnView) -> bool {
-    let named = view.run(&["config", "--get-regexp", FETCHES_ON_DEMAND], &BTreeMap::new());
+    let named = view.run(CONFIG_MATCHING.with(&[FETCHES_ON_DEMAND]), &BTreeMap::new());
     named.is_some_and(|done| stripped(&decoded_text(&done.stdout)).is_empty())
 }
 
@@ -25,7 +26,7 @@ pub fn all_readable(view: &OwnView, at_path: &[(String, Vec<StoredEntry>)]) -> b
         return true;
     }
     let asked: Vec<&str> = wanted.iter().copied().collect();
-    let Some(answered) = view.fed(&["cat-file", "--batch-check"], asked.join("\n").into_bytes()) else { return false };
+    let Some(answered) = view.fed(CAT_FILE_BATCH_CHECK.call(), asked.join("\n").into_bytes()) else { return false };
     let text = String::from_utf8_lossy(&answered);
     let good: HashSet<&str> = split_lines(&text)
         .into_iter()

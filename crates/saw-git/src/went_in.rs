@@ -6,11 +6,10 @@ use std::time::{Duration, Instant};
 
 use saw_platform::programs::Finished;
 
-use crate::{Context, Git, LOCAL_TIMEOUT, Pass, Request};
-
-const HISTORY_AS_STORED: [&str; 2] = ["-c", "core.commitGraph=false"];
-const FORMAT: &str = "--format=%H %cs";
-const OBJECT_SIZES: &str = "--batch-check=%(objectname) %(objecttype) %(objectsize)";
+use crate::calls::{
+    STORED_COMMIT_DATE, STORED_COMMITS_CHANGING, STORED_LAST_CHANGE, STORED_LINE_WRITTEN, STORED_OBJECT_SIZES, STORED_OBJECTS, STORED_REPOSITORY_KIND,
+};
+use crate::{Call, Git, LOCAL_TIMEOUT, Pass, Request};
 
 /// The git a dating asks, the repository it asks about, and when its time runs out.
 pub struct WentInQuestions<'a> {
@@ -30,44 +29,42 @@ impl<'a> WentInQuestions<'a> {
     /// Ask whether the history is cut short and whether the repository is bare. Returns git's
     /// answer, or None.
     pub fn repository_kind(&self) -> Option<String> {
-        self.git(&["rev-parse", "--is-shallow-repository", "--is-bare-repository"], &[], None)
+        self.git(STORED_REPOSITORY_KIND.call(), &[], None)
     }
 
     /// Ask when a commit was made. Takes its full id. Returns its id and date, or None.
     pub fn commit(&self, commit: &str) -> Option<String> {
-        self.git(&["show", "-s", FORMAT, commit, "--"], &[], None)
+        self.git(STORED_COMMIT_DATE.with(&[commit]), &[], None)
     }
 
     /// Ask which first-parent commits changed how often a text occurs in a file. Takes the path,
     /// the text and the most commits to name. Returns each commit's id and date, newest first, or None.
     pub fn commits_changing(&self, path: &str, text: &str, candidates_at_most: usize) -> Option<String> {
-        let candidates_at_most = format!("-n{candidates_at_most}");
-        let pickaxe = format!("-S{text}");
-        self.git(&["log", "--diff-merges=first-parent", "-s", &candidates_at_most, &pickaxe, FORMAT, "HEAD", "--"], &[path], None)
+        self.git(STORED_COMMITS_CHANGING.with(&[&candidates_at_most.to_string(), text]), &[path], None)
     }
 
     /// Ask the id, type and size of objects. Takes one object name per line. Returns a line per
     /// object, or None.
     pub fn object_sizes(&self, fed: &str) -> Option<String> {
-        self.git(&["cat-file", OBJECT_SIZES], &[], Some(fed))
+        self.git(STORED_OBJECT_SIZES.call(), &[], Some(fed))
     }
 
     /// Ask the last commit that wrote one line of a file. Takes the 1-based line and the path.
     /// Returns its id and date, or None.
     pub fn line_last_written(&self, line: u64, path: &str) -> Option<String> {
         let range = format!("{line},{line}:{path}");
-        self.git(&["log", "-1", "-s", FORMAT, "-L", &range, "HEAD", "--"], &[], None)
+        self.git(STORED_LINE_WRITTEN.with(&[&range]), &[], None)
     }
 
     /// Ask the last commit that changed any of the files. Takes the paths. Returns its id and date,
     /// or None.
     pub fn files_last_changed(&self, paths: &[&str]) -> Option<String> {
-        self.git(&["log", "-1", FORMAT, "HEAD", "--"], paths, None)
+        self.git(STORED_LAST_CHANGE.call(), paths, None)
     }
 
     /// Read one blob's bytes. Takes its id and the size git gave for it. Returns the bytes, or None.
     pub fn blob(&self, blob: &str, size: u64) -> Option<Vec<u8>> {
-        let output = self.git_bytes(&["cat-file", "--batch"], &[], Some(format!("{blob}\n").into_bytes())).unwrap_or_default();
+        let output = self.git_bytes(STORED_OBJECTS.call(), &[], Some(format!("{blob}\n").into_bytes())).unwrap_or_default();
         let end = output.iter().position(|byte| *byte == b'\n').unwrap_or(output.len());
         if output[..end] != *format!("{blob} blob {size}").as_bytes() {
             return None;
@@ -76,14 +73,13 @@ impl<'a> WentInQuestions<'a> {
         Some(rest[..rest.len().min(usize::try_from(size).unwrap_or(usize::MAX))].to_vec())
     }
 
-    fn git(&self, args: &[&str], paths: &[&str], fed: Option<&str>) -> Option<String> {
-        self.git_bytes(args, paths, fed.map(|text| text.as_bytes().to_vec())).map(|output| String::from_utf8_lossy(&output).into_owned())
+    fn git(&self, call: Call, paths: &[&str], fed: Option<&str>) -> Option<String> {
+        self.git_bytes(call, paths, fed.map(|text| text.as_bytes().to_vec())).map(|output| String::from_utf8_lossy(&output).into_owned())
     }
 
-    fn git_bytes(&self, args: &[&str], paths: &[&str], fed: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    fn git_bytes(&self, call: Call, paths: &[&str], fed: Option<Vec<u8>>) -> Option<Vec<u8>> {
         let left = self.deadline.checked_duration_since(Instant::now()).filter(|left| !left.is_zero())?;
-        let all: Vec<&str> = HISTORY_AS_STORED.iter().copied().chain(args.iter().copied()).collect();
-        let mut request = Request::new(Context::Untrusted, Some(self.repo), &all);
+        let mut request = Request::new(Some(self.repo), call);
         request.paths = paths.iter().map(|path| path.as_bytes().to_vec()).collect();
         request.stdin = Some(fed.unwrap_or_default());
         request.timeout = LOCAL_TIMEOUT.min(Duration::from_secs(left.as_secs().max(1)));

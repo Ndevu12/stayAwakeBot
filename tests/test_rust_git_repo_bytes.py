@@ -20,11 +20,12 @@ NOT_UTF8_REPOSITORY = b"caf\xe9-\xff-repo"
 NOT_UTF8_HOOKS = b"hooks-\xfe"
 QUESTIONS = [
     ("UNTRUSTED", ["rev-parse", "--show-toplevel"]),
-    ("UNTRUSTED", ["rev-parse", "--git-dir"]),
-    ("UNTRUSTED", ["config", "--get", "saw.marker"]),
-    ("UNTRUSTED", ["log", "--format=%s"]),
-    ("SAW_OWNED", ["status", "--porcelain"]),
-    ("SAW_OWNED", ["rev-parse", "HEAD"]),
+    ("UNTRUSTED", ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+    ("UNTRUSTED", ["config", "--get-regexp", "^saw\\.marker$"]),
+    ("UNTRUSTED", ["log", "--merges", "--branches", "--tags", "--remotes", "--diff-merges=first-parent", "--name-only",
+                   "--format=%x01%H"]),
+    ("UNTRUSTED", ["rev-parse", "HEAD"]),
+    ("SAW_OWNED", ["init", "-q"]),
 ]
 
 

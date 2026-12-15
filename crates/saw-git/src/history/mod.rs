@@ -16,7 +16,8 @@ use saw_utils::program_text::decoded_text;
 use saw_platform::programs::Finished;
 use crate::history_tips::refs_containing;
 use crate::own_view::OwnView;
-use crate::{Context, Git, Pass, Request};
+use crate::calls::{CAT_FILE_BLOB, REV_PARSE_IN_WORK_TREE, REV_PARSE_REVISION, SHOW_AUTHOR};
+use crate::{Call, Git, Pass, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
 pub use borrowed::Borrowed;
@@ -43,10 +44,10 @@ impl<'a> GitRepo<'a> {
         commits::holds_a_commit(self)
     }
 
-    /// Run one git command here. Takes the context, the arguments and what to write to its input.
-    /// Returns what git did, or None when git could not run or was refused.
-    fn finished(&self, context: Context, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Finished> {
-        let mut request = Request::new(context, Some(&self.repo), args);
+    /// Make one call here, given paths byte for byte and writing bytes to its input.
+    fn finished(&self, call: Call, paths: Vec<Vec<u8>>, stdin: Option<Vec<u8>>) -> Option<Finished> {
+        let mut request = Request::new(Some(&self.repo), call);
+        request.paths = paths;
         request.stdin = stdin;
         let answer = match self.pass {
             Some(pass) => self.git.run_in(pass, &request),
@@ -55,28 +56,29 @@ impl<'a> GitRepo<'a> {
         answer.ok()
     }
 
-    /// Run a read-only command and read its output as text. Takes the arguments. Returns whether it
-    /// exited with 0 and its text, or None when git could not run.
-    fn text(&self, args: &[&str]) -> Option<(bool, String)> {
-        self.finished(Context::Untrusted, args, None).map(|done| (done.succeeded(), decoded_text(&done.stdout)))
+    /// Read whether a call exited with 0 and its text.
+    fn text(&self, call: Call) -> Option<(bool, String)> {
+        self.finished(call, Vec::new(), None).map(|done| (done.succeeded(), decoded_text(&done.stdout)))
     }
 
-    /// Run a read-only command that must succeed. Takes the arguments. Returns its text, or None.
-    fn answer(&self, args: &[&str]) -> Option<String> {
-        self.text(args).filter(|(succeeded, _)| *succeeded).map(|(_, text)| text)
+    /// Read the text of a call that must succeed.
+    fn answer(&self, call: Call) -> Option<String> {
+        self.text(call).filter(|(succeeded, _)| *succeeded).map(|(_, text)| text)
     }
 
-    /// Run a read-only command and read its output trimmed, empty when it failed. Takes the
-    /// arguments. Returns the text.
-    fn trimmed(&self, args: &[&str]) -> String {
-        self.answer(args).map(|text| text.trim_matches(is_space).to_string()).unwrap_or_default()
+    /// Read the text of a call that must succeed, given paths byte for byte.
+    fn answer_at(&self, call: Call, paths: Vec<Vec<u8>>) -> Option<String> {
+        self.finished(call, paths, None).filter(Finished::succeeded).map(|done| decoded_text(&done.stdout))
     }
 
-    /// Run a read-only command fed nothing, naming paths byte for byte after its arguments, and read
-    /// its raw output. Takes the arguments, which end with `--`, and the paths. Returns the output,
-    /// or None when it did not succeed.
-    fn listing(&self, args: &[&str], paths: Vec<Vec<u8>>) -> Option<Vec<u8>> {
-        let mut request = Request::new(Context::Untrusted, Some(&self.repo), args);
+    /// Read the trimmed text of a call, empty when it failed.
+    fn trimmed(&self, call: Call) -> String {
+        self.answer(call).map(|text| text.trim_matches(is_space).to_string()).unwrap_or_default()
+    }
+
+    /// Read the raw output of a call fed nothing, given paths byte for byte.
+    fn listing(&self, call: Call, paths: Vec<Vec<u8>>) -> Option<Vec<u8>> {
+        let mut request = Request::new(Some(&self.repo), call);
         request.stdin = Some(Vec::new());
         request.paths = paths;
         let answer = match self.pass {
@@ -86,10 +88,9 @@ impl<'a> GitRepo<'a> {
         answer.ok().filter(Finished::succeeded).map(|done| done.stdout)
     }
 
-    /// Run a read-only command fed some bytes, reading its raw output. Takes the arguments and the
-    /// bytes. Returns the output, or None when it did not succeed.
-    fn bytes_fed(&self, args: &[&str], stdin: Vec<u8>) -> Option<Vec<u8>> {
-        self.finished(Context::Untrusted, args, Some(stdin)).filter(Finished::succeeded).map(|done| done.stdout)
+    /// Read the raw output of a call fed some bytes.
+    fn bytes_fed(&self, call: Call, stdin: Vec<u8>) -> Option<Vec<u8>> {
+        self.finished(call, Vec::new(), Some(stdin)).filter(Finished::succeeded).map(|done| done.stdout)
     }
 }
 
@@ -115,7 +116,7 @@ impl ObjectReads for GitRepo<'_> {
     }
 
     fn blob_text(&self, oid: &str) -> Option<String> {
-        self.bytes_fed(&["cat-file", "blob", oid], Vec::new()).map(|bytes| decoded_text(&bytes))
+        self.bytes_fed(CAT_FILE_BLOB.with(&[oid]), Vec::new()).map(|bytes| decoded_text(&bytes))
     }
 
     fn blob_sizes(&self, oids: &[String]) -> Option<BTreeMap<String, u64>> {
@@ -152,7 +153,7 @@ impl HistoryReads for GitHistory<'_> {
     }
 
     fn is_git_repo(&self) -> bool {
-        self.objects.trimmed(&["rev-parse", "--is-inside-work-tree"]) == "true"
+        self.objects.trimmed(REV_PARSE_IN_WORK_TREE.call()) == "true"
     }
 
     fn merge_commits(&self) -> Option<Vec<String>> {
@@ -164,17 +165,17 @@ impl HistoryReads for GitHistory<'_> {
     }
 
     fn blob_id_at(&self, revision: &str, path: &str) -> Option<String> {
-        let (succeeded, text) = self.objects.text(&["rev-parse", &format!("{revision}:{path}")])?;
+        let (succeeded, text) = self.objects.text(REV_PARSE_REVISION.with(&[&format!("{revision}:{path}")]))?;
         let oid = text.trim_matches(is_space);
         (succeeded && !oid.is_empty()).then(|| oid.to_string())
     }
 
     fn tree_asked(&self, revision: &str) -> bool {
-        self.objects.text(&["rev-parse", &format!("{revision}^{{tree}}")]).is_some()
+        self.objects.text(REV_PARSE_REVISION.with(&[&format!("{revision}^{{tree}}")])).is_some()
     }
 
     fn author_email(&self, commit: &str) -> Option<String> {
-        let shown = self.objects.trimmed(&["show", "-s", "--format=%an%x09%ae%x09%cI%x09%s", commit]);
+        let shown = self.objects.trimmed(SHOW_AUTHOR.with(&[commit]));
         let parts: Vec<&str> = shown.split('\t').collect();
         (parts.len() >= 4).then(|| parts[1].to_string())
     }

@@ -17,6 +17,7 @@ from unittest import mock
 from stayawake.lib.git import allowlist, inside_a_repository
 from stayawake.lib.git.run import real_git
 from tests.support.records_sandbox import RecordsSandbox
+from tests.support.registered_git_calls import refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -94,7 +95,7 @@ class TheRepositoryCheckMatchesMain(RecordsSandbox):
         self.assertEqual(asked["waits"], [{}, []])
         self.assertEqual(asked["waits/not/made.json"], [{}, []])
 
-    def test_a_refused_question_says_mains_sentence(self):
+    def test_a_refused_question_says_why_in_mains_frame(self):
         err = io.StringIO()
         with mock.patch.object(allowlist, "RAISE_ON_REFUSAL", False), redirect_stderr(err):
             self.assertIsNone(git_run.run(self.root / "plain", ["checkout", "x"]))
@@ -103,8 +104,9 @@ class TheRepositoryCheckMatchesMain(RecordsSandbox):
                 "neutral": str(self.neutral)}
         rust = json.loads(subprocess.run([str(refusal_probe)], input=json.dumps(case), capture_output=True, text=True,
                                          check=True).stdout)
-        self.assertEqual(rust, err.getvalue().strip())
-        self.assertTrue(rust.endswith("this is a defect in saw; please report it"))
+        said, defect = err.getvalue().strip(), " — this is a defect in saw; please report it"
+        self.assertEqual(rust, f"saw: {refused_in_the_rebuild('UNTRUSTED', ['checkout', 'x'])}{defect}")
+        self.assertTrue(said.startswith("saw: saw refused to run git checkout x as UNTRUSTED: ") and said.endswith(defect))
 
 
     def test_a_relative_place_lies_inside_while_the_current_folder_is_gone(self):

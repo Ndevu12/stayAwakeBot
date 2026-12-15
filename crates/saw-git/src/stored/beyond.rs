@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use saw_utils::program_text::{split_lines, stripped, words};
 
 use crate::history_tips::history_tips;
+use crate::calls::{CAT_FILE_BATCH_CHECK, REV_LIST_TREES_OF};
 use crate::own_view::OwnView;
 
 /// What the tips no ref names hold: the trees of their commits' history, and the tips that are not
@@ -27,7 +28,7 @@ fn commits_beyond_the_refs(view: &OwnView) -> (Vec<String>, Vec<String>, bool) {
         return (Vec::new(), Vec::new(), unlisted.is_empty());
     }
     let asked: String = shas.iter().map(|sha| format!("{sha}^{{}}\n")).collect();
-    let Some(kinds) = view.fed(&["cat-file", "--batch-check"], asked.into_bytes()) else { return (Vec::new(), Vec::new(), false) };
+    let Some(kinds) = view.fed(CAT_FILE_BATCH_CHECK.call(), asked.into_bytes()) else { return (Vec::new(), Vec::new(), false) };
     let text = String::from_utf8_lossy(&kinds);
     let rows: Vec<Vec<&str>> = split_lines(&text).into_iter().map(words).collect();
     let commits = rows.iter().filter(|row| row.len() == 3 && row[1] == "commit").map(|row| row[0].to_string()).collect();
@@ -43,7 +44,7 @@ pub fn tips_beyond_the_refs(view: &OwnView) -> (Beyond, bool) {
         Some(Vec::new())
     } else {
         let asked: String = commits.iter().map(|sha| format!("{sha}\n")).collect();
-        view.fed(&["rev-list", "--stdin", "--format=%T"], asked.into_bytes())
+        view.fed(REV_LIST_TREES_OF.call(), asked.into_bytes())
     };
     let Some(walked) = walked else { return (Beyond { trees: Vec::new(), others }, false) };
     let text = String::from_utf8_lossy(&walked);

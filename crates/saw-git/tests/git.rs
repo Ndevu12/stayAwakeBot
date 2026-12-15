@@ -10,7 +10,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use saw_git::calls::{MERGE_TREE, REV_PARSE_REVISION, registered_call};
 use saw_git::*;
+
+mod support;
 
 struct GitFixture {
     isolated: saw_platform::sandbox::Isolated,
@@ -32,26 +35,14 @@ impl GitFixture {
         let repo = self.root.join("repo");
         fs::create_dir_all(&repo).unwrap();
         own(&repo);
-        let env = self.identity();
         for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "one"]] {
-            let mut request = Request::new(Context::SawOwned, Some(&repo), args);
-            request.env = Some(&env);
-            output(&request, real_git(&self.inherited).as_deref(), &self.folders, &self.inherited).unwrap();
+            support::fixture_git(&self.inherited, &repo, args, &[]);
         }
         repo
     }
 
-    fn identity(&self) -> BTreeMap<OsString, OsString> {
-        let mut env = self.inherited.clone();
-        for (key, value) in [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid"),
-                             ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")] {
-            env.insert(key.into(), value.into());
-        }
-        env
-    }
-
     fn ask(&self, context: Context, repo: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
-        output(&Request::new(context, Some(repo), args), real_git(&self.inherited).as_deref(), &self.folders, &self.inherited)
+        output(&Request::new(Some(repo), call(context, args)?), real_git(&self.inherited).as_deref(), &self.folders, &self.inherited)
     }
 
     fn marker_program(&self, name: &str) -> (PathBuf, PathBuf) {
@@ -78,9 +69,9 @@ fn a_streamed_command_reads_what_a_run_answers_and_a_refused_one_never_starts() 
     let repo = sandbox.repo();
     let git = git_of(&sandbox);
     let mut streamed = Vec::new();
-    git.stream(None, &Request::new(Context::Untrusted, Some(&repo), &["cat-file", "commit", "HEAD"])).unwrap().read_to_end(&mut streamed).unwrap();
-    assert_eq!(streamed, sandbox.ask(Context::Untrusted, &repo, &["cat-file", "commit", "HEAD"]).unwrap());
-    let refused = git.stream(None, &Request::new(Context::Untrusted, Some(&repo), &["commit", "--allow-empty", "-m", "two"]));
+    git.stream(None, &Request::new(Some(&repo), REV_PARSE_REVISION.with(&["HEAD"]))).unwrap().read_to_end(&mut streamed).unwrap();
+    assert_eq!(streamed, sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "HEAD"]).unwrap());
+    let refused = git.stream(None, &Request::new(Some(&repo), REV_PARSE_REVISION.with(&["--output=x"])));
     assert!(matches!(refused, Err(GitError::Refused(_))));
 }
 
@@ -88,7 +79,7 @@ fn a_streamed_command_reads_what_a_run_answers_and_a_refused_one_never_starts() 
 fn a_command_that_fails_is_an_error_never_an_empty_answer() {
     let sandbox = GitFixture::new("fails");
     let repo = sandbox.repo();
-    let answer = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "--verify", "--quiet", "no-such-ref"]);
+    let answer = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "no-such-ref"]);
     assert!(matches!(answer, Err(GitError::Failed(_))));
 }
 
@@ -98,19 +89,23 @@ fn a_command_the_context_does_not_allow_is_refused_before_git_runs() {
     let repo = sandbox.repo();
     assert!(matches!(sandbox.ask(Context::Untrusted, &repo, &["checkout", "-q", "HEAD"]), Err(GitError::Refused(_))));
     disown(&repo);
-    assert!(matches!(sandbox.ask(Context::SawOwned, &repo, &["status"]), Err(GitError::Refused(_))));
+    assert!(matches!(sandbox.ask(Context::SawOwned, &repo, &["init", "-q"]), Err(GitError::Refused(_))));
 }
 
 #[test]
 fn a_hook_the_repository_holds_never_runs() {
     let sandbox = GitFixture::new("hook");
     let repo = sandbox.repo();
-    let (program, marker) = sandbox.marker_program("pre-commit");
-    fs::copy(&program, repo.join(".git/hooks/pre-commit")).unwrap();
-    let env = sandbox.identity();
-    let mut request = Request::new(Context::SawOwned, Some(&repo), &["commit", "-q", "--allow-empty", "-m", "two"]);
-    request.env = Some(&env);
-    output(&request, real_git(&sandbox.inherited).as_deref(), &sandbox.folders, &sandbox.inherited).unwrap();
+    let (program, marker) = sandbox.marker_program("post-checkout");
+    fs::copy(&program, repo.join(".git/hooks/post-checkout")).unwrap();
+    let head = sandbox.ask(Context::Untrusted, &repo, &["rev-parse", "HEAD"]).unwrap();
+    let head = String::from_utf8(head).unwrap();
+    let merged = Request::new(Some(&repo), MERGE_TREE.with(&[head.trim(), head.trim()]));
+    let invocation = prepare(&merged, real_git(&sandbox.inherited).as_deref(), &sandbox.folders, &sandbox.inherited).unwrap();
+    let mut hooks_setting = OsString::from("core.hooksPath=");
+    hooks_setting.push(&sandbox.folders.empty_hooks);
+    assert!(invocation.leading_args.contains(&hooks_setting));
+    output(&merged, real_git(&sandbox.inherited).as_deref(), &sandbox.folders, &sandbox.inherited).unwrap();
     assert!(!marker.exists(), "the repository's hook ran");
 }
 
@@ -125,8 +120,12 @@ fn a_program_the_repository_configures_never_runs() {
     fs::write(&config, text).unwrap();
     disown(&repo);
     sandbox.ask(Context::Untrusted, &repo, &["ls-files", "-z"]).unwrap();
-    sandbox.ask(Context::Untrusted, &repo, &["log", "-1"]).unwrap();
+    sandbox.ask(Context::Untrusted, &repo, &["show", "-s", "--format=%an%x09%ae%x09%cI%x09%s", "HEAD"]).unwrap();
     assert!(!marker.exists(), "a program the repository configures ran");
+}
+
+fn call(context: Context, args: &[&str]) -> Result<Call, GitError> {
+    registered_call(context, &args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
 }
 
 fn git_of(sandbox: &GitFixture) -> Git {
@@ -145,7 +144,7 @@ fn a_repository_whose_configuration_would_wait_is_not_asked_and_is_recorded() {
     let pass = Pass::default();
     let started = std::time::Instant::now();
     for _ in 0..2 {
-        let answer = git.run_in(&pass, &Request::new(Context::Untrusted, Some(&repo), &["rev-parse", "HEAD"]));
+        let answer = git.run_in(&pass, &Request::new(Some(&repo), REV_PARSE_REVISION.with(&["HEAD"])));
         assert!(matches!(answer, Err(GitError::WouldWait(_))));
     }
     assert!(started.elapsed() < Duration::from_secs(5));
@@ -162,11 +161,11 @@ fn a_recording_keeps_what_its_own_work_did_not_run() {
     sandbox.isolated.pipe("repo/.git/config").unwrap();
     let git = git_of(&sandbox);
     let pass = Pass::default();
-    let ask = |args: &[&str]| git.run_in(&pass, &Request::new(Context::Untrusted, Some(&repo), args)).is_err();
-    assert!(ask(&["log", "-1"]));
+    let ask = |args: &[&str]| git.run_in(&pass, &Request::new(Some(&repo), call(Context::Untrusted, args).unwrap())).is_err();
+    assert!(ask(&["log", "--merges", "--branches", "--tags", "--remotes", "--diff-merges=first-parent", "--name-only", "--format=%x01%H"]));
     let ((inner, asked), outer) = stalls_recorded(|| {
         assert!(ask(&["rev-parse", "HEAD"]));
-        stalls_recorded(|| ask(&["ls-files"]))
+        stalls_recorded(|| ask(&["ls-files", "-z"]))
     });
     assert!(inner);
     let said = |sub: &str| format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display());
@@ -182,7 +181,7 @@ fn an_ordinary_repository_is_asked_within_a_pass() {
     let repo = sandbox.repo();
     disown(&repo);
     let pass = Pass::default();
-    let answer = git_of(&sandbox).run_in(&pass, &Request::new(Context::Untrusted, Some(&repo), &["rev-parse", "HEAD"]));
+    let answer = git_of(&sandbox).run_in(&pass, &Request::new(Some(&repo), REV_PARSE_REVISION.with(&["HEAD"])));
     assert!(answer.unwrap().succeeded());
     assert!(pass.stalled().is_empty());
 }
