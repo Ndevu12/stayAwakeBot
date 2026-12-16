@@ -89,5 +89,5 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
         error_is_terminal: StandardStream::Error.is_terminal(),
         release: RELEASE,
     };
-    ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
+    ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }

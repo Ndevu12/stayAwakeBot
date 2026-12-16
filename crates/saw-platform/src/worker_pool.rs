@@ -32,11 +32,31 @@ pub trait Work<Item> {
     fn past_deadline(&self, item: &Item) -> Self::Value;
 }
 
+/// A moment in one item's work, told on the thread that runs the sweep: its work began, or it
+/// finished in time with its value.
+pub enum Moment<'v, Value> {
+    Started(usize),
+    Finished(usize, &'v Value),
+}
+
+/// What a worker tells the thread that runs the sweep: an item's work began, or its value, None
+/// for an item the deadline reached.
+enum Told<Value> {
+    Started(usize),
+    Done(usize, Option<Value>),
+}
+
 /// Run work over each item on this thread, in order, until a deadline, calling `finished` as each
 /// finishes in time, and give each item's value in the items' order.
 pub fn run_inline<Item, W: Work<Item>>(items: &[Item], work: &W, deadline: Deadline, mut finished: impl FnMut(usize, &W::Value)) -> Vec<W::Value> {
+    run_inline_told(items, work, deadline, |moment| finished_only(moment, &mut finished))
+}
+
+/// Run work over each item on this thread, in order, until a deadline, telling when each item's
+/// work begins and when it finishes in time, and give each item's value in the items' order.
+pub fn run_inline_told<Item, W: Work<Item>>(items: &[Item], work: &W, deadline: Deadline, mut told: impl FnMut(Moment<'_, W::Value>)) -> Vec<W::Value> {
     let mut state = None;
-    items.iter().enumerate().map(|(index, item)| value_finished(work, &mut state, item, deadline, |value| finished(index, value))).collect()
+    items.iter().enumerate().map(|(index, item)| value_finished(work, &mut state, item, deadline, index, &mut told)).collect()
 }
 
 /// Run work over each item on worker threads until a deadline, giving values in the items' order:
@@ -47,11 +67,22 @@ where
     W: Work<Item> + Sync,
     W::Value: Send,
 {
+    run_ordered_told(items, workers, work, deadline, |moment| finished_only(moment, &mut finished))
+}
+
+/// Run work over each item on worker threads until a deadline, telling on this thread when each
+/// item's work begins and when it finishes in time, and give values in the items' order.
+pub fn run_ordered_told<Item, W>(items: &[Item], workers: usize, work: &W, deadline: Deadline, mut told: impl FnMut(Moment<'_, W::Value>)) -> Vec<W::Value>
+where
+    Item: Sync,
+    W: Work<Item> + Sync,
+    W::Value: Send,
+{
     if workers <= 1 || items.len() <= 1 {
-        return run_inline(items, work, deadline, finished);
+        return run_inline_told(items, work, deadline, told);
     }
     let next = AtomicUsize::new(0);
-    let (sender, finishing) = mpsc::channel::<(usize, Option<W::Value>)>();
+    let (sender, finishing) = mpsc::channel::<Told<W::Value>>();
     let mut values: Vec<Option<W::Value>> = items.iter().map(|_| None).collect();
     thread::scope(|scope| {
         for _ in 0..workers.min(items.len()) {
@@ -61,7 +92,10 @@ where
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     let Some(item) = items.get(index) else { break };
-                    if sender.send((index, value_in_time(work, &mut state, item, deadline))).is_err() {
+                    let in_time = value_in_time(work, &mut state, item, deadline, || {
+                        let _ = sender.send(Told::Started(index));
+                    });
+                    if sender.send(Told::Done(index, in_time)).is_err() {
                         break;
                     }
                 }
@@ -71,11 +105,16 @@ where
             }
         }
         drop(sender);
-        for (index, in_time) in finishing {
-            if let Some(value) = &in_time {
-                finished(index, value);
+        for message in finishing {
+            match message {
+                Told::Started(index) => told(Moment::Started(index)),
+                Told::Done(index, in_time) => {
+                    if let Some(value) = &in_time {
+                        told(Moment::Finished(index, value));
+                    }
+                    values[index] = Some(in_time.unwrap_or_else(|| work.past_deadline(&items[index])));
+                }
             }
-            values[index] = Some(in_time.unwrap_or_else(|| work.past_deadline(&items[index])));
         }
     });
     let mut leftover_state = None;
@@ -83,30 +122,39 @@ where
         .into_iter()
         .zip(items)
         .enumerate()
-        .map(|(index, (value, item))| value.unwrap_or_else(|| value_finished(work, &mut leftover_state, item, deadline, |value| finished(index, value))))
+        .map(|(index, (value, item))| value.unwrap_or_else(|| value_finished(work, &mut leftover_state, item, deadline, index, &mut told)))
         .collect()
+}
+
+/// Pass on a finished moment, dropping a started one.
+fn finished_only<Value>(moment: Moment<'_, Value>, finished: &mut impl FnMut(usize, &Value)) {
+    if let Moment::Finished(index, value) = moment {
+        finished(index, value);
+    }
 }
 
 /// A worker's state, built at its first item, or the text a panic carried while it was built.
 type WorkerState<S> = Option<Result<S, Option<String>>>;
 
-/// Give the value of one item run until a deadline, calling `finished` for a value given in time.
-fn value_finished<Item, W: Work<Item>>(work: &W, state: &mut WorkerState<W::State>, item: &Item, deadline: Deadline, finished: impl FnOnce(&W::Value)) -> W::Value {
-    match value_in_time(work, state, item, deadline) {
+/// Give the value of one item at a place in the list run until a deadline, telling when its work
+/// begins and when it finishes in time.
+fn value_finished<Item, W: Work<Item>>(work: &W, state: &mut WorkerState<W::State>, item: &Item, deadline: Deadline, index: usize, told: &mut impl FnMut(Moment<'_, W::Value>)) -> W::Value {
+    match value_in_time(work, state, item, deadline, || told(Moment::Started(index))) {
         Some(value) => {
-            finished(&value);
+            told(Moment::Finished(index, &value));
             value
         }
         None => work.past_deadline(item),
     }
 }
 
-/// Run the work on one item, giving the stopped value for a panic in the work or the worker's state,
-/// and None for an item the deadline reached before its work finished or began.
-fn value_in_time<Item, W: Work<Item>>(work: &W, state: &mut WorkerState<W::State>, item: &Item, deadline: Deadline) -> Option<W::Value> {
+/// Run the work on one item, calling `started` first, giving the stopped value for a panic in the
+/// work or the worker's state, and None for an item the deadline reached first.
+fn value_in_time<Item, W: Work<Item>>(work: &W, state: &mut WorkerState<W::State>, item: &Item, deadline: Deadline, started: impl FnOnce()) -> Option<W::Value> {
     if deadline.passed() {
         return None;
     }
+    started();
     let ran = match state.get_or_insert_with(|| state_of(work)) {
         Ok(state) => catch_unwind(AssertUnwindSafe(|| work.run(state, item))).map_err(|carried| panic_text(&*carried)),
         Err(why) => Err(why.clone()),

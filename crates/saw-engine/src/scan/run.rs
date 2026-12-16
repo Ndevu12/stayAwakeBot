@@ -8,11 +8,12 @@ use saw_git::{Git, Pass};
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::scratch::Scratch;
-use saw_platform::worker_pool::{Work, run_inline};
+use saw_platform::worker_pool::{Moment, Work, run_inline_told};
 use saw_utils::data_value::Value;
 use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
+use super::progress::TargetWork;
 use crate::examiner::local::GitAccess;
 use crate::examiner::matchers::MatcherSet;
 use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget};
@@ -104,14 +105,24 @@ impl LocalRun<'_> {
         shown_name(&self.home, planned)
     }
 
-    /// Scan each target on this thread, in order, calling `finished` as each finishes in time.
-    pub fn scan_each(&self, targets: &[PlannedTarget], mut finished: impl FnMut(&TargetScan)) -> Vec<TargetScan> {
-        run_inline(targets, self, self.deadline, |_, scan| finished(scan))
+    /// Scan each target on this thread, in order, telling when each begins and when it finishes in
+    /// time.
+    pub fn scan_each(&self, targets: &[PlannedTarget], told: impl FnMut(Moment<'_, TargetScan>)) -> Vec<TargetScan> {
+        run_inline_told(targets, self, self.deadline, told)
+    }
+
+    /// Measure the work a target holds in a git pass of its own.
+    pub fn work_of(&self, planned: &PlannedTarget) -> TargetWork {
+        self.scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
     }
 
     /// Scan one target in a git pass of its own, giving its result.
     pub(super) fn scan_target(&self, planned: &PlannedTarget) -> ScanResult {
-        let shown = self.shown_name(planned);
+        self.scanning(|scan| ScanResult::from(&scan.scan(planned, &self.shown_name(planned))))
+    }
+
+    /// Run some work with a target's scan in a git pass of its own, giving what the work gives.
+    fn scanning<T>(&self, work: impl FnOnce(&LocalScan<'_>) -> T) -> T {
         let pass = Pass::default();
         let planner = LocalPlanner::new(self.git, Some(&pass), self.home.clone(), self.options);
         let scan = LocalScan {
@@ -125,7 +136,7 @@ impl LocalRun<'_> {
             date_findings: self.date_findings,
             deadline: self.deadline,
         };
-        ScanResult::from(&scan.scan(planned, &shown))
+        work(&scan)
     }
 }
 
