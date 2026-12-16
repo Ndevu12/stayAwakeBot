@@ -99,6 +99,18 @@ class WithdrawingAgentApprovalsMatchesMain(HardenHomeCase):
     def settle(self):
         return self.assert_same(lambda: self.main_side(self.main_settle), lambda: self.rust_side("agents_settle"))
 
+    def compare_deep(self, prepare, deep, shallow, main_pass, ask):
+        """Compare both sides on a deep record. Where main stops on it, as its Python's own limit
+        decides, the Rust is held to what it does with the same record shallow."""
+        prepare(deep)
+        main, rust = self.both(lambda: self.main_side(main_pass), lambda: self.rust_side(ask))
+        if main[0][0].get("stopped") or main[0][0].get("unreadable_record"):
+            prepare(shallow)
+            self.assertEqual(rust, (self.rust_side(ask), tree_of(self.home)))
+        else:
+            self.assertEqual(rust[0], main[0])
+            self.assertEqual(rust[1], main[1])
+
     def test_each_kind_of_configuration(self):
         for name, files in CONFIGURATIONS.items():
             with self.subTest(name):
@@ -133,12 +145,18 @@ class WithdrawingAgentApprovalsMatchesMain(HardenHomeCase):
         self.settle()
 
     def test_an_unreadable_record_leaves_the_change_unrecorded(self):
-        for document in ("{not json", '{"entries": 5}', "[]", b"\xff", "[" * 990 + "]" * 990, "[" * 3000 + "]" * 3000):
-            with self.subTest(document[:12], length=len(document)):
-                self.clear()
-                self.write(CLAUDE, RISKY)
-                self.agent_record(document)
+        def prepare(document):
+            self.clear()
+            self.write(CLAUDE, RISKY)
+            self.agent_record(document)
+
+        for document in ("{not json", '{"entries": 5}', "[]", b"\xff"):
+            with self.subTest(document[:12]):
+                prepare(document)
                 self.settle()
+        for depth in (990, 3000):
+            with self.subTest(nested=depth):
+                self.compare_deep(prepare, "[" * depth + "]" * depth, "[[]]", self.main_settle, "agents_settle")
 
     def test_a_record_deeper_than_main_reads_takes_the_change_as_a_shallow_one(self):
         """A record nested past main's own stack takes the change exactly like the same record shallow."""
@@ -228,12 +246,18 @@ class PuttingAgentApprovalsBackMatchesMain(WithdrawingAgentApprovalsMatchesMain)
         return self.assert_same(lambda: self.main_side(self.main_take_back), lambda: self.rust_side("agents_take_back"))
 
     def test_take_back_on_each_record(self):
+        def prepare(document):
+            self.clear()
+            self.write(CLAUDE, WITHDRAWN, 0o640)
+            self.write(CODEX, 'approval_policy = "on-request"\n')
+            self.agent_record(document)
+
         for name, document in self.records().items():
             with self.subTest(name):
-                self.clear()
-                self.write(CLAUDE, WITHDRAWN, 0o640)
-                self.write(CODEX, 'approval_policy = "on-request"\n')
-                self.agent_record(document)
+                if name in ("nested 990 deep", "nested 3000 deep"):
+                    self.compare_deep(prepare, document, nested_record(self.entry(), 1), self.main_take_back, "agents_take_back")
+                    continue
+                prepare(document)
                 self.take_back()
 
     def test_a_record_deeper_than_main_reads_is_put_back_as_a_shallow_one(self):
