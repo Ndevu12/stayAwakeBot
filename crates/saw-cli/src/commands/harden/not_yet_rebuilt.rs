@@ -3,7 +3,6 @@
 
 use saw_model::harden::{Asking, HooksSettled, LiveCodeEnding, LiveCodeStop, WatchSettled, WatchTakenBack};
 use saw_platform::sandbox::stores::Stores;
-use saw_platform::watch::schedule::{ScheduleState, verdict};
 
 /// Leave the live code found running and unidentified, which the run reports as still running.
 pub fn stop_live_code() -> LiveCodeStop {
@@ -40,10 +39,13 @@ pub fn settle_watch() -> Option<WatchSettled> {
     None
 }
 
-/// Leave the `saw watch` schedule in place: nothing to remove where saw's item is absent, and left
-/// in place where it is present.
+/// Leave the `saw watch` schedule in place: nothing to remove where saw's item is missing, and left
+/// in place where it is present or cannot be read.
 pub fn take_watch_back(stores: &Stores) -> Option<WatchTakenBack> {
-    (verdict(&stores.watch_schedule(), &stores.watch_install(), &[]) == ScheduleState::Absent).then_some(WatchTakenBack::NothingToRemove)
+    match std::fs::symlink_metadata(stores.watch_schedule()) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(WatchTakenBack::NothingToRemove),
+        _ => Some(WatchTakenBack::Left),
+    }
 }
 
 /// Mark nothing the watcher found as dealt with after a run that ended the live code it found, and
