@@ -27,5 +27,6 @@ pub mod saws_records;
 pub mod seen_running;
 pub mod staging_kit;
 pub mod verify_folder;
+pub mod watch_alerts;
 pub mod watch_on_this_machine;
 pub mod watching;

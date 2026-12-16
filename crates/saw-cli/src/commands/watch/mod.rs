@@ -1,6 +1,9 @@
 //! `saw watch`: the command line it accepts.
 
+pub mod keep_going;
+pub mod on_this_machine;
 pub mod pass;
+pub mod teller;
 mod run;
 mod status;
 mod stop;
