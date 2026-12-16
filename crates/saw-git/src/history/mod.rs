@@ -4,7 +4,7 @@ mod borrowed;
 mod commits;
 pub mod copied_store;
 mod objects;
-mod object_hash;
+pub mod object_hash;
 pub mod reads;
 mod store_census;
 mod trees;
