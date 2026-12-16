@@ -1,6 +1,7 @@
 """saw-detect's git-history matcher reads a repository's history as main's does: the same findings, commits, refs,
 notes and read errors, in the same order, on every shape main's evil-merge tests build, except the one difference the
 rebuild fixes (see `_fixed_in_rebuild`)."""
+import copy
 import io
 import json
 import os
@@ -15,6 +16,7 @@ from stayawake.bots.security.targets import LocalRepoTarget, ScanOptions
 from stayawake.lib.git.merge import corroborate
 from stayawake.utils import scratch
 from tests.support.git_history_cases import history_cases
+from tests.support.git_history_exact_names import EXACT_NAMES
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import ProbeCase
 
@@ -110,6 +112,32 @@ def _fixed_in_rebuild(main: dict, flagged_by_merge: dict) -> dict:
     return main
 
 
+def _for_merge(value, merge: str):
+    """Name a merge in a recorded value. Takes the value and the merge's short id. Returns the value with `{merge}`
+    replaced."""
+    if isinstance(value, str):
+        return value.replace("{merge}", merge)
+    if isinstance(value, list):
+        return [_for_merge(item, merge) for item in value]
+    return value
+
+
+def _read_exactly(name: str, main: dict) -> dict:
+    """Write main's answer into the rebuild's for a case recorded in `EXACT_NAMES`, after checking main still gives its
+    own recorded value for each field. Takes the case and main's answer. Returns the rebuild's answer."""
+    exact = EXACT_NAMES.get(name)
+    if exact is None:
+        return main
+    merge = main["findings"][0]["commit_sha"][:10]
+    answer = copy.deepcopy(main)
+    for field, (lossy, kept) in exact["fields"].items():
+        holder, key = (answer["findings"][0], field.removeprefix("finding.")) if field.startswith("finding.") else (answer, field)
+        if holder.get(key) != _for_merge(lossy, merge):
+            raise AssertionError(f"main no longer reads {name!r} as recorded ({exact['why']}): {key} is {holder.get(key)!r}")
+        holder[key] = _for_merge(kept, merge)
+    return answer
+
+
 def _stopped_alike(answer: dict) -> dict:
     """Read the probe's answer, a scan stopped for want of a scratch folder written as main's raise is. Takes the
     answer. Returns it."""
@@ -134,7 +162,7 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
             answers = self.probe(requests)
         for name, request, answer, main in zip(names, requests, answers, expected):
             with self.subTest(case=name, exec_sink=request["exec_sink"]):
-                self.assertEqual(_stopped_alike(answer), main)
+                self.assertEqual(_stopped_alike(answer), _read_exactly(name, main))
         scanned = [main for main in expected if "error" not in main]
         found = {finding["signature_id"] for main in scanned for finding in main["findings"]}
         self.assertEqual(found, {"evil-merge", "evil-merge-loader", "evil-merge-payload"})
