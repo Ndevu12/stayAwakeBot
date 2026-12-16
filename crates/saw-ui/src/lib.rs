@@ -1,10 +1,10 @@
-//! The toolkit of readable terminal output, as main's `utils.render` keeps it: the icons, the palette,
-//! the one place a colour is written, and the layout of rules, wrapped text, paragraphs and lists.
-//! The format of each line stays with its caller. Untrusted text is made safe by saw-utils'
-//! `safe_text` before it reaches here.
+//! The terminal toolkit: icons, palette, paint, the layout of rules, wrapped text, paragraphs and
+//! lists, the live output a run shows while it works, and the paging of a finished report.
 
 pub mod icons;
 pub mod layout;
+pub mod live_output;
+pub mod paging;
 pub mod paint;
 pub mod palette;
 

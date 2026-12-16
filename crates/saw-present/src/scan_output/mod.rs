@@ -12,6 +12,7 @@ mod location;
 pub mod markdown;
 mod notes;
 mod order;
+pub mod progress_words;
 mod redaction;
 mod safe;
 pub mod sarif;

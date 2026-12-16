@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use saw_utils::quoted_words::quote_keeping_words;
+use saw_utils::shell_words::quote_keeping_words;
 
 use crate::env::Environment;
 use crate::programs::on_path::resolved;

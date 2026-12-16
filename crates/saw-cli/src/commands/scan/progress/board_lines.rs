@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use saw_engine::scan::{ScanProgress, TargetScan};
-use saw_present::live_output::SweepBoard;
 use saw_present::scan_output::target_line::{findings_detail, stopped_tag, verdict_tag};
+use saw_ui::live_output::SweepBoard;
 
 /// Shows each target on the board once it begins and once it finishes.
 pub struct BoardLines<'b> {

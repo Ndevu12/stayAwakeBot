@@ -1,4 +1,4 @@
-//! Do one thing saw-present's live output does on this process's own standard streams, named by the
+//! Do one thing saw's live output does on this process's own standard streams, named by the
 //! JSON request in the first argument. `colour` prints the colour level and whether colour is on for
 //! standard output and standard error. `live` prints whether live output is on for each. `report`
 //! writes `text` with the typewriter. `spinner` covers a `seconds`-long step labelled `label` with the
@@ -14,13 +14,14 @@ use serde_json::Value;
 
 use saw_platform::env::Environment;
 use saw_platform::terminal::{StandardStream, color_level, supports_color};
-use saw_present::live_output::{LiveOutputAsked, Typewriter, live_output_on_stream, show_status_while};
+use saw_present::live_output::{environment_asked, show_status_while};
 use saw_present::progress_events::{ProgressEvents, StepAt, TargetPlan, covering};
+use saw_ui::live_output::{LiveOutputAsked, Typewriter, live_output_on};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const UNFINISHED: u8 = 2;
 
-fn python_bool(value: bool) -> &'static str {
+fn bool_word(value: bool) -> &'static str {
     if value { "True" } else { "False" }
 }
 
@@ -53,6 +54,7 @@ fn main() -> Result<(), String> {
     let request: Value = serde_json::from_str(&std::env::args().nth(1).unwrap_or_default()).map_err(|error| error.to_string())?;
     let environment = Environment::from_process();
     let asked = LiveOutputAsked { on: request["on"].as_bool().unwrap_or(false), off: request["off"].as_bool().unwrap_or(false) };
+    let live_on = |stream: StandardStream| live_output_on(asked, environment_asked(&environment), stream.is_terminal());
     let progress = request["progress"].as_bool().unwrap_or(false);
     let mut out = io::stdout();
     let shown = match request["action"].as_str() {
@@ -61,7 +63,7 @@ fn main() -> Result<(), String> {
                 .into_iter()
                 .map(|stream| {
                     let on_a_terminal = stream.is_terminal();
-                    format!("{} {}", color_level(&environment, on_a_terminal) as u8, python_bool(supports_color(&environment, on_a_terminal)))
+                    format!("{} {}", color_level(&environment, on_a_terminal) as u8, bool_word(supports_color(&environment, on_a_terminal)))
                 })
                 .collect();
             writeln!(out, "{}", answers.join(" "))
@@ -69,13 +71,13 @@ fn main() -> Result<(), String> {
         Some("live") => writeln!(
             out,
             "{} {}",
-            python_bool(live_output_on_stream(&environment, asked, StandardStream::Output)),
-            python_bool(live_output_on_stream(&environment, asked, StandardStream::Error))
+            bool_word(live_on(StandardStream::Output)),
+            bool_word(live_on(StandardStream::Error))
         ),
-        Some("report") => Typewriter::new(&mut out, live_output_on_stream(&environment, asked, StandardStream::Output)).line(&text(&request["text"])),
+        Some("report") => Typewriter::new(&mut out, live_on(StandardStream::Output)).line(&text(&request["text"])),
         Some("spinner") => {
             let at = StepAt { index: number(&request["index"]), of: number(&request["of"]) };
-            let live = live_output_on_stream(&environment, asked, StandardStream::Error);
+            let live = live_on(StandardStream::Error);
             let seconds = request["seconds"].as_f64().unwrap_or_default();
             let mut spinner_out = io::stderr();
             covering("audit", progress, &mut io::stderr(), UNFINISHED, |events| {

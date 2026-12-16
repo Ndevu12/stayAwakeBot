@@ -25,7 +25,6 @@ pub mod posix_paths;
 pub mod program_text;
 pub mod read_error;
 pub mod safe_text;
-pub mod quoted_words;
 pub mod shell_words;
 pub mod text_forms;
 pub mod toml;

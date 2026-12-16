@@ -16,8 +16,9 @@ use saw_platform::programs::pager::Pager;
 use saw_platform::sandbox::write::WriteError;
 use saw_platform::terminal::supports_color;
 use saw_present::advisory_database::did_not_complete;
-use saw_present::live_output::{LiveOutputAsked, SharedStream, live_output_on};
+use saw_present::live_output::environment_asked;
 use saw_present::progress_events::{Pace, ProgressEvents, covering};
+use saw_ui::live_output::{LiveOutputAsked, SharedStream, live_output_on};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
 use saw_utils::safe_text::{PLAIN_LIMIT, plain};
@@ -112,7 +113,7 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream
         events,
         stream,
         pace: &pace,
-        live: live_output_on(needs.environment, asked, needs.error_is_terminal) && !events.enabled(),
+        live: live_output_on(asked, environment_asked(needs.environment), needs.error_is_terminal) && !events.enabled(),
         colour: supports_color(needs.environment, needs.error_is_terminal),
         environment: needs.environment,
     };

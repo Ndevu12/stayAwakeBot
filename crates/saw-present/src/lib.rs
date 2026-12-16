@@ -1,5 +1,5 @@
 //! Renders a judgement for the operator: the terminal report, the JSON documents, the help and usage
-//! text, and the live output and progress events a run writes while it works.
+//! text, and the progress events and scan words a run shows while it works.
 
 pub mod advisory_database;
 pub mod advisory_database_json;
