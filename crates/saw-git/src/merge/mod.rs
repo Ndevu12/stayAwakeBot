@@ -138,7 +138,15 @@ pub fn merge_evidence<P>(
             made.as_deref()
         }
     };
-    let merged = replay.and_then(|replay| replay.merge_tree(&parents[0], &parents[1]).map(|merged| (replay, merged)));
+    let merged = replay.and_then(|replay| {
+        let merged = replay.merge_tree(&parents[0], &parents[1]);
+        if merged.is_none()
+            && let Some(warning) = replay.unreplayed_warning(merge)
+        {
+            unreplayed(warning);
+        }
+        merged.map(|merged| (replay, merged))
+    });
     match merged {
         Some((replay, merged)) => flag(replay.objects(), Some(replay), merge, &parents, &merged.tree, Some(&merged.conflicted), checks, budget),
         None => flag(history.objects(), None, merge, &parents, &parents[0], None, checks, budget),

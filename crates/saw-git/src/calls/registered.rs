@@ -159,6 +159,11 @@ registered! {
     INIT = saw_owned("init", &[Fixed("-q")]);
     /// Make a bare repository with no template at a whole path.
     INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
+    /// Fetch every ref of the scanned repository and every object they reach.
+    FETCH_SCANNED_EVERY_OBJECT = saw_owned("fetch", &[
+        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--no-write-fetch-head"), Fixed("--"), Fixed(SCANNED_REMOTE), Fixed("+refs/*:refs/*"),
+    ])
+    .fetching_locally();
     /// Fetch every ref of the scanned repository and the commits and trees they reach, no blob.
     FETCH_SCANNED = saw_owned("fetch", &[
         Fixed("--quiet"), Fixed("--no-tags"), Fixed("--no-write-fetch-head"), Fixed("--filter=blob:none"), Fixed("--"), Fixed(SCANNED_REMOTE),

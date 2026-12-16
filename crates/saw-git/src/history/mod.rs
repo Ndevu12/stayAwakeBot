@@ -41,11 +41,6 @@ impl<'a> GitRepo<'a> {
         GitRepo { repo: repo.to_path_buf(), git, pass, fetches_missing_objects: false }
     }
 
-    /// Let every read here fetch the objects it lacks from the repository's partial-clone remote.
-    fn fetching_what_it_lacks(self) -> GitRepo<'a> {
-        GitRepo { fetches_missing_objects: true, ..self }
-    }
-
     /// Tell whether the repository holds any commit. Returns the answer, or None when git could not
     /// answer.
     pub fn holds_a_commit(&self) -> Option<bool> {

@@ -95,6 +95,11 @@ pub trait Replay {
     /// Fetch at once the objects reading a merge against a replayed tree asks for, each one missed arriving when read.
     fn fetch_for_reading(&self, _merge: &str, _parents: &[String], _tree: &str) {}
 
+    /// Give the warning for a merge this repository could not replay, None when its failure needs none.
+    fn unreplayed_warning(&self, _merge: &str) -> Option<String> {
+        None
+    }
+
     /// Replay git's clean 3-way merge of two commits. Takes their object ids. Returns the merge, or
     /// None when git has none to give.
     fn merge_tree(&self, first: &str, second: &str) -> Option<AutoMerge>;

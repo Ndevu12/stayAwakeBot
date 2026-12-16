@@ -20,6 +20,7 @@ struct StandIn {
     clean_merge: Option<AutoMerge>,
     unreadable_changes: bool,
     replay_error: Option<ReplayError>,
+    replay_warning: Option<String>,
 }
 
 impl StandIn {
@@ -94,6 +95,10 @@ impl Replay for StandIn {
 
     fn merge_tree(&self, _first: &str, _second: &str) -> Option<AutoMerge> {
         self.clean_merge.clone()
+    }
+
+    fn unreplayed_warning(&self, _merge: &str) -> Option<String> {
+        self.replay_warning.clone()
     }
 }
 
@@ -226,6 +231,20 @@ fn a_merge_of_more_than_two_parents_is_read_against_its_first_parent_as_if_every
 fn a_merge_git_cannot_replay_is_read_against_its_first_parent() {
     let repo = two_sides().with("merge", &[("app.js", "a\nPACKED\n"), ("b.js", "b\n")]);
     let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
+    assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
+}
+
+#[test]
+fn a_merge_the_replay_cannot_replay_leaves_its_warning_and_is_read_against_the_first_parent() {
+    let repo = StandIn { replay_warning: Some("saw: the clean merge could not be replayed for /repo: merge".into()), ..two_sides() }
+        .with("merge", &[("app.js", "a\nPACKED\n"), ("b.js", "b\n")]);
+    let limits = Limits::default();
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: None, limits: &limits };
+    let warnings = std::cell::RefCell::new(Vec::new());
+    let read: Result<MergeEvidence<()>, HistoryError> =
+        merge_evidence(&repo, "merge", Some(&repo), &checks, &ReadBudget::new(&limits), &|warning| warnings.borrow_mut().push(warning));
+    assert_eq!(warnings.into_inner(), ["saw: the clean merge could not be replayed for /repo: merge"]);
+    let flagged = read.map(|read| read.flagged).unwrap_or_default();
     assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
 }
 

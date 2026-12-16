@@ -1,4 +1,4 @@
-//! The settings that make a replay repository a partial clone of the scanned repository.
+//! The settings of the remote a replay repository fetches the scanned repository's objects from.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -43,6 +43,11 @@ pub fn remote_settings(scanned: &Path, git: &Path, empty_hooks: &Path) -> Option
     out.extend(setting_value(scanned.as_os_str().as_encoded_bytes()));
     out.extend(b"\n\tuploadpack = ");
     out.extend(setting_value(&upload_pack(git, empty_hooks)?));
-    out.extend(b"\n\tpromisor = true\n\tpartialclonefilter = blob:none\n");
+    out.push(b'\n');
     Some(out)
+}
+
+/// Write the settings that make the remote a partial clone's promisor, fetched from without blobs.
+pub fn partial_clone_settings() -> Vec<u8> {
+    format!("[remote \"{SCANNED_REMOTE}\"]\n\tpromisor = true\n\tpartialclonefilter = blob:none\n").into_bytes()
 }

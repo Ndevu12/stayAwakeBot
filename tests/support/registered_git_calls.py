@@ -58,6 +58,7 @@ REGISTERED = {
     "SAW_OWNED": [
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
+        ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--", "scanned", "+refs/*:refs/*"],
         ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--", "scanned", "+refs/*:refs/*"],
         ["ls-remote", "--", "scanned"],
         ["-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "--", "scanned"],
@@ -74,6 +75,7 @@ REGISTERED = {
 }
 REBUILD_ONLY = {
     "SAW_OWNED": [
+        ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--", "scanned", "+refs/*:refs/*"],
         ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--", "scanned", "+refs/*:refs/*"],
         ["ls-remote", "--", "scanned"],
         ["-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "--", "scanned"],
