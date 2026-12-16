@@ -49,28 +49,72 @@ pub fn still_with(known: &Identity, read: &dyn Fn(u32) -> (Option<Identity>, Rea
     if (who.start_time, who.uid) != (known.start_time, known.uid) {
         return Some(Outcome::Recycled);
     }
+    let finer_differs = known.hold.finest_start.is_some() && who.hold.finest_start != known.hold.finest_start;
+    if finer_differs || (known.hold.executable.is_some() && who.hold.executable != known.hold.executable) {
+        return Some(Outcome::Recycled);
+    }
     None
 }
 
+#[cfg(windows)]
 fn still(known: &Identity) -> Option<Outcome> {
     still_with(known, &identify)
 }
 
+/// Where a signal goes: through a hold on the process, or to its pid.
 #[cfg(unix)]
-#[allow(unsafe_code)]
-fn send(known: &Identity, signal: libc::c_int) -> Outcome {
-    if let Some(outcome) = still(known) {
+#[derive(Debug, Clone, Copy)]
+pub enum Target<'a> {
+    #[cfg(target_os = "linux")]
+    Held(&'a std::os::fd::OwnedFd),
+    Pid(u32),
+}
+
+/// Send a signal to the process an identity names, through what holds it, giving what that did.
+/// On Linux a process held by no pidfd is refused, elsewhere one without its finest start and program.
+#[cfg(unix)]
+pub fn send_with(known: &Identity, signal: i32, read: &dyn Fn(u32) -> (Option<Identity>, Reading), deliver: &dyn Fn(Target<'_>, i32) -> Result<(), i32>) -> Outcome {
+    #[cfg(target_os = "linux")]
+    let target = match &known.hold.pidfd {
+        Some(pidfd) => Target::Held(pidfd),
+        None => return Outcome::Refused,
+    };
+    #[cfg(not(target_os = "linux"))]
+    let target = if known.hold.finest_start.is_none() || known.hold.executable.is_none() { return Outcome::Refused } else { Target::Pid(known.pid) };
+    if let Some(outcome) = still_with(known, read) {
         return outcome;
     }
-    // SAFETY: kill takes a process id and a signal number and touches no memory.
-    if unsafe { libc::kill(known.pid as libc::pid_t, signal) } == 0 {
-        return Outcome::Signalled;
+    match deliver(target, signal) {
+        Ok(()) => Outcome::Signalled,
+        Err(code) if code == ALREADY_GONE => Outcome::AlreadyGone,
+        Err(code) if NOT_PERMITTED.contains(&code) => Outcome::NeedsPrivilege,
+        Err(_) => Outcome::Refused,
     }
-    match std::io::Error::last_os_error().raw_os_error() {
-        Some(libc::ESRCH) => Outcome::AlreadyGone,
-        Some(libc::EPERM) | Some(libc::EACCES) => Outcome::NeedsPrivilege,
-        _ => Outcome::Refused,
+}
+
+#[cfg(unix)]
+const ALREADY_GONE: i32 = libc::ESRCH;
+#[cfg(unix)]
+const NOT_PERMITTED: [i32; 2] = [libc::EPERM, libc::EACCES];
+
+/// Deliver a signal through the system.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn deliver(target: Target<'_>, signal: i32) -> Result<(), i32> {
+    match target {
+        #[cfg(target_os = "linux")]
+        Target::Held(pidfd) => super::hold::signal_held(pidfd, signal),
+        // SAFETY: kill takes a process id and a signal number and touches no memory.
+        Target::Pid(pid) => match unsafe { libc::kill(pid as libc::pid_t, signal) } {
+            0 => Ok(()),
+            _ => Err(std::io::Error::last_os_error().raw_os_error().unwrap_or(0)),
+        },
     }
+}
+
+#[cfg(unix)]
+fn send(known: &Identity, signal: libc::c_int) -> Outcome {
+    send_with(known, signal, &identify, &deliver)
 }
 
 /// Stop a process running without ending it. Takes its identity. Returns what that did.
@@ -99,6 +143,10 @@ pub fn end(known: &Identity) -> Outcome {
 
 /// Tell whether a process is no longer running. Takes its identity.
 pub fn has_ended(known: &Identity) -> bool {
+    #[cfg(target_os = "linux")]
+    if let Some(pidfd) = &known.hold.pidfd {
+        return super::hold::ended_within(pidfd, SETTLE.as_millis() as i32);
+    }
     has_ended_with(known, &identify, SETTLE)
 }
 

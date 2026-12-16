@@ -35,7 +35,7 @@ impl ProcessControl for StandIn {
 }
 
 fn held(pid: u32, ppid: u32, uid: i64, confirmed: bool) -> HeldCode {
-    let identity = Identity { pid, ppid, uid, start_time: 7, zombie: false, held_uids: Vec::new() };
+    let identity = Identity { pid, ppid, uid, start_time: 7, zombie: false, held_uids: Vec::new(), hold: Default::default() };
     HeldCode { pid, identity: Some(identity), code: format!("code {pid}"), program: "node".to_string(), confirmed }
 }
 
@@ -109,7 +109,7 @@ fn a_protected_process_is_never_signalled() {
 #[test]
 fn saws_own_process_is_never_signalled_whatever_the_caller_protects() {
     let control = StandIn::default();
-    let (ending, _isolated) = stop(&control, vec![held(std::process::id(), 1, 501, true)], None, &[]);
+    let (ending, _isolated) = stop(&control, vec![held(saw_platform::programs::process_id(), 1, 501, true)], None, &[]);
     assert!(control.calls.borrow().is_empty());
     assert_eq!(ending.ended, 0);
 }

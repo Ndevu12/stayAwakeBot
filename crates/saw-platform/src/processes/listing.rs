@@ -84,6 +84,30 @@ pub fn snapshot() -> Snapshot {
     Snapshot::empty(false)
 }
 
+/// Return every running process as `snapshot` does, each one handed code held so that no later
+/// process on its pid can be taken for it: on Linux through a pidfd opened before it is read.
+pub fn snapshot_holding_code() -> Snapshot {
+    #[cfg(target_os = "linux")]
+    {
+        let mut snap = Snapshot::empty(true);
+        for pid in live_pids() {
+            let pidfd = super::hold::open_pidfd(pid);
+            let argv = linux_argv(pid);
+            let mut identity = super::identity::identify(pid).0;
+            let handed_code = argv.as_ref().is_some_and(|argv| super::hold::handed_code(argv));
+            if let (Some(identity), Some(pidfd)) = (identity.as_mut(), pidfd) {
+                if handed_code && super::hold::still_running(&pidfd) {
+                    identity.hold.pidfd = Some(std::sync::Arc::new(pidfd));
+                }
+            }
+            snap.add(pid, argv, identity);
+        }
+        return snap;
+    }
+    #[allow(unreachable_code)]
+    snapshot()
+}
+
 pub(crate) fn add_row(snap: &mut Snapshot, pid: u32, argv: Option<Vec<String>>, identity: Identity) {
     snap.add(pid, argv, Some(identity));
 }

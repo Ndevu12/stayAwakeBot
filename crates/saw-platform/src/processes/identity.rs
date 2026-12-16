@@ -30,7 +30,26 @@ pub struct Identity {
     pub start_time: i64,
     pub zombie: bool,
     pub held_uids: Vec<i64>,
+    pub hold: Hold,
 }
+
+/// What ties an identity to one process beyond its pid: on Linux a pidfd no later process can take
+/// over, elsewhere the finest start the system gives and the program it runs.
+#[derive(Debug, Clone, Default)]
+pub struct Hold {
+    #[cfg(target_os = "linux")]
+    pub pidfd: Option<std::sync::Arc<std::os::fd::OwnedFd>>,
+    pub finest_start: Option<i128>,
+    pub executable: Option<std::path::PathBuf>,
+}
+
+impl PartialEq for Hold {
+    fn eq(&self, _other: &Hold) -> bool {
+        true
+    }
+}
+
+impl Eq for Hold {}
 
 impl PartialEq for Identity {
     fn eq(&self, other: &Identity) -> bool {
@@ -66,6 +85,24 @@ pub fn identify(pid: u32) -> (Option<Identity>, Reading) {
     };
     #[allow(unreachable_code)]
     (None, Reading::Unsupported)
+}
+
+/// Return a process's identity held to that one process, as `identify` reads it: on Linux with a
+/// pidfd opened before the reading and still running after it.
+pub fn identify_held(pid: u32) -> (Option<Identity>, Reading) {
+    #[cfg(target_os = "linux")]
+    {
+        let pidfd = super::hold::open_pidfd(pid);
+        let (mut who, reading) = identify(pid);
+        if let (Some(who), Some(pidfd)) = (who.as_mut(), pidfd) {
+            if super::hold::still_running(&pidfd) {
+                who.hold.pidfd = Some(std::sync::Arc::new(pidfd));
+            }
+        }
+        return (who, reading);
+    }
+    #[allow(unreachable_code)]
+    identify(pid)
 }
 
 /// Return a process's start, or none. Takes the process id.
@@ -114,6 +151,10 @@ pub(crate) mod darwin {
                     start_time: info.pbi_start_tvsec as i64,
                     zombie: info.pbi_status == ZOMBIE,
                     held_uids: vec![info.pbi_ruid as i64, info.pbi_uid as i64, info.pbi_svuid as i64],
+                    hold: super::Hold {
+                        finest_start: Some(info.pbi_start_tvsec as i128 * 1_000_000 + info.pbi_start_tvusec as i128),
+                        executable: crate::processes::listing::program_path(pid),
+                    },
                 }),
                 Reading::Running,
             ),
@@ -162,7 +203,7 @@ mod linux {
                 held = values;
             }
         }
-        (Some(Identity { pid, ppid, uid, start_time: start, zombie: state == "Z", held_uids: held }), Reading::Running)
+        (Some(Identity { pid, ppid, uid, start_time: start, zombie: state == "Z", held_uids: held, hold: Default::default() }), Reading::Running)
     }
 
     pub(super) fn started(pid: u32) -> Option<Start> {

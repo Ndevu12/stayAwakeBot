@@ -14,7 +14,7 @@ const MOST_PARENTS: usize = 64;
 
 /// The processes a stop never touches: saw's own, every process above it, and the first process.
 pub fn saws_own_processes() -> BTreeSet<u32> {
-    own_and_parents(std::process::id(), &parent_map())
+    own_and_parents(crate::programs::process_id(), &parent_map())
 }
 
 /// The processes a stop never touches, read from a process and a map of each process to its parent.

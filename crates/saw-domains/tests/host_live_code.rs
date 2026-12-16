@@ -11,7 +11,7 @@ fn process(pid: u32, argv: &[&str]) -> Process {
 }
 
 fn started(pid: u32, ppid: u32, argv: &[&str], start_time: i64) -> Process {
-    Process { identity: Some(Identity { pid, ppid, uid: 501, start_time, zombie: false, held_uids: Vec::new() }), ..process(pid, argv) }
+    Process { identity: Some(Identity { pid, ppid, uid: 501, start_time, zombie: false, held_uids: Vec::new(), hold: Default::default() }), ..process(pid, argv) }
 }
 
 fn table(processes: Vec<Process>) -> Snapshot {
