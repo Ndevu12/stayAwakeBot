@@ -108,6 +108,28 @@ class RemoteRepositoriesAreScannedAsMainScansThem(BothSides, GitSandbox):
                 scanned = self.remote(*argv)
                 self.assertIn(scanned["status"], (0, 2))
 
+    def test_zz_temporary_diagnosis_of_mains_worker_clone(self):
+        """Show what git does in main's worker clone on this system, for one diagnostic run."""
+        from tests.support.isolation import environment_for
+        from tests.support.scan_report_runs import environment, mains_run, reset
+        notes = []
+        for workers in ("1", "2"):
+            trace = self.root / f"trace2-{workers}.json"
+            reset(self.out, self.kept_home)
+            self.out.mkdir()
+            variables = environment({**environment_for(self.home), "TMPDIR": str(self.root)},
+                                    {**self.git_setup, "GIT_TRACE2_EVENT": str(trace)})
+            run = mains_run(["--remote", "your-org/clean-repo", "your-org/infected-repo", "-j", workers], variables, self.out)
+            events = []
+            if trace.exists():
+                for line in trace.read_text(errors="replace").splitlines():
+                    event = json.loads(line)
+                    if event.get("event") in ("start", "error", "child_start", "child_exit", "exit"):
+                        events.append({k: event.get(k) for k in ("event", "pid", "argv", "msg", "code", "child_class")})
+            notes.append(f"-j {workers}: status {run['status']} trace={trace.exists()} stderr={run['stderr'][-300:]!r}")
+            notes.extend(json.dumps(e)[:300] for e in events[:40])
+        self.fail("DIAGNOSIS\n" + "\n".join(notes))
+
 
 if __name__ == "__main__":
     unittest.main()
