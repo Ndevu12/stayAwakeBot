@@ -63,6 +63,14 @@ def nested_record(entry, depth):
     return '{"version": 1, "entries": [' + "[" * depth + "]" * depth + ", " + json.dumps(entry) + "]}"
 
 
+def as_left(tree, written):
+    """Mark the record when it is left byte for byte as written."""
+    found = tree.get(RECORD)
+    if found and found[0] == "file" and found[1] == written:
+        return {**tree, RECORD: ["file", "left as written", found[2]]}
+    return tree
+
+
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix")
 class WithdrawingAgentApprovalsMatchesMain(HardenHomeCase):
 
@@ -106,7 +114,7 @@ class WithdrawingAgentApprovalsMatchesMain(HardenHomeCase):
         main, rust = self.both(lambda: self.main_side(main_pass), lambda: self.rust_side(ask))
         if main[0][0].get("stopped") or main[0][0].get("unreadable_record"):
             prepare(shallow)
-            self.assertEqual(rust, (self.rust_side(ask), tree_of(self.home)))
+            self.assertEqual((rust[0], as_left(rust[1], deep)), (self.rust_side(ask), as_left(tree_of(self.home), shallow)))
         else:
             self.assertEqual(rust[0], main[0])
             self.assertEqual(rust[1], main[1])
