@@ -1,5 +1,5 @@
-//! A repository saw owns that holds a copy of the scanned repository's objects, where git replays a
-//! merge without touching the scanned repository; when no copy can be made it reads them in place.
+//! A repository saw owns where git replays a merge, holding a copy of the scanned repository's
+//! objects or reading them in place.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -29,7 +29,7 @@ enum Store {
     Copied,
     /// The scanned repository's own object files, named as its alternates.
     InPlace,
-    /// Neither, so no merge is replayed.
+    /// No objects to replay a merge with.
     Unavailable,
 }
 
@@ -88,7 +88,7 @@ fn step(path: &Path, done: std::io::Result<()>) -> Result<(), String> {
 }
 
 impl<'a> Borrowed<'a> {
-    /// Make a bare repository for another's objects, in the run's scratch area. Takes the
+    /// Make a bare repository over another's objects, in the run's scratch area. Takes the
     /// repository and the scratch area. Returns it; or, where main raises `BorrowError`, the
     /// warning main prints before it reads each merge against its first parent; or, where main
     /// raises out of the scan (the scratch folder could not be made), why the scan stops.
@@ -144,7 +144,7 @@ impl Borrowed<'_> {
         self.store.get()
     }
 
-    /// Name the scanned repository's object files as this repository's alternates, leaving the notice that says so.
+    /// Name the scanned repository's object files as this repository's alternates and leave a notice.
     fn read_in_place(&self, why: &str) -> Store {
         let shown = self.scanned.repo.display();
         let listed = self.objects.repo.join("objects").join("info").join("alternates");

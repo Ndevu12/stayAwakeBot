@@ -1,4 +1,4 @@
-//! Runs programs as a pipeline, each reading what the one before it writes, with no output held in memory.
+//! Runs programs in a pipeline.
 
 use std::io::Write;
 use std::process::{Child, Command, Stdio};
@@ -9,7 +9,7 @@ use super::{Invocation, RunError, program_to_start};
 
 const WAIT_STEP: Duration = Duration::from_millis(20);
 
-/// Run programs as a pipeline within the longest of their time limits, the last one's output discarded, giving whether every one exited with 0.
+/// Run programs in a pipeline and tell whether every one exited with 0.
 pub fn run_piped(invocations: &[Invocation]) -> Result<bool, RunError> {
     let mut children = Vec::new();
     let started = start_each(invocations, &mut children);

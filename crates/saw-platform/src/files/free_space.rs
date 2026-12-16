@@ -13,7 +13,7 @@ pub fn available_bytes(path: &Path) -> Option<u64> {
     if unsafe { libc::statvfs(name.as_ptr(), stats.as_mut_ptr()) } != 0 {
         return None;
     }
-    // SAFETY: statvfs returned 0, so it filled `stats`.
+    // SAFETY: statvfs returned 0 and filled `stats`.
     let stats = unsafe { stats.assume_init() };
     #[allow(clippy::useless_conversion, clippy::unnecessary_cast)]
     Some((stats.f_bavail as u64).saturating_mul(stats.f_frsize as u64))

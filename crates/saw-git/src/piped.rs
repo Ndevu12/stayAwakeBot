@@ -1,10 +1,10 @@
-//! Runs git commands as a pipeline, each reading what the one before it writes.
+//! Runs git commands in a pipeline.
 
 use super::{Git, GitError, Pass, Request, prepare, within_deadline};
 use saw_platform::programs::piped;
 
 impl Git {
-    /// Run git commands as a pipeline within a pass when one is given, giving whether every one succeeded.
+    /// Run git commands in a pipeline and tell whether every one succeeded.
     pub fn run_piped(&self, pass: Option<&Pass>, requests: &[Request]) -> Result<bool, GitError> {
         let mut invocations = Vec::new();
         for request in requests {

@@ -92,7 +92,7 @@ pub trait Replay {
     /// Return the reads of this repository's objects, the scanned repository's included.
     fn objects(&self) -> &dyn ObjectReads;
 
-    /// Take the notices the replay left since it was last asked, each one printed once.
+    /// Take the notices the replay has left.
     fn notices(&self) -> Vec<String> {
         Vec::new()
     }

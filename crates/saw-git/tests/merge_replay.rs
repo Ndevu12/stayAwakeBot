@@ -43,7 +43,7 @@ fn evil_line(_path: &str, hunk: &str, _before: &str) -> Result<Option<String>, P
     Ok(hunk.contains("evil").then(|| "evil line".to_string()))
 }
 
-/// Read one merge of a repository as a history scan does, giving what it flags and the notices it leaves.
+/// Read one merge the way a history scan does and give its flagged paths and notices.
 fn read_merge(isolated: &Isolated, git: &Git, repo: &Path, merge: &str) -> (BTreeMap<String, String>, Vec<String>) {
     let history = GitHistory::new(repo, git, None, isolated.sandbox().scratch());
     let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
