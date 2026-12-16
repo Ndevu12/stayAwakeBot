@@ -4,6 +4,7 @@
 use crate::history::reads::{GITLINK_MODE, ObjectReads, TREE_MODE};
 use saw_utils::characters::is_space;
 
+use crate::merge::unseen_calls::{calls_neither_side_has, unseen_calls_reason};
 use crate::merge::{HistoryError, MergeChecks, Unread};
 
 /// Why a path that did not conflict yet differs from the clean merge is flagged.
@@ -95,5 +96,12 @@ pub fn corroborated<P>(
             return Ok(Some(format!("obfuscated merge-introduced hunk: {reason}")));
         }
     }
-    Ok(None)
+    let mut sides = Vec::with_capacity(parents.len());
+    for parent in parents {
+        let Some((_, text)) = file_text_at(reads, parent, path) else { return Err(Unread(path.to_string()).into()) };
+        sides.push(text);
+    }
+    let written: Vec<&str> = pairs.iter().map(|(_, added)| added.as_str()).collect();
+    let unseen = calls_neither_side_has(&written.join("\n"), &sides.iter().map(String::as_str).collect::<Vec<_>>());
+    Ok((!unseen.is_empty()).then(|| unseen_calls_reason(&unseen)))
 }

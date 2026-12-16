@@ -3,7 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_git::merge::{
-    CLEAN_DEVIATION, HistoryError, Limits, Liveness, MergeChecks, MergeEvidence, ReadBudget, Unread, introduced_liveness, loosely, merge_evidence,
+    CLEAN_DEVIATION, HistoryError, Limits, Liveness, MergeChecks, MergeEvidence, ReadBudget, UNSEEN_CALLS_REASON_PREFIX, Unread, calls_neither_side_has, introduced_liveness,
+    loosely,
+    merge_evidence,
 };
 use saw_git::history::reads::{AutoMerge, Entry, HistoryReads, ObjectReads, Replay, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -193,12 +195,33 @@ fn an_edit_where_the_clean_merge_did_not_conflict_is_flagged_as_one_git_cannot_p
     assert_eq!(flagged.get("app.js").map(String::as_str), Some(CLEAN_DEVIATION));
 }
 
-#[test]
-fn an_edit_where_the_clean_merge_conflicted_is_flagged_only_when_obfuscated() {
+/// Build two parents that conflict at app.js, the clean merge holding both sides and the merge unrecorded.
+fn conflicting_sides() -> StandIn {
     let conflicted = AutoMerge { tree: "clean".into(), conflicted: BTreeSet::from(["app.js".to_string()]) };
-    let honest = StandIn { clean_merge: Some(conflicted.clone()), ..two_sides() }.with("merge", &[("app.js", "a\nresolved\n"), ("b.js", "b\n")]);
+    StandIn { clean_merge: Some(conflicted), ..StandIn::default() }
+        .with("one", &[("app.js", "main side\n")])
+        .with("two", &[("app.js", "feat side\n")])
+        .with("clean", &[("app.js", "<<<<<<< one\nmain side\n=======\nfeat side\n>>>>>>> two\n")])
+        .merged("merge", &["one", "two"])
+}
+
+#[test]
+fn a_conflict_resolved_from_what_the_sides_wrote_is_not_flagged() {
+    let honest = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side\n")]);
     assert_eq!(evidence(&honest, "merge").map(|read| read.flagged), Ok(BTreeMap::new()));
-    let packed = StandIn { clean_merge: Some(conflicted), ..two_sides() }.with("merge", &[("app.js", "a\nPACKED\n"), ("b.js", "b\n")]);
+}
+
+#[test]
+fn a_conflict_resolution_that_calls_a_name_neither_side_has_is_flagged() {
+    let edited = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side\nconst stolen = readSecrets();\n")]);
+    let flagged = evidence(&edited, "merge").map(|read| read.flagged).unwrap_or_default();
+    let reason = format!("{UNSEEN_CALLS_REASON_PREFIX} readSecrets");
+    assert_eq!(flagged.get("app.js"), Some(&reason));
+}
+
+#[test]
+fn an_obfuscated_conflict_resolution_is_flagged_as_obfuscated() {
+    let packed = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side PACKED\n")]);
     let flagged = evidence(&packed, "merge").map(|read| read.flagged).unwrap_or_default();
     assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
 }
@@ -282,4 +305,11 @@ fn loose_text_folds_case_and_collapses_spacing() {
 fn git_output_is_read_with_every_line_ending_a_newline_and_bad_bytes_replaced() {
     assert_eq!(decoded_text(b"a\r\nb\rc\xff\n"), "a\nb\nc\u{fffd}\n");
     assert_eq!(listed(&["a'b".to_string(), "c".to_string()]), "[\"a'b\", 'c']");
+}
+
+#[test]
+fn a_call_is_a_name_followed_by_a_bracket_past_spaces_and_one_neither_side_has() {
+    let sides = ["const a = load(x);\n", "b.run()\n"];
+    assert_eq!(calls_neither_side_has("load(x); b.run(); fetch (u); exec\t(c); sh(); 9go(); words (in prose)", &sides), ["fetch", "exec", "sh", "words"]);
+    assert_eq!(calls_neither_side_has("a.x = load(y)\nnot called\n", &sides), Vec::<String>::new());
 }
