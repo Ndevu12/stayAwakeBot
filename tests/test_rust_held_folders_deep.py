@@ -30,6 +30,27 @@ def _deep(root: Path, levels: int) -> None:
         os.close(fd)
 
 
+def _remove_tree_at_any_depth(top: Path) -> None:
+    """Remove a tree of any depth by moving each folder up beside it before removing it."""
+    flat = top.parent / (top.name + "-flat")
+    flat.mkdir()
+    pending, moved = [top], 0
+    while pending:
+        folder = pending.pop()
+        if folder == top:
+            os.chmod(folder, 0o700)
+        for entry in os.scandir(folder):
+            if entry.is_dir(follow_symlinks=False):
+                os.chmod(entry.path, 0o700)
+                moved += 1
+                os.rename(entry.path, flat / str(moved))
+                pending.append(flat / str(moved))
+            else:
+                os.unlink(entry.path)
+        os.rmdir(folder)
+    os.rmdir(flat)
+
+
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix; Windows holds folders apart")
 class DeepRemovalMatchesMain(ProbeCase):
     package = "saw-platform"
@@ -37,7 +58,7 @@ class DeepRemovalMatchesMain(ProbeCase):
 
     def setUp(self):
         self.work = Path(tempfile.mkdtemp(prefix="held-folders-deep-")).resolve()
-        self.addCleanup(shutil.rmtree, self.work, True)
+        self.addCleanup(_remove_tree_at_any_depth, self.work)
 
     def _remove(self, side: str, levels: int):
         root = self.work / side
