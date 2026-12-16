@@ -13,8 +13,9 @@ use crate::env::Environment;
 const MOST_PARENTS: usize = 64;
 
 /// The processes a stop never touches: saw's own, every process above it, and the first process.
-pub fn saws_own_processes() -> BTreeSet<u32> {
-    own_and_parents(crate::programs::process_id(), &parent_map())
+/// None when the process table read is not this process's own, and then nothing may be stopped.
+pub fn saws_own_processes() -> Option<BTreeSet<u32>> {
+    super::hold::proc_is_this_processes().then(|| own_and_parents(crate::programs::process_id(), &parent_map()))
 }
 
 /// The processes a stop never touches, read from a process and a map of each process to its parent.

@@ -113,3 +113,16 @@ fn saws_own_process_is_never_signalled_whatever_the_caller_protects() {
     assert!(control.calls.borrow().is_empty());
     assert_eq!(ending.ended, 0);
 }
+
+#[test]
+fn nothing_is_stopped_when_saws_own_processes_cannot_be_told() {
+    let control = StandIn::default();
+    let isolated = Isolated::new("live-code-stop-unknown-own").unwrap();
+    let folder = isolated.root().join("captured");
+    let mut find = || -> Result<Vec<HeldCode>, ()> { Ok(vec![held(10, 1, 501, true)]) };
+    let capture = Capture { folder: &folder, stamp: "20261216T000000Z" };
+    let ending = saw_act::live_code_stop::stop_live_code_keeping(&mut find, &control, None, &BTreeSet::new(), None, &capture).unwrap();
+    assert!(control.calls.borrow().is_empty());
+    assert_eq!(ending.refused, vec![10]);
+    assert!(!ending.finished());
+}

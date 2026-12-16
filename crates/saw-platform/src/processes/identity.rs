@@ -95,7 +95,7 @@ pub fn identify_held(pid: u32) -> (Option<Identity>, Reading) {
         let pidfd = super::hold::open_pidfd(pid);
         let (mut who, reading) = identify(pid);
         if let (Some(who), Some(pidfd)) = (who.as_mut(), pidfd) {
-            if super::hold::still_running(&pidfd) {
+            if super::hold::proc_is_this_processes() && super::hold::pidfd_names(&pidfd, pid) && super::hold::still_running(&pidfd) {
                 who.hold.pidfd = Some(std::sync::Arc::new(pidfd));
             }
         }

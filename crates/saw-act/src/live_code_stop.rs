@@ -97,14 +97,28 @@ pub fn stop_live_code<E>(
     own_account: Option<i64>,
     capture: &Capture<'_>,
 ) -> Result<Ending, E> {
-    let mut keep_out = saws_own_processes();
+    stop_live_code_keeping(find, control, saws_own_processes(), also_protected, own_account, capture)
+}
+
+/// Stop live code as `stop_live_code` does, keeping out the given processes of saw's own. With
+/// none, saw's own could not be told, and every process is left as refused.
+pub fn stop_live_code_keeping<E>(
+    find: &mut dyn FnMut() -> Result<Vec<HeldCode>, E>,
+    control: &dyn ProcessControl,
+    saws_own: Option<BTreeSet<u32>>,
+    also_protected: &BTreeSet<u32>,
+    own_account: Option<i64>,
+    capture: &Capture<'_>,
+) -> Result<Ending, E> {
+    let own_known = saws_own.is_some();
+    let mut keep_out = saws_own.unwrap_or_default();
     keep_out.extend(also_protected);
     let mut held: BTreeMap<u32, Frozen> = BTreeMap::new();
     let mut held_done: BTreeSet<u32> = BTreeSet::new();
     let mut needs_privilege: BTreeSet<u32> = BTreeSet::new();
     let mut refused: Vec<u32> = Vec::new();
     let mut out = Ending::default();
-    let rounds = freeze_rounds(find, control, own_account, &mut keep_out, &mut held, &mut needs_privilege, &mut refused, &mut out);
+    let rounds = freeze_rounds(find, control, own_known, own_account, &mut keep_out, &mut held, &mut needs_privilege, &mut refused, &mut out);
     if let Err(stopped) = rounds {
         out.frozen_left = held.keys().copied().collect();
         return Err(stopped);
@@ -134,6 +148,7 @@ pub fn stop_live_code<E>(
 fn freeze_rounds<E>(
     find: &mut dyn FnMut() -> Result<Vec<HeldCode>, E>,
     control: &dyn ProcessControl,
+    own_known: bool,
     own_account: Option<i64>,
     keep_out: &mut BTreeSet<u32>,
     held: &mut BTreeMap<u32, Frozen>,
@@ -150,6 +165,11 @@ fn freeze_rounds<E>(
         }
         for item in fresh {
             let Some(identity) = item.identity else { continue };
+            if !own_known {
+                refused.push(item.pid);
+                keep_out.insert(item.pid);
+                continue;
+            }
             if !item.confirmed && !only_of(&identity, own_account) {
                 out.left_unidentified.push(item.pid);
                 keep_out.insert(item.pid);

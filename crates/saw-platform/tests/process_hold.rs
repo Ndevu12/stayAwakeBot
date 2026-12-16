@@ -52,3 +52,15 @@ fn a_process_with_no_hold_is_refused_unsignalled() {
 fn a_held_process_is_signalled_through_its_hold() {
     assert_eq!(sent(&judged(true), Ok(())), (Outcome::Signalled, vec!["held"]));
 }
+
+#[test]
+fn a_hold_names_the_process_it_holds_and_no_other() {
+    let own = saw_platform::programs::process_id();
+    let pidfd = open_pidfd(own).expect("a pidfd on this test's own process");
+    assert!(saw_platform::processes::hold::pidfd_names(&pidfd, own));
+    assert!(!saw_platform::processes::hold::pidfd_names(&pidfd, own + 1));
+    assert!(saw_platform::processes::hold::proc_is_this_processes());
+    assert_eq!(saw_platform::processes::hold::fdinfo_pid("pos:\t0\nflags:\t02000002\nPid:\t4242\nNSpid:\t4242\n"), Some(4242));
+    assert_eq!(saw_platform::processes::hold::fdinfo_pid("Pid:\t-1\n"), Some(-1));
+    assert_eq!(saw_platform::processes::hold::fdinfo_pid("pos:\t0\n"), None);
+}

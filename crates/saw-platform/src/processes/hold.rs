@@ -66,3 +66,39 @@ pub fn ended_within(pidfd: &OwnedFd, milliseconds: i32) -> bool {
     let ready = unsafe { libc::poll(&mut watched, 1, milliseconds) };
     ready > 0 && watched.revents & libc::POLLIN != 0
 }
+
+/// The proc filesystem's magic number.
+#[cfg(target_os = "linux")]
+const PROC_SUPER_MAGIC: i64 = 0x9fa0;
+
+/// Tell whether `/proc` is the proc filesystem and names this process as its own: this process's
+/// view of the process table. Always true where there is no `/proc` to read.
+#[allow(unsafe_code)]
+pub fn proc_is_this_processes() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: an all-zero statfs is a valid value of that plain struct.
+        let mut found: libc::statfs = unsafe { std::mem::zeroed() };
+        // SAFETY: the path is a NUL-terminated literal and the record a local that outlives the call.
+        let read = unsafe { libc::statfs(c"/proc".as_ptr(), &mut found) };
+        if read != 0 || found.f_type as i64 != PROC_SUPER_MAGIC {
+            return false;
+        }
+        let own = crate::programs::process_id().to_string();
+        return std::fs::read_link("/proc/self").is_ok_and(|named| named.as_os_str() == own.as_str());
+    }
+    #[allow(unreachable_code)]
+    true
+}
+
+/// Read the pid a pidfd's `fdinfo` entry names.
+pub fn fdinfo_pid(text: &str) -> Option<i64> {
+    text.lines().find_map(|line| line.strip_prefix("Pid:")).and_then(|value| value.trim().parse().ok())
+}
+
+/// Tell whether a pidfd holds the process with the given pid, as its `fdinfo` entry says.
+#[cfg(target_os = "linux")]
+pub fn pidfd_names(pidfd: &OwnedFd, pid: u32) -> bool {
+    let text = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd())).unwrap_or_default();
+    fdinfo_pid(&text) == Some(i64::from(pid))
+}

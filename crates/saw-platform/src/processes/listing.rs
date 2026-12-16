@@ -105,7 +105,10 @@ pub fn look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
 
 #[cfg(target_os = "linux")]
 fn linux_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
-    use super::hold::{pidfd_or_error, still_running};
+    use super::hold::{pidfd_names, pidfd_or_error, proc_is_this_processes, still_running};
+    if !proc_is_this_processes() {
+        return Look { snapshot: Snapshot::empty(false), unread: 0 };
+    }
     let Ok(entries) = std::fs::read_dir("/proc") else { return Look { snapshot: Snapshot::empty(false), unread: 0 } };
     let (mut pids, mut unread) = (Vec::new(), 0);
     for entry in entries {
@@ -128,7 +131,7 @@ fn linux_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
         if alive == Some(false) {
             continue;
         }
-        let read_whole = pidfd.is_some() && identity.is_some() && argv.is_ok();
+        let read_whole = pidfd.as_ref().is_some_and(|pidfd| pidfd_names(pidfd, pid)) && identity.is_some() && argv.is_ok();
         if !read_whole {
             if alive.is_none() && argv.as_ref().is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) && identity.is_none() {
                 continue;
