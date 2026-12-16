@@ -174,9 +174,12 @@ impl Matcher for GitHistoryMatcher {
             };
             findings.push(finding);
         }
+        if let (Some(replay), Some(signature)) = (&replay, signatures.iter().find(|signature| signature.text("kind") == Some("collision-attack-object"))) {
+            findings.extend(replay.collision_attacks().iter().map(|oid| findings::collision_attack_finding(signature, oid)));
+        }
         drop(replay);
         for finding in &mut findings {
-            let commit = finding.commit_sha.clone().unwrap_or_default();
+            let Some(commit) = finding.commit_sha.clone() else { continue };
             finding.refs = history.refs_containing(&commit).unwrap_or_default();
         }
         Ok(findings.into_iter().map(|finding| MatchedFinding { finding, matched_text: None }).collect())

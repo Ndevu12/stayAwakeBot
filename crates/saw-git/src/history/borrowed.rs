@@ -44,6 +44,7 @@ pub struct Borrowed<'a> {
     scratch: &'a Scratch,
     store: Cell<Store>,
     notices: RefCell<Vec<String>>,
+    collision_attacks: RefCell<Vec<String>>,
 }
 
 /// Find where a repository keeps its objects, its working tree (None when bare) and its object
@@ -111,6 +112,7 @@ impl<'a> Borrowed<'a> {
             scratch,
             store: Cell::new(Store::Unsettled),
             notices: RefCell::new(Vec::new()),
+            collision_attacks: RefCell::new(Vec::new()),
         };
         let shown = bare.display().to_string();
         let request = Request::new(None, INIT_BARE.with(&[&format, &shown]));
@@ -141,7 +143,10 @@ impl Borrowed<'_> {
         if self.store.get() == Store::Unsettled {
             let store = match copy_every_object(&self.scanned, &self.scanned_objects, &self.objects, &self.format, self.copy_limits) {
                 Ok(()) => Store::Copied,
-                Err(why) => self.read_in_place(&why),
+                Err(failure) => {
+                    self.collision_attacks.borrow_mut().extend(failure.collision_attack);
+                    self.read_in_place(&failure.why)
+                }
             };
             self.store.set(store);
         }
@@ -224,6 +229,10 @@ impl Replay for Borrowed<'_> {
 
     fn notices(&self) -> Vec<String> {
         self.notices.take()
+    }
+
+    fn collision_attacks(&self) -> Vec<String> {
+        self.collision_attacks.borrow().clone()
     }
 }
 

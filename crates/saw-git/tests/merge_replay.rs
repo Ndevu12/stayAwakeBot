@@ -456,8 +456,14 @@ fn an_object_git_refuses_as_a_collision_attack_is_named_and_the_objects_are_borr
     let (repo, merge, blob) = loader_merge(&isolated, &git, "collision", "sha1", false);
     let (copied, none) = read_merge(&isolated, &git, &repo, &merge);
     assert_eq!(none, Vec::<String>::new());
-    let (borrowed, notices) = read_merge(&isolated, &finding_a_collision(&isolated, &git, &blob), &repo, &merge);
+    let refusing = finding_a_collision(&isolated, &git, &blob);
+    let (borrowed, notices) = read_merge(&isolated, &refusing, &repo, &merge);
     assert_eq!(borrowed, copied);
+    let history = GitHistory::new(&repo, &refusing, None, isolated.sandbox().scratch());
+    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
+    let (first, second) = parents(&git, &repo);
+    assert!(replay.merge_tree(&first, &second).is_some());
+    assert_eq!(replay.collision_attacks(), vec![blob.clone()]);
     assert_eq!(notices.len(), 1);
     assert!(notices[0].contains(&format!("git found {blob} to be part of a SHA-1 collision attack")), "{}", notices[0]);
 }

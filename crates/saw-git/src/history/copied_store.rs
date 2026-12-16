@@ -42,18 +42,34 @@ impl CopyLimits {
 /// The four kinds of object, with the code a pack writes for each.
 const KINDS: [(&str, u8); 4] = [("commit", 1), ("tree", 2), ("blob", 3), ("tag", 4)];
 
-/// Copy every object the scanned repository stores into the replay repository, or say why it could not.
-pub fn copy_every_object(scanned: &GitRepo<'_>, scanned_objects: &Path, replay: &GitRepo<'_>, format: &str, limits: Option<CopyLimits>) -> Result<(), String> {
-    let objects = replay.repo.join("objects");
-    let copied = copied(scanned, scanned_objects, replay, &objects, format, limits);
-    if copied.is_err() {
-        let _ = fs::remove_dir_all(&objects);
-        let _ = fs::create_dir_all(objects.join("info"));
-    }
-    copied
+/// Why a copy could not be made, and the object git refused as part of a SHA-1 collision attack, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopyFailure {
+    pub why: String,
+    pub collision_attack: Option<String>,
 }
 
-fn copied(scanned: &GitRepo<'_>, scanned_objects: &Path, replay: &GitRepo<'_>, objects: &Path, format: &str, limits: Option<CopyLimits>) -> Result<(), String> {
+/// Copy every object the scanned repository stores into the replay repository, or say why it could not.
+pub fn copy_every_object(scanned: &GitRepo<'_>, scanned_objects: &Path, replay: &GitRepo<'_>, format: &str, limits: Option<CopyLimits>) -> Result<(), CopyFailure> {
+    let objects = replay.repo.join("objects");
+    let mut collision_attack = None;
+    let copied = copied(scanned, scanned_objects, replay, &objects, format, limits, &mut collision_attack);
+    copied.map_err(|why| {
+        let _ = fs::remove_dir_all(&objects);
+        let _ = fs::create_dir_all(objects.join("info"));
+        CopyFailure { why, collision_attack }
+    })
+}
+
+fn copied(
+    scanned: &GitRepo<'_>,
+    scanned_objects: &Path,
+    replay: &GitRepo<'_>,
+    objects: &Path,
+    format: &str,
+    limits: Option<CopyLimits>,
+    collision_attack: &mut Option<String>,
+) -> Result<(), String> {
     let stored = stored_copies(scanned_objects).ok_or("its object stores could not be counted")?;
     let limits = limits.or_else(|| CopyLimits::for_folder(objects)).ok_or("the free space in the scratch area could not be read")?;
     let path = replay.repo.join(COPY_PACK);
@@ -85,7 +101,7 @@ fn copied(scanned: &GitRepo<'_>, scanned_objects: &Path, replay: &GitRepo<'_>, o
     if stored != copy.given {
         return Err("it stores some objects more than once".to_string());
     }
-    copy.finish(replay, &path)
+    copy.finish(replay, &path, collision_attack)
 }
 
 /// Read a `cat-file --batch` header: the object's id, kind and size.
@@ -219,7 +235,7 @@ impl Copy {
     }
 
     /// Close the pack with its count and checksum, and let git index it.
-    fn finish(mut self, replay: &GitRepo<'_>, path: &Path) -> Result<(), String> {
+    fn finish(mut self, replay: &GitRepo<'_>, path: &Path, collision_attack: &mut Option<String>) -> Result<(), String> {
         let failed = |error: io::Error| error.to_string();
         if self.count == 0 {
             return fs::remove_file(path).map_err(failed);
@@ -248,17 +264,20 @@ impl Copy {
         };
         match indexed {
             Ok(done) if done.succeeded() => Ok(()),
-            Ok(done) => Err(match collision_attack(&done.stderr) {
-                Some(oid) => format!("git found {oid} to be part of a SHA-1 collision attack"),
-                None => "git could not index the copy".to_string(),
-            }),
+            Ok(done) => {
+                *collision_attack = refused_as_collision_attack(&done.stderr);
+                Err(match collision_attack {
+                    Some(oid) => format!("git found {oid} to be part of a SHA-1 collision attack"),
+                    None => "git could not index the copy".to_string(),
+                })
+            }
             Err(error) => Err(format!("git could not index the copy: {error}")),
         }
     }
 }
 
 /// Name the object git refused as part of a SHA-1 collision attack, from what it printed.
-fn collision_attack(printed: &[u8]) -> Option<String> {
+fn refused_as_collision_attack(printed: &[u8]) -> Option<String> {
     let text = String::from_utf8_lossy(printed);
     let after = text.split_once("collision attack: ")?.1;
     let oid: String = after.chars().take_while(char::is_ascii_hexdigit).collect();

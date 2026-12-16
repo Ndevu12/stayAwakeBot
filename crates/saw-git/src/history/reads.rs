@@ -92,6 +92,11 @@ pub trait Replay {
     /// Return the reads of this repository's objects, the scanned repository's included.
     fn objects(&self) -> &dyn ObjectReads;
 
+    /// Name each object git refused as part of a SHA-1 collision attack while the replay was made.
+    fn collision_attacks(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Take the notices the replay has left.
     fn notices(&self) -> Vec<String> {
         Vec::new()

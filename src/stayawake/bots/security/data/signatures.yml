@@ -403,6 +403,15 @@ signatures:
     description: "Merge commit carrying a known payload past review (the merge's own text matches a confirmed signature)"
     shown_as: "a merge commit that slips in a known payload"
     remediation: report
+  - id: collision-attack-object
+    category: git-objects
+    severity: critical
+    matcher: git-history
+    confidence: confirmed
+    kind: collision-attack-object
+    description: "An object the repository stores is part of a known SHA-1 collision attack"
+    shown_as: "an object made to collide with another under SHA-1"
+    remediation: report
 
   # ── A known worm's exfiltration / persistence branding (content) ─────────────
   - id: known-worm-branding
