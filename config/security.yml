@@ -20,8 +20,9 @@ settings:
   # `-d DIR` overrides it for one run, as does STAYAWAKE_REPORTS_DIR. Unset by all three, a
   # scan writes nothing.
   # reports_dir: reports/security
-  # Optional: path to a custom signature DB (default: the one packaged with stayawake).
-  # signatures_path: config/my-signatures.yml
+  # Optional: path to a custom signature DB (default: the one packaged with stayawake). A relative
+  # path is read from this file's folder.
+  # signatures_path: my-signatures.yml
 
 targets:
   # Local clone paths or globs (expanded with ~ and shell-style wildcards).

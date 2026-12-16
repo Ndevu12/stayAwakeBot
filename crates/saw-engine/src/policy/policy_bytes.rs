@@ -58,7 +58,7 @@ impl PolicyBytes {
         let setting = |name: &str| settings.as_ref().and_then(|settings| settings.get(name));
         let signatures_path = match setting("signatures_path").filter(Value::is_truthy) {
             None => None,
-            Some(Value::Text(path)) => Some(self.working_folder.join(path)),
+            Some(Value::Text(path)) => Some(read.path.as_deref().and_then(Path::parent).unwrap_or(&self.working_folder).join(path)),
             Some(_) => {
                 notices.push(unusable(&read.path, "signatures_path"));
                 return None;
