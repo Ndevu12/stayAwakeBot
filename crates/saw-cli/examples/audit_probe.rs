@@ -12,8 +12,7 @@ use saw_cli::commands::audit::{self, AuditRun};
 use saw_cli::commands::scan::signed_out;
 use saw_platform::env::Environment;
 use saw_platform::network::{NetworkError, Request, Response};
-use saw_platform::programs::SystemRunner;
-use saw_platform::watch::schedule::MANAGER_TIME_LIMIT;
+use saw_platform::watch::schedule::service_manager_runner;
 use saw_utils::local_time::Now;
 
 fn refused(_: &Request) -> Result<Response, NetworkError> {
@@ -35,7 +34,7 @@ fn answer(request: &Json) -> Json {
         error_is_terminal: false,
         transport: &refused,
         sign_in: &signed_out,
-        runner: &SystemRunner { timeout: MANAGER_TIME_LIMIT },
+        runner: &service_manager_runner(),
         clock: &|| seconds,
         own_program: Vec::new(),
     };

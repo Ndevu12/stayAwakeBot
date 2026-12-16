@@ -8,13 +8,18 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 
 use crate::files::{read_regular, Follow};
-use crate::programs::Runner;
+use crate::programs::{Runner, SystemRunner};
 use crate::services::{Job, Manager, Platform};
 
 /// The names the watcher's job has under each service manager.
 pub const WATCH_JOB: Job<'static> = Job { label: "com.ndevu.saw.watch", unit: "saw-watch.service", task: "saw-watch" };
 /// How long the service manager has to answer.
 pub const MANAGER_TIME_LIMIT: Duration = Duration::from_secs(20);
+
+/// Run the service manager's commands on this machine, each within its time limit.
+pub fn service_manager_runner() -> SystemRunner {
+    SystemRunner { timeout: MANAGER_TIME_LIMIT }
+}
 const MOST_ITEM_BYTES: u64 = 256 << 10;
 const WINDOWS_FOLDER: &str = r"C:\Windows";
 

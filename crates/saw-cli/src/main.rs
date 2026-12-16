@@ -13,8 +13,8 @@ use saw_model::release::RELEASE;
 use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::network::{self, Request};
-use saw_platform::programs::{ExitCode, SystemRunner};
-use saw_platform::watch::schedule::MANAGER_TIME_LIMIT;
+use saw_platform::programs::ExitCode;
+use saw_platform::watch::schedule::service_manager_runner;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::programs::pager::SystemPager;
 use saw_platform::search_paths::SearchRules;
@@ -86,7 +86,7 @@ fn run_audit(parsed: &Parsed) -> ExitCode {
         error_is_terminal: StandardStream::Error.is_terminal(),
         transport: &transport,
         sign_in: &sign_in,
-        runner: &SystemRunner { timeout: MANAGER_TIME_LIMIT },
+        runner: &service_manager_runner(),
         clock: &seconds_now,
         own_program,
     };
