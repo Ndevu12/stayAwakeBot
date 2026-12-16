@@ -1,8 +1,8 @@
-//! Finds, opens and closes a repository's issues through GitHub's REST API.
+//! Finds, opens, edits, comments on and closes a repository's issues through GitHub's REST API.
 
 use saw_utils::data_value::Value;
 
-use super::{read, send_json, Fetch, ReadFailure};
+use super::{read, read_json, send_json, Fetch, ReadFailure};
 
 /// Search a repository's open issues that carry a label. Gives the search's answer or the failure.
 pub fn search_open_issues(fetch: Fetch<'_>, owner: &str, repo: &str, label: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
@@ -21,6 +21,27 @@ pub fn open_issue(fetch: Fetch<'_>, owner: &str, repo: &str, title: &str, body: 
 pub fn close_issue(fetch: Fetch<'_>, owner: &str, repo: &str, number: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
     let fields = Value::map(vec![(text("state"), text("closed"))]);
     send_json(fetch, "PATCH", &format!("/repos/{owner}/{repo}/issues/{number}"), token, &fields)
+}
+
+/// List a repository's open issues that carry a label, pull requests left out, none when the list
+/// cannot be read.
+pub fn list_open_issues(fetch: Fetch<'_>, owner: &str, repo: &str, label: &str, token: Option<&str>) -> Vec<Value> {
+    let path = format!("/repos/{owner}/{repo}/issues?state=open&per_page=100&labels={label}");
+    let Some(Value::List(items)) = read_json(fetch, &path, token) else { return Vec::new() };
+    items.iter().filter(|item| item.as_map().is_some() && item.get("pull_request").is_none()).collect()
+}
+
+/// Change an issue's fields, each a name and its text, the issue named by the number written in its
+/// address. Gives the issue or the failure.
+pub fn update_issue(fetch: Fetch<'_>, owner: &str, repo: &str, number: &str, fields: &[(&str, &str)], token: Option<&str>) -> Result<Value, ReadFailure> {
+    let fields = Value::map(fields.iter().map(|(name, value)| (text(name), text(value))).collect());
+    send_json(fetch, "PATCH", &format!("/repos/{owner}/{repo}/issues/{number}"), token, &fields)
+}
+
+/// Comment on an issue named by the number written in its address. Gives the comment or the failure.
+pub fn add_issue_comment(fetch: Fetch<'_>, owner: &str, repo: &str, number: &str, body: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
+    let fields = Value::map(vec![(text("body"), text(body))]);
+    send_json(fetch, "POST", &format!("/repos/{owner}/{repo}/issues/{number}/comments"), token, &fields)
 }
 
 /// Write text for an address's query: a space as `+`, and each byte past letters, digits and `_.-~`

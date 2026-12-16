@@ -6,9 +6,12 @@ use std::sync::LazyLock;
 
 use saw_utils::characters::is_space;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::github_workflow::jobs_by_id;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::yaml;
+
+pub use saw_model::gate::Pin;
 
 use super::config::grade_config;
 use super::jobs::{triggers_on_a_change, WorkflowJobs};
@@ -19,32 +22,12 @@ static SAW_GUARD_USES: Compiled = LazyLock::new(|| Pattern::new(r"(?i)^Ndevu12/S
 static COMMIT_SHA: Compiled = LazyLock::new(|| Pattern::new(r"(?i)^[0-9a-f]{40}$"));
 static EXACT_TAG: Compiled = LazyLock::new(|| Pattern::new(r"^v\d+\.\d+\.\d+$"));
 
-/// How a `uses:` reference pins the action: to a commit, to an exact release tag, or to a name
-/// that can move.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pin {
-    Sha,
-    Tag,
-    Floating,
-}
-
-impl Pin {
-    /// Name the pin as main names it. Returns the name.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Pin::Sha => "sha",
-            Pin::Tag => "tag",
-            Pin::Floating => "floating",
-        }
-    }
-}
-
 /// One `uses: Ndevu12/SAW_GUARD@<ref>` occurrence: the workflow and job it sits in, the reference
 /// and its pin, the step's `with:` value and the permissions in force for its job, and whether it
 /// runs on every change to the code.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SawGuardRef {
-    pub workflow: String,
+    pub workflow: SurrogateText,
     pub job: String,
     pub action_ref: String,
     pub pin: Pin,
@@ -81,7 +64,7 @@ fn saw_guard_ref(uses: Option<Value>) -> Option<String> {
 
 /// Collect the SAW Guard steps of one parsed workflow. Takes the workflow's path and its document.
 /// Returns the occurrences in document order.
-fn refs_in_workflow(path: &str, document: &Value) -> Vec<SawGuardRef> {
+fn refs_in_workflow(path: &SurrogateText, document: &Value) -> Vec<SawGuardRef> {
     let jobs = jobs_by_id(document);
     let mut reachable = WorkflowJobs::new(&jobs);
     let on_a_change = triggers_on_a_change(document);
@@ -94,7 +77,7 @@ fn refs_in_workflow(path: &str, document: &Value) -> Vec<SawGuardRef> {
             let Some(action_ref) = saw_guard_ref(step.get("uses")) else { continue };
             let named = job.get("name").filter(Value::is_truthy).unwrap_or_else(|| job_id.clone());
             found.push(SawGuardRef {
-                workflow: path.to_string(),
+                workflow: path.clone(),
                 job: named.display_text(),
                 pin: classify_pin(&action_ref),
                 action_ref,
@@ -109,7 +92,7 @@ fn refs_in_workflow(path: &str, document: &Value) -> Vec<SawGuardRef> {
 
 /// Collect every `uses: Ndevu12/SAW_GUARD@<ref>` in a repository's workflows. Takes each workflow's
 /// text by its path. Returns the occurrences in path then document order.
-pub fn find_saw_guard_refs(workflows: &BTreeMap<String, String>) -> Vec<SawGuardRef> {
+pub fn find_saw_guard_refs(workflows: &BTreeMap<SurrogateText, String>) -> Vec<SawGuardRef> {
     let mut found = Vec::new();
     for (path, text) in workflows {
         let Ok(document) = yaml::load(text) else { continue };
@@ -122,7 +105,7 @@ pub fn find_saw_guard_refs(workflows: &BTreeMap<String, String>) -> Vec<SawGuard
 
 /// Pick the occurrence that answers whether the repository is gated. Takes each workflow's text
 /// by its path. Returns that occurrence, if any.
-pub fn find_saw_guard(workflows: &BTreeMap<String, String>) -> Option<SawGuardRef> {
+pub fn find_saw_guard(workflows: &BTreeMap<SurrogateText, String>) -> Option<SawGuardRef> {
     let refs = find_saw_guard_refs(workflows);
     let rank = |(index, gate): &(usize, &SawGuardRef)| {
         let config = grade_config(gate);

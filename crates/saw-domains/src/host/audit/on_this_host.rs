@@ -62,7 +62,8 @@ pub struct HostAudit<'a> {
     pub runner: &'a dyn Runner,
     /// The time now, in seconds.
     pub clock: &'a dyn Fn() -> f64,
-    /// The signatures saw ships, which the global install tree is matched against.
+    /// The signatures of the run's policy, which the live code and the global install tree are
+    /// matched against.
     pub signatures: &'a Signatures,
     /// The advisory database's stores for the global install tree.
     pub global_tree: &'a GlobalTree,
@@ -103,7 +104,7 @@ impl<'a> HostAudit<'a> {
     }
 
     fn running_processes(&self) -> Result<Vec<HygieneIssue>, CheckStopped> {
-        let mut finder = LiveCodeFinder::for_this_host().map_err(|error| CheckStopped { kind: "SignatureError".into(), message: error.to_string() })?;
+        let mut finder = LiveCodeFinder::for_this_host(self.signatures);
         check_live_processes(&snapshot(), |found| finder.find(found))
     }
 
