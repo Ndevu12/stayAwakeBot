@@ -20,6 +20,8 @@ reader, not the mechanism or the weakness it closed.
   verdict, and the command to retry.
 - `saw guard check` and `saw guard drift` report on each repository's worm gate in the rebuilt saw,
   and drift opens, refreshes and closes its tracking issue as before.
+- The Rust build of `saw audit` runs every host check and ends with the rotation-safety verdict, as
+  text or `--json`; `--verify` content-checks what a finding points to.
 
 ### Changed
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a

@@ -1,7 +1,11 @@
-//! `saw audit`: the command line it accepts.
+//! `saw audit`: the command line it accepts, and its run.
+
+mod run;
 
 use crate::arguments::{Command, Opt};
 use crate::commands::shared_options;
+
+pub use run::{run, AuditRun};
 
 /// Return the `audit` command.
 pub fn command() -> Command {
