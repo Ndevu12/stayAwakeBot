@@ -49,13 +49,19 @@ pub struct PlannedTarget {
     pub within: Option<PathBuf>,
     pub unread_destination: Option<&'static str>,
     pub rooted_at_a_repository: bool,
+    pub cloned_by_saw: bool,
 }
 
 impl PlannedTarget {
     /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
     /// target.
     pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
-        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false }
+        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false }
+    }
+
+    /// Plan a whole repository saw cloned.
+    pub fn cloned_by_saw(root: PathBuf) -> PlannedTarget {
+        PlannedTarget { cloned_by_saw: true, ..PlannedTarget::whole(root, TargetKind::Repository) }
     }
 
     /// Tell whether the target is a repository. Returns the answer.

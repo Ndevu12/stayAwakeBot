@@ -18,14 +18,20 @@ reader, not the mechanism or the weakness it closed.
   age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
   verdict, and the command to retry.
+- The Rust build of `saw audit` runs every host check and ends with the rotation-safety verdict, as
+  text or `--json`; `--verify` content-checks what a finding points to.
 
 ### Changed
+- `saw harden --take-back --ide` now runs in the single `saw` program; the editor settings it
+  puts back, the ones it leaves for `saw audit`, and what it prints are the same as before.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
   merge commit to the merge and its conflict resolution, and to make any other change in its own
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
+- A relative `signatures_path` in your config is now read from the config's own folder, never from
+  the folder saw scans.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
 - The live-code check reports a running process it could not examine on its own and still checks
   every other process, and it finds a program gone from disk that runs with no arguments or hides them.

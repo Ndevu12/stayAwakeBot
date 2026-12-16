@@ -22,13 +22,14 @@ use super::delivery::{FilesAsked, alert_settings, delivery};
 use super::nothing_found::why_nothing_at;
 use super::planning::{planned, say_found};
 use super::progress::RunProgress;
+use super::remote::{remote_asked, remote_results};
 use super::run::{DID_NOT_RUN, INFECTED, REFUSED, ScanRun};
 use super::targets::scanned_targets;
 use crate::arguments::Parsed;
 
 /// What finding and scanning the targets gave: the results to deliver, or the status of a run that
 /// stopped first.
-enum Scanned {
+pub(super) enum Scanned {
     Results(Vec<ScanResult>),
     Stopped(u8),
 }
@@ -36,7 +37,7 @@ enum Scanned {
 /// Find and scan the targets in a session, deliver the report and give the verdict: the exit status.
 pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, files: &FilesAsked, progress: &RunProgress<'_, '_, '_>, streams: (&mut dyn Write, &mut dyn Write)) -> io::Result<u8> {
     let (out, err) = streams;
-    let scanned = with_heartbeat(progress.events, progress.pace, HEARTBEAT, || results_of(parsed, session, policy, progress, err))?;
+    let scanned = with_heartbeat(progress.events, progress.pace, HEARTBEAT, || results_of(parsed, needs, session, policy, progress, err))?;
     let results = match scanned {
         Scanned::Results(results) => results,
         Scanned::Stopped(code) => return Ok(code),
@@ -51,9 +52,12 @@ pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, p
     verdict(&report, err)
 }
 
-/// Find the targets the line or the config names and scan them, giving their results or the status
-/// of a run that found none or could not read a pattern.
-fn results_of(parsed: &Parsed, session: &ScanSession, policy: &Policy, progress: &RunProgress<'_, '_, '_>, err: &mut dyn Write) -> io::Result<Scanned> {
+/// Find the targets the line, the config or a remote run names and scan them, giving their results or
+/// the status of a run that found none or could not read a pattern.
+fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, progress: &RunProgress<'_, '_, '_>, err: &mut dyn Write) -> io::Result<Scanned> {
+    if remote_asked(parsed) {
+        return remote_results(parsed, needs, session, policy, progress, err);
+    }
     let home = session.home();
     let run = session.local_run(policy, parsed.flag("json"));
     let asked: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();

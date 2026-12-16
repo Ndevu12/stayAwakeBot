@@ -61,14 +61,7 @@ impl Work<PlannedTarget> for ConcurrentRun<'_> {
     }
 
     fn run(&self, worker: &mut Option<Worker>, planned: &PlannedTarget) -> TargetScan {
-        let Some(worker) = worker else { return self.stopped(planned, Some(NO_POLICY.to_string())) };
-        let scanned = catch_unwind(AssertUnwindSafe(|| self.local_run(worker).scan_target(planned)));
-        let warnings = worker.warnings.borrow_mut().drain(..).collect();
-        match scanned {
-            Ok(result) => TargetScan { result, stopped: None, warnings },
-            Err(carried) if reached(&*carried) => resume_unwind(carried),
-            Err(carried) => TargetScan { warnings, ..self.stopped(planned, panic_text(&*carried)) },
-        }
+        self.scan_as(worker, planned, &shown_name(&self.home, planned))
     }
 
     fn stopped(&self, planned: &PlannedTarget, why: Option<String>) -> TargetScan {
@@ -81,6 +74,19 @@ impl Work<PlannedTarget> for ConcurrentRun<'_> {
 }
 
 impl ConcurrentRun<'_> {
+    /// Scan one target with a worker's state under the name its report shows, keeping the warnings
+    /// its advisory database gave with it.
+    pub(super) fn scan_as(&self, worker: &mut Option<Worker>, planned: &PlannedTarget, display: &str) -> TargetScan {
+        let Some(worker) = worker else { return TargetScan::failed(display.to_string(), Some(NO_POLICY.to_string())) };
+        let scanned = catch_unwind(AssertUnwindSafe(|| self.local_run(worker).scan_target_as(planned, display)));
+        let warnings = worker.warnings.borrow_mut().drain(..).collect();
+        match scanned {
+            Ok(result) => TargetScan { result, stopped: None, warnings },
+            Err(carried) if reached(&*carried) => resume_unwind(carried),
+            Err(carried) => TargetScan { warnings, ..TargetScan::failed(display.to_string(), panic_text(&*carried)) },
+        }
+    }
+
     /// Build a worker's run over what it built.
     fn local_run<'w>(&'w self, worker: &'w Worker) -> LocalRun<'w> {
         LocalRun {

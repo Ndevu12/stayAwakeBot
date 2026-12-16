@@ -2,17 +2,20 @@
 
 mod database_gate;
 mod delivery;
+mod github_sign_in;
 mod local;
 mod nothing_found;
 mod planning;
 mod progress;
+mod remote;
+mod remote_targets;
 mod run;
 mod targets;
-mod unported;
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;
 
+pub use github_sign_in::{github_sign_in, signed_out};
 pub use run::{ScanRun, run};
 
 /// Return the `scan` command.

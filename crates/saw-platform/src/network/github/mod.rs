@@ -5,7 +5,9 @@ pub mod app_installation;
 pub mod branch_protection;
 pub mod contents;
 pub mod issues;
+pub mod repositories;
 pub mod sign_in;
+pub mod slug;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

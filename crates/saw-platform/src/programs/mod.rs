@@ -1,6 +1,7 @@
 //! Runs the programs saw calls.
 
 pub mod auditors;
+pub mod invocation_shown;
 pub mod locale_text;
 pub mod on_path;
 pub mod pager;
@@ -20,8 +21,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// What saw hands a program.
-#[derive(Debug, Clone, Default)]
+/// What saw hands a program. Its Debug form names the environment's variables and hides their values.
+#[derive(Clone, Default)]
 pub struct Invocation {
     pub program: PathBuf,
     /// Arguments written before `args`, each in the operating system's own form.

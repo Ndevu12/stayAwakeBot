@@ -29,6 +29,8 @@ fn sample(kind: Slot) -> &'static str {
         Slot::GitPathName => "hooks",
         Slot::ScopeFileVariable => "GIT_CONFIG_GLOBAL",
         Slot::ObjectFormat => "sha1",
+        Slot::GithubRepository => "https://github.com/your-org/your-repo.git",
+        Slot::RunFolderPath => if cfg!(windows) { r"C:\saw\saw-run-abcdefgh\a-remote-scan\tmpabcdefgh\repo" } else { "/saw/saw-run-abcdefgh/a-remote-scan/tmpabcdefgh/repo" },
     }
 }
 

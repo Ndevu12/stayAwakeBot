@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 
+use saw_utils::encodings::base64::encode_base64;
+
 use crate::os_text::os_text;
 
 /// The proxy one request goes through.
@@ -153,7 +155,7 @@ pub fn proxy_for_with(
         return Ok(None);
     }
     let authorization = match (user.filter(|u| !u.is_empty()), password.filter(|p| !p.is_empty())) {
-        (Some(user), Some(password)) => Some(format!("Basic {}", base64(format!("{}:{}", unquote(&user), unquote(&password)).as_bytes()))),
+        (Some(user), Some(password)) => Some(format!("Basic {}", encode_base64(format!("{}:{}", unquote(&user), unquote(&password)).as_bytes()))),
         _ => None,
     };
     Ok(Some(Proxy { hostport: unquote(&hostport), authorization }))
@@ -180,20 +182,4 @@ pub fn unquote(text: &str) -> String {
         index += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let joined = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
-        for (position, shift) in [18, 12, 6, 0].iter().enumerate() {
-            if position <= chunk.len() {
-                out.push(TABLE[(joined >> shift & 63) as usize] as char);
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
 }

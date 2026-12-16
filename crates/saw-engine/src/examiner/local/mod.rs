@@ -153,6 +153,11 @@ impl<'a> LocalTarget<'a> {
         LocalTarget { exec_surface: OnceCell::from(Some(surface)), ..self }
     }
 
+    /// Leave the git settings of a clone saw made out of the reading.
+    pub fn without_git_settings(self) -> LocalTarget<'a> {
+        LocalTarget { exec_surface: OnceCell::from(None), ..self }
+    }
+
     /// Return the folder the target reads. Returns it.
     pub fn folder(&self) -> &Folder {
         &self.folder

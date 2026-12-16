@@ -7,6 +7,7 @@ use saw_detect::signatures::{SignatureError, Signatures, load_signatures, signat
 use saw_utils::data_value::Value;
 
 use super::config_file::config_read;
+use super::github_accounts::github_accounts;
 use super::options::{Switches, UnusableSetting, scan_options};
 use super::settings::{switch, worker_count};
 use super::{Policy, unusable};
@@ -57,7 +58,7 @@ impl PolicyBytes {
         let setting = |name: &str| settings.as_ref().and_then(|settings| settings.get(name));
         let signatures_path = match setting("signatures_path").filter(Value::is_truthy) {
             None => None,
-            Some(Value::Text(path)) => Some(self.working_folder.join(path)),
+            Some(Value::Text(path)) => Some(read.path.as_deref().and_then(Path::parent).unwrap_or(&self.working_folder).join(path)),
             Some(_) => {
                 notices.push(unusable(&read.path, "signatures_path"));
                 return None;
@@ -81,6 +82,7 @@ impl PolicyBytes {
             options,
             signatures,
             configured_local_targets,
+            github_accounts: github_accounts(read.contents.as_ref()),
             reports_dir,
             bytes: self,
         })

@@ -11,6 +11,7 @@ use saw_engine::scan::ScanSession;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_platform::network::Fetch;
+use saw_platform::network::github::sign_in::SignIn;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::programs::pager::Pager;
 use saw_platform::sandbox::write::WriteError;
@@ -27,12 +28,11 @@ use super::database_gate::database_usable;
 use super::delivery::files_asked;
 use super::local::scan_in;
 use super::progress::RunProgress;
-use super::unported::first_unported;
+use super::remote::{NO_REMOTE_HISTORY, remote_asked};
 use crate::arguments::{Parsed, Value};
 
 pub(super) const INFECTED: u8 = 1;
 pub(super) const REFUSED: u8 = 2;
-const NOT_PORTED: u8 = 3;
 pub(super) const DID_NOT_RUN: u8 = 4;
 
 /// What a `saw scan` run needs from the program that starts it.
@@ -55,6 +55,8 @@ pub struct ScanRun<'a> {
     pub transport: Fetch<'a>,
     /// Starts the dependency auditors `-x/--external` runs.
     pub auditors: Arc<dyn AuditorPrograms>,
+    /// Finds the GitHub sign-in a remote scan clones with.
+    pub sign_in: &'a dyn Fn() -> SignIn,
 }
 
 /// Run a `saw scan` command line. Takes the parsed line, what the run needs, and the output and
@@ -79,9 +81,9 @@ pub fn run(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut (dyn
 fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream: &SharedStream<'_>, out: &mut dyn Write) -> io::Result<u8> {
     let err = &mut stream.writer();
     events.start(None)?;
-    if let Some(option) = first_unported(parsed) {
-        writeln!(err, "saw scan: {option} is not yet available in this build")?;
-        return Ok(NOT_PORTED);
+    if remote_asked(parsed) && parsed.flag("history") {
+        writeln!(err, "{NO_REMOTE_HISTORY}")?;
+        return Ok(REFUSED);
     }
     let working_folder = std::env::current_dir()?;
     let installed_with = recorded_hook_install(&hook_install_record(needs.environment)).and_then(|install| install.config).map(PathBuf::from);

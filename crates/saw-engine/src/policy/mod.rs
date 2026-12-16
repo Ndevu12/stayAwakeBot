@@ -8,6 +8,7 @@ mod allowlist_shape;
 mod build_identity;
 mod config_file;
 mod fingerprint;
+mod github_accounts;
 mod options;
 mod policy_bytes;
 mod settings;
@@ -22,6 +23,7 @@ pub use advisory_database::AdvisoryDatabase;
 pub use allowlist_shape::ALLOWLIST_SHAPE;
 pub use build_identity::{BuildIdentity, this_target};
 pub use fingerprint::PolicyFingerprint;
+pub use github_accounts::GithubAccounts;
 pub use options::{ScanOptions, Switches};
 pub use policy_bytes::PolicyBytes;
 pub use words::signature_words;
@@ -52,6 +54,7 @@ pub struct Policy {
     signatures: Signatures,
     allowlist: Vec<Value>,
     configured_local_targets: Result<Vec<String>, String>,
+    github_accounts: GithubAccounts,
     reports_dir: Result<Option<String>, String>,
     bytes: PolicyBytes,
 }
@@ -102,6 +105,11 @@ impl Policy {
     /// them, or the error to show when the config names them in a form that cannot be used.
     pub fn configured_local_targets(&self) -> Result<&[String], &str> {
         self.configured_local_targets.as_deref().map_err(String::as_str)
+    }
+
+    /// Return the GitHub users and organizations the config names for a remote run to list.
+    pub fn github_accounts(&self) -> &GithubAccounts {
+        &self.github_accounts
     }
 }
 

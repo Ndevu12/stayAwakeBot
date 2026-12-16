@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use saw_platform::files::{read_regular, Follow};
 use saw_platform::sandbox::paths::expand_user;
 
-pub use grading::{standing_of, Standing};
+pub use grading::{matches_anything, parsed, standing_of, values_under, Standing};
 
 use super::document::WHAT_A_CLEAN_AUDIT_MEANS;
 use saw_platform::files::path_text;

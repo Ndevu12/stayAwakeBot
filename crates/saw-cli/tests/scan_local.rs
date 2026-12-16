@@ -1,5 +1,5 @@
-//! Tests for `saw scan` on local targets: the options this build refuses, a clean folder, a path
-//! that gives nothing to scan, and a run that requires the advisory database.
+//! Tests for `saw scan` on local targets: a clean folder, a path that gives nothing to scan, and a
+//! run that requires the advisory database.
 
 use std::fs;
 use std::path::Path;
@@ -9,7 +9,7 @@ use serde_json::Value as Json;
 
 use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
-use saw_cli::commands::scan::{self, ScanRun};
+use saw_cli::commands::scan::{self, ScanRun, signed_out};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::programs::pager::Pager;
@@ -44,7 +44,7 @@ fn run(isolated: &Isolated, argv: &[&str]) -> (String, String, u8) {
 fn run_in(environment: &Environment, argv: &[&str]) -> (String, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled) };
+    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled), sign_in: &signed_out };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status)
@@ -55,18 +55,6 @@ fn project(isolated: &Isolated) -> String {
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("index.js"), "console.log('hello');\n").unwrap();
     folder.display().to_string()
-}
-
-#[test]
-fn an_option_this_build_does_not_run_refuses_naming_itself() {
-    let isolated = Isolated::new("scan-unported").unwrap();
-    let folder = project(&isolated);
-    for (option, given) in [("--remote", vec!["--remote"]), ("--org", vec!["--org", "your-org"])] {
-        let argv: Vec<&str> = [folder.as_str(), "--json"].into_iter().chain(given.iter().copied()).collect();
-        let (out, err, status) = run(&isolated, &argv);
-        assert_eq!((out.as_str(), status), ("", 3));
-        assert_eq!(err, format!("saw scan: {option} is not yet available in this build\n"));
-    }
 }
 
 #[test]
