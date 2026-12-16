@@ -9,6 +9,7 @@ use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
+const NO_NEGOTIATION: &[&str] = &["-c", "fetch.negotiationAlgorithm=noop"];
 const COMMIT_AND_DATE: Word = Fixed("--format=%H %cs");
 const REF_TIPS: Word = Fixed("--format=%(refname)%00%(objectname)%00%(symref)");
 /// The remote a replay repository fetches the scanned repository's objects from.
@@ -166,6 +167,16 @@ registered! {
     .fetching_locally();
     /// List the refs the scanned repository serves.
     LS_REMOTE_SCANNED = saw_owned("ls-remote", &[Fixed("--"), Fixed(SCANNED_REMOTE)]).fetching_locally();
+    /// Fetch the blobs named on the input from the scanned repository.
+    FETCH_SCANNED_BLOBS = saw_owned("fetch", &[
+        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--no-write-fetch-head"), Fixed("--recurse-submodules=no"), Fixed("--filter=blob:none"),
+        Fixed("--stdin"), Fixed("--"), Fixed(SCANNED_REMOTE),
+    ])
+    .after(NO_NEGOTIATION)
+    .fetching_locally()
+    .fed(Feed::ObjectIds);
+    /// List each file two trees hold apart, with its mode and object id in each.
+    DIFF_TREE_ENTRIES = saw_owned("diff-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--no-renames"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Merge two commits into a tree, naming the conflicted paths.
     MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.

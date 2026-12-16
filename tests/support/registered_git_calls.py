@@ -60,6 +60,8 @@ REGISTERED = {
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
         ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--", "scanned", "+refs/*:refs/*"],
         ["ls-remote", "--", "scanned"],
+        ["-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "--", "scanned"],
+        ["diff-tree", "-r", "-z", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
@@ -74,6 +76,8 @@ REBUILD_ONLY = {
     "SAW_OWNED": [
         ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--", "scanned", "+refs/*:refs/*"],
         ["ls-remote", "--", "scanned"],
+        ["-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "--", "scanned"],
+        ["diff-tree", "-r", "-z", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
     ],
     "OPERATOR_CONFIG": [
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],

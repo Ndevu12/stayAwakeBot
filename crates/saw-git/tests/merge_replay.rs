@@ -207,8 +207,29 @@ fn a_failed_prefetch_gives_no_warning_and_reads_what_the_repository_reads() {
     let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
     let clean = replay.merge_tree(&first, &second).unwrap_or_else(|| panic!("no merge"));
     assert_eq!(clean.tree, make(&git, &repo, &["merge-tree", "--write-tree", &first, &second]));
+    replay.fetch_for_reading(&merge, &[first.clone(), second.clone()], &clean.tree);
     let changed: Vec<String> = replay.objects().changed_paths(&clean.tree, &merge, "AM").unwrap().into_iter().collect();
     assert_eq!(changed, ["c.txt"]);
     assert_eq!(replay.objects().added_text(&clean.tree, &merge, "c.txt"), history.objects().added_text(&clean.tree, &merge, "c.txt"));
     assert_eq!(replay.objects().added_text(&clean.tree, &merge, "c.txt").as_deref(), Some("evil"));
+}
+
+#[test]
+fn reading_a_merge_after_its_prefetch_fetches_nothing_more() {
+    let isolated = Isolated::new("merge-replay-prefetch").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, first, second) = evil_merge(&isolated, &git, "prefetched");
+    let served = isolated.folder("served").unwrap().join("count");
+    let counting = upload_pack_running(&isolated, &git, &format!("echo served >> '{}'", served.display()));
+    let history = GitHistory::new(&repo, &counting, None, isolated.sandbox().scratch());
+    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
+    let clean = replay.merge_tree(&first, &second).unwrap_or_else(|| panic!("no merge"));
+    replay.fetch_for_reading(&merge, &[first.clone(), second.clone()], &clean.tree);
+    let reads = replay.objects();
+    for treeish in [clean.tree.as_str(), &merge, &first] {
+        let entry = reads.entry_at(treeish, "c.txt").unwrap().unwrap();
+        assert!(reads.blob_text(&entry.oid).is_some(), "{treeish}");
+    }
+    assert_eq!(reads.added_text(&clean.tree, &merge, "c.txt").as_deref(), Some("evil"));
+    assert_eq!(fs::read_to_string(&served).unwrap().lines().count(), 2);
 }

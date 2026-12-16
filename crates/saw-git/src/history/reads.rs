@@ -92,6 +92,9 @@ pub trait Replay {
     /// Return the reads of this repository's objects, the scanned repository's included.
     fn objects(&self) -> &dyn ObjectReads;
 
+    /// Fetch at once the objects reading a merge against a replayed tree asks for, each one missed arriving when read.
+    fn fetch_for_reading(&self, _merge: &str, _parents: &[String], _tree: &str) {}
+
     /// Replay git's clean 3-way merge of two commits. Takes their object ids. Returns the merge, or
     /// None when git has none to give.
     fn merge_tree(&self, first: &str, second: &str) -> Option<AutoMerge>;

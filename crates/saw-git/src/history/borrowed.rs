@@ -12,9 +12,10 @@ use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
+use crate::history::merge_prefetch::{blobs_read_for, lacking};
 use crate::history::scanned_remote::remote_settings;
 use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
-use crate::calls::{FETCH_SCANNED, INIT_BARE, LS_REMOTE_SCANNED, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
+use crate::calls::{FETCH_SCANNED, FETCH_SCANNED_BLOBS, INIT_BARE, LS_REMOTE_SCANNED, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
 use crate::{self as git, Call, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
@@ -120,6 +121,17 @@ impl<'a> Borrowed<'a> {
 impl Replay for Borrowed<'_> {
     fn objects(&self) -> &dyn ObjectReads {
         &self.objects
+    }
+
+    fn fetch_for_reading(&self, merge: &str, parents: &[String], tree: &str) {
+        let wanted = blobs_read_for(&self.objects, merge, parents, tree);
+        if wanted.is_empty() {
+            return;
+        }
+        let missing = lacking(&GitRepo::new(&self.objects.repo, self.objects.git, None), &wanted);
+        if !missing.is_empty() {
+            self.reaches_scanned(FETCH_SCANNED_BLOBS.call(), Some(missing.iter().flat_map(|oid| format!("{oid}\n").into_bytes()).collect()));
+        }
     }
 
     fn merge_tree(&self, first: &str, second: &str) -> Option<AutoMerge> {

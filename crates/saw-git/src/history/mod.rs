@@ -2,6 +2,7 @@
 
 mod borrowed;
 mod commits;
+mod merge_prefetch;
 mod objects;
 pub mod reads;
 mod scanned_remote;
