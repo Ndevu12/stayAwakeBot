@@ -1,6 +1,7 @@
 //! Writes saw's own files in one step, where they were named and nowhere else.
 
 mod moves;
+pub mod one_volume;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
@@ -15,9 +16,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use moves::{is_another_disk, move_into, new_folder, rename_beside, rename_in, set_mode};
 #[cfg(unix)]
-pub use unix::{FdinfoSource, Folder, MountIdReaders, close_to_writes, give_to, give_to_root, hold, hold_entry, open_folder, open_parent, open_to_its_owner, owner_of, reachable_by};
+pub use unix::{Account, FdinfoSource, Folder, MountIdReaders, close_to_writes, give_to, give_to_root, hold, hold_entry, open_folder, open_parent, open_to_its_owner, owner_of, reachable_by};
 #[cfg(windows)]
-pub use windows::{Folder, open_folder, open_parent};
+pub use windows::{Account, Folder, close_to_writes, give_to, give_to_root, hold, hold_entry, open_folder, open_parent, open_to_its_owner, owner_of, reachable_by};
 
 /// What to do when the written file's name is a link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +57,15 @@ impl fmt::Display for WriteError {
 }
 
 impl std::error::Error for WriteError {}
+
+impl From<WriteError> for io::Error {
+    fn from(error: WriteError) -> Self {
+        match error {
+            WriteError::Io(error) => error,
+            other => io::Error::other(other.to_string()),
+        }
+    }
+}
 
 impl From<io::Error> for WriteError {
     fn from(error: io::Error) -> Self {
