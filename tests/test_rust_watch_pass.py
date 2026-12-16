@@ -240,6 +240,12 @@ class WatchPassMatchesMain(unittest.TestCase):
                 self.assertNotIn(SENTENCE_FOR["quiet"], rust["lines"])
                 self.assertIn(SENTENCE_FOR["not-read"], rust["lines"])
 
+    def test_processes_hidden_from_saw_leave_the_pass_incomplete(self):
+        rust = self.rust_pass(self.home("rust", None), {"now": NOW, "tables": [{**table(process(10)), "hidden": True}]})
+        self.assertEqual(rust["status"], exitcodes.INCOMPLETE)
+        self.assertNotIn(SENTENCE_FOR["quiet"], rust["lines"])
+        self.assertIn("hidden from `saw watch`", rust["lines"])
+
     def test_a_low_open_file_limit_never_gives_the_all_clear(self):
         decoys = [subprocess.Popen(["/bin/sh", "-c", "sleep 4; :"]) for _ in range(300)]
         target = subprocess.Popen(["/bin/sh", "-c", f': "{IDENTIFIED}"; sleep 4; :'])

@@ -6,6 +6,7 @@ pub mod hold;
 pub mod own;
 pub mod program_gone;
 pub mod stopping;
+pub mod visibility;
 pub mod windows_rows;
 
 pub use identity::{identify, identify_held, started, Hold, Identity, Reading, Start};

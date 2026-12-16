@@ -25,6 +25,7 @@ pub enum PassEvent {
     NotRead,
     PassFailed,
     NotRemembered,
+    Hidden,
 }
 
 impl PassEvent {
@@ -39,6 +40,7 @@ impl PassEvent {
             PassEvent::NotRead => "not-read",
             PassEvent::PassFailed => "pass-failed",
             PassEvent::NotRemembered => "not-remembered",
+            PassEvent::Hidden => "not-read",
         }
     }
 
@@ -52,6 +54,7 @@ impl PassEvent {
             PassEvent::Quiet => "Nothing on this machine is running code it should not.",
             PassEvent::NotRead => "Running processes could not be read on this pass. Run `saw watch status`.",
             PassEvent::PassFailed => "`saw watch` could not finish a pass. Run `saw watch status`.",
+            PassEvent::Hidden => "Some processes running here are hidden from `saw watch`, so it could not check them all. Run `sudo saw audit`.",
             PassEvent::NotRemembered => {
                 "`saw watch` could not keep its record of what it stopped, so code that comes back may not be recognised. Run `saw audit`."
             }
@@ -89,7 +92,7 @@ pub fn watch_once(needs: PassNeeds<'_>) -> (u8, String) {
 /// fails the pass.
 pub fn make_pass(needs: PassNeeds<'_>) -> (u8, Vec<PassEvent>) {
     let PassNeeds { look, finder, control, protected, own_account, record_path, capture_folder, now } = needs;
-    let Look { snapshot, unread } = look(&mut |process| finder.confirms(process));
+    let Look { snapshot, unread, hidden } = look(&mut |process| finder.confirms(process));
     if !snapshot.supported || snapshot.processes.is_empty() {
         return (INCOMPLETE, vec![PassEvent::NotRead]);
     }
@@ -113,7 +116,7 @@ pub fn make_pass(needs: PassNeeds<'_>) -> (u8, Vec<PassEvent>) {
     if !identified.is_empty() {
         let judged: Vec<HeldCode> = identified.iter().map(|live| held_code((*live).clone())).collect();
         let mut find_confirmed = || -> Result<Vec<HeldCode>, ()> {
-            let Look { snapshot, unread } = look(&mut |process| finder.confirms(process));
+            let Look { snapshot, unread, .. } = look(&mut |process| finder.confirms(process));
             table_unread |= unread > 0;
             if !snapshot.supported || snapshot.processes.is_empty() {
                 table_unread = true;
@@ -166,13 +169,16 @@ pub fn make_pass(needs: PassNeeds<'_>) -> (u8, Vec<PassEvent>) {
     if table_unread {
         events.push(PassEvent::NotRead);
     }
+    if hidden {
+        events.push(PassEvent::Hidden);
+    }
     if not_all_graded {
         events.push(PassEvent::PassFailed);
     }
     if events.is_empty() {
         events.push(PassEvent::Quiet);
     }
-    if unfinished || !remembered || not_all_graded || table_unread {
+    if unfinished || !remembered || not_all_graded || table_unread || hidden {
         return (INCOMPLETE, events);
     }
     (if identified.is_empty() { CLEAN } else { FINDINGS }, events)
@@ -199,7 +205,7 @@ fn still_running(snapshot: &Snapshot, judged: &HeldCode) -> bool {
 
 /// Read which processes run after a stop, by pid and start, none for a table that could not be read.
 fn running_after(look: &mut dyn FnMut(&mut dyn FnMut(&Process) -> bool) -> Look) -> Option<BTreeSet<(u32, Option<i64>)>> {
-    let Look { snapshot, unread } = look(&mut |_| false);
+    let Look { snapshot, unread, .. } = look(&mut |_| false);
     if unread > 0 || !snapshot.supported || snapshot.processes.is_empty() {
         return None;
     }

@@ -90,12 +90,12 @@ fn answer(request: &Value) -> Value {
         .as_array()
         .into_iter()
         .flatten()
-        .map(|table| Look { snapshot: snapshot_from(table), unread: table["unread_entries"].as_u64().unwrap_or_default() as usize })
+        .map(|table| Look { snapshot: snapshot_from(table), unread: table["unread_entries"].as_u64().unwrap_or_default() as usize, hidden: table["hidden"].as_bool().unwrap_or(false) })
         .collect();
     let looks = RefCell::new(0usize);
     let mut look = |_keep: &mut dyn FnMut(&Process) -> bool| {
         let mut taken = looks.borrow_mut();
-        let empty = Look { snapshot: Snapshot { processes: Vec::new(), unreadable: 0, supported: true }, unread: 0 };
+        let empty = Look { snapshot: Snapshot { processes: Vec::new(), unreadable: 0, supported: true }, unread: 0, hidden: false };
         let table = tables.get(*taken).or(tables.last()).cloned().unwrap_or(empty);
         *taken += 1;
         table

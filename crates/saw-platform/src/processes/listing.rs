@@ -89,6 +89,7 @@ pub fn snapshot() -> Snapshot {
 pub struct Look {
     pub snapshot: Snapshot,
     pub unread: usize,
+    pub hidden: bool,
 }
 
 /// Look at every running process, holding by a pidfd on Linux each one `keep` asks for: opened
@@ -101,7 +102,7 @@ pub fn look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
     #[allow(unreachable_code)]
     {
         let _ = keep;
-        Look { snapshot: snapshot(), unread: 0 }
+        Look { snapshot: snapshot(), unread: 0, hidden: false }
     }
 }
 
@@ -109,9 +110,9 @@ pub fn look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
 fn linux_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
     use super::hold::{pidfd_names, pidfd_or_error, proc_is_this_processes, still_running};
     if !proc_is_this_processes() {
-        return Look { snapshot: Snapshot::empty(false), unread: 0 };
+        return Look { snapshot: Snapshot::empty(false), unread: 0, hidden: false };
     }
-    let Ok(entries) = std::fs::read_dir("/proc") else { return Look { snapshot: Snapshot::empty(false), unread: 0 } };
+    let Ok(entries) = std::fs::read_dir("/proc") else { return Look { snapshot: Snapshot::empty(false), unread: 0, hidden: false } };
     let (mut pids, mut unread) = (Vec::new(), 0);
     for entry in entries {
         match entry {
@@ -150,7 +151,7 @@ fn linux_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
             }
         }
     }
-    Look { snapshot: snap, unread }
+    Look { snapshot: snap, unread, hidden: super::visibility::processes_may_be_hidden() }
 }
 
 /// Look at every process the system query lists, holding each one `keep` asks for by a handle whose
@@ -174,7 +175,7 @@ fn windows_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
             _ => unread += 1,
         }
     }
-    Look { snapshot, unread }
+    Look { snapshot, unread, hidden: false }
 }
 
 /// Read a process's arguments: none for a process with none, or why they could not be read.
