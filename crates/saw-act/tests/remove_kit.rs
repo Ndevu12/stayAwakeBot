@@ -70,3 +70,14 @@ fn a_kit_whose_facts_cannot_be_recorded_is_left_and_the_reason_given() {
     assert!(left.join("package.json").is_file());
     assert!(done.not_recorded.is_some_and(|reason| !reason.is_empty()));
 }
+
+#[test]
+fn a_record_already_named_for_that_second_is_kept_and_the_next_name_taken() {
+    let sandbox = Isolated::new("remove-kit-two-records").unwrap();
+    let kit = sandbox.file("home/kit/package.json", br#"{"dependencies": {"axios": "1"}}"#).unwrap().parent().unwrap().to_path_buf();
+    let earlier = sandbox.file("captured/staging-kit-20261216T102030Z.json", b"earlier").unwrap();
+    let done = remove(&kit, earlier.parent().unwrap(), None, &NOW, &OnlyDependencies, &HostRights::of_this_process(sandbox.sandbox().env())).unwrap();
+    assert!(done.removed && done.not_recorded.is_none());
+    assert_eq!(fs::read(&earlier).unwrap(), b"earlier");
+    assert!(fs::read_to_string(earlier.with_file_name("staging-kit-20261216T102030Z-2.json")).unwrap().contains("\"found_at\""));
+}

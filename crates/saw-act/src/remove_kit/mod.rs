@@ -12,7 +12,7 @@ use saw_model::host_denials::{LARGEST_KIT_MANIFEST, REMOVING_MARK};
 use saw_platform::host_denial::{HostRights, Holder};
 use saw_platform::mount_points::mount_points;
 use saw_platform::sandbox::paths::real_path;
-use saw_platform::sandbox::write::{AtALink, Folder, Mode, hold, rename_beside, replace};
+use saw_platform::sandbox::write::{AtALink, Folder, Mode, WriteError, hold, rename_beside, write_new};
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads_bytes;
 use saw_utils::local_time::{Now, utc_stamp};
@@ -21,6 +21,7 @@ use crate::marked_name::free_name;
 use crate::PassStopped;
 
 const MOST_RECORDED_BYTES: u64 = 2 * 1024 * 1024;
+const MOST_RECORDS_AT_ONE_TIME: usize = 100;
 
 /// What staging-kit detection knows of the known kits, given by the caller that holds it.
 pub trait StagingKitTest {
@@ -63,9 +64,8 @@ pub fn remove(path: &Path, capture_dir: &Path, named_for: Option<&Path>, now: &N
         return Ok(Removal { mismatch: true, ..Removal::default() });
     }
     let kept = facts::kept(&renamed, now, &|manifest| read_manifest(&held, OsStr::new(manifest)));
-    let record = capture_dir.join(format!("staging-kit-{}.json", utc_stamp(now.utc_microseconds)));
     let written = facts::written(&kept).ok_or_else(|| "the facts could not be written as JSON".to_string());
-    if let Err(why) = written.and_then(|text| replace(&record, text.as_bytes(), Mode::AsAPlainWrite, AtALink::FollowTrusted).map_err(|error| error.to_string())) {
+    if let Err(why) = written.and_then(|text| record_facts(capture_dir, now, &text)) {
         return Ok(Removal { left: Some(renamed), not_recorded: Some(format!("the record of the kit's facts could not be written: {why}")), ..Removal::default() });
     }
     let device = held.device().map_err(|error| PassStopped(error.to_string()))?;
@@ -77,6 +77,20 @@ pub fn remove(path: &Path, capture_dir: &Path, named_for: Option<&Path>, now: &N
         return Ok(Removal { removed: true, ..Removal::default() });
     }
     Ok(Removal { left: Some(renamed), ..Removal::default() })
+}
+
+/// Write the facts to a new record named for the second, a count added past the first.
+fn record_facts(capture_dir: &Path, now: &Now, text: &str) -> Result<(), String> {
+    let stamp = utc_stamp(now.utc_microseconds);
+    for count in 1..=MOST_RECORDS_AT_ONE_TIME {
+        let name = if count == 1 { format!("staging-kit-{stamp}.json") } else { format!("staging-kit-{stamp}-{count}.json") };
+        match write_new(&capture_dir.join(name), text.as_bytes(), Mode::AsAPlainWrite, AtALink::FollowTrusted) {
+            Ok(()) => return Ok(()),
+            Err(WriteError::Io(error)) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    Err("every record name for that second is taken".into())
 }
 
 /// Read a manifest in the held folder, none for a link, anything but a regular file, a larger file

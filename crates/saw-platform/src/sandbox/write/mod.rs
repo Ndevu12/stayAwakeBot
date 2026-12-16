@@ -6,6 +6,7 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs::File;
 use std::hash::{BuildHasher, Hasher, RandomState};
@@ -86,6 +87,21 @@ where
 /// what to do at a link at its name. Returns nothing, or why it was not written.
 pub fn replace(where_: &Path, bytes: &[u8], mode: Mode, at_a_link: AtALink) -> Result<(), WriteError> {
     write_with(where_, mode, at_a_link, |file| file.write_all(bytes))?;
+    match read_back(where_, bytes.len() as u64, at_a_link) {
+        Some(read) if read == bytes => Ok(()),
+        _ => Err(WriteError::NotAsWritten),
+    }
+}
+
+/// Write bytes to a new file in one step and read them back, never replacing an entry at its name.
+pub fn write_new(where_: &Path, bytes: &[u8], mode: Mode, at_a_link: AtALink) -> Result<(), WriteError> {
+    let (folder, name) = open_target(where_, at_a_link, true)?;
+    let written = staging_name(where_);
+    folder.write_staged(OsStr::new(&written), &staging_name(where_), mode, |file| file.write_all(bytes))?;
+    if let Err(error) = folder.rename_no_replace(OsStr::new(&written), &name) {
+        let _ = folder.remove(OsStr::new(&written));
+        return Err(error.into());
+    }
     match read_back(where_, bytes.len() as u64, at_a_link) {
         Some(read) if read == bytes => Ok(()),
         _ => Err(WriteError::NotAsWritten),

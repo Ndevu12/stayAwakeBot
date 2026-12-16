@@ -150,13 +150,23 @@ class RemovingAKitMatchesMain(HostDenialActsCase):
         named_for = os.fsencode(self.home / PLACE).hex()
         self.assert_same(kit(relative=aside), [self.remove(aside, named_for=named_for)])
 
-    def test_a_taken_record_name_and_a_missing_capture_folder_answer_as_main(self):
+    def test_a_taken_removing_name_and_a_missing_capture_folder_answer_as_main(self):
         def taken(home: Path, place: Path) -> None:
-            (home / CAPTURED).mkdir(parents=True)
-            (home / CAPTURED / f"staging-kit-{STAMP}.json").write_text("earlier")
             (place.parent / f"place.saw-removing-{STAMP}").mkdir()
         self.assert_same(kit(extra=taken), [self.remove()])
 
+    def test_a_record_named_for_the_same_second_is_kept_where_main_writes_over_it(self):
+        def earlier(home: Path, place: Path) -> None:
+            (home / CAPTURED).mkdir(parents=True)
+            (home / CAPTURED / f"staging-kit-{STAMP}.json").write_text("earlier")
+        sides = self.sides(kit(extra=earlier), [self.remove()])
+        self.assertEqual(sides["rust"][0], sides["main"][0])
+        main, rust = (tree for _answer, tree in (sides["main"], sides["rust"]))
+        first, second = (os.fsencode(f"{CAPTURED}/staging-kit-{STAMP}{suffix}.json").hex() for suffix in ("", "-2"))
+        self.assertNotEqual(main[first][1], b"earlier".hex())
+        self.assertNotIn(second, main)
+        self.assertEqual(rust[first][1], b"earlier".hex())
+        self.assertEqual(rust[second], main[first])
 
 if __name__ == "__main__":
     unittest.main()
