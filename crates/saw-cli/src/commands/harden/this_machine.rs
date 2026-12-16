@@ -9,6 +9,7 @@ use saw_domains::host::host_artifacts::{HostFacts, global_folders};
 use saw_domains::host::live_code::LiveCodeFinder;
 use saw_domains::host::live_processes::check_live_processes;
 use saw_domains::host::outcome::{CheckOutcome, CheckStopped, run_probe};
+use saw_engine::policy::Policy;
 use saw_model::agent_approvals::{AgentsCorrected, AgentsTakenBack};
 use saw_model::editor_controls::{EditorsCorrected, EditorsTakenBack};
 use saw_model::harden::{HooksSettled, LiveCodeStop, WatchSettled, WatchTakenBack};
@@ -32,6 +33,8 @@ pub struct ThisMachine<'a> {
     pub environment: &'a Environment,
     pub stores: Stores<'a>,
     pub acts: DenialActs<'a>,
+    /// The host policy whose signatures judge running code, or why it could not be read.
+    pub policy: Result<Policy, String>,
 }
 
 impl<'a> ThisMachine<'a> {
@@ -39,7 +42,12 @@ impl<'a> ThisMachine<'a> {
     pub fn new(environment: &'a Environment, rights: &'a HostRights<'a>, now: &'a Now) -> ThisMachine<'a> {
         let stores = Stores::new(environment);
         let acts = DenialActs { rights, kits: &KitCheck, now, capture_dir: stores.captured(), hold_record: stores.held_aside() };
-        ThisMachine { environment, stores, acts }
+        let policy = match crate::commands::audit::host_policy(environment) {
+            Ok(Ok(policy)) => Ok(policy),
+            Ok(Err(notices)) => Err(notices.join(" ")),
+            Err(error) => Err(error.to_string()),
+        };
+        ThisMachine { environment, stores, acts, policy }
     }
 
     fn global_folders(&self) -> Vec<PathBuf> {
@@ -48,12 +56,13 @@ impl<'a> ThisMachine<'a> {
     }
 }
 
-/// Examine every running process for code with no file behind it.
-pub fn examine_running_processes() -> CheckOutcome {
+/// Examine every running process for code with no file behind it, under the host policy's signatures.
+pub fn examine_running_processes(policy: &Result<Policy, String>) -> CheckOutcome {
     run_probe(
         "running processes",
         || {
-            let mut finder = LiveCodeFinder::for_this_host().map_err(|error| CheckStopped { kind: "SignatureError".into(), message: error.to_string() })?;
+            let policy = policy.as_ref().map_err(|error| CheckStopped { kind: "SignatureError".into(), message: error.clone() })?;
+            let mut finder = LiveCodeFinder::for_this_host(policy.signatures());
             check_live_processes(&snapshot(), |taken| finder.find(taken))
         },
         None,
@@ -66,7 +75,7 @@ impl PutInPlaceSteps for ThisMachine<'_> {
         platform_supported()
     }
     fn examine_live_code(&self) -> CheckOutcome {
-        examine_running_processes()
+        examine_running_processes(&self.policy)
     }
     fn stop_live_code(&self) -> LiveCodeStop {
         not_yet_rebuilt::stop_live_code()
