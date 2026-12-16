@@ -2,6 +2,8 @@
 
 mod run;
 
+pub(crate) use run::host_policy;
+
 use crate::arguments::{Command, Opt};
 use crate::commands::shared_options;
 
