@@ -10,7 +10,7 @@ use crate::dependencies::installed::{InstalledPackage, TamperedFile};
 use crate::dependencies::advisories::Advisory;
 use crate::dependencies::remediation::{advisory_reference, malware_fix};
 use crate::matchers::dependency_audit::errors::from_reference;
-use crate::matchers::{MatcherError, finding_of};
+use crate::matchers::{FilePath, MatcherError, finding_of};
 use crate::signatures::Signature;
 
 use super::lockfiles::is_empty;
@@ -24,9 +24,7 @@ pub(super) fn version_or_unknown(package: &InstalledPackage) -> SurrogateText {
 /// Start a finding at a path, kept exact when it holds a lone surrogate. Takes the signature and
 /// the path. Returns the finding.
 pub(super) fn located(signature: &Signature, path: &SurrogateText) -> Finding {
-    let mut finding = finding_of(signature, "");
-    finding.path = path.clone();
-    finding
+    finding_of(signature, &FilePath::new(path.clone()))
 }
 
 /// Start a finding whose evidence saw composed. Takes the signature, the path and the evidence,

@@ -6,7 +6,7 @@ use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::patterns::PatternError;
 
 use super::{ByKind, emit};
-use crate::matchers::MatchedFinding;
+use crate::matchers::{FilePath, MatchedFinding};
 use crate::matchers::base::ContentCheck;
 use crate::matchers::command_shape::runs_downloaded_or_decoded_code;
 use crate::matchers::content::Corroborators;
@@ -53,7 +53,7 @@ fn command_hooks(settings: &Value) -> Vec<(SurrogateText, SurrogateText)> {
 /// Judge each command hook of an agent settings file. Takes the file's path, its value, the
 /// signatures by kind and the known-loader check with its corroborators. Returns the findings, or why
 /// a search stopped.
-pub fn hook_findings(path: &str, settings: &Value, by_kind: &ByKind<'_>, loader_check: (&ContentCheck, &Corroborators)) -> Result<Vec<MatchedFinding>, PatternError> {
+pub fn hook_findings(path: &FilePath, settings: &Value, by_kind: &ByKind<'_>, loader_check: (&ContentCheck, &Corroborators)) -> Result<Vec<MatchedFinding>, PatternError> {
     let runs_payload = by_kind.get("claude-hook-runs-payload");
     let autorun = by_kind.get("claude-hook-autorun");
     let font_tools = runs_payload.map(|signature| font_tools_of(std::slice::from_ref(signature))).unwrap_or_default();

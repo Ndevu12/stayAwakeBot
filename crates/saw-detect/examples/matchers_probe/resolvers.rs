@@ -20,12 +20,12 @@ fn error_json(error: &ResolveError) -> Json {
         LockfileError::NotIterable(_) => "TypeError".to_string(),
         LockfileError::Pattern(_) => "PatternError".to_string(),
     };
-    json!([exception, error.error.to_string(), error.path])
+    json!([exception, error.error.to_string(), error.path.shown()])
 }
 
 fn dependency_json(dependency: &ResolvedDependency) -> Json {
     let purl = &dependency.purl;
-    json!([purl.ecosystem, text_json(&purl.name), text_json(&purl.version), dependency.source_path])
+    json!([purl.ecosystem, text_json(&purl.name), text_json(&purl.version), dependency.source_path.shown()])
 }
 
 /// Answer a request about lockfiles. Takes it. Returns, for each reader in main's order, the
@@ -47,7 +47,7 @@ pub fn resolvers_answer(request: &Json) -> Json {
                     packages.iter().map(move |((name, version), names)| {
                         let mut names: Vec<Json> = names.iter().map(text_json).collect();
                         names.sort_by_key(Json::to_string);
-                        json!([path, text_json(name), text_json(version), names])
+                        json!([path.shown(), text_json(name), text_json(version), names])
                     })
                 })
                 .collect(),

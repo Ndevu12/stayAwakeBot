@@ -8,7 +8,7 @@ use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use crate::dependencies::advisories::Advisory;
 use crate::dependencies::purl::ResolvedDependency;
 use crate::dependencies::remediation::{DependencyFix, advisory_reference, external_advisory_fix, malware_fix, vulnerability_fix};
-use crate::matchers::{MatcherError, finding_of};
+use crate::matchers::{FilePath, MatcherError, finding_of};
 use crate::signatures::{Signature, severity_of};
 
 use super::errors::{from_pattern, from_reference};
@@ -26,13 +26,12 @@ fn cited(osv_id: Option<&SurrogateText>) -> SurrogateText {
 /// Write the evidence of an advisory on a dependency. Takes the dependency, what it is flagged as
 /// and the advisory's id. Returns `name@version — what [id] (source)`, each lone surrogate kept.
 fn advisory_evidence(dependency: &ResolvedDependency, flagged_as: &str, osv_id: Option<&SurrogateText>) -> SurrogateText {
-    let source = format!(" ({})", dependency.source_name());
-    joined([dependency.purl.coordinate().view(), flagged_as.into(), cited(osv_id).view(), source.as_str().into()], "")
+    joined([dependency.purl.coordinate().view(), flagged_as.into(), cited(osv_id).view(), " (".into(), dependency.source_name(), ")".into()], "")
 }
 
 /// Start a finding of a dependency audit with its fix. Takes the signature, the path, the evidence,
 /// the fix and the advisory's link. Returns the finding.
-fn with_fix(signature: &Signature, path: &str, evidence: &SurrogateText, fix: DependencyFix, reference: Option<String>) -> Finding {
+fn with_fix(signature: &Signature, path: &FilePath, evidence: &SurrogateText, fix: DependencyFix, reference: Option<String>) -> Finding {
     let mut finding = finding_of(signature, path);
     finding.evidence = Some(evidence.clone());
     finding.vector = Some(signature.category());
@@ -81,8 +80,8 @@ pub fn external(signature: &Signature, found: &ExternalFinding) -> Result<Findin
     let fix = external_advisory_fix(&found.package, &found.version, &found.advisory_id, &found.source_tool);
     let reference = advisory_reference(Some(&SurrogateText::Text(found.advisory_id.clone())), &[]).map_err(from_reference)?;
     let evidence = SurrogateText::Text(format!("{}@{} — {} (via {})", found.package, found.version, found.advisory_id, found.source_tool));
-    let path = if found.source_path.is_empty() { "." } else { &found.source_path };
-    let mut finding = with_fix(signature, path, &evidence, fix, reference);
+    let path = FilePath::of_text(if found.source_path.is_empty() { "." } else { found.source_path.as_str() });
+    let mut finding = with_fix(signature, &path, &evidence, fix, reference);
     finding.severity = severity_of(Some(&Value::Text(found.severity.clone())));
     finding.advisory_only = true;
     Ok(finding)

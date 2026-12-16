@@ -7,6 +7,8 @@ use saw_detect::extensions::{extension_of, is_source_ext};
 use saw_git::streaming::stream_blob;
 use saw_platform::programs::streaming::Streaming;
 
+use saw_detect::matchers::FilePath;
+
 use super::StoredTree;
 use crate::examiner::content::{BINARY_SNIFF_BYTES, TRUNCATION_MARKER, content_was_read, text_of, texts_in_windows, without_nul};
 use crate::examiner::folder::Gaps;
@@ -15,15 +17,15 @@ impl StoredTree<'_> {
     /// Read a file's bytes. Takes its name, the most bytes to read, when limited, and where to
     /// record what could not be read. Returns them, or None for a file HEAD does not hold, one over
     /// the size limit when the read is not limited, or one that could not be read.
-    pub fn read_bytes(&self, name: &str, limit: Option<usize>, gaps: &Gaps) -> Option<Vec<u8>> {
+    pub fn read_bytes(&self, name: &FilePath, limit: Option<usize>, gaps: &Gaps) -> Option<Vec<u8>> {
         self.bytes(name, limit, false, gaps)
     }
 
     /// Read a file's text. Takes its name and where to record what could not be read. Returns the
     /// text, the head and the tail of a source file over the size limit, or None for a binary, a
     /// file over the size limit that is not source, or one that could not be read.
-    pub fn read_text(&self, name: &str, gaps: &Gaps) -> Option<String> {
-        let extension = extension_of(name);
+    pub fn read_text(&self, name: &FilePath, gaps: &Gaps) -> Option<String> {
+        let extension = extension_of(name.shown());
         let size = self.size_of(name, gaps)?;
         if self.over_the_limit(size) && !is_source_ext(&extension) {
             return None;
@@ -35,8 +37,8 @@ impl StoredTree<'_> {
     /// not be read. Returns `(lines before, text)` per window: one window when the file fits the
     /// size limit, else overlapping windows over every byte, keeping only the runs of text of a
     /// binary.
-    pub fn source_windows(&self, name: &str, gaps: &Gaps) -> Vec<(u64, String)> {
-        let extension = extension_of(name);
+    pub fn source_windows(&self, name: &FilePath, gaps: &Gaps) -> Vec<(u64, String)> {
+        let extension = extension_of(name.shown());
         let Some(size) = self.size_of(name, gaps) else { return Vec::new() };
         if !self.over_the_limit(size) {
             let text = if is_source_ext(&extension) { self.read_text(name, gaps) } else { self.text_beyond_source(name, gaps) };
@@ -57,7 +59,7 @@ impl StoredTree<'_> {
         found
     }
 
-    fn text_beyond_source(&self, name: &str, gaps: &Gaps) -> Option<String> {
+    fn text_beyond_source(&self, name: &FilePath, gaps: &Gaps) -> Option<String> {
         let raw = self.read_bytes(name, None, gaps).filter(|raw| !raw.is_empty())?;
         Some(String::from_utf8_lossy(&without_nul(&raw)).into_owned())
     }
@@ -66,7 +68,7 @@ impl StoredTree<'_> {
     /// whether a file over the size limit is still read, and where to record what could not be
     /// read. Returns the first bytes of a file larger than the limit, the head and the tail of a
     /// file over the size limit read whole, else every byte, or None.
-    fn bytes(&self, name: &str, limit: Option<usize>, whole: bool, gaps: &Gaps) -> Option<Vec<u8>> {
+    fn bytes(&self, name: &FilePath, limit: Option<usize>, whole: bool, gaps: &Gaps) -> Option<Vec<u8>> {
         let size = self.size_of(name, gaps)?;
         if !whole && limit.is_none() && self.over_the_limit(size) {
             return None;
@@ -85,10 +87,9 @@ impl StoredTree<'_> {
         Some(data)
     }
 
-    fn prefix(&self, name: &str, mut stream: Streaming, limit: usize, gaps: &Gaps) -> Option<Vec<u8>> {
+    fn prefix(&self, name: &FilePath, stream: Streaming, limit: usize, gaps: &Gaps) -> Option<Vec<u8>> {
         let mut data = Vec::new();
-        let read = (&mut stream).take(limit as u64).read_to_end(&mut data).is_ok() && stream.finished();
-        if !read {
+        if stream.take(limit as u64).read_to_end(&mut data).is_err() {
             gaps.record_unread(unread(name));
             return None;
         }
@@ -98,7 +99,7 @@ impl StoredTree<'_> {
     /// Read the head and the tail of a stored file. Takes its name, its output, the size of each
     /// end and where to record what could not be read. Returns them joined by the truncation
     /// marker, or None.
-    fn ends(&self, name: &str, mut stream: Streaming, half: u64, gaps: &Gaps) -> Option<Vec<u8>> {
+    fn ends(&self, name: &FilePath, mut stream: Streaming, half: u64, gaps: &Gaps) -> Option<Vec<u8>> {
         let mut head = Vec::new();
         let mut tail: Vec<u8> = Vec::new();
         let mut chunk = vec![0; 1 << 20];
@@ -123,13 +124,9 @@ impl StoredTree<'_> {
 
     /// Return the size of the file HEAD holds at a name, recording a size that could not be read.
     /// Takes the name and where to record it. Returns the size, or None.
-    fn size_of(&self, name: &str, gaps: &Gaps) -> Option<u64> {
+    fn size_of(&self, name: &FilePath, gaps: &Gaps) -> Option<u64> {
         let held = self.held(gaps);
-        let stored = held.by_name.get(name)?;
-        let size = match stored.as_slice() {
-            [stored] => held.sizes.get(&stored.oid).copied(),
-            _ => None,
-        };
+        let size = held.sizes.get(held.by_name.get(name)?).copied();
         if size.is_none() {
             gaps.record_unread(unread(name));
         }
@@ -138,11 +135,8 @@ impl StoredTree<'_> {
 
     /// Start reading the blob HEAD holds at a name. Takes the name and where to record what could
     /// not be read. Returns its output, or None.
-    fn open(&self, name: &str, gaps: &Gaps) -> Option<Streaming> {
-        let oid = match self.held(gaps).by_name.get(name).map(Vec::as_slice) {
-            Some([stored]) => stored.oid.clone(),
-            _ => return None,
-        };
+    fn open(&self, name: &FilePath, gaps: &Gaps) -> Option<Streaming> {
+        let oid = self.held(gaps).by_name.get(name)?.clone();
         let started = stream_blob(self.git, self.pass, &self.root, &oid).ok();
         if started.is_none() {
             gaps.record_unread(unread(name));
@@ -155,6 +149,6 @@ impl StoredTree<'_> {
     }
 }
 
-fn unread(name: &str) -> String {
-    format!("{name}: the file could not be read")
+fn unread(name: &FilePath) -> String {
+    format!("{}: the file could not be read", name.shown())
 }

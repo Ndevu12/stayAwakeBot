@@ -3,6 +3,7 @@
 //! unread after the judge read the examination.
 
 use saw_model::judgement::{Gap, GapKind};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::Judgement;
 use super::notes::unreadable;
@@ -48,11 +49,11 @@ impl Judgement {
 
     /// Drop the notes that start with some text. Takes the text.
     pub fn drop_notes_starting_with(&mut self, start: &str) {
-        self.notes.retain(|note| !note.starts_with(start));
+        self.notes.retain(|note| !note.view().starts_with(start));
     }
 
     /// Add notes to the judgement. Takes them.
     pub fn add_notes(&mut self, notes: impl IntoIterator<Item = String>) {
-        self.notes.extend(notes);
+        self.notes.extend(notes.into_iter().map(SurrogateText::from));
     }
 }

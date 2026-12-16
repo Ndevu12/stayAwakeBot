@@ -41,7 +41,7 @@ fn main() -> Result<(), String> {
     std::fs::create_dir_all(&folders.neutral).map_err(|error| error.to_string())?;
     let git = Git::new(folders, sandbox.env().os_variables().clone());
     let root = PathBuf::from(request["root"].as_str().ok_or("root")?);
-    let whole = Folder::new(root, "folder".into(), request["within"].as_str().map(String::from), &options);
+    let whole = Folder::new(root, "folder".into(), request["within"].as_str().map(PathBuf::from), &options);
     let folder = match request["include_only"].as_array() {
         Some(names) => whole.narrowed_to(texts(&Json::Array(names.clone())).into_iter().map(SurrogateText::Text).collect()),
         None => whole,
@@ -60,10 +60,12 @@ fn links_answer(links: Links) -> Json {
         Links::RootUnresolved => json!({"root_unresolved": true}),
         Links::Stored(stored) => json!({"stored": stored}),
         Links::OnDisk { root, runs_from, links } => {
-            let mut runs_from = runs_from;
+            let shown = |text: &saw_utils::encodings::surrogate_text::SurrogateText| text.with_surrogates_replaced();
+            let mut runs_from: Vec<String> = runs_from.iter().map(shown).collect();
             runs_from.sort();
-            let links: Vec<Json> = links.into_iter().map(|link| json!([link.path, link.target, link.resolved, link.names_folder, link.name_left_out])).collect();
-            json!({"root": root, "runs_from": runs_from, "links": links})
+            let links: Vec<Json> =
+                links.into_iter().map(|link| json!([shown(&link.path), shown(&link.target), shown(&link.resolved), link.names_folder, link.name_left_out])).collect();
+            json!({"root": shown(&root), "runs_from": runs_from, "links": links})
         }
     }
 }

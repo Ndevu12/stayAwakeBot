@@ -60,7 +60,7 @@ pub fn render_terminal(report: &ScanReport, words: &SignatureWords, layout: Term
     let notes = coverage_notes(&document);
     if !notes.is_empty() {
         out.extend([String::new(), "Notes:".to_string()]);
-        out.extend(notes.iter().map(|note| format!("  {INFO} {}", plain_text(note, NOTE_LIMIT))));
+        out.extend(notes.iter().map(|note| format!("  {INFO} {}", plain(note, NOTE_LIMIT))));
     }
     out.extend([String::new(), host_note(&document, words, plain)]);
     out.join("\n") + "\n"

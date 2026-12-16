@@ -4,13 +4,13 @@
 mod script_names;
 
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, joined};
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText, SurrogateTextBuilder, joined};
 
 use crate::matchers::base::{ContentCheck, build_confirmed_loader_check, load_file};
 use crate::matchers::content::Corroborators;
 use crate::matchers::editor_task::{runs_when_the_folder_opens, tasks_of, text};
 use crate::matchers::payload_command::{font_tools_of, runs_a_payload};
-use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
 
 pub use script_names::{scripts_a_line_runs, task_scripts};
@@ -20,7 +20,7 @@ const MOST_HOPS: u32 = 4;
 
 /// What one task file's folder-open tasks are judged against.
 struct Judging<'a> {
-    packages: Vec<(String, Value)>,
+    packages: Vec<(FilePath, Value)>,
     loader_check: (&'a ContentCheck, &'a Corroborators),
     font_tools: Vec<String>,
     signature: &'a Signature,
@@ -42,10 +42,10 @@ impl TaskPackageScriptMatcher {
 
 /// List each `package.json` outside installed packages with its scripts. Takes the target and its
 /// files. Returns the paths with their scripts, or the error main's reader raises.
-fn package_scripts(target: &dyn Target, files: &[String]) -> Result<Vec<(String, Value)>, MatcherError> {
+fn package_scripts(target: &dyn Target, files: &[FilePath]) -> Result<Vec<(FilePath, Value)>, MatcherError> {
     let mut found = Vec::new();
     for path in files {
-        if path.rsplit('/').next() != Some("package.json") || format!("/{path}").contains("node_modules/") {
+        if path.shown().rsplit('/').next() != Some("package.json") || format!("/{}", path.shown()).contains("node_modules/") {
             continue;
         }
         if let Some(scripts) = load_file(target, path)?.and_then(|data| data.get("scripts")).filter(|scripts| scripts.as_map().is_some()) {
@@ -58,10 +58,10 @@ fn package_scripts(target: &dyn Target, files: &[String]) -> Result<Vec<(String,
 /// Judge one folder-open task: each package script it runs, the scripts those run in turn, and npm's
 /// pre and post scripts. Takes the task's position, the file's tasks, the file, its path and what it
 /// is judged against. Returns a finding for each script whose command runs a payload.
-fn judge(at: usize, tasks: &[Value], task_file: &Value, tasks_path: &str, judging: &Judging<'_>) -> Result<Vec<MatchedFinding>, MatcherError> {
+fn judge(at: usize, tasks: &[Value], task_file: &Value, tasks_path: &FilePath, judging: &Judging<'_>) -> Result<Vec<MatchedFinding>, MatcherError> {
     let task = &tasks[at];
     let mut found = Vec::new();
-    let mut seen: Vec<(String, SurrogateText)> = Vec::new();
+    let mut seen: Vec<(FilePath, SurrogateText)> = Vec::new();
     let mut pending: std::collections::VecDeque<(SurrogateText, u32)> = task_scripts(at, tasks, task_file, 0).into_iter().map(|name| (name, 0)).collect();
     while let Some((name, hops)) = pending.pop_front() {
         let prefixed = |prefix: &'static str| joined([SurrogateStr::Text(prefix), name.view()], "");
@@ -78,9 +78,13 @@ fn judge(at: usize, tasks: &[Value], task_file: &Value, tasks_path: &str, judgin
                     let shown: String = command.with_surrogates_replaced().chars().take(90).collect();
                     let mut finding = finding_of(judging.signature, package_path);
                     let script_shown = script.with_surrogates_replaced();
-                    finding.evidence = Some(format!("task '{label}' in {tasks_path} runs '{script_shown}': {shown}").into());
+                    let mut evidence = SurrogateTextBuilder::with_capacity(tasks_path.shown().len() + shown.len() + 32);
+                    evidence.push_str(&format!("task '{label}' in "));
+                    evidence.push_view(tasks_path.exact().view());
+                    evidence.push_str(&format!(" runs '{script_shown}': {shown}"));
+                    finding.evidence = Some(evidence.finish());
                     finding.vector = Some(judging.signature.category());
-                    finding.also_reads = vec![tasks_path.to_string()];
+                    finding.also_reads = vec![tasks_path.exact().clone()];
                     found.push(MatchedFinding { finding, matched_text: None });
                 }
                 if hops < MOST_HOPS {
@@ -107,8 +111,10 @@ impl Matcher for TaskPackageScriptMatcher {
         let loader_check = build_confirmed_loader_check(every)?;
         let font_tools = font_tools_of(every);
         let files = target.files();
-        let task_files: Vec<&String> =
-            files.iter().filter(|path| (format!("/{path}").contains("/.vscode/") && path.ends_with("/tasks.json")) || *path == ".vscode/tasks.json").collect();
+        let task_files: Vec<&FilePath> = files
+            .iter()
+            .filter(|path| (format!("/{}", path.shown()).contains("/.vscode/") && path.shown().ends_with("/tasks.json")) || path.shown() == ".vscode/tasks.json")
+            .collect();
         if task_files.is_empty() {
             return Ok(Vec::new());
         }

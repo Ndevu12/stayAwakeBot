@@ -19,8 +19,8 @@ use saw_detect::signatures::Signature;
 use saw_detect::taint::detect_destructive;
 use saw_engine::examiner::matchers::MatcherSet;
 
-fn stand_in_dependency_cache(resolved: &str) -> bool {
-    resolved.split('/').any(|part| part == "dependency-cache")
+fn stand_in_dependency_cache(resolved: &std::path::Path) -> bool {
+    resolved.components().any(|part| part.as_os_str() == "dependency-cache")
 }
 
 fn stand_in_saws_own_hooks() -> SawsOwnHooks {

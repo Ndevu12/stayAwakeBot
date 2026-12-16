@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use saw_git::went_in::WentInQuestions;
 use saw_model::finding::WentIn;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::examiner::local::GitAccess;
 
@@ -18,16 +19,16 @@ const SECONDS_AT_MOST: u64 = 120;
 /// What a question is about: one file or commit, or a set of files.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum Subject {
-    One(String),
-    Many(Vec<String>),
+    One(SurrogateText),
+    Many(Vec<SurrogateText>),
 }
 
 /// One question asked of the history.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum Question {
     Commit(String),
-    Added(String, String, Option<u64>),
-    Files(Vec<String>),
+    Added(SurrogateText, String, Option<u64>),
+    Files(Vec<SurrogateText>),
 }
 
 /// One repository's history, and what went undated and why.
@@ -37,14 +38,14 @@ pub(super) struct History<'a> {
     pub(super) asked: WentInQuestions<'a>,
     answers: HashMap<Question, Option<WentIn>>,
     subjects: HashSet<Subject>,
-    pub(super) committed: HashMap<String, bool>,
-    pub(super) heads: HashMap<String, (String, u64)>,
+    pub(super) committed: HashMap<SurrogateText, bool>,
+    pub(super) heads: HashMap<SurrogateText, (String, u64)>,
     deadline: Instant,
     kind: Option<(String, String)>,
     pub(super) unasked: usize,
     pub(super) unanswered: usize,
     pub(super) not_asked: usize,
-    pub(super) uncommitted: BTreeSet<String>,
+    pub(super) uncommitted: BTreeSet<SurrogateText>,
 }
 
 impl<'a> History<'a> {

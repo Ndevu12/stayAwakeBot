@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_detect::matchers::FilePath;
 use saw_platform::sandbox::Isolated;
 use support::folder_readings::folder;
 
@@ -20,8 +21,8 @@ fn a_narrowed_reading_records_what_it_cannot_read_where_the_whole_folder_does() 
     fs::write(root.join("a.js"), "a").unwrap();
     let whole = folder(&root, 1000);
     let narrowed = whole.narrowed_to(vec!["a.js".into(), "gone.js".into()]);
-    assert_eq!(narrowed.files(), ["a.js", "gone.js"]);
-    assert_eq!(narrowed.unnarrowed().files(), ["a.js"]);
+    assert_eq!(narrowed.files(), [FilePath::of_text("a.js"), FilePath::of_text("gone.js")]);
+    assert_eq!(narrowed.unnarrowed().files(), [FilePath::of_text("a.js")]);
     narrowed.gaps().record_unread("gone.js: lost".into());
     assert_eq!(whole.gaps().read_errors(), ["gone.js: lost"]);
     assert_eq!(whole.gaps().left_out(), BTreeSet::from(["node_modules".to_string()]));
@@ -33,9 +34,9 @@ fn a_size_limit_of_zero_or_less_reads_no_window_of_a_file_over_it() {
     fs::write(isolated.root().join("a.js"), "const a = 1;\n").unwrap();
     for limit in [0, -5] {
         let reading = folder(isolated.root(), limit);
-        assert_eq!(reading.source_windows("a.js"), Vec::<(u64, String)>::new());
-        assert_eq!(reading.read_bytes("a.js", None), None);
-        assert_eq!(reading.read_bytes("a.js", Some(5)).as_deref(), Some(&b"const"[..]));
+        assert_eq!(reading.source_windows(&FilePath::of_text("a.js")), Vec::<(u64, String)>::new());
+        assert_eq!(reading.read_bytes(&FilePath::of_text("a.js"), None), None);
+        assert_eq!(reading.read_bytes(&FilePath::of_text("a.js"), Some(5)).as_deref(), Some(&b"const"[..]));
     }
 }
 

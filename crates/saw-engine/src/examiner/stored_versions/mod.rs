@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use saw_detect::matchers::FilePath;
 use saw_git::history::GitHistory;
 
 use crate::examiner::folder::Gaps;
@@ -51,7 +52,7 @@ pub struct StoredVersions<'a> {
     shared: Rc<Shared>,
     lfs: LfsFound,
     notes: HistoryNotes,
-    set_aside: RefCell<BTreeSet<String>>,
+    set_aside: RefCell<BTreeSet<FilePath>>,
 }
 
 impl<'a> StoredVersions<'a> {
