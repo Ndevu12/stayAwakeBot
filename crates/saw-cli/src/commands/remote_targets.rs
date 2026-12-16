@@ -1,4 +1,4 @@
-//! Resolves the GitHub repositories a remote scan clones, in main's order: the repositories, users and
+//! Resolves the GitHub repositories a remote scan or guard run acts on, in main's order: the repositories, users and
 //! organizations the line names, then the accounts the config names, then the signed-in account's own.
 
 use std::collections::BTreeSet;
@@ -11,7 +11,7 @@ use saw_platform::network::github::repositories::{Account, Included, Listing, ac
 use saw_platform::network::github::sign_in::{SignIn, TokenSource};
 
 /// The repositories, users and organizations a command line names.
-pub(super) struct NamedOnLine<'a> {
+pub(crate) struct NamedOnLine<'a> {
     pub slugs: &'a [String],
     pub users: &'a [String],
     pub orgs: &'a [String],
@@ -25,7 +25,7 @@ impl NamedOnLine<'_> {
 }
 
 /// Word which repositories a remote run resolved, for the line that starts its scan.
-pub(super) fn remote_scope(named: &NamedOnLine<'_>, accounts: &GithubAccounts) -> String {
+pub(crate) fn remote_scope(named: &NamedOnLine<'_>, accounts: &GithubAccounts) -> String {
     if !named.any() {
         let scope = if accounts.named { "configured targets" } else { "your own repos" };
         return scope.to_string();
@@ -45,7 +45,7 @@ pub(super) fn remote_scope(named: &NamedOnLine<'_>, accounts: &GithubAccounts) -
 
 /// Resolve the repositories a remote run scans, each listing that fails named on the error stream.
 /// Gives their `owner/name` sorted, each once.
-pub(super) fn resolved_repositories(named: &NamedOnLine<'_>, accounts: &GithubAccounts, sign_in: &SignIn, fetch: Fetch<'_>, err: &mut dyn Write) -> io::Result<Vec<String>> {
+pub(crate) fn resolved_repositories(named: &NamedOnLine<'_>, accounts: &GithubAccounts, sign_in: &SignIn, fetch: Fetch<'_>, err: &mut dyn Write) -> io::Result<Vec<String>> {
     let token = sign_in.token.as_deref().filter(|token| !token.is_empty());
     let included = Included { forks: accounts.include_forks, archived: accounts.include_archived };
     let mut resolved: Vec<String> = Vec::new();

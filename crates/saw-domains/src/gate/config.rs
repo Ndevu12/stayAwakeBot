@@ -3,8 +3,10 @@
 
 use saw_utils::data_value::Value;
 
-use super::python_text::folded_text;
+use super::value_text::folded_text;
 use super::refs::SawGuardRef;
+
+pub use saw_model::gate::GateConfig;
 
 /// The inputs the SAW Guard action declares.
 pub const SAW_GUARD_DECLARED_INPUTS: [&str; 9] =
@@ -15,37 +17,6 @@ pub const INPUTS_THAT_REPORT_A_FINDING: [&str; 3] = ["pr-comment", "upload-sarif
 
 /// The inputs that decide whether and how a finding is reported.
 pub const INPUTS_THAT_DECIDE_REPORTING: [&str; 4] = ["pr-comment", "upload-sarif", "upload-artifact", "fail-on"];
-
-/// How a found SAW Guard gate is configured: which inputs the action never receives, whether a
-/// finding leaves the run, how much write access the scanning job holds, and what the workflow
-/// leaves undecided until it runs.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct GateConfig {
-    pub ignored_inputs: Vec<String>,
-    pub reports_nothing: bool,
-    pub standing_write: bool,
-    pub report_only: bool,
-    pub unresolved: Vec<String>,
-    pub write_unstated: bool,
-}
-
-impl GateConfig {
-    /// Tell whether the configuration weakens the gate. Returns the answer.
-    pub fn degraded(&self) -> bool {
-        !self.ignored_inputs.is_empty() || self.reports_nothing || self.standing_write
-    }
-
-    /// Tell whether part of the configuration cannot be read from the workflow. Returns the answer.
-    pub fn unknown(&self) -> bool {
-        !self.unresolved.is_empty() || self.write_unstated
-    }
-
-    /// Tell whether the workflow needs rewriting to deliver a finding without standing write access.
-    /// Returns the answer.
-    pub fn needs_rewriting(&self) -> bool {
-        self.reports_nothing || self.standing_write
-    }
-}
 
 /// Tell whether an input's value turns it on. Takes the value. Returns the answer.
 fn truthy(value: &Value) -> bool {
