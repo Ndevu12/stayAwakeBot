@@ -110,6 +110,8 @@ registered! {
     REV_LIST_ANY_COMMIT = untrusted("rev-list", &[Fixed("--max-count=1"), Fixed("--all")]);
     /// List the stash entries.
     REV_LIST_STASH = untrusted("rev-list", &[Fixed("-g"), Fixed("refs/stash"), Fixed("--")]);
+    /// Count the commits any ref reaches.
+    REV_LIST_COUNT_ALL = untrusted("rev-list", &[Fixed("--count"), Fixed("--all")]);
     /// Count the commits HEAD reaches.
     REV_LIST_COUNT_HEAD = untrusted("rev-list", &[Fixed("--count"), Fixed("HEAD"), Fixed("--")]);
     /// List each commit any ref reaches with its tree.
