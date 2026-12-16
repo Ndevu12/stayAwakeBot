@@ -54,8 +54,13 @@ impl Standing {
 
     /// Tell whether a standing rule matches any command. Returns the answer.
     pub fn approves_anything(&self) -> bool {
-        self.approved.iter().any(|rule| MATCHES_ANYTHING.contains(&lowercase_text(stripped(rule)).as_str()))
+        self.approved.iter().any(|rule| matches_anything(rule))
     }
+}
+
+/// Tell whether a standing rule matches any command.
+pub fn matches_anything(rule: &str) -> bool {
+    MATCHES_ANYTHING.contains(&lowercase_text(stripped(rule)).as_str())
 }
 
 /// Name a pattern that could not answer by the stop it causes. Takes the error. Returns the stop.
@@ -81,7 +86,7 @@ fn each_entry(data: &Value, visit: &mut dyn FnMut(&str, &Value)) {
 
 /// Collect every value any of some keys holds, at any depth, as lower-case text. Takes the value and
 /// the keys. Returns the values.
-fn values_under(data: &Value, keys: &[&str]) -> Vec<String> {
+pub fn values_under(data: &Value, keys: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     each_entry(data, &mut |key, value| {
         if keys.contains(&key) {
@@ -125,7 +130,19 @@ fn toml_pairs(text: &str) -> Result<Value, PatternError> {
 /// Grade one agent's configuration text. Takes the agent and the text. Returns its standing, None
 /// when the text is not a configuration main reads, or what stopped the grading.
 pub fn standing_of(agent: &Agent, text: &str) -> Result<Option<Standing>, CheckStopped> {
-    let data = match agent.format {
+    let Some(data) = parsed(agent, text)? else { return Ok(None) };
+    let asks_nothing = |keys| values_under(&data, keys).iter().any(|value| ASKS_NOTHING.contains(&value.as_str()));
+    Ok(Some(Standing {
+        agent: agent.clone(),
+        approved: allow_rules(&data),
+        asks_nothing: asks_nothing(APPROVAL_KEYS),
+        unsandboxed: asks_nothing(SANDBOX_KEYS),
+    }))
+}
+
+/// Read one agent's configuration text for grading, none for JSON that does not parse.
+pub fn parsed(agent: &Agent, text: &str) -> Result<Option<Value>, CheckStopped> {
+    Ok(Some(match agent.format {
         ConfigFormat::Toml => toml_pairs(text).map_err(pattern_stopped)?,
         ConfigFormat::Json => match loads_nested_at_most(text, DEEPEST_NESTING) {
             Ok(data) => data,
@@ -134,12 +151,5 @@ pub fn standing_of(agent: &Agent, text: &str) -> Result<Option<Standing>, CheckS
             }
             Err(_) => return Ok(None),
         },
-    };
-    let asks_nothing = |keys| values_under(&data, keys).iter().any(|value| ASKS_NOTHING.contains(&value.as_str()));
-    Ok(Some(Standing {
-        agent: agent.clone(),
-        approved: allow_rules(&data),
-        asks_nothing: asks_nothing(APPROVAL_KEYS),
-        unsandboxed: asks_nothing(SANDBOX_KEYS),
     }))
 }
