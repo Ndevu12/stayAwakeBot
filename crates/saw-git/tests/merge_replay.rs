@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use saw_git::history::GitHistory;
 use saw_git::history::copied_store::CopyLimits;
+use saw_git::history::shared_copies::SharedCopies;
 use saw_git::history::reads::HistoryReads;
 use saw_git::merge::{CLEAN_DEVIATION, Limits, MergeChecks, MergeEvidence, ReadBudget, merge_evidence};
 use saw_git::{Folders, Git};
@@ -488,4 +489,25 @@ fn a_replace_ref_does_not_change_what_the_copy_holds() {
     let (borrowed, _) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
     assert_eq!(notices, Vec::<String>::new());
     assert_eq!(copied, borrowed);
+}
+
+#[test]
+fn every_replay_in_a_scan_reads_one_copy_of_the_objects() {
+    let isolated = Isolated::new("merge-replay-one-copy").unwrap();
+    let git = git_in(&isolated);
+    let (repo, _merge, _, _) = evil_merge(&isolated, &git, "one-copy");
+    let (first, second) = parents(&git, &repo);
+    let copies = SharedCopies::new(isolated.sandbox().scratch());
+    let mut trees = Vec::new();
+    for _round in 0..3 {
+        let history = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch()).sharing(Some(&copies));
+        let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
+        trees.push(replay.merge_tree(&first, &second).map(|merged| merged.tree));
+        assert_eq!(replay.notices(), Vec::<String>::new());
+    }
+    assert_eq!(copies.copies_made(), 1);
+    let history = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
+    let alone = history.replay().unwrap_or_else(|_| panic!("no replay"));
+    assert!(trees[0].is_some());
+    assert!(trees.iter().all(|tree| *tree == alone.merge_tree(&first, &second).map(|merged| merged.tree)));
 }

@@ -89,7 +89,7 @@ impl<'a> StoredVersions<'a> {
             links,
             reads_git_lfs: true,
             merge_scope: None,
-            history: GitHistory::new(root, access.git, access.pass, access.scratch),
+            history: GitHistory::new(root, access.git, access.pass, access.scratch).sharing(access.copies),
             shared,
             lfs: LfsFound::default(),
             notes: HistoryNotes::default(),

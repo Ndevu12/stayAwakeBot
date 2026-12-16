@@ -12,7 +12,8 @@ use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
-use crate::history::copied_store::{CopyLimits, copy_every_object, holds_every};
+use crate::history::copied_store::{CopyFailure, CopyLimits, copy_every_object, holds_every};
+use crate::history::shared_copies::SharedCopies;
 use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
 use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
 use crate::{self as git, Request};
@@ -40,6 +41,7 @@ pub struct Borrowed<'a> {
     scanned_objects: PathBuf,
     format: String,
     copy_limits: Option<CopyLimits>,
+    copies: Option<&'a SharedCopies<'a>>,
     area: PathBuf,
     scratch: &'a Scratch,
     store: Cell<Store>,
@@ -92,10 +94,10 @@ fn step(path: &Path, done: std::io::Result<()>) -> Result<(), String> {
 
 impl<'a> Borrowed<'a> {
     /// Make a bare repository over another's objects, in the run's scratch area. Takes the
-    /// repository and the scratch area. Returns it; or, where main raises `BorrowError`, the
+    /// repository, the scratch area, the copy's limits and the scan's shared copies (None to copy for this replay alone). Returns it; or, where main raises `BorrowError`, the
     /// warning main prints before it reads each merge against its first parent; or, where main
     /// raises out of the scan (the scratch folder could not be made), why the scan stops.
-    pub fn borrow(operator: &GitRepo<'a>, scratch: &'a Scratch, copy_limits: Option<CopyLimits>) -> Result<Borrowed<'a>, ReplayError> {
+    pub fn borrow(operator: &GitRepo<'a>, scratch: &'a Scratch, copy_limits: Option<CopyLimits>, copies: Option<&'a SharedCopies<'a>>) -> Result<Borrowed<'a>, ReplayError> {
         let unavailable = |why: String| ReplayError::Unavailable(format!("saw: the clean merge could not be replayed for {}: {why}", operator.repo.display()));
         let (objects, worktree, format) = layout(operator).map_err(unavailable)?;
         let area = scratch
@@ -108,6 +110,7 @@ impl<'a> Borrowed<'a> {
             scanned_objects: objects.clone(),
             format: format.clone(),
             copy_limits,
+            copies,
             area,
             scratch,
             store: Cell::new(Store::Unsettled),
@@ -141,7 +144,11 @@ impl Borrowed<'_> {
     /// Settle where the objects come from: a copy of them, else the scanned repository's own files.
     fn settled(&self) -> Store {
         if self.store.get() == Store::Unsettled {
-            let store = match copy_every_object(&self.scanned, &self.scanned_objects, &self.objects, &self.format, self.copy_limits) {
+            let copied = match self.copies {
+                Some(copies) => copies.objects_of(&self.scanned, &self.scanned_objects, &self.format, self.copy_limits).and_then(|objects| self.read_from(&objects)),
+                None => copy_every_object(&self.scanned, &self.scanned_objects, &self.objects, &self.format, self.copy_limits),
+            };
+            let store = match copied {
                 Ok(()) => Store::Copied,
                 Err(failure) => {
                     self.collision_attacks.borrow_mut().extend(failure.collision_attack);
@@ -151,6 +158,14 @@ impl Borrowed<'_> {
             self.store.set(store);
         }
         self.store.get()
+    }
+
+    /// Name the scan's shared copy of the objects as this repository's alternates, or say why it could not.
+    fn read_from(&self, copied: &Path) -> Result<(), CopyFailure> {
+        let listed = self.objects.repo.join("objects").join("info").join("alternates");
+        let mut alternates = copied.as_os_str().as_encoded_bytes().to_vec();
+        alternates.push(b'\n');
+        step(&listed, fs::write(&listed, alternates)).map_err(|why| CopyFailure { why, collision_attack: None })
     }
 
     /// Name the scanned repository's object files as this repository's alternates and leave a notice.

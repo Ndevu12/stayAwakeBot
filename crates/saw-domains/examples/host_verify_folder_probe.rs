@@ -79,7 +79,7 @@ fn main() -> Result<(), String> {
     let verifier = |max_files: usize| FolderVerifier {
         policy: &policy,
         matchers: &matchers,
-        git: GitAccess { git: &git, pass: None, scratch },
+        git: GitAccess { git: &git, pass: None, scratch, copies: None },
         home: sandbox.env().home(),
         max_files,
     };
