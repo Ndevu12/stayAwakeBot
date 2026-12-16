@@ -5,7 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::entries::{self, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_SHARE_READ, READ_CONTROL};
+use super::entries::{self, ENTRY_ITSELF, FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_SHARE_READ, READ_CONTROL};
 use super::{Folder, open_folder};
 use crate::sandbox::write::WriteError;
 use crate::windows_security;
@@ -50,11 +50,13 @@ impl Folder {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => return Ok(LinkAt::NotALink),
         }
-        let held = entries::open_entry(&link, FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL, FILE_SHARE_READ, FILE_FLAG_OPEN_REPARSE_POINT)?;
+        let held = entries::open_entry(&link, FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL, FILE_SHARE_READ, ENTRY_ITSELF)?;
+        if !entries::is_symbolic_link(&held)? {
+            return Ok(LinkAt::Untrusted);
+        }
         let (opened, seen) = (entries::facts_of(&held)?, entries::look_at(&link)?);
         let acting = windows_security::current_sid();
-        let trusted = entries::is_symbolic_link(&held)?
-            && opened.same_entry(&seen)
+        let trusted = opened.same_entry(&seen)
             && windows_security::placed_by_trusted(
                 windows_security::held_owner_sid(&held).as_deref(),
                 windows_security::held_access_list(&held).as_deref(),
