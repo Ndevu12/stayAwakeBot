@@ -6,13 +6,11 @@ use std::path::Path;
 use saw_platform::files::{read_regular, Follow, ReadError};
 use saw_platform::sandbox::write::{replace, AtALink, Mode};
 use saw_utils::data_value::Value;
-use saw_utils::json::reading::loads_nested_at_most;
+use saw_utils::json::reading::loads_at_any_depth;
 use saw_utils::json::value_writing::dumps;
 use saw_utils::read_error::ReadErrorKind;
 
 use crate::PassStopped;
-
-const DEEPEST_NESTING: usize = 990;
 
 fn text(word: &str) -> Value {
     Value::Text(word.into())
@@ -26,7 +24,7 @@ pub fn remembered(record: &Path) -> Result<Option<Vec<Value>>, PassStopped> {
         Err(_) => return Ok(None),
     };
     let Ok(written) = String::from_utf8(bytes) else { return Ok(None) };
-    let document = match loads_nested_at_most(&written.replace("\r\n", "\n").replace('\r', "\n"), DEEPEST_NESTING) {
+    let document = match loads_at_any_depth(&written.replace("\r\n", "\n").replace('\r', "\n")) {
         Ok(document) => document,
         Err(error) => match error.exception() {
             ReadErrorKind::JSONDecodeError | ReadErrorKind::UnicodeDecodeError | ReadErrorKind::ValueError => return Ok(None),
