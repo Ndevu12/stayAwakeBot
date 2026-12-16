@@ -41,9 +41,11 @@ reader, not the mechanism or the weakness it closed.
   puts back, the ones it leaves for `saw audit`, and what it prints are the same as before.
 - `saw harden` and `saw harden --take-back` now run in the single `saw` program: they place and
   take back the host controls, the editor controls and the AI agent controls as before, and print
-  the same report. Stopping live code, saw's git hooks and the `saw watch` schedule are not part of
-  this build yet: live code found is reported as still running, new clones are reported as not
-  scanned, and `saw watch` is left as it is.
+  the same report. They also stop live code found running, asking for your password where only an
+  administrator can stop it, put `saw watch` in place or take it back, and mark what `saw watch`
+  found as dealt with. saw's git hooks are not part of this build yet: new clones are reported as
+  not scanned. A `saw watch` that cannot be looked at is left in place rather than reported as
+  taken back.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
   merge commit to the merge and its conflict resolution, and to make any other change in its own
   commit after it, so their merges are not reported as forged.
