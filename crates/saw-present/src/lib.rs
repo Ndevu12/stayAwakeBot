@@ -8,6 +8,7 @@ pub mod audit_report;
 pub mod command_line;
 pub mod guard_output;
 pub mod harden;
+pub mod hook_messages;
 pub mod live_output;
 pub mod progress_events;
 pub mod scan_output;

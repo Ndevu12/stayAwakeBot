@@ -15,6 +15,7 @@ use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
 use super::progress::TargetWork;
+use crate::judge::Judgement;
 use crate::examiner::local::GitAccess;
 use crate::examiner::matchers::MatcherSet;
 use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget};
@@ -24,7 +25,7 @@ use crate::policy::ScanOptions;
 const STOPPED_WITH_NO_TEXT: &str = "the scan stopped";
 
 /// The error of a target the run's deadline reached before its scan finished.
-pub const DEADLINE_REASON: &str = "the scan reached its deadline before it finished this target";
+pub const DEADLINE_REASON: &str = crate::judge::OUT_OF_TIME;
 
 /// The error of a run the deadline reached before it found its targets.
 const DEADLINE_BEFORE_TARGETS: &str = "the scan reached its deadline before it found its targets";
@@ -115,6 +116,11 @@ impl LocalRun<'_> {
     /// Measure the work a target holds in a git pass of its own.
     pub fn work_of(&self, planned: &PlannedTarget) -> TargetWork {
         self.scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
+    }
+
+    /// Judge one target in a git pass of its own under the name its report shows.
+    pub fn judged(&self, planned: &PlannedTarget, display: &str) -> Judgement {
+        self.scanning(|scan| scan.scan(planned, display))
     }
 
     /// Scan one target in a git pass of its own, giving its result.

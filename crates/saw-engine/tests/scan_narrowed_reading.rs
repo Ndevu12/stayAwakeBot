@@ -1,0 +1,82 @@
+//! Tests for a scan of one file of a folder and of the whole folder: the parts the judgement names
+//! and its verdict.
+
+#![cfg(unix)]
+
+#[allow(dead_code)]
+mod support {
+    pub mod planner_folders;
+}
+
+use std::fs;
+use std::path::Path;
+
+use saw_detect::matchers::Matcher;
+use saw_detect::matchers::content::{ContentMatcher, Corroborators};
+use saw_engine::examiner::local::GitAccess;
+use saw_engine::examiner::matchers::MatcherSet;
+use saw_engine::judge::Judgement;
+use saw_engine::planner::LocalPlanner;
+use saw_engine::policy::{PolicyRequest, Switches, resolve};
+use saw_engine::scan::LocalScan;
+use saw_git::Pass;
+use saw_model::judgement::Outcome;
+use saw_platform::deadline::Deadline;
+use saw_platform::sandbox::Isolated;
+use support::planner_folders::{git_for, options, pattern};
+
+/// Scan what a pattern names, like a run, giving its judgement.
+fn scanned(isolated: &Isolated, named: &str) -> Judgement {
+    let git = git_for(isolated);
+    let pass = Pass::default();
+    let options = options(&[]);
+    let config = isolated.file("saw.yml", b"{}\n").unwrap();
+    let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
+    let policy = resolve(&request).policy.unwrap();
+    let signatures = policy.signatures().only(|name| name == "content");
+    let matchers = MatcherSet::new(vec![Box::new(ContentMatcher::new(Corroborators::new(Box::new(|_| Ok(false))))) as Box<dyn Matcher>]);
+    let home = isolated.sandbox().env().home();
+    let planner = LocalPlanner::new(&git, Some(&pass), home.clone(), &options);
+    let plan = planner.resolve_local_targets(&[named.to_string()]).unwrap();
+    assert_eq!(plan.targets.len(), 1);
+    let scan = LocalScan {
+        planner: &planner,
+        options: &options,
+        signatures: &signatures,
+        matchers: &matchers,
+        allowlist: policy.allowlist(),
+        home,
+        git: Some(GitAccess { git: &git, pass: Some(&pass), scratch: isolated.sandbox().scratch() }),
+        date_findings: false,
+        deadline: Deadline::none(),
+    };
+    scan.scan(&plan.targets[0], "target")
+}
+
+fn tree(isolated: &Isolated) -> std::path::PathBuf {
+    let folder = isolated.folder("tree").unwrap();
+    fs::write(folder.join("a.js"), "module.exports = 1;\n").unwrap();
+    fs::write(folder.join("b.js"), "module.exports = 2;\n").unwrap();
+    folder
+}
+
+#[test]
+fn a_scan_of_one_file_names_it_and_keeps_its_verdict() {
+    let isolated = Isolated::new("narrowed-file").unwrap();
+    let folder = tree(&isolated);
+    let judged = scanned(&isolated, &pattern(&folder.join("a.js")));
+    assert_eq!(judged.outcome(), Outcome::Clean);
+    assert!(judged.coverage().is_complete());
+    assert!(!judged.coverage().reads_the_whole_subject());
+    assert_eq!(judged.coverage().narrowed_to.len(), 1, "{:?}", judged.coverage().narrowed_to);
+    assert!(judged.coverage().narrowed_to[0].ends_with("a.js"), "{:?}", judged.coverage().narrowed_to);
+}
+
+#[test]
+fn a_scan_of_the_whole_folder_reads_the_whole_subject() {
+    let isolated = Isolated::new("whole-folder").unwrap();
+    let folder = tree(&isolated);
+    let judged = scanned(&isolated, &pattern(Path::new(&folder)));
+    assert_eq!(judged.outcome(), Outcome::Clean);
+    assert!(judged.coverage().reads_the_whole_subject(), "{:?}", judged.coverage());
+}

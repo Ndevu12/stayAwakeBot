@@ -92,6 +92,8 @@ registered! {
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
     /// List the index's entries with their modes.
     LS_FILES_STAGE = untrusted("ls-files", &[Fixed("--stage"), Fixed("-z")]);
+    /// List the index's entries with the file details git recorded for each.
+    LS_FILES_STAGE_DEBUG = untrusted("ls-files", &[Fixed("--stage"), Fixed("--debug"), Fixed("-z")]);
     /// List a tree's entries at paths.
     LS_TREE_AT = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Value(Revision), Fixed("--")]).taking_paths();
     /// List a tree's folders at paths.

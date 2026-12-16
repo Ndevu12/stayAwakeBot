@@ -183,3 +183,15 @@ fn quote_view(text: SurrogateStr<'_>) -> SurrogateText {
     let escaped = text.replace('\'', "'\"'\"'");
     joined([SurrogateStr::Text("'"), escaped.view(), SurrogateStr::Text("'")], "")
 }
+
+/// Quote a word for a POSIX shell as `shlex.quote` does: unchanged when it holds only letters,
+/// digits and `_@%+=:,./-`, `''` when empty, else in single quotes.
+pub fn shell_quoted(word: &str) -> String {
+    if word.is_empty() {
+        return "''".to_string();
+    }
+    if word.chars().all(|ch| ch.is_ascii_alphanumeric() || "_@%+=:,./-".contains(ch)) {
+        return word.to_string();
+    }
+    format!("'{}'", word.replace('\'', "'\"'\"'"))
+}

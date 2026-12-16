@@ -3,6 +3,7 @@
 pub mod auditors;
 pub mod invocation_shown;
 pub mod locale_text;
+pub mod notifications;
 pub mod on_path;
 pub mod pager;
 pub mod printed;
@@ -116,6 +117,9 @@ pub fn run_on_terminal(invocation: &Invocation) -> Result<Option<i32>, RunError>
         thread::sleep(POLL);
     }
 }
+
+/// Runs one invocation to completion, like `run`. A test hands in one that answers as told.
+pub type RunInvocation<'a> = dyn Fn(&Invocation) -> Result<Finished, RunError> + 'a;
 
 /// Runs one command and reports its exit code.
 pub trait Runner {

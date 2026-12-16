@@ -5,6 +5,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
 mod access;
+mod ancestors;
 mod disk;
 mod error_names;
 mod error_reason;
@@ -23,6 +24,7 @@ mod path_text;
 pub mod exact_paths;
 
 pub use access::user_may_write;
+pub use ancestors::trusted_ancestor;
 pub use disk::{Disk, LocalDisk};
 pub use error_names::error_kind_name;
 pub use error_reason::error_reason;

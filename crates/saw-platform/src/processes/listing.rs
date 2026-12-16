@@ -84,6 +84,110 @@ pub fn snapshot() -> Snapshot {
     Snapshot::empty(false)
 }
 
+/// One look at the process table: what it read, and how many running processes it could not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Look {
+    pub snapshot: Snapshot,
+    pub unread: usize,
+    pub hidden: bool,
+}
+
+/// Look at every running process, holding by a pidfd on Linux each one `keep` asks for: opened
+/// before the process is read, and closed at once for every other.
+pub fn look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
+    #[cfg(target_os = "linux")]
+    return linux_look_holding(keep);
+    #[cfg(windows)]
+    return windows_look_holding(keep);
+    #[allow(unreachable_code)]
+    {
+        let _ = keep;
+        Look { snapshot: snapshot(), unread: 0, hidden: false }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
+    use super::hold::{pidfd_names, pidfd_or_error, proc_is_this_processes, still_running};
+    if !proc_is_this_processes() {
+        return Look { snapshot: Snapshot::empty(false), unread: 0, hidden: false };
+    }
+    let Ok(entries) = std::fs::read_dir("/proc") else { return Look { snapshot: Snapshot::empty(false), unread: 0, hidden: false } };
+    let (mut pids, mut unread) = (Vec::new(), 0);
+    for entry in entries {
+        match entry {
+            Ok(entry) => pids.extend(entry.file_name().to_str().filter(|name| is_digits(name)).and_then(|name| name.parse::<u32>().ok())),
+            Err(_) => unread += 1,
+        }
+    }
+    pids.sort_unstable();
+    let mut snap = Snapshot::empty(true);
+    for pid in pids {
+        let pidfd = match pidfd_or_error(pid) {
+            Ok(pidfd) => Some(pidfd),
+            Err(libc::ESRCH) => continue,
+            Err(_) => None,
+        };
+        let argv = read_argv(pid);
+        let (identity, _) = super::identity::identify(pid);
+        let alive = pidfd.as_ref().map(still_running);
+        if alive == Some(false) {
+            continue;
+        }
+        let read_whole = pidfd.as_ref().is_some_and(|pidfd| pidfd_names(pidfd, pid)) && identity.is_some() && argv.is_ok();
+        if !read_whole {
+            if alive.is_none() && argv.as_ref().is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) && identity.is_none() {
+                continue;
+            }
+            unread += 1;
+        }
+        snap.add(pid, argv.ok().flatten(), identity);
+        let process = snap.processes.last_mut().expect("the process just added");
+        if let (Some(pidfd), true) = (pidfd, read_whole) {
+            if keep(process) {
+                if let Some(identity) = process.identity.as_mut() {
+                    identity.hold.pidfd = Some(std::sync::Arc::new(pidfd));
+                }
+            }
+        }
+    }
+    Look { snapshot: snap, unread, hidden: super::visibility::processes_may_be_hidden() }
+}
+
+/// Look at every process the system query lists, holding each one `keep` asks for by a handle whose
+/// creation time matches the listed start. One that cannot be held is unread.
+#[cfg(windows)]
+fn windows_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
+    let mut snapshot = super::windows_rows::snapshot_of(super::windows_rows::system_rows());
+    let mut unread = 0;
+    for process in &mut snapshot.processes {
+        if !keep(process) {
+            continue;
+        }
+        let Some(identity) = process.identity.as_mut() else {
+            unread += 1;
+            continue;
+        };
+        match super::hold::open_process_handle(process.pid) {
+            Some((handle, created)) if super::hold::creation_confirms(identity.start_time, Some(created)) => {
+                identity.hold.handle = Some(std::sync::Arc::new(handle));
+            }
+            _ => unread += 1,
+        }
+    }
+    Look { snapshot, unread, hidden: false }
+}
+
+/// Read a process's arguments: none for a process with none, or why they could not be read.
+#[cfg(target_os = "linux")]
+fn read_argv(pid: u32) -> std::io::Result<Option<Vec<String>>> {
+    let raw = std::fs::read(format!("/proc/{pid}/cmdline"))?;
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(raw.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect()))
+}
+
 pub(crate) fn add_row(snap: &mut Snapshot, pid: u32, argv: Option<Vec<String>>, identity: Identity) {
     snap.add(pid, argv, Some(identity));
 }
