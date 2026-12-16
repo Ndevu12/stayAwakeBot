@@ -27,6 +27,10 @@ reader, not the mechanism or the weakness it closed.
   own signature database included.
 
 ### Changed
+- In the Rust build, `saw watch`, `saw watch stop` and `saw watch status` work as before: the
+  watcher stops only code saw has identified and tells you through the system's notifications and
+  its daily report. After each pass it keeps the editor and agent
+  controls in place; run `saw harden` to keep the rest in place.
 - `saw harden --take-back --ide` now runs in the single `saw` program; the editor settings it
   puts back, the ones it leaves for `saw audit`, and what it prints are the same as before.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a

@@ -25,7 +25,7 @@ fn identity_from(value: &Value) -> Option<Identity> {
         uid: value["uid"].as_i64().unwrap_or_default(),
         start_time: value["start_time"].as_i64().unwrap_or_default(),
         zombie: value["zombie"].as_bool().unwrap_or(false),
-        held_uids: Vec::new(),
+        held_uids: Vec::new(), hold: Default::default(),
     })
 }
 

@@ -1,14 +1,21 @@
 //! Reads back whether a saw harden denial is in place at a folder: an empty folder nothing may
 //! write into, and who holds it.
 
+mod immutable_flag;
+mod privilege;
+
 use std::fs;
 use std::path::Path;
 
 use saw_utils::characters::{is_alpha, is_space};
 
 use crate::env::Environment;
+use crate::programs::RunInvocation;
 
-/// Who holds a denial.
+pub use immutable_flag::{clear_immutable, clear_immutable_with, set_immutable, set_immutable_with};
+pub use privilege::{can_write_into, lock_needs_privilege, privileged};
+
+/// Who holds a denial, or owns a held folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Holder {
     /// The machine's administrator.
@@ -54,6 +61,12 @@ pub fn held_by_us(path: &Path, env: &Environment) -> bool {
     matches!(held_by(path, env), Some(Holder::Root | Holder::Operator))
 }
 
+/// Tell whether the administrator holds the denial at a path, the one form the account saw acts for
+/// cannot clear.
+pub fn holds(path: &Path, env: &Environment) -> bool {
+    held_by(path, env) == Some(Holder::Root)
+}
+
 /// Tell whether a folder holds nothing. Takes the folder. Returns the answer, false when it cannot
 /// be listed.
 pub fn empty_folder(path: &Path) -> bool {
@@ -70,44 +83,57 @@ pub fn lsattr_says_immutable(code: Option<i32>, output: &str) -> bool {
     flags.chars().all(|c| is_alpha(c) || c == '-') && flags.contains('i')
 }
 
-/// Tell whether the immutable flag is set on a path, on Linux, macOS and Windows. Takes the path.
-/// Returns the answer, false when it cannot be read.
+/// Tell whether the immutable flag is set on a path, on Linux, macOS and Windows. False when it
+/// cannot be read.
 pub fn immutable(path: &Path) -> bool {
-    platform_immutable(path)
+    immutable_with(path, &crate::programs::run)
+}
+
+/// Tell whether the immutable flag is set on a path, running `lsattr` on Linux through the given runner.
+pub fn immutable_with(path: &Path, run: &RunInvocation<'_>) -> bool {
+    platform_immutable(path, run)
 }
 
 #[cfg(target_os = "linux")]
-fn platform_immutable(path: &Path) -> bool {
-    const LSATTR_PATHS: [&str; 3] = ["/usr/bin/lsattr", "/bin/lsattr", "/usr/sbin/lsattr"];
-    let Some(tool) = LSATTR_PATHS.iter().map(Path::new).find(|candidate| executable_file(candidate)) else { return false };
-    let invocation = crate::programs::Invocation {
-        program: tool.to_path_buf(),
-        args: vec!["-d".into(), "--".into()],
-        paths: vec![path.as_os_str().to_os_string()],
-        env: crate::env::process_environment().into_iter().collect(),
-        timeout: std::time::Duration::from_secs(5),
-        ..crate::programs::Invocation::default()
-    };
-    match crate::programs::run(&invocation) {
+fn platform_immutable(path: &Path, run: &RunInvocation<'_>) -> bool {
+    let Some(invocation) = attr_command("lsattr", "-d", path) else { return false };
+    match run(&invocation) {
         Ok(done) => lsattr_says_immutable(done.code, &String::from_utf8_lossy(&done.stdout)),
         Err(_) => false,
     }
 }
 
+/// The `lsattr` or `chattr` command for a path, from the system's own folders and never from
+/// `PATH`.
+#[cfg(target_os = "linux")]
+fn attr_command(tool: &str, flag: &str, path: &Path) -> Option<crate::programs::Invocation> {
+    let program = ["/usr/bin", "/bin", "/usr/sbin"].iter().map(|folder| Path::new(folder).join(tool)).find(|candidate| executable_file(candidate))?;
+    Some(crate::programs::Invocation {
+        program,
+        args: vec![flag.into(), "--".into()],
+        paths: vec![path.as_os_str().to_os_string()],
+        env: crate::env::process_environment().into_iter().collect(),
+        timeout: std::time::Duration::from_secs(5),
+        ..crate::programs::Invocation::default()
+    })
+}
+
 #[cfg(target_os = "macos")]
-fn platform_immutable(path: &Path) -> bool {
+const USER_IMMUTABLE: u32 = 0x0000_0002;
+
+#[cfg(target_os = "macos")]
+fn platform_immutable(path: &Path, _run: &RunInvocation<'_>) -> bool {
     use std::os::macos::fs::MetadataExt;
-    const USER_IMMUTABLE: u32 = 0x0000_0002;
     fs::symlink_metadata(path).is_ok_and(|found| found.st_flags() & USER_IMMUTABLE != 0)
 }
 
 #[cfg(windows)]
-fn platform_immutable(path: &Path) -> bool {
+fn platform_immutable(path: &Path, _run: &RunInvocation<'_>) -> bool {
     crate::windows_security::current_sid().is_some_and(|sid| crate::windows_security::write_denied(path, &sid))
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn platform_immutable(_path: &Path) -> bool {
+fn platform_immutable(_path: &Path, _run: &RunInvocation<'_>) -> bool {
     false
 }
 
