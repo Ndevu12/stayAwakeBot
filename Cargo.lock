@@ -161,6 +161,7 @@ dependencies = [
  "saw-act",
  "saw-domains",
  "saw-engine",
+ "saw-git",
  "saw-model",
  "saw-platform",
  "saw-present",

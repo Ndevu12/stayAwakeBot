@@ -9,9 +9,8 @@ use std::collections::HashMap;
 use saw_detect::matchers::base::{ContentCheck, build_corroborated_loader_check};
 use saw_detect::matchers::content::Corroborators;
 use saw_detect::obfuscation::{AnalysisError, analyze_file};
-use saw_detect::signatures::{Signature, SignatureError};
+use saw_detect::signatures::{Signature, Signatures};
 use saw_engine::examiner::registry::corroborators;
-use saw_engine::policy::packaged_signatures;
 use saw_platform::processes::program_gone::program_is_gone;
 use saw_platform::processes::{Process, Snapshot, started};
 use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
@@ -89,10 +88,9 @@ impl LiveCodeFinder {
         LiveCodeFinder { content_signatures, corroborators, identifies: OnceCell::new(), program_is_gone, short_name, grades: HashMap::new() }
     }
 
-    /// The finder an audit of this host runs.
-    pub fn for_this_host() -> Result<LiveCodeFinder, SignatureError> {
-        let signatures = packaged_signatures()?;
-        Ok(LiveCodeFinder::new(signatures.for_matcher(THE_CONTENT_MATCHER).to_vec(), corroborators(), Box::new(program_is_gone), Box::new(short_name)))
+    /// The finder an audit of this host runs, over the content signatures of the run's policy.
+    pub fn for_this_host(signatures: &Signatures) -> LiveCodeFinder {
+        LiveCodeFinder::new(signatures.for_matcher(THE_CONTENT_MATCHER).to_vec(), corroborators(), Box::new(program_is_gone), Box::new(short_name))
     }
 
     /// Swap the check of whether a process runs a program no longer on disk. Takes the check.
@@ -165,6 +163,16 @@ impl LiveCodeFinder {
         }
         findings.found.extend(found_without_arguments);
         Ok(findings)
+    }
+
+    /// Tell whether the signatures identify code a process was handed, grading each argument once.
+    pub fn confirms(&mut self, process: &Process) -> bool {
+        if process.argv_unreadable || process.argv.is_empty() || process.identity.as_ref().is_some_and(|identity| identity.zombie) {
+            return false;
+        }
+        let argv: Vec<SurrogateText> = process.argv.iter().map(SurrogateText::from).collect();
+        let codes: Vec<String> = resolve_invocation(&argv).code_args.iter().map(|code| code.with_surrogates_replaced()).collect();
+        codes.iter().any(|code| matches!(self.graded(code), Ok(Ok(Some((_, true))))))
     }
 
     /// Grade one code argument, once.

@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use saw_detect::matchers::Target;
 use saw_detect::signatures::Signatures;
 use saw_git::waiting::is_git_directory;
-use saw_platform::deadline::Deadline;
+use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_utils::data_value::Value;
 
 pub use disclosures::{anchored_segments, notes_for, unsure_reason};
@@ -89,16 +89,24 @@ impl LocalScan<'_> {
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
+        evidence.narrowed_to = planned.narrowed_to();
+        evidence.changes_since = planned.changes_since.as_ref().map(|since| since.commit.clone());
         let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
         let matchers = evidence.matcher_order.clone();
+        let out_of_time = evidence.out_of_time;
         let mut judged = judge(evidence, self.allowlist, &chosen.every_signature());
-        if self.date_findings {
-            target.date(&mut judged);
-        }
+        let dated = out_of_time || !self.date_findings || finished_before_deadline(|| target.date(&mut judged)).is_some();
         judged.add_unread(stalls.outside_the_matchers(&recorded, &matchers));
+        if out_of_time || !dated {
+            judged.ran_out_of_time();
+            return judged;
+        }
         if planned.is_repo() && !planned.names_one_file() && self.options.history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
-            let reading = self.history_reading(&planned.root);
+            let Some(reading) = finished_before_deadline(|| self.history_reading(&planned.root)) else {
+                judged.ran_out_of_time();
+                return judged;
+            };
             judged.add_notes([reading.text.clone()]);
             if reading.found_payload {
                 judged.keep_stored_payload(reading.text);
@@ -123,7 +131,7 @@ impl LocalScan<'_> {
             Some(names) => whole.narrowed_to(names.iter().map(|name| exact_name(name)).collect()),
             None => whole,
         };
-        let mut target = LocalTarget::new(folder, self.options, self.home.clone(), self.git).until(self.deadline);
+        let mut target = LocalTarget::new(folder, self.options, self.home.clone(), self.git).until(self.deadline).with_merge_scope(planned.changes_since.as_ref().map(|since| since.merges.clone()));
         if planned.names_one_file() {
             target = target.naming_one_file();
         }

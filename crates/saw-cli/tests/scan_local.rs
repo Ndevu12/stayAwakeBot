@@ -1,5 +1,5 @@
-//! Tests for `saw scan` on local targets: the options this build refuses, a clean folder, a path
-//! that gives nothing to scan, and a run that requires the advisory database.
+//! Tests for `saw scan` on local targets: a clean folder, a path that gives nothing to scan, and a
+//! run that requires the advisory database.
 
 use std::fs;
 use std::path::Path;
@@ -55,18 +55,6 @@ fn project(isolated: &Isolated) -> String {
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("index.js"), "console.log('hello');\n").unwrap();
     folder.display().to_string()
-}
-
-#[test]
-fn an_option_this_build_does_not_run_refuses_naming_itself() {
-    let isolated = Isolated::new("scan-unported").unwrap();
-    let folder = project(&isolated);
-    for (option, given) in [("--user", vec!["--user", "your-user"]), ("--org", vec!["--org", "your-org"])] {
-        let argv: Vec<&str> = [folder.as_str(), "--json"].into_iter().chain(given.iter().copied()).collect();
-        let (out, err, status) = run(&isolated, &argv);
-        assert_eq!((out.as_str(), status), ("", 3));
-        assert_eq!(err, format!("saw scan: {option} is not yet available in this build\n"));
-    }
 }
 
 #[test]

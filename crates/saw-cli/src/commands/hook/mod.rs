@@ -3,6 +3,7 @@
 mod install;
 mod repair;
 mod run;
+pub mod run_event;
 mod status;
 mod uninstall;
 

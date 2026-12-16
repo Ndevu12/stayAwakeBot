@@ -53,6 +53,9 @@ fn evidence(request: &Json) -> Evidence {
         coverage_notes: texts(&found["coverage_notes"]),
         merges_left_unchecked: texts(&found["merges_left_unchecked"]),
         checkout: checkout(&found["checkout"]),
+        out_of_time: false,
+        narrowed_to: Vec::new(),
+        changes_since: None,
     }
 }
 

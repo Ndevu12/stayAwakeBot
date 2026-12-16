@@ -17,7 +17,7 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(100);
 struct Shown {
     done: usize,
     underway: Vec<String>,
-    finished: Vec<String>,
+    finished: Vec<Vec<u8>>,
     step: usize,
     drawn: usize,
 }
@@ -49,13 +49,25 @@ impl SweepBoard {
 
     /// Show a target as finished, with its name, its tag and the detail its line gives.
     pub fn finished(&self, name: &str, tag: &str, detail: &str) {
+        self.finished_with_block(name, tag, detail, b"");
+    }
+
+    /// Show a target as finished, its own rendered result left under its line when there is one, as
+    /// the bytes it is written in.
+    pub fn finished_with_block(&self, name: &str, tag: &str, detail: &str, block: &[u8]) {
         let mut shown = self.shown();
         if let Some(at) = shown.underway.iter().position(|underway| underway == name) {
             shown.underway.remove(at);
         }
         shown.done += 1;
         let line = finished_line(shown.done, self.total, tag, name, detail);
-        shown.finished.push(painted_finished_line(&line, tag, (self.width)(), self.colour));
+        let mut left = painted_finished_line(&line, tag, (self.width)(), self.colour).into_bytes();
+        if !block.is_empty() {
+            let kept = block.iter().rposition(|byte| *byte != b'\n').map_or(0, |last| last + 1);
+            left.push(b'\n');
+            left.extend_from_slice(&block[..kept]);
+        }
+        shown.finished.push(left);
     }
 
     /// Run work while a thread draws the board on a stream, then leave the finished lines and wipe
@@ -93,14 +105,15 @@ impl SweepBoard {
         } else if !shown.finished.is_empty() {
             parts.push_str("\r\x1b[J");
         }
+        let mut parts = parts.into_bytes();
         for line in shown.finished.drain(..) {
-            parts.push_str(&line);
-            parts.push('\n');
+            parts.extend_from_slice(&line);
+            parts.push(b'\n');
         }
         let region = if last { Vec::new() } else { self.region(&mut shown) };
-        parts.push_str(&region.join("\n"));
+        parts.extend_from_slice(region.join("\n").as_bytes());
         shown.drawn = region.len();
-        let _ = out.write_all(parts.as_bytes()).and_then(|()| out.flush());
+        let _ = out.write_all(&parts).and_then(|()| out.flush());
     }
 
     fn region(&self, shown: &mut Shown) -> Vec<String> {

@@ -50,13 +50,26 @@ pub struct PlannedTarget {
     pub unread_destination: Option<&'static str>,
     pub rooted_at_a_repository: bool,
     pub cloned_by_saw: bool,
+    pub changes_since: Option<ChangesSince>,
+}
+
+/// The commit a reading of only the later changes starts from, and the merges made after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangesSince {
+    pub commit: String,
+    pub merges: Vec<String>,
 }
 
 impl PlannedTarget {
     /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
     /// target.
     pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
-        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false }
+        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false, changes_since: None }
+    }
+
+    /// Plan only the files changed and the merges made after a commit of this repository.
+    pub fn changes_since(&self, commit: String, files: Vec<PathBuf>, merges: Vec<String>) -> PlannedTarget {
+        PlannedTarget { include_only: Some(files), changes_since: Some(ChangesSince { commit, merges }), ..self.clone() }
     }
 
     /// Plan a whole repository saw cloned.
@@ -72,6 +85,16 @@ impl PlannedTarget {
     /// Tell whether the target names one file. Returns the answer.
     pub fn names_one_file(&self) -> bool {
         self.kind == TargetKind::OneFile
+    }
+
+    /// Name each part of the target the request narrowed the reading to, none for the whole target.
+    pub fn narrowed_to(&self) -> Vec<String> {
+        if self.changes_since.is_some() {
+            return Vec::new();
+        }
+        let folder = self.within.iter().map(|within| format!("the folder {}", within.display()));
+        let files = self.include_only.iter().flatten().map(|name| format!("the file {}", name.display()));
+        folder.chain(files).collect()
     }
 
     /// Tell whether a finding's path here is the one the project around it would use. Returns the

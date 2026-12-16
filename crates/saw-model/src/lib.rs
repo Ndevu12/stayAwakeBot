@@ -2,6 +2,7 @@
 
 pub mod advisory_cache;
 pub mod advisory_update;
+pub mod audit_report;
 pub mod documents;
 pub mod agent_approvals;
 pub mod editor_controls;
@@ -10,6 +11,7 @@ pub mod finding;
 pub mod harden;
 pub mod host_denials;
 pub mod fix_branch;
+pub mod gate;
 pub mod judgement;
 pub mod object_id;
 pub mod release;

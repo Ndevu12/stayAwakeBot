@@ -9,7 +9,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 
 use saw_platform::host_denial::Holder;
 use saw_platform::sandbox::Isolated;
-use saw_platform::sandbox::write::{MountIdReaders, close_to_writes, give_to, hold, hold_entry, open_to_its_owner, owner_of, reachable_by};
+use saw_platform::sandbox::write::{FdinfoSource, MountIdReaders, close_to_writes, give_to, hold, hold_entry, open_to_its_owner, owner_of, reachable_by};
 
 #[test]
 fn a_held_folder_is_its_own_and_knows_where_it_is() {
@@ -113,13 +113,30 @@ fn a_removal_is_refused_where_no_reader_names_the_folder_s_mount() {
     let parent = isolated.root().join("parent");
     let held = hold(&parent).expect("held");
     let device = held.device().expect("device");
-    let none = MountIdReaders { statx: false, fdinfo: false };
+    let none = MountIdReaders { statx: false, fdinfo: FdinfoSource::Off };
     let removed = held.remove_on_one_device_with(OsStr::new("kit"), device, &BTreeSet::new(), &parent, none);
     assert_eq!(removed, !cfg!(target_os = "linux"));
     assert_eq!(parent.join("kit/inner/file").exists(), cfg!(target_os = "linux"));
-    let fdinfo_only = MountIdReaders { statx: false, fdinfo: true };
+    let fdinfo_only = MountIdReaders { statx: false, fdinfo: FdinfoSource::System };
     if cfg!(target_os = "linux") {
         assert!(held.remove_on_one_device_with(OsStr::new("kit"), device, &BTreeSet::new(), &parent, fdinfo_only));
         assert!(!parent.join("kit").exists());
     }
+}
+
+#[test]
+fn an_fdinfo_entry_off_proc_names_no_mount_and_the_removal_is_refused() {
+    let isolated = Isolated::new("held-folder-crafted-fdinfo").expect("sandbox");
+    isolated.file("parent/kit/inner/file", b"x").expect("file");
+    for fd in 0..1024 {
+        isolated.file(&format!("crafted/{fd}"), b"pos:\t0\nflags:\t0\nmnt_id:\t4242\n").expect("entry");
+    }
+    let parent = isolated.root().join("parent");
+    let held = hold(&parent).expect("held");
+    let device = held.device().expect("device");
+    let crafted = isolated.root().join("crafted");
+    let readers = MountIdReaders { statx: false, fdinfo: FdinfoSource::Folder(&crafted) };
+    let removed = held.remove_on_one_device_with(OsStr::new("kit"), device, &BTreeSet::new(), &parent, readers);
+    assert_eq!(removed, !cfg!(target_os = "linux"));
+    assert_eq!(parent.join("kit/inner/file").exists(), cfg!(target_os = "linux"));
 }

@@ -16,6 +16,9 @@ fn judged(read_errors: &[&str], merges_left_unchecked: &[&str]) -> Judgement {
         coverage_notes: Vec::new(),
         merges_left_unchecked: merges_left_unchecked.iter().map(|line| line.to_string()).collect(),
         checkout: None,
+        out_of_time: false,
+        narrowed_to: Vec::new(),
+        changes_since: None,
     };
     judge(evidence, &[], &[])
 }

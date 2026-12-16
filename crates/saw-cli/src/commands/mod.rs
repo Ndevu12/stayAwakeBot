@@ -14,6 +14,7 @@ pub mod harden;
 pub mod hook;
 pub mod intro;
 pub mod mcp;
+pub mod remote_targets;
 pub mod scan;
 pub mod search;
 pub mod serve;
