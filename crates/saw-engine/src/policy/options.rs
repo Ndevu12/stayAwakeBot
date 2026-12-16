@@ -40,6 +40,13 @@ pub struct Switches {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnusableSetting(pub &'static str);
 
+impl Default for ScanOptions {
+    /// The reading settings of a run that reads no config.
+    fn default() -> ScanOptions {
+        scan_options(None, Switches::default()).unwrap_or_else(|_| unreachable!("the defaults are usable"))
+    }
+}
+
 /// Build the reading settings. Takes the config's `settings` and the command's switches. Returns
 /// the settings, or the setting main stops on.
 pub(super) fn scan_options(settings: Option<&Value>, switches: Switches) -> Result<ScanOptions, UnusableSetting> {

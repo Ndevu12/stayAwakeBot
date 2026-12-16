@@ -9,6 +9,7 @@ pub mod editor_controls;
 pub mod events;
 pub mod finding;
 pub mod fix_branch;
+pub mod gate;
 pub mod judgement;
 pub mod object_id;
 pub mod release;

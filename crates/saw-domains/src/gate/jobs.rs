@@ -7,7 +7,7 @@ use saw_utils::characters::{is_space, lowercase_text};
 use saw_utils::data_value::Value;
 use saw_utils::github_workflow::triggers;
 
-use super::python_text::{is_text, stripped_text};
+use super::value_text::{is_text, stripped_text};
 
 const TRIGGERS_ON_A_CHANGE: [&str; 3] = ["pull_request", "pull_request_target", "push"];
 const RUNS_ON_ITS_OWN: [&str; 3] = ["", "success()", "always()"];
