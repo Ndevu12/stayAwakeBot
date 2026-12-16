@@ -121,7 +121,7 @@ pub struct Remembered {
 /// judgement other than clean with every part read, a scan of less than the whole tree being
 /// judged with a narrowed reading, nor for a root saw cannot resolve.
 pub fn remember_clean(records: &Records, stores: &Stores, which: TreesRecord, root: &Path, key: &CleanKey, judgement: &Judgement) -> Remembered {
-    if judgement.outcome() != Outcome::Clean {
+    if judgement.outcome() != Outcome::Clean || !judgement.coverage().reads_the_whole_subject() {
         return Remembered { problem: None, written: Ok(false) };
     }
     remember(records, stores, which, root, Value::Text(key.as_text().to_string()))

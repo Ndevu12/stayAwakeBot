@@ -12,10 +12,20 @@ use super::notes::unreadable;
 pub const NOTHING_TO_READ: &str = "nothing here could be read, so this target carries no verdict — a gap, not a clean result. \
                                    The coverage notes say what was skipped and why";
 
+/// What a subject the deadline stopped the examination of carries as its gap.
+pub const OUT_OF_TIME: &str = "the scan reached its deadline before it finished this target";
+
 impl Judgement {
     /// Record that nothing in the subject could be read, in place of every other gap.
     pub fn nothing_was_read(&mut self) {
         self.coverage.gaps = vec![Gap { kind: GapKind::NotRead, detail: NOTHING_TO_READ.to_string() }];
+    }
+
+    /// Record, once and first, that the deadline stopped the examination of the subject.
+    pub(crate) fn ran_out_of_time(&mut self) {
+        if !self.coverage.gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime) {
+            self.coverage.gaps.insert(0, Gap { kind: GapKind::OutOfTime, detail: OUT_OF_TIME.to_string() });
+        }
     }
 
     /// Record why the subject cannot be called clean, unless a gap is recorded already. Takes why.
