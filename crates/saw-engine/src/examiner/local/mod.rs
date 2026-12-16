@@ -16,6 +16,7 @@ use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::deadline::Deadline;
 use saw_platform::files::LocalDisk;
 use saw_git::history::GitHistory;
+use saw_git::history::shared_copies::SharedCopies;
 use saw_git::{Git, Pass};
 use saw_platform::sandbox::scratch::Scratch;
 
@@ -34,6 +35,8 @@ pub struct GitAccess<'a> {
     pub pass: Option<&'a Pass>,
     /// The run's scratch area, where merges are replayed.
     pub scratch: &'a Scratch,
+    /// The scan's one copy of each repository's objects its merges are replayed over, None to copy for each replay.
+    pub copies: Option<&'a SharedCopies<'a>>,
 }
 
 /// A local folder the matchers read.
@@ -78,7 +81,7 @@ impl<'a> LocalTarget<'a> {
         notes: Rc<HistoryNotes>,
         set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
     ) -> LocalTarget<'a> {
-        let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch));
+        let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch).sharing(access.copies));
         LocalTarget {
             installed: ScanPlace::new(folder.root().to_path_buf(), folder.scan_root(), options.exclude_dirs.clone()),
             folder,

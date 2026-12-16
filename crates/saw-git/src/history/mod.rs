@@ -2,8 +2,12 @@
 
 mod borrowed;
 mod commits;
+pub mod copied_store;
 mod objects;
+pub mod object_hash;
 pub mod reads;
+pub mod shared_copies;
+mod store_census;
 mod trees;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -141,6 +145,8 @@ impl ObjectReads for GitRepo<'_> {
 pub struct GitHistory<'a> {
     objects: GitRepo<'a>,
     scratch: &'a Scratch,
+    copy_limits: Option<copied_store::CopyLimits>,
+    copies: Option<&'a shared_copies::SharedCopies<'a>>,
 }
 
 impl<'a> GitHistory<'a> {
@@ -148,7 +154,17 @@ impl<'a> GitHistory<'a> {
     /// scan runs in (None for none) and the run's scratch area, where replay repositories are made.
     /// Returns the history.
     pub fn new(repo: &Path, git: &'a Git, pass: Option<&'a Pass>, scratch: &'a Scratch) -> GitHistory<'a> {
-        GitHistory { objects: GitRepo::new(repo, git, pass), scratch }
+        GitHistory { objects: GitRepo::new(repo, git, pass), scratch, copy_limits: None, copies: None }
+    }
+
+    /// Hold the copy of the scanned repository's objects within limits other than the scratch area's free space.
+    pub fn copying_within(self, limits: copied_store::CopyLimits) -> GitHistory<'a> {
+        GitHistory { copy_limits: Some(limits), ..self }
+    }
+
+    /// Replay merges over the scan's one copy of the repository's objects, None to copy them for each replay.
+    pub fn sharing(self, copies: Option<&'a shared_copies::SharedCopies<'a>>) -> GitHistory<'a> {
+        GitHistory { copies, ..self }
     }
 }
 
@@ -166,7 +182,7 @@ impl HistoryReads for GitHistory<'_> {
     }
 
     fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError> {
-        Ok(Box::new(Borrowed::borrow(&self.objects, self.scratch)?))
+        Ok(Box::new(Borrowed::borrow(&self.objects, self.scratch, self.copy_limits, self.copies)?))
     }
 
     fn blob_id_at(&self, revision: &str, path: &str) -> Option<String> {

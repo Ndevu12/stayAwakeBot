@@ -77,7 +77,7 @@ impl AuditSession {
         Some(FolderVerifier {
             policy: &self.policy,
             matchers,
-            git: GitAccess { git: &self.git, pass: None, scratch: self.sandbox.scratch() },
+            git: GitAccess { git: &self.git, pass: None, scratch: self.sandbox.scratch(), copies: None },
             home: self.sandbox.env().home(),
             max_files: DEFAULT_MAX_FILES,
         })
