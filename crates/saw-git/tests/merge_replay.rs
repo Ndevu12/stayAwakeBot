@@ -542,15 +542,17 @@ fn a_store_of_deltas_past_its_size_bound_borrows_the_objects_with_the_same_findi
         make(&git, &repo, &["add", "variant.bin"]);
         make(&git, &repo, &["commit", "-q", "-m", "variant"]);
         if round % 10 == 9 {
-            make(&git, &repo, &["repack", "-a", "-d", "-f", "-q"]);
+            make(&git, &repo, &["repack", "-a", "-d", "-f", "-q", "--threads=1", "--window=64", "--depth=64"]);
             make(&git, &repo, &["prune-packed"]);
         }
     }
     let (borrowed, _) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
     let (bounded, notices) = read_merge(&isolated, &git, &repo, &merge);
+    let stored: u64 = make(&git, &repo, &["cat-file", "--batch-all-objects", "--batch-check=%(objectsize:disk)"]).split_whitespace().map(|size| size.parse::<u64>().unwrap()).sum();
+    assert!(stored < 16 << 20, "the variants were stored whole: {stored} bytes");
     assert_eq!(bounded, borrowed);
     assert_eq!(notices.len(), 1, "{notices:?}");
-    assert!(notices[0].contains("could not be copied"), "{}", notices[0]);
+    assert!(notices[0].contains("outgrew the room it is given"), "{}", notices[0]);
 }
 
 #[test]
