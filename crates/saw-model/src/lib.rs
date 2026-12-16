@@ -2,6 +2,7 @@
 
 pub mod advisory_cache;
 pub mod advisory_update;
+pub mod audit_report;
 pub mod documents;
 pub mod editor_controls;
 pub mod events;

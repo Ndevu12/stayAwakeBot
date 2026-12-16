@@ -30,6 +30,12 @@ pub fn exec_paths(git: &Git, pass: Option<&Pass>, repo: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Ask a repository where git runs its hooks from, or none when git cannot say.
+pub fn hooks_folder(git: &Git, repo: &Path) -> Option<PathBuf> {
+    let done = git.run(&Request::new(Some(repo), REV_PARSE_GIT_PATH.with(&["hooks"]))).ok().filter(|done| done.succeeded())?;
+    path_of(&done.stdout)
+}
+
 /// Tell whether a path is a repository's working tree or a folder above it. Takes the path and the
 /// tree, both resolved. Returns the answer.
 fn holds_the_tree(here: &Path, root: &Path) -> bool {

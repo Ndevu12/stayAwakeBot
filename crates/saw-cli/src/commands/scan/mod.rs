@@ -8,9 +8,9 @@ mod nothing_found;
 mod planning;
 mod progress;
 mod remote;
+mod remote_targets;
 mod run;
 mod targets;
-mod unported;
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;
