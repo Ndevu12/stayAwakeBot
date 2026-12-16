@@ -95,28 +95,33 @@ class FolderReadingMatchesMain(unittest.TestCase):
     def test_a_name_that_is_not_text_reads_as_main_reads_it_walked_or_narrowed(self):
         exact = os.fsdecode(b"pay\xffload.js")
         (self.root / exact).write_text(cases.TEXT)
+        written_alike = [os.fsdecode(b"pay\xfeload.js"), "pay\ufffdload.js"]
+        for name in written_alike:
+            cases.write(self.root, name, f"// {name.encode('utf-8', 'surrogateescape').hex()}\n")
         settings = os.fsdecode(b"dir\xff/.vscode/settings.json")
         beside = os.fsdecode(b"dir\xff/.vscode/tasks.json")
         cases.write(self.root, settings, "{}")
         cases.write(self.root, beside, '{"version": "2.0.0", "tasks": []}')
-        for include_only in (None, [exact, settings, "a.js", "keys.js"]):
-            if include_only is not None:
-                cases.write(self.root, cases.shown(beside), "a file named alike, outside the narrowed reading")
+        cases.write(self.root, os.fsdecode(b"dir\xfe/.vscode/tasks.json"), "a folder named alike")
+        cases.write(self.root, cases.shown(beside), "a file named alike")
+        for include_only in (None, [exact, *written_alike, settings, "a.js", "keys.js"]):
             request = {"root": str(self.root), "within": None, "include_only": include_only,
                        "exclude_dirs": ["node_modules", "dist"], "max_file_bytes": 2_000_000, "reads": []}
             request["reads"] = cases.every_read(mains_reading(request)["files"]) + [["text", beside]]
             main = mains_reading(request)
             sent = dict(request, include_only=None if include_only is None else [cases.sent(n) for n in include_only],
-                        reads=[[kind, cases.shown(name), *rest] for kind, name, *rest in request["reads"]])
+                        reads=[[kind, cases.sent(name), *rest] for kind, name, *rest in request["reads"]])
             rust = json.loads(subprocess.run([str(self.tool)], input=json.dumps(sent), capture_output=True,
                                              text=True, check=True).stdout)
-            self.assertIn(cases.shown(exact), rust["files"])
-            self.assertEqual(rust["files"], [cases.shown(name) for name in main["files"]])
+            self.assertIn(cases.sent(exact), rust["files"])
+            self.assertEqual(rust["files"], [cases.sent(name) for name in main["files"]])
             self.assertEqual(rust["read_errors"], [cases.shown(error) for error in main["read_errors"]])
             self.assertEqual(rust["coverage_notes"], main["coverage_notes"])
+            self.assertEqual(len(rust["reads"]), len(main["reads"]))
             for read, rust_answer, main_answer in zip(request["reads"], rust["reads"], main["reads"]):
                 self.assertEqual(rust_answer, main_answer, cases.shown(str(read)))
-
+            for name in written_alike:
+                self.assertIn(name.encode("utf-8", "surrogateescape").hex(), json.dumps(rust["reads"]))
 
 if __name__ == "__main__":
     unittest.main()

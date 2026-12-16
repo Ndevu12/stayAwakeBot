@@ -30,8 +30,7 @@ pub struct LinkMet {
     pub left_out: bool,
 }
 
-/// Walk a folder top-down without entering a linked folder. Takes the root, the folder to walk
-/// under it, and whether a folder name is left out. Returns what the walk found.
+/// Walk a folder under the root top-down without entering a linked folder, asking `leave_out` of each folder name that is text.
 pub fn walk(root: &Path, start: &Path, leave_out: &dyn Fn(&str) -> bool) -> Walk {
     let mut found = Walk::default();
     walk_folder(root, start, leave_out, &mut found);
@@ -70,13 +69,14 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
             files.push(relative(root, &path));
             continue;
         }
-        let shown = entry.file_name().to_string_lossy().into_owned();
-        let left_out = leave_out(&shown);
+        let name = entry.file_name();
+        let left_out_name = name.to_str().filter(|name| leave_out(name));
+        let left_out = left_out_name.is_some();
         if is_link {
             linked_folders.push(LinkMet { path: relative(root, &path), names_folder: true, left_out });
         }
-        if left_out {
-            pruned.push(shown);
+        if let Some(name) = left_out_name {
+            pruned.push(name.to_string());
             continue;
         }
         folders.push((path, is_link));

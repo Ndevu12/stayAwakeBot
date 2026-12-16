@@ -4,9 +4,11 @@ use std::fs;
 use std::path::Path;
 
 use saw_model::finding::{Confidence, Finding, Remediation, Severity};
+use saw_platform::files::path_text;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::ROLLBACK_FOLDER;
-use super::entries::entries_under;
+use super::entries::{entries_under, posix_text};
 
 const SHOWN: usize = 5;
 
@@ -18,15 +20,15 @@ pub(super) fn cleanup_residue(root: &Path) -> Option<Finding> {
         return None;
     }
     let mut entries = entries_under(&rollback, &|_| true);
-    entries.sort_by(|first, second| first.relative.cmp(&second.relative));
-    let unchanged: Vec<String> = entries
+    entries.sort_by_cached_key(|entry| entry.relative.iter().map(|part| path_text(Path::new(part))).collect::<Vec<SurrogateText>>());
+    let unchanged: Vec<SurrogateText> = entries
         .iter()
         .filter(|entry| !entry.is_folder && is_regular_file(&rollback.join(&entry.relative)))
         .filter(|entry| same_bytes(&rollback.join(&entry.relative), &root.join(&entry.relative)))
-        .map(|entry| entry.relative.to_string_lossy().into_owned())
+        .map(|entry| posix_text(&entry.relative))
         .collect();
     let first = unchanged.first()?;
-    let mut shown = unchanged.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", ");
+    let mut shown = unchanged.iter().take(SHOWN).map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>().join(", ");
     if unchanged.len() > SHOWN {
         shown.push_str(" …");
     }
@@ -34,7 +36,7 @@ pub(super) fn cleanup_residue(root: &Path) -> Option<Finding> {
         signature_id: "cleanup-residue".to_string(),
         category: "remediation-residue".to_string(),
         severity: Severity::Low,
-        path: first.as_str().into(),
+        path: first.clone(),
         description: format!(
             "A cleanup backed up {} file(s) here and then left them unchanged: {shown}. Nothing new executes, and this is not what the project would carry.",
             unchanged.len()

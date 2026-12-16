@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use saw_detect::matchers::FilePath;
 use saw_platform::files::error_kind_name;
 
 /// How much a record of gaps held at one moment.
@@ -58,11 +59,11 @@ impl Gaps {
 
     /// Record a file that is present but could not be read, unless a link is at its name. Takes the
     /// name to record, the path and the error.
-    pub(super) fn note_unreadable(&self, name: &str, path: &Path, error: &io::Error) {
+    pub(super) fn note_unreadable(&self, name: &FilePath, path: &Path, error: &io::Error) {
         if fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink()) {
             return;
         }
-        self.record_unread(format!("{name}: {}", error_kind_name(error)));
+        self.record_unread(format!("{}: {}", name.shown(), error_kind_name(error)));
     }
 
     /// Record a folder the walk could not list. Takes its path relative to the root and the error.

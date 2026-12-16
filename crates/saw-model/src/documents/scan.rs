@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::ordered::Ordered;
 
 pub use crate::finding::{Confidence, Finding, Remediation, Severity};
@@ -45,7 +46,8 @@ pub struct TargetResult {
     pub summary: TargetSummary,
     pub findings: Vec<Finding>,
     pub advisories: Vec<Finding>,
-    pub notes: Vec<String>,
+    /// The notes, every byte of each path a note names kept.
+    pub notes: Vec<SurrogateText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub informational: Vec<Finding>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

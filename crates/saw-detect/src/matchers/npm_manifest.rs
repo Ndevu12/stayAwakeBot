@@ -65,7 +65,7 @@ impl Matcher for NpmManifestMatcher {
         }
         let mut findings = Vec::new();
         for path in target.files() {
-            if path.rsplit('/').next() != Some("package.json") {
+            if path.shown().rsplit('/').next() != Some("package.json") {
                 continue;
             }
             let text = target.read_text(&path).unwrap_or_default();
@@ -81,7 +81,7 @@ impl Matcher for NpmManifestMatcher {
                 for (signature, pattern) in applicable {
                     if command_matches(pattern, &command)? {
                         let mut finding = finding_of(signature, &path);
-                        finding.severity = severity_of(signature.stated_at("severity", &path));
+                        finding.severity = severity_of(signature.stated_at("severity", path.shown()));
                         finding.line = line;
                         let shown: String = command.with_surrogates_replaced().chars().take(80).collect();
                         finding.evidence = Some(format!("{}: {shown}", key.with_surrogates_replaced()).into());

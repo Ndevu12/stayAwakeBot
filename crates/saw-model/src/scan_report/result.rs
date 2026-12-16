@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use crate::documents::scan::{Confidence, Finding, TargetResult, Verdict};
 
 /// Everything a scan found in one target, as main's `ScanResult` holds it.
@@ -17,7 +19,7 @@ pub struct ScanResult {
     #[serde(default)]
     pub advisories: Vec<Finding>,
     #[serde(default)]
-    pub notes: Vec<String>,
+    pub notes: Vec<SurrogateText>,
     #[serde(default)]
     pub informational: Vec<Finding>,
     #[serde(default)]

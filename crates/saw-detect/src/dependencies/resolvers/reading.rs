@@ -11,7 +11,7 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::dependencies::purl::{Purl, ResolvedDependency};
-use crate::matchers::Target;
+use crate::matchers::{FilePath, Target};
 
 /// A package name and the version a file pins it to.
 pub type Pinned = (SurrogateText, SurrogateText);
@@ -25,7 +25,7 @@ pub const MAX_LOCKFILE_BYTES: usize = 32_000_000;
 /// Read a manifest or lockfile whole, past the scan's size limit, as UTF-8 with each bad byte
 /// written as U+FFFD. Takes the folder and the file's path. Returns the text, empty when the file
 /// was not read.
-pub fn read_whole(target: &dyn Target, path: &str) -> String {
+pub fn read_whole(target: &dyn Target, path: &FilePath) -> String {
     match target.read_bytes(path, Some(MAX_LOCKFILE_BYTES)) {
         Some(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         None => target.read_text(path).unwrap_or_default(),
@@ -62,21 +62,21 @@ impl fmt::Display for LockfileError {
 /// A lockfile error and the path of the file that raised it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolveError {
-    pub path: String,
+    pub path: FilePath,
     pub error: LockfileError,
 }
 
 impl ResolveError {
     /// Name a file's error. Takes the path and anything that converts into a lockfile error.
     /// Returns the error.
-    pub fn at(path: &str, error: impl Into<LockfileError>) -> ResolveError {
-        ResolveError { path: path.to_string(), error: error.into() }
+    pub fn at(path: &FilePath, error: impl Into<LockfileError>) -> ResolveError {
+        ResolveError { path: path.clone(), error: error.into() }
     }
 }
 
 impl fmt::Display for ResolveError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}: {}", self.path, self.error)
+        write!(formatter, "{}: {}", self.path.shown(), self.error)
     }
 }
 
@@ -110,8 +110,8 @@ pub fn read_each(
 ) -> Result<Vec<ResolvedDependency>, ResolveError> {
     let mut found = Vec::new();
     for path in target.files() {
-        let base = path.rsplit('/').next().unwrap_or_default();
-        let Some(reader) = reader_for(&path, base) else { continue };
+        let base = path.shown().rsplit('/').next().unwrap_or_default();
+        let Some(reader) = reader_for(path.shown(), base) else { continue };
         let pinned = reader(&read_whole(target, &path)).map_err(|error| ResolveError::at(&path, error))?;
         found.extend(pinned.into_iter().map(|(name, version)| ResolvedDependency { purl: Purl::new(ecosystem, name, version), source_path: path.clone() }));
     }

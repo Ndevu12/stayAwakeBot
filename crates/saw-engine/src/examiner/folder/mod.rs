@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
+use saw_detect::matchers::FilePath;
 use saw_platform::files::walk;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -18,14 +19,14 @@ use crate::policy::ScanOptions;
 
 pub use gaps::{Gaps, GapsMark};
 pub use names::exact_name;
-use names::{Names, Resolved};
+use names::{Names, path_of_name};
 
 /// A folder on disk, read as main's scan reads a repository.
 #[derive(Debug, Clone)]
 pub struct Folder {
     root: PathBuf,
     display: String,
-    within: Option<String>,
+    within: Option<PathBuf>,
     narrowed: Option<Rc<Names>>,
     max_file_bytes: i64,
     left_out: BTreeSet<String>,
@@ -37,7 +38,7 @@ impl Folder {
     /// Open a folder for reading. Takes its root, the current folder when empty, the name it is
     /// shown by, the folder under the root the walk starts from, when one is named, and the scan's
     /// options. Returns the folder.
-    pub fn new(root: PathBuf, display: String, within: Option<String>, options: &ScanOptions) -> Folder {
+    pub fn new(root: PathBuf, display: String, within: Option<PathBuf>, options: &ScanOptions) -> Folder {
         Folder {
             root: if root.as_os_str().is_empty() { PathBuf::from(".") } else { root },
             display,
@@ -66,40 +67,28 @@ impl Folder {
         self.within.as_ref().map_or_else(|| self.root.clone(), |within| self.root.join(within))
     }
 
-    /// Give a listed file's name with every byte kept. Takes the name `files` lists. Returns the
-    /// exact name behind it, else the name as listed.
-    pub fn exact_name(&self, name: &str) -> SurrogateText {
-        match name.contains('\u{fffd}').then(|| self.names().exact.get(name)).flatten() {
-            Some(path) => names::exact_name(path),
-            None => SurrogateText::Text(name.to_string()),
-        }
-    }
-
     /// Return what reading the folder could not cover. Returns the record every reading of this
     /// folder shares.
     pub fn gaps(&self) -> &Gaps {
         &self.gaps
     }
 
-    /// List the files to read: the ones this reading was narrowed to, else every file the walk
-    /// finds, walking once. Returns their names, relative to the root and written with `/`.
-    pub fn files(&self) -> Vec<String> {
+    /// List the files to read: the ones this reading was narrowed to, else every file one walk finds, every byte kept.
+    pub fn files(&self) -> Vec<FilePath> {
         self.names().listed.clone()
     }
 
     /// Return the names this reading was narrowed to. Returns them, or None for a reading in full.
-    pub fn narrowed_names(&self) -> Option<Vec<String>> {
+    pub fn narrowed_names(&self) -> Option<Vec<FilePath>> {
         self.narrowed.as_ref().map(|names| names.listed.clone())
     }
 
-    /// Narrow the reading to some of the folder's files, recording each name written alike for more
-    /// than one file and each name no file can have. Takes their names, every byte kept. Returns the
-    /// narrowed reading, which records what it cannot read where this one does.
+    /// Narrow the reading to some of the folder's files, every byte of each name kept, recording
+    /// each name no file can have.
     pub fn narrowed_to(&self, names: Vec<SurrogateText>) -> Folder {
         let names = Names::given(names);
-        self.record_unlisted(&names);
         for name in &names.unnameable {
-            self.gaps.record_unread(format!("{name}: UnicodeEncodeError"));
+            self.gaps.record_unread(format!("{}: UnicodeEncodeError", name.shown()));
         }
         Folder { narrowed: Some(Rc::new(names)), ..self.clone() }
     }
@@ -123,41 +112,13 @@ impl Folder {
             self.gaps.note_unwalkable(&names::exact_name(folder).with_surrogates_replaced(), error);
         }
         self.gaps.leave_out(found.pruned);
-        let names = Names::of(found.files);
-        self.record_unlisted(&names);
-        names
+        Names::of(found.files)
     }
 
-    fn record_unlisted(&self, names: &Names) {
-        for name in &names.shared {
-            self.gaps.record_unread(format!("{name}: more than one file has this name"));
-        }
-        for name in &names.in_folders_alike {
-            self.note_in_folders_alike(name);
-        }
-    }
-
-    fn note_in_folders_alike(&self, name: &str) {
-        self.gaps.record_unread(format!("{name}: more than one folder is named like its folder"));
-    }
-
-    /// Return the path of a file under the root, recording a name under a folder written alike for
-    /// more than one folder. Takes its name. Returns the exact path behind the name, else the name
-    /// with its `.` parts, repeated `/` and trailing `/` dropped, or None for a name that is not read.
-    pub(crate) fn path_of(&self, name: &str) -> Option<PathBuf> {
-        let relative = if name.contains('\u{fffd}') {
-            match self.names().resolve(name) {
-                Resolved::Exact(path) => path,
-                Resolved::AsWritten => PathBuf::from(name),
-                Resolved::Recorded => return None,
-                Resolved::WrittenAlike => {
-                    self.note_in_folders_alike(name);
-                    return None;
-                }
-            }
-        } else {
-            PathBuf::from(name)
-        };
+    /// Return the path a file's exact name writes under the root, `.` parts, repeated `/` and a
+    /// trailing `/` dropped, or None for a name no file can have.
+    pub(crate) fn path_of(&self, name: &FilePath) -> Option<PathBuf> {
+        let relative = path_of_name(name.exact())?;
         let mut path = self.root.clone();
         path.extend(relative.components().filter(|part| *part != Component::CurDir));
         Some(path)

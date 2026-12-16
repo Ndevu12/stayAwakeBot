@@ -11,7 +11,7 @@ use super::{ByKind, emit};
 use crate::matchers::editor_task::{command_lines, command_text, command_texts, has_key, hidden_from_the_task_list};
 use crate::matchers::editor_task::{keeps_its_terminal_out_of_sight, runs_when_the_folder_opens, tasks_of};
 use crate::matchers::payload_command::{font_tools_of, may_run_a_font};
-use crate::matchers::MatchedFinding;
+use crate::matchers::{FilePath, MatchedFinding};
 
 const PLATFORMS: [&str; 3] = ["osx", "linux", "windows"];
 
@@ -90,7 +90,7 @@ fn run_on_line(text: &str, task: &Value, span: Option<(usize, usize)>) -> Option
 
 /// Judge each task of a tasks file. Takes the file's path, its value, the signatures by kind and its
 /// text. Returns the findings, or why a search stopped.
-pub fn task_findings(path: &str, data: &Value, by_kind: &ByKind<'_>, text: &str) -> Result<Vec<MatchedFinding>, PatternError> {
+pub fn task_findings(path: &FilePath, data: &Value, by_kind: &ByKind<'_>, text: &str) -> Result<Vec<MatchedFinding>, PatternError> {
     let runs_font = by_kind.get("vscode-task-runs-font");
     let font_tools = runs_font.map(|signature| font_tools_of(std::slice::from_ref(signature))).unwrap_or_default();
     let ordinary = OrdinaryCommands::of(by_kind.get("vscode-task-hidden-ordinary"));

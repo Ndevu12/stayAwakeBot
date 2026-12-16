@@ -8,7 +8,7 @@ mod support {
 use std::fs;
 use std::path::PathBuf;
 
-use saw_detect::matchers::{FileError, MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use saw_detect::matchers::{FileError, FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use saw_detect::signatures::Signature;
 use saw_engine::examiner::examine::examine;
 use saw_engine::examiner::local::LocalTarget;
@@ -40,7 +40,7 @@ impl Matcher for Recording {
         }
         let mut found = Vec::new();
         for file in target.files() {
-            if Some(file.as_str()) == self.unreadable {
+            if Some(file.shown()) == self.unreadable {
                 let error = loads("{").unwrap_err();
                 return Err(MatcherError::Unreadable { path: file, error: FileError::Json(error) });
             }
@@ -74,5 +74,5 @@ fn a_file_a_matcher_cannot_read_is_set_aside_and_a_matcher_that_cannot_go_on_lea
     assert_eq!(evidence.read_errors.iter().filter(|error| *error == "content started").count(), 1);
     assert!(evidence.read_errors.iter().any(|error| error.starts_with("content: b.json: ")));
     assert!(evidence.read_errors.contains(&"filename: cannot go on".to_string()));
-    assert!(target.is_set_aside("b.json"));
+    assert!(target.is_set_aside(&FilePath::of_text("b.json")));
 }

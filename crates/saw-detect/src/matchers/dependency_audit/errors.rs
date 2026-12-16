@@ -44,6 +44,6 @@ pub fn from_lockfile(error: ResolveError) -> MatcherError {
         LockfileError::Json(error) => MatcherError::Unreadable { path, error: FileError::Json(error) },
         LockfileError::Yaml(error) => MatcherError::Unreadable { path, error: FileError::Yaml(error) },
         LockfileError::Pattern(error) => from_pattern(error),
-        error @ (LockfileError::Toml(_) | LockfileError::NotIterable(_)) => MatcherError::Unscannable(format!("{path}: {error}")),
+        error @ (LockfileError::Toml(_) | LockfileError::NotIterable(_)) => MatcherError::Unscannable(format!("{}: {error}", path.shown())),
     }
 }
