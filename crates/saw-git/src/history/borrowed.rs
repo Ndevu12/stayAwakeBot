@@ -93,10 +93,7 @@ fn step(path: &Path, done: std::io::Result<()>) -> Result<(), String> {
 }
 
 impl<'a> Borrowed<'a> {
-    /// Make a bare repository over another's objects, in the run's scratch area. Takes the
-    /// repository, the scratch area, the copy's limits and the scan's shared copies (None to copy for this replay alone). Returns it; or, where main raises `BorrowError`, the
-    /// warning main prints before it reads each merge against its first parent; or, where main
-    /// raises out of the scan (the scratch folder could not be made), why the scan stops.
+    /// Make a bare repository over another's objects in the run's scratch area, over the scan's shared copy when one is given.
     pub fn borrow(operator: &GitRepo<'a>, scratch: &'a Scratch, copy_limits: Option<CopyLimits>, copies: Option<&'a SharedCopies<'a>>) -> Result<Borrowed<'a>, ReplayError> {
         let unavailable = |why: String| ReplayError::Unavailable(format!("saw: the clean merge could not be replayed for {}: {why}", operator.repo.display()));
         let (objects, worktree, format) = layout(operator).map_err(unavailable)?;
