@@ -4,22 +4,22 @@
 pub mod app_installation;
 pub mod branch_protection;
 pub mod contents;
+pub mod issues;
 pub mod sign_in;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
+use saw_utils::json::value_writing::dumps;
 
-use super::{NetworkError, Request, Response};
+use super::{Request, Response};
 
 /// GitHub's REST API.
 pub const API: &str = "https://api.github.com";
 const REQUEST_LIMIT: Duration = Duration::from_secs(15);
 
-/// Sends one request and returns the answer: `saw_platform::network::fetch` in use, a fixture in a
-/// test.
-pub type Fetch<'a> = &'a dyn Fn(&Request) -> Result<Response, NetworkError>;
+pub use super::Fetch;
 
 /// Why a read of GitHub's API got no value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,11 +131,25 @@ pub fn read(fetch: Fetch<'_>, path: &str, token: Option<&str>) -> Result<Value, 
 /// Send a request with no body to an API path and read its JSON. Takes the fetch, the method, the
 /// path and the token. Returns the value, null for an empty answer, or the failure, as `read` does.
 pub fn send(fetch: Fetch<'_>, method: &str, path: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
-    let request = api_call(method, path, token);
+    answered(fetch, &api_call(method, path, token))
+}
+
+/// Send a JSON body to an API path and read its JSON answer, failures named as `read` names them.
+/// The body goes with a JSON content type, ahead of the token.
+pub fn send_json(fetch: Fetch<'_>, method: &str, path: &str, token: Option<&str>, body: &Value) -> Result<Value, ReadFailure> {
+    let written = dumps(body).ok_or_else(|| ReadFailure::new(ReadCause::Network, "the body is not JSON"))?;
+    let mut request = api_call(method, path, token);
+    request.headers.insert(2, ("Content-Type".to_string(), "application/json".to_string()));
+    request.body = Some(written.into_bytes());
+    answered(fetch, &request)
+}
+
+/// Send a built request and read its JSON answer, failures named as `read` names them.
+fn answered(fetch: Fetch<'_>, request: &Request) -> Result<Value, ReadFailure> {
     if !request.url.is_ascii() {
         return Err(ReadFailure::new(ReadCause::Network, "the address is not ASCII"));
     }
-    let answer = fetch(&request).map_err(|error| ReadFailure::new(ReadCause::Network, &error.to_string()))?;
+    let answer = fetch(request).map_err(|error| ReadFailure::new(ReadCause::Network, &error.to_string()))?;
     if !(200..300).contains(&answer.status) {
         return Err(refused(&answer));
     }

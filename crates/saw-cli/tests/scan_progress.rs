@@ -8,6 +8,7 @@ use serde_json::Value as Json;
 use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
 use saw_cli::commands::scan::{self, ScanRun};
+use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::programs::pager::Pager;
 use saw_platform::sandbox::Isolated;
 use saw_utils::local_time::Now;
@@ -18,7 +19,7 @@ const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_sec
 fn events_of(isolated: &Isolated, argv: &[&str]) -> (Vec<Json>, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged };
+    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     let err = String::from_utf8(err).unwrap();
@@ -55,6 +56,11 @@ fn a_run_that_finds_nothing_ends_with_its_status() {
 }
 
 /// A pager these runs never reach.
+/// Refuse every request: a run here sends none.
+fn no_request(_: &Request) -> Result<Response, NetworkError> {
+    panic!("the run made a request")
+}
+
 struct NotPaged;
 
 impl Pager for NotPaged {

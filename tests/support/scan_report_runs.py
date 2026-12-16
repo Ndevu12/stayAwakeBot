@@ -49,10 +49,12 @@ def mains_run(argv: list[str], variables: dict, folder: Path) -> dict:
     return {"stdout": out.getvalue(), "stderr": err.getvalue(), "status": status}
 
 
-def rusts_run(probe: Path, argv: list[str], variables: dict, folder: Path) -> dict:
-    """Run the Rust `saw scan` through its probe in a folder and an environment. Takes the probe, the
-    arguments after `scan`, the environment and the folder. Returns both streams and the exit status."""
+def rusts_run(probe: Path, argv: list[str], variables: dict, folder: Path, answers: list | None = None) -> dict:
+    """Run the Rust `saw scan` through its probe in a folder and an environment, each request it sends answered
+    from `answers` when given. Gives both streams, the exit status, and the requests sent when answers are given."""
     request = {"argv": ["scan", *argv], "now": NOW, "release": RELEASE}
+    if answers is not None:
+        request["answers"] = answers
     done = subprocess.run([str(probe)], input=json.dumps(request), capture_output=True, text=True, encoding="utf-8",
                           cwd=folder, env=variables, check=True)
     return json.loads(done.stdout)

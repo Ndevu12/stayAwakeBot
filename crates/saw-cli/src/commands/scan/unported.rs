@@ -3,12 +3,11 @@
 use crate::arguments::{Parsed, Value};
 
 /// Each option this build refuses: its stored name and how it is written.
-const NOT_YET: [(&str, &str); 5] = [
+const NOT_YET: [(&str, &str); 4] = [
     ("remote", "--remote"),
     ("user", "--user"),
     ("org", "--org"),
     ("external_audit", "--external"),
-    ("alert", "--alert"),
 ];
 
 /// Name the first option given that this build does not run yet. Takes the parsed command line.

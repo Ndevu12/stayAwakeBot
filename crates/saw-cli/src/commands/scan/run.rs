@@ -9,6 +9,7 @@ use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
+use saw_platform::network::Fetch;
 use saw_platform::programs::pager::Pager;
 use saw_platform::sandbox::write::WriteError;
 use saw_platform::terminal::supports_color;
@@ -47,6 +48,8 @@ pub struct ScanRun<'a> {
     pub release: &'a str,
     /// The pager a terminal report asked to be paged goes through.
     pub pager: &'a dyn Pager,
+    /// Sends each request an alert makes: the system's `curl` in use, a script in a test.
+    pub transport: Fetch<'a>,
 }
 
 /// Run a `saw scan` command line. Takes the parsed line, what the run needs, and the output and
