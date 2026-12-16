@@ -55,6 +55,7 @@ fn evidence(request: &Json) -> Evidence {
         checkout: checkout(&found["checkout"]),
         out_of_time: false,
         narrowed_to: Vec::new(),
+        changes_since: None,
     }
 }
 

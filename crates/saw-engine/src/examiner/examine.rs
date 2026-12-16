@@ -31,5 +31,6 @@ pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Sig
         checkout,
         out_of_time,
         narrowed_to: Vec::new(),
+        changes_since: None,
     }
 }
