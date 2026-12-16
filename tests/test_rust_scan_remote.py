@@ -1,30 +1,20 @@
 """The Rust `saw scan --remote owner/name` clones and scans each named GitHub repository the way main does. No network
-is reached: the git config of the case's test home rewrites every GitHub address to an ssh address on a stand-in
-host, and a stand-in ssh command serves the clone from a repository on this machine. Main's clone and the Rust one
-both run under the operator-push context, which keeps the operator's settings and ssh command and allows only https
-and ssh: both sides honour the rewrite. The infected samples are built at runtime."""
+is reached: `tests.support.remote_stand_in` serves each clone from this machine. Main's clone and the Rust one both
+run under the operator-push context, which keeps the operator's settings and ssh command and allows only https and
+ssh: both sides honour the rewrite. The infected samples are built at runtime."""
 import json
 import os
 import shutil
 import unittest
-from pathlib import Path
-from unittest import mock
 
-from tests.support import samples
 from tests.support.gitrepo import GitSandbox
-from tests.support.isolation import PREFIX
+from tests.support.remote_stand_in import GithubServedHere
 from tests.support.rust_probe import built_example
 from tests.support.scan_report_sides import BothSides
 
-# Variables that can give either side a GitHub sign-in: none may reach a test.
-SIGN_IN_PREFIXES = ("GH_", "GITHUB_")
-STAND_IN_SSH = ("#!/bin/sh\n"
-                "# Serves a clone from this machine: the host is ignored, the path asked for is served.\n"
-                "eval \"exec git upload-pack ${2#git-upload-pack }\"\n")
-
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
-class RemoteRepositoriesAreScannedAsMainScansThem(BothSides, GitSandbox):
+class RemoteRepositoriesAreScannedAsMainScansThem(GithubServedHere, BothSides, GitSandbox):
     maxDiff = None
 
     @classmethod
@@ -34,31 +24,8 @@ class RemoteRepositoriesAreScannedAsMainScansThem(BothSides, GitSandbox):
 
     def setUp(self):
         super().setUp()
-        signed_out = mock.patch.dict(os.environ)
-        signed_out.start()
-        self.addCleanup(signed_out.stop)
-        for name in [name for name in os.environ if name.startswith(SIGN_IN_PREFIXES)]:
-            del os.environ[name]
-        self.home = self.owned(self.root / f"{PREFIX}case")
-        self.out = self.owned(self.root / "out")
-        self.kept_home = self.home / ".local" / "state" / "saw" / "reports"
-        self.served = self.owned(self.root / "served")
-        clean = self.new_repo("served/your-org/clean-repo.git")
-        self.write(clean, "index.js", "console.log('hello');\n")
-        self.commit(clean, "files")
-        infected = self.new_repo("served/your-org/infected-repo.git")
-        samples.write_infected_project(infected / "app")
-        self.commit(infected, "files")
-        ssh = self.owned(self.root / "bin" / "stand-in-ssh")
-        ssh.parent.mkdir()
-        ssh.write_text(STAND_IN_SSH)
-        ssh.chmod(0o755)
-        self.home.mkdir()
-        settings = self.home / ".gitconfig"
-        settings.write_text(f"[url \"ssh://stand-in-host{self.served}/\"]\n"
-                           "\tinsteadOf = https://github.com/\n\tinsteadOf = git@github.com:\n"
-                           "[ssh]\n\tvariant = simple\n")
-        self.git_setup = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_SSH_COMMAND": str(ssh)}
+        self.serve("your-org/clean-repo")
+        self.serve("your-org/infected-repo", infected=True)
 
     def remote(self, *argv: str, **options) -> dict:
         """Run both sides of a remote scan line and require the same streams, status and files, with no
