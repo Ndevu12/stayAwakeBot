@@ -6,7 +6,7 @@ import shutil
 import unittest
 
 from stayawake.bots.security.harden import approvals as agentapprovals
-from tests.support.harden_homes import HardenHomeCase, stopped_or
+from tests.support.harden_homes import HardenHomeCase, stopped_or, tree_of
 
 CLAUDE = ".claude/settings.json"
 CLAUDE_LOCAL = ".claude/settings.local.json"
@@ -56,6 +56,11 @@ CONFIGURATIONS = {
     "json key twice": {CLAUDE: '{"approval_policy": "never", "x": {"approval_policy": "never"}}'},
     "every agent": {CLAUDE: RISKY, CURSOR: '{"approvalmode": "off"}', CODEX: 'approval_mode = "full-auto"\nsandbox = "none"\n'},
 }
+
+
+def nested_record(entry, depth):
+    """Write a record whose first entry is a list nested `depth` deep, beside one entry."""
+    return '{"version": 1, "entries": [' + "[" * depth + "]" * depth + ", " + json.dumps(entry) + "]}"
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix")
@@ -128,12 +133,24 @@ class WithdrawingAgentApprovalsMatchesMain(HardenHomeCase):
         self.settle()
 
     def test_an_unreadable_record_leaves_the_change_unrecorded(self):
-        for document in ("{not json", '{"entries": 5}', "[]", b"\xff", "[" * 100000 + "]" * 100000):
-            with self.subTest(document[:12]):
+        for document in ("{not json", '{"entries": 5}', "[]", b"\xff", "[" * 990 + "]" * 990, "[" * 3000 + "]" * 3000):
+            with self.subTest(document[:12], length=len(document)):
                 self.clear()
                 self.write(CLAUDE, RISKY)
                 self.agent_record(document)
                 self.settle()
+
+    def test_a_record_deeper_than_main_reads_takes_the_change_as_a_shallow_one(self):
+        """A record nested past main's own stack takes the change exactly like the same record shallow."""
+        done = []
+        for depth in (1, 100000):
+            self.clear()
+            self.write(CLAUDE, RISKY)
+            other = {"path": str(self.home / "other.json"), "kind": "json", "rules": ["a"], "keys": {}}
+            self.agent_record(nested_record(other, depth))
+            done.append((self.rust_side("agents_settle"), tree_of(self.home)))
+        self.assertEqual(done[1], done[0])
+        self.assertTrue(done[0][0][0]["changed"])
 
     def test_a_home_that_is_not_utf_8(self):
         home = self.home / os.fsdecode(b"caf\xff")
@@ -203,7 +220,8 @@ class PuttingAgentApprovalsBackMatchesMain(WithdrawingAgentApprovalsMatchesMain)
             "not json": "{nope",
             "byte order mark": '\ufeff{"version": 1, "entries": []}',
             "not utf-8": b'{"version": 1, "entries": ["\xff"]}',
-            "too deep": "[" * 100000 + "]" * 100000,
+            "nested 990 deep": nested_record(self.entry(), 990),
+            "nested 3000 deep": nested_record(self.entry(), 3000),
         }
 
     def take_back(self):
@@ -217,6 +235,17 @@ class PuttingAgentApprovalsBackMatchesMain(WithdrawingAgentApprovalsMatchesMain)
                 self.write(CODEX, 'approval_policy = "on-request"\n')
                 self.agent_record(document)
                 self.take_back()
+
+    def test_a_record_deeper_than_main_reads_is_put_back_as_a_shallow_one(self):
+        """A record nested past main's own stack is put back exactly like the same record shallow."""
+        done = []
+        for depth in (1, 100000):
+            self.clear()
+            self.write(CLAUDE, WITHDRAWN)
+            self.agent_record(nested_record(self.entry(), depth))
+            done.append((self.rust_side("agents_take_back"), tree_of(self.home)))
+        self.assertEqual(done[1], done[0])
+        self.assertEqual(len(done[0][0][0]["restored"]), 1)
 
     def test_take_back_with_no_record(self):
         self.write(CLAUDE, WITHDRAWN)
