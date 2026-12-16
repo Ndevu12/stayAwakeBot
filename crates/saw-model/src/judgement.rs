@@ -39,12 +39,19 @@ pub struct Gap {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Coverage {
     pub gaps: Vec<Gap>,
+    /// What the request narrowed the reading to, each part of the subject it named.
+    pub narrowed_to: Vec<String>,
 }
 
 impl Coverage {
     /// Return whether every part of the subject was read.
     pub fn is_complete(&self) -> bool {
         self.gaps.is_empty()
+    }
+
+    /// Return whether the whole subject was read: nothing unread, and nothing narrowed.
+    pub fn reads_the_whole_subject(&self) -> bool {
+        self.is_complete() && self.narrowed_to.is_empty()
     }
 }
 
