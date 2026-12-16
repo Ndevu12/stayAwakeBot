@@ -1,8 +1,8 @@
-"""The Rust `saw scan --remote owner/name` clones and scans each named GitHub repository the way main does. No
-network is reached: a sandboxed global git config rewrites every GitHub address to an ssh address on a stand-in
-host, and a stand-in ssh command serves the clone from a repository on this machine. Main's clone and the Rust
-one both run under the operator-push context, which keeps the operator's settings and ssh command and allows
-only https and ssh: both sides honour the rewrite. The infected samples are built at runtime."""
+"""The Rust `saw scan --remote owner/name` clones and scans each named GitHub repository the way main does. No network
+is reached: the git config of the case's test home rewrites every GitHub address to an ssh address on a stand-in
+host, and a stand-in ssh command serves the clone from a repository on this machine. Main's clone and the Rust one
+both run under the operator-push context, which keeps the operator's settings and ssh command and allows only https
+and ssh: both sides honour the rewrite. The infected samples are built at runtime."""
 import json
 import os
 import shutil
@@ -12,6 +12,7 @@ from unittest import mock
 
 from tests.support import samples
 from tests.support.gitrepo import GitSandbox
+from tests.support.isolation import PREFIX
 from tests.support.rust_probe import built_example
 from tests.support.scan_report_sides import BothSides
 
@@ -38,7 +39,7 @@ class RemoteRepositoriesAreScannedAsMainScansThem(BothSides, GitSandbox):
         self.addCleanup(signed_out.stop)
         for name in [name for name in os.environ if name.startswith(SIGN_IN_PREFIXES)]:
             del os.environ[name]
-        self.home = self.owned(self.root / "home")
+        self.home = self.owned(self.root / f"{PREFIX}case")
         self.out = self.owned(self.root / "out")
         self.kept_home = self.home / ".local" / "state" / "saw" / "reports"
         self.served = self.owned(self.root / "served")
@@ -52,11 +53,12 @@ class RemoteRepositoriesAreScannedAsMainScansThem(BothSides, GitSandbox):
         ssh.parent.mkdir()
         ssh.write_text(STAND_IN_SSH)
         ssh.chmod(0o755)
-        config = self.owned(self.root / "gitconfig")
-        config.write_text(f"[url \"ssh://stand-in-host{self.served}/\"]\n"
-                          "\tinsteadOf = https://github.com/\n\tinsteadOf = git@github.com:\n"
-                          "[ssh]\n\tvariant = simple\n")
-        self.git_setup = {"GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1", "GIT_SSH_COMMAND": str(ssh)}
+        self.home.mkdir()
+        settings = self.home / ".gitconfig"
+        settings.write_text(f"[url \"ssh://stand-in-host{self.served}/\"]\n"
+                           "\tinsteadOf = https://github.com/\n\tinsteadOf = git@github.com:\n"
+                           "[ssh]\n\tvariant = simple\n")
+        self.git_setup = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_SSH_COMMAND": str(ssh)}
 
     def remote(self, *argv: str, **options) -> dict:
         """Run both sides of a remote scan line and require the same streams, status and files, with no
@@ -108,29 +110,6 @@ class RemoteRepositoriesAreScannedAsMainScansThem(BothSides, GitSandbox):
                 scanned = self.remote(*argv)
                 self.assertIn(scanned["status"], (0, 2))
 
-    def test_zz_temporary_diagnosis_of_mains_worker_clone(self):
-        """Show what git does in main's worker clone on this system, for one diagnostic run."""
-        from tests.support.isolation import environment_for
-        from tests.support.scan_report_runs import environment, mains_run, reset
-        notes = []
-        for workers in ("1", "2"):
-            trace = self.root / f"trace2-{workers}.json"
-            reset(self.out, self.kept_home)
-            self.out.mkdir()
-            variables = environment({**environment_for(self.home), "TMPDIR": str(self.root)},
-                                    {**self.git_setup, "GIT_TRACE2_EVENT": str(trace),
-                                     "GIT_TRACE2_ENV_VARS": "GIT_CONFIG_GLOBAL,GIT_CONFIG_NOSYSTEM,GIT_CONFIG_SYSTEM,HOME,XDG_CONFIG_HOME,GIT_SSH_COMMAND,GIT_CONFIG_COUNT,GIT_CONFIG_PARAMETERS,TMPDIR",
-                                     "GIT_TRACE2_CONFIG_PARAMS": "url.*,ssh.variant,include.*"})
-            run = mains_run(["--remote", "your-org/clean-repo", "your-org/infected-repo", "-j", workers], variables, self.out)
-            events = []
-            if trace.exists():
-                for line in trace.read_text(errors="replace").splitlines():
-                    event = json.loads(line)
-                    if event.get("event") in ("def_param", "error", "child_start") or (event.get("event") == "start" and workers == "2"):
-                        events.append({k: event.get(k) for k in ("event", "argv", "msg", "param", "value", "scope")})
-            notes.append(f"-j {workers}: status {run['status']} trace={trace.exists()} stderr={run['stderr'][-300:]!r}")
-            notes.extend(json.dumps(e)[:2000] for e in events[:30])
-        self.fail("DIAGNOSIS\n" + "\n".join(notes))
 
 
 if __name__ == "__main__":
