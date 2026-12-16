@@ -4,7 +4,9 @@ part of `saw harden --take-back` puts back the same settings and keeps the same 
 import json
 import os
 import shutil
+import sys
 import unittest
+from pathlib import Path
 
 from stayawake.bots.security.harden import settings as editorsettings
 from tests.support.harden_homes import HardenHomeCase, stopped_or, tree_of
@@ -25,6 +27,9 @@ def nested_record(settings, depth):
     """Write a record whose first entry is a list nested `depth` deep, beside one change to put back."""
     entry = json.dumps(change(settings, "task.allowAutomaticTasks", ["task.allowAutomaticTasks"], '"on"'))
     return '{"version": 1, "entries": [' + "[" * depth + "]" * depth + ", " + entry + "]}"
+
+
+DEEP = ("nested 990 deep", "nested 3000 deep")
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix")
@@ -61,25 +66,42 @@ class TakingTheEditorControlsBackMatchesMain(HardenHomeCase):
             "nested 3000 deep": nested_record(settings, 3000),
         }
 
-    def each_record(self, check):
+    def prepare(self, document) -> Path:
+        for child in self.home.iterdir():
+            shutil.rmtree(child) if child.is_dir() else child.unlink()
+        shutil.rmtree(self.root / "prepared", ignore_errors=True)
+        settings = self.placed()
+        self.record(document)
+        return settings
+
+    def each_record(self, main_side, rust_side, main_stopped):
+        """Compare both sides on each record. Where main stops on a deep record, as its Python's own
+        limit decides, the Rust is held to what it does with the same record shallow."""
         for name, document in self.records().items():
             with self.subTest(name):
-                for child in self.home.iterdir():
-                    shutil.rmtree(child) if child.is_dir() else child.unlink()
-                shutil.rmtree(self.root / "prepared", ignore_errors=True)
-                self.placed()
-                self.record(document)
-                check()
+                settings = self.prepare(document)
+                main, rust = self.both(main_side, rust_side)
+                if name in DEEP and main_stopped(main[0]):
+                    self.prepare(nested_record(settings, 1))
+                    self.assertEqual(rust, (rust_side(), tree_of(self.home)))
+                else:
+                    self.assertEqual(rust[0], main[0])
+                    self.assertEqual(rust[1], main[1])
 
-    def take_back(self):
+    def main_take_back(self):
         def main():
             back = editorsettings.take_back()
             return {"restored": [json.dumps(label) for label in back.restored], "kept": [json.dumps(label) for label in back.kept],
                     "failed": [json.dumps(label) for label in back.failed],
                     "unreadable_record": back.unreadable_record, "record_not_updated": back.record_not_updated,
                     "done": back.done}
-        self.assert_same(lambda: stopped_or(self.in_main(main)),
-                         lambda: stopped_or(self.probe({"ask": "take_back", "env": self.environment})))
+        return stopped_or(self.in_main(main))
+
+    def rust_take_back(self):
+        return stopped_or(self.probe({"ask": "take_back", "env": self.environment}))
+
+    def take_back(self):
+        self.assert_same(self.main_take_back, self.rust_take_back)
 
     def test_a_record_naming_a_path_that_is_not_utf_8(self):
         settings = self.placed()
@@ -103,10 +125,13 @@ class TakingTheEditorControlsBackMatchesMain(HardenHomeCase):
         self.assertEqual(len(done[0][0]["restored"]), 1)
 
     def test_the_editor_part_of_take_back_on_each_record(self):
-        self.each_record(self.take_back)
+        self.each_record(self.main_take_back, self.rust_take_back,
+                         lambda main: bool(main.get("stopped") or main.get("unreadable_record")))
 
     def test_take_back_ide_on_each_record(self):
-        self.each_record(lambda: self.assert_command_same(["harden", "--take-back", "--ide"]))
+        argv = ["harden", "--take-back", "--ide"]
+        self.each_record(lambda: self.command([sys.executable, "-m", "stayawake"], argv), lambda: self.command([str(self.saw)], argv),
+                         lambda main: "could not be looked up" in main["stdout"] + main["stderr"])
 
     def test_take_back_ide_with_no_record_and_no_editor(self):
         self.assert_command_same(["harden", "--take-back", "--ide", "--no-stream"])
