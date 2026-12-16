@@ -14,10 +14,7 @@ use saw_utils::yaml;
 const PACKAGED_KITS: &str = include_str!("../../../../src/stayawake/bots/security/data/staging_kits.yml");
 const LARGEST_MANIFEST: u64 = 64 * 1024;
 
-/// The mark in the name of what `saw harden` moved aside from a location.
-pub const HELD_ASIDE_MARK: &str = ".saw-held-";
-/// The mark in the name of what `saw harden` is removing from a location.
-pub const REMOVING_MARK: &str = ".saw-removing-";
+pub use saw_model::host_denials::{HELD_ASIDE_MARK, REMOVING_MARK};
 
 /// One kit: the manifest its folder holds, the only keys that manifest holds, and the packages it
 /// may depend on.
@@ -100,38 +97,16 @@ fn manifest(path: &Path) -> Result<Option<Value>, KitError> {
     Ok(loads_bytes(&raw).ok().filter(|held| held.as_map().is_some()))
 }
 
-/// List the entries beside a location named after it with a mark. Takes the location and the
-/// mark. Returns them, oldest name first, or why the folder they would be in could not be read.
-fn beside(location: &Path, mark: &str) -> io::Result<Vec<PathBuf>> {
-    let prefix = format!("{}{mark}", location.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default());
-    let parent = location.parent().unwrap_or(location);
-    let listed = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
-    let entries = match fs::read_dir(listed) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
-    let mut found = Vec::new();
-    for entry in entries {
-        let name = entry?.file_name();
-        if name.to_string_lossy().starts_with(&prefix) {
-            found.push(parent.join(name));
-        }
-    }
-    found.sort();
-    Ok(found)
-}
-
 /// List what `saw harden` moved aside from a location. Takes the location. Returns the entries,
 /// oldest name first, or why the folder they would be in could not be read.
 pub fn held_aside(location: &Path) -> io::Result<Vec<PathBuf>> {
-    beside(location, HELD_ASIDE_MARK)
+    files::marked_beside(location, HELD_ASIDE_MARK)
 }
 
 /// List what `saw harden` is removing, or could not finish removing, from a location. Takes the
 /// location. Returns the entries, oldest name first, or why the folder could not be read.
 pub fn being_removed(location: &Path) -> io::Result<Vec<PathBuf>> {
-    beside(location, REMOVING_MARK)
+    files::marked_beside(location, REMOVING_MARK)
 }
 
 /// Tell whether a folder, not a link to one, holds a known worm's staging kit. Takes the folder.
