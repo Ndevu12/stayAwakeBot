@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 
 use saw_platform::files::{Follow, open_regular};
 use crate::lfs::named_object;
+use crate::calls::REV_PARSE_COMMON_DIR;
 use crate::own_view::OwnView;
 use saw_platform::sandbox::paths::real_path;
 
@@ -18,7 +19,7 @@ const CHUNK_BYTES: usize = 1 << 20;
 /// Find where a repository keeps its Git LFS objects. Takes the view of the repository or its git
 /// folder. Returns the objects folder, or None when git could not say.
 pub fn store_of(view: &OwnView) -> Option<PathBuf> {
-    let done = view.run(&["rev-parse", "--path-format=absolute", "--git-common-dir"], &BTreeMap::new())?;
+    let done = view.run(REV_PARSE_COMMON_DIR.call(), &BTreeMap::new())?;
     let text = decoded_text(&done.stdout);
     let common = stripped(&text);
     (done.succeeded() && !common.is_empty()).then(|| Path::new(common).join("lfs").join("objects"))

@@ -4,13 +4,14 @@ use std::path::Path;
 
 use saw_utils::program_text::{decoded_text, stripped};
 
-use crate::{Context, Git, Request};
+use crate::calls::CONFIG_FILE_MODE;
+use crate::{Git, Request};
 
 /// Tell whether a hooks folder's executable bits mean anything: false where git records that
 /// the filesystem holding it cannot keep one. Takes the git handle and the folder. Returns the
 /// answer, true when git does not say.
 pub fn honours_exec_bit(git: &Git, hooks: &Path) -> bool {
-    let request = Request::new(Context::Untrusted, Some(hooks), &["config", "--type=bool", "--get", "core.fileMode"]);
+    let request = Request::new(Some(hooks), CONFIG_FILE_MODE.call());
     let answer = match git.run(&request) {
         Ok(done) if done.succeeded() => decoded_text(&done.stdout),
         _ => String::new(),

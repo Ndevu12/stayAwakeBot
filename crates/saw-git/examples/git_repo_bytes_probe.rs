@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
+use saw_git::calls::registered_call;
 use saw_git::{self as git, Context, Folders, Git, Request};
 
 fn context(name: &str) -> Context {
@@ -47,14 +48,17 @@ fn main() -> Result<(), String> {
         let repo = path_from_hex(&text("repo"))?;
         let folders = Folders { empty_hooks: path_from_hex(&text("hooks"))?, neutral: PathBuf::from(text("neutral")) };
         let handle = Git::new(folders, inherited.clone());
-        let args: Vec<&str> = case["args"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
+        let args: Vec<String> = case["args"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).map(String::from).collect();
         let context = context(&text("context"));
         if context == Context::SawOwned {
             git::own(&repo);
         }
-        let request = Request::new(context, Some(Path::new(&repo)), &args);
-        let answer = match git::prepare(&request, handle.program.as_deref(), &handle.folders, &handle.inherited) {
-            Ok(invocation) => {
+        let prepared = registered_call(context, &args).and_then(|call| {
+            let request = Request::new(Some(Path::new(&repo)), call);
+            git::prepare(&request, handle.program.as_deref(), &handle.folders, &handle.inherited).map(|invocation| (request, invocation))
+        });
+        let answer = match prepared {
+            Ok((request, invocation)) => {
                 let program = std::iter::once(invocation.program.as_os_str());
                 let argv: Vec<String> = program.chain(invocation.arguments()).map(|arg| hex(arg.as_encoded_bytes())).collect();
                 let stdout = handle.output(&request).ok().map(|bytes| hex(&bytes));

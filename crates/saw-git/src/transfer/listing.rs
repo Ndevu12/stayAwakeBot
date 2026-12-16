@@ -3,7 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{Context, Git, Request};
+use crate::calls::{CAT_FILE_OBJECT_IDS, REV_LIST_OBJECTS, REV_PARSE_COMMON_DIR};
+use crate::{Git, Request};
 
 /// Write the lines git reads as revisions: each wanted object, then each known one excluded.
 /// Takes the wanted and the known object ids. Returns the bytes.
@@ -16,7 +17,7 @@ pub fn revisions(wanted: &[String], known: &[String]) -> Vec<u8> {
 /// not. Takes the git handle, the repository, and the wanted and known object ids. Returns the
 /// object ids, or None when git cannot say.
 pub fn reachable_objects(git: &Git, source: &Path, wanted: &[String], known: &[String]) -> Option<Vec<String>> {
-    let mut request = Request::new(Context::SawOwned, Some(source), &["rev-list", "--objects", "--no-object-names", "--stdin"]);
+    let mut request = Request::new(Some(source), REV_LIST_OBJECTS.call());
     request.stdin = Some(revisions(wanted, known));
     let out = git.output(&request).ok()?;
     Some(lines(&out).map(first_word).collect())
@@ -28,7 +29,7 @@ pub fn missing_objects(git: &Git, repo: &Path, ids: &[String]) -> Option<Vec<Str
     if ids.is_empty() {
         return Some(Vec::new());
     }
-    let mut request = Request::new(Context::Untrusted, Some(repo), &["cat-file", "--batch-check=%(objectname)"]);
+    let mut request = Request::new(Some(repo), CAT_FILE_OBJECT_IDS.call());
     request.stdin = Some(format!("{}\n", ids.join("\n")).into_bytes());
     let out = git.output(&request).ok()?;
     Some(lines(&out).filter(|line| line.trim_ascii_end().ends_with(b" missing")).map(first_word).collect())
@@ -38,7 +39,7 @@ pub fn missing_objects(git: &Git, repo: &Path, ids: &[String]) -> Option<Vec<Str
 /// one. Takes the git handle and the repository. Returns the absolute folder, or None when git
 /// cannot say or it is not a folder.
 pub fn object_directory(git: &Git, repo: &Path) -> Option<PathBuf> {
-    let request = Request::new(Context::Untrusted, Some(repo), &["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    let request = Request::new(Some(repo), REV_PARSE_COMMON_DIR.call());
     let out = String::from_utf8(git.output(&request).ok()?).ok()?;
     let common = out.strip_suffix('\n').unwrap_or(&out);
     if common.is_empty() || common.contains('\n') {

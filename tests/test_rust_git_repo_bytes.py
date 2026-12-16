@@ -11,6 +11,7 @@ from unittest import mock
 
 from stayawake.lib.git import contexts, owned
 import importlib
+from tests.support.registered_git_calls import hardened_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -20,11 +21,12 @@ NOT_UTF8_REPOSITORY = b"caf\xe9-\xff-repo"
 NOT_UTF8_HOOKS = b"hooks-\xfe"
 QUESTIONS = [
     ("UNTRUSTED", ["rev-parse", "--show-toplevel"]),
-    ("UNTRUSTED", ["rev-parse", "--git-dir"]),
-    ("UNTRUSTED", ["config", "--get", "saw.marker"]),
-    ("UNTRUSTED", ["log", "--format=%s"]),
-    ("SAW_OWNED", ["status", "--porcelain"]),
-    ("SAW_OWNED", ["rev-parse", "HEAD"]),
+    ("UNTRUSTED", ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+    ("UNTRUSTED", ["config", "--get-regexp", "--", "^saw\\.marker$"]),
+    ("UNTRUSTED", ["log", "--merges", "--branches", "--tags", "--remotes", "--diff-merges=first-parent", "--name-only",
+                   "--format=%x01%H"]),
+    ("UNTRUSTED", ["rev-parse", "--verify", "HEAD"]),
+    ("SAW_OWNED", ["init", "-q"]),
 ]
 
 
@@ -61,7 +63,7 @@ class ARepositoryNamedInBytesMatchesMain(unittest.TestCase):
             answer = git_run.stdout_bytes(self.repo, list(args), context=CONTEXTS[context])
         finally:
             owned.disown(self.repo)
-        return {"argv": [os.fsencode(arg).hex() for arg in argv], "stdout": None if answer is None else answer.hex()}
+        return {"argv": [os.fsencode(arg).hex() for arg in hardened_in_the_rebuild(context, argv)], "stdout": None if answer is None else answer.hex()}
 
     def test_each_question_reaches_the_repository_as_main_asks_it(self):
         cases = [{"repo": os.fsencode(self.repo).hex(), "hooks": os.fsencode(self.hooks).hex(),

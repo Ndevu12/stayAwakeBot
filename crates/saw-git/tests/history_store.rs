@@ -3,7 +3,6 @@
 
 #![cfg(unix)]
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -11,11 +10,10 @@ use saw_git::history_tips::history_tips;
 use saw_git::lfs::local_object;
 use saw_git::own_view::OwnView;
 use saw_git::stored::{reachable_blobs, stored_entries, stored_link_targets, versions_by_path};
-use saw_git::{Context, Folders, Git, Request, own};
-use saw_platform::sandbox::Isolated;
+use saw_git::{Folders, Git};
 
-const IDENTITY: [(&str, &str); 4] =
-    [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")];
+mod support;
+use saw_platform::sandbox::Isolated;
 
 fn git_in(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
@@ -23,16 +21,11 @@ fn git_in(isolated: &Isolated) -> Git {
 }
 
 fn make(git: &Git, repo: &Path, args: &[&str]) -> String {
-    let mut env: BTreeMap<std::ffi::OsString, std::ffi::OsString> = git.inherited.clone();
-    env.extend(IDENTITY.iter().map(|(key, value)| (key.into(), value.into())));
-    let mut request = Request::new(Context::SawOwned, Some(repo), args);
-    request.env = Some(&env);
-    String::from_utf8(git.output(&request).unwrap()).unwrap().trim().to_string()
+    support::fixture_git(&git.inherited, repo, args, &[])
 }
 
 fn new_repo(isolated: &Isolated, git: &Git, name: &str) -> PathBuf {
     let repo = isolated.folder(name).unwrap();
-    own(&repo);
     make(git, &repo, &["init", "-q", "-b", "main"]);
     repo
 }
@@ -92,14 +85,8 @@ fn a_checkout_whose_git_folder_name_is_not_utf8_keeps_its_own_refs_listed() {
     let git = git_in(&isolated);
     let repo = new_repo(&isolated, &git, "repo");
     let head = commit(&git, &repo, &[("a.txt", "one\n")]);
-    let mut env: BTreeMap<std::ffi::OsString, std::ffi::OsString> = git.inherited.clone();
-    env.extend(IDENTITY.iter().map(|(key, value)| (key.into(), value.into())));
     let other = isolated.root().join(std::ffi::OsStr::from_bytes(b"w\xff"));
-    let mut add = Request::new(Context::SawOwned, Some(&repo), &["worktree", "add", "-q", "-b", "wt", "--"]);
-    add.paths = vec![other.as_os_str().as_bytes().to_vec()];
-    add.env = Some(&env);
-    git.output(&add).unwrap();
-    own(&other);
+    support::fixture_git(&git.inherited, &repo, &["worktree", "add", "-q", "-b", "wt", "--"], &[other.as_os_str()]);
     for named in ["refs/bisect/bad", "refs/worktree/kept", "ORIG_HEAD"] {
         make(&git, &other, &["update-ref", named, "HEAD"]);
     }

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use saw_utils::numbers::int_from_text;
 
 use crate::object_batch::batch_objects;
+use crate::calls::CAT_FILE_BATCH;
 use crate::own_view::OwnView;
 use crate::stored::EntryType;
 
@@ -58,7 +59,7 @@ pub fn read_trees(view: &OwnView, ids: &[String]) -> (HashMap<String, Vec<TreeEn
     if ids.is_empty() {
         return (HashMap::new(), true);
     }
-    let Some(raw) = view.fed(&["cat-file", "--batch"], ids.join("\n").into_bytes()) else { return (HashMap::new(), false) };
+    let Some(raw) = view.fed(CAT_FILE_BATCH.call(), ids.join("\n").into_bytes()) else { return (HashMap::new(), false) };
     let mut out = HashMap::new();
     let mut complete = true;
     for (oid, kind, body, whole) in batch_objects(&raw) {

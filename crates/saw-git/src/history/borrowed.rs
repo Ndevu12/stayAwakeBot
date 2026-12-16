@@ -12,7 +12,8 @@ use saw_utils::text_forms::quoted_text;
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
 use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
-use crate::{self as git, Context, Request};
+use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
+use crate::{self as git, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
 const MOST_SHALLOW_BYTES: u64 = 64 << 20;
@@ -27,14 +28,14 @@ pub struct Borrowed<'a> {
 /// Find where a repository keeps its objects, its working tree (None when bare) and its object
 /// format. Takes the repository. Returns them, or why they could not be found.
 fn layout(operator: &GitRepo<'_>) -> Result<(PathBuf, Option<PathBuf>, String), String> {
-    let common = operator.trimmed(&["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    let common = operator.trimmed(REV_PARSE_COMMON_DIR.call());
     let objects = Path::new(&common).join("objects");
     if common.is_empty() || common.contains('\n') || !objects.is_dir() {
         return Err(format!("git could not say where {} keeps its objects", operator.repo.display()));
     }
-    let inside = operator.trimmed(&["rev-parse", "--is-inside-work-tree"]) == "true";
-    let top = if inside { operator.trimmed(&["rev-parse", "--show-toplevel"]) } else { String::new() };
-    let format = operator.trimmed(&["rev-parse", "--show-object-format"]);
+    let inside = operator.trimmed(REV_PARSE_IN_WORK_TREE.call()) == "true";
+    let top = if inside { operator.trimmed(REV_PARSE_TOP_LEVEL.call()) } else { String::new() };
+    let format = operator.trimmed(REV_PARSE_OBJECT_FORMAT.call());
     let format = if format.is_empty() { "sha1".to_string() } else { format };
     Ok((objects, (!top.is_empty()).then(|| PathBuf::from(top)), format))
 }
@@ -44,7 +45,7 @@ fn layout(operator: &GitRepo<'_>) -> Result<(PathBuf, Option<PathBuf>, String), 
 fn carried_attributes(operator: &GitRepo<'_>, worktree: Option<&Path>, common: &Path) -> Vec<u8> {
     let mut tracked = Vec::new();
     if worktree.is_some()
-        && let Some(listing) = operator.answer(&["ls-files", "-z"])
+        && let Some(listing) = operator.answer(LS_FILES.call())
     {
         tracked = listing.split('\0').filter(|path| !path.is_empty()).map(String::from).collect();
     }
@@ -81,8 +82,7 @@ impl<'a> Borrowed<'a> {
         let bare = area.join("repo.git");
         let borrowed = Borrowed { objects: GitRepo::new(&bare, operator.git, operator.pass), area, scratch };
         let shown = bare.display().to_string();
-        let format_option = format!("--object-format={format}");
-        let request = Request::new(Context::SawOwned, None, &["init", "--bare", "--quiet", &format_option, "--template=", &shown]);
+        let request = Request::new(None, INIT_BARE.with(&[&format, &shown]));
         if !operator.git.run(&request).is_ok_and(|done| done.succeeded()) {
             return Err(unavailable(format!("git could not create a repository at {shown}")));
         }
@@ -113,7 +113,7 @@ impl Replay for Borrowed<'_> {
     }
 
     fn merge_tree(&self, first: &str, second: &str) -> Option<AutoMerge> {
-        let done = self.objects.finished(Context::SawOwned, &["merge-tree", "--write-tree", "--name-only", first, second], None)?;
+        let done = self.objects.finished(MERGE_TREE.with(&[first, second]), Vec::new(), None)?;
         if !matches!(done.code, Some(0 | 1)) {
             return None;
         }

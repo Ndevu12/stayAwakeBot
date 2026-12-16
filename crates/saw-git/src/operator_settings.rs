@@ -7,10 +7,10 @@ use std::time::Duration;
 use saw_platform::programs::Finished;
 use saw_utils::program_text::{decoded_text, stripped};
 
-use crate::allowlist::OPERATOR_ENVIRONMENT_READ;
+use crate::calls::{Call, FILE_BOOLEAN, FILE_SETTINGS_WITH_ORIGIN, OPERATOR_SETTINGS};
 use crate::operator_scopes::{path_of_git_bytes, there_but_unreadable};
 use crate::settled_paths::settled_path;
-use crate::{Context, Git, Request};
+use crate::{Git, Request};
 
 /// How long each settings question may take, as main allows.
 const SETTINGS_TIMEOUT: Duration = Duration::from_secs(10);
@@ -58,26 +58,26 @@ const FILE_SCOPES: &[&[u8]] = &[b"system", b"global"];
 const ENVIRONMENT_SCOPE: &[u8] = b"command";
 
 /// Ask git one settings question outside any repository, untranslated, `--file` reading any file given.
-pub(crate) fn settings_answer(git: &Git, file: Option<&Path>, args: &[&str]) -> Option<Finished> {
+pub(crate) fn settings_answer(git: &Git, file: Option<&Path>, call: Call) -> Option<Finished> {
     let mut untranslated = git.inherited.clone();
     untranslated.insert("LC_ALL".into(), "C".into());
-    let mut request = Request::new(Context::OperatorConfig, None, args);
+    let mut request = Request::new(None, call);
     request.settings_file = file;
     request.env = Some(&untranslated);
     request.timeout = SETTINGS_TIMEOUT;
     git.run(&request).ok()
 }
 
-fn answered(git: &Git, file: &Path, args: &[&str]) -> Option<String> {
-    answered_bytes(git, file, args).map(|printed| decoded_text(&printed))
+fn answered(git: &Git, file: &Path, call: Call) -> Option<String> {
+    answered_bytes(git, file, call).map(|printed| decoded_text(&printed))
 }
 
-fn answered_bytes(git: &Git, file: &Path, args: &[&str]) -> Option<Vec<u8>> {
+fn answered_bytes(git: &Git, file: &Path, call: Call) -> Option<Vec<u8>> {
     let file = settled_path(file)?;
     if there_but_unreadable(&file) {
         return None;
     }
-    let done = settings_answer(git, Some(&file), args)?;
+    let done = settings_answer(git, Some(&file), call)?;
     if git_could_not_read(&done.stderr, &file) {
         return None;
     }
@@ -108,9 +108,7 @@ pub fn git_could_not_read(stderr: &[u8], file: &Path) -> bool {
 /// List the operator's settings a pattern matches, read by git under the operator's own environment.
 /// None when git could not read them.
 pub fn operator_settings(git: &Git, pattern: &str) -> Option<OperatorSettings> {
-    let mut asked = OPERATOR_ENVIRONMENT_READ.to_vec();
-    asked.push(pattern);
-    let done = settings_answer(git, None, &asked)?;
+    let done = settings_answer(git, None, OPERATOR_SETTINGS.with(&[pattern]))?;
     if !matches!(done.code, Some(0 | 1)) {
         return None;
     }
@@ -127,13 +125,9 @@ pub fn operator_settings(git: &Git, pattern: &str) -> Option<OperatorSettings> {
     Some(settings)
 }
 
-/// List the settings one file holds, as `git config --file` prints them with `-z --show-origin`, in
-/// git's order, each origin naming the file by the path given. Takes the file and the arguments
-/// that follow `--show-origin`. Returns the entries, or none when git could not read the file.
-pub fn file_settings_with_origin(git: &Git, file: &Path, args: &[&str]) -> Option<Vec<SettingEntry>> {
-    let mut asked = vec!["config", "-z", "--show-origin"];
-    asked.extend_from_slice(args);
-    let printed = answered_bytes(git, file, &asked)?;
+/// List the settings of one file a pattern matches in git's order, each origin naming the file given.
+pub fn file_settings_with_origin(git: &Git, file: &Path, pattern: &str) -> Option<Vec<SettingEntry>> {
+    let printed = answered_bytes(git, file, FILE_SETTINGS_WITH_ORIGIN.with(&[pattern]))?;
     let settled = origin_bytes(&settled_path(file)?);
     let fields: Vec<&[u8]> = printed.split(|byte| *byte == 0).collect();
     Some(fields.chunks_exact(2).map(|pair| entry_from(pair[0], pair[1], Some((&settled, file)))).collect())
@@ -185,6 +179,6 @@ fn settings_file_named(origin: &[u8]) -> Option<PathBuf> {
 /// Tell whether a settings file turns a boolean setting on, as `git config --type=bool --get`
 /// reads it. Takes the file and the key. Returns the answer, or none when git could not read it.
 pub fn file_turns_on(git: &Git, file: &Path, key: &str) -> Option<bool> {
-    let printed = answered(git, file, &["config", "--type=bool", "--get", key])?;
+    let printed = answered(git, file, FILE_BOOLEAN.with(&[key]))?;
     Some(stripped(&printed) == "true")
 }

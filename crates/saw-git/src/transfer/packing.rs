@@ -7,7 +7,8 @@ use std::io;
 use std::path::Path;
 
 use saw_platform::files::error_reason;
-use crate::{Context, Git, Request};
+use crate::calls::PACK_OBJECTS;
+use crate::{Git, Request};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::sandbox::write::{self, AtALink, Mode, WriteError};
 
@@ -39,8 +40,7 @@ fn pack_into(git: &Git, stores: &Stores, staging: &Path, revisions: Vec<u8>) -> 
     let source_packs = stores.source_objects.join("pack");
     let unfinished = temporary_packs(&source_packs);
     let base = staging.join("pack");
-    let mut request = Request::new(Context::SawOwned, Some(stores.source), &["pack-objects", "--revs", "--local", "-q"]);
-    request.args.push(base.to_string_lossy().into_owned());
+    let mut request = Request::new(Some(stores.source), PACK_OBJECTS.with(&[&base.to_string_lossy()]));
     request.stdin = Some(revisions);
     let named = git.output(&request).ok().filter(|out| !out.is_empty());
     let Some(named) = named else {
