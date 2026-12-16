@@ -23,12 +23,19 @@ STAMP = "20261216T102030Z"
 _OWN_TIMES = re.compile(rb'"(changed|created)": "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?\+00:00"')
 
 
+HOLD_RECORD = ".local/state/saw/held-aside.json"
+_HOLD_RECORD_AND_ITS_FOLDERS = {HOLD_RECORD, ".local/state/saw", ".local/state"}
+
+
 def home_tree(home: Path) -> dict:
-    """Read every entry under a home: its kind, mode and bytes or target, a pipe never opened."""
+    """Read every entry under a home but the Rust's own hold record: its kind, mode and bytes or target,
+    a pipe never opened."""
     found = {}
     for folder, names, files in os.walk(home):
         for name in names + files:
             path = Path(folder) / name
+            if str(path.relative_to(home)) in _HOLD_RECORD_AND_ITS_FOLDERS:
+                continue
             state = path.lstat()
             key = os.fsencode(path.relative_to(home)).hex()
             mode = oct(stat.S_IMODE(state.st_mode))
@@ -93,6 +100,12 @@ class HostDenialActsCase(HardenHomeCase):
             finally:
                 held.close()
             return [_literal(moved.held), moved.mismatch, back]
+        if step["op"] == "arrive":
+            try:
+                path.mkdir()
+            except OSError:
+                return False
+            return True
         if step["op"] == "put_back":
             def keeps_aside(_held):
                 if step["keeps"] == "error":

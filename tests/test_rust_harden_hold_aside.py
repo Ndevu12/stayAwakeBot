@@ -1,13 +1,14 @@
 """saw-act moves aside what is where a denial goes, and puts it back, as main's hold_aside does: the
 same answers, the same held-aside names and the same home left behind. The administrator's unlock is
 compared on main's decision and main's exact commands, never run as root."""
+import json
 import os
 import shutil
 import sys
 import unittest
 from pathlib import Path
 
-from tests.support.host_denial_acts import STAMP, HostDenialActsCase
+from tests.support.host_denial_acts import HOLD_RECORD, STAMP, HostDenialActsCase, home_tree
 
 PLACE = ".local/share/place"
 
@@ -80,19 +81,36 @@ class HoldingAsideMatchesMain(HostDenialActsCase):
         self.assert_same(lambda home: a_folder(home, place), [self.step("move", place), self.step("put_back", place, keeps="no")])
 
     def test_what_was_moved_aside_is_put_back_as_main_puts_it_back(self):
-        cases = {"nothing held": (held(), "no"), "free": (held(f"{STAMP}"), "no"),
-                 "taken": (held(f"{STAMP}", free=False), "no"), "kept aside": (held(f"{STAMP}"), "yes"),
-                 "cannot tell": (held(f"{STAMP}"), "error"),
-                 "newest by name": (held(f"{STAMP}", f"{STAMP}-2", f"{STAMP}-10", "20250101T000000Z"), "no"),
-                 "no folder": (lambda home: None, "no"),
-                 "folder is a file": (lambda home: (home / ".local").write_text("x"), "no")}
-        for name, (prepare, keeps) in cases.items():
+        move, arrive = self.step("move", PLACE), self.step("arrive", PLACE)
+        back = {keeps: self.step("put_back", PLACE, keeps=keeps) for keeps in ("no", "yes", "error")}
+        cases = {"nothing held": (lambda home: (home / PLACE).parent.mkdir(parents=True), [back["no"]]),
+                 "free": (a_folder, [move, back["no"], back["no"]]), "taken": (a_folder, [move, arrive, back["no"]]),
+                 "kept aside": (a_folder, [move, back["yes"]]), "cannot tell": (a_folder, [move, back["error"]]),
+                 "the newest": (a_folder, [move, arrive, move, back["no"], back["no"]]),
+                 "newer than older ones": (lambda home: (held("20250101T000000Z")(home), a_folder(home)), [move, back["no"]]),
+                 "no folder": (lambda home: None, [back["no"]]),
+                 "folder is a file": (lambda home: (home / ".local").write_text("x"), [back["no"]])}
+        for name, (prepare, steps) in cases.items():
             with self.subTest(name):
-                self.assert_same(prepare, [self.step("put_back", PLACE, keeps=keeps)])
+                self.assert_same(prepare, steps)
 
-    def test_a_move_then_put_back_twice_answers_as_main(self):
-        self.assert_same(a_folder, [self.step("move", PLACE), self.step("put_back", PLACE, keeps="no"),
-                                    self.step("put_back", PLACE, keeps="no")])
+    def test_an_entry_beside_it_saw_did_not_move_is_left_where_main_puts_it_back(self):
+        sides = self.sides(held(STAMP), [self.step("put_back", PLACE, keeps="no")])
+        self.assertEqual(sides["main"][0]["steps"], ["put-back"])
+        self.assertEqual(sides["rust"][0]["steps"], ["not-put-back"])
+        self.wipe()
+        held(STAMP)(self.home)
+        self.assertEqual(sides["rust"][1], home_tree(self.home))
+
+    def test_the_record_names_what_was_moved_and_forgets_what_was_put_back(self):
+        self.wipe()
+        a_folder(self.home)
+        record = self.home / HOLD_RECORD
+        moved = self.rust_side([self.step("move", PLACE)], None, None)["steps"][0][0]
+        entries = json.loads(record.read_text())["entries"]
+        self.assertEqual([[entry["location"], entry["held"]] for entry in entries], [[str(self.home / PLACE), json.loads(moved)]])
+        self.assertEqual(self.rust_side([self.step("put_back", PLACE, keeps="no")], None, None)["steps"], ["put-back"])
+        self.assertEqual(json.loads(record.read_text())["entries"], [])
 
     @unittest.skipUnless(sys.platform == "linux", "chattr is Linux's")
     def test_the_administrator_s_unlock_is_decided_and_asked_as_main_s(self):

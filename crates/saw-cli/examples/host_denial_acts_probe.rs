@@ -15,6 +15,7 @@ mod probe {
     use saw_platform::env::Environment;
     use saw_platform::files::path_text;
     use saw_platform::host_denial::HostRights;
+    use saw_platform::sandbox::stores::Stores;
     use saw_platform::programs::{Finished, RunInvocation};
     use saw_utils::data_value::Value;
     use saw_utils::json::value_writing::dumps;
@@ -32,7 +33,7 @@ mod probe {
         PathBuf::from(std::ffi::OsString::from_vec(bytes))
     }
 
-    fn step(step: &Json, now: &Now, rights: &HostRights<'_>) -> Json {
+    fn step(step: &Json, now: &Now, rights: &HostRights<'_>, record: &Path) -> Json {
         let at = path(&step["path"]);
         match step["op"].as_str().unwrap_or_default() {
             "move" | "move_and_back" => {
@@ -41,13 +42,14 @@ mod probe {
                     let _ = std::fs::remove_dir_all(&at).or_else(|_| std::fs::remove_file(&at));
                     let _ = std::fs::create_dir(&at);
                 }
-                let moved = move_aside(&at, &held, now, rights);
+                let moved = move_aside(&at, &held, now, rights, record);
                 let back = match (&moved.held, step["op"] == "move_and_back") {
                     (Some(aside), true) => json!(put_back_this(&at, aside, &held.seen)),
                     _ => Json::Null,
                 };
                 json!([moved.held.as_deref().map_or(Json::Null, literal), moved.mismatch, back])
             }
+            "arrive" => json!(std::fs::create_dir(&at).is_ok()),
             "put_back" => {
                 let keeps = step["keeps"].as_str().unwrap_or_default().to_string();
                 let keeps_aside = move |_: &Path| match keeps.as_str() {
@@ -55,7 +57,7 @@ mod probe {
                     "error" => Err(io::Error::other("cannot tell")),
                     _ => Ok(false),
                 };
-                json!(put_back(&at, &keeps_aside).name())
+                json!(put_back(&at, &keeps_aside, record).name())
             }
             _ => {
                 let named_for = step["named_for"].as_str().map(|_| path(&step["named_for"]));
@@ -85,7 +87,7 @@ mod probe {
             Some(privileged) => HostRights { privileged, environment: &environment, run: scripted },
             None => HostRights::of_this_process(&environment),
         };
-        let done: Vec<Json> = request["steps"].as_array().into_iter().flatten().map(|each| step(each, &now, &rights)).collect();
+        let done: Vec<Json> = request["steps"].as_array().into_iter().flatten().map(|each| step(each, &now, &rights, &Stores::new(&environment).held_aside())).collect();
         json!({"steps": done, "asked": asked.into_inner()})
     }
 
