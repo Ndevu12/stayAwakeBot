@@ -84,9 +84,22 @@ impl Shelf {
     }
 }
 
+/// Judge a subject read in part with nothing found, narrowed to one part.
+pub fn judged_narrowed_to(part: &str) -> Judgement {
+    let whole = judged(&[], None);
+    let mut narrowed = judged_evidence(&[], None);
+    narrowed.narrowed_to = vec![part.to_string()];
+    assert_eq!(whole.outcome(), judge(narrowed.clone(), &[], &[]).outcome());
+    judge(narrowed, &[], &[])
+}
+
 /// Judge a subject. Takes the files that could not be read and the confidence of one finding, if
 /// any. Returns the judgement.
 pub fn judged(read_errors: &[&str], found: Option<Confidence>) -> Judgement {
+    judge(judged_evidence(read_errors, found), &[], &[])
+}
+
+fn judged_evidence(read_errors: &[&str], found: Option<Confidence>) -> Evidence {
     let by_matcher = found.map(|confidence| HashMap::from([("probe".to_string(), vec![finding(confidence)])])).unwrap_or_default();
     let evidence = Evidence {
         target: "probe".into(),
@@ -98,8 +111,9 @@ pub fn judged(read_errors: &[&str], found: Option<Confidence>) -> Judgement {
         merges_left_unchecked: Vec::new(),
         checkout: None,
         out_of_time: false,
+        narrowed_to: Vec::new(),
     };
-    judge(evidence, &[], &[])
+    evidence
 }
 
 fn finding(confidence: Confidence) -> Finding {

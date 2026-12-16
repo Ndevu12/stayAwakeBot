@@ -54,6 +54,7 @@ fn evidence(request: &Json) -> Evidence {
         merges_left_unchecked: texts(&found["merges_left_unchecked"]),
         checkout: checkout(&found["checkout"]),
         out_of_time: false,
+        narrowed_to: Vec::new(),
     }
 }
 

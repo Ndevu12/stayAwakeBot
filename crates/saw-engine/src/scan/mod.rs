@@ -89,6 +89,7 @@ impl LocalScan<'_> {
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
+        evidence.narrowed_to = planned.narrowed_to();
         let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
         let matchers = evidence.matcher_order.clone();
         let out_of_time = evidence.out_of_time;

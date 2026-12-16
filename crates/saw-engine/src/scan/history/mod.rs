@@ -111,6 +111,7 @@ impl LocalScan<'_> {
             merges_left_unchecked: round.merges_left_unchecked(),
             checkout: None,
             out_of_time: false,
+            narrowed_to: Vec::new(),
         };
         let judged = judge(evidence, self.allowlist, &self.signatures.every_signature());
         let confirmed = |finding: &&Finding| finding.confidence == Confidence::Confirmed && finding.commit_sha.as_deref().is_none_or(str::is_empty);

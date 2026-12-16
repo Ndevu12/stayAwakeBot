@@ -18,7 +18,7 @@ use saw_engine::ledger::record_file::{LoadProblem, UnreadableRecord};
 use saw_model::finding::Confidence;
 use saw_model::judgement::Outcome;
 use saw_platform::sandbox::Isolated;
-use support::clean_trees_shelf::{judged, Shelf};
+use support::clean_trees_shelf::{judged, judged_narrowed_to, Shelf};
 
 /// Give the sandbox a shelf's records and repositories lie in. Takes the shelf. Returns it.
 fn sandbox(shelf: &Shelf) -> &Isolated {
@@ -70,6 +70,20 @@ fn only_a_clean_judgement_with_every_part_read_is_recorded() {
     assert!(shelf.scanned_clean(&other, &key));
     assert!(written(&shelf.remember_not_clean(TreesRecord::ScanCache, &root)));
     assert!(!shelf.scanned_clean(&root, &key));
+}
+
+#[test]
+fn a_clean_judgement_of_less_than_the_whole_tree_is_never_recorded() {
+    let shelf = Shelf::new("narrowed", "cache");
+    let root = shelf.real("repository");
+    let key = shelf.key('e');
+    for part in ["the folder src", "the file src/a.js"] {
+        let narrowed = judged_narrowed_to(part);
+        assert_eq!(narrowed.outcome(), Outcome::Clean);
+        let done = shelf.remember_clean(TreesRecord::ScanCache, &root, &key, &narrowed);
+        assert!(done.problem.is_none() && matches!(done.written, Ok(false)), "{part}");
+        assert!(!shelf.scanned_clean(&root, &key));
+    }
 }
 
 #[test]
