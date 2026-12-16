@@ -62,11 +62,20 @@ pub fn loads(text: &str) -> Result<Value, JsonError> {
 /// a nesting of the caller's choosing. Takes the text and the most arrays and objects one may hold
 /// inside each other. Returns the value, or the error.
 pub fn loads_nested_at_most(text: &str, max_nesting: usize) -> Result<Value, JsonError> {
+    document_nested_at_most(text, max_nesting.min(MAX_NESTING))
+}
+
+/// Read a JSON document from text as `loads` reads it, however deeply its arrays and objects nest.
+pub fn loads_at_any_depth(text: &str) -> Result<Value, JsonError> {
+    document_nested_at_most(text, usize::MAX)
+}
+
+fn document_nested_at_most(text: &str, max_nesting: usize) -> Result<Value, JsonError> {
     let points: Vec<u32> = text.chars().map(u32::from).collect();
     if points.first() == Some(&0xfeff) {
         return Err(JsonError::decode("Unexpected UTF-8 BOM (decode using utf-8-sig)", &points, 0));
     }
-    parser::document(&points, max_nesting.min(MAX_NESTING))
+    parser::document(&points, max_nesting)
 }
 
 /// Read a JSON document from bytes as `json.loads` reads bytes, its encoding told from its first
