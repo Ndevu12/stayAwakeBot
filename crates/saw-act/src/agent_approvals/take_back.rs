@@ -41,7 +41,7 @@ fn restored(text: &str, rules: &[Value], keys: Option<&Value>) -> Result<Option<
         if matches!(value, Value::Null) {
             continue;
         }
-        // A key holding a lone surrogate never matches UTF-8 text, so its entry stays in the record.
+        // A key holding a lone surrogate never matches UTF-8 text.
         stepped = match (key.as_text(), literal(&value)) {
             (Some(key), Some(written)) => set_scalar(held, key, &written)?,
             _ => None,
