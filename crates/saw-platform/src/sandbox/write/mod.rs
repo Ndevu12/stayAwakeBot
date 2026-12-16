@@ -100,6 +100,11 @@ pub fn read_back(where_: &Path, limit: u64, at_a_link: AtALink) -> Option<Vec<u8
     folder.read_regular(&name, limit)
 }
 
+/// Remove a file saw wrote, or a link itself, leaving any folder at the name in place.
+pub fn remove_file(where_: &Path) -> io::Result<()> {
+    std::fs::remove_file(where_)
+}
+
 /// Make a folder and every missing folder above it. Takes the folder and its mode, or none.
 /// Returns nothing, or why it was not made.
 pub fn make_folder(where_: &Path, mode: Option<u32>) -> Result<(), WriteError> {

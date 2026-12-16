@@ -174,6 +174,8 @@ registered! {
     .given_saw_settings();
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
+    /// Read the folder the operator's global settings name for new repositories' templates.
+    CONFIG_GLOBAL_TEMPLATE_DIR = operator_config("config", &[Fixed("--global"), Fixed("--includes"), Fixed("--get"), Fixed("init.templateDir")]);
     /// List the operator's settings a pattern matches, with their scopes and files.
     OPERATOR_SETTINGS = operator_config("config", &[Fixed("--show-origin"), Fixed("--show-scope"), Fixed("-z"), Fixed("--get-regexp"), Fixed("--"), Value(Pattern)])
         .under_operator_environment();

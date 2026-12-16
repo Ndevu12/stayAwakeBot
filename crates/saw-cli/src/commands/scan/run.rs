@@ -29,12 +29,10 @@ use super::delivery::files_asked;
 use super::local::scan_in;
 use super::progress::RunProgress;
 use super::remote::{NO_REMOTE_HISTORY, remote_asked};
-use super::unported::first_unported;
 use crate::arguments::{Parsed, Value};
 
 pub(super) const INFECTED: u8 = 1;
 pub(super) const REFUSED: u8 = 2;
-pub(super) const NOT_PORTED: u8 = 3;
 pub(super) const DID_NOT_RUN: u8 = 4;
 
 /// What a `saw scan` run needs from the program that starts it.
@@ -86,10 +84,6 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream
     if remote_asked(parsed) && parsed.flag("history") {
         writeln!(err, "{NO_REMOTE_HISTORY}")?;
         return Ok(REFUSED);
-    }
-    if let Some(option) = first_unported(parsed) {
-        writeln!(err, "saw scan: {option} is not yet available in this build")?;
-        return Ok(NOT_PORTED);
     }
     let working_folder = std::env::current_dir()?;
     let installed_with = recorded_hook_install(&hook_install_record(needs.environment)).and_then(|install| install.config).map(PathBuf::from);

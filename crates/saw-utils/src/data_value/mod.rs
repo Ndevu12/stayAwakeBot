@@ -8,6 +8,7 @@ use crate::encodings::surrogate_text::{SurrogateStr, SurrogateText, replacing_su
 
 mod exact_form;
 mod document;
+mod equality;
 mod release;
 mod repr;
 mod serialization;
