@@ -37,7 +37,7 @@ pub fn take_back(record: &Path) -> Result<EditorsTakenBack, PassStopped> {
         let (Some(path), Some(key)) = (entry.get("path").and_then(|path| path.to_surrogate_text()), entry.get("key").and_then(|key| key.to_surrogate_text())) else {
             continue;
         };
-        let label = format!("{}: {}", path.with_surrogates_replaced(), key.with_surrogates_replaced());
+        let label = SurrogateText::from_code_points([path.code_points(), ": ".chars().map(u32::from).collect(), key.code_points()].concat());
         let at: Vec<SurrogateText> = match entry.get("at").as_ref().and_then(Value::as_list) {
             Some(names) if !names.is_empty() => names.iter().map(|name| name_of(&name)).collect(),
             _ => vec![key.clone()],

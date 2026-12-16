@@ -22,6 +22,9 @@ use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::value_writing::dumps;
 use saw_platform::sandbox::stores::Stores;
+use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::json::value_writing::dumps;
 use saw_utils::jsonc::editing::{set_member, set_value, value_at, Edit};
 
 fn text<'r>(request: &'r Json, field: &str) -> &'r str {
@@ -35,7 +38,8 @@ fn corrected(done: &EditorsCorrected) -> Json {
 }
 
 fn taken_back(back: &EditorsTakenBack) -> Json {
-    json!({"restored": back.restored, "kept": back.kept, "failed": back.failed, "unreadable_record": back.unreadable_record,
+    let literals = |labels: &[SurrogateText]| labels.iter().map(|label| dumps(&Value::text(label.clone())).unwrap_or_default()).collect::<Vec<_>>();
+    json!({"restored": literals(&back.restored), "kept": literals(&back.kept), "failed": literals(&back.failed), "unreadable_record": back.unreadable_record,
            "record_not_updated": back.record_not_updated, "done": back.done()})
 }
 

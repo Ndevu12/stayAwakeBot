@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 const GIVEN_BACK: u8 = 0;
 const NOT_ALL_GIVEN_BACK: u8 = 3;
 
@@ -56,9 +58,9 @@ impl EditorsCorrected {
 /// What putting the editor settings back did, each change named by its file and key.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EditorsTakenBack {
-    pub restored: Vec<String>,
-    pub kept: Vec<String>,
-    pub failed: Vec<String>,
+    pub restored: Vec<SurrogateText>,
+    pub kept: Vec<SurrogateText>,
+    pub failed: Vec<SurrogateText>,
     pub unreadable_record: bool,
     pub record_not_updated: bool,
 }
