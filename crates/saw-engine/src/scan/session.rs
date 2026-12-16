@@ -17,6 +17,7 @@ use saw_platform::deadline::{Deadline, reached};
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Sandbox;
+use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Moment, panic_text, run_ordered_told};
 use saw_platform::workers::resolve_jobs;
@@ -131,6 +132,16 @@ impl ScanSession {
             deadline: self.deadline,
             auditors: &self.auditors,
         }
+    }
+
+    /// Return the git handle the run asks with, which runs no repository's hooks.
+    pub fn git(&self) -> &Git {
+        &self.git
+    }
+
+    /// Return the places saw keeps its stores for this run.
+    pub fn stores(&self) -> Stores<'_> {
+        self.sandbox.stores()
     }
 
     /// Return the run's scratch area, where it keeps what it gives the operator.

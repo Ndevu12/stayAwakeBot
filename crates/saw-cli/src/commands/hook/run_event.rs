@@ -1,0 +1,158 @@
+//! `saw hook run`: judges the repository a git hook runs in on the engine, prints what it found as
+//! main's hook prints it, and records a clean judgement of a tree that holds its commit.
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
+use saw_engine::judge::Judgement;
+use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, remember_clean, remember_not_clean, scanned_clean};
+use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyRequest, Switches, resolve, signature_words};
+use saw_engine::records::Records;
+use saw_engine::scan::ScanSession;
+use saw_git::blob_copies::top_level;
+use saw_git::repository_queries::RepositoryQueries;
+use saw_git::working_tree::{head_commit, holds_its_commit};
+use saw_model::judgement::GapKind;
+use saw_model::scan_report::ScanResult;
+use saw_platform::deadline::{Deadline, finished_before_deadline};
+use saw_platform::env::Environment;
+use saw_platform::programs::auditors::AuditorPrograms;
+use saw_present::hook_messages::{HookReport, Told};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::local_time::Now;
+use saw_utils::safe_text::plain;
+use saw_utils::shell_words::shell_quoted;
+
+use crate::arguments::Parsed;
+
+/// The events whose checkout the hook judges.
+const JUDGED_EVENTS: [&str; 3] = ["post-checkout", "post-merge", "post-rewrite"];
+
+/// The commit a checkout names for a repository that had none before: a clone.
+const NO_COMMIT: &str = "0000000000000000000000000000000000000000";
+
+/// The most characters a hook shows of the repository's folder.
+const FOLDER_LIMIT: usize = 4096;
+
+/// What a hook run needs from the system it runs on.
+pub struct HookRun<'a> {
+    pub environment: &'a Environment,
+    pub now: Now,
+    pub auditors: Arc<dyn AuditorPrograms>,
+    pub colour: bool,
+}
+
+/// Run a hook event, giving 0 for nothing to report, 1 infected, 2 not verified, or None for an event
+/// not yet run on the engine.
+pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<u8> {
+    if needs.environment.hook_disabled() {
+        return Some(0);
+    }
+    let event = parsed.text("event").unwrap_or_default();
+    if event == "pre-push" {
+        return None;
+    }
+    if !JUDGED_EVENTS.contains(&event) {
+        return Some(0);
+    }
+    let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judged_event(parsed, event, needs, err)));
+    Some(match judged {
+        Ok(Ok(status)) => status,
+        _ => {
+            let report = HookReport { shown: "", quoted_root: "", colour: needs.colour };
+            let _ = write!(err, "{}", report.did_not_finish());
+            2
+        }
+    })
+}
+
+fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
+    let working_folder = std::env::current_dir()?;
+    let Some(policy) = operator_policy(parsed, needs.environment, &working_folder, err)? else { return Ok(2) };
+    let deadline = Deadline::after_seconds(needs.environment.hook_timeout(Some(event)));
+    let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
+    let git = session.git();
+    let Some(root) = top_level(&RepositoryQueries::new(git, None, &working_folder)).and_then(|named| folder_named(&named)) else { return Ok(0) };
+    let queries = RepositoryQueries::new(git, None, &root);
+    let head = head_commit(&queries);
+    let args = parsed.list("args");
+    let file_checkout = event == "post-checkout" && args.get(2).map(String::as_str) != Some("1");
+    let from_settings = parsed.flag("from_settings");
+    let stores = session.stores();
+    let records_folder = stores.records_folder();
+    let records = Records::new(&records_folder, git);
+    let key = head.as_deref().filter(|_| !file_checkout).and_then(|head| clean_key(&policy, head, &stores.advisories()));
+    if key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key)) {
+        return Ok(0);
+    }
+    let display = root.to_string_lossy().replace(&*session.home().to_string_lossy(), "~");
+    let shown = plain(&SurrogateText::from(display.as_str()), FOLDER_LIMIT);
+    let quoted_root = shell_quoted(&plain(&SurrogateText::from(root.to_string_lossy().as_ref()), FOLDER_LIMIT));
+    let report = HookReport { shown: &shown, quoted_root: &quoted_root, colour: needs.colour };
+    let run = session.local_run(&policy, false);
+    let plan = run.plan(&[root.to_string_lossy().into_owned()]).map_err(|unread| io::Error::other(unread.to_string()))?;
+    let Some(target) = plan.targets.first() else { return Ok(0) };
+    let Some(judged) = finished_before_deadline(|| run.judged(target, &display)).filter(|judged| !cut_short(judged) || infected(judged)) else {
+        write!(err, "{}", report.not_fully_scanned())?;
+        return Ok(2);
+    };
+    if key.is_some() && !from_settings {
+        let _ = remember_not_clean(&records, &stores, TreesRecord::ScanCache, &root);
+    }
+    let result = ScanResult::from(&judged);
+    if let Some((told, text)) = report.told(&result, &result.findings, &signature_words()) {
+        write!(err, "{text}")?;
+        return Ok(match told {
+            Told::Infected => 1,
+            Told::NotVerified => 2,
+            Told::ToReview => 0,
+        });
+    }
+    let Some(head) = head else { return Ok(0) };
+    if holds_its_commit(&queries, &root, &head) == Some(true) {
+        let which = if from_settings { TreesRecord::SettingsScans } else { TreesRecord::ScanCache };
+        if let Some(key) = &key {
+            let _ = remember_clean(&records, &stores, which, &root, key, &judged);
+        }
+        if event == "post-checkout" && args.first().map(String::as_str) == Some(NO_COMMIT) {
+            write!(err, "{}", report.scanned_clean())?;
+        }
+    }
+    Ok(0)
+}
+
+fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &Path, err: &mut dyn Write) -> io::Result<Option<Policy>> {
+    let installed_with = recorded_hook_install(&hook_install_record(environment)).and_then(|install| install.config).map(PathBuf::from);
+    let resolution = resolve(&PolicyRequest {
+        named_config: parsed.text("config").map(Path::new),
+        installed_with: installed_with.as_deref(),
+        working_folder,
+        acts_on: "the current repository",
+        switches: Switches::default(),
+    });
+    for notice in &resolution.notices {
+        writeln!(err, "{notice}")?;
+    }
+    Ok(resolution.policy)
+}
+
+fn clean_key(policy: &Policy, head: &str, advisories: &Path) -> Option<CleanKey> {
+    let fingerprint = policy.fingerprint(&BuildIdentity::of_this_build()?, &AdvisoryDatabase::in_folder(advisories))?;
+    CleanKey::of(head, Some(&fingerprint))
+}
+
+fn folder_named(named: &[u8]) -> Option<PathBuf> {
+    let text = String::from_utf8(named.to_vec()).ok()?;
+    let folder = text.trim_end_matches(['\n', '\r']);
+    (!folder.is_empty()).then(|| PathBuf::from(folder))
+}
+
+fn cut_short(judged: &Judgement) -> bool {
+    judged.coverage().gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime)
+}
+
+fn infected(judged: &Judgement) -> bool {
+    ScanResult::from(judged).infected()
+}
