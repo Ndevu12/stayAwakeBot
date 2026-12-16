@@ -107,7 +107,7 @@ impl Target for LocalTarget<'_> {
 
     fn git_history(&self) -> Option<HistoryView<'_>> {
         let history = self.history.as_ref()?;
-        Some(HistoryView { history, merge_scope: None, exclude_dirs: self.options.exclude_dirs.iter().cloned().collect() })
+        Some(HistoryView { history, merge_scope: self.merge_scope.clone(), exclude_dirs: self.options.exclude_dirs.iter().cloned().collect() })
     }
 
     fn record_history_note(&self, note: HistoryNote) {

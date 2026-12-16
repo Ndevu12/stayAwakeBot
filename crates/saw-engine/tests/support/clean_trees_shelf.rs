@@ -71,6 +71,10 @@ impl Shelf {
         clean_trees::remember_not_clean(&self.records(), &self.stores(), which, root)
     }
 
+    pub fn recorded_clean_commit(&self, root: &Path) -> Option<String> {
+        clean_trees::recorded_clean_commit(&self.records(), &self.stores(), root, &self.policy)
+    }
+
     pub fn scanned_clean(&self, root: &Path, key: &CleanKey) -> bool {
         clean_trees::scanned_clean(&self.records(), &self.stores(), root, key)
     }
@@ -84,9 +88,29 @@ impl Shelf {
     }
 }
 
+/// Judge the changes after a commit with nothing found.
+pub fn judged_changes_since(commit: &str) -> Judgement {
+    let mut evidence = judged_evidence(&[], None);
+    evidence.changes_since = Some(commit.to_string());
+    judge(evidence, &[], &[])
+}
+
+/// Judge a subject read in part with nothing found, narrowed to one part.
+pub fn judged_narrowed_to(part: &str) -> Judgement {
+    let whole = judged(&[], None);
+    let mut narrowed = judged_evidence(&[], None);
+    narrowed.narrowed_to = vec![part.to_string()];
+    assert_eq!(whole.outcome(), judge(narrowed.clone(), &[], &[]).outcome());
+    judge(narrowed, &[], &[])
+}
+
 /// Judge a subject. Takes the files that could not be read and the confidence of one finding, if
 /// any. Returns the judgement.
 pub fn judged(read_errors: &[&str], found: Option<Confidence>) -> Judgement {
+    judge(judged_evidence(read_errors, found), &[], &[])
+}
+
+fn judged_evidence(read_errors: &[&str], found: Option<Confidence>) -> Evidence {
     let by_matcher = found.map(|confidence| HashMap::from([("probe".to_string(), vec![finding(confidence)])])).unwrap_or_default();
     let evidence = Evidence {
         target: "probe".into(),
@@ -97,8 +121,11 @@ pub fn judged(read_errors: &[&str], found: Option<Confidence>) -> Judgement {
         coverage_notes: Vec::new(),
         merges_left_unchecked: Vec::new(),
         checkout: None,
+        out_of_time: false,
+        narrowed_to: Vec::new(),
+        changes_since: None,
     };
-    judge(evidence, &[], &[])
+    evidence
 }
 
 fn finding(confidence: Confidence) -> Finding {

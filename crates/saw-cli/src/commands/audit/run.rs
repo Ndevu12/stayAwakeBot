@@ -2,12 +2,15 @@
 //! and the exit status the rotation verdict and the checks that did not answer give.
 
 use std::io::{self, Write};
+use std::path::PathBuf;
 
 use saw_domains::host::audit::report::audit_report;
 use saw_domains::host::audit::{audit_ending, run_check, AuditEnding, AuditSession, BranchToCheck, HostAudit};
 use saw_domains::host::document::as_document;
 use saw_domains::host::live_processes::live_process_scope_note;
+use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_domains::host::models::HygieneIssue;
+use saw_engine::policy::{resolve, Policy, PolicyRequest, Switches};
 use saw_platform::env::Environment;
 use saw_platform::network::github::sign_in::{no_credential_hint, SignIn};
 use saw_platform::network::Fetch;
@@ -81,7 +84,16 @@ fn audited(parsed: &Parsed, needs: &AuditRun, events: &ProgressEvents<'_>, strea
     }
     let asked = LiveOutputAsked { on: parsed.flag("force_stream"), off: parsed.flag("no_stream") };
     let live = |on_a_terminal: bool| live_output_on(asked, environment_asked(env), on_a_terminal);
-    let session = AuditSession::open(env.clone(), needs.now, verify)?;
+    let policy = match host_policy(env)? {
+        Ok(policy) => policy,
+        Err(notices) => {
+            for notice in notices {
+                writeln!(stream.writer(), "{notice}")?;
+            }
+            return Ok(DID_NOT_RUN);
+        }
+    };
+    let session = AuditSession::open(env.clone(), needs.now, policy, verify)?;
     let verifier = session.verifier();
     let host_audit = HostAudit {
         env: session.env(),
@@ -125,4 +137,14 @@ fn audited(parsed: &Parsed, needs: &AuditRun, events: &ProgressEvents<'_>, strea
         AuditEnding::IssuesFound => ISSUES_FOUND,
         AuditEnding::Passed => 0,
     })
+}
+
+/// Resolve the policy the host checks judge under from the config saw's hooks were installed with,
+/// through the reader every command uses, or give the notices that refused it.
+pub(crate) fn host_policy(env: &Environment) -> io::Result<Result<Policy, Vec<String>>> {
+    let working_folder = std::env::current_dir()?;
+    let installed_with = recorded_hook_install(&hook_install_record(env)).and_then(|install| install.config).map(PathBuf::from);
+    let request = PolicyRequest { named_config: None, installed_with: installed_with.as_deref(), working_folder: &working_folder, acts_on: "the host", switches: Switches::default() };
+    let resolution = resolve(&request);
+    Ok(resolution.policy.ok_or(resolution.notices))
 }

@@ -7,6 +7,7 @@ use saw_domains::host::live_code::erlang_port::port_programs_from_text;
 use saw_domains::host::live_code::{LiveCodeFindings, LiveCodeFinder};
 use saw_domains::host::live_processes::check_live_processes;
 use saw_domains::host::outcome::CheckStopped;
+use saw_engine::policy::packaged_signatures;
 use saw_platform::processes::program_gone::program_is_gone;
 use saw_platform::processes::{Identity, Process, Snapshot};
 use saw_utils::json::writing::{Style, to_string};
@@ -24,7 +25,7 @@ fn identity_from(value: &Value) -> Option<Identity> {
         uid: value["uid"].as_i64().unwrap_or_default(),
         start_time: value["start_time"].as_i64().unwrap_or_default(),
         zombie: value["zombie"].as_bool().unwrap_or(false),
-        held_uids: Vec::new(),
+        held_uids: Vec::new(), hold: Default::default(),
     })
 }
 
@@ -56,7 +57,7 @@ fn found_json(findings: &Result<LiveCodeFindings, CheckStopped>) -> Value {
 /// Build a finder. Takes the pids whose program is gone and the short names by pid, or null to ask
 /// this system. Returns it.
 fn finder_for(gone: &Value, names: &Value) -> LiveCodeFinder {
-    let shipped = LiveCodeFinder::for_this_host().expect("the shipped signatures load");
+    let shipped = LiveCodeFinder::for_this_host(&packaged_signatures().expect("the shipped signatures load"));
     let shipped = match gone.as_array() {
         None => shipped,
         Some(pids) => {

@@ -11,6 +11,7 @@ use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
 use saw_cli::commands::audit::{self, AuditRun};
 use saw_cli::commands::scan::signed_out;
+use saw_domains::host::mechanism::git_hooks::hook_install_record;
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::programs::Runner;
 use saw_platform::sandbox::Isolated;
@@ -148,4 +149,66 @@ fn a_global_template_whose_name_is_not_utf8_has_its_hooks_checked() {
     let isolated = Isolated::new("audit-template-bytes").unwrap();
     with_a_global_template_named(&isolated, b"template-\xff");
     assert_eq!(template_hook_findings(&isolated), ["autorun-unattributed-foothold"]);
+}
+
+/// An operator's signature database: a content loader, a lifecycle-hook dropper and the installed
+/// package audit that reads the hooks, each named only here.
+const OPERATOR_SIGNATURES: &str = r#"version: 1
+signatures:
+  - id: operator-probe-loader
+    category: code-loader
+    severity: critical
+    matcher: content
+    pattern: 'operatorprobeloader'
+    description: "An operator's loader marker"
+    shown_as: "an operator's loader marker"
+    confidence: confirmed
+  - id: operator-probe-dropper
+    category: worm-propagation
+    severity: critical
+    matcher: npm-manifest
+    pattern: '\boperatorprobedropper\b'
+    description: "An operator's dropper"
+    shown_as: "an operator's dropper"
+    confidence: confirmed
+    runs_on_this_machine: true
+  - id: installed-lifecycle-hook
+    category: supply-chain-dep
+    severity: critical
+    matcher: installed-package-audit
+    description: "An installed package's lifecycle hook runs an operator's dropper"
+    shown_as: "an installed package whose install script runs a payload"
+    confidence: confirmed
+    runs_on_this_machine: true
+"#;
+
+/// Record saw's hooks installed with a config naming the operator's signature database.
+fn with_operator_signatures(isolated: &Isolated) {
+    let signatures = isolated.file("operator/signatures.yml", OPERATOR_SIGNATURES.as_bytes()).unwrap();
+    let config = isolated.file("operator/security.yml", format!("settings:\n  signatures_path: {}\n", signatures.display()).as_bytes()).unwrap();
+    let record = hook_install_record(isolated.sandbox().env());
+    fs::create_dir_all(record.parent().unwrap()).unwrap();
+    let saw = isolated.root().join("bin").join("saw");
+    fs::write(&record, serde_json::json!({"saw": saw.display().to_string(), "config": config.display().to_string()}).to_string()).unwrap();
+}
+
+#[test]
+fn verify_judges_a_suspect_folder_with_the_operators_signatures() {
+    let isolated = Isolated::new("audit-operator-verify").unwrap();
+    isolated.file("home/.node_modules/probe/index.js", b"module.exports = 'operatorprobeloader';\n").unwrap();
+    with_operator_signatures(&isolated);
+    let (out, err, _) = audit_of(&isolated, &["--verify", "--json"]);
+    let document: Json = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));
+    assert!(ids_of(&document).contains(&"host-artifact-content-infected"), "{out}{err}");
+}
+
+#[test]
+fn the_global_install_tree_is_judged_with_the_operators_signatures() {
+    let isolated = Isolated::new("audit-operator-global-tree").unwrap();
+    let prefix = isolated.root().join("prefix");
+    isolated.file("prefix/lib/node_modules/probe/package.json", br#"{"name": "probe", "version": "1.0.0", "scripts": {"postinstall": "node operatorprobedropper.js"}}"#).unwrap();
+    isolated.file("home/.npmrc", format!("prefix = {}\n", prefix.display()).as_bytes()).unwrap();
+    with_operator_signatures(&isolated);
+    let (out, err, _) = audit_of(&isolated, &["--json"]);
+    assert!(out.contains("An installed package's lifecycle hook runs an operator's dropper"), "{out}{err}");
 }

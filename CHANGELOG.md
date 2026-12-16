@@ -14,14 +14,29 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build of `saw hook run` judges the whole repository after a clone, a pull, a branch switch or a
+  rebase, and reports a payload the commit already held, with main's words.
+- Once a repository is judged clean, the Rust build's `saw hook run` reads only the files changed and the
+  merges made since that commit.
+- The Rust build's `saw hook run` answers once per git command: the same event run twice gives its first
+  outcome, and a warning never names again a finding the command already showed.
 - `saw db status --json` prints the advisory database's health for a program to read: its snapshot,
   age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
   verdict, and the command to retry.
+- `saw guard check` and `saw guard drift` report on each repository's worm gate in the rebuilt saw,
+  and drift opens, refreshes and closes its tracking issue as before.
 - The Rust build of `saw audit` runs every host check and ends with the rotation-safety verdict, as
   text or `--json`; `--verify` content-checks what a finding points to.
+- In the Rust build, `saw audit` judges running code, the globally installed packages and the
+  folders `--verify` reads with the signatures of the config saw's hooks were installed with, your
+  own signature database included.
 
 ### Changed
+- In the Rust build, `saw watch`, `saw watch stop` and `saw watch status` work as before: the
+  watcher stops only code saw has identified and tells you through the system's notifications and
+  its daily report. After each pass it keeps the editor and agent
+  controls in place; run `saw harden` to keep the rest in place.
 - `saw harden --take-back --ide` now runs in the single `saw` program; the editor settings it
   puts back, the ones it leaves for `saw audit`, and what it prints are the same as before.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
@@ -32,6 +47,8 @@ reader, not the mechanism or the weakness it closed.
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
 - A relative `signatures_path` in your config is now read from the config's own folder, never from
   the folder saw scans.
+- When `saw scan --deadline` stops a target part way, the target is judged on what the scan had
+  already found, beside the deadline error, so a finding made before the cut is no longer dropped.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
 - The live-code check reports a running process it could not examine on its own and still checks
   every other process, and it finds a program gone from disk that runs with no arguments or hides them.

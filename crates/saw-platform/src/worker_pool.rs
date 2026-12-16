@@ -1,5 +1,6 @@
 //! Runs a piece of work over each item of a list on worker threads pulling from one queue until a
-//! deadline: each item's value kept in the list's order, a panicking or late item given its own.
+//! deadline: each item's value kept in the list's order, a panicking item or one the deadline
+//! stopped given its own.
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -7,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 
-use crate::deadline::Deadline;
+use crate::deadline::{Deadline, reached};
 
 /// The stack each worker thread gets, at least the main thread's on every OS.
 const WORKER_STACK_BYTES: usize = 8 << 20;
@@ -28,7 +29,7 @@ pub trait Work<Item> {
     /// Give the value of an item whose work panicked, from the text the panic carried, None for none.
     fn stopped(&self, item: &Item, why: Option<String>) -> Self::Value;
 
-    /// Give the value of an item the deadline reached before its work finished or began.
+    /// Give the value of an item the deadline reached before its work began, or ended its work.
     fn past_deadline(&self, item: &Item) -> Self::Value;
 }
 
@@ -40,10 +41,10 @@ pub enum Moment<'v, Value> {
 }
 
 /// What a worker tells the thread that runs the sweep: an item's work began, or its value, None
-/// for an item the deadline reached.
+/// for an item the deadline reached, and whether it came back before the deadline.
 enum Told<Value> {
     Started(usize),
-    Done(usize, Option<Value>),
+    Done(usize, Option<Value>, bool),
 }
 
 /// Run work over each item on this thread, in order, until a deadline, calling `finished` as each
@@ -95,7 +96,7 @@ where
                     let in_time = value_in_time(work, &mut state, item, deadline, || {
                         let _ = sender.send(Told::Started(index));
                     });
-                    if sender.send(Told::Done(index, in_time)).is_err() {
+                    if sender.send(Told::Done(index, in_time, !deadline.passed())).is_err() {
                         break;
                     }
                 }
@@ -108,8 +109,8 @@ where
         for message in finishing {
             match message {
                 Told::Started(index) => told(Moment::Started(index)),
-                Told::Done(index, in_time) => {
-                    if let Some(value) = &in_time {
+                Told::Done(index, in_time, before_the_deadline) => {
+                    if let Some(value) = in_time.as_ref().filter(|_| before_the_deadline) {
                         told(Moment::Finished(index, value));
                     }
                     values[index] = Some(in_time.unwrap_or_else(|| work.past_deadline(&items[index])));
@@ -141,7 +142,9 @@ type WorkerState<S> = Option<Result<S, Option<String>>>;
 fn value_finished<Item, W: Work<Item>>(work: &W, state: &mut WorkerState<W::State>, item: &Item, deadline: Deadline, index: usize, told: &mut impl FnMut(Moment<'_, W::Value>)) -> W::Value {
     match value_in_time(work, state, item, deadline, || told(Moment::Started(index))) {
         Some(value) => {
-            told(Moment::Finished(index, &value));
+            if !deadline.passed() {
+                told(Moment::Finished(index, &value));
+            }
             value
         }
         None => work.past_deadline(item),
@@ -149,19 +152,20 @@ fn value_finished<Item, W: Work<Item>>(work: &W, state: &mut WorkerState<W::Stat
 }
 
 /// Run the work on one item, calling `started` first, giving the stopped value for a panic in the
-/// work or the worker's state, and None for an item the deadline reached first.
+/// work or the worker's state, and None for an item the deadline reached before it began or ended.
 fn value_in_time<Item, W: Work<Item>>(work: &W, state: &mut WorkerState<W::State>, item: &Item, deadline: Deadline, started: impl FnOnce()) -> Option<W::Value> {
     if deadline.passed() {
         return None;
     }
     started();
     let ran = match state.get_or_insert_with(|| state_of(work)) {
-        Ok(state) => catch_unwind(AssertUnwindSafe(|| work.run(state, item))).map_err(|carried| panic_text(&*carried)),
+        Ok(state) => match catch_unwind(AssertUnwindSafe(|| work.run(state, item))) {
+            Ok(value) => Ok(value),
+            Err(carried) if reached(&*carried) => return None,
+            Err(carried) => Err(panic_text(&*carried)),
+        },
         Err(why) => Err(why.clone()),
     };
-    if deadline.passed() {
-        return None;
-    }
     Some(ran.unwrap_or_else(|why| work.stopped(item, why)))
 }
 

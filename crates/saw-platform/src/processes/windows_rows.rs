@@ -22,7 +22,7 @@ impl Row {
     /// Return the identity this row describes.
     pub fn identity(&self) -> Identity {
         let held = if self.uid >= 0 { vec![self.uid] } else { Vec::new() };
-        Identity { pid: self.pid, ppid: self.ppid, uid: self.uid, start_time: self.start, zombie: false, held_uids: held }
+        Identity { pid: self.pid, ppid: self.ppid, uid: self.uid, start_time: self.start, zombie: false, held_uids: held, hold: Default::default() }
     }
 }
 

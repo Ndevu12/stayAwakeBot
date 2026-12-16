@@ -10,7 +10,7 @@ use saw_utils::data_value::{Shared, Value};
 
 use super::local::Scanned;
 use super::progress::{RunProgress, remote_scans_told};
-use super::remote_targets::{NamedOnLine, remote_scope, resolved_repositories};
+use crate::commands::remote_targets::{NamedOnLine, remote_scope, resolved_repositories};
 use super::run::{REFUSED, ScanRun};
 use crate::arguments::Parsed;
 

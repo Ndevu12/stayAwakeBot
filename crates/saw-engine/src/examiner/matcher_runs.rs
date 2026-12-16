@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use saw_detect::matchers::{FilePath, Matcher, MatcherError, Target};
 use saw_detect::signatures::{Signature, Signatures};
 use saw_git::stalls_recorded;
+use saw_platform::deadline::finished_before_deadline;
 use saw_model::finding::Finding;
 
 use crate::examiner::matchers::MatcherSet;
@@ -31,30 +32,37 @@ pub trait Examined: Target + Sized {
     fn is_set_aside(&self, name: &FilePath) -> bool;
 }
 
-/// What the matchers found in a target: each matcher's findings, and the matchers in the order the
-/// signatures name them.
+/// What the matchers found in a target: each matcher's findings, the matchers in the order the
+/// signatures name them, and whether the deadline stopped them before the last one ended.
 pub struct MatcherFindings {
     pub order: Vec<String>,
     pub by_matcher: HashMap<String, Vec<Finding>>,
+    pub out_of_time: bool,
 }
 
-/// Run every matcher the signatures name over a target, recording each git command a pass did not
-/// run under the matcher's name. Takes the target, the matchers and the signatures. Returns them.
+/// Run each matcher the signatures name over a target until its deadline, giving what each one that
+/// ended found and recording under its name each git command its pass did not run.
 pub fn run_matchers<T: Examined>(target: &T, matchers: &MatcherSet, signatures: &Signatures) -> MatcherFindings {
     let order: Vec<String> = signatures.groups().iter().map(|(name, _)| name.clone()).collect();
     let mut by_matcher = HashMap::new();
     let mut whole: Option<Option<T>> = None;
     for name in &order {
-        target.deadline().stop_if_passed();
+        if target.deadline().passed() {
+            return MatcherFindings { order, by_matcher, out_of_time: true };
+        }
         let Some(matcher) = matchers.get(name) else { continue };
         let reads = if matcher.partitionable() { target } else { whole.get_or_insert_with(|| target.unnarrowed()).as_ref().unwrap_or(target) };
-        let (found, stalled) = stalls_recorded(|| findings_of(matcher, reads, signatures.for_matcher(name)));
+        let mark = reads.mark();
+        let Some((found, stalled)) = finished_before_deadline(|| stalls_recorded(|| findings_of(matcher, reads, signatures.for_matcher(name)))) else {
+            reads.rewind(mark);
+            return MatcherFindings { order, by_matcher, out_of_time: true };
+        };
         for why in stalled {
             reads.record_unread(format!("{name}: {why}"));
         }
         by_matcher.insert(name.clone(), found);
     }
-    MatcherFindings { order, by_matcher }
+    MatcherFindings { order, by_matcher, out_of_time: false }
 }
 
 /// Run one matcher over a target, setting aside each file it cannot read and running it again.
