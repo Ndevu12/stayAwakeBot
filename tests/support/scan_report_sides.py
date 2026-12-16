@@ -1,10 +1,12 @@
 """Runs one `saw scan` line with main and with the Rust probe, each on a fresh output folder, and requires the same
 streams, exit status and files. The lines a scan of several targets prints once each target finishes may come in
 another order on each side: each side's must count up from one, and they are compared in sorted order. A warning
-starts with the toolkit's icon in the rebuild where main prints its emoji, and main's is relabelled to match."""
+starts with the toolkit's icon in the rebuild where main prints its emoji, and main's is relabelled to match. A case
+that scripts GitHub's answers gets them on both sides, and the requests each side sent are compared too."""
 from __future__ import annotations
 
 import re
+from unittest import mock
 
 from tests.support.isolation import environment_for
 from tests.support.scan_report_runs import entries, environment, kept_by_purpose, mains_run, reset, rusts_run
@@ -31,11 +33,12 @@ class BothSides:
     `kept_home` and `probe`."""
 
     def both(self, *argv: str, extra: dict = None, prepare=None, relabel: bool = True, any_order: bool = False,
-             normalise=None) -> dict:
+             normalise=None, answers: list = None) -> dict:
         """Run main's `saw scan` and the Rust one on a fresh output folder each, and require the same streams,
         exit status and files. Takes the arguments, the case's variables, what to put in the output folder first,
-        whether to relabel main's Markdown, whether target lines may come in any order, and what rewrites each
-        side's standard error before the sides are compared. Returns main's run."""
+        whether to relabel main's Markdown, whether target lines may come in any order, what rewrites each
+        side's standard error before the sides are compared, and the answers each request to GitHub gets. Returns
+        main's run."""
         from tests.test_rust_advisory_database import with_the_kits_icon
         from tests.test_rust_scan_output_files import _labelled
         sides = {}
@@ -46,8 +49,11 @@ class BothSides:
             if prepare:
                 prepare(self.out)
             variables = environment({**environment_for(self.home), "TMPDIR": str(self.root)}, extra or {})
-            answer = (mains_run(list(argv), variables, self.out) if side == "main"
-                      else rusts_run(self.probe, list(argv), variables, self.out))
+            answer = (self._mains_answered(list(argv), variables, answers) if side == "main"
+                      else rusts_run(self.probe, list(argv), variables, self.out, answers))
+            if answers is not None:
+                answer["requests"] = [{**request, "headers": [[name.lower(), value] for name, value in request["headers"]]}
+                                      for request in answer["requests"]]
             answer["kept"] = kept_by_purpose(answer, self.kept_home)
             answer["files"] = entries(self.out)
             if side == "main":
@@ -64,3 +70,13 @@ class BothSides:
                         entry[1] = _labelled(entry[1])
         self.assertEqual(sides["rust"], sides["main"])
         return sides["main"]
+
+    def _mains_answered(self, argv: list, variables: dict, answers) -> dict:
+        """Run main's `saw scan`, each request to GitHub answered from `answers` and kept when they are given."""
+        if answers is None:
+            return mains_run(argv, variables, self.out)
+        from tests.test_rust_scan_alert import Recorder
+        recorder = Recorder(answers)
+        with mock.patch("urllib.request.urlopen", recorder):
+            answer = mains_run(argv, variables, self.out)
+        return {**answer, "requests": recorder.requests}
