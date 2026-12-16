@@ -9,6 +9,8 @@ use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
+/// Where a replay repository's copy writes its pack, from the repository's own folder.
+pub const COPY_PACK: &str = "objects/pack/copy.pack";
 const COMMIT_AND_DATE: Word = Fixed("--format=%H %cs");
 const REF_TIPS: Word = Fixed("--format=%(refname)%00%(objectname)%00%(symref)");
 
@@ -45,10 +47,8 @@ registered! {
     CAT_FILE_BATCH_CHECK = untrusted("cat-file", &[Fixed("--batch-check")]).in_a_git_dir().fed(Feed::ObjectNames);
     /// Read the id of each object named on the input.
     CAT_FILE_OBJECT_IDS = untrusted("cat-file", &[Fixed("--batch-check=%(objectname)")]).fed(Feed::ObjectIds);
-    /// List the id of every object the repository stores, its alternates' included.
-    CAT_FILE_EVERY_OBJECT_ID = untrusted("cat-file", &[Fixed("--batch-all-objects"), Fixed("--unordered"), Fixed("--batch-check=%(objectname)")]);
-    /// Write a pack of the objects named on the input to the output.
-    PACK_OBJECTS_LISTED = untrusted("pack-objects", &[Fixed("--stdout"), Fixed("-q")]).fed(Feed::ObjectIds);
+    /// Print every object the repository stores, its alternates' included, one after another.
+    CAT_FILE_EVERY_OBJECT = untrusted("cat-file", &[Fixed("--batch-all-objects"), Fixed("--batch")]);
     /// Ask whether a place is in a work tree, in a git folder or a bare repository.
     REV_PARSE_PLACEMENT = untrusted("rev-parse", &[Fixed("--is-inside-work-tree"), Fixed("--is-inside-git-dir"), Fixed("--is-bare-repository")]);
     /// Ask whether a repository is bare.
@@ -164,8 +164,8 @@ registered! {
     INIT = saw_owned("init", &[Fixed("-q")]);
     /// Make a bare repository with no template at a whole path.
     INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
-    /// Store the pack read on the input.
-    INDEX_PACK_STDIN = saw_owned("index-pack", &[Fixed("--stdin")]).fed(Feed::Content);
+    /// Index the pack a replay repository's copy wrote, checking every object in it against its id.
+    INDEX_PACK_COPY = saw_owned("index-pack", &[Fixed(COPY_PACK)]);
     /// Merge two commits into a tree, naming the conflicted paths.
     MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.

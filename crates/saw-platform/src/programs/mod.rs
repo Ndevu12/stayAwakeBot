@@ -8,7 +8,6 @@ pub mod pager;
 pub mod printed;
 pub mod secret_pipe;
 pub mod started_environment;
-pub mod piped;
 pub mod streaming;
 
 pub use std::process::ExitCode;

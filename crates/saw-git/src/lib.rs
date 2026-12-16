@@ -22,7 +22,6 @@ pub mod operator_scopes;
 pub mod operator_settings;
 pub mod own_view;
 pub mod owned_repository;
-pub mod piped;
 pub mod remote;
 pub mod repository_queries;
 pub mod saw_settings;

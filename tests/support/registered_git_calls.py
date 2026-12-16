@@ -6,8 +6,7 @@ REGISTERED = {
         ["cat-file", "--batch"],
         ["cat-file", "--batch-check"],
         ["cat-file", "--batch-check=%(objectname)"],
-        ["cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objectname)"],
-        ["pack-objects", "--stdout", "-q"],
+        ["cat-file", "--batch-all-objects", "--batch"],
         ["rev-parse", "--is-inside-work-tree", "--is-inside-git-dir", "--is-bare-repository"],
         ["rev-parse", "--is-bare-repository"],
         ["rev-parse", "--is-bare-repository", "--show-toplevel"],
@@ -60,7 +59,7 @@ REGISTERED = {
     "SAW_OWNED": [
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
-        ["index-pack", "--stdin"],
+        ["index-pack", "objects/pack/copy.pack"],
         ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
@@ -77,11 +76,10 @@ REGISTERED = {
 }
 REBUILD_ONLY = {
     "UNTRUSTED": [
-        ["cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objectname)"],
-        ["pack-objects", "--stdout", "-q"],
+        ["cat-file", "--batch-all-objects", "--batch"],
     ],
     "SAW_OWNED": [
-        ["index-pack", "--stdin"],
+        ["index-pack", "objects/pack/copy.pack"],
     ],
     "OPERATOR_CONFIG": [
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],

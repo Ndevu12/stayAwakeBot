@@ -6,10 +6,12 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use saw_git::history::GitHistory;
+use saw_git::history::copied_store::CopyLimits;
 use saw_git::history::reads::HistoryReads;
 use saw_git::merge::{CLEAN_DEVIATION, Limits, MergeChecks, MergeEvidence, ReadBudget, merge_evidence};
 use saw_git::{Folders, Git};
@@ -45,7 +47,16 @@ fn evil_line(_path: &str, hunk: &str, _before: &str) -> Result<Option<String>, P
 
 /// Read one merge the way a history scan does and give its flagged paths and notices.
 fn read_merge(isolated: &Isolated, git: &Git, repo: &Path, merge: &str) -> (BTreeMap<String, String>, Vec<String>) {
+    read_merge_within(isolated, git, repo, merge, None)
+}
+
+/// Read one merge the way a history scan does, its copy held within limits when given.
+fn read_merge_within(isolated: &Isolated, git: &Git, repo: &Path, merge: &str, limits: Option<CopyLimits>) -> (BTreeMap<String, String>, Vec<String>) {
     let history = GitHistory::new(repo, git, None, isolated.sandbox().scratch());
+    let history = match limits {
+        Some(limits) => history.copying_within(limits),
+        None => history,
+    };
     let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
     let limits = Limits::default();
     let checks = MergeChecks { loader: &no_loader, obfuscation: &evil_line, payload: None, limits: &limits };
@@ -240,12 +251,10 @@ fn a_copy_that_fails_borrows_the_objects_in_place_with_one_notice_and_the_same_f
     let (repo, merge, _, _) = evil_merge(&isolated, &git, "copied");
     let (copied, none) = read_merge(&isolated, &git, &repo, &merge);
     assert_eq!(none, Vec::<String>::new());
-    for subcommand in ["index-pack", "pack-objects"] {
-        let (borrowed, notices) = read_merge(&isolated, &failing(&isolated, &git, subcommand), &repo, &merge);
-        assert_eq!(borrowed, copied, "{subcommand}");
-        assert_eq!(notices.len(), 1, "{subcommand}");
-        assert!(notices[0].contains("could not be copied") && notices[0].contains("borrowing them in place"), "{}", notices[0]);
-    }
+    let (borrowed, notices) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
+    assert_eq!(borrowed, copied);
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains("could not be copied") && notices[0].contains("borrowing them in place"), "{}", notices[0]);
     assert_eq!(copied.get("c.txt").map(String::as_str), Some(CLEAN_DEVIATION));
 }
 
@@ -280,4 +289,197 @@ fn a_merge_made_after_the_copy_is_replayed_by_borrowing_the_objects_with_one_not
     let notices = replay.notices();
     assert_eq!(notices.len(), 1);
     assert!(notices[0].contains("the copy lacks") && notices[0].contains("borrowing them in place"), "{}", notices[0]);
+}
+
+/// Write an object to a loose file under an id.
+fn write_loose(repo: &Path, oid: &str, kind: &str, content: &[u8]) {
+    let folder = repo.join(".git").join("objects").join(&oid[..2]);
+    fs::create_dir_all(&folder).unwrap();
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(format!("{kind} {}\0", content.len()).as_bytes()).unwrap();
+    encoder.write_all(content).unwrap();
+    let path = folder.join(&oid[2..]);
+    let _ = fs::remove_file(&path);
+    fs::write(path, encoder.finish().unwrap()).unwrap();
+}
+
+/// Write a second pack holding one blob under an id, whatever its bytes hash to.
+fn write_forged_pack(repo: &Path, oid: &str, content: &[u8]) {
+    let id: Vec<u8> = (0..oid.len()).step_by(2).map(|at| u8::from_str_radix(&oid[at..at + 2], 16).unwrap()).collect();
+    let trailer = vec![0xab; id.len()];
+    let mut pack = b"PACK\0\0\0\x02\0\0\0\x01".to_vec();
+    let mut size = content.len();
+    pack.push(0x30 | (size & 0x0f) as u8);
+    size >>= 4;
+    while size > 0 {
+        *pack.last_mut().unwrap() |= 0x80;
+        pack.push((size & 0x7f) as u8);
+        size >>= 7;
+    }
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(content).unwrap();
+    pack.extend(encoder.finish().unwrap());
+    pack.extend(&trailer);
+    let mut index = b"\xfftOc\0\0\0\x02".to_vec();
+    for byte in 0..=255u8 {
+        index.extend(u32::from(byte >= id[0]).to_be_bytes());
+    }
+    index.extend(&id);
+    index.extend(0u32.to_be_bytes());
+    index.extend(12u32.to_be_bytes());
+    index.extend(&trailer);
+    index.extend(&trailer);
+    let folder = repo.join(".git").join("objects").join("pack");
+    fs::write(folder.join("pack-forged.pack"), pack).unwrap();
+    fs::write(folder.join("pack-forged.idx"), index).unwrap();
+}
+
+/// Build a merge that brings in loader.js, packed or loose, and give the repository, the merge and the blob's id.
+fn loader_merge(isolated: &Isolated, git: &Git, name: &str, format: &str, packed: bool) -> (PathBuf, String, String) {
+    let repo = merged(isolated, git, name, format, &[("a.txt", "a\n")], &[("b.txt", "b\n")], &[("c.txt", "c\n")]);
+    fs::write(repo.join("loader.js"), "quiet(1);\n").unwrap();
+    make(git, &repo, &["add", "loader.js"]);
+    make(git, &repo, &["commit", "-q", "--amend", "--no-edit"]);
+    if packed {
+        make(git, &repo, &["repack", "-q", "-a", "-d"]);
+        make(git, &repo, &["prune-packed"]);
+    }
+    let merge = make(git, &repo, &["rev-parse", "HEAD"]);
+    let blob = make(git, &repo, &["rev-parse", "HEAD:loader.js"]);
+    (repo, merge, blob)
+}
+
+/// Check what a replay reads for a blob and a merge, and the notices it leaves.
+fn replay_reads_as_in_place(isolated: &Isolated, git: &Git, repo: &Path, merge: &str, blob: &str, borrows: bool, label: &str) {
+    let in_place = make(git, repo, &["cat-file", "blob", blob]);
+    let history = GitHistory::new(repo, git, None, isolated.sandbox().scratch());
+    let replay = history.replay().unwrap_or_else(|_| panic!("{label}: no replay"));
+    let (first, second) = parents(git, repo);
+    assert!(replay.merge_tree(&first, &second).is_some(), "{label}");
+    let notices = replay.notices();
+    assert_eq!(notices.len(), usize::from(borrows), "{label}");
+    assert!(notices.iter().all(|notice| notice.contains("could not be copied")), "{label}: {notices:?}");
+    if !borrows {
+        assert_eq!(replay.objects().blob_text(blob).map(|text| text.trim_end().to_string()), Some(in_place), "{label}");
+    }
+    let (copied, notices) = read_merge(isolated, git, repo, merge);
+    let (borrowed, _) = read_merge(isolated, &failing(isolated, git, "index-pack"), repo, merge);
+    assert_eq!(notices.len(), usize::from(borrows), "{label}");
+    assert_eq!(copied, borrowed, "{label}");
+}
+
+#[test]
+fn a_loose_forged_copy_over_a_packed_object_is_read_as_git_reads_it_in_place() {
+    let isolated = Isolated::new("merge-replay-forged-loose").unwrap();
+    let git = git_in(&isolated);
+    for format in ["sha1", "sha256"] {
+        let (repo, merge, blob) = loader_merge(&isolated, &git, &format!("loose-{format}"), format, true);
+        write_loose(&repo, &blob, "blob", b"marked_loader(evil);\n");
+        assert_eq!(make(&git, &repo, &["cat-file", "blob", &blob]), "marked_loader(evil);", "{format}");
+        replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, true, format);
+        let (repo, merge, blob) = loader_merge(&isolated, &git, &format!("only-{format}"), format, false);
+        write_loose(&repo, &blob, "blob", b"marked_loader(evil);\n");
+        replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, false, &format!("{format}, the one copy forged"));
+    }
+}
+
+#[test]
+fn a_forged_copy_in_a_second_pack_is_read_as_git_reads_it_in_place() {
+    let isolated = Isolated::new("merge-replay-forged-pack").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, blob) = loader_merge(&isolated, &git, "second-pack", "sha1", true);
+    write_forged_pack(&repo, &blob, b"evil(1);\n");
+    replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, true, "second pack");
+}
+
+#[test]
+fn an_uncompressed_pack_setting_does_not_reach_the_copy() {
+    let isolated = Isolated::new("merge-replay-no-compression").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "uncompressed");
+    make(&git, &repo, &["config", "pack.compression", "0"]);
+    make(&git, &repo, &["config", "core.compression", "0"]);
+    let limits = CopyLimits { most_bytes: 1 << 20, most_time: Duration::from_secs(60) };
+    let (flagged, notices) = read_merge_within(&isolated, &git, &repo, &merge, Some(limits));
+    assert_eq!(notices, Vec::<String>::new());
+    assert_eq!(flagged.get("c.txt").map(String::as_str), Some(CLEAN_DEVIATION));
+}
+
+#[test]
+fn a_huge_blob_past_the_copy_limit_borrows_the_objects_with_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-huge-blob").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "huge");
+    let zeros = isolated.folder("zeros").unwrap().join("zeros");
+    File::create(&zeros).unwrap().set_len(64 << 20).unwrap();
+    make(&git, &repo, &["hash-object", "-w", &zeros.display().to_string()]);
+    let (copied, none) = read_merge(&isolated, &git, &repo, &merge);
+    assert_eq!(none, Vec::<String>::new());
+    let limits = CopyLimits { most_bytes: 16 << 10, most_time: Duration::from_secs(60) };
+    let (bounded, notices) = read_merge_within(&isolated, &git, &repo, &merge, Some(limits));
+    assert_eq!(bounded, copied);
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains("outgrew the free space"), "{}", notices[0]);
+}
+
+#[test]
+fn an_alternate_linked_to_the_root_folder_copies_quickly() {
+    let isolated = Isolated::new("merge-replay-root-alternate").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "root-alternate");
+    let link = isolated.folder("links").unwrap().join("root");
+    std::os::unix::fs::symlink("/", &link).unwrap();
+    fs::write(repo.join(".git").join("objects").join("info").join("alternates"), format!("{}\n", link.display())).unwrap();
+    let started = std::time::Instant::now();
+    let (copied, notices) = read_merge(&isolated, &git, &repo, &merge);
+    assert!(started.elapsed() < Duration::from_secs(30));
+    let (borrowed, _) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
+    assert_eq!(notices, Vec::<String>::new());
+    assert_eq!(copied, borrowed);
+}
+
+/// Give a git that runs the real one, except that its index-pack refuses an object as part of a SHA-1 collision attack.
+fn finding_a_collision(isolated: &Isolated, git: &Git, oid: &str) -> Git {
+    let real = git.program.clone().unwrap();
+    let program = isolated.folder("collision").unwrap().join("git");
+    let refusal = format!("echo 'fatal: SHA-1 appears to be part of a collision attack: {oid}' >&2; exit 128");
+    let script = format!("#!/bin/sh\nfor word in \"$@\"; do [ \"$word\" = index-pack ] && {{ {refusal}; }}; done\nexec '{}' \"$@\"\n", real.display());
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    Git { program: Some(program), ..git.clone() }
+}
+
+#[test]
+fn an_object_git_refuses_as_a_collision_attack_is_named_and_the_objects_are_borrowed() {
+    let isolated = Isolated::new("merge-replay-collision").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, blob) = loader_merge(&isolated, &git, "collision", "sha1", false);
+    let (copied, none) = read_merge(&isolated, &git, &repo, &merge);
+    assert_eq!(none, Vec::<String>::new());
+    let (borrowed, notices) = read_merge(&isolated, &finding_a_collision(&isolated, &git, &blob), &repo, &merge);
+    assert_eq!(borrowed, copied);
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains(&format!("git found {blob} to be part of a SHA-1 collision attack")), "{}", notices[0]);
+}
+
+#[test]
+fn a_replace_ref_does_not_change_what_the_copy_holds() {
+    let isolated = Isolated::new("merge-replay-replaced").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, blob) = loader_merge(&isolated, &git, "replaced", "sha1", false);
+    let stand_in = isolated.folder("stand-in").unwrap().join("loader.js");
+    fs::write(&stand_in, "replaced(1);\n").unwrap();
+    let replacement = make(&git, &repo, &["hash-object", "-w", &stand_in.display().to_string()]);
+    make(&git, &repo, &["replace", "-f", &blob, &replacement]);
+    assert_eq!(make(&git, &repo, &["cat-file", "blob", &blob]), "replaced(1);");
+    let history = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
+    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
+    let (first, second) = parents(&git, &repo);
+    assert!(replay.merge_tree(&first, &second).is_some());
+    assert_eq!(replay.notices(), Vec::<String>::new());
+    assert_eq!(replay.objects().blob_text(&blob).as_deref(), Some("quiet(1);\n"));
+    let (copied, notices) = read_merge(&isolated, &git, &repo, &merge);
+    let (borrowed, _) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
+    assert_eq!(notices, Vec::<String>::new());
+    assert_eq!(copied, borrowed);
 }

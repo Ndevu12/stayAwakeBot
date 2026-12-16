@@ -12,7 +12,7 @@ use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
-use crate::history::copied_store::{copy_every_object, holds_every};
+use crate::history::copied_store::{CopyLimits, copy_every_object, holds_every};
 use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
 use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
 use crate::{self as git, Request};
@@ -38,6 +38,8 @@ pub struct Borrowed<'a> {
     objects: GitRepo<'a>,
     scanned: GitRepo<'a>,
     scanned_objects: PathBuf,
+    format: String,
+    copy_limits: Option<CopyLimits>,
     area: PathBuf,
     scratch: &'a Scratch,
     store: Cell<Store>,
@@ -92,7 +94,7 @@ impl<'a> Borrowed<'a> {
     /// repository and the scratch area. Returns it; or, where main raises `BorrowError`, the
     /// warning main prints before it reads each merge against its first parent; or, where main
     /// raises out of the scan (the scratch folder could not be made), why the scan stops.
-    pub fn borrow(operator: &GitRepo<'a>, scratch: &'a Scratch) -> Result<Borrowed<'a>, ReplayError> {
+    pub fn borrow(operator: &GitRepo<'a>, scratch: &'a Scratch, copy_limits: Option<CopyLimits>) -> Result<Borrowed<'a>, ReplayError> {
         let unavailable = |why: String| ReplayError::Unavailable(format!("saw: the clean merge could not be replayed for {}: {why}", operator.repo.display()));
         let (objects, worktree, format) = layout(operator).map_err(unavailable)?;
         let area = scratch
@@ -103,6 +105,8 @@ impl<'a> Borrowed<'a> {
             objects: GitRepo::new(&bare, operator.git, operator.pass),
             scanned: GitRepo::new(&operator.repo, operator.git, operator.pass),
             scanned_objects: objects.clone(),
+            format: format.clone(),
+            copy_limits,
             area,
             scratch,
             store: Cell::new(Store::Unsettled),
@@ -135,7 +139,7 @@ impl Borrowed<'_> {
     /// Settle where the objects come from: a copy of them, else the scanned repository's own files.
     fn settled(&self) -> Store {
         if self.store.get() == Store::Unsettled {
-            let store = match copy_every_object(&self.scanned, &self.scanned_objects, &self.objects) {
+            let store = match copy_every_object(&self.scanned, &self.scanned_objects, &self.objects, &self.format, self.copy_limits) {
                 Ok(()) => Store::Copied,
                 Err(why) => self.read_in_place(&why),
             };
