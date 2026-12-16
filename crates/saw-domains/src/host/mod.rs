@@ -24,6 +24,7 @@ pub mod remote;
 pub mod risky_commands;
 pub mod runner;
 pub mod saws_records;
+pub mod seen_running;
 pub mod staging_kit;
 pub mod verify_folder;
 pub mod watch_on_this_machine;

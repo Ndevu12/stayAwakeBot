@@ -61,6 +61,27 @@ pub fn dumps(value: &Value) -> Option<String> {
     }
 }
 
+/// Write a value as `json.dumps(value, sort_keys=True)` writes it: each mapping's keys in code-point
+/// order, none for a value `json.dumps` refuses.
+pub fn dumps_with_sorted_keys(value: &Value) -> Option<String> {
+    dumps(&with_sorted_keys(value)?)
+}
+
+fn with_sorted_keys(value: &Value) -> Option<Value> {
+    match value {
+        Value::List(items) => Some(Value::list(items.iter().map(|item| with_sorted_keys(&item)).collect::<Option<Vec<_>>>()?)),
+        Value::Map(entries) => {
+            let mut sorted = Vec::new();
+            for (key, item) in entries.iter() {
+                sorted.push((key.to_surrogate_text()?.code_points(), key, with_sorted_keys(&item)?));
+            }
+            sorted.sort_by(|first, second| first.0.cmp(&second.0));
+            Some(Value::map(sorted.into_iter().map(|(_, key, item)| (key, item)).collect()))
+        }
+        other => Some(other.clone()),
+    }
+}
+
 fn scalar(value: &Value) -> Option<String> {
     match value {
         Value::Null => Some("null".to_string()),

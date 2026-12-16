@@ -22,6 +22,8 @@ reader, not the mechanism or the weakness it closed.
   text or `--json`; `--verify` content-checks what a finding points to.
 
 ### Changed
+- In the Rust build, a `saw watch` pass stops only code saw has identified, says when it could not
+  confirm a process stopped, and keeps the same record of what it has seen running.
 - `saw harden --take-back --ide` now runs in the single `saw` program; the editor settings it
   puts back, the ones it leaves for `saw audit`, and what it prints are the same as before.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
