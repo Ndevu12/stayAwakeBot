@@ -137,6 +137,25 @@ pub(super) fn held_access_list(handle: HANDLE) -> Option<Vec<Option<AccessEntry>
     access_list_of(Object::Held(handle))
 }
 
+/// Read one entry from the list's bytes where it starts, none when it does not fit inside them.
+fn entry_at(rest: &[u8]) -> Option<AccessEntry> {
+    let header = rest.get(..4)?;
+    let (kind, flags, length) = (header[0], header[1], usize::from(u16::from_le_bytes([header[2], header[3]])));
+    let entry = rest.get(..length).filter(|entry| entry.len() >= 8)?;
+    let rights = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]);
+    let names_its_sid_at_8 = kind == access_list::ALLOWED || kind == access_list::DENIED;
+    let account = if names_its_sid_at_8 { sid_in(&entry[8..]) } else { None };
+    Some(AccessEntry { kind, flags, rights, account })
+}
+
+/// Read a SID as text from an entry's bytes, none when its sub-authorities run past them.
+fn sid_in(bytes: &[u8]) -> Option<String> {
+    let length = 8 + 4 * usize::from(*bytes.get(1)?);
+    let sid = bytes.get(..length)?;
+    // The SID's revision, count, authority and every sub-authority lie inside `sid`.
+    sid_text(sid.as_ptr() as PSID)
+}
+
 /// Read every entry of a permissions list, none for an entry that cannot be read.
 fn entries_of(dacl: *mut ACL) -> Option<Vec<Option<AccessEntry>>> {
     // SAFETY: an all-zero size record is a valid value of that plain struct.
@@ -145,27 +164,16 @@ fn entries_of(dacl: *mut ACL) -> Option<Vec<Option<AccessEntry>>> {
     if unsafe { GetAclInformation(dacl, (&mut size as *mut ACL_SIZE_INFORMATION).cast(), std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation) } == 0 {
         return None;
     }
+    // SAFETY: the list lives in its descriptor, held by the caller for this call, and its first
+    // AclBytesInUse bytes hold its header and every entry. Each read below is checked against them.
+    let list = unsafe { std::slice::from_raw_parts(dacl as *const u8, size.AclBytesInUse as usize) };
     let mut entries = Vec::with_capacity(size.AceCount as usize);
     for index in 0..size.AceCount {
         let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
         // SAFETY: `dacl` is valid and `ace` is a local.
-        if unsafe { GetAce(dacl, index, &mut ace) } == 0 || ace.is_null() {
-            entries.push(None);
-            continue;
-        }
-        let bytes = ace as *const u8;
-        // SAFETY: every entry starts with a type byte, a flags byte and a 16-bit size.
-        let (kind, flags, length) = unsafe { (*bytes, *bytes.add(1), u16::from_le_bytes([*bytes.add(2), *bytes.add(3)])) };
-        if length < 8 {
-            entries.push(None);
-            continue;
-        }
-        // SAFETY: an entry of at least 8 bytes holds its rights at offset 4.
-        let rights = unsafe { u32::from_le_bytes([*bytes.add(4), *bytes.add(5), *bytes.add(6), *bytes.add(7)]) };
-        let names_its_sid_at_8 = kind == access_list::ALLOWED || kind == access_list::DENIED;
-        // SAFETY: an allow or deny entry's SID starts at offset 8; no other kind's is read.
-        let account = if names_its_sid_at_8 { sid_text(unsafe { bytes.add(8) } as PSID) } else { None };
-        entries.push(Some(AccessEntry { kind, flags, rights, account }));
+        let found = unsafe { GetAce(dacl, index, &mut ace) } != 0 && !ace.is_null();
+        let offset = (ace as usize).checked_sub(list.as_ptr() as usize).filter(|_| found);
+        entries.push(offset.and_then(|offset| entry_at(list.get(offset..)?)));
     }
     Some(entries)
 }
