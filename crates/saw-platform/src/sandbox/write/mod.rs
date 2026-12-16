@@ -13,9 +13,9 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub use moves::{move_into, new_folder, rename_beside, rename_in, set_mode};
+pub use moves::{is_another_disk, move_into, new_folder, rename_beside, rename_in, set_mode};
 #[cfg(unix)]
-pub use unix::{Folder, open_folder, open_parent};
+pub use unix::{Folder, close_to_writes, give_to, give_to_root, hold, hold_entry, open_folder, open_parent, open_to_its_owner, owner_of, reachable_by};
 #[cfg(windows)]
 pub use windows::{Folder, open_folder, open_parent};
 

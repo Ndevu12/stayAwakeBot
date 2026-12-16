@@ -3,12 +3,19 @@
 use std::collections::VecDeque;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::sandbox::write::{Mode, WriteError};
+
+mod held;
+mod one_device;
+mod ownership;
+
+pub use held::{hold, hold_entry};
+pub use ownership::{close_to_writes, give_to, give_to_root, open_to_its_owner, owner_of, reachable_by};
 
 const MAX_LINKS: usize = 40;
 
@@ -251,13 +258,7 @@ impl Folder {
     }
 
     pub(crate) fn read_regular(&self, name: &OsStr, limit: u64) -> Option<Vec<u8>> {
-        let fd = open_at(self.0.as_raw_fd(), &c_name(name).ok()?, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK, 0).ok()?;
-        if !is_kind(&stat_of(fd.as_raw_fd()).ok()?, libc::S_IFREG) {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        File::from(fd).take(limit + 1).read_to_end(&mut bytes).ok()?;
-        Some(bytes)
+        self.read_regular_entry(name, limit).ok().flatten()
     }
 
     #[allow(unsafe_code)]

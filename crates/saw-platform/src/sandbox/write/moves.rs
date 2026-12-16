@@ -83,12 +83,14 @@ pub fn rename_beside(folder: &Path, name: &str, new_name: &str) -> Result<(), Wr
     Ok(())
 }
 
+/// Tell whether an error is a rename refused across two disks.
 #[cfg(unix)]
-fn is_another_disk(error: &io::Error) -> bool {
+pub fn is_another_disk(error: &io::Error) -> bool {
     error.raw_os_error() == Some(libc::EXDEV)
 }
 
+/// Tell whether an error is a rename refused across two disks.
 #[cfg(windows)]
-fn is_another_disk(error: &io::Error) -> bool {
+pub fn is_another_disk(error: &io::Error) -> bool {
     error.raw_os_error() == Some(17)
 }
