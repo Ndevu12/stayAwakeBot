@@ -117,6 +117,9 @@ pub fn run_on_terminal(invocation: &Invocation) -> Result<Option<i32>, RunError>
     }
 }
 
+/// Runs one invocation to completion, like `run`. A test hands in one that answers as told.
+pub type RunInvocation<'a> = dyn Fn(&Invocation) -> Result<Finished, RunError> + 'a;
+
 /// Runs one command and reports its exit code.
 pub trait Runner {
     /// Run a command. Takes the command and the environment to run it with, none to keep saw's.
