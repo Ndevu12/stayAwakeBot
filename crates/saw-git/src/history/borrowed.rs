@@ -1,12 +1,10 @@
 //! A repository saw owns that reads the scanned repository's objects, where git replays a merge
 //! without touching the scanned repository.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_utils::characters::is_space;
-use saw_utils::program_text::{decoded_text, split_lines};
+use saw_utils::program_text::decoded_text;
 use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
@@ -118,19 +116,12 @@ impl Replay for Borrowed<'_> {
             return None;
         }
         let text = decoded_text(&done.stdout);
-        let lines = split_lines(&text);
-        let tree = lines.first().map(|line| line.trim_matches(is_space)).unwrap_or_default();
+        let mut fields = text.split('\0');
+        let tree = fields.next().unwrap_or_default();
         if !matches!(tree.len(), 40 | 64) || !tree.chars().all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch)) {
             return None;
         }
-        let mut conflicted = BTreeSet::new();
-        for line in lines.iter().skip(1) {
-            let path = line.trim_matches(is_space);
-            if path.is_empty() {
-                break;
-            }
-            conflicted.insert(path.to_string());
-        }
+        let conflicted = fields.take_while(|path| !path.is_empty()).map(String::from).collect();
         Some(AutoMerge { tree: tree.to_string(), conflicted })
     }
 }
