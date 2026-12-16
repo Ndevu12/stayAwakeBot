@@ -64,3 +64,17 @@ fn a_hold_names_the_process_it_holds_and_no_other() {
     assert_eq!(saw_platform::processes::hold::fdinfo_pid("Pid:\t-1\n"), Some(-1));
     assert_eq!(saw_platform::processes::hold::fdinfo_pid("pos:\t0\n"), None);
 }
+
+#[test]
+fn a_handle_holds_the_listed_process_only_when_its_creation_time_matches() {
+    use saw_platform::processes::hold::{creation_confirms, file_time_as_unix_milliseconds, through_hold};
+    assert_eq!(file_time_as_unix_milliseconds(116_444_736_000_000_000), 0);
+    assert_eq!(file_time_as_unix_milliseconds(116_444_736_000_000_000 + 17_970_000_001_234_567), 1_797_000_000_123);
+    assert!(creation_confirms(1_797_000_000_123, Some(1_797_000_000_123)));
+    assert!(!creation_confirms(1_797_000_000_123, Some(1_797_000_000_124)));
+    assert!(!creation_confirms(1_797_000_000_123, None));
+    let acted = std::cell::Cell::new(false);
+    assert_eq!(through_hold(None::<&u8>, |_| { acted.set(true); Outcome::Signalled }), Outcome::Refused);
+    assert!(!acted.get());
+    assert_eq!(through_hold(Some(&1u8), |_| Outcome::Signalled), Outcome::Signalled);
+}

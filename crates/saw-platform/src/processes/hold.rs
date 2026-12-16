@@ -102,3 +102,59 @@ pub fn pidfd_names(pidfd: &OwnedFd, pid: u32) -> bool {
     let text = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd())).unwrap_or_default();
     fdinfo_pid(&text) == Some(i64::from(pid))
 }
+
+/// The file time at the start of the epoch saw counts milliseconds from.
+const UNIX_EPOCH_AS_FILE_TIME: u64 = 116_444_736_000_000_000;
+
+/// Read a file time as milliseconds from the epoch.
+pub fn file_time_as_unix_milliseconds(file_time: u64) -> i64 {
+    (file_time as i128 - UNIX_EPOCH_AS_FILE_TIME as i128).div_euclid(10_000) as i64
+}
+
+/// Tell whether a handle holds the process a listing read: its creation time, read through the
+/// handle, is the start the listing gave.
+pub fn creation_confirms(listed_start_ms: i64, created_through_handle_ms: Option<i64>) -> bool {
+    created_through_handle_ms == Some(listed_start_ms)
+}
+
+/// Act on a process through its hold, refusing a process held by none.
+pub fn through_hold<H>(hold: Option<&H>, act: impl FnOnce(&H) -> super::stopping::Outcome) -> super::stopping::Outcome {
+    hold.map_or(super::stopping::Outcome::Refused, act)
+}
+
+/// Open a handle on a process that can suspend, end and wait for it, and read when it was created.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn open_process_handle(pid: u32) -> Option<(std::os::windows::io::OwnedHandle, i64)> {
+    use std::os::windows::io::FromRawHandle;
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    };
+    let rights = PROCESS_SYNCHRONIZE | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SUSPEND_RESUME;
+    // SAFETY: OpenProcess takes plain values and returns a handle or null.
+    let raw = unsafe { OpenProcess(rights, 0, pid) };
+    if raw.is_null() {
+        return None;
+    }
+    // SAFETY: the system just returned this handle and nothing else owns it.
+    let handle = unsafe { std::os::windows::io::OwnedHandle::from_raw_handle(raw) };
+    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+    // SAFETY: the handle is open and the four records are locals that outlive the call.
+    let read = unsafe { GetProcessTimes(raw, &mut created, &mut exited, &mut kernel, &mut user) };
+    if read == 0 {
+        return None;
+    }
+    let file_time = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+    Some((handle, file_time_as_unix_milliseconds(file_time)))
+}
+
+/// Wait up to the given milliseconds for the process a handle holds to end, telling whether it did.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn handle_ended_within(handle: &std::os::windows::io::OwnedHandle, milliseconds: u32) -> bool {
+    use std::os::windows::io::AsRawHandle;
+    // SAFETY: the handle is open for the whole call.
+    unsafe { windows_sys::Win32::System::Threading::WaitForSingleObject(handle.as_raw_handle(), milliseconds) == windows_sys::Win32::Foundation::WAIT_OBJECT_0 }
+}

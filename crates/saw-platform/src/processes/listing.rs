@@ -96,6 +96,8 @@ pub struct Look {
 pub fn look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
     #[cfg(target_os = "linux")]
     return linux_look_holding(keep);
+    #[cfg(windows)]
+    return windows_look_holding(keep);
     #[allow(unreachable_code)]
     {
         let _ = keep;
@@ -149,6 +151,30 @@ fn linux_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
         }
     }
     Look { snapshot: snap, unread }
+}
+
+/// Look at every process the system query lists, holding each one `keep` asks for by a handle whose
+/// creation time matches the listed start. One that cannot be held is unread.
+#[cfg(windows)]
+fn windows_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
+    let mut snapshot = super::windows_rows::snapshot_of(super::windows_rows::system_rows());
+    let mut unread = 0;
+    for process in &mut snapshot.processes {
+        if !keep(process) {
+            continue;
+        }
+        let Some(identity) = process.identity.as_mut() else {
+            unread += 1;
+            continue;
+        };
+        match super::hold::open_process_handle(process.pid) {
+            Some((handle, created)) if super::hold::creation_confirms(identity.start_time, Some(created)) => {
+                identity.hold.handle = Some(std::sync::Arc::new(handle));
+            }
+            _ => unread += 1,
+        }
+    }
+    Look { snapshot, unread }
 }
 
 /// Read a process's arguments: none for a process with none, or why they could not be read.

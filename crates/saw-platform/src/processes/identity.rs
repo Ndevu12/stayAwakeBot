@@ -34,11 +34,14 @@ pub struct Identity {
 }
 
 /// What ties an identity to one process beyond its pid: on Linux a pidfd no later process can take
-/// over, elsewhere the finest start the system gives and the program it runs.
+/// over, on Windows a process handle whose creation time matched, elsewhere the finest start the
+/// system gives and the program it runs.
 #[derive(Debug, Clone, Default)]
 pub struct Hold {
     #[cfg(target_os = "linux")]
     pub pidfd: Option<std::sync::Arc<std::os::fd::OwnedFd>>,
+    #[cfg(windows)]
+    pub handle: Option<std::sync::Arc<std::os::windows::io::OwnedHandle>>,
     pub finest_start: Option<i128>,
     pub executable: Option<std::path::PathBuf>,
 }
@@ -97,6 +100,17 @@ pub fn identify_held(pid: u32) -> (Option<Identity>, Reading) {
         if let (Some(who), Some(pidfd)) = (who.as_mut(), pidfd) {
             if super::hold::proc_is_this_processes() && super::hold::pidfd_names(&pidfd, pid) && super::hold::still_running(&pidfd) {
                 who.hold.pidfd = Some(std::sync::Arc::new(pidfd));
+            }
+        }
+        return (who, reading);
+    }
+    #[cfg(windows)]
+    {
+        let (mut who, reading) = identify(pid);
+        if let Some(who) = who.as_mut() {
+            match super::hold::open_process_handle(pid) {
+                Some((handle, created)) if super::hold::creation_confirms(who.start_time, Some(created)) => who.hold.handle = Some(std::sync::Arc::new(handle)),
+                _ => {}
             }
         }
         return (who, reading);
