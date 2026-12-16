@@ -210,7 +210,7 @@ jobs:
           status=0
           for exe in target/*-pc-windows-gnullvm/release/*.exe; do
             extra=$(llvm-objdump -p "$exe" | sed -n 's/.*DLL Name: //p' \
-              | grep -viE '^(kernel32|ntdll|advapi32|bcrypt|bcryptprimitives|shell32|user32|ws2_32|userenv|ole32)\.dll$|^api-ms-win-' || true)
+              | grep -viE '^(kernel32|ntdll|advapi32|bcrypt|bcryptprimitives|shell32|user32|ws2_32|userenv|ole32|combase)\.dll$|^api-ms-win-' || true)
             if [ -n "$extra" ]; then echo "::error::$exe needs DLLs Windows does not provide: $extra"; status=1; fi
           done
           exit $status
