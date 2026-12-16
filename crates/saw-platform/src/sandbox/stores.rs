@@ -126,6 +126,11 @@ impl<'a> Stores<'a> {
         self.state("editor-changes.json")
     }
 
+    /// Return the note that the editor controls were given back.
+    pub fn editor_controls_given_back(&self) -> PathBuf {
+        self.state("editor-controls-given-back")
+    }
+
     /// Return the folder saw keeps what it gives the operator in.
     pub fn kept_reports(&self) -> PathBuf {
         self.state("reports")
