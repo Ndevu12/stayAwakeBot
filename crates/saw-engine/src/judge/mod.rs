@@ -36,6 +36,8 @@ pub struct Evidence {
     pub checkout: Option<CheckoutEvidence>,
     /// Whether the deadline stopped the examination before it ended.
     pub out_of_time: bool,
+    /// What the request narrowed the reading to, each part of the subject it named.
+    pub narrowed_to: Vec<String>,
 }
 
 /// Judge one subject. Takes what its examination found, the allowlist rules and every signature.
@@ -55,6 +57,7 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
     if evidence.out_of_time {
         judgement.ran_out_of_time();
     }
+    judgement.coverage.narrowed_to = evidence.narrowed_to;
     if !evidence.read_errors.is_empty() {
         judgement.coverage.gaps.push(Gap { kind: GapKind::Unreadable, detail: notes::unreadable(&evidence.read_errors) });
     }

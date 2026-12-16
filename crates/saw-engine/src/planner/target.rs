@@ -74,6 +74,13 @@ impl PlannedTarget {
         self.kind == TargetKind::OneFile
     }
 
+    /// Name each part of the target the request narrowed the reading to, none for the whole target.
+    pub fn narrowed_to(&self) -> Vec<String> {
+        let folder = self.within.iter().map(|within| format!("the folder {}", within.display()));
+        let files = self.include_only.iter().flatten().map(|name| format!("the file {}", name.display()));
+        folder.chain(files).collect()
+    }
+
     /// Tell whether a finding's path here is the one the project around it would use. Returns the
     /// answer.
     pub fn paths_are_project_relative(&self) -> bool {

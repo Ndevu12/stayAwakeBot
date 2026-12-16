@@ -63,6 +63,7 @@ fn judged(read_errors: Vec<String>) -> Judgement {
         merges_left_unchecked: Vec::new(),
         checkout: None,
         out_of_time: false,
+        narrowed_to: Vec::new(),
     };
     judge(evidence, &[], &[])
 }

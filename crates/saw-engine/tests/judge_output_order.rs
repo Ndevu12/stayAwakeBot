@@ -27,6 +27,7 @@ fn evidence(by_matcher: Vec<(&str, Vec<Finding>)>) -> Evidence {
         merges_left_unchecked: Vec::new(),
         checkout: None,
         out_of_time: false,
+        narrowed_to: Vec::new(),
     }
 }
 

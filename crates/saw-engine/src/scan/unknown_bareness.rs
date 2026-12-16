@@ -25,5 +25,10 @@ pub(super) fn with_the_files_on_disk(mut stored: Evidence, on_disk: Evidence) ->
     }
     stored.merges_left_unchecked.extend(on_disk.merges_left_unchecked);
     stored.out_of_time |= on_disk.out_of_time;
+    for part in on_disk.narrowed_to {
+        if !stored.narrowed_to.contains(&part) {
+            stored.narrowed_to.push(part);
+        }
+    }
     stored
 }
