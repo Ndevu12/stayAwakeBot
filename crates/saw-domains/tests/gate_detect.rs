@@ -8,12 +8,13 @@ use saw_domains::gate::{find_saw_guard, find_saw_guard_refs, grade_config, probe
 use saw_platform::network::github::ReadCause;
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 const TOKEN: &str = "fixture-token-value";
 
-fn one(text: &str) -> BTreeMap<String, String> {
-    BTreeMap::from([(".github/workflows/w.yml".to_string(), text.to_string())])
+fn one(text: &str) -> BTreeMap<SurrogateText, String> {
+    BTreeMap::from([(SurrogateText::from(".github/workflows/w.yml"), text.to_string())])
 }
 
 fn answer(status: u16, body: &str) -> Result<Response, NetworkError> {

@@ -1,10 +1,17 @@
-//! `saw guard`: the command line it accepts.
+//! `saw guard`: the command line it accepts, and its `check` and `drift` runs.
 
 mod check;
+mod check_run;
 mod drift;
+mod drift_run;
+mod run;
 mod setup;
+mod sweep;
+mod targets;
 
-use crate::arguments::{Command};
+use crate::arguments::Command;
+
+pub use run::{run, GuardRun, SharedFetch};
 
 /// Return the `guard` command.
 pub fn command() -> Command {
