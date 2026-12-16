@@ -7,17 +7,20 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_detect::signatures::Signatures;
 use saw_engine::examiner::examine::examine;
 use saw_engine::examiner::folder::Folder;
 use saw_engine::examiner::local::{GitAccess, LocalTarget};
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::judge::judge;
-use saw_engine::policy::ScanOptions;
+use saw_engine::policy::{Policy, ScanOptions};
 use saw_git::Pass;
 use saw_model::finding::Confidence;
+use saw_utils::data_value::Value;
 
 pub use survey::{UNREAD_ARCHIVE, UNREAD_DIR, UNREAD_ESCAPING, UNREAD_EXCLUDED, UNREAD_PARTIAL, UNREAD_SPECIAL};
+
+/// The empty allowlist a verification judges under, which suppresses no finding in a suspect folder.
+const NO_ALLOWLIST: &[Value] = &[];
 
 /// The most files a folder may hold for its content to be scanned.
 pub const DEFAULT_MAX_FILES: usize = 4000;
@@ -41,11 +44,11 @@ pub struct FolderVerdict {
     pub unread: Vec<String>,
 }
 
-/// Verifies suspect folders with one set of signatures and matchers.
+/// Verifies suspect folders with the run's policy and one set of matchers.
 pub struct FolderVerifier<'a> {
-    /// The signatures saw ships.
-    pub signatures: &'a Signatures,
-    /// Every matcher, built over those signatures.
+    /// The policy the run resolved, whose signatures, the operator's included, judge each folder.
+    pub policy: &'a Policy,
+    /// Every matcher, built over the policy's signatures.
     pub matchers: &'a MatcherSet,
     /// The git the scan asks. A verification with no pass given runs in a pass of its own.
     pub git: GitAccess<'a>,
@@ -73,7 +76,8 @@ impl FolderVerifier<'_> {
         let git = GitAccess { pass: Some(self.git.pass.unwrap_or(&own_pass)), ..self.git };
         let options = verify_options();
         let target = LocalTarget::new(Folder::new(folder.to_path_buf(), folder.display().to_string(), None, &options), &options, self.home.clone(), Some(git));
-        let judged = judge(examine(&target, self.matchers, self.signatures), &[], &self.signatures.every_signature());
+        let signatures = self.policy.signatures();
+        let judged = judge(examine(&target, self.matchers, signatures), NO_ALLOWLIST, &signatures.every_signature());
         let markers: BTreeSet<String> =
             judged.findings().iter().filter(|found| found.confidence == Confidence::Confirmed).map(|found| found.signature_id.clone()).collect();
         if !markers.is_empty() {

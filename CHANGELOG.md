@@ -20,6 +20,9 @@ reader, not the mechanism or the weakness it closed.
   verdict, and the command to retry.
 - The Rust build of `saw audit` runs every host check and ends with the rotation-safety verdict, as
   text or `--json`; `--verify` content-checks what a finding points to.
+- In the Rust build, `saw audit` judges running code, the globally installed packages and the
+  folders `--verify` reads with the signatures of the config saw's hooks were installed with, your
+  own signature database included.
 
 ### Changed
 - `saw harden --take-back --ide` now runs in the single `saw` program; the editor settings it
