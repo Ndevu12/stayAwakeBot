@@ -105,3 +105,11 @@ fn a_protected_process_is_never_signalled() {
     assert!(control.calls.borrow().is_empty());
     assert!(ending.quiet && ending.ended == 0);
 }
+
+#[test]
+fn saws_own_process_is_never_signalled_whatever_the_caller_protects() {
+    let control = StandIn::default();
+    let (ending, _isolated) = stop(&control, vec![held(std::process::id(), 1, 501, true)], None, &[]);
+    assert!(control.calls.borrow().is_empty());
+    assert_eq!(ending.ended, 0);
+}

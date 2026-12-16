@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use saw_platform::processes::own::saws_own_processes;
 use saw_platform::processes::stopping::{self, Outcome};
 use saw_platform::processes::Identity;
 use saw_platform::sandbox::write::{self, AtALink, Mode};
@@ -88,15 +89,16 @@ pub struct Capture<'a> {
 }
 
 /// Freeze every process holding live code until a look finds nothing new, then end each one.
-/// Unidentified code is touched only in the acting account's own processes, and privilege is never asked for.
+/// saw's own process and those above it are never touched, nor is unidentified code outside the acting account.
 pub fn stop_live_code<E>(
     find: &mut dyn FnMut() -> Result<Vec<HeldCode>, E>,
     control: &dyn ProcessControl,
-    protected: &BTreeSet<u32>,
+    also_protected: &BTreeSet<u32>,
     own_account: Option<i64>,
     capture: &Capture<'_>,
 ) -> Result<Ending, E> {
-    let mut keep_out = protected.clone();
+    let mut keep_out = saws_own_processes();
+    keep_out.extend(also_protected);
     let mut held: BTreeMap<u32, Frozen> = BTreeMap::new();
     let mut held_done: BTreeSet<u32> = BTreeSet::new();
     let mut needs_privilege: BTreeSet<u32> = BTreeSet::new();

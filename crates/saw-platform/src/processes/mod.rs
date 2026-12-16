@@ -2,6 +2,7 @@
 
 pub mod identity;
 pub mod listing;
+pub mod own;
 pub mod program_gone;
 pub mod stopping;
 pub mod windows_rows;
