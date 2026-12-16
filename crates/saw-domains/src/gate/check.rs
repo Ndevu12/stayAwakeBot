@@ -6,6 +6,7 @@ use std::path::Path;
 
 use saw_model::gate::{FoundGate, GuardStatus};
 use saw_platform::network::github::{Fetch, ReadCause};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::config::grade_config;
 use super::freshness::{freshness, pinned_scanner_version, scanner_freshness, LatestSawGuard};
@@ -37,7 +38,7 @@ fn found_gate(gate: &SawGuardRef) -> FoundGate {
 
 /// Grade the gate found in a repository's workflows. Gives the status, or why a workflow stopped
 /// the check.
-fn graded(workflows: &BTreeMap<String, String>, read_action: ActionReader<'_>, remote: Option<&RemoteRepository<'_>>, reading: GateReading<'_>) -> Result<GuardStatus, String> {
+fn graded(workflows: &BTreeMap<SurrogateText, String>, read_action: ActionReader<'_>, remote: Option<&RemoteRepository<'_>>, reading: GateReading<'_>) -> Result<GuardStatus, String> {
     let branch = remote.map(|remote| remote.branch.to_string());
     let gate = match find_worm_gate(workflows, read_action)? {
         None => return Ok(GuardStatus::default()),
@@ -89,7 +90,7 @@ pub fn check_remote(slug: &str, branch: &str, reading: GateReading<'_>) -> Resul
             return Ok(GuardStatus { branch: Some(branch.to_string()), error: Some(read_error(slug, failure.cause.as_str(), failure.retry_after)), ..GuardStatus::default() });
         }
     };
-    let read_action = |uses: &str| remote_action(reading.fetch, owner, name, uses, reading.token);
+    let read_action = |uses: &str| Ok(remote_action(reading.fetch, owner, name, uses, reading.token));
     let remote = RemoteRepository { owner, name, branch };
     graded(&workflows, &read_action, Some(&remote), reading)
 }

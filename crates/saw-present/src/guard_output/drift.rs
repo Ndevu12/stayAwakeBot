@@ -14,7 +14,7 @@ const GUARD_DRIFT_SCHEMA_VERSION: u32 = 1;
 /// Write one repository's drift outcome, coloured when colour is on.
 pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
     let colours = Painter { on: colour };
-    let number = outcome.issue.map(|issue| format!(" #{issue}")).unwrap_or_default();
+    let number = outcome.issue.as_ref().and_then(|issue| issue.shown.as_ref()).map(|issue| format!(" #{issue}")).unwrap_or_default();
     let verb = match outcome.action {
         IssueAction::Opened => "opened",
         IssueAction::Refreshed => "updated",

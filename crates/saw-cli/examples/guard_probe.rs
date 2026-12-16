@@ -1,5 +1,5 @@
 //! Runs the `saw guard` line each JSON request on standard input gives, with the request's GitHub
-//! answers and sign-in, and prints both streams, the status and the requests sent.
+//! answers and sign-in, and prints both streams' bytes in hex, the status and the requests sent.
 
 use std::io::{self, BufRead, Write};
 use std::sync::Mutex;
@@ -41,6 +41,11 @@ fn scripted<'a>(answers: &'a Json, asked: &'a Mutex<Vec<Json>>) -> impl Fn(&Requ
     }
 }
 
+/// Write bytes as hex, two digits a byte.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn answer(request: &Json, environment: &Environment) -> Json {
     let argv: Vec<String> = request["argv"].as_array().into_iter().flatten().filter_map(|word| word.as_str().map(String::from)).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { return json!({"refused": true}) };
@@ -57,7 +62,7 @@ fn answer(request: &Json, environment: &Environment) -> Json {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = guard::run(&parsed, &needs, &mut out, &mut err);
     let requests = asked.lock().unwrap().clone();
-    json!({"stdout": String::from_utf8_lossy(&out), "stderr": String::from_utf8_lossy(&err), "status": status, "requests": requests})
+    json!({"stdout": hex(&out), "stderr": hex(&err), "status": status, "requests": requests})
 }
 
 fn main() {

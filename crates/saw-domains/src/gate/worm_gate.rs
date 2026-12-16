@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use saw_model::gate::Mechanism;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::github_workflow::jobs;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::program_text::split_lines;
@@ -23,11 +24,12 @@ static RUNS_SAW: LazyLock<Result<Pattern, PatternError>> =
 #[derive(Debug, Clone, PartialEq)]
 pub enum WormGate {
     SawGuard(SawGuardRef),
-    Other { mechanism: Mechanism, workflow: String },
+    Other { mechanism: Mechanism, workflow: SurrogateText },
 }
 
-/// Reads the `action.yml` of a `uses: ./path` local action, none when there is none to read.
-pub type ActionReader<'a> = &'a dyn Fn(&str) -> Option<String>;
+/// Reads the `action.yml` of a `uses: ./path` local action, none when there is none to read, or the
+/// fault that stops the check.
+pub type ActionReader<'a> = &'a dyn Fn(&str) -> Result<Option<String>, String>;
 
 /// Tell whether a script or an action invokes the scanner, its comments left out.
 pub fn runs_saw(text: &str) -> bool {
@@ -46,27 +48,27 @@ fn stops_the_search(error: &YamlError, recursion_too: bool) -> bool {
 }
 
 /// Find the step of one parsed workflow that runs the scanner without the SAW Guard action.
-fn other_gate_in(path: &str, document: &Value, read_action: ActionReader<'_>) -> Option<WormGate> {
+fn other_gate_in(path: &SurrogateText, document: &Value, read_action: ActionReader<'_>) -> Result<Option<WormGate>, String> {
     for job in jobs(document) {
         let Some(Value::List(steps)) = job.get("steps") else { continue };
         for step in steps.iter().filter(|step| step.as_map().is_some()) {
-            let found = |mechanism| Some(WormGate::Other { mechanism, workflow: path.to_string() });
+            let found = |mechanism| Ok(Some(WormGate::Other { mechanism, workflow: path.clone() }));
             if step.get("run").filter(is_text).is_some_and(|run| runs_saw(&run.display_text())) {
                 return found(Mechanism::SawRun);
             }
             let uses = step.get("uses").map(|uses| stripped_text(&uses)).unwrap_or_default();
-            if uses.starts_with("./") && read_action(&uses).is_some_and(|text| runs_saw(&text)) {
+            if uses.starts_with("./") && read_action(&uses)?.is_some_and(|text| runs_saw(&text)) {
                 return found(Mechanism::LocalAction);
             }
         }
     }
-    None
+    Ok(None)
 }
 
 /// Find the step that gates a repository on the scanner, from each workflow's text by its path.
 /// Gives the gate, none when nothing runs it, or why a workflow stopped the search.
-pub fn find_worm_gate(workflows: &BTreeMap<String, String>, read_action: ActionReader<'_>) -> Result<Option<WormGate>, String> {
-    let parsed: Vec<(&String, Result<Value, YamlError>)> = workflows.iter().map(|(path, text)| (path, yaml::load(text))).collect();
+pub fn find_worm_gate(workflows: &BTreeMap<SurrogateText, String>, read_action: ActionReader<'_>) -> Result<Option<WormGate>, String> {
+    let parsed: Vec<(&SurrogateText, Result<Value, YamlError>)> = workflows.iter().map(|(path, text)| (path, yaml::load(text))).collect();
     if let Some(error) = parsed.iter().find_map(|(_, document)| document.as_ref().err().filter(|error| stops_the_search(error, false))) {
         return Err(error.to_string());
     }
@@ -77,7 +79,7 @@ pub fn find_worm_gate(workflows: &BTreeMap<String, String>, read_action: ActionR
         match document {
             Err(error) if stops_the_search(error, true) => return Err(error.to_string()),
             Ok(document) if document.as_map().is_some() => {
-                if let Some(gate) = other_gate_in(path, document, read_action) {
+                if let Some(gate) = other_gate_in(path, document, read_action)? {
                     return Ok(Some(gate));
                 }
             }

@@ -1,5 +1,8 @@
 //! What `saw guard drift` found for one repository and what it did to the repository's tracking issue.
 
+use saw_utils::data_value::Value;
+use saw_utils::json::document::Document;
+
 use crate::documents::guard_drift::DriftRecord;
 
 /// The state of a repository's gate in the drift check.
@@ -64,15 +67,31 @@ impl IssueAction {
     }
 }
 
+/// An issue's number as GitHub gave it, whatever its type: its JSON, and its text in the report,
+/// none for a number that counts as false.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IssueNumber {
+    pub json: Document,
+    pub shown: Option<String>,
+}
+
+impl IssueNumber {
+    /// Hold the number an answer gave.
+    pub fn of(number: &Value) -> IssueNumber {
+        let json = serde_json::to_value(number).ok().and_then(|json| serde_json::from_value(json).ok()).unwrap_or(Document::Null);
+        IssueNumber { json, shown: number.is_truthy().then(|| number.display_text()) }
+    }
+}
+
 /// One repository's drift check: the repository, its state, what was done to its issue, the
 /// detail, and the issue's number.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DriftOutcome {
     pub target: String,
     pub state: DriftState,
     pub action: IssueAction,
     pub detail: String,
-    pub issue: Option<u64>,
+    pub issue: Option<IssueNumber>,
 }
 
 impl DriftOutcome {
@@ -87,7 +106,7 @@ impl DriftOutcome {
             repository: self.target.clone(),
             state: self.state.as_str().to_string(),
             issue_action: self.action.as_str().to_string(),
-            issue: self.issue,
+            issue: self.issue.as_ref().map(|issue| issue.json.clone()),
             detail: self.detail.clone(),
         }
     }

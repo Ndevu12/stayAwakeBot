@@ -31,14 +31,15 @@ pub fn list_open_issues(fetch: Fetch<'_>, owner: &str, repo: &str, label: &str, 
     items.iter().filter(|item| item.as_map().is_some() && item.get("pull_request").is_none()).collect()
 }
 
-/// Change an issue's fields, each a name and its text. Gives the issue or the failure.
-pub fn update_issue(fetch: Fetch<'_>, owner: &str, repo: &str, number: u64, fields: &[(&str, &str)], token: Option<&str>) -> Result<Value, ReadFailure> {
+/// Change an issue's fields, each a name and its text, the issue named by the number written in its
+/// address. Gives the issue or the failure.
+pub fn update_issue(fetch: Fetch<'_>, owner: &str, repo: &str, number: &str, fields: &[(&str, &str)], token: Option<&str>) -> Result<Value, ReadFailure> {
     let fields = Value::map(fields.iter().map(|(name, value)| (text(name), text(value))).collect());
     send_json(fetch, "PATCH", &format!("/repos/{owner}/{repo}/issues/{number}"), token, &fields)
 }
 
-/// Comment on an issue. Gives the comment or the failure.
-pub fn add_issue_comment(fetch: Fetch<'_>, owner: &str, repo: &str, number: u64, body: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
+/// Comment on an issue named by the number written in its address. Gives the comment or the failure.
+pub fn add_issue_comment(fetch: Fetch<'_>, owner: &str, repo: &str, number: &str, body: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
     let fields = Value::map(vec![(text("body"), text(body))]);
     send_json(fetch, "POST", &format!("/repos/{owner}/{repo}/issues/{number}/comments"), token, &fields)
 }

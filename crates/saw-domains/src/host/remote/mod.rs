@@ -81,7 +81,7 @@ pub fn check_branch_protection(slug: Option<&str>, token: Option<&str>, branch: 
             &format!("The {SAW_GUARD_NAME} gate (“{}”) is not a required status check on {slug}@{branch}", gate.job),
             &format!(
                 "The repo runs {SAW_GUARD_NAME} ({}) and {slug}@{branch} is protected {}, but that does not require its “{}” check — an infected PR can still merge.",
-                gate.workflow,
+                gate.workflow.with_surrogates_replaced(),
                 protection.held_by(),
                 gate.job
             ),

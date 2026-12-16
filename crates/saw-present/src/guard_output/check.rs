@@ -5,35 +5,44 @@ use saw_model::gate::{FreshnessState, GuardStatus, Mechanism, Pin};
 use saw_ui::icons::{FAIL, INFO, OK, WARNING};
 use saw_ui::paint::paint;
 use saw_ui::palette::severity_colour;
+use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
 use super::{plural, Painter};
 
 const SAW_GUARD_NAME: &str = "SAW Guard";
 const SAW_GUARD_ACTION: &str = "Ndevu12/SAW_GUARD";
 
+/// Write text with a workflow's path between two pieces, the path kept as main holds it.
+fn naming(before: &str, path: &SurrogateText, after: &str) -> SurrogateText {
+    let mut text = SurrogateTextBuilder::default();
+    text.push_str(before);
+    text.push_view(path.view());
+    text.push_str(after);
+    text.finish()
+}
+
 /// Write the report for a repository that has no SAW Guard gate of its own.
-fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> String {
+fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
     if let Some(error) = &status.error {
-        return colours.warn(&format!("{WARNING}  {error}"));
+        return SurrogateText::from(colours.warn(&format!("{WARNING}  {error}")));
     }
     if status.no_ci {
-        return colours.dim(&format!("{INFO} no CI workflows")) + " \u{2014} nothing to gate here.";
+        return SurrogateText::from(colours.dim(&format!("{INFO} no CI workflows")) + " \u{2014} nothing to gate here.");
     }
     if !status.present {
         let found = colours.warn(&format!("{FAIL} No worm gate found"))
             + &format!(" \u{2014} no workflow runs a worm scan (`{SAW_GUARD_ACTION}`, a local scan action, or `saw`).");
-        return format!("{found}\n{}", colours.dim("     Run `saw guard setup` to add one."));
+        return SurrogateText::from(format!("{found}\n{}", colours.dim("     Run `saw guard setup` to add one.")));
     }
     let how = match status.mechanism {
         Some(Mechanism::LocalAction) => "a local scan action",
         Some(Mechanism::SawRun) => "a direct `saw` step",
         None => "another mechanism",
     };
-    let file = status.gate_file.as_deref().unwrap_or_default();
-    let found = colours.ok(&format!("{OK} Worm gate found")) + &format!(" \u{2014} {file} runs a worm scan via {how}.");
+    let file = status.gate_file.clone().unwrap_or_else(|| SurrogateText::from(""));
     let untracked = colours.dim(&format!("{INFO} not the pinned {SAW_GUARD_NAME} action"))
         + &format!(" \u{2014} its pin, freshness, and required-status can't be tracked. `saw guard setup` can adopt the SHA-pinned `{SAW_GUARD_ACTION}` gate.");
-    format!("{found}\n  {untracked}")
+    naming(&(colours.ok(&format!("{OK} Worm gate found")) + " \u{2014} "), &file, &format!(" runs a worm scan via {how}.\n  {untracked}"))
 }
 
 /// Write the lines about how a gate is configured.
@@ -62,11 +71,12 @@ fn configuration_lines(status: &GuardStatus, colours: &Painter, lines: &mut Vec<
     }
 }
 
-/// Write the report for one repository's gate, coloured when colour is on.
-pub fn render_status(status: &GuardStatus, colour: bool) -> String {
+/// Write the report for one repository's gate, coloured when colour is on, the workflow's path kept
+/// as main holds it.
+pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
     let colours = Painter { on: colour };
     let Some(gate) = status.gate.as_ref().filter(|_| status.present) else { return without_saw_guard(status, &colours) };
-    let mut lines = vec![colours.ok(&format!("{OK} {SAW_GUARD_NAME} gate found")) + &format!(" \u{2014} {} (job \u{201c}{}\u{201d})", gate.workflow, gate.job)];
+    let mut lines = vec![String::new()];
     lines.push(match gate.pin {
         Pin::Sha => format!("  {}  (@{}\u{2026})", colours.ok(&format!("{OK} pinned to a commit SHA")), gate.action_ref.chars().take(12).collect::<String>()),
         Pin::Tag => format!("  {}  (@{}) \u{2014} a SHA is immutable; `saw guard setup` can rewrite it", colours.dim(&format!("{INFO} pinned to a release tag")), gate.action_ref),
@@ -95,7 +105,8 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> String {
             None => {}
         }
     }
-    lines.join("\n")
+    let found = colours.ok(&format!("{OK} {SAW_GUARD_NAME} gate found")) + " \u{2014} ";
+    naming(&found, &gate.workflow, &format!(" (job \u{201c}{}\u{201d}){}", gate.job, lines.join("\n")))
 }
 
 /// Name a checked repository's tag and detail on the sweep board.

@@ -12,6 +12,7 @@ use saw_platform::env::Environment;
 use saw_platform::network::github::sign_in::no_credential_hint;
 use saw_present::guard_output::{drift_board_tag, drift_document, drift_summary, plural, render_drift};
 use saw_ui::live_output::Typewriter;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::run::{sweep_shape, GuardRun, SharedFetch, NOT_PORTED, REFUSED};
 use super::sweep::{swept, Done, Operation, SweepStreams};
@@ -66,7 +67,7 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
     let (live, colour) = (shape.live, shape.colour);
     let (report, err_apart): (&mut (dyn Write + Send), Option<&mut (dyn Write + Send)>) = if json { (err, None) } else { (&mut *out, Some(err)) };
     let mut streams = SweepStreams { report, err: err_apart };
-    let render = |outcome: &DriftOutcome| render_drift(outcome, colour);
+    let render = |outcome: &DriftOutcome| SurrogateText::from(render_drift(outcome, colour));
     let tag = |outcome: &DriftOutcome| drift_board_tag(outcome).0;
     let dead = |label: &str, why: String| DriftOutcome::untouched(label, DriftState::Error, &format!("drift check failed \u{2014} {why}"));
     let outcomes = if remote_asked(parsed) {

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use saw_platform::network::github::contents::{read_dir, read_file};
 use saw_platform::network::github::{Fetch, ReadCause, ReadFailure};
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::constants::WORKFLOW_DIR;
 use super::local_files::ACTION_FILES;
@@ -27,13 +28,13 @@ fn is_workflow_file(entry: &Value) -> bool {
 
 /// Read a repository's workflows, each readable one's text by its path, or why the folder could
 /// not be read: `not_found` for a repository with no workflows folder.
-pub fn remote_workflows(fetch: Fetch<'_>, owner: &str, repo: &str, token: Option<&str>) -> Result<BTreeMap<String, String>, ReadFailure> {
+pub fn remote_workflows(fetch: Fetch<'_>, owner: &str, repo: &str, token: Option<&str>) -> Result<BTreeMap<SurrogateText, String>, ReadFailure> {
     let entries = read_dir(fetch, owner, repo, WORKFLOW_DIR, token)?;
     let mut workflows = BTreeMap::new();
     for entry in entries.iter().filter(|entry| is_workflow_file(entry)) {
         let path = entry.get("path").unwrap_or(Value::Null).display_text();
         if let Ok(text) = read_file(fetch, owner, repo, &path, token) {
-            workflows.insert(path, text);
+            workflows.insert(SurrogateText::from(path), text);
         }
     }
     Ok(workflows)

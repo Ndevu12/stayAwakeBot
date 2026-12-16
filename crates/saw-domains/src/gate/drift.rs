@@ -1,7 +1,7 @@
 //! Keeps one tracking issue per repository whose gate is missing or behind: opened or refreshed
 //! while it is, closed once the repository is protected and current again.
 
-use saw_model::gate::{DriftOutcome, DriftState, FreshnessState, GuardStatus, IssueAction};
+use saw_model::gate::{DriftOutcome, DriftState, FreshnessState, GuardStatus, IssueAction, IssueNumber};
 use saw_platform::network::github::issues::{add_issue_comment, list_open_issues, open_issue, update_issue};
 use saw_platform::network::github::{failure_line, Fetch};
 use saw_utils::data_value::Value;
@@ -38,7 +38,7 @@ fn behind_reason(status: &GuardStatus, action_behind: bool, scanner_behind: bool
     }
     format!(
         "The SAW Guard gate ({}) is out of date: {} \u{2014} it is running an out-of-date detection engine.",
-        shown_as_code(&gate.workflow),
+        code(&gate.workflow, PLAIN_LIMIT),
         reasons.join("; and ")
     )
 }
@@ -82,12 +82,9 @@ fn issue_body(reason: &str) -> String {
     .join("\n")
 }
 
-/// Read an issue's number, none for an answer that names none.
-fn number_of(value: Option<Value>) -> Option<u64> {
-    match value {
-        Some(Value::Integer(number)) if number > 0 => u64::try_from(number).ok(),
-        _ => None,
-    }
+/// Read the number an issue gives, whatever its type, none for an answer that names none.
+fn number_of(value: Option<Value>) -> Option<Value> {
+    value.filter(|number| *number != Value::Null)
 }
 
 /// Where the tracking issue is kept: the fetch, the token, the repository's owner and name, and the
@@ -102,19 +99,19 @@ pub struct IssueTracker<'a> {
 
 impl IssueTracker<'_> {
     /// Find the open tracking issue, one opened under the gate's earlier name counted too.
-    fn existing(&self) -> Option<u64> {
+    fn existing(&self) -> Option<Value> {
         for (label, title) in [(DRIFT_LABEL, DRIFT_TITLE), EARLIER_DRIFT] {
             let issues = list_open_issues(self.fetch, self.owner, self.name, label, self.token);
             if let Some(issue) = issues.iter().find(|issue| issue.get("title") == Some(Value::Text(title.to_string()))) {
-                return number_of(issue.get("number"));
+                return number_of(issue.get("number")).filter(Value::is_truthy);
             }
         }
         None
     }
 
     /// Change an issue's fields, telling whether GitHub took the change.
-    fn updated(&mut self, number: u64, fields: &[(&str, &str)]) -> bool {
-        match update_issue(self.fetch, self.owner, self.name, number, fields, self.token) {
+    fn updated(&mut self, number: &Value, fields: &[(&str, &str)]) -> bool {
+        match update_issue(self.fetch, self.owner, self.name, &number.display_text(), fields, self.token) {
             Ok(answer) => answer != Value::Null,
             Err(failure) => {
                 self.reported.push(failure_line(&failure));
@@ -128,14 +125,14 @@ impl IssueTracker<'_> {
         let body = issue_body(reason);
         let outcome = |action, detail: &str, issue| DriftOutcome { target: target.to_string(), state, action, detail: detail.to_string(), issue };
         if let Some(number) = self.existing() {
-            if !self.updated(number, &[("body", &body)]) {
-                return outcome(IssueAction::Failed, "could not update the drift issue", Some(number));
+            if !self.updated(&number, &[("body", &body)]) {
+                return outcome(IssueAction::Failed, "could not update the drift issue", Some(IssueNumber::of(&number)));
             }
-            return outcome(IssueAction::Refreshed, reason, Some(number));
+            return outcome(IssueAction::Refreshed, reason, Some(IssueNumber::of(&number)));
         }
         let created = open_issue(self.fetch, self.owner, self.name, DRIFT_TITLE, &body, &[DRIFT_LABEL], self.token).ok();
         match number_of(created.filter(|created| created.as_map().is_some()).and_then(|created| created.get("number"))) {
-            Some(number) => outcome(IssueAction::Opened, reason, Some(number)),
+            Some(number) => outcome(IssueAction::Opened, reason, Some(IssueNumber::of(&number))),
             None => outcome(IssueAction::Failed, "could not open the drift issue", None),
         }
     }
@@ -143,14 +140,14 @@ impl IssueTracker<'_> {
     /// Close the issue of a repository that is protected and current again.
     fn close(&mut self, target: &str, state: DriftState) -> DriftOutcome {
         let Some(number) = self.existing() else { return DriftOutcome::untouched(target, state, "") };
-        if !self.updated(number, &[("state", "closed")]) {
-            return DriftOutcome { target: target.to_string(), state, action: IssueAction::Failed, detail: "could not close the drift issue".to_string(), issue: Some(number) };
+        if !self.updated(&number, &[("state", "closed")]) {
+            return DriftOutcome { target: target.to_string(), state, action: IssueAction::Failed, detail: "could not close the drift issue".to_string(), issue: Some(IssueNumber::of(&number)) };
         }
         let closing = "Repo is protected and current again \u{2014} closing automatically.";
-        if let Err(failure) = add_issue_comment(self.fetch, self.owner, self.name, number, closing, self.token) {
+        if let Err(failure) = add_issue_comment(self.fetch, self.owner, self.name, &number.display_text(), closing, self.token) {
             self.reported.push(failure_line(&failure));
         }
-        DriftOutcome { target: target.to_string(), state, action: IssueAction::Closed, detail: String::new(), issue: Some(number) }
+        DriftOutcome { target: target.to_string(), state, action: IssueAction::Closed, detail: String::new(), issue: Some(IssueNumber::of(&number)) }
     }
 }
 

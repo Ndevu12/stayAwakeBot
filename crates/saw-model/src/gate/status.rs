@@ -1,6 +1,8 @@
 //! A repository's SAW Guard gate as `saw guard check` grades it: found or not, its pin, whether it
 //! is current, how it is configured and whether the branch requires it.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 /// How a `uses:` reference pins the action: to a commit, to an exact release tag, or to a name
 /// that can move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,7 +56,7 @@ impl GateConfig {
 /// pin, and the scanner version its `version:` input pins.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundGate {
-    pub workflow: String,
+    pub workflow: SurrogateText,
     pub job: String,
     pub action_ref: String,
     pub pin: Pin,
@@ -104,7 +106,7 @@ pub struct GuardStatus {
     pub branch: Option<String>,
     pub error: Option<String>,
     pub mechanism: Option<Mechanism>,
-    pub gate_file: Option<String>,
+    pub gate_file: Option<SurrogateText>,
     pub no_ci: bool,
     pub config: Option<GateConfig>,
 }

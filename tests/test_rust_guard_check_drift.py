@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 import urllib.error
 import warnings
@@ -119,6 +120,19 @@ def any_order(text: str) -> list:
     return [blocks[0], *sorted(blocks[1:]), lines[closing:]]
 
 
+def notices_lead_their_results(text: str, names) -> bool:
+    """Whether each repository's notice comes before the line its result is written under."""
+    lines = text.split("\n")
+    notice = {name: next(at for at, line in enumerate(lines) if line == f"GitHub API error: 500 {name}") for name in names}
+    result = {name: next(at for at, line in enumerate(lines) if re.match(rf"^  \[\d+/\d+\] .*/work/{name}$", line)) for name in names}
+    return all(notice[name] < result[name] for name in names)
+
+
+def counted_lines(text: str) -> list:
+    """A concurrent sweep's lines in a fixed order, the count each result line carries left out."""
+    return sorted(re.sub(r"^  \[\d+/(\d+)\] ", r"  [?/\1] ", line) for line in text.split("\n"))
+
+
 @unittest.skipUnless(shutil.which("cargo") and shutil.which("git") and os.name == "posix", "cargo or git is not installed")
 class GuardAnswersAsMainDoes(GitSandbox):
     maxDiff = None
@@ -170,7 +184,8 @@ class GuardAnswersAsMainDoes(GitSandbox):
         done = subprocess.run([str(self.probe)], input=json.dumps(request), capture_output=True, text=True, encoding="utf-8",
                               cwd=folder, env=variables, check=True)
         answer = json.loads(done.stdout)
-        return {**answer, "requests": comparable(answer["requests"])}
+        streams = {name: bytes.fromhex(answer[name]).decode("utf-8", "surrogateescape") for name in ("stdout", "stderr")}
+        return {**answer, **streams, "requests": comparable(answer["requests"])}
 
     def same(self, argv, folder=None, answers=None, token=None, source=None, extra=None, concurrent=False) -> dict:
         variables = self.variables(extra)
@@ -257,6 +272,74 @@ class GuardAnswersAsMainDoes(GitSandbox):
         answers = {**remote_repository("acme/app", {"scan.yml": GATES["floating"]})}
         self.same(["drift", "--repo", "acme/app", "--json"], answers=answers, token=TOKEN, source="GH_SECURITY_TOKEN")
         self.same(["drift", "--remote", "acme/gone"], token=TOKEN, source="gh")
+
+    def test_an_issue_number_of_any_type_is_used_as_main_uses_it(self):
+        absent = self.new_repo("work/absent")
+        self.git(absent, "remote", "add", "origin", "git@github.com:acme/absent.git")
+        healthy = self.gated("healthy", "healthy", origin="acme/healthy")
+        for number in (0, -3, "12", 4.0, True, False, None, [1, 2], {"n": 1}, ""):
+            with self.subTest(number=number):
+                for repo, name, argv in ((absent, "absent", ["drift", "--json"]), (healthy, "healthy", ["drift"])):
+                    found = issues(f"acme/{name}", "saw-guard-drift", [{"title": "SAW Guard protection needs attention", "number": number}])
+                    answered = {f"PATCH {API}/repos/acme/{name}/issues/{number}": {"status": 200, "body": "{}"},
+                                f"POST {API}/repos/acme/{name}/issues/{number}/comments": {"status": 201, "body": "{}"},
+                                f"POST {API}/repos/acme/{name}/issues": {"status": 201, "body": json.dumps({"number": 3})}}
+                    self.same(argv, folder=repo, answers={**found, **answered}, token=TOKEN, source="gh")
+                created = {f"POST {API}/repos/acme/absent/issues": {"status": 201, "body": json.dumps({"number": number})}}
+                for argv in (["drift"], ["drift", "--json"]):
+                    self.same(argv, folder=absent, answers=created, token=TOKEN, source="gh")
+
+    def test_a_release_tag_that_is_not_text_is_graded_as_main_grades_it(self):
+        for gate in ("healthy", "tag", "floating"):
+            self.gated(gate, gate, origin=f"acme/{gate}")
+        for tag in (5, 1.5, True, ["v1.4.0"], {"a": 1}, 0):
+            with self.subTest(tag=tag):
+                releases = {f"GET {API}/repos/Ndevu12/SAW_GUARD/releases/latest": {"status": 200, "body": json.dumps({"tag_name": tag})},
+                            f"GET {API}/repos/Ndevu12/SAW_GUARD/commits/tags/{tag}": {"status": 200, "body": json.dumps({"sha": LATEST_SHA})},
+                            f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest": {"status": 200, "body": json.dumps({"tag_name": tag})}}
+                self.same(["check", str(self.work), "-j", "1"], answers=releases)
+                self.same(["drift", str(self.work), "-j", "1", "--json"], answers=releases)
+
+    def test_a_nul_in_a_local_action_path_stops_the_check_as_main_stops_it(self):
+        repo = self.new_repo("work/nul")
+        self.write(repo, ".github/workflows/scan.yml", workflow('"./.github/actions/sc\\0an"'))
+        self.write(repo, ".github/actions/scan/action.yml", LOCAL_ACTION)
+        self.git(repo, "remote", "add", "origin", "git@github.com:acme/nul.git")
+        self.assertIn("embedded null byte", self.same(["check"], folder=repo)["stdout"])
+        self.same(["drift", "--json"], folder=repo, token=TOKEN, source="gh")
+
+    def test_a_concurrent_sweep_writes_each_repository_s_notices_before_its_result(self):
+        answers = {}
+        for name in ("one", "two", "three"):
+            repo = self.new_repo(f"work/{name}")
+            self.git(repo, "remote", "add", "origin", f"git@github.com:acme/{name}.git")
+            answers.update(issues(f"acme/{name}", "saw-guard-drift", [{"title": "SAW Guard protection needs attention", "number": 4}]))
+            answers[f"PATCH {API}/repos/acme/{name}/issues/4"] = {"status": 500, "body": name}
+        variables, scripted = self.variables(), {**RELEASES, **answers}
+        argv = ["drift", str(self.work), "-j", "3", "--json"]
+        names = ("one", "two", "three")
+        sides = [run(argv, self.work, variables, scripted, TOKEN, "gh") for run in (self.mains, self.rusts)]
+        self.assertEqual([notices_lead_their_results(side["stderr"], names) for side in sides], [True, True])
+        self.assertEqual(counted_lines(sides[1]["stderr"]), counted_lines(sides[0]["stderr"]))
+        self.assertEqual(sides[1]["stdout"], sides[0]["stdout"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_workflow_names_that_are_not_utf8_are_kept_as_main_keeps_them(self):
+        named = self.new_repo("work/named")
+        for name, gate in ((b"a\xfe.yml", "floating"), (b"a\xff.yml", "healthy"), ("a�.yml".encode(), "tag")):
+            self.write(named, os.fsdecode(b".github/workflows/" + name), GATES[gate])
+        self.git(named, "remote", "add", "origin", "git@github.com:acme/named.git")
+        running = self.new_repo("work/running")
+        self.write(running, os.fsdecode(b".github/workflows/r\xff.yml"), GATES["saw-run"])
+        behind = self.new_repo("work/behind")
+        self.write(behind, os.fsdecode(b".github/workflows/b\xff.yml"), GATES["behind"])
+        self.git(behind, "remote", "add", "origin", "git@github.com:acme/behind.git")
+        checked = self.same(["check", str(self.work), "-j", "1"])
+        self.assertIn(os.fsdecode(b".github/workflows/a\xfe.yml"), checked["stdout"])
+        self.assertIn(os.fsdecode(b".github/workflows/r\xff.yml"), checked["stdout"])
+        self.same(["check", str(self.work), "-j", "3"], concurrent=True)
+        opened = {f"POST {API}/repos/acme/behind/issues": {"status": 201, "body": json.dumps({"number": 2})}}
+        self.same(["drift", "--json"], folder=behind, answers=opened, token=TOKEN, source="gh")
 
     def test_what_this_build_does_not_do_yet_says_so(self):
         repo = self.gated("tag", "tag")
