@@ -38,7 +38,7 @@ impl CopyLimits {
         Some(CopyLimits::of_bytes(available_bytes(folder)? / MOST_SHARE_OF_FREE_SPACE))
     }
 
-    /// Give the limits for a copy of at most so many bytes.
+    /// Give the limits for a copy that writes at most a given number of bytes.
     pub fn of_bytes(most_bytes: u64) -> CopyLimits {
         CopyLimits { most_bytes, most_time: LEAST_COPY_TIME + Duration::from_secs(most_bytes / BYTES_WRITTEN_PER_SECOND) }
     }
