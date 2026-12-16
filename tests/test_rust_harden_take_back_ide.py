@@ -1,6 +1,7 @@
 """The Rust takes the editor controls back as main does: `saw harden --take-back --ide` prints, exits
 and leaves the settings files, the record and the given-back note exactly as main's, and the editor
 part of `saw harden --take-back` puts back the same settings and keeps the same record."""
+import json
 import os
 import shutil
 import unittest
@@ -66,11 +67,22 @@ class TakingTheEditorControlsBackMatchesMain(HardenHomeCase):
     def take_back(self):
         def main():
             back = editorsettings.take_back()
-            return {"restored": back.restored, "kept": back.kept, "failed": back.failed,
+            return {"restored": [json.dumps(label) for label in back.restored], "kept": [json.dumps(label) for label in back.kept],
+                    "failed": [json.dumps(label) for label in back.failed],
                     "unreadable_record": back.unreadable_record, "record_not_updated": back.record_not_updated,
                     "done": back.done}
         self.assert_same(lambda: stopped_or(self.in_main(main)),
                          lambda: stopped_or(self.probe({"ask": "take_back", "env": self.environment})))
+
+    def test_a_record_naming_a_path_that_is_not_utf_8(self):
+        settings = self.placed()
+        odd = settings.with_name(os.fsdecode(b"caf\xff.json"))
+        odd.write_bytes(settings.read_bytes())
+        unnamable = settings.with_name("caf\ud800.json")
+        key = "task.allowAutomaticTasks"
+        self.record({"version": 1, "entries": [change(odd, key, [key], '"on"'), change(unnamable, key, [key], '"on"'),
+                                               change(odd, "security.workspace.trust.startupPrompt", None, None)]})
+        self.take_back()
 
     def test_the_editor_part_of_take_back_on_each_record(self):
         self.each_record(self.take_back)
