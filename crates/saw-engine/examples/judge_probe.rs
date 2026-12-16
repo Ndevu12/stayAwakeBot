@@ -28,7 +28,7 @@ fn checkout(value: &Json) -> Option<CheckoutEvidence> {
         kept_copies: repository.get("kept_copies").and_then(Json::as_array).map(|copies| {
             copies
                 .iter()
-                .map(|copy| KeptCopy { path: copy["path"].as_str().unwrap_or_default().to_string(), fix_committed: copy["fix_committed"].as_bool().unwrap_or(false) })
+                .map(|copy| KeptCopy { path: copy["path"].as_str().unwrap_or_default().into(), fix_committed: copy["fix_committed"].as_bool().unwrap_or(false) })
                 .collect()
         }),
         history_note: repository.get("history_note").and_then(Json::as_str).map(str::to_string),

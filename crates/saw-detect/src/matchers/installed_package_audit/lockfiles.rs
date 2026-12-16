@@ -30,11 +30,11 @@ impl Lockfiles {
         let mut lockfiles = Lockfiles::default();
         for resolver in resolvers.iter().filter(|resolver| resolver.ecosystem() == ecosystem) {
             for dependency in resolver.resolve(target)? {
-                let versions = lockfiles.listed.entry(folder_of(&target.exact_path(&dependency.source_path))).or_default().entry(dependency.purl.name).or_default();
+                let versions = lockfiles.listed.entry(folder_of(dependency.source_path.exact())).or_default().entry(dependency.purl.name).or_default();
                 versions.insert(dependency.purl.version);
             }
             for (lockfile, packages) in resolver.bundled(target)? {
-                let held = lockfiles.bundled.entry(folder_of(&target.exact_path(&lockfile))).or_default();
+                let held = lockfiles.bundled.entry(folder_of(lockfile.exact())).or_default();
                 for (package, names) in packages {
                     held.entry(package).or_default().extend(names);
                 }

@@ -7,10 +7,11 @@ mod target;
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use saw_detect::dependencies::installed::ScanPlace;
+use saw_detect::matchers::FilePath;
 use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::deadline::Deadline;
 use saw_platform::files::LocalDisk;
@@ -49,7 +50,7 @@ pub struct LocalTarget<'a> {
     disk: LocalDisk,
     installed: ScanPlace,
     notes: Rc<HistoryNotes>,
-    set_aside: Rc<RefCell<BTreeSet<String>>>,
+    set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
     deadline: Deadline,
 }
 
@@ -74,7 +75,7 @@ impl<'a> LocalTarget<'a> {
         home: PathBuf,
         git: Option<GitAccess<'a>>,
         notes: Rc<HistoryNotes>,
-        set_aside: Rc<RefCell<BTreeSet<String>>>,
+        set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
     ) -> LocalTarget<'a> {
         let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch));
         LocalTarget {
@@ -104,13 +105,13 @@ impl<'a> LocalTarget<'a> {
     }
 
     /// Leave a file out of every reading of the target. Takes its name.
-    pub fn set_aside(&self, name: String) {
+    pub fn set_aside(&self, name: FilePath) {
         self.set_aside.borrow_mut().insert(name);
     }
 
     /// Tell whether a file is left out of every reading of the target. Takes its name. Returns the
     /// answer.
-    pub fn is_set_aside(&self, name: &str) -> bool {
+    pub fn is_set_aside(&self, name: &FilePath) -> bool {
         self.set_aside.borrow().contains(name)
     }
 
@@ -166,17 +167,4 @@ impl<'a> LocalTarget<'a> {
     pub fn replay_warnings(&self) -> Vec<String> {
         self.notes.replay_warnings.borrow().clone()
     }
-}
-
-/// Write a path in the form the matchers compare. Takes the path. Returns its text, each byte that
-/// is not UTF-8 written U+FFFD.
-#[cfg(unix)]
-fn written(path: &Path) -> String {
-    saw_platform::files::path_text(path).with_surrogates_replaced()
-}
-
-/// Write a path in the form the matchers compare. Takes the path. Returns its text.
-#[cfg(not(unix))]
-fn written(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
 }

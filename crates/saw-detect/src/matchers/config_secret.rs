@@ -56,7 +56,7 @@ impl Matcher for ConfigSecretMatcher {
         let Some(signature) = signatures.iter().find(|signature| signature.text("kind") == Some(KIND)) else { return Ok(Vec::new()) };
         let mut findings = Vec::new();
         for path in target.files() {
-            if !CONFIG_EXTENSIONS.contains(&extension(&path).as_str()) {
+            if !CONFIG_EXTENSIONS.contains(&extension(path.shown()).as_str()) {
                 continue;
             }
             let Some(text) = target.read_text(&path).filter(|text| text.contains("${")) else { continue };
@@ -65,7 +65,7 @@ impl Matcher for ConfigSecretMatcher {
                 if compiled(&CREDENTIAL_NAME)?.is_match(name)? && is_real_default(default)? {
                     let line = text[..found.start()].matches('\n').count() + 1;
                     let mut finding = finding_of(signature, &path);
-                    finding.evidence = Some(format!("{path}:{line} — ${{{name}:…}} commits a credential default (value redacted)").into());
+                    finding.evidence = Some(path.exact_followed_by(&format!(":{line} — ${{{name}:…}} commits a credential default (value redacted)")));
                     finding.vector = Some(signature.category());
                     finding.composed_evidence = true;
                     findings.push(MatchedFinding { finding, matched_text: None });

@@ -13,7 +13,7 @@ use saw_utils::jsonc::load_jsonc;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::dependencies::purl::ResolvedDependency;
-use crate::matchers::Target;
+use crate::matchers::{FilePath, Target};
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each, read_whole};
 use super::{ResolveError, Resolver};
@@ -53,10 +53,10 @@ impl Resolver for NpmResolver {
         })
     }
 
-    fn bundled(&self, target: &dyn Target) -> Result<Vec<(String, BundledPackages)>, ResolveError> {
+    fn bundled(&self, target: &dyn Target) -> Result<Vec<(FilePath, BundledPackages)>, ResolveError> {
         let mut found = Vec::new();
         for path in target.files() {
-            if path.rsplit('/').next() == Some("pnpm-lock.yaml") {
+            if path.shown().rsplit('/').next() == Some("pnpm-lock.yaml") {
                 let bundled = pnpm::pnpm_bundled(&read_whole(target, &path)).map_err(|error| ResolveError::at(&path, error))?;
                 found.push((path, bundled));
             }

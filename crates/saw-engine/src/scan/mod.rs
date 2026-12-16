@@ -116,8 +116,7 @@ impl LocalScan<'_> {
     /// files HEAD holds for a reading that holds them. Takes the target, its name and where its
     /// files are read from. Returns the reading.
     fn target_of(&self, planned: &PlannedTarget, display: &str, reading: Reading) -> LocalTarget<'_> {
-        let within = planned.within.as_ref().map(|within| within.to_string_lossy().into_owned());
-        let whole = Folder::new(planned.root.clone(), display.to_string(), within.clone(), self.options);
+        let whole = Folder::new(planned.root.clone(), display.to_string(), planned.within.clone(), self.options);
         let folder = match &planned.include_only {
             Some(names) => whole.narrowed_to(names.iter().map(|name| exact_name(name)).collect()),
             None => whole,
@@ -131,7 +130,7 @@ impl LocalScan<'_> {
         }
         match (self.git, reading) {
             (Some(access), Reading::StoredTree | Reading::StoredTreeAndDisk) => {
-                target.reading_the_stored_tree(StoredTree::new(&planned.root, access.git, access.pass, within, self.options))
+                target.reading_the_stored_tree(StoredTree::new(&planned.root, access.git, access.pass, planned.within.as_deref().map(exact_name), self.options))
             }
             _ => target,
         }

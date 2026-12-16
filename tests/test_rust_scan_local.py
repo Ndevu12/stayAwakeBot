@@ -3,6 +3,7 @@ gaps and notes for a repository, a repository with no working tree, a folder tha
 repository, a named file, a folder with nothing to read and a path cut below a workflow folder."""
 import os
 import shutil
+import sys
 import unittest
 
 from tests.support import samples
@@ -90,6 +91,93 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         write(workflows / "ci.yml", "on: push\njobs: {}\n")
         [main] = self.both(workflows)
         self.assertTrue(main["error"])
+
+    def write_names_written_alike(self, folder):
+        """Write a confirmed loader under names that differ from a decoy's in bytes that are not UTF-8 or in U+FFFD."""
+        for name, text in ((b"a\xff.js", samples.loader_line()), (b"a\xfe.js", "module.exports = 1;\n"),
+                           ("a\ufffd.js".encode(), "module.exports = 2;\n"), (b"d\xfe/x.js", "module.exports = 3;\n"),
+                           (b"d\xff/x.js", samples.loader_line())):
+            write(folder / os.fsdecode(name), text + "\n")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_a_marker_behind_a_name_written_alike_is_found_at_the_path_main_names_it_by(self):
+        folder = self.owned(self.root / "alike")
+        self.write_names_written_alike(folder)
+        [main] = self.both(folder)
+        found = {finding["path"] for finding in main["findings"]}
+        self.assertTrue({os.fsdecode(b"a\xff.js"), os.fsdecode(b"d\xff/x.js")} <= found, found)
+        self.assertFalse(main.get("error"))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_a_repository_with_no_working_tree_reads_each_name_written_alike(self):
+        repository = self.new_repo("alike")
+        self.write_names_written_alike(repository)
+        self.commit(repository, "names")
+        stored = self.owned(self.root / "alike.git")
+        self.git(self.root, "clone", "-q", "--bare", str(repository), str(stored))
+        [main] = self.both(stored)
+        found = {finding["path"] for finding in main["findings"]}
+        self.assertTrue({os.fsdecode(b"a\xff.js"), os.fsdecode(b"d\xff/x.js")} <= found, found)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_a_payload_beside_a_kept_copy_named_alike_stays_a_payload(self):
+        for byte in (b"\xfe", b"\x80", b"\xff"):
+            with self.subTest(byte=byte):
+                repository = self.new_repo(f"kept-{byte.hex()}")
+                self.write(repository, "a\ufffd.js", "module.exports = 1;\n")
+                self.commit(repository, "one")
+                self.write(repository, "a\ufffd.js", "module.exports = 9;\n")
+                self.commit(repository, "two")
+                self.write(repository, ".saw/rollback/a\ufffd.js", "module.exports = 1;\n")
+                self.write(repository, os.fsdecode(b".saw/rollback/a" + byte + b".js"), samples.loader_line() + "\n")
+                [main] = self.both(repository)
+                self.assertTrue(main["infected"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_a_payload_never_committed_is_not_dated_from_a_file_named_alike(self):
+        repository = self.new_repo("dating")
+        self.write(repository, "lib/x\ufffd.js", "module.exports = 1;\n")
+        self.commit(repository, "old")
+        self.write(repository, "other.txt", "x\n")
+        self.commit(repository, "later")
+        self.write(repository, os.fsdecode(b"lib/x\xff.js"), samples.loader_line() + "\n")
+        [main] = self.both(repository, dated=True)
+        self.assertTrue(main["findings"])
+        self.assertTrue(all(finding.get("went_in") is None for finding in main["findings"]))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_findings_in_folders_named_alike_are_dated_and_noted_by_their_own_names(self):
+        repository = self.new_repo("tasks")
+        write_task_cases(repository / "tasks\ufffd")
+        samples.write_infected_project(repository / "inf\ufffd")
+        self.commit(repository, "committed")
+        for name in (b"tasks\xff", b"tasks\xfe"):
+            write_task_cases(repository / os.fsdecode(name))
+        for name in (b"inf\xff", b"inf\xfe", b"inf\x80\x80"):
+            samples.write_infected_project(repository / os.fsdecode(name))
+        [main] = self.both(repository, dated=True)
+        self.assertTrue(main["findings"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_links_named_alike_are_each_found_by_their_own_name(self):
+        folder = self.owned(self.root / "links")
+        (folder / "k").mkdir(parents=True)
+        (self.root / "outside" / "tools").mkdir(parents=True)
+        for name in (b"l\xff", b"l\xfe"):
+            os.symlink(b"../outside/tools", os.path.join(os.fsencode(folder), name))
+        for name in (b"a\xff", b"a\xfe", "a\ufffd".encode()):
+            os.symlink(b"../../.ssh/authorized_keys", os.path.join(os.fsencode(folder / "k"), name))
+        [main] = self.both(folder)
+        found = {finding["path"] for finding in main["findings"]}
+        self.assertTrue({os.fsdecode(b"l\xff"), os.fsdecode(b"l\xfe"), os.fsdecode(b"k/a\xff")} <= found, found)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
+    def test_findings_are_listed_in_the_order_main_sorts_their_paths(self):
+        folder = self.owned(self.root / "order")
+        for name in ("inf\ufffd".encode(), b"inf\xff", b"inf\xfe", b"inf\x80\x80"):
+            samples.write_infected_project(folder / os.fsdecode(name))
+        [main] = self.both(folder)
+        self.assertTrue(main["findings"])
 
     def test_every_target_a_tree_holds(self):
         tree = build_tree(self)

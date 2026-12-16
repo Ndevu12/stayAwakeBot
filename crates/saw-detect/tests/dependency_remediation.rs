@@ -4,7 +4,7 @@ use saw_detect::dependencies::remediation::{
     DependencyAction, MALICIOUS, VULNERABLE, WHAT_THEY_CHANGE_MARKDOWN, WHAT_THEY_CHANGE_PLAIN, advisory_reference, dependency_actions,
     external_advisory_fix, malware_fix, markdown_lines, plain_lines, removal_command, vulnerability_fix,
 };
-use saw_detect::matchers::finding_of;
+use saw_detect::matchers::{FilePath, finding_of};
 use saw_detect::signatures::Signature;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -104,7 +104,7 @@ fn a_reference_prefers_ghsa_then_the_own_id_then_a_cve_and_refuses_malformed_ids
 fn the_actions_carry_each_package_once_and_write_its_lines() {
     let signature = Signature::new(Value::Null);
     let flagged = |package: &str, state: &str, command: Option<&str>| {
-        let mut finding = finding_of(&signature, "package-lock.json");
+        let mut finding = finding_of(&signature, &FilePath::of_text("package-lock.json"));
         finding.package = Some(package.to_string());
         finding.dependency_state = Some(state.to_string());
         finding.fix_command = command.map(String::from);

@@ -6,7 +6,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::text_forms::listed;
 
 use saw_git::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
-use crate::matchers::finding_of;
+use crate::matchers::{FilePath, finding_of};
 use crate::signatures::Signature;
 
 /// Say whether the content a merge introduced at some paths is still in the working tree. Takes the
@@ -28,7 +28,7 @@ fn liveness_note(history: &dyn HistoryReads, merge: &str, paths: &[String]) -> S
 /// Start a merge's finding. Takes the signature, the merge, the evidence and the confidence. Returns
 /// the finding.
 fn merge_finding(signature: &Signature, merge: &str, evidence: String, confidence: Confidence) -> Finding {
-    let mut finding = finding_of(signature, first_chars(merge, 10));
+    let mut finding = finding_of(signature, &FilePath::of_text(first_chars(merge, 10)));
     finding.evidence = Some(evidence.into());
     finding.vector = Some("evil-merge".to_string());
     finding.commit_sha = Some(merge.to_string());

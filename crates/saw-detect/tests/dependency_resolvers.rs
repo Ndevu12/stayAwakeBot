@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use saw_detect::dependencies::ecosystems::canonical_ecosystem;
 use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, Resolver, normalized_pypi_name, read_whole, unaudited_ecosystems};
-use saw_detect::matchers::Target;
+use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
@@ -15,24 +15,20 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 struct Folder(BTreeMap<String, Vec<u8>>);
 
 impl Target for Folder {
-    fn files(&self) -> Vec<String> {
-        self.0.keys().cloned().collect()
+    fn files(&self) -> Vec<FilePath> {
+        self.0.keys().map(|path| FilePath::of_text(path.as_str())).collect()
     }
 
-    fn read_text(&self, path: &str) -> Option<String> {
-        self.0.get(path).map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+    fn read_text(&self, path: &FilePath) -> Option<String> {
+        self.0.get(path.shown()).map(|bytes| String::from_utf8_lossy(bytes).into_owned())
     }
 
-    fn source_windows(&self, _path: &str) -> Vec<(u64, String)> {
+    fn source_windows(&self, _path: &FilePath) -> Vec<(u64, String)> {
         Vec::new()
     }
 
-    fn source_windows_named(&self, _path: &SurrogateText) -> Vec<(u64, String)> {
-        Vec::new()
-    }
-
-    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
-        self.0.get(path).map(|bytes| bytes[..limit.unwrap_or(bytes.len()).min(bytes.len())].to_vec())
+    fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
+        self.0.get(path.shown()).map(|bytes| bytes[..limit.unwrap_or(bytes.len()).min(bytes.len())].to_vec())
     }
 
     fn scan_build_outputs(&self) -> bool {
@@ -92,7 +88,7 @@ fn resolved(folder: &Folder) -> Vec<(String, String, String, String)> {
     RESOLVERS
         .iter()
         .flat_map(|resolver| resolver.resolve(folder).expect("no error"))
-        .map(|dependency| (dependency.purl.ecosystem.clone(), text(&dependency.purl.name), text(&dependency.purl.version), dependency.source_path))
+        .map(|dependency| (dependency.purl.ecosystem.clone(), text(&dependency.purl.name), text(&dependency.purl.version), dependency.source_path.shown().to_string()))
         .collect()
 }
 
@@ -141,7 +137,7 @@ fn each_reader_reads_its_lockfile_as_main_does() {
 fn a_section_main_cannot_iterate_raises_its_type_error() {
     let composer = folder(&[("composer.lock", r#"{"packages": 7}"#)]);
     let error = RESOLVERS[5].resolve(&composer).expect_err("main raises");
-    assert_eq!(error.path, "composer.lock");
+    assert_eq!(error.path, FilePath::of_text("composer.lock"));
     assert_eq!(error.error, LockfileError::NotIterable("int"));
     assert_eq!(error.to_string(), "composer.lock: 'int' object is not iterable");
     let cargo = folder(&[("Cargo.lock", "package = 07:32:00\n")]);
@@ -187,12 +183,12 @@ fn names_versions_and_text_are_read_as_main_reads_them() {
     let surrogate = SurrogateText::CodePoints(vec![0x50, 0xD800, 0x3A, 0x41]);
     assert_eq!(canonical_ecosystem(&surrogate), SurrogateText::CodePoints(vec![0x70, 0xD800]));
     let broken = Folder([("x".to_string(), b"a\xffb".to_vec())].into_iter().collect());
-    assert_eq!(read_whole(&broken, "x"), "a\u{fffd}b");
+    assert_eq!(read_whole(&broken, &FilePath::of_text("x")), "a\u{fffd}b");
 }
 
 #[test]
 fn a_manifest_without_a_lockfile_names_its_ecosystem_once() {
-    let files: Vec<String> = ["vendor/go.mod", "src/App.csproj", "Cargo.toml", "lib/Cargo.toml", "package.json"].map(String::from).to_vec();
+    let files = ["vendor/go.mod", "src/App.csproj", "Cargo.toml", "lib/Cargo.toml", "package.json"].map(FilePath::of_text);
     let found = unaudited_ecosystems(&files, &["npm"], &RESOLVERS);
     assert_eq!(found, [("nuget".to_string(), ".NET".to_string()), ("cargo".to_string(), "Rust".to_string())]);
 }

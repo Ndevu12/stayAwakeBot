@@ -39,8 +39,8 @@ use saw_detect::taint::detect_destructive;
 
 use snapshot::snapshot;
 
-fn stand_in_dependency_cache(resolved: &str) -> bool {
-    resolved.split('/').any(|part| part == "dependency-cache")
+fn stand_in_dependency_cache(resolved: &std::path::Path) -> bool {
+    resolved.components().any(|part| part.as_os_str() == "dependency-cache")
 }
 
 fn scan_answer(request: &Json) -> Json {

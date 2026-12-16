@@ -3,13 +3,12 @@
 use std::path::Path;
 
 use saw_detect::dependencies::installed::ScanPlace;
-use saw_detect::matchers::Target;
+use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
 use saw_git::exec_surface::read_exec_surface;
 use saw_platform::deadline::Deadline;
-use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{LocalTarget, TargetMark};
 use crate::examiner::matcher_runs::Examined;
@@ -29,17 +28,17 @@ impl<'a> Examined for LocalTarget<'a> {
         LocalTarget::rewind(self, mark);
     }
 
-    fn set_aside(&self, name: String) {
+    fn set_aside(&self, name: FilePath) {
         LocalTarget::set_aside(self, name);
     }
 
-    fn is_set_aside(&self, name: &str) -> bool {
+    fn is_set_aside(&self, name: &FilePath) -> bool {
         LocalTarget::is_set_aside(self, name)
     }
 }
 
 impl Target for LocalTarget<'_> {
-    fn files(&self) -> Vec<String> {
+    fn files(&self) -> Vec<FilePath> {
         let listed = match (&self.stored, self.folder.narrowed_names()) {
             (Some(_), Some(narrowed)) => narrowed,
             (Some(tree), None) => tree.files(self.folder.gaps()),
@@ -48,18 +47,11 @@ impl Target for LocalTarget<'_> {
         listed.into_iter().filter(|name| !self.is_set_aside(name)).collect()
     }
 
-    fn exact_path(&self, path: &str) -> SurrogateText {
-        match &self.stored {
-            Some(tree) => tree.exact_name(path),
-            None => self.folder.exact_name(path),
-        }
-    }
-
     fn deadline(&self) -> Deadline {
         self.deadline
     }
 
-    fn read_text(&self, path: &str) -> Option<String> {
+    fn read_text(&self, path: &FilePath) -> Option<String> {
         self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => None,
@@ -68,7 +60,7 @@ impl Target for LocalTarget<'_> {
         }
     }
 
-    fn source_windows(&self, path: &str) -> Vec<(u64, String)> {
+    fn source_windows(&self, path: &FilePath) -> Vec<(u64, String)> {
         self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => Vec::new(),
@@ -77,11 +69,7 @@ impl Target for LocalTarget<'_> {
         }
     }
 
-    fn source_windows_named(&self, path: &SurrogateText) -> Vec<(u64, String)> {
-        self.source_windows(&path.with_surrogates_replaced())
-    }
-
-    fn read_bytes(&self, path: &str, limit: Option<usize>) -> Option<Vec<u8>> {
+    fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
         self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => None,

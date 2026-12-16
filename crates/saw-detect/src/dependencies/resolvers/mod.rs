@@ -27,7 +27,7 @@ pub use rubygems::RubyGemsResolver;
 pub use unaudited::unaudited_ecosystems;
 
 use crate::dependencies::purl::ResolvedDependency;
-use crate::matchers::Target;
+use crate::matchers::{FilePath, Target};
 
 /// One ecosystem's reader of the manifests and lockfiles in a scanned folder.
 pub trait Resolver {
@@ -47,7 +47,7 @@ pub trait Resolver {
     /// List the packages each lockfile says a locked package ships inside its own tarball. Takes
     /// the folder. Returns, per lockfile in file order, its path and the packages it names, none
     /// for an ecosystem whose lockfiles name none, or the error main raises reading one.
-    fn bundled(&self, _target: &dyn Target) -> Result<Vec<(String, BundledPackages)>, ResolveError> {
+    fn bundled(&self, _target: &dyn Target) -> Result<Vec<(FilePath, BundledPackages)>, ResolveError> {
         Ok(Vec::new())
     }
 }

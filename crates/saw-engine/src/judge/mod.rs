@@ -16,6 +16,7 @@ use saw_detect::signatures::Signature;
 use saw_model::finding::Finding;
 use saw_model::judgement::{Gap, GapKind, Source};
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use allowlist::unread_rule_notes;
 pub use checkout::{CheckoutEvidence, KeptCopy, RepositoryEvidence};
@@ -64,14 +65,14 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
         judgement.coverage.gaps.push(Gap { kind: GapKind::Unchecked, detail: joined.clone() });
         judgement.merges_left_unchecked = Some(joined);
     }
-    judgement.notes.extend(evidence.coverage_notes);
-    for note in unread_rule_notes(allowlist) {
+    judgement.notes.extend(evidence.coverage_notes.into_iter().map(SurrogateText::from));
+    for note in unread_rule_notes(allowlist).into_iter().map(SurrogateText::from) {
         if !judgement.notes.contains(&note) {
             judgement.notes.push(note);
         }
     }
     if let Some(note) = notes::payload_merge_note(&judgement.findings) {
-        judgement.notes.push(note);
+        judgement.notes.push(note.into());
     }
     if let Some(found) = evidence.checkout {
         checkout::judge_checkout(found, &mut judgement);
@@ -80,5 +81,5 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
 }
 
 fn most_severe_first(first: &Finding, second: &Finding) -> Ordering {
-    second.severity.cmp(&first.severity).then_with(|| first.shown_path().cmp(&second.shown_path()))
+    second.severity.cmp(&first.severity).then_with(|| first.path.cmp(&second.path))
 }

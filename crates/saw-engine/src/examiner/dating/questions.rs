@@ -2,6 +2,7 @@
 //! files last changed.
 
 use saw_model::finding::WentIn;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::history::{History, Question, Subject};
 use super::shapes::{find, is_object_id, is_plain, is_searchable, parsed, starts_on_line};
@@ -20,28 +21,28 @@ impl History<'_> {
             self.not_asked += 1;
             return None;
         }
-        self.ask(Subject::One(commit.to_string()), Question::Commit(commit.to_string()))
+        self.ask(Subject::One(commit.into()), Question::Commit(commit.to_string()))
     }
 
     /// Date the commit that added a text to a file, the last commit that wrote its line, or the
     /// file's last change. Takes the path, the text and its 1-based line. Returns the date found,
     /// or None.
-    pub(super) fn of_text(&mut self, path: &str, text: &str, line: Option<u64>) -> Option<WentIn> {
+    pub(super) fn of_text(&mut self, path: &SurrogateText, text: &str, line: Option<u64>) -> Option<WentIn> {
         if !is_plain(path) {
             self.not_asked += 1;
             return None;
         }
         if !is_searchable(text) {
-            return self.of_files(&[path.to_string()]);
+            return self.of_files(std::slice::from_ref(path));
         }
-        self.ask(Subject::One(path.to_string()), Question::Added(path.to_string(), text.to_string(), line))
+        self.ask(Subject::One(path.clone()), Question::Added(path.clone(), text.to_string(), line))
     }
 
     /// Date the last commit that changed any of the files. Takes the paths. Returns the date found,
     /// or None.
-    pub(super) fn of_files(&mut self, paths: &[String]) -> Option<WentIn> {
-        let named: Vec<String> = paths.iter().cloned().collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-        if named.is_empty() || !named.iter().all(|path| is_plain(path)) {
+    pub(super) fn of_files(&mut self, paths: &[SurrogateText]) -> Option<WentIn> {
+        let named: Vec<SurrogateText> = paths.iter().cloned().collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        if named.is_empty() || !named.iter().all(is_plain) {
             self.not_asked += 1;
             return None;
         }
@@ -60,13 +61,14 @@ impl History<'_> {
         }
     }
 
-    fn added(&mut self, path: &str, text: &str, line: Option<u64>) -> Option<WentIn> {
-        if !self.is_committed(&[path.to_string()]) {
+    fn added(&mut self, path: &SurrogateText, text: &str, line: Option<u64>) -> Option<WentIn> {
+        let one = std::slice::from_ref(path);
+        if !self.is_committed(one) {
             return None;
         }
         let wanted = text.as_bytes();
         let Some(content) = self.committed_bytes(path).filter(|content| find(content, wanted, 0).is_some()) else {
-            return self.files(&[path.to_string()]);
+            return self.files(one);
         };
         let said = self.asked.commits_changing(path, text, CANDIDATES_AT_MOST);
         let candidates: Vec<Option<WentIn>> = said.as_deref().unwrap_or_default().lines().map(|row| parsed(Some(row), ADDED)).collect();
@@ -76,13 +78,13 @@ impl History<'_> {
                 return Some(added);
             }
         }
-        if !path.contains(':') && starts_on_line(&content, wanted, line) {
+        if !path.view().contains(':') && starts_on_line(&content, wanted, line) {
             return self.line(path, line.unwrap_or_default());
         }
-        self.files(&[path.to_string()])
+        self.files(one)
     }
 
-    fn first_added(&mut self, candidates: &[WentIn], path: &str, wanted: &[u8]) -> Option<WentIn> {
+    fn first_added(&mut self, candidates: &[WentIn], path: &SurrogateText, wanted: &[u8]) -> Option<WentIn> {
         let in_tree = self.in_tree(path);
         let fed: String = candidates.iter().map(|candidate| format!("{}^:{in_tree}\n", candidate.commit)).collect();
         let sizes = self.asked.object_sizes(&fed)?;
@@ -110,22 +112,22 @@ impl History<'_> {
         None
     }
 
-    fn line(&mut self, path: &str, line: u64) -> Option<WentIn> {
-        if !self.is_committed(&[path.to_string()]) {
+    fn line(&mut self, path: &SurrogateText, line: u64) -> Option<WentIn> {
+        let one = std::slice::from_ref(path);
+        if !self.is_committed(one) {
             return None;
         }
         match self.asked.line_last_written(line, path) {
             Some(said) => parsed(Some(&said), LINE),
-            None => self.files(&[path.to_string()]),
+            None => self.files(one),
         }
     }
 
-    fn files(&mut self, paths: &[String]) -> Option<WentIn> {
+    fn files(&mut self, paths: &[SurrogateText]) -> Option<WentIn> {
         if !self.is_committed(paths) {
             return None;
         }
-        let named: Vec<&str> = paths.iter().map(String::as_str).collect();
-        let said = self.asked.files_last_changed(&named);
+        let said = self.asked.files_last_changed(paths);
         parsed(said.as_deref(), FILES)
     }
 }

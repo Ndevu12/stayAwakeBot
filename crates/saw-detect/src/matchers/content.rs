@@ -131,7 +131,7 @@ impl Matcher for ContentMatcher {
         let mut findings = Vec::new();
         for path in target.files() {
             let applicable: Vec<(&Signature, &Pattern)> =
-                compiled.iter().filter(|(signature, _)| globs_ok(&path, signature)).map(|(signature, pattern)| (*signature, pattern)).collect();
+                compiled.iter().filter(|(signature, _)| globs_ok(path.shown(), signature)).map(|(signature, pattern)| (*signature, pattern)).collect();
             if applicable.is_empty() {
                 continue;
             }

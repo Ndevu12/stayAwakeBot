@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use crate::extensions::{BINARY_MAGIC, FONT_MAGIC};
 use crate::matchers::base::globs_ok;
-use crate::matchers::{MatchedFinding, Target};
+use crate::matchers::{FilePath, MatchedFinding, Target};
 use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
 
@@ -44,8 +44,8 @@ fn bytes_repr(bytes: &[u8]) -> String {
 }
 
 impl HeuristicMatcher {
-    pub(super) fn magic_byte_masquerade(&self, target: &dyn Target, path: &str, signature: &Signature, svg_image: Option<&Signature>) -> Result<Option<MatchedFinding>, PatternError> {
-        let ext = if path.contains('.') { format!(".{}", path.rsplit('.').next().unwrap_or_default().to_lowercase()) } else { String::new() };
+    pub(super) fn magic_byte_masquerade(&self, target: &dyn Target, path: &FilePath, signature: &Signature, svg_image: Option<&Signature>) -> Result<Option<MatchedFinding>, PatternError> {
+        let ext = if path.shown().contains('.') { format!(".{}", path.shown().rsplit('.').next().unwrap_or_default().to_lowercase()) } else { String::new() };
         let (offset, magic) = FONT_MAGIC
             .iter()
             .chain(BINARY_MAGIC.iter())
@@ -62,7 +62,7 @@ impl HeuristicMatcher {
             return Ok(None);
         }
         if let Some(svg_image) = svg_image
-            && globs_ok(path, svg_image)
+            && globs_ok(path.shown(), svg_image)
             && an_svg_image(target, path)?
         {
             return Ok(Some(emit(svg_image, path, format!("{ext} holding an SVG image"), None)));
@@ -77,7 +77,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 
 /// Tell whether a file is, from its first byte to its last, an SVG document that runs nothing.
 /// Takes the target and the path. Returns the answer, or why a pattern does not compile.
-fn an_svg_image(target: &dyn Target, path: &str) -> Result<bool, PatternError> {
+fn an_svg_image(target: &dyn Target, path: &FilePath) -> Result<bool, PatternError> {
     let Some(raw) = target.read_bytes(path, Some(SVG_CAP + 1)) else { return Ok(false) };
     if raw.is_empty() || raw.len() > SVG_CAP || JS_TOKENS.iter().any(|token| contains(&raw, token)) {
         return Ok(false);

@@ -140,5 +140,5 @@ fn git_not_run_outside_every_matcher_leaves_a_gap() {
     assert_eq!(judged.outcome(), Outcome::NotVerified);
     let gap = format!("git rev-list was not run: every git command would wait on the configuration of {}", repo.display());
     assert_eq!(judged.error(), Some(format!("1 path(s) unreadable: {gap}")));
-    assert!(judged.notes().iter().all(|note| !note.starts_with("This covers the files checked out now,")));
+    assert!(judged.notes().iter().all(|note| !note.with_surrogates_replaced().starts_with("This covers the files checked out now,")));
 }

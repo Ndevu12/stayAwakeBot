@@ -3,6 +3,7 @@
 use saw_model::documents::scan::Verdict;
 use saw_model::finding::{Confidence, Finding};
 use saw_model::judgement::{Coverage, Outcome, Source};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// The judgement of one subject: what `main` reports as one target's result, with its coverage.
 #[derive(Debug, Clone, PartialEq)]
@@ -12,7 +13,7 @@ pub struct Judgement {
     pub(super) findings: Vec<Finding>,
     pub(super) advisories: Vec<Finding>,
     pub(super) informational: Vec<Finding>,
-    pub(super) notes: Vec<String>,
+    pub(super) notes: Vec<SurrogateText>,
     pub(super) stored_payload: Option<String>,
     pub(super) coverage: Coverage,
     /// What could not be read, which the unreadable gap names.
@@ -41,7 +42,7 @@ impl Judgement {
 
     /// Date the findings. Takes the dating, which sets when each finding went in and returns a note
     /// for each reason findings were left undated.
-    pub fn date_findings(&mut self, dating: impl FnOnce(&mut [Finding]) -> Vec<String>) {
+    pub fn date_findings(&mut self, dating: impl FnOnce(&mut [Finding]) -> Vec<SurrogateText>) {
         let notes = dating(&mut self.findings);
         self.notes.extend(notes);
     }
@@ -72,7 +73,7 @@ impl Judgement {
     }
 
     /// Return the notes on the subject.
-    pub fn notes(&self) -> &[String] {
+    pub fn notes(&self) -> &[SurrogateText] {
         &self.notes
     }
 

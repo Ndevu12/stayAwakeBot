@@ -1,9 +1,11 @@
 //! Where a planted symlink redirects a write: the files and folders a write into runs code or
 //! exposes a credential, and the parts of a repository git runs code from.
 
-use std::path::MAIN_SEPARATOR;
+use std::path::{MAIN_SEPARATOR, Path};
 use std::sync::LazyLock;
 
+use saw_platform::files::path_text;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
 /// The words a finding uses for the parts of a repository git runs code from.
@@ -67,6 +69,12 @@ pub fn sink_label(raw_target: &str, resolved: &str) -> Result<Option<&'static st
     Ok(None)
 }
 
+/// Name the sensitive place a link's target or resolved path writes into, one character per byte
+/// that is not UTF-8.
+pub fn link_sink_label(raw_target: &Path, resolved: &Path) -> Result<Option<&'static str>, PatternError> {
+    sink_label(&path_text(raw_target).with_surrogates_replaced(), &path_text(resolved).with_surrogates_replaced())
+}
+
 /// Tell whether the path components after a control folder reach what git runs code from. Takes
 /// the components. Returns true for the folder itself, its hooks, its settings, or the same inside
 /// a nested one.
@@ -79,17 +87,17 @@ fn reaches_exec(rest: &[&str]) -> bool {
     NESTED_CONTROL.contains(&head.as_str()) && (1..=rest.len()).any(|from| reaches_exec(&rest[from..]))
 }
 
-/// Tell whether a link lands where git runs code from. Takes where it lands and the paths the
-/// repository itself names for its hooks and settings. Returns the answer.
-pub fn control_exec_sink(landing: &str, known: &[String]) -> bool {
-    let folded = landing.to_lowercase();
+/// Tell whether a link lands where git runs code from, given the paths the repository names for its hooks and settings.
+pub fn control_exec_sink(landing: &SurrogateText, known: &[SurrogateText]) -> bool {
+    let folded = landing.view().lowercase();
     for named in known {
-        let lowered = named.to_lowercase();
-        if folded == lowered || folded.starts_with(&format!("{lowered}{MAIN_SEPARATOR}")) {
+        let lowered = named.view().lowercase();
+        let inside: Vec<u32> = lowered.view().points().chain([u32::from(MAIN_SEPARATOR)]).collect();
+        if folded.view().points().eq(lowered.view().points()) || folded.view().starts_with(SurrogateText::from_code_points(inside).view()) {
             return true;
         }
     }
-    let slashed = landing.replace(MAIN_SEPARATOR, "/");
+    let slashed = landing.with_surrogates_replaced().replace(MAIN_SEPARATOR, "/");
     let parts: Vec<&str> = slashed.split('/').collect();
     parts.iter().enumerate().any(|(at, part)| part.to_lowercase().ends_with(CONTROL_SUFFIX) && reaches_exec(&parts[at + 1..]))
 }

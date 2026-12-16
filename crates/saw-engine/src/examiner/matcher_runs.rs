@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use saw_detect::matchers::{Matcher, MatcherError, Target};
+use saw_detect::matchers::{FilePath, Matcher, MatcherError, Target};
 use saw_detect::signatures::{Signature, Signatures};
 use saw_git::stalls_recorded;
 use saw_model::finding::Finding;
@@ -25,10 +25,10 @@ pub trait Examined: Target + Sized {
     fn rewind(&self, mark: Self::Mark);
 
     /// Leave a file out of every reading of the target. Takes its name.
-    fn set_aside(&self, name: String);
+    fn set_aside(&self, name: FilePath);
 
     /// Tell whether a file is left out of every reading of the target. Takes its name. Returns it.
-    fn is_set_aside(&self, name: &str) -> bool;
+    fn is_set_aside(&self, name: &FilePath) -> bool;
 }
 
 /// What the matchers found in a target: each matcher's findings, and the matchers in the order the
@@ -66,7 +66,7 @@ fn findings_of<T: Examined>(matcher: &dyn Matcher, target: &T, served: &[Signatu
             Ok(found) => return found.into_iter().map(|matched| Finding { matched_text: matched.matched_text, ..matched.finding }).collect(),
             Err(MatcherError::Unreadable { path, error }) if !target.is_set_aside(&path) => {
                 target.rewind(mark);
-                target.record_unread(format!("{}: {path}: {error}", matcher.handles()));
+                target.record_unread(format!("{}: {}: {error}", matcher.handles(), path.shown()));
                 target.set_aside(path);
             }
             Err(error) => {

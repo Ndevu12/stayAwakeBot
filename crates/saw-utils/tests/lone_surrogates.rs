@@ -63,3 +63,10 @@ fn a_word_holding_a_lone_surrogate_resolves_as_a_program_or_an_operand() {
     let argv = [points("no~de", HIGH), SurrogateText::from("x")];
     assert_eq!(resolve_invocation(&argv).interpreter, Some(points("no~de", HIGH)));
 }
+
+#[test]
+fn text_sorts_by_code_point_a_lone_surrogate_before_the_replacement_character() {
+    let mut paths = vec![SurrogateText::from("a\u{FFFD}"), points("a~", 0xDCFF), points("a~", 0xDC80), SurrogateText::from("a\u{E000}"), SurrogateText::from("a")];
+    paths.sort();
+    assert_eq!(paths, vec![SurrogateText::from("a"), points("a~", 0xDC80), points("a~", 0xDCFF), SurrogateText::from("a\u{E000}"), SurrogateText::from("a\u{FFFD}")]);
+}
