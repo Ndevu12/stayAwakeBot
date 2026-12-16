@@ -51,3 +51,18 @@ pub fn decode_base64(ascii: &[u8]) -> Result<Vec<u8>, String> {
         _ => Err("Incorrect padding".to_string()),
     }
 }
+
+/// The standard base64 alphabet.
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Encode bytes in the standard base64 alphabet, padded with `=`, empty for no bytes.
+pub fn encode_base64(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let joined = chunk.iter().enumerate().fold(0u32, |joined, (at, byte)| joined | (u32::from(*byte) << (16 - 8 * at)));
+        for (position, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            out.push(if position <= chunk.len() { char::from(ALPHABET[(joined >> shift & 63) as usize]) } else { '=' });
+        }
+    }
+    out
+}

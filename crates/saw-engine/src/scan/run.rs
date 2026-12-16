@@ -77,7 +77,7 @@ pub fn deadline_before_targets(asked: &[String]) -> ScanResult {
 }
 
 /// Build the result of a local target that was not scanned, from its name and its error.
-fn unscanned(target: String, error: String) -> ScanResult {
+pub(super) fn unscanned(target: String, error: String) -> ScanResult {
     ScanResult {
         target,
         source: "local".to_string(),
@@ -118,7 +118,12 @@ impl LocalRun<'_> {
 
     /// Scan one target in a git pass of its own, giving its result.
     pub(super) fn scan_target(&self, planned: &PlannedTarget) -> ScanResult {
-        self.scanning(|scan| ScanResult::from(&scan.scan(planned, &self.shown_name(planned))))
+        self.scan_target_as(planned, &self.shown_name(planned))
+    }
+
+    /// Scan one target in a git pass of its own under the name its report shows, giving its result.
+    pub(super) fn scan_target_as(&self, planned: &PlannedTarget, display: &str) -> ScanResult {
+        self.scanning(|scan| ScanResult::from(&scan.scan(planned, display)))
     }
 
     /// Run some work with a target's scan in a git pass of its own, giving what the work gives.

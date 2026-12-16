@@ -11,6 +11,7 @@ use std::sync::Arc;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::matchers::dependency_audit::{InstalledAuditors, auditors};
 use saw_detect::signatures::Signature;
+use saw_git::remote::{GithubCloner, GithubToken};
 use saw_git::{Folders, Git};
 use saw_platform::deadline::{Deadline, reached};
 use saw_platform::env::Environment;
@@ -23,6 +24,7 @@ use saw_platform::workers::resolve_jobs;
 use super::LocalRun;
 use super::concurrent::ConcurrentRun;
 use super::progress::ScanProgress;
+use super::remote::RemoteRun;
 use super::run::TargetScan;
 use crate::examiner::matchers::MatcherSet;
 use crate::examiner::registry::{MatcherInputs, every_matcher_with_auditors};
@@ -98,7 +100,26 @@ impl ScanSession {
         if workers <= 1 {
             return run.scan_each(targets, told);
         }
-        let concurrent = ConcurrentRun {
+        run_ordered_told(targets, workers, &self.workers(policy, date_findings), self.deadline, told)
+    }
+
+    /// Clone and scan GitHub repositories on the workers the policy's count gives for them, with a token
+    /// or none, telling the progress each moment on this thread, and give each scan in the slugs' order.
+    pub fn scan_remote(&self, policy: &Policy, date_findings: bool, slugs: &[String], token: Option<String>, progress: &mut dyn ScanProgress) -> Vec<TargetScan> {
+        progress.targets_started(slugs.len());
+        let told = |moment: Moment<'_, TargetScan>| match moment {
+            Moment::Started(index) => progress.target_started(index, &slugs[index]),
+            Moment::Finished(index, scan) => progress.target_finished(index, scan),
+        };
+        let cloner = GithubCloner::new(&self.git, token.map(GithubToken::new));
+        let run = RemoteRun { workers: self.workers(policy, date_findings), cloner: &cloner, depth: policy.options().remote_clone_depth };
+        let asked = policy.jobs().map(|count| i64::try_from(count).unwrap_or(i64::MAX));
+        run_ordered_told(slugs, resolve_jobs(asked, slugs.len()), &run, self.deadline, told)
+    }
+
+    /// Build what each worker of a run builds its policy, matchers and advisory database from.
+    fn workers<'s>(&'s self, policy: &'s Policy, date_findings: bool) -> ConcurrentRun<'s> {
+        ConcurrentRun {
             git: &self.git,
             scratch: self.sandbox.scratch(),
             environment: self.sandbox.env(),
@@ -109,8 +130,7 @@ impl ScanSession {
             date_findings,
             deadline: self.deadline,
             auditors: &self.auditors,
-        };
-        run_ordered_told(targets, workers, &concurrent, self.deadline, told)
+        }
     }
 
     /// Return the run's scratch area, where it keeps what it gives the operator.

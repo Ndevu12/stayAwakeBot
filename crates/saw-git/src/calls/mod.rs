@@ -50,11 +50,12 @@ pub struct Shape {
     git_dir: bool,
     settings: Settings,
     feed: Feed,
+    saw_settings: bool,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -85,6 +86,10 @@ impl Shape {
         Shape { feed, ..self }
     }
 
+    const fn given_saw_settings(self) -> Shape {
+        Shape { saw_settings: true, ..self }
+    }
+
     /// The context the call runs under.
     pub fn context(&self) -> Context {
         self.context
@@ -113,6 +118,11 @@ impl Shape {
     /// What the call reads on its input.
     pub fn feed(&self) -> Feed {
         self.feed
+    }
+
+    /// Whether the call takes the settings saw gives it through its environment.
+    pub fn takes_saw_settings(&self) -> bool {
+        self.saw_settings
     }
 
     /// Whether the call may name another git folder.

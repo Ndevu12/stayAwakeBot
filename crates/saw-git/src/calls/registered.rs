@@ -1,8 +1,8 @@
 //! Every git call saw makes, by its exact shape.
 
 use super::Slot::{
-    AbsolutePath, Count, DiffFilter, GitPathName, LineRange, ObjectFormat, ObjectId, Pattern, RefPattern, Revision, ScopeFileVariable,
-    SettingName, Text,
+    AbsolutePath, Count, DiffFilter, GitPathName, GithubRepository, LineRange, ObjectFormat, ObjectId, Pattern, RefPattern, Revision,
+    RunFolderPath, ScopeFileVariable, SettingName, Text,
 };
 use super::Word::{Each, Fixed, Joined, Value};
 use super::{Feed, Shape, Word};
@@ -18,6 +18,10 @@ const fn untrusted(subcommand: &'static str, words: &'static [Word]) -> Shape {
 
 const fn saw_owned(subcommand: &'static str, words: &'static [Word]) -> Shape {
     Shape::new(Context::SawOwned, subcommand, words)
+}
+
+const fn operator_push(subcommand: &'static str, words: &'static [Word]) -> Shape {
+    Shape::new(Context::OperatorPush, subcommand, words)
 }
 
 const fn operator_config(subcommand: &'static str, words: &'static [Word]) -> Shape {
@@ -162,6 +166,12 @@ registered! {
     REV_LIST_OBJECTS = saw_owned("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
     /// Pack the objects the input's revisions reach under a whole path.
     PACK_OBJECTS = saw_owned("pack-objects", &[Fixed("--revs"), Fixed("--local"), Fixed("-q"), Fixed("--"), Value(AbsolutePath)]).fed(Feed::ObjectIdsOrExcluded);
+    /// Clone a GitHub repository with its last commits, no tags and no hooks, into a folder of a saw run.
+    CLONE_GITHUB = operator_push("clone", &[
+        Fixed("--depth"), Value(Count), Fixed("--no-tags"), Fixed("--config"), Fixed("core.hooksPath=/dev/null"), Fixed("--"), Value(GithubRepository),
+        Value(RunFolderPath),
+    ])
+    .given_saw_settings();
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// List the operator's settings a pattern matches, with their scopes and files.

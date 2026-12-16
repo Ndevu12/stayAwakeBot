@@ -1,6 +1,9 @@
 //! The kinds of value a registered git call takes, each checked by its kind.
 
-use std::path::Path;
+use std::path::{Component, Path};
+
+use saw_platform::network::github::slug::is_repository_slug;
+use saw_platform::sandbox::scratch::ROOT_PREFIX;
 
 /// The settings files `git var` names.
 pub const SCOPE_FILE_VARIABLES: &[&str] = &["GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL"];
@@ -38,6 +41,11 @@ pub enum Slot {
     ScopeFileVariable,
     /// A repository's object format.
     ObjectFormat,
+    /// A GitHub repository's address, `https://github.com/<owner>/<name>.git` or
+    /// `git@github.com:<owner>/<name>.git`, its owner and name a valid slug on one line.
+    GithubRepository,
+    /// A whole path below a saw run folder, a folder named `saw-run-…`, with no `.` or `..` part.
+    RunFolderPath,
 }
 
 impl Slot {
@@ -57,6 +65,8 @@ impl Slot {
             Slot::GitPathName => "a git path name",
             Slot::ScopeFileVariable => "a settings file variable",
             Slot::ObjectFormat => "an object format",
+            Slot::GithubRepository => "a GitHub repository address",
+            Slot::RunFolderPath => "a whole path inside a saw run folder",
         }
     }
 
@@ -84,6 +94,8 @@ impl Slot {
             Slot::GitPathName => GIT_PATH_NAMES.contains(&value),
             Slot::ScopeFileVariable => SCOPE_FILE_VARIABLES.contains(&value),
             Slot::ObjectFormat => OBJECT_FORMATS.contains(&value),
+            Slot::GithubRepository => is_github_repository(value),
+            Slot::RunFolderPath => is_inside_a_run_folder(Path::new(value)),
         }
     }
 }
@@ -96,4 +108,21 @@ fn is_one_line_of_a_file(value: &[u8]) -> bool {
     let (start, end) = (&lines[..comma], &lines[comma + 1..]);
     let line = !start.is_empty() && start.iter().all(u8::is_ascii_digit) && start.iter().any(|digit| *digit != b'0');
     line && start == end && !file.is_empty()
+}
+
+/// The forms a GitHub repository's address takes, before its slug and the `.git` after it.
+const GITHUB_ADDRESS_PREFIXES: [&str; 2] = ["https://github.com/", "git@github.com:"];
+
+/// Tell whether a value is a GitHub repository's address in one of saw's forms, its slug on one
+/// line.
+fn is_github_repository(value: &str) -> bool {
+    let slug = GITHUB_ADDRESS_PREFIXES.iter().find_map(|prefix| value.strip_prefix(prefix)).and_then(|rest| rest.strip_suffix(".git"));
+    slug.is_some_and(|slug| !slug.contains('\n') && is_repository_slug(slug))
+}
+
+/// Tell whether a path is whole, below a saw run folder, and free of `.` and `..` parts.
+fn is_inside_a_run_folder(path: &Path) -> bool {
+    let parts: Vec<Component<'_>> = path.components().collect();
+    let below_a_run_folder = parts.iter().rev().skip(1).any(|part| matches!(part, Component::Normal(name) if name.to_string_lossy().starts_with(ROOT_PREFIX)));
+    path.is_absolute() && below_a_run_folder && !parts.iter().any(|part| matches!(part, Component::CurDir | Component::ParentDir))
 }
