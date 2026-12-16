@@ -21,7 +21,7 @@ from stayawake.lib import auth
 from tests.support.gitrepo import GitSandbox
 from tests.support.isolation import environment_for
 from tests.support.rust_probe import built_example
-from tests.support.scan_report_runs import environment
+from tests.support.scan_report_runs import CASE_VARIABLES, environment
 
 API = "https://api.github.com"
 TOKEN = "-".join(["fake", "token", "for", "tests"])
@@ -182,7 +182,8 @@ class GuardAnswersAsMainDoes(GitSandbox):
     def rusts(self, argv, folder, variables, answers, token, source) -> dict:
         request = {"argv": ["guard", *argv], "answers": answers, "token": token, "source": source}
         done = subprocess.run([str(self.probe)], input=json.dumps(request), capture_output=True, text=True, encoding="utf-8",
-                              cwd=folder, env=variables, check=True)
+                              cwd=folder, env={name: value for name, value in os.environ.items() if name not in CASE_VARIABLES} | variables,
+                              check=True)
         answer = json.loads(done.stdout)
         streams = {name: bytes.fromhex(answer[name]).decode("utf-8", "surrogateescape") for name in ("stdout", "stderr")}
         return {**answer, **streams, "requests": comparable(answer["requests"])}
