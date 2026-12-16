@@ -11,6 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::sandbox::write::{Mode, WriteError};
 
 mod held;
+mod mount_id;
 mod one_device;
 mod ownership;
 
