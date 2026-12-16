@@ -2,7 +2,7 @@
 //! cache, which also lists the repositories saw's hooks were given, and the record of clean scans a
 //! run from git's settings made.
 
-mod roots;
+pub(crate) mod roots;
 mod saving;
 
 use std::path::{Path, PathBuf};

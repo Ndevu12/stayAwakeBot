@@ -8,6 +8,7 @@ use std::sync::Arc;
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::judge::Judgement;
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
+use saw_engine::ledger::hook_operations::{digest_of, findings_shown, git_command, operation_key, outcome_already_found, record_outcome, remember_shown, seconds_now};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyRequest, Switches, resolve, signature_words};
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
@@ -89,13 +90,23 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     if key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key)) {
         return Ok(0);
     }
+    let now = seconds_now();
+    let command = git_command();
+    let operation = command.as_deref().zip(head.as_deref()).map(|(command, head)| {
+        let commit_and_policy = key.as_ref().map_or_else(|| format!("{head}:"), |key| key.as_text().to_string());
+        operation_key(&commit_and_policy, event, args, command)
+    });
+    if let Some(outcome) = operation.as_deref().and_then(|operation| outcome_already_found(&records, &stores, &root, operation, now)) {
+        return Ok(outcome);
+    }
+    let status = 'judged: {
     let display = root.to_string_lossy().replace(&*session.home().to_string_lossy(), "~");
     let shown = plain(&SurrogateText::from(display.as_str()), FOLDER_LIMIT);
     let quoted_root = shell_quoted(&plain(&SurrogateText::from(root.to_string_lossy().as_ref()), FOLDER_LIMIT));
     let report = HookReport { shown: &shown, quoted_root: &quoted_root, colour: needs.colour };
     let run = session.local_run(&policy, false);
     let plan = run.plan(&[root.to_string_lossy().into_owned()]).map_err(|unread| io::Error::other(unread.to_string()))?;
-    let Some(whole) = plan.targets.first() else { return Ok(0) };
+    let Some(whole) = plan.targets.first() else { break 'judged 0 };
     let since = match (&key, &fingerprint, &head) {
         (Some(_), Some(fingerprint), Some(head)) => recorded_clean_commit(&records, &stores, &root, fingerprint).filter(|since| since != head),
         _ => None,
@@ -112,16 +123,23 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
         let _ = remember_not_clean(&records, &stores, TreesRecord::ScanCache, &root);
     }
     let result = ScanResult::from(&judged);
+    if result.infected() {
+        let already = command.as_deref().map(|command| findings_shown(&records, &stores, &root, command, now)).unwrap_or_default();
+        let new: Vec<_> = result.findings.iter().filter(|finding| !already.contains(&digest_of(finding))).cloned().collect();
+        if result.findings.is_empty() || !new.is_empty() {
+            write!(err, "{}", report.infected(&new, &signature_words()))?;
+            if let Some(command) = &command {
+                remember_shown(&records, &stores, &root, command, &already, &new, now);
+            }
+        }
+        break 'judged 1;
+    }
     if let Some((told, text)) = report.told(&result, &result.findings, &signature_words()) {
         write!(err, "{text}")?;
-        return Ok(match told {
-            Told::Infected => 1,
-            Told::NotVerified => 2,
-            Told::ToReview => 0,
-        });
+        break 'judged if told == Told::NotVerified { 2 } else { 0 };
     }
-    let Some(head) = head else { return Ok(0) };
-    if holds_its_commit(&queries, &root, &head) == Some(true) {
+    let Some(head) = head.as_deref() else { break 'judged 0 };
+    if holds_its_commit(&queries, &root, head) == Some(true) {
         let which = if from_settings { TreesRecord::SettingsScans } else { TreesRecord::ScanCache };
         if let Some(key) = &key {
             let _ = remember_clean(&records, &stores, which, &root, key, &judged);
@@ -130,7 +148,12 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
             write!(err, "{}", report.scanned_clean())?;
         }
     }
-    Ok(0)
+    0
+    };
+    if let Some(operation) = &operation {
+        record_outcome(&records, &stores, &root, operation, status, now);
+    }
+    Ok(status)
 }
 
 fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &Path, err: &mut dyn Write) -> io::Result<Option<Policy>> {
