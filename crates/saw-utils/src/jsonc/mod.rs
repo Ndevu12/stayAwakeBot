@@ -5,6 +5,7 @@ use crate::json::reading::{JsonError, loads};
 use crate::read_error::ReadErrorKind;
 
 const BYTE_ORDER_MARK: char = '\u{feff}';
+pub mod editing;
 mod locating;
 
 pub use locating::{line_of_entry, line_of_key, object_spans};
