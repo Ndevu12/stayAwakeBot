@@ -10,6 +10,7 @@ use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
+use saw_platform::network::{self, Request};
 use saw_platform::programs::ExitCode;
 use saw_platform::programs::pager::SystemPager;
 use saw_platform::search_paths::SearchRules;
@@ -76,6 +77,8 @@ fn run_db(parsed: &Parsed) -> ExitCode {
 /// Run a `saw scan` command line with the system's environment and clock.
 fn run_scan(parsed: &Parsed) -> ExitCode {
     let environment = Environment::from_process();
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
     let pager = SystemPager::new(&environment, SearchRules::for_this_process(&environment));
     let now = match clock::now() {
         Ok(now) => now,
@@ -92,6 +95,7 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
         error_is_terminal: StandardStream::Error.is_terminal(),
         release: RELEASE,
         pager: &pager,
+        transport: &transport,
     };
     ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }

@@ -11,13 +11,14 @@ use saw_model::scan_report::{ScanReport, ScanResult};
 use saw_platform::deadline::reached;
 use saw_present::advisory_database::did_not_complete;
 use saw_present::progress_events::{HEARTBEAT, with_heartbeat};
+use saw_present::scan_output::alerts::Alerting;
 use saw_present::scan_output::delivery::deliver;
 use saw_present::scan_output::dependency_block::dependency_block;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::iso_text;
 use saw_utils::safe_text::{PLAIN_LIMIT, plain};
 
-use super::delivery::{FilesAsked, delivery};
+use super::delivery::{FilesAsked, alert_settings, delivery};
 use super::nothing_found::why_nothing_at;
 use super::planning::{planned, say_found};
 use super::progress::RunProgress;
@@ -41,7 +42,9 @@ pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, p
         Scanned::Stopped(code) => return Ok(code),
     };
     let report = ScanReport { generated_at: iso_text(&(needs.clock)()?), results };
-    deliver(&report, &signature_words(), &delivery(parsed, needs, files), session.scratch(), out, err)?;
+    let settings = if parsed.flag("alert") { Some(alert_settings(needs.environment, (needs.clock)()?)) } else { None };
+    let alerts = settings.as_ref().map(|settings| Alerting { settings, fetch: needs.transport });
+    deliver(&report, &signature_words(), &delivery(parsed, needs, files, alerts), session.scratch(), out, err)?;
     if let Some(block) = dependency_block(&report.results) {
         writeln!(err, "{block}")?;
     }

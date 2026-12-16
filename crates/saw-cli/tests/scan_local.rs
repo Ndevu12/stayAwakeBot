@@ -8,6 +8,7 @@ use serde_json::Value as Json;
 use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
 use saw_cli::commands::scan::{self, ScanRun};
+use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::programs::pager::Pager;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Isolated;
@@ -23,7 +24,7 @@ fn run(isolated: &Isolated, argv: &[&str]) -> (String, String, u8) {
 fn run_in(environment: &Environment, argv: &[&str]) -> (String, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged };
+    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status)
@@ -40,12 +41,22 @@ fn project(isolated: &Isolated) -> String {
 fn an_option_this_build_does_not_run_refuses_naming_itself() {
     let isolated = Isolated::new("scan-unported").unwrap();
     let folder = project(&isolated);
-    for (option, given) in [("--remote", vec!["--remote"]), ("--org", vec!["--org", "your-org"]), ("--alert", vec!["--alert"])] {
+    for (option, given) in [("--remote", vec!["--remote"]), ("--org", vec!["--org", "your-org"])] {
         let argv: Vec<&str> = [folder.as_str(), "--json"].into_iter().chain(given.iter().copied()).collect();
         let (out, err, status) = run(&isolated, &argv);
         assert_eq!((out.as_str(), status), ("", 3));
         assert_eq!(err, format!("saw scan: {option} is not yet available in this build\n"));
     }
+}
+
+#[test]
+fn an_alert_beside_a_json_report_leaves_the_document_alone_and_says_it_skipped_the_issues_on_stderr() {
+    let isolated = Isolated::new("scan-alert").unwrap();
+    let folder = project(&isolated);
+    let (out, err, status) = run(&isolated, &[folder.as_str(), "--json", "--alert"]);
+    assert_eq!(status, 0, "{err}");
+    assert!(serde_json::from_str::<Json>(&out).is_ok(), "{out}");
+    assert!(err.ends_with("Security alerts: 0 infected, 0 suspicious (no token/repo \u{2014} skipped GitHub issues).\n"), "{err}");
 }
 
 #[test]
@@ -159,6 +170,11 @@ fn the_report_files_go_to_the_named_folder_else_the_environment_s_else_the_confi
 }
 
 /// A pager these runs never reach.
+/// Refuse every request: a run here sends none.
+fn no_request(_: &Request) -> Result<Response, NetworkError> {
+    panic!("the run made a request")
+}
+
 struct NotPaged;
 
 impl Pager for NotPaged {

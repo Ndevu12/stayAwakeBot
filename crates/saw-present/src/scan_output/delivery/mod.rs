@@ -19,6 +19,7 @@ pub use paging::{Paging, page, pager_command};
 pub use pointer::report_pointer;
 
 use crate::live_output::Typewriter;
+use crate::scan_output::alerts::{Alerting, send_alerts};
 use crate::scan_output::json::render_json;
 use crate::scan_output::terminal::{COLLAPSE_CLEAN_OVER, TerminalLayout, render_terminal};
 
@@ -46,6 +47,8 @@ pub struct Delivery<'a> {
     pub release: &'a str,
     /// The pager the terminal report goes through, when it is paged.
     pub paging: Option<Paging<'a>>,
+    /// The alerts sent once the report files are written, when `--alert` is given.
+    pub alerts: Option<Alerting<'a>>,
 }
 
 /// Tell whether the terminal report leaves its detail to the full report. Takes the report and whether
@@ -55,8 +58,8 @@ pub fn spills(report: &ScanReport, json: bool) -> bool {
     !json && (report.results.len() > LARGE_FLEET || detail > MANY_FINDINGS)
 }
 
-/// Deliver a report: the folder for its files chosen, the report printed, its files written, and the
-/// pointer at them. Takes the report, words, the delivery, the run's scratch and both streams.
+/// Deliver a report: the folder for its files chosen, the report printed, its files written, the
+/// alerts sent, and the pointer at the files, from the delivery, the run's scratch and both streams.
 pub fn deliver(report: &ScanReport, words: &SignatureWords, delivery: &Delivery, scratch: &Scratch, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<()> {
     let spill = spills(report, delivery.json);
     let destination = match delivery.reports_dir {
@@ -84,6 +87,15 @@ pub fn deliver(report: &ScanReport, words: &SignatureWords, delivery: &Delivery,
         Some(chosen) => Some(write_bundle(&chosen.folder, report, words)?),
         None => None,
     };
+    if let Some(alerting) = &delivery.alerts {
+        if delivery.json {
+            let mut notes = Vec::new();
+            send_alerts(report, alerting, &mut notes, err)?;
+            err.write_all(&notes)?;
+        } else {
+            send_alerts(report, alerting, out, err)?;
+        }
+    }
     if spill && report_path.is_none() {
         report_path = Some(write_bundle(&scratch.kept_dir("the full report")?, report, words)?);
     }

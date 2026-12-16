@@ -1,6 +1,7 @@
 //! Writes a scan report for the operator. Every writer reads the verdict and the counts from the
 //! report; none works them out again.
 
+pub mod alerts;
 mod branches;
 pub mod delivery;
 pub mod dependency_block;

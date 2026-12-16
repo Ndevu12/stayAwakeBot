@@ -2,6 +2,7 @@
 
 pub mod github;
 pub mod proxy;
+pub mod slack;
 pub mod system_proxy;
 
 use std::collections::BTreeMap;
@@ -16,6 +17,9 @@ use crate::programs::{self, Invocation};
 pub const MINIMUM_CURL: (u32, u32, u32) = (7, 55, 0);
 const MOST_REDIRECTS: u32 = 10;
 const WHOLE_REQUEST_LIMIT: Duration = Duration::from_secs(3600);
+
+/// Sends one request and gives the answer: `fetch` in use, a script in a test.
+pub type Fetch<'a> = &'a dyn Fn(&Request) -> Result<Response, NetworkError>;
 
 /// One HTTPS request.
 #[derive(Debug, Clone, Default)]
