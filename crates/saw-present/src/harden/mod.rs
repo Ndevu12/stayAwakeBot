@@ -17,7 +17,7 @@ pub const NOT_ACKNOWLEDGED: &str =
 /// Code came back or kept running while the run ran.
 pub const CAME_BACK_DURING: &str =
     "Code came back or kept running while saw harden ran. Run `saw harden` again, then `saw audit` to find what brings it back.";
-/// The run went through sudo, so the watcher's record is another account's to settle.
+/// The watcher's record belongs to the account the run was raised from.
 pub const SETTLE_WITHOUT_SUDO: &str = "Run `saw harden` again without sudo to mark what the watcher found as dealt with.";
 
 const EDITORS_GIVEN_BACK: &str =

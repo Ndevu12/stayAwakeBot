@@ -33,8 +33,7 @@ mod probe {
     }
 
     impl Answered<'_> {
-        /// Hand `act` `saw watch`'s item in the prepared home, placed for a fixed saw with no service
-        /// manager, so nothing on this machine is asked.
+        /// Hand `act` `saw watch`'s item in the prepared home, placed for a fixed saw with no service manager.
         fn placing<T>(&self, act: impl FnOnce(&Placing<'_>) -> T) -> T {
             let (item, install_record) = (self.machine.stores.watch_schedule(), self.machine.stores.watch_install());
             let own_program = vec!["/opt/saw/bin/saw".to_string()];
@@ -168,7 +167,7 @@ mod probe {
         }
     }
 
-    /// Read what the watcher counted, let the record change as a run would, then acknowledge it.
+    /// Read what the watcher counted, rewrite its record when asked, and acknowledge what was counted.
     fn acknowledge(request: &Json) -> Json {
         use saw_cli::commands::harden::watcher_acknowledgement::{acknowledge_the_watcher, watcher_counted};
         let shared = PathBuf::from(request["shared"].as_str().unwrap_or_default());

@@ -11,7 +11,7 @@ use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::Isolated;
 use saw_platform::watch::schedule::{service_manager_runner, Placing};
 
-/// Take the item back with no service manager, so nothing on this machine is asked.
+/// Take the item back with no service manager.
 fn take_watch_back(stores: &Stores<'_>) -> Option<WatchTakenBack> {
     let (item, install_record) = (stores.watch_schedule(), stores.watch_install());
     let own_program = vec!["/opt/saw/bin/saw".to_string()];

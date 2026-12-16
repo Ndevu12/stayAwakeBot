@@ -353,8 +353,7 @@ def _this_machine_is_quiet() -> bool:
                      and not _fixed_prefixes_writable() and _this_machine_is_quiet(),
                      "needs cargo on Linux, not root, no writable install prefix, and no live code or watcher record here")
 class HardenCommandMatchesMain(HostDenialActsCase):
-    """The whole commands on prepared homes whose `saw watch` folder cannot be looked at, so neither
-    side reaches the service manager."""
+    """The whole commands, on prepared homes whose `saw watch` folder is unreadable."""
 
     @classmethod
     def setUpClass(cls):

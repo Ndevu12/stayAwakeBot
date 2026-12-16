@@ -1,6 +1,5 @@
 """Runs main's `saw` with the steps of `saw harden` still to be rebuilt in Rust answered like the Rust
-answers them: saw's git hooks are left alone. Taking back a `saw watch` item that cannot be looked at
-leaves it in place, as the Rust does, where main counts it as nothing to remove."""
+answers them: saw's git hooks are left alone, and take-back leaves an unreadable `saw watch` item in place."""
 import os
 import runpy
 import sys
