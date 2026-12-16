@@ -14,8 +14,8 @@ use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
 use crate::history::scanned_remote::remote_settings;
 use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
-use crate::calls::{FETCH_SCANNED, INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
-use crate::{self as git, Request};
+use crate::calls::{FETCH_SCANNED, INIT_BARE, LS_REMOTE_SCANNED, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
+use crate::{self as git, Call, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
 const MOST_SHALLOW_BYTES: u64 = 64 << 20;
@@ -104,9 +104,16 @@ impl<'a> Borrowed<'a> {
             step(&info.join("attributes"), fs::write(info.join("attributes"), attributes))
         })();
         prepared.map_err(|error| unavailable(format!("could not prepare {shown}: {error}")))?;
-        // A fetch that fails leaves each object to arrive when a read asks for it, or the read to fail.
-        let _ = GitRepo::new(&bare, operator.git, operator.pass).finished(FETCH_SCANNED.call(), Vec::new(), None);
+        // A failed fetch leaves each object to arrive when a read asks for it, while the scanned repository answers.
+        if !borrowed.reaches_scanned(FETCH_SCANNED.call(), None) && !borrowed.reaches_scanned(LS_REMOTE_SCANNED.call(), None) {
+            return Err(unavailable(format!("git could not fetch from it into {shown}")));
+        }
         Ok(borrowed)
+    }
+
+    /// Make one call that reaches the scanned repository outside the scan's pass, where a time-out is a failed call.
+    fn reaches_scanned(&self, call: Call, fed: Option<Vec<u8>>) -> bool {
+        GitRepo::new(&self.objects.repo, self.objects.git, None).finished(call, Vec::new(), fed).is_some_and(|done| done.succeeded())
     }
 }
 

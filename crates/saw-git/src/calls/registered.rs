@@ -164,6 +164,8 @@ registered! {
         Fixed("+refs/*:refs/*"),
     ])
     .fetching_locally();
+    /// List the refs the scanned repository serves.
+    LS_REMOTE_SCANNED = saw_owned("ls-remote", &[Fixed("--"), Fixed(SCANNED_REMOTE)]).fetching_locally();
     /// Merge two commits into a tree, naming the conflicted paths.
     MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.

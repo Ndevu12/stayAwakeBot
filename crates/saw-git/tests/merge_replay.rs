@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use saw_git::history::GitHistory;
-use saw_git::history::reads::HistoryReads;
+use saw_git::history::reads::{HistoryReads, ReplayError};
 use saw_git::calls::{CAT_FILE_BLOB, FETCH_SCANNED};
 use saw_git::{Folders, Git, GitError, Request, prepare};
 use saw_platform::sandbox::Isolated;
@@ -22,6 +22,26 @@ const LONG_AGO: Duration = Duration::from_secs(1_000_000_000);
 fn git_in(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
     Git::new(folders, isolated.sandbox().env().os_variables().clone())
+}
+
+/// Give a git that runs the real one, except that its upload-pack first runs a shell line.
+fn upload_pack_running(isolated: &Isolated, git: &Git, line: &str) -> Git {
+    let real = git.program.clone().unwrap();
+    let program = isolated.folder("wrapped").unwrap().join("git");
+    let script = format!("#!/bin/sh\nfor word in \"$@\"; do [ \"$word\" = upload-pack ] && {{ {line}; }}; done\nexec '{}' \"$@\"\n", real.display());
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    Git { program: Some(program), ..git.clone() }
+}
+
+/// Build a repository whose merge brings in a line neither parent wrote, and give the merge and its parents.
+fn evil_merge(isolated: &Isolated, git: &Git, name: &str) -> (PathBuf, String, String, String) {
+    let repo = merged(isolated, git, name, "sha1", &[("a.txt", "a\n")], &[("b.txt", "b\n")], &[("c.txt", "c\n")]);
+    fs::write(repo.join("c.txt"), "c\nevil\n").unwrap();
+    make(git, &repo, &["commit", "-q", "-a", "--amend", "--no-edit"]);
+    let (first, second) = parents(git, &repo);
+    let merge = make(git, &repo, &["rev-parse", "HEAD"]);
+    (repo, merge, first, second)
 }
 
 fn make(git: &Git, repo: &Path, args: &[&str]) -> String {
@@ -164,4 +184,31 @@ fn only_a_repository_this_run_created_fetches_and_only_from_this_machine() {
         request.fetches_missing_objects = request.call.shape().subcommand() == "cat-file";
         assert!(matches!(prepare(&request, git.program.as_deref(), &git.folders, &git.inherited), Err(GitError::Refused(_))));
     }
+}
+
+#[test]
+fn a_scanned_repository_that_cannot_serve_its_objects_gives_the_warning_and_no_replay() {
+    let isolated = Isolated::new("merge-replay-unserved").unwrap();
+    let git = git_in(&isolated);
+    let (repo, ..) = evil_merge(&isolated, &git, "unserved");
+    let refusing = upload_pack_running(&isolated, &git, "exit 1");
+    let history = GitHistory::new(&repo, &refusing, None, isolated.sandbox().scratch());
+    let Err(ReplayError::Unavailable(warning)) = history.replay() else { panic!("a replay was made") };
+    assert!(warning.starts_with(&format!("saw: the clean merge could not be replayed for {}: ", repo.display())), "{warning}");
+}
+
+#[test]
+fn a_failed_prefetch_gives_no_warning_and_reads_what_the_repository_reads() {
+    let isolated = Isolated::new("merge-replay-prefetch-failed").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, first, second) = evil_merge(&isolated, &git, "broken-ref");
+    fs::write(repo.join(".git").join("refs").join("heads").join("broken"), "1111111111111111111111111111111111111111\n").unwrap();
+    let history = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
+    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
+    let clean = replay.merge_tree(&first, &second).unwrap_or_else(|| panic!("no merge"));
+    assert_eq!(clean.tree, make(&git, &repo, &["merge-tree", "--write-tree", &first, &second]));
+    let changed: Vec<String> = replay.objects().changed_paths(&clean.tree, &merge, "AM").unwrap().into_iter().collect();
+    assert_eq!(changed, ["c.txt"]);
+    assert_eq!(replay.objects().added_text(&clean.tree, &merge, "c.txt"), history.objects().added_text(&clean.tree, &merge, "c.txt"));
+    assert_eq!(replay.objects().added_text(&clean.tree, &merge, "c.txt").as_deref(), Some("evil"));
 }
