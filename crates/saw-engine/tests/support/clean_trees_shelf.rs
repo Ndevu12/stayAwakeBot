@@ -71,6 +71,10 @@ impl Shelf {
         clean_trees::remember_not_clean(&self.records(), &self.stores(), which, root)
     }
 
+    pub fn recorded_clean_commit(&self, root: &Path) -> Option<String> {
+        clean_trees::recorded_clean_commit(&self.records(), &self.stores(), root, &self.policy)
+    }
+
     pub fn scanned_clean(&self, root: &Path, key: &CleanKey) -> bool {
         clean_trees::scanned_clean(&self.records(), &self.stores(), root, key)
     }
@@ -82,6 +86,13 @@ impl Shelf {
     pub fn real(&self, relative: &str) -> PathBuf {
         fs::canonicalize(self.isolated.folder(relative).unwrap()).unwrap()
     }
+}
+
+/// Judge the changes after a commit with nothing found.
+pub fn judged_changes_since(commit: &str) -> Judgement {
+    let mut evidence = judged_evidence(&[], None);
+    evidence.changes_since = Some(commit.to_string());
+    judge(evidence, &[], &[])
 }
 
 /// Judge a subject read in part with nothing found, narrowed to one part.
@@ -112,6 +123,7 @@ fn judged_evidence(read_errors: &[&str], found: Option<Confidence>) -> Evidence 
         checkout: None,
         out_of_time: false,
         narrowed_to: Vec::new(),
+        changes_since: None,
     };
     evidence
 }

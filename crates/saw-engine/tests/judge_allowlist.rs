@@ -31,6 +31,7 @@ fn left_after(finding: Finding, rule: &str) -> usize {
         checkout: None,
         out_of_time: false,
         narrowed_to: Vec::new(),
+        changes_since: None,
     };
     let judged = judge(evidence, &rules, &[]);
     judged.findings().len() + judged.advisories().len() + judged.informational().len()

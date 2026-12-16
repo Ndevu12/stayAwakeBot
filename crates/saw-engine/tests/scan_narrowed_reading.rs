@@ -16,7 +16,7 @@ use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_engine::examiner::local::GitAccess;
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::judge::Judgement;
-use saw_engine::planner::LocalPlanner;
+use saw_engine::planner::{LocalPlanner, PlannedTarget};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::LocalScan;
 use saw_git::Pass;
@@ -27,6 +27,11 @@ use support::planner_folders::{git_for, options, pattern};
 
 /// Scan what a pattern names, like a run, giving its judgement.
 fn scanned(isolated: &Isolated, named: &str) -> Judgement {
+    scanned_planned(isolated, named, PlannedTarget::clone)
+}
+
+/// Scan what a pattern names after changing its plan, like a run, giving its judgement.
+fn scanned_planned(isolated: &Isolated, named: &str, planned: impl Fn(&PlannedTarget) -> PlannedTarget) -> Judgement {
     let git = git_for(isolated);
     let pass = Pass::default();
     let options = options(&[]);
@@ -50,7 +55,7 @@ fn scanned(isolated: &Isolated, named: &str) -> Judgement {
         date_findings: false,
         deadline: Deadline::none(),
     };
-    scan.scan(&plan.targets[0], "target")
+    scan.scan(&planned(&plan.targets[0]), "target")
 }
 
 fn tree(isolated: &Isolated) -> std::path::PathBuf {
@@ -79,4 +84,16 @@ fn a_scan_of_the_whole_folder_reads_the_whole_subject() {
     let judged = scanned(&isolated, &pattern(Path::new(&folder)));
     assert_eq!(judged.outcome(), Outcome::Clean);
     assert!(judged.coverage().reads_the_whole_subject(), "{:?}", judged.coverage());
+}
+
+#[test]
+fn a_scan_of_the_changes_since_a_commit_names_the_commit_and_no_narrowing() {
+    let isolated = Isolated::new("changes-since-reading").unwrap();
+    let folder = tree(&isolated);
+    let since = "c".repeat(40);
+    let judged = scanned_planned(&isolated, &pattern(Path::new(&folder)), |whole| whole.changes_since(since.clone(), vec!["a.js".into()], Vec::new()));
+    assert_eq!(judged.outcome(), Outcome::Clean);
+    assert_eq!(judged.coverage().changes_since.as_deref(), Some(since.as_str()));
+    assert!(judged.coverage().narrowed_to.is_empty());
+    assert!(!judged.coverage().reads_the_whole_subject());
 }
