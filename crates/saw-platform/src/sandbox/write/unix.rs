@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -16,6 +16,7 @@ mod one_device;
 mod ownership;
 
 pub use held::{hold, hold_entry};
+pub use mount_id::MountIdReaders;
 pub use ownership::{close_to_writes, give_to, give_to_root, open_to_its_owner, owner_of, reachable_by};
 
 const MAX_LINKS: usize = 40;
@@ -271,9 +272,9 @@ impl Folder {
 
 #[allow(unsafe_code)]
 fn entries_of(folder: libc::c_int) -> io::Result<Vec<OsString>> {
-    // SAFETY: dup returns a new descriptor that fdopendir takes over and closedir releases.
-    let copy = checked(unsafe { libc::dup(folder) })?;
-    // SAFETY: `copy` is an open folder descriptor this function owns.
+    let fresh = open_at(folder, &CString::new(".").expect("no NUL"), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW, 0)?;
+    let copy = fresh.into_raw_fd();
+    // SAFETY: `copy` is an open folder descriptor this function owns, taken over by the stream.
     let listing = unsafe { libc::fdopendir(copy) };
     if listing.is_null() {
         let error = io::Error::last_os_error();
@@ -281,8 +282,6 @@ fn entries_of(folder: libc::c_int) -> io::Result<Vec<OsString>> {
         unsafe { libc::close(copy) };
         return Err(error);
     }
-    // SAFETY: `listing` is an open directory stream, rewound to its first entry.
-    unsafe { libc::rewinddir(listing) };
     let mut names = Vec::new();
     loop {
         // SAFETY: `listing` is an open directory stream.

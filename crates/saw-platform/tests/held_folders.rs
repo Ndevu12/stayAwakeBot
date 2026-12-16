@@ -9,7 +9,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 
 use saw_platform::host_denial::Holder;
 use saw_platform::sandbox::Isolated;
-use saw_platform::sandbox::write::{close_to_writes, give_to, hold, hold_entry, open_to_its_owner, owner_of, reachable_by};
+use saw_platform::sandbox::write::{MountIdReaders, close_to_writes, give_to, hold, hold_entry, open_to_its_owner, owner_of, reachable_by};
 
 #[test]
 fn a_held_folder_is_its_own_and_knows_where_it_is() {
@@ -104,4 +104,22 @@ fn modes_and_owners_change_on_the_entry_and_never_through_a_link() {
     assert_eq!(std::fs::metadata(&folder).expect("found").mode() & 0o7777, 0o700);
     give_to(&folder, me).expect("given back");
     assert_eq!(owner_of(&link).expect("owner"), me);
+}
+
+#[test]
+fn a_removal_is_refused_where_no_reader_names_the_folder_s_mount() {
+    let isolated = Isolated::new("held-folder-mount-readers").expect("sandbox");
+    isolated.file("parent/kit/inner/file", b"x").expect("file");
+    let parent = isolated.root().join("parent");
+    let held = hold(&parent).expect("held");
+    let device = held.device().expect("device");
+    let none = MountIdReaders { statx: false, fdinfo: false };
+    let removed = held.remove_on_one_device_with(OsStr::new("kit"), device, &BTreeSet::new(), &parent, none);
+    assert_eq!(removed, !cfg!(target_os = "linux"));
+    assert_eq!(parent.join("kit/inner/file").exists(), cfg!(target_os = "linux"));
+    let fdinfo_only = MountIdReaders { statx: false, fdinfo: true };
+    if cfg!(target_os = "linux") {
+        assert!(held.remove_on_one_device_with(OsStr::new("kit"), device, &BTreeSet::new(), &parent, fdinfo_only));
+        assert!(!parent.join("kit").exists());
+    }
 }
