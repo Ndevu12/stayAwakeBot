@@ -61,11 +61,12 @@ fn what_the_merge_added(flagged: &MergeEvidence<Signature>) -> String {
 /// merge, the flagged paths with why, the loader signature and the heuristic signature. Returns the
 /// finding, graded by its loader paths, or None when neither signature is served.
 pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvidence<Signature>, loader: Option<&Signature>, heuristic: Option<&Signature>) -> Option<Finding> {
-    let paths: Vec<String> = flagged.flagged.keys().cloned().collect();
-    let loader_paths: Vec<String> = paths.iter().filter(|path| flagged.flagged[*path].starts_with(LOADER_REASON_PREFIX)).cloned().collect();
+    let exact: Vec<&SurrogateText> = flagged.flagged.keys().collect();
+    let paths: Vec<String> = exact.iter().map(|path| path.with_surrogates_replaced()).collect();
+    let loader_paths: Vec<SurrogateText> = exact.iter().filter(|path| flagged.flagged[**path].starts_with(LOADER_REASON_PREFIX)).map(|path| (*path).clone()).collect();
     let chosen = if loader_paths.is_empty() { heuristic } else { loader };
     let signature = chosen.or(heuristic).or(loader)?;
-    let why = &flagged.flagged[loader_paths.first().unwrap_or(&paths[0])];
+    let why = &flagged.flagged[loader_paths.first().unwrap_or(exact[0])];
     let evidence = format!(
         "{}; e.g. {} ({why}); {}; by {}",
         what_the_merge_added(flagged),
@@ -76,15 +77,16 @@ pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvi
     let confidence = if signature.text("confidence") == Some("heuristic") { Confidence::Heuristic } else { Confidence::Confirmed };
     let mut finding = merge_finding(signature, merge, evidence, confidence);
     finding.related_paths = paths;
-    finding.payload_paths = loader_paths.iter().map(SurrogateText::from).collect();
+    finding.payload_paths = loader_paths;
     Some(finding)
 }
 
 /// Build the finding for a merge that carries a known payload other than a loader. Takes the
 /// history, the merge, its evidence and the signature. Returns the finding.
 pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvidence<Signature>, signature: &Signature) -> Finding {
-    let paths: Vec<String> = read.payloads.keys().cloned().collect();
-    let first = &read.payloads[&paths[0]];
+    let exact: Vec<&SurrogateText> = read.payloads.keys().collect();
+    let paths: Vec<String> = exact.iter().map(|path| path.with_surrogates_replaced()).collect();
+    let first = &read.payloads[exact[0]];
     let what = match first.get("shown_as").filter(|shown| shown.is_truthy()) {
         Some(shown) => shown.display_text(),
         None => first.get("description").map_or_else(|| first.id(), |description| description.display_text()),
@@ -97,8 +99,8 @@ pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvid
         author(history, merge),
     );
     let mut finding = merge_finding(signature, merge, evidence, Confidence::Confirmed);
-    finding.related_paths = read.flagged.keys().cloned().collect();
-    finding.payload_paths = paths.iter().map(SurrogateText::from).collect();
+    finding.related_paths = read.flagged.keys().map(SurrogateText::with_surrogates_replaced).collect();
+    finding.payload_paths = exact.into_iter().cloned().collect();
     finding
 }
 

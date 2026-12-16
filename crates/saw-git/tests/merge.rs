@@ -48,19 +48,21 @@ impl ObjectReads for StandIn {
         self.parents.get(commit).cloned()
     }
 
-    fn changed_paths(&self, base: &str, target: &str, _diff_filter: &str) -> Option<BTreeSet<String>> {
+    fn changed_paths(&self, base: &str, target: &str, _diff_filter: &str) -> Option<BTreeSet<SurrogateText>> {
         let before = self.files(base);
-        (!self.unreadable_changes).then(|| self.files(target).into_iter().filter(|(path, text)| before.get(path) != Some(text)).map(|(path, _)| path).collect())
+        (!self.unreadable_changes).then(|| self.files(target).into_iter().filter(|(path, text)| before.get(path) != Some(text)).map(|(path, _)| SurrogateText::Text(path)).collect())
     }
 
-    fn added_text(&self, base: &str, target: &str, path: &str) -> Option<String> {
+    fn added_text(&self, base: &str, target: &str, path: &SurrogateText) -> Option<String> {
+        let path = path.as_str()?;
         let before = self.files(base).get(path).cloned().unwrap_or_default();
         let after = self.files(target).get(path).cloned().unwrap_or_default();
         let kept: BTreeSet<&str> = before.lines().collect();
         Some(after.lines().filter(|line| !kept.contains(line)).map(|line| format!("{line}\n")).collect())
     }
 
-    fn entry_at(&self, treeish: &str, path: &str) -> Option<Option<Entry>> {
+    fn entry_at(&self, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>> {
+        let path = path.as_str()?;
         Some(self.files(treeish).contains_key(path).then(|| Entry { mode: "100644".into(), oid: format!("{treeish}:{path}") }))
     }
 
@@ -192,12 +194,12 @@ fn an_edit_where_the_clean_merge_did_not_conflict_is_flagged_as_one_git_cannot_p
     let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeSet::new() }), ..two_sides() }
         .with("merge", &[("app.js", "a\nsteal()\n"), ("b.js", "b\n")]);
     let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
-    assert_eq!(flagged.get("app.js").map(String::as_str), Some(CLEAN_DEVIATION));
+    assert_eq!(flagged.get(&SurrogateText::from("app.js")).map(String::as_str), Some(CLEAN_DEVIATION));
 }
 
 /// Build two parents that conflict at app.js, the clean merge holding both sides and the merge unrecorded.
 fn conflicting_sides() -> StandIn {
-    let conflicted = AutoMerge { tree: "clean".into(), conflicted: BTreeSet::from(["app.js".to_string()]) };
+    let conflicted = AutoMerge { tree: "clean".into(), conflicted: BTreeSet::from(["app.js".into()]) };
     StandIn { clean_merge: Some(conflicted), ..StandIn::default() }
         .with("one", &[("app.js", "main side\n")])
         .with("two", &[("app.js", "feat side\n")])
@@ -216,14 +218,14 @@ fn a_conflict_resolution_that_calls_a_name_neither_side_has_is_flagged() {
     let edited = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side\nconst stolen = readSecrets();\n")]);
     let flagged = evidence(&edited, "merge").map(|read| read.flagged).unwrap_or_default();
     let reason = format!("{UNSEEN_CALLS_REASON_PREFIX} readSecrets");
-    assert_eq!(flagged.get("app.js"), Some(&reason));
+    assert_eq!(flagged.get(&SurrogateText::from("app.js")), Some(&reason));
 }
 
 #[test]
 fn an_obfuscated_conflict_resolution_is_flagged_as_obfuscated() {
     let packed = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side PACKED\n")]);
     let flagged = evidence(&packed, "merge").map(|read| read.flagged).unwrap_or_default();
-    assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
+    assert_eq!(flagged.get(&SurrogateText::from("app.js")).map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
 }
 
 #[test]
@@ -231,7 +233,7 @@ fn a_file_no_parent_has_is_flagged_as_absent_from_every_parent() {
     let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeSet::new() }), ..two_sides() }
         .with("merge", &[("app.js", "a\n"), ("b.js", "b\n"), ("new.js", "x\n")]);
     let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
-    assert_eq!(flagged.get("new.js").map(String::as_str), Some("introduced file absent from every parent (review-evading)"));
+    assert_eq!(flagged.get(&SurrogateText::from("new.js")).map(String::as_str), Some("introduced file absent from every parent (review-evading)"));
 }
 
 #[test]
@@ -242,14 +244,14 @@ fn a_merge_of_more_than_two_parents_is_read_against_its_first_parent_as_if_every
         .with("three", &[("calm.js", "c\n")])
         .merged("merge", &["one", "two", "three"]);
     let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
-    assert_eq!(flagged.keys().collect::<Vec<_>>(), ["app.js"]);
+    assert_eq!(flagged.keys().collect::<Vec<_>>(), [&SurrogateText::from("app.js")]);
 }
 
 #[test]
 fn a_merge_git_cannot_replay_is_read_against_its_first_parent() {
     let repo = two_sides().with("merge", &[("app.js", "a\nPACKED\n"), ("b.js", "b\n")]);
     let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
-    assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
+    assert_eq!(flagged.get(&SurrogateText::from("app.js")).map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
 }
 
 #[test]
@@ -259,7 +261,7 @@ fn a_replay_main_cannot_borrow_leaves_its_warning_and_reads_against_the_first_pa
     let (read, warnings) = evidence_without_replay(&repo, "merge");
     assert_eq!(warnings, ["saw: the clean merge could not be replayed for /repo: why"]);
     let flagged = read.map(|read| read.flagged).unwrap_or_default();
-    assert_eq!(flagged.get("app.js").map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
+    assert_eq!(flagged.get(&SurrogateText::from("app.js")).map(String::as_str), Some("obfuscated merge-introduced hunk: packed"));
 }
 
 #[test]

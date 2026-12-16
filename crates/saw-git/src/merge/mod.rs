@@ -11,6 +11,7 @@ mod unseen_calls;
 use std::collections::BTreeMap;
 
 use crate::history::reads::{HistoryReads, ObjectReads, Replay, ReplayError};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 pub use budget::{Limits, ReadBudget, Versions, read_versions};
@@ -93,8 +94,8 @@ pub struct MergeChecks<'a, P> {
 /// the known payload each path carries, and the paths whose payload could not be checked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergeEvidence<P> {
-    pub flagged: BTreeMap<String, String>,
-    pub payloads: BTreeMap<String, P>,
+    pub flagged: BTreeMap<SurrogateText, String>,
+    pub payloads: BTreeMap<SurrogateText, P>,
     pub unread: Vec<String>,
 }
 
@@ -156,7 +157,7 @@ fn flag<P>(
     merge: &str,
     parents: &[String],
     base_tree: &str,
-    conflicted: Option<&std::collections::BTreeSet<String>>,
+    conflicted: Option<&std::collections::BTreeSet<SurrogateText>>,
     checks: &MergeChecks<'_, P>,
     budget: &ReadBudget,
 ) -> Result<MergeEvidence<P>, HistoryError> {
@@ -171,13 +172,13 @@ fn flag<P>(
         }
     }
     let Some(payload) = checks.payload.filter(|_| !deviating.is_empty()) else { return Ok(evidence) };
-    let sorted: Vec<String> = deviating.into_iter().collect();
+    let sorted: Vec<SurrogateText> = deviating.into_iter().collect();
     match carried_payloads(reads, base_tree, merge, &sorted, parents, payload, checks.limits, budget) {
         Ok((payloads, unread)) => {
             evidence.payloads = payloads;
             evidence.unread = unread;
         }
-        Err(HistoryError::Unread(_)) => evidence.unread = sorted,
+        Err(HistoryError::Unread(_)) => evidence.unread = sorted.iter().map(SurrogateText::with_surrogates_replaced).collect(),
         Err(error) => return Err(error),
     }
     Ok(evidence)

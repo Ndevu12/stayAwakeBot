@@ -31,7 +31,7 @@ impl Entry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoMerge {
     pub tree: String,
-    pub conflicted: BTreeSet<String>,
+    pub conflicted: BTreeSet<SurrogateText>,
 }
 
 /// Reads the objects one repository holds. Each read answers None where git could not answer.
@@ -41,16 +41,16 @@ pub trait ObjectReads {
 
     /// List the paths that differ between two commits or trees. Takes the base, the target and the
     /// `git diff --diff-filter` letters to keep. Returns the paths, or None.
-    fn changed_paths(&self, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<String>>;
+    fn changed_paths(&self, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<SurrogateText>>;
 
     /// Read the lines the diff from a base to a target adds to a path. Takes the base, the target
     /// and the path. Returns the added lines joined by newlines, or None.
-    fn added_text(&self, base: &str, target: &str, path: &str) -> Option<String>;
+    fn added_text(&self, base: &str, target: &str, path: &SurrogateText) -> Option<String>;
 
     /// Read the entry a commit or tree holds at a path. Takes the commit or tree and the path.
     /// Returns None when git could not answer, else the path's own entry, the submodule's entry
     /// when a submodule holds the path, or None when nothing is there.
-    fn entry_at(&self, treeish: &str, path: &str) -> Option<Option<Entry>>;
+    fn entry_at(&self, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>>;
 
     /// Read the entries a commit or tree holds at several paths. Takes the commit or tree and the
     /// paths as main holds them, None for every file it holds. Returns each path with an entry of

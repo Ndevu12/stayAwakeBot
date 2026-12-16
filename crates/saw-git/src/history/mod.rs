@@ -104,15 +104,15 @@ impl ObjectReads for GitRepo<'_> {
         commits::parents(self, commit)
     }
 
-    fn changed_paths(&self, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<String>> {
+    fn changed_paths(&self, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<SurrogateText>> {
         commits::changed_paths(self, base, target, diff_filter)
     }
 
-    fn added_text(&self, base: &str, target: &str, path: &str) -> Option<String> {
+    fn added_text(&self, base: &str, target: &str, path: &SurrogateText) -> Option<String> {
         commits::added_text(self, base, target, path)
     }
 
-    fn entry_at(&self, treeish: &str, path: &str) -> Option<Option<Entry>> {
+    fn entry_at(&self, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>> {
         trees::entry_at(self, treeish, path)
     }
 

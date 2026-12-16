@@ -4,6 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::program_text::decoded_text;
 use saw_utils::text_forms::quoted_text;
 
@@ -115,14 +116,13 @@ impl Replay for Borrowed<'_> {
         if !matches!(done.code, Some(0 | 1)) {
             return None;
         }
-        let text = decoded_text(&done.stdout);
-        let mut fields = text.split('\0');
-        let tree = fields.next().unwrap_or_default();
+        let mut fields = done.stdout.split(|byte| *byte == 0);
+        let tree = decoded_text(fields.next().unwrap_or_default());
         if !matches!(tree.len(), 40 | 64) || !tree.chars().all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch)) {
             return None;
         }
-        let conflicted = fields.take_while(|path| !path.is_empty()).map(String::from).collect();
-        Some(AutoMerge { tree: tree.to_string(), conflicted })
+        let conflicted = fields.take_while(|path| !path.is_empty()).map(decoded).collect();
+        Some(AutoMerge { tree, conflicted })
     }
 }
 

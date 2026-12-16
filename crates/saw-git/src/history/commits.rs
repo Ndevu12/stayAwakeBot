@@ -3,6 +3,8 @@
 use std::collections::BTreeSet;
 
 use saw_utils::characters::is_space;
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use saw_utils::program_text::split_lines;
 
@@ -18,16 +20,16 @@ pub fn parents(repo: &GitRepo<'_>, commit: &str) -> Option<Vec<String>> {
 
 /// List the paths that differ between two commits or trees. Takes the repository, the base, the
 /// target and the diff filter letters. Returns the paths, or None.
-pub fn changed_paths(repo: &GitRepo<'_>, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<String>> {
-    let listed = repo.answer(DIFF_NAMES.with(&[diff_filter, base, target]))?;
-    Some(listed.split('\0').filter(|path| !path.is_empty()).map(String::from).collect())
+pub fn changed_paths(repo: &GitRepo<'_>, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<SurrogateText>> {
+    let listed = repo.listing(DIFF_NAMES.with(&[diff_filter, base, target]), Vec::new())?;
+    Some(listed.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(decoded).collect())
 }
 
 /// Read the lines the diff from a base to a target adds to a path, without their `+` and without
 /// the `+++` header. Takes the repository, the base, the target and the path. Returns them joined
 /// by newlines, or None.
-pub fn added_text(repo: &GitRepo<'_>, base: &str, target: &str, path: &str) -> Option<String> {
-    let diff = repo.answer_at(DIFF_LINES_AT.with(&[base, target]), vec![path.as_bytes().to_vec()])?;
+pub fn added_text(repo: &GitRepo<'_>, base: &str, target: &str, path: &SurrogateText) -> Option<String> {
+    let diff = repo.answer_at(DIFF_LINES_AT.with(&[base, target]), vec![encoded(path)?])?;
     let added: Vec<&str> = split_lines(&diff).into_iter().filter(|line| !line.starts_with("+++")).filter_map(|line| line.strip_prefix('+')).collect();
     Some(added.join("\n"))
 }

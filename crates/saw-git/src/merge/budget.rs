@@ -122,18 +122,17 @@ pub struct Versions<'a> {
 impl<'a> Versions<'a> {
     /// Make the reading. Takes the reads, the commit or tree, the paths, the limits and the budget.
     /// Returns it, nothing read yet.
-    pub fn new(reads: &'a dyn ObjectReads, treeish: &str, paths: Vec<String>, limits: &'a Limits, budget: &'a ReadBudget) -> Versions<'a> {
-        let paths = paths.into_iter().map(SurrogateText::Text).collect();
+    pub fn new(reads: &'a dyn ObjectReads, treeish: &str, paths: Vec<SurrogateText>, limits: &'a Limits, budget: &'a ReadBudget) -> Versions<'a> {
         Versions { reads, treeish: treeish.to_string(), paths, limits, budget, texts: RefCell::new(None) }
     }
 
     /// Read one path's version. Takes the path. Returns its text in a list, empty where none is
     /// stored, or why the batch could not be read.
-    pub fn of(&self, path: &str) -> Result<Vec<String>, Unread> {
+    pub fn of(&self, path: &SurrogateText) -> Result<Vec<String>, Unread> {
         let mut texts = self.texts.borrow_mut();
         let texts = texts.get_or_insert_with(|| read_versions(self.reads, &self.treeish, Some(&self.paths), self.limits, self.budget));
         match texts {
-            Ok(texts) => Ok(texts.iter().filter(|(held, _)| held.as_str() == Some(path)).map(|(_, text)| text.clone()).collect()),
+            Ok(texts) => Ok(texts.iter().filter(|(held, _)| held == path).map(|(_, text)| text.clone()).collect()),
             Err(unread) => Err(unread.clone()),
         }
     }
