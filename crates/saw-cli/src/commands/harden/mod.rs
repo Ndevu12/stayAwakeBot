@@ -1,5 +1,6 @@
 //! `saw harden`: the command line it accepts, and its run.
 
+pub mod agent_rules;
 pub mod editor_rules;
 
 use std::io::Write;

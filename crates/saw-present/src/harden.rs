@@ -1,5 +1,6 @@
 //! The lines `saw harden` prints.
 
+use saw_model::agent_approvals::{AgentsCorrected, AgentsTakenBack};
 use saw_model::editor_controls::EditorsTakenBack;
 
 /// The line printed when `--ide` comes without `--take-back`.
@@ -11,6 +12,12 @@ const EDITORS_KEPT: &str = "An editor setting was left as it is. Run `saw audit`
 const EDITORS_NOT_BACK: &str = "An editor setting saw changed could not be put back. Run `saw harden --take-back` again.";
 const EDITORS_NOT_LOOKED_UP: &str =
     "The editor settings saw changed could not be looked up, so they were left as they are. Run `saw audit`.";
+
+const AGENTS_FIXED: &str = "An AI agent here could run commands without asking. That is now off.";
+const AGENTS_STUCK: &str = "An AI agent here still runs commands without asking. Run `saw audit`.";
+const AGENTS_NOT_BACK: &str = "An AI agent setting saw changed could not be put back. Run `saw harden --take-back` again.";
+const AGENTS_NOT_LOOKED_UP: &str =
+    "The AI agent settings saw changed could not be looked up, so they were left as they are. Run `saw audit`.";
 
 /// Name what `saw harden` is doing while it works.
 pub fn harden_working_label(take_back: bool) -> &'static str {
@@ -24,4 +31,26 @@ pub fn editors_given_back_report(back: Option<&EditorsTakenBack>) -> String {
         return EDITORS_NOT_BACK.into();
     }
     if back.kept.is_empty() { EDITORS_GIVEN_BACK.into() } else { format!("{EDITORS_GIVEN_BACK}\n\n{EDITORS_KEPT}") }
+}
+
+/// List the lines withdrawing the agents' risky approvals adds to the report of `saw harden`.
+pub fn agents_settled_lines(settled: Option<&AgentsCorrected>) -> Vec<&'static str> {
+    let mut lines = Vec::new();
+    if settled.is_some_and(AgentsCorrected::changed) {
+        lines.push(AGENTS_FIXED);
+    }
+    if !settled.is_some_and(AgentsCorrected::settled) {
+        lines.push(AGENTS_STUCK);
+    }
+    lines
+}
+
+/// Give the line putting the agents' approvals back adds to the report of `saw harden --take-back`.
+pub fn agents_taken_back_line(back: Option<&AgentsTakenBack>) -> Option<&'static str> {
+    match back {
+        None => Some(AGENTS_NOT_LOOKED_UP),
+        Some(back) if back.unreadable_record => Some(AGENTS_NOT_LOOKED_UP),
+        Some(back) if !back.failed.is_empty() => Some(AGENTS_NOT_BACK),
+        Some(_) => None,
+    }
 }
