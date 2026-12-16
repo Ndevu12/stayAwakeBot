@@ -10,7 +10,7 @@ use saw_git::{Git, Request};
 use saw_platform::env::Environment;
 use saw_platform::files::exact_paths::normalised;
 use saw_platform::files::{identity, path_text, Follow};
-use saw_platform::sandbox::paths::{expand_user, expand_user_path, real_path};
+use saw_platform::sandbox::paths::{expand_user_path, real_path};
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
@@ -53,11 +53,25 @@ pub fn seeded_repositories(env: &Environment, git: &Git) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Read git's global `init.templateDir`, with the files it includes, expanded, or none when unset.
+/// Read git's global `init.templateDir` byte for byte, with the files it includes, expanded, or none
+/// when unset: a name ending in a space or not in UTF-8 stays the folder git copies hooks from.
 fn global_template_dir(env: &Environment, git: &Git) -> Option<PathBuf> {
     let done = git.run(&Request::new(None, CONFIG_GLOBAL_TEMPLATE_DIR.call())).ok().filter(|done| done.succeeded())?;
-    let value = String::from_utf8_lossy(&done.stdout).trim().to_string();
-    (!value.is_empty()).then(|| expand_user(&value, &env.home()))
+    let value = done.stdout.strip_suffix(b"\n").unwrap_or(&done.stdout);
+    path_of(value).filter(|template| !template.as_os_str().is_empty()).map(|template| expand_user_path(&template, &env.home()))
+}
+
+/// Name a path from git's bytes, none on Windows for bytes that are not UTF-8.
+#[cfg(unix)]
+fn path_of(bytes: &[u8]) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    Some(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+}
+
+/// Name a path from git's bytes, none on Windows for bytes that are not UTF-8.
+#[cfg(not(unix))]
+fn path_of(bytes: &[u8]) -> Option<PathBuf> {
+    std::str::from_utf8(bytes).ok().map(PathBuf::from)
 }
 
 /// Ask a repository where git runs its hooks from, or none when git cannot say.
