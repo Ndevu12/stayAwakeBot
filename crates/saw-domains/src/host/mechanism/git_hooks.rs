@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use saw_platform::env::Environment;
 use saw_platform::files::{read_regular, Follow};
 use saw_utils::characters::lowercase_text;
+use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
 use saw_utils::program_text::stripped;
 use saw_utils::shell_words::quote;
@@ -29,16 +30,30 @@ pub fn hook_install_record(env: &Environment) -> PathBuf {
 /// Read what `saw hook install` recorded. Takes the record's path. Returns it, or None when nothing
 /// usable is recorded there, the record being a link included.
 pub fn recorded_hook_install(record: &Path) -> Option<SawsHookInstall> {
+    let (data, saw) = hook_install_document(record)?;
+    let config = data.get("config").and_then(|value| value.as_text().map(str::to_string)).filter(|text| Path::new(text).is_absolute());
+    Some(SawsHookInstall { saw, config })
+}
+
+/// List the folders git runs every repository's hooks from that `saw hook install` recorded
+/// installing into, each absolute.
+pub fn installed_hooks_folders(record: &Path) -> Vec<PathBuf> {
+    let Some((data, _)) = hook_install_document(record) else { return Vec::new() };
+    let Some(held) = data.get("hooks_folders") else { return Vec::new() };
+    let Some(folders) = held.as_list() else { return Vec::new() };
+    folders.iter().filter_map(|folder| folder.as_text().map(PathBuf::from)).filter(|folder| folder.is_absolute()).collect()
+}
+
+/// Read the install record and the absolute `saw` it names, none for a link or anything unusable.
+fn hook_install_document(record: &Path) -> Option<(Value, String)> {
     if std::fs::symlink_metadata(record).is_ok_and(|found| found.file_type().is_symlink()) {
         return None;
     }
     let text = String::from_utf8(read_regular(record, u64::MAX, Follow::Links, None).ok()?).ok()?;
     let data = loads(&text.replace("\r\n", "\n").replace('\r', "\n")).ok()?;
     data.as_map()?;
-    let absolute = |value: Option<String>| value.filter(|text| Path::new(text).is_absolute());
-    let saw = absolute(data.get("saw").and_then(|value| value.as_text().map(str::to_string)))?;
-    let config = absolute(data.get("config").and_then(|value| value.as_text().map(str::to_string)));
-    Some(SawsHookInstall { saw, config })
+    let saw = data.get("saw").and_then(|value| value.as_text().map(str::to_string)).filter(|text| Path::new(text).is_absolute())?;
+    Some((data, saw))
 }
 
 /// Write the command saw's hook in the git settings runs for an event. Takes the event and what was

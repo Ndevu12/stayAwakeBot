@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use saw_cli::arguments::{self, Outcome, Parsed};
 use saw_cli::commands;
+use saw_cli::commands::audit::{self, AuditRun};
 use saw_cli::commands::db::{self, DbRun};
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_engine::policy::advisory_update::OsvExports;
@@ -13,6 +14,7 @@ use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::network::{self, Request};
 use saw_platform::programs::ExitCode;
+use saw_platform::watch::schedule::service_manager_runner;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::programs::pager::SystemPager;
 use saw_platform::search_paths::SearchRules;
@@ -38,6 +40,7 @@ fn main() -> ExitCode {
             print!("{}", help::render(&command, &prog, terminal::columns(&Environment::from_process())));
             ExitCode::SUCCESS
         }
+        Ok(Outcome::Run(parsed)) if command_name(&parsed) == "audit" => run_audit(&parsed),
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "db" => run_db(&parsed),
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "scan" => run_scan(&parsed),
         Ok(Outcome::Run(_)) => {
@@ -59,6 +62,35 @@ fn main() -> ExitCode {
 fn command_name(parsed: &Parsed) -> &'static str {
     let (command, _) = commands::command_at(&commands::root(), &parsed.command[..parsed.command.len().min(1)]);
     if parsed.command.is_empty() { "" } else { command.name }
+}
+
+/// Run a `saw audit` command line with the system's environment, clock, programs and network.
+fn run_audit(parsed: &Parsed) -> ExitCode {
+    let environment = Environment::from_process();
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
+    let now = match clock::now() {
+        Ok(now) => now,
+        Err(error) => {
+            eprintln!("saw audit: the command did not complete. OSError: {error}");
+            return ExitCode::from(DID_NOT_RUN);
+        }
+    };
+    let sign_in = || scan::github_sign_in(&environment, &transport, now);
+    let seconds_now = || clock::now().map_or(0.0, |now| now.utc_microseconds as f64 / 1e6);
+    let own_program = std::env::current_exe().map(|program| vec![program.display().to_string()]).unwrap_or_default();
+    let needs = AuditRun {
+        environment: &environment,
+        now,
+        output_is_terminal: StandardStream::Output.is_terminal(),
+        error_is_terminal: StandardStream::Error.is_terminal(),
+        transport: &transport,
+        sign_in: &sign_in,
+        runner: &service_manager_runner(),
+        clock: &seconds_now,
+        own_program,
+    };
+    ExitCode::from(audit::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }
 
 /// Run a `saw db` command line with the system's environment, clock and the advisory host.

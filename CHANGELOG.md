@@ -18,6 +18,8 @@ reader, not the mechanism or the weakness it closed.
   age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
   verdict, and the command to retry.
+- The Rust build of `saw audit` runs every host check and ends with the rotation-safety verdict, as
+  text or `--json`; `--verify` content-checks what a finding points to.
 
 ### Changed
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
