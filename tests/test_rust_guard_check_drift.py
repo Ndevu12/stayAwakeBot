@@ -101,6 +101,12 @@ def remote_repository(slug: str, workflows: dict) -> dict:
     return answers
 
 
+def repositories_page(*repositories) -> dict:
+    """Script one page of a repository listing: each `owner/name`, or `(owner/name, fork)`."""
+    named = [repository if isinstance(repository, tuple) else (repository, False) for repository in repositories]
+    return {"status": 200, "body": json.dumps([{"full_name": name, "fork": fork, "archived": False} for name, fork in named])}
+
+
 def issues(slug: str, label: str, found: list) -> dict:
     """Script the open issues carrying a label."""
     return {f"GET {API}/repos/{slug}/issues?state=open&per_page=100&labels={label}": {"status": 200, "body": json.dumps(found)}}
@@ -342,17 +348,28 @@ class GuardAnswersAsMainDoes(GitSandbox):
         opened = {f"POST {API}/repos/acme/behind/issues": {"status": 201, "body": json.dumps({"number": 2})}}
         self.same(["drift", "--json"], folder=behind, answers=opened, token=TOKEN, source="gh")
 
+    def test_users_organizations_and_your_own_repositories_are_listed_as_main_lists_them(self):
+        listed = {f"GET {API}/users/someone/repos?per_page=100&page=1&type=all": repositories_page("someone/app", ("someone/fork", True)),
+                  f"GET {API}/orgs/acme/repos?per_page=100&page=1&type=all": repositories_page("acme/app"),
+                  f"GET {API}/user/repos?per_page=100&page=1&affiliation=owner": repositories_page("me/own"),
+                  **remote_repository("someone/app", {"scan.yml": GATES["healthy"]}), **remote_repository("someone/fork", {"scan.yml": GATES["tag"]}),
+                  **remote_repository("acme/app", {"scan.yml": GATES["floating"]}), **remote_repository("me/own", {"scan.yml": GATES["behind"]})}
+        configured = self.root / "saw.yml"
+        configured.write_text("targets:\n  github:\n    users:\n      - someone\n    include_forks: true\n")
+        for argv, token in ((["check", "--user", "someone", "-j", "1"], None), (["check", "--user", "someone", "--org", "acme", "--remote", "x/y", "-j", "1"], TOKEN),
+                            (["drift", "--org", "acme", "--json"], TOKEN), (["check", "--remote"], TOKEN),
+                            (["check", "--remote", "--config", str(configured), "-j", "1"], TOKEN), (["check", "--org", "gone"], TOKEN)):
+            with self.subTest(argv=argv, token=token):
+                self.same(argv, answers=listed, token=token, source="gh")
+
     def test_what_this_build_does_not_do_yet_says_so(self):
         repo = self.gated("tag", "tag")
         variables = self.variables()
-        for argv, token, source in ((["check", "--user", "someone"], None, None), (["drift", "--org", "acme"], None, None),
-                                    (["check", "--remote"], TOKEN, "gh"), (["drift"], TOKEN, "github-app"),
-                                    (["check", "--repo", "acme/app"], TOKEN, "github-app")):
-            with self.subTest(argv=argv, source=source):
-                answer = self.rusts(argv, repo, variables, RELEASES, token, source)
+        for argv in (["drift"], ["check", "--repo", "acme/app"]):
+            with self.subTest(argv=argv):
+                answer = self.rusts(argv, repo, variables, RELEASES, TOKEN, "github-app")
                 self.assertEqual(answer["status"], 3)
                 self.assertIn("is not yet available in this build", answer["stderr"])
-
 
 if __name__ == "__main__":
     unittest.main()

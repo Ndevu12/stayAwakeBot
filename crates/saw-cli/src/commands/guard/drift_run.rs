@@ -75,7 +75,7 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
             return Ok(REFUSED);
         }
         let sign_in = signed_in(needs, streams.errors())?;
-        let slugs = match remote_targets(parsed, &policy, &sign_in, "drift", &mut streams)? {
+        let slugs = match remote_targets(parsed, &policy, &sign_in, needs.transport, &mut streams)? {
             Targets::Remote(slugs) => slugs,
             Targets::Stopped(code) => return Ok(code),
             _ => return finished(&[], json, out),

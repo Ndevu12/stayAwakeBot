@@ -8,7 +8,6 @@ mod nothing_found;
 mod planning;
 mod progress;
 mod remote;
-mod remote_targets;
 mod run;
 mod targets;
 

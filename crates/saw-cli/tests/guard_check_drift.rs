@@ -100,11 +100,11 @@ fn drift_without_a_repository_to_file_in_prints_its_document_and_touches_no_issu
 }
 
 #[test]
-fn listing_repositories_and_app_installations_are_not_yet_available() {
+fn acting_through_an_app_installation_is_not_yet_available() {
     let isolated = Isolated::new("guard-unported").unwrap();
     let repo = repository(&isolated, "app", "on: push\n");
-    for (argv, sign_in) in [(vec!["check", "--org", "acme"], None), (vec!["check", "--remote"], Some(TokenSource::Gh)), (vec!["drift", repo.as_str()], Some(TokenSource::GithubApp))] {
-        let (out, err, status) = run(&isolated, &argv, &RELEASES, sign_in);
+    for argv in [vec!["check", "--repo", "acme/app"], vec!["drift", repo.as_str()]] {
+        let (out, err, status) = run(&isolated, &argv, &RELEASES, Some(TokenSource::GithubApp));
         assert_eq!(status, 3, "{out}{err}");
         assert!(err.ends_with("is not yet available in this build\n"), "{err}");
     }
