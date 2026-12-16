@@ -14,6 +14,7 @@ use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
 use super::progress::TargetWork;
+use crate::judge::Judgement;
 use crate::examiner::local::GitAccess;
 use crate::examiner::matchers::MatcherSet;
 use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget};
@@ -114,6 +115,11 @@ impl LocalRun<'_> {
     /// Measure the work a target holds in a git pass of its own.
     pub fn work_of(&self, planned: &PlannedTarget) -> TargetWork {
         self.scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
+    }
+
+    /// Judge one target in a git pass of its own under the name its report shows.
+    pub fn judged(&self, planned: &PlannedTarget, display: &str) -> Judgement {
+        self.scanning(|scan| scan.scan(planned, display))
     }
 
     /// Scan one target in a git pass of its own, giving its result.

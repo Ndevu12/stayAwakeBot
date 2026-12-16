@@ -9,6 +9,7 @@ use saw_cli::commands::audit::{self, AuditRun};
 use saw_cli::commands::db::{self, DbRun};
 use saw_cli::commands::guard::{self, GuardRun};
 use saw_cli::commands::harden::{self, HardenRun};
+use saw_cli::commands::hook::run_event::{self, HookRun};
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
@@ -48,6 +49,7 @@ fn main() -> ExitCode {
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "scan" => run_scan(&parsed),
         Ok(Outcome::Run(parsed)) => match command_name(&parsed) {
             "harden" => run_harden(&parsed),
+            "hook" if parsed.text("hook_command") == Some("run") => run_hook(&parsed),
             "watch" => Some(ExitCode::from(commands::watch::on_this_machine::run_watch_command(
                 &parsed,
                 &Environment::from_process(),
@@ -142,6 +144,20 @@ fn run_guard(parsed: &Parsed) -> ExitCode {
 }
 
 /// Run a `saw harden` command line with the system's environment, none for a form not built yet.
+/// Run a `saw hook run` event with the system's environment, clock and installed auditors, or None
+/// for an event not yet run on the engine.
+fn run_hook(parsed: &Parsed) -> Option<ExitCode> {
+    let environment = Environment::from_process();
+    let now = clock::now().ok()?;
+    let needs = HookRun {
+        environment: &environment,
+        now,
+        auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
+        colour: terminal::supports_color(&environment, StandardStream::Error.is_terminal()),
+    };
+    run_event::run(parsed, &needs, &mut io::stderr()).map(ExitCode::from)
+}
+
 fn run_harden(parsed: &Parsed) -> Option<ExitCode> {
     let environment = Environment::from_process();
     let needs = HardenRun {

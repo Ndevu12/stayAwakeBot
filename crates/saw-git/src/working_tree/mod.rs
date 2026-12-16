@@ -6,7 +6,7 @@ mod recorded;
 use std::fs;
 use std::path::Path;
 
-use crate::calls::{CONFIG_FILE_MODE, LS_FILES_STAGE, LS_FILES_STAGE_DEBUG, LS_TREE_ALL, REV_PARSE_GIT_PATH};
+use crate::calls::{CONFIG_FILE_MODE, LS_FILES_STAGE, LS_FILES_STAGE_DEBUG, LS_TREE_ALL, REV_PARSE_GIT_PATH, REV_PARSE_REVISION};
 use crate::repository_queries::RepositoryQueries;
 use listings::{Listing, entries, recorded_stats};
 use recorded::{OnDisk, unchanged_since_recorded};
@@ -39,6 +39,13 @@ pub fn holds_its_commit(queries: &RepositoryQueries<'_>, root: &Path, commit: &s
         }
     }
     Some(true)
+}
+
+/// Read the commit HEAD names, None when git could not say or HEAD names none.
+pub fn head_commit(queries: &RepositoryQueries<'_>) -> Option<String> {
+    let named = queries.text(REV_PARSE_REVISION.with(&["HEAD"]));
+    let commit = named.trim();
+    (matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| commit.to_string())
 }
 
 fn modified_nanoseconds(path: &Path) -> Option<i128> {

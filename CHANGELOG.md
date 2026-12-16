@@ -14,6 +14,8 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build of `saw hook run` judges the whole repository after a clone, a pull, a branch switch or a
+  rebase, and reports a payload the commit already held, with main's words.
 - `saw db status --json` prints the advisory database's health for a program to read: its snapshot,
   age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
