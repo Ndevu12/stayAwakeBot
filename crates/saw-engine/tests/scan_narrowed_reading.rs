@@ -46,7 +46,7 @@ fn scanned(isolated: &Isolated, named: &str) -> Judgement {
         matchers: &matchers,
         allowlist: policy.allowlist(),
         home,
-        git: Some(GitAccess { git: &git, pass: Some(&pass), scratch: isolated.sandbox().scratch() }),
+        git: Some(GitAccess { git: &git, pass: Some(&pass), scratch: isolated.sandbox().scratch(), copies: None }),
         date_findings: false,
         deadline: Deadline::none(),
     };
