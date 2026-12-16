@@ -25,6 +25,7 @@ fn identity_from(value: &Value) -> Option<Identity> {
         start_time: a[3].as_i64()?,
         zombie: a[4].as_bool()?,
         held_uids: a[5].as_array()?.iter().filter_map(Value::as_i64).collect(),
+        hold: Default::default(),
     })
 }
 
@@ -102,7 +103,7 @@ fn main() -> Result<(), String> {
                 json!(stopping::still_with(&known, &|_| now.clone()).map_or("running", |o| o.name()))
             }
             "stop" => {
-                let (who, _) = processes::identify(pid);
+                let (who, _) = processes::identify_held(pid);
                 let mut known = who.ok_or("no such process")?;
                 if let Some(start) = case["start_time"].as_i64() {
                     known.start_time = start;

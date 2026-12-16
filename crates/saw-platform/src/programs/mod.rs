@@ -3,6 +3,7 @@
 pub mod auditors;
 pub mod invocation_shown;
 pub mod locale_text;
+pub mod notifications;
 pub mod on_path;
 pub mod pager;
 pub mod printed;
