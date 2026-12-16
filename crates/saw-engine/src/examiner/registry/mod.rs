@@ -13,7 +13,7 @@ use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::matchers::Matcher;
 use saw_detect::matchers::config_secret::ConfigSecretMatcher;
 use saw_detect::matchers::content::ContentMatcher;
-use saw_detect::matchers::dependency_audit::DependencyAuditMatcher;
+use saw_detect::matchers::dependency_audit::{DependencyAuditMatcher, ExternalAuditors, NoExternalAuditors};
 use saw_detect::matchers::destructive::DestructiveMatcher;
 use saw_detect::matchers::filename::FilenameMatcher;
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
@@ -51,9 +51,15 @@ pub struct MatcherInputs<'a> {
     pub warn: Rc<dyn Fn(&str)>,
 }
 
-/// Build every matcher, the advisory database loaded once for all of them. Takes what they are
-/// built with. Returns the matchers.
+/// Build every matcher from what they are built with, the advisory database loaded once for all of
+/// them and no external auditor run.
 pub fn every_matcher(inputs: &MatcherInputs<'_>) -> MatcherSet {
+    every_matcher_with_auditors(inputs, Box::new(NoExternalAuditors))
+}
+
+/// Build every matcher from what they are built with and the external auditors `-x/--external`
+/// runs, the advisory database loaded once for all of them.
+pub fn every_matcher_with_auditors(inputs: &MatcherInputs<'_>, external: Box<dyn ExternalAuditors>) -> MatcherSet {
     let every = || inputs.every_signature.to_vec();
     let database = AdvisoryDatabase::new(inputs.advisories.clone(), inputs.now, Rc::clone(&inputs.warn));
     let home = inputs.environment.home();
@@ -67,7 +73,7 @@ pub fn every_matcher(inputs: &MatcherInputs<'_>) -> MatcherSet {
         Box::new(DestructiveMatcher::new(Box::new(detect_destructive), inputs.environment.is_ephemeral_runner())),
         Box::new(NpmManifestMatcher),
         Box::new(WorkflowMatcher),
-        Box::new(DependencyAuditMatcher::new(database.stores())),
+        Box::new(DependencyAuditMatcher::new(database.stores()).with_external_auditors(external)),
         installed_package_audit(every(), &database, &home),
         Box::new(SymlinkMatcher::new(in_dependency_cache(inputs.environment))),
         Box::new(GitExecSurfaceMatcher::new(corroborators(), every(), saws_own_hooks(), Box::new(analyze_file))),

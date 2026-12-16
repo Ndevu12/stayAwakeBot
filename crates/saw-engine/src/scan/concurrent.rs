@@ -5,11 +5,13 @@ use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_git::Git;
 use saw_platform::deadline::{Deadline, reached};
 use saw_platform::env::Environment;
+use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Work, panic_text};
 
@@ -35,6 +37,8 @@ pub struct ConcurrentRun<'a> {
     pub date_findings: bool,
     /// The deadline the run stops at.
     pub deadline: Deadline,
+    /// Starts the external auditors each worker's dependency audit runs.
+    pub auditors: &'a Arc<dyn AuditorPrograms>,
 }
 
 /// What one worker builds before its first target: its policy, its matchers and the warnings its
@@ -52,7 +56,7 @@ impl Work<PlannedTarget> for ConcurrentRun<'_> {
     fn state(&self) -> Option<Worker> {
         let policy = self.bytes.policy()?;
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
-        let matchers = matchers_for(self.environment, self.advisories.clone(), &policy, self.now, &warnings);
+        let matchers = matchers_for(self.environment, self.advisories.clone(), &policy, self.now, &warnings, self.auditors);
         Some(Worker { policy, matchers, warnings })
     }
 

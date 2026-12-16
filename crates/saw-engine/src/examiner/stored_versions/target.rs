@@ -1,5 +1,7 @@
 //! The matchers' reading of one round of stored versions.
 
+use std::path::Path;
+
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::GitExecView;
@@ -86,6 +88,10 @@ impl Target for StoredVersions<'_> {
 
     fn names_one_file(&self) -> bool {
         false
+    }
+
+    fn root_folder(&self) -> Option<&Path> {
+        Some(&self.root)
     }
 
     fn record_coverage_note(&self, note: String) {

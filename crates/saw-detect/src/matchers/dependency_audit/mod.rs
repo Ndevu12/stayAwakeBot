@@ -18,7 +18,7 @@ use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
 use crate::signatures::Signature;
 
 use errors::{from_lockfile, from_raised, from_version};
-pub use external::{ExternalAuditors, ExternalFinding, NoExternalAuditors};
+pub use external::{Auditor, ExternalAuditors, ExternalFinding, InstalledAuditors, NoExternalAuditors, OsvScanner, Reported, auditors, osv_scanner_findings};
 
 /// The most days old the database may be before a scan that lists advisories says so.
 const ADVISORY_MAX_AGE_DAYS: i64 = 30;
@@ -52,7 +52,7 @@ impl DependencyAuditMatcher {
 #[derive(Default)]
 struct Audited {
     findings: Vec<MatchedFinding>,
-    reported: HashSet<(SurrogateText, SurrogateText)>,
+    reported: Reported,
     ecosystems: Vec<String>,
 }
 
@@ -78,7 +78,7 @@ impl Matcher for DependencyAuditMatcher {
         }
         if external_on && !target.names_one_file() {
             if let Some(signature) = advisory_signature(signatures) {
-                for found in self.external.findings(&audited.reported) {
+                for found in self.external.findings(target.root_folder(), &audited.reported)? {
                     audited.findings.push(MatchedFinding { finding: findings::external(signature, &found)?, matched_text: None });
                 }
             }

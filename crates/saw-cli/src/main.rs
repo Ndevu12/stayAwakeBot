@@ -1,6 +1,7 @@
 //! The `saw` command.
 
 use std::io;
+use std::sync::Arc;
 
 use saw_cli::arguments::{self, Outcome, Parsed};
 use saw_cli::commands;
@@ -12,6 +13,7 @@ use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::network::{self, Request};
 use saw_platform::programs::ExitCode;
+use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::programs::pager::SystemPager;
 use saw_platform::search_paths::SearchRules;
 use saw_platform::terminal::{self, StandardStream};
@@ -96,6 +98,7 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
         release: RELEASE,
         pager: &pager,
         transport: &transport,
+        auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
     };
     ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }

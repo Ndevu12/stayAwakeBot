@@ -3,8 +3,7 @@
 //! reports the findings, the coverage notes and the warnings loading the database printed.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use serde_json::{Value as Json, json};
@@ -12,10 +11,9 @@ use serde_json::{Value as Json, json};
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::dependencies::advisories::store::AdvisoryStore;
 use saw_detect::dependencies::advisories::{cache_status, load_corpus};
-use saw_detect::matchers::Matcher;
-use saw_detect::matchers::dependency_audit::{DependencyAuditMatcher, ExternalAuditors, ExternalFinding};
+use saw_detect::matchers::dependency_audit::{DependencyAuditMatcher, ExternalAuditors, ExternalFinding, Reported};
+use saw_detect::matchers::{Matcher, MatcherError};
 use saw_detect::signatures::Signatures;
-use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::writing::{Style, to_string};
 
 use crate::snapshot::snapshot;
@@ -24,9 +22,9 @@ use crate::snapshot::snapshot;
 struct StandInAuditors(Vec<ExternalFinding>);
 
 impl ExternalAuditors for StandInAuditors {
-    fn findings(&self, already_reported: &HashSet<(SurrogateText, SurrogateText)>) -> Vec<ExternalFinding> {
+    fn findings(&self, _folder: Option<&Path>, already_reported: &Reported) -> Result<Vec<ExternalFinding>, MatcherError> {
         let mut reported = already_reported.clone();
-        self.0.iter().filter(|found| reported.insert(found.key())).cloned().collect()
+        Ok(self.0.iter().filter(|found| reported.insert(found.key())).cloned().collect())
     }
 }
 

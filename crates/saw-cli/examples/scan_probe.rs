@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 use std::io::{self, BufRead, Write};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use serde_json::{Value as Json, json};
 
@@ -14,6 +14,7 @@ use saw_cli::commands::scan::{self, ScanRun};
 use saw_platform::env::Environment;
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::programs::ExitCode;
+use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::programs::pager::SystemPager;
 use saw_platform::search_paths::SearchRules;
 use saw_platform::terminal::StandardStream;
@@ -45,6 +46,7 @@ fn status_of(request: &Json, environment: &Environment, attached: bool, asked: &
         release: request["release"].as_str().unwrap_or_default(),
         pager: &pager,
         transport: &transport,
+        auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
     };
     Some(scan::run(&parsed, &needs, out, err))
 }

@@ -1,5 +1,7 @@
 //! The matchers' reading of a local folder.
 
+use std::path::Path;
+
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::Target;
 use saw_detect::matchers::git_exec_surface::GitExecView;
@@ -142,6 +144,10 @@ impl Target for LocalTarget<'_> {
 
     fn names_one_file(&self) -> bool {
         self.names_one_file
+    }
+
+    fn root_folder(&self) -> Option<&Path> {
+        Some(self.folder.root())
     }
 
     fn record_coverage_note(&self, note: String) {

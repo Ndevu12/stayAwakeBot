@@ -6,22 +6,12 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::osv::{AffectedVersions, OsvAffected, OsvRange, OsvRecord, UNSTATED_SEVERITY};
 use super::raised::Raised;
-use super::values::{in_capitals, is_empty_text, is_mapping, is_text, items_unless_false, starts_with, stripped, text_of, text_of_field};
+use super::values::{in_capitals, is_empty_text, is_mapping, is_text, items_unless_false, mapping_or_none, starts_with, stripped, text_of, text_of_field};
 
 const MALWARE_PREFIX: &str = "MAL-";
 const MALWARE_CWE: &str = "CWE-506";
 const SEVERITY_LABELS: [&str; 5] = ["low", "moderate", "medium", "high", "critical"];
 const EVENT_KINDS: [&str; 3] = ["introduced", "fixed", "last_affected"];
-
-/// Return the mapping a field holds as `field or {}` gives it. Takes the field. Returns the mapping,
-/// None for an absent or false field, or the AttributeError of reading a value that is not one.
-fn mapping_or_none(field: Option<Value>) -> Result<Option<Value>, Raised> {
-    match field {
-        Some(value) if value.is_truthy() && !is_mapping(&value) => Err(Raised::no_get(&value)),
-        Some(value) if value.is_truthy() => Ok(Some(value)),
-        _ => Ok(None),
-    }
-}
 
 /// Lower text and compare it with an ASCII word, as `str(x).lower() == word` does. Takes the text and
 /// the word. Returns the answer.
