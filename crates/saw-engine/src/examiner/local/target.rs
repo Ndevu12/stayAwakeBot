@@ -1,11 +1,14 @@
 //! The matchers' reading of a local folder.
 
+use std::path::Path;
+
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
 use saw_git::exec_surface::read_exec_surface;
+use saw_platform::deadline::Deadline;
 
 use super::{LocalTarget, TargetMark};
 use crate::examiner::matcher_runs::Examined;
@@ -44,7 +47,12 @@ impl Target for LocalTarget<'_> {
         listed.into_iter().filter(|name| !self.is_set_aside(name)).collect()
     }
 
+    fn deadline(&self) -> Deadline {
+        self.deadline
+    }
+
     fn read_text(&self, path: &FilePath) -> Option<String> {
+        self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => None,
             Some(tree) => tree.read_text(path, self.folder.gaps()),
@@ -53,6 +61,7 @@ impl Target for LocalTarget<'_> {
     }
 
     fn source_windows(&self, path: &FilePath) -> Vec<(u64, String)> {
+        self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => Vec::new(),
             Some(tree) => tree.source_windows(path, self.folder.gaps()),
@@ -61,6 +70,7 @@ impl Target for LocalTarget<'_> {
     }
 
     fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
+        self.deadline.stop_if_passed();
         match &self.stored {
             _ if self.is_set_aside(path) => None,
             Some(tree) => tree.read_bytes(path, limit, self.folder.gaps()),
@@ -122,6 +132,10 @@ impl Target for LocalTarget<'_> {
 
     fn names_one_file(&self) -> bool {
         self.names_one_file
+    }
+
+    fn root_folder(&self) -> Option<&Path> {
+        Some(self.folder.root())
     }
 
     fn record_coverage_note(&self, note: String) {

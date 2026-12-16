@@ -6,7 +6,7 @@ use saw_utils::characters::is_space;
 
 use saw_utils::program_text::split_lines;
 
-use crate::calls::{DIFF_LINES_AT, DIFF_NAMES, LOG_MERGES, MERGE_BASE, REV_LIST_ANY_COMMIT, REV_LIST_PARENTS};
+use crate::calls::{DIFF_LINES_AT, DIFF_NAMES, LOG_MERGES, MERGE_BASE, REV_LIST_ANY_COMMIT, REV_LIST_COUNT_ALL, REV_LIST_PARENTS};
 use crate::history::GitRepo;
 
 /// Read the parents a commit stores. Takes the repository and the commit. Returns them, or None.
@@ -68,4 +68,13 @@ pub fn merge_base(repo: &GitRepo<'_>, commits: &[String]) -> String {
 /// when git could not answer.
 pub fn holds_a_commit(repo: &GitRepo<'_>) -> Option<bool> {
     repo.answer(REV_LIST_ANY_COMMIT.call()).map(|listed| !listed.trim_matches(is_space).is_empty())
+}
+
+/// Count the commits every reference of a repository reaches, zero when git gives no count.
+pub fn commits_every_reference_reaches(repo: &GitRepo<'_>) -> u64 {
+    let counted = repo.trimmed(REV_LIST_COUNT_ALL.call());
+    if counted.is_empty() || !counted.chars().all(|ch| ch.is_ascii_digit()) {
+        return 0;
+    }
+    counted.parse().unwrap_or(0)
 }

@@ -2,7 +2,7 @@
 //! its findings with the notes and read errors it leaves.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 
@@ -95,6 +95,10 @@ impl Target for Repository<'_> {
 
     fn names_one_file(&self) -> bool {
         false
+    }
+
+    fn root_folder(&self) -> Option<&Path> {
+        None
     }
 
     fn record_coverage_note(&self, note: String) {

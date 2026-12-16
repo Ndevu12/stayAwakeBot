@@ -1,8 +1,10 @@
 //! The progress a program can read: one JSON object per line, written while a run works, as main's
 //! `progress_events` writes it.
 
+mod pace;
 mod step_names;
 
+pub use pace::{HEARTBEAT, Pace, budget_seconds, estimate_seconds, with_heartbeat};
 pub use step_names::{step_id, without_ellipsis};
 
 use std::io::{self, Write};

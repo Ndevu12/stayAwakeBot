@@ -1,35 +1,38 @@
-//! `saw scan`'s run of local targets, as main's scan service runs one: the policy, the targets the
-//! command line or the config names, the scan of each, the report and the verdict.
+//! Runs `saw scan` on local targets: the policy, the targets the command line or the config names,
+//! and the progress events that cover the run.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
-use saw_engine::planner::bare_run_targets;
-use saw_engine::policy::advisory_cache::{CacheRequirements, advisory_cache_folder, advisory_cache_report};
-use saw_engine::policy::{Policy, PolicyRequest, Switches, resolve, signature_words};
+use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
-use saw_model::advisory_cache::CacheReading;
-use saw_model::scan_report::ScanReport;
+use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
+use saw_platform::network::Fetch;
+use saw_platform::programs::auditors::AuditorPrograms;
+use saw_platform::programs::pager::Pager;
 use saw_platform::sandbox::write::WriteError;
+use saw_platform::terminal::supports_color;
 use saw_present::advisory_database::did_not_complete;
-use saw_present::scan_output::delivery::deliver;
-use saw_present::scan_output::dependency_block::dependency_block;
+use saw_present::live_output::{LiveOutputAsked, SharedStream, live_output_on};
+use saw_present::progress_events::{Pace, ProgressEvents, covering};
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::local_time::{Now, iso_text};
+use saw_utils::local_time::Now;
 use saw_utils::safe_text::{PLAIN_LIMIT, plain};
 
-use super::delivery::{FilesAsked, delivery, files_asked};
-use super::nothing_found::why_nothing_at;
-use super::targets::scanned_targets;
+use super::database_gate::database_usable;
+use super::delivery::files_asked;
+use super::local::scan_in;
+use super::progress::RunProgress;
 use super::unported::first_unported;
 use crate::arguments::{Parsed, Value};
 
-const INFECTED: u8 = 1;
-const REFUSED: u8 = 2;
+pub(super) const INFECTED: u8 = 1;
+pub(super) const REFUSED: u8 = 2;
 const NOT_PORTED: u8 = 3;
-const DID_NOT_RUN: u8 = 4;
+pub(super) const DID_NOT_RUN: u8 = 4;
 
 /// What a `saw scan` run needs from the program that starts it.
 pub struct ScanRun<'a> {
@@ -45,25 +48,36 @@ pub struct ScanRun<'a> {
     pub error_is_terminal: bool,
     /// The release saw is, which the SARIF log names.
     pub release: &'a str,
+    /// The pager a terminal report asked to be paged goes through.
+    pub pager: &'a dyn Pager,
+    /// Sends each request an alert makes: the system's `curl` in use, a script in a test.
+    pub transport: Fetch<'a>,
+    /// Starts the dependency auditors `-x/--external` runs.
+    pub auditors: Arc<dyn AuditorPrograms>,
 }
 
 /// Run a `saw scan` command line. Takes the parsed line, what the run needs, and the output and
 /// error streams. Returns the exit status.
-pub fn run(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    match scanned(parsed, needs, out, err) {
+pub fn run(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> u8 {
+    let stream = SharedStream::new(err);
+    let mut events_out = stream.writer();
+    let events_asked = parsed.text("progress").is_some();
+    match covering("scan", events_asked, &mut events_out, REFUSED, |events| scanned(parsed, needs, events, &stream, out)) {
         Ok(code) => code,
         Err(error) => {
             let (raised, text) = match error.get_ref().and_then(|inner| inner.downcast_ref::<WriteError>()) {
                 Some(WriteError::Redirected(why)) => ("RedirectedPath", why.clone()),
                 _ => ("OSError", error.to_string()),
             };
-            let _ = writeln!(err, "{}", did_not_complete("scan", raised, &text));
+            let _ = writeln!(stream.writer(), "{}", did_not_complete("scan", raised, &text));
             DID_NOT_RUN
         }
     }
 }
 
-fn scanned(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream: &SharedStream<'_>, out: &mut dyn Write) -> io::Result<u8> {
+    let err = &mut stream.writer();
+    events.start(None)?;
     if let Some(option) = first_unported(parsed) {
         writeln!(err, "saw scan: {option} is not yet available in this build")?;
         return Ok(NOT_PORTED);
@@ -81,10 +95,6 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut dyn 
         writeln!(err, "{notice}")?;
     }
     let Some(policy) = resolution.policy else { return Ok(REFUSED) };
-    if policy.options().external_audit {
-        writeln!(err, "saw scan: the external audit the config turns on is not yet available in this build")?;
-        return Ok(NOT_PORTED);
-    }
     let files = match files_asked(parsed, needs.environment, &policy) {
         Ok(files) => files,
         Err(unusable) => {
@@ -95,56 +105,30 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, out: &mut dyn Write, err: &mut dyn 
     if (parsed.flag("require_db") || policy.requires_advisory_db()) && !database_usable(needs, err)? {
         return Ok(REFUSED);
     }
-    scan_local(parsed, needs, &policy, &files, out, err)
-}
-
-fn scan_local(parsed: &Parsed, needs: &ScanRun, policy: &Policy, files: &FilesAsked, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
-    let session = ScanSession::open(needs.environment.clone(), policy, needs.now)?;
-    let scanned = scan_in(&session, parsed, needs, policy, files, out, err);
+    let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline_of(parsed), Arc::clone(&needs.auditors))?;
+    let pace = Pace::default();
+    let asked = LiveOutputAsked { on: parsed.flag("force_stream"), off: parsed.flag("no_stream") };
+    let progress = RunProgress {
+        events,
+        stream,
+        pace: &pace,
+        live: live_output_on(needs.environment, asked, needs.error_is_terminal) && !events.enabled(),
+        colour: supports_color(needs.environment, needs.error_is_terminal),
+        environment: needs.environment,
+    };
+    let scanned = scan_in(parsed, needs, &session, &policy, &files, &progress, (out, &mut *err));
     for reason in session.release() {
         writeln!(err, "saw: left behind {}", plain(&SurrogateText::from(reason.as_str()), PLAIN_LIMIT))?;
     }
     scanned
 }
 
-fn scan_in(session: &ScanSession, parsed: &Parsed, needs: &ScanRun, policy: &Policy, files: &FilesAsked, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
-    let home = session.home();
-    let run = session.local_run(policy, parsed.flag("json"));
-    let mut patterns: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
-    if patterns.is_empty() {
-        let configured = match policy.configured_local_targets() {
-            Ok(configured) => configured,
-            Err(unusable) => {
-                writeln!(err, "{unusable}")?;
-                return Ok(REFUSED);
-            }
-        };
-        patterns = bare_run_targets(configured, &home);
-        if configured.is_empty() {
-            writeln!(err, "No target named: scanning your home folder. `saw scan .` scans only the folder you are in.")?;
-        }
+/// Read the deadline the run stops at, none for a run given none.
+fn deadline_of(parsed: &Parsed) -> Deadline {
+    match parsed.values.get("deadline") {
+        Some(Value::Number(seconds)) => Deadline::after_seconds(*seconds),
+        _ => Deadline::none(),
     }
-    let plan = match run.plan(&patterns) {
-        Ok(plan) => plan,
-        Err(error) => {
-            writeln!(err, "{}", did_not_complete("scan", "PatternError", &format!("{error:?}")))?;
-            return Ok(DID_NOT_RUN);
-        }
-    };
-    if plan.targets.is_empty() {
-        for pattern in &patterns {
-            writeln!(err, "error: {}.", why_nothing_at(pattern, &home))?;
-        }
-        writeln!(err, "Nothing was scanned.")?;
-        return Ok(REFUSED);
-    }
-    let results = scanned_targets(session, policy, parsed.flag("json"), &plan.targets, err)?;
-    let report = ScanReport { generated_at: iso_text(&(needs.clock)()?), results };
-    deliver(&report, &signature_words(), &delivery(parsed, needs, files), session.scratch(), out, err)?;
-    if let Some(block) = dependency_block(&report.results) {
-        writeln!(err, "{block}")?;
-    }
-    verdict(&report, err)
 }
 
 /// Read the switches that widen or narrow what the policy reads. Takes the parsed line. Returns
@@ -154,46 +138,5 @@ fn switches(parsed: &Parsed) -> Switches {
         Some(Value::Whole(count)) => count.to_i64().and_then(|count| u64::try_from(count).ok()),
         _ => None,
     };
-    Switches { no_advisories: parsed.flag("no_advisories"), external_audit: false, deep: parsed.flag("deep"), history: parsed.flag("history"), jobs }
-}
-
-/// Check the advisory database a run that requires one reads, as main's `--require-db` gate does.
-/// Takes what the run needs and the error stream. Returns whether the database can be used.
-fn database_usable(needs: &ScanRun, err: &mut dyn Write) -> io::Result<bool> {
-    let folder = advisory_cache_folder(needs.environment, None);
-    let report = advisory_cache_report(&folder, &needs.now, CacheRequirements { snapshot: None, most_days: None })
-        .map_err(|raised| io::Error::other(format!("{}: {}", raised.exception, raised.text)))?;
-    let refused = match report.reading {
-        CacheReading::Absent { .. } => "advisory DB not found \u{2014} run `saw db update`.".to_string(),
-        CacheReading::Present(found) if !found.schema_compatible => {
-            format!("advisory DB is an older format (schema {}) \u{2014} run `saw db update`.", found.schema.shown)
-        }
-        CacheReading::Present(found) if !found.saved_by_this_saw => {
-            "this advisory database was saved by an older saw \u{2014} run `saw db update`.".to_string()
-        }
-        CacheReading::Present(found) if !found.integrity_ok => {
-            format!("advisory DB integrity check FAILED ({}) \u{2014} run `saw db update`.", found.mismatches.join(", "))
-        }
-        CacheReading::Present(_) => return Ok(true),
-    };
-    writeln!(err, "saw scan --require-db: {refused}")?;
-    Ok(false)
-}
-
-/// Give the run's verdict, as main's scan does, naming each target that could not be scanned.
-/// Takes the report and the error stream. Returns the exit status.
-fn verdict(report: &ScanReport, err: &mut dyn Write) -> io::Result<u8> {
-    if report.any_infected() {
-        return Ok(INFECTED);
-    }
-    if !report.any_error() {
-        return Ok(0);
-    }
-    let errored: Vec<_> = report.results.iter().filter(|result| result.has_error()).collect();
-    writeln!(err, "error: {} target(s) could not be scanned, so they are not clean:", errored.len())?;
-    for result in errored {
-        let shown = |text: &str| plain(&SurrogateText::from(text), PLAIN_LIMIT);
-        writeln!(err, "  {} \u{2014} {}", shown(&result.target), shown(result.error.as_deref().unwrap_or_default()))?;
-    }
-    Ok(REFUSED)
+    Switches { no_advisories: parsed.flag("no_advisories"), external_audit: parsed.flag("external_audit"), deep: parsed.flag("deep"), history: parsed.flag("history"), jobs }
 }

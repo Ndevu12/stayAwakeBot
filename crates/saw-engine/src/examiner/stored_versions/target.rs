@@ -1,10 +1,13 @@
 //! The matchers' reading of one round of stored versions.
 
+use std::path::Path;
+
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
 use saw_detect::matchers::symlink::Links;
+use saw_platform::deadline::Deadline;
 
 use super::StoredVersions;
 use crate::examiner::folder::GapsMark;
@@ -15,15 +18,22 @@ impl Target for StoredVersions<'_> {
         self.versions.iter().map(|(path, _)| FilePath::of_text(path.as_str())).filter(|path| !self.is_set_aside(path)).collect()
     }
 
+    fn deadline(&self) -> Deadline {
+        self.deadline
+    }
+
     fn read_text(&self, path: &FilePath) -> Option<String> {
+        self.deadline.stop_if_passed();
         if self.is_set_aside(path) { None } else { self.text_of(path.shown()) }
     }
 
     fn source_windows(&self, path: &FilePath) -> Vec<(u64, String)> {
+        self.deadline.stop_if_passed();
         if self.is_set_aside(path) { Vec::new() } else { self.windows_of(path.shown()) }
     }
 
     fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
+        self.deadline.stop_if_passed();
         if self.is_set_aside(path) { None } else { self.bytes_of(path.shown(), limit) }
     }
 
@@ -73,6 +83,10 @@ impl Target for StoredVersions<'_> {
 
     fn names_one_file(&self) -> bool {
         false
+    }
+
+    fn root_folder(&self) -> Option<&Path> {
+        Some(&self.root)
     }
 
     fn record_coverage_note(&self, note: String) {

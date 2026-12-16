@@ -1,5 +1,6 @@
 //! Tests for the lockfile readers, run over folders held in memory.
 
+use std::path::Path;
 use std::collections::BTreeMap;
 
 use saw_detect::dependencies::ecosystems::canonical_ecosystem;
@@ -68,6 +69,10 @@ impl Target for Folder {
 
     fn names_one_file(&self) -> bool {
         false
+    }
+
+    fn root_folder(&self) -> Option<&Path> {
+        None
     }
 
     fn record_coverage_note(&self, _note: String) {}

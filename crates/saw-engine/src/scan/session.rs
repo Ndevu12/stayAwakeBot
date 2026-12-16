@@ -3,23 +3,29 @@
 
 use std::cell::RefCell;
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use saw_detect::dependencies::advisories::iso_time::Now;
+use saw_detect::matchers::dependency_audit::{InstalledAuditors, auditors};
 use saw_detect::signatures::Signature;
 use saw_git::{Folders, Git};
+use saw_platform::deadline::{Deadline, reached};
 use saw_platform::env::Environment;
+use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::Scratch;
-use saw_platform::worker_pool::run_ordered;
+use saw_platform::worker_pool::{Moment, panic_text, run_ordered_told};
 use saw_platform::workers::resolve_jobs;
 
 use super::LocalRun;
 use super::concurrent::ConcurrentRun;
+use super::progress::ScanProgress;
 use super::run::TargetScan;
 use crate::examiner::matchers::MatcherSet;
-use crate::examiner::registry::{MatcherInputs, every_matcher};
+use crate::examiner::registry::{MatcherInputs, every_matcher_with_auditors};
 use crate::planner::PlannedTarget;
 use crate::policy::Policy;
 
@@ -30,21 +36,23 @@ pub struct ScanSession {
     now: Now,
     matchers: MatcherSet,
     warnings: Rc<RefCell<Vec<String>>>,
+    deadline: Deadline,
+    auditors: Arc<dyn AuditorPrograms>,
 }
 
 impl ScanSession {
-    /// Open a session. Takes the environment, the policy and the moment the advisory database's
-    /// age is counted to. Returns the session, or why its folders could not be made.
-    pub fn open(environment: Environment, policy: &Policy, now: Now) -> io::Result<ScanSession> {
+    /// Open a session from the environment, the policy, the moment the database's age is counted to,
+    /// the deadline and what starts the external auditors, or say why its folders could not be made.
+    pub fn open(environment: Environment, policy: &Policy, now: Now, deadline: Deadline, auditors: Arc<dyn AuditorPrograms>) -> io::Result<ScanSession> {
         let sandbox = Sandbox::new(environment);
         let scratch = sandbox.scratch();
         let neutral = scratch.new_dir("git neutral", None)?.join("dir");
         std::fs::create_dir_all(&neutral)?;
         let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
-        let git = Git::new(folders, sandbox.env().os_variables().clone());
+        let git = Git::new(folders, sandbox.env().os_variables().clone()).until(deadline);
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
-        let matchers = matchers_for(sandbox.env(), sandbox.stores().advisories(), policy, now, &warnings);
-        Ok(ScanSession { sandbox, git, now, matchers, warnings })
+        let matchers = matchers_for(sandbox.env(), sandbox.stores().advisories(), policy, now, &warnings, &auditors);
+        Ok(ScanSession { sandbox, git, now, matchers, warnings, deadline, auditors })
     }
 
     /// Return the home folder `~` names.
@@ -64,16 +72,31 @@ impl ScanSession {
             matchers: &self.matchers,
             allowlist: policy.allowlist(),
             date_findings,
+            deadline: self.deadline,
         }
     }
 
-    /// Scan the targets of a local run on the workers the policy's count gives for them, calling
-    /// `finished` as each finishes, and give each target's scan in the targets' order.
-    pub fn scan_targets(&self, policy: &Policy, date_findings: bool, targets: &[PlannedTarget], mut finished: impl FnMut(&TargetScan)) -> Vec<TargetScan> {
+    /// Tell whether the run's deadline has passed, never for a run with no deadline.
+    pub fn deadline_passed(&self) -> bool {
+        self.deadline.passed()
+    }
+
+    /// Scan the targets of a local run on the workers the policy's count gives for them, telling the
+    /// progress each moment on this thread, and give each target's scan in the targets' order.
+    pub fn scan_targets(&self, policy: &Policy, date_findings: bool, targets: &[PlannedTarget], progress: &mut dyn ScanProgress) -> Vec<TargetScan> {
+        let run = self.local_run(policy, date_findings);
+        if let [sole] = targets {
+            return sole_target_scan(&run, sole, progress);
+        }
+        progress.targets_started(targets.len());
+        let told = |moment: Moment<'_, TargetScan>| match moment {
+            Moment::Started(index) => progress.target_started(index, &run.shown_name(&targets[index])),
+            Moment::Finished(index, scan) => progress.target_finished(index, scan),
+        };
         let asked = policy.jobs().map(|count| i64::try_from(count).unwrap_or(i64::MAX));
         let workers = resolve_jobs(asked, targets.len());
         if workers <= 1 {
-            return self.local_run(policy, date_findings).scan_each(targets, finished);
+            return run.scan_each(targets, told);
         }
         let concurrent = ConcurrentRun {
             git: &self.git,
@@ -84,8 +107,10 @@ impl ScanSession {
             home: self.home(),
             bytes: policy.bytes(),
             date_findings,
+            deadline: self.deadline,
+            auditors: &self.auditors,
         };
-        run_ordered(targets, workers, &concurrent, |_, scan| finished(scan))
+        run_ordered_told(targets, workers, &concurrent, self.deadline, told)
     }
 
     /// Return the run's scratch area, where it keeps what it gives the operator.
@@ -104,15 +129,31 @@ impl ScanSession {
     }
 }
 
-/// Build every matcher under a policy, each warning the advisory database gives pushed onto a list.
-pub(super) fn matchers_for(environment: &Environment, advisories: PathBuf, policy: &Policy, now: Now, warnings: &Rc<RefCell<Vec<String>>>) -> MatcherSet {
+/// Scan a sole target, telling the progress it began and the work it holds to a reporter that shows
+/// it, its scan cut short when the deadline passes while the work is measured.
+fn sole_target_scan(run: &LocalRun<'_>, sole: &PlannedTarget, progress: &mut dyn ScanProgress) -> Vec<TargetScan> {
+    progress.sole_target_started(&sole.root);
+    if progress.shows_work() {
+        match catch_unwind(AssertUnwindSafe(|| run.work_of(sole))) {
+            Ok(work) => progress.sole_target_work(&run.shown_name(sole), &work),
+            Err(carried) if reached(&*carried) => return vec![TargetScan::past_deadline(run.shown_name(sole))],
+            Err(carried) => return vec![TargetScan::failed(run.shown_name(sole), panic_text(&*carried))],
+        }
+    }
+    run.scan_each(std::slice::from_ref(sole), |_| {})
+}
+
+/// Build every matcher under a policy, each warning the advisory database gives pushed onto a list
+/// and the installed external auditors started by what the run was given.
+pub(super) fn matchers_for(environment: &Environment, advisories: PathBuf, policy: &Policy, now: Now, warnings: &Rc<RefCell<Vec<String>>>, programs: &Arc<dyn AuditorPrograms>) -> MatcherSet {
     let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
     let kept = Rc::clone(warnings);
-    every_matcher(&MatcherInputs {
+    let inputs = MatcherInputs {
         every_signature: &every,
         environment,
         advisories,
         now,
         warn: Rc::new(move |warning| kept.borrow_mut().push(warning.to_string())),
-    })
+    };
+    every_matcher_with_auditors(&inputs, Box::new(InstalledAuditors::new(Arc::clone(programs), auditors())))
 }

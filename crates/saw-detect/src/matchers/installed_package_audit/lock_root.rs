@@ -148,5 +148,9 @@ impl Target for LockRoot {
         false
     }
 
+    fn root_folder(&self) -> Option<&Path> {
+        None
+    }
+
     fn record_coverage_note(&self, _note: String) {}
 }

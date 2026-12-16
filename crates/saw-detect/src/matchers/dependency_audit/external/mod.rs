@@ -1,9 +1,21 @@
 //! The seam for the auditors `-x/--external` runs: the vulnerabilities they report, and the source a
 //! scan takes them from, which reports none unless one is given.
 
+mod installed;
+mod osv_scanner;
+
 use std::collections::HashSet;
+use std::path::Path;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
+
+use crate::matchers::MatcherError;
+
+pub use installed::{Auditor, InstalledAuditors, auditors};
+pub use osv_scanner::{OsvScanner, osv_scanner_findings};
+
+/// The advisories a scan already reported, each as its id and the package as `name@version`.
+pub type Reported = HashSet<(SurrogateText, SurrogateText)>;
 
 /// A vulnerability an external auditor reported: the package, its version, the advisory, its
 /// severity, the auditor, and the file it was found in, empty when the auditor names none.
@@ -28,17 +40,16 @@ impl ExternalFinding {
 
 /// Where a scan takes the external auditors' vulnerabilities from.
 pub trait ExternalAuditors {
-    /// Run the auditors over the scanned folder. Takes the advisories already reported, each as its
-    /// id, empty when it has none, and the package as `name@version`. Returns the vulnerabilities
-    /// not among them, each once.
-    fn findings(&self, already_reported: &HashSet<(SurrogateText, SurrogateText)>) -> Vec<ExternalFinding>;
+    /// Run the auditors over the scanned folder on disk, none for a target held elsewhere, and give
+    /// each vulnerability once, leaving out the advisories already reported, or why the scan stopped.
+    fn findings(&self, folder: Option<&Path>, already_reported: &Reported) -> Result<Vec<ExternalFinding>, MatcherError>;
 }
 
 /// The source a scan has when no auditor is given: it reports nothing.
 pub struct NoExternalAuditors;
 
 impl ExternalAuditors for NoExternalAuditors {
-    fn findings(&self, _already_reported: &HashSet<(SurrogateText, SurrogateText)>) -> Vec<ExternalFinding> {
-        Vec::new()
+    fn findings(&self, _folder: Option<&Path>, _already_reported: &Reported) -> Result<Vec<ExternalFinding>, MatcherError> {
+        Ok(Vec::new())
     }
 }

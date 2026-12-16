@@ -27,12 +27,12 @@ fn main() -> Result<(), String> {
         };
         let keep = case["keep"].as_str();
         let path = search_paths::path_off_the_working_directory(&mut variables, &rules);
-        let python_path = search_paths::python_path_off_the_working_directory(&mut variables, &rules, keep);
-        let settings: serde_json::Map<String, serde_json::Value> = search_paths::python_folder_settings_off_the_working_directory(&mut variables, &rules)
+        let import_path = search_paths::import_path_off_the_working_directory(&mut variables, &rules, keep);
+        let settings: serde_json::Map<String, serde_json::Value> = search_paths::interpreter_folder_settings_off_the_working_directory(&mut variables, &rules)
             .into_iter()
             .map(|(name, value)| (name, value.into()))
             .collect();
-        let answer = serde_json::json!({"path": path, "python_path": python_path, "settings": settings, "variables": variables});
+        let answer = serde_json::json!({"path": path, "python_path": import_path, "settings": settings, "variables": variables});
         writeln!(out, "{answer}").map_err(|e| e.to_string())?;
     }
     Ok(())

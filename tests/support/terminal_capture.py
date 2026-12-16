@@ -30,14 +30,15 @@ def _read_all(reading: int, into: list[bytes]) -> None:
 
 
 def run_attached(argv: list[str], env: dict[str, str], *, stdout_terminal: bool, stderr_terminal: bool,
-                 timeout: float = 60) -> tuple[bytes, bytes, int]:
+                 timeout: float = 60, cwd=None) -> tuple[bytes, bytes, int]:
     """Run a program with its output and error streams each on a terminal or a pipe. Takes the
-    command line, its environment, and which streams are terminals. Returns what it wrote to each,
-    and its exit status."""
+    command line, its environment, which streams are terminals, and the folder it runs in. Returns
+    what it wrote to each, and its exit status."""
     ends = [_endpoint(stdout_terminal), _endpoint(stderr_terminal)]
     written: list[list[bytes]] = [[], []]
     try:
-        process = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=ends[0][1], stderr=ends[1][1])
+        process = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=ends[0][1], stderr=ends[1][1],
+                                   cwd=cwd)
     finally:
         for _reading, writing in ends:
             os.close(writing)

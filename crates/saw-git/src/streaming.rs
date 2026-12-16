@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::calls::CAT_FILE_BLOB;
-use super::{Git, GitError, Pass, Request, prepare};
+use super::{Git, GitError, Pass, Request, prepare, within_deadline};
 use saw_platform::programs::streaming::{self, Streaming};
 
 impl Git {
@@ -17,7 +17,7 @@ impl Git {
                 return Err(GitError::WouldWait(repo.to_path_buf()));
             }
         }
-        let invocation = prepare(request, self.program.as_deref(), &self.folders, &self.inherited)?;
+        let invocation = within_deadline(prepare(request, self.program.as_deref(), &self.folders, &self.inherited)?, self.deadline)?;
         streaming::start(&invocation).map_err(GitError::NotRun)
     }
 }

@@ -1,5 +1,6 @@
 use saw_detect::matchers::base::globs_ok;
 use saw_detect::matchers::content::{Corroborators, matching_signatures};
+use saw_platform::deadline::Deadline;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_detect::signatures::{Signature, signatures_from_text};
 
@@ -25,7 +26,7 @@ fn a_prefilter_holding_a_lone_surrogate_holds_its_signature_back() {
     let pattern = Pattern::ignoring_case("evil").expect("compiles");
     let corroborators = Corroborators::new(Box::new(|_| Ok(true)));
     let held = signature(r#"pattern: evil, prefilter: "\ud800""#);
-    assert!(matching_signatures("evil", &[(&held, &pattern)], &corroborators).expect("answers").is_empty());
+    assert!(matching_signatures("evil", &[(&held, &pattern)], &corroborators, Deadline::none()).expect("answers").is_empty());
     let plain = signature("pattern: evil, prefilter: ev");
-    assert_eq!(matching_signatures("evil", &[(&plain, &pattern)], &corroborators).expect("answers").len(), 1);
+    assert_eq!(matching_signatures("evil", &[(&plain, &pattern)], &corroborators, Deadline::none()).expect("answers").len(), 1);
 }

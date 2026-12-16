@@ -24,6 +24,7 @@ use saw_engine::scan::LocalScan;
 use saw_git::owned_repository::make_owned_repository;
 use saw_git::{Pass, disown, own};
 use saw_model::judgement::Outcome;
+use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::Isolated;
 use support::planner_folders::{git_directory, git_for, options, pattern};
 
@@ -77,6 +78,7 @@ fn scanned(isolated: &Isolated, folder: &Path, examined: &[&str]) -> (Judgement,
             home,
             git: Some(GitAccess { git: &git, pass: Some(&pass), scratch: isolated.sandbox().scratch() }),
             date_findings: false,
+            deadline: Deadline::none(),
         };
         scan.scan(&plan.targets[0], "target")
     };

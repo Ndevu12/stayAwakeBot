@@ -44,6 +44,11 @@ impl<'a> GitRepo<'a> {
         commits::holds_a_commit(self)
     }
 
+    /// Count the commits every reference reaches, zero when git gives no count.
+    pub fn commits_every_reference_reaches(&self) -> u64 {
+        commits::commits_every_reference_reaches(self)
+    }
+
     /// Make one call here, given paths byte for byte and writing bytes to its input.
     fn finished(&self, call: Call, paths: Vec<Vec<u8>>, stdin: Option<Vec<u8>>) -> Option<Finished> {
         let mut request = Request::new(Some(&self.repo), call);

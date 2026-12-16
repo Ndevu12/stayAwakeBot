@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use saw_git::{Git, Pass};
+use saw_platform::deadline::Deadline;
 
 use crate::policy::ScanOptions;
 
@@ -27,12 +28,18 @@ pub struct LocalPlanner<'a> {
     pass: Option<&'a Pass>,
     home: PathBuf,
     left_out: BTreeSet<String>,
+    deadline: Deadline,
 }
 
 impl<'a> LocalPlanner<'a> {
     /// Build the planner. Takes the git to ask, the pass it asks within or none, the home folder `~`
     /// names and the scan's options. Returns the planner.
     pub fn new(git: &'a Git, pass: Option<&'a Pass>, home: PathBuf, options: &ScanOptions) -> LocalPlanner<'a> {
-        LocalPlanner { git, pass, home, left_out: options.exclude_dirs.clone() }
+        LocalPlanner { git, pass, home, left_out: options.exclude_dirs.clone(), deadline: Deadline::none() }
+    }
+
+    /// Stop the planner's folder walks at a deadline.
+    pub fn until(self, deadline: Deadline) -> LocalPlanner<'a> {
+        LocalPlanner { deadline, ..self }
     }
 }

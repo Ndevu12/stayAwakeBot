@@ -29,6 +29,7 @@ impl LocalPlanner<'_> {
         for pattern in patterns {
             let Some(start) = self.walk_start(pattern) else { continue };
             let mut visit = |folder: &Path, folders: &mut Vec<OsString>| {
+                self.deadline.stop_if_passed();
                 if holds_git(folder) || self.is_a_repository(folder) {
                     let repository = real_path(folder);
                     if seen.insert(repository.clone()) {

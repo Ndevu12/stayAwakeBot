@@ -11,6 +11,7 @@ use saw_utils::patterns::{Pattern, PatternError};
 use saw_git::merge::{HistoryError, ParentsWrote, PayloadCheck, Scope, Unread};
 use crate::matchers::base::globs_ok;
 use crate::matchers::content::{Corroborators, matching_signatures};
+use saw_platform::deadline::Deadline;
 use crate::matchers::npm_manifest::lifecycle_scripts;
 use crate::signatures::Signature;
 
@@ -86,7 +87,7 @@ impl<'a> MergePayloadCheck<'a> {
         }
         let scoped: Vec<(&Signature, &Pattern)> =
             self.content.iter().filter(|(signature, _)| globs_ok(path, signature)).map(|(signature, pattern)| (*signature, pattern)).collect();
-        let carried = matching_signatures(merged, &scoped, self.corroborators)?;
+        let carried = matching_signatures(merged, &scoped, self.corroborators, Deadline::none())?;
         let mut run: Vec<(SurrogateText, &Signature, SurrogateText)> = Vec::new();
         if !self.scripts.is_empty() && a_manifest(path) {
             let graded: Vec<&(&Signature, Pattern)> = self.scripts.iter().filter(|(signature, _)| confirmed(signature.stated_at("confidence", path))).collect();
@@ -104,7 +105,7 @@ impl<'a> MergePayloadCheck<'a> {
         let before = earlier()?;
         let mut held_before: BTreeSet<String> = BTreeSet::new();
         for text in &before {
-            held_before.extend(matching_signatures(text, &scoped, self.corroborators)?.into_iter().map(|(signature, _)| signature.id()));
+            held_before.extend(matching_signatures(text, &scoped, self.corroborators, Deadline::none())?.into_iter().map(|(signature, _)| signature.id()));
         }
         for (signature, found) in &carried {
             let accepts = |relative: &str| globs_ok(relative, signature);

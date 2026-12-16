@@ -13,6 +13,7 @@ use std::rc::Rc;
 use saw_detect::dependencies::installed::ScanPlace;
 use saw_detect::matchers::FilePath;
 use saw_detect::matchers::git_exec_surface::ExecSurface;
+use saw_platform::deadline::Deadline;
 use saw_platform::files::LocalDisk;
 use saw_git::history::GitHistory;
 use saw_git::{Git, Pass};
@@ -50,6 +51,7 @@ pub struct LocalTarget<'a> {
     installed: ScanPlace,
     notes: Rc<HistoryNotes>,
     set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
+    deadline: Deadline,
 }
 
 /// How much a target's records held at one moment.
@@ -90,6 +92,7 @@ impl<'a> LocalTarget<'a> {
             home,
             notes,
             set_aside,
+            deadline: Deadline::none(),
         }
     }
 
@@ -98,7 +101,7 @@ impl<'a> LocalTarget<'a> {
     pub fn unnarrowed(&self) -> LocalTarget<'a> {
         let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
-        LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), ..whole }
+        LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, ..whole }
     }
 
     /// Leave a file out of every reading of the target. Takes its name.
@@ -126,6 +129,11 @@ impl<'a> LocalTarget<'a> {
         self.folder.gaps().rewind(mark.gaps);
         self.notes.merges_left_unchecked.borrow_mut().truncate(mark.merges_left_unchecked);
         self.notes.replay_warnings.borrow_mut().truncate(mark.replay_warnings);
+    }
+
+    /// Stop the target's reading at a deadline.
+    pub fn until(self, deadline: Deadline) -> LocalTarget<'a> {
+        LocalTarget { deadline, ..self }
     }
 
     /// Mark the target as naming one file, the one its folder is narrowed to. Returns it.

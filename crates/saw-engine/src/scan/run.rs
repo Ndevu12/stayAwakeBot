@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use saw_detect::signatures::Signatures;
 use saw_git::{Git, Pass};
 use saw_model::scan_report::ScanResult;
+use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::scratch::Scratch;
-use saw_platform::worker_pool::{Work, run_inline};
+use saw_platform::worker_pool::{Moment, Work, run_inline_told};
 use saw_utils::data_value::Value;
 use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
+use super::progress::TargetWork;
 use crate::examiner::local::GitAccess;
 use crate::examiner::matchers::MatcherSet;
 use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget};
@@ -19,6 +21,15 @@ use crate::policy::ScanOptions;
 
 /// The text a target's error gives when its scan stopped with no text of its own.
 const STOPPED_WITH_NO_TEXT: &str = "the scan stopped";
+
+/// The error of a target the run's deadline reached before its scan finished.
+pub const DEADLINE_REASON: &str = "the scan reached its deadline before it finished this target";
+
+/// The error of a run the deadline reached before it found its targets.
+const DEADLINE_BEFORE_TARGETS: &str = "the scan reached its deadline before it found its targets";
+
+/// What a run the deadline reached before it found its targets is named by when it was asked no path.
+const NO_PATH_ASKED: &str = "the scan";
 
 /// What every target of one local run is scanned with.
 pub struct LocalRun<'a> {
@@ -31,6 +42,8 @@ pub struct LocalRun<'a> {
     pub allowlist: &'a [Value],
     /// Say when each finding went in.
     pub date_findings: bool,
+    /// The deadline the run stops at.
+    pub deadline: Deadline,
 }
 
 /// One target's scan in a run's report: its result, why its scan stopped if it did, and the warnings
@@ -47,18 +60,34 @@ impl TargetScan {
     /// carried, None for none.
     pub fn failed(target: String, why: Option<String>) -> TargetScan {
         let why = why.unwrap_or_else(|| STOPPED_WITH_NO_TEXT.to_string());
-        let result = ScanResult {
-            target,
-            source: "local".to_string(),
-            findings: Vec::new(),
-            error: Some(format!("scan worker failed: {why}")),
-            advisories: Vec::new(),
-            notes: Vec::new(),
-            informational: Vec::new(),
-            stored_payload: None,
-            merges_left_unchecked: None,
-        };
-        TargetScan { result, stopped: Some(why), warnings: Vec::new() }
+        TargetScan { result: unscanned(target, format!("scan worker failed: {why}")), stopped: Some(why), warnings: Vec::new() }
+    }
+
+    /// Build the scan of a target the run's deadline reached before its scan finished, from its name.
+    pub fn past_deadline(target: String) -> TargetScan {
+        TargetScan { result: unscanned(target, DEADLINE_REASON.to_string()), stopped: Some(DEADLINE_REASON.to_string()), warnings: Vec::new() }
+    }
+}
+
+/// Build the result of a run the deadline reached before it found its targets, named by the paths
+/// it was asked.
+pub fn deadline_before_targets(asked: &[String]) -> ScanResult {
+    let named = if asked.is_empty() { NO_PATH_ASKED.to_string() } else { asked.join(", ") };
+    unscanned(named, DEADLINE_BEFORE_TARGETS.to_string())
+}
+
+/// Build the result of a local target that was not scanned, from its name and its error.
+fn unscanned(target: String, error: String) -> ScanResult {
+    ScanResult {
+        target,
+        source: "local".to_string(),
+        findings: Vec::new(),
+        error: Some(error),
+        advisories: Vec::new(),
+        notes: Vec::new(),
+        informational: Vec::new(),
+        stored_payload: None,
+        merges_left_unchecked: None,
     }
 }
 
@@ -67,7 +96,7 @@ impl LocalRun<'_> {
     /// pattern that cannot be read.
     pub fn plan(&self, patterns: &[String]) -> Result<LocalPlan, PatternError> {
         let pass = Pass::default();
-        LocalPlanner::new(self.git, Some(&pass), self.home.clone(), self.options).resolve_local_targets(patterns)
+        LocalPlanner::new(self.git, Some(&pass), self.home.clone(), self.options).until(self.deadline).resolve_local_targets(patterns)
     }
 
     /// Name a target the way a report shows it: its label, the home folder written `~`. Takes the
@@ -76,14 +105,24 @@ impl LocalRun<'_> {
         shown_name(&self.home, planned)
     }
 
-    /// Scan each target on this thread, in order, calling `finished` as each finishes.
-    pub fn scan_each(&self, targets: &[PlannedTarget], mut finished: impl FnMut(&TargetScan)) -> Vec<TargetScan> {
-        run_inline(targets, self, |_, scan| finished(scan))
+    /// Scan each target on this thread, in order, telling when each begins and when it finishes in
+    /// time.
+    pub fn scan_each(&self, targets: &[PlannedTarget], told: impl FnMut(Moment<'_, TargetScan>)) -> Vec<TargetScan> {
+        run_inline_told(targets, self, self.deadline, told)
+    }
+
+    /// Measure the work a target holds in a git pass of its own.
+    pub fn work_of(&self, planned: &PlannedTarget) -> TargetWork {
+        self.scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
     }
 
     /// Scan one target in a git pass of its own, giving its result.
     pub(super) fn scan_target(&self, planned: &PlannedTarget) -> ScanResult {
-        let shown = self.shown_name(planned);
+        self.scanning(|scan| ScanResult::from(&scan.scan(planned, &self.shown_name(planned))))
+    }
+
+    /// Run some work with a target's scan in a git pass of its own, giving what the work gives.
+    fn scanning<T>(&self, work: impl FnOnce(&LocalScan<'_>) -> T) -> T {
         let pass = Pass::default();
         let planner = LocalPlanner::new(self.git, Some(&pass), self.home.clone(), self.options);
         let scan = LocalScan {
@@ -95,8 +134,9 @@ impl LocalRun<'_> {
             home: self.home.clone(),
             git: Some(GitAccess { git: self.git, pass: Some(&pass), scratch: self.scratch }),
             date_findings: self.date_findings,
+            deadline: self.deadline,
         };
-        ScanResult::from(&scan.scan(planned, &shown))
+        work(&scan)
     }
 }
 
@@ -112,6 +152,10 @@ impl Work<PlannedTarget> for LocalRun<'_> {
 
     fn stopped(&self, planned: &PlannedTarget, why: Option<String>) -> TargetScan {
         TargetScan::failed(self.shown_name(planned), why)
+    }
+
+    fn past_deadline(&self, planned: &PlannedTarget) -> TargetScan {
+        TargetScan::past_deadline(self.shown_name(planned))
     }
 }
 

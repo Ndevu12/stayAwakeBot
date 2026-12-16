@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value as Json;
 
@@ -95,6 +95,10 @@ impl Target for Snapshot {
 
     fn names_one_file(&self) -> bool {
         self.names_one_file
+    }
+
+    fn root_folder(&self) -> Option<&Path> {
+        None
     }
 
     fn record_coverage_note(&self, note: String) {

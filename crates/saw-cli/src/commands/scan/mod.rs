@@ -1,7 +1,11 @@
 //! `saw scan`: the command line it accepts, and its run.
 
+mod database_gate;
 mod delivery;
+mod local;
 mod nothing_found;
+mod planning;
+mod progress;
 mod run;
 mod targets;
 mod unported;

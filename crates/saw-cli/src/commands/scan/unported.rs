@@ -3,16 +3,7 @@
 use crate::arguments::{Parsed, Value};
 
 /// Each option this build refuses: its stored name and how it is written.
-const NOT_YET: [(&str, &str); 8] = [
-    ("remote", "--remote"),
-    ("user", "--user"),
-    ("org", "--org"),
-    ("external_audit", "--external"),
-    ("deadline", "--deadline"),
-    ("pager", "--pager"),
-    ("progress", "--progress"),
-    ("alert", "--alert"),
-];
+const NOT_YET: [(&str, &str); 3] = [("remote", "--remote"), ("user", "--user"), ("org", "--org")];
 
 /// Name the first option given that this build does not run yet. Takes the parsed command line.
 /// Returns the option in its written form, or None when every option given runs.

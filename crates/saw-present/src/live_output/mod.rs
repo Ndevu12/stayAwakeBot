@@ -3,11 +3,15 @@
 //! `utils.streaming` writes them.
 
 mod held_spinners;
+mod shared_stream;
 mod spinner;
+mod sweep_board;
 mod typewriter;
 
 pub use held_spinners::with_spinners_held;
+pub use shared_stream::{SharedStream, SharedWriter};
 pub use spinner::show_status_while;
+pub use sweep_board::{Region, SweepBoard, finished_line, fitted, painted_finished_line, region_lines};
 pub use typewriter::Typewriter;
 
 use saw_platform::env::Environment;

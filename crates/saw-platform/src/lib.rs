@@ -4,6 +4,7 @@ pub mod programs;
 pub mod account;
 pub mod credential_stores;
 pub mod clock;
+pub mod deadline;
 pub mod env;
 pub mod files;
 pub mod os_text;

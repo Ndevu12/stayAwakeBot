@@ -23,8 +23,10 @@ pub mod task_package_script;
 pub mod workflow;
 
 use std::fmt;
+use std::path::Path;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
+use saw_platform::deadline::Deadline;
 use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
 
@@ -112,9 +114,18 @@ pub trait Target {
     /// Tell whether the scan names one file rather than a folder. Returns the answer.
     fn names_one_file(&self) -> bool;
 
+    /// Give the folder on disk the scan was asked to read, the one the external auditors run in, or
+    /// None for a target held elsewhere.
+    fn root_folder(&self) -> Option<&Path>;
+
     /// Leave a note on what the scan covers, once: a note the scan already holds is not added again.
     /// Takes the note.
     fn record_coverage_note(&self, note: String);
+
+    /// Give the deadline reading the target stops at, none for a target given none.
+    fn deadline(&self) -> Deadline {
+        Deadline::none()
+    }
 }
 
 /// A finding and the exact text its signature matched, when it matched text.
