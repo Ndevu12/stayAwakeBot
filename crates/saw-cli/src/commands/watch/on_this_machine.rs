@@ -13,7 +13,8 @@ use saw_domains::host::seen_running::seen_running_path;
 use saw_platform::clock;
 use saw_platform::env::Environment;
 use saw_platform::processes::own::account_saw_acts_for;
-use saw_platform::processes::snapshot_holding_code;
+use saw_platform::processes::hold::raise_open_file_limit;
+use saw_platform::processes::look_holding;
 use saw_platform::programs::notifications::platform_notifier;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::watch::acknowledgement::acknowledgement_path;
@@ -43,6 +44,7 @@ const EDITORS_NOT_KEPT: &str = "The editor controls could not be kept in place. 
 
 /// Make passes until stopped, giving the status of the last.
 pub fn watch_until_stopped(env: &Environment) -> u8 {
+    raise_open_file_limit();
     let shared = shared_folder(env);
     let notifier = platform_notifier();
     let read_clock = || clock::now().unwrap_or(Now { utc_microseconds: 0, local_offset_seconds: 0 });
@@ -64,7 +66,7 @@ pub fn watch_until_stopped(env: &Environment) -> u8 {
 /// Make one pass over what runs on this machine.
 fn one_pass(env: &Environment, now: Now) -> (u8, Vec<PassEvent>) {
     let Ok(mut finder) = LiveCodeFinder::for_this_host() else { return (2, vec![PassEvent::PassFailed]) };
-    let mut look = snapshot_holding_code;
+    let mut look = look_holding;
     make_pass(PassNeeds {
         look: &mut look,
         finder: &mut finder,

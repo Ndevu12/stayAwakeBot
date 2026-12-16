@@ -12,7 +12,7 @@ use saw_domains::host::live_code::LiveCodeFinder;
 use saw_domains::host::seen_running::seen_running_path;
 use saw_platform::env::Environment;
 use saw_platform::processes::stopping::Outcome;
-use saw_platform::processes::{Identity, Process, Snapshot};
+use saw_platform::processes::{Identity, Look, Process, Snapshot};
 use saw_utils::json::writing::{to_string, Style};
 use saw_utils::local_time::Now;
 use serde_json::{json, Value};
@@ -86,11 +86,17 @@ fn answer(request: &Value) -> Value {
     let variables: BTreeMap<OsString, OsString> =
         request["env"].as_object().into_iter().flatten().map(|(key, value)| (key.into(), value.as_str().unwrap_or_default().into())).collect();
     let env = Environment::from_os_variables(variables);
-    let tables: Vec<Snapshot> = request["tables"].as_array().into_iter().flatten().map(snapshot_from).collect();
+    let tables: Vec<Look> = request["tables"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|table| Look { snapshot: snapshot_from(table), unread: table["unread_entries"].as_u64().unwrap_or_default() as usize })
+        .collect();
     let looks = RefCell::new(0usize);
-    let mut look = || {
+    let mut look = |_keep: &mut dyn FnMut(&Process) -> bool| {
         let mut taken = looks.borrow_mut();
-        let table = tables.get(*taken).or(tables.last()).cloned().unwrap_or(Snapshot { processes: Vec::new(), unreadable: 0, supported: true });
+        let empty = Look { snapshot: Snapshot { processes: Vec::new(), unreadable: 0, supported: true }, unread: 0 };
+        let table = tables.get(*taken).or(tables.last()).cloned().unwrap_or(empty);
         *taken += 1;
         table
     };
@@ -104,8 +110,10 @@ fn answer(request: &Value) -> Value {
         ended: pids_keyed(&request["ended"], |ended| ended.as_bool().unwrap_or(true)),
         calls: RefCell::new(Vec::new()),
     };
+    let mut look_at_this_machine = saw_platform::processes::look_holding;
+    let live = request["live"].as_bool().unwrap_or(false);
     let needs = PassNeeds {
-        look: &mut look,
+        look: if live { &mut look_at_this_machine } else { &mut look },
         finder: &mut finder,
         control: &control,
         protected: request["protected"].as_array().into_iter().flatten().filter_map(Value::as_u64).map(|pid| pid as u32).collect(),

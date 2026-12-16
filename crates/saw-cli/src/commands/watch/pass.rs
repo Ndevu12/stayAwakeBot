@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use saw_act::live_code_stop::{stop_live_code, Capture, HeldCode, ProcessControl};
 use saw_domains::host::live_code::{fingerprint, LiveCode, LiveCodeFinder};
 use saw_domains::host::seen_running::{load, record, save, RecordState, SeenNow};
-use saw_platform::processes::Snapshot;
+use saw_platform::processes::{Hold, Look, Process, Snapshot};
 use saw_utils::local_time::{iso_text, Now};
 
 const CLEAN: u8 = 0;
@@ -61,7 +61,7 @@ impl PassEvent {
 
 /// What a pass reads and acts through.
 pub struct PassNeeds<'a> {
-    pub look: &'a mut dyn FnMut() -> Snapshot,
+    pub look: &'a mut dyn FnMut(&mut dyn FnMut(&Process) -> bool) -> Look,
     pub finder: &'a mut LiveCodeFinder,
     pub control: &'a dyn ProcessControl,
     pub protected: BTreeSet<u32>,
@@ -89,24 +89,32 @@ pub fn watch_once(needs: PassNeeds<'_>) -> (u8, String) {
 /// fails the pass.
 pub fn make_pass(needs: PassNeeds<'_>) -> (u8, Vec<PassEvent>) {
     let PassNeeds { look, finder, control, protected, own_account, record_path, capture_folder, now } = needs;
-    let snapshot = look();
+    let Look { snapshot, unread } = look(&mut |process| finder.confirms(process));
     if !snapshot.supported || snapshot.processes.is_empty() {
         return (INCOMPLETE, vec![PassEvent::NotRead]);
     }
     let before = load(&record_path);
-    let Ok(findings) = finder.find(&snapshot) else { return (INCOMPLETE, vec![PassEvent::PassFailed]) };
+    let found = finder.find(&snapshot);
+    drop(snapshot);
+    let Ok(findings) = found else { return (INCOMPLETE, vec![PassEvent::PassFailed]) };
     let mut not_all_graded = !findings.not_graded.is_empty();
-    let seen = findings.found;
+    let mut seen = findings.found;
+    for live in seen.iter_mut().filter(|live| !live.confirmed) {
+        if let Some(identity) = live.process.identity.as_mut() {
+            identity.hold = Hold::default();
+        }
+    }
     let identified: Vec<&LiveCode> = seen.iter().filter(|live| live.confirmed).collect();
     let (stamp, capture_stamp) = stamps(&now);
 
     let mut ending = None;
     let mut outcome = StopOutcome::default();
-    let mut table_unread = false;
+    let mut table_unread = unread > 0;
     if !identified.is_empty() {
         let judged: Vec<HeldCode> = identified.iter().map(|live| held_code((*live).clone())).collect();
         let mut find_confirmed = || -> Result<Vec<HeldCode>, ()> {
-            let snapshot = look();
+            let Look { snapshot, unread } = look(&mut |process| finder.confirms(process));
+            table_unread |= unread > 0;
             if !snapshot.supported || snapshot.processes.is_empty() {
                 table_unread = true;
                 return Ok(Vec::new());
@@ -190,9 +198,9 @@ fn still_running(snapshot: &Snapshot, judged: &HeldCode) -> bool {
 }
 
 /// Read which processes run after a stop, by pid and start, none for a table that could not be read.
-fn running_after(look: &mut dyn FnMut() -> Snapshot) -> Option<BTreeSet<(u32, Option<i64>)>> {
-    let snapshot = look();
-    if !snapshot.supported || snapshot.processes.is_empty() {
+fn running_after(look: &mut dyn FnMut(&mut dyn FnMut(&Process) -> bool) -> Look) -> Option<BTreeSet<(u32, Option<i64>)>> {
+    let Look { snapshot, unread } = look(&mut |_| false);
+    if unread > 0 || !snapshot.supported || snapshot.processes.is_empty() {
         return None;
     }
     let alive = snapshot.processes.iter().filter(|process| !process.identity.as_ref().is_some_and(|identity| identity.zombie));

@@ -9,7 +9,7 @@ pub mod stopping;
 pub mod windows_rows;
 
 pub use identity::{identify, identify_held, started, Hold, Identity, Reading, Start};
-pub use listing::{parent_map, program_path, ps_signature, snapshot, snapshot_holding_code, Process, Snapshot};
+pub use listing::{parent_map, program_path, ps_signature, look_holding, snapshot, Look, Process, Snapshot};
 
 /// Split text into words. Takes the text. Returns the words.
 pub(crate) fn words(text: &str) -> Vec<&str> {

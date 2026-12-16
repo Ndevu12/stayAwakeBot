@@ -5,6 +5,8 @@ Each side runs in a home of its own. Stopping is always a stand-in here: the cal
 no real process is signalled. Listed difference, failing closed like the audit's finder: a process whose program is
 gone from disk or whose code cannot be graded is reported, where main stays quiet or fails the whole pass."""
 import json
+import resource
+import time
 import os
 import shutil
 import subprocess
@@ -228,6 +230,31 @@ class WatchPassMatchesMain(unittest.TestCase):
         self.assertEqual(rust["calls"][:2], [["freeze", 10], ["end", 10]])
         self.assertIn(SENTENCE_FOR["left"], rust["lines"])
         self.assertEqual(rust["status"], exitcodes.INCOMPLETE)
+
+    def test_an_entry_the_look_could_not_read_leaves_the_pass_incomplete(self):
+        for tables in ([{**table(process(10)), "unread_entries": 1}], [table(process(10, IDENTIFIED))] * 3 + [{**table(process(11)), "unread_entries": 1}]):
+            with self.subTest(len(tables)):
+                shutil.rmtree(self.root / "rust", True)
+                rust = self.rust_pass(self.home("rust", None), {"now": NOW, "tables": tables})
+                self.assertEqual(rust["status"], exitcodes.INCOMPLETE)
+                self.assertNotIn(SENTENCE_FOR["quiet"], rust["lines"])
+                self.assertIn(SENTENCE_FOR["not-read"], rust["lines"])
+
+    def test_a_low_open_file_limit_never_gives_the_all_clear(self):
+        decoys = [subprocess.Popen(["/bin/sh", "-c", "sleep 4; :"]) for _ in range(300)]
+        target = subprocess.Popen(["/bin/sh", "-c", f': "{IDENTIFIED}"; sleep 4; :'])
+        try:
+            time.sleep(0.5)
+            home = self.home("rust", None)
+            limited = lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (400, 400))
+            printed = subprocess.run([str(self.probe_program)], input=json.dumps({"now": NOW, "live": True, "env": environment_for(home)}),
+                                     capture_output=True, text=True, check=True, env={**os.environ}, preexec_fn=limited).stdout
+            rust = json.loads(printed)
+        finally:
+            for child in [*decoys, target]:
+                child.wait()
+        self.assertNotIn(SENTENCE_FOR["quiet"], rust["lines"])
+        self.assertTrue(["freeze", target.pid] in rust["calls"] or rust["status"] == exitcodes.INCOMPLETE, rust)
 
     def test_a_full_record_keeps_the_newest_of_each_kind(self):
         rows = {f"k{index:04}": {"first": "2026-01-01T00:00:00+00:00", "last": f"2026-{1 + index % 12:02}-01T00:00:00+00:00",

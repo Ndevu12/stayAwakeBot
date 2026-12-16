@@ -84,28 +84,78 @@ pub fn snapshot() -> Snapshot {
     Snapshot::empty(false)
 }
 
-/// Return every running process, like `snapshot`, each one handed code held by a pidfd opened
-/// before it is read on Linux: no later process on its pid can be taken for it.
-pub fn snapshot_holding_code() -> Snapshot {
+/// One look at the process table: what it read, and how many running processes it could not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Look {
+    pub snapshot: Snapshot,
+    pub unread: usize,
+}
+
+/// Look at every running process, holding by a pidfd on Linux each one `keep` asks for: opened
+/// before the process is read, and closed at once for every other.
+pub fn look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
     #[cfg(target_os = "linux")]
+    return linux_look_holding(keep);
+    #[allow(unreachable_code)]
     {
-        let mut snap = Snapshot::empty(true);
-        for pid in live_pids() {
-            let pidfd = super::hold::open_pidfd(pid);
-            let argv = linux_argv(pid);
-            let mut identity = super::identity::identify(pid).0;
-            let handed_code = argv.as_ref().is_some_and(|argv| super::hold::handed_code(argv));
-            if let (Some(identity), Some(pidfd)) = (identity.as_mut(), pidfd) {
-                if handed_code && super::hold::still_running(&pidfd) {
+        let _ = keep;
+        Look { snapshot: snapshot(), unread: 0 }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_look_holding(keep: &mut dyn FnMut(&Process) -> bool) -> Look {
+    use super::hold::{pidfd_or_error, still_running};
+    let Ok(entries) = std::fs::read_dir("/proc") else { return Look { snapshot: Snapshot::empty(false), unread: 0 } };
+    let (mut pids, mut unread) = (Vec::new(), 0);
+    for entry in entries {
+        match entry {
+            Ok(entry) => pids.extend(entry.file_name().to_str().filter(|name| is_digits(name)).and_then(|name| name.parse::<u32>().ok())),
+            Err(_) => unread += 1,
+        }
+    }
+    pids.sort_unstable();
+    let mut snap = Snapshot::empty(true);
+    for pid in pids {
+        let pidfd = match pidfd_or_error(pid) {
+            Ok(pidfd) => Some(pidfd),
+            Err(libc::ESRCH) => continue,
+            Err(_) => None,
+        };
+        let argv = read_argv(pid);
+        let (identity, _) = super::identity::identify(pid);
+        let alive = pidfd.as_ref().map(still_running);
+        if alive == Some(false) {
+            continue;
+        }
+        let read_whole = pidfd.is_some() && identity.is_some() && argv.is_ok();
+        if !read_whole {
+            if alive.is_none() && argv.as_ref().is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) && identity.is_none() {
+                continue;
+            }
+            unread += 1;
+        }
+        snap.add(pid, argv.ok().flatten(), identity);
+        let process = snap.processes.last_mut().expect("the process just added");
+        if let (Some(pidfd), true) = (pidfd, read_whole) {
+            if keep(process) {
+                if let Some(identity) = process.identity.as_mut() {
                     identity.hold.pidfd = Some(std::sync::Arc::new(pidfd));
                 }
             }
-            snap.add(pid, argv, identity);
         }
-        return snap;
     }
-    #[allow(unreachable_code)]
-    snapshot()
+    Look { snapshot: snap, unread }
+}
+
+/// Read a process's arguments: none for a process with none, or why they could not be read.
+#[cfg(target_os = "linux")]
+fn read_argv(pid: u32) -> std::io::Result<Option<Vec<String>>> {
+    let raw = std::fs::read(format!("/proc/{pid}/cmdline"))?;
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(raw.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect()))
 }
 
 pub(crate) fn add_row(snap: &mut Snapshot, pid: u32, argv: Option<Vec<String>>, identity: Identity) {
