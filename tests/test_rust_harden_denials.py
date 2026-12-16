@@ -14,11 +14,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.bots.security import harden, schedule
+from stayawake.bots.security import harden, schedule, watchrecord
+from stayawake.bots.security.hygiene.process import check_live_processes
+from stayawake.cli.commands import harden as harden_command
 from stayawake.bots.security.harden import hold_aside, remove_kit
 from stayawake.utils import hostdenial
 from tests.support import main_harden_with_gaps
 from tests.support.host_denial_acts import NOW, NOW_MICROSECONDS, STAMP, HostDenialActsCase, home_tree
+from tests.support.isolation import REAL_HOME
 from tests.support.rust_probe import REPO_ROOT, built_example, built_program
 from tests.test_rust_harden_remove_kit import kit
 
@@ -27,6 +30,9 @@ CLEAN = {"issues": []}
 ENDING = {"finished": True, "matched": True, "survived": False, "frozen_left": False, "refused": False,
           "cannot_reach_the_machines_root": False, "asking": "other", "left_unidentified": False, "quiet": True}
 SETTLED_HOOKS = {"settled": True, "changed": True, "repaired": False, "may_not_run": None}
+PROGRAM = ["/opt/saw/bin/saw"]
+WATCH_ITEM = ".config/systemd/user/saw-watch.service"
+EPOCH = "0123456789abcdef"
 
 
 class _Clock(datetime.datetime):
@@ -80,6 +86,8 @@ def _answer(fields):
 
 
 def _watch(fields):
+    if fields == "item":
+        return lambda: schedule.settle(activate=lambda *_: False, running=lambda *_: False)
     if fields is None:
         return _answer(None)
     return _answer({"settled": fields["settled"], "changed": fields["changed"],
@@ -96,6 +104,9 @@ def _live(examined):
 
 
 def _unschedule(answer):
+    if answer == "item":
+        return lambda: schedule.take_back(deactivate=lambda *_: None)
+
     def unschedule():
         if answer is None:
             raise RuntimeError("not rebuilt")
@@ -131,6 +142,7 @@ class HardenMatchesMain(HostDenialActsCase):
                 patches.enter_context(mock.patch.object(module, "datetime", _FIXED_TIME))
             patches.enter_context(mock.patch.object(harden, "saw_through_sudo", return_value="sudo saw"))
             patches.enter_context(mock.patch.object(schedule, "supported", return_value=request["watch_supported"]))
+            patches.enter_context(mock.patch.object(schedule, "program", return_value=PROGRAM))
             if privileged is not None:
                 patches.enter_context(mock.patch.object(hostdenial, "privileged", return_value=privileged))
                 patches.enter_context(mock.patch.object(hostdenial.subprocess, "run", side_effect=run))
@@ -185,7 +197,7 @@ class HardenMatchesMain(HostDenialActsCase):
 
     def test_each_ending_of_the_live_code(self):
         live = {"issues": [["live-obfuscated-process", "warning"]]}
-        endings = [ENDING, {**ENDING, "matched": False}, "it broke", main_harden_with_gaps.left_running().__dict__,
+        endings = [ENDING, {**ENDING, "matched": False}, "it broke", {**ENDING, "finished": False, "matched": False, "left_unidentified": True},
                    {**ENDING, "finished": False, "survived": True, "frozen_left": True, "quiet": False}]
         for asking in ("not-an-administrator", "not-available", "other"):
             endings.append({**ENDING, "refused": True, "asking": asking})
@@ -218,6 +230,27 @@ class HardenMatchesMain(HostDenialActsCase):
             with self.subTest(script=script):
                 self.same(homes, "put_in_place", privileged=True, script=script, folders=[".node_libraries", ".node_modules"])
 
+    def test_the_watch_item_placed_kept_put_back_and_taken_back(self):
+        with mock.patch.dict(os.environ, self.environment, clear=True):
+            pristine = schedule.content(PROGRAM)
+        items = {"absent": None, "pristine": pristine, "changed": "[Service]\nExecStart=/tmp/x\n",
+                 "a link": "link", "not utf-8": b"\xff"}
+        for name, item in items.items():
+            def prepare(home, item=item):
+                homes(home)
+                if item is None:
+                    return
+                place = home / WATCH_ITEM
+                place.parent.mkdir(parents=True, exist_ok=True)
+                if item == "link":
+                    (home / "elsewhere").write_text(pristine)
+                    place.symlink_to(home / "elsewhere")
+                else:
+                    place.write_bytes(item if isinstance(item, bytes) else item.encode())
+            for ask, given in (("put_in_place", {"watch": "item"}), ("take_back", {"unschedule": "item"})):
+                with self.subTest(name, ask=ask):
+                    self.same(prepare, ask, folders=[".node_libraries"], **given)
+
     def test_take_back_on_every_kind_of_location(self):
         for unschedule in ("nothing", "removed", "left", None):
             with self.subTest(unschedule=unschedule):
@@ -241,6 +274,62 @@ class HardenMatchesMain(HostDenialActsCase):
                 self.same(homes, "take_back", privileged=True, script=script, folders=[".node_libraries"])
 
 
+@unittest.skipUnless(shutil.which("cargo") and sys.platform == "linux" and os.geteuid() != 0, "needs cargo on Linux, not root")
+class AcknowledgingTheWatcherMatchesMain(HostDenialActsCase):
+    """After a run that ended the live code it found, the Rust marks what the watcher had counted
+    as dealt with as main does: the same line, and the same acknowledgement left beside the record."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.pass_probe = built_example("saw-cli", "harden_pass_probe")
+
+    def sides(self, before, during=None, prepare=None):
+        found = {}
+        for side in ("main", "rust"):
+            self.wipe()
+            shared = self.home / "shared"
+            shared.mkdir()
+            if before is not None:
+                (shared / "watch-events.json").write_text(json.dumps(before))
+            if prepare:
+                prepare(shared)
+            if side == "main":
+                with mock.patch.object(watchrecord, "shared_folder", return_value=shared):
+                    counted = harden_command._watcher_counted()
+                    if during is not None:
+                        (shared / "watch-events.json").write_text(json.dumps(during))
+                    line = harden_command._after_protecting(counted) or None
+            else:
+                request = {"ask": "acknowledge", "shared": str(shared), "during": None if during is None else json.dumps(during)}
+                line = json.loads(subprocess.run([str(self.pass_probe)], input=json.dumps(request), capture_output=True,
+                                                 text=True, check=True).stdout)["line"]
+            found[side] = (line, home_tree(self.home))
+        self.assertEqual(found["rust"], found["main"])
+        return found["main"][0]
+
+    def test_each_record_the_watcher_may_hold(self):
+        came_back = {"epoch": EPOCH, "returns_seen": 2, "unacknowledged": 1765000000.5, "pending": {"came-back": True}}
+        not_stopped = {"epoch": EPOCH, "not_stopped": 1765000000.25, "returns_seen": 0}
+        cases = {
+            "no record": (None, None),
+            "a record naming none": ({"returns_seen": 3, "unacknowledged": 1.0}, None),
+            "code came back, dealt with": (came_back, None),
+            "code came back again during the run": (came_back, {**came_back, "returns_seen": 3}),
+            "code not stopped, dealt with": (not_stopped, None),
+            "code not stopped from a new streak during the run": (not_stopped, {**not_stopped, "not_stopped": 1765000099.0}),
+            "a record renamed during the run": (came_back, {**came_back, "epoch": "fedcba"}),
+        }
+        for name, (before, during) in cases.items():
+            with self.subTest(name):
+                self.sides(before, during)
+
+    def test_an_acknowledgement_that_cannot_be_written(self):
+        line = self.sides({"epoch": EPOCH, "returns_seen": 1, "unacknowledged": 5.0},
+                          prepare=lambda shared: (shared / "watch-acknowledged.json").mkdir())
+        self.assertIn("could not record", line)
+
+
 def _fixed_prefixes_writable() -> bool:
     """Tell whether a run could create anything under the fixed install prefixes, which a test must not."""
     for root in ("/usr/local", "/usr", "/opt/homebrew", "/opt/local"):
@@ -252,9 +341,20 @@ def _fixed_prefixes_writable() -> bool:
     return False
 
 
+def _this_machine_is_quiet() -> bool:
+    """Tell whether running both whole commands here signals no process and writes no watcher state:
+    no live code runs, and the account's watcher keeps no record. The commands read the watcher's
+    record under the account's real home, which no test environment moves."""
+    return (not os.path.lexists(REAL_HOME / ".local/state/saw/watch-events.json")
+            and not any(issue.id == "live-obfuscated-process" for issue in check_live_processes()))
+
+
 @unittest.skipUnless(shutil.which("cargo") and sys.platform == "linux" and os.geteuid() != 0
-                     and not _fixed_prefixes_writable(), "needs cargo on Linux, not root, and no writable install prefix")
+                     and not _fixed_prefixes_writable() and _this_machine_is_quiet(),
+                     "needs cargo on Linux, not root, no writable install prefix, and no live code or watcher record here")
 class HardenCommandMatchesMain(HostDenialActsCase):
+    """The whole commands on prepared homes whose `saw watch` folder cannot be looked at, so neither
+    side reaches the service manager."""
 
     @classmethod
     def setUpClass(cls):
@@ -269,10 +369,17 @@ class HardenCommandMatchesMain(HostDenialActsCase):
 
     def same(self, prepare, argv):
         sides = {}
+        systemd = self.home / ".config/systemd"
         for side, program in (("main", [sys.executable, main_harden_with_gaps.__file__]), ("rust", [str(self.saw)])):
             self.wipe()
             prepare(self.home)
-            sides[side] = (self.command(program, argv), home_tree(self.home))
+            systemd.mkdir(parents=True, exist_ok=True)
+            systemd.chmod(0o000)
+            try:
+                ran = self.command(program, argv)
+            finally:
+                systemd.chmod(0o755)
+            sides[side] = (ran, home_tree(self.home))
         self.assertEqual(sides["rust"][0], sides["main"][0])
         self.assertEqual(sides["rust"][1], sides["main"][1])
         return sides["main"][0]

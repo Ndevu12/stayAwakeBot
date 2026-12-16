@@ -21,10 +21,14 @@ use saw_platform::sandbox::stores::Stores;
 use saw_platform::watch::schedule;
 use saw_utils::local_time::Now;
 
+use crate::commands::watch::on_this_machine::with_watch_placing;
+
 use super::agent_rules::AgentCheck;
 use super::editor_rules::EditorCheck;
 use super::kit_rules::KitCheck;
+use super::live_code::stop_live_code_here;
 use super::not_yet_rebuilt;
+use super::watch_schedule::{settle_watch, take_watch_back};
 use super::own_command::saw_through_sudo;
 use super::steps::{PutInPlaceSteps, TakeBackSteps};
 
@@ -78,7 +82,10 @@ impl PutInPlaceSteps for ThisMachine<'_> {
         examine_running_processes(&self.policy)
     }
     fn stop_live_code(&self) -> LiveCodeStop {
-        not_yet_rebuilt::stop_live_code()
+        match &self.policy {
+            Ok(policy) => stop_live_code_here(self.environment, policy, self.acts.now),
+            Err(error) => LiveCodeStop::Failed(format!("SignatureError: {error}")),
+        }
     }
     fn folders(&self) -> Vec<PathBuf> {
         self.global_folders()
@@ -90,7 +97,7 @@ impl PutInPlaceSteps for ThisMachine<'_> {
         not_yet_rebuilt::settle_hooks()
     }
     fn settle_watch(&self) -> Option<WatchSettled> {
-        not_yet_rebuilt::settle_watch()
+        Some(with_watch_placing(self.environment, |placing| settle_watch(placing, &self.environment.home())))
     }
     fn watch_supported(&self) -> bool {
         schedule::supported()
@@ -117,7 +124,7 @@ impl TakeBackSteps for ThisMachine<'_> {
         platform_supported()
     }
     fn take_watch_back(&self) -> Option<WatchTakenBack> {
-        not_yet_rebuilt::take_watch_back(&self.stores)
+        Some(with_watch_placing(self.environment, take_watch_back))
     }
     fn take_editors_back(&self) -> Option<EditorsTakenBack> {
         editor_controls::take_back(&self.stores).ok()

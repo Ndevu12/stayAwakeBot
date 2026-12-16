@@ -4,11 +4,15 @@ pub mod agent_rules;
 pub mod editor_rules;
 #[cfg(unix)]
 pub mod kit_rules;
+#[cfg(unix)]
+pub mod live_code;
 pub mod not_yet_rebuilt;
 pub mod own_command;
 pub mod steps;
 #[cfg(unix)]
 pub mod this_machine;
+pub mod watch_schedule;
+pub mod watcher_acknowledgement;
 
 use std::io::Write;
 
@@ -83,6 +87,8 @@ fn run_on_this_machine(take_back: bool, needs: &HardenRun, out: &mut dyn Write, 
     use saw_model::harden::{CONTROLS_INCOMPLETE, IN_PLACE};
     use saw_platform::host_denial::HostRights;
 
+    let shared = saw_platform::watch::record::shared_folder(needs.environment);
+    let counted = if take_back { None } else { watcher_acknowledgement::watcher_counted(&shared) };
     let rights = HostRights::of_this_process(needs.environment);
     let machine = this_machine::ThisMachine::new(needs.environment, &rights, &needs.now);
     let done = show_spinner_while(harden_working_label(take_back), err, live(needs.error_is_terminal), || {
@@ -94,7 +100,7 @@ fn run_on_this_machine(take_back: bool, needs: &HardenRun, out: &mut dyn Write, 
             let _ = typewriter.report(&text);
             if !take_back
                 && matches!(status, IN_PLACE | CONTROLS_INCOMPLETE)
-                && let Some(line) = not_yet_rebuilt::acknowledge_the_watcher()
+                && let Some(line) = watcher_acknowledgement::acknowledge_the_watcher(counted.as_ref(), &shared)
             {
                 let _ = typewriter.report(line);
             }

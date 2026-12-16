@@ -11,6 +11,14 @@ use saw_model::editor_controls::EditorsTakenBack;
 
 /// The line printed when `--ide` comes without `--take-back`.
 pub const IDE_WITHOUT_TAKE_BACK: &str = "--ide goes with --take-back: `saw harden --take-back --ide`.";
+/// The watcher's record could not take `saw harden`'s acknowledgement.
+pub const NOT_ACKNOWLEDGED: &str =
+    "The watcher could not record that what it found has been dealt with, so it will keep reminding you. Run `saw watch status`.";
+/// Code came back or kept running while the run ran.
+pub const CAME_BACK_DURING: &str =
+    "Code came back or kept running while saw harden ran. Run `saw harden` again, then `saw audit` to find what brings it back.";
+/// The run went through sudo, so the watcher's record is another account's to settle.
+pub const SETTLE_WITHOUT_SUDO: &str = "Run `saw harden` again without sudo to mark what the watcher found as dealt with.";
 
 const EDITORS_GIVEN_BACK: &str =
     "The editor settings saw changed are back as they were. `saw watch` leaves them until you run `saw harden` again.";

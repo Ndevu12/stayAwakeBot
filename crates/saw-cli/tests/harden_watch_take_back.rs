@@ -5,9 +5,19 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-use saw_cli::commands::harden::not_yet_rebuilt::take_watch_back;
+use saw_cli::commands::harden::watch_schedule;
 use saw_model::harden::WatchTakenBack;
+use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::Isolated;
+use saw_platform::watch::schedule::{service_manager_runner, Placing};
+
+/// Take the item back with no service manager, so nothing on this machine is asked.
+fn take_watch_back(stores: &Stores<'_>) -> Option<WatchTakenBack> {
+    let (item, install_record) = (stores.watch_schedule(), stores.watch_install());
+    let own_program = vec!["/opt/saw/bin/saw".to_string()];
+    let runner = service_manager_runner();
+    Some(watch_schedule::take_watch_back(&Placing { item: &item, install_record: &install_record, own_program: &own_program, manager: None, runner: &runner }))
+}
 
 #[test]
 fn a_missing_item_is_nothing_to_remove() {

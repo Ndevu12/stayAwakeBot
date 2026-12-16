@@ -12,6 +12,8 @@ mod probe {
     use saw_act::PassStopped;
     use saw_cli::commands::harden::steps::{PutInPlaceSteps, TakeBackSteps, put_in_place, take_back};
     use saw_cli::commands::harden::this_machine::ThisMachine;
+    use saw_cli::commands::harden::watch_schedule::{settle_watch, take_watch_back};
+    use saw_platform::watch::schedule::{service_manager_runner, Placing};
     use saw_domains::host::models::HygieneIssue;
     use saw_domains::host::outcome::{CheckOutcome, CheckState};
     use saw_model::agent_approvals::{AgentsCorrected, AgentsTakenBack};
@@ -28,6 +30,17 @@ mod probe {
     struct Answered<'a> {
         machine: ThisMachine<'a>,
         request: &'a Json,
+    }
+
+    impl Answered<'_> {
+        /// Hand `act` `saw watch`'s item in the prepared home, placed for a fixed saw with no service
+        /// manager, so nothing on this machine is asked.
+        fn placing<T>(&self, act: impl FnOnce(&Placing<'_>) -> T) -> T {
+            let (item, install_record) = (self.machine.stores.watch_schedule(), self.machine.stores.watch_install());
+            let own_program = vec!["/opt/saw/bin/saw".to_string()];
+            let runner = service_manager_runner();
+            act(&Placing { item: &item, install_record: &install_record, own_program: &own_program, manager: None, runner: &runner })
+        }
     }
 
     fn path(value: &Json) -> PathBuf {
@@ -98,6 +111,9 @@ mod probe {
             Some(HooksSettled { settled: flag(&hooks, "settled"), changed: flag(&hooks, "changed"), repaired: flag(&hooks, "repaired"), may_not_run: hooks["may_not_run"].as_str().map(String::from) })
         }
         fn settle_watch(&self) -> Option<WatchSettled> {
+            if self.request["watch"] == "item" {
+                return Some(self.placing(|placing| settle_watch(placing, &self.machine.environment.home())));
+            }
             let watch = Json::Object(self.request["watch"].as_object()?.clone());
             Some(WatchSettled { settled: flag(&watch, "settled"), replaced: flag(&watch, "replaced"), changed: flag(&watch, "changed"), problem: flag(&watch, "problem") })
         }
@@ -126,6 +142,9 @@ mod probe {
             true
         }
         fn take_watch_back(&self) -> Option<WatchTakenBack> {
+            if self.request["unschedule"] == "item" {
+                return Some(self.placing(take_watch_back));
+            }
             match self.request["unschedule"].as_str()? {
                 "removed" => Some(WatchTakenBack::Removed),
                 "nothing" => Some(WatchTakenBack::NothingToRemove),
@@ -149,7 +168,21 @@ mod probe {
         }
     }
 
+    /// Read what the watcher counted, let the record change as a run would, then acknowledge it.
+    fn acknowledge(request: &Json) -> Json {
+        use saw_cli::commands::harden::watcher_acknowledgement::{acknowledge_the_watcher, watcher_counted};
+        let shared = PathBuf::from(request["shared"].as_str().unwrap_or_default());
+        let counted = watcher_counted(&shared);
+        if let Some(during) = request["during"].as_str() {
+            std::fs::write(shared.join("watch-events.json"), during).expect("the record is rewritten");
+        }
+        json!({"line": acknowledge_the_watcher(counted.as_ref(), &shared)})
+    }
+
     fn answer(request: &Json) -> Json {
+        if request["ask"] == "acknowledge" {
+            return acknowledge(request);
+        }
         let variables: BTreeMap<String, String> =
             request["env"].as_object().into_iter().flatten().map(|(key, value)| (key.clone(), value.as_str().unwrap_or_default().to_string())).collect();
         let environment = Environment::from_variables(variables);
