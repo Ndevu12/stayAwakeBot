@@ -35,6 +35,7 @@ reader, not the mechanism or the weakness it closed.
   each git command it did not run is listed as a gap, and the files on disk are still checked.
 - A merge commit flagged for adding code of its own now says whether it added lines to files a side
   already had or brought in new files. (#2081)
+- A history scan no longer changes the timestamps of the scanned repository's object files.
 
 ## [0.20.1] - 2026-12-08
 

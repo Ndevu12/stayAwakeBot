@@ -58,6 +58,7 @@ REGISTERED = {
     "SAW_OWNED": [
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
+        ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--", "scanned", "+refs/*:refs/*"],
         ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
@@ -69,6 +70,9 @@ REGISTERED = {
     ],
 }
 REBUILD_ONLY = {
+    "SAW_OWNED": [
+        ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--", "scanned", "+refs/*:refs/*"],
+    ],
     "OPERATOR_CONFIG": [
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],
         ["var", "GIT_CONFIG_GLOBAL"],

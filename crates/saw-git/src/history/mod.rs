@@ -4,6 +4,7 @@ mod borrowed;
 mod commits;
 mod objects;
 pub mod reads;
+mod scanned_remote;
 mod trees;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,13 +30,19 @@ pub struct GitRepo<'a> {
     repo: PathBuf,
     git: &'a Git,
     pass: Option<&'a Pass>,
+    fetches_missing_objects: bool,
 }
 
 impl<'a> GitRepo<'a> {
     /// Name a repository to ask about. Takes its folder, the git handle and the pass the scan runs
     /// in, None for none. Returns it.
     pub fn new(repo: &Path, git: &'a Git, pass: Option<&'a Pass>) -> GitRepo<'a> {
-        GitRepo { repo: repo.to_path_buf(), git, pass }
+        GitRepo { repo: repo.to_path_buf(), git, pass, fetches_missing_objects: false }
+    }
+
+    /// Let every read here fetch the objects it lacks from the repository's partial-clone remote.
+    fn fetching_what_it_lacks(self) -> GitRepo<'a> {
+        GitRepo { fetches_missing_objects: true, ..self }
     }
 
     /// Tell whether the repository holds any commit. Returns the answer, or None when git could not
@@ -54,6 +61,7 @@ impl<'a> GitRepo<'a> {
         let mut request = Request::new(Some(&self.repo), call);
         request.paths = paths;
         request.stdin = stdin;
+        request.fetches_missing_objects = self.fetches_missing_objects;
         let answer = match self.pass {
             Some(pass) => self.git.run_in(pass, &request),
             None => self.git.run(&request),
@@ -86,6 +94,7 @@ impl<'a> GitRepo<'a> {
         let mut request = Request::new(Some(&self.repo), call);
         request.stdin = Some(Vec::new());
         request.paths = paths;
+        request.fetches_missing_objects = self.fetches_missing_objects;
         let answer = match self.pass {
             Some(pass) => self.git.run_in(pass, &request),
             None => self.git.run(&request),

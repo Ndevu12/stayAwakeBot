@@ -11,6 +11,8 @@ use crate::contexts::Context;
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
 const COMMIT_AND_DATE: Word = Fixed("--format=%H %cs");
 const REF_TIPS: Word = Fixed("--format=%(refname)%00%(objectname)%00%(symref)");
+/// The remote a replay repository fetches the scanned repository's objects from.
+pub const SCANNED_REMOTE: &str = "scanned";
 
 const fn untrusted(subcommand: &'static str, words: &'static [Word]) -> Shape {
     Shape::new(Context::Untrusted, subcommand, words)
@@ -156,6 +158,12 @@ registered! {
     INIT = saw_owned("init", &[Fixed("-q")]);
     /// Make a bare repository with no template at a whole path.
     INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
+    /// Fetch every ref of the scanned repository and the commits and trees they reach, no blob.
+    FETCH_SCANNED = saw_owned("fetch", &[
+        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--no-write-fetch-head"), Fixed("--filter=blob:none"), Fixed("--"), Fixed(SCANNED_REMOTE),
+        Fixed("+refs/*:refs/*"),
+    ])
+    .fetching_locally();
     /// Merge two commits into a tree, naming the conflicted paths.
     MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.

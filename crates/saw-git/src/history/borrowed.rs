@@ -1,8 +1,9 @@
-//! A repository saw owns that reads the scanned repository's objects, where git replays a merge
-//! without touching the scanned repository.
+//! A partial clone saw owns of the scanned repository, where git replays a merge without touching
+//! the scanned repository.
 
 use std::collections::BTreeSet;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use saw_utils::characters::is_space;
@@ -11,14 +12,15 @@ use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
+use crate::history::scanned_remote::remote_settings;
 use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
-use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
+use crate::calls::{FETCH_SCANNED, INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
 use crate::{self as git, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
 const MOST_SHALLOW_BYTES: u64 = 64 << 20;
 
-/// A bare repository saw made over the scanned repository's objects, removed when dropped.
+/// A bare partial clone saw made of the scanned repository, removed when dropped.
 pub struct Borrowed<'a> {
     objects: GitRepo<'a>,
     area: PathBuf,
@@ -80,7 +82,7 @@ impl<'a> Borrowed<'a> {
             .new_dir("a borrowed object store", None)
             .map_err(|error| ReplayError::Failed(format!("a folder for a borrowed object store could not be made: {error}")))?;
         let bare = area.join("repo.git");
-        let borrowed = Borrowed { objects: GitRepo::new(&bare, operator.git, operator.pass), area, scratch };
+        let borrowed = Borrowed { objects: GitRepo::new(&bare, operator.git, operator.pass).fetching_what_it_lacks(), area, scratch };
         let shown = bare.display().to_string();
         let request = Request::new(None, INIT_BARE.with(&[&format, &shown]));
         if !operator.git.run(&request).is_ok_and(|done| done.succeeded()) {
@@ -88,12 +90,11 @@ impl<'a> Borrowed<'a> {
         }
         git::own(&bare);
         let prepared = (|| -> Result<(), String> {
-            let listed = bare.join("objects").join("info");
-            step(&listed, fs::create_dir_all(&listed))?;
-            let mut alternates = objects.as_os_str().as_encoded_bytes().to_vec();
-            alternates.push(b'\n');
-            step(&listed.join("alternates"), fs::write(listed.join("alternates"), alternates))?;
             let common = objects.parent().unwrap_or(&objects);
+            let git = operator.git.program.as_deref().ok_or("no git was found")?;
+            let remote = remote_settings(common, git, &operator.git.folders.empty_hooks).ok_or("its remote could not be written")?;
+            let settings = bare.join("config");
+            step(&settings, OpenOptions::new().append(true).open(&settings).and_then(|mut file| file.write_all(&remote)))?;
             if let Some(shallow) = regular_file(&common.join("shallow"), MOST_SHALLOW_BYTES) {
                 step(&bare.join("shallow"), fs::write(bare.join("shallow"), shallow))?;
             }
@@ -103,6 +104,8 @@ impl<'a> Borrowed<'a> {
             step(&info.join("attributes"), fs::write(info.join("attributes"), attributes))
         })();
         prepared.map_err(|error| unavailable(format!("could not prepare {shown}: {error}")))?;
+        // A fetch that fails leaves each object to arrive when a read asks for it, or the read to fail.
+        let _ = GitRepo::new(&bare, operator.git, operator.pass).finished(FETCH_SCANNED.call(), Vec::new(), None);
         Ok(borrowed)
     }
 }

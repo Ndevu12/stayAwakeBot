@@ -131,12 +131,14 @@ pub struct Request<'a> {
     pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
+    /// Whether a read fetches each object it lacks from the repository's partial-clone remote.
+    pub fetches_missing_objects: bool,
 }
 
 impl<'a> Request<'a> {
     /// Make a request to make a registered call in a repository or none.
     pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
-        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT, fetches_missing_objects: false }
     }
 }
 
@@ -161,6 +163,10 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
             return refuse(&format!("{} is not a repository this run created", repo.display()));
         }
         _ => {}
+    }
+    let fetches_locally = shape.fetches_locally() || request.fetches_missing_objects;
+    if fetches_locally && !request.repo.is_some_and(is_owned) {
+        return refuse("only a repository this run created fetches from another");
     }
     let set = contexts::variables_a_caller_sets(inherited, request.env, request.operator_repository_variables);
     if context.place() == contexts::Where::NoRepository {
@@ -209,6 +215,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     if shape.settings() == Settings::Hardened {
         leading_args.extend(contexts::config_prefix(context, &folders.empty_hooks));
+        if fetches_locally {
+            leading_args.extend(contexts::local_fetch_options());
+        }
     }
     if let Some(folder) = request.git_dir {
         let mut option = OsString::from("--git-dir=");
@@ -234,6 +243,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     let mut env = contexts::child_env(context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
     if shape.settings() == Settings::OperatorEnvironment {
         env.extend(contexts::environment_settings_variables(request.env.unwrap_or(inherited)));
+    }
+    if fetches_locally {
+        contexts::fetching_locally(&mut env, request.fetches_missing_objects);
     }
     Ok(Invocation {
         program: git.to_path_buf(),
