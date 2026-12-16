@@ -6,7 +6,6 @@ mod put_back;
 mod record;
 mod settle;
 
-use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
@@ -14,6 +13,8 @@ use saw_model::editor_controls::{EditorsCorrected, EditorsTakenBack};
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 use saw_utils::patterns::PatternError;
+
+pub use crate::PassStopped;
 
 pub use plan::{plan, Planned, Skipped, SkipReason};
 
@@ -46,22 +47,6 @@ pub trait EditorRules {
     fn approved_commands(&self, text: &str) -> Result<Vec<String>, PatternError>;
     /// List the catch-all, then the risky, terminal commands the settings approve.
     fn dangerous_commands(&self, text: &str) -> Result<Vec<String>, PatternError>;
-}
-
-/// Why a pass over the editor controls stopped before it finished.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PassStopped(pub String);
-
-impl fmt::Display for PassStopped {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl From<PatternError> for PassStopped {
-    fn from(error: PatternError) -> Self {
-        PassStopped(error.to_string())
-    }
 }
 
 /// Put the editor controls in place and take away the note that they were given back.

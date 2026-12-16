@@ -10,8 +10,8 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::jsonc::editing::{append_key, set_member, set_value};
 
-use super::record::{remembered, write_record};
-use super::settle::{mode_kept, read_settings};
+use crate::change_record::{remembered, write_record};
+use crate::config_file::{mode_kept, read_exactly};
 use super::PassStopped;
 
 const NOT_WRITABLE_TEXT: &str = "a key or literal that cannot be written as UTF-8";
@@ -49,7 +49,7 @@ pub fn take_back(record: &Path) -> Result<EditorsTakenBack, PassStopped> {
             continue;
         }
         let file = path_of_text(&path).map(tidy);
-        let Some(text) = file.as_deref().and_then(read_settings) else {
+        let Some(text) = file.as_deref().and_then(read_exactly) else {
             out.failed.push(label);
             left.push(entry);
             continue;
