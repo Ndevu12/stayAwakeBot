@@ -9,6 +9,7 @@ use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
+use saw_platform::programs::pager::Pager;
 use saw_platform::sandbox::write::WriteError;
 use saw_platform::terminal::supports_color;
 use saw_present::advisory_database::did_not_complete;
@@ -44,6 +45,8 @@ pub struct ScanRun<'a> {
     pub error_is_terminal: bool,
     /// The release saw is, which the SARIF log names.
     pub release: &'a str,
+    /// The pager a terminal report asked to be paged goes through.
+    pub pager: &'a dyn Pager,
 }
 
 /// Run a `saw scan` command line. Takes the parsed line, what the run needs, and the output and

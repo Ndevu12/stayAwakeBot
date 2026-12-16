@@ -22,7 +22,7 @@ fn report(targets: usize) -> ScanReport {
 }
 
 fn delivery<'a>(reports_dir: Option<&'a Path>, sarif: Option<&'a Path>) -> Delivery<'a> {
-    Delivery { json: false, live: false, output_colour: false, error_colour: false, sarif, reports_dir, release: "1.2.3" }
+    Delivery { json: false, live: false, output_colour: false, error_colour: false, sarif, reports_dir, release: "1.2.3", paging: None }
 }
 
 fn delivered(isolated: &Isolated, report: &ScanReport, delivery: &Delivery) -> (String, String) {

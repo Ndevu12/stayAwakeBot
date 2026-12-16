@@ -11,6 +11,8 @@ use saw_model::release::RELEASE;
 use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::programs::ExitCode;
+use saw_platform::programs::pager::SystemPager;
+use saw_platform::search_paths::SearchRules;
 use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
 
@@ -74,6 +76,7 @@ fn run_db(parsed: &Parsed) -> ExitCode {
 /// Run a `saw scan` command line with the system's environment and clock.
 fn run_scan(parsed: &Parsed) -> ExitCode {
     let environment = Environment::from_process();
+    let pager = SystemPager::new(&environment, SearchRules::for_this_process(&environment));
     let now = match clock::now() {
         Ok(now) => now,
         Err(error) => {
@@ -88,6 +91,7 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
         output_is_terminal: StandardStream::Output.is_terminal(),
         error_is_terminal: StandardStream::Error.is_terminal(),
         release: RELEASE,
+        pager: &pager,
     };
     ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }

@@ -8,6 +8,7 @@ use serde_json::Value as Json;
 use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
 use saw_cli::commands::scan::{self, ScanRun};
+use saw_platform::programs::pager::Pager;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Isolated;
 use saw_utils::local_time::Now;
@@ -22,7 +23,7 @@ fn run(isolated: &Isolated, argv: &[&str]) -> (String, String, u8) {
 fn run_in(environment: &Environment, argv: &[&str]) -> (String, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3" };
+    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status)
@@ -39,7 +40,7 @@ fn project(isolated: &Isolated) -> String {
 fn an_option_this_build_does_not_run_refuses_naming_itself() {
     let isolated = Isolated::new("scan-unported").unwrap();
     let folder = project(&isolated);
-    for (option, given) in [("--remote", vec!["--remote"]), ("--org", vec!["--org", "your-org"]), ("--pager", vec!["--pager"])] {
+    for (option, given) in [("--remote", vec!["--remote"]), ("--org", vec!["--org", "your-org"]), ("--alert", vec!["--alert"])] {
         let argv: Vec<&str> = [folder.as_str(), "--json"].into_iter().chain(given.iter().copied()).collect();
         let (out, err, status) = run(&isolated, &argv);
         assert_eq!((out.as_str(), status), ("", 3));
@@ -155,4 +156,13 @@ fn the_report_files_go_to_the_named_folder_else_the_environment_s_else_the_confi
     let (_, err, status) = run(&isolated, &[folder.as_str(), "-c", config.to_str().unwrap()]);
     assert_eq!(status, 0, "{err}");
     assert!(isolated.root().join("set").join("latest.md").is_file(), "{err}");
+}
+
+/// A pager these runs never reach.
+struct NotPaged;
+
+impl Pager for NotPaged {
+    fn took(&self, _command: &str, _text: &str) -> bool {
+        panic!("a run without --pager reached the pager")
+    }
 }

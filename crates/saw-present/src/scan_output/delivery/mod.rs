@@ -3,6 +3,7 @@
 
 mod files;
 mod link;
+mod paging;
 mod pointer;
 
 use std::io::{self, Write};
@@ -14,6 +15,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 pub use files::{LATEST_JSON, LATEST_MARKDOWN, write_bundle, write_sarif_log};
 pub use link::{file_uri, path_link};
+pub use paging::{Paging, page, pager_command};
 pub use pointer::report_pointer;
 
 use crate::live_output::Typewriter;
@@ -42,6 +44,8 @@ pub struct Delivery<'a> {
     pub reports_dir: Option<&'a Path>,
     /// The release saw is.
     pub release: &'a str,
+    /// The pager the terminal report goes through, when it is paged.
+    pub paging: Option<Paging<'a>>,
 }
 
 /// Tell whether the terminal report leaves its detail to the full report. Takes the report and whether
@@ -67,7 +71,11 @@ pub fn deliver(report: &ScanReport, words: &SignatureWords, delivery: &Delivery,
         out.flush()?;
     } else {
         let layout = TerminalLayout { color: delivery.output_colour, collapse_clean_over: COLLAPSE_CLEAN_OVER, detail: !spill };
-        Typewriter::new(out, delivery.live).write(&render_terminal(report, words, layout))?;
+        let text = render_terminal(report, words, layout);
+        match &delivery.paging {
+            Some(paging) => page(&text, paging, out)?,
+            None => Typewriter::new(out, delivery.live).write(&text)?,
+        }
     }
     if let Some(path) = delivery.sarif {
         write_sarif_log(path, report, words, delivery.release, scratch, err)?;

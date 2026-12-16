@@ -243,7 +243,7 @@ pub fn path_off_the_working_directory(variables: &mut BTreeMap<String, String>, 
 /// relative one, or an absolute one there. Takes the variables, the rules, and the absolute folder
 /// saw's own code comes from or none, which stays and takes the place of a removed entry that named
 /// it. Returns the removed entries.
-pub fn python_path_off_the_working_directory(variables: &mut BTreeMap<String, String>, rules: &SearchRules, keep: Option<&str>) -> Vec<String> {
+pub fn import_path_off_the_working_directory(variables: &mut BTreeMap<String, String>, rules: &SearchRules, keep: Option<&str>) -> Vec<String> {
     entries_off_the_working_directory(variables, rules, Removal {
         name: PYTHONPATH,
         keep,
@@ -256,7 +256,7 @@ pub fn python_path_off_the_working_directory(variables: &mut BTreeMap<String, St
 /// Unset each of Python's folder settings that names the working folder or a folder in it: a
 /// relative folder, or an absolute one there. An empty setting stays. Takes the variables and the
 /// rules. Returns each unset setting's name and value.
-pub fn python_folder_settings_off_the_working_directory(variables: &mut BTreeMap<String, String>, rules: &SearchRules) -> Vec<(String, String)> {
+pub fn interpreter_folder_settings_off_the_working_directory(variables: &mut BTreeMap<String, String>, rules: &SearchRules) -> Vec<(String, String)> {
     let mut unset = Vec::new();
     for name in PYTHON_FOLDER_SETTINGS {
         let Some(key) = key_of(variables, name) else { continue };
