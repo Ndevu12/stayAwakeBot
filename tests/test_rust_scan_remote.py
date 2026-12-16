@@ -118,16 +118,18 @@ class RemoteRepositoriesAreScannedAsMainScansThem(BothSides, GitSandbox):
             reset(self.out, self.kept_home)
             self.out.mkdir()
             variables = environment({**environment_for(self.home), "TMPDIR": str(self.root)},
-                                    {**self.git_setup, "GIT_TRACE2_EVENT": str(trace)})
+                                    {**self.git_setup, "GIT_TRACE2_EVENT": str(trace),
+                                     "GIT_TRACE2_ENV_VARS": "GIT_CONFIG_GLOBAL,GIT_CONFIG_NOSYSTEM,GIT_CONFIG_SYSTEM,HOME,XDG_CONFIG_HOME,GIT_SSH_COMMAND,GIT_CONFIG_COUNT,GIT_CONFIG_PARAMETERS,TMPDIR",
+                                     "GIT_TRACE2_CONFIG_PARAMS": "url.*,ssh.variant,include.*"})
             run = mains_run(["--remote", "your-org/clean-repo", "your-org/infected-repo", "-j", workers], variables, self.out)
             events = []
             if trace.exists():
                 for line in trace.read_text(errors="replace").splitlines():
                     event = json.loads(line)
-                    if event.get("event") in ("start", "error", "child_start", "child_exit", "exit"):
-                        events.append({k: event.get(k) for k in ("event", "pid", "argv", "msg", "code", "child_class")})
+                    if event.get("event") in ("def_param", "error", "child_start") or (event.get("event") == "start" and workers == "2"):
+                        events.append({k: event.get(k) for k in ("event", "argv", "msg", "param", "value", "scope")})
             notes.append(f"-j {workers}: status {run['status']} trace={trace.exists()} stderr={run['stderr'][-300:]!r}")
-            notes.extend(json.dumps(e)[:300] for e in events[:40])
+            notes.extend(json.dumps(e)[:2000] for e in events[:30])
         self.fail("DIAGNOSIS\n" + "\n".join(notes))
 
 
