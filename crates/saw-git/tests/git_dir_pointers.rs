@@ -11,7 +11,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_git::git_dir_pointers::{common_dir, common_dir_as_git_reads, gitfile_target, gitfile_target_as_git_reads, is_git_directory};
-use saw_git::{Context, Folders, Git, Request, own};
+mod support;
 use saw_platform::sandbox::Isolated;
 
 fn pointer(isolated: &Isolated, bytes: &[u8]) -> PathBuf {
@@ -168,26 +168,16 @@ fn objects_or_refs_this_user_cannot_search_is_not_a_git_directory() {
 }
 
 struct Maker {
-    git: Git,
     env: BTreeMap<OsString, OsString>,
 }
 
 impl Maker {
     fn new(isolated: &Isolated) -> Maker {
-        let mut env = isolated.sandbox().env().os_variables().clone();
-        let folders = Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() };
-        let git = Git::new(folders, env.clone());
-        for (key, value) in [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")] {
-            env.insert(key.into(), value.into());
-        }
-        Maker { git, env }
+        Maker { env: isolated.sandbox().env().os_variables().clone() }
     }
 
     fn run(&self, repo: &Path, args: &[&str]) {
-        own(repo);
-        let mut request = Request::new(Context::SawOwned, Some(repo), args);
-        request.env = Some(&self.env);
-        self.git.output(&request).unwrap_or_else(|error| panic!("git {args:?}: {error}"));
+        support::fixture_git(&self.env, repo, args, &[]);
     }
 
     fn repository(&self, repo: &Path, init: &[&str]) {

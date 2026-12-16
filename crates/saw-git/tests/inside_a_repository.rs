@@ -9,7 +9,10 @@ use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use saw_git::inside_a_repository::*;
-use saw_git::{self as git, own, Context, Folders, Git, GitError, Notice, Pass, Request};
+use saw_git::calls::{REV_PARSE_PLACEMENT, registered_call};
+use saw_git::{self as git, Context, Folders, Git, GitError, Notice, Pass};
+
+mod support;
 use saw_platform::sandbox::Isolated;
 
 struct Places {
@@ -30,15 +33,7 @@ impl Places {
     }
 
     fn make_git(&self, repo: &Path, args: &[&str]) {
-        own(repo);
-        let mut env = self.git.inherited.clone();
-        for (key, value) in [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.invalid"),
-                             ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.invalid")] {
-            env.insert(key.into(), value.into());
-        }
-        let mut request = Request::new(Context::SawOwned, Some(repo), args);
-        request.env = Some(&env);
-        self.git.output(&request).unwrap();
+        support::fixture_git(&self.git.inherited, repo, args, &[]);
     }
 
     fn work_tree(&self, relative: &str) -> PathBuf {
@@ -181,7 +176,8 @@ fn git_is_asked_with_messages_untranslated_and_the_search_crossing_filesystems()
         let invocation = git::prepare(&repository_question(&plain, &asking), program, &places.git.folders, &inherited).unwrap();
         assert_eq!(invocation.env.get(OsStr::new(ACROSS_FILESYSTEMS)).and_then(|value| value.to_str()), Some(spelled));
         assert_eq!(invocation.env.get(OsStr::new(MESSAGE_LANGUAGE)), None);
-        assert_eq!(&invocation.args[invocation.args.len() - ASKED.len()..], ASKED);
+        let asked = REV_PARSE_PLACEMENT.call().arguments().unwrap().all();
+        assert_eq!(&invocation.args[invocation.args.len() - asked.len()..], asked);
         assert_eq!(invocation.leading_args[..2], [std::ffi::OsString::from("-C"), plain.as_os_str().to_os_string()]);
     }
 }
@@ -222,7 +218,7 @@ fn git_missing_or_refused_carries_the_sentence_main_says() {
     assert!(matches!(&failing, Placement::Unanswered(GitError::Failed(_))));
     let Placement::Unanswered(error) = failing else { unreachable!() };
     assert_eq!(error.notice(), None);
-    let refused = places.git.run(&Request::new(Context::Untrusted, Some(&plain), &["checkout", "x"])).unwrap_err();
+    let refused = registered_call(Context::Untrusted, &["checkout".to_string(), "x".to_string()]).unwrap_err();
     let GitError::Refused(message) = &refused else { panic!("{refused:?}") };
     let sentence = format!("saw: {message} — this is a defect in saw; please report it");
     assert_eq!(refused.notice(), Some(Notice { sentence, once_per_run: false }));

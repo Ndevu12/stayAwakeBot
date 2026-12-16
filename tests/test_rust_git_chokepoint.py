@@ -1,5 +1,5 @@
-"""saw-git's git chokepoint runs a command exactly as main's does: the same refusals, and for an
-allowed command the same arguments, environment and folder."""
+"""saw-git's git chokepoint runs each of its registered calls exactly as main's does: the same refusals,
+and for an allowed call the same arguments, environment and folder, and it refuses every other command."""
 import json
 import os
 import shutil
@@ -11,7 +11,8 @@ from unittest import mock
 
 from stayawake.lib.git import allowlist, contexts, owned
 import importlib
-from tests.support.operator_config_reads import refused_in_the_rebuild
+from tests.support.operator_config_reads import refused_outside_a_repository
+from tests.support.registered_git_calls import hardened_in_the_rebuild, made_by_main, refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -33,6 +34,7 @@ ARGS = [
     ["-c", "core.pager=less", "log"], ["-c", "user.name=x", "log"], ["-c", "hook.pre-push.command=x", "log"],
     ["-c", "includeIf.x.path=y", "log"], ["--config-env=a.b=C", "log"], ["--literal-pathspecs", "ls-files"], ["-p"],
 ]
+ARGS += [args for calls in made_by_main().values() for args in calls if args not in ARGS]
 ENVS = [None, {"PATH": "/usr/bin:/bin"},
         {"PATH": "/usr/bin", "GIT_DIR": "/elsewhere", "GIT_INDEX_FILE": "/tmp/index", "GIT_CONFIG_PARAMETERS": "'a.b'='c'",
          "GIT_CONFIG_GLOBAL": "/tmp/g", "GIT_AUTHOR_NAME": "a", "SAW_GOVERN_SYSTEM": "1", "SAW_GOVERN_HOLDING": "/h"}]
@@ -74,7 +76,7 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
             if prepared is None:
                 return {"no_git": True}
             argv, env, cwd = prepared
-            return {"argv": argv, "env": env, "cwd": cwd}
+            return {"argv": hardened_in_the_rebuild(case["context"], argv), "env": env, "cwd": cwd}
         except allowlist.GitRefused as refused:
             return {"refused": str(refused)}
         finally:
@@ -90,7 +92,7 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
                               env=sorted(case["env"]) if case["env"] else None, named=bool(case["named"]),
                               path=case["inherited"].get("PATH")):
                 rust = json.loads(line)
-                rebuilt = refused_in_the_rebuild(case, case["inherited"])
+                rebuilt = refused_in_the_rebuild(case["context"], case["args"]) or refused_outside_a_repository(case, case["inherited"])
                 self.assertEqual(rust, {"refused": rebuilt} if rebuilt else self._main(case))
                 answers.append(rust)
         return answers
@@ -100,8 +102,11 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
                   "inherited": dict(os.environ), "hooks": str(self.hooks), "neutral": str(self.neutral)}
                  for name in CONTEXTS for repo, owned_ in ((None, False), (str(self.repo), True), (str(self.repo), False))
                  for args in ARGS for env in ENVS for named in NAMED]
-        allowed = sum("argv" in answer for answer in self._compare(cases))
-        self.assertGreater(allowed, 100)
+        answers = self._compare(cases)
+        admitted = {(case["context"], tuple(case["args"])) for case, answer in zip(cases, answers) if "argv" in answer}
+        registered = {(context, tuple(args)) for context, calls in made_by_main().items() for args in calls}
+        self.assertEqual(registered - admitted, set())
+        self.assertEqual({context for context, _ in admitted}, set(made_by_main()))
 
     @unittest.skipUnless(os.name == "posix" and git_run.real_git(), "builds git stand-ins with symbolic links")
     def test_git_is_found_on_path_as_main_finds_it(self):
@@ -124,7 +129,7 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
         paths = [os.pathsep.join(standins + [str(folders["real"])]), os.pathsep.join(standins),
                  os.pathsep.join(["path/real", "", str(folders["marked"]), str(folders["real"])]),
                  str(folders["real"]), "", None]
-        cases = [{"context": "OPERATOR_CONFIG", "repo": None, "owned": False, "args": ["version"], "env": None,
+        cases = [{"context": "OPERATOR_CONFIG", "repo": None, "owned": False, "args": ["config", "--global", "--list", "-z"], "env": None,
                   "named": None, "inherited": {} if path is None else {"PATH": path},
                   "hooks": str(self.hooks), "neutral": str(self.neutral)} for path in paths]
         answers = self._compare(cases)

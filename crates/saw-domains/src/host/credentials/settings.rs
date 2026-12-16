@@ -97,7 +97,7 @@ pub fn repository_config_files(host: &CredentialHost, repo: &Path) -> Option<Vec
 pub fn repository_entries(host: &CredentialHost, repo: &Path) -> Option<Vec<SettingEntry>> {
     let mut entries = Vec::new();
     for path in repository_config_files(host, repo)? {
-        entries.extend(file_settings_with_origin(host.git, &path, &["--get-regexp", REPOSITORY_HELPER_SETTINGS])?);
+        entries.extend(file_settings_with_origin(host.git, &path, REPOSITORY_HELPER_SETTINGS)?);
     }
     Some(entries)
 }

@@ -1,10 +1,10 @@
 //! Everything asked of git: running it, reading repositories, their history and settings, and
 //! judging what a merge brought in.
 
-pub mod allowlist;
 pub mod attributes;
 pub mod blob_copies;
 pub mod blob_ids;
+pub mod calls;
 pub mod contexts;
 pub mod exec_paths;
 pub mod exec_surface;
@@ -38,19 +38,21 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+pub use calls::Call;
+use calls::{Arguments, Settings};
 pub use contexts::Context;
 pub use notice::Notice;
 pub use program::{is_standin, real_git};
 pub use stall_record::stalls_recorded;
 
 use saw_platform::deadline::Deadline;
-use saw_platform::env::environment_key;
 use saw_platform::programs::{self, Finished, Invocation, RunError};
 
 pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
 pub const NETWORK_TIMEOUT: Duration = Duration::from_secs(180);
 
-const NO_DIFF_DRIVERS: &[&str] = &["--no-textconv", "--no-ext-diff"];
+const NO_DIFF_PROGRAMS: &[&str] = &["--no-textconv", "--no-ext-diff", "--submodule=short"];
+const DIFF_SUBCOMMANDS: &[&str] = &["diff", "diff-tree", "log", "show"];
 
 /// Why git gave no answer.
 #[derive(Debug)]
@@ -115,19 +117,15 @@ pub struct Folders {
 /// One git command to run.
 #[derive(Debug, Clone)]
 pub struct Request<'a> {
-    pub context: Context,
+    pub call: Call,
     pub repo: Option<&'a Path>,
-    pub args: Vec<String>,
-    /// Paths written after the arguments as the bytes git stores them, so a name that is not UTF-8
-    /// is named byte for byte. The arguments must end with `--`, so git reads each as a path.
+    /// Paths written after the call's `--`, each in the bytes git stores.
     pub paths: Vec<Vec<u8>>,
     /// The file `git config --file` reads, in the operating system's own form: a path that is
     /// not UTF-8 reaches git unchanged. Only `git config` takes one.
     pub settings_file: Option<&'a Path>,
     /// The folder `--git-dir` names, byte for byte, given whole inside a repository.
     pub git_dir: Option<&'a Path>,
-    /// The line `git log -L` follows, its path the bytes git stores.
-    pub followed_line: Option<FollowedLine<'a>>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<OsString, OsString>>,
     pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
@@ -135,114 +133,106 @@ pub struct Request<'a> {
     pub timeout: Duration,
 }
 
-/// One line of one file, its path the bytes git stores.
-#[derive(Debug, Clone, Copy)]
-pub struct FollowedLine<'a> {
-    pub line: u64,
-    pub path: &'a [u8],
-}
-
 impl<'a> Request<'a> {
-    /// Make a request. Takes the context, the repository or none, and the arguments. Returns the request.
-    pub fn new(context: Context, repo: Option<&'a Path>, args: &[&str]) -> Self {
-        Request { context, repo, args: args.iter().map(|a| a.to_string()).collect(), paths: Vec::new(), settings_file: None, git_dir: None, followed_line: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
+    /// Make a request to make a registered call in a repository or none.
+    pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
-/// Prepare one request to run. Takes the request, the git program or none, saw's folders and the
-/// inherited environment. Returns the invocation, or why it does not run.
+/// The refusal of a git command saw does not run under a context.
+pub(crate) fn refusal(context: Context, shown: &str, why: &str) -> GitError {
+    GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", context.name()))
+}
+
+/// Prepare one request to run with the git program or none, saw's folders and the inherited environment.
 pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherited: &BTreeMap<OsString, OsString>) -> Result<Invocation, GitError> {
-    let shown = request.args.iter().take(3).cloned().collect::<Vec<_>>().join(" ");
-    let refuse = |why: String| Err(GitError::Refused(format!("saw refused to run git {shown} as {}: {why}", request.context.name())));
+    let shape = request.call.shape();
+    let context = shape.context();
+    let refuse = |why: &str| Err(refusal(context, &request.call.shown(), why));
     if request.repo.is_some_and(|repo| repo.as_os_str().is_empty()) {
-        return refuse("the repository path is empty".into());
+        return refuse("the repository path is empty");
     }
-    match (request.context.place(), request.repo) {
+    match (context.place(), request.repo) {
         (contexts::Where::NoRepository, Some(_)) => {
-            return refuse("runs outside any repository, so a repository's configuration is never read".into());
+            return refuse("runs outside any repository, so a repository's configuration is never read");
         }
         (contexts::Where::OwnedOrNone, Some(repo)) if !is_owned(repo) => {
-            return refuse(format!("{} is not a repository this run created", repo.display()));
+            return refuse(&format!("{} is not a repository this run created", repo.display()));
         }
         _ => {}
     }
     let set = contexts::variables_a_caller_sets(inherited, request.env, request.operator_repository_variables);
-    if request.context.place() == contexts::Where::NoRepository {
+    if context.place() == contexts::Where::NoRepository {
         if let Some(name) = contexts::refused_outside_a_repository(&set) {
-            return refuse(format!("runs outside any repository, so {} may not be set", name.to_string_lossy()));
+            return refuse(&format!("runs outside any repository, so {} may not be set", name.to_string_lossy()));
         }
         if let Some(name) = contexts::variables_a_caller_drops(inherited, request.env).first() {
-            return refuse(format!("runs outside any repository, so {} may not be dropped", name.to_string_lossy()));
+            return refuse(&format!("runs outside any repository, so {} may not be dropped", name.to_string_lossy()));
         }
     }
     if set.iter().any(|name| name == contexts::PROGRAM_FOLDER_VARIABLE) {
-        return refuse(format!("a caller may not set {}", contexts::PROGRAM_FOLDER_VARIABLE));
+        return refuse(&format!("a caller may not set {}", contexts::PROGRAM_FOLDER_VARIABLE));
     }
-    if !request.paths.is_empty() && request.args.last().map(String::as_str) != Some("--") {
-        return refuse("paths are given only after `--`".into());
+    if !request.paths.is_empty() && !shape.takes_paths() {
+        return refuse("paths are given only after `--`");
     }
-    let private_index = request.env.is_some_and(|env| env.iter().any(|(key, value)| environment_key(key) == "GIT_INDEX_FILE" && !value.is_empty()));
-    let verdict = allowlist::judge(request.context, &request.args, private_index);
-    if !verdict.refusal.is_empty() {
-        return refuse(verdict.refusal);
+    let arguments = match request.call.arguments() {
+        Ok(arguments) => arguments,
+        Err(why) => return refuse(&why),
+    };
+    if let Some(why) = request.stdin.as_deref().and_then(|fed| shape.feed().refusal(fed)) {
+        return refuse(&why);
     }
-    let (callers_globals, sub, mut rest) = allowlist::split(&request.args);
-    if request.settings_file.is_some() && (sub != "config" || !request.paths.is_empty()) {
-        return refuse("a settings file is given only to `git config`, without paths".into());
+    if request.settings_file.is_some() && !shape.reads_a_settings_file() {
+        return refuse("the call reads no named settings file");
+    }
+    if request.settings_file.is_none() && shape.reads_a_settings_file() {
+        return refuse("the call reads a settings file the caller did not name");
     }
     if request.settings_file.is_some() && request.repo.is_some() {
-        return refuse("a settings file is read only outside any repository".into());
-    }
-    if request.settings_file.is_some() && verdict.operator_environment {
-        return refuse("the operator's settings read takes no settings file".into());
-    }
-    if request.followed_line.is_some() && (sub != "log" || request.settings_file.is_some()) {
-        return refuse("a followed line is given only to `git log`".into());
+        return refuse("a settings file is read only outside any repository");
     }
     if request.settings_file.is_some_and(|file| !file.is_absolute()) {
-        return refuse("a settings file is named by its whole path".into());
+        return refuse("a settings file is named by its whole path");
+    }
+    if request.git_dir.is_some() && !shape.takes_a_git_dir() {
+        return refuse("the call names no other git folder");
     }
     if request.git_dir.is_some_and(|folder| request.repo.is_none() || !folder.is_absolute()) {
-        return refuse("a git folder is named by its whole path, inside a repository".into());
-    }
-    if matches!(request.context, Context::Untrusted | Context::SawOwned) && allowlist::DIFF_SUBCOMMANDS.contains(&sub.as_str()) {
-        rest.splice(0..0, NO_DIFF_DRIVERS.iter().map(|a| a.to_string()));
+        return refuse("a git folder is named by its whole path, inside a repository");
     }
     let Some(git) = git else { return Err(GitError::NoGit) };
-    let mut args = Vec::new();
     let mut leading_args = Vec::new();
     if let Some(repo) = request.repo {
         leading_args.extend([OsString::from("-C"), repo.as_os_str().to_os_string()]);
     }
-    if !verdict.reads_configuration && !verdict.operator_environment {
-        leading_args.extend(contexts::config_prefix(request.context, &folders.empty_hooks));
+    if shape.settings() == Settings::Hardened {
+        leading_args.extend(contexts::config_prefix(context, &folders.empty_hooks));
     }
     if let Some(folder) = request.git_dir {
         let mut option = OsString::from("--git-dir=");
         option.push(folder.as_os_str());
         leading_args.push(option);
     }
-    args.extend(callers_globals);
-    args.push(sub);
-    let mut trailing: Vec<std::ffi::OsString> = request.paths.iter().map(|path| os_path(path)).collect();
+    let Arguments { globals: mut args, subcommand, mut words } = arguments;
+    if matches!(context, Context::Untrusted | Context::SawOwned) && DIFF_SUBCOMMANDS.contains(&subcommand.as_str()) {
+        words.splice(0..0, NO_DIFF_PROGRAMS.iter().map(|a| a.as_bytes().to_vec()));
+    }
+    args.push(subcommand);
+    let (text_words, byte_words) = text_then_bytes(words);
+    let mut trailing: Vec<OsString> = byte_words.into_iter().chain(request.paths.iter().map(|path| os_path(path))).collect();
     match request.settings_file {
         Some(file) => {
             args.push("--file".to_string());
-            trailing = std::iter::once(file.as_os_str().to_os_string()).chain(rest.into_iter().map(Into::into)).collect();
+            trailing = std::iter::once(file.as_os_str().to_os_string()).chain(text_words.into_iter().map(Into::into)).chain(trailing).collect();
         }
-        None => match request.followed_line {
-            Some(followed) => {
-                let mut range = format!("{0},{0}:", followed.line).into_bytes();
-                range.extend_from_slice(followed.path);
-                trailing = [OsString::from("-L"), os_path(&range)].into_iter().chain(rest.into_iter().map(Into::into)).chain(trailing).collect();
-            }
-            None => args.extend(rest),
-        },
+        None => args.extend(text_words),
     }
-    let scopes = verdict.reads_configuration.then_some(true);
+    let scopes = (shape.settings() == Settings::ReadsSettings).then_some(true);
     let neutral = request.repo.is_none().then_some(folders.neutral.as_path());
-    let mut env = contexts::child_env(request.context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
-    if verdict.operator_environment {
+    let mut env = contexts::child_env(context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
+    if shape.settings() == Settings::OperatorEnvironment {
         env.extend(contexts::environment_settings_variables(request.env.unwrap_or(inherited)));
     }
     Ok(Invocation {
@@ -255,6 +245,19 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         timeout: request.timeout,
         leading_args,
     })
+}
+
+/// Split a call's words into the text before the first word that is not UTF-8 and the operating system's form of the rest.
+fn text_then_bytes(words: Vec<Vec<u8>>) -> (Vec<String>, Vec<OsString>) {
+    let mut text = Vec::new();
+    let mut words = words.into_iter();
+    while let Some(word) = words.next() {
+        match String::from_utf8(word) {
+            Ok(word) => text.push(word),
+            Err(not_text) => return (text, std::iter::once(not_text.into_bytes()).chain(words).map(|word| os_path(&word)).collect()),
+        }
+    }
+    (text, Vec::new())
 }
 
 /// Hold a path's bytes as the operating system takes an argument. Takes the bytes. Returns them
@@ -345,15 +348,15 @@ impl Git {
     /// it gave no answer.
     pub fn run_in(&self, pass: &Pass, request: &Request) -> Result<Finished, GitError> {
         if let Some(repo) = request.repo {
-            if !reads_named_configuration_only(request) && pass.would_wait(self, repo) {
-                let sub = request.args.first().cloned().unwrap_or_default();
+            if pass.would_wait(self, repo) {
+                let sub = request.call.first_word();
                 pass.record(format!("git {sub} was not run: every git command would wait on the configuration of {}", repo.display()));
                 return Err(GitError::WouldWait(repo.to_path_buf()));
             }
         }
         let answer = self.run(request);
         if let Err(GitError::NotRun(RunError::TimedOut(limit))) = &answer {
-            let sub = request.args.first().cloned().unwrap_or_default();
+            let sub = request.call.first_word();
             pass.record(format!("git {sub} did not answer within {}s", limit.as_secs()));
         }
         answer
@@ -396,20 +399,6 @@ impl Pass {
     pub fn stalled(&self) -> Vec<String> {
         self.stalled.lock().expect("the record is never poisoned").clone()
     }
-}
-
-/// Tell whether a request is a `git config` read of named settings only, run outside any
-/// repository: global, system, a named file or a blob. Takes the request. Returns the answer.
-pub fn reads_named_configuration_only(request: &Request) -> bool {
-    let (_, sub, rest) = allowlist::split(&request.args);
-    request.repo.is_none()
-        && sub == "config"
-        && (request.settings_file.is_some()
-            || rest.iter().any(|flag| {
-                matches!(flag.as_str(), "--global" | "--system" | "--file" | "-f" | "--blob")
-                    || flag.starts_with("--file=")
-                    || flag.starts_with("--blob=")
-            }))
 }
 
 /// Split `-z` output into its records. Takes the output. Returns the records.

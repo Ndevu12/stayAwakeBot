@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
+use saw_git::calls::registered_call;
 use saw_git::{Context, Folders, Git, Request};
 use serde_json::{Value, json};
 
@@ -19,7 +20,7 @@ fn main() -> Result<(), String> {
         let folders = Folders { empty_hooks: PathBuf::from(text("hooks")), neutral: PathBuf::from(text("neutral")) };
         let git = Git::new(folders, saw_platform::env::os_variables_from(&inherited));
         let path = PathBuf::from(text("path"));
-        let refused = git.run(&Request::new(Context::Untrusted, Some(&path), &["checkout", "x"]));
+        let refused = registered_call(Context::Untrusted, &["checkout".to_string(), "x".to_string()]).and_then(|call| git.run(&Request::new(Some(&path), call)));
         let answer = json!(refused.err().and_then(|error| error.notice()).map(|notice| notice.sentence));
         writeln!(out, "{answer}").map_err(|e| e.to_string())?;
     }

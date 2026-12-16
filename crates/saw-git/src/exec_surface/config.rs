@@ -10,7 +10,8 @@ use saw_utils::characters::lowercase_text;
 
 use super::places::{self, normalised, parent, shown};
 use super::reading::{ConfigEntry, Included, Reading};
-use crate::{Context, Git, Pass, Request, records};
+use crate::calls::CONFIG_FILE_LIST;
+use crate::{Git, Pass, Request, records};
 use saw_platform::sandbox::paths::real_path;
 
 pub const MAX_INCLUDE_DEPTH: usize = 10;
@@ -32,7 +33,7 @@ pub fn list_config_file(git: &Git, path: &Path) -> Listed {
         return Err("too large to read".into());
     }
     let whole = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let mut request = Request::new(Context::Untrusted, None, &["config", "--no-includes", "--list", "-z"]);
+    let mut request = Request::new(None, CONFIG_FILE_LIST.call());
     request.settings_file = Some(&whole);
     let done = git.run(&request).map_err(|_| "git could not be run".to_string())?;
     if !done.succeeded() {

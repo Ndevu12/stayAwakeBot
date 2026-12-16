@@ -8,6 +8,7 @@ use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 
+use saw_git::calls::registered_call;
 use saw_git::{self as git, Context, Folders, Request};
 use saw_platform::os_text::{os_string_of_text, os_text};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -74,8 +75,11 @@ fn main() -> Result<(), String> {
         let repository_variables = map("named");
         let inherited = map("inherited").unwrap_or_default();
         let args: Vec<String> = case["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect();
-        let request = Request { context: context(&text("context")), repo: repo.as_deref(), args, paths: Vec::new(), settings_file: None, git_dir: None, followed_line: None, env: callers.as_ref(), operator_repository_variables: repository_variables.as_ref(), stdin: None, timeout: Duration::from_secs(1) };
-        let answer = match git::prepare(&request, git::real_git(&inherited).as_deref(), &folders, &inherited) {
+        let prepared = registered_call(context(&text("context")), &args).and_then(|call| {
+            let request = Request { call, repo: repo.as_deref(), paths: Vec::new(), settings_file: None, git_dir: None, env: callers.as_ref(), operator_repository_variables: repository_variables.as_ref(), stdin: None, timeout: Duration::from_secs(1) };
+            git::prepare(&request, git::real_git(&inherited).as_deref(), &folders, &inherited)
+        });
+        let answer = match prepared {
             Ok(invocation) => {
                 let argv: Vec<String> = std::iter::once(invocation.program.display().to_string()).chain(invocation.arguments().map(|arg| arg.to_string_lossy().into_owned())).collect();
                 let cwd = invocation.cwd.map(|p| p.display().to_string());

@@ -5,7 +5,7 @@ use std::path::Path;
 use saw_platform::programs::Finished;
 
 use crate::blob_ids::blob_ids;
-use crate::{Context, Git, Pass, Request};
+use crate::{Call, Git, Pass, Request};
 
 /// The git a checkout's reading asks, and the repository it asks about.
 pub struct RepositoryQueries<'a> {
@@ -20,11 +20,9 @@ impl<'a> RepositoryQueries<'a> {
         RepositoryQueries { git, pass, repo }
     }
 
-    /// Run a read-only command. Takes the arguments, which end with `--` when paths follow, the
-    /// paths named byte for byte, and the bytes fed to it. Returns its output, or None when it did
-    /// not succeed.
-    pub(crate) fn output(&self, args: &[&str], paths: Vec<Vec<u8>>, fed: Vec<u8>) -> Option<Vec<u8>> {
-        let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
+    /// Read the output of a call that succeeded, given paths byte for byte and fed some bytes.
+    pub(crate) fn output(&self, call: Call, paths: Vec<Vec<u8>>, fed: Vec<u8>) -> Option<Vec<u8>> {
+        let mut request = Request::new(Some(self.repo), call);
         request.paths = paths;
         request.stdin = Some(fed);
         let finished = match self.pass {
@@ -34,10 +32,9 @@ impl<'a> RepositoryQueries<'a> {
         finished.ok().filter(Finished::succeeded).map(|done| done.stdout)
     }
 
-    /// Run a read-only command and read its output as text. Takes the arguments. Returns the text,
-    /// empty when the command did not succeed.
-    pub(crate) fn text(&self, args: &[&str]) -> String {
-        self.output(args, Vec::new(), Vec::new()).map(|output| String::from_utf8_lossy(&output).into_owned()).unwrap_or_default()
+    /// Read the text of a call, empty when it did not succeed.
+    pub(crate) fn text(&self, call: Call) -> String {
+        self.output(call, Vec::new(), Vec::new()).map(|output| String::from_utf8_lossy(&output).into_owned()).unwrap_or_default()
     }
 
     /// Name the blob git would store for each piece of content. Takes the contents. Returns their

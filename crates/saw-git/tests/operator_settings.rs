@@ -24,7 +24,7 @@ fn running_as_root() -> bool {
 }
 
 fn is_unknown(git: &Git, file: &Path) -> bool {
-    file_settings_with_origin(git, file, &["--get-regexp", "credential"]).is_none() && file_turns_on(git, file, "extensions.worktreeConfig").is_none()
+    file_settings_with_origin(git, file, "credential").is_none() && file_turns_on(git, file, "extensions.worktreeConfig").is_none()
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn a_readable_settings_file_gives_its_entries() {
     let isolated = Isolated::new("settings-readable").unwrap();
     let git = git_in(&isolated);
     let file = isolated.file("config", HELPER).unwrap();
-    let entries = file_settings_with_origin(&git, &file, &["--get-regexp", "credential"]).expect("a readable file is read");
+    let entries = file_settings_with_origin(&git, &file, "credential").expect("a readable file is read");
     assert_eq!(entries.len(), 1);
     assert_eq!(file_turns_on(&git, &file, "extensions.worktreeConfig"), Some(true));
 }
@@ -63,7 +63,7 @@ fn a_missing_settings_file_reads_as_empty() {
     let isolated = Isolated::new("settings-missing").unwrap();
     let git = git_in(&isolated);
     let file = isolated.root().join("absent");
-    assert_eq!(file_settings_with_origin(&git, &file, &["--get-regexp", "credential"]), Some(Vec::new()));
+    assert_eq!(file_settings_with_origin(&git, &file, "credential"), Some(Vec::new()));
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn gits_own_warning_for_a_locked_file_with_control_characters_in_its_name_is_mat
     let git = git_in(&isolated);
     let file = isolated.file("c\x01\x1bd/config", HELPER).unwrap();
     fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
-    let mut request = saw_git::Request::new(saw_git::Context::OperatorConfig, None, &["config", "--get-regexp", "credential"]);
+    let mut request = saw_git::Request::new(None, saw_git::calls::FILE_SETTINGS_WITH_ORIGIN.with(&["credential"]));
     request.settings_file = Some(&file);
     let done = git.run(&request).unwrap();
     let unknown = is_unknown(&git, &file);

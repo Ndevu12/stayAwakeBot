@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use saw_platform::programs::Finished;
-use crate::{Context, Git, Pass, Request};
+use crate::calls::HASH_OBJECT;
+use crate::{Git, Pass, Request};
 
 /// Name the blob git would store for each piece of content, in the repository's own object format,
 /// feeding each to git and writing none to disk. Takes the git handle, the pass the scan runs in
@@ -14,7 +15,7 @@ pub fn blob_ids(git: &Git, pass: Option<&Pass>, repo: &Path, contents: &[&[u8]])
 }
 
 fn blob_id(git: &Git, pass: Option<&Pass>, repo: &Path, content: &[u8]) -> Option<String> {
-    let mut request = Request::new(Context::Untrusted, Some(repo), &["hash-object", "--no-filters", "--stdin"]);
+    let mut request = Request::new(Some(repo), HASH_OBJECT.call());
     request.stdin = Some(content.to_vec());
     let finished = match pass {
         Some(pass) => git.run_in(pass, &request),

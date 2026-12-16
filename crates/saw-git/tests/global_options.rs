@@ -1,84 +1,76 @@
-//! Tests that git runs only with the global options saw's own callers give.
+//! Tests that git runs only with the global options a registered call writes.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use saw_git::calls::{CAT_FILE_BATCH_CHECK, STORED_REPOSITORY_KIND, registered_call};
 use saw_git::{Context, Folders, GitError, Request, prepare};
+
+const CONTEXTS: [Context; 4] = [Context::Untrusted, Context::SawOwned, Context::OperatorPush, Context::OperatorConfig];
 
 fn folders() -> Folders {
     Folders { empty_hooks: PathBuf::from("/nonexistent/hooks"), neutral: PathBuf::from("/nonexistent/neutral") }
 }
 
-fn answer(context: Context, repo: Option<&Path>, args: &[&str]) -> Result<saw_platform::programs::Invocation, GitError> {
-    prepare(&Request::new(context, repo, args), Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new())
+fn refused_everywhere(args: &[&str]) {
+    let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+    for context in CONTEXTS {
+        assert!(matches!(registered_call(context, &args), Err(GitError::Refused(_))), "{args:?} as {} was not refused", context.name());
+    }
 }
 
 #[test]
 fn an_option_that_takes_the_next_argument_never_hides_the_command() {
-    let repo = Path::new("/nonexistent/repo");
-    let given: &[(Context, Option<&Path>, &[&str], &str)] = &[
-        (Context::OperatorConfig, None, &["--attr-source", "version", "-c", "alias.x=!touch marker", "x"], "--attr-source"),
-        (Context::OperatorConfig, None, &["--attr-source", "version", "-C", "/scanned/repo", "config", "--get", "credential.helper"], "--attr-source"),
-        (Context::OperatorConfig, None, &["--shallow-file", "version", "-c", "alias.x=!touch marker", "x"], "--shallow-file"),
-        (Context::Untrusted, Some(repo), &["--attr-source", "cat-file", "-c", "alias.x=!touch marker", "x"], "--attr-source"),
-    ];
-    for (context, place, args, name) in given {
-        match answer(*context, *place, args) {
-            Err(GitError::Refused(why)) => assert!(why.contains(name), "{why}"),
-            other => panic!("{args:?} as {} was not refused: {other:?}", context.name()),
-        }
+    for args in [
+        &["--attr-source", "version", "-c", "alias.x=!touch marker", "x"][..],
+        &["--attr-source", "version", "-C", "/scanned/repo", "config", "--get", "credential.helper"],
+        &["--shallow-file", "version", "-c", "alias.x=!touch marker", "x"],
+        &["--attr-source", "cat-file", "-c", "alias.x=!touch marker", "x"],
+    ] {
+        refused_everywhere(args);
     }
 }
 
 #[test]
 fn an_option_off_the_list_is_refused_in_every_form() {
-    let repo = Path::new("/nonexistent/repo");
     for options in [
         &["--attr-source=HEAD"][..], &["--shallow-file=/x"], &["--literal-pathspecs"], &["--no-pager"], &["-p"],
-        &["--git-dir", "/x"], &["--git-di=/x"], &["--exec-path"], &["-C", "/x"], &["--config-env=a.b=C"], &["--unknown"],
+        &["--git-dir", "/x"], &["--git-di=/x"], &["--git-dir=/x"], &["--exec-path"], &["-C", "/x"], &["--config-env=a.b=C"], &["--unknown"],
     ] {
-        let args: Vec<&str> = options.iter().chain(&["rev-parse", "HEAD"]).copied().collect();
-        let name = options[0].split('=').next().unwrap_or(options[0]);
-        match answer(Context::Untrusted, Some(repo), &args) {
-            Err(GitError::Refused(why)) => assert!(why.contains(name), "{why}"),
-            other => panic!("{args:?} was not refused: {other:?}"),
-        }
+        let args: Vec<&str> = options.iter().chain(&["rev-parse", "--verify", "HEAD"]).copied().collect();
+        refused_everywhere(&args);
     }
 }
 
 #[test]
-fn the_options_saws_callers_give_still_run() {
+fn the_options_saws_calls_write_still_run() {
     let repo = Path::new("/nonexistent/repo");
-    answer(Context::Untrusted, Some(repo), &["-c", "core.commitGraph=false", "rev-list", "--all"]).expect("a setting saw gives runs");
-    answer(Context::Untrusted, Some(repo), &["--git-dir=/nonexistent/repo/.git", "cat-file", "--batch-check"]).expect("a folder saw names runs");
+    let git = Some(Path::new("/usr/bin/git"));
+    prepare(&Request::new(Some(repo), STORED_REPOSITORY_KIND.call()), git, &folders(), &BTreeMap::new()).expect("a setting a call writes runs");
+    let mut request = Request::new(Some(repo), CAT_FILE_BATCH_CHECK.call());
+    request.git_dir = Some(Path::new("/nonexistent/repo/.git"));
+    prepare(&request, git, &folders(), &BTreeMap::new()).expect("a folder a call names runs");
 }
 
 #[test]
 fn a_setting_off_the_list_is_refused_in_every_context() {
-    let repo = Path::new("/nonexistent/repo");
-    let given: &[(Context, &[&str], &str)] = &[
-        (Context::SawOwned, &["-c", "alias.x=!touch marker", "x"], "alias.x"),
-        (Context::SawOwned, &["-c", "credential.https://example.com.helper=!touch marker", "credential", "fill"], "credential.https://example.com.helper"),
-        (Context::Untrusted, &["-c", "gpg.program=/tmp/marker", "-c", "log.showSignature=true", "log", "-1"], "gpg.program"),
-        (Context::Untrusted, &["-c", "gpg.program=/tmp/marker", "-c", "pretty.x=%G?", "log", "--format=x"], "gpg.program"),
-        (Context::Untrusted, &["-c", "core.commitGraph=false", "-c", "Pretty.X=%G?", "log", "--format=X"], "pretty.x"),
-        (Context::Untrusted, &["-c", "core.x.commitGraph=false", "rev-list", "--all"], "core.x.commitgraph"),
-        (Context::OperatorPush, &["-c", "core.sshCommand=touch marker", "fetch", "origin"], "core.sshcommand"),
-    ];
-    for (context, args, key) in given {
-        let place = (*context == Context::Untrusted).then_some(repo);
-        match answer(*context, place, args) {
-            Err(GitError::Refused(why)) => assert!(why.contains(&format!("`{key}`")), "{why}"),
-            other => panic!("{args:?} as {} was not refused: {other:?}", context.name()),
-        }
+    for args in [
+        &["-c", "alias.x=!touch marker", "x"][..],
+        &["-c", "credential.https://example.com.helper=!touch marker", "credential", "fill"],
+        &["-c", "gpg.program=/tmp/marker", "-c", "log.showSignature=true", "log", "-1"],
+        &["-c", "gpg.program=/tmp/marker", "-c", "pretty.x=%G?", "log", "--format=x"],
+        &["-c", "core.commitGraph=false", "-c", "Pretty.X=%G?", "log", "--format=X"],
+        &["-c", "core.x.commitGraph=false", "rev-list", "--all"],
+        &["-c", "core.sshCommand=touch marker", "fetch", "origin"],
+    ] {
+        refused_everywhere(args);
     }
 }
 
 #[test]
-fn a_setting_on_the_list_is_named_in_any_case() {
-    let repo = Path::new("/nonexistent/repo");
-    for key in ["core.commitGraph", "CORE.COMMITGRAPH", "core.commitgraph"] {
+fn a_setting_runs_only_as_its_call_writes_it() {
+    for key in ["CORE.COMMITGRAPH", "core.commitgraph", "Core.CommitGraph"] {
         let setting = format!("{key}=false");
-        answer(Context::Untrusted, Some(repo), &["-c", &setting, "rev-list", "--all"]).unwrap_or_else(|error| panic!("{key}: {error:?}"));
+        refused_everywhere(&["-c", &setting, "rev-parse", "--is-shallow-repository", "--is-bare-repository"]);
     }
 }

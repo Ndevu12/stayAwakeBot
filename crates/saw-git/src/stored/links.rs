@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use saw_utils::program_text::{split_lines, words};
 
 use crate::object_batch::batch_objects;
+use crate::calls::{CAT_FILE_BATCH, CAT_FILE_BATCH_CHECK};
 use crate::own_view::OwnView;
 use crate::stored::{EntryType, stored_entries};
 
@@ -18,7 +19,7 @@ pub fn link_targets(view: &OwnView, oids: &[String]) -> (BTreeMap<String, String
         return (BTreeMap::new(), true);
     }
     let asked: Vec<&str> = wanted.iter().copied().collect();
-    let Some(sized) = view.fed(&["cat-file", "--batch-check"], asked.join("\n").into_bytes()) else { return (BTreeMap::new(), false) };
+    let Some(sized) = view.fed(CAT_FILE_BATCH_CHECK.call(), asked.join("\n").into_bytes()) else { return (BTreeMap::new(), false) };
     let text = String::from_utf8_lossy(&sized);
     let mut readable: Vec<&str> = Vec::new();
     for line in split_lines(&text) {
@@ -31,7 +32,7 @@ pub fn link_targets(view: &OwnView, oids: &[String]) -> (BTreeMap<String, String
             readable.push(parts[0]);
         }
     }
-    let Some(raw) = view.fed(&["cat-file", "--batch"], readable.join("\n").into_bytes()) else { return (BTreeMap::new(), false) };
+    let Some(raw) = view.fed(CAT_FILE_BATCH.call(), readable.join("\n").into_bytes()) else { return (BTreeMap::new(), false) };
     let mut text_of = BTreeMap::new();
     let mut complete = true;
     for (oid, kind, body, whole) in batch_objects(&raw) {

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::operator_scopes::{scope_files, scope_files_read_alike, there_but_unreadable};
 use saw_git::operator_settings::operator_settings;
+use saw_git::calls::{OPERATOR_SETTINGS, registered_call};
 use saw_git::{Context, Folders, Git, GitError, Request};
 use saw_platform::sandbox::Isolated;
 
@@ -63,15 +64,17 @@ fn a_home_or_settings_path_git_var_would_print_changed_is_not_named() {
 fn git_var_answers_only_the_two_settings_file_names() {
     let isolated = Isolated::new("scopes-var-names").unwrap();
     let git = git_with(&isolated, &[]);
+    let asked = |context: Context, args: &[&str]| {
+        registered_call(context, &args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>()).and_then(|call| git.run(&Request::new(None, call)))
+    };
     for args in [&["var", "GIT_EDITOR"][..], &["var", "-l"], &["var", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"], &["var"]] {
-        let refused = git.run(&Request::new(Context::OperatorConfig, None, args));
-        assert!(matches!(refused, Err(GitError::Refused(_))), "{args:?}");
+        assert!(matches!(asked(Context::OperatorConfig, args), Err(GitError::Refused(_))), "{args:?}");
     }
-    assert!(git.run(&Request::new(Context::Untrusted, None, &["var", "GIT_CONFIG_GLOBAL"])).is_err());
+    assert!(matches!(asked(Context::Untrusted, &["var", "GIT_CONFIG_GLOBAL"]), Err(GitError::Refused(_))));
     for args in [&["--exec-path=/e", "var", "GIT_CONFIG_GLOBAL"][..], &["-p", "var", "GIT_CONFIG_SYSTEM"], &["-c", "a.b=c", "var", "GIT_CONFIG_GLOBAL"]] {
-        let refused = git.run(&Request::new(Context::OperatorConfig, None, args));
-        assert!(matches!(refused, Err(GitError::Refused(_))), "{args:?}");
+        assert!(matches!(asked(Context::OperatorConfig, args), Err(GitError::Refused(_))), "{args:?}");
     }
+    assert!(asked(Context::OperatorConfig, &["var", "GIT_CONFIG_GLOBAL"]).is_ok());
 }
 
 #[test]
@@ -79,7 +82,7 @@ fn the_operator_s_settings_read_takes_no_settings_file() {
     let isolated = Isolated::new("scopes-read-file").unwrap();
     let file = isolated.file("named.cfg", HELPER).unwrap();
     let git = git_with(&isolated, &[]);
-    let mut request = Request::new(Context::OperatorConfig, None, &["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "credential"]);
+    let mut request = Request::new(None, OPERATOR_SETTINGS.with(&["credential"]));
     request.settings_file = Some(&file);
     assert!(matches!(git.run(&request), Err(GitError::Refused(_))));
 }
