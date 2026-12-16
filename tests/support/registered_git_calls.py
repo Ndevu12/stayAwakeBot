@@ -7,6 +7,7 @@ REGISTERED = {
         ["cat-file", "--batch-check"],
         ["cat-file", "--batch-check=%(objectname)"],
         ["cat-file", "--batch-all-objects", "--batch"],
+        ["cat-file", "--batch-all-objects", "--batch-check=%(objectsize:disk)"],
         ["rev-parse", "--is-inside-work-tree", "--is-inside-git-dir", "--is-bare-repository"],
         ["rev-parse", "--is-bare-repository"],
         ["rev-parse", "--is-bare-repository", "--show-toplevel"],
@@ -78,6 +79,7 @@ REGISTERED = {
 REBUILD_ONLY = {
     "UNTRUSTED": [
         ["cat-file", "--batch-all-objects", "--batch"],
+        ["cat-file", "--batch-all-objects", "--batch-check=%(objectsize:disk)"],
     ],
     "SAW_OWNED": [
         ["index-pack", "objects/pack/copy.pack"],

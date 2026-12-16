@@ -42,11 +42,15 @@ fn alternates(store: &Path) -> Vec<PathBuf> {
     text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).map(|line| store.join(line.trim_matches('"'))).collect()
 }
 
-/// Count the loose object files in a store's two-letter folders.
+/// Count the loose object files in a store's two-letter folders. None when one of them cannot be listed.
 fn loose_copies(store: &Path) -> Option<u64> {
     let mut total = 0u64;
     for first in 0..=255u8 {
-        let Ok(entries) = fs::read_dir(store.join(format!("{first:02x}"))) else { continue };
+        let entries = match fs::read_dir(store.join(format!("{first:02x}"))) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        };
         for entry in entries {
             let name = entry.ok()?.file_name();
             let name = name.to_string_lossy();
@@ -58,9 +62,13 @@ fn loose_copies(store: &Path) -> Option<u64> {
     Some(total)
 }
 
-/// Count the entries of every pack index in a store's pack folder. None for a pack with no index.
+/// Count the entries of every pack index in a store's pack folder. None for a pack with no index or a folder that cannot be listed.
 fn packed_copies(folder: &Path) -> Option<u64> {
-    let Ok(entries) = fs::read_dir(folder) else { return Some(0) };
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(0),
+        Err(_) => return None,
+    };
     let mut total = 0u64;
     for entry in entries {
         let path = entry.ok()?.path();

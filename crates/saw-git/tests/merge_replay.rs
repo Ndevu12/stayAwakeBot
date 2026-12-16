@@ -289,7 +289,7 @@ fn a_merge_made_after_the_copy_is_replayed_by_borrowing_the_objects_with_one_not
     assert_eq!(later.tree, make(&git, &repo, &["rev-parse", "HEAD^{tree}"]));
     let notices = replay.notices();
     assert_eq!(notices.len(), 1);
-    assert!(notices[0].contains("the copy lacks") && notices[0].contains("borrowing them in place"), "{}", notices[0]);
+    assert!(notices[0].contains("the copy could not replay") && notices[0].contains("borrowing them in place"), "{}", notices[0]);
 }
 
 /// Write an object to a loose file under an id.
@@ -420,11 +420,11 @@ fn a_huge_blob_past_the_copy_limit_borrows_the_objects_with_the_same_findings() 
     let (bounded, notices) = read_merge_within(&isolated, &git, &repo, &merge, Some(limits));
     assert_eq!(bounded, copied);
     assert_eq!(notices.len(), 1);
-    assert!(notices[0].contains("outgrew the free space"), "{}", notices[0]);
+    assert!(notices[0].contains("outgrew the room it is given"), "{}", notices[0]);
 }
 
 #[test]
-fn an_alternate_linked_to_the_root_folder_copies_quickly() {
+fn an_alternate_linked_to_the_root_folder_is_read_quickly() {
     let isolated = Isolated::new("merge-replay-root-alternate").unwrap();
     let git = git_in(&isolated);
     let (repo, merge, _, _) = evil_merge(&isolated, &git, "root-alternate");
@@ -435,7 +435,8 @@ fn an_alternate_linked_to_the_root_folder_copies_quickly() {
     let (copied, notices) = read_merge(&isolated, &git, &repo, &merge);
     assert!(started.elapsed() < Duration::from_secs(30));
     let (borrowed, _) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
-    assert_eq!(notices, Vec::<String>::new());
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("git could not read every object"), "{}", notices[0]);
     assert_eq!(copied, borrowed);
 }
 
@@ -510,4 +511,93 @@ fn every_replay_in_a_scan_reads_one_copy_of_the_objects() {
     let alone = history.replay().unwrap_or_else(|_| panic!("no replay"));
     assert!(trees[0].is_some());
     assert!(trees.iter().all(|tree| *tree == alone.merge_tree(&first, &second).map(|merged| merged.tree)));
+}
+
+/// Give a git that runs the real one, except that it trickles one byte at a time forever for the copy's read of every object.
+fn trickling(isolated: &Isolated, git: &Git) -> Git {
+    let real = git.program.clone().unwrap();
+    let program = isolated.folder("trickling").unwrap().join("git");
+    let script = format!("#!/bin/sh\nfor word in \"$@\"; do [ \"$word\" = --batch ] && while :; do printf a; sleep 0.2; done; done\nexec '{}' \"$@\"\n", real.display());
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    Git { program: Some(program), ..git.clone() }
+}
+
+#[test]
+fn a_store_of_deltas_past_its_size_bound_borrows_the_objects_with_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-deltas").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "deltas");
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    let mut bytes: Vec<u8> = (0..8 << 20).map(|_| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state as u8
+    }).collect();
+    make(&git, &repo, &["checkout", "-q", "-b", "variants"]);
+    for round in 0..60 {
+        bytes[round * 4096] ^= 1;
+        fs::write(repo.join("variant.bin"), &bytes).unwrap();
+        make(&git, &repo, &["add", "variant.bin"]);
+        make(&git, &repo, &["commit", "-q", "-m", "variant"]);
+        if round % 10 == 9 {
+            make(&git, &repo, &["repack", "-a", "-d", "-f", "-q"]);
+            make(&git, &repo, &["prune-packed"]);
+        }
+    }
+    let (borrowed, _) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
+    let (bounded, notices) = read_merge(&isolated, &git, &repo, &merge);
+    assert_eq!(bounded, borrowed);
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("could not be copied"), "{}", notices[0]);
+}
+
+#[test]
+fn a_copy_git_feeds_a_byte_at_a_time_stops_at_its_deadline() {
+    let isolated = Isolated::new("merge-replay-trickle").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "trickle");
+    let (borrowed, _) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
+    let limits = CopyLimits { most_bytes: 1 << 30, most_time: Duration::from_secs(2) };
+    let started = std::time::Instant::now();
+    let (stopped, notices) = read_merge_within(&isolated, &trickling(&isolated, &git), &repo, &merge, Some(limits));
+    assert!(started.elapsed() < Duration::from_secs(6), "{:?}", started.elapsed());
+    assert_eq!(stopped, borrowed);
+    assert_eq!(notices.len(), 1);
+}
+
+#[test]
+fn a_loose_folder_that_cannot_be_listed_borrows_the_objects_with_the_finding_and_a_notice() {
+    use std::os::unix::fs::PermissionsExt;
+    let isolated = Isolated::new("merge-replay-unlisted").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "unlisted");
+    let blob = make(&git, &repo, &["rev-parse", "side:b.txt"]);
+    let folder = repo.join(".git").join("objects").join(&blob[..2]);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o300)).unwrap();
+    let (flagged, notices) = read_merge(&isolated, &git, &repo, &merge);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(flagged.get("c.txt").map(String::as_str), Some(CLEAN_DEVIATION));
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("borrowing them in place"), "{}", notices[0]);
+}
+
+#[test]
+fn a_merge_of_unrelated_histories_is_read_as_before_with_no_notice() {
+    let isolated = Isolated::new("merge-replay-unrelated").unwrap();
+    let git = git_in(&isolated);
+    let repo = isolated.folder("unrelated").unwrap();
+    make(&git, &repo, &["init", "-q", "-b", "main"]);
+    commit(&git, &repo, &[("a.txt", "a\n")]);
+    make(&git, &repo, &["checkout", "-q", "--orphan", "other"]);
+    make(&git, &repo, &["rm", "-q", "-rf", "."]);
+    commit(&git, &repo, &[("b.txt", "b\n")]);
+    make(&git, &repo, &["checkout", "-q", "main"]);
+    make(&git, &repo, &["merge", "-q", "--no-ff", "--allow-unrelated-histories", "-m", "merge", "other"]);
+    let merge = make(&git, &repo, &["rev-parse", "HEAD"]);
+    let (borrowed, _) = read_merge(&isolated, &failing(&isolated, &git, "index-pack"), &repo, &merge);
+    let (copied, notices) = read_merge(&isolated, &git, &repo, &merge);
+    assert_eq!(copied, borrowed);
+    assert_eq!(notices, Vec::<String>::new());
 }

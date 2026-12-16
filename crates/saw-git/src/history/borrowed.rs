@@ -12,7 +12,7 @@ use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
-use crate::history::copied_store::{CopyFailure, CopyLimits, copy_every_object, holds_every};
+use crate::history::copied_store::{CopyFailure, CopyLimits, copy_every_object};
 use crate::history::shared_copies::SharedCopies;
 use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
 use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
@@ -183,6 +183,29 @@ impl Borrowed<'_> {
         }
     }
 
+    /// Replay a merge the copy could not replay over the scanned repository's own object files, kept with a notice if that replays it.
+    fn retried_in_place(&self, first: &str, second: &str) -> Option<AutoMerge> {
+        let listed = self.objects.repo.join("objects").join("info").join("alternates");
+        let before = fs::read(&listed).ok();
+        let mut alternates = self.scanned_objects.as_os_str().as_encoded_bytes().to_vec();
+        alternates.push(b'\n');
+        if let Err(error) = step(&listed, fs::write(&listed, alternates)) {
+            self.notice(format!("saw: the clean merge could not be replayed for {}: could not prepare {}: {error}", self.scanned.repo.display(), self.objects.repo.display()));
+            self.store.set(Store::Unavailable);
+            return None;
+        }
+        if let Some(merged) = self.replayed(first, second) {
+            self.notice(format!("saw: the objects of {} could not be copied (the copy could not replay {first} and {second}), so the merges were replayed by borrowing them in place", self.scanned.repo.display()));
+            self.store.set(Store::InPlace);
+            return Some(merged);
+        }
+        let _ = match before {
+            Some(before) => fs::write(&listed, before),
+            None => fs::remove_file(&listed),
+        };
+        None
+    }
+
     /// Leave a notice for the scan to print.
     fn notice(&self, text: String) {
         self.notices.borrow_mut().push(text);
@@ -225,16 +248,7 @@ impl Replay for Borrowed<'_> {
                 if let Some(merged) = self.replayed(first, second) {
                     return Some(merged);
                 }
-                if holds_every(&self.objects, &[first, second]) {
-                    return None;
-                }
-                let store = self.read_in_place(&format!("the copy lacks {first} or {second}"));
-                self.store.set(store);
-                let merged = (store == Store::InPlace).then(|| self.replayed(first, second)).flatten();
-                if merged.is_none() {
-                    self.notice(format!("saw: the clean merge could not be replayed for {}: git merged no tree for {first} and {second}", self.scanned.repo.display()));
-                }
-                merged
+                self.retried_in_place(first, second)
             }
         }
     }

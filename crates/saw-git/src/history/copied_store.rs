@@ -10,7 +10,7 @@ use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 
 use crate::Request;
-use crate::calls::{CAT_FILE_EVERY_OBJECT, CAT_FILE_OBJECT_IDS, COPY_PACK, INDEX_PACK_COPY};
+use crate::calls::{CAT_FILE_DISK_SIZES, CAT_FILE_EVERY_OBJECT, COPY_PACK, INDEX_PACK_COPY};
 use crate::history::GitRepo;
 use crate::history::object_hash::{ObjectHasher, hex};
 use crate::history::store_census::stored_copies;
@@ -18,7 +18,9 @@ use saw_platform::files::free_space::available_bytes;
 
 const LEAST_COPY_TIME: Duration = Duration::from_secs(60);
 const BYTES_WRITTEN_PER_SECOND: u64 = 16 << 20;
-const LEAST_SPARE_BYTES: u64 = 256 << 20;
+const MOST_TIMES_STORE_SIZE: u64 = 16;
+const STORE_SIZE_MARGIN_BYTES: u64 = 64 << 20;
+const MOST_SHARE_OF_FREE_SPACE: u64 = 4;
 const CHUNK_BYTES: usize = 1 << 16;
 const COMPRESSION_LEVEL: u32 = 1;
 const PACK_HEADER_BYTES: u64 = 12;
@@ -31,12 +33,31 @@ pub struct CopyLimits {
 }
 
 impl CopyLimits {
-    /// Give the limits for a copy into a folder: its free space less a spare share, and the time writing that takes.
+    /// Give the limits for a copy into a folder: a quarter of its free space, and the time writing that takes.
     pub fn for_folder(folder: &Path) -> Option<CopyLimits> {
-        let free = available_bytes(folder)?;
-        let most_bytes = free.saturating_sub(LEAST_SPARE_BYTES.max(free / 4));
-        Some(CopyLimits { most_bytes, most_time: LEAST_COPY_TIME + Duration::from_secs(most_bytes / BYTES_WRITTEN_PER_SECOND) })
+        Some(CopyLimits::of_bytes(available_bytes(folder)? / MOST_SHARE_OF_FREE_SPACE))
     }
+
+    /// Give the limits for a copy of at most so many bytes.
+    pub fn of_bytes(most_bytes: u64) -> CopyLimits {
+        CopyLimits { most_bytes, most_time: LEAST_COPY_TIME + Duration::from_secs(most_bytes / BYTES_WRITTEN_PER_SECOND) }
+    }
+
+    /// Hold the copy to a few times the size the scanned repository's objects take on disk.
+    fn within_store_size(self, store_bytes: u64) -> CopyLimits {
+        let most_bytes = store_bytes.saturating_mul(MOST_TIMES_STORE_SIZE).saturating_add(STORE_SIZE_MARGIN_BYTES);
+        if most_bytes >= self.most_bytes {
+            return self;
+        }
+        CopyLimits { most_bytes, most_time: CopyLimits::of_bytes(most_bytes).most_time.min(self.most_time) }
+    }
+}
+
+/// Add up the size on disk git gives for every object the scanned repository stores.
+fn store_bytes(scanned: &GitRepo<'_>) -> Option<u64> {
+    let (succeeded, text) = scanned.text(CAT_FILE_DISK_SIZES.call())?;
+    succeeded.then_some(())?;
+    text.split_ascii_whitespace().try_fold(0u64, |total, size| Some(total.saturating_add(size.parse::<u64>().ok()?)))
 }
 
 /// The four kinds of object, with the code a pack writes for each.
@@ -72,6 +93,7 @@ fn copied(
 ) -> Result<(), String> {
     let stored = stored_copies(scanned_objects).ok_or("its object stores could not be counted")?;
     let limits = limits.or_else(|| CopyLimits::for_folder(objects)).ok_or("the free space in the scratch area could not be read")?;
+    let limits = limits.within_store_size(store_bytes(scanned).ok_or("git could not say how much room its objects take")?);
     let path = replay.repo.join(COPY_PACK);
     fs::create_dir_all(objects.join("pack")).map_err(|error| error.to_string())?;
     let pack = OpenOptions::new().read(true).write(true).create_new(true).open(&path).map_err(|error| error.to_string())?;
@@ -80,10 +102,13 @@ fn copied(
     let mut request = Request::new(Some(&scanned.repo), CAT_FILE_EVERY_OBJECT.call());
     request.timeout = limits.most_time;
     let streaming = scanned.git.stream(scanned.pass, &request).map_err(|error| format!("git did not give them: {error}"))?;
-    let mut stream = BufReader::with_capacity(CHUNK_BYTES, streaming);
+    let mut stream = BufReader::with_capacity(CHUNK_BYTES, streaming.until(copy.started + limits.most_time));
     let mut line = Vec::new();
     loop {
         line.clear();
+        if copy.started.elapsed() > limits.most_time {
+            return Err(format!("it took longer than {}s", limits.most_time.as_secs()));
+        }
         if stream.read_until(b'\n', &mut line).map_err(|error| error.to_string())? == 0 {
             break;
         }
@@ -95,8 +120,12 @@ fn copied(
             return Err(format!("git gave {oid} at another size than it named"));
         }
     }
-    if !stream.into_inner().finished() {
+    let (finished, complaints) = stream.into_inner().finished_with_complaints();
+    if !finished {
         return Err("git could not give every object".to_string());
+    }
+    if !complaints.is_empty() {
+        return Err(format!("git could not read every object: {}", String::from_utf8_lossy(&complaints).trim_end()));
     }
     if stored != copy.given {
         return Err("it stores some objects more than once".to_string());
@@ -152,7 +181,7 @@ impl Write for Limited<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         *self.written = self.written.saturating_add(bytes.len() as u64);
         if *self.written > self.limits.most_bytes {
-            return Err(io::Error::other("the copy outgrew the free space in the scratch area"));
+            return Err(io::Error::other("the copy outgrew the room it is given"));
         }
         if self.started.elapsed() > self.limits.most_time {
             return Err(io::Error::other("the copy took too long"));
@@ -284,10 +313,3 @@ fn refused_as_collision_attack(printed: &[u8]) -> Option<String> {
     matches!(oid.len(), 40 | 64).then_some(oid)
 }
 
-/// Tell whether a repository holds every one of some objects.
-pub fn holds_every(repo: &GitRepo<'_>, oids: &[&str]) -> bool {
-    let fed: Vec<u8> = oids.iter().flat_map(|oid| [oid.as_bytes(), b"\n"].concat()).collect();
-    let Some(done) = repo.finished(CAT_FILE_OBJECT_IDS.call(), Vec::new(), Some(fed)) else { return false };
-    let text = String::from_utf8_lossy(&done.stdout);
-    done.succeeded() && text.lines().count() == oids.len() && text.lines().zip(oids).all(|(line, oid)| line == *oid)
-}

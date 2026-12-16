@@ -49,6 +49,8 @@ registered! {
     CAT_FILE_OBJECT_IDS = untrusted("cat-file", &[Fixed("--batch-check=%(objectname)")]).fed(Feed::ObjectIds);
     /// Print every object the repository stores, its alternates' included, one after another.
     CAT_FILE_EVERY_OBJECT = untrusted("cat-file", &[Fixed("--batch-all-objects"), Fixed("--batch")]);
+    /// Print the size on disk of every object the repository stores, its alternates' included.
+    CAT_FILE_DISK_SIZES = untrusted("cat-file", &[Fixed("--batch-all-objects"), Fixed("--batch-check=%(objectsize:disk)")]);
     /// Ask whether a place is in a work tree, in a git folder or a bare repository.
     REV_PARSE_PLACEMENT = untrusted("rev-parse", &[Fixed("--is-inside-work-tree"), Fixed("--is-inside-git-dir"), Fixed("--is-bare-repository")]);
     /// Ask whether a repository is bare.
