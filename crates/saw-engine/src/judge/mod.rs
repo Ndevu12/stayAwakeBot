@@ -21,7 +21,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 pub use allowlist::unread_rule_notes;
 pub use checkout::{CheckoutEvidence, KeptCopy, RepositoryEvidence};
 pub use judgement::Judgement;
-pub use scope_gaps::NOTHING_TO_READ;
+pub use scope_gaps::{NOTHING_TO_READ, OUT_OF_TIME};
 
 /// What an examination of one subject found, before it is judged.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +34,8 @@ pub struct Evidence {
     pub coverage_notes: Vec<String>,
     pub merges_left_unchecked: Vec<String>,
     pub checkout: Option<CheckoutEvidence>,
+    /// Whether the deadline stopped the examination before it ended.
+    pub out_of_time: bool,
 }
 
 /// Judge one subject. Takes what its examination found, the allowlist rules and every signature.
@@ -50,6 +52,9 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
     }
     judgement.findings.sort_by(most_severe_first);
     judgement.advisories.sort_by(most_severe_first);
+    if evidence.out_of_time {
+        judgement.ran_out_of_time();
+    }
     if !evidence.read_errors.is_empty() {
         judgement.coverage.gaps.push(Gap { kind: GapKind::Unreadable, detail: notes::unreadable(&evidence.read_errors) });
     }

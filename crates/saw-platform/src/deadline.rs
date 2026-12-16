@@ -2,7 +2,7 @@
 //! passed ends the work by unwinding to the boundary that runs it.
 
 use std::any::Any;
-use std::panic::resume_unwind;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::time::{Duration, Instant};
 
 /// The moment a run must stop by, none for a run with no deadline.
@@ -48,4 +48,14 @@ impl Deadline {
 /// Tell whether what a panic carried is `DeadlineReached`.
 pub fn reached(carried: &(dyn Any + Send)) -> bool {
     carried.is::<DeadlineReached>()
+}
+
+/// Run work, giving its value, or None when a passed deadline ended it. Any other panic goes on
+/// unwinding.
+pub fn finished_before_deadline<R>(work: impl FnOnce() -> R) -> Option<R> {
+    match catch_unwind(AssertUnwindSafe(work)) {
+        Ok(value) => Some(value),
+        Err(carried) if reached(&*carried) => None,
+        Err(carried) => resume_unwind(carried),
+    }
 }

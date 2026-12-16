@@ -30,6 +30,8 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
+- When `saw scan --deadline` stops a target part way, the target is judged on what the scan had
+  already found, beside the deadline error, so a finding made before the cut is no longer dropped.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
 - The live-code check reports a running process it could not examine on its own and still checks
   every other process, and it finds a program gone from disk that runs with no arguments or hides them.
