@@ -46,9 +46,13 @@ fn main() -> ExitCode {
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "scan" => run_scan(&parsed),
         Ok(Outcome::Run(parsed)) => match command_name(&parsed) {
             "harden" => run_harden(&parsed),
-            "watch" if parsed.command.get(1).map(String::as_str) == Some("run") => {
-                Some(ExitCode::from(commands::watch::on_this_machine::watch_until_stopped(&Environment::from_process())))
-            }
+            "watch" => Some(ExitCode::from(commands::watch::on_this_machine::run_watch_command(
+                &parsed,
+                &Environment::from_process(),
+                &mut io::stdout().lock(),
+                &mut io::stderr(),
+                (StandardStream::Output.is_terminal(), StandardStream::Error.is_terminal()),
+            ))),
             _ => None,
         }
         .unwrap_or_else(|| {
