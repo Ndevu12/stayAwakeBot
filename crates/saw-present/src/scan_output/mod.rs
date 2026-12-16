@@ -18,4 +18,4 @@ mod safe;
 pub mod sarif;
 pub mod target_line;
 pub mod terminal;
-mod words;
+pub(crate) mod words;
