@@ -3,12 +3,11 @@
 use crate::arguments::{Parsed, Value};
 
 /// Each option this build refuses: its stored name and how it is written.
-const NOT_YET: [(&str, &str); 6] = [
+const NOT_YET: [(&str, &str); 5] = [
     ("remote", "--remote"),
     ("user", "--user"),
     ("org", "--org"),
     ("external_audit", "--external"),
-    ("pager", "--pager"),
     ("alert", "--alert"),
 ];
 

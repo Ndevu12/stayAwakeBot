@@ -1,13 +1,12 @@
 //! Splits a Windows command line into the program it runs and that program's arguments.
 
+pub use saw_utils::quoted_words::quote_keeping_words;
+
 use super::text::stripped;
 
 /// The extensions of the programs and scripts Windows runs.
 pub const RUNNABLE_EXTENSIONS: [&str; 13] =
     [".exe", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".scr", ".lnk"];
-
-const SPLIT_WHITESPACE: [char; 4] = [' ', '\t', '\r', '\n'];
-const QUOTES: [char; 2] = ['\'', '"'];
 
 /// Tell whether a word names a runnable file by its extension, in any case. Takes the word.
 /// Returns the answer.
@@ -42,52 +41,4 @@ pub fn split_command(command: &str) -> Vec<String> {
     let mut argv = vec![program];
     argv.extend(arguments);
     argv
-}
-
-/// Split text into words as Python's `shlex.split(text, posix=False)` does: a quoted word keeps its
-/// quotes and ends at its closing quote, and a quote inside a word is an ordinary character. Takes
-/// the text. Returns the words, or none when a quoted word is never closed.
-pub fn quote_keeping_words(text: &str) -> Option<Vec<String>> {
-    enum State {
-        Between,
-        Word,
-        Quoted(char),
-    }
-    let mut words = Vec::new();
-    let mut token = String::new();
-    let mut state = State::Between;
-    for ch in text.chars() {
-        match state {
-            State::Between => {
-                if SPLIT_WHITESPACE.contains(&ch) {
-                    continue;
-                }
-                token.push(ch);
-                state = if QUOTES.contains(&ch) { State::Quoted(ch) } else { State::Word };
-            }
-            State::Word => {
-                if SPLIT_WHITESPACE.contains(&ch) {
-                    words.push(std::mem::take(&mut token));
-                    state = State::Between;
-                } else {
-                    token.push(ch);
-                }
-            }
-            State::Quoted(quote) => {
-                token.push(ch);
-                if ch == quote {
-                    words.push(std::mem::take(&mut token));
-                    state = State::Between;
-                }
-            }
-        }
-    }
-    match state {
-        State::Quoted(_) => None,
-        State::Word => {
-            words.push(token);
-            Some(words)
-        }
-        State::Between => Some(words),
-    }
 }

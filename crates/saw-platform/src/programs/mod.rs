@@ -2,8 +2,10 @@
 
 pub mod locale_text;
 pub mod on_path;
+pub mod pager;
 pub mod printed;
 pub mod secret_pipe;
+pub mod started_environment;
 pub mod streaming;
 
 pub use std::process::ExitCode;

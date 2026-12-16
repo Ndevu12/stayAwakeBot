@@ -12,6 +12,8 @@ use saw_cli::commands;
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_platform::env::Environment;
 use saw_platform::programs::ExitCode;
+use saw_platform::programs::pager::SystemPager;
+use saw_platform::search_paths::SearchRules;
 use saw_platform::terminal::StandardStream;
 use saw_utils::local_time::Now;
 
@@ -28,6 +30,7 @@ fn status_of(request: &Json, environment: &Environment, attached: bool, out: &mu
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { return None };
     let now = Now { utc_microseconds: i128::from(request["now"][0].as_i64().unwrap_or_default()), local_offset_seconds: request["now"][1].as_i64().unwrap_or_default() };
     let _ = NOW.set(now);
+    let pager = SystemPager::new(environment, SearchRules::for_this_process(environment));
     let terminal = |named: &str, stream: StandardStream| if attached { stream.is_terminal() } else { request[named].as_bool().unwrap_or(false) };
     let needs = ScanRun {
         environment,
@@ -36,6 +39,7 @@ fn status_of(request: &Json, environment: &Environment, attached: bool, out: &mu
         output_is_terminal: terminal("output_is_terminal", StandardStream::Output),
         error_is_terminal: terminal("error_is_terminal", StandardStream::Error),
         release: request["release"].as_str().unwrap_or_default(),
+        pager: &pager,
     };
     Some(scan::run(&parsed, &needs, out, err))
 }
