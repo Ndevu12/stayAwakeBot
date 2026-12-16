@@ -77,7 +77,7 @@ fn main() -> Result<(), String> {
         warn: Rc::new(|warning| eprintln!("{warning}")),
     });
     let verifier = |max_files: usize| FolderVerifier {
-        signatures: policy.signatures(),
+        policy: &policy,
         matchers: &matchers,
         git: GitAccess { git: &git, pass: None, scratch },
         home: sandbox.env().home(),

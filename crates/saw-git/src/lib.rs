@@ -20,6 +20,7 @@ pub mod notice;
 pub mod object_batch;
 pub mod operator_scopes;
 pub mod operator_settings;
+pub mod origin;
 pub mod own_view;
 pub mod owned_repository;
 pub mod remote;

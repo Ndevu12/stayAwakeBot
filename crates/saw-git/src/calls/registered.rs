@@ -86,6 +86,8 @@ registered! {
     CONFIG_MATCHING = untrusted("config", &[Fixed("--get-regexp"), Fixed("--"), Value(Pattern)]).reading_settings();
     /// List one settings file's own settings.
     CONFIG_FILE_LIST = untrusted("config", &[Fixed("--no-includes"), Fixed("--list"), Fixed("-z")]).reading_a_settings_file().reading_settings();
+    /// Read the address of the remote named `origin`.
+    REMOTE_ORIGIN_URL = untrusted("remote", &[Fixed("get-url"), Fixed("origin")]);
     /// List the paths the index names.
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
     /// List the index's entries with their modes.

@@ -4,7 +4,9 @@ use saw_domains::host::live_code::erlang_port::{port_programs, port_programs_fro
 use saw_domains::host::live_code::LiveCodeFinder;
 use saw_domains::host::live_processes::check_live_processes;
 use saw_domains::host::outcome::{CheckState, run_probe};
+use saw_engine::policy::{PolicyRequest, Switches, packaged_signatures, resolve};
 use saw_platform::processes::{Identity, Process, Snapshot};
+use saw_platform::sandbox::Isolated;
 
 fn process(pid: u32, argv: &[&str]) -> Process {
     Process { pid, argv: argv.iter().map(|word| word.to_string()).collect(), argv_unreadable: false, identity: None }
@@ -19,7 +21,7 @@ fn table(processes: Vec<Process>) -> Snapshot {
 }
 
 fn finder(gone: &'static [u32]) -> LiveCodeFinder {
-    LiveCodeFinder::for_this_host().unwrap().with_program_is_gone(Box::new(move |pid| gone.contains(&pid)))
+    LiveCodeFinder::for_this_host(&packaged_signatures().unwrap()).with_program_is_gone(Box::new(move |pid| gone.contains(&pid)))
 }
 
 fn past_the_last_code_point() -> String {
@@ -129,4 +131,16 @@ fn the_shipped_port_programs_load_and_a_list_missing_a_part_is_refused() {
         let broken: Vec<&str> = shipped.lines().filter(|line| !line.contains(part)).collect();
         assert!(port_programs_from_text(&broken.join("\n")).is_err(), "{part}");
     }
+}
+
+#[test]
+fn code_an_operators_signature_names_is_identified() {
+    let isolated = Isolated::new("live-code-operator").unwrap();
+    let database = "version: 1\nsignatures:\n  - id: operator-probe-loader\n    category: code-loader\n    severity: critical\n    matcher: content\n    pattern: 'operatorprobeloader'\n    description: \"An operator's loader marker\"\n    confidence: confirmed\n";
+    let signatures = isolated.file("signatures.yml", database.as_bytes()).unwrap();
+    let config = isolated.file("config.yml", format!("settings:\n  signatures_path: {}\n", signatures.display()).as_bytes()).unwrap();
+    let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the host", switches: Switches::default() };
+    let policy = resolve(&request).policy.unwrap();
+    let found = LiveCodeFinder::for_this_host(policy.signatures()).find(&table(vec![process(1, &["node", "-e", "operatorprobeloader"])])).unwrap().found;
+    assert_eq!(found.iter().map(|live| (live.process.pid, live.confirmed)).collect::<Vec<_>>(), vec![(1, true)]);
 }
