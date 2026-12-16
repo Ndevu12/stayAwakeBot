@@ -38,6 +38,8 @@ pub struct Evidence {
     pub out_of_time: bool,
     /// What the request narrowed the reading to, each part of the subject it named.
     pub narrowed_to: Vec<String>,
+    /// The commit a reading of only the later changes starts from.
+    pub changes_since: Option<String>,
 }
 
 /// Judge one subject. Takes what its examination found, the allowlist rules and every signature.
@@ -58,6 +60,7 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
         judgement.ran_out_of_time();
     }
     judgement.coverage.narrowed_to = evidence.narrowed_to;
+    judgement.coverage.changes_since = evidence.changes_since;
     if !evidence.read_errors.is_empty() {
         judgement.coverage.gaps.push(Gap { kind: GapKind::Unreadable, detail: notes::unreadable(&evidence.read_errors) });
     }

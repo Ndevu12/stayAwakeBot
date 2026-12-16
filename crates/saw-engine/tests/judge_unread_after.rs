@@ -18,6 +18,7 @@ fn judged(read_errors: &[&str], merges_left_unchecked: &[&str]) -> Judgement {
         checkout: None,
         out_of_time: false,
         narrowed_to: Vec::new(),
+        changes_since: None,
     };
     judge(evidence, &[], &[])
 }

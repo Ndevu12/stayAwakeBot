@@ -7,11 +7,12 @@ use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::judge::Judgement;
-use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, remember_clean, remember_not_clean, scanned_clean};
+use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyRequest, Switches, resolve, signature_words};
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::blob_copies::top_level;
+use saw_git::changes_since::changes_since;
 use saw_git::repository_queries::RepositoryQueries;
 use saw_git::working_tree::{head_commit, holds_its_commit};
 use saw_model::judgement::GapKind;
@@ -83,7 +84,8 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let stores = session.stores();
     let records_folder = stores.records_folder();
     let records = Records::new(&records_folder, git);
-    let key = head.as_deref().filter(|_| !file_checkout).and_then(|head| clean_key(&policy, head, &stores.advisories()));
+    let fingerprint = BuildIdentity::of_this_build().and_then(|build| policy.fingerprint(&build, &AdvisoryDatabase::in_folder(&stores.advisories())));
+    let key = head.as_deref().filter(|_| !file_checkout).and_then(|head| CleanKey::of(head, fingerprint.as_ref()));
     if key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key)) {
         return Ok(0);
     }
@@ -93,8 +95,16 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let report = HookReport { shown: &shown, quoted_root: &quoted_root, colour: needs.colour };
     let run = session.local_run(&policy, false);
     let plan = run.plan(&[root.to_string_lossy().into_owned()]).map_err(|unread| io::Error::other(unread.to_string()))?;
-    let Some(target) = plan.targets.first() else { return Ok(0) };
-    let Some(judged) = finished_before_deadline(|| run.judged(target, &display)).filter(|judged| !cut_short(judged) || infected(judged)) else {
+    let Some(whole) = plan.targets.first() else { return Ok(0) };
+    let since = match (&key, &fingerprint, &head) {
+        (Some(_), Some(fingerprint), Some(head)) => recorded_clean_commit(&records, &stores, &root, fingerprint).filter(|since| since != head),
+        _ => None,
+    };
+    let target = match since.and_then(|since| changes_since(&queries, &since, head.as_deref()?).map(|changes| (since, changes))) {
+        Some((since, changes)) => whole.changes_since(since, changes.files.iter().filter_map(|name| native_path(name)).collect(), changes.merges),
+        None => whole.clone(),
+    };
+    let Some(judged) = finished_before_deadline(|| run.judged(&target, &display)).filter(|judged| !cut_short(judged) || infected(judged)) else {
         write!(err, "{}", report.not_fully_scanned())?;
         return Ok(2);
     };
@@ -138,9 +148,16 @@ fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &
     Ok(resolution.policy)
 }
 
-fn clean_key(policy: &Policy, head: &str, advisories: &Path) -> Option<CleanKey> {
-    let fingerprint = policy.fingerprint(&BuildIdentity::of_this_build()?, &AdvisoryDatabase::in_folder(advisories))?;
-    CleanKey::of(head, Some(&fingerprint))
+fn native_path(listed: &[u8]) -> Option<PathBuf> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Some(PathBuf::from(std::ffi::OsStr::from_bytes(listed)))
+    }
+    #[cfg(not(unix))]
+    {
+        String::from_utf8(listed.to_vec()).ok().map(PathBuf::from)
+    }
 }
 
 fn folder_named(named: &[u8]) -> Option<PathBuf> {

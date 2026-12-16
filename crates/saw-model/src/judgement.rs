@@ -41,6 +41,8 @@ pub struct Coverage {
     pub gaps: Vec<Gap>,
     /// What the request narrowed the reading to, each part of the subject it named.
     pub narrowed_to: Vec<String>,
+    /// The commit a reading of only the later changes starts from, none for any other reading.
+    pub changes_since: Option<String>,
 }
 
 impl Coverage {
@@ -49,9 +51,10 @@ impl Coverage {
         self.gaps.is_empty()
     }
 
-    /// Return whether the whole subject was read: nothing unread, and nothing narrowed.
+    /// Return whether the whole subject was read: nothing unread, nothing narrowed, and not only the
+    /// later changes.
     pub fn reads_the_whole_subject(&self) -> bool {
-        self.is_complete() && self.narrowed_to.is_empty()
+        self.is_complete() && self.narrowed_to.is_empty() && self.changes_since.is_none()
     }
 }
 

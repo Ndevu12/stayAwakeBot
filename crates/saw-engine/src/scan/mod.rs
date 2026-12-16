@@ -90,6 +90,7 @@ impl LocalScan<'_> {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
         evidence.narrowed_to = planned.narrowed_to();
+        evidence.changes_since = planned.changes_since.as_ref().map(|since| since.commit.clone());
         let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
         let matchers = evidence.matcher_order.clone();
         let out_of_time = evidence.out_of_time;
@@ -130,7 +131,7 @@ impl LocalScan<'_> {
             Some(names) => whole.narrowed_to(names.iter().map(|name| exact_name(name)).collect()),
             None => whole,
         };
-        let mut target = LocalTarget::new(folder, self.options, self.home.clone(), self.git).until(self.deadline);
+        let mut target = LocalTarget::new(folder, self.options, self.home.clone(), self.git).until(self.deadline).with_merge_scope(planned.changes_since.as_ref().map(|since| since.merges.clone()));
         if planned.names_one_file() {
             target = target.naming_one_file();
         }
