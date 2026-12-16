@@ -2,10 +2,13 @@
 
 #![allow(unsafe_code)]
 
+use std::fs::OpenOptions;
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
-use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, GetNamedSecurityInfoW, GetSecurityInfo, SE_FILE_OBJECT};
+use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, GetSecurityInfo, SE_FILE_OBJECT};
 use windows_sys::Win32::Security::{
     ACL, ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetTokenInformation, OBJECT_SECURITY_INFORMATION,
     OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser,
@@ -78,7 +81,12 @@ impl Drop for Descriptor {
     }
 }
 
-/// An entry named by its path, or one held open.
+const READ_CONTROL: u32 = 0x0002_0000;
+const OTHERS_MAY_DO_ANYTHING: u32 = 0x0001 | 0x0002 | 0x0004;
+/// Open the entry at the name itself, a folder or a link, never what a link points to.
+const ENTRY_ITSELF: u32 = 0x0200_0000 | 0x0020_0000;
+
+/// An entry named by its path, read itself and never through a link at its name, or one held open.
 enum Object<'a> {
     Named(&'a Path),
     Held(HANDLE),
@@ -92,9 +100,9 @@ fn security_of(object: Object<'_>, wanted: OBJECT_SECURITY_INFORMATION) -> Optio
     let (no_group, no_audit_list) = (std::ptr::null_mut(), std::ptr::null_mut());
     let status = match object {
         Object::Named(path) => {
-            let name = wide(&path.display().to_string());
-            // SAFETY: `name` is NUL-terminated and the out-pointers are locals.
-            unsafe { GetNamedSecurityInfoW(name.as_ptr(), SE_FILE_OBJECT, wanted, &mut owner, no_group, &mut dacl, no_audit_list, &mut descriptor) }
+            let itself = OpenOptions::new().access_mode(READ_CONTROL).share_mode(OTHERS_MAY_DO_ANYTHING).custom_flags(ENTRY_ITSELF).open(path).ok()?;
+            // SAFETY: the handle is open for the call and the out-pointers are locals.
+            unsafe { GetSecurityInfo(itself.as_raw_handle(), SE_FILE_OBJECT, wanted, &mut owner, no_group, &mut dacl, no_audit_list, &mut descriptor) }
         }
         // SAFETY: the handle is open for the call and the out-pointers are locals.
         Object::Held(handle) => unsafe { GetSecurityInfo(handle, SE_FILE_OBJECT, wanted, &mut owner, no_group, &mut dacl, no_audit_list, &mut descriptor) },

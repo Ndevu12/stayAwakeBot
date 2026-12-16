@@ -1,5 +1,5 @@
-//! Changes a folder's lock and owner through the system's access-control program, each change read
-//! back before it counts.
+//! Changes an entry's lock and owner through the system's access-control program, on a link itself and
+//! never what it points to, each change read back before it counts.
 
 use std::path::Path;
 
@@ -27,7 +27,7 @@ pub fn deny_writes(path: &Path, sid: &str, runner: &dyn Runner, program: Option<
     if sid.is_empty() {
         return false;
     }
-    let argv = [path.display().to_string(), "/deny".into(), format!("*{sid}:(OI)(CI)(WD,AD,DC,DE)"), "/C".into()];
+    let argv = [path.display().to_string(), "/deny".into(), format!("*{sid}:(OI)(CI)(WD,AD,DC,DE)"), "/C".into(), "/L".into()];
     run_access_control(&argv, runner, program) && write_denied(path, sid)
 }
 
@@ -36,7 +36,7 @@ pub fn allow_writes(path: &Path, sid: &str, runner: &dyn Runner, program: Option
     if sid.is_empty() {
         return false;
     }
-    let argv = [path.display().to_string(), "/remove:d".into(), format!("*{sid}"), "/C".into()];
+    let argv = [path.display().to_string(), "/remove:d".into(), format!("*{sid}"), "/C".into(), "/L".into()];
     run_access_control(&argv, runner, program) && !write_denied(path, sid)
 }
 
@@ -50,6 +50,6 @@ pub fn give_to(path: &Path, sid: &str, runner: &dyn Runner, program: Option<&Pat
     if sid.is_empty() {
         return false;
     }
-    let argv = [path.display().to_string(), "/setowner".into(), format!("*{sid}"), "/C".into()];
+    let argv = [path.display().to_string(), "/setowner".into(), format!("*{sid}"), "/C".into(), "/L".into()];
     run_access_control(&argv, runner, program) && owner_sid(path).is_some_and(|owner| same_account(&owner, sid))
 }

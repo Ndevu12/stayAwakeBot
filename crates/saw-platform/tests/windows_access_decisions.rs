@@ -130,7 +130,7 @@ fn the_account_is_denied_adding_anything_and_counts_only_once_read_back() {
     let runner = Recording { seen: RefCell::new(Vec::new()), code: 0 };
     let program = program();
     let locked = deny_writes(Path::new("folder"), ACTING, &runner, Some(&program));
-    let expected = [program.display().to_string(), "folder".into(), "/deny".into(), format!("*{ACTING}:(OI)(CI)(WD,AD,DC,DE)"), "/C".into()];
+    let expected = [program.display().to_string(), "folder".into(), "/deny".into(), format!("*{ACTING}:(OI)(CI)(WD,AD,DC,DE)"), "/C".into(), "/L".into()];
     assert_eq!(runner.seen.borrow().as_slice(), [expected.to_vec()]);
     assert_eq!(locked, cfg!(windows) && saw_platform::windows_security::write_denied(Path::new("folder"), ACTING));
     assert!(!deny_writes(Path::new("folder"), "", &runner, Some(&program)));
@@ -148,7 +148,7 @@ fn an_entry_is_given_to_an_account_by_the_system_program_and_counts_only_once_re
     assert_eq!(give_to_administrators(&folder, &runner, Some(&program)), already_theirs);
     assert!(!give_to(&folder, "", &runner, Some(&program)));
     let shown = folder.display().to_string();
-    let asked = |sid: &str| vec![program.display().to_string(), shown.clone(), "/setowner".into(), format!("*{sid}"), "/C".into()];
+    let asked = |sid: &str| vec![program.display().to_string(), shown.clone(), "/setowner".into(), format!("*{sid}"), "/C".into(), "/L".into()];
     assert_eq!(runner.seen.borrow().as_slice(), [asked(ANOTHER), asked(ADMINISTRATORS)]);
     let refused = Recording { seen: RefCell::new(Vec::new()), code: 1 };
     assert!(!give_to(&folder, ADMINISTRATORS, &refused, Some(&program)));
@@ -163,4 +163,14 @@ fn a_link_anyone_untrusted_may_rewrite_or_re_own_is_not_trusted() {
         assert!(!placed_by_trusted(Some(ACTING), Some(&link), Some(ACTING), Some(&closed), Some(ACTING), false), "{opening:?}");
     }
     assert!(!placed_by_trusted(Some(ACTING), None, Some(ACTING), Some(&closed), Some(ACTING), false));
+}
+
+#[test]
+fn a_lock_is_lifted_from_a_link_itself_and_counts_only_once_read_back() {
+    let runner = Recording { seen: RefCell::new(Vec::new()), code: 0 };
+    let program = program();
+    let lifted = saw_platform::windows_security::allow_writes(Path::new("link"), ACTING, &runner, Some(&program));
+    let expected = [program.display().to_string(), "link".into(), "/remove:d".into(), format!("*{ACTING}"), "/C".into(), "/L".into()];
+    assert_eq!(runner.seen.borrow().as_slice(), [expected.to_vec()]);
+    assert_eq!(lifted, !saw_platform::windows_security::write_denied(Path::new("link"), ACTING));
 }
