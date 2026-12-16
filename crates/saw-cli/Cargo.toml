@@ -13,6 +13,7 @@ path = "src/main.rs"
 saw-utils = { path = "../saw-utils" }
 saw-model = { path = "../saw-model" }
 saw-platform = { path = "../saw-platform" }
+saw-git = { path = "../saw-git" }
 saw-engine = { path = "../saw-engine" }
 saw-domains = { path = "../saw-domains" }
 saw-act = { path = "../saw-act" }

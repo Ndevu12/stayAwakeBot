@@ -28,7 +28,7 @@ fn verified(isolated: &Isolated, max_files: usize, folders: &[&str]) -> Vec<Fold
     let env = isolated.sandbox().env();
     let matchers = every_matcher(&MatcherInputs { every_signature: &every, environment: env, advisories: isolated.path("advisories").unwrap(), now: NOW, warn: Rc::new(|_| {}) });
     let git = Git::new(Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() }, env.os_variables().clone());
-    let verifier = FolderVerifier { signatures: policy.signatures(), matchers: &matchers, git: GitAccess { git: &git, pass: None, scratch: isolated.sandbox().scratch() }, home: env.home(), max_files };
+    let verifier = FolderVerifier { policy: &policy, matchers: &matchers, git: GitAccess { git: &git, pass: None, scratch: isolated.sandbox().scratch() }, home: env.home(), max_files };
     folders.iter().map(|folder| verifier.verify(&isolated.path(folder).unwrap())).collect()
 }
 

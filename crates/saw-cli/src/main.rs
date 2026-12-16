@@ -7,6 +7,7 @@ use saw_cli::arguments::{self, Outcome, Parsed};
 use saw_cli::commands;
 use saw_cli::commands::audit::{self, AuditRun};
 use saw_cli::commands::db::{self, DbRun};
+use saw_cli::commands::guard::{self, GuardRun};
 use saw_cli::commands::harden::{self, HardenRun};
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_engine::policy::advisory_update::OsvExports;
@@ -43,6 +44,7 @@ fn main() -> ExitCode {
         }
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "audit" => run_audit(&parsed),
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "db" => run_db(&parsed),
+        Ok(Outcome::Run(parsed)) if command_name(&parsed) == "guard" => run_guard(&parsed),
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "scan" => run_scan(&parsed),
         Ok(Outcome::Run(parsed)) => match command_name(&parsed) {
             "harden" => run_harden(&parsed),
@@ -118,6 +120,25 @@ fn run_db(parsed: &Parsed) -> ExitCode {
     let exports = OsvExports { environment: process_environment() };
     let needs = DbRun { environment: &environment, now, exports: &exports };
     ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
+}
+
+/// Run a `saw guard` command line with the system's environment, network and GitHub sign-in.
+fn run_guard(parsed: &Parsed) -> ExitCode {
+    let environment = Environment::from_process();
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
+    let sign_in = || match clock::now() {
+        Ok(now) => scan::github_sign_in(&environment, &transport, now),
+        Err(_) => scan::signed_out(),
+    };
+    let needs = GuardRun {
+        environment: &environment,
+        output_is_terminal: StandardStream::Output.is_terminal(),
+        error_is_terminal: StandardStream::Error.is_terminal(),
+        transport: &transport,
+        sign_in: &sign_in,
+    };
+    ExitCode::from(guard::run(parsed, &needs, &mut io::stdout(), &mut io::stderr()))
 }
 
 /// Run a `saw harden` command line with the system's environment, none for a form not built yet.
