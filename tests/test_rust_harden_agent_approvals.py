@@ -73,20 +73,23 @@ class WithdrawingAgentApprovalsMatchesMain(HardenHomeCase):
     @staticmethod
     def main_settle():
         done = agentapprovals.settle()
-        return {"outcomes": [[o.name, str(o.path), o.state, o.detail] for o in done.outcomes],
+        return {"outcomes": [[o.name, json.dumps(str(o.path)), o.state, o.detail] for o in done.outcomes],
                 "settled": done.settled, "changed": done.changed}
 
     @staticmethod
     def main_take_back():
         back = agentapprovals.take_back()
-        return {"restored": back.restored, "failed": back.failed, "unreadable_record": back.unreadable_record,
+        return {"restored": [json.dumps(path) for path in back.restored],
+                "failed": [json.dumps(path) for path in back.failed], "unreadable_record": back.unreadable_record,
                 "record_not_updated": back.record_not_updated, "done": back.done}
 
     def main_side(self, *passes):
         return [stopped_or(self.in_main(each)) for each in passes]
 
     def rust_side(self, *asks):
-        return [stopped_or(self.probe({"ask": ask, "env": self.environment})) for ask in asks]
+        """Run the probe with the environment given as bytes, a home that is not UTF-8 included."""
+        as_bytes = {name: os.fsencode(value).hex() for name, value in self.environment.items()}
+        return [stopped_or(self.probe({"ask": ask, "env_bytes": as_bytes})) for ask in asks]
 
     def settle(self):
         return self.assert_same(lambda: self.main_side(self.main_settle), lambda: self.rust_side("agents_settle"))
@@ -131,6 +134,21 @@ class WithdrawingAgentApprovalsMatchesMain(HardenHomeCase):
                 self.write(CLAUDE, RISKY)
                 self.agent_record(document)
                 self.settle()
+
+    def test_a_home_that_is_not_utf_8(self):
+        home = self.home / os.fsdecode(b"caf\xff")
+        self.environment["HOME"] = str(home)
+        self.write(f"{home.name}/{CLAUDE}", RISKY)
+        self.write(f"{home.name}/{CODEX}", 'approval_policy = "never"\n')
+        self.assert_same(lambda: self.main_side(self.main_settle, self.main_take_back),
+                         lambda: self.rust_side("agents_settle", "agents_take_back"))
+
+    def test_a_record_naming_a_path_that_is_not_utf_8(self):
+        settings = self.write(os.fsdecode(b"caf\xff.json"), '{"permissions": {"allow": ["Bash(ls)"]}}')
+        unnamable = str(self.home / "caf\ud800.json")
+        self.agent_record({"version": 1, "entries": [{"path": str(settings), "kind": "json", "rules": ["Bash(rm:*)"], "keys": {}},
+                                                     {"path": unnamable, "kind": "json", "rules": ["Bash(rm:*)"], "keys": {}}]})
+        self.assert_same(lambda: self.main_side(self.main_take_back), lambda: self.rust_side("agents_take_back"))
 
     def test_a_record_that_is_a_folder(self):
         self.write(CLAUDE, RISKY)

@@ -4,6 +4,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use saw_model::agent_approvals::AgentsTakenBack;
+use saw_platform::files::path_of_text;
 use saw_platform::sandbox::write::{replace, AtALink};
 use saw_utils::data_value::Value;
 
@@ -59,20 +60,19 @@ pub fn take_back(record: &Path) -> Result<AgentsTakenBack, PassStopped> {
     };
     let mut left = Vec::new();
     for entry in entries {
-        let Some(named) = entry.get("path").filter(|path| path.to_surrogate_text().is_some()) else { continue };
-        let path = named.as_text_replacing_surrogates().unwrap_or_default();
+        let Some(named) = entry.get("path").and_then(|path| path.to_surrogate_text()) else { continue };
         let rules = rules_of(&entry)?;
         let keys = entry.get("keys").filter(|keys| keys.as_map().is_some());
-        let file = Path::new(&path);
-        let put_back = match named.as_text().and_then(|_| read_exactly(file)) {
-            Some(text) => restored(&text, &rules, keys.as_ref())?
+        let file = path_of_text(&named);
+        let put_back = match file.as_deref().and_then(|file| read_exactly(file).map(|text| (file, text))) {
+            Some((file, text)) => restored(&text, &rules, keys.as_ref())?
                 .is_some_and(|result| replace(file, result.as_bytes(), mode_kept(file), AtALink::Refuse).is_ok()),
             None => false,
         };
         if put_back {
-            out.restored.push(path);
+            out.restored.push(named);
         } else {
-            out.failed.push(path);
+            out.failed.push(named);
             left.push(entry);
         }
     }

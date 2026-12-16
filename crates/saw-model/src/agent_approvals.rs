@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 /// What one pass did to one agent's configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentState {
@@ -48,11 +50,11 @@ impl AgentsCorrected {
     }
 }
 
-/// What putting the agents' approvals back did, each configuration named by its path.
+/// What putting the agents' approvals back did, each configuration named by the path its record holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AgentsTakenBack {
-    pub restored: Vec<String>,
-    pub failed: Vec<String>,
+    pub restored: Vec<SurrogateText>,
+    pub failed: Vec<SurrogateText>,
     pub unreadable_record: bool,
     pub record_not_updated: bool,
 }

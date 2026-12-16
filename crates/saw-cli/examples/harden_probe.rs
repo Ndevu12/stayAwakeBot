@@ -16,6 +16,11 @@ use saw_present::harden::{agents_settled_lines, agents_taken_back_line};
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
 use saw_platform::env::Environment;
+use saw_platform::files::path_text;
+use saw_platform::os_text::os_string_of_text;
+use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::json::value_writing::dumps;
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::jsonc::editing::{set_member, set_value, value_at, Edit};
 
@@ -48,14 +53,23 @@ fn edit(request: &Json) -> Json {
     answer.unwrap_or_else(|error| json!({"stopped": error.to_string()}))
 }
 
+/// Write a path's text as `json.dumps` writes it, each lone surrogate escaped.
+fn path_literal(text: &SurrogateText) -> String {
+    dumps(&Value::text(text.clone())).unwrap_or_default()
+}
+
 fn agents_corrected(done: &AgentsCorrected) -> Json {
-    let outcomes: Vec<Json> =
-        done.outcomes.iter().map(|outcome| json!([outcome.name, outcome.path.to_string_lossy(), outcome.state.name(), outcome.detail])).collect();
+    let outcomes: Vec<Json> = done
+        .outcomes
+        .iter()
+        .map(|outcome| json!([outcome.name, path_literal(&path_text(&outcome.path)), outcome.state.name(), outcome.detail]))
+        .collect();
     json!({"outcomes": outcomes, "settled": done.settled(), "changed": done.changed()})
 }
 
 fn agents_back(back: &AgentsTakenBack) -> Json {
-    json!({"restored": back.restored, "failed": back.failed, "unreadable_record": back.unreadable_record,
+    let literals = |paths: &[SurrogateText]| paths.iter().map(path_literal).collect::<Vec<_>>();
+    json!({"restored": literals(&back.restored), "failed": literals(&back.failed), "unreadable_record": back.unreadable_record,
            "record_not_updated": back.record_not_updated, "done": back.done()})
 }
 
@@ -86,7 +100,7 @@ fn agent_lines(request: &Json) -> Json {
             .collect(),
     });
     let back = request["back"].as_object().map(|back| AgentsTakenBack {
-        failed: back["failed"].as_array().into_iter().flatten().filter_map(|path| path.as_str().map(String::from)).collect(),
+        failed: back["failed"].as_array().into_iter().flatten().filter_map(|path| path.as_str().map(|path| SurrogateText::Text(path.into()))).collect(),
         unreadable_record: back["unreadable_record"].as_bool().unwrap_or_default(),
         ..AgentsTakenBack::default()
     });
@@ -102,7 +116,10 @@ fn answer(request: &Json) -> Json {
     }
     let variables: BTreeMap<String, String> =
         request["env"].as_object().into_iter().flatten().map(|(key, value)| (key.clone(), value.as_str().unwrap_or_default().to_string())).collect();
-    let environment = Environment::from_variables(variables);
+    let environment = match request["env_bytes"].as_object() {
+        Some(given) => Environment::from_os_variables(given.iter().filter_map(|(name, hex)| Some((name.into(), os_string_of_text(&decoded(&unhex(hex.as_str()?)?))?)))),
+        None => Environment::from_variables(variables),
+    };
     let stores = Stores::new(&environment);
     let rules = EditorCheck { environment: &environment };
     let agents = AgentCheck { environment: &environment };
@@ -114,6 +131,11 @@ fn answer(request: &Json) -> Json {
         _ => give_back(&stores).map(|back| taken_back(&back)),
     };
     done.unwrap_or_else(|stopped| json!({"stopped": stopped.0}))
+}
+
+/// Read hex digits into the bytes they spell, none for text that is not hex.
+fn unhex(hex: &str) -> Option<Vec<u8>> {
+    (0..hex.len()).step_by(2).map(|at| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok()).collect()
 }
 
 fn main() {
