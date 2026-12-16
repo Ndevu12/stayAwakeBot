@@ -9,11 +9,8 @@ use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
-const NO_NEGOTIATION: &[&str] = &["-c", "fetch.negotiationAlgorithm=noop"];
 const COMMIT_AND_DATE: Word = Fixed("--format=%H %cs");
 const REF_TIPS: Word = Fixed("--format=%(refname)%00%(objectname)%00%(symref)");
-/// The remote a replay repository fetches the scanned repository's objects from.
-pub const SCANNED_REMOTE: &str = "scanned";
 
 const fn untrusted(subcommand: &'static str, words: &'static [Word]) -> Shape {
     Shape::new(Context::Untrusted, subcommand, words)
@@ -48,6 +45,10 @@ registered! {
     CAT_FILE_BATCH_CHECK = untrusted("cat-file", &[Fixed("--batch-check")]).in_a_git_dir().fed(Feed::ObjectNames);
     /// Read the id of each object named on the input.
     CAT_FILE_OBJECT_IDS = untrusted("cat-file", &[Fixed("--batch-check=%(objectname)")]).fed(Feed::ObjectIds);
+    /// List the id of every object the repository stores, its alternates' included.
+    CAT_FILE_EVERY_OBJECT_ID = untrusted("cat-file", &[Fixed("--batch-all-objects"), Fixed("--unordered"), Fixed("--batch-check=%(objectname)")]);
+    /// Write a pack of the objects named on the input to the output.
+    PACK_OBJECTS_LISTED = untrusted("pack-objects", &[Fixed("--stdout"), Fixed("-q")]).fed(Feed::ObjectIds);
     /// Ask whether a place is in a work tree, in a git folder or a bare repository.
     REV_PARSE_PLACEMENT = untrusted("rev-parse", &[Fixed("--is-inside-work-tree"), Fixed("--is-inside-git-dir"), Fixed("--is-bare-repository")]);
     /// Ask whether a repository is bare.
@@ -163,29 +164,8 @@ registered! {
     INIT = saw_owned("init", &[Fixed("-q")]);
     /// Make a bare repository with no template at a whole path.
     INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
-    /// Fetch every ref of the scanned repository and every object they reach.
-    FETCH_SCANNED_EVERY_OBJECT = saw_owned("fetch", &[
-        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--no-write-fetch-head"), Fixed("--"), Fixed(SCANNED_REMOTE), Fixed("+refs/*:refs/*"),
-    ])
-    .fetching_locally();
-    /// Fetch every ref of the scanned repository and the commits and trees they reach, no blob.
-    FETCH_SCANNED = saw_owned("fetch", &[
-        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--no-write-fetch-head"), Fixed("--filter=blob:none"), Fixed("--"), Fixed(SCANNED_REMOTE),
-        Fixed("+refs/*:refs/*"),
-    ])
-    .fetching_locally();
-    /// List the refs the scanned repository serves.
-    LS_REMOTE_SCANNED = saw_owned("ls-remote", &[Fixed("--"), Fixed(SCANNED_REMOTE)]).fetching_locally();
-    /// Fetch the blobs named on the input from the scanned repository.
-    FETCH_SCANNED_BLOBS = saw_owned("fetch", &[
-        Fixed("--quiet"), Fixed("--no-tags"), Fixed("--no-write-fetch-head"), Fixed("--recurse-submodules=no"), Fixed("--filter=blob:none"),
-        Fixed("--stdin"), Fixed("--"), Fixed(SCANNED_REMOTE),
-    ])
-    .after(NO_NEGOTIATION)
-    .fetching_locally()
-    .fed(Feed::ObjectIds);
-    /// List each file two trees hold apart, with its mode and object id in each.
-    DIFF_TREE_ENTRIES = saw_owned("diff-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--no-renames"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// Store the pack read on the input.
+    INDEX_PACK_STDIN = saw_owned("index-pack", &[Fixed("--stdin")]).fed(Feed::Content);
     /// Merge two commits into a tree, naming the conflicted paths.
     MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.

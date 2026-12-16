@@ -6,6 +6,8 @@ REGISTERED = {
         ["cat-file", "--batch"],
         ["cat-file", "--batch-check"],
         ["cat-file", "--batch-check=%(objectname)"],
+        ["cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objectname)"],
+        ["pack-objects", "--stdout", "-q"],
         ["rev-parse", "--is-inside-work-tree", "--is-inside-git-dir", "--is-bare-repository"],
         ["rev-parse", "--is-bare-repository"],
         ["rev-parse", "--is-bare-repository", "--show-toplevel"],
@@ -58,11 +60,7 @@ REGISTERED = {
     "SAW_OWNED": [
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
-        ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--", "scanned", "+refs/*:refs/*"],
-        ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--", "scanned", "+refs/*:refs/*"],
-        ["ls-remote", "--", "scanned"],
-        ["-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "--", "scanned"],
-        ["diff-tree", "-r", "-z", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["index-pack", "--stdin"],
         ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
@@ -78,12 +76,12 @@ REGISTERED = {
     ],
 }
 REBUILD_ONLY = {
+    "UNTRUSTED": [
+        ["cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objectname)"],
+        ["pack-objects", "--stdout", "-q"],
+    ],
     "SAW_OWNED": [
-        ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--", "scanned", "+refs/*:refs/*"],
-        ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--", "scanned", "+refs/*:refs/*"],
-        ["ls-remote", "--", "scanned"],
-        ["-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin", "--", "scanned"],
-        ["diff-tree", "-r", "-z", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["index-pack", "--stdin"],
     ],
     "OPERATOR_CONFIG": [
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],

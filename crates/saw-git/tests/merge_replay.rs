@@ -1,42 +1,59 @@
-//! Tests that replaying a merge changes none of the scanned repository's files and writes the tree
-//! git's own merge writes.
+//! Tests that replaying a merge changes none of the scanned repository's files, copies every object
+//! it stores, and writes the tree git's own merge writes.
 
 #![cfg(unix)]
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use saw_git::history::GitHistory;
-use saw_git::history::reads::{HistoryReads, ReplayError};
-use saw_git::calls::{CAT_FILE_BLOB, FETCH_SCANNED};
-use saw_git::{Folders, Git, GitError, Request, prepare};
+use saw_git::history::reads::HistoryReads;
+use saw_git::merge::{CLEAN_DEVIATION, Limits, MergeChecks, MergeEvidence, ReadBudget, merge_evidence};
+use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
+use saw_utils::patterns::PatternError;
 
 mod support;
 
 const LONG_AGO: Duration = Duration::from_secs(1_000_000_000);
-const WHOLE_FETCH_FAILS: &str = "case \" $* \" in *\" fetch \"*\"+refs/*:refs/*\"*) case \" $* \" in *--filter=blob:none*) ;; *) exit 1;; esac;; esac\n";
 
 fn git_in(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
     Git::new(folders, isolated.sandbox().env().os_variables().clone())
 }
 
-/// Give a git that runs the real one, except that its upload-pack first runs a shell line, and that
-/// it fails a fetch of every object when asked to.
-fn upload_pack_running(isolated: &Isolated, git: &Git, line: &str, whole_fetch_fails: bool) -> Git {
+/// Give a git that runs the real one, except that it fails every command naming one subcommand.
+fn failing(isolated: &Isolated, git: &Git, subcommand: &str) -> Git {
     let real = git.program.clone().unwrap();
-    let program = isolated.folder("wrapped").unwrap().join("git");
-    let refusal = if whole_fetch_fails { WHOLE_FETCH_FAILS } else { "" };
-    let script = format!("#!/bin/sh\n{refusal}for word in \"$@\"; do [ \"$word\" = upload-pack ] && {{ {line}; }}; done\nexec '{}' \"$@\"\n", real.display());
+    let program = isolated.folder(&format!("failing-{subcommand}")).unwrap().join("git");
+    let script = format!("#!/bin/sh\nfor word in \"$@\"; do [ \"$word\" = {subcommand} ] && exit 1; done\nexec '{}' \"$@\"\n", real.display());
     fs::write(&program, script).unwrap();
     fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     Git { program: Some(program), ..git.clone() }
 }
 
+fn no_loader(_hunk: &str) -> Result<Option<String>, PatternError> {
+    Ok(None)
+}
+
+fn evil_line(_path: &str, hunk: &str, _before: &str) -> Result<Option<String>, PatternError> {
+    Ok(hunk.contains("evil").then(|| "evil line".to_string()))
+}
+
+/// Read one merge of a repository as a history scan does, giving what it flags and the notices it leaves.
+fn read_merge(isolated: &Isolated, git: &Git, repo: &Path, merge: &str) -> (BTreeMap<String, String>, Vec<String>) {
+    let history = GitHistory::new(repo, git, None, isolated.sandbox().scratch());
+    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
+    let limits = Limits::default();
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &evil_line, payload: None, limits: &limits };
+    let notices = RefCell::new(Vec::new());
+    let read: MergeEvidence<()> =
+        merge_evidence(&history, merge, Some(replay.as_ref()), &checks, &ReadBudget::new(&limits), &|notice| notices.borrow_mut().push(notice)).unwrap();
+    (read.flagged, notices.into_inner())
+}
 /// Build a repository whose merge brings in a line neither parent wrote, and give the merge and its parents.
 fn evil_merge(isolated: &Isolated, git: &Git, name: &str) -> (PathBuf, String, String, String) {
     let repo = merged(isolated, git, name, "sha1", &[("a.txt", "a\n")], &[("b.txt", "b\n")], &[("c.txt", "c\n")]);
@@ -150,95 +167,6 @@ fn a_content_merge_writes_the_tree_gits_own_merge_writes() {
     }
 }
 
-#[test]
-fn a_blob_the_repository_lacks_gives_no_merge_and_no_text() {
-    let isolated = Isolated::new("merge-replay-missing").unwrap();
-    let git = git_in(&isolated);
-    let lines = "1\n2\n3\n4\n5\n6\n";
-    let repo = merged(&isolated, &git, "missing", "sha1", &[("s.txt", lines)], &[("s.txt", "1 side\n2\n3\n4\n5\n6\n")], &[("s.txt", "1\n2\n3\n4\n5\n6 main\n")]);
-    let (first, second) = parents(&git, &repo);
-    let side_blob = make(&git, &repo, &["rev-parse", &format!("{second}:s.txt")]);
-    fs::remove_file(repo.join(".git").join("objects").join(&side_blob[..2]).join(&side_blob[2..])).unwrap();
-    let history = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
-    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
-    assert_eq!(replay.merge_tree(&first, &second), None);
-    assert_eq!(replay.objects().blob_text(&side_blob), None);
-}
-
-#[test]
-fn only_a_repository_this_run_created_fetches_and_only_from_this_machine() {
-    let isolated = Isolated::new("merge-replay-fetching").unwrap();
-    let git = git_in(&isolated);
-    let created = isolated.folder("created.git").unwrap();
-    saw_git::own(&created);
-    let blob = "0123456789abcdef0123456789abcdef01234567";
-    let mut reading = Request::new(Some(&created), CAT_FILE_BLOB.with(&[blob]));
-    reading.fetches_missing_objects = true;
-    let fetching = Request::new(Some(&created), FETCH_SCANNED.call());
-    for (request, lazy) in [(&reading, None), (&fetching, Some("1"))] {
-        let prepared = prepare(request, git.program.as_deref(), &git.folders, &git.inherited).unwrap();
-        assert_eq!(prepared.env.get(OsStr::new("GIT_ALLOW_PROTOCOL")).and_then(|value| value.to_str()), Some("file"));
-        assert_eq!(prepared.env.get(OsStr::new("GIT_NO_LAZY_FETCH")).and_then(|value| value.to_str()), lazy);
-        assert!(prepared.leading_args.iter().any(|arg| arg == "protocol.file.allow=always"));
-        assert!(prepared.leading_args.iter().any(|arg| arg == "protocol.allow=never"));
-    }
-    let elsewhere = isolated.folder("scanned").unwrap();
-    for mut request in [Request::new(Some(&elsewhere), CAT_FILE_BLOB.with(&[blob])), Request::new(None, FETCH_SCANNED.call())] {
-        request.fetches_missing_objects = request.call.shape().subcommand() == "cat-file";
-        assert!(matches!(prepare(&request, git.program.as_deref(), &git.folders, &git.inherited), Err(GitError::Refused(_))));
-    }
-}
-
-#[test]
-fn a_scanned_repository_that_cannot_serve_its_objects_gives_the_warning_and_no_replay() {
-    let isolated = Isolated::new("merge-replay-unserved").unwrap();
-    let git = git_in(&isolated);
-    let (repo, ..) = evil_merge(&isolated, &git, "unserved");
-    let refusing = upload_pack_running(&isolated, &git, "exit 1", false);
-    let history = GitHistory::new(&repo, &refusing, None, isolated.sandbox().scratch());
-    let Err(ReplayError::Unavailable(warning)) = history.replay() else { panic!("a replay was made") };
-    assert!(warning.starts_with(&format!("saw: the clean merge could not be replayed for {}: ", repo.display())), "{warning}");
-}
-
-#[test]
-fn a_failed_prefetch_gives_no_warning_and_reads_what_the_repository_reads() {
-    let isolated = Isolated::new("merge-replay-prefetch-failed").unwrap();
-    let git = git_in(&isolated);
-    let (repo, merge, first, second) = evil_merge(&isolated, &git, "broken-ref");
-    fs::write(repo.join(".git").join("refs").join("heads").join("broken"), "1111111111111111111111111111111111111111\n").unwrap();
-    let history = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
-    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
-    let clean = replay.merge_tree(&first, &second).unwrap_or_else(|| panic!("no merge"));
-    assert_eq!(clean.tree, make(&git, &repo, &["merge-tree", "--write-tree", &first, &second]));
-    replay.fetch_for_reading(&merge, &[first.clone(), second.clone()], &clean.tree);
-    let changed: Vec<String> = replay.objects().changed_paths(&clean.tree, &merge, "AM").unwrap().into_iter().collect();
-    assert_eq!(changed, ["c.txt"]);
-    assert_eq!(replay.objects().added_text(&clean.tree, &merge, "c.txt"), history.objects().added_text(&clean.tree, &merge, "c.txt"));
-    assert_eq!(replay.objects().added_text(&clean.tree, &merge, "c.txt").as_deref(), Some("evil"));
-}
-
-#[test]
-fn reading_a_merge_after_its_prefetch_in_a_partial_clone_fetches_nothing_more() {
-    let isolated = Isolated::new("merge-replay-prefetch").unwrap();
-    let git = git_in(&isolated);
-    let (repo, merge, first, second) = evil_merge(&isolated, &git, "prefetched");
-    let served = isolated.folder("served").unwrap().join("count");
-    let counting = upload_pack_running(&isolated, &git, &format!("echo served >> '{}'", served.display()), true);
-    let history = GitHistory::new(&repo, &counting, None, isolated.sandbox().scratch());
-    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
-    let clean = replay.merge_tree(&first, &second).unwrap_or_else(|| panic!("no merge"));
-    replay.fetch_for_reading(&merge, &[first.clone(), second.clone()], &clean.tree);
-    let reads = replay.objects();
-    for treeish in [clean.tree.as_str(), &merge, &first] {
-        let entry = reads.entry_at(treeish, "c.txt").unwrap().unwrap();
-        assert!(reads.blob_text(&entry.oid).is_some(), "{treeish}");
-    }
-    assert_eq!(reads.added_text(&clean.tree, &merge, "c.txt").as_deref(), Some("evil"));
-    assert_eq!(fs::read_to_string(&served).unwrap().lines().count(), 2);
-}
-
-/// Build a merge of two branches that each merged the other, its parents holding two merge bases
-/// git merges first, and give the merge and its parents.
 fn criss_cross(isolated: &Isolated, git: &Git) -> (PathBuf, String, String, String) {
     let repo = isolated.folder("criss-cross").unwrap();
     make(git, &repo, &["init", "-q", "-b", "main"]);
@@ -267,38 +195,89 @@ fn criss_cross(isolated: &Isolated, git: &Git) -> (PathBuf, String, String, Stri
 }
 
 #[test]
-fn a_whole_clone_replays_a_criss_cross_merge_as_git_does_and_never_fetches_again() {
+fn a_copy_replays_a_criss_cross_merge_as_git_does() {
     let isolated = Isolated::new("merge-replay-criss-cross").unwrap();
     let git = git_in(&isolated);
-    let (repo, merge, first, second) = criss_cross(&isolated, &git);
+    let (repo, _merge, first, second) = criss_cross(&isolated, &git);
     assert_eq!(make(&git, &repo, &["merge-base", "--all", &first, &second]).lines().count(), 2);
-    let served = isolated.folder("served").unwrap().join("count");
-    let counting = upload_pack_running(&isolated, &git, &format!("echo served >> '{}'", served.display()), false);
-    let history = GitHistory::new(&repo, &counting, None, isolated.sandbox().scratch());
+    let history = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
     let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
     let clean = replay.merge_tree(&first, &second).unwrap_or_else(|| panic!("no merge"));
     assert_eq!(clean.tree, make(&git, &repo, &["merge-tree", "--write-tree", &first, &second]));
-    replay.fetch_for_reading(&merge, &[first.clone(), second.clone()], &clean.tree);
-    for treeish in [clean.tree.as_str(), &merge, &first, &second] {
-        let entry = replay.objects().entry_at(treeish, "f").unwrap().unwrap();
-        assert!(replay.objects().blob_text(&entry.oid).is_some(), "{treeish}");
-    }
-    assert_eq!(fs::read_to_string(&served).unwrap().lines().count(), 1);
+    assert_eq!(replay.notices(), Vec::<String>::new());
 }
 
 #[test]
-fn a_merge_a_partial_clone_cannot_replay_gives_the_warning() {
-    let isolated = Isolated::new("merge-replay-partial-warning").unwrap();
+fn hidden_refs_leave_the_copy_whole_and_the_merge_flagged() {
+    let isolated = Isolated::new("merge-replay-hidden-refs").unwrap();
     let git = git_in(&isolated);
-    let lines = "1\n2\n3\n4\n5\n6\n";
-    let repo = merged(&isolated, &git, "unreplayed", "sha1", &[("s.txt", lines)], &[("s.txt", "1 side\n2\n3\n4\n5\n6\n")], &[("s.txt", "1\n2\n3\n4\n5\n6 main\n")]);
+    for setting in ["transfer.hideRefs", "uploadpack.hideRefs"] {
+        let (repo, merge, _, _) = evil_merge(&isolated, &git, setting);
+        make(&git, &repo, &["config", setting, "refs"]);
+        let (flagged, notices) = read_merge(&isolated, &git, &repo, &merge);
+        assert_eq!(flagged.get("c.txt").map(String::as_str), Some(CLEAN_DEVIATION), "{setting}");
+        assert_eq!(notices, Vec::<String>::new(), "{setting}");
+    }
+}
+
+#[test]
+fn a_merge_no_ref_reaches_is_replayed_from_the_copy() {
+    let isolated = Isolated::new("merge-replay-dangling").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "dangling");
+    make(&git, &repo, &["reset", "-q", "--hard", "HEAD^1"]);
+    make(&git, &repo, &["reflog", "expire", "--expire=now", "--all"]);
+    assert!(make(&git, &repo, &["fsck", "--unreachable", "--no-reflogs"]).contains(&merge));
+    let (flagged, notices) = read_merge(&isolated, &git, &repo, &merge);
+    assert_eq!(flagged.get("c.txt").map(String::as_str), Some(CLEAN_DEVIATION));
+    assert_eq!(notices, Vec::<String>::new());
+}
+
+#[test]
+fn a_copy_that_fails_borrows_the_objects_in_place_with_one_notice_and_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-copy-fails").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "copied");
+    let (copied, none) = read_merge(&isolated, &git, &repo, &merge);
+    assert_eq!(none, Vec::<String>::new());
+    for subcommand in ["index-pack", "pack-objects"] {
+        let (borrowed, notices) = read_merge(&isolated, &failing(&isolated, &git, subcommand), &repo, &merge);
+        assert_eq!(borrowed, copied, "{subcommand}");
+        assert_eq!(notices.len(), 1, "{subcommand}");
+        assert!(notices[0].contains("could not be copied") && notices[0].contains("borrowing them in place"), "{}", notices[0]);
+    }
+    assert_eq!(copied.get("c.txt").map(String::as_str), Some(CLEAN_DEVIATION));
+}
+
+#[test]
+fn a_merge_git_cannot_replay_from_a_whole_copy_is_read_against_its_first_parent_as_before() {
+    let isolated = Isolated::new("merge-replay-unreplayed").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "unreplayed");
+    let (flagged, notices) = read_merge(&isolated, &failing(&isolated, &git, "merge-tree"), &repo, &merge);
+    assert_eq!(notices, Vec::<String>::new());
+    assert!(flagged.contains_key("c.txt"));
+}
+
+#[test]
+fn a_merge_made_after_the_copy_is_replayed_by_borrowing_the_objects_with_one_notice() {
+    let isolated = Isolated::new("merge-replay-after-copy").unwrap();
+    let git = git_in(&isolated);
+    let repo = merged(&isolated, &git, "later", "sha1", &[("a.txt", "a\n")], &[("b.txt", "b\n")], &[("c.txt", "c\n")]);
     let (first, second) = parents(&git, &repo);
-    let merge = make(&git, &repo, &["rev-parse", "HEAD"]);
-    let side_blob = make(&git, &repo, &["rev-parse", &format!("{second}:s.txt")]);
-    fs::remove_file(repo.join(".git").join("objects").join(&side_blob[..2]).join(&side_blob[2..])).unwrap();
     let history = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
     let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
-    assert_eq!(replay.merge_tree(&first, &second), None);
-    let warning = replay.unreplayed_warning(&merge).unwrap_or_else(|| panic!("no warning"));
-    assert!(warning.starts_with(&format!("saw: the clean merge could not be replayed for {}: ", repo.display())), "{warning}");
+    assert!(replay.merge_tree(&first, &second).is_some());
+    assert_eq!(replay.notices(), Vec::<String>::new());
+    make(&git, &repo, &["checkout", "-q", "side"]);
+    commit(&git, &repo, &[("d.txt", "d\n")]);
+    make(&git, &repo, &["checkout", "-q", "main"]);
+    commit(&git, &repo, &[("e.txt", "e\n")]);
+    make(&git, &repo, &["merge", "-q", "--no-ff", "-m", "again", "side"]);
+    let (later_first, later_second) = parents(&git, &repo);
+    let later = replay.merge_tree(&later_first, &later_second).unwrap_or_else(|| panic!("no later merge"));
+    assert_eq!(later.tree, make(&git, &repo, &["rev-parse", "HEAD^{tree}"]));
+    let notices = replay.notices();
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains("the copy lacks") && notices[0].contains("borrowing them in place"), "{}", notices[0]);
 }

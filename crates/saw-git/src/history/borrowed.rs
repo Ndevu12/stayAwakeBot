@@ -1,9 +1,9 @@
-//! A partial clone saw owns of the scanned repository, where git replays a merge without touching
-//! the scanned repository.
+//! A repository saw owns that holds a copy of the scanned repository's objects, where git replays a
+//! merge without touching the scanned repository; when no copy can be made it reads them in place.
 
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_utils::characters::is_space;
@@ -12,24 +12,36 @@ use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
-use crate::history::merge_prefetch::{blobs_read_for, lacking};
-use crate::history::scanned_remote::{partial_clone_settings, remote_settings};
-use crate::merge::first_chars;
+use crate::history::copied_store::{copy_every_object, holds_every};
 use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
-use crate::calls::{FETCH_SCANNED, FETCH_SCANNED_BLOBS, FETCH_SCANNED_EVERY_OBJECT, INIT_BARE, LS_REMOTE_SCANNED, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
-use crate::{self as git, Call, Request};
+use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
+use crate::{self as git, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
 const MOST_SHALLOW_BYTES: u64 = 64 << 20;
 
-/// A bare clone saw made of the scanned repository, removed when dropped: whole, or partial when a
-/// whole one could not be fetched.
+/// Where a replay repository's objects come from, settled at the first merge it replays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Store {
+    /// Not settled yet.
+    Unsettled,
+    /// A copy of every object the scanned repository stores.
+    Copied,
+    /// The scanned repository's own object files, named as its alternates.
+    InPlace,
+    /// Neither, so no merge is replayed.
+    Unavailable,
+}
+
+/// A bare repository saw made for the scanned repository's objects, removed when dropped.
 pub struct Borrowed<'a> {
     objects: GitRepo<'a>,
+    scanned: GitRepo<'a>,
+    scanned_objects: PathBuf,
     area: PathBuf,
     scratch: &'a Scratch,
-    partial: bool,
-    scanned: String,
+    store: Cell<Store>,
+    notices: RefCell<Vec<String>>,
 }
 
 /// Find where a repository keeps its objects, its working tree (None when bare) and its object
@@ -75,17 +87,8 @@ fn step(path: &Path, done: std::io::Result<()>) -> Result<(), String> {
     done.map_err(|error| os_error_text(&error, path))
 }
 
-/// Remove the packs a failed fetch left half written in a pack folder.
-fn remove_partial_packs(packs: &Path) {
-    for entry in fs::read_dir(packs).into_iter().flatten().flatten() {
-        if entry.file_name().as_encoded_bytes().starts_with(b"tmp_") {
-            let _ = fs::remove_file(entry.path());
-        }
-    }
-}
-
 impl<'a> Borrowed<'a> {
-    /// Make a bare repository over another's objects, in the run's scratch area. Takes the
+    /// Make a bare repository for another's objects, in the run's scratch area. Takes the
     /// repository and the scratch area. Returns it; or, where main raises `BorrowError`, the
     /// warning main prints before it reads each merge against its first parent; or, where main
     /// raises out of the scan (the scratch folder could not be made), why the scan stops.
@@ -96,8 +99,15 @@ impl<'a> Borrowed<'a> {
             .new_dir("a borrowed object store", None)
             .map_err(|error| ReplayError::Failed(format!("a folder for a borrowed object store could not be made: {error}")))?;
         let bare = area.join("repo.git");
-        let scanned = operator.repo.display().to_string();
-        let mut borrowed = Borrowed { objects: GitRepo::new(&bare, operator.git, operator.pass), area, scratch, partial: false, scanned };
+        let borrowed = Borrowed {
+            objects: GitRepo::new(&bare, operator.git, operator.pass),
+            scanned: GitRepo::new(&operator.repo, operator.git, operator.pass),
+            scanned_objects: objects.clone(),
+            area,
+            scratch,
+            store: Cell::new(Store::Unsettled),
+            notices: RefCell::new(Vec::new()),
+        };
         let shown = bare.display().to_string();
         let request = Request::new(None, INIT_BARE.with(&[&format, &shown]));
         if !operator.git.run(&request).is_ok_and(|done| done.succeeded()) {
@@ -105,11 +115,9 @@ impl<'a> Borrowed<'a> {
         }
         git::own(&bare);
         let prepared = (|| -> Result<(), String> {
+            let listed = bare.join("objects").join("info");
+            step(&listed, fs::create_dir_all(&listed))?;
             let common = objects.parent().unwrap_or(&objects);
-            let git = operator.git.program.as_deref().ok_or("no git was found")?;
-            let remote = remote_settings(common, git, &operator.git.folders.empty_hooks).ok_or("its remote could not be written")?;
-            let settings = bare.join("config");
-            step(&settings, OpenOptions::new().append(true).open(&settings).and_then(|mut file| file.write_all(&remote)))?;
             if let Some(shallow) = regular_file(&common.join("shallow"), MOST_SHALLOW_BYTES) {
                 step(&bare.join("shallow"), fs::write(bare.join("shallow"), shallow))?;
             }
@@ -119,52 +127,48 @@ impl<'a> Borrowed<'a> {
             step(&info.join("attributes"), fs::write(info.join("attributes"), attributes))
         })();
         prepared.map_err(|error| unavailable(format!("could not prepare {shown}: {error}")))?;
-        if borrowed.reaches_scanned(FETCH_SCANNED_EVERY_OBJECT.call(), None) {
-            return Ok(borrowed);
-        }
-        remove_partial_packs(&bare.join("objects").join("pack"));
-        let settings = bare.join("config");
-        step(&settings, OpenOptions::new().append(true).open(&settings).and_then(|mut file| file.write_all(&partial_clone_settings())))
-            .map_err(|error| unavailable(format!("could not prepare {shown}: {error}")))?;
-        borrowed.partial = true;
-        borrowed.objects.fetches_missing_objects = true;
-        // A failed fetch leaves each object to arrive when a read asks for it, while the scanned repository answers.
-        if !borrowed.reaches_scanned(FETCH_SCANNED.call(), None) && !borrowed.reaches_scanned(LS_REMOTE_SCANNED.call(), None) {
-            return Err(unavailable(format!("git could not fetch from it into {shown}")));
-        }
         Ok(borrowed)
-    }
-
-    /// Make one call that reaches the scanned repository outside the scan's pass, where a time-out is a failed call.
-    fn reaches_scanned(&self, call: Call, fed: Option<Vec<u8>>) -> bool {
-        GitRepo::new(&self.objects.repo, self.objects.git, None).finished(call, Vec::new(), fed).is_some_and(|done| done.succeeded())
     }
 }
 
-impl Replay for Borrowed<'_> {
-    fn objects(&self) -> &dyn ObjectReads {
-        &self.objects
+impl Borrowed<'_> {
+    /// Settle where the objects come from: a copy of them, else the scanned repository's own files.
+    fn settled(&self) -> Store {
+        if self.store.get() == Store::Unsettled {
+            let store = match copy_every_object(&self.scanned, &self.scanned_objects, &self.objects) {
+                Ok(()) => Store::Copied,
+                Err(why) => self.read_in_place(&why),
+            };
+            self.store.set(store);
+        }
+        self.store.get()
     }
 
-    fn fetch_for_reading(&self, merge: &str, parents: &[String], tree: &str) {
-        if !self.partial {
-            return;
-        }
-        let wanted = blobs_read_for(&self.objects, merge, parents, tree);
-        if wanted.is_empty() {
-            return;
-        }
-        let missing = lacking(&GitRepo::new(&self.objects.repo, self.objects.git, None), &wanted);
-        if !missing.is_empty() {
-            self.reaches_scanned(FETCH_SCANNED_BLOBS.call(), Some(missing.iter().flat_map(|oid| format!("{oid}\n").into_bytes()).collect()));
+    /// Name the scanned repository's object files as this repository's alternates, leaving the notice that says so.
+    fn read_in_place(&self, why: &str) -> Store {
+        let shown = self.scanned.repo.display();
+        let listed = self.objects.repo.join("objects").join("info").join("alternates");
+        let mut alternates = self.scanned_objects.as_os_str().as_encoded_bytes().to_vec();
+        alternates.push(b'\n');
+        match step(&listed, fs::write(&listed, alternates)) {
+            Ok(()) => {
+                self.notice(format!("saw: the objects of {shown} could not be copied ({why}), so the merges were replayed by borrowing them in place"));
+                Store::InPlace
+            }
+            Err(error) => {
+                self.notice(format!("saw: the clean merge could not be replayed for {shown}: could not prepare {}: {error}", self.objects.repo.display()));
+                Store::Unavailable
+            }
         }
     }
 
-    fn unreplayed_warning(&self, merge: &str) -> Option<String> {
-        self.partial.then(|| format!("saw: the clean merge could not be replayed for {}: git could not replay merge {}", self.scanned, first_chars(merge, 12)))
+    /// Leave a notice for the scan to print.
+    fn notice(&self, text: String) {
+        self.notices.borrow_mut().push(text);
     }
 
-    fn merge_tree(&self, first: &str, second: &str) -> Option<AutoMerge> {
+    /// Replay one merge with git, None when git gives no merge.
+    fn replayed(&self, first: &str, second: &str) -> Option<AutoMerge> {
         let done = self.objects.finished(MERGE_TREE.with(&[first, second]), Vec::new(), None)?;
         if !matches!(done.code, Some(0 | 1)) {
             return None;
@@ -184,6 +188,38 @@ impl Replay for Borrowed<'_> {
             conflicted.insert(path.to_string());
         }
         Some(AutoMerge { tree: tree.to_string(), conflicted })
+    }
+}
+
+impl Replay for Borrowed<'_> {
+    fn objects(&self) -> &dyn ObjectReads {
+        &self.objects
+    }
+
+    fn merge_tree(&self, first: &str, second: &str) -> Option<AutoMerge> {
+        match self.settled() {
+            Store::Unsettled | Store::Unavailable => None,
+            Store::InPlace => self.replayed(first, second),
+            Store::Copied => {
+                if let Some(merged) = self.replayed(first, second) {
+                    return Some(merged);
+                }
+                if holds_every(&self.objects, &[first, second]) {
+                    return None;
+                }
+                let store = self.read_in_place(&format!("the copy lacks {first} or {second}"));
+                self.store.set(store);
+                let merged = (store == Store::InPlace).then(|| self.replayed(first, second)).flatten();
+                if merged.is_none() {
+                    self.notice(format!("saw: the clean merge could not be replayed for {}: git merged no tree for {first} and {second}", self.scanned.repo.display()));
+                }
+                merged
+            }
+        }
+    }
+
+    fn notices(&self) -> Vec<String> {
+        self.notices.take()
     }
 }
 

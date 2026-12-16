@@ -60,7 +60,7 @@ const LOCATION_VARS: &[&str] = &[
 ];
 const CONFIG_INJECTION_PREFIXES: &[&str] = &["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"];
 const ISOLATION_VARS: &[&str] = &["GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"];
-const STORED_VIEW: &[(&str, &str)] = &[("GIT_NO_REPLACE_OBJECTS", "1"), (NO_LAZY_FETCH, "1")];
+const STORED_VIEW: &[(&str, &str)] = &[("GIT_NO_REPLACE_OBJECTS", "1"), ("GIT_NO_LAZY_FETCH", "1")];
 pub const GOVERN_ACTIVATION: &[&str] = &["SAW_GOVERN_SYSTEM", "SAW_GOVERN_HOLDING"];
 pub const SAW_HOOK_DISABLED: &str = "SAW_HOOK_DISABLED";
 
@@ -236,22 +236,6 @@ pub fn child_env(
         out.insert("GIT_CEILING_DIRECTORIES".into(), parent.as_os_str().to_os_string());
     }
     out
-}
-
-const LOCAL_TRANSPORT: &str = "file";
-const NO_LAZY_FETCH: &str = "GIT_NO_LAZY_FETCH";
-
-/// Build the options that let a command fetch from a repository on this machine.
-pub fn local_fetch_options() -> [OsString; 2] {
-    ["-c".into(), format!("protocol.{LOCAL_TRANSPORT}.allow=always").into()]
-}
-
-/// Let a command fetch from a repository on this machine, its reads fetching what they lack when asked.
-pub fn fetching_locally(env: &mut BTreeMap<OsString, OsString>, reads_fetch_what_they_lack: bool) {
-    env.insert("GIT_ALLOW_PROTOCOL".into(), LOCAL_TRANSPORT.into());
-    if reads_fetch_what_they_lack {
-        env.remove(OsStr::new(NO_LAZY_FETCH));
-    }
 }
 
 /// Return the path that reads as empty on this system.

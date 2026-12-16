@@ -121,7 +121,7 @@ pub fn merge_evidence<P>(
         return Ok(MergeEvidence::default());
     }
     if parents.len() != 2 {
-        return flag(history.objects(), None, merge, &parents, &parents[0], None, checks, budget);
+        return flag(history.objects(), merge, &parents, &parents[0], None, checks, budget);
     }
     let made;
     let replay = match replay {
@@ -140,25 +140,21 @@ pub fn merge_evidence<P>(
     };
     let merged = replay.and_then(|replay| {
         let merged = replay.merge_tree(&parents[0], &parents[1]);
-        if merged.is_none()
-            && let Some(warning) = replay.unreplayed_warning(merge)
-        {
-            unreplayed(warning);
-        }
+        replay.notices().into_iter().for_each(unreplayed);
         merged.map(|merged| (replay, merged))
     });
     match merged {
-        Some((replay, merged)) => flag(replay.objects(), Some(replay), merge, &parents, &merged.tree, Some(&merged.conflicted), checks, budget),
-        None => flag(history.objects(), None, merge, &parents, &parents[0], None, checks, budget),
+        Some((replay, merged)) => flag(replay.objects(), merge, &parents, &merged.tree, Some(&merged.conflicted), checks, budget),
+        None => flag(history.objects(), merge, &parents, &parents[0], None, checks, budget),
     }
 }
 
-/// Read the corroborated paths a merge changed against a base tree, and the payloads they carry,
-/// after the replay the tree came from, if any, fetches at once what the read asks for.
-#[allow(clippy::too_many_arguments)]
+/// Read the corroborated paths a merge changed against a base tree, and the payloads they carry.
+/// Takes the repository the base tree is read in, the merge, its parents, the base tree, the paths
+/// that conflicted (None when unknown), the checks and the budget. Returns the evidence, or why
+/// the merge could not be read.
 fn flag<P>(
     reads: &dyn ObjectReads,
-    replay: Option<&dyn Replay>,
     merge: &str,
     parents: &[String],
     base_tree: &str,
@@ -169,9 +165,6 @@ fn flag<P>(
     let Some(deviating) = reads.changed_paths(base_tree, merge, "AM") else {
         return Err(Unread(format!("what {} changes", first_chars(merge, 12))).into());
     };
-    if let Some(replay) = replay.filter(|_| !deviating.is_empty()) {
-        replay.fetch_for_reading(merge, parents, base_tree);
-    }
     let mut evidence = MergeEvidence::default();
     for path in &deviating {
         let path_conflicted = conflicted.is_none_or(|conflicted| conflicted.contains(path));

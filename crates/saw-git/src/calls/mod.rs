@@ -50,13 +50,12 @@ pub struct Shape {
     git_dir: bool,
     settings: Settings,
     feed: Feed,
-    fetches_locally: bool,
     saw_settings: bool,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, fetches_locally: false, saw_settings: false }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -85,10 +84,6 @@ impl Shape {
 
     const fn fed(self, feed: Feed) -> Shape {
         Shape { feed, ..self }
-    }
-
-    const fn fetching_locally(self) -> Shape {
-        Shape { fetches_locally: true, ..self }
     }
 
     const fn given_saw_settings(self) -> Shape {
@@ -123,11 +118,6 @@ impl Shape {
     /// What the call reads on its input.
     pub fn feed(&self) -> Feed {
         self.feed
-    }
-
-    /// Whether the call fetches from a repository on this machine.
-    pub fn fetches_locally(&self) -> bool {
-        self.fetches_locally
     }
 
     /// Whether the call takes the settings saw gives it through its environment.

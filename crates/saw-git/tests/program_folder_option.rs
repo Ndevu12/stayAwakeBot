@@ -39,15 +39,8 @@ fn filled(shape: &'static Shape) -> Call {
     shape.with(&values)
 }
 
-fn owned_repository() -> &'static Path {
-    let repo = Path::new("/nonexistent/owned-repo.git");
-    saw_git::own(repo);
-    repo
-}
-
 fn request_for(shape: &'static Shape) -> Request<'static> {
     let place = (shape.context().place() == Where::AnyRepository && !shape.reads_a_settings_file()).then_some(Path::new("/nonexistent/repo"));
-    let place = if shape.fetches_locally() { Some(owned_repository()) } else { place };
     let mut request = Request::new(place, filled(shape));
     if shape.reads_a_settings_file() {
         request.settings_file = Some(Path::new("/nonexistent/config"));
