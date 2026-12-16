@@ -7,7 +7,7 @@ import shutil
 import unittest
 
 from stayawake.bots.security.harden import settings as editorsettings
-from tests.support.harden_homes import HardenHomeCase, stopped_or
+from tests.support.harden_homes import HardenHomeCase, stopped_or, tree_of
 
 PLACED = """{
   "task.allowAutomaticTasks": "off",
@@ -19,6 +19,12 @@ PLACED = """{
 
 def change(path, key, at, was):
     return {"path": str(path), "key": key, "at": at, "was": was}
+
+
+def nested_record(settings, depth):
+    """Write a record whose first entry is a list nested `depth` deep, beside one change to put back."""
+    entry = json.dumps(change(settings, "task.allowAutomaticTasks", ["task.allowAutomaticTasks"], '"on"'))
+    return '{"version": 1, "entries": [' + "[" * depth + "]" * depth + ", " + entry + "]}"
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix")
@@ -51,7 +57,8 @@ class TakingTheEditorControlsBackMatchesMain(HardenHomeCase):
             "not json": "{nope",
             "byte order mark": '﻿{"version": 1, "entries": []}',
             "not utf-8": b'{"version": 1, "entries": ["\xff"]}',
-            "too deep": "[" * 100000 + "]" * 100000,
+            "nested 990 deep": nested_record(settings, 990),
+            "nested 3000 deep": nested_record(settings, 3000),
         }
 
     def each_record(self, check):
@@ -83,6 +90,17 @@ class TakingTheEditorControlsBackMatchesMain(HardenHomeCase):
         self.record({"version": 1, "entries": [change(odd, key, [key], '"on"'), change(unnamable, key, [key], '"on"'),
                                                change(odd, "security.workspace.trust.startupPrompt", None, None)]})
         self.take_back()
+
+    def test_a_record_deeper_than_main_reads_is_put_back_as_a_shallow_one(self):
+        """A record nested past main's own stack is put back exactly like the same record shallow."""
+        done = []
+        for depth in (1, 100000):
+            for child in self.home.iterdir():
+                shutil.rmtree(child) if child.is_dir() else child.unlink()
+            self.record(nested_record(self.placed(), depth))
+            done.append((self.probe({"ask": "take_back", "env": self.environment}), tree_of(self.home)))
+        self.assertEqual(done[1], done[0])
+        self.assertEqual(len(done[0][0]["restored"]), 1)
 
     def test_the_editor_part_of_take_back_on_each_record(self):
         self.each_record(self.take_back)
