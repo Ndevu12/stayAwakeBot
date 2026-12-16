@@ -102,19 +102,33 @@ pub fn make_pass(needs: PassNeeds<'_>) -> (u8, Vec<PassEvent>) {
 
     let mut ending = None;
     let mut outcome = StopOutcome::default();
+    let mut table_unread = false;
     if !identified.is_empty() {
+        let judged: Vec<HeldCode> = identified.iter().map(|live| held_code((*live).clone())).collect();
         let mut find_confirmed = || -> Result<Vec<HeldCode>, ()> {
-            let findings = finder.find(&look()).map_err(|_| ())?;
+            let snapshot = look();
+            if !snapshot.supported || snapshot.processes.is_empty() {
+                table_unread = true;
+                return Ok(Vec::new());
+            }
+            let findings = finder.find(&snapshot).map_err(|_| ())?;
             not_all_graded |= !findings.not_graded.is_empty();
-            Ok(findings.found.into_iter().filter(|live| live.confirmed).map(held_code).collect())
+            let mut found: Vec<HeldCode> = findings.found.into_iter().filter(|live| live.confirmed).map(held_code).collect();
+            for earlier in &judged {
+                if !found.iter().any(|item| item.pid == earlier.pid) && still_running(&snapshot, earlier) {
+                    found.push(earlier.clone());
+                }
+            }
+            Ok(found)
         };
         let capture = Capture { folder: &capture_folder, stamp: &capture_stamp };
         let Ok(done) = stop_live_code(&mut find_confirmed, control, &protected, own_account, &capture) else {
             return (INCOMPLETE, vec![PassEvent::PassFailed]);
         };
         ending = Some(done);
-        let after = look_again(look, finder);
-        outcome = what_the_stop_did(&identified, after.as_deref());
+        let after = running_after(look);
+        table_unread |= after.is_none();
+        outcome = what_the_stop_did(&identified, after.as_ref());
     }
 
     let ended_something = ending.as_ref().is_some_and(|done| done.ended > 0);
@@ -141,13 +155,16 @@ pub fn make_pass(needs: PassNeeds<'_>) -> (u8, Vec<PassEvent>) {
     if !remembered {
         events.push(PassEvent::NotRemembered);
     }
+    if table_unread {
+        events.push(PassEvent::NotRead);
+    }
     if not_all_graded {
         events.push(PassEvent::PassFailed);
     }
     if events.is_empty() {
         events.push(PassEvent::Quiet);
     }
-    if unfinished || !remembered || not_all_graded {
+    if unfinished || !remembered || not_all_graded || table_unread {
         return (INCOMPLETE, events);
     }
     (if identified.is_empty() { CLEAN } else { FINDINGS }, events)
@@ -166,20 +183,26 @@ fn held_code(live: LiveCode) -> HeldCode {
     HeldCode { pid: live.process.pid, identity: live.process.identity, code: live.code, program, confirmed: live.confirmed }
 }
 
-/// Look again for identified code after a stop, none for a table that could not be read.
-fn look_again(look: &mut dyn FnMut() -> Snapshot, finder: &mut LiveCodeFinder) -> Option<Vec<LiveCode>> {
+/// Tell whether the process a piece of code was judged in still runs: the same pid and start.
+fn still_running(snapshot: &Snapshot, judged: &HeldCode) -> bool {
+    let Some(known) = &judged.identity else { return false };
+    snapshot.processes.iter().any(|process| process.identity.as_ref().is_some_and(|now| !now.zombie && now.pid == known.pid && now.start_time == known.start_time))
+}
+
+/// Read which processes run after a stop, by pid and start, none for a table that could not be read.
+fn running_after(look: &mut dyn FnMut() -> Snapshot) -> Option<BTreeSet<(u32, Option<i64>)>> {
     let snapshot = look();
     if !snapshot.supported || snapshot.processes.is_empty() {
         return None;
     }
-    Some(finder.find(&snapshot).ok()?.found.into_iter().filter(|live| live.confirmed).collect())
+    let alive = snapshot.processes.iter().filter(|process| !process.identity.as_ref().is_some_and(|identity| identity.zombie));
+    Some(alive.map(|process| (process.pid, process.identity.as_ref().map(|identity| identity.start_time))).collect())
 }
 
-/// Compare the identified processes before a stop with those after it, matching each by pid and
-/// start time: code restarted in a new process counts as ended.
-fn what_the_stop_did(identified: &[&LiveCode], after: Option<&[LiveCode]>) -> StopOutcome {
-    let Some(after) = after else { return StopOutcome::default() };
-    let later: BTreeSet<(u32, Option<i64>)> = after.iter().map(process_identity).collect();
+/// Compare the identified processes before a stop with every process after it, matching each by pid
+/// and start time whatever it now runs: code restarted in a new process counts as ended.
+fn what_the_stop_did(identified: &[&LiveCode], after: Option<&BTreeSet<(u32, Option<i64>)>>) -> StopOutcome {
+    let Some(later) = after else { return StopOutcome::default() };
     let mut outcome = StopOutcome::default();
     let mut gone = BTreeSet::new();
     for live in identified {

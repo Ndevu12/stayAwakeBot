@@ -212,6 +212,23 @@ class WatchPassMatchesMain(unittest.TestCase):
         self.assertEqual(self.main_pass(self.home("main", None), request)["lines"], SENTENCE_FOR["quiet"])
         self.assertEqual(self.rust_pass(self.home("rust", None), request)["lines"], SENTENCE_FOR["unnamed"])
 
+    def test_a_table_unread_during_the_stop_leaves_the_pass_incomplete(self):
+        unread = table(supported=False)
+        for tables in ([table(process(10, IDENTIFIED)), unread], [table(process(10, IDENTIFIED))] * 3 + [unread]):
+            with self.subTest(len(tables)):
+                rust = self.rust_pass(self.home("rust", None), {"now": NOW, "tables": tables})
+                shutil.rmtree(self.root / "rust")
+                self.assertEqual(rust["status"], exitcodes.INCOMPLETE)
+                self.assertNotIn(SENTENCE_FOR["quiet"], rust["lines"])
+                self.assertIn(SENTENCE_FOR["not-read"], rust["lines"])
+
+    def test_a_process_that_rewrites_its_arguments_is_still_the_judged_one(self):
+        rewritten = table(process(10, argv=["sleep", "60"]))
+        rust = self.rust_pass(self.home("rust", None), {"now": NOW, "tables": [table(process(10, IDENTIFIED)), rewritten]})
+        self.assertEqual(rust["calls"][:2], [["freeze", 10], ["end", 10]])
+        self.assertIn(SENTENCE_FOR["left"], rust["lines"])
+        self.assertEqual(rust["status"], exitcodes.INCOMPLETE)
+
     def test_a_full_record_keeps_the_newest_of_each_kind(self):
         rows = {f"k{index:04}": {"first": "2026-01-01T00:00:00+00:00", "last": f"2026-{1 + index % 12:02}-01T00:00:00+00:00",
                                  "times": 1, "identified": index % 3 == 0, "ended": 0, "last_ended": ""} for index in range(1700)}
