@@ -84,8 +84,8 @@ pub fn snapshot() -> Snapshot {
     Snapshot::empty(false)
 }
 
-/// Return every running process as `snapshot` does, each one handed code held so that no later
-/// process on its pid can be taken for it: on Linux through a pidfd opened before it is read.
+/// Return every running process, like `snapshot`, each one handed code held by a pidfd opened
+/// before it is read on Linux: no later process on its pid can be taken for it.
 pub fn snapshot_holding_code() -> Snapshot {
     #[cfg(target_os = "linux")]
     {

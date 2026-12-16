@@ -1,5 +1,5 @@
-//! Holds a process by a pidfd on Linux, so a signal or a wait reaches that process and never a later
-//! one given its pid.
+//! Holds a process by a pidfd on Linux: a signal or a wait through it reaches that process and never
+//! a later one given its pid.
 
 #[cfg(target_os = "linux")]
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};

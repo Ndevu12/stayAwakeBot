@@ -1,6 +1,5 @@
-//! A signal reaches only the process that was judged: through its hold, never to a later process
-//! given the same pid, start and account, and a process with no hold is refused. Nothing is
-//! signalled: the delivery is a stand-in that notes where each signal would go.
+//! A signal reaches the judged process only through its hold, never a later one on its pid, and an
+//! unheld process is refused. The delivery is a stand-in: nothing is signalled.
 
 #![cfg(target_os = "linux")]
 
@@ -18,7 +17,7 @@ fn judged(held: bool) -> Identity {
     Identity { pid: 4242, ppid: 1, uid: 501, start_time: 7, zombie: false, held_uids: Vec::new(), hold: Hold { pidfd, ..Hold::default() } }
 }
 
-/// The pid now names a process with the same start and account as the judged one.
+/// The pid now names a process with the judged one's start and account.
 fn same_looking(pid: u32) -> (Option<Identity>, Reading) {
     (Some(Identity { pid, hold: Hold::default(), ..judged(false) }), Reading::Running)
 }
