@@ -65,7 +65,7 @@ fn still(known: &Identity) -> Option<Outcome> {
 #[cfg(unix)]
 #[derive(Debug, Clone, Copy)]
 pub enum Target<'a> {
-    #[cfg(target_os = "linux")]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Held(&'a std::os::fd::OwnedFd),
     Pid(u32),
 }
@@ -104,6 +104,8 @@ fn deliver(target: Target<'_>, signal: i32) -> Result<(), i32> {
     match target {
         #[cfg(target_os = "linux")]
         Target::Held(pidfd) => super::hold::signal_held(pidfd, signal),
+        #[cfg(not(target_os = "linux"))]
+        Target::Held(_) => Err(libc::ENOSYS),
         // SAFETY: kill takes a process id and a signal number and touches no memory.
         Target::Pid(pid) => match unsafe { libc::kill(pid as libc::pid_t, signal) } {
             0 => Ok(()),
