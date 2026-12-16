@@ -23,7 +23,7 @@ impl Folder {
 
     /// Remove as `remove_on_one_device` does, naming mounts only by the given readers. Refused,
     /// with nothing removed, where mounts have identities and none names this folder's.
-    pub fn remove_on_one_device_with(&self, name: &OsStr, device: u64, mounts: &BTreeSet<PathBuf>, where_: &Path, readers: MountIdReaders) -> bool {
+    pub fn remove_on_one_device_with(&self, name: &OsStr, device: u64, mounts: &BTreeSet<PathBuf>, where_: &Path, readers: MountIdReaders<'_>) -> bool {
         let mount = mount_id(self.0.as_raw_fd(), readers);
         if MOUNTS_ARE_NAMED && mount.is_none() {
             return false;
@@ -39,7 +39,7 @@ struct Bounds<'a> {
     device: u64,
     mounts: &'a BTreeSet<PathBuf>,
     mount: Option<u64>,
-    readers: MountIdReaders,
+    readers: MountIdReaders<'a>,
 }
 
 /// A folder being emptied: its name in its parent, its identity, and the entries still to remove.
