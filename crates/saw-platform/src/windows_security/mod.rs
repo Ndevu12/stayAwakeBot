@@ -31,8 +31,7 @@ pub fn administrator() -> bool {
     false
 }
 
-/// Grade who holds a lock. Takes the owner's account and the account saw acts for. Returns `root`,
-/// `self` or `other`.
+/// Grade who holds a lock, against the account saw acts for: `root`, `self` or `other`.
 pub fn grade(owner: Option<&str>, acting: Option<&str>) -> &'static str {
     let Some(owner) = owner.filter(|o| !o.is_empty()) else { return "other" };
     if same_account(owner, SYSTEM) || same_account(owner, ADMINISTRATORS) {
@@ -55,7 +54,7 @@ pub fn trusted_owner(owner: Option<&str>, acting: Option<&str>, elevated: bool) 
 }
 
 /// Tell whether only a trusted account could have put a link where it is: the link and its folder
-/// have trusted owners, and no one else may add, delete or re-own entries in that folder.
+/// belong to trusted owners, and nobody else may add, delete or re-own entries in that folder.
 pub fn placed_by_trusted(link_owner: Option<&str>, folder_owner: Option<&str>, folder_list: Option<&[Option<AccessEntry>]>, acting: Option<&str>, elevated: bool) -> bool {
     if !(trusted_owner(link_owner, acting, elevated) && trusted_owner(folder_owner, acting, elevated)) {
         return false;
@@ -75,7 +74,7 @@ pub fn current_sid() -> Option<String> {
     None
 }
 
-/// Return who owns a path, or none. Takes the path.
+/// Return who owns a path, or none.
 pub fn owner_sid(path: &Path) -> Option<String> {
     #[cfg(windows)]
     return platform::owner_sid(path);
@@ -86,8 +85,7 @@ pub fn owner_sid(path: &Path) -> Option<String> {
     }
 }
 
-/// Tell whether an account is locked out of adding or removing anything in a folder. Takes the
-/// folder and the account.
+/// Tell whether an account is locked out of adding or removing anything in a folder.
 pub fn write_denied(path: &Path, sid: &str) -> bool {
     #[cfg(windows)]
     return platform::named_access_list(path).is_some_and(|entries| access_list::denies_writes(&entries, sid));

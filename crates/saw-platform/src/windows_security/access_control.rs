@@ -21,8 +21,8 @@ fn run_access_control(argv: &[String], runner: &dyn Runner, program: Option<&Pat
     matches!(runner.run(&command, None), Ok(Some(0)))
 }
 
-/// Lock a folder against an account. Takes the folder, the account, the runner and the
-/// access-control program when it is given. Returns whether reading it back shows the lock.
+/// Lock a folder against an account, through the given access-control program or the system's. True
+/// when reading it back shows the lock.
 pub fn deny_writes(path: &Path, sid: &str, runner: &dyn Runner, program: Option<&Path>) -> bool {
     if sid.is_empty() {
         return false;
@@ -31,8 +31,7 @@ pub fn deny_writes(path: &Path, sid: &str, runner: &dyn Runner, program: Option<
     run_access_control(&argv, runner, program) && write_denied(path, sid)
 }
 
-/// Remove a folder's lock against an account. Takes the folder, the account, the runner and the
-/// access-control program when it is given. Returns whether reading it back shows it gone.
+/// Remove a folder's lock against an account. True when reading it back shows it gone.
 pub fn allow_writes(path: &Path, sid: &str, runner: &dyn Runner, program: Option<&Path>) -> bool {
     if sid.is_empty() {
         return false;
@@ -41,13 +40,12 @@ pub fn allow_writes(path: &Path, sid: &str, runner: &dyn Runner, program: Option
     run_access_control(&argv, runner, program) && !write_denied(path, sid)
 }
 
-/// Give a folder to the Administrators group. Returns whether reading it back shows that owner.
+/// Give a folder to the Administrators group. True when reading it back shows that owner.
 pub fn give_to_administrators(path: &Path, runner: &dyn Runner, program: Option<&Path>) -> bool {
     give_to(path, ADMINISTRATORS, runner, program)
 }
 
-/// Give an entry to an account. Takes the entry, the account, the runner and the access-control
-/// program when it is given. Returns whether reading it back shows that owner.
+/// Give an entry to an account. True when reading it back shows that owner.
 pub fn give_to(path: &Path, sid: &str, runner: &dyn Runner, program: Option<&Path>) -> bool {
     if sid.is_empty() {
         return false;

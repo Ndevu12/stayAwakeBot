@@ -1,6 +1,5 @@
-//! On Windows, a held folder answers for itself, is settled and deleted where it was renamed to,
-//! removes what is under it on one volume deleting a junction itself, refuses a junction on the way
-//! or at its name, and an entry is handed to an account and read back, as main's Windows folders do.
+//! On Windows, a held folder answers for itself, is settled and deleted where it was renamed to, removes
+//! what is under it on one volume, refuses a junction, and an entry is handed to an account and back.
 
 #![cfg(windows)]
 

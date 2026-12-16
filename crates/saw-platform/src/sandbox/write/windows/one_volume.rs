@@ -43,9 +43,8 @@ impl VolumeEntries for WindowsVolume {
 }
 
 impl Folder {
-    /// Remove an entry of this folder and everything under it on a volume: a link or junction
-    /// itself, never what it points to, and never a folder on another volume. The mount points and
-    /// folder path macOS and Linux use are not needed here. True when the entry is gone.
+    /// Remove an entry of this folder and everything under it on a volume, a link or junction itself
+    /// and never a folder on another volume. True when the entry is gone.
     pub fn remove_on_one_device(&self, name: &OsStr, device: u64, _mounts: &BTreeSet<PathBuf>, _where: &Path) -> bool {
         self.child(name).is_ok_and(|path| remove_on_one_volume(&WindowsVolume, &path, device))
     }

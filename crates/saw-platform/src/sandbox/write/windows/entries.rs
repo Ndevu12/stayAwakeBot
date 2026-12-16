@@ -106,8 +106,8 @@ pub(super) fn names_of(held: &File) -> io::Result<Vec<OsString>> {
         let start = buffer.as_ptr().cast::<u8>();
         let mut offset = 0usize;
         loop {
-            // SAFETY: the system wrote whole records into the buffer, each at the offset the one
-            // before it names, so the header at `offset` lies inside it.
+            // SAFETY: the system wrote whole records into the buffer, each at the offset named by the
+            // record ahead of it, and the header at `offset` lies inside it.
             let entry = unsafe { std::ptr::read_unaligned(start.add(offset).cast::<FILE_FULL_DIR_INFO>()) };
             let length = entry.FileNameLength as usize;
             let mut name = vec![0u16; length / 2];

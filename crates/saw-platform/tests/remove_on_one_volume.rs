@@ -1,7 +1,5 @@
-//! A removal on one volume deletes a link itself and everything else under the entry on that volume,
-//! at any depth, and refuses, keeping the folders above, any folder on another volume, any folder
-//! that changed between its look and its opening, and anything the system would not open, list or
-//! delete. The system calls are a tree in memory, as Windows answers them.
+//! A removal on one volume deletes a link itself and the rest at any depth, and refuses another volume,
+//! a swapped folder, and anything not opened, listed or deleted, over a tree held in memory.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};

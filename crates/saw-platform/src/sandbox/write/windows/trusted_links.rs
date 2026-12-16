@@ -1,5 +1,4 @@
-//! Follows a symbolic link at a written file's name on Windows, only where a trusted account placed
-//! it, as main's writer does.
+//! Follows a symbolic link at a written file's name on Windows, only where a trusted account placed it.
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -20,9 +19,8 @@ enum LinkAt {
     Trusted(PathBuf),
 }
 
-/// Open the folder a file is named in, following a trusted symbolic link at the file's own name.
-/// Takes the file, whether to make missing folders and their mode. Returns the open folder and the
-/// name in it, or why they were not opened.
+/// Open the folder a file is named in, and the name in it, following a trusted symbolic link at the
+/// file's own name.
 pub fn open_parent(where_: &Path, create: bool, mode: u32) -> Result<(Folder, OsString), WriteError> {
     let parent = where_.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let mut folder = open_folder(parent, create, mode)?;

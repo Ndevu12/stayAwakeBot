@@ -1,5 +1,5 @@
-//! Removes an entry and everything under it on one volume, never following a link and never entering
-//! a folder on another volume, at any depth, through the system calls it is given.
+//! Removes an entry and everything under it on one volume, never following a link, at any depth,
+//! through the system calls it is given.
 
 use std::ffi::OsString;
 use std::io;
@@ -72,9 +72,8 @@ fn visit<E: VolumeEntries>(entries: &E, path: PathBuf, volume: u64) -> Visit<E::
     Visit::Entered(Level { path, held, left: names.into_iter(), complete: true })
 }
 
-/// Remove an entry and everything under it on a volume: a link or junction itself, never what it
-/// points to, and never a folder on another volume or one that changed between a look and its
-/// opening. Every folder on the way stays held until it is emptied. True when the entry is gone.
+/// Remove an entry and everything under it on a volume: a link itself, never a folder on another
+/// volume or one that changed between a look and its opening. True when the entry is gone.
 pub fn remove_on_one_volume<E: VolumeEntries>(entries: &E, path: &Path, volume: u64) -> bool {
     let mut levels = match visit(entries, path.to_path_buf(), volume) {
         Visit::Finished(removed) => return removed,
