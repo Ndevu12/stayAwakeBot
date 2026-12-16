@@ -1,0 +1,104 @@
+"""The Rust takes the editor controls back as main does: `saw harden --take-back --ide` prints, exits
+and leaves the settings files, the record and the given-back note exactly as main's, and the editor
+part of `saw harden --take-back` puts back the same settings and keeps the same record."""
+import os
+import shutil
+import unittest
+
+from stayawake.bots.security.harden import settings as editorsettings
+from tests.support.harden_homes import HardenHomeCase, stopped_or
+
+PLACED = """{
+  "task.allowAutomaticTasks": "off",
+  "chat.tools.terminal.autoApprove": {"rm": false, "curl": {"approve": false}},
+  "security.workspace.trust.startupPrompt": "always"
+}
+"""
+
+
+def change(path, key, at, was):
+    return {"path": str(path), "key": key, "at": at, "was": was}
+
+
+@unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix")
+class TakingTheEditorControlsBackMatchesMain(HardenHomeCase):
+
+    def placed(self, mode=0o644):
+        return self.editor("Code", PLACED, mode)
+
+    def records(self):
+        """Each record a take-back may meet, by name."""
+        settings = self.placed()
+        return {
+            "every kind of change": {"version": 1, "entries": [
+                change(settings, "task.allowAutomaticTasks", ["task.allowAutomaticTasks"], '"on"'),
+                change(settings, "chat.tools.terminal.autoApprove.rm", ["chat.tools.terminal.autoApprove", "rm"], "true"),
+                change(settings, "curl.approve", ["chat.tools.terminal.autoApprove", "curl", "approve"], "true"),
+                change(settings, "security.workspace.trust.startupPrompt", ["security.workspace.trust.startupPrompt"], None)]},
+            "only restored": {"version": 1, "entries": [change(settings, "task.allowAutomaticTasks", None, '"on"')]},
+            "none": {"version": 1, "entries": []},
+            "already back": {"version": 1, "entries": [change(settings, "task.allowAutomaticTasks", ["task.allowAutomaticTasks"], '"off"')]},
+            "file gone": {"version": 1, "entries": [change(self.home / "gone.json", "a", ["a"], "1")]},
+            "odd entries": {"version": 1, "entries": [
+                "text", {"path": 5, "key": "k", "was": "1"}, change(settings, "n", [7], 5), change(settings, "x", ["x"], [1, {"a": None}]),
+                change(settings, "deep", ["a", "b", "c", "d"], "1"), change(settings, "", [], "true"),
+                change(settings, "big", ["big"], None) | {"extra": [10 ** 30, 1e-7, "é"]}]},
+            "a literal where one is": {"version": 1, "entries": [change(settings, "task.allowAutomaticTasks", ["task.allowAutomaticTasks"], 5)]},
+            "a member where one is": {"version": 1, "entries": [change(settings, "rm", ["chat.tools.terminal.autoApprove", "rm"], True)]},
+            "entries not a list": {"version": 1, "entries": {"a": 1}},
+            "a list": [1],
+            "not json": "{nope",
+            "byte order mark": '﻿{"version": 1, "entries": []}',
+            "not utf-8": b'{"version": 1, "entries": ["\xff"]}',
+            "too deep": "[" * 100000 + "]" * 100000,
+        }
+
+    def each_record(self, check):
+        for name, document in self.records().items():
+            with self.subTest(name):
+                for child in self.home.iterdir():
+                    shutil.rmtree(child) if child.is_dir() else child.unlink()
+                shutil.rmtree(self.root / "prepared", ignore_errors=True)
+                self.placed()
+                self.record(document)
+                check()
+
+    def take_back(self):
+        def main():
+            back = editorsettings.take_back()
+            return {"restored": back.restored, "kept": back.kept, "failed": back.failed,
+                    "unreadable_record": back.unreadable_record, "record_not_updated": back.record_not_updated,
+                    "done": back.done}
+        self.assert_same(lambda: stopped_or(self.in_main(main)),
+                         lambda: stopped_or(self.probe({"ask": "take_back", "env": self.environment})))
+
+    def test_the_editor_part_of_take_back_on_each_record(self):
+        self.each_record(self.take_back)
+
+    def test_take_back_ide_on_each_record(self):
+        self.each_record(lambda: self.assert_command_same(["harden", "--take-back", "--ide"]))
+
+    def test_take_back_ide_with_no_record_and_no_editor(self):
+        self.assert_command_same(["harden", "--take-back", "--ide", "--no-stream"])
+
+    def test_take_back_ide_keeps_the_mode_of_each_settings_file(self):
+        settings = self.placed(0o640)
+        self.record({"version": 1, "entries": [change(settings, "task.allowAutomaticTasks", ["task.allowAutomaticTasks"], '"on"')]})
+        self.assert_command_same(["harden", "--take-back", "--ide"])
+
+    def test_take_back_ide_when_the_note_cannot_be_written(self):
+        self.placed()
+        (self.home / ".local/state/saw/editor-controls-given-back").mkdir(parents=True)
+        self.assert_command_same(["harden", "--take-back", "--ide"])
+
+    def test_take_back_ide_when_the_record_is_a_folder(self):
+        (self.home / ".local/state/saw/editor-changes.json").mkdir(parents=True)
+        self.assert_command_same(["harden", "--take-back", "--ide"])
+
+    def test_ide_without_take_back_is_refused(self):
+        main = self.assert_command_same(["harden", "--ide"])
+        self.assertEqual(main[0]["status"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

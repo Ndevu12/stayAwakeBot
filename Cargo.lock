@@ -149,6 +149,7 @@ dependencies = [
  "saw-engine",
  "saw-model",
  "saw-platform",
+ "saw-utils",
 ]
 
 [[package]]

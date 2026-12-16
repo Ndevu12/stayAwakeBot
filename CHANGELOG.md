@@ -20,6 +20,8 @@ reader, not the mechanism or the weakness it closed.
   verdict, and the command to retry.
 
 ### Changed
+- `saw harden --take-back --ide` now runs in the single `saw` program; the editor settings it
+  puts back, the ones it leaves for `saw audit`, and what it prints are the same as before.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
   merge commit to the merge and its conflict resolution, and to make any other change in its own
   commit after it, so their merges are not reported as forged.

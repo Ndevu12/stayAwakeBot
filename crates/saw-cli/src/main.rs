@@ -6,6 +6,7 @@ use std::sync::Arc;
 use saw_cli::arguments::{self, Outcome, Parsed};
 use saw_cli::commands;
 use saw_cli::commands::db::{self, DbRun};
+use saw_cli::commands::harden::{self, HardenRun};
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
@@ -40,10 +41,14 @@ fn main() -> ExitCode {
         }
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "db" => run_db(&parsed),
         Ok(Outcome::Run(parsed)) if command_name(&parsed) == "scan" => run_scan(&parsed),
-        Ok(Outcome::Run(_)) => {
+        Ok(Outcome::Run(parsed)) => match command_name(&parsed) {
+            "harden" => run_harden(&parsed),
+            _ => None,
+        }
+        .unwrap_or_else(|| {
             eprintln!("saw: this command is not yet available in this build");
             ExitCode::from(NOT_PORTED)
-        }
+        }),
         Err(refused) => {
             let path: Vec<String> = refused.prog.split(' ').skip(1).map(String::from).collect();
             let (command, prog) = commands::command_at(&commands::root(), &path);
@@ -74,6 +79,17 @@ fn run_db(parsed: &Parsed) -> ExitCode {
     let exports = OsvExports { environment: process_environment() };
     let needs = DbRun { environment: &environment, now, exports: &exports };
     ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
+}
+
+/// Run a `saw harden` command line with the system's environment, none for a form not built yet.
+fn run_harden(parsed: &Parsed) -> Option<ExitCode> {
+    let environment = Environment::from_process();
+    let needs = HardenRun {
+        environment: &environment,
+        output_is_terminal: StandardStream::Output.is_terminal(),
+        error_is_terminal: StandardStream::Error.is_terminal(),
+    };
+    harden::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()).map(ExitCode::from)
 }
 
 /// Run a `saw scan` command line with the system's environment and clock.
