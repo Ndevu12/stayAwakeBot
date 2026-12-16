@@ -7,6 +7,7 @@ pub mod advisory_update;
 mod allowlist_shape;
 mod build_identity;
 mod config_file;
+mod config_usable;
 mod fingerprint;
 mod github_accounts;
 mod options;
@@ -21,6 +22,7 @@ use saw_utils::data_value::Value;
 
 pub use advisory_database::AdvisoryDatabase;
 pub use allowlist_shape::ALLOWLIST_SHAPE;
+pub use config_usable::config_usable;
 pub use build_identity::{BuildIdentity, this_target};
 pub use fingerprint::PolicyFingerprint;
 pub use github_accounts::GithubAccounts;

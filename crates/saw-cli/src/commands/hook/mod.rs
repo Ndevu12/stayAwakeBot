@@ -4,6 +4,7 @@ mod install;
 mod repair;
 mod run;
 pub mod run_event;
+pub mod show_status;
 mod status;
 mod uninstall;
 
