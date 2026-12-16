@@ -1,0 +1,120 @@
+"""saw-act deletes a known worm's staging kit where a denial goes as main's remove_kit does: the same
+answers, the same record of the kit's facts and the same home left behind. The record's change and
+creation times differ between the two runs and are left out. Its modification time is compared."""
+import json
+import os
+import shutil
+import sys
+import unittest
+from pathlib import Path
+
+from tests.support.host_denial_acts import STAMP, HostDenialActsCase
+
+PLACE = ".local/share/place"
+CAPTURED = ".local/state/saw/captured"
+KIT = {"dependencies": {"axios": "^1.7.0", "socket.io-client": "4"}}
+LOCK = {"lockfileVersion": 3, "packages": {"": {"name": "x"}, "node_modules/socket.io-client": {"version": "4.8.1"},
+                                           "node_modules/axios": {"version": "1.7.9"}, "node_modules/b": {"version": 2},
+                                           "node_modules/é": {"version": "1"}, "node_modules/a": {},
+                                           "node_modules/\ud800": {"version": "\udfff"}, "other/c": {"version": "1"},
+                                           "node_modules/d": "1.0"}}
+MODIFIED_NS = 1_765_000_000_123_456_500
+
+
+def kit(manifest=KIT, lock=LOCK, relative=PLACE, modified_ns=MODIFIED_NS, extra=None):
+    """Prepare a kit: its manifest, its lockfile, a module folder and what `extra` adds."""
+    def prepare(home: Path) -> None:
+        place = home / relative
+        (place / "node_modules" / "axios" / "lib").mkdir(parents=True)
+        (place / "node_modules" / "axios" / "lib" / "index.js").write_text("module.exports = {}")
+        (place / "loose.js").write_text("x")
+        for name, content in (("package.json", manifest), ("package-lock.json", lock)):
+            if content is not None:
+                (place / name).write_bytes(content if isinstance(content, bytes) else json.dumps(content).encode())
+        if extra:
+            extra(home, place)
+        os.utime(place, ns=(modified_ns, modified_ns))
+    return prepare
+
+
+def _link_out(home: Path, place: Path) -> None:
+    (home / "outside").mkdir()
+    (home / "outside" / "kept").write_text("kept")
+    os.symlink(home / "outside", place / "node_modules" / "to-outside")
+
+
+def _closed(home: Path, place: Path) -> None:
+    (place / "closed").mkdir()
+    (place / "closed" / "inner").mkdir()
+    (place / "closed").chmod(0o500)
+
+
+def _manifest_link(home: Path, place: Path) -> None:
+    (home / "real.json").write_text(json.dumps(KIT))
+    (place / "package.json").unlink()
+    os.symlink(home / "real.json", place / "package.json")
+
+
+@unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix; Windows holds folders apart")
+class RemovingAKitMatchesMain(HostDenialActsCase):
+
+    def remove(self, relative=PLACE, **more):
+        return self.step("remove", relative, capture=os.fsencode(self.home / CAPTURED).hex(), **more)
+
+    def test_a_kit_is_removed_and_recorded_as_main_does(self):
+        main = self.assert_same(kit(), [self.remove()])
+        self.assertEqual(main["steps"][0][0], True)
+        main = self.assert_same(kit(), [self.remove(), self.remove()])
+        self.assertEqual(main["steps"][1], [False, None, False])
+
+    def test_each_lockfile_is_recorded_as_main_records_it(self):
+        locks = {"none": None, "empty": b"", "not json": b"{ nope", "a list": b"[1]", "no packages": {"x": 1},
+                 "packages a list": {"packages": [1]}, "packages empty": {"packages": {}}, "utf-16": json.dumps(LOCK).encode("utf-16"),
+                 "not utf-8": b'{"packages": {"node_modules/\xff": {}}}', "too large": b" " * (2 * 1024 * 1024 + 1),
+                 "nested past what is read": b'{"a": ' + b"[" * 300_000 + b"]" * 300_000 + b"}"}
+        for name, lock in locks.items():
+            with self.subTest(name):
+                self.assert_same(kit(lock=lock), [self.remove()])
+
+    def test_each_time_is_written_as_main_writes_it(self):
+        for modified in (0, 500, 1_500, 2_500, 4_500, 12_500, 999_999_500, 1_700_000_000_000_000_500, 1_700_000_000_999_999_501,
+                         1_765_000_000_000_000_000, 1_765_000_000_123_456_789, *([-1_000_000_500] if sys.platform == "linux" else [])):
+            with self.subTest(modified=modified):
+                self.assert_same(kit(modified_ns=modified), [self.remove()])
+
+    def test_what_is_not_the_kit_is_left_as_main_leaves_it(self):
+        cases = {"another key": kit(manifest={**KIT, "scripts": {}}), "another package": kit(manifest={"dependencies": {"left-pad": "1"}}),
+                 "no manifest": kit(manifest=None), "manifest not json": kit(manifest=b"{"),
+                 "manifest a link": kit(extra=_manifest_link), "nothing there": lambda home: None,
+                 "a file": lambda home: (home / ".local" / "share").mkdir(parents=True) or (home / PLACE).write_text("x")}
+        for name, prepare in cases.items():
+            with self.subTest(name):
+                self.assert_same(prepare, [self.remove()])
+
+    def test_a_link_to_a_kit_is_left_as_main_leaves_it(self):
+        def prepare(home: Path) -> None:
+            kit(relative="real-kit")(home)
+            (home / PLACE).parent.mkdir(parents=True)
+            os.symlink(home / "real-kit", home / PLACE)
+        self.assert_same(prepare, [self.remove()])
+
+    def test_what_cannot_be_removed_is_left_as_main_leaves_it(self):
+        for name, extra in {"a link out": _link_out, "a closed folder": _closed}.items():
+            with self.subTest(name):
+                self.assert_same(kit(extra=extra), [self.remove()])
+
+    def test_a_kit_held_aside_is_removed_under_the_location_s_name(self):
+        aside = f"{PLACE}.saw-held-20250101T000000Z"
+        named_for = os.fsencode(self.home / PLACE).hex()
+        self.assert_same(kit(relative=aside), [self.remove(aside, named_for=named_for)])
+
+    def test_a_taken_record_name_and_a_missing_capture_folder_answer_as_main(self):
+        def taken(home: Path, place: Path) -> None:
+            (home / CAPTURED).mkdir(parents=True)
+            (home / CAPTURED / f"staging-kit-{STAMP}.json").write_text("earlier")
+            (place.parent / f"place.saw-removing-{STAMP}").mkdir()
+        self.assert_same(kit(extra=taken), [self.remove()])
+
+
+if __name__ == "__main__":
+    unittest.main()
