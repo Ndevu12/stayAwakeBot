@@ -1,5 +1,6 @@
 //! Opens what one audit reads with: saw's places for the run, a git handle that runs no
-//! repository's hooks, the signatures saw ships, and every matcher when `--verify` asks the engine.
+//! repository's hooks, the run's resolved policy, and every matcher over its signatures when
+//! `--verify` asks the engine.
 
 use std::cell::RefCell;
 use std::io;
@@ -10,7 +11,7 @@ use saw_detect::signatures::{Signature, Signatures};
 use saw_engine::examiner::local::GitAccess;
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::examiner::registry::{every_matcher, MatcherInputs};
-use saw_engine::policy::packaged_signatures;
+use saw_engine::policy::Policy;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Sandbox;
@@ -22,33 +23,32 @@ use crate::host::verify_folder::{FolderVerifier, DEFAULT_MAX_FILES};
 pub struct AuditSession {
     sandbox: Sandbox,
     git: Git,
-    signatures: Signatures,
+    policy: Policy,
     matchers: Option<MatcherSet>,
     global_tree: GlobalTree,
     warnings: Rc<RefCell<Vec<String>>>,
 }
 
 impl AuditSession {
-    /// Open a session from the environment and the moment the database's age is counted to, every
-    /// matcher built when the audit content-checks what it finds, or say why it could not open.
-    pub fn open(environment: Environment, now: Now, content_check: bool) -> io::Result<AuditSession> {
+    /// Open a session over the policy every check judges under, every matcher built when the audit
+    /// content-checks what it finds, or say why it could not open.
+    pub fn open(environment: Environment, now: Now, policy: Policy, content_check: bool) -> io::Result<AuditSession> {
         let sandbox = Sandbox::new(environment);
         let scratch = sandbox.scratch();
         let neutral = scratch.new_dir("git neutral", None)?.join("dir");
         std::fs::create_dir_all(&neutral)?;
         let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
         let git = Git::new(folders, sandbox.env().os_variables().clone());
-        let signatures = packaged_signatures().map_err(|error| io::Error::other(error.0))?;
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
         let kept = Rc::clone(&warnings);
         let warn: Rc<dyn Fn(&str)> = Rc::new(move |warning| kept.borrow_mut().push(warning.to_string()));
         let advisories = sandbox.stores().advisories();
         let matchers = content_check.then(|| {
-            let every: Vec<Signature> = signatures.every_signature().into_iter().cloned().collect();
+            let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
             every_matcher(&MatcherInputs { every_signature: &every, environment: sandbox.env(), advisories: advisories.clone(), now, warn: Rc::clone(&warn) })
         });
         let global_tree = GlobalTree { advisories, now, warn };
-        Ok(AuditSession { sandbox, git, signatures, matchers, global_tree, warnings })
+        Ok(AuditSession { sandbox, git, policy, matchers, global_tree, warnings })
     }
 
     /// Return the environment the run reads.
@@ -61,9 +61,9 @@ impl AuditSession {
         &self.git
     }
 
-    /// Return the signatures saw ships.
+    /// Return the signatures of the run's policy, the operator's included.
     pub fn signatures(&self) -> &Signatures {
-        &self.signatures
+        self.policy.signatures()
     }
 
     /// Return what the global install tree's package audit reads.
@@ -75,7 +75,7 @@ impl AuditSession {
     pub fn verifier(&self) -> Option<FolderVerifier<'_>> {
         let matchers = self.matchers.as_ref()?;
         Some(FolderVerifier {
-            signatures: &self.signatures,
+            policy: &self.policy,
             matchers,
             git: GitAccess { git: &self.git, pass: None, scratch: self.sandbox.scratch() },
             home: self.sandbox.env().home(),
