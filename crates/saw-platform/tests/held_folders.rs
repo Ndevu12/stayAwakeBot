@@ -28,6 +28,22 @@ fn a_held_folder_is_its_own_and_knows_where_it_is() {
 }
 
 #[test]
+fn a_held_folder_lists_every_entry_each_time_it_is_asked() {
+    let isolated = Isolated::new("held-folder-names-twice").expect("sandbox");
+    let folder = isolated.folder("kit").expect("folder");
+    for name in ["a", "b", "c", "d", "e"] {
+        isolated.file(&format!("kit/{name}"), b"x").expect("file");
+    }
+    let held = hold(&folder).expect("held");
+    let mut first = held.names().expect("names");
+    let mut second = held.names().expect("names");
+    first.sort();
+    second.sort();
+    assert_eq!(first, ["a", "b", "c", "d", "e"]);
+    assert_eq!(second, first);
+}
+
+#[test]
 fn a_link_is_never_held_in_place_of_what_it_points_to() {
     let isolated = Isolated::new("held-folder-link").expect("sandbox");
     let folder = isolated.folder("real").expect("folder");

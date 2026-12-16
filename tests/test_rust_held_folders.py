@@ -94,7 +94,7 @@ class HeldFoldersMatchMain(ProbeCase):
     def test_a_held_folder_answers_as_main_s_on_the_same_folder(self):
         _scene(self.work)
         kit = self.work / "kit"
-        ops = [["owned_by"], ["device"], ["names"], ["is_at", str(kit)], ["is_at", str(self.work / "link")],
+        ops = [["owned_by"], ["device"], ["names"], ["names"], ["is_at", str(kit)], ["is_at", str(self.work / "link")],
                ["settle_at", str(self.work / "outside")], ["read_regular", "loose", 3], ["read_regular", "loose", 100],
                ["read_regular", "deep", 10], ["read_regular", "pipe", 10], ["read_regular", "missing", 10]]
         rust = self.probe([{"action": "held", "path": str(kit), "ops": ops}])[0]

@@ -280,6 +280,8 @@ fn entries_of(folder: libc::c_int) -> io::Result<Vec<OsString>> {
         unsafe { libc::close(copy) };
         return Err(error);
     }
+    // SAFETY: `listing` is an open directory stream, rewound to its first entry.
+    unsafe { libc::rewinddir(listing) };
     let mut names = Vec::new();
     loop {
         // SAFETY: `listing` is an open directory stream.
