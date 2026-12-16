@@ -8,12 +8,9 @@ use std::path::Path;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::json::reading::loads_bytes;
+use saw_utils::json::reading::loads_bytes_at_any_depth;
 use saw_utils::json::writing::{Style, to_string};
 use saw_utils::local_time::{Now, iso_text, microseconds_of_float_seconds};
-use saw_utils::read_error::ReadErrorKind;
-
-use crate::PassStopped;
 
 const NODE_MODULES: &str = "node_modules/";
 
@@ -65,19 +62,15 @@ fn digest(bytes: Option<&Vec<u8>>) -> Option<String> {
     bytes.map(|bytes| Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// List the packages a lockfile records by name and version, stopping at a lockfile nested too deep.
-fn packages(lock: Option<&Vec<u8>>) -> Result<Vec<Package>, PassStopped> {
+/// List the packages a lockfile records by name and version, at any depth it nests.
+fn packages(lock: Option<&Vec<u8>>) -> Vec<Package> {
     let bytes = lock.filter(|lock| !lock.is_empty()).map_or(&b"{}"[..], Vec::as_slice);
-    let document = match loads_bytes(bytes) {
-        Ok(document) => document,
-        Err(error) if error.exception() == ReadErrorKind::RecursionError => return Err(PassStopped(error.to_string())),
-        Err(_) => return Ok(Vec::new()),
-    };
+    let Ok(document) = loads_bytes_at_any_depth(bytes) else { return Vec::new() };
     if document.as_map().is_none() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    let Some(entries) = document.get("packages").filter(|packages| packages.is_truthy()) else { return Ok(Vec::new()) };
-    let Some(entries) = entries.as_map() else { return Ok(Vec::new()) };
+    let Some(entries) = document.get("packages").filter(|packages| packages.is_truthy()) else { return Vec::new() };
+    let Some(entries) = entries.as_map() else { return Vec::new() };
     let mut found: Vec<Package> = entries
         .iter()
         .filter_map(|(key, entry)| {
@@ -89,24 +82,24 @@ fn packages(lock: Option<&Vec<u8>>) -> Result<Vec<Package>, PassStopped> {
         })
         .collect();
     found.sort_by_cached_key(|package| (package.name.code_points(), package.version.code_points()));
-    Ok(found)
+    found
 }
 
 /// Gather the facts about a kit, its manifests read by `read`.
-pub(super) fn kept(folder: &Path, now: &Now, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Kept, PassStopped> {
+pub(super) fn kept(folder: &Path, now: &Now, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Kept {
     let found_at = utc_text(now.utc_microseconds);
-    let Ok(found) = fs::symlink_metadata(folder) else { return Ok(Kept::FoundAt { found_at }) };
+    let Ok(found) = fs::symlink_metadata(folder) else { return Kept::FoundAt { found_at } };
     let manifest = read("package.json");
     let lock = read("package-lock.json");
-    Ok(Kept::Facts {
+    Kept::Facts {
         found_at,
         created: created(&found),
         changed: stamp(found.ctime(), found.ctime_nsec()),
         modified: stamp(found.mtime(), found.mtime_nsec()),
         package_json_sha256: digest(manifest.as_ref()),
         package_lock_sha256: digest(lock.as_ref()),
-        packages: packages(lock.as_ref())?,
-    })
+        packages: packages(lock.as_ref()),
+    }
 }
 
 /// Write what is kept as main writes it, indented by two.

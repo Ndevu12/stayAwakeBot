@@ -61,7 +61,7 @@ pub fn remove(path: &Path, capture_dir: &Path, named_for: Option<&Path>, now: &N
         let _ = rename_beside(parent, &removing, name);
         return Ok(Removal { mismatch: true, ..Removal::default() });
     }
-    let kept = facts::kept(&renamed, now, &|manifest| read_manifest(&held, OsStr::new(manifest)))?;
+    let kept = facts::kept(&renamed, now, &|manifest| read_manifest(&held, OsStr::new(manifest)));
     let record = capture_dir.join(format!("staging-kit-{}.json", utc_stamp(now.utc_microseconds)));
     if let Some(text) = facts::written(&kept) {
         let _ = replace(&record, text.as_bytes(), Mode::AsAPlainWrite, AtALink::FollowTrusted);

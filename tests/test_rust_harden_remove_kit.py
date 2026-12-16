@@ -1,6 +1,7 @@
 """saw-act deletes a known worm's staging kit where a denial goes as main's remove_kit does: the same
 answers, the same record of the kit's facts and the same home left behind. The record's change and
 creation times differ between the two runs and are left out. Its modification time is compared."""
+import hashlib
 import json
 import os
 import shutil
@@ -37,6 +38,11 @@ def kit(manifest=KIT, lock=LOCK, relative=PLACE, modified_ns=MODIFIED_NS, extra=
     return prepare
 
 
+def nested_lock(depth: int) -> bytes:
+    """A lockfile holding LOCK's packages beside a list nested `depth` deep."""
+    return b'{"deep": ' + b"[" * depth + b"]" * depth + b", " + json.dumps(LOCK)[1:].encode()
+
+
 def _link_out(home: Path, place: Path) -> None:
     (home / "outside").mkdir()
     (home / "outside" / "kept").write_text("kept")
@@ -71,10 +77,28 @@ class RemovingAKitMatchesMain(HostDenialActsCase):
         locks = {"none": None, "empty": b"", "not json": b"{ nope", "a list": b"[1]", "no packages": {"x": 1},
                  "packages a list": {"packages": [1]}, "packages empty": {"packages": {}}, "utf-16": json.dumps(LOCK).encode("utf-16"),
                  "not utf-8": b'{"packages": {"node_modules/\xff": {}}}', "too large": b" " * (2 * 1024 * 1024 + 1),
-                 "nested past what is read": b'{"a": ' + b"[" * 300_000 + b"]" * 300_000 + b"}"}
+                 "nested deep": nested_lock(5_000)}
         for name, lock in locks.items():
             with self.subTest(name):
                 self.assert_same(kit(lock=lock), [self.remove()])
+
+    def rust_record(self, lock: bytes):
+        """Remove a kit with this lockfile on the Rust side alone. Returns its answer and its record."""
+        self.wipe()
+        kit(lock=lock)(self.home)
+        answer = self.rust_side([self.remove()], None, None)
+        return answer, json.loads((self.home / CAPTURED / f"staging-kit-{STAMP}.json").read_text())
+
+    def test_a_lockfile_past_main_s_depth_is_read_as_a_shallow_one(self):
+        deep = nested_lock(300_000)
+        self.wipe()
+        kit(lock=deep)(self.home)
+        self.assertEqual(self.main_side([self.remove()], None, None)["steps"], [{"stopped": True}])
+        shallow_answer, shallow = self.rust_record(nested_lock(1))
+        deep_answer, record = self.rust_record(deep)
+        self.assertEqual(deep_answer, shallow_answer)
+        self.assertEqual(record["packages"], shallow["packages"])
+        self.assertEqual(record["package_lock_sha256"], hashlib.sha256(deep).hexdigest())
 
     def test_each_time_is_written_as_main_writes_it(self):
         for modified in (0, 500, 1_500, 2_500, 4_500, 12_500, 999_999_500, 1_700_000_000_000_000_500, 1_700_000_000_999_999_501,
