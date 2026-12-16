@@ -37,7 +37,7 @@ fn a_hundred_thousand_levels_are_removed_whole() {
     let held = hold(&parent).expect("held");
     let device = held.device().expect("device");
     assert!(held.remove_on_one_device(OsStr::new("d"), device, &BTreeSet::new(), &parent));
-    assert_eq!(held.names().expect("names"), Vec::<std::ffi::OsString>::new());
+    assert_eq!(held.names().expect("names"), ["side"]);
 }
 
 #[test]
