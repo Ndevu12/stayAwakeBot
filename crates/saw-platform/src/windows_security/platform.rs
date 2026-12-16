@@ -1,0 +1,163 @@
+//! Reads owners and permissions lists from Windows itself.
+
+#![allow(unsafe_code)]
+
+use std::path::Path;
+
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
+use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, GetNamedSecurityInfoW, GetSecurityInfo, SE_FILE_OBJECT};
+use windows_sys::Win32::Security::{
+    ACL, ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetTokenInformation, OBJECT_SECURITY_INFORMATION,
+    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser,
+};
+use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, SetFileAttributesW};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+use super::access_list::{self, AccessEntry};
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub(super) fn clear_read_only(path: &str) {
+    let name = wide(path);
+    // SAFETY: `name` is NUL-terminated and outlives the call.
+    unsafe { SetFileAttributesW(name.as_ptr(), FILE_ATTRIBUTE_DIRECTORY) };
+}
+
+fn sid_text(sid: PSID) -> Option<String> {
+    let mut rendered: *mut u16 = std::ptr::null_mut();
+    // SAFETY: `sid` points at a valid SID for the duration of the call.
+    if unsafe { ConvertSidToStringSidW(sid, &mut rendered) } == 0 || rendered.is_null() {
+        return None;
+    }
+    let mut length = 0;
+    // SAFETY: the string ends with a NUL inside its allocation.
+    while unsafe { *rendered.add(length) } != 0 {
+        length += 1;
+    }
+    // SAFETY: `length` units were read above from this string.
+    let text = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(rendered, length) });
+    // SAFETY: the string came from ConvertSidToStringSidW and is freed once.
+    unsafe { LocalFree(rendered.cast()) };
+    Some(text)
+}
+
+pub(super) fn current_sid() -> Option<String> {
+    let mut token: HANDLE = std::ptr::null_mut();
+    // SAFETY: the token is a local that receives the handle.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return None;
+    }
+    let mut needed = 0u32;
+    // SAFETY: a null buffer with a zero length asks only for the size.
+    unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed) };
+    let mut buffer = vec![0u64; (needed as usize).div_ceil(8)];
+    // SAFETY: the buffer is a local at least `needed` bytes long.
+    let read = needed > 0 && unsafe { GetTokenInformation(token, TokenUser, buffer.as_mut_ptr().cast(), needed, &mut needed) } != 0;
+    let text = if read {
+        // SAFETY: on success the buffer starts with a TOKEN_USER.
+        sid_text(unsafe { (*(buffer.as_ptr() as *const TOKEN_USER)).User.Sid })
+    } else {
+        None
+    };
+    // SAFETY: the token is open and is closed once.
+    unsafe { CloseHandle(token) };
+    text
+}
+
+/// A security descriptor Windows allocated, freed once when dropped.
+struct Descriptor(PSECURITY_DESCRIPTOR);
+
+impl Drop for Descriptor {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: the descriptor came from a security-info call and is freed once.
+            unsafe { LocalFree(self.0) };
+        }
+    }
+}
+
+/// An entry named by its path, or one held open.
+enum Object<'a> {
+    Named(&'a Path),
+    Held(HANDLE),
+}
+
+/// Read an object's owner and permissions list. Both point into the descriptor returned with them.
+fn security_of(object: Object<'_>, wanted: OBJECT_SECURITY_INFORMATION) -> Option<(PSID, *mut ACL, Descriptor)> {
+    let mut owner: PSID = std::ptr::null_mut();
+    let mut dacl: *mut ACL = std::ptr::null_mut();
+    let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    let (no_group, no_audit_list) = (std::ptr::null_mut(), std::ptr::null_mut());
+    let status = match object {
+        Object::Named(path) => {
+            let name = wide(&path.display().to_string());
+            // SAFETY: `name` is NUL-terminated and the out-pointers are locals.
+            unsafe { GetNamedSecurityInfoW(name.as_ptr(), SE_FILE_OBJECT, wanted, &mut owner, no_group, &mut dacl, no_audit_list, &mut descriptor) }
+        }
+        // SAFETY: the handle is open for the call and the out-pointers are locals.
+        Object::Held(handle) => unsafe { GetSecurityInfo(handle, SE_FILE_OBJECT, wanted, &mut owner, no_group, &mut dacl, no_audit_list, &mut descriptor) },
+    };
+    let descriptor = Descriptor(descriptor);
+    (status == 0).then_some((owner, dacl, descriptor))
+}
+
+fn owner_of(object: Object<'_>) -> Option<String> {
+    let (owner, _, _descriptor) = security_of(object, OWNER_SECURITY_INFORMATION)?;
+    if owner.is_null() { None } else { sid_text(owner) }
+}
+
+fn access_list_of(object: Object<'_>) -> Option<Vec<Option<AccessEntry>>> {
+    let (_, dacl, _descriptor) = security_of(object, DACL_SECURITY_INFORMATION)?;
+    if dacl.is_null() { None } else { entries_of(dacl) }
+}
+
+pub(super) fn owner_sid(path: &Path) -> Option<String> {
+    owner_of(Object::Named(path))
+}
+
+pub(super) fn held_owner_sid(handle: HANDLE) -> Option<String> {
+    owner_of(Object::Held(handle))
+}
+
+pub(super) fn named_access_list(path: &Path) -> Option<Vec<Option<AccessEntry>>> {
+    access_list_of(Object::Named(path))
+}
+
+pub(super) fn held_access_list(handle: HANDLE) -> Option<Vec<Option<AccessEntry>>> {
+    access_list_of(Object::Held(handle))
+}
+
+/// Read every entry of a permissions list, none for an entry that cannot be read.
+fn entries_of(dacl: *mut ACL) -> Option<Vec<Option<AccessEntry>>> {
+    // SAFETY: an all-zero size record is a valid value of that plain struct.
+    let mut size: ACL_SIZE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: `dacl` is valid while its descriptor is held and `size` is a local.
+    if unsafe { GetAclInformation(dacl, (&mut size as *mut ACL_SIZE_INFORMATION).cast(), std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation) } == 0 {
+        return None;
+    }
+    let mut entries = Vec::with_capacity(size.AceCount as usize);
+    for index in 0..size.AceCount {
+        let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
+        // SAFETY: `dacl` is valid and `ace` is a local.
+        if unsafe { GetAce(dacl, index, &mut ace) } == 0 || ace.is_null() {
+            entries.push(None);
+            continue;
+        }
+        let bytes = ace as *const u8;
+        // SAFETY: every entry starts with a type byte, a flags byte and a 16-bit size.
+        let (kind, flags, length) = unsafe { (*bytes, *bytes.add(1), u16::from_le_bytes([*bytes.add(2), *bytes.add(3)])) };
+        if length < 8 {
+            entries.push(None);
+            continue;
+        }
+        // SAFETY: an entry of at least 8 bytes holds its rights at offset 4.
+        let rights = unsafe { u32::from_le_bytes([*bytes.add(4), *bytes.add(5), *bytes.add(6), *bytes.add(7)]) };
+        let names_its_sid_at_8 = kind == access_list::ALLOWED || kind == access_list::DENIED;
+        // SAFETY: an allow or deny entry's SID starts at offset 8; no other kind's is read.
+        let account = if names_its_sid_at_8 { sid_text(unsafe { bytes.add(8) } as PSID) } else { None };
+        entries.push(Some(AccessEntry { kind, flags, rights, account }));
+    }
+    Some(entries)
+}
