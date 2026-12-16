@@ -7,7 +7,7 @@ use saw_platform::sandbox::scratch::ROOT_PREFIX;
 
 /// The settings files `git var` names.
 pub const SCOPE_FILE_VARIABLES: &[&str] = &["GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL"];
-const GIT_PATH_NAMES: &[&str] = &["hooks", "config"];
+const GIT_PATH_NAMES: &[&str] = &["hooks", "config", "index"];
 const OBJECT_FORMATS: &[&str] = &["sha1", "sha256"];
 const DIFF_FILTER_LETTERS: &str = "ACDMRTUXBacdmrtuxb*";
 const OBJECT_ID_LENGTHS: [usize; 2] = [40, 64];

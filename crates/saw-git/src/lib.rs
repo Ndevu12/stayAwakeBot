@@ -34,6 +34,7 @@ pub mod streaming;
 pub mod transfer;
 pub mod waiting;
 pub mod went_in;
+pub mod working_tree;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
