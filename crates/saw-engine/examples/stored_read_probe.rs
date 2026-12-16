@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value as Json, json};
 
+use saw_detect::matchers::FilePath;
 use saw_engine::examiner::folder::Gaps;
 use saw_engine::examiner::stored_tree::StoredTree;
 use saw_engine::policy::ScanOptions;
@@ -19,7 +20,7 @@ fn main() -> Result<(), String> {
     std::io::stdin().read_to_string(&mut input).map_err(|error| error.to_string())?;
     let request: Json = serde_json::from_str(&input).map_err(|error| error.to_string())?;
     let root = PathBuf::from(request["root"].as_str().ok_or("root")?);
-    let name = request["name"].as_str().ok_or("name")?;
+    let name = FilePath::of_text(request["name"].as_str().ok_or("name")?);
     let limit = request["limit"].as_u64().map(|limit| usize::try_from(limit).unwrap_or(usize::MAX));
     let options = ScanOptions {
         exclude_dirs: BTreeSet::new(),
@@ -42,7 +43,7 @@ fn main() -> Result<(), String> {
     let git = Git::new(folders, sandbox.env().os_variables().clone());
     let tree = StoredTree::new(&root, &git, None, None, &options);
     let gaps = Gaps::default();
-    let bytes = tree.read_bytes(name, limit, &gaps);
+    let bytes = tree.read_bytes(&name, limit, &gaps);
     let hex = bytes.map(|bytes| bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>());
     println!("{}", json!({"bytes": hex, "read_errors": gaps.read_errors()}));
     Ok(())

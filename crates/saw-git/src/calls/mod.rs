@@ -127,7 +127,12 @@ impl Shape {
 
     /// The call with these values for its slots, in order.
     pub fn with(&'static self, values: &[&str]) -> Call {
-        Call { shape: self, values: values.iter().map(|value| value.to_string()).collect() }
+        Call { shape: self, values: values.iter().map(|value| value.as_bytes().to_vec()).collect() }
+    }
+
+    /// The call with these bytes for its slots, in order.
+    pub fn with_bytes(&'static self, values: &[&[u8]]) -> Call {
+        Call { shape: self, values: values.iter().map(|value| value.to_vec()).collect() }
     }
 
     /// The words after the subcommand, in order.
@@ -156,21 +161,22 @@ impl Shape {
 #[derive(Debug, Clone)]
 pub struct Call {
     shape: &'static Shape,
-    values: Vec<String>,
+    values: Vec<Vec<u8>>,
 }
 
-/// A call's arguments: git's own options, the subcommand and the subcommand's words.
+/// A call's arguments: git's own options, the subcommand and the subcommand's words, each word the bytes git takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arguments {
     pub globals: Vec<String>,
     pub subcommand: String,
-    pub words: Vec<String>,
+    pub words: Vec<Vec<u8>>,
 }
 
 impl Arguments {
-    /// Every argument in order.
+    /// Every argument in order as text, a byte that is not UTF-8 written as U+FFFD.
     pub fn all(&self) -> Vec<String> {
-        self.globals.iter().chain(std::iter::once(&self.subcommand)).chain(&self.words).cloned().collect()
+        let words = self.words.iter().map(|word| String::from_utf8_lossy(word).into_owned());
+        self.globals.iter().chain(std::iter::once(&self.subcommand)).cloned().chain(words).collect()
     }
 }
 
@@ -187,15 +193,15 @@ impl Call {
 
     /// The first few arguments, values written as given, for naming the call.
     pub fn shown(&self) -> String {
-        let mut values = self.values.iter();
+        let mut values = self.values.iter().map(|value| String::from_utf8_lossy(value).into_owned());
         let mut words: Vec<String> = self.shape.globals.iter().map(|global| global.to_string()).collect();
         words.push(self.shape.subcommand.to_string());
         for word in self.shape.words {
             match word {
                 Word::Fixed(fixed) => words.push(fixed.to_string()),
-                Word::Value(_) => words.extend(values.next().cloned()),
+                Word::Value(_) => words.extend(values.next()),
                 Word::Joined(prefix, _) => words.extend(values.next().map(|value| format!("{prefix}{value}"))),
-                Word::Each(_) => words.extend(values.by_ref().cloned()),
+                Word::Each(_) => words.extend(values.by_ref()),
             }
         }
         words.truncate(SHOWN_WORDS);
@@ -210,19 +216,20 @@ impl Call {
         let mut values = self.values.iter();
         let mut words = Vec::new();
         let unfilled = |kind: Slot| format!("the call takes {} the caller did not give", kind.name());
-        let alone = |kind: Slot, value: &String| {
-            if value.starts_with('-') || !kind.admits(value) { Err(format!("`{value}` is not {}", kind.name())) } else { Ok(value.clone()) }
+        let unfit = |kind: Slot, value: &[u8]| format!("`{}` is not {}", String::from_utf8_lossy(value), kind.name());
+        let alone = |kind: Slot, value: &Vec<u8>| {
+            if value.starts_with(b"-") || !kind.admits(value) { Err(unfit(kind, value)) } else { Ok(value.clone()) }
         };
         for word in self.shape.words {
             match word {
-                Word::Fixed(fixed) => words.push(fixed.to_string()),
+                Word::Fixed(fixed) => words.push(fixed.as_bytes().to_vec()),
                 Word::Value(kind) => words.push(alone(*kind, values.next().ok_or_else(|| unfilled(*kind))?)?),
                 Word::Joined(prefix, kind) => {
                     let value = values.next().ok_or_else(|| unfilled(*kind))?;
                     if !kind.admits(value) {
-                        return Err(format!("`{value}` is not {}", kind.name()));
+                        return Err(unfit(*kind, value));
                     }
-                    words.push(format!("{prefix}{value}"));
+                    words.push([prefix.as_bytes(), value].concat());
                 }
                 Word::Each(kind) => {
                     for value in values.by_ref() {
@@ -256,7 +263,7 @@ pub fn registered_call(context: Context, args: &[String]) -> Result<Call, GitErr
 }
 
 /// Read the values for a shape's slots from arguments in the shape's own order.
-fn slot_values(shape: &Shape, args: &[String]) -> Option<Vec<String>> {
+fn slot_values(shape: &Shape, args: &[String]) -> Option<Vec<Vec<u8>>> {
     let fixed_start = shape.globals.iter().copied().chain(std::iter::once(shape.subcommand));
     let mut given = args.iter();
     for fixed in fixed_start {
@@ -268,9 +275,9 @@ fn slot_values(shape: &Shape, args: &[String]) -> Option<Vec<String>> {
     for word in shape.words {
         match word {
             Word::Fixed(fixed) => (given.next()? == fixed).then_some(())?,
-            Word::Value(_) => values.push(given.next()?.clone()),
-            Word::Joined(prefix, _) => values.push(given.next()?.strip_prefix(prefix)?.to_string()),
-            Word::Each(_) => values.extend(given.by_ref().cloned()),
+            Word::Value(_) => values.push(given.next()?.as_bytes().to_vec()),
+            Word::Joined(prefix, _) => values.push(given.next()?.strip_prefix(prefix)?.as_bytes().to_vec()),
+            Word::Each(_) => values.extend(given.by_ref().map(|value| value.as_bytes().to_vec())),
         }
     }
     given.next().is_none().then_some(values)
