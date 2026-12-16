@@ -3,6 +3,7 @@
 pub mod advisory_cache;
 pub mod advisory_update;
 pub mod documents;
+pub mod agent_approvals;
 pub mod editor_controls;
 pub mod events;
 pub mod finding;
