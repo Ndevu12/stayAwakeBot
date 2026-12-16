@@ -34,6 +34,8 @@ use saw_utils::json::writing::{to_string, Style};
 
 use super::in_place::{put_in_place, status_document, status_text, take_back, WatchFiles};
 use crate::arguments::Parsed;
+use crate::commands::audit::host_policy;
+use saw_engine::policy::Policy;
 use super::keep_going::{keep_going, Loop, SaidOnce, BETWEEN_PASSES};
 use super::pass::{make_pass, PassEvent, PassNeeds};
 use super::teller::Teller;
@@ -45,6 +47,17 @@ const EDITORS_NOT_KEPT: &str = "The editor controls could not be kept in place. 
 /// Make passes until stopped, giving the status of the last.
 pub fn watch_until_stopped(env: &Environment) -> u8 {
     raise_open_file_limit();
+    let policy = match host_policy(env) {
+        Ok(Ok(policy)) => Some(policy),
+        Ok(Err(notices)) => {
+            notices.iter().for_each(|notice| println!("{notice}"));
+            None
+        }
+        Err(error) => {
+            println!("saw watch: the policy could not be read. {error}");
+            None
+        }
+    };
     let shared = shared_folder(env);
     let notifier = platform_notifier();
     let read_clock = || clock::now().unwrap_or(Now { utc_microseconds: 0, local_offset_seconds: 0 });
@@ -55,7 +68,7 @@ pub fn watch_until_stopped(env: &Environment) -> u8 {
     };
     let mut teller = Teller { notifier: &notifier, record_path: record_path(&shared), acknowledgement_path: acknowledgement_path(&shared), clock: &read_clock, new_epoch: &new_epoch, held: None };
     let mut said = SaidOnce::default();
-    let mut pass = || one_pass(env, read_clock());
+    let mut pass = || one_pass(env, read_clock(), policy.as_ref());
     let mut pause = || std::thread::sleep(Duration::from_secs(BETWEEN_PASSES));
     let mut report = |text: &str| println!("{text}");
     let mut tell = |events: &[PassEvent]| teller.tell(events);
@@ -63,9 +76,10 @@ pub fn watch_until_stopped(env: &Environment) -> u8 {
     keep_going(Loop { pass: &mut pass, pause: &mut pause, report: &mut report, tell: &mut tell, harden: &mut harden }, None)
 }
 
-/// Make one pass over what runs on this machine.
-fn one_pass(env: &Environment, now: Now) -> (u8, Vec<PassEvent>) {
-    let Ok(mut finder) = LiveCodeFinder::for_this_host() else { return (2, vec![PassEvent::PassFailed]) };
+/// Make one pass over what runs on this machine, under the policy's signatures, none failing it.
+fn one_pass(env: &Environment, now: Now, policy: Option<&Policy>) -> (u8, Vec<PassEvent>) {
+    let Some(policy) = policy else { return (2, vec![PassEvent::PassFailed]) };
+    let mut finder = LiveCodeFinder::for_this_host(policy.signatures());
     let mut look = look_holding;
     make_pass(PassNeeds {
         look: &mut look,

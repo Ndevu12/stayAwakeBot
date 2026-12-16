@@ -84,7 +84,7 @@ fn audited(parsed: &Parsed, needs: &AuditRun, events: &ProgressEvents<'_>, strea
     }
     let asked = LiveOutputAsked { on: parsed.flag("force_stream"), off: parsed.flag("no_stream") };
     let live = |on_a_terminal: bool| live_output_on(asked, environment_asked(env), on_a_terminal);
-    let policy = match audit_policy(env)? {
+    let policy = match host_policy(env)? {
         Ok(policy) => policy,
         Err(notices) => {
             for notice in notices {
@@ -141,7 +141,7 @@ fn audited(parsed: &Parsed, needs: &AuditRun, events: &ProgressEvents<'_>, strea
 
 /// Resolve the policy the host checks judge under from the config saw's hooks were installed with,
 /// through the reader every command uses, or give the notices that refused it.
-fn audit_policy(env: &Environment) -> io::Result<Result<Policy, Vec<String>>> {
+pub(crate) fn host_policy(env: &Environment) -> io::Result<Result<Policy, Vec<String>>> {
     let working_folder = std::env::current_dir()?;
     let installed_with = recorded_hook_install(&hook_install_record(env)).and_then(|install| install.config).map(PathBuf::from);
     let request = PolicyRequest { named_config: None, installed_with: installed_with.as_deref(), working_folder: &working_folder, acts_on: "the host", switches: Switches::default() };

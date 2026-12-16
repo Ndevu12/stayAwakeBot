@@ -9,6 +9,7 @@ use std::io::{self, BufRead};
 use saw_act::live_code_stop::ProcessControl;
 use saw_cli::commands::watch::pass::{watch_once, PassNeeds};
 use saw_domains::host::live_code::LiveCodeFinder;
+use saw_engine::policy::packaged_signatures;
 use saw_domains::host::seen_running::seen_running_path;
 use saw_platform::env::Environment;
 use saw_platform::processes::stopping::Outcome;
@@ -101,8 +102,7 @@ fn answer(request: &Value) -> Value {
         table
     };
     let gone: BTreeSet<u32> = request["gone"].as_array().into_iter().flatten().filter_map(Value::as_u64).map(|pid| pid as u32).collect();
-    let mut finder = LiveCodeFinder::for_this_host()
-        .expect("the shipped signatures load")
+    let mut finder = LiveCodeFinder::for_this_host(&packaged_signatures().expect("the shipped signatures load"))
         .with_program_is_gone(Box::new(move |pid| gone.contains(&pid)))
         .with_short_name(Box::new(|_| None));
     let control = StandIn {
