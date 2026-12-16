@@ -40,7 +40,7 @@ pub(super) fn mount_id(fd: libc::c_int, readers: MountIdReaders<'_>) -> Option<u
 /// Whether this system gives each mount an identity, without which a removal is refused.
 pub(super) const MOUNTS_ARE_NAMED: bool = cfg!(target_os = "linux");
 
-#[cfg(all(target_os = "linux", any(target_env = "gnu", target_env = "musl")))]
+#[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
 fn statx_mount_id(fd: libc::c_int) -> Option<u64> {
     const STX_MNT_ID: libc::c_uint = 0x0000_1000;
@@ -51,7 +51,7 @@ fn statx_mount_id(fd: libc::c_int) -> Option<u64> {
     (answered && found.stx_mask & STX_MNT_ID != 0).then_some(found.stx_mnt_id)
 }
 
-#[cfg(not(all(target_os = "linux", any(target_env = "gnu", target_env = "musl"))))]
+#[cfg(not(target_os = "linux"))]
 fn statx_mount_id(_fd: libc::c_int) -> Option<u64> {
     None
 }
