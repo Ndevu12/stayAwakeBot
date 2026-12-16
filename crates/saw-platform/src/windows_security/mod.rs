@@ -54,8 +54,8 @@ pub fn trusted_owner(owner: Option<&str>, acting: Option<&str>, elevated: bool) 
 }
 
 /// Tell whether only a trusted account could have put a link where it is: the link and its folder
-/// belong to trusted owners, and nobody else may add, delete or re-own entries in that folder.
-pub fn placed_by_trusted(link_owner: Option<&str>, folder_owner: Option<&str>, folder_list: Option<&[Option<AccessEntry>]>, acting: Option<&str>, elevated: bool) -> bool {
+/// belong to trusted owners, and nobody else may change the link or the entries in that folder.
+pub fn placed_by_trusted(link_owner: Option<&str>, link_list: Option<&[Option<AccessEntry>]>, folder_owner: Option<&str>, folder_list: Option<&[Option<AccessEntry>]>, acting: Option<&str>, elevated: bool) -> bool {
     if !(trusted_owner(link_owner, acting, elevated) && trusted_owner(folder_owner, acting, elevated)) {
         return false;
     }
@@ -63,7 +63,7 @@ pub fn placed_by_trusted(link_owner: Option<&str>, folder_owner: Option<&str>, f
     if let Some(acting) = acting.filter(|a| !elevated && !a.is_empty()) {
         writers.push(acting);
     }
-    !access_list::others_may_write(folder_list, &writers)
+    !access_list::others_may_write(link_list, &writers) && !access_list::others_may_write(folder_list, &writers)
 }
 
 /// Return the account this process runs as, or none.

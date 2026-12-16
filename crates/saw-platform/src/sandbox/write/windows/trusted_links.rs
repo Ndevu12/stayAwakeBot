@@ -57,6 +57,7 @@ impl Folder {
             && opened.same_entry(&seen)
             && windows_security::placed_by_trusted(
                 windows_security::held_owner_sid(&held).as_deref(),
+                windows_security::held_access_list(&held).as_deref(),
                 windows_security::held_owner_sid(self.own()).as_deref(),
                 windows_security::held_access_list(self.own()).as_deref(),
                 acting.as_deref(),

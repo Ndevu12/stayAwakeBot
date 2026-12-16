@@ -82,21 +82,21 @@ fn denials_and_entries_only_inherited_do_not_open_a_folder() {
 #[test]
 fn a_link_counts_as_placed_by_trusted_only_where_its_folder_is_closed_to_others() {
     let closed = vec![entry(ALLOWED, 0, GENERIC_ALL, SYSTEM), entry(ALLOWED, 0, GENERIC_ALL, OWNER_RIGHTS), entry(ALLOWED, 0, GENERIC_ALL, ACTING)];
-    assert!(placed_by_trusted(Some(ACTING), Some(ACTING), Some(&closed), Some(ACTING), false));
-    assert!(!placed_by_trusted(Some(ANOTHER), Some(ACTING), Some(&closed), Some(ACTING), false));
-    assert!(!placed_by_trusted(Some(ACTING), Some(ANOTHER), Some(&closed), Some(ACTING), false));
-    assert!(!placed_by_trusted(Some(ACTING), Some(ACTING), None, Some(ACTING), false));
+    assert!(placed_by_trusted(Some(ACTING), Some(&[]), Some(ACTING), Some(&closed), Some(ACTING), false));
+    assert!(!placed_by_trusted(Some(ANOTHER), Some(&[]), Some(ACTING), Some(&closed), Some(ACTING), false));
+    assert!(!placed_by_trusted(Some(ACTING), Some(&[]), Some(ANOTHER), Some(&closed), Some(ACTING), false));
+    assert!(!placed_by_trusted(Some(ACTING), Some(&[]), Some(ACTING), None, Some(ACTING), false));
     let open = [closed.clone(), vec![entry(ALLOWED, 0, ADD_FILE, USERS)]].concat();
-    assert!(!placed_by_trusted(Some(ACTING), Some(ACTING), Some(&open), Some(ACTING), false));
+    assert!(!placed_by_trusted(Some(ACTING), Some(&[]), Some(ACTING), Some(&open), Some(ACTING), false));
 }
 
 #[test]
 fn as_an_administrator_a_link_is_trusted_only_from_administrators_where_only_they_write() {
     let theirs = vec![entry(ALLOWED, 0, GENERIC_ALL, ADMINISTRATORS), entry(ALLOWED, 0, GENERIC_ALL, SYSTEM)];
-    assert!(placed_by_trusted(Some(ADMINISTRATORS), Some(ADMINISTRATORS), Some(&theirs), Some(ACTING), true));
-    assert!(!placed_by_trusted(Some(ACTING), Some(ADMINISTRATORS), Some(&theirs), Some(ACTING), true));
+    assert!(placed_by_trusted(Some(ADMINISTRATORS), Some(&[]), Some(ADMINISTRATORS), Some(&theirs), Some(ACTING), true));
+    assert!(!placed_by_trusted(Some(ACTING), Some(&[]), Some(ADMINISTRATORS), Some(&theirs), Some(ACTING), true));
     let acting_writes = [theirs.clone(), vec![entry(ALLOWED, 0, ADD_FILE, ACTING)]].concat();
-    assert!(!placed_by_trusted(Some(ADMINISTRATORS), Some(ADMINISTRATORS), Some(&acting_writes), Some(ACTING), true));
+    assert!(!placed_by_trusted(Some(ADMINISTRATORS), Some(&[]), Some(ADMINISTRATORS), Some(&acting_writes), Some(ACTING), true));
 }
 
 #[test]
@@ -152,4 +152,15 @@ fn an_entry_is_given_to_an_account_by_the_system_program_and_counts_only_once_re
     assert_eq!(runner.seen.borrow().as_slice(), [asked(ANOTHER), asked(ADMINISTRATORS)]);
     let refused = Recording { seen: RefCell::new(Vec::new()), code: 1 };
     assert!(!give_to(&folder, ADMINISTRATORS, &refused, Some(&program)));
+}
+
+#[test]
+fn a_link_anyone_untrusted_may_rewrite_or_re_own_is_not_trusted() {
+    let closed = vec![entry(ALLOWED, 0, GENERIC_ALL, SYSTEM), entry(ALLOWED, 0, GENERIC_ALL, ACTING)];
+    assert!(placed_by_trusted(Some(ACTING), Some(&closed), Some(ACTING), Some(&closed), Some(ACTING), false));
+    for opening in [entry(ALLOWED, 0, ADD_FILE, USERS), entry(ALLOWED, 0, WRITE_DAC, ANOTHER), entry(ALLOWED, 0, GENERIC_ALL, ANOTHER)] {
+        let link = [closed.clone(), vec![opening.clone()]].concat();
+        assert!(!placed_by_trusted(Some(ACTING), Some(&link), Some(ACTING), Some(&closed), Some(ACTING), false), "{opening:?}");
+    }
+    assert!(!placed_by_trusted(Some(ACTING), None, Some(ACTING), Some(&closed), Some(ACTING), false));
 }
