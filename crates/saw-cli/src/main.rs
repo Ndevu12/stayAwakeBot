@@ -84,8 +84,16 @@ fn run_db(parsed: &Parsed) -> ExitCode {
 /// Run a `saw harden` command line with the system's environment, none for a form not built yet.
 fn run_harden(parsed: &Parsed) -> Option<ExitCode> {
     let environment = Environment::from_process();
+    let now = match clock::now() {
+        Ok(now) => now,
+        Err(error) => {
+            eprintln!("saw harden: the command did not complete. OSError: {error}");
+            return Some(ExitCode::from(DID_NOT_RUN));
+        }
+    };
     let needs = HardenRun {
         environment: &environment,
+        now,
         output_is_terminal: StandardStream::Output.is_terminal(),
         error_is_terminal: StandardStream::Error.is_terminal(),
     };

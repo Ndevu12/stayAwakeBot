@@ -166,3 +166,8 @@ fn owner_id(found: &fs::Metadata) -> Option<u32> {
 fn owner_id(_found: &fs::Metadata) -> Option<u32> {
     None
 }
+
+/// Tell whether a denial can be placed on this system: Linux, macOS and Windows.
+pub fn platform_supported() -> bool {
+    cfg!(any(target_os = "linux", target_os = "macos", windows))
+}
