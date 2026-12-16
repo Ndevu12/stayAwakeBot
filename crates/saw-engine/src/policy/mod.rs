@@ -52,6 +52,7 @@ pub struct Policy {
     signatures: Signatures,
     allowlist: Vec<Value>,
     configured_local_targets: Result<Vec<String>, String>,
+    names_github_accounts: bool,
     reports_dir: Result<Option<String>, String>,
     bytes: PolicyBytes,
 }
@@ -102,6 +103,12 @@ impl Policy {
     /// them, or the error to show when the config names them in a form that cannot be used.
     pub fn configured_local_targets(&self) -> Result<&[String], &str> {
         self.configured_local_targets.as_deref().map_err(String::as_str)
+    }
+
+    /// Tell whether the config names GitHub users or organizations whose repositories a remote run
+    /// lists.
+    pub fn names_github_accounts(&self) -> bool {
+        self.names_github_accounts
     }
 }
 

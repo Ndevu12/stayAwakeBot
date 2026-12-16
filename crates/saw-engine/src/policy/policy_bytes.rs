@@ -81,6 +81,7 @@ impl PolicyBytes {
             options,
             signatures,
             configured_local_targets,
+            names_github_accounts: names_github_accounts(read.contents.as_ref()),
             reports_dir,
             bytes: self,
         })
@@ -107,4 +108,10 @@ fn local_targets(contents: Option<&Value>) -> Option<Vec<String>> {
     targets.as_map()?;
     let Some(local) = targets.get("local").filter(Value::is_truthy) else { return Some(Vec::new()) };
     local.as_list()?.iter().map(|item| item.as_text().map(String::from)).collect()
+}
+
+/// Tell whether a config names GitHub users or organizations in `targets.github`.
+fn names_github_accounts(contents: Option<&Value>) -> bool {
+    let github = contents.and_then(|contents| contents.get("targets")).and_then(|targets| targets.get("github"));
+    github.is_some_and(|github| ["users", "orgs"].iter().any(|kind| github.get(kind).is_some_and(|named| named.is_truthy())))
 }

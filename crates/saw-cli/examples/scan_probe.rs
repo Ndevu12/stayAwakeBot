@@ -37,6 +37,7 @@ fn status_of(request: &Json, environment: &Environment, attached: bool, asked: &
     let terminal = |named: &str, stream: StandardStream| if attached { stream.is_terminal() } else { request[named].as_bool().unwrap_or(false) };
     let answers = request["answers"].as_array().cloned().unwrap_or_default();
     let transport = scripted(&answers, asked);
+    let sign_in = || scan::github_sign_in(environment, &transport, now);
     let needs = ScanRun {
         environment,
         now,
@@ -47,6 +48,7 @@ fn status_of(request: &Json, environment: &Environment, attached: bool, asked: &
         pager: &pager,
         transport: &transport,
         auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
+        sign_in: &sign_in,
     };
     Some(scan::run(&parsed, &needs, out, err))
 }

@@ -62,6 +62,10 @@ REGISTERED = {
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
     ],
+    "OPERATOR_PUSH": [
+        ["clone", "--depth", "50", "--no-tags", "--config", "core.hooksPath=/dev/null", "--", "https://github.com/your-org/your-repo.git",
+         "/saw/saw-run-abcdefgh/a-remote-scan/tmpabcdefgh/repo"],
+    ],
     "OPERATOR_CONFIG": [
         ["config", "--global", "--list", "-z"],
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],

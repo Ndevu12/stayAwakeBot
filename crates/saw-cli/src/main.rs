@@ -89,6 +89,7 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
             return ExitCode::from(DID_NOT_RUN);
         }
     };
+    let sign_in = || scan::github_sign_in(&environment, &transport, now);
     let needs = ScanRun {
         environment: &environment,
         now,
@@ -99,6 +100,7 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
         pager: &pager,
         transport: &transport,
         auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
+        sign_in: &sign_in,
     };
     ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }

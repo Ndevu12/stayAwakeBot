@@ -9,7 +9,7 @@ use serde_json::Value as Json;
 
 use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
-use saw_cli::commands::scan::{self, ScanRun};
+use saw_cli::commands::scan::{self, ScanRun, signed_out};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::programs::pager::Pager;
@@ -39,7 +39,7 @@ impl AuditorPrograms for NoneInstalled {
 fn events_of(isolated: &Isolated, argv: &[&str]) -> (Vec<Json>, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled) };
+    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled), sign_in: &signed_out };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     let err = String::from_utf8(err).unwrap();

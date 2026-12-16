@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
-use saw_cli::commands::scan::{self, ScanRun};
+use saw_cli::commands::scan::{self, ScanRun, signed_out};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::programs::pager::Pager;
@@ -41,7 +41,7 @@ impl AuditorPrograms for OneVulnerability {
 fn run_auditing(isolated: &Isolated, argv: &[&str], auditors: Arc<dyn AuditorPrograms>) -> (String, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors };
+    let needs = ScanRun { environment: isolated.sandbox().env(), now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors, sign_in: &signed_out };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status)
