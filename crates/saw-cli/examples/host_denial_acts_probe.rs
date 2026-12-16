@@ -62,7 +62,7 @@ mod probe {
             _ => {
                 let named_for = step["named_for"].as_str().map(|_| path(&step["named_for"]));
                 match remove(&at, &path(&step["capture"]), named_for.as_deref(), now, &KitCheck, rights) {
-                    Ok(done) => json!([done.removed, done.left.as_deref().map_or(Json::Null, literal), done.mismatch]),
+                    Ok(done) => json!([done.removed, done.left.as_deref().map_or(Json::Null, literal), done.mismatch, done.not_recorded.is_some()]),
                     Err(_) => json!({"stopped": true}),
                 }
             }

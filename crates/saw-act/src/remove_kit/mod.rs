@@ -30,13 +30,14 @@ pub trait StagingKitTest {
     fn is_a_kit(&self, manifest: &str, held: &Value) -> Result<bool, String>;
 }
 
-/// What deleting a kit did: whether it is gone, what was left where, and whether something else was
-/// found in its place.
+/// What deleting a kit did: whether it is gone, what was left where, whether something else was
+/// found in its place, and why its facts could not be recorded.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Removal {
     pub removed: bool,
     pub left: Option<PathBuf>,
     pub mismatch: bool,
+    pub not_recorded: Option<String>,
 }
 
 /// Delete the known kit held open at a path, its facts recorded in `capture_dir`, and read back
@@ -63,8 +64,9 @@ pub fn remove(path: &Path, capture_dir: &Path, named_for: Option<&Path>, now: &N
     }
     let kept = facts::kept(&renamed, now, &|manifest| read_manifest(&held, OsStr::new(manifest)));
     let record = capture_dir.join(format!("staging-kit-{}.json", utc_stamp(now.utc_microseconds)));
-    if let Some(text) = facts::written(&kept) {
-        let _ = replace(&record, text.as_bytes(), Mode::AsAPlainWrite, AtALink::FollowTrusted);
+    let written = facts::written(&kept).ok_or_else(|| "the facts could not be written as JSON".to_string());
+    if let Err(why) = written.and_then(|text| replace(&record, text.as_bytes(), Mode::AsAPlainWrite, AtALink::FollowTrusted).map_err(|error| error.to_string())) {
+        return Ok(Removal { left: Some(renamed), not_recorded: Some(format!("the record of the kit's facts could not be written: {why}")), ..Removal::default() });
     }
     let device = held.device().map_err(|error| PassStopped(error.to_string()))?;
     let where_ = real_path(parent).join(&removing);

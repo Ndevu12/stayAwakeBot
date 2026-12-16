@@ -71,7 +71,7 @@ class RemovingAKitMatchesMain(HostDenialActsCase):
         main = self.assert_same(kit(), [self.remove()])
         self.assertEqual(main["steps"][0][0], True)
         main = self.assert_same(kit(), [self.remove(), self.remove()])
-        self.assertEqual(main["steps"][1], [False, None, False])
+        self.assertEqual(main["steps"][1], [False, None, False, False])
 
     def test_each_lockfile_is_recorded_as_main_records_it(self):
         locks = {"none": None, "empty": b"", "not json": b"{ nope", "a list": b"[1]", "no packages": {"x": 1},
@@ -103,11 +103,20 @@ class RemovingAKitMatchesMain(HostDenialActsCase):
     def test_a_manifest_larger_than_detection_reads_is_left_where_main_removes_it(self):
         manifest = json.dumps(KIT).encode().ljust(64 * 1024 + 1)
         sides = self.sides(kit(manifest=manifest), [self.remove()])
-        self.assertEqual(sides["main"][0]["steps"], [[True, None, False]])
-        self.assertEqual(sides["rust"][0]["steps"], [[False, None, False]])
+        self.assertEqual(sides["main"][0]["steps"], [[True, None, False, False]])
+        self.assertEqual(sides["rust"][0]["steps"], [[False, None, False, False]])
         self.wipe()
         kit(manifest=manifest)(self.home)
         self.assertEqual(sides["rust"][1], home_tree(self.home))
+
+    def test_a_kit_whose_facts_cannot_be_recorded_is_left_where_main_removes_it(self):
+        def captured_is_a_file(home: Path, place: Path) -> None:
+            (home / CAPTURED).parent.mkdir(parents=True)
+            (home / CAPTURED).write_text("a file")
+        sides = self.sides(kit(extra=captured_is_a_file), [self.remove()])
+        left = json.dumps(str(self.home / f"{PLACE}.saw-removing-{STAMP}"))
+        self.assertEqual(sides["main"][0]["steps"], [[True, None, False, False]])
+        self.assertEqual(sides["rust"][0]["steps"], [[False, left, False, True]])
 
     def test_each_time_is_written_as_main_writes_it(self):
         for modified in (0, 500, 1_500, 2_500, 4_500, 12_500, 999_999_500, 1_700_000_000_000_000_500, 1_700_000_000_999_999_501,

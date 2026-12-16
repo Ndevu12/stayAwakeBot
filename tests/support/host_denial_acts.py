@@ -118,7 +118,7 @@ class HostDenialActsCase(HardenHomeCase):
                                      named_for=None if named_for is None else Path(os.fsdecode(bytes.fromhex(named_for))))
         except Exception:  # noqa: BLE001 - a stopped pass is an answer both sides give
             return {"stopped": True}
-        return [done.removed, _literal(done.left), done.mismatch]
+        return [done.removed, _literal(done.left), done.mismatch, False]
 
     def main_side(self, steps: list, privileged, script) -> dict:
         asked, answers = [], list(script or [])

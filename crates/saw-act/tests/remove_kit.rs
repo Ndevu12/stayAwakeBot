@@ -58,3 +58,15 @@ fn a_manifest_larger_than_detection_reads_is_not_taken_for_a_kit() {
     assert_eq!((done.removed, done.left, done.mismatch), (false, None, false));
     assert!(kit.join("package.json").is_file());
 }
+
+#[test]
+fn a_kit_whose_facts_cannot_be_recorded_is_left_and_the_reason_given() {
+    let sandbox = Isolated::new("remove-kit-unrecorded").unwrap();
+    let kit = sandbox.file("home/kit/package.json", br#"{"dependencies": {"axios": "1"}}"#).unwrap().parent().unwrap().to_path_buf();
+    let captured = sandbox.file("captured", b"a file, not a folder").unwrap();
+    let done = remove(&kit, &captured, None, &NOW, &OnlyDependencies, &HostRights::of_this_process(sandbox.sandbox().env())).unwrap();
+    assert!(!done.removed && !done.mismatch);
+    let left = done.left.expect("the kit is left");
+    assert!(left.join("package.json").is_file());
+    assert!(done.not_recorded.is_some_and(|reason| !reason.is_empty()));
+}
