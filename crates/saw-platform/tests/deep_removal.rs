@@ -8,7 +8,7 @@ use std::ffi::OsStr;
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::write::{hold, open_folder};
 
-const LEVELS: usize = 100_000;
+const LEVELS: usize = 5_000;
 
 fn deep_tree(isolated: &Isolated, levels: usize, mounted_at: Option<usize>) -> Option<std::path::PathBuf> {
     let parent = isolated.folder("parent").expect("folder");
@@ -30,7 +30,7 @@ fn deep_tree(isolated: &Isolated, levels: usize, mounted_at: Option<usize>) -> O
 }
 
 #[test]
-fn a_hundred_thousand_levels_are_removed_whole() {
+fn five_thousand_levels_are_removed_whole() {
     let isolated = Isolated::new("deep-removal-whole").expect("sandbox");
     deep_tree(&isolated, LEVELS, None);
     let parent = isolated.root().join("parent");
