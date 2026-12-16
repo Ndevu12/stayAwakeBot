@@ -168,3 +168,45 @@ fn files_a_merge_brings_in_under_names_that_differ_in_one_byte_are_each_flagged_
     assert_eq!(read.payloads.keys().cloned().collect::<BTreeSet<_>>(), exact);
     assert_eq!(read.unread, Vec::<String>::new());
 }
+
+/// Names a file holding MARKER as carrying a payload, unless a file a parent changed holds it.
+struct MarkerNoParentWrote;
+
+impl PayloadCheck for MarkerNoParentWrote {
+    type Payload = ();
+
+    fn check(&self, _path: &str, merged: &str, _earlier: &mut dyn FnMut() -> Result<Vec<String>, HistoryError>, parents: &ParentsWrote<'_>) -> Result<Option<()>, HistoryError> {
+        let held = parents.holds(&SurrogateText::from("MARKER"), None, "every file")?;
+        Ok((merged.contains("MARKER") && !held).then_some(()))
+    }
+}
+
+#[test]
+fn a_payload_a_side_wrote_under_a_name_that_is_not_utf8_stays_a_payload_of_the_merge() {
+    let isolated = Isolated::new("merge-replay-side-payload").unwrap();
+    let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
+    let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
+    let repo = isolated.folder("repo").unwrap();
+    support::fixture_git(&git.inherited, &repo, &["init", "-q"], &[]);
+    write_and_commit(&git, &repo, &[b"a.txt"], "a\n", "start");
+    support::fixture_git(&git.inherited, &repo, &["checkout", "-q", "-b", "side"], &[]);
+    fs::create_dir(repo.join(OsStr::from_bytes(b"w\xfe"))).unwrap();
+    let side = write_and_commit(&git, &repo, &[b"w\xfe/.gitignore"], "MARKER\n", "side");
+    support::fixture_git(&git.inherited, &repo, &["checkout", "-q", "HEAD~1"], &[]);
+    let main = write_and_commit(&git, &repo, &[b"a.txt"], "a2\n", "main");
+    fs::create_dir_all(repo.join(OsStr::from_bytes(b"w\xfe"))).unwrap();
+    fs::write(repo.join(OsStr::from_bytes(b"w\xfe/.gitignore")), "MARKER\n").unwrap();
+    fs::create_dir_all(repo.join("tools")).unwrap();
+    fs::write(repo.join("tools/.gitignore"), "MARKER\n").unwrap();
+    support::fixture_git(&git.inherited, &repo, &["add", "-A"], &[]);
+    let tree = support::fixture_git(&git.inherited, &repo, &["write-tree"], &[]);
+    let merge = support::fixture_git(&git.inherited, &repo, &["commit-tree", &tree, "-p", &main, "-p", &side, "-m", "merge"], &[]);
+    let scratch = Scratch::new(isolated.folder("tmp").unwrap(), isolated.folder("kept").unwrap());
+    let history = GitHistory::new(&repo, &git, None, &scratch);
+    let limits = Limits::default();
+    let no_loader = |_: &str| Ok(None);
+    let no_obfuscation = |_: &str, _: &str, _: &str| Ok(None);
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &no_obfuscation, payload: Some(&MarkerNoParentWrote as &dyn PayloadCheck<Payload = ()>), limits: &limits };
+    let read = merge_evidence(&history, &merge, None, &checks, &ReadBudget::new(&limits), &|_| {}).expect("the merge is read");
+    assert_eq!(read.payloads.keys().collect::<Vec<_>>(), [&SurrogateText::from("tools/.gitignore")]);
+}

@@ -117,8 +117,7 @@ impl<'a> ParentsWrote<'a> {
         Ok(answer)
     }
 
-    /// Read the texts of the files the parents changed that a scope accepts. Takes the scope.
-    /// Returns the texts, or what could not be read.
+    /// Read the texts of the files a scope accepts that the parents changed, those with names that are not UTF-8 left unread.
     fn read(&self, scope: Scope<'_>) -> Result<Vec<String>, Unread> {
         if self.changed.borrow().is_none() {
             let changed = changed_since_merge_base(self.reads, &self.parents)?;
@@ -127,22 +126,23 @@ impl<'a> ParentsWrote<'a> {
         let changed = self.changed.borrow().clone().unwrap_or_default();
         let mut texts: Vec<String> = Vec::new();
         for (parent, paths) in changed {
-            let paths = match paths {
-                Some(paths) => paths,
+            let (paths, changed_names) = match paths {
+                Some(paths) => (paths, true),
                 None => {
                     let Some(listed) = self.reads.entries_at(&parent, None) else {
                         return Err(Unread(format!("the files of {}", first_chars(&parent, 12))));
                     };
                     let mut every: Vec<SurrogateText> = listed.into_iter().map(|(path, _)| path).collect();
                     every.sort_by_cached_key(SurrogateText::code_points);
-                    every
+                    (every, false)
                 }
             };
             let chosen: Vec<SurrogateText> = paths.into_iter().filter(|path| scope.is_none_or(|accepts| accepts(&path.with_surrogates_replaced()))).collect();
             if texts.len() + chosen.len() > self.limits.parent_files {
                 return Err(Unread(format!("the files {} changed", first_chars(&parent, 12))));
             }
-            texts.extend(read_versions(self.reads, &parent, Some(&chosen), self.limits, self.budget)?.into_iter().map(|(_, text)| text));
+            let read: Vec<SurrogateText> = chosen.into_iter().filter(|path| !changed_names || path.as_str().is_some()).collect();
+            texts.extend(read_versions(self.reads, &parent, Some(&read), self.limits, self.budget)?.into_iter().map(|(_, text)| text));
         }
         Ok(texts)
     }
