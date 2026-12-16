@@ -22,6 +22,7 @@ pub mod task_package_script;
 pub mod workflow;
 
 use std::fmt;
+use std::path::Path;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_platform::deadline::Deadline;
@@ -122,6 +123,10 @@ pub trait Target {
 
     /// Tell whether the scan names one file rather than a folder. Returns the answer.
     fn names_one_file(&self) -> bool;
+
+    /// Give the folder on disk the scan was asked to read, the one the external auditors run in, or
+    /// None for a target held elsewhere.
+    fn root_folder(&self) -> Option<&Path>;
 
     /// Leave a note on what the scan covers, once: a note the scan already holds is not added again.
     /// Takes the note.

@@ -3,6 +3,7 @@
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
@@ -10,6 +11,7 @@ use saw_engine::scan::ScanSession;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_platform::network::Fetch;
+use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::programs::pager::Pager;
 use saw_platform::sandbox::write::WriteError;
 use saw_platform::terminal::supports_color;
@@ -50,6 +52,8 @@ pub struct ScanRun<'a> {
     pub pager: &'a dyn Pager,
     /// Sends each request an alert makes: the system's `curl` in use, a script in a test.
     pub transport: Fetch<'a>,
+    /// Starts the dependency auditors `-x/--external` runs.
+    pub auditors: Arc<dyn AuditorPrograms>,
 }
 
 /// Run a `saw scan` command line. Takes the parsed line, what the run needs, and the output and
@@ -91,10 +95,6 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream
         writeln!(err, "{notice}")?;
     }
     let Some(policy) = resolution.policy else { return Ok(REFUSED) };
-    if policy.options().external_audit {
-        writeln!(err, "saw scan: the external audit the config turns on is not yet available in this build")?;
-        return Ok(NOT_PORTED);
-    }
     let files = match files_asked(parsed, needs.environment, &policy) {
         Ok(files) => files,
         Err(unusable) => {
@@ -105,7 +105,7 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream
     if (parsed.flag("require_db") || policy.requires_advisory_db()) && !database_usable(needs, err)? {
         return Ok(REFUSED);
     }
-    let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline_of(parsed))?;
+    let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline_of(parsed), Arc::clone(&needs.auditors))?;
     let pace = Pace::default();
     let asked = LiveOutputAsked { on: parsed.flag("force_stream"), off: parsed.flag("no_stream") };
     let progress = RunProgress {
@@ -138,5 +138,5 @@ fn switches(parsed: &Parsed) -> Switches {
         Some(Value::Whole(count)) => count.to_i64().and_then(|count| u64::try_from(count).ok()),
         _ => None,
     };
-    Switches { no_advisories: parsed.flag("no_advisories"), external_audit: false, deep: parsed.flag("deep"), history: parsed.flag("history"), jobs }
+    Switches { no_advisories: parsed.flag("no_advisories"), external_audit: parsed.flag("external_audit"), deep: parsed.flag("deep"), history: parsed.flag("history"), jobs }
 }

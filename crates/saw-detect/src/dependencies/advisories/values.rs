@@ -31,6 +31,16 @@ pub fn items_unless_false(field: Option<Value>) -> Result<Vec<Value>, Raised> {
     }
 }
 
+/// Read the mapping a field holds the way `field or {}` reads it: None for an absent or false field,
+/// the AttributeError of reading a value that is not a mapping.
+pub fn mapping_or_none(field: Option<Value>) -> Result<Option<Value>, Raised> {
+    match field {
+        Some(value) if value.is_truthy() && !is_mapping(&value) => Err(Raised::no_get(&value)),
+        Some(value) if value.is_truthy() => Ok(Some(value)),
+        _ => Ok(None),
+    }
+}
+
 /// Tell whether a value is a mapping. Takes the value. Returns the answer.
 pub fn is_mapping(value: &Value) -> bool {
     matches!(value, Value::Map(_))

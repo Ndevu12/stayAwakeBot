@@ -6,12 +6,15 @@ use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use saw_detect::dependencies::advisories::iso_time::Now;
+use saw_detect::matchers::dependency_audit::{InstalledAuditors, auditors};
 use saw_detect::signatures::Signature;
 use saw_git::{Folders, Git};
 use saw_platform::deadline::{Deadline, reached};
 use saw_platform::env::Environment;
+use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Moment, panic_text, run_ordered_told};
@@ -22,7 +25,7 @@ use super::concurrent::ConcurrentRun;
 use super::progress::ScanProgress;
 use super::run::TargetScan;
 use crate::examiner::matchers::MatcherSet;
-use crate::examiner::registry::{MatcherInputs, every_matcher};
+use crate::examiner::registry::{MatcherInputs, every_matcher_with_auditors};
 use crate::planner::PlannedTarget;
 use crate::policy::Policy;
 
@@ -34,12 +37,13 @@ pub struct ScanSession {
     matchers: MatcherSet,
     warnings: Rc<RefCell<Vec<String>>>,
     deadline: Deadline,
+    auditors: Arc<dyn AuditorPrograms>,
 }
 
 impl ScanSession {
-    /// Open a session from the environment, the policy, the moment the advisory database's age is
-    /// counted to and the deadline the run stops at, or say why its folders could not be made.
-    pub fn open(environment: Environment, policy: &Policy, now: Now, deadline: Deadline) -> io::Result<ScanSession> {
+    /// Open a session from the environment, the policy, the moment the database's age is counted to,
+    /// the deadline and what starts the external auditors, or say why its folders could not be made.
+    pub fn open(environment: Environment, policy: &Policy, now: Now, deadline: Deadline, auditors: Arc<dyn AuditorPrograms>) -> io::Result<ScanSession> {
         let sandbox = Sandbox::new(environment);
         let scratch = sandbox.scratch();
         let neutral = scratch.new_dir("git neutral", None)?.join("dir");
@@ -47,8 +51,8 @@ impl ScanSession {
         let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
         let git = Git::new(folders, sandbox.env().os_variables().clone()).until(deadline);
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
-        let matchers = matchers_for(sandbox.env(), sandbox.stores().advisories(), policy, now, &warnings);
-        Ok(ScanSession { sandbox, git, now, matchers, warnings, deadline })
+        let matchers = matchers_for(sandbox.env(), sandbox.stores().advisories(), policy, now, &warnings, &auditors);
+        Ok(ScanSession { sandbox, git, now, matchers, warnings, deadline, auditors })
     }
 
     /// Return the home folder `~` names.
@@ -104,6 +108,7 @@ impl ScanSession {
             bytes: policy.bytes(),
             date_findings,
             deadline: self.deadline,
+            auditors: &self.auditors,
         };
         run_ordered_told(targets, workers, &concurrent, self.deadline, told)
     }
@@ -138,15 +143,17 @@ fn sole_target_scan(run: &LocalRun<'_>, sole: &PlannedTarget, progress: &mut dyn
     run.scan_each(std::slice::from_ref(sole), |_| {})
 }
 
-/// Build every matcher under a policy, each warning the advisory database gives pushed onto a list.
-pub(super) fn matchers_for(environment: &Environment, advisories: PathBuf, policy: &Policy, now: Now, warnings: &Rc<RefCell<Vec<String>>>) -> MatcherSet {
+/// Build every matcher under a policy, each warning the advisory database gives pushed onto a list
+/// and the installed external auditors started by what the run was given.
+pub(super) fn matchers_for(environment: &Environment, advisories: PathBuf, policy: &Policy, now: Now, warnings: &Rc<RefCell<Vec<String>>>, programs: &Arc<dyn AuditorPrograms>) -> MatcherSet {
     let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
     let kept = Rc::clone(warnings);
-    every_matcher(&MatcherInputs {
+    let inputs = MatcherInputs {
         every_signature: &every,
         environment,
         advisories,
         now,
         warn: Rc::new(move |warning| kept.borrow_mut().push(warning.to_string())),
-    })
+    };
+    every_matcher_with_auditors(&inputs, Box::new(InstalledAuditors::new(Arc::clone(programs), auditors())))
 }

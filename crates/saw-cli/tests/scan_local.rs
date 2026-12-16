@@ -2,6 +2,8 @@
 //! that gives nothing to scan, and a run that requires the advisory database.
 
 use std::fs;
+use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::Value as Json;
 
@@ -9,6 +11,7 @@ use saw_cli::arguments::{self, Outcome};
 use saw_cli::commands;
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_platform::network::{NetworkError, Request, Response};
+use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::programs::pager::Pager;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Isolated;
@@ -17,6 +20,23 @@ use saw_utils::local_time::Now;
 /// 2026-12-15T12:00:00Z.
 const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_seconds: 0 };
 
+/// Auditors none of which is installed.
+struct NoneInstalled;
+
+impl AuditorPrograms for NoneInstalled {
+    fn installed(&self, _name: &str) -> bool {
+        false
+    }
+
+    fn inside(&self, _name: &str, _folder: &Path) -> bool {
+        false
+    }
+
+    fn printed(&self, _argv: &[String], _folder: &Path) -> Option<Vec<u8>> {
+        None
+    }
+}
+
 fn run(isolated: &Isolated, argv: &[&str]) -> (String, String, u8) {
     run_in(isolated.sandbox().env(), argv)
 }
@@ -24,7 +44,7 @@ fn run(isolated: &Isolated, argv: &[&str]) -> (String, String, u8) {
 fn run_in(environment: &Environment, argv: &[&str]) -> (String, String, u8) {
     let argv: Vec<String> = std::iter::once("scan").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
-    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request };
+    let needs = ScanRun { environment, now: NOW, clock: || Ok(NOW), output_is_terminal: false, error_is_terminal: false, release: "1.2.3", pager: &NotPaged, transport: &no_request, auditors: Arc::new(NoneInstalled) };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = scan::run(&parsed, &needs, &mut out, &mut err);
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status)
@@ -109,17 +129,6 @@ fn an_alias_of_scan_names_the_scan_command() {
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused") };
     let (command, _) = commands::command_at(&commands::root(), &parsed.command);
     assert_eq!(command.name, "scan");
-}
-
-#[test]
-fn what_the_settings_ask_that_this_build_does_not_run_refuses_naming_it() {
-    let isolated = Isolated::new("scan-settings").unwrap();
-    let folder = project(&isolated);
-    let config = isolated.root().join("security.yml");
-    fs::write(&config, "settings:\n  external_audit: true\n").unwrap();
-    let (out, err, status) = run(&isolated, &[folder.as_str(), "--json", "-c", config.to_str().unwrap()]);
-    assert_eq!((out.as_str(), status), ("", 3));
-    assert!(err.ends_with("saw scan: the external audit the config turns on is not yet available in this build\n"), "{err}");
 }
 
 #[test]
