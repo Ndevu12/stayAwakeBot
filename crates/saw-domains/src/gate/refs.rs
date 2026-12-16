@@ -10,6 +10,8 @@ use saw_utils::github_workflow::jobs_by_id;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::yaml;
 
+pub use saw_model::gate::Pin;
+
 use super::config::grade_config;
 use super::jobs::{triggers_on_a_change, WorkflowJobs};
 
@@ -18,26 +20,6 @@ type Compiled = LazyLock<Result<Pattern, PatternError>>;
 static SAW_GUARD_USES: Compiled = LazyLock::new(|| Pattern::new(r"(?i)^Ndevu12/SAW_GUARD@(?P<ref>\S+?)\s*(?:#.*)?$"));
 static COMMIT_SHA: Compiled = LazyLock::new(|| Pattern::new(r"(?i)^[0-9a-f]{40}$"));
 static EXACT_TAG: Compiled = LazyLock::new(|| Pattern::new(r"^v\d+\.\d+\.\d+$"));
-
-/// How a `uses:` reference pins the action: to a commit, to an exact release tag, or to a name
-/// that can move.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pin {
-    Sha,
-    Tag,
-    Floating,
-}
-
-impl Pin {
-    /// Name the pin as main names it. Returns the name.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Pin::Sha => "sha",
-            Pin::Tag => "tag",
-            Pin::Floating => "floating",
-        }
-    }
-}
 
 /// One `uses: Ndevu12/SAW_GUARD@<ref>` occurrence: the workflow and job it sits in, the reference
 /// and its pin, the step's `with:` value and the permissions in force for its job, and whether it

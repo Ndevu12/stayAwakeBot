@@ -49,13 +49,22 @@ impl SweepBoard {
 
     /// Show a target as finished, with its name, its tag and the detail its line gives.
     pub fn finished(&self, name: &str, tag: &str, detail: &str) {
+        self.finished_with_block(name, tag, detail, "");
+    }
+
+    /// Show a target as finished, its own rendered result left under its line when there is one.
+    pub fn finished_with_block(&self, name: &str, tag: &str, detail: &str, block: &str) {
         let mut shown = self.shown();
         if let Some(at) = shown.underway.iter().position(|underway| underway == name) {
             shown.underway.remove(at);
         }
         shown.done += 1;
         let line = finished_line(shown.done, self.total, tag, name, detail);
-        shown.finished.push(painted_finished_line(&line, tag, (self.width)(), self.colour));
+        let mut left = painted_finished_line(&line, tag, (self.width)(), self.colour);
+        if !block.is_empty() {
+            left = format!("{left}\n{}", block.trim_end_matches('\n'));
+        }
+        shown.finished.push(left);
     }
 
     /// Run work while a thread draws the board on a stream, then leave the finished lines and wipe

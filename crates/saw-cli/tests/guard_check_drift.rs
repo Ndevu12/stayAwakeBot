@@ -1,0 +1,112 @@
+//! Tests for `saw guard check` and `saw guard drift` through the command line, GitHub answered from a
+//! script: grading a gate, an unreachable release, the drift document and the options still to come.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::Value as Json;
+
+use saw_cli::arguments::{self, Outcome};
+use saw_cli::commands;
+use saw_cli::commands::guard::{self, GuardRun};
+use saw_platform::network::github::sign_in::{SignIn, TokenSource};
+use saw_platform::network::{NetworkError, Request, Response};
+use saw_platform::sandbox::Isolated;
+
+const LATEST_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+/// What GitHub answers: each address with its JSON, every other address unreachable.
+fn answered<'a>(script: &'a [(&'a str, &'a str)]) -> impl Fn(&Request) -> Result<Response, NetworkError> + Sync + 'a {
+    move |request| match script.iter().find(|(url, _)| request.url.ends_with(url)) {
+        Some((_, body)) => Ok(Response { status: 200, headers: Vec::new(), body: body.as_bytes().to_vec() }),
+        None => Err(NetworkError::Failed { code: Some(6), detail: "unreachable".into() }),
+    }
+}
+
+const RELEASES: [(&str, &str); 3] = [
+    ("/repos/Ndevu12/SAW_GUARD/releases/latest", r#"{"tag_name": "v1.4.0"}"#),
+    ("/repos/Ndevu12/SAW_GUARD/commits/tags/v1.4.0", r#"{"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#),
+    ("/repos/Ndevu12/stayAwakeBot/releases/latest", r#"{"tag_name": "v0.21.0"}"#),
+];
+
+fn run(isolated: &Isolated, argv: &[&str], script: &[(&str, &str)], sign_in: Option<TokenSource>) -> (String, String, u8) {
+    let argv: Vec<String> = std::iter::once("guard").chain(argv.iter().copied()).map(String::from).collect();
+    let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
+    let transport = answered(script);
+    let signed = move || SignIn { token: sign_in.map(|_| "fake".to_string()), source: sign_in, reported: Vec::new() };
+    let needs = GuardRun { environment: isolated.sandbox().env(), output_is_terminal: false, error_is_terminal: false, transport: &transport, sign_in: &signed };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = guard::run(&parsed, &needs, &mut out, &mut err);
+    (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status)
+}
+
+/// A folder holding `.git` and one workflow.
+fn repository(isolated: &Isolated, name: &str, workflow: &str) -> String {
+    let repo = isolated.root().join("home").join(name);
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    fs::create_dir_all(repo.join(".github/workflows")).unwrap();
+    fs::write(repo.join(".github/workflows/scan.yml"), workflow).unwrap();
+    repo.display().to_string()
+}
+
+fn pinned_gate() -> String {
+    format!("on: pull_request\njobs:\n  scan:\n    permissions: {{contents: read}}\n    steps:\n      - uses: Ndevu12/SAW_GUARD@{LATEST_SHA}\n        with: {{pr-comment: true, version: 0.21.0}}\n")
+}
+
+#[test]
+fn a_pinned_current_gate_is_healthy_and_its_repository_is_shown_from_home() {
+    let isolated = Isolated::new("guard-healthy").unwrap();
+    let repo = repository(&isolated, "app", &pinned_gate());
+    let (out, err, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert_eq!(status, 0, "{err}");
+    assert!(out.starts_with("Checking 1 local repository\u{2026}\n  [1/1] ~/app\n    \u{2713} SAW Guard gate found"), "{out}");
+    assert!(out.contains("\u{2713} up to date  (latest v1.4.0)"), "{out}");
+    assert!(out.ends_with("Checked 1 repository: 1 with a worm gate, 1 a verified SHA-pinned SAW Guard gate.\n"), "{out}");
+}
+
+#[test]
+fn a_gate_whose_release_cannot_be_read_is_not_counted_clean() {
+    let isolated = Isolated::new("guard-offline").unwrap();
+    let behind = pinned_gate().replace("0.21.0", "0.20.1");
+    let repo = repository(&isolated, "app", &behind);
+    let (out, _, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert_eq!(status, 1, "{out}");
+    let (out, _, _) = run(&isolated, &["check", &repo], &[], None);
+    assert!(out.contains("\u{2022} freshness unknown  \u{2014} couldn't reach the SAW Guard releases API"), "{out}");
+}
+
+#[test]
+fn a_workflow_running_saw_is_a_gate_that_cannot_be_tracked() {
+    let isolated = Isolated::new("guard-saw-run").unwrap();
+    let repo = repository(&isolated, "app", "on: push\njobs:\n  a:\n    steps:\n      - run: saw scan . # here\n");
+    let (out, _, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert_eq!(status, 1);
+    assert!(out.contains("runs a worm scan via a direct `saw` step."), "{out}");
+}
+
+#[test]
+fn drift_without_a_repository_to_file_in_prints_its_document_and_touches_no_issue() {
+    let isolated = Isolated::new("guard-drift").unwrap();
+    let repo = repository(&isolated, "app", "on: push\njobs: {}\n");
+    let (out, err, status) = run(&isolated, &["drift", &repo, "--json"], &RELEASES, None);
+    assert_eq!(status, 0, "{err}");
+    let document: Json = serde_json::from_str(&out).unwrap();
+    assert_eq!(document["schema_version"], 1);
+    assert_eq!(document["results"][0]["state"], "no-gate");
+    assert_eq!(document["results"][0]["issue_action"], "none");
+    assert_eq!(document["results"][0]["detail"], "couldn't resolve owner/repo to file the issue");
+    assert!(err.contains("\u{26a0}  UNPROTECTED \u{2014} no worm gate (couldn't resolve owner/repo to file the issue)"), "{err}");
+    assert!(!err.contains('\u{fe0f}'), "{err}");
+}
+
+#[test]
+fn listing_repositories_and_app_installations_are_not_yet_available() {
+    let isolated = Isolated::new("guard-unported").unwrap();
+    let repo = repository(&isolated, "app", "on: push\n");
+    for (argv, sign_in) in [(vec!["check", "--org", "acme"], None), (vec!["check", "--remote"], Some(TokenSource::Gh)), (vec!["drift", repo.as_str()], Some(TokenSource::GithubApp))] {
+        let (out, err, status) = run(&isolated, &argv, &RELEASES, sign_in);
+        assert_eq!(status, 3, "{out}{err}");
+        assert!(err.ends_with("is not yet available in this build\n"), "{err}");
+    }
+    assert!(Path::new(&repo).is_dir());
+}

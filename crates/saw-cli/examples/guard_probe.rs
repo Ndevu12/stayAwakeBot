@@ -1,0 +1,70 @@
+//! Runs the `saw guard` line each JSON request on standard input gives, with the request's GitHub
+//! answers and sign-in, and prints both streams, the status and the requests sent.
+
+use std::io::{self, BufRead, Write};
+use std::sync::Mutex;
+
+use serde_json::{Value as Json, json};
+
+use saw_cli::arguments::{self, Outcome};
+use saw_cli::commands;
+use saw_cli::commands::guard::{self, GuardRun};
+use saw_platform::env::Environment;
+use saw_platform::network::github::sign_in::{SignIn, TokenSource};
+use saw_platform::network::{NetworkError, Request, Response};
+
+/// The sign-in a request names: its token and where it came from.
+fn sign_in_of(request: &Json) -> SignIn {
+    let source = match request["source"].as_str() {
+        Some("github-app") => Some(TokenSource::GithubApp),
+        Some("gh") => Some(TokenSource::Gh),
+        Some(_) => Some(TokenSource::Variable("GH_SECURITY_TOKEN")),
+        None => None,
+    };
+    SignIn { token: request["token"].as_str().map(String::from), source, reported: Vec::new() }
+}
+
+/// Answer each request from the script by its method and address, a 404 for one the script does
+/// not name, and keep what each request asked.
+fn scripted<'a>(answers: &'a Json, asked: &'a Mutex<Vec<Json>>) -> impl Fn(&Request) -> Result<Response, NetworkError> + Sync + 'a {
+    move |request| {
+        let body = request.body.as_ref().map(|body| String::from_utf8_lossy(body).into_owned());
+        let mut headers: Vec<(String, String)> = request.headers.iter().map(|(name, value)| (name.to_lowercase(), value.clone())).collect();
+        headers.sort();
+        asked.lock().unwrap().push(json!({"method": request.method, "url": request.url, "headers": headers, "body": body}));
+        let answer = &answers[format!("{} {}", request.method, request.url)];
+        if let Some(why) = answer["fail"].as_str() {
+            return Err(NetworkError::Failed { code: None, detail: why.to_string() });
+        }
+        let status = u16::try_from(answer["status"].as_u64().unwrap_or(404)).unwrap_or(404);
+        Ok(Response { status, headers: Vec::new(), body: answer["body"].as_str().unwrap_or_default().as_bytes().to_vec() })
+    }
+}
+
+fn answer(request: &Json, environment: &Environment) -> Json {
+    let argv: Vec<String> = request["argv"].as_array().into_iter().flatten().filter_map(|word| word.as_str().map(String::from)).collect();
+    let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { return json!({"refused": true}) };
+    let asked = Mutex::new(Vec::new());
+    let transport = scripted(&request["answers"], &asked);
+    let sign_in = || sign_in_of(request);
+    let needs = GuardRun {
+        environment,
+        output_is_terminal: request["output_is_terminal"].as_bool().unwrap_or(false),
+        error_is_terminal: request["error_is_terminal"].as_bool().unwrap_or(false),
+        transport: &transport,
+        sign_in: &sign_in,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let status = guard::run(&parsed, &needs, &mut out, &mut err);
+    let requests = asked.lock().unwrap().clone();
+    json!({"stdout": String::from_utf8_lossy(&out), "stderr": String::from_utf8_lossy(&err), "status": status, "requests": requests})
+}
+
+fn main() {
+    let environment = Environment::from_process();
+    let mut out = io::stdout().lock();
+    for line in io::stdin().lock().lines().map_while(Result::ok) {
+        let request: Json = serde_json::from_str(&line).unwrap_or(Json::Null);
+        let _ = writeln!(out, "{}", answer(&request, &environment));
+    }
+}

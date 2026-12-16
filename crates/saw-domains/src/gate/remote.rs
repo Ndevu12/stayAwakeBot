@@ -4,10 +4,11 @@
 use std::collections::BTreeMap;
 
 use saw_platform::network::github::contents::{read_dir, read_file};
-use saw_platform::network::github::{Fetch, ReadCause};
+use saw_platform::network::github::{Fetch, ReadCause, ReadFailure};
 use saw_utils::data_value::Value;
 
 use super::constants::WORKFLOW_DIR;
+use super::local_files::ACTION_FILES;
 use super::refs::{find_saw_guard, SawGuardRef};
 
 /// What reading a repository's workflows for the SAW Guard gate found: the gate, none when no
@@ -24,14 +25,10 @@ fn is_workflow_file(entry: &Value) -> bool {
     entry.as_map().is_some() && entry.get("type") == Some(Value::Text("file".into())) && (name.ends_with(".yml") || name.ends_with(".yaml"))
 }
 
-/// Read a repository's workflows. Takes the fetch, the owner, the repository and the token.
-/// Returns each readable workflow's text by its path, or the cause the folder could not be read.
-fn remote_workflows(fetch: Fetch<'_>, owner: &str, repo: &str, token: Option<&str>) -> Result<BTreeMap<String, String>, ReadCause> {
-    let entries = match read_dir(fetch, owner, repo, WORKFLOW_DIR, token) {
-        Ok(entries) => entries,
-        Err(failure) if failure.cause == ReadCause::NotFound => return Ok(BTreeMap::new()),
-        Err(failure) => return Err(failure.cause),
-    };
+/// Read a repository's workflows, each readable one's text by its path, or why the folder could
+/// not be read: `not_found` for a repository with no workflows folder.
+pub fn remote_workflows(fetch: Fetch<'_>, owner: &str, repo: &str, token: Option<&str>) -> Result<BTreeMap<String, String>, ReadFailure> {
+    let entries = read_dir(fetch, owner, repo, WORKFLOW_DIR, token)?;
     let mut workflows = BTreeMap::new();
     for entry in entries.iter().filter(|entry| is_workflow_file(entry)) {
         let path = entry.get("path").unwrap_or(Value::Null).display_text();
@@ -48,6 +45,14 @@ pub fn probe_remote_gate(slug: &str, token: Option<&str>, fetch: Fetch<'_>) -> G
     let Some((owner, name)) = slug.split_once('/') else { return GateProbe::default() };
     match remote_workflows(fetch, owner, name, token) {
         Ok(workflows) => GateProbe { gate: find_saw_guard(&workflows), cause: None },
-        Err(cause) => GateProbe { gate: None, cause: Some(cause) },
+        Err(failure) if failure.cause == ReadCause::NotFound => GateProbe::default(),
+        Err(failure) => GateProbe { gate: None, cause: Some(failure.cause) },
     }
+}
+
+/// Read the definition of the local action a `uses: ./path` names in a remote repository, none when
+/// it has none that can be read.
+pub fn remote_action(fetch: Fetch<'_>, owner: &str, repo: &str, uses: &str, token: Option<&str>) -> Option<String> {
+    let folder = uses[2..].trim_matches('/');
+    ACTION_FILES.iter().find_map(|name| read_file(fetch, owner, repo, &format!("{folder}/{name}"), token).ok())
 }

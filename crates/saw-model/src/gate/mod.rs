@@ -1,0 +1,7 @@
+//! What `saw guard` establishes about a repository's SAW Guard gate, and what its drift check did.
+
+pub mod drift;
+pub mod status;
+
+pub use drift::{DriftOutcome, DriftState, IssueAction};
+pub use status::{FoundGate, Freshness, FreshnessState, GateConfig, GuardStatus, Mechanism, Pin};

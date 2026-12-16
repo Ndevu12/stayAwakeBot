@@ -1,0 +1,136 @@
+//! Writes what `saw guard check` established about a repository's gate, its sweep-board tag, and
+//! the run's closing count.
+
+use saw_model::gate::{FreshnessState, GuardStatus, Mechanism, Pin};
+use saw_ui::icons::{FAIL, INFO, OK, WARNING};
+use saw_ui::paint::paint;
+use saw_ui::palette::severity_colour;
+
+use super::{plural, Painter};
+
+const SAW_GUARD_NAME: &str = "SAW Guard";
+const SAW_GUARD_ACTION: &str = "Ndevu12/SAW_GUARD";
+
+/// Write the report for a repository that has no SAW Guard gate of its own.
+fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> String {
+    if let Some(error) = &status.error {
+        return colours.warn(&format!("{WARNING}  {error}"));
+    }
+    if status.no_ci {
+        return colours.dim(&format!("{INFO} no CI workflows")) + " \u{2014} nothing to gate here.";
+    }
+    if !status.present {
+        let found = colours.warn(&format!("{FAIL} No worm gate found"))
+            + &format!(" \u{2014} no workflow runs a worm scan (`{SAW_GUARD_ACTION}`, a local scan action, or `saw`).");
+        return format!("{found}\n{}", colours.dim("     Run `saw guard setup` to add one."));
+    }
+    let how = match status.mechanism {
+        Some(Mechanism::LocalAction) => "a local scan action",
+        Some(Mechanism::SawRun) => "a direct `saw` step",
+        None => "another mechanism",
+    };
+    let file = status.gate_file.as_deref().unwrap_or_default();
+    let found = colours.ok(&format!("{OK} Worm gate found")) + &format!(" \u{2014} {file} runs a worm scan via {how}.");
+    let untracked = colours.dim(&format!("{INFO} not the pinned {SAW_GUARD_NAME} action"))
+        + &format!(" \u{2014} its pin, freshness, and required-status can't be tracked. `saw guard setup` can adopt the SHA-pinned `{SAW_GUARD_ACTION}` gate.");
+    format!("{found}\n  {untracked}")
+}
+
+/// Write the lines about how a gate is configured.
+fn configuration_lines(status: &GuardStatus, colours: &Painter, lines: &mut Vec<String>) {
+    let Some(config) = &status.config else { return };
+    let named = |inputs: &[String]| inputs.iter().map(|input| format!("`{input}`")).collect::<Vec<_>>().join(", ");
+    if !config.ignored_inputs.is_empty() {
+        lines.push(format!("  {}  \u{2014} {} is dropped, so whatever it passes never arrives.", colours.warn(&format!("{WARNING} an input the action does not take")), named(&config.ignored_inputs)));
+    }
+    let nowhere = colours.warn(&format!("{WARNING} reports nowhere"));
+    if config.reports_nothing && config.report_only {
+        lines.push(format!("  {nowhere}  \u{2014} a finding leaves no PR comment, no code-scanning alert and no run artifact, and the run is not failed either, so the verdict ends with the run. `saw guard setup` turns them on."));
+    } else if config.reports_nothing && status.required == Some(false) {
+        lines.push(format!("  {nowhere}  \u{2014} a finding leaves no PR comment, no code-scanning alert and no run artifact, and the check it fails is not required. `saw guard setup` turns them on."));
+    } else if config.reports_nothing && status.required.is_none() {
+        lines.push(format!("  {}  \u{2014} a finding would show only as a failed check, and whether that check is required could not be established here.", colours.dim(&format!("{INFO} nothing leaves the run"))));
+    }
+    if config.standing_write {
+        lines.push(format!("  {}  \u{2014} the scanning job can push to this repository even when nothing is found. `saw guard setup` moves that to a job that only runs on a finding.", colours.warn(&format!("{WARNING} holds write access on every run"))));
+    }
+    if config.write_unstated {
+        lines.push(format!("  {}  \u{2014} the scanning job grants itself no permissions, so what it may write is whatever this repository hands every workflow by default.", colours.dim(&format!("{INFO} write access unstated"))));
+    }
+    if !config.unresolved.is_empty() {
+        lines.push(format!("  {}  \u{2014} {} is set from a value this file does not carry, so whether a finding is delivered cannot be read from it.", colours.dim(&format!("{INFO} decided when the workflow runs")), named(&config.unresolved)));
+    }
+}
+
+/// Write the report for one repository's gate, coloured when colour is on.
+pub fn render_status(status: &GuardStatus, colour: bool) -> String {
+    let colours = Painter { on: colour };
+    let Some(gate) = status.gate.as_ref().filter(|_| status.present) else { return without_saw_guard(status, &colours) };
+    let mut lines = vec![colours.ok(&format!("{OK} {SAW_GUARD_NAME} gate found")) + &format!(" \u{2014} {} (job \u{201c}{}\u{201d})", gate.workflow, gate.job)];
+    lines.push(match gate.pin {
+        Pin::Sha => format!("  {}  (@{}\u{2026})", colours.ok(&format!("{OK} pinned to a commit SHA")), gate.action_ref.chars().take(12).collect::<String>()),
+        Pin::Tag => format!("  {}  (@{}) \u{2014} a SHA is immutable; `saw guard setup` can rewrite it", colours.dim(&format!("{INFO} pinned to a release tag")), gate.action_ref),
+        Pin::Floating => format!("  {}  (@{}) \u{2014} the action's code can change under you; pin a SHA", colours.warn(&format!("{WARNING} floating ref")), gate.action_ref),
+    });
+    if let Some(fresh) = &status.fresh {
+        lines.push(match fresh.state {
+            FreshnessState::Fresh => format!("  {}  (latest {})", colours.ok(&format!("{OK} up to date")), fresh.latest_tag.as_deref().unwrap_or("None")),
+            FreshnessState::Behind => format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} behind latest")), fresh.detail),
+            FreshnessState::Floating => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} moving alias")), fresh.detail),
+            FreshnessState::Unknown => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} freshness unknown")), fresh.detail),
+        });
+    }
+    configuration_lines(status, &colours, &mut lines);
+    if let Some(branch) = &status.branch {
+        match status.required {
+            Some(true) => {
+                let by = if status.protected_by.is_empty() { "by branch protection" } else { &status.protected_by };
+                lines.push(format!("  {}  \u{2014} {branch} is protected {by}, which requires \u{201c}{}\u{201d}", colours.ok(&format!("{OK} required")), gate.job));
+            }
+            Some(false) => lines.push(format!(
+                "  {}  \u{2014} {branch} protection does NOT require \u{201c}{}\u{201d}; an infected PR can still merge",
+                colours.warn(&format!("{WARNING} not a required check")),
+                gate.job
+            )),
+            None => {}
+        }
+    }
+    lines.join("\n")
+}
+
+/// Name a checked repository's tag and detail on the sweep board.
+pub fn check_board_tag(status: &GuardStatus) -> (&'static str, &'static str) {
+    if status.error.is_some() {
+        ("[error   ]", "unreadable")
+    } else if status.no_ci {
+        ("[no ci   ]", "no CI")
+    } else if !status.present {
+        ("[absent  ]", "no worm gate")
+    } else if status.healthy() {
+        ("[guarded ]", "pinned & fresh")
+    } else {
+        ("[stale   ]", "needs attention")
+    }
+}
+
+/// Write the line that closes a check run, counting what it found.
+pub fn check_summary(statuses: &[GuardStatus]) -> String {
+    let count = |held: fn(&GuardStatus) -> bool| statuses.iter().filter(|status| held(status)).count();
+    let (guarded, verified, no_ci, unreadable) = (count(|status| status.present), count(GuardStatus::healthy), count(|status| status.no_ci), count(|status| status.error.is_some()));
+    let mut tail = String::new();
+    if guarded > 0 {
+        tail += &format!(", {verified} a verified SHA-pinned {SAW_GUARD_NAME} gate");
+    }
+    if no_ci > 0 {
+        tail += &format!(", {no_ci} with no CI");
+    }
+    if unreadable > 0 {
+        tail += &format!(", {unreadable} unreadable");
+    }
+    format!("\nChecked {} {}: {guarded} with a worm gate{tail}.", statuses.len(), plural(statuses.len()))
+}
+
+/// Colour a severity's text, used by both guard reports.
+pub(super) fn painted(text: &str, severity: &str, on: bool) -> String {
+    paint(text, severity_colour(severity), on)
+}

@@ -18,6 +18,8 @@ reader, not the mechanism or the weakness it closed.
   age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
   verdict, and the command to retry.
+- `saw guard check` and `saw guard drift` report on each repository's worm gate in the rebuilt saw,
+  and drift opens, refreshes and closes its tracking issue as before.
 
 ### Changed
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a

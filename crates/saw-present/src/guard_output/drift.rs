@@ -1,0 +1,90 @@
+//! Writes what `saw guard drift` found and did for a repository, its sweep-board tag, the run's
+//! closing count, and the JSON document of every repository's outcome.
+
+use saw_model::documents::guard_drift::GuardDriftDocument;
+use saw_model::gate::{DriftOutcome, DriftState, IssueAction};
+use saw_ui::icons::{INFO, OK, WARNING};
+use saw_utils::json::writing::{to_string, Style};
+
+use super::{plural, Painter};
+
+/// The schema version of the `guard-drift` document.
+const GUARD_DRIFT_SCHEMA_VERSION: u32 = 1;
+
+/// Write one repository's drift outcome, coloured when colour is on.
+pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
+    let colours = Painter { on: colour };
+    let number = outcome.issue.map(|issue| format!(" #{issue}")).unwrap_or_default();
+    let verb = match outcome.action {
+        IssueAction::Opened => "opened",
+        IssueAction::Refreshed => "updated",
+        _ => "",
+    };
+    let failed = if outcome.action == IssueAction::Failed { colours.warn(&format!(" \u{2014} {}{number}", outcome.detail)) } else { String::new() };
+    let closed = || if outcome.action == IssueAction::Closed { colours.dim("  (closed the issue)") } else { failed.clone() };
+    match outcome.state {
+        DriftState::NoGate | DriftState::NoCi => {
+            let head = if outcome.state == DriftState::NoGate { "UNPROTECTED \u{2014} no worm gate" } else { "UNPROTECTED \u{2014} no CI" };
+            let tail = if !verb.is_empty() {
+                format!(" \u{2014} {verb} protection issue{number}")
+            } else if !failed.is_empty() {
+                failed.clone()
+            } else if !outcome.detail.is_empty() {
+                format!(" ({})", outcome.detail)
+            } else {
+                String::new()
+            };
+            colours.warn(&format!("{WARNING}  {head}")) + &tail
+        }
+        DriftState::Behind => {
+            let tail = if verb.is_empty() { failed.clone() } else { format!(" \u{2014} {verb} drift issue{number}") };
+            colours.warn(&format!("{WARNING}  pin behind")) + &tail
+        }
+        DriftState::Fresh | DriftState::Floating => colours.ok(&format!("{OK} gated \u{b7} pin {}", outcome.state.as_str())) + &closed(),
+        DriftState::NotSawGuard => {
+            colours.ok(&format!("{OK} gated")) + &colours.dim(" \u{2014} not the pinned SAW Guard action; release freshness not tracked") + &closed()
+        }
+        DriftState::Unknown => {
+            let detail = if outcome.detail.is_empty() { String::new() } else { format!(" \u{2014} {}", outcome.detail) };
+            colours.dim(&format!("{INFO} freshness unknown")) + &detail
+        }
+        DriftState::Error => {
+            let detail = if outcome.detail.is_empty() { "drift check failed" } else { &outcome.detail };
+            colours.warn(&format!("{WARNING}  {detail}"))
+        }
+    }
+}
+
+/// Name a repository's tag and detail on the sweep board.
+pub fn drift_board_tag(outcome: &DriftOutcome) -> (&'static str, &'static str) {
+    let tag = match outcome.state {
+        DriftState::Error => return ("[error   ]", "check failed"),
+        DriftState::Behind => "[stale   ]",
+        DriftState::NoGate => "[no gate ]",
+        DriftState::NoCi => "[no ci   ]",
+        _ => "[ok      ]",
+    };
+    (tag, if outcome.action == IssueAction::None { outcome.state.as_str() } else { outcome.action.as_str() })
+}
+
+/// Write the line that closes a drift run, counting what it found and did.
+pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
+    let count = |held: &dyn Fn(&DriftOutcome) -> bool| outcomes.iter().filter(|outcome| held(outcome)).count();
+    let unprotected = count(&|outcome| matches!(outcome.state, DriftState::NoGate | DriftState::NoCi));
+    let parts = [
+        (count(&|outcome| outcome.state == DriftState::Behind), ", {} with a stale pin"),
+        (count(&|outcome| outcome.action == IssueAction::Opened), ", {} issue(s) opened"),
+        (count(&|outcome| outcome.action == IssueAction::Closed), ", {} closed"),
+        (count(&|outcome| outcome.action == IssueAction::Failed), ", {} issue(s) not filed"),
+        (count(&|outcome| outcome.state == DriftState::Error), ", {} errored"),
+    ];
+    let tail: String = parts.iter().filter(|(counted, _)| *counted > 0).map(|(counted, words)| words.replace("{}", &counted.to_string())).collect();
+    format!("\nChecked {} {}: {unprotected} UNPROTECTED{tail}.", outcomes.len(), plural(outcomes.len()))
+}
+
+/// Write the `guard-drift` JSON document of every repository's outcome, indented, with its newline.
+pub fn drift_document(outcomes: &[DriftOutcome]) -> String {
+    let document = GuardDriftDocument { schema_version: GUARD_DRIFT_SCHEMA_VERSION, results: outcomes.iter().map(DriftOutcome::record).collect() };
+    let written = to_string(&document, Style::INDENTED).unwrap_or_default();
+    format!("{written}\n")
+}
