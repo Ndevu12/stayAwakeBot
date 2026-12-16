@@ -9,7 +9,7 @@ branches, the merges) are in the `rust-rebuild` skill. This page covers the work
 | --- | --- | --- |
 | 0 | `saw-utils` | Pure helpers every crate shares: character and number rules, text encodings, the CSV, JSON, JSON-with-comments and YAML readers and writer, the pattern engine, and the narrow ZIP archive reader |
 | 1 | `saw-model` | The shared vocabulary: requests, subjects, findings, verdicts, judgements |
-| 1 | `saw-ui` | The terminal toolkit: icons, palette, paint, rules, wrapping, paragraphs and lists |
+| 1 | `saw-ui` | The terminal toolkit: icons, palette, paint, rules, wrapping, paragraphs and lists, the live output a run shows while it works (the typewriter, the spinner, the sweep board), and the paging decisions |
 | 2 | `saw-platform` | Everything asked of the operating system, and the only `unsafe` code |
 | 3 | `saw-git` | Everything asked of git: running it, reading repositories, their history and settings, and judging what a merge brought in |
 | 4 | `saw-detect` | Matching content against the signatures |

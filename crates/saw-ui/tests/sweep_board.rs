@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::thread;
 
-use saw_present::live_output::{SharedStream, SweepBoard, fitted, painted_finished_line};
+use saw_ui::live_output::{SharedStream, SweepBoard, fitted, painted_finished_line};
 
 #[test]
 fn a_line_is_cut_to_the_width_and_never_narrower_than_eight() {

@@ -1,11 +1,12 @@
 //! Writes the lines a sweep of several targets shows: the line each finished target leaves, and the
 //! live region a terminal redraws.
 
-use saw_ui::icons::SPINNER_FRAMES;
-use saw_ui::palette::{LINK, status_colour};
-use saw_ui::paint;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
+
+use crate::icons::SPINNER_FRAMES;
+use crate::paint;
+use crate::palette::{LINK, status_colour};
 
 /// The most characters of a target's name a line shows.
 const NAME_LIMIT: usize = 200;

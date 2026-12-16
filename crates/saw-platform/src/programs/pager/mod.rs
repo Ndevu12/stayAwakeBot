@@ -6,15 +6,12 @@ mod own_pipe;
 #[cfg(unix)]
 mod read_back;
 
-use saw_utils::quoted_words::quote_keeping_words;
-use saw_utils::shell_words::{Splitting, split};
+use saw_utils::shell_words::{Splitting, quote_keeping_words, split};
 
 use crate::env::Environment;
 use crate::programs::started_environment::off_the_working_folder;
 use crate::search_paths::SearchRules;
 
-/// The pager saw starts when PAGER names none.
-pub const DEFAULT_PAGER: &str = "less -R";
 const SHELL_COULD_NOT_RUN_IT: [i32; 2] = [126, 127];
 const SHELL_STATUS_OF_A_KILLED_CHILD_ABOVE: i32 = 128;
 

@@ -2,8 +2,7 @@
 //! progress writes it.
 
 use saw_model::scan_report::ScanResult;
-
-use crate::live_output::finished_line;
+use saw_ui::live_output::finished_line;
 
 /// The tag the error tag is written with.
 const ERROR: &str = "ERROR";

@@ -1,6 +1,6 @@
 //! Splits a Windows command line into the program it runs and that program's arguments.
 
-pub use saw_utils::quoted_words::quote_keeping_words;
+pub use saw_utils::shell_words::quote_keeping_words;
 
 use super::text::stripped;
 

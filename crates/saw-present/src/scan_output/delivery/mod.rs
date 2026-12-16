@@ -12,13 +12,13 @@ use std::path::Path;
 use saw_model::scan_report::ScanReport;
 use saw_model::signature_words::SignatureWords;
 use saw_platform::sandbox::scratch::Scratch;
+use saw_ui::live_output::Typewriter;
 
 pub use files::{LATEST_JSON, LATEST_MARKDOWN, write_bundle, write_sarif_log};
 pub use link::{file_uri, path_link};
-pub use paging::{Paging, page, pager_command};
+pub use paging::{Paging, page};
 pub use pointer::report_pointer;
 
-use crate::live_output::Typewriter;
 use crate::scan_output::alerts::{Alerting, send_alerts};
 use crate::scan_output::json::render_json;
 use crate::scan_output::terminal::{COLLAPSE_CLEAN_OVER, TerminalLayout, render_terminal};

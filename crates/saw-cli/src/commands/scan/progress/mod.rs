@@ -12,15 +12,13 @@ use saw_engine::policy::Policy;
 use saw_engine::scan::{ScanSession, TargetScan};
 use saw_platform::env::Environment;
 use saw_platform::terminal::columns;
-use saw_present::live_output::{SharedStream, SweepBoard};
 use saw_present::progress_events::{Pace, ProgressEvents};
+use saw_present::scan_output::progress_words::SCANNING;
+use saw_ui::live_output::{SharedStream, SweepBoard};
 
 use board_lines::BoardLines;
 use event_lines::EventLines;
 use plain_lines::PlainLines;
-
-/// The word the board's header names a scan's work by.
-const VERB: &str = "Scanning";
 
 /// Where a run's progress goes: its events, the error stream it shares with them, whether that
 /// stream shows live output and colour, and the environment the terminal's width is read from.
@@ -41,7 +39,7 @@ pub fn scans_told(session: &ScanSession, policy: &Policy, date_findings: bool, t
     }
     if progress.live && targets.len() > 1 {
         let environment = progress.environment.clone();
-        let board = SweepBoard::new(VERB, targets.len(), Box::new(move || columns(&environment)), progress.colour);
+        let board = SweepBoard::new(SCANNING, targets.len(), Box::new(move || columns(&environment)), progress.colour);
         let mut told = BoardLines::new(&board);
         return Ok(board.drawn_while(&mut progress.stream.writer(), || session.scan_targets(policy, date_findings, targets, &mut told)));
     }

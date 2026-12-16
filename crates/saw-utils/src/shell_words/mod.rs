@@ -1,6 +1,11 @@
 //! Splits a command line into words the way Python's `shlex` splits it in POSIX mode, every run of
 //! characters that is not white space one word, and quotes text for a POSIX shell, lone surrogates
 //! kept in place as Python keeps them.
+//! `quote_keeping_words` splits it the other way, each quoted word kept whole with its quotes.
+
+mod quote_keeping;
+
+pub use quote_keeping::quote_keeping_words;
 
 use crate::encodings::surrogate_text::{SurrogateStr, SurrogateText, SurrogateTextBuilder, joined};
 

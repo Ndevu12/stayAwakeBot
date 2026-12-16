@@ -161,6 +161,7 @@ dependencies = [
  "saw-model",
  "saw-platform",
  "saw-present",
+ "saw-ui",
  "saw-utils",
  "serde_json",
 ]
