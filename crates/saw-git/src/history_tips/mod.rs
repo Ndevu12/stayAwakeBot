@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use saw_platform::files::path_text;
 use saw_utils::program_text::{split_lines, stripped, words};
 
+use crate::calls::{REV_LIST_STASH, REV_PARSE_COMMON_DIR, WORKTREE_LIST};
 use crate::own_view::OwnView;
 
 pub use counted::{commit_count, refs_under};
@@ -43,7 +44,7 @@ pub fn history_tips(view: &OwnView) -> (Vec<Tip>, Vec<String>) {
         out.extend(kept.map(|(name, tip)| (format!("{label}/{name}"), tip)));
     }
     if out.iter().any(|(name, _)| name == "refs/stash") {
-        match view.answer(&["rev-list", "-g", "refs/stash"]) {
+        match view.answer(REV_LIST_STASH.call()) {
             None => unsure.push("the stash entries".into()),
             Some(entries) => {
                 let stashed: Vec<&str> = words(&entries);
@@ -64,7 +65,7 @@ pub fn history_tips(view: &OwnView) -> (Vec<Tip>, Vec<String>) {
 /// label, written the way git addresses another checkout's refs, with its folder, or None when they
 /// could not be found.
 fn checkout_dirs(view: &OwnView) -> Option<Vec<(String, PathBuf)>> {
-    let common = view.answer(&["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
+    let common = view.answer(REV_PARSE_COMMON_DIR.call())?;
     let root = PathBuf::from(stripped(&common));
     if root.as_os_str().is_empty() {
         return None;
@@ -93,7 +94,7 @@ fn checkout_dirs(view: &OwnView) -> Option<Vec<(String, PathBuf)>> {
 /// List the commit each checkout of the repository is on. Takes the view. Returns the label and
 /// commit of each checkout on a commit, or None when git could not list them.
 fn checkout_heads(view: &OwnView) -> Option<Vec<Tip>> {
-    let worktrees = view.answer(&["worktree", "list", "--porcelain"])?;
+    let worktrees = view.answer(WORKTREE_LIST.call())?;
     let mut heads = Vec::new();
     let mut path = "";
     for line in split_lines(&worktrees) {

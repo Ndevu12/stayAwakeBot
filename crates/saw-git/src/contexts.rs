@@ -31,6 +31,8 @@ const NO_EXECUTION: &[(&str, &str)] = &[
     ("gpg.program", "false"), ("gpg.openpgp.program", "false"), ("gpg.x509.program", "false"),
     ("gpg.ssh.program", "false"), ("gpg.ssh.defaultKeyCommand", "false"), ("core.sshCommand", "false"),
     ("core.askPass", "false"), ("submodule.recurse", "false"), ("fetch.recurseSubmodules", "false"),
+    ("diff.submodule", "short"), ("diff.ignoreSubmodules", "dirty"), ("status.submoduleSummary", "false"),
+    ("core.alternateRefsCommand", ""), ("core.alternateRefsPrefixes", ""),
 ];
 
 const OPERATOR_NETWORK: &[(&str, &str)] = &[

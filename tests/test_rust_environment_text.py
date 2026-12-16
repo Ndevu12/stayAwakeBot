@@ -12,7 +12,8 @@ from unittest import mock
 
 from stayawake.lib.git import allowlist, contexts
 import importlib
-from tests.support.operator_config_reads import refused_in_the_rebuild
+from tests.support.operator_config_reads import refused_outside_a_repository
+from tests.support.registered_git_calls import hardened_in_the_rebuild, refused_in_the_rebuild
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -136,7 +137,9 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
         cases = [{"context": context, "repo": None, "owned": False, "args": args, "env": env, "named": None,
                   "inherited": inherited, "hooks": str(hooks), "neutral": str(neutral)}
                  for context in ("UNTRUSTED", "SAW_OWNED", "OPERATOR_PUSH", "OPERATOR_CONFIG")
-                 for args in (["version"], ["config", "--get", "user.name"], ["ls-remote", "u"]) for env in callers]
+                 for args in (["config", "--global", "--list", "-z"], ["config", "--get-regexp", "--", "^credential"],
+                              ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"], ["ls-remote", "u"])
+                 for env in callers]
         sent = [{**case, "inherited": {_written_name(k): _written(v) for k, v in case["inherited"].items()},
                  "env": None if case["env"] is None else {_written_name(k): _written(v) for k, v in case["env"].items()}}
                 for case in cases]
@@ -148,7 +151,7 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
             with self.subTest(context=case["context"], args=case["args"], callers=case["env"] is not None):
                 rust = json.loads(line)
                 inherited, env = case["inherited"], case["env"]
-                rebuilt = refused_in_the_rebuild(case, inherited)
+                rebuilt = refused_in_the_rebuild(case["context"], case["args"]) or refused_outside_a_repository(case, inherited)
                 if rebuilt:
                     self.assertEqual(rust, {"refused": rebuilt})
                     continue
@@ -160,9 +163,9 @@ class AProgramReceivesAVariableThatIsNotUtf8AsMainPassesIt(unittest.TestCase):
                     except allowlist.GitRefused as refused:
                         self.assertEqual(rust, {"refused": str(refused)})
                         continue
-                self.assertEqual(rust, {"argv": argv, "env": {_written_name(k): _written(v) for k, v in main_env.items()},
+                self.assertEqual(rust, {"argv": hardened_in_the_rebuild(case["context"], argv), "env": {_written_name(k): _written(v) for k, v in main_env.items()},
                                         "cwd": cwd})
                 self.assertEqual(rust["env"]["SAW_PROBE_VARIABLE"], [ord(c) for c in os.fsdecode(b"a\xff")])
                 self.assertEqual(rust["env"][_written_name(os.fsdecode(b"SAW_\xfe"))], "x")
                 allowed.append(case["context"])
-        self.assertEqual(len(set(allowed)), 4)
+        self.assertEqual(set(allowed), {"UNTRUSTED", "SAW_OWNED", "OPERATOR_CONFIG"})

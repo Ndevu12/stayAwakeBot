@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use crate::Call;
+use crate::calls::{LS_TREE_ALL, LS_TREE_AT, LS_TREE_ENTRIES_AT, LS_TREE_FOLDERS_AT};
 use crate::history::GitRepo;
 use crate::history::reads::{Entry, GITLINK_MODE};
 
@@ -39,14 +41,10 @@ fn folders_above(path: &str) -> Vec<SurrogateText> {
     (1..parts.len()).map(|depth| SurrogateText::Text(parts[..depth].join("/"))).collect()
 }
 
-/// Read the entries `git ls-tree -z --full-tree` names. Takes the repository, the arguments before
-/// `--` and the paths after it. Returns each entry by name in git's order, or None when git could
-/// not answer or a path cannot be written as bytes.
-fn listed(repo: &GitRepo<'_>, args: &[&str], paths: &[SurrogateText]) -> Option<Vec<(SurrogateText, Entry)>> {
-    let mut full = vec!["ls-tree", "-z", "--full-tree"];
-    full.extend_from_slice(args);
+/// Read each entry a tree listing names at paths, by name in git's order.
+fn listed(repo: &GitRepo<'_>, call: Call, paths: &[SurrogateText]) -> Option<Vec<(SurrogateText, Entry)>> {
     let named: Option<Vec<Vec<u8>>> = paths.iter().map(encoded).collect();
-    let raw = repo.listing(&full, named?)?;
+    let raw = repo.listing(call, named?)?;
     let mut found: Vec<(SurrogateText, Entry)> = Vec::new();
     let mut position: HashMap<SurrogateText, usize> = HashMap::new();
     for record in raw.split(|byte| *byte == 0).filter(|record| !record.is_empty()) {
@@ -74,7 +72,7 @@ fn listed(repo: &GitRepo<'_>, args: &[&str], paths: &[SurrogateText]) -> Option<
 /// entry when a submodule holds the path, or None when nothing is there.
 pub fn entry_at(repo: &GitRepo<'_>, treeish: &str, path: &str) -> Option<Option<Entry>> {
     let asked = SurrogateText::Text(path.to_string());
-    let found = listed(repo, &[treeish, "--"], std::slice::from_ref(&asked))?;
+    let found = listed(repo, LS_TREE_AT.with(&[treeish]), std::slice::from_ref(&asked))?;
     if let Some((_, entry)) = found.iter().find(|(name, _)| *name == asked) {
         return Some(Some(entry.clone()));
     }
@@ -83,7 +81,7 @@ pub fn entry_at(repo: &GitRepo<'_>, treeish: &str, path: &str) -> Option<Option<
         return Some(None);
     }
     for batch in batches(&above) {
-        let parents = listed(repo, &["-d", treeish, "--"], &batch)?;
+        let parents = listed(repo, LS_TREE_FOLDERS_AT.with(&[treeish]), &batch)?;
         for folder in &batch {
             if let Some((_, entry)) = parents.iter().find(|(name, _)| name == folder)
                 && entry.mode == GITLINK_MODE
@@ -99,7 +97,7 @@ pub fn entry_at(repo: &GitRepo<'_>, treeish: &str, path: &str) -> Option<Option<
 /// tree and the paths, None for every file. Returns each path with an entry of its own there, in
 /// the order asked, or None when git could not answer.
 pub fn entries_at(repo: &GitRepo<'_>, treeish: &str, paths: Option<&[SurrogateText]>) -> Option<Vec<(SurrogateText, Entry)>> {
-    let Some(paths) = paths else { return listed(repo, &["-r", treeish], &[]) };
+    let Some(paths) = paths else { return listed(repo, LS_TREE_ALL.with(&[treeish]), &[]) };
     let mut unique: Vec<SurrogateText> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for path in paths {
@@ -109,7 +107,7 @@ pub fn entries_at(repo: &GitRepo<'_>, treeish: &str, paths: Option<&[SurrogateTe
     }
     let mut found = Vec::new();
     for batch in batches(&unique) {
-        let listed: HashMap<SurrogateText, Entry> = listed(repo, &["-r", "-t", treeish, "--"], &batch)?.into_iter().collect();
+        let listed: HashMap<SurrogateText, Entry> = listed(repo, LS_TREE_ENTRIES_AT.with(&[treeish]), &batch)?.into_iter().collect();
         found.extend(batch.into_iter().filter_map(|path| listed.get(&path).cloned().map(|entry| (path, entry))));
     }
     Some(found)

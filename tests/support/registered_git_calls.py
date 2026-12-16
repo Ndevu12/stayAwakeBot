@@ -1,0 +1,109 @@
+"""The git calls the rebuild makes, each with sample values, and how it refuses any other."""
+
+REGISTERED = {
+    "UNTRUSTED": [
+        ["cat-file", "blob", "0123456789abcdef0123456789abcdef01234567"],
+        ["cat-file", "--batch"],
+        ["cat-file", "--batch-check"],
+        ["cat-file", "--batch-check=%(objectname)"],
+        ["rev-parse", "--is-inside-work-tree", "--is-inside-git-dir", "--is-bare-repository"],
+        ["rev-parse", "--is-bare-repository"],
+        ["rev-parse", "--is-bare-repository", "--show-toplevel"],
+        ["rev-parse", "--git-path", "hooks"],
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        ["rev-parse", "--is-inside-work-tree"],
+        ["rev-parse", "--show-toplevel"],
+        ["rev-parse", "--show-object-format"],
+        ["rev-parse", "--verify", "HEAD"],
+        ["show", "-s", "--format=%an%x09%ae%x09%cI%x09%s", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["hash-object", "--no-filters", "--stdin"],
+        ["config", "--type=bool", "--get", "core.fileMode"],
+        ["config", "--get", "--type=bool", "core.ignorecase"],
+        ["config", "--list", "--show-origin", "--show-scope", "-z"],
+        ["config", "--type=path", "--show-scope", "-z", "--get-all", "core.hookspath"],
+        ["config", "--type=path", "--get-all", "core.hookspath"],
+        ["config", "--get-regexp", "--", "^credential"],
+        ["ls-files", "-z"],
+        ["ls-files", "--stage", "-z"],
+        ["ls-tree", "-z", "--full-tree", "HEAD", "--"],
+        ["ls-tree", "-z", "--full-tree", "-d", "HEAD", "--"],
+        ["ls-tree", "-z", "--full-tree", "-r", "HEAD", "--"],
+        ["ls-tree", "-z", "--full-tree", "-r", "-t", "HEAD", "--"],
+        ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD", "--"],
+        ["ls-tree", "-r", "-z", "--full-tree", "HEAD", "--"],
+        ["log", "HEAD", "--root", "-m", "--no-renames", "--format=", "--raw", "-z", "--no-abbrev", "--"],
+        ["log", "--merges", "--branches", "--tags", "--remotes", "--diff-merges=first-parent", "--name-only", "--format=%x01%H"],
+        ["rev-list", "--parents", "-n", "1", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["rev-list", "--max-count=1", "--all"],
+        ["rev-list", "-g", "refs/stash", "--"],
+        ["rev-list", "--count", "HEAD", "--"],
+        ["rev-list", "--all", "--format=%T"],
+        ["rev-list", "--stdin", "--format=%T"],
+        ["diff", "--name-only", "-z", "--diff-filter=AM", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["diff", "--unified=0", "--no-color", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["merge-base", "--octopus", "0123456789abcdef0123456789abcdef01234567"],
+        ["for-each-ref", "--format=%(refname)"],
+        ["for-each-ref", "--format=%(refname)", "--", "refs/heads/"],
+        ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", "--", "refs/heads/"],
+        ["for-each-ref", "--contains=HEAD", "--format=%(refname)%00%(objectname)%00%(symref)", "--", "refs/heads/"],
+        ["worktree", "list", "--porcelain"],
+        ["-c", "core.commitGraph=false", "rev-parse", "--is-shallow-repository", "--is-bare-repository"],
+        ["-c", "core.commitGraph=false", "show", "-s", "--format=%H %cs", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["-c", "core.commitGraph=false", "log", "--diff-merges=first-parent", "-s", "-n5", "-Sneedle", "--format=%H %cs", "HEAD", "--"],
+        ["-c", "core.commitGraph=false", "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+        ["-c", "core.commitGraph=false", "log", "-1", "-s", "--format=%H %cs", "-L3,3:a.js", "HEAD", "--"],
+        ["-c", "core.commitGraph=false", "log", "-1", "--format=%H %cs", "HEAD", "--"],
+        ["-c", "core.commitGraph=false", "cat-file", "--batch"],
+    ],
+    "SAW_OWNED": [
+        ["init", "-q"],
+        ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
+        ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        ["rev-list", "--objects", "--no-object-names", "--stdin"],
+        ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
+    ],
+    "OPERATOR_CONFIG": [
+        ["config", "--global", "--list", "-z"],
+        ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],
+        ["var", "GIT_CONFIG_GLOBAL"],
+    ],
+}
+REBUILD_ONLY = {
+    "OPERATOR_CONFIG": [
+        ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],
+        ["var", "GIT_CONFIG_GLOBAL"],
+    ],
+}
+NOT_REGISTERED = "not one of the git calls saw makes"
+HARDENED_CONTEXTS = ("UNTRUSTED", "SAW_OWNED")
+LAST_SHARED_SETTING = "fetch.recurseSubmodules=false"
+MORE_SETTINGS = ("diff.submodule=short", "diff.ignoreSubmodules=dirty", "status.submoduleSummary=false",
+                 "core.alternateRefsCommand=", "core.alternateRefsPrefixes=")
+LAST_SHARED_DIFF_OPTION = "--no-ext-diff"
+MORE_DIFF_OPTIONS = ("--submodule=short",)
+
+
+def made_by_main() -> dict[str, list[list[str]]]:
+    """Return the registered calls main also makes, by context."""
+    return {context: [args for args in calls if args not in REBUILD_ONLY.get(context, [])] for context, calls in REGISTERED.items()}
+
+
+def hardened_in_the_rebuild(context: str, argv: list[str]) -> list[str]:
+    """Return main's arguments with the settings and diff options the rebuild adds for a call that reads a repository."""
+    if context not in HARDENED_CONTEXTS:
+        return list(argv)
+    written = []
+    for arg in argv:
+        written.append(arg)
+        if arg == LAST_SHARED_SETTING:
+            written += [word for setting in MORE_SETTINGS for word in ("-c", setting)]
+        elif arg == LAST_SHARED_DIFF_OPTION:
+            written += MORE_DIFF_OPTIONS
+    return written
+
+
+def refused_in_the_rebuild(context: str, args: list[str]) -> str | None:
+    """Return the rebuild's refusal of a git command that is not one of its calls, or None."""
+    if list(args) in REGISTERED.get(context, []):
+        return None
+    return f"saw refused to run git {' '.join(args[:3])} as {context}: {NOT_REGISTERED}"

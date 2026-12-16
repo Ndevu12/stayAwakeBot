@@ -67,7 +67,7 @@ fn a_settings_file_linked_through_the_process_folder_is_unknown() {
     let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
     let file: PathBuf = isolated.root().join("config");
     symlink("/proc/self/cwd/cfg", &file).unwrap();
-    assert_eq!(file_settings_with_origin(&git, &file, &["--get-regexp", "credential"]), None);
+    assert_eq!(file_settings_with_origin(&git, &file, "credential"), None);
     let readable = isolated.file("plain/config", HELPER).unwrap();
-    assert_eq!(file_settings_with_origin(&git, &readable, &["--get-regexp", "credential"]).map(|found| found.len()), Some(1));
+    assert_eq!(file_settings_with_origin(&git, &readable, "credential").map(|found| found.len()), Some(1));
 }

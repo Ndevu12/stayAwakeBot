@@ -7,7 +7,7 @@ use std::path::Path;
 use saw_utils::program_text::decoded_text;
 
 use saw_platform::programs::Finished;
-use crate::{Context, Git, Pass, Request};
+use crate::{Call, Git, Pass, Request};
 
 const INHERITED_LOCATION: &[&str] = &[
     "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -53,44 +53,39 @@ impl<'a> OwnView<'a> {
         answer.ok()
     }
 
-    /// Ask git about the objects the repository holds, as main's `own_view` does. Takes the
-    /// arguments and any variables to add to the environment. Returns what git did, whatever its
-    /// exit code, or None when it could not run.
-    pub(crate) fn run(&self, args: &[&str], extra_env: &BTreeMap<String, String>) -> Option<Finished> {
+    /// Make a call about the objects the repository holds, with variables added to the environment.
+    pub(crate) fn run(&self, call: Call, extra_env: &BTreeMap<String, String>) -> Option<Finished> {
         let mut env = own_env(&self.git.inherited);
         env.extend(extra_env.iter().map(|(k, v)| (OsString::from(k), OsString::from(v))));
-        let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
+        let mut request = Request::new(Some(self.repo), call);
         request.env = Some(&env);
         self.finished(&request)
     }
 
-    /// Ask git about the objects the repository holds, feeding it bytes, as main's `own_view_fed`
-    /// does. Takes the arguments and the bytes to write. Returns the raw output, or None when git
-    /// did not run or exit with 0.
-    pub(crate) fn fed(&self, args: &[&str], stdin: Vec<u8>) -> Option<Vec<u8>> {
+    /// Read the output of a call about the objects the repository holds, fed some bytes.
+    pub(crate) fn fed(&self, call: Call, stdin: Vec<u8>) -> Option<Vec<u8>> {
         let env = own_env(&self.git.inherited);
-        let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
+        let mut request = Request::new(Some(self.repo), call);
         request.env = Some(&env);
         request.stdin = Some(stdin);
         self.finished(&request).filter(Finished::succeeded).map(|done| done.stdout)
     }
 
-    /// Run one read-only command against one git folder, or the repository's own for None.
-    pub(crate) fn untrusted_in(&self, git_dir: Option<&Path>, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Finished> {
-        let mut request = Request::new(Context::Untrusted, Some(self.repo), args);
+    /// Make one call against one git folder, or the repository's own for None.
+    pub(crate) fn untrusted_in(&self, git_dir: Option<&Path>, call: Call, stdin: Option<Vec<u8>>) -> Option<Finished> {
+        let mut request = Request::new(Some(self.repo), call);
         request.git_dir = git_dir;
         request.stdin = stdin;
         self.finished(&request)
     }
 
-    /// Run one read-only command that must succeed, as main's `answer` does. Takes the arguments.
-    /// Returns its output read as text, or None when git could not answer.
-    pub(crate) fn answer(&self, args: &[&str]) -> Option<String> {
-        self.answer_in(None, args)
+    /// Read the text of one call that must succeed.
+    pub(crate) fn answer(&self, call: Call) -> Option<String> {
+        self.answer_in(None, call)
     }
 
-    /// Read the output of one read-only command that must succeed against one git folder.
-    pub(crate) fn answer_in(&self, git_dir: Option<&Path>, args: &[&str]) -> Option<String> {
-        self.untrusted_in(git_dir, args, None).filter(Finished::succeeded).map(|done| decoded_text(&done.stdout))
+    /// Read the output of one call that must succeed against one git folder.
+    pub(crate) fn answer_in(&self, git_dir: Option<&Path>, call: Call) -> Option<String> {
+        self.untrusted_in(git_dir, call, None).filter(Finished::succeeded).map(|done| decoded_text(&done.stdout))
     }
 }

@@ -8,7 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use saw_platform::env::environment_key;
 use saw_platform::files::presence::exists;
 
-use crate::allowlist::OPERATOR_SCOPE_FILE_NAMES;
+use crate::calls::{SCOPE_FILE_VARIABLES, VAR_SCOPE_FILE};
 use crate::operator_settings::settings_answer;
 use crate::settled_paths::settled_path;
 use crate::Git;
@@ -45,7 +45,7 @@ pub fn scope_files_read_alike(git: &Git) -> bool {
 
 fn names_a_scope_file(name: &OsStr) -> bool {
     let name = environment_key(name);
-    SETTINGS_HOME_VARIABLES.iter().chain(OPERATOR_SCOPE_FILE_NAMES).any(|wanted| name == *wanted)
+    SETTINGS_HOME_VARIABLES.iter().chain(SCOPE_FILE_VARIABLES).any(|wanted| name == *wanted)
 }
 
 /// Whether a variable's value names a path `git var` prints unchanged on one line.
@@ -55,7 +55,7 @@ fn is_plain_path(value: &OsStr) -> bool {
 
 /// The files `git var` prints for one name, one per line.
 fn named_files(git: &Git, name: &str) -> Option<Vec<PathBuf>> {
-    let done = settings_answer(git, None, &["var", name])?;
+    let done = settings_answer(git, None, VAR_SCOPE_FILE.with(&[name]))?;
     match done.code {
         Some(0) => done.stdout.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()).map(path_of_git_bytes).collect(),
         Some(1) if done.stdout.is_empty() => Some(Vec::new()),

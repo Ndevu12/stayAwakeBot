@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use saw_utils::program_text::{decoded_text, split_lines, stripped, words};
 
+use crate::calls::{CAT_FILE_BATCH_CHECK, FOR_EACH_REF_NAMES, REV_LIST_ALL_TREES};
 use crate::own_view::OwnView;
 
 pub use by_path::StoredEntry;
@@ -63,8 +64,8 @@ pub fn stored_entries(view: &OwnView, limit: usize, offline: bool) -> (StoredEnt
     if offline && !holds_its_objects(view) {
         return (Vec::new(), false);
     }
-    let roots = view.run(&["rev-list", "--all", "--format=%T"], &BTreeMap::new()).filter(|done| done.succeeded());
-    let refs = view.run(&["for-each-ref", "--format=%(refname)"], &BTreeMap::new()).filter(|done| done.succeeded());
+    let roots = view.run(REV_LIST_ALL_TREES.call(), &BTreeMap::new()).filter(|done| done.succeeded());
+    let refs = view.run(FOR_EACH_REF_NAMES.call(), &BTreeMap::new()).filter(|done| done.succeeded());
     let (Some(roots), Some(refs)) = (roots, refs) else { return (Vec::new(), false) };
     let mut complete = stripped(&decoded_text(&roots.stderr)).is_empty();
     let root_text = decoded_text(&roots.stdout);
@@ -75,8 +76,8 @@ pub fn stored_entries(view: &OwnView, limit: usize, offline: bool) -> (StoredEnt
     complete = complete && reached;
     let of_the_refs = wanted.len();
     wanted.extend(beyond.others);
-    let peeled = view.fed(&["cat-file", "--batch-check"], wanted.iter().map(|name| format!("{name}^{{tree}}\n")).collect::<String>().into_bytes());
-    let targets = view.fed(&["cat-file", "--batch-check"], wanted.iter().map(|name| format!("{name}^{{}}\n")).collect::<String>().into_bytes());
+    let peeled = view.fed(CAT_FILE_BATCH_CHECK.call(), wanted.iter().map(|name| format!("{name}^{{tree}}\n")).collect::<String>().into_bytes());
+    let targets = view.fed(CAT_FILE_BATCH_CHECK.call(), wanted.iter().map(|name| format!("{name}^{{}}\n")).collect::<String>().into_bytes());
     let (Some(peeled), Some(targets)) = (peeled, targets) else { return (Vec::new(), false) };
     let (lines, kinds) = (rows(&peeled), rows(&targets));
     complete = complete && lines.len() == wanted.len() && wanted.len() == kinds.len();

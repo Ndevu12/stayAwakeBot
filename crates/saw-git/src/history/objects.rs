@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use saw_utils::characters::is_space;
 use saw_utils::program_text::split_lines;
 
+use crate::calls::{CAT_FILE_BATCH, CAT_FILE_BATCH_CHECK};
 use crate::history::GitRepo;
 use crate::object_batch::batch_objects;
 
@@ -16,7 +17,7 @@ pub fn blob_sizes(repo: &GitRepo<'_>, oids: &[String]) -> Option<Vec<(String, u6
     if wanted.is_empty() {
         return Some(Vec::new());
     }
-    let sized = repo.bytes_fed(&["cat-file", "--batch-check"], wanted.join("\n").into_bytes())?;
+    let sized = repo.bytes_fed(CAT_FILE_BATCH_CHECK.call(), wanted.join("\n").into_bytes())?;
     let mut sizes: Vec<(String, u64)> = Vec::new();
     let mut position: HashMap<String, usize> = HashMap::new();
     for line in split_lines(&String::from_utf8_lossy(&sized)) {
@@ -52,6 +53,6 @@ pub fn read_blobs(repo: &GitRepo<'_>, oids: &[String], largest: u64, total: u64)
     if chosen.is_empty() {
         return Default::default();
     }
-    let Some(raw) = repo.bytes_fed(&["cat-file", "--batch"], chosen.join("\n").into_bytes()) else { return Default::default() };
+    let Some(raw) = repo.bytes_fed(CAT_FILE_BATCH.call(), chosen.join("\n").into_bytes()) else { return Default::default() };
     batch_objects(&raw).into_iter().filter(|(_, kind, _, whole)| *whole && kind == "blob").map(|(oid, _, body, _)| (oid, body)).collect()
 }
