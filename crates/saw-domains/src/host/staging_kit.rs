@@ -12,9 +12,9 @@ use saw_utils::json::reading::loads_bytes;
 use saw_utils::yaml;
 
 const PACKAGED_KITS: &str = include_str!("../../../../src/stayawake/bots/security/data/staging_kits.yml");
-const LARGEST_MANIFEST: u64 = 64 * 1024;
 
 pub use saw_model::host_denials::{HELD_ASIDE_MARK, REMOVING_MARK};
+use saw_model::host_denials::LARGEST_KIT_MANIFEST;
 
 /// One kit: the manifest its folder holds, the only keys that manifest holds, and the packages it
 /// may depend on.
@@ -88,12 +88,12 @@ fn manifest(path: &Path) -> Result<Option<Value>, KitError> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(KitError::Unreadable(error)),
     };
-    if !first.file_type().is_file() || first.len() > LARGEST_MANIFEST {
+    if !first.file_type().is_file() || first.len() > LARGEST_KIT_MANIFEST {
         return Ok(None);
     }
     let replaced = || KitError::Unreadable(io::Error::other(format!("{} could not be read as the file first found there", path.display())));
     let identity = files::identity(path, Follow::NoLinks).map_err(|_| replaced())?;
-    let raw = files::read_regular(path, LARGEST_MANIFEST, Follow::NoLinks, Some(identity)).map_err(|_| replaced())?;
+    let raw = files::read_regular(path, LARGEST_KIT_MANIFEST, Follow::NoLinks, Some(identity)).map_err(|_| replaced())?;
     Ok(loads_bytes(&raw).ok().filter(|held| held.as_map().is_some()))
 }
 

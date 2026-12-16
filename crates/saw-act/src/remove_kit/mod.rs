@@ -8,7 +8,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_model::host_denials::REMOVING_MARK;
+use saw_model::host_denials::{LARGEST_KIT_MANIFEST, REMOVING_MARK};
 use saw_platform::host_denial::{HostRights, Holder};
 use saw_platform::mount_points::mount_points;
 use saw_platform::sandbox::paths::real_path;
@@ -20,7 +20,7 @@ use saw_utils::local_time::{Now, utc_stamp};
 use crate::marked_name::free_name;
 use crate::PassStopped;
 
-const MOST_MANIFEST_BYTES: u64 = 2 * 1024 * 1024;
+const MOST_RECORDED_BYTES: u64 = 2 * 1024 * 1024;
 
 /// What staging-kit detection knows of the known kits, given by the caller that holds it.
 pub trait StagingKitTest {
@@ -80,18 +80,18 @@ pub fn remove(path: &Path, capture_dir: &Path, named_for: Option<&Path>, now: &N
 /// Read a manifest in the held folder, none for a link, anything but a regular file, a larger file
 /// or one that cannot be read.
 fn read_manifest(held: &Folder, name: &OsStr) -> Option<Vec<u8>> {
-    held.read_regular_entry(name, MOST_MANIFEST_BYTES).ok().flatten().filter(|raw| raw.len() as u64 <= MOST_MANIFEST_BYTES)
+    held.read_regular_entry(name, MOST_RECORDED_BYTES).ok().flatten().filter(|raw| raw.len() as u64 <= MOST_RECORDED_BYTES)
 }
 
 /// Tell whether the held folder holds a known kit, its manifests read through the folder.
 fn holds_a_kit(held: &Folder, manifests: &BTreeSet<String>, kits: &dyn StagingKitTest) -> Result<bool, String> {
     for name in manifests {
-        let raw = match held.read_regular_entry(OsStr::new(name), MOST_MANIFEST_BYTES) {
+        let raw = match held.read_regular_entry(OsStr::new(name), LARGEST_KIT_MANIFEST) {
             Ok(raw) => raw,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(error.to_string()),
         };
-        let manifest = raw.filter(|raw| raw.len() as u64 <= MOST_MANIFEST_BYTES).and_then(|raw| loads_bytes(&raw).ok()).filter(|held| held.as_map().is_some());
+        let manifest = raw.filter(|raw| raw.len() as u64 <= LARGEST_KIT_MANIFEST).and_then(|raw| loads_bytes(&raw).ok()).filter(|held| held.as_map().is_some());
         if let Some(manifest) = manifest
             && kits.is_a_kit(name, &manifest)?
         {

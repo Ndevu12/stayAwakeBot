@@ -129,15 +129,21 @@ class HostDenialActsCase(HardenHomeCase):
                                  check=True).stdout
         return json.loads(printed)
 
-    def assert_same(self, prepare, steps: list, privileged=None, script=None) -> dict:
-        """Prepare the home and run main's steps, then prepare it again and run the Rust's. Returns main's
-        answer."""
+    def sides(self, prepare, steps: list, privileged=None, script=None) -> dict:
+        """Prepare the home and run main's steps, then prepare it again and run the Rust's. Returns each
+        side's answer beside the home it left."""
         sides = {}
         for side, run in (("main", self.main_side), ("rust", self.rust_side)):
             self.wipe()
             prepare(self.home)
             answer = run(steps, privileged, script)
             sides[side] = (answer, home_tree(self.home))
+        return sides
+
+    def assert_same(self, prepare, steps: list, privileged=None, script=None) -> dict:
+        """Run both sides on the same prepared home and require the same answers and homes. Returns
+        main's answer."""
+        sides = self.sides(prepare, steps, privileged, script)
         self.assertEqual(sides["rust"][0], sides["main"][0])
         self.assertEqual(sides["rust"][1], sides["main"][1])
         return sides["main"][0]

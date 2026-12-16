@@ -47,3 +47,14 @@ fn what_is_not_the_kit_is_left_as_it_was() {
     assert_eq!((done.removed, done.left, done.mismatch), (false, None, false));
     assert!(kit.join("package.json").is_file() && !captured.exists());
 }
+
+#[test]
+fn a_manifest_larger_than_detection_reads_is_not_taken_for_a_kit() {
+    let sandbox = Isolated::new("remove-kit-large").unwrap();
+    let mut manifest = br#"{"dependencies": {"axios": "1"}}"#.to_vec();
+    manifest.resize(64 * 1024 + 1, b' ');
+    let kit = sandbox.file("home/kit/package.json", &manifest).unwrap().parent().unwrap().to_path_buf();
+    let done = remove(&kit, &sandbox.root().join("captured"), None, &NOW, &OnlyDependencies, &HostRights::of_this_process(sandbox.sandbox().env())).unwrap();
+    assert_eq!((done.removed, done.left, done.mismatch), (false, None, false));
+    assert!(kit.join("package.json").is_file());
+}

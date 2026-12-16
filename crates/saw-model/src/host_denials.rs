@@ -5,6 +5,8 @@
 pub const HELD_ASIDE_MARK: &str = ".saw-held-";
 /// The mark in the name of what `saw harden` is removing from a location.
 pub const REMOVING_MARK: &str = ".saw-removing-";
+/// The most bytes of a staging kit's manifest read to tell the kit.
+pub const LARGEST_KIT_MANIFEST: u64 = 64 * 1024;
 
 /// What putting back what saw last moved aside from a location did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

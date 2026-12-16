@@ -9,7 +9,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from tests.support.host_denial_acts import STAMP, HostDenialActsCase
+from tests.support.host_denial_acts import STAMP, HostDenialActsCase, home_tree
 
 PLACE = ".local/share/place"
 CAPTURED = ".local/state/saw/captured"
@@ -99,6 +99,15 @@ class RemovingAKitMatchesMain(HostDenialActsCase):
         self.assertEqual(deep_answer, shallow_answer)
         self.assertEqual(record["packages"], shallow["packages"])
         self.assertEqual(record["package_lock_sha256"], hashlib.sha256(deep).hexdigest())
+
+    def test_a_manifest_larger_than_detection_reads_is_left_where_main_removes_it(self):
+        manifest = json.dumps(KIT).encode().ljust(64 * 1024 + 1)
+        sides = self.sides(kit(manifest=manifest), [self.remove()])
+        self.assertEqual(sides["main"][0]["steps"], [[True, None, False]])
+        self.assertEqual(sides["rust"][0]["steps"], [[False, None, False]])
+        self.wipe()
+        kit(manifest=manifest)(self.home)
+        self.assertEqual(sides["rust"][1], home_tree(self.home))
 
     def test_each_time_is_written_as_main_writes_it(self):
         for modified in (0, 500, 1_500, 2_500, 4_500, 12_500, 999_999_500, 1_700_000_000_000_000_500, 1_700_000_000_999_999_501,
