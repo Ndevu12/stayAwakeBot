@@ -86,7 +86,7 @@ const OTHERS_MAY_DO_ANYTHING: u32 = 0x0001 | 0x0002 | 0x0004;
 /// Open the entry at the name itself, a folder or a link, never what a link points to.
 const ENTRY_ITSELF: u32 = 0x0200_0000 | 0x0020_0000;
 
-/// An entry named by its path, read itself and never through a link at its name, or one held open.
+/// An entry named by its path, a link at the name read itself, or an entry held open.
 enum Object<'a> {
     Named(&'a Path),
     Held(HANDLE),
