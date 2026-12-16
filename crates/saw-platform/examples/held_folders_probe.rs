@@ -15,7 +15,7 @@ mod probe {
     use saw_platform::host_denial::{self, Holder};
     use saw_platform::mount_points::{mount_points, mount_points_in};
     use saw_platform::programs::{Finished, Invocation, RunError};
-    use saw_platform::sandbox::write::{self, Folder};
+    use saw_platform::sandbox::write::{self, Folder, MountIdReaders};
     use serde_json::{Value, json};
 
     fn path(value: &Value) -> PathBuf {
@@ -43,7 +43,8 @@ mod probe {
             "remove_on_one_device" => {
                 let device = op[2].as_u64().map_or_else(|| held.device(), Ok).unwrap_or_default();
                 let mounts: BTreeSet<PathBuf> = op[3].as_array().into_iter().flatten().map(path).collect();
-                json!(held.remove_on_one_device(OsStr::new(op[1].as_str().unwrap_or_default()), device, &mounts, &path(&op[4])))
+                let readers = MountIdReaders { statx: op[5][0].as_bool().unwrap_or(true), fdinfo: op[5][1].as_bool().unwrap_or(true) };
+                json!(held.remove_on_one_device_with(OsStr::new(op[1].as_str().unwrap_or_default()), device, &mounts, &path(&op[4]), readers))
             }
             _ => json!("unknown"),
         }

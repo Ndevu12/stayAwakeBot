@@ -7,7 +7,7 @@ use std::io;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 
-use super::mount_id::mount_id;
+use super::mount_id::{MOUNTS_ARE_NAMED, MountIdReaders, mount_id};
 use super::{Folder, c_name, checked, entries_of, is_kind, open_at, stat_at, stat_of};
 
 /// Folders deeper than this are closed and reached again through `..`, checked to be the same
@@ -18,7 +18,17 @@ impl Folder {
     /// Remove an entry of this folder and everything under it on a device, never following a link
     /// nor entering another mount or device. True when the entry is gone.
     pub fn remove_on_one_device(&self, name: &OsStr, device: u64, mounts: &BTreeSet<PathBuf>, where_: &Path) -> bool {
-        let bounds = Bounds { device, mounts, mount: mount_id(self.0.as_raw_fd()) };
+        self.remove_on_one_device_with(name, device, mounts, where_, MountIdReaders::ALL)
+    }
+
+    /// Remove as `remove_on_one_device` does, naming mounts only by the given readers. Refused,
+    /// with nothing removed, where mounts have identities and none names this folder's.
+    pub fn remove_on_one_device_with(&self, name: &OsStr, device: u64, mounts: &BTreeSet<PathBuf>, where_: &Path, readers: MountIdReaders) -> bool {
+        let mount = mount_id(self.0.as_raw_fd(), readers);
+        if MOUNTS_ARE_NAMED && mount.is_none() {
+            return false;
+        }
+        let bounds = Bounds { device, mounts, mount, readers };
         remove_on_one_device(self.0.as_raw_fd(), name, &bounds, where_)
     }
 }
@@ -29,6 +39,7 @@ struct Bounds<'a> {
     device: u64,
     mounts: &'a BTreeSet<PathBuf>,
     mount: Option<u64>,
+    readers: MountIdReaders,
 }
 
 /// A folder being emptied: its name in its parent, its identity, and the entries still to remove.
@@ -65,7 +76,7 @@ fn visit(parent: libc::c_int, name: &OsStr, bounds: &Bounds<'_>, here: &Path) ->
         Ok(opened) if (opened.st_dev, opened.st_ino) == (found.st_dev, found.st_ino) => {}
         _ => return Visit::Finished(false),
     }
-    if bounds.mount.is_some() && mount_id(inner.as_raw_fd()) != bounds.mount {
+    if bounds.mount.is_some() && mount_id(inner.as_raw_fd(), bounds.readers) != bounds.mount {
         return Visit::Finished(false);
     }
     // SAFETY: the folder's descriptor is open for this call.

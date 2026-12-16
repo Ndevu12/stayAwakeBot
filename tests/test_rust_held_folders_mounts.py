@@ -1,5 +1,6 @@
 """saw-platform never removes through a bind mount on the same device met inside a staging kit, even
-when the list of mount points was read before the mount was made. Main removes through it."""
+when the list of mount points was read before the mount was made or `statx` names no mount, and
+refuses the removal when no reader names one. Main removes through it."""
 import json
 import os
 import shutil
@@ -18,7 +19,8 @@ from stayawake.utils import folders_posix
 
 probe, work = sys.argv[1], Path(sys.argv[2])
 answers = {}
-for side in ("main", "rust"):
+readers = {"rust": [True, True], "rust-fdinfo-only": [False, True], "rust-no-reader": [False, False]}
+for side in ("main", *readers):
     root = work / side
     (root / "parent" / "kit" / "inner" / "mounted").mkdir(parents=True)
     (root / "parent" / "kit" / "loose").write_text("x")
@@ -30,7 +32,8 @@ for side in ("main", "rust"):
         with folders_posix.hold(parent) as held:
             removed = held.remove_on_one_device("kit", held.device(), frozenset(), str(parent))
     else:
-        request = {"action": "held", "path": str(parent), "ops": [["remove_on_one_device", "kit", None, [], str(parent)]]}
+        op = ["remove_on_one_device", "kit", None, [], str(parent), readers[side]]
+        request = {"action": "held", "path": str(parent), "ops": [op]}
         removed = json.loads(subprocess.run([probe], input=json.dumps(request), capture_output=True, text=True,
                                             check=True).stdout)[0]
     subprocess.run(["umount", str(root / "parent" / "kit" / "inner" / "mounted")], check=False)
@@ -60,6 +63,14 @@ class ABindMountInsideAKitIsNeverRemovedThrough(unittest.TestCase):
         answers = json.loads(done.stdout)
         self.assertEqual(answers["rust"], [False, True, False])
         self.assertEqual(answers["main"], [False, False, False])
+
+    def test_the_mount_is_still_named_from_fdinfo_and_nothing_goes_when_neither_names_it(self):
+        probe = built_example("saw-platform", "held_folders_probe")
+        done = subprocess.run(["unshare", "-rm", sys.executable, "-c", INSIDE, str(probe), str(self.work)],
+                              capture_output=True, text=True, check=True)
+        answers = json.loads(done.stdout)
+        self.assertEqual(answers["rust-fdinfo-only"], [False, True, False])
+        self.assertEqual(answers["rust-no-reader"], [False, True, True])
 
 
 if __name__ == "__main__":
