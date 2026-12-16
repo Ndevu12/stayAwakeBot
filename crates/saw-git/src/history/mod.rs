@@ -43,6 +43,11 @@ impl<'a> GitRepo<'a> {
         commits::holds_a_commit(self)
     }
 
+    /// Count the commits every reference reaches, zero when git gives no count.
+    pub fn commits_every_reference_reaches(&self) -> u64 {
+        commits::commits_every_reference_reaches(self)
+    }
+
     /// Run one git command here. Takes the context, the arguments and what to write to its input.
     /// Returns what git did, or None when git could not run or was refused.
     fn finished(&self, context: Context, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Finished> {

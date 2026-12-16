@@ -3,21 +3,23 @@
 
 use std::cell::RefCell;
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::signatures::Signature;
 use saw_git::{Folders, Git};
-use saw_platform::deadline::Deadline;
+use saw_platform::deadline::{Deadline, reached};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Sandbox;
 use saw_platform::sandbox::scratch::Scratch;
-use saw_platform::worker_pool::run_ordered;
+use saw_platform::worker_pool::{Moment, panic_text, run_ordered_told};
 use saw_platform::workers::resolve_jobs;
 
 use super::LocalRun;
 use super::concurrent::ConcurrentRun;
+use super::progress::ScanProgress;
 use super::run::TargetScan;
 use crate::examiner::matchers::MatcherSet;
 use crate::examiner::registry::{MatcherInputs, every_matcher};
@@ -75,13 +77,22 @@ impl ScanSession {
         self.deadline.passed()
     }
 
-    /// Scan the targets of a local run on the workers the policy's count gives for them, calling
-    /// `finished` as each finishes in time, and give each target's scan in the targets' order.
-    pub fn scan_targets(&self, policy: &Policy, date_findings: bool, targets: &[PlannedTarget], mut finished: impl FnMut(&TargetScan)) -> Vec<TargetScan> {
+    /// Scan the targets of a local run on the workers the policy's count gives for them, telling the
+    /// progress each moment on this thread, and give each target's scan in the targets' order.
+    pub fn scan_targets(&self, policy: &Policy, date_findings: bool, targets: &[PlannedTarget], progress: &mut dyn ScanProgress) -> Vec<TargetScan> {
+        let run = self.local_run(policy, date_findings);
+        if let [sole] = targets {
+            return sole_target_scan(&run, sole, progress);
+        }
+        progress.targets_started(targets.len());
+        let told = |moment: Moment<'_, TargetScan>| match moment {
+            Moment::Started(index) => progress.target_started(index, &run.shown_name(&targets[index])),
+            Moment::Finished(index, scan) => progress.target_finished(index, scan),
+        };
         let asked = policy.jobs().map(|count| i64::try_from(count).unwrap_or(i64::MAX));
         let workers = resolve_jobs(asked, targets.len());
         if workers <= 1 {
-            return self.local_run(policy, date_findings).scan_each(targets, finished);
+            return run.scan_each(targets, told);
         }
         let concurrent = ConcurrentRun {
             git: &self.git,
@@ -94,7 +105,7 @@ impl ScanSession {
             date_findings,
             deadline: self.deadline,
         };
-        run_ordered(targets, workers, &concurrent, self.deadline, |_, scan| finished(scan))
+        run_ordered_told(targets, workers, &concurrent, self.deadline, told)
     }
 
     /// Return the run's scratch area, where it keeps what it gives the operator.
@@ -111,6 +122,20 @@ impl ScanSession {
     pub fn warnings(&self) -> Vec<String> {
         self.warnings.borrow().clone()
     }
+}
+
+/// Scan a sole target, telling the progress it began and the work it holds to a reporter that shows
+/// it, its scan cut short when the deadline passes while the work is measured.
+fn sole_target_scan(run: &LocalRun<'_>, sole: &PlannedTarget, progress: &mut dyn ScanProgress) -> Vec<TargetScan> {
+    progress.sole_target_started(&sole.root);
+    if progress.shows_work() {
+        match catch_unwind(AssertUnwindSafe(|| run.work_of(sole))) {
+            Ok(work) => progress.sole_target_work(&run.shown_name(sole), &work),
+            Err(carried) if reached(&*carried) => return vec![TargetScan::past_deadline(run.shown_name(sole))],
+            Err(carried) => return vec![TargetScan::failed(run.shown_name(sole), panic_text(&*carried))],
+        }
+    }
+    run.scan_each(std::slice::from_ref(sole), |_| {})
 }
 
 /// Build every matcher under a policy, each warning the advisory database gives pushed onto a list.

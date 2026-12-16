@@ -70,3 +70,12 @@ pub fn merge_base(repo: &GitRepo<'_>, commits: &[String]) -> String {
 pub fn holds_a_commit(repo: &GitRepo<'_>) -> Option<bool> {
     repo.answer(&["rev-list", "--max-count=1", "--all"]).map(|listed| !listed.trim_matches(is_space).is_empty())
 }
+
+/// Count the commits every reference of a repository reaches, zero when git gives no count.
+pub fn commits_every_reference_reaches(repo: &GitRepo<'_>) -> u64 {
+    let counted = repo.trimmed(&["rev-list", "--count", "--all"]);
+    if counted.is_empty() || !counted.chars().all(|ch| ch.is_ascii_digit()) {
+        return 0;
+    }
+    counted.parse().unwrap_or(0)
+}

@@ -1,0 +1,112 @@
+//! Scans the local targets of a `saw scan` run: finds them, scans each while it tells their progress,
+//! delivers the report and gives the verdict.
+
+use std::io::{self, Write};
+use std::panic::resume_unwind;
+
+use saw_engine::planner::bare_run_targets;
+use saw_engine::policy::{Policy, signature_words};
+use saw_engine::scan::{ScanSession, deadline_before_targets};
+use saw_model::scan_report::{ScanReport, ScanResult};
+use saw_platform::deadline::reached;
+use saw_present::advisory_database::did_not_complete;
+use saw_present::progress_events::{HEARTBEAT, with_heartbeat};
+use saw_present::scan_output::delivery::deliver;
+use saw_present::scan_output::dependency_block::dependency_block;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::local_time::iso_text;
+use saw_utils::safe_text::{PLAIN_LIMIT, plain};
+
+use super::delivery::{FilesAsked, delivery};
+use super::nothing_found::why_nothing_at;
+use super::planning::{planned, say_found};
+use super::progress::RunProgress;
+use super::run::{DID_NOT_RUN, INFECTED, REFUSED, ScanRun};
+use super::targets::scanned_targets;
+use crate::arguments::Parsed;
+
+/// What finding and scanning the targets gave: the results to deliver, or the status of a run that
+/// stopped first.
+enum Scanned {
+    Results(Vec<ScanResult>),
+    Stopped(u8),
+}
+
+/// Find and scan the targets in a session, deliver the report and give the verdict: the exit status.
+pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, files: &FilesAsked, progress: &RunProgress<'_, '_, '_>, streams: (&mut dyn Write, &mut dyn Write)) -> io::Result<u8> {
+    let (out, err) = streams;
+    let scanned = with_heartbeat(progress.events, progress.pace, HEARTBEAT, || results_of(parsed, session, policy, progress, err))?;
+    let results = match scanned {
+        Scanned::Results(results) => results,
+        Scanned::Stopped(code) => return Ok(code),
+    };
+    let report = ScanReport { generated_at: iso_text(&(needs.clock)()?), results };
+    deliver(&report, &signature_words(), &delivery(parsed, needs, files), session.scratch(), out, err)?;
+    if let Some(block) = dependency_block(&report.results) {
+        writeln!(err, "{block}")?;
+    }
+    verdict(&report, err)
+}
+
+/// Find the targets the line or the config names and scan them, giving their results or the status
+/// of a run that found none or could not read a pattern.
+fn results_of(parsed: &Parsed, session: &ScanSession, policy: &Policy, progress: &RunProgress<'_, '_, '_>, err: &mut dyn Write) -> io::Result<Scanned> {
+    let home = session.home();
+    let run = session.local_run(policy, parsed.flag("json"));
+    let asked: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
+    let mut patterns = asked.clone();
+    if patterns.is_empty() {
+        let configured = match policy.configured_local_targets() {
+            Ok(configured) => configured,
+            Err(unusable) => {
+                writeln!(err, "{unusable}")?;
+                return Ok(Scanned::Stopped(REFUSED));
+            }
+        };
+        patterns = bare_run_targets(configured, &home);
+        if configured.is_empty() {
+            writeln!(err, "No target named: scanning your home folder. `saw scan .` scans only the folder you are in.")?;
+        }
+    }
+    let planned = match planned(&run, &patterns, progress) {
+        Ok(planned) => planned,
+        Err(carried) if reached(&*carried) => return Ok(Scanned::Results(vec![deadline_before_targets(&asked)])),
+        Err(carried) => resume_unwind(carried),
+    };
+    if session.deadline_passed() {
+        return Ok(Scanned::Results(vec![deadline_before_targets(&asked)]));
+    }
+    let plan = match planned {
+        Ok(plan) => plan,
+        Err(error) => {
+            writeln!(err, "{}", did_not_complete("scan", "PatternError", &format!("{error:?}")))?;
+            return Ok(Scanned::Stopped(DID_NOT_RUN));
+        }
+    };
+    if plan.targets.is_empty() {
+        for pattern in &patterns {
+            writeln!(err, "error: {}.", why_nothing_at(pattern, &home))?;
+        }
+        writeln!(err, "Nothing was scanned.")?;
+        return Ok(Scanned::Stopped(REFUSED));
+    }
+    say_found(&plan, progress, err)?;
+    scanned_targets(session, policy, parsed.flag("json"), &plan.targets, progress, err).map(Scanned::Results)
+}
+
+/// Give the run's verdict, naming each target that could not be scanned: the exit status.
+fn verdict(report: &ScanReport, err: &mut dyn Write) -> io::Result<u8> {
+    if report.any_infected() {
+        return Ok(INFECTED);
+    }
+    if !report.any_error() {
+        return Ok(0);
+    }
+    let errored: Vec<_> = report.results.iter().filter(|result| result.has_error()).collect();
+    writeln!(err, "error: {} target(s) could not be scanned, so they are not clean:", errored.len())?;
+    for result in errored {
+        let shown = |text: &str| plain(&SurrogateText::from(text), PLAIN_LIMIT);
+        writeln!(err, "  {} \u{2014} {}", shown(&result.target), shown(result.error.as_deref().unwrap_or_default()))?;
+    }
+    Ok(REFUSED)
+}

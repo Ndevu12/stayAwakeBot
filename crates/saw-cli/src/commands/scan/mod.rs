@@ -2,7 +2,10 @@
 
 mod database_gate;
 mod delivery;
+mod local;
 mod nothing_found;
+mod planning;
+mod progress;
 mod run;
 mod targets;
 mod unported;

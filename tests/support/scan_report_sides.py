@@ -30,10 +30,12 @@ class BothSides:
     """Compares a `saw scan` line's runs on both sides. A test case using it sets `root`, `home`, `out`,
     `kept_home` and `probe`."""
 
-    def both(self, *argv: str, extra: dict = None, prepare=None, relabel: bool = True, any_order: bool = False) -> dict:
+    def both(self, *argv: str, extra: dict = None, prepare=None, relabel: bool = True, any_order: bool = False,
+             normalise=None) -> dict:
         """Run main's `saw scan` and the Rust one on a fresh output folder each, and require the same streams,
         exit status and files. Takes the arguments, the case's variables, what to put in the output folder first,
-        whether to relabel main's Markdown and whether target lines may come in any order. Returns main's run."""
+        whether to relabel main's Markdown, whether target lines may come in any order, and what rewrites each
+        side's standard error before the sides are compared. Returns main's run."""
         from tests.test_rust_advisory_database import with_the_kits_icon
         from tests.test_rust_scan_output_files import _labelled
         sides = {}
@@ -52,6 +54,8 @@ class BothSides:
                 answer["stderr"] = "\n".join(with_the_kits_icon(line) for line in answer["stderr"].split("\n"))
             if any_order:
                 answer["stderr"] = target_lines_in_any_order(answer["stderr"])
+            if normalise:
+                answer["stderr"] = normalise(answer["stderr"])
             sides[side] = answer
         if relabel:
             for found in [sides["main"]["files"], *(kept for _, kept in sides["main"]["kept"].values())]:
