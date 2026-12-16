@@ -9,19 +9,19 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// Name a repository in a record of trees. Takes its root. Returns the text of its real path, or
 /// None for a root saw cannot resolve.
-pub(super) fn written_as(root: &Path) -> Option<SurrogateText> {
+pub(crate) fn written_as(root: &Path) -> Option<SurrogateText> {
     text_of(&resolved_place(root)?)
 }
 
 /// Tell whether an entry's name is the given text. Takes the name and the text. Returns the answer,
 /// comparing code points.
-pub(super) fn same_text(named: &Value, text: &SurrogateText) -> bool {
+pub(crate) fn same_text(named: &Value, text: &SurrogateText) -> bool {
     named.to_surrogate_text().is_some_and(|named| named.code_points() == text.code_points())
 }
 
 /// Tell whether an entry names a folder that is there, as `os.path.isdir` tells it. Takes the name.
 /// Returns the answer, no for a name that cannot be a path.
-pub(super) fn names_a_folder(named: &Value) -> bool {
+pub(crate) fn names_a_folder(named: &Value) -> bool {
     named.to_surrogate_text().and_then(|text| path_of(&text)).is_some_and(|path| path.is_dir())
 }
 
