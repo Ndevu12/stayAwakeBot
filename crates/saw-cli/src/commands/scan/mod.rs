@@ -10,7 +10,6 @@ mod progress;
 mod remote;
 mod run;
 mod targets;
-mod unported;
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;

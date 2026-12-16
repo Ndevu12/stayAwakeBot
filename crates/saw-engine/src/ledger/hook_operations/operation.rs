@@ -1,0 +1,40 @@
+//! Names the git operation a hook runs for, as main names it: the git process above the hook, and
+//! the event with what it was given.
+
+use sha2::{Digest, Sha256};
+
+use saw_platform::processes::started;
+use saw_platform::programs::process_id;
+
+const GIT_PROGRAMS: [&str; 2] = ["git", "git.exe"];
+const ANCESTORS_TO_GIT: usize = 8;
+
+/// Name the git process this hook runs under by its id and start time, None when no git process is
+/// found above it.
+pub fn git_command() -> Option<String> {
+    let mut pid = process_id();
+    for _ in 0..ANCESTORS_TO_GIT {
+        let start = started(pid)?;
+        if GIT_PROGRAMS.contains(&start.name.as_str()) {
+            return Some(format!("{pid}:{}", start.at_ns));
+        }
+        if start.ppid <= 1 {
+            return None;
+        }
+        pid = start.ppid;
+    }
+    None
+}
+
+/// Name one hook event of a git command: the commit and policy, the event and its arguments, and the
+/// git command.
+pub fn operation_key(commit_and_policy: &str, event: &str, args: &[String], command: &str) -> String {
+    let called: Vec<&str> = std::iter::once(event).chain(args.iter().map(String::as_str)).chain(["\u{1}", ""]).collect();
+    let digest: String = Sha256::digest(called.join("\0").as_bytes()).iter().take(8).map(|byte| format!("{byte:02x}")).collect();
+    format!("{commit_and_policy}:{digest}:{command}")
+}
+
+/// Read the time now in seconds after the epoch.
+pub fn seconds_now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64())
+}

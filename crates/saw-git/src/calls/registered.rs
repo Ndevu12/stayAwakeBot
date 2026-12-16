@@ -82,10 +82,14 @@ registered! {
     CONFIG_MATCHING = untrusted("config", &[Fixed("--get-regexp"), Fixed("--"), Value(Pattern)]).reading_settings();
     /// List one settings file's own settings.
     CONFIG_FILE_LIST = untrusted("config", &[Fixed("--no-includes"), Fixed("--list"), Fixed("-z")]).reading_a_settings_file().reading_settings();
+    /// Read the address of the remote named `origin`.
+    REMOTE_ORIGIN_URL = untrusted("remote", &[Fixed("get-url"), Fixed("origin")]);
     /// List the paths the index names.
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
     /// List the index's entries with their modes.
     LS_FILES_STAGE = untrusted("ls-files", &[Fixed("--stage"), Fixed("-z")]);
+    /// List the index's entries with the file details git recorded for each.
+    LS_FILES_STAGE_DEBUG = untrusted("ls-files", &[Fixed("--stage"), Fixed("--debug"), Fixed("-z")]);
     /// List a tree's entries at paths.
     LS_TREE_AT = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Value(Revision), Fixed("--")]).taking_paths();
     /// List a tree's folders at paths.
@@ -116,6 +120,8 @@ registered! {
     REV_LIST_STASH = untrusted("rev-list", &[Fixed("-g"), Fixed("refs/stash"), Fixed("--")]);
     /// Count the commits any ref reaches.
     REV_LIST_COUNT_ALL = untrusted("rev-list", &[Fixed("--count"), Fixed("--all")]);
+    /// List the merges a commit reaches that an earlier commit does not.
+    REV_LIST_MERGES_SINCE = untrusted("rev-list", &[Fixed("--merges"), Value(ObjectId), Joined("^", ObjectId), Fixed("--")]);
     /// Count the commits HEAD reaches.
     REV_LIST_COUNT_HEAD = untrusted("rev-list", &[Fixed("--count"), Fixed("HEAD"), Fixed("--")]);
     /// List each commit any ref reaches with its tree.
@@ -174,6 +180,8 @@ registered! {
     .given_saw_settings();
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
+    /// Read the folder the operator's global settings name for new repositories' templates.
+    CONFIG_GLOBAL_TEMPLATE_DIR = operator_config("config", &[Fixed("--global"), Fixed("--includes"), Fixed("--get"), Fixed("init.templateDir")]);
     /// List the operator's settings a pattern matches, with their scopes and files.
     OPERATOR_SETTINGS = operator_config("config", &[Fixed("--show-origin"), Fixed("--show-scope"), Fixed("-z"), Fixed("--get-regexp"), Fixed("--"), Value(Pattern)])
         .under_operator_environment();

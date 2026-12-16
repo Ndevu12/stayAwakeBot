@@ -16,7 +16,7 @@ mod one_device;
 mod ownership;
 
 pub use held::{hold, hold_entry};
-pub use mount_id::MountIdReaders;
+pub use mount_id::{FdinfoSource, MountIdReaders};
 pub use ownership::{close_to_writes, give_to, give_to_root, open_to_its_owner, owner_of, reachable_by};
 
 const MAX_LINKS: usize = 40;

@@ -23,6 +23,7 @@ REGISTERED = {
         ["config", "--type=path", "--show-scope", "-z", "--get-all", "core.hookspath"],
         ["config", "--type=path", "--get-all", "core.hookspath"],
         ["config", "--get-regexp", "--", "^credential"],
+        ["remote", "get-url", "origin"],
         ["ls-files", "-z"],
         ["ls-files", "--stage", "-z"],
         ["ls-tree", "-z", "--full-tree", "HEAD", "--"],

@@ -1,12 +1,12 @@
-//! A deadline cuts a time limit to the time left, and the worker pool keeps each item finished in
-//! time while an item the deadline reaches, started or not, is given its past-deadline value.
+//! A deadline cuts a time limit to the time left. The worker pool keeps each value its work gives,
+//! and gives an item the deadline reached before it began, or ended, its past-deadline value.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_platform::deadline::Deadline;
-use saw_platform::worker_pool::{Work, run_inline, run_ordered};
+use saw_platform::worker_pool::{Work, run_ordered};
 
 /// The deadline a run of quick and slow items is given: far beyond a quick item's few microseconds.
 const SECONDS_TO_THE_DEADLINE: f64 = 2.0;
@@ -104,12 +104,14 @@ fn no_item_runs_once_the_deadline_has_passed() {
 }
 
 #[test]
-fn an_item_that_ends_after_the_deadline_without_checking_it_is_not_kept() {
-    let deadline = Deadline::after_seconds(0.2);
-    let work = Items::new(deadline);
-    let mut finished = 0;
-    let values = run_inline(&[Item::Sleeping(Duration::from_secs(1))], &work, deadline, |_, _| finished += 1);
-    assert_eq!((values, finished), (vec![Outcome::Late], 0));
+fn an_item_that_ends_after_the_deadline_without_checking_it_keeps_its_value_untold() {
+    for workers in [1, 2] {
+        let deadline = Deadline::after_seconds(0.2);
+        let work = Items::new(deadline);
+        let mut finished = 0;
+        let values = run_ordered(&[Item::Quick(4), Item::Sleeping(Duration::from_secs(1))], workers, &work, deadline, |_, _| finished += 1);
+        assert_eq!((values, finished), (vec![Outcome::Done(8), Outcome::Done(0)], 1), "with {workers} workers");
+    }
 }
 
 #[test]
