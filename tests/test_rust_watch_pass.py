@@ -231,7 +231,7 @@ class WatchPassMatchesMain(unittest.TestCase):
         self.assertIn(SENTENCE_FOR["left"], rust["lines"])
         self.assertEqual(rust["status"], exitcodes.INCOMPLETE)
 
-    def test_an_entry_the_look_could_not_read_leaves_the_pass_incomplete(self):
+    def test_a_look_with_an_unread_entry_is_incomplete(self):
         for tables in ([{**table(process(10)), "unread_entries": 1}], [table(process(10, IDENTIFIED))] * 3 + [{**table(process(11)), "unread_entries": 1}]):
             with self.subTest(len(tables)):
                 shutil.rmtree(self.root / "rust", True)

@@ -33,9 +33,8 @@ pub struct Identity {
     pub hold: Hold,
 }
 
-/// What ties an identity to one process beyond its pid: on Linux a pidfd no later process can take
-/// over, on Windows a process handle whose creation time matched, elsewhere the finest start the
-/// system gives and the program it runs.
+/// What ties an identity to one process beyond its pid: a pidfd on Linux, a handle on Windows whose
+/// creation time matched, elsewhere the finest start the system gives and the program it runs.
 #[derive(Debug, Clone, Default)]
 pub struct Hold {
     #[cfg(target_os = "linux")]
