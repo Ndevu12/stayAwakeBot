@@ -142,7 +142,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request to make a registered call in a repository or none.
     pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
-        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, saw_settings: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, saw_settings: None, stdin: None, timeout: LOCAL_TIMEOUT, fetches_missing_objects: false }
     }
 }
 
@@ -250,6 +250,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     let mut env = contexts::child_env(context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
     if shape.settings() == Settings::OperatorEnvironment {
         env.extend(contexts::environment_settings_variables(request.env.unwrap_or(inherited)));
+    }
+    if fetches_locally {
+        contexts::fetching_locally(&mut env, request.fetches_missing_objects);
     }
     if let Some(settings) = request.saw_settings {
         settings.append_to(&mut env);
