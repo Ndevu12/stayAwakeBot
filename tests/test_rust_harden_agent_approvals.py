@@ -165,6 +165,8 @@ class PuttingAgentApprovalsBackMatchesMain(WithdrawingAgentApprovalsMatchesMain)
             "a key holding a number": {"version": 1, "entries": [self.entry(rules=[], keys={"approval_policy": 5})]},
             "a key holding a list": {"version": 1, "entries": [self.entry(rules=[], keys={"approval_policy": [1, {"a": None}]})]},
             "a key not there": {"version": 1, "entries": [self.entry(rules=[], keys={"missing": "x"})]},
+            "a key holding a lone surrogate": {"version": 1, "entries": [self.entry(keys={"approval_policy\udcff": "never"})]},
+            "a null key holding a lone surrogate": {"version": 1, "entries": [self.entry(keys={"\ud800": None})]},
             "keys not a mapping": {"version": 1, "entries": [self.entry(keys=["approval_policy"])]},
             "rules as text": {"version": 1, "entries": [self.entry(rules="ab")]},
             "rules as a mapping": {"version": 1, "entries": [self.entry(rules={"Bash(sh:*)": 1})]},

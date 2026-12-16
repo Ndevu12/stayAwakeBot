@@ -37,13 +37,14 @@ fn one_point(point: u32) -> Value {
 fn restored(text: &str, rules: &[Value], keys: Option<&Value>) -> Result<Option<String>, PassStopped> {
     let mut stepped = if rules.is_empty() { Some(text.to_string()) } else { put_rules_back(text, rules)? };
     for (key, value) in keys.and_then(Value::as_map).into_iter().flat_map(|entries| entries.iter()) {
-        let (Some(held), Some(key)) = (stepped.as_deref(), key.as_text()) else { continue };
+        let Some(held) = stepped.as_deref() else { continue };
         if matches!(value, Value::Null) {
             continue;
         }
-        stepped = match literal(&value) {
-            Some(written) => set_scalar(held, key, &written)?,
-            None => None,
+        // A key holding a lone surrogate never matches UTF-8 text, so its entry stays in the record.
+        stepped = match (key.as_text(), literal(&value)) {
+            (Some(key), Some(written)) => set_scalar(held, key, &written)?,
+            _ => None,
         };
     }
     Ok(stepped)
