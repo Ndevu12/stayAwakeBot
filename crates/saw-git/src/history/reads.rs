@@ -28,7 +28,7 @@ impl Entry {
 }
 
 /// The blob ids a conflicted path holds in the merge base, ours and theirs, None where that version has no file.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ConflictVersions {
     pub base: Option<String>,
     pub ours: Option<String>,

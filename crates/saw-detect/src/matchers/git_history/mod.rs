@@ -12,7 +12,7 @@ pub use payload_check::MergePayloadCheck;
 
 pub use saw_git::merge::Limits;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use saw_git::history::reads::WrittenVersion;
 use commit_payloads::CommitPayloads;
@@ -23,7 +23,7 @@ type CommitPayloadsRead = (String, Vec<WrittenVersion>, Vec<String>, CommitPaylo
 use saw_git::history::reads::{HistoryReads, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateStr;
 
-use saw_git::merge::{HistoryError, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, first_chars, merge_evidence};
+use saw_git::merge::{HistoryError, JudgedResolutions, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, first_chars, merge_evidence};
 use crate::matchers::base::build_confirmed_loader_check;
 use crate::matchers::content::Corroborators;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
@@ -60,6 +60,7 @@ pub struct GitHistoryMatcher {
     all_signatures: Vec<Signature>,
     limits: Limits,
     commit_payloads_read: Mutex<Vec<CommitPayloadsRead>>,
+    resolutions_judged: Mutex<Vec<(String, Arc<JudgedResolutions>)>>,
 }
 
 impl GitHistoryMatcher {
@@ -67,7 +68,7 @@ impl GitHistoryMatcher {
     /// payload check holds fingerprints to, every signature of the database and the limits on what
     /// it checks and reads. Returns the matcher.
     pub fn new(analyze: AnalyzeDelta, corroborators: Corroborators, all_signatures: Vec<Signature>, limits: Limits) -> GitHistoryMatcher {
-        GitHistoryMatcher { analyze, corroborators, all_signatures, limits, commit_payloads_read: Mutex::default() }
+        GitHistoryMatcher { analyze, corroborators, all_signatures, limits, commit_payloads_read: Mutex::default(), resolutions_judged: Mutex::default() }
     }
 
     /// Name the obfuscation in a merge-introduced hunk, none in vendored, minified or generated
@@ -81,8 +82,8 @@ impl GitHistoryMatcher {
     }
 
     /// Read the versions commits wrote for known payloads, once for each object store, history and set of left-out folders the scan asks about again.
-    fn commit_payloads_of(&self, history: &dyn HistoryReads, versions: Vec<WrittenVersion>, check: &MergePayloadCheck<'_>, left_out: &[String]) -> Result<CommitPayloads, MatcherError> {
-        let Some(store) = history.object_store() else {
+    fn commit_payloads_of(&self, history: &dyn HistoryReads, store: Option<String>, versions: Vec<WrittenVersion>, check: &MergePayloadCheck<'_>, left_out: &[String]) -> Result<CommitPayloads, MatcherError> {
+        let Some(store) = store else {
             return commit_payloads::commit_payload_findings(history, &versions, check, &self.limits);
         };
         let mut read = self.commit_payloads_read.lock().expect("the reads are never poisoned");
@@ -92,6 +93,17 @@ impl GitHistoryMatcher {
         let found = commit_payloads::commit_payload_findings(history, &versions, check, &self.limits)?;
         read.push((store, versions, left_out.to_vec(), found.clone()));
         Ok(found)
+    }
+
+    /// Give the conflict resolutions judged in an object store, none yet for a store first seen.
+    fn resolutions_judged_in(&self, store: &str) -> Arc<JudgedResolutions> {
+        let mut judged = self.resolutions_judged.lock().expect("the judgements are never poisoned");
+        if let Some((_, known)) = judged.iter().find(|(held_in, _)| held_in == store) {
+            return Arc::clone(known);
+        }
+        let made = Arc::new(JudgedResolutions::default());
+        judged.push((store.to_string(), Arc::clone(&made)));
+        made
     }
 }
 
@@ -140,14 +152,17 @@ impl Matcher for GitHistoryMatcher {
         };
         let loader_hit = |hunk: &str| loader_check.check(SurrogateStr::Text(hunk), &self.corroborators);
         let obfuscation = |path: &str, delta: &str, baseline: &str| self.obfuscation_reason(path, delta, baseline);
+        let history = view.history;
+        let store = history.object_store();
+        let judged = store.as_deref().map(|store| self.resolutions_judged_in(store));
         let checks = MergeChecks {
             loader: &loader_hit,
             obfuscation: &obfuscation,
             payload: payload_check.as_ref().map(|check| check as &dyn PayloadCheck<Payload = Signature>),
             limits: &self.limits,
+            judged: judged.as_deref(),
         };
         let budget = ReadBudget::new(&self.limits);
-        let history = view.history;
         let unreplayed = |warning: String| target.record_history_note(HistoryNote::ReplayUnavailable(warning));
         let replay = match history.replay() {
             Ok(replay) => Some(replay),
@@ -204,7 +219,7 @@ impl Matcher for GitHistoryMatcher {
         if let (Some(check), None) = (&payload_check, &view.merge_scope) {
             match history.written_versions() {
                 Some(versions) => {
-                    let found = self.commit_payloads_of(history, versions, check, &view.exclude_dirs)?;
+                    let found = self.commit_payloads_of(history, store, versions, check, &view.exclude_dirs)?;
                     found.record_on(target);
                     commit_findings = found.findings;
                 }

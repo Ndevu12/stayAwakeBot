@@ -4,6 +4,7 @@
 mod budget;
 mod carried;
 mod corroborate;
+mod judged;
 mod liveness;
 mod parents_wrote;
 mod written_lines;
@@ -17,6 +18,7 @@ use saw_utils::patterns::PatternError;
 pub use budget::{Limits, ReadBudget, Versions, read_versions};
 pub use carried::carried_payloads;
 pub use corroborate::{ABSENT_FROM_EVERY_PARENT, CLEAN_DEVIATION, LOADER_REASON_PREFIX, PathMerge, corroborated, file_text_at, stores_path};
+pub use judged::{JudgedAt, JudgedResolutions};
 pub use liveness::{Liveness, introduced_liveness};
 pub use parents_wrote::{ParentsWrote, Scope, loosely};
 pub use written_lines::{ConflictTexts, RESOLUTION_WROTE_PREFIX, resolution_reason};
@@ -88,6 +90,8 @@ pub struct MergeChecks<'a, P> {
     pub payload: Option<&'a dyn PayloadCheck<Payload = P>>,
     /// The limits on what is read.
     pub limits: &'a Limits,
+    /// The conflict resolutions already judged in the scanned repository's object store, None to keep none.
+    pub judged: Option<&'a JudgedResolutions>,
 }
 
 /// What one merge brought in beyond a clean merge of its parents: the corroborated paths with why,

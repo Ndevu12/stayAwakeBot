@@ -11,6 +11,7 @@ fn unread(path: &SurrogateText) -> Unread {
 }
 
 use crate::history::reads::ConflictVersions;
+use crate::merge::judged::{JudgedAt, JudgedResolutions};
 use crate::merge::written_lines::{ConflictTexts, resolution_reason};
 use crate::merge::{HistoryError, MergeChecks, Unread};
 
@@ -114,11 +115,36 @@ pub fn corroborated<P>(
             return Ok(Some(format!("obfuscated merge-introduced hunk: {reason}")));
         }
     }
-    written_reason(reads, base_tree, merge, path, parents, merged_at_path).map_err(HistoryError::from)
+    written_reason(reads, base_tree, merge, path, parents, merged_at_path, checks.judged).map_err(HistoryError::from)
 }
 
-/// Judge the lines a conflicted path's resolution wrote against its conflict's versions, the path unread when git could not read them.
-fn written_reason(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &SurrogateText, parents: &[String], merged_at_path: PathMerge<'_>) -> Result<Option<String>, Unread> {
+/// Judge the lines a conflicted path's resolution wrote against its conflict's versions, once in each object store, the path unread when git could not read them.
+fn written_reason(
+    reads: &dyn ObjectReads,
+    base_tree: &str,
+    merge: &str,
+    path: &SurrogateText,
+    parents: &[String],
+    merged_at_path: PathMerge<'_>,
+    judged: Option<&JudgedResolutions>,
+) -> Result<Option<String>, Unread> {
+    let versions = match merged_at_path {
+        PathMerge::Conflicted(versions) => Some(versions.clone()),
+        _ => None,
+    };
+    let at = JudgedAt { merge: merge.to_string(), against: base_tree.to_string(), path: path.clone(), versions };
+    if let Some(known) = judged.and_then(|judged| judged.known(&at)) {
+        return Ok(known);
+    }
+    let reason = resolution_written(reads, base_tree, merge, path, parents, merged_at_path)?;
+    if let Some(judged) = judged {
+        judged.keep(at, reason.clone());
+    }
+    Ok(reason)
+}
+
+/// Read and judge the lines a conflicted path's resolution wrote, the path unread when git could not read them.
+fn resolution_written(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &SurrogateText, parents: &[String], merged_at_path: PathMerge<'_>) -> Result<Option<String>, Unread> {
     let blob = |oid: &Option<String>| match oid {
         Some(oid) => reads.blob_text(oid).map(Some).ok_or_else(|| unread(path)),
         None => Ok(None),

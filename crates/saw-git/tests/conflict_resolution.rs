@@ -108,7 +108,7 @@ fn flagged_resolution(resolution: &str) -> BTreeMap<SurrogateText, String> {
     let limits = Limits::default();
     let no_loader = |_: &str| Ok(None);
     let no_obfuscation = |_: &str, _: &str, _: &str| Ok(None);
-    let checks: MergeChecks<'_, ()> = MergeChecks { loader: &no_loader, obfuscation: &no_obfuscation, payload: None, limits: &limits };
+    let checks: MergeChecks<'_, ()> = MergeChecks { loader: &no_loader, obfuscation: &no_obfuscation, payload: None, limits: &limits, judged: None };
     merge_evidence(&history, &merge, None, &checks, &ReadBudget::new(&limits), &|_| {}).expect("the merge is read").flagged
 }
 
@@ -176,7 +176,7 @@ fn files_a_merge_brings_in_under_names_that_differ_in_one_byte_are_each_flagged_
     let limits = Limits::default();
     let no_loader = |_: &str| Ok(None);
     let no_obfuscation = |_: &str, _: &str, _: &str| Ok(None);
-    let checks = MergeChecks { loader: &no_loader, obfuscation: &no_obfuscation, payload: Some(&EveryFile as &dyn PayloadCheck<Payload = ()>), limits: &limits };
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &no_obfuscation, payload: Some(&EveryFile as &dyn PayloadCheck<Payload = ()>), limits: &limits, judged: None };
     let read = merge_evidence(&history, &merge, None, &checks, &ReadBudget::new(&limits), &|_| {}).expect("the merge is read");
     let exact: BTreeSet<SurrogateText> = born.iter().map(|name| decoded(name)).collect();
     assert_eq!(read.flagged.keys().cloned().collect::<BTreeSet<_>>(), exact);

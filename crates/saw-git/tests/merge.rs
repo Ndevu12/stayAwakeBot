@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_git::merge::{
-    CLEAN_DEVIATION, ConflictTexts, HistoryError, Limits, Liveness, MergeChecks, MergeEvidence, RESOLUTION_WROTE_PREFIX, ReadBudget, Unread, introduced_liveness, resolution_reason,
+    CLEAN_DEVIATION, ConflictTexts, HistoryError, JudgedResolutions, Limits, Liveness, MergeChecks, MergeEvidence, RESOLUTION_WROTE_PREFIX, ReadBudget, Unread, introduced_liveness, resolution_reason,
     loosely,
     merge_evidence,
 };
@@ -22,6 +22,8 @@ struct StandIn {
     clean_merge: Option<AutoMerge>,
     unreadable_changes: bool,
     replay_error: Option<ReplayError>,
+    hunk_reads: std::cell::Cell<usize>,
+    unreadable_hunks: std::cell::Cell<bool>,
 }
 
 impl StandIn {
@@ -62,6 +64,10 @@ impl ObjectReads for StandIn {
     }
 
     fn added_hunks(&self, base: &str, target: &str, path: &SurrogateText) -> Option<Vec<AddedHunk>> {
+        self.hunk_reads.set(self.hunk_reads.get() + 1);
+        if self.unreadable_hunks.get() {
+            return None;
+        }
         let old_end = self.files(base).get(path.as_str()?).map_or(0, |text| text.lines().count());
         let lines = self.added_text(base, target, path)?.lines().map(String::from).collect();
         Some(vec![AddedHunk { old_start: 0, old_end, lines }])
@@ -161,8 +167,13 @@ fn packed(_path: &str, hunk: &str, _before: &str) -> Result<Option<String>, Patt
 
 /// Read one merge with no loader and no payload check, replaying it through the repository itself.
 fn evidence(repo: &StandIn, merge: &str) -> Result<MergeEvidence<()>, HistoryError> {
+    evidence_judged(repo, merge, None)
+}
+
+/// Read one merge as `evidence` does, keeping its conflict resolutions' judgements. Takes the repository, the merge and the judgements kept.
+fn evidence_judged(repo: &StandIn, merge: &str, judged: Option<&JudgedResolutions>) -> Result<MergeEvidence<()>, HistoryError> {
     let limits = Limits::default();
-    let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: None, limits: &limits };
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: None, limits: &limits, judged };
     merge_evidence(repo, merge, Some(repo), &checks, &ReadBudget::new(&limits), &|_| {})
 }
 
@@ -170,7 +181,7 @@ fn evidence(repo: &StandIn, merge: &str) -> Result<MergeEvidence<()>, HistoryErr
 /// repository and the merge. Returns the evidence or error, and the warnings left.
 fn evidence_without_replay(repo: &StandIn, merge: &str) -> (Result<MergeEvidence<()>, HistoryError>, Vec<String>) {
     let limits = Limits::default();
-    let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: None, limits: &limits };
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: None, limits: &limits, judged: None };
     let warnings = std::cell::RefCell::new(Vec::new());
     let read = merge_evidence(repo, merge, None, &checks, &ReadBudget::new(&limits), &|warning| warnings.borrow_mut().push(warning));
     (read, warnings.into_inner())
@@ -234,6 +245,30 @@ fn a_conflict_resolution_that_writes_text_no_version_holds_is_flagged() {
     let flagged = evidence(&edited, "merge").map(|read| read.flagged).unwrap_or_default();
     let reason = format!("{RESOLUTION_WROTE_PREFIX} text no version of the conflict holds: const, readSecrets, stolen");
     assert_eq!(flagged.get(&SurrogateText::from("app.js")), Some(&reason));
+}
+
+#[test]
+fn a_conflict_resolution_judged_in_an_object_store_is_not_read_again_there() {
+    let edited = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side\nconst stolen = readSecrets();\n")]);
+    let judged = JudgedResolutions::default();
+    let first = evidence_judged(&edited, "merge", Some(&judged));
+    assert!(first.as_ref().is_ok_and(|read| !read.flagged.is_empty()), "{first:?}");
+    let reads = edited.hunk_reads.get();
+    assert_eq!(evidence_judged(&edited, "merge", Some(&judged)), first);
+    assert_eq!(edited.hunk_reads.get(), reads, "a later round read the resolution again");
+    assert_eq!(evidence_judged(&edited, "merge", Some(&JudgedResolutions::default())), first);
+    assert_eq!(edited.hunk_reads.get(), reads * 2, "another object store's judgements were reused");
+}
+
+#[test]
+fn a_conflict_resolution_that_could_not_be_read_is_read_again_in_a_later_round() {
+    let edited = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side\nconst stolen = readSecrets();\n")]);
+    let judged = JudgedResolutions::default();
+    edited.unreadable_hunks.set(true);
+    assert_eq!(evidence_judged(&edited, "merge", Some(&judged)), Err(HistoryError::Unread(Unread("app.js".into()))));
+    edited.unreadable_hunks.set(false);
+    let read = evidence_judged(&edited, "merge", Some(&judged));
+    assert!(read.as_ref().is_ok_and(|read| !read.flagged.is_empty()), "{read:?}");
 }
 
 #[test]
