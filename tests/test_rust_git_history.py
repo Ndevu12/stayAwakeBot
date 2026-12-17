@@ -227,7 +227,7 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
         for name, repo, _fields in history_cases(self):
             request = {"patterns": [str(repo)], "config": str(config), "matchers": ["content", "npm-manifest", "git-history"],
                        "exclude_dirs": sorted(ScanOptions().exclude_dirs), "date_findings": False, "registry": False,
-                       "history": False, "now": [0, 0]}
+                       "history": True, "now": [0, 0]}
             answer = subprocess.run([str(tool)], input=json.dumps(request), capture_output=True, text=True, check=True,
                                     env={**os.environ, "HOME": str(home), "TMPDIR": str(self.root)})
             found = [finding for result in json.loads(answer.stdout) for finding in result["findings"]

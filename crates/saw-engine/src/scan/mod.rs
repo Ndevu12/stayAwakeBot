@@ -20,6 +20,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use saw_detect::matchers::Target;
+use saw_detect::matchers::git_history::CommitPayloads;
 use saw_detect::signatures::Signatures;
 use saw_git::waiting::is_git_directory;
 use saw_platform::deadline::{Deadline, finished_before_deadline};
@@ -91,24 +92,27 @@ impl LocalScan<'_> {
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
-        let stored = OnceCell::new();
-        let stored_rounds = || stored.get_or_init(|| self.stored_rounds(&planned.root)).as_ref();
-        if let Some(found) = self.commit_payloads(&target, &chosen, &planned.root, planned.is_repo(), &stored_rounds) {
-            commit_payloads::add_to(&mut evidence, found, &chosen);
-        }
         evidence.narrowed_to = planned.narrowed_to();
         evidence.changes_since = planned.changes_since.as_ref().map(|since| since.commit.clone());
-        let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
+        let mut recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
         let matchers = evidence.matcher_order.clone();
-        let out_of_time = evidence.out_of_time;
+        let mut finished = !evidence.out_of_time;
         let mut judged = judge(evidence, self.allowlist, &chosen.every_signature());
-        let dated = out_of_time || !self.date_findings || finished_before_deadline(|| target.date(&mut judged)).is_some();
+        let reads_history = planned.is_repo() && !planned.names_one_file() && self.options.history;
+        let stored = OnceCell::new();
+        let stored_rounds = || stored.get_or_init(|| self.stored_rounds(&planned.root)).as_ref();
+        if finished && reads_history {
+            let mut found = CommitPayloads::default();
+            finished = finished_before_deadline(|| self.commit_payloads(&target, &chosen, &planned.root, &stored_rounds, &mut found)).is_some();
+            recorded.extend(commit_payloads::add_to(&mut judged, found, &chosen, self.allowlist));
+        }
+        let dated = !finished || !self.date_findings || finished_before_deadline(|| target.date(&mut judged)).is_some();
         judged.add_unread(stalls.outside_the_matchers(&recorded, &matchers));
-        if out_of_time || !dated {
+        if !finished || !dated {
             judged.ran_out_of_time();
             return judged;
         }
-        if planned.is_repo() && !planned.names_one_file() && self.options.history {
+        if reads_history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
             let Some(reading) = finished_before_deadline(|| self.history_reading(&planned.root, stored_rounds())) else {
                 judged.ran_out_of_time();

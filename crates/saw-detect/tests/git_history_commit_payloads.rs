@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use saw_model::finding::{Confidence, Severity};
 
-use saw_detect::matchers::git_history::{COMMIT_PAYLOAD_VECTOR, HistoryNote, PayloadSignatures, Recorded, VersionVerdict, VersionVerdicts, commit_payload_findings};
+use saw_detect::matchers::git_history::{COMMIT_PAYLOAD_VECTOR, CommitPayloads, HistoryNote, PayloadSignatures, Recorded, VersionVerdict, VersionVerdicts, commit_payload_findings};
 use saw_detect::signatures::{Signature, load_signatures};
 use saw_git::history::reads::{AddedHunk, Entry, HistoryReads, ObjectReads, Replay, ReplayError, WrittenVersion};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -152,7 +152,8 @@ fn named_at(ids: &[&str], severity: Severity) -> Option<BTreeMap<String, (Severi
 fn attributed(history: &Stored, judged: &Judged) -> (Vec<String>, Vec<String>, Vec<HistoryNote>) {
     let signatures = signatures();
     let held_to = PayloadSignatures::new(&signatures, &[]).expect("the signatures read");
-    let found = commit_payload_findings(history, &history.versions, &held_to, judged);
+    let mut found = CommitPayloads::default();
+    commit_payload_findings(history, &history.versions, &held_to, judged, &mut found);
     assert!(found.findings.iter().all(|finding| finding.vector.as_deref() == Some(COMMIT_PAYLOAD_VECTOR)));
     let commits = found.findings.into_iter().filter_map(|finding| finding.commit_sha).collect();
     let mut unread = Vec::new();
@@ -172,7 +173,8 @@ fn a_payload_is_reported_at_the_severity_the_judgement_gave_it_never_a_fixed_cri
     let id = held_at_index_js(&signatures);
     let held_to = PayloadSignatures::new(&signatures, &[]).expect("the signatures read");
     let history = stored(&[("b1", "console.log(1);\n".to_string())], vec![version("c1", "b1", None)]);
-    let found = commit_payload_findings(&history, &history.versions, &held_to, &Judged(BTreeMap::from([("b1", named_at(&[&id], Severity::Medium))])));
+    let mut found = CommitPayloads::default();
+    commit_payload_findings(&history, &history.versions, &held_to, &Judged(BTreeMap::from([("b1", named_at(&[&id], Severity::Medium))])), &mut found);
     let judged: Vec<(Severity, Confidence)> = found.findings.iter().map(|finding| (finding.severity, finding.confidence.clone())).collect();
     assert_eq!(judged, vec![(Severity::Medium, Confidence::Confirmed)]);
 }

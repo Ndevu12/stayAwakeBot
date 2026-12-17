@@ -22,7 +22,12 @@ use saw_engine::examiner::local::GitAccess;
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::planner::LocalPlanner;
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
+use saw_engine::judge::Judgement;
+use saw_engine::policy::ScanOptions;
 use saw_engine::scan::LocalScan;
+use saw_model::judgement::GapKind;
+use std::io::Write;
+use std::process::Stdio;
 use saw_git::Pass;
 use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::Isolated;
@@ -50,11 +55,11 @@ fn git(repo: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 
-/// The findings of a scan of a repository and its history, held to the signatures given.
-fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures) -> Vec<Finding> {
+/// The judgement of a scan of a repository, its history read when asked, held to the signatures given.
+fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures, history: bool, deadline: Deadline) -> Judgement {
     let git_runner = git_for(isolated);
     let pass = Pass::default();
-    let options = options(&[]);
+    let options = ScanOptions { history, ..options(&[]) };
     let config = isolated.file("saw.yml", b"{}\n").unwrap();
     let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
     let policy = resolve(&request).policy.unwrap();
@@ -76,9 +81,9 @@ fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures) -> Vec<Fin
         home,
         git: Some(GitAccess { git: &git_runner, pass: Some(&pass), scratch: isolated.sandbox().scratch(), copies: None }),
         date_findings: false,
-        deadline: Deadline::none(),
+        deadline,
     };
-    scan.scan(&plan.targets[0], "target").findings().to_vec()
+    scan.scan(&plan.targets[0], "target")
 }
 
 #[test]
@@ -95,7 +100,7 @@ fn a_written_version_with_crlf_and_nul_bytes_is_judged_as_the_tree_scan_judges_i
     let wrote = git(&repo, &["rev-parse", "HEAD"]);
 
     let signatures = signatures_from_text(SIGNATURES, "test").unwrap();
-    let findings = scanned(&isolated, &repo, &signatures);
+    let findings = scanned(&isolated, &repo, &signatures, true, Deadline::none()).findings().to_vec();
 
     let on_payload = |commit_payload: bool| -> BTreeSet<String> {
         findings
@@ -138,7 +143,7 @@ fn a_payload_a_past_commit_wrote_is_graded_as_the_tree_scan_grades_the_same_cont
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-q", "-m", "head"]);
     let signatures = load_signatures(None).unwrap();
-    let findings = scanned(&isolated, &repo, &signatures);
+    let findings = scanned(&isolated, &repo, &signatures, true, Deadline::none()).findings().to_vec();
     for (signature, severity) in [("gitignore-autopush-markers", Severity::Medium), ("loader-seed-var", Severity::Critical)] {
         let of = |commit_payload: bool| -> Vec<(String, Severity, Confidence)> {
             findings
@@ -151,4 +156,58 @@ fn a_payload_a_past_commit_wrote_is_graded_as_the_tree_scan_grades_the_same_cont
         assert_eq!(of(false), vec![(signature.to_string(), severity, Confidence::Confirmed)], "{findings:?}");
         assert_eq!(of(true), of(false), "{findings:?}");
     }
+}
+
+/// Write a history of commits, each changing every one of a number of padding files, with git's fast import.
+fn padded(repo: &Path, commits: usize, files: usize) {
+    let mut stream = String::new();
+    for commit in 1..=commits {
+        stream.push_str(&format!("commit refs/heads/main\nmark :{commit}\ncommitter t <t@t> {commit} +0000\ndata 3\npad\n"));
+        if commit > 1 {
+            stream.push_str(&format!("from :{}\n", commit - 1));
+        }
+        for file in 0..files {
+            let text = format!("var pad_{commit}_{file} = {commit};\n");
+            stream.push_str(&format!("M 100644 inline pad/f{file}.js\ndata {}\n{text}\n", text.len()));
+        }
+    }
+    let mut import = Command::new("git").args(["fast-import", "--quiet"]).current_dir(repo).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").stdin(Stdio::piped()).spawn().unwrap();
+    import.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
+    assert!(import.wait().unwrap().success());
+    git(repo, &["reset", "-q", "--hard", "main"]);
+}
+
+#[test]
+fn a_payload_only_history_holds_is_named_on_its_commit_only_when_the_scan_reads_history() {
+    let isolated = Isolated::new("commit-payload-plain").unwrap();
+    let repo = isolated.folder("repo").unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join(".gitignore"), "node_modules/\ntemp_auto_push.bat\n").unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "past"]);
+    git(&repo, &["rm", "-q", ".gitignore"]);
+    git(&repo, &["commit", "-q", "--allow-empty", "-m", "removed"]);
+    let signatures = load_signatures(None).unwrap();
+    let plain = scanned(&isolated, &repo, &signatures, false, Deadline::none());
+    assert!(plain.findings().iter().all(|finding| finding.vector.as_deref() != Some("commit-payload")), "{:?}", plain.findings());
+    let with_history = scanned(&isolated, &repo, &signatures, true, Deadline::none());
+    assert!(with_history.findings().iter().any(|finding| finding.vector.as_deref() == Some("commit-payload")), "{:?}", with_history.findings());
+}
+
+#[test]
+fn a_deadline_reached_in_a_long_history_keeps_the_tree_finding_and_says_the_target_did_not_finish() {
+    let isolated = Isolated::new("commit-payload-deadline").unwrap();
+    let repo = isolated.folder("repo").unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    padded(&repo, 40, 60);
+    fs::write(repo.join(".gitignore"), "node_modules/\ntemp_auto_push.bat\n").unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "markers"]);
+    let signatures = load_signatures(None).unwrap();
+    let out_of_time = |judged: &Judgement| judged.coverage().gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime);
+    let marked = |judged: &Judgement| judged.findings().iter().any(|finding| finding.signature_id == "gitignore-autopush-markers" && finding.vector.as_deref() != Some("commit-payload"));
+    let plain = scanned(&isolated, &repo, &signatures, false, Deadline::after_seconds(4.0));
+    assert!(marked(&plain) && !out_of_time(&plain), "{:?} {:?}", plain.findings(), plain.coverage());
+    let with_history = scanned(&isolated, &repo, &signatures, true, Deadline::after_seconds(4.0));
+    assert!(marked(&with_history) && out_of_time(&with_history), "{:?} {:?}", with_history.findings(), with_history.coverage());
 }

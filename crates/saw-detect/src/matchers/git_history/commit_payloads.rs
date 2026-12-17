@@ -43,9 +43,8 @@ pub struct CommitPayloads {
 }
 
 /// Build a finding for each file version a commit wrote whose verdict names a payload signature the verdict on its parent's version does not.
-pub fn commit_payload_findings(history: &dyn HistoryReads, versions: &[WrittenVersion], held_to: &PayloadSignatures<'_>, verdicts: &dyn VersionVerdicts) -> CommitPayloads {
-    let mut findings = Vec::new();
-    let mut unread_parents = Vec::new();
+pub fn commit_payload_findings(history: &dyn HistoryReads, versions: &[WrittenVersion], held_to: &PayloadSignatures<'_>, verdicts: &dyn VersionVerdicts, found: &mut CommitPayloads) {
+    let notes_at = found.recorded.len();
     let mut unread = 0;
     for version in versions {
         let path = version.path.with_surrogates_replaced();
@@ -62,7 +61,7 @@ pub fn commit_payload_findings(history: &dyn HistoryReads, versions: &[WrittenVe
             None => BTreeMap::new(),
             Some(VersionVerdict::Read(held)) => held,
             Some(VersionVerdict::Unread) => {
-                unread_parents.push(Recorded::Unread(format!("commit {}: {path} could not be read", first_chars(&version.commit, 12))));
+                found.recorded.push(Recorded::Unread(format!("commit {}: {path} could not be read", first_chars(&version.commit, 12))));
                 continue;
             }
         };
@@ -76,14 +75,11 @@ pub fn commit_payload_findings(history: &dyn HistoryReads, versions: &[WrittenVe
         finding.evidence = Some(format!("commit {} wrote a known payload its parent did not hold ({what})", first_chars(&version.commit, 10)).into());
         finding.payload_paths = vec![version.path.clone()];
         finding.refs = history.refs_containing(&version.commit).unwrap_or_default();
-        findings.push(finding);
+        found.findings.push(finding);
     }
-    let mut recorded = Vec::new();
     if unread > 0 {
-        recorded.push(Recorded::Note(HistoryNote::NotKnownClean(format!(
+        found.recorded.insert(notes_at, Recorded::Note(HistoryNote::NotKnownClean(format!(
             "{unread} file version(s) that commits wrote could not be read in full, so they are not known to be clean."
         ))));
     }
-    recorded.extend(unread_parents);
-    CommitPayloads { findings, recorded }
 }
