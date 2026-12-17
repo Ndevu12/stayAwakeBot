@@ -108,21 +108,6 @@ impl Git {
         self.answers.borrow().get(call).cloned().unwrap_or_default()
     }
 
-    /// List the global and system settings files this git reads, as `git var` names them, none
-    /// when git does not name them exactly.
-    pub fn scope_files(&self) -> Option<Vec<PathBuf>> {
-        crate::operator_scopes::scope_files(&self.runner())
-    }
-
-    fn runner(&self) -> Runner {
-        let no_hooks = self.no_hooks.borrow().clone();
-        let mut runner = Runner::new(Folders { empty_hooks: no_hooks.clone(), neutral: no_hooks }, self.inherited.clone());
-        if let Some(program) = &self.program {
-            runner.program = Some(program.clone());
-        }
-        runner
-    }
-
     /// Run every read not yet answered, all at once.
     pub fn run_all(&self, calls: &[Call]) {
         let mut pending: Vec<&Call> = calls.iter().filter(|call| !self.answers.borrow().contains_key(*call)).collect();
@@ -130,7 +115,11 @@ impl Git {
         if pending.is_empty() {
             return;
         }
-        let runner = self.runner();
+        let no_hooks = self.no_hooks.borrow().clone();
+        let mut runner = Runner::new(Folders { empty_hooks: no_hooks.clone(), neutral: no_hooks }, self.inherited.clone());
+        if let Some(program) = &self.program {
+            runner.program = Some(program.clone());
+        }
         let finished: Vec<(Call, Answer, Option<String>)> = std::thread::scope(|scope| {
             let running: Vec<_> = pending.iter().map(|call| {
                 let runner = &runner;

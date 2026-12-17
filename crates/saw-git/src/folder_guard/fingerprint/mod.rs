@@ -2,8 +2,8 @@
 //! settings, its own hooks but saw's, and the files around them. Nothing in the folder is run.
 
 mod files;
-pub mod read_from;
 
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +14,6 @@ use super::exec_keys::{rule_for, subsection, ExecKey, Runs};
 use super::locate::Found;
 use super::paths;
 use super::Environment;
-use read_from::Reading;
 use crate::command_typing::tables::table;
 
 const OWN_SCOPES: [&str; 2] = ["local", "worktree"];
@@ -70,8 +69,8 @@ impl Fingerprint {
 }
 
 /// Read the fingerprint from git's listing of every setting with its scope and where the
-/// repository lies, noting each path it reads, or say why a file around the hooks could not be read.
-pub fn from_listing(listing: &[u8], found: &Found, environ: &Environment, reading: &Reading) -> Result<Fingerprint, String> {
+/// repository lies, or say why a file around the hooks could not be read.
+pub fn from_listing(listing: &[u8], found: &Found, environ: &Environment) -> Result<Fingerprint, String> {
     let listed = String::from_utf8_lossy(listing);
     let fields: Vec<&str> = listed.split('\0').collect();
     let mut entries: Vec<Vec<String>> = Vec::new();
@@ -89,8 +88,9 @@ pub fn from_listing(listing: &[u8], found: &Found, environ: &Environment, readin
     }
     let named_by_a_setting = hooks_setting.is_some();
     let folder = own_hooks_folder(hooks_setting, found, environ);
+    let budget = Cell::new(0);
     if let Some(folder) = &folder {
-        let hooks = hook_files(folder, reading, environ)?;
+        let hooks = hook_files(folder, &budget, environ)?;
         if !hooks.is_empty() {
             entries.push(vec![HOOKS_FOLDER.into(), paths::real_path(folder).display().to_string()]);
             entries.extend(hooks);
@@ -98,8 +98,8 @@ pub fn from_listing(listing: &[u8], found: &Found, environ: &Environment, readin
     }
     if let Some(top) = &found.top {
         let named = folder.as_deref().filter(|_| named_by_a_setting);
-        entries.extend(files::tree_holding_the_hooks(named, top, &found.common_dir, reading)?);
-        entries.extend(files::manager_files(top, reading)?);
+        entries.extend(files::tree_holding_the_hooks(named, top, &found.common_dir, &budget)?);
+        entries.extend(files::manager_files(top, &budget)?);
     }
     entries.sort();
     entries.dedup();
@@ -137,14 +137,11 @@ fn own_hooks_folder(setting: Option<(String, String)>, found: &Found, environ: &
 
 /// List every file under a hooks folder, each path with the sha256 of its contents or a link's
 /// target, but the example files git writes and the hooks saw installs.
-fn hook_files(folder: &Path, reading: &Reading, environ: &Environment) -> Result<Vec<Vec<String>>, String> {
+fn hook_files(folder: &Path, budget: &Cell<usize>, environ: &Environment) -> Result<Vec<Vec<String>>, String> {
     let mut found = Vec::new();
-    for (rel, link, value) in files::walk(folder, reading)? {
+    for (rel, link, value) in files::walk(folder, budget)? {
         if !rel.contains('/') && rel.ends_with(NEVER_RUN_SUFFIX) {
             continue;
-        }
-        if let Some(own) = saws_own_hook_path(Path::new(&rel), environ) {
-            reading.read(&own);
         }
         if !link && saws_own_hook(Path::new(&rel), environ).is_some_and(|own| hex(&Sha256::digest(&own)) == value) {
             continue;
@@ -156,18 +153,13 @@ fn hook_files(folder: &Path, reading: &Reading, environ: &Environment) -> Result
 
 /// Read the bytes of the hook saw installs at a path in its own template, none without one.
 pub(super) fn saws_own_hook(rel: &Path, environ: &Environment) -> Option<Vec<u8>> {
-    let path = saws_own_hook_path(rel, environ)?;
-    fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()).then(|| fs::read(&path).ok()).flatten()
-}
-
-/// Name where saw's own template keeps the hook at a path, none without a home folder.
-fn saws_own_hook_path(rel: &Path, environ: &Environment) -> Option<PathBuf> {
     let config = match environ.get("XDG_CONFIG_HOME").filter(|value| !value.is_empty()) {
         Some(config) => PathBuf::from(config),
         None => PathBuf::from(paths::home_folder(environ)?).join(".config"),
     };
     let folder = table("saws_own_hooks_folder").iter().fold(config, |path, part| path.join(part));
-    Some(folder.join(rel))
+    let path = folder.join(rel);
+    fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()).then(|| fs::read(&path).ok()).flatten()
 }
 
 fn hex(bytes: &[u8]) -> String {

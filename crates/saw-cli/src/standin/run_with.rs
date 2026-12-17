@@ -7,12 +7,10 @@ use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 
-use saw_domains::govern::fingerprints_read;
-use saw_domains::govern::standin_records::StandinRecords;
 use saw_domains::govern::kept_settings::{self, Recorded};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{command_key, fingerprint_read_from, may_reuse, guard_by, no_hooks_folder, starts_no_program, Environment, Fingerprint, RunWith};
+use saw_git::folder_guard::{fingerprint, guard_by, no_hooks_folder, starts_no_program, Environment, Fingerprint, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{ran_without_the_settings, trust_command};
@@ -31,15 +29,12 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
     if starts_no_program(&reads(), &folder, args, &environ) {
         return Ok(RunWith::default());
     }
-    let no_hooks = no_hooks_folder(&environ).ok();
-    let key = command_key(&folder, args, &environ, real);
-    let records = no_hooks.as_ref().map(|no_hooks| StandinRecords::read(&SawEnvironment::from_process(), no_hooks, key.as_deref())).unwrap_or_default();
-    match settings_fingerprint(&reads, real, &folder, args, &environ, &records, key.as_deref()) {
+    match fingerprint(&reads(), &folder, args, &environ) {
         Ok(None) => return Ok(RunWith::default()),
         Ok(Some(found)) if found.is_empty() => return Ok(RunWith::default()),
         Ok(Some(found)) => {
             let digest = found.digest();
-            let recorded = records.recorded(&found.repository);
+            let recorded = recorded_for(&environ, &found.repository);
             if recorded.keeps(&digest) || kept_when_asked(&found, &digest, &recorded, &folder, &environ) {
                 return Ok(RunWith::default());
             }
@@ -47,22 +42,6 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
         Err(_) => {}
     }
     guard_by(&reads(), &folder, args, &environ)
-}
-
-/// Read the fingerprint of the repository's own settings: the one saw recorded when nothing it was
-/// read from changed, else read anew and recorded with what it was read from.
-fn settings_fingerprint(reads: &dyn Fn() -> Reads, real: &Path, folder: &Path, args: &[String], environ: &Environment, records: &StandinRecords,
-                        key: Option<&str>) -> Result<Option<Fingerprint>, String> {
-    if let (Some(key), Some((found, read_from))) = (key, records.fingerprint()) {
-        if may_reuse(&reads(), folder, args, environ, key, &read_from) {
-            return Ok(Some(found));
-        }
-    }
-    let Some((found, read_from)) = fingerprint_read_from(reads, real, folder, args, environ)? else { return Ok(None) };
-    if let (Ok(no_hooks), Some(read_from)) = (no_hooks_folder(environ), &read_from) {
-        fingerprints_read::remember(&SawEnvironment::from_process(), &no_hooks, &found, read_from);
-    }
-    Ok(Some(found))
 }
 
 /// Ask the person at a terminal, through `saw govern trust`, about settings no one answered no to,

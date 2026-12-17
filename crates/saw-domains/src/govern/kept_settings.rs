@@ -16,8 +16,6 @@ use saw_utils::json::reading::loads;
 use saw_utils::json::writing::{to_string, Style};
 use serde::Serialize;
 
-use super::standin_records::StandinRecords;
-
 const RECORD_TABLE: &str = "kept_settings_record";
 const RECORD_LIMIT: usize = 1 << 20;
 const KEPT: &str = "repositories";
@@ -72,16 +70,20 @@ pub fn record_path(stores: &Stores) -> PathBuf {
 /// Read what the record holds for a repository, asking where it lies with the git a runner finds
 /// on PATH from saw's empty hooks folder. Empty without a record saw keeps.
 pub fn read(environment: &Environment, no_hooks: &Path, repository: &Path) -> Recorded {
-    StandinRecords::read(environment, no_hooks, None).recorded(repository)
+    let (stores, git) = (Stores::new(environment), records_git(environment, no_hooks));
+    let folder = stores.records_folder();
+    let mut texts = Records::new(&folder, &git).read_texts(&[record_path(&stores), told_path(&stores)]).into_iter().map(Result::ok);
+    let (kept, told) = (texts.next().flatten(), texts.next().flatten());
+    recorded_from(kept.as_deref(), told.as_deref(), repository)
 }
 
 /// Name the told record in saw's record folder, beside the kept-settings record.
-pub(super) fn told_path(stores: &Stores) -> PathBuf {
+fn told_path(stores: &Stores) -> PathBuf {
     record_path(stores).with_file_name(TOLD_FILE)
 }
 
 /// Read one repository's digests from the texts of the kept-settings and told records.
-pub(super) fn recorded_from(kept_text: Option<&str>, told_text: Option<&str>, repository: &Path) -> Recorded {
+fn recorded_from(kept_text: Option<&str>, told_text: Option<&str>, repository: &Path) -> Recorded {
     let Some(key) = repository.to_str() else { return Recorded::default() };
     let told = told_text.and_then(told_from).and_then(|mut record| record.remove(key));
     let kept = kept_text.map(|text| recorded_for(&first_bytes(text), key)).unwrap_or_default();
