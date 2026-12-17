@@ -14,6 +14,8 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build runs `saw mcp` itself: an editor's agent gets the same answers as before, with no
+  separate program to install beside `saw`.
 - The Rust build reminds you before every command but `saw watch` when the watcher has found something
   you still need to deal with, in the same words as before.
 - The Rust build of `saw hook run` judges the whole repository after a clone, a pull, a branch switch or a

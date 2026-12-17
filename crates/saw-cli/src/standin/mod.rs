@@ -2,7 +2,7 @@
 //! folder's program-starting settings, and asks `saw govern` about the rest.
 
 mod decisions;
-mod found_programs;
+pub mod found_programs;
 mod govern;
 mod naming;
 mod not_yet_ported;

@@ -167,7 +167,9 @@ dependencies = [
  "saw-present",
  "saw-ui",
  "saw-utils",
+ "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
