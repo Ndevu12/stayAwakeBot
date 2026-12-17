@@ -29,6 +29,7 @@ use crate::arguments::{Command, Opt, Parsed};
 use crate::commands::shared_options;
 
 const IDE_ALONE: u8 = 2;
+#[cfg(unix)]
 const DID_NOT_COMPLETE: u8 = 4;
 
 /// What a `saw harden` run needs from the program that starts it.
