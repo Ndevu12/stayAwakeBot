@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_detect::signatures::Signatures;
+use saw_git::history::shared_copies::SharedCopies;
 use saw_git::{Git, Pass};
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::Deadline;
@@ -135,6 +136,7 @@ impl LocalRun<'_> {
     /// Run some work with a target's scan in a git pass of its own, giving what the work gives.
     fn scanning<T>(&self, work: impl FnOnce(&LocalScan<'_>) -> T) -> T {
         let pass = Pass::default();
+        let copies = SharedCopies::new(self.scratch);
         let planner = LocalPlanner::new(self.git, Some(&pass), self.home.clone(), self.options);
         let scan = LocalScan {
             planner: &planner,
@@ -143,7 +145,7 @@ impl LocalRun<'_> {
             matchers: self.matchers,
             allowlist: self.allowlist,
             home: self.home.clone(),
-            git: Some(GitAccess { git: self.git, pass: Some(&pass), scratch: self.scratch }),
+            git: Some(GitAccess { git: self.git, pass: Some(&pass), scratch: self.scratch, copies: Some(&copies) }),
             date_findings: self.date_findings,
             deadline: self.deadline,
         };

@@ -46,7 +46,7 @@ fn main() -> Result<(), String> {
         Some(names) => whole.narrowed_to(texts(&Json::Array(names.clone())).into_iter().map(SurrogateText::Text).collect()),
         None => whole,
     };
-    let access = GitAccess { git: &git, pass: None, scratch };
+    let access = GitAccess { git: &git, pass: None, scratch, copies: None };
     let mut target = LocalTarget::new(folder, &options, PathBuf::from("/nonexistent-home"), Some(access));
     if request["names_one_file"].as_bool() == Some(true) {
         target = target.naming_one_file();
