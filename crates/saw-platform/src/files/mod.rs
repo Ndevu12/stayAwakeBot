@@ -5,14 +5,19 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
 mod access;
+mod ancestors;
 mod disk;
 mod error_names;
 mod error_reason;
 mod execute_access;
+pub mod free_space;
 mod glob;
+#[cfg(any(unix, windows))]
+mod marked_beside;
 mod path_glob;
 mod permission_bits;
 pub mod presence;
+mod same_place;
 mod top_down;
 mod walk;
 mod windows;
@@ -22,13 +27,17 @@ mod path_text;
 pub mod exact_paths;
 
 pub use access::user_may_write;
+pub use ancestors::trusted_ancestor;
 pub use disk::{Disk, LocalDisk};
 pub use error_names::error_kind_name;
 pub use error_reason::error_reason;
 pub use execute_access::may_execute;
 pub use glob::glob;
+#[cfg(any(unix, windows))]
+pub use marked_beside::marked_beside;
 pub use path_glob::glob_under;
 pub use permission_bits::permission_bits;
+pub use same_place::same_place;
 pub use top_down::{walk_folders, walk_tree};
 pub use walk::{walk, LinkMet, Walk};
 pub use windows::{windows, Window};

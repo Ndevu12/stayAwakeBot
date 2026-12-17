@@ -85,9 +85,16 @@ impl LocalScan<'_> {
     /// Run the matchers over one round and what a checkout of it also holds, judge what they found,
     /// and add it to the tally. Takes the round and the tally.
     fn read_round(&self, round: &StoredVersions<'_>, tally: &mut Tally) {
-        let MatcherFindings { order, mut by_matcher } = run_matchers(round, self.matchers, self.signatures);
+        let MatcherFindings { order, mut by_matcher, out_of_time } = run_matchers(round, self.matchers, self.signatures);
+        if out_of_time {
+            self.deadline.stop_if_passed();
+        }
         if let Some(beside) = round.beside() {
-            for (name, found) in run_matchers(&beside, self.matchers, self.signatures).by_matcher {
+            let besides = run_matchers(&beside, self.matchers, self.signatures);
+            if besides.out_of_time {
+                self.deadline.stop_if_passed();
+            }
+            for (name, found) in besides.by_matcher {
                 let kept = by_matcher.entry(name).or_default();
                 let known: BTreeSet<(String, Vec<u32>)> = kept.iter().map(|finding| (finding.signature_id.clone(), finding.path.code_points())).collect();
                 kept.extend(found.into_iter().filter(|finding| !known.contains(&(finding.signature_id.clone(), finding.path.code_points()))));
@@ -103,6 +110,9 @@ impl LocalScan<'_> {
             coverage_notes: round.coverage_notes(),
             merges_left_unchecked: round.merges_left_unchecked(),
             checkout: None,
+            out_of_time: false,
+            narrowed_to: Vec::new(),
+            changes_since: None,
         };
         let judged = judge(evidence, self.allowlist, &self.signatures.every_signature());
         let confirmed = |finding: &&Finding| finding.confidence == Confidence::Confirmed && finding.commit_sha.as_deref().is_none_or(str::is_empty);

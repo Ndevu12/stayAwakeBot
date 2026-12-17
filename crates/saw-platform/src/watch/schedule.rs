@@ -5,10 +5,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
+use saw_utils::json::value_writing::dumps;
 
 use crate::files::{read_regular, Follow};
 use crate::programs::{Runner, SystemRunner};
+use crate::sandbox::write::{self, AtALink, Mode};
 use crate::services::{Job, Manager, Platform};
 
 /// The names the watcher's job has under each service manager.
@@ -163,4 +166,106 @@ fn larger_than_the_most(path: &Path) -> bool {
 /// on a machine without one, and the runner. Returns the answer.
 pub fn is_running(manager: Option<&Manager>, runner: &dyn Runner) -> bool {
     manager.is_some_and(|manager| manager.is_running(WATCH_JOB, runner))
+}
+
+/// Where `saw watch`'s item lives and what places it: the item, the record of placing it, saw's
+/// own command, the service manager, none on a machine without one, and the runner.
+pub struct Placing<'a> {
+    pub item: &'a Path,
+    pub install_record: &'a Path,
+    pub own_program: &'a [String],
+    pub manager: Option<&'a Manager>,
+    pub runner: &'a dyn Runner,
+}
+
+/// What putting the item in place did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settled {
+    Placed { active: bool },
+    InPlace,
+    Replaced { active: bool },
+    Problem,
+}
+
+/// What taking the item back did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TakenBack {
+    Removed,
+    NothingToRemove,
+    LeftAlone(ScheduleState),
+}
+
+/// Folders the system empties on a restart: a program there is gone after one.
+const EMPTIED_ON_RESTART: [&str; 4] = ["/tmp/", "/private/tmp/", "/var/tmp/", "/dev/shm/"];
+
+/// Tell whether the program a command names is still there after a restart.
+pub fn survives_a_restart(argv: &[String], home: &Path) -> bool {
+    let first = argv.first().map_or("", String::as_str);
+    let named = match first.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{}{rest}", home.display()),
+        _ => first.to_string(),
+    };
+    !EMPTIED_ON_RESTART.iter().any(|folder| named.starts_with(folder))
+}
+
+impl Placing<'_> {
+    fn activate(&self) -> bool {
+        self.manager.is_some_and(|manager| manager.activate(WATCH_JOB, self.item, self.runner))
+    }
+
+    fn running(&self) -> bool {
+        is_running(self.manager, self.runner)
+    }
+
+    fn state(&self) -> ScheduleState {
+        verdict(self.item, self.install_record, self.own_program)
+    }
+
+    /// Put the item in place, or put back one that was changed or stopped.
+    pub fn settle(&self, home: &Path) -> Settled {
+        if !supported() || !survives_a_restart(self.own_program, home) {
+            return Settled::Problem;
+        }
+        let was = self.state();
+        if was == ScheduleState::Pristine {
+            if self.running() {
+                return Settled::InPlace;
+            }
+            return Settled::Replaced { active: self.activate() };
+        }
+        if was == ScheduleState::Unreadable {
+            return Settled::Problem;
+        }
+        let text = item_text(Platform::current(), self.own_program);
+        if write::replace(self.item, text.as_bytes(), Mode::Set(0o644), AtALink::Replace).is_err() {
+            return Settled::Problem;
+        }
+        let words = Value::list(self.own_program.iter().map(|word| Value::Text(word.clone())).collect());
+        let record = Value::map(vec![(Value::Text("version".into()), Value::Integer(1)), (Value::Text("argv".into()), words)]);
+        if let Some(text) = dumps(&record) {
+            let _ = write::replace(self.install_record, text.as_bytes(), Mode::AsAPlainWrite, AtALink::FollowTrusted);
+        }
+        let active = self.activate();
+        if was == ScheduleState::Absent { Settled::Placed { active } } else { Settled::Replaced { active } }
+    }
+
+    /// Take back the item saw placed, and nothing else.
+    pub fn take_back(&self) -> TakenBack {
+        match self.state() {
+            ScheduleState::Absent => return TakenBack::NothingToRemove,
+            ScheduleState::Pristine => {}
+            other => return TakenBack::LeftAlone(other),
+        }
+        if let Some(manager) = self.manager {
+            manager.deactivate(WATCH_JOB, self.item, self.runner);
+        }
+        if write::remove_file(self.item).is_err() {
+            return TakenBack::LeftAlone(ScheduleState::Unreadable);
+        }
+        if self.state() != ScheduleState::Absent {
+            return TakenBack::LeftAlone(ScheduleState::Altered);
+        }
+        let _ = write::remove_file(self.install_record);
+        TakenBack::Removed
+    }
 }

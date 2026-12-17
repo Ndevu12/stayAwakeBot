@@ -1,0 +1,84 @@
+//! Holds a folder or file open by its own name, and what a held folder tells about itself.
+
+use std::ffi::{OsStr, OsString};
+use std::fs::File;
+use std::io::{self, Read};
+use std::os::fd::AsRawFd;
+use std::path::Path;
+
+use super::{Folder, c_name, entries_of, is_kind, open_at, stat_at, stat_of};
+use crate::env::Environment;
+use crate::host_denial::Holder;
+
+/// Hold a folder open by its own name, refusing a link there.
+pub fn hold(path: &Path) -> io::Result<Folder> {
+    let name = c_name(path.as_os_str())?;
+    Ok(Folder(open_at(libc::AT_FDCWD, &name, libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW, 0)?))
+}
+
+/// Open a folder or a regular file by its own name, refusing a link there, without keeping anyone
+/// from renaming or deleting it.
+pub fn hold_entry(path: &Path, is_folder: bool) -> io::Result<File> {
+    let flags = if is_folder { libc::O_DIRECTORY } else { libc::O_NONBLOCK };
+    open_at(libc::AT_FDCWD, &c_name(path.as_os_str())?, libc::O_RDONLY | libc::O_NOFOLLOW | flags, 0).map(File::from)
+}
+
+impl Folder {
+    /// Grade who owns this folder: the account saw acts for, the administrator, or another account.
+    pub fn owned_by(&self, env: &Environment) -> io::Result<Holder> {
+        let owner = stat_of(self.0.as_raw_fd())?.st_uid;
+        Ok(if Some(owner) == crate::account::acting_uid(env) {
+            Holder::Operator
+        } else if owner == 0 {
+            Holder::Root
+        } else {
+            Holder::Other
+        })
+    }
+
+    /// Name the device this folder is on.
+    pub fn device(&self) -> io::Result<u64> {
+        Ok(stat_of(self.0.as_raw_fd())?.st_dev as u64)
+    }
+
+    /// Tell whether a path names this folder itself, by device and inode.
+    pub fn is_at(&self, path: &Path) -> bool {
+        let Ok(name) = c_name(path.as_os_str()) else { return false };
+        match (stat_at(libc::AT_FDCWD, &name), stat_of(self.0.as_raw_fd())) {
+            (Ok(here), Ok(opened)) => (here.st_dev, here.st_ino) == (opened.st_dev, opened.st_ino),
+            _ => false,
+        }
+    }
+
+    /// Tell whether this folder was renamed to a path.
+    pub fn settle_at(&mut self, path: &Path) -> bool {
+        self.is_at(path)
+    }
+
+    /// Let the folder's owner add and remove entries in it, where that can be given.
+    pub fn make_writable(&self) {
+        let _ = self.set_own_mode(0o700);
+    }
+
+    /// List this folder's entries by name.
+    pub fn names(&self) -> io::Result<Vec<OsString>> {
+        entries_of(self.0.as_raw_fd())
+    }
+
+    /// Remove the empty folder held open, named by a path.
+    pub fn remove_at(&mut self, path: &Path) -> io::Result<()> {
+        std::fs::remove_dir(path)
+    }
+
+    /// Read a regular file in this folder without following a link at its name: at most `limit` + 1
+    /// bytes, none for anything but a regular file, an error when it cannot be opened or read.
+    pub fn read_regular_entry(&self, name: &OsStr, limit: u64) -> io::Result<Option<Vec<u8>>> {
+        let fd = open_at(self.0.as_raw_fd(), &c_name(name)?, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK, 0)?;
+        if !is_kind(&stat_of(fd.as_raw_fd())?, libc::S_IFREG) {
+            return Ok(None);
+        }
+        let mut bytes = Vec::new();
+        File::from(fd).take(limit + 1).read_to_end(&mut bytes)?;
+        Ok(Some(bytes))
+    }
+}

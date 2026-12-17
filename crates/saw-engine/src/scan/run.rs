@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_detect::signatures::Signatures;
+use saw_git::history::shared_copies::SharedCopies;
 use saw_git::{Git, Pass};
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::Deadline;
@@ -14,6 +15,7 @@ use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
 use super::progress::TargetWork;
+use crate::judge::Judgement;
 use crate::examiner::local::GitAccess;
 use crate::examiner::matchers::MatcherSet;
 use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget};
@@ -23,7 +25,7 @@ use crate::policy::ScanOptions;
 const STOPPED_WITH_NO_TEXT: &str = "the scan stopped";
 
 /// The error of a target the run's deadline reached before its scan finished.
-pub const DEADLINE_REASON: &str = "the scan reached its deadline before it finished this target";
+pub const DEADLINE_REASON: &str = crate::judge::OUT_OF_TIME;
 
 /// The error of a run the deadline reached before it found its targets.
 const DEADLINE_BEFORE_TARGETS: &str = "the scan reached its deadline before it found its targets";
@@ -116,6 +118,11 @@ impl LocalRun<'_> {
         self.scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
     }
 
+    /// Judge one target in a git pass of its own under the name its report shows.
+    pub fn judged(&self, planned: &PlannedTarget, display: &str) -> Judgement {
+        self.scanning(|scan| scan.scan(planned, display))
+    }
+
     /// Scan one target in a git pass of its own, giving its result.
     pub(super) fn scan_target(&self, planned: &PlannedTarget) -> ScanResult {
         self.scan_target_as(planned, &self.shown_name(planned))
@@ -129,6 +136,7 @@ impl LocalRun<'_> {
     /// Run some work with a target's scan in a git pass of its own, giving what the work gives.
     fn scanning<T>(&self, work: impl FnOnce(&LocalScan<'_>) -> T) -> T {
         let pass = Pass::default();
+        let copies = SharedCopies::new(self.scratch);
         let planner = LocalPlanner::new(self.git, Some(&pass), self.home.clone(), self.options);
         let scan = LocalScan {
             planner: &planner,
@@ -137,7 +145,7 @@ impl LocalRun<'_> {
             matchers: self.matchers,
             allowlist: self.allowlist,
             home: self.home.clone(),
-            git: Some(GitAccess { git: self.git, pass: Some(&pass), scratch: self.scratch }),
+            git: Some(GitAccess { git: self.git, pass: Some(&pass), scratch: self.scratch, copies: Some(&copies) }),
             date_findings: self.date_findings,
             deadline: self.deadline,
         };

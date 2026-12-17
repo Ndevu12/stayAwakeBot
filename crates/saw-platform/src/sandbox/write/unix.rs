@@ -3,12 +3,21 @@
 use std::collections::VecDeque;
 use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
-use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::io::{self, Write};
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::sandbox::write::{Mode, WriteError};
+
+mod held;
+mod mount_id;
+mod one_device;
+mod ownership;
+
+pub use held::{hold, hold_entry};
+pub use mount_id::{FdinfoSource, MountIdReaders};
+pub use ownership::{Account, close_to_writes, give_to, give_to_root, open_to_its_owner, owner_of, reachable_by};
 
 const MAX_LINKS: usize = 40;
 
@@ -251,13 +260,7 @@ impl Folder {
     }
 
     pub(crate) fn read_regular(&self, name: &OsStr, limit: u64) -> Option<Vec<u8>> {
-        let fd = open_at(self.0.as_raw_fd(), &c_name(name).ok()?, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK, 0).ok()?;
-        if !is_kind(&stat_of(fd.as_raw_fd()).ok()?, libc::S_IFREG) {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        File::from(fd).take(limit + 1).read_to_end(&mut bytes).ok()?;
-        Some(bytes)
+        self.read_regular_entry(name, limit).ok().flatten()
     }
 
     #[allow(unsafe_code)]
@@ -269,9 +272,9 @@ impl Folder {
 
 #[allow(unsafe_code)]
 fn entries_of(folder: libc::c_int) -> io::Result<Vec<OsString>> {
-    // SAFETY: dup returns a new descriptor that fdopendir takes over and closedir releases.
-    let copy = checked(unsafe { libc::dup(folder) })?;
-    // SAFETY: `copy` is an open folder descriptor this function owns.
+    let fresh = open_at(folder, &CString::new(".").expect("no NUL"), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW, 0)?;
+    let copy = fresh.into_raw_fd();
+    // SAFETY: `copy` is an open folder descriptor this function owns, taken over by the stream.
     let listing = unsafe { libc::fdopendir(copy) };
     if listing.is_null() {
         let error = io::Error::last_os_error();
@@ -424,9 +427,9 @@ impl Folder {
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
 fn kernel_rename_no_replace(folder: libc::c_int, from: &CString, to: &CString) -> Option<io::Result<()>> {
-    // SAFETY: both names are NUL-terminated and the folder is open.
-    let result = unsafe { libc::renameat2(folder, from.as_ptr(), folder, to.as_ptr(), libc::RENAME_NOREPLACE) };
-    unsupported_or(result)
+    // SAFETY: both names are NUL-terminated and the folder is open; the raw call also links under musl.
+    let result = unsafe { libc::syscall(libc::SYS_renameat2, folder, from.as_ptr(), folder, to.as_ptr(), libc::RENAME_NOREPLACE) };
+    unsupported_or(if result == 0 { 0 } else { -1 })
 }
 
 #[cfg(target_os = "macos")]

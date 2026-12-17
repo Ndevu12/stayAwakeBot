@@ -9,6 +9,8 @@ use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
+/// Where a replay repository's copy writes its pack, from the repository's own folder.
+pub const COPY_PACK: &str = "objects/pack/copy.pack";
 const COMMIT_AND_DATE: Word = Fixed("--format=%H %cs");
 const REF_TIPS: Word = Fixed("--format=%(refname)%00%(objectname)%00%(symref)");
 
@@ -45,6 +47,10 @@ registered! {
     CAT_FILE_BATCH_CHECK = untrusted("cat-file", &[Fixed("--batch-check")]).in_a_git_dir().fed(Feed::ObjectNames);
     /// Read the id of each object named on the input.
     CAT_FILE_OBJECT_IDS = untrusted("cat-file", &[Fixed("--batch-check=%(objectname)")]).fed(Feed::ObjectIds);
+    /// Print every object the repository stores, its alternates' included, one after another.
+    CAT_FILE_EVERY_OBJECT = untrusted("cat-file", &[Fixed("--batch-all-objects"), Fixed("--batch")]);
+    /// Print the size on disk of every object the repository stores, its alternates' included.
+    CAT_FILE_DISK_SIZES = untrusted("cat-file", &[Fixed("--batch-all-objects"), Fixed("--batch-check=%(objectsize:disk)")]);
     /// Ask whether a place is in a work tree, in a git folder or a bare repository.
     REV_PARSE_PLACEMENT = untrusted("rev-parse", &[Fixed("--is-inside-work-tree"), Fixed("--is-inside-git-dir"), Fixed("--is-bare-repository")]);
     /// Ask whether a repository is bare.
@@ -88,6 +94,8 @@ registered! {
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
     /// List the index's entries with their modes.
     LS_FILES_STAGE = untrusted("ls-files", &[Fixed("--stage"), Fixed("-z")]);
+    /// List the index's entries with the file details git recorded for each.
+    LS_FILES_STAGE_DEBUG = untrusted("ls-files", &[Fixed("--stage"), Fixed("--debug"), Fixed("-z")]);
     /// List a tree's entries at paths.
     LS_TREE_AT = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Value(Revision), Fixed("--")]).taking_paths();
     /// List a tree's folders at paths.
@@ -118,6 +126,8 @@ registered! {
     REV_LIST_STASH = untrusted("rev-list", &[Fixed("-g"), Fixed("refs/stash"), Fixed("--")]);
     /// Count the commits any ref reaches.
     REV_LIST_COUNT_ALL = untrusted("rev-list", &[Fixed("--count"), Fixed("--all")]);
+    /// List the merges a commit reaches that an earlier commit does not.
+    REV_LIST_MERGES_SINCE = untrusted("rev-list", &[Fixed("--merges"), Value(ObjectId), Joined("^", ObjectId), Fixed("--")]);
     /// Count the commits HEAD reaches.
     REV_LIST_COUNT_HEAD = untrusted("rev-list", &[Fixed("--count"), Fixed("HEAD"), Fixed("--")]);
     /// List each commit any ref reaches with its tree.
@@ -162,6 +172,8 @@ registered! {
     INIT = saw_owned("init", &[Fixed("-q")]);
     /// Make a bare repository with no template at a whole path.
     INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
+    /// Index the pack a replay repository's copy wrote, checking every object in it against its id.
+    INDEX_PACK_COPY = saw_owned("index-pack", &[Fixed(COPY_PACK)]);
     /// Merge two commits into a tree, naming the conflicted paths.
     MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId)]);
     /// List the objects the input's revisions reach.
@@ -187,4 +199,22 @@ registered! {
     FILE_BOOLEAN = operator_config("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]).reading_a_settings_file();
     /// Name the files git reads a scope's settings from.
     VAR_SCOPE_FILE = operator_config("var", &[Value(ScopeFileVariable)]);
+    /// Read the version of the operator's git.
+    VERSION = operator_config("version", &[]);
+    /// List every folder the operator's settings name for every repository's hooks, with their scopes.
+    CONFIG_HOOKS_PATH_EVERYWHERE = operator_config("config", &[Fixed("-z"), Fixed("--includes"), Fixed("--show-scope"), Fixed("--get-all"), Fixed("core.hooksPath")]);
+    /// Read the last value of one of the operator's settings, with the files it includes.
+    CONFIG_INCLUDED_VALUE = operator_config("config", &[Fixed("--includes"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
+    /// Read every value of one of the operator's settings, with the files it includes.
+    CONFIG_INCLUDED_VALUES = operator_config("config", &[Fixed("--includes"), Fixed("--get-all"), Fixed("--"), Value(SettingName)]);
+    /// Read one of the operator's boolean settings, with the files it includes.
+    CONFIG_INCLUDED_BOOLEAN = operator_config("config", &[Fixed("--includes"), Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
+    /// List every value of one of the operator's boolean settings, with their scopes.
+    CONFIG_INCLUDED_BOOLEANS_WITH_SCOPE = operator_config("config", &[
+        Fixed("-z"), Fixed("--includes"), Fixed("--show-scope"), Fixed("--type=bool"), Fixed("--get-all"), Fixed("--"), Value(SettingName),
+    ]);
+    /// Ask whether a place is in a git folder.
+    REV_PARSE_IN_GIT_DIR = untrusted("rev-parse", &[Fixed("--is-inside-git-dir")]);
+    /// Read the folder a repository's settings name for its hooks.
+    CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
 }

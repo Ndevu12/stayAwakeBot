@@ -1,0 +1,37 @@
+//! Asks git about the hooks folders of repositories: where a repository runs its hooks from, whether
+//! its settings move them, and whether a folder lies inside a git folder or a working tree.
+
+use std::path::{Path, PathBuf};
+
+use saw_platform::sandbox::paths::{expand_user_path, tidy};
+use saw_utils::program_text::{decoded_text, stripped};
+
+use crate::calls::{CONFIG_REPOSITORY_HOOKS_PATH, REV_PARSE_IN_GIT_DIR, REV_PARSE_IN_WORK_TREE};
+use crate::exec_paths::hooks_folder;
+use crate::{Git, Request};
+
+/// Name the folder git runs a repository's hooks from, whole, or none when git cannot say.
+pub fn repository_hooks_folder(git: &Git, repo: &Path, home: &Path) -> Option<PathBuf> {
+    let answer = hooks_folder(git, repo)?;
+    let named = expand_user_path(&answer, home);
+    Some(if named.is_absolute() { named } else { tidy(repo.join(named)) })
+}
+
+/// Tell whether a repository's settings set `core.hooksPath`, even to nothing.
+pub fn repository_redirects_hooks(git: &Git, repo: &Path) -> bool {
+    git.run(&Request::new(Some(repo), CONFIG_REPOSITORY_HOOKS_PATH.call())).is_ok_and(|done| done.succeeded())
+}
+
+/// Tell whether git counts a path inside a repository's git folder, false for no answer.
+pub fn inside_a_git_directory(git: &Git, path: &Path) -> bool {
+    match git.run(&Request::new(Some(path), REV_PARSE_IN_GIT_DIR.call())) {
+        Ok(done) if done.succeeded() => stripped(&decoded_text(&done.stdout)) == "true",
+        _ => false,
+    }
+}
+
+/// Tell whether git answers the working-tree question at a path without an error: true for a place
+/// inside a repository and when git gives no answer.
+pub fn answers_inside_a_repository(git: &Git, path: &Path) -> bool {
+    git.run(&Request::new(Some(path), REV_PARSE_IN_WORK_TREE.call())).map_or(true, |done| done.succeeded())
+}

@@ -64,6 +64,23 @@ pub fn saw_command(script: &str) -> Result<Option<Vec<String>>, PatternError> {
     Ok(None)
 }
 
+/// Name the event an unmodified hook script serves, none for a script that is not exactly saw's, or
+/// why the search stopped.
+pub fn event_of(script: &str) -> Result<Option<String>, PatternError> {
+    for pattern in SCRIPTS.as_ref().map_err(Clone::clone)? {
+        let Some(found) = pattern.match_at(script, 0)? else { continue };
+        return Ok(found.group(event_group(pattern.source())).map(str::to_string));
+    }
+    Ok(None)
+}
+
+/// Number the group that captures the event in a script pattern: every named group opened before it
+/// counts.
+fn event_group(source: &str) -> usize {
+    let before = source.find("(?P<event>").unwrap_or(0);
+    source[..before].matches("(?P<").count() + 1
+}
+
 /// Number the group that captures the `saw` command in a script pattern: every named group opened
 /// before it counts. Takes the pattern's source. Returns the number.
 fn command_group(source: &str) -> usize {

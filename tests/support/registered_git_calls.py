@@ -6,6 +6,8 @@ REGISTERED = {
         ["cat-file", "--batch"],
         ["cat-file", "--batch-check"],
         ["cat-file", "--batch-check=%(objectname)"],
+        ["cat-file", "--batch-all-objects", "--batch"],
+        ["cat-file", "--batch-all-objects", "--batch-check=%(objectsize:disk)"],
         ["rev-parse", "--is-inside-work-tree", "--is-inside-git-dir", "--is-bare-repository"],
         ["rev-parse", "--is-bare-repository"],
         ["rev-parse", "--is-bare-repository", "--show-toplevel"],
@@ -23,6 +25,8 @@ REGISTERED = {
         ["config", "--type=path", "--show-scope", "-z", "--get-all", "core.hookspath"],
         ["config", "--type=path", "--get-all", "core.hookspath"],
         ["config", "--get-regexp", "--", "^credential"],
+        ["config", "--get", "core.hooksPath"],
+        ["rev-parse", "--is-inside-git-dir"],
         ["remote", "get-url", "origin"],
         ["ls-files", "-z"],
         ["ls-files", "--stage", "-z"],
@@ -59,7 +63,8 @@ REGISTERED = {
     "SAW_OWNED": [
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
-        ["merge-tree", "--write-tree", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        ["index-pack", "objects/pack/copy.pack"],
+        ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
     ],
@@ -71,9 +76,22 @@ REGISTERED = {
         ["config", "--global", "--list", "-z"],
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],
         ["var", "GIT_CONFIG_GLOBAL"],
+        ["version"],
+        ["config", "-z", "--includes", "--show-scope", "--get-all", "core.hooksPath"],
+        ["config", "--includes", "--get", "--", "init.templateDir"],
+        ["config", "--includes", "--get-all", "--", "core.hooksPath"],
+        ["config", "--includes", "--type=bool", "--get", "--", "hook.post-checkout.enabled"],
+        ["config", "-z", "--includes", "--show-scope", "--type=bool", "--get-all", "--", "hook.post-checkout.enabled"],
     ],
 }
 REBUILD_ONLY = {
+    "UNTRUSTED": [
+        ["cat-file", "--batch-all-objects", "--batch"],
+        ["cat-file", "--batch-all-objects", "--batch-check=%(objectsize:disk)"],
+    ],
+    "SAW_OWNED": [
+        ["index-pack", "objects/pack/copy.pack"],
+    ],
     "OPERATOR_CONFIG": [
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],
         ["var", "GIT_CONFIG_GLOBAL"],

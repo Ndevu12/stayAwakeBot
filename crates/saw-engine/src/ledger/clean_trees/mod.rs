@@ -2,7 +2,7 @@
 //! cache, which also lists the repositories saw's hooks were given, and the record of clean scans a
 //! run from git's settings made.
 
-mod roots;
+pub(crate) mod roots;
 mod saving;
 
 use std::path::{Path, PathBuf};
@@ -28,15 +28,24 @@ impl CleanKey {
     /// has no name. Returns the key, or None for a policy with no name or a commit that is not 40 or
     /// 64 lower-case hex digits.
     pub fn of(commit: &str, policy: Option<&PolicyFingerprint>) -> Option<CleanKey> {
-        let named_by_git = matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
         let policy = policy?;
-        named_by_git.then(|| CleanKey(format!("{commit}:{}", policy.as_text())))
+        named_by_git(commit).then(|| CleanKey(format!("{commit}:{}", policy.as_text())))
     }
 
     /// Return the key's text.
     pub fn as_text(&self) -> &str {
         &self.0
     }
+
+    /// Name the clean scan of another commit under this key's policy, None for a commit git would not name.
+    fn at_commit(&self, commit: &str) -> Option<CleanKey> {
+        let (_, policy) = self.0.split_once(':')?;
+        named_by_git(commit).then(|| CleanKey(format!("{commit}:{policy}")))
+    }
+}
+
+fn named_by_git(commit: &str) -> bool {
+    matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Which record of trees checked clean.
@@ -91,8 +100,12 @@ impl CleanTrees {
     }
 
     fn holds(&self, root: &Path, key: &CleanKey) -> bool {
-        let Some(root) = roots::written_as(root) else { return false };
-        self.entries.iter().any(|(named, held)| roots::same_text(named, &root) && held.as_text() == Some(key.as_text()))
+        self.held_for(root) == Some(key.as_text())
+    }
+
+    fn held_for(&self, root: &Path) -> Option<&str> {
+        let root = roots::written_as(root)?;
+        self.entries.iter().find(|(named, _)| roots::same_text(named, &root)).and_then(|(_, held)| held.as_text())
     }
 
     fn set(&mut self, root: &Path, held: Value) -> bool {
@@ -115,16 +128,33 @@ pub struct Remembered {
     pub written: Result<bool, SaveError>,
 }
 
-/// Record a clean scan of a repository, reading the record afresh and writing it in the same step,
-/// and dropping each repository whose folder is gone. Takes the records, the stores, which record,
-/// the root, the key and the judgement of the scan. Returns what it did, writing nothing for a
-/// judgement other than clean with every part read, a scan of less than the whole tree being
-/// judged with a narrowed reading, nor for a root saw cannot resolve.
+/// Record a clean judgement of a whole tree, or of the changes after a commit this read holds clean
+/// under the key's policy, reading and writing the record in one step.
 pub fn remember_clean(records: &Records, stores: &Stores, which: TreesRecord, root: &Path, key: &CleanKey, judgement: &Judgement) -> Remembered {
-    if judgement.outcome() != Outcome::Clean {
+    let coverage = judgement.coverage();
+    let since = coverage.changes_since.as_deref().filter(|_| coverage.is_complete() && coverage.narrowed_to.is_empty());
+    let earlier = since.map(|commit| key.at_commit(commit));
+    if judgement.outcome() != Outcome::Clean || !(coverage.reads_the_whole_subject() || matches!(earlier, Some(Some(_)))) {
         return Remembered { problem: None, written: Ok(false) };
     }
-    remember(records, stores, which, root, Value::Text(key.as_text().to_string()))
+    let Loaded { mut record, problem } = CleanTrees::load(records, stores, which);
+    if let Some(Some(earlier)) = &earlier
+        && !record.holds(root, earlier)
+    {
+        return Remembered { problem, written: Ok(false) };
+    }
+    let written = if record.set(root, Value::Text(key.as_text().to_string())) { record.save(records).map(|()| true) } else { Ok(false) };
+    Remembered { problem, written }
+}
+
+/// Name the commit saw remembers a repository clean at under a policy, reading the hooks' scan
+/// cache and then the settings scans afresh, None when neither holds it clean under that policy.
+pub fn recorded_clean_commit(records: &Records, stores: &Stores, root: &Path, policy: &PolicyFingerprint) -> Option<String> {
+    [TreesRecord::ScanCache, TreesRecord::SettingsScans].into_iter().find_map(|which| {
+        let loaded = CleanTrees::load(records, stores, which).record;
+        let (commit, held_policy) = loaded.held_for(root)?.split_once(':')?;
+        (held_policy == policy.as_text() && named_by_git(commit)).then(|| commit.to_string())
+    })
 }
 
 /// Record a repository with no clean scan to skip, reading the record afresh and writing it in the

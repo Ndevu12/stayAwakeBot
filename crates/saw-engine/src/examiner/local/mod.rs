@@ -16,6 +16,7 @@ use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::deadline::Deadline;
 use saw_platform::files::LocalDisk;
 use saw_git::history::GitHistory;
+use saw_git::history::shared_copies::SharedCopies;
 use saw_git::{Git, Pass};
 use saw_platform::sandbox::scratch::Scratch;
 
@@ -34,6 +35,8 @@ pub struct GitAccess<'a> {
     pub pass: Option<&'a Pass>,
     /// The run's scratch area, where merges are replayed.
     pub scratch: &'a Scratch,
+    /// The scan's one copy of each repository's objects its merges are replayed over, None to copy for each replay.
+    pub copies: Option<&'a SharedCopies<'a>>,
 }
 
 /// A local folder the matchers read.
@@ -52,6 +55,7 @@ pub struct LocalTarget<'a> {
     notes: Rc<HistoryNotes>,
     set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
     deadline: Deadline,
+    merge_scope: Option<Vec<String>>,
 }
 
 /// How much a target's records held at one moment.
@@ -77,7 +81,7 @@ impl<'a> LocalTarget<'a> {
         notes: Rc<HistoryNotes>,
         set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
     ) -> LocalTarget<'a> {
-        let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch));
+        let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch).sharing(access.copies));
         LocalTarget {
             installed: ScanPlace::new(folder.root().to_path_buf(), folder.scan_root(), options.exclude_dirs.clone()),
             folder,
@@ -93,6 +97,7 @@ impl<'a> LocalTarget<'a> {
             notes,
             set_aside,
             deadline: Deadline::none(),
+            merge_scope: None,
         }
     }
 
@@ -101,7 +106,7 @@ impl<'a> LocalTarget<'a> {
     pub fn unnarrowed(&self) -> LocalTarget<'a> {
         let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
-        LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, ..whole }
+        LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), ..whole }
     }
 
     /// Leave a file out of every reading of the target. Takes its name.
@@ -129,6 +134,11 @@ impl<'a> LocalTarget<'a> {
         self.folder.gaps().rewind(mark.gaps);
         self.notes.merges_left_unchecked.borrow_mut().truncate(mark.merges_left_unchecked);
         self.notes.replay_warnings.borrow_mut().truncate(mark.replay_warnings);
+    }
+
+    /// Check only the given merges of the target's history, every merge for none.
+    pub fn with_merge_scope(self, merge_scope: Option<Vec<String>>) -> LocalTarget<'a> {
+        LocalTarget { merge_scope, ..self }
     }
 
     /// Stop the target's reading at a deadline.

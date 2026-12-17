@@ -165,6 +165,16 @@ impl LiveCodeFinder {
         Ok(findings)
     }
 
+    /// Tell whether the signatures identify code a process was handed, grading each argument once.
+    pub fn confirms(&mut self, process: &Process) -> bool {
+        if process.argv_unreadable || process.argv.is_empty() || process.identity.as_ref().is_some_and(|identity| identity.zombie) {
+            return false;
+        }
+        let argv: Vec<SurrogateText> = process.argv.iter().map(SurrogateText::from).collect();
+        let codes: Vec<String> = resolve_invocation(&argv).code_args.iter().map(|code| code.with_surrogates_replaced()).collect();
+        codes.iter().any(|code| matches!(self.graded(code), Ok(Ok(Some((_, true))))))
+    }
+
     /// Grade one code argument, once.
     fn graded(&mut self, code: &str) -> Result<Graded, CheckStopped> {
         if let Some(graded) = self.grades.get(code) {

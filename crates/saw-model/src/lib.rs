@@ -8,6 +8,8 @@ pub mod agent_approvals;
 pub mod editor_controls;
 pub mod events;
 pub mod finding;
+pub mod harden;
+pub mod host_denials;
 pub mod fix_branch;
 pub mod gate;
 pub mod judgement;

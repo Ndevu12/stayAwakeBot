@@ -14,6 +14,15 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build reminds you before every command but `saw watch` when the watcher has found something
+  you still need to deal with, in the same words as before.
+- The Rust build of `saw hook run` judges the whole repository after a clone, a pull, a branch switch or a
+  rebase, and reports a payload the commit already held, with main's words.
+- Once a repository is judged clean, the Rust build's `saw hook run` reads only the files changed and the
+  merges made since that commit.
+- The Rust build's `saw hook run` answers once per git command: the same event run twice gives its first
+  outcome, and a warning never names again a finding the command already showed.
+- The Rust build runs `saw hook status`, printing main's report or its `--json` document.
 - `saw db status --json` prints the advisory database's health for a program to read: its snapshot,
   age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
@@ -27,8 +36,18 @@ reader, not the mechanism or the weakness it closed.
   own signature database included.
 
 ### Changed
+- In the Rust build, `saw watch`, `saw watch stop` and `saw watch status` work as before: the
+  watcher stops only code saw has identified and tells you through the system's notifications and
+  its daily report. After each pass it keeps the editor and agent
+  controls in place; run `saw harden` to keep the rest in place.
 - `saw harden --take-back --ide` now runs in the single `saw` program; the editor settings it
   puts back, the ones it leaves for `saw audit`, and what it prints are the same as before.
+- `saw harden` and `saw harden --take-back` now run in the single `saw` program: they place and
+  take back the host controls, the editor controls and the AI agent controls as before, and print
+  the same report. They also stop live code found running, asking for your password where only an
+  administrator can stop it, put `saw watch` in place or take it back, and mark what `saw watch`
+  found as dealt with. saw's git hooks are not part of this build yet. When `saw watch`'s item is
+  unreadable, `saw harden --take-back` leaves it in place and says so.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
   merge commit to the merge and its conflict resolution, and to make any other change in its own
   commit after it, so their merges are not reported as forged.
@@ -37,6 +56,8 @@ reader, not the mechanism or the weakness it closed.
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
 - A relative `signatures_path` in your config is now read from the config's own folder, never from
   the folder saw scans.
+- When `saw scan --deadline` stops a target part way, the target is judged on what the scan had
+  already found, beside the deadline error, so a finding made before the cut is no longer dropped.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
 - The live-code check reports a running process it could not examine on its own and still checks
   every other process, and it finds a program gone from disk that runs with no arguments or hides them.
@@ -46,8 +67,8 @@ reader, not the mechanism or the weakness it closed.
   each git command it did not run is listed as a gap, and the files on disk are still checked.
 - A merge commit flagged for adding code of its own now says whether it added lines to files a side
   already had or brought in new files. (#2081)
-- In the Rust build, a merge commit is judged the same way whatever its file names, and one that
-  wrote new calls while resolving a conflict is flagged for review.
+- A history scan no longer changes the timestamps of the scanned repository's object files.
+- A history scan reports an object the repository stores that git refuses as part of a known SHA-1 collision attack.
 
 ## [0.20.1] - 2026-12-08
 

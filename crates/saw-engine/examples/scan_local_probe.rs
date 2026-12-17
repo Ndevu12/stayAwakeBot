@@ -89,7 +89,7 @@ fn main() -> Result<(), String> {
         matchers: &matchers,
         allowlist: policy.allowlist(),
         home: home.clone(),
-        git: Some(GitAccess { git: &git, pass: None, scratch }),
+        git: Some(GitAccess { git: &git, pass: None, scratch, copies: None }),
         date_findings: request["date_findings"].as_bool() == Some(true),
         deadline: Deadline::none(),
     };

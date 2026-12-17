@@ -1,11 +1,13 @@
 //! Writes saw's own files in one step, where they were named and nowhere else.
 
 mod moves;
+pub mod one_volume;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
 mod windows;
 
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs::File;
 use std::hash::{BuildHasher, Hasher, RandomState};
@@ -13,11 +15,11 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-pub use moves::{move_into, new_folder, rename_beside, rename_in, set_mode};
+pub use moves::{is_another_disk, move_into, new_folder, rename_beside, rename_in, set_mode};
 #[cfg(unix)]
-pub use unix::{Folder, open_folder, open_parent};
+pub use unix::{Account, FdinfoSource, Folder, MountIdReaders, close_to_writes, give_to, give_to_root, hold, hold_entry, open_folder, open_parent, open_to_its_owner, owner_of, reachable_by};
 #[cfg(windows)]
-pub use windows::{Folder, open_folder, open_parent};
+pub use windows::{Account, Folder, close_to_writes, give_to, give_to_root, hold, hold_entry, open_folder, open_parent, open_to_its_owner, owner_of, reachable_by};
 
 /// What to do when the written file's name is a link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +59,15 @@ impl fmt::Display for WriteError {
 
 impl std::error::Error for WriteError {}
 
+impl From<WriteError> for io::Error {
+    fn from(error: WriteError) -> Self {
+        match error {
+            WriteError::Io(error) => error,
+            other => io::Error::other(other.to_string()),
+        }
+    }
+}
+
 impl From<io::Error> for WriteError {
     fn from(error: io::Error) -> Self {
         WriteError::Io(error)
@@ -86,6 +97,21 @@ where
 /// what to do at a link at its name. Returns nothing, or why it was not written.
 pub fn replace(where_: &Path, bytes: &[u8], mode: Mode, at_a_link: AtALink) -> Result<(), WriteError> {
     write_with(where_, mode, at_a_link, |file| file.write_all(bytes))?;
+    match read_back(where_, bytes.len() as u64, at_a_link) {
+        Some(read) if read == bytes => Ok(()),
+        _ => Err(WriteError::NotAsWritten),
+    }
+}
+
+/// Write bytes to a new file in one step and read them back, never replacing an entry at its name.
+pub fn write_new(where_: &Path, bytes: &[u8], mode: Mode, at_a_link: AtALink) -> Result<(), WriteError> {
+    let (folder, name) = open_target(where_, at_a_link, true)?;
+    let written = staging_name(where_);
+    folder.write_staged(OsStr::new(&written), &staging_name(where_), mode, |file| file.write_all(bytes))?;
+    if let Err(error) = folder.rename_no_replace(OsStr::new(&written), &name) {
+        let _ = folder.remove(OsStr::new(&written));
+        return Err(error.into());
+    }
     match read_back(where_, bytes.len() as u64, at_a_link) {
         Some(read) if read == bytes => Ok(()),
         _ => Err(WriteError::NotAsWritten),

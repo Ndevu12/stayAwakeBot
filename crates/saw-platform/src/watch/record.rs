@@ -147,3 +147,36 @@ fn is_kind_name(text: &str) -> bool {
         && bytes.len() <= MOST_KIND_LETTERS
         && bytes[1..].iter().all(|byte| byte.is_ascii_lowercase() || *byte == b'-')
 }
+
+/// Write one of the watcher's state files privately in one step and through no link, telling whether
+/// it was written. Root writes under no folder another account owns.
+pub fn write_state(path: &Path, data: &Value) -> bool {
+    if owned_by_another_account(path) {
+        return false;
+    }
+    let Some(text) = saw_utils::json::value_writing::dumps_with_sorted_keys(data) else { return false };
+    crate::sandbox::write::replace(path, text.as_bytes(), crate::sandbox::write::Mode::Set(0o600), crate::sandbox::write::AtALink::Refuse).is_ok()
+}
+
+/// Tell whether root would be writing under a folder another account owns, or one it cannot read.
+#[cfg(unix)]
+pub fn owned_by_another_account(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    if crate::account::effective_user_id() != 0 {
+        return false;
+    }
+    let mut folder = path.parent().unwrap_or(path).to_path_buf();
+    while std::fs::symlink_metadata(&folder).is_err() {
+        match folder.parent() {
+            Some(parent) if parent != folder => folder = parent.to_path_buf(),
+            _ => break,
+        }
+    }
+    std::fs::symlink_metadata(&folder).map_or(true, |found| found.uid() != 0)
+}
+
+/// Tell whether root would be writing under a folder another account owns: never off Unix.
+#[cfg(not(unix))]
+pub fn owned_by_another_account(_path: &Path) -> bool {
+    false
+}
