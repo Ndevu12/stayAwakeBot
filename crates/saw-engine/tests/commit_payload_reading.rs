@@ -16,7 +16,8 @@ use saw_detect::obfuscation::analyze_delta;
 use saw_detect::matchers::Matcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_detect::matchers::git_history::{GitHistoryMatcher, Limits};
-use saw_detect::signatures::signatures_from_text;
+use saw_detect::signatures::{Signatures, load_signatures, signatures_from_text};
+use saw_model::finding::{Confidence, Finding, Severity};
 use saw_engine::examiner::local::GitAccess;
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::planner::LocalPlanner;
@@ -49,6 +50,37 @@ fn git(repo: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_string()
 }
 
+/// The findings of a scan of a repository and its history, held to the signatures given.
+fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures) -> Vec<Finding> {
+    let git_runner = git_for(isolated);
+    let pass = Pass::default();
+    let options = options(&[]);
+    let config = isolated.file("saw.yml", b"{}\n").unwrap();
+    let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
+    let policy = resolve(&request).policy.unwrap();
+    let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();
+    let corroborators = || Corroborators::new(Box::new(|_| Ok(false)));
+    let matchers = MatcherSet::new(vec![
+        Box::new(ContentMatcher::new(corroborators())) as Box<dyn Matcher>,
+        Box::new(GitHistoryMatcher::new(Box::new(analyze_delta), corroborators(), every, Limits::default())),
+    ]);
+    let home = isolated.sandbox().env().home();
+    let planner = LocalPlanner::new(&git_runner, Some(&pass), home.clone(), &options);
+    let plan = planner.resolve_local_targets(&[pattern(repo)]).unwrap();
+    let scan = LocalScan {
+        planner: &planner,
+        options: &options,
+        signatures,
+        matchers: &matchers,
+        allowlist: policy.allowlist(),
+        home,
+        git: Some(GitAccess { git: &git_runner, pass: Some(&pass), scratch: isolated.sandbox().scratch(), copies: None }),
+        date_findings: false,
+        deadline: Deadline::none(),
+    };
+    scan.scan(&plan.targets[0], "target").findings().to_vec()
+}
+
 #[test]
 fn a_written_version_with_crlf_and_nul_bytes_is_judged_as_the_tree_scan_judges_its_bytes() {
     let isolated = Isolated::new("commit-payload-reading").unwrap();
@@ -62,45 +94,61 @@ fn a_written_version_with_crlf_and_nul_bytes_is_judged_as_the_tree_scan_judges_i
     git(&repo, &["commit", "-q", "-m", "payload"]);
     let wrote = git(&repo, &["rev-parse", "HEAD"]);
 
-    let git_runner = git_for(&isolated);
-    let pass = Pass::default();
-    let options = options(&[]);
-    let config = isolated.file("saw.yml", b"{}\n").unwrap();
-    let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
-    let policy = resolve(&request).policy.unwrap();
     let signatures = signatures_from_text(SIGNATURES, "test").unwrap();
-    let every: Vec<_> = signatures.every_signature().into_iter().cloned().collect();
-    let corroborators = || Corroborators::new(Box::new(|_| Ok(false)));
-    let matchers = MatcherSet::new(vec![
-        Box::new(ContentMatcher::new(corroborators())) as Box<dyn Matcher>,
-        Box::new(GitHistoryMatcher::new(Box::new(analyze_delta), corroborators(), every, Limits::default())),
-    ]);
-    let home = isolated.sandbox().env().home();
-    let planner = LocalPlanner::new(&git_runner, Some(&pass), home.clone(), &options);
-    let plan = planner.resolve_local_targets(&[pattern(&repo)]).unwrap();
-    let scan = LocalScan {
-        planner: &planner,
-        options: &options,
-        signatures: &signatures,
-        matchers: &matchers,
-        allowlist: policy.allowlist(),
-        home,
-        git: Some(GitAccess { git: &git_runner, pass: Some(&pass), scratch: isolated.sandbox().scratch(), copies: None }),
-        date_findings: false,
-        deadline: Deadline::none(),
-    };
-    let judged = scan.scan(&plan.targets[0], "target");
+    let findings = scanned(&isolated, &repo, &signatures);
 
     let on_payload = |commit_payload: bool| -> BTreeSet<String> {
-        judged
-            .findings()
+        findings
             .iter()
             .filter(|finding| finding.shown_path().ends_with("payload.js") && (finding.vector.as_deref() == Some("commit-payload")) == commit_payload)
             .map(|finding| finding.signature_id.clone())
             .collect()
     };
-    assert_eq!(on_payload(false), BTreeSet::from(["crlf-payload".to_string()]), "{:?}", judged.findings());
-    assert_eq!(on_payload(true), on_payload(false), "{:?}", judged.findings());
-    let commits: Vec<_> = judged.findings().iter().filter(|finding| finding.vector.as_deref() == Some("commit-payload")).map(|finding| finding.commit_sha.clone()).collect();
+    assert_eq!(on_payload(false), BTreeSet::from(["crlf-payload".to_string()]), "{findings:?}");
+    assert_eq!(on_payload(true), on_payload(false), "{findings:?}");
+    let commits: Vec<_> = findings.iter().filter(|finding| finding.vector.as_deref() == Some("commit-payload")).map(|finding| finding.commit_sha.clone()).collect();
     assert_eq!(commits, vec![Some(wrote)]);
+}
+
+/// What a finding says of a signature: its id, severity and confidence.
+fn graded(finding: &Finding) -> (String, Severity, Confidence) {
+    (finding.signature_id.clone(), finding.severity, finding.confidence.clone())
+}
+
+#[test]
+fn a_payload_a_past_commit_wrote_is_graded_as_the_tree_scan_grades_the_same_content() {
+    let isolated = Isolated::new("commit-payload-grading").unwrap();
+    let repo = isolated.folder("repo").unwrap();
+    let files: [(&str, String); 2] = [(".gitignore", "node_modules/\ntemp_auto_push.bat\n".into()), ("index.js", format!("var _{}_ab12 = 1;\n", "$"))];
+    git(&repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join("README.md"), "readme\n").unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "start"]);
+    for (name, text) in &files {
+        fs::write(repo.join(name), text).unwrap();
+    }
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "past"]);
+    let past = git(&repo, &["rev-parse", "HEAD"]);
+    git(&repo, &["rm", "-q", ".gitignore", "index.js"]);
+    git(&repo, &["commit", "-q", "-m", "removed"]);
+    for (name, text) in &files {
+        fs::write(repo.join(name), text).unwrap();
+    }
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "head"]);
+    let signatures = load_signatures(None).unwrap();
+    let findings = scanned(&isolated, &repo, &signatures);
+    for (signature, severity) in [("gitignore-autopush-markers", Severity::Medium), ("loader-seed-var", Severity::Critical)] {
+        let of = |commit_payload: bool| -> Vec<(String, Severity, Confidence)> {
+            findings
+                .iter()
+                .filter(|finding| finding.signature_id == signature && (finding.vector.as_deref() == Some("commit-payload")) == commit_payload)
+                .filter(|finding| !commit_payload || finding.commit_sha.as_deref() == Some(past.as_str()))
+                .map(graded)
+                .collect()
+        };
+        assert_eq!(of(false), vec![(signature.to_string(), severity, Confidence::Confirmed)], "{findings:?}");
+        assert_eq!(of(true), of(false), "{findings:?}");
+    }
 }

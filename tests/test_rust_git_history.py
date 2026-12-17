@@ -169,6 +169,12 @@ def _read_exactly(name: str, main: dict) -> dict:
     return answer
 
 
+def _own_values(signature_id: str) -> tuple[str, str, str]:
+    """Read the severity and confidence signatures.yml gives a signature, and the remediation a commit's finding takes."""
+    own = {signature["id"]: signature for group in load_signatures().values() for signature in group}[signature_id]
+    return own["severity"], own["confidence"], "report"
+
+
 def _stopped_alike(answer: dict) -> dict:
     """Read the probe's answer, a scan stopped for want of a scratch folder written as main's raise is. Takes the
     answer. Returns it."""
@@ -195,7 +201,7 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
             with self.subTest(case=name, exec_sink=request["exec_sink"]):
                 rebuilt, commit_payloads = _commit_payloads_apart(_stopped_alike(answer))
                 self.assertEqual(*_resolution_wrote_apart(name, rebuilt, _read_exactly(name, main)))
-                self.assertTrue(all((finding["confidence"], finding["remediation"]) == ("confirmed", "report")
+                self.assertTrue(all((finding["severity"], finding["confidence"], finding["remediation"]) == _own_values(finding["signature_id"])
                                     for finding in commit_payloads), commit_payloads)
                 self.assertEqual(commit_payloads, [])
         scanned = [main for main in expected if "error" not in main]
@@ -227,8 +233,8 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
             found = [finding for result in json.loads(answer.stdout) for finding in result["findings"]
                      if finding.get("vector") == "commit-payload"]
             with self.subTest(case=name):
-                self.assertTrue(all((finding["confidence"], finding["remediation"])
-                                    == ("confirmed", "report") for finding in found), found)
+                self.assertTrue(all((finding["severity"], finding["confidence"], finding["remediation"])
+                                    == _own_values(finding["signature_id"]) for finding in found), found)
             wrote_payloads |= {name} if found else set()
         self.assertEqual(wrote_payloads, COMMIT_WROTE_PAYLOAD)
 
