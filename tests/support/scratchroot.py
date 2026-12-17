@@ -23,9 +23,16 @@ class OwnTempRoot(unittest.TestCase):
         self.addCleanup(isolated.stop)
         tempfile.tempdir = None
         self.addCleanup(setattr, tempfile, "tempdir", None)
+        held_before = (scratch._root, list(scratch._areas))
         scratch._root = None
         scratch._areas.clear()
-        self.addCleanup(scratch._areas.clear)
+        self.addCleanup(self._restore_held, held_before)
+
+    @staticmethod
+    def _restore_held(held_before):
+        """Give the run back the scratch it held before the case."""
+        scratch._root, areas = held_before
+        scratch._areas[:] = areas
 
     def _roots(self):
         return [p for p in self.tmp.iterdir() if p.name.startswith(scratch.ROOT_PREFIX)]
