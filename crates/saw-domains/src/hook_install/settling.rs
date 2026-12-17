@@ -7,7 +7,7 @@ use saw_platform::files::same_place;
 use saw_utils::safe_text::plain;
 
 use super::git_settings::{give_new_clones_saws_template, settle_hooks_folder, settle_settings_hooks};
-use super::outcome::{Action, NOT_SAWS, RECORD_NOT_WRITTEN, UNVERIFIED};
+use super::outcome::{Action, IN_PLACE, NOTED, NOT_SAWS, PRESERVED, RECORD_NOT_WRITTEN, REPAIRED, RESTORED, SET_ASIDE, UNVERIFIED};
 use super::record::{record_what_was_written, WrittenFolders};
 use super::repositories::{keep_seeded_current, seed_repositories};
 use super::settle::{set_aside_or_not, settle, Stopped};
@@ -38,6 +38,16 @@ impl Settling {
     /// Tell whether every hook is in place and will run.
     pub fn settled(&self) -> bool {
         self.problem.is_none() && self.may_not_run.is_none() && self.actions.iter().all(Action::is_settled)
+    }
+
+    /// Tell whether anything on the machine is different for having settled the hooks.
+    pub fn changed(&self) -> bool {
+        self.actions.iter().any(|action| ![IN_PLACE, NOTED].contains(&action.state))
+    }
+
+    /// Tell whether something found in place of saw's hook was moved aside or put back.
+    pub fn repaired(&self) -> bool {
+        self.actions.iter().any(|action| [SET_ASIDE, PRESERVED, RESTORED, REPAIRED].contains(&action.state))
     }
 }
 

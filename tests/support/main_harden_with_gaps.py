@@ -1,14 +1,10 @@
-"""Runs main's `saw` with the steps of `saw harden` still to be rebuilt in Rust answered like the Rust
-answers them: saw's git hooks are left alone, and take-back leaves an unreadable `saw watch` item in place."""
+"""Runs main's `saw` with the step of `saw harden` still to be rebuilt in Rust answered like the Rust
+answers it: take-back leaves an unreadable `saw watch` item in place."""
 import os
 import runpy
 import sys
 
 from stayawake.bots.security import harden, schedule
-
-
-def _not_rebuilt():
-    raise RuntimeError("not rebuilt in Rust yet")
 
 
 def take_back_unless_unreadable():
@@ -22,11 +18,7 @@ def take_back_unless_unreadable():
     return schedule.take_back()
 
 
-GAPS = {"settle_hooks": _not_rebuilt, "altered": lambda: False, "saw_runs": lambda: True}
-
-
 def main(argv):
-    harden.run.__kwdefaults__.update(GAPS)
     harden.take_back.__kwdefaults__.update(unschedule=take_back_unless_unreadable)
     sys.argv = ["saw", *argv]
     runpy.run_module("stayawake", run_name="__main__")
