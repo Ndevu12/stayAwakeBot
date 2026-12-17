@@ -332,3 +332,12 @@ pub fn local_stamp() -> String {
     unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut now) };
     format!("{:04}-{:02}-{:02}-{:02}{:02}{:02}-", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond)
 }
+
+/// Releases a run's scratch when it goes out of scope.
+pub struct ReleaseOnDrop<'a>(pub &'a Scratch);
+
+impl Drop for ReleaseOnDrop<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.release();
+    }
+}
