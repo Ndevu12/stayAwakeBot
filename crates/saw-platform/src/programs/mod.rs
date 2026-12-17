@@ -1,6 +1,9 @@
 //! Runs the programs saw calls.
 
+pub mod attached;
 pub mod auditors;
+pub mod folder_asker;
+pub mod in_place;
 pub mod invocation_shown;
 pub mod locale_text;
 pub mod notifications;
@@ -12,6 +15,7 @@ pub mod started_environment;
 pub mod streaming;
 
 pub use std::process::ExitCode;
+pub use folder_asker::FolderAsker;
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};

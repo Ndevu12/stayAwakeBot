@@ -14,8 +14,6 @@ saw-domains = 6
 saw-act = 6
 saw-present = 6
 saw-cli = 7
-saw-mcp = 7
-saw-git-standin = 7
 
 # The one place each capability may be used.
 [home]
@@ -29,6 +27,4 @@ signature_loading = ["crates/saw-engine/src/policy", "crates/saw-detect/src/sign
 # The crates each crate may never depend on.
 [never_depends_on]
 saw-cli = ["saw-detect"]
-saw-mcp = ["saw-detect"]
-saw-git-standin = ["saw-detect"]
 saw-present = ["saw-detect", "saw-engine", "saw-domains", "saw-act"]

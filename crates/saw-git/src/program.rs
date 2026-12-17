@@ -1,4 +1,4 @@
-//! Finds the git saw runs: the first git on PATH that is not a git stand-in.
+//! Finds the git or gh saw runs: the first on PATH that is not a git stand-in.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -22,13 +22,13 @@ fn entries(value: &OsStr, separator: char) -> Vec<OsString> {
 }
 
 #[cfg(windows)]
-fn names(inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
+fn names(program: &str, inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
     let extensions = os_variable(inherited, PATHEXT).unwrap_or(OsStr::new(DEFAULT_PATHEXT));
     entries(extensions, HOST_PATH_SEPARATOR)
         .into_iter()
         .filter(|extension| !extension.is_empty())
         .filter_map(|extension| {
-            let mut name = OsString::from("git");
+            let mut name = OsString::from(program);
             name.push(os_string_of_text(&os_text(&extension).view().lowercase())?);
             Some(name)
         })
@@ -36,8 +36,8 @@ fn names(inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
 }
 
 #[cfg(not(windows))]
-fn names(_inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
-    vec!["git".into()]
+fn names(program: &str, _inherited: &BTreeMap<OsString, OsString>) -> Vec<OsString> {
+    vec![program.into()]
 }
 
 /// Tell whether a program is a git stand-in or cannot be read. Takes the program's path. Returns
@@ -61,7 +61,13 @@ pub fn is_standin(program: &Path) -> bool {
 /// Find the git saw runs. Takes the inherited environment. Returns the first git on its PATH that
 /// is not a git stand-in, or none.
 pub fn real_git(inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
-    let names = names(inherited);
+    real_program("git", inherited)
+}
+
+/// Find a program saw runs by name, such as `git` or `gh`: the first on the inherited PATH that is
+/// not a git stand-in, or none.
+pub fn real_program(program: &str, inherited: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
+    let names = names(program, inherited);
     entries(os_variable(inherited, PATH).unwrap_or(OsStr::new(HOST_DEFAULT_PATH)), HOST_PATH_SEPARATOR)
         .into_iter()
         .filter(|folder| !folder.is_empty() && Path::new(folder).is_absolute())
