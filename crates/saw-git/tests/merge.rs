@@ -248,7 +248,7 @@ fn a_conflict_resolution_that_writes_text_no_version_holds_is_flagged() {
 }
 
 #[test]
-fn a_conflict_resolution_judged_in_an_object_store_is_not_read_again_there() {
+fn a_later_round_reuses_a_conflict_resolution_judged_in_the_same_object_store() {
     let edited = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side\nconst stolen = readSecrets();\n")]);
     let judged = JudgedResolutions::default();
     let first = evidence_judged(&edited, "merge", Some(&judged));
