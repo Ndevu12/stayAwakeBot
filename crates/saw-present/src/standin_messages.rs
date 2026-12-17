@@ -1,8 +1,14 @@
 //! What saw's git stand-in prints: why a command did not run, what saw said about an update, the
 //! questions it asks the person at a terminal, and how to keep a folder's own git settings.
 
+pub mod editor_questions;
+pub mod let_in_command;
+pub mod placing;
+
 /// The most programs a line about a folder's settings names.
 const PROGRAMS_SHOWN: usize = 4;
+/// What `saw govern apply` answers when it leaves the open folder unchanged.
+const LEFT_UNCHANGED: [&str; 6] = ["held", "not_brought_in", "state_changed", "nothing_to_apply", "busy", "holding_unusable"];
 
 /// Say the real program was not found.
 pub fn real_program_not_found(tool: &str) -> String {
@@ -102,19 +108,42 @@ pub fn run_as_typed_question(said: &str, command: &str, checked: bool) -> String
     format!("{said}\nRun `{command}` as typed anyway?{unchecked} [y/N] ")
 }
 
-/// Say letting a held update in is not in this build yet.
-pub fn let_in_not_available(tool: &str) -> String {
-    format!("saw: letting a held update in is not available in this build yet; {tool} did not run.")
+/// Ask for the folder's name before letting in an update saw found infected.
+pub fn type_the_folder_name(folder_name: &str) -> String {
+    format!("saw recommends leaving the folder unchanged. To let it in anyway, type the folder name ({folder_name}); anything else leaves it unchanged: ")
 }
 
-/// Say asking the editor is not in this build yet.
-pub fn editor_questions_not_available() -> String {
-    "saw: asking the editor is not available in this build yet.".to_string()
+/// Ask whether to let a held update in.
+pub fn let_in_question() -> &'static str {
+    "Let this update in? [y/N] "
 }
 
-/// Say placing the stand-in is not in this build yet.
-pub fn placing_not_available() -> String {
-    "saw govern: placing the stand-in is not available in this build yet; nothing changed.".to_string()
+/// Say the folder was left unchanged.
+pub fn left_the_folder_unchanged() -> &'static str {
+    "saw: left the folder unchanged."
+}
+
+/// Say saw held the update for review, and the command that reviews it and lets it in.
+pub fn held_for_review(let_in_later: &str) -> String {
+    format!("saw held this update for review and nothing changed. To review it and let it in: {let_in_later}")
+}
+
+/// Say the command that lets the update in after review, with the folder's name for an infected one.
+pub fn let_in_after_review(command: &str, typed: bool) -> String {
+    format!("saw: after you review it, let it in with: {command}{}", if typed { " --confirm <folder name>" } else { "" })
+}
+
+/// Say what became of an update the user let in: in the folder, kept out of an unchanged folder,
+/// or not let in for the reason saw gave.
+pub fn let_in_result(applied: Option<bool>, outcome: Option<&str>, reason: Option<&str>) -> String {
+    match (applied, reason) {
+        (Some(true), _) => "saw: let this update in; the folder has it now.".to_string(),
+        (Some(false), Some(reason)) if outcome.is_some_and(|named| LEFT_UNCHANGED.contains(&named)) => {
+            format!("saw: did not let this update in: {reason}; the folder is unchanged.")
+        }
+        (Some(false), Some(reason)) => format!("saw: did not let this update in: {reason}."),
+        _ => "saw: could not tell whether this update came in, and the folder may have changed; check it with git status.".to_string(),
+    }
 }
 
 /// Quote a word for a POSIX shell, a word of plain characters left unquoted.

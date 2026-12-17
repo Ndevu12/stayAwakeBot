@@ -33,6 +33,8 @@ reader, not the mechanism or the weakness it closed.
 - In a terminal whose prompt runs git, such as your editor's, the Rust build's git stand-in tells you once
   that a folder's git settings did not run, not on every prompt, and tells you again the next day or when
   they change. Where its message goes elsewhere than a terminal, it still says so every time.
+- The Rust build runs `saw govern install`, `status`, `uninstall` and `let-in`, and after an update is let in
+  the stand-in says in one line what became of it.
 - The Rust build's `saw hook run` first brings the repository's saw hooks up to date, as main's does.
 - The Rust build's `saw harden` puts saw's git hooks in place as main does, and says when a hook was
   changed or the `saw` the hooks call is gone.
