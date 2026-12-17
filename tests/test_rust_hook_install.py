@@ -4,7 +4,9 @@ template folder and in the operator's, one naming repositories, an uninstall aft
 with nothing installed, each in text and, for install, in the `--json` document. Each side runs in a
 home of its own. Paths are compared with that side's home written as <HOME>."""
 import contextlib
+import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -21,10 +23,12 @@ from tests.support.rust_probe import built_program
 
 _STAMP = re.compile(r"\d{8}T\d{6}")
 _MTIME = re.compile(r'"mtime": [0-9.e+-]+')
+_SHA256 = re.compile(r"\b[0-9a-f]{64}\b")
 
 
-@unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
-class HookInstallWritesWhatMainWrites(GitSandbox):
+class HookCommandParity(GitSandbox):
+    """Runs a `saw hook` command on main and on the Rust build, each in a home of its own, and compares
+    what each printed and wrote."""
     maxDiff = None
 
     @classmethod
@@ -52,6 +56,15 @@ class HookInstallWritesWhatMainWrites(GitSandbox):
         return {**environment_for(home), "GIT_CONFIG_GLOBAL": str(home / ".gitconfig"),
                 "PATH": f"{home / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"}
 
+    def repositories(self, home: Path) -> None:
+        """Make two repositories under ~/code, one with a push hook of its own, and an empty folder."""
+        for name in ("a", "b"):
+            self.git(home, "init", "-q", str(home / "code" / name))
+        own = home / "code" / "b" / ".git" / "hooks" / "pre-push"
+        own.write_text("#!/bin/sh\nexit 0\n")
+        own.chmod(0o755)
+        (home / "empty").mkdir()
+
     def git(self, home: Path, *args: str) -> None:
         subprocess.run(["git", *args], env={**os.environ, **self.variables(home)}, check=True, capture_output=True)
 
@@ -69,6 +82,8 @@ class HookInstallWritesWhatMainWrites(GitSandbox):
             if command == "install":
                 code = hook.install(config, no_stream=True, repositories=paths, standing_in=True,
                                     as_json="--json" in args)
+            elif command == "repair":
+                code = hook.repair(no_stream=True, as_json="--json" in args, standing_in=True)
             else:
                 code = hook.uninstall(no_stream=True)
         return self.plain(home, out.getvalue()), self.plain(home, err.getvalue()), code
@@ -87,28 +102,63 @@ class HookInstallWritesWhatMainWrites(GitSandbox):
             text = text.replace(written, "<HOME>")
         return _MTIME.sub('"mtime": 0', _STAMP.sub("STAMP", text))
 
+    def set_aside_names(self, home: Path) -> list[tuple[str, str]]:
+        """Name each folder saw set a file aside in by the path the file came from, numbering a path
+        set aside more than once in the order it was. Returns each folder's name with its new name,
+        longest first."""
+        folders = sorted((path.parent for path in home.rglob("origin.json")),
+                         key=lambda folder: [int(part) if part.isdigit() else part
+                                             for part in re.split(r"(\d+)$", folder.name)])
+        names, seen = {}, {}
+        for folder in folders:
+            came_from = json.loads(folder.joinpath("origin.json").read_text())["path"]
+            seen[came_from] = seen.get(came_from, 0) + 1
+            names[folder.name] = f"SET-ASIDE({came_from}){'' if seen[came_from] == 1 else f' #{seen[came_from]}'}"
+        return sorted(names.items(), key=lambda name: len(name[0]), reverse=True)
+
     def files(self, home: Path) -> dict:
-        """List everything under a home: each path with its kind, mode and contents."""
+        """List everything under a home: each path with its kind, mode and contents, a file's SHA-256
+        named by the file it is of and each set-aside folder by the path it holds."""
+        renamed = self.set_aside_names(home)
+
+        def named(text: str) -> str:
+            for name, new_name in renamed:
+                text = text.replace(name, new_name)
+            return self.plain(home, text)
+        digests: dict[str, str] = {}
+        for path in home.rglob("*"):
+            if path.is_file() and not path.is_symlink():
+                digest, shown = hashlib.sha256(path.read_bytes()).hexdigest(), named(str(path.relative_to(home)))
+                digests[digest] = min(digests.get(digest, shown), shown)
         found = {}
         for path in sorted(home.rglob("*")):
             found_stat = path.lstat()
             kind = "link" if path.is_symlink() else "folder" if path.is_dir() else "file"
             body = (os.readlink(path) if kind == "link" else
                     path.read_bytes().decode("utf-8", "replace") if kind == "file" else "")
-            found[self.plain(home, str(path.relative_to(home)))] = (
-                kind, oct(stat.S_IMODE(found_stat.st_mode)), self.plain(home, body))
+            body = _SHA256.sub(lambda digest: f"<SHA-256 OF {digests[digest[0]]}>" if digest[0] in digests else digest[0], named(body))
+            found[named(str(path.relative_to(home)))] = (kind, oct(stat.S_IMODE(found_stat.st_mode)), body)
         return found
 
-    def assert_same(self, main: Path, rust: Path, *steps: tuple) -> tuple:
-        """Run each step on both sides and compare what each printed and wrote. Returns main's last
-        output."""
+    def assert_same(self, main: Path, rust: Path, *steps) -> tuple:
+        """Run each step on both sides and compare what each printed and wrote: a command with its
+        arguments, or a change made to each home alike. Returns main's last output."""
         printed = None
-        for command, *args in steps:
+        for step in steps:
+            if callable(step):
+                step(main)
+                step(rust)
+                continue
+            command, *args = step
             printed = self.mains(main, command, *args)
             with self.subTest(command=command, args=args):
                 self.assertEqual(self.rusts(rust, command, *args), printed)
         self.assertEqual(self.files(rust), self.files(main))
         return printed
+
+
+@unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
+class HookInstallWritesWhatMainWrites(HookCommandParity):
 
     def test_a_fresh_install(self):
         out, _, code = self.assert_same(*self.homes("fresh"), ("install",))
@@ -149,14 +199,6 @@ class HookInstallWritesWhatMainWrites(GitSandbox):
             self.git(home, "config", "--global", "init.templateDir", str(home / "my-template"))
         out, _, _ = self.assert_same(*self.homes("foreign-theirs", prepare), ("install",), ("uninstall",))
         self.assertIn("scan-on-clone uninstalled", out)
-
-    def repositories(self, home: Path) -> None:
-        for name in ("a", "b"):
-            self.git(home, "init", "-q", str(home / "code" / name))
-        own = home / "code" / "b" / ".git" / "hooks" / "pre-push"
-        own.write_text("#!/bin/sh\nexit 0\n")
-        own.chmod(0o755)
-        (home / "empty").mkdir()
 
     def test_an_install_naming_repositories(self):
         out, _, code = self.assert_same(*self.homes("named", self.repositories), ("install", "~/code"))

@@ -11,7 +11,7 @@ use saw_cli::commands::guard::{self, GuardRun};
 use saw_cli::commands::harden::{self, HardenRun};
 use saw_cli::commands::hook::run_event::{self, HookRun};
 use saw_cli::commands::hook::show_status::{self, HookReportRun};
-use saw_cli::commands::hook::{install_report, uninstall_report};
+use saw_cli::commands::hook::{install_report, repair_report, uninstall_report};
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_cli::commands::watch::reminder::watcher_reminder;
 use saw_engine::policy::advisory_update::OsvExports;
@@ -81,6 +81,7 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "hook" if parsed.text("hook_command") == Some("status") => run_hook_report(parsed, "status", show_status::run),
         "hook" if parsed.text("hook_command") == Some("install") => run_hook_report(parsed, "install", install_report::run),
         "hook" if parsed.text("hook_command") == Some("uninstall") => run_hook_report(parsed, "uninstall", uninstall_report::run),
+        "hook" if parsed.text("hook_command") == Some("repair") => run_hook_report(parsed, "repair", repair_report::run),
         "watch" => Some(ExitCode::from(commands::watch::on_this_machine::run_watch_command(
             parsed,
             &Environment::from_process(),

@@ -69,8 +69,8 @@ pub fn settle_settings_hooks(context: &Installing<'_>) -> Vec<Action> {
 }
 
 /// Put saw's hooks in the folder git runs every repository's hooks from, when that folder is the
-/// operator's alone. Gives the folder saw's hooks are in, if any, and what was done.
-pub fn settle_hooks_folder(context: &Installing<'_>, written: &mut WrittenFolders) -> Result<(Option<PathBuf>, Vec<Action>), Stopped> {
+/// operator's alone, recording it in `written` when given. Gives that folder, if any, and what was done.
+pub fn settle_hooks_folder(context: &Installing<'_>, written: Option<&mut WrittenFolders>) -> Result<(Option<PathBuf>, Vec<Action>), Stopped> {
     let account = context.account;
     let HooksPathSetting::Set(named) = hooks_path_git_uses(account.git, account.environment) else { return Ok((None, Vec::new())) };
     let folder = expand_user_path(Path::new(&named), &account.environment.home());
@@ -80,7 +80,7 @@ pub fn settle_hooks_folder(context: &Installing<'_>, written: &mut WrittenFolder
     if let Some(problem) = hooks_folder_problem(context, &folder) {
         return Ok((None, vec![Action::new(NOTED, &folder, HOOKS_FOLDER_REFUSED).because(problem)]));
     }
-    let actions = settle(context, &folder, false, Some(written))?;
+    let actions = settle(context, &folder, false, written)?;
     Ok((Some(folder), actions))
 }
 

@@ -1,6 +1,7 @@
-//! What `saw hook install` and `saw hook uninstall` did at each place: its state, the place, the
+//! What `saw hook install`, `uninstall` and `repair` did at each place: its state, the place, the
 //! kind of thing it was and the repository it was in.
 
+mod folders_left;
 mod lines;
 
 use std::path::{Path, PathBuf};
@@ -40,6 +41,7 @@ pub const SETTINGS_NOT_SET: &str = "settings not set";
 pub const SETTINGS_SWITCHED_OFF: &str = "settings switched off";
 pub const HOOKS_FOLDER_REFUSED: &str = "hooks folder refused";
 pub const STILL_IN_SETTINGS: &str = "still in settings";
+pub const NOT_REWRITTEN: &str = "not rewritten";
 
 /// One thing done, or not done, at one place, with the reason a folder was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]

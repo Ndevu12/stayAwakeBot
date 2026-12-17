@@ -4,10 +4,11 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use super::{
-    Action, BROKEN_LINK, CHANGED, HOOKS_FOLDER_REFUSED, HOOKS_FOLDER_UNKNOWN, NOT_PUT_IN_PLACE, NOT_SAWS, OUT_OF_DATE, PUT_BACK, RECORD_NOT_WRITTEN,
-    REPOSITORYS_OWN, RUNS_FROM_ELSEWHERE, SAVED_COPY_IN_THE_WAY, SETTINGS_NOT_SET, SETTINGS_SWITCHED_OFF, STILL_IN_SETTINGS, YOUR_PUSH_HOOK_KEPT,
+    Action, BROKEN_LINK, CHANGED, HOOKS_FOLDER_REFUSED, HOOKS_FOLDER_UNKNOWN, NOT_PUT_IN_PLACE, NOT_REWRITTEN, NOT_SAWS, OUT_OF_DATE, PUT_BACK,
+    RECORD_NOT_WRITTEN, REPOSITORYS_OWN, RUNS_FROM_ELSEWHERE, SAVED_COPY_IN_THE_WAY, SETTINGS_NOT_SET, SETTINGS_SWITCHED_OFF, STILL_IN_SETTINGS, YOUR_PUSH_HOOK_KEPT,
     YOURS_RUNS_AFTER,
 };
+use super::folders_left::folder_lines;
 use crate::hook_posture::HookAccount;
 
 /// The colour level of a line that says all is well.
@@ -75,9 +76,8 @@ impl Saying<'_> {
 /// Say what was done and what is left, one line for each kind, with its colour level, naming only
 /// the repositories and folders the operator acts on.
 pub fn lines(account: &HookAccount<'_>, actions: &[Action], again: &str, removing: bool) -> Vec<(String, &'static str)> {
-    let refused: Vec<&Action> = actions.iter().filter(|action| action.kind == HOOKS_FOLDER_REFUSED).collect();
     let still_set: Vec<String> = actions.iter().filter(|action| action.kind == STILL_IN_SETTINGS).map(|action| action.path.display().to_string()).collect();
-    let grouped: Vec<&Action> = actions.iter().filter(|action| ![HOOKS_FOLDER_REFUSED, STILL_IN_SETTINGS].contains(&action.kind)).collect();
+    let grouped: Vec<&Action> = actions.iter().filter(|action| ![HOOKS_FOLDER_REFUSED, NOT_REWRITTEN, STILL_IN_SETTINGS].contains(&action.kind)).collect();
     let mut saying = Saying { places: Places::of(&grouped), account, said: Vec::new() };
     let within = |into: &str, shown: &str| if shown.is_empty() { String::new() } else { format!(" {into} {shown}") };
     saying.say(CHANGED, WARN, |_| "One of saw's hooks had been changed; the changed copy was moved aside and kept. Run `saw audit` to check this machine.".to_string());
@@ -112,10 +112,6 @@ pub fn lines(account: &HookAccount<'_>, actions: &[Action], again: &str, removin
     saying.say(RUNS_FROM_ELSEWHERE, DIM, |shown| format!("saw's hooks were not {not_put} {shown}: git runs their hooks from another folder."));
     saying.say(SETTINGS_NOT_SET, DIM, |_| "saw's scan could not be set in your git settings, so it runs only where saw's hooks are in place.".to_string());
     saying.say(SETTINGS_SWITCHED_OFF, DIM, |_| "saw's scan is switched off in your git settings, so it was left off.".to_string());
-    for action in refused {
-        let folder = account.shown(&action.path);
-        let line = format!("saw's hooks were not put in {folder}, the folder git runs every repository's hooks from: it {}.", action.reason);
-        saying.said.push((line, DIM));
-    }
+    saying.said.extend(folder_lines(account, actions, again));
     saying.said
 }

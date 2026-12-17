@@ -15,7 +15,7 @@ use saw_utils::json::value_writing::dumps;
 
 use super::outcome::{Action, HOOKS_FOLDER_UNKNOWN, LEFT, NOT_PUT_IN_PLACE, RECORD_NOT_WRITTEN, RUNS_FROM_ELSEWHERE, SAVED_COPY_IN_THE_WAY, UNREAD, UNVERIFIED};
 use super::record::WrittenFolders;
-use super::repair::repair_repository;
+use super::repair::{repair_repository, PutBack};
 use super::settle::{settle, Stopped};
 use super::{lexists, records, Installing};
 use crate::hook_posture::HookAccount;
@@ -146,7 +146,7 @@ pub fn keep_seeded_current(context: &Installing<'_>, handled: &mut Vec<PathBuf>)
             actions.push(Action::new(LEFT, &repo, RUNS_FROM_ELSEWHERE).in_repository(&repo));
             continue;
         }
-        match repair_repository(context, &hooks) {
+        match repair_repository(context, &hooks, PutBack::EveryHook) {
             Ok(repaired) => actions.extend(repaired.into_iter().map(|action| action.in_repository(&repo))),
             Err(_) => actions.push(Action::new(UNVERIFIED, &repo, NOT_PUT_IN_PLACE).in_repository(&repo)),
         }

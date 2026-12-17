@@ -25,6 +25,8 @@ reader, not the mechanism or the weakness it closed.
 - The Rust build runs `saw hook status`, printing main's report or its `--json` document.
 - The Rust build runs `saw hook install` and `saw hook uninstall`, writing the hooks, settings and records
   main writes and printing main's report, and for install its `--json` document.
+- The Rust build runs `saw hook repair`, putting saw's hooks back as main does and printing main's report or
+  its `--json` document.
 - `saw db status --json` prints the advisory database's health for a program to read: its snapshot,
   age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
