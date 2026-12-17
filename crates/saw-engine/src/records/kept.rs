@@ -55,11 +55,16 @@ impl<'a> Records<'a> {
     /// Takes the folder, or none for the record folder alone. Returns `Ok` for folders outside
     /// them, else `NotKept` carrying what saw says about git.
     pub(super) fn outside_every_repository(&self, place: Option<&Path>) -> Result<(), NotKept> {
-        let folder = resolved_place(self.folder).ok_or_else(NotKept::default)?;
-        let mut places = vec![folder];
-        if let Some(place) = place {
+        self.outside_every_repository_of(&place.map(Path::to_path_buf).into_iter().collect::<Vec<_>>())
+    }
+
+    /// Tell whether the record folder and each folder for records lie outside every git repository,
+    /// asking git once for each distinct folder, else give `NotKept` with what saw says about git.
+    pub(super) fn outside_every_repository_of(&self, folders: &[PathBuf]) -> Result<(), NotKept> {
+        let mut places = vec![resolved_place(self.folder).ok_or_else(NotKept::default)?];
+        for place in folders {
             let place = resolved_place(place).ok_or_else(NotKept::default)?;
-            if place != places[0] {
+            if !places.contains(&place) {
                 places.push(place);
             }
         }

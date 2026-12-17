@@ -7,14 +7,19 @@ mod locate;
 mod overrides;
 mod paths;
 mod starts_no_program;
+mod settings_inputs;
 mod surface;
 
 use std::path::{Path, PathBuf};
 
 use crate::command_typing::git_reads as git;
 use crate::command_typing::{command_line, typed_command};
+use fingerprint::read_from::{self, Reading};
+use locate::Found;
+use typed_command::TypedCommand;
 
 pub use crate::command_typing::Environment;
+pub use fingerprint::read_from::{command_key, ReadFrom};
 pub use fingerprint::Fingerprint;
 pub use paths::no_hooks_folder;
 pub use starts_no_program::starts_no_program;
@@ -60,6 +65,49 @@ pub fn fingerprint(runner: &git::Git, folder: &Path, args: &[String], environ: &
 }
 
 fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<Fingerprint>, String> {
+    Ok(fingerprint_reading(git, folder, args, environ, &Reading::default())?.map(|(found, _)| found))
+}
+
+/// Read the fingerprint as `fingerprint` does, with what it was read from: none when any of it
+/// cannot be named or read, or when it changed while it was read. Each read asks a new git.
+pub fn fingerprint_read_from(new_git: &dyn Fn() -> git::Git, real: &Path, folder: &Path, args: &[String], environ: &Environment)
+    -> Result<Option<(Fingerprint, Option<ReadFrom>)>, String> {
+    let (first_git, first) = (new_git(), Reading::default());
+    let Some((found, located)) = answered(&first_git, fingerprint_reading(&first_git, folder, args, environ, &first))? else { return Ok(None) };
+    let key = read_from::command_key(folder, args, environ, real);
+    let mut paths = match key.as_ref().and_then(|_| settings_inputs::read(&first_git, &located, environ)) {
+        Some(paths) => paths,
+        None => return Ok(Some((found, None))),
+    };
+    paths.extend(first.paths());
+    let (Some(key), Some(states)) = (key, read_from::states_of(&paths)) else { return Ok(Some((found, None))) };
+    let (second_git, second) = (new_git(), Reading::default());
+    let again = answered(&second_git, fingerprint_reading(&second_git, folder, args, environ, &second))?;
+    let read_again = settings_inputs::read(&second_git, &located, environ);
+    let held = again.as_ref().is_some_and(|(again, _)| *again == found)
+        && read_again.is_some_and(|inputs| inputs.is_subset(&paths))
+        && second.paths().is_subset(&paths)
+        && second_git.stalled().is_none();
+    Ok(Some((found, held.then_some(ReadFrom { key, states }))))
+}
+
+/// Pass on a read, or say git did not answer.
+fn answered<T>(git: &git::Git, read: Result<T, String>) -> Result<T, String> {
+    match git.stalled() {
+        Some(stalled) => Err(format!("git did not answer: {stalled}")),
+        None => read,
+    }
+}
+
+/// Where a fingerprint was read: the folder, the command and the repository found there.
+pub(crate) struct Located {
+    pub place: PathBuf,
+    pub command: TypedCommand,
+    pub found: Found,
+}
+
+fn fingerprint_reading(git: &git::Git, folder: &Path, args: &[String], environ: &Environment, reading: &Reading)
+    -> Result<Option<(Fingerprint, Located)>, String> {
     let located = command_line::read(args, folder, &|_, _| None);
     if !located.readable {
         return Err(format!("this command line cannot be read: {}", located.reason));
@@ -70,7 +118,8 @@ fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &En
     let Some(found) = locate::found(git, &place, &command, environ)? else { return Ok(None) };
     let listed = git.answer(&locate::reading_settings(&command, &place, &["config", "--list", "--show-scope", "-z"]));
     let listing = listed.succeeded().ok_or_else(|| format!("the git settings of {} did not load", place.display()))?;
-    fingerprint::from_listing(listing, &found, environ).map(Some)
+    let fingerprint = fingerprint::from_listing(listing, &found, environ, reading)?;
+    Ok(Some((fingerprint, Located { place, command, found })))
 }
 
 fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<RunWith, String> {

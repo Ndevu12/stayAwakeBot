@@ -1,0 +1,256 @@
+#![cfg(unix)]
+//! The stand-in tells a caller no one watches once per fingerprint, still asks a person at a terminal,
+//! and reuses a fingerprint only while nothing it was read from changed.
+
+mod support;
+
+use std::ffi::OsString;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use saw_git::command_typing::git_reads::Git as Reads;
+use saw_git::folder_guard::fingerprint::read_from::state_of;
+use saw_git::folder_guard::{command_key, fingerprint, fingerprint_read_from, Environment, ReadFrom};
+use saw_platform::sandbox::Isolated;
+use support::{linked_as, real_git, run_in, sandbox_path, script, variable, work_folder, Output};
+
+/// One change to a repository, by what it changes.
+type Change = (&'static str, Box<dyn Fn(&Repository)>);
+
+const RUNS_AS_TYPED: &str = r#"{"passthrough":true,"reason":"the command brings no files in"}"#;
+
+struct Repository {
+    sandbox: Isolated,
+    dir: PathBuf,
+    repo: PathBuf,
+    log: PathBuf,
+    git: PathBuf,
+}
+
+impl Repository {
+    fn new(name: &str) -> Repository {
+        let sandbox = Isolated::new(name).unwrap();
+        let (git, dir) = (real_git(&sandbox), work_folder(&sandbox));
+        let (repo, log) = (dir.join("repo"), dir.join("programs.log"));
+        std::fs::write(dir.join(".gitconfig"), "[user]\n\tname = Operator\n\temail = operator@example.invalid\n").unwrap();
+        std::fs::create_dir_all(repo.join(".husky/_")).unwrap();
+        let made = Repository { sandbox, dir, repo, log, git };
+        made.real(&["init", "-q", "-b", "main", "."]);
+        made.real(&["config", "core.hooksPath", ".husky/_"]);
+        script(&made.repo.join(".husky/_/pre-commit"), &format!("#!/bin/sh\necho hook >> {:?}\n", made.log));
+        std::fs::write(made.repo.join("notes.txt"), "one\n").unwrap();
+        made.real(&["add", "."]);
+        script(&made.dir.join("fake-saw"), &format!("#!/bin/sh\necho \"$@\" >> {:?}\nprintf '%s\\n' '{RUNS_AS_TYPED}'\n", made.dir.join("saw.log")));
+        made
+    }
+
+    fn variables(&self) -> Vec<(OsString, OsString)> {
+        vec![
+            variable("HOME", &self.dir),
+            variable("PATH", sandbox_path(&self.sandbox)),
+            variable("GIT_CONFIG_NOSYSTEM", "1"),
+            variable("GIT_CONFIG_GLOBAL", self.dir.join(".gitconfig")),
+            variable("XDG_CONFIG_HOME", self.dir.join("config")),
+            variable("XDG_STATE_HOME", self.dir.join("state")),
+            variable("XDG_CACHE_HOME", self.dir.join("cache")),
+        ]
+    }
+
+    fn environ(&self) -> Environment {
+        self.variables().into_iter().map(|(name, value)| (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect()
+    }
+
+    fn real(&self, args: &[&str]) {
+        assert!(run_in(&self.git, args, &self.repo, &self.variables()).success(), "git {args:?}");
+    }
+
+    fn standin_variables(&self) -> Vec<(OsString, OsString)> {
+        let mut variables = self.variables();
+        variables.extend([
+            variable("SAW_REAL_GIT", &self.git),
+            variable("SAW_BIN", self.dir.join("fake-saw")),
+            variable("SAW_GOVERN_SYSTEM", "1"),
+        ]);
+        variables
+    }
+
+    /// Run the stand-in with its output captured.
+    fn captured(&self, args: &[&str]) -> Output {
+        run_in(&linked_as(&self.sandbox, "git"), args, &self.repo, &self.standin_variables())
+    }
+
+    /// Run the stand-in at a terminal of its own.
+    fn at_a_terminal(&self, args: &str) -> Output {
+        let command = format!("{} {args}", linked_as(&self.sandbox, "git").display());
+        run_in(Path::new("/usr/bin/script"), &["-qec", &command, "/dev/null"], &self.repo, &self.standin_variables())
+    }
+
+    fn commit(&self, message: &str) -> Output {
+        std::fs::write(self.repo.join("notes.txt"), format!("{message}\n")).unwrap();
+        let done = self.captured(&["commit", "-q", "-a", "-m", message]);
+        assert!(done.success(), "{}", done.said());
+        done
+    }
+
+    fn ran(&self) -> String {
+        std::fs::read_to_string(&self.log).unwrap_or_default()
+    }
+
+    fn asked_saw(&self) -> String {
+        std::fs::read_to_string(self.dir.join("saw.log")).unwrap_or_default()
+    }
+
+    fn reads(&self) -> Reads {
+        Reads::new(&self.environ()).running(&self.git)
+    }
+
+    /// Read the fingerprint with what it was read from, for `git status` in the repository.
+    fn read_from(&self, environ: &Environment) -> ReadFrom {
+        let reads = || Reads::new(environ).running(&self.git);
+        let read = fingerprint_read_from(&reads, &self.git, &self.repo, &["status".to_string()], environ).unwrap().unwrap();
+        read.1.expect("the fingerprint names everything it was read from")
+    }
+
+    fn key(&self, environ: &Environment) -> String {
+        command_key(&self.repo, &["status".to_string()], environ, &self.git).unwrap()
+    }
+
+    /// Tell whether a fingerprint read before still holds once a change is made.
+    fn holds_after(&self, change: impl FnOnce(&Repository)) -> bool {
+        let environ = self.environ();
+        let read_from = self.read_from(&environ);
+        assert!(read_from.still_holds(&self.key(&environ)), "a fingerprint did not hold while nothing changed");
+        change(self);
+        read_from.still_holds(&self.key(&environ))
+    }
+}
+
+fn told(done: &Output) -> bool {
+    done.said().contains("saw govern trust")
+}
+
+#[test]
+fn a_caller_that_captures_output_is_told_once_then_again_when_the_settings_change() {
+    let repository = Repository::new("standin-told-once");
+    assert!(told(&repository.captured(&["status", "--short"])), "the first call was not told");
+    assert!(!told(&repository.captured(&["status", "--short"])), "a second call was told again");
+    assert!(!told(&repository.captured(&["rev-parse", "--git-dir"])), "another command was told again");
+    script(&repository.repo.join(".husky/_/pre-push"), "#!/bin/sh\nexit 0\n");
+    assert!(told(&repository.captured(&["status", "--short"])), "changed settings were not told");
+    assert!(!told(&repository.captured(&["status", "--short"])), "changed settings were told twice");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_person_at_a_terminal_is_still_asked_after_a_captured_caller_was_told() {
+    let repository = Repository::new("standin-told-terminal");
+    assert!(told(&repository.captured(&["status", "--short"])));
+    for _ in 0..2 {
+        std::fs::remove_file(repository.dir.join("saw.log")).ok();
+        repository.at_a_terminal("status --short");
+        assert!(repository.asked_saw().contains("govern trust"), "the person at the terminal was not asked: {:?}", repository.asked_saw());
+    }
+}
+
+#[test]
+fn a_fingerprint_read_before_runs_the_settings_stripped_as_one_read_anew() {
+    let repository = Repository::new("standin-told-strips");
+    for message in ["two", "three", "four"] {
+        repository.commit(message);
+        assert_eq!(repository.ran(), "", "a hook ran on commit {message}");
+    }
+    let environ = repository.environ();
+    let fresh = fingerprint(&repository.reads(), &repository.repo, &["status".to_string()], &environ).unwrap().unwrap();
+    let reads = || Reads::new(&environ).running(&repository.git);
+    let (read, _) = fingerprint_read_from(&reads, &repository.git, &repository.repo, &["status".to_string()], &environ).unwrap().unwrap();
+    assert_eq!(read, fresh, "the fingerprint read with what it was read from differs from one read anew");
+}
+
+#[test]
+fn every_file_the_settings_come_from_changes_the_key() {
+    let changes: Vec<Change> = vec![
+        ("an included file", Box::new(|repository: &Repository| {
+            std::fs::write(repository.dir.join("included.cfg"), "[core]\n\tfsmonitor = /bin/true\n").unwrap();
+        })),
+        ("a file included by a path beside the settings file", Box::new(|repository: &Repository| {
+            std::fs::write(repository.repo.join(".git/beside.cfg"), "[core]\n\tfsmonitor = /bin/true\n").unwrap();
+        })),
+        ("a hook added", Box::new(|repository: &Repository| script(&repository.repo.join(".husky/_/pre-push"), "#!/bin/sh\n"))),
+        ("a hook changed", Box::new(|repository: &Repository| script(&repository.repo.join(".husky/_/pre-commit"), "#!/bin/sh\necho changed\n"))),
+        ("a hook's mode changed", Box::new(|repository: &Repository| {
+            std::fs::set_permissions(repository.repo.join(".husky/_/pre-commit"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        })),
+        ("info/attributes", Box::new(|repository: &Repository| {
+            std::fs::create_dir_all(repository.repo.join(".git/info")).unwrap();
+            std::fs::write(repository.repo.join(".git/info/attributes"), "* filter=crypt\n").unwrap();
+        })),
+        ("HEAD moving to a branch an includeIf names", Box::new(|repository: &Repository| repository.real(&["checkout", "-q", "-b", "feature"]))),
+        ("a remote URL", Box::new(|repository: &Repository| repository.real(&["remote", "set-url", "origin", "https://example.invalid/other.git"]))),
+        ("the operator's global settings", Box::new(|repository: &Repository| {
+            std::fs::write(repository.dir.join(".gitconfig"), "[core]\n\thooksPath = /elsewhere\n").unwrap();
+        })),
+        ("an included file that was there", Box::new(|repository: &Repository| {
+            std::fs::write(repository.dir.join("present.cfg"), "[core]\n\tfsmonitor = /bin/true\n").unwrap();
+        })),
+        ("a package.json a hook manager reads", Box::new(|repository: &Repository| {
+            std::fs::write(repository.repo.join("package.json"), "{\"husky\":{}}\n").unwrap();
+        })),
+    ];
+    for (index, (what, change)) in changes.into_iter().enumerate() {
+        let repository = Repository::new(&format!("standin-key-file-{index}"));
+        let local = repository.repo.join(".git/config");
+        let mut config = std::fs::read_to_string(&local).unwrap();
+        std::fs::write(repository.dir.join("present.cfg"), "").unwrap();
+        std::fs::write(repository.repo.join(".git/beside.cfg"), "").unwrap();
+        config.push_str(&format!("[include]\n\tpath = {}\n\tpath = beside.cfg\n", repository.dir.join("present.cfg").display()));
+        config.push_str(&format!("[include]\n\tpath = {}\n[includeIf \"onbranch:feature\"]\n\tpath = {}\n[includeIf \"hasconfig:remote.*.url:https://example.invalid/other.git\"]\n\tpath = {}\n",
+                                 repository.dir.join("included.cfg").display(), repository.dir.join("feature.cfg").display(), repository.dir.join("remote.cfg").display()));
+        config.push_str("[remote \"origin\"]\n\turl = https://example.invalid/one.git\n");
+        std::fs::write(&local, config).unwrap();
+        assert!(!repository.holds_after(change), "{what} did not change the key");
+    }
+}
+
+#[test]
+fn every_variable_git_reads_settings_or_the_repository_from_changes_the_key() {
+    let repository = Repository::new("standin-key-variables");
+    let base = repository.environ();
+    let read_from = repository.read_from(&base);
+    assert!(read_from.still_holds(&repository.key(&base)));
+    for name in ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM",
+                 "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                 "GIT_NAMESPACE", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CEILING_DIRECTORIES", "HOME", "XDG_CONFIG_HOME"] {
+        let mut changed = base.clone();
+        changed.insert(name.to_string(), "/changed".to_string());
+        assert!(!read_from.still_holds(&repository.key(&changed)), "{name} did not change the key");
+    }
+}
+
+#[test]
+fn an_input_that_cannot_be_read_never_lets_a_fingerprint_be_reused() {
+    let repository = Repository::new("standin-key-unreadable");
+    let hooks = repository.repo.join(".husky/_");
+    let held = repository.holds_after(|_| std::fs::set_permissions(&hooks, std::fs::Permissions::from_mode(0o000)).unwrap());
+    std::fs::set_permissions(&hooks, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let state = state_of(&hooks);
+    std::fs::set_permissions(&hooks, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(state, None, "a folder that cannot be read was given a state");
+    assert!(!held, "a hooks folder that cannot be read let the fingerprint be reused");
+}
+
+#[test]
+fn a_file_included_beside_the_settings_changes_the_key_from_a_subfolder() {
+    let repository = Repository::new("standin-key-subfolder");
+    let below = repository.repo.join("sub/deeper");
+    std::fs::create_dir_all(&below).unwrap();
+    std::fs::write(repository.repo.join(".git/beside.cfg"), "").unwrap();
+    repository.real(&["config", "--add", "include.path", "beside.cfg"]);
+    let environ = repository.environ();
+    let status = ["status".to_string()];
+    let reads = || Reads::new(&environ).running(&repository.git);
+    let read_from = fingerprint_read_from(&reads, &repository.git, &below, &status, &environ).unwrap().unwrap().1.expect("read from a subfolder");
+    let key = command_key(&below, &status, &environ, &repository.git).unwrap();
+    assert!(read_from.still_holds(&key));
+    std::fs::write(repository.repo.join(".git/beside.cfg"), "[core]\n\tfsmonitor = /bin/true\n").unwrap();
+    assert!(!read_from.still_holds(&key), "a file included beside the settings did not change the key from a subfolder");
+}

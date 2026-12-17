@@ -1,9 +1,10 @@
 //! Reads and writes records, each only while saw keeps records where it lies.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::records::{NotKept, RecordError, Records};
+use saw_git::inside_a_repository::resolved_place;
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 
 impl Records<'_> {
@@ -13,6 +14,20 @@ impl Records<'_> {
         self.kept_for(record).map_err(RecordError::NotKept)?;
         let text = fs::read_to_string(record).map_err(RecordError::Read)?;
         Ok(text.replace("\r\n", "\n").replace('\r', "\n"))
+    }
+
+    /// Read several records' texts, asking git once whether saw keeps records where each lies: each
+    /// is `NotKept` while any of them lies where saw keeps none.
+    pub fn read_texts(&self, records: &[PathBuf]) -> Vec<Result<String, RecordError>> {
+        let folders: Option<Vec<PathBuf>> = records.iter().map(|record| {
+            let real = resolved_place(record)?;
+            Some(real.parent().map(Path::to_path_buf).unwrap_or(real))
+        }).collect();
+        let kept = folders.ok_or_else(NotKept::default).and_then(|folders| self.outside_every_repository_of(&folders));
+        records.iter().map(|record| match &kept {
+            Ok(()) => fs::read_to_string(record).map(|text| text.replace("\r\n", "\n").replace('\r', "\n")).map_err(RecordError::Read),
+            Err(not_kept) => Err(RecordError::NotKept(not_kept.clone())),
+        }).collect()
     }
 
     /// Read a record saw wrote, through the folders it was written through. Takes its path, the

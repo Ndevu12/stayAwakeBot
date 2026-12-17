@@ -1,7 +1,6 @@
 //! Reads the files around a repository's hooks for its fingerprint: every file under a folder,
 //! links recorded as links and never followed, and the hook managers' own files.
 
-use std::cell::Cell;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
@@ -12,6 +11,7 @@ use saw_utils::json::reading::loads;
 use sha2::{Digest, Sha256};
 
 use super::hex;
+use super::read_from::Reading;
 use crate::folder_guard::paths;
 
 const TREE: &str = "tree";
@@ -20,7 +20,6 @@ const MANAGER: &str = "manager";
 const MANAGER_LINK: &str = "manager-link";
 const ABSENT: &str = "absent";
 const PACKAGE: &str = "package.json";
-const MOST_FILES: usize = 2000;
 const NOT_A_FILE: &str = "not-a-file";
 const MANAGERS_FILE: &str = include_str!("../../../../../src/stayawake/lib/data/git_hook_managers.json");
 
@@ -48,16 +47,17 @@ fn hook_managers() -> &'static HookManagers {
 
 /// List every file under a folder in byte order, links recorded and never followed, or say why a
 /// file could not be read.
-pub(super) fn walk(folder: &Path, budget: &Cell<usize>) -> Result<Vec<Read>, String> {
+pub(super) fn walk(folder: &Path, reading: &Reading) -> Result<Vec<Read>, String> {
     let mut found = Vec::new();
-    for name in sorted_names(folder)? {
-        found.extend(read_path(&folder.join(&name), &name.to_string_lossy(), budget)?);
+    for name in sorted_names(folder, reading)? {
+        found.extend(read_path(&folder.join(&name), &name.to_string_lossy(), reading)?);
     }
     Ok(found)
 }
 
 /// List a folder's names in byte order, none for a folder that is not there.
-fn sorted_names(folder: &Path) -> Result<Vec<std::ffi::OsString>, String> {
+fn sorted_names(folder: &Path, reading: &Reading) -> Result<Vec<std::ffi::OsString>, String> {
+    reading.read(folder);
     let listing = match fs::read_dir(folder) {
         Ok(listing) => listing,
         Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return Ok(Vec::new()),
@@ -73,7 +73,8 @@ fn sorted_names(folder: &Path) -> Result<Vec<std::ffi::OsString>, String> {
 
 /// Read one path: a link by its target and the sha256 of the file it points to, joined by a NUL, a
 /// folder by every file under it, a file by its sha256, and nothing else.
-fn read_path(path: &Path, rel: &str, budget: &Cell<usize>) -> Result<Vec<Read>, String> {
+fn read_path(path: &Path, rel: &str, reading: &Reading) -> Result<Vec<Read>, String> {
+    reading.read(path);
     let unreadable = |error: std::io::Error| format!("{} could not be read: {error}", path.display());
     let found = match fs::symlink_metadata(path) {
         Ok(found) => found,
@@ -81,7 +82,7 @@ fn read_path(path: &Path, rel: &str, budget: &Cell<usize>) -> Result<Vec<Read>, 
         Err(error) => return Err(unreadable(error)),
     };
     if found.file_type().is_symlink() {
-        count_one(budget, path)?;
+        reading.count_one(path)?;
         let target = fs::read_link(path).map_err(unreadable)?;
         let contents = match fs::metadata(path) {
             Ok(pointed) if pointed.is_file() => hex(&Sha256::digest(&fs::read(path).map_err(unreadable)?)),
@@ -90,27 +91,20 @@ fn read_path(path: &Path, rel: &str, budget: &Cell<usize>) -> Result<Vec<Read>, 
         return Ok(vec![(rel.to_string(), true, format!("{}\0{contents}", target.to_string_lossy()))]);
     }
     if found.is_dir() {
-        return Ok(walk(path, budget)?.into_iter().map(|(inner, link, value)| (format!("{rel}/{inner}"), link, value)).collect());
+        return Ok(walk(path, reading)?.into_iter().map(|(inner, link, value)| (format!("{rel}/{inner}"), link, value)).collect());
     }
     if !found.is_file() {
         return Ok(Vec::new());
     }
-    count_one(budget, path)?;
+    reading.count_one(path)?;
     let bytes = fs::read(path).map_err(unreadable)?;
     Ok(vec![(rel.to_string(), false, hex(&Sha256::digest(&bytes)))])
 }
 
-fn count_one(budget: &Cell<usize>, path: &Path) -> Result<(), String> {
-    budget.set(budget.get() + 1);
-    if budget.get() > MOST_FILES {
-        return Err(format!("more than {MOST_FILES} files lie around {}", path.display()));
-    }
-    Ok(())
-}
 
 /// List every file under the working tree's top folder holding the hooks folder `core.hooksPath`
 /// names, when it lies inside the working tree and outside the git directory.
-pub(super) fn tree_holding_the_hooks(folder: Option<&Path>, top: &Path, common_dir: &Path, budget: &Cell<usize>) -> Result<Vec<Vec<String>>, String> {
+pub(super) fn tree_holding_the_hooks(folder: Option<&Path>, top: &Path, common_dir: &Path, reading: &Reading) -> Result<Vec<Vec<String>>, String> {
     let Some(folder) = folder.filter(|folder| !paths::real_path(folder).starts_with(paths::real_path(common_dir))) else {
         return Ok(Vec::new());
     };
@@ -119,7 +113,7 @@ pub(super) fn tree_holding_the_hooks(folder: Option<&Path>, top: &Path, common_d
         return Err(format!("the hooks folder is the whole working tree of {}", top.display()));
     };
     let first = first.as_os_str().to_string_lossy().into_owned();
-    Ok(walk(&top.join(&first), budget)?
+    Ok(walk(&top.join(&first), reading)?
         .into_iter()
         .map(|(rel, link, value)| vec![if link { TREE_LINK } else { TREE }.into(), format!("{first}/{rel}"), value])
         .collect())
@@ -127,17 +121,18 @@ pub(super) fn tree_holding_the_hooks(folder: Option<&Path>, top: &Path, common_d
 
 /// List the hook managers' own files in a working tree, each pattern no file matches recorded as
 /// absent, and package.json when it holds a key a hook manager reads.
-pub(super) fn manager_files(top: &Path, budget: &Cell<usize>) -> Result<Vec<Vec<String>>, String> {
+pub(super) fn manager_files(top: &Path, reading: &Reading) -> Result<Vec<Vec<String>>, String> {
     let managers = hook_managers();
     let mut found = Vec::new();
     for pattern in &managers.files {
-        let matched = matching(top, pattern, budget)?;
+        let matched = matching(top, pattern, reading)?;
         if matched.is_empty() {
             found.push(vec![ABSENT.into(), pattern.clone()]);
         }
         found.extend(matched.into_iter().map(|(rel, link, value)| vec![if link { MANAGER_LINK } else { MANAGER }.into(), rel, value]));
     }
     let package = top.join(PACKAGE);
+    reading.read(&package);
     let contents = match fs::read(&package) {
         Ok(contents) => contents,
         Err(error) if error.kind() == ErrorKind::NotFound => {
@@ -158,17 +153,17 @@ pub(super) fn manager_files(top: &Path, budget: &Cell<usize>) -> Result<Vec<Vec<
 
 /// List the files a hook manager pattern matches in a working tree, a matched folder by every file
 /// under it, each path from the top.
-fn matching(top: &Path, pattern: &str, budget: &Cell<usize>) -> Result<Vec<Read>, String> {
+fn matching(top: &Path, pattern: &str, reading: &Reading) -> Result<Vec<Read>, String> {
     let named_up_to = pattern.find('*').map_or(pattern, |star| &pattern[..star]);
     let base = named_up_to.rfind('/').map_or("", |slash| &named_up_to[..slash]);
     let wanted = if base.is_empty() { pattern } else { &pattern[base.len() + 1..] };
     let folder = if base.is_empty() { top.to_path_buf() } else { top.join(base) };
     let mut found = Vec::new();
-    for name in sorted_names(&folder)? {
+    for name in sorted_names(&folder, reading)? {
         let shown = name.to_string_lossy().into_owned();
         if glob_matches(wanted, &shown) {
             let rel = if base.is_empty() { shown } else { format!("{base}/{shown}") };
-            found.extend(read_path(&folder.join(&name), &rel, budget)?);
+            found.extend(read_path(&folder.join(&name), &rel, reading)?);
         }
     }
     Ok(found)

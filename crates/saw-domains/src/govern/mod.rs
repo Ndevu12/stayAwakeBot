@@ -3,4 +3,6 @@
 pub mod classify;
 pub mod classify_document;
 pub mod classify_requests;
+pub mod fingerprints_read;
 pub mod kept_settings;
+pub mod standin_records;
