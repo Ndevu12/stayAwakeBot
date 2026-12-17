@@ -59,6 +59,7 @@ fn main() -> Result<(), String> {
     };
     let sandbox = Sandbox::new(Environment::from_process());
     let scratch = sandbox.scratch();
+    let _released_at_end = saw_platform::sandbox::scratch::ReleaseOnDrop(scratch);
     let folders = Folders {
         empty_hooks: scratch.new_dir("git hooks", None).map_err(|error| error.to_string())?,
         neutral: scratch.new_dir("git neutral", None).map_err(|error| error.to_string())?.join("dir"),
