@@ -9,6 +9,10 @@ publish.workspace = true
 name = "saw"
 path = "src/main.rs"
 
+[[bin]]
+name = "saw-git-standin"
+path = "src/bin/saw-git-standin.rs"
+
 [dependencies]
 saw-utils = { path = "../saw-utils" }
 saw-model = { path = "../saw-model" }

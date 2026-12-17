@@ -2,9 +2,11 @@
 //! folder's own git configuration names. Nothing in the folder is run.
 
 mod exec_keys;
+pub mod fingerprint;
 mod locate;
 mod overrides;
 mod paths;
+mod starts_no_program;
 mod surface;
 
 use std::path::{Path, PathBuf};
@@ -13,6 +15,9 @@ use crate::command_typing::git_reads as git;
 use crate::command_typing::{command_line, typed_command};
 
 pub use crate::command_typing::Environment;
+pub use fingerprint::Fingerprint;
+pub use paths::no_hooks_folder;
+pub use starts_no_program::starts_no_program;
 
 const SUBCOMMANDS_THAT_REPORT_SETTINGS: [&str; 2] = ["config", "var"];
 const HOOKS_KEY: &str = "core.hookspath";
@@ -32,12 +37,40 @@ pub struct RunWith {
 /// Work out the settings and environment that keep a git command run in a folder from starting
 /// anything the folder's own configuration names, or why saw cannot vouch for running it.
 pub fn guard(folder: &Path, args: &[String], environ: &Environment, git_environment: &Environment) -> Result<RunWith, String> {
-    let runner = git::Git::new(git_environment);
-    let answer = guard_with(&runner, folder, args, environ);
+    guard_by(&git::Git::new(git_environment), folder, args, environ)
+}
+
+/// Work out the same settings and environment, asking the git a runner names.
+pub fn guard_by(runner: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<RunWith, String> {
+    let answer = guard_with(runner, folder, args, environ);
     match runner.stalled() {
         Some(stalled) if answer.is_ok() => Err(format!("git did not answer: {stalled}")),
         _ => answer,
     }
+}
+
+/// Read the fingerprint of the programs the own settings of the repository a git command acts on
+/// start, None when it acts on no repository, or why it cannot be read.
+pub fn fingerprint(runner: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<Fingerprint>, String> {
+    let read = fingerprint_with(runner, folder, args, environ);
+    match runner.stalled() {
+        Some(stalled) => Err(format!("git did not answer: {stalled}")),
+        None => read,
+    }
+}
+
+fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<Fingerprint>, String> {
+    let located = command_line::read(args, folder, &|_, _| None);
+    if !located.readable {
+        return Err(format!("this command line cannot be read: {}", located.reason));
+    }
+    let place: PathBuf = located.folder.clone().unwrap_or_else(|| folder.to_path_buf());
+    let command = typed_command::read(args, environ).map_err(|why| format!("this command line cannot be read: {why}"))?;
+    git.use_no_hooks_folder(&paths::no_hooks_folder(environ)?);
+    let Some(found) = locate::found(git, &place, &command, environ)? else { return Ok(None) };
+    let listed = git.answer(&locate::reading_settings(&command, &place, &["config", "--list", "--show-scope", "-z"]));
+    let listing = listed.succeeded().ok_or_else(|| format!("the git settings of {} did not load", place.display()))?;
+    fingerprint::from_listing(listing, &found, environ).map(Some)
 }
 
 fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<RunWith, String> {

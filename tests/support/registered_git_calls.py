@@ -22,6 +22,8 @@ REGISTERED = {
         ["config", "--type=bool", "--get", "core.fileMode"],
         ["config", "--get", "--type=bool", "core.ignorecase"],
         ["config", "--list", "--show-origin", "--show-scope", "-z"],
+        ["config", "--list", "--show-scope", "-z"],
+        ["config", "--list", "--show-scope", "--name-only", "-z"],
         ["config", "--type=path", "--show-scope", "-z", "--get-all", "core.hookspath"],
         ["config", "--type=path", "--get-all", "core.hookspath"],
         ["config", "--get-regexp", "--", "^credential"],

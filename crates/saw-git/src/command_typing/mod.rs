@@ -6,7 +6,7 @@ mod destinations;
 pub mod git_reads;
 pub mod runs_directly;
 mod subcommand_options;
-mod tables;
+pub mod tables;
 pub mod typed_command;
 
 use std::collections::HashMap;

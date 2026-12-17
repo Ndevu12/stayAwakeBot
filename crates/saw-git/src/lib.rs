@@ -52,7 +52,7 @@ pub use calls::Call;
 use calls::{Arguments, Settings};
 pub use contexts::Context;
 pub use notice::Notice;
-pub use program::{is_standin, real_git};
+pub use program::{is_standin, real_git, real_program};
 pub use stall_record::stalls_recorded;
 
 use saw_platform::deadline::Deadline;

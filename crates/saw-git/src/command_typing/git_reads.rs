@@ -74,6 +74,7 @@ impl Answer {
 /// The operator's git, found on the command's PATH, each read answered once.
 pub struct Git {
     inherited: BTreeMap<OsString, OsString>,
+    program: Option<PathBuf>,
     no_hooks: RefCell<PathBuf>,
     answers: RefCell<HashMap<Call, Answer>>,
     stalled: RefCell<Option<String>>,
@@ -83,7 +84,12 @@ impl Git {
     /// Build the runner for the environment git runs in.
     pub fn new(inherited: &HashMap<String, String>) -> Git {
         let inherited = inherited.iter().map(|(name, value)| (environment_key(name.as_ref()), OsString::from(value))).collect();
-        Git { inherited, no_hooks: RefCell::new(PathBuf::from(NO_FOLDER_YET)), answers: RefCell::default(), stalled: RefCell::default() }
+        Git { inherited, program: None, no_hooks: RefCell::new(PathBuf::from(NO_FOLDER_YET)), answers: RefCell::default(), stalled: RefCell::default() }
+    }
+
+    /// Run each read with this git in place of the first one on PATH.
+    pub fn running(self, program: &Path) -> Git {
+        Git { program: Some(program.to_path_buf()), ..self }
     }
 
     /// Give saw's empty hooks folder, which every read runs from or names as its hooks folder.
@@ -110,7 +116,10 @@ impl Git {
             return;
         }
         let no_hooks = self.no_hooks.borrow().clone();
-        let runner = Runner::new(Folders { empty_hooks: no_hooks.clone(), neutral: no_hooks }, self.inherited.clone());
+        let mut runner = Runner::new(Folders { empty_hooks: no_hooks.clone(), neutral: no_hooks }, self.inherited.clone());
+        if let Some(program) = &self.program {
+            runner.program = Some(program.clone());
+        }
         let finished: Vec<(Call, Answer, Option<String>)> = std::thread::scope(|scope| {
             let running: Vec<_> = pending.iter().map(|call| {
                 let runner = &runner;
@@ -156,6 +165,8 @@ fn registered(args: &[String]) -> Option<(Registered, Option<PathBuf>)> {
         ["config", "--file", file, "--no-includes", "--list", "-z"] => return Some((calls::CONFIG_FILE_LIST.call(), Some(PathBuf::from(file)))),
         ["config", "--get", name] => calls::CONFIG_ALIAS.with(&[name.strip_prefix("alias.")?]),
         ["config", "--list", "--show-origin", "--show-scope", "-z"] => calls::CONFIG_LIST_WITH_SCOPES.call(),
+        ["config", "--list", "--show-scope", "-z"] => calls::CONFIG_LIST_WITH_SCOPE_OF_A_COMMAND.call(),
+        ["config", "--list", "--show-scope", "--name-only", "-z"] => calls::CONFIG_LIST_NAMES_WITH_SCOPES.call(),
         ["config", "--type=path", "--show-scope", "-z", "--get-all", "core.hookspath"] => calls::CONFIG_HOOKS_PATHS_WITH_SCOPES.call(),
         ["config", "--type=path", "--get-all", "core.hookspath"] => calls::CONFIG_HOOKS_PATHS.call(),
         ["config", "--get-regexp", pattern] => calls::CONFIG_MATCHING.with(&[pattern]),
