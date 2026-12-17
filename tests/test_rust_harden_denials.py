@@ -389,7 +389,7 @@ def _real_acknowledgement():
                      "needs cargo on Linux, not root, no writable install prefix, no live code running, and user namespaces")
 class HardenCommandMatchesMain(HostDenialActsCase):
     """The whole commands, on prepared homes with an unreadable `saw watch` folder, each side run
-    with the prepared home as the account's home."""
+    in the prepared home, which the account database names its home."""
 
     @classmethod
     def setUpClass(cls):
