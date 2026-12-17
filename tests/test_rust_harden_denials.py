@@ -24,6 +24,7 @@ from tests.support import main_harden_with_gaps
 from tests.support.host_denial_acts import NOW, NOW_MICROSECONDS, STAMP, HostDenialActsCase, home_tree
 from tests.support.isolation import REAL_HOME
 from tests.support.rust_probe import REPO_ROOT, built_example, built_program
+from tests.support.scan_report_runs import CASE_VARIABLES
 from tests.test_rust_harden_remove_kit import kit
 
 FOLDERS = (".node_modules", ".node_libraries", "pfx/lib/node", "inst/lib/node", "full/lib/node")
@@ -369,9 +370,10 @@ def _private_account_database_works() -> bool:
         return False
     with tempfile.TemporaryDirectory() as scratch:
         prefix = _with_account_home(Path(scratch) / "passwd", Path(scratch))
-        environment = {**os.environ, "SAW_TEST_UID": str(os.getuid()), "SAW_TEST_GID": str(os.getgid())}
+        suite_with_account = {name: value for name, value in os.environ.items() if name not in CASE_VARIABLES} | {
+            "SAW_TEST_UID": str(os.getuid()), "SAW_TEST_GID": str(os.getgid())}
         ran = subprocess.run([*prefix, sys.executable, "-c", "import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)"],
-                             capture_output=True, text=True, env=environment)
+                             capture_output=True, text=True, env=suite_with_account)
         return ran.returncode == 0 and ran.stdout.strip() == scratch
 
 
@@ -397,11 +399,12 @@ class HardenCommandMatchesMain(HostDenialActsCase):
         cls.saw = built_program("saw-cli", "saw")
 
     def command(self, program, argv):
-        environment = {key: value for key, value in os.environ.items() if key not in ("PREFIX", "NODE_PREFIX", "npm_config_prefix")}
-        environment = {**environment, **self.environment, "PYTHONPATH": f"{REPO_ROOT / 'src'}{os.pathsep}{REPO_ROOT}"}
-        environment = {**environment, "SAW_TEST_UID": str(os.getuid()), "SAW_TEST_GID": str(os.getgid())}
+        left_out = {*CASE_VARIABLES, "PREFIX", "NODE_PREFIX", "npm_config_prefix"}
+        suite_in_the_home = {name: value for name, value in os.environ.items() if name not in left_out} | self.environment | {
+            "PYTHONPATH": f"{REPO_ROOT / 'src'}{os.pathsep}{REPO_ROOT}", "SAW_TEST_UID": str(os.getuid()),
+            "SAW_TEST_GID": str(os.getgid())}
         prefix = _with_account_home(self.root / "passwd", self.home)
-        run = subprocess.run([*prefix, *program, *argv], capture_output=True, text=True, cwd=self.root, env=environment)
+        run = subprocess.run([*prefix, *program, *argv], capture_output=True, text=True, cwd=self.root, env=suite_in_the_home)
         return {"stdout": run.stdout.replace(f"sudo {self.saw}", "sudo saw"), "stderr": run.stderr, "status": run.returncode}
 
     def same(self, prepare, argv, main_notice=None):
