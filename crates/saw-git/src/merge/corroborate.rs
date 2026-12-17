@@ -70,11 +70,8 @@ fn introduced(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &Surr
     Ok(pairs.into_iter().filter(|(_, added)| !added.trim_matches(is_space).is_empty()).collect())
 }
 
-/// Decide whether one deviating path is corroborated as review-evading. Takes the reads, the clean
-/// merge's tree, the merge, the path, the parents, what the clean merge did there, the checks and
-/// where to name a conflict resolution git could not read, which leaves the other checks' answer
-/// standing. Returns the reason when corroborated, None otherwise, or why git could not read what
-/// the decision rests on.
+/// Decide whether one deviating path is corroborated as review-evading, naming in `resolutions_unread`
+/// a conflict resolution git cannot read beside the other checks' answer.
 pub fn corroborated<P>(
     reads: &dyn ObjectReads,
     base_tree: &str,

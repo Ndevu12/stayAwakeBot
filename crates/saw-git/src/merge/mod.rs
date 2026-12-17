@@ -94,10 +94,8 @@ pub struct MergeChecks<'a, P> {
     pub judged: Option<&'a JudgedResolutions>,
 }
 
-/// What one merge brought in beyond a clean merge of its parents: the corroborated paths with why,
-/// the known payload each path carries, the paths whose payload could not be checked, what git could
-/// not read to judge a path, and the conflict resolutions git could not read, each named for the
-/// operator.
+/// What one merge brought in beyond a clean merge of its parents: flagged paths, payloads, paths whose
+/// payload or judgement could not be read, and conflict resolutions git could not read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergeEvidence<P> {
     pub flagged: BTreeMap<SurrogateText, String>,
