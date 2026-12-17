@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use saw_engine::records::Records;
 use saw_git::command_typing::tables::table;
@@ -23,7 +24,8 @@ const KEPT: &str = "repositories";
 const DECLINED: &str = "declined";
 const TOLD_FILE: &str = "told-settings.json";
 const TOLD: &str = "told";
-const RECORD_VERSION: i64 = 1;
+const RECORD_VERSION: i64 = 2;
+const A_DAY: u64 = 24 * 60 * 60;
 const MOST_TOLD: usize = 4096;
 const COMPACT: Style = Style { indent: None, compact_separators: true, ensure_ascii: false };
 
@@ -33,7 +35,14 @@ const COMPACT: Style = Style { indent: None, compact_separators: true, ensure_as
 pub struct Recorded {
     kept: Option<String>,
     declined: Option<String>,
-    told: Option<String>,
+    told: Option<Told>,
+}
+
+/// One repository's tell: the digest told about and the second it was told.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct Told {
+    digest: String,
+    at: u64,
 }
 
 impl Recorded {
@@ -47,9 +56,11 @@ impl Recorded {
         self.declined.as_deref() == Some(digest)
     }
 
-    /// Tell whether a caller no one watches was already told about the settings with this digest.
+    /// Tell whether a terminal was told about the settings with this digest in the last day, never
+    /// for a tell dated ahead of the clock.
     pub fn told(&self, digest: &str) -> bool {
-        self.told.as_deref() == Some(digest)
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|since| since.as_secs()).unwrap_or(0);
+        self.told.as_ref().is_some_and(|told| told.digest == digest && told.at <= now && now - told.at < A_DAY)
     }
 }
 
@@ -88,7 +99,8 @@ pub fn record_told(environment: &Environment, no_hooks: &Path, repository: &Path
     if by_repository.len() >= MOST_TOLD {
         by_repository.clear();
     }
-    by_repository.insert(key.to_string(), digest.to_string());
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map(|since| since.as_secs()).unwrap_or(0);
+    by_repository.insert(key.to_string(), Told { digest: digest.to_string(), at });
     let Ok(text) = to_string(&ToldRecord { version: RECORD_VERSION, told: by_repository }, COMPACT) else { return false };
     let path = told_path(&stores);
     path.parent().is_some_and(|parent| records.make_folder(parent).is_ok())
@@ -96,20 +108,23 @@ pub fn record_told(environment: &Environment, no_hooks: &Path, repository: &Path
 }
 
 /// Read the told record's digests by repository, none for a record saw did not write.
-fn told_from(text: &str) -> Option<BTreeMap<String, String>> {
+fn told_from(text: &str) -> Option<BTreeMap<String, Told>> {
     let record = loads(&first_bytes(text)).ok()?;
     if !matches!(record.get("version"), Some(Value::Integer(RECORD_VERSION))) {
         return None;
     }
     let told = record.get(TOLD)?;
-    told.as_map()?.iter().map(|(repository, digest)| Some((repository.as_text()?.to_string(), digest.as_text()?.to_string()))).collect()
+    told.as_map()?.iter().map(|(repository, told)| {
+        let at = match told.get("at")? { Value::Integer(at) => u64::try_from(at).ok()?, _ => return None };
+        Some((repository.as_text()?.to_string(), Told { digest: told.get("digest")?.as_text()?.to_string(), at }))
+    }).collect()
 }
 
 /// The told record as saw writes it.
 #[derive(Serialize)]
 struct ToldRecord {
     version: i64,
-    told: BTreeMap<String, String>,
+    told: BTreeMap<String, Told>,
 }
 
 /// Build the git that tells whether saw keeps records where they lie, run from saw's empty hooks folder.

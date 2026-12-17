@@ -362,3 +362,27 @@ fn a_nested_repository_git_no_longer_takes_forces_a_fresh_read() {
         assert!(!reused, "{what}: the inner repository's fingerprint was used for the outer one");
     }
 }
+
+/// Date every tell in the told record this many seconds from now.
+fn date_the_tells(repository: &Repository, from_now: i64) {
+    let path = repository.told_record();
+    let mut record: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    for told in record["told"].as_object_mut().unwrap().values_mut() {
+        told["at"] = serde_json::json!(now + from_now);
+    }
+    std::fs::write(&path, record.to_string()).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_tell_from_before_today_or_from_the_future_tells_again() {
+    let repository = Repository::new("standin-told-a-day");
+    assert!(told(&repository.piped_at_a_terminal("status --short", "")), "the first call was not told");
+    assert!(!told(&repository.piped_at_a_terminal("status --short", "")), "a second call was told again");
+    date_the_tells(&repository, -(25 * 60 * 60));
+    assert!(told(&repository.piped_at_a_terminal("status --short", "")), "a tell more than a day old still silenced the notice");
+    assert!(!told(&repository.piped_at_a_terminal("status --short", "")), "the new tell was not recorded");
+    date_the_tells(&repository, 60 * 60);
+    assert!(told(&repository.piped_at_a_terminal("status --short", "")), "a tell dated in the future silenced the notice");
+}
