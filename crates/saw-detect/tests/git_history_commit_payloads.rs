@@ -190,7 +190,7 @@ fn a_signature_the_path_is_not_held_to_is_never_attributed() {
 }
 
 #[test]
-fn a_version_not_read_leaves_the_history_not_known_clean() {
+fn an_unread_version_adds_a_note_and_names_no_commit() {
     let history = stored(&[], vec![version("c1", "b1", None)]);
     let (commits, _, notes) = attributed(&history, &Judged(BTreeMap::from([("b1", None)])));
     assert!(commits.is_empty(), "{commits:?}");
