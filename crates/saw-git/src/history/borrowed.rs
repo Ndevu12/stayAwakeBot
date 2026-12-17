@@ -2,12 +2,11 @@
 //! objects or reading them in place.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_utils::characters::is_space;
-use saw_utils::program_text::{decoded_text, split_lines};
+use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::program_text::decoded_text;
 use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
@@ -217,21 +216,13 @@ impl Borrowed<'_> {
         if !matches!(done.code, Some(0 | 1)) {
             return None;
         }
-        let text = decoded_text(&done.stdout);
-        let lines = split_lines(&text);
-        let tree = lines.first().map(|line| line.trim_matches(is_space)).unwrap_or_default();
+        let mut fields = done.stdout.split(|byte| *byte == 0);
+        let tree = decoded_text(fields.next().unwrap_or_default());
         if !matches!(tree.len(), 40 | 64) || !tree.chars().all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch)) {
             return None;
         }
-        let mut conflicted = BTreeSet::new();
-        for line in lines.iter().skip(1) {
-            let path = line.trim_matches(is_space);
-            if path.is_empty() {
-                break;
-            }
-            conflicted.insert(path.to_string());
-        }
-        Some(AutoMerge { tree: tree.to_string(), conflicted })
+        let conflicted = fields.take_while(|path| !path.is_empty()).map(decoded).collect();
+        Some(AutoMerge { tree, conflicted })
     }
 }
 

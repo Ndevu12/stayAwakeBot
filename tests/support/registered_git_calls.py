@@ -64,7 +64,7 @@ REGISTERED = {
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
         ["index-pack", "objects/pack/copy.pack"],
-        ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        ["merge-tree", "--write-tree", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
     ],
