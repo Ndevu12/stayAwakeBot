@@ -10,7 +10,8 @@ use saw_cli::commands::db::{self, DbRun};
 use saw_cli::commands::guard::{self, GuardRun};
 use saw_cli::commands::harden::{self, HardenRun};
 use saw_cli::commands::hook::run_event::{self, HookRun};
-use saw_cli::commands::hook::show_status::{self, HookStatusRun};
+use saw_cli::commands::hook::show_status::{self, HookReportRun};
+use saw_cli::commands::hook::{install_report, uninstall_report};
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
@@ -51,7 +52,9 @@ fn main() -> ExitCode {
         Ok(Outcome::Run(parsed)) => match command_name(&parsed) {
             "harden" => run_harden(&parsed),
             "hook" if parsed.text("hook_command") == Some("run") => run_hook(&parsed),
-            "hook" if parsed.text("hook_command") == Some("status") => run_hook_status(&parsed),
+            "hook" if parsed.text("hook_command") == Some("status") => run_hook_report(&parsed, "status", show_status::run),
+            "hook" if parsed.text("hook_command") == Some("install") => run_hook_report(&parsed, "install", install_report::run),
+            "hook" if parsed.text("hook_command") == Some("uninstall") => run_hook_report(&parsed, "uninstall", uninstall_report::run),
             "watch" => Some(ExitCode::from(commands::watch::on_this_machine::run_watch_command(
                 &parsed,
                 &Environment::from_process(),
@@ -160,18 +163,21 @@ fn run_hook(parsed: &Parsed) -> Option<ExitCode> {
     run_event::run(parsed, &needs, &mut io::stderr()).map(ExitCode::from)
 }
 
-/// Run a `saw hook status` command line with the system's environment.
-fn run_hook_status(parsed: &Parsed) -> Option<ExitCode> {
+/// The shape of a `saw hook` report command.
+type HookReport = fn(&Parsed, &HookReportRun<'_>, &mut dyn io::Write, &mut dyn io::Write) -> io::Result<u8>;
+
+/// Run a `saw hook` report command line with the system's environment.
+fn run_hook_report(parsed: &Parsed, subcommand: &str, report: HookReport) -> Option<ExitCode> {
     let environment = Environment::from_process();
-    let needs = HookStatusRun {
+    let needs = HookReportRun {
         environment: &environment,
         output_is_terminal: StandardStream::Output.is_terminal(),
         error_is_terminal: StandardStream::Error.is_terminal(),
     };
-    match show_status::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()) {
+    match report(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()) {
         Ok(status) => Some(ExitCode::from(status)),
         Err(error) => {
-            eprintln!("saw hook status: the command did not complete. OSError: {error}");
+            eprintln!("saw hook {subcommand}: the command did not complete. OSError: {error}");
             Some(ExitCode::from(DID_NOT_RUN))
         }
     }
