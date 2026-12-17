@@ -281,7 +281,7 @@ fn a_conflict_resolution_that_could_not_be_read_is_read_again_in_a_later_round()
     let judged = JudgedResolutions::default();
     edited.unreadable_hunks.set(true);
     let unread = evidence_judged(&edited, "merge", Some(&judged));
-    assert_eq!(unread.map(|read| (read.flagged, read.unjudged)), Ok((BTreeMap::new(), vec![Unread("app.js".into())])));
+    assert_eq!(unread.map(|read| (read.flagged, read.resolutions_unread)), Ok((BTreeMap::new(), vec![Unread("app.js".into())])));
     edited.unreadable_hunks.set(false);
     let read = evidence_judged(&edited, "merge", Some(&judged));
     assert!(read.as_ref().is_ok_and(|read| !read.flagged.is_empty()), "{read:?}");
@@ -326,9 +326,32 @@ impl PayloadCheck for PayloadText {
 
 /// Read one merge with no replay, checking each file for PAYLOAD.
 fn evidence_with_payloads(repo: &StandIn, merge: &str) -> Result<MergeEvidence<()>, HistoryError> {
+    evidence_replayed_with_payloads(repo, merge, None)
+}
+
+/// Read one merge through the replay given, checking each file for PAYLOAD.
+fn evidence_replayed_with_payloads(repo: &StandIn, merge: &str, replay: Option<&dyn Replay>) -> Result<MergeEvidence<()>, HistoryError> {
     let limits = Limits::default();
     let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: Some(&PayloadText as &dyn PayloadCheck<Payload = ()>), limits: &limits, judged: None };
-    merge_evidence(repo, merge, None, &checks, &ReadBudget::new(&limits), &|_| {})
+    merge_evidence(repo, merge, replay, &checks, &ReadBudget::new(&limits), &|_| {})
+}
+
+#[test]
+fn a_conflict_resolution_git_cannot_read_leaves_the_rest_of_the_paths_judgement_standing() {
+    let deleted = ConflictVersions { base: Some("gone".into()), ours: Some("one:.gitignore".into()), theirs: None };
+    let repo = StandIn {
+        clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeMap::from([(SurrogateText::from(".gitignore"), deleted)]) }),
+        unreadable_blobs: BTreeSet::from(["gone".to_string(), "merge:.gitignore".to_string()]),
+        ..StandIn::default()
+    }
+    .with("one", &[(".gitignore", "node_modules/\n")])
+    .with("two", &[])
+    .with("clean", &[(".gitignore", "node_modules/\n")])
+    .with("merge", &[(".gitignore", "node_modules/\nPAYLOAD\n")])
+    .merged("merge", &["one", "two"]);
+    let read = evidence_replayed_with_payloads(&repo, "merge", Some(&repo)).expect("the merge is read");
+    assert_eq!((read.unjudged, read.resolutions_unread), (Vec::new(), vec![Unread(".gitignore".into())]));
+    assert_eq!(read.unread, vec![".gitignore".to_string()]);
 }
 
 #[test]

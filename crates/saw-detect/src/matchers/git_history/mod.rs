@@ -182,7 +182,7 @@ impl Matcher for GitHistoryMatcher {
                 Err(HistoryError::Pattern(error)) => return Err(error.into()),
                 Err(HistoryError::ReplayFailed(why)) => return Err(MatcherError::Unscannable(why)),
             };
-            for missed in &read.unjudged {
+            for missed in read.unjudged.iter().chain(&read.resolutions_unread) {
                 target.record_unread(format!("merge {}: {} could not be read", first_chars(merge, 12), missed.0));
             }
             if !read.unread.is_empty() {

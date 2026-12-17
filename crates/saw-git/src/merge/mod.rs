@@ -95,19 +95,21 @@ pub struct MergeChecks<'a, P> {
 }
 
 /// What one merge brought in beyond a clean merge of its parents: the corroborated paths with why,
-/// the known payload each path carries, the paths whose payload could not be checked, and what git
-/// could not read to judge a path, named for the operator.
+/// the known payload each path carries, the paths whose payload could not be checked, what git could
+/// not read to judge a path, and the conflict resolutions git could not read, each named for the
+/// operator.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergeEvidence<P> {
     pub flagged: BTreeMap<SurrogateText, String>,
     pub payloads: BTreeMap<SurrogateText, P>,
     pub unread: Vec<String>,
     pub unjudged: Vec<Unread>,
+    pub resolutions_unread: Vec<Unread>,
 }
 
 impl<P> Default for MergeEvidence<P> {
     fn default() -> Self {
-        MergeEvidence { flagged: BTreeMap::new(), payloads: BTreeMap::new(), unread: Vec::new(), unjudged: Vec::new() }
+        MergeEvidence { flagged: BTreeMap::new(), payloads: BTreeMap::new(), unread: Vec::new(), unjudged: Vec::new(), resolutions_unread: Vec::new() }
     }
 }
 
@@ -181,7 +183,7 @@ fn flag<P>(
             Some(None) => PathMerge::Clean,
             Some(Some(versions)) => PathMerge::Conflicted(versions),
         };
-        match corroborated(reads, base_tree, merge, path, parents, merged_at_path, checks) {
+        match corroborated(reads, base_tree, merge, path, parents, merged_at_path, checks, &mut evidence.resolutions_unread) {
             Ok(Some(reason)) => {
                 evidence.flagged.insert(path.clone(), reason);
             }
