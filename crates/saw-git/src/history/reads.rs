@@ -160,6 +160,11 @@ pub trait HistoryReads {
     /// List each file version the commits that are not merges wrote, on every branch, tag and fetched branch, None when git could not answer.
     fn written_versions(&self) -> Option<Vec<WrittenVersion>>;
 
+    /// Name the folder that holds the repository's objects, None when git could not answer.
+    fn object_store(&self) -> Option<String> {
+        None
+    }
+
     /// Make a repository saw owns over this one's objects. Returns it, or why it was not made.
     fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError>;
 

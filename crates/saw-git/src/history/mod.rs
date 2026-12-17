@@ -21,7 +21,7 @@ use saw_platform::programs::Finished;
 use saw_platform::programs::streaming::Streaming;
 use crate::history_tips::refs_containing;
 use crate::own_view::OwnView;
-use crate::calls::{CAT_FILE_BLOB, REV_PARSE_IN_WORK_TREE, REV_PARSE_REVISION, SHOW_AUTHOR};
+use crate::calls::{CAT_FILE_BLOB, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_REVISION, SHOW_AUTHOR};
 use crate::{Call, Git, Pass, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
@@ -203,6 +203,11 @@ impl HistoryReads for GitHistory<'_> {
 
     fn written_versions(&self) -> Option<Vec<WrittenVersion>> {
         commits::written_versions(&self.objects)
+    }
+
+    fn object_store(&self) -> Option<String> {
+        let common = self.objects.trimmed(REV_PARSE_COMMON_DIR.call());
+        (!common.is_empty()).then(|| format!("{common}/objects"))
     }
 
     fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError> {

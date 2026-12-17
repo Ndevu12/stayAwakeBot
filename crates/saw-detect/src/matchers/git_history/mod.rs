@@ -17,8 +17,8 @@ use std::sync::Mutex;
 use saw_git::history::reads::WrittenVersion;
 use commit_payloads::CommitPayloads;
 
-/// One read of the versions commits wrote: the versions, the folders left out and what the read found.
-type CommitPayloadsRead = (Vec<WrittenVersion>, Vec<String>, CommitPayloads);
+/// One read of the versions commits wrote: the repository's object store, the versions, the folders left out and what the read found.
+type CommitPayloadsRead = (String, Vec<WrittenVersion>, Vec<String>, CommitPayloads);
 
 use saw_git::history::reads::{HistoryReads, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateStr;
@@ -80,14 +80,17 @@ impl GitHistoryMatcher {
         (self.analyze)(delta, baseline)
     }
 
-    /// Read the versions commits wrote for known payloads, once for each history and set of left-out folders the scan asks about again.
+    /// Read the versions commits wrote for known payloads, once for each object store, history and set of left-out folders the scan asks about again.
     fn commit_payloads_of(&self, history: &dyn HistoryReads, versions: Vec<WrittenVersion>, check: &MergePayloadCheck<'_>, left_out: &[String]) -> Result<CommitPayloads, MatcherError> {
+        let Some(store) = history.object_store() else {
+            return commit_payloads::commit_payload_findings(history, &versions, check, &self.limits);
+        };
         let mut read = self.commit_payloads_read.lock().expect("the reads are never poisoned");
-        if let Some((_, _, known)) = read.iter().find(|(known, folders, _)| *known == versions && folders == left_out) {
+        if let Some((_, _, _, known)) = read.iter().find(|(held_in, known, folders, _)| *held_in == store && *known == versions && folders == left_out) {
             return Ok(known.clone());
         }
         let found = commit_payloads::commit_payload_findings(history, &versions, check, &self.limits)?;
-        read.push((versions, left_out.to_vec(), found.clone()));
+        read.push((store, versions, left_out.to_vec(), found.clone()));
         Ok(found)
     }
 }
