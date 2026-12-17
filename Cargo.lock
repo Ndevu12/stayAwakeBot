@@ -150,6 +150,8 @@ dependencies = [
  "saw-model",
  "saw-platform",
  "saw-utils",
+ "serde",
+ "sha2",
 ]
 
 [[package]]
