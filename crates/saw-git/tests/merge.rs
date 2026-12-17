@@ -326,8 +326,13 @@ fn git_output_is_read_with_every_line_ending_a_newline_and_bad_bytes_replaced() 
 
 /// Judge one resolution of a file with one conflict between `<x>` and `<y>`, below a clean line `keep();`.
 fn written(lines_at: (usize, usize), lines: &[&str], with_base: Option<&str>) -> Option<String> {
+    written_beside(lines_at, lines, with_base, &[])
+}
+
+/// Judge lines written at a place in the marked file as `written` does, beside the parents' whole files.
+fn written_beside(lines_at: (usize, usize), lines: &[&str], with_base: Option<&str>, sides: &[&str]) -> Option<String> {
     let marked = "keep();\n<<<<<<< ours\nexec(cmd);\n=======\nrun(\"https://a.test\", opts);\n>>>>>>> theirs\ntail();\n";
-    let texts = ConflictTexts { marked, versions: Vec::new(), with_base, whole_file: false };
+    let texts = ConflictTexts { marked, versions: Vec::new(), with_base, whole_file: false, sides: sides.to_vec() };
     resolution_reason(&texts, &[AddedHunk { old_start: lines_at.0, old_end: lines_at.1, lines: lines.iter().map(|line| line.to_string()).collect() }])
 }
 
@@ -342,4 +347,13 @@ fn a_resolution_line_is_judged_by_its_conflict_s_versions_strongest_reason_first
     let base = "keep();\n<<<<<<< ours\nexec(cmd);\n||||||| base\nverify(sig);\n=======\nrun(1);\n>>>>>>> theirs\n";
     assert_eq!(written((1, 6), &["verify(sig);"], Some(base)), None);
     assert_eq!(written((1, 6), &["verify(sig);"], None), wrote("text no version of the conflict holds: sig, verify"));
+}
+
+#[test]
+fn a_resolution_line_a_parent_s_file_holds_elsewhere_is_not_one_the_resolution_wrote() {
+    let sides = ["keep();\nexec(cmd);\nlog(\"done\");\ntail();\n", "keep();\nrun(\"https://a.test\", opts);\nhelper(cmd);\ntail();\n"];
+    assert_eq!(written_beside((7, 7), &["log(\"done\");"], None, &sides), None);
+    assert_eq!(written_beside((1, 6), &["helper(cmd);"], None, &sides), None);
+    let wrote = format!("{RESOLUTION_WROTE_PREFIX} a line outside every conflict, where git merged cleanly: steal();");
+    assert_eq!(written_beside((7, 7), &["log(\"done\");", "steal();"], None, &sides), Some(wrote));
 }

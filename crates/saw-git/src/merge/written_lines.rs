@@ -24,6 +24,8 @@ pub struct ConflictTexts<'a> {
     pub with_base: Option<&'a str>,
     /// Whether the whole file is one conflict: a side has no file, a side is binary, or the conflicts are unknown.
     pub whole_file: bool,
+    /// The parents' whole files: a line either holds anywhere is not one the resolution wrote.
+    pub sides: Vec<&'a str>,
 }
 
 /// One conflict: its versions' lines, ignoring whitespace, and the pieces of text they hold.
@@ -118,12 +120,16 @@ pub fn resolution_reason(texts: &ConflictTexts<'_>, hunks: &[AddedHunk]) -> Opti
         let (owners, found) = conflicts_in(texts.marked);
         (owners, found.into_iter().map(|[ours, _, theirs]| conflict(ours.into_iter().chain(base_lines.iter().copied()).chain(theirs).collect())).collect())
     };
+    let held_by_a_side: BTreeSet<String> = texts.sides.iter().flat_map(|side| side.lines()).map(without_space).collect();
     let mut strongest: Option<Written> = None;
     for hunk in hunks {
         let near = hunk.old_start.saturating_sub(1)..(hunk.old_end + 1).min(owners.len());
         let owner = owners.get(near).and_then(|near| near.iter().flatten().next().copied()).or(texts.whole_file.then_some(0));
         for line in hunk.lines.iter().filter(|line| !line.trim().is_empty()) {
             let bare = without_space(line);
+            if held_by_a_side.contains(&bare) {
+                continue;
+            }
             let shown = first_chars(line.trim(), MOST_CHARS_SHOWN).to_string();
             let written = match owner {
                 None if conflicts.iter().any(|conflict| conflict.lines.contains(&bare)) => continue,

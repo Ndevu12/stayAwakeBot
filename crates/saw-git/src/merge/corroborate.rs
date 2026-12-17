@@ -123,7 +123,7 @@ fn written_reason(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &
         Some(oid) => reads.blob_text(oid).map(Some).ok_or_else(|| unread(path)),
         None => Ok(None),
     };
-    let (versions, with_base, whole_file) = match merged_at_path {
+    let (versions, sides, with_base, whole_file) = match merged_at_path {
         PathMerge::Conflicted(conflict) => {
             let (ours, base, theirs) = (blob(&conflict.ours)?, blob(&conflict.base)?, blob(&conflict.theirs)?);
             let with_base = match (&conflict.ours, &conflict.base, &conflict.theirs) {
@@ -131,7 +131,8 @@ fn written_reason(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &
                 _ => None,
             };
             let whole_file = ours.is_none() || theirs.is_none() || [&ours, &theirs].into_iter().flatten().any(|text| text.contains('\0'));
-            (vec![ours, base, theirs].into_iter().flatten().collect::<Vec<String>>(), with_base, whole_file)
+            let sides: Vec<String> = [&ours, &theirs].into_iter().flatten().cloned().collect();
+            (vec![ours, base, theirs].into_iter().flatten().collect::<Vec<String>>(), sides, with_base, whole_file)
         }
         _ => {
             let mut sides = Vec::with_capacity(parents.len());
@@ -139,11 +140,11 @@ fn written_reason(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &
                 let Some((_, text)) = file_text_at(reads, parent, path) else { return Err(unread(path)) };
                 sides.push(text);
             }
-            (sides, None, true)
+            (sides.clone(), sides, None, true)
         }
     };
     let Some((_, marked)) = file_text_at(reads, base_tree, path) else { return Err(unread(path)) };
     let Some(hunks) = reads.added_hunks(base_tree, merge, path) else { return Err(unread(path)) };
-    let texts = ConflictTexts { marked: &marked, versions: versions.iter().map(String::as_str).collect(), with_base: with_base.as_deref(), whole_file };
+    let texts = ConflictTexts { marked: &marked, versions: versions.iter().map(String::as_str).collect(), with_base: with_base.as_deref(), whole_file, sides: sides.iter().map(String::as_str).collect() };
     Ok(resolution_reason(&texts, &hunks))
 }
