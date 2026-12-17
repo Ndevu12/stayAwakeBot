@@ -195,7 +195,7 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
             with self.subTest(case=name, exec_sink=request["exec_sink"]):
                 rebuilt, commit_payloads = _commit_payloads_apart(_stopped_alike(answer))
                 self.assertEqual(*_resolution_wrote_apart(name, rebuilt, _read_exactly(name, main)))
-                self.assertTrue(all((finding["severity"], finding["confidence"], finding["remediation"]) == ("critical", "confirmed", "report")
+                self.assertTrue(all((finding["confidence"], finding["remediation"]) == ("confirmed", "report")
                                     for finding in commit_payloads), commit_payloads)
                 self.assertEqual(commit_payloads, [])
         scanned = [main for main in expected if "error" not in main]
@@ -227,8 +227,8 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
             found = [finding for result in json.loads(answer.stdout) for finding in result["findings"]
                      if finding.get("vector") == "commit-payload"]
             with self.subTest(case=name):
-                self.assertTrue(all((finding["severity"], finding["confidence"], finding["remediation"])
-                                    == ("critical", "confirmed", "report") for finding in found), found)
+                self.assertTrue(all((finding["confidence"], finding["remediation"])
+                                    == ("confirmed", "report") for finding in found), found)
             wrote_payloads |= {name} if found else set()
         self.assertEqual(wrote_payloads, COMMIT_WROTE_PAYLOAD)
 

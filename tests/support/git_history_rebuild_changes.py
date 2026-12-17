@@ -7,7 +7,7 @@ RESOLUTION_WROTE = {
     "markers the merge wrote (conflict=True)": "the merge's payload finding also names the conflicted path the resolution wrote lines at",
 }
 
-# A commit that is not a merge answers for a known payload it wrote, critical and confirmed, at every name.
+# A commit that is not a merge answers for a known payload it wrote, confirmed and at its signature's own severity, at every name.
 COMMIT_WROTE_PAYLOAD = {
     "a line a side wrote, in other letters and another file",
     "a merge of three branches",

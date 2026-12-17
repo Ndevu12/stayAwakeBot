@@ -35,7 +35,7 @@ impl VersionVerdicts for RoundVerdicts<'_, '_> {
             return VersionVerdict::Unread;
         }
         let named = round.findings.iter().filter(|finding| finding.confidence == Confidence::Confirmed && finding.shown_path() == path);
-        VersionVerdict::Read(named.map(|finding| finding.signature_id.clone()).collect())
+        VersionVerdict::Read(named.map(|finding| (finding.signature_id.clone(), (finding.severity, finding.confidence.clone()))).collect())
     }
 }
 

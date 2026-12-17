@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use saw_model::finding::{Confidence, Severity};
+
 use saw_detect::matchers::git_history::{COMMIT_PAYLOAD_VECTOR, HistoryNote, PayloadSignatures, Recorded, VersionVerdict, VersionVerdicts, commit_payload_findings};
 use saw_detect::signatures::{Signature, load_signatures};
 use saw_git::history::reads::{AddedHunk, Entry, HistoryReads, ObjectReads, Replay, ReplayError, WrittenVersion};
@@ -103,7 +105,7 @@ impl HistoryReads for Stored {
 }
 
 /// The verdicts a judgement of the stored versions gave, by blob: the signature ids named, or None for a version not read.
-struct Judged(BTreeMap<&'static str, Option<BTreeSet<String>>>);
+struct Judged(BTreeMap<&'static str, Option<BTreeMap<String, (Severity, Confidence)>>>);
 
 impl VersionVerdicts for Judged {
     fn verdict(&self, _path: &str, blob: &str) -> VersionVerdict {
@@ -137,8 +139,13 @@ fn held_at_index_js(signatures: &[Signature]) -> String {
     PayloadSignatures::new(signatures, &[]).expect("the signatures read").at("index.js").expect("index.js is held to signatures")[0].id()
 }
 
-fn named(ids: &[&str]) -> Option<BTreeSet<String>> {
-    Some(ids.iter().map(|id| id.to_string()).collect())
+fn named(ids: &[&str]) -> Option<BTreeMap<String, (Severity, Confidence)>> {
+    named_at(ids, Severity::Critical)
+}
+
+/// The verdict naming each signature at one severity, confirmed.
+fn named_at(ids: &[&str], severity: Severity) -> Option<BTreeMap<String, (Severity, Confidence)>> {
+    Some(ids.iter().map(|id| (id.to_string(), (severity, Confidence::Confirmed))).collect())
 }
 
 /// Attribute the verdicts to the commits that wrote them: the commits named, the reads it could not make and its notes.
@@ -157,6 +164,17 @@ fn attributed(history: &Stored, judged: &Judged) -> (Vec<String>, Vec<String>, V
         }
     }
     (commits, unread, notes)
+}
+
+#[test]
+fn a_payload_is_reported_at_the_severity_the_judgement_gave_it_never_a_fixed_critical() {
+    let signatures = signatures();
+    let id = held_at_index_js(&signatures);
+    let held_to = PayloadSignatures::new(&signatures, &[]).expect("the signatures read");
+    let history = stored(&[("b1", "console.log(1);\n".to_string())], vec![version("c1", "b1", None)]);
+    let found = commit_payload_findings(&history, &history.versions, &held_to, &Judged(BTreeMap::from([("b1", named_at(&[&id], Severity::Medium))])));
+    let judged: Vec<(Severity, Confidence)> = found.findings.iter().map(|finding| (finding.severity, finding.confidence.clone())).collect();
+    assert_eq!(judged, vec![(Severity::Medium, Confidence::Confirmed)]);
 }
 
 #[test]

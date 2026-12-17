@@ -1,6 +1,6 @@
 //! Finds each commit that is not a merge that wrote a known payload its parent's version of the file did not hold, each version's verdict taken from the judgement of the stored versions.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use saw_git::history::reads::{HistoryReads, WrittenVersion};
 use saw_git::merge::first_chars;
@@ -16,8 +16,8 @@ pub const COMMIT_PAYLOAD_VECTOR: &str = "commit-payload";
 /// What the judgement of one stored version of a file says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VersionVerdict {
-    /// The version was read: the ids of the signatures its confirmed findings name.
-    Read(BTreeSet<String>),
+    /// The version was read: the severity and confidence its confirmed findings give each signature they name, by id.
+    Read(BTreeMap<String, (Severity, Confidence)>),
     /// The version could not be read in full.
     Unread,
 }
@@ -54,23 +54,22 @@ pub fn commit_payload_findings(history: &dyn HistoryReads, versions: &[WrittenVe
             unread += 1;
             continue;
         };
-        let carried: Vec<_> = signatures.into_iter().filter(|signature| written.contains(&signature.id())).collect();
+        let carried: Vec<_> = signatures.into_iter().filter(|signature| written.contains_key(&signature.id())).collect();
         if carried.is_empty() {
             continue;
         }
         let before = match version.before.as_deref().map(|blob| verdicts.verdict(&path, blob)) {
-            None => BTreeSet::new(),
+            None => BTreeMap::new(),
             Some(VersionVerdict::Read(held)) => held,
             Some(VersionVerdict::Unread) => {
                 unread_parents.push(Recorded::Unread(format!("commit {}: {path} could not be read", first_chars(&version.commit, 12))));
                 continue;
             }
         };
-        let Some(signature) = carried.into_iter().find(|signature| !before.contains(&signature.id())) else { continue };
+        let Some(signature) = carried.into_iter().find(|signature| !before.contains_key(&signature.id())) else { continue };
         let what = signature.get("shown_as").filter(|shown| shown.is_truthy()).map_or_else(|| signature.description(), |shown| shown.display_text());
         let mut finding = finding_of(signature, &FilePath::new(version.path.clone()));
-        finding.severity = Severity::Critical;
-        finding.confidence = Confidence::Confirmed;
+        (finding.severity, finding.confidence) = written[&signature.id()].clone();
         finding.remediation = Remediation::Report;
         finding.vector = Some(COMMIT_PAYLOAD_VECTOR.to_string());
         finding.commit_sha = Some(version.commit.clone());
