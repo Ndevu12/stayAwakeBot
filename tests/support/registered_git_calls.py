@@ -82,6 +82,10 @@ REGISTERED = {
         ["config", "--includes", "--get-all", "--", "core.hooksPath"],
         ["config", "--includes", "--type=bool", "--get", "--", "hook.post-checkout.enabled"],
         ["config", "-z", "--includes", "--show-scope", "--type=bool", "--get-all", "--", "hook.post-checkout.enabled"],
+        ["config", "--global", "--", "init.templateDir", "/home/u/.config/saw/git-template"],
+        ["config", "--global", "--replace-all", "--", "hook.post-checkout.command", "saw hook run post-checkout"],
+        ["config", "--global", "--unset", "init.templateDir"],
+        ["config", "--global", "--remove-section", "--", "hook.post-checkout"],
     ],
 }
 REBUILD_ONLY = {
