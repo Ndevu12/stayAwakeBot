@@ -80,7 +80,9 @@ pub fn fingerprint_read_from(new_git: &dyn Fn() -> git::Git, real: &Path, folder
         None => return Ok(Some((found, None))),
     };
     paths.extend(first.paths());
-    let (Some(key), Some(states)) = (key, read_from::states_of(&paths)) else { return Ok(Some((found, None))) };
+    let found_by_hand = !located.command.names_its_repository() && located.command.locations.is_empty();
+    let landed = read_from::where_git_lands(&located.place).filter(|landed| found_by_hand && lands_where_git_found(landed, &located.found));
+    let (Some(key), Some(landed), Some(states)) = (key, landed, read_from::states_of(&paths)) else { return Ok(Some((found, None))) };
     let (second_git, second) = (new_git(), Reading::default());
     let again = answered(&second_git, fingerprint_reading(&second_git, folder, args, environ, &second))?;
     let read_again = settings_inputs::read(&second_git, &located, environ);
@@ -88,7 +90,13 @@ pub fn fingerprint_read_from(new_git: &dyn Fn() -> git::Git, real: &Path, folder
         && read_again.is_some_and(|inputs| inputs.is_subset(&paths))
         && second.paths().is_subset(&paths)
         && second_git.stalled().is_none();
-    Ok(Some((found, held.then_some(ReadFrom { key, states }))))
+    Ok(Some((found, held.then_some(ReadFrom { key, landed, states }))))
+}
+
+/// Tell whether following the place by hand lands on the git and common folders git found.
+fn lands_where_git_found(landed: &[String], found: &Found) -> bool {
+    let real = |path: &Path| std::fs::canonicalize(path).ok().and_then(|real| real.to_str().map(String::from));
+    landed.len() == 6 && real(&found.git_dir).as_deref() == Some(landed[2].as_str()) && real(&found.common_dir).as_deref() == Some(landed[4].as_str())
 }
 
 /// Pass on a read, or say git did not answer.

@@ -17,6 +17,9 @@ use crate::operator_scopes::SETTINGS_HOME_VARIABLES;
 
 const MOST_FILES: usize = 2000;
 const ABSENT: &str = "absent";
+const DOT_GIT: &str = ".git";
+const GITDIR_PREFIX: &str = "gitdir: ";
+const COMMON_DIR_FILE: &str = "commondir";
 const VARIABLE_PREFIXES: [&str; 2] = ["GIT_", "SAW_"];
 const COMPACT: Style = Style { indent: None, compact_separators: true, ensure_ascii: false };
 
@@ -48,10 +51,12 @@ impl Reading {
     }
 }
 
-/// What a fingerprint was read from: the command key and each path with its state.
+/// What a fingerprint was read from: the command key, where git lands from the place, and each
+/// path with its state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadFrom {
     pub key: String,
+    pub landed: Vec<String>,
     pub states: Vec<(String, String)>,
 }
 
@@ -59,8 +64,45 @@ impl ReadFrom {
     /// Tell whether a fingerprint read from this still holds for a command key: the same key, and
     /// every path in the same state, none of them unreadable.
     pub fn still_holds(&self, key: &str) -> bool {
-        self.key == key && self.states.iter().all(|(path, state)| state_of(Path::new(path)).as_deref() == Some(state.as_str()))
+        self.key == key
+            && self.landed.first().is_some_and(|place| where_git_lands(Path::new(place)).as_ref() == Some(&self.landed))
+            && self.states.iter().all(|(path, state)| state_of(Path::new(path)).as_deref() == Some(state.as_str()))
     }
+}
+
+/// Follow links, a `.git` file and `commondir` from a place to its git and common folders: the place,
+/// its real path, and each folder's real path and identity. None for anything not followed.
+pub fn where_git_lands(place: &Path) -> Option<Vec<String>> {
+    let real_place = fs::canonicalize(place).ok()?;
+    let git_dir = real_place.ancestors().find_map(|at| git_folder_at(at).transpose()).transpose().ok()??;
+    let common_dir = match fs::read_to_string(git_dir.join(COMMON_DIR_FILE)) {
+        Ok(named) => git_dir.join(named.trim_end_matches(['\n', '\r'])),
+        Err(error) if is_absent(error.kind()) => git_dir.clone(),
+        Err(_) => return None,
+    };
+    let mut landed = vec![place.to_str()?.to_string(), real_place.to_str()?.to_string()];
+    for folder in [&git_dir, &common_dir] {
+        let real = fs::canonicalize(folder).ok()?;
+        landed.extend([real.to_str()?.to_string(), folder_identity(&fs::metadata(&real).ok()?)]);
+    }
+    Some(landed)
+}
+
+/// Find the git folder a folder holds: its `.git` folder, the one its `.git` file names, or the
+/// folder itself when it is a git folder. None when it holds none, an error when it cannot be read.
+fn git_folder_at(at: &Path) -> Result<Option<PathBuf>, ()> {
+    let dot_git = at.join(DOT_GIT);
+    match fs::metadata(&dot_git) {
+        Ok(found) if found.is_dir() => return Ok(Some(dot_git)),
+        Ok(_) => {
+            let text = fs::read_to_string(&dot_git).map_err(|_| ())?;
+            let named = text.lines().next().and_then(|line| line.strip_prefix(GITDIR_PREFIX)).ok_or(())?;
+            return Ok(Some(at.join(named.trim())));
+        }
+        Err(error) if is_absent(error.kind()) => {}
+        Err(_) => return Err(()),
+    }
+    Ok(crate::folder_guard::surface::is_git_directory(at).then(|| at.to_path_buf()))
 }
 
 /// Record the state of each path, none when any cannot be read or named as text.

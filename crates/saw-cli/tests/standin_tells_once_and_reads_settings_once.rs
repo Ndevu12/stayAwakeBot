@@ -288,3 +288,48 @@ fn a_file_included_beside_the_settings_changes_the_key_from_a_subfolder() {
     std::fs::write(repository.repo.join(".git/beside.cfg"), "[core]\n\tfsmonitor = /bin/true\n").unwrap();
     assert!(!read_from.still_holds(&key), "a file included beside the settings did not change the key from a subfolder");
 }
+
+/// Make a repository at a folder whose settings start a program, or none.
+fn repository_at(repository: &Repository, folder: &Path, program: Option<&str>) {
+    std::fs::create_dir_all(folder).unwrap();
+    assert!(run_in(&repository.git, &["init", "-q", "."], folder, &repository.variables()).success());
+    if let Some(program) = program {
+        assert!(run_in(&repository.git, &["config", "core.fsmonitor", program], folder, &repository.variables()).success());
+    }
+}
+
+/// Point a link at a folder, replacing what it pointed at.
+fn point(link: &Path, at: &Path) {
+    std::fs::remove_file(link).ok();
+    std::os::unix::fs::symlink(at, link).unwrap();
+}
+
+#[test]
+fn a_link_swapped_on_the_way_to_the_repository_forces_a_fresh_read() {
+    let repository = Repository::new("standin-key-links");
+    let dir = &repository.dir;
+    for side in ["a", "b"] {
+        repository_at(&repository, &dir.join(side).join("x/repo"), (side == "b").then_some("/bin/evil.sh"));
+    }
+    std::fs::create_dir_all(dir.join("worktree")).unwrap();
+    std::fs::write(dir.join("worktree/.git"), format!("gitdir: {}\n", dir.join("dotgit/.git").display())).unwrap();
+    let cases: Vec<(&str, PathBuf, Vec<String>, PathBuf, PathBuf, PathBuf)> = vec![
+        ("-C through a link", dir.clone(), vec!["-C".into(), "link/repo".into(), "status".into()], dir.join("link"), dir.join("a/x"), dir.join("b/x")),
+        ("the current folder through a link", dir.join("link/repo"), vec!["status".into()], dir.join("link"), dir.join("a/x"), dir.join("b/x")),
+        ("a parent link two levels up", dir.clone(), vec!["-C".into(), "parent/x/repo".into(), "status".into()], dir.join("parent"), dir.join("a"), dir.join("b")),
+        ("a .git file naming a link", dir.join("worktree"), vec!["status".into()], dir.join("dotgit"), dir.join("a/x/repo"), dir.join("b/x/repo")),
+    ];
+    let environ = repository.environ();
+    let reads = || Reads::new(&environ).running(&repository.git);
+    for (what, folder, args, link, first, then) in cases {
+        point(&link, &first);
+        let read = fingerprint_read_from(&reads, &repository.git, &folder, &args, &environ).unwrap().unwrap();
+        let read_from = read.1.unwrap_or_else(|| panic!("{what}: the fingerprint names everything it was read from"));
+        let key = command_key(&folder, &args, &environ, &repository.git).unwrap();
+        assert!(read_from.still_holds(&key), "{what}: a fingerprint did not hold while nothing changed");
+        point(&link, &then);
+        let swapped = fingerprint(&repository.reads(), &folder, &args, &environ).unwrap().unwrap();
+        assert!(swapped.named().contains(&"core.fsmonitor".to_string()), "{what}: the swapped repository's program was not found");
+        assert!(!read_from.still_holds(&command_key(&folder, &args, &environ, &repository.git).unwrap()), "{what}: a swapped link kept the fingerprint");
+    }
+}

@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use super::kept_settings::{self, records_git};
 
 const NAME_PREFIX: &str = "fingerprint-";
-const RECORD_VERSION: i64 = 1;
+const RECORD_VERSION: i64 = 2;
 const RECORD_LIMIT: usize = 1 << 22;
 const COMPACT: Style = Style { indent: None, compact_separators: true, ensure_ascii: false };
 
@@ -26,6 +26,7 @@ const COMPACT: Style = Style { indent: None, compact_separators: true, ensure_as
 struct FingerprintRecord<'a> {
     version: i64,
     key: &'a str,
+    landed: &'a [String],
     states: &'a [(String, String)],
     repository: &'a str,
     folder: &'a str,
@@ -39,7 +40,7 @@ pub(super) fn remembered_from(text: &str, key: &str) -> Option<Fingerprint> {
     if !matches!(record.get("version"), Some(Value::Integer(RECORD_VERSION))) {
         return None;
     }
-    let read_from = ReadFrom { key: record.get("key")?.as_text()?.to_string(), states: pairs(&record.get("states")?)? };
+    let read_from = ReadFrom { key: record.get("key")?.as_text()?.to_string(), landed: texts(&record.get("landed")?)?, states: pairs(&record.get("states")?)? };
     if !read_from.still_holds(key) {
         return None;
     }
@@ -55,7 +56,7 @@ pub fn remember(environment: &Environment, no_hooks: &Path, fingerprint: &Finger
     let records = Records::new(&folder, &git);
     let (Some(repository), Some(named_by)) = (fingerprint.repository.to_str(), fingerprint.folder.to_str()) else { return false };
     let record = FingerprintRecord {
-        version: RECORD_VERSION, key: &read_from.key, states: &read_from.states, repository, folder: named_by, entries: &fingerprint.entries,
+        version: RECORD_VERSION, key: &read_from.key, landed: &read_from.landed, states: &read_from.states, repository, folder: named_by, entries: &fingerprint.entries,
     };
     let Ok(text) = to_string(&record, COMPACT) else { return false };
     let path = record_path(&stores, &read_from.key);

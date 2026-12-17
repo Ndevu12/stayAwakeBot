@@ -10,6 +10,7 @@ use super::{git, paths, Environment, Located};
 const FILE_ORIGIN: &str = "file:";
 const COMMAND_LINE_ORIGIN: &str = "command line:";
 const INCLUDE_KEY: &str = "include.path";
+const WORK_TREE_KEY: &str = "core.worktree";
 const CONDITIONAL_INCLUDE: (&str, &str) = ("includeif.", ".path");
 const HOME_PREFIX: &str = "~/";
 const GIT_PREFIX: &str = "%(prefix)";
@@ -44,6 +45,9 @@ fn from_listing(listing: &[u8], named_from: &Path, environ: &Environment) -> Opt
             return None;
         }
         let (key, value) = entry.split_once('\n').unwrap_or((entry, ""));
+        if key.eq_ignore_ascii_case(WORK_TREE_KEY) {
+            return None;
+        }
         if names_an_include(key) {
             inputs.insert(included(value, origin_file.as_deref(), environ)?);
         }
