@@ -11,6 +11,7 @@ pub mod exec_paths;
 pub mod exec_surface;
 pub mod git_dir_pointers;
 pub mod global_settings;
+pub mod global_settings_writes;
 pub mod history;
 pub mod history_tips;
 pub mod hook_folders;

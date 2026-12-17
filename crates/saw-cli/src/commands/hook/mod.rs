@@ -1,12 +1,14 @@
 //! `saw hook`: the command line it accepts.
 
 mod install;
+pub mod install_report;
 mod repair;
 mod run;
 pub mod run_event;
 pub mod show_status;
 mod status;
 mod uninstall;
+pub mod uninstall_report;
 
 use crate::arguments::{Command};
 
