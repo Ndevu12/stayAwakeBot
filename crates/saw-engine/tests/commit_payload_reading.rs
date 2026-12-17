@@ -7,29 +7,29 @@ mod support {
     pub mod planner_folders;
 }
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+use std::time::Duration;
 
 use saw_detect::obfuscation::analyze_delta;
 use saw_detect::matchers::Matcher;
 use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_detect::matchers::git_history::{GitHistoryMatcher, Limits};
-use saw_detect::signatures::{Signatures, load_signatures, signatures_from_text};
+use saw_detect::signatures::Signatures;
 use saw_model::finding::{Confidence, Finding, Severity};
 use saw_engine::examiner::local::GitAccess;
 use saw_engine::examiner::matchers::MatcherSet;
 use saw_engine::planner::LocalPlanner;
-use saw_engine::policy::{PolicyRequest, Switches, resolve};
+use saw_engine::policy::{Policy, PolicyRequest, Switches, packaged_signatures, resolve};
 use saw_engine::judge::Judgement;
 use saw_engine::policy::ScanOptions;
 use saw_engine::scan::LocalScan;
 use saw_model::judgement::GapKind;
-use std::io::Write;
-use std::process::Stdio;
-use saw_git::Pass;
+use saw_git::{Pass, real_git};
 use saw_platform::deadline::Deadline;
+use saw_platform::programs::{Asker, FolderAsker};
 use saw_platform::sandbox::Isolated;
 use support::planner_folders::{git_for, options, pattern};
 
@@ -42,17 +42,31 @@ const SIGNATURES: &str = r#"signatures:
 /// The payload's bytes with CRLF line endings and a NUL byte inside its first word.
 const WRITTEN: &[u8] = b"// lead\r\nfir\0st\r\nsecond\r\n";
 
-fn git(repo: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "core.hooksPath=/dev/null"])
-        .args(args)
-        .current_dir(repo)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+/// What the sandbox's git writes when run in a repository with no system or global config, fed the input given.
+fn git_fed(isolated: &Isolated, repo: &Path, args: &[&str], input: Option<Vec<u8>>) -> String {
+    let inherited = isolated.sandbox().env().os_variables();
+    let mut environment: BTreeMap<OsString, OsString> = inherited.clone();
+    environment.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
+    environment.insert("GIT_CONFIG_GLOBAL".into(), "/dev/null".into());
+    let asker = FolderAsker { folder: repo.to_path_buf(), environment, input, timeout: Duration::from_secs(120) };
+    let program = real_git(inherited).expect("a git on the sandbox's PATH").display().to_string();
+    let settings = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "core.hooksPath=/dev/null"];
+    let argv: Vec<String> = std::iter::once(program).chain(settings.iter().chain(args).map(|arg| arg.to_string())).collect();
+    let out = asker.ask(&argv).expect("git ran and finished in time");
+    assert!(out.code == Some(0), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+fn git(isolated: &Isolated, repo: &Path, args: &[&str]) -> String {
+    git_fed(isolated, repo, args, None)
+}
+
+/// The policy of a config naming a signatures file holding the text given, its signatures only those.
+fn signatures_policy(isolated: &Isolated, text: &str) -> Policy {
+    isolated.file("signatures.yml", text.as_bytes()).unwrap();
+    let config = isolated.file("signatures-saw.yml", b"settings:\n  signatures_path: signatures.yml\n").unwrap();
+    let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches: Switches::default() };
+    resolve(&request).policy.unwrap()
 }
 
 /// The judgement of a scan of a repository, its history read when asked, held to the signatures given.
@@ -90,17 +104,17 @@ fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures, history: b
 fn a_written_version_with_crlf_and_nul_bytes_is_judged_as_the_tree_scan_judges_its_bytes() {
     let isolated = Isolated::new("commit-payload-reading").unwrap();
     let repo = isolated.folder("repo").unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
     fs::write(repo.join("payload.js"), b"first second\r\n").unwrap();
-    git(&repo, &["add", "payload.js"]);
-    git(&repo, &["commit", "-q", "-m", "clean"]);
+    git(&isolated, &repo, &["add", "payload.js"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "clean"]);
     fs::write(repo.join("payload.js"), WRITTEN).unwrap();
-    git(&repo, &["add", "payload.js"]);
-    git(&repo, &["commit", "-q", "-m", "payload"]);
-    let wrote = git(&repo, &["rev-parse", "HEAD"]);
+    git(&isolated, &repo, &["add", "payload.js"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "payload"]);
+    let wrote = git(&isolated, &repo, &["rev-parse", "HEAD"]);
 
-    let signatures = signatures_from_text(SIGNATURES, "test").unwrap();
-    let findings = scanned(&isolated, &repo, &signatures, true, Deadline::none()).findings().to_vec();
+    let named = signatures_policy(&isolated, SIGNATURES);
+    let findings = scanned(&isolated, &repo, named.signatures(), true, Deadline::none()).findings().to_vec();
 
     let on_payload = |commit_payload: bool| -> BTreeSet<String> {
         findings
@@ -125,24 +139,24 @@ fn a_payload_a_past_commit_wrote_is_graded_as_the_tree_scan_grades_the_same_cont
     let isolated = Isolated::new("commit-payload-grading").unwrap();
     let repo = isolated.folder("repo").unwrap();
     let files: [(&str, String); 2] = [(".gitignore", "node_modules/\ntemp_auto_push.bat\n".into()), ("index.js", format!("var _{}_ab12 = 1;\n", "$"))];
-    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
     fs::write(repo.join("README.md"), "readme\n").unwrap();
-    git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-q", "-m", "start"]);
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "start"]);
     for (name, text) in &files {
         fs::write(repo.join(name), text).unwrap();
     }
-    git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-q", "-m", "past"]);
-    let past = git(&repo, &["rev-parse", "HEAD"]);
-    git(&repo, &["rm", "-q", ".gitignore", "index.js"]);
-    git(&repo, &["commit", "-q", "-m", "removed"]);
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "past"]);
+    let past = git(&isolated, &repo, &["rev-parse", "HEAD"]);
+    git(&isolated, &repo, &["rm", "-q", ".gitignore", "index.js"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "removed"]);
     for (name, text) in &files {
         fs::write(repo.join(name), text).unwrap();
     }
-    git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-q", "-m", "head"]);
-    let signatures = load_signatures(None).unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "head"]);
+    let signatures = packaged_signatures().unwrap();
     let findings = scanned(&isolated, &repo, &signatures, true, Deadline::none()).findings().to_vec();
     for (signature, severity) in [("gitignore-autopush-markers", Severity::Medium), ("loader-seed-var", Severity::Critical)] {
         let of = |commit_payload: bool| -> Vec<(String, Severity, Confidence)> {
@@ -159,7 +173,7 @@ fn a_payload_a_past_commit_wrote_is_graded_as_the_tree_scan_grades_the_same_cont
 }
 
 /// Write a history of commits, each changing every one of a number of padding files, with git's fast import.
-fn padded(repo: &Path, commits: usize, files: usize) {
+fn padded(isolated: &Isolated, repo: &Path, commits: usize, files: usize) {
     let mut stream = String::new();
     for commit in 1..=commits {
         stream.push_str(&format!("commit refs/heads/main\nmark :{commit}\ncommitter t <t@t> {commit} +0000\ndata 3\npad\n"));
@@ -171,23 +185,21 @@ fn padded(repo: &Path, commits: usize, files: usize) {
             stream.push_str(&format!("M 100644 inline pad/f{file}.js\ndata {}\n{text}\n", text.len()));
         }
     }
-    let mut import = Command::new("git").args(["fast-import", "--quiet"]).current_dir(repo).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").stdin(Stdio::piped()).spawn().unwrap();
-    import.stdin.take().unwrap().write_all(stream.as_bytes()).unwrap();
-    assert!(import.wait().unwrap().success());
-    git(repo, &["reset", "-q", "--hard", "main"]);
+    git_fed(isolated, repo, &["fast-import", "--quiet"], Some(stream.into_bytes()));
+    git(isolated, repo, &["reset", "-q", "--hard", "main"]);
 }
 
 #[test]
 fn a_payload_only_history_holds_is_named_on_its_commit_only_when_the_scan_reads_history() {
     let isolated = Isolated::new("commit-payload-plain").unwrap();
     let repo = isolated.folder("repo").unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
     fs::write(repo.join(".gitignore"), "node_modules/\ntemp_auto_push.bat\n").unwrap();
-    git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-q", "-m", "past"]);
-    git(&repo, &["rm", "-q", ".gitignore"]);
-    git(&repo, &["commit", "-q", "--allow-empty", "-m", "removed"]);
-    let signatures = load_signatures(None).unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "past"]);
+    git(&isolated, &repo, &["rm", "-q", ".gitignore"]);
+    git(&isolated, &repo, &["commit", "-q", "--allow-empty", "-m", "removed"]);
+    let signatures = packaged_signatures().unwrap();
     let plain = scanned(&isolated, &repo, &signatures, false, Deadline::none());
     assert!(plain.findings().iter().all(|finding| finding.vector.as_deref() != Some("commit-payload")), "{:?}", plain.findings());
     let with_history = scanned(&isolated, &repo, &signatures, true, Deadline::none());
@@ -198,12 +210,12 @@ fn a_payload_only_history_holds_is_named_on_its_commit_only_when_the_scan_reads_
 fn a_deadline_reached_in_a_long_history_keeps_the_tree_finding_and_says_the_target_did_not_finish() {
     let isolated = Isolated::new("commit-payload-deadline").unwrap();
     let repo = isolated.folder("repo").unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    padded(&repo, 40, 60);
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
+    padded(&isolated, &repo, 40, 60);
     fs::write(repo.join(".gitignore"), "node_modules/\ntemp_auto_push.bat\n").unwrap();
-    git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-q", "-m", "markers"]);
-    let signatures = load_signatures(None).unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "markers"]);
+    let signatures = packaged_signatures().unwrap();
     let out_of_time = |judged: &Judgement| judged.coverage().gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime);
     let marked = |judged: &Judgement| judged.findings().iter().any(|finding| finding.signature_id == "gitignore-autopush-markers" && finding.vector.as_deref() != Some("commit-payload"));
     let plain = scanned(&isolated, &repo, &signatures, false, Deadline::after_seconds(4.0));
@@ -216,15 +228,15 @@ fn a_deadline_reached_in_a_long_history_keeps_the_tree_finding_and_says_the_targ
 fn a_deadline_reached_in_the_commits_check_keeps_the_stored_payload_the_history_reading_named() {
     let isolated = Isolated::new("commit-payload-stored-first").unwrap();
     let repo = isolated.folder("repo").unwrap();
-    git(&repo, &["init", "-q", "-b", "main"]);
-    padded(&repo, 300, 10);
+    git(&isolated, &repo, &["init", "-q", "-b", "main"]);
+    padded(&isolated, &repo, 300, 10);
     fs::create_dir(repo.join("x")).unwrap();
     fs::write(repo.join("x/.gitignore"), "node_modules/\ntemp_auto_push.bat\n").unwrap();
-    git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-q", "-m", "payload"]);
-    git(&repo, &["rm", "-q", "x/.gitignore"]);
-    git(&repo, &["commit", "-q", "-m", "removed"]);
-    let signatures = load_signatures(None).unwrap();
+    git(&isolated, &repo, &["add", "-A"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "payload"]);
+    git(&isolated, &repo, &["rm", "-q", "x/.gitignore"]);
+    git(&isolated, &repo, &["commit", "-q", "-m", "removed"]);
+    let signatures = packaged_signatures().unwrap();
     let judged = scanned(&isolated, &repo, &signatures, true, Deadline::after_seconds(6.0));
     let out_of_time = judged.coverage().gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime);
     assert!(out_of_time, "the commits' check finished in time, so this does not test the deadline: {:?}", judged.coverage());
