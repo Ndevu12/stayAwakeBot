@@ -101,3 +101,28 @@ fn git_lists_the_global_configuration_it_is_pointed_at() {
     assert_eq!(settings, pairs(&[("core.fsmonitor", monitor.as_str())]));
     assert_eq!(ids_of(&check_git_config_execution(&settings, &isolated.sandbox().env().home(), None).unwrap()), ["git-fsmonitor-command"]);
 }
+
+#[cfg(unix)]
+#[test]
+fn the_hooks_folder_an_install_wrote_into_is_the_absolute_one_recorded_else_saws_own() {
+    use saw_domains::host::mechanism::git_hooks::installed_into;
+    let isolated = Isolated::new("installed-into").unwrap();
+    let (record, own) = (isolated.root().join("hook-install.json"), isolated.root().join("own-hooks"));
+    assert_eq!(installed_into(&record, &own), None);
+    let cases = [
+        (r#"{"saw": "/opt/saw", "hooks": "/elsewhere/hooks"}"#, Some(PathBuf::from("/elsewhere/hooks"))),
+        (r#"{"saw": "/opt/saw", "hooks": "relative/hooks"}"#, Some(own.clone())),
+        (r#"{"saw": "/opt/saw", "hooks": 7}"#, Some(own.clone())),
+        (r#"{"saw": "/opt/saw"}"#, Some(own.clone())),
+        (r#"{"saw": "saw", "hooks": "/elsewhere/hooks"}"#, None),
+        ("[]", None),
+    ];
+    for (text, expected) in cases {
+        std::fs::write(&record, text).unwrap();
+        assert_eq!(installed_into(&record, &own), expected, "{text}");
+    }
+    std::fs::remove_file(&record).unwrap();
+    std::os::unix::fs::symlink(isolated.root().join("elsewhere.json"), &record).unwrap();
+    std::fs::write(isolated.root().join("elsewhere.json"), r#"{"saw": "/opt/saw", "hooks": "/elsewhere/hooks"}"#).unwrap();
+    assert_eq!(installed_into(&record, &own), None);
+}

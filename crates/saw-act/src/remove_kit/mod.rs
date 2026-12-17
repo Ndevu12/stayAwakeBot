@@ -29,6 +29,8 @@ pub trait StagingKitTest {
     fn manifests(&self) -> Result<BTreeSet<String>, String>;
     /// Tell whether what a manifest holds is a known kit's, or why the kits could not be read.
     fn is_a_kit(&self, manifest: &str, held: &Value) -> Result<bool, String>;
+    /// Tell whether a folder, not a link to one, holds a known kit, or why it could not be told.
+    fn holds_a_kit(&self, folder: &Path) -> Result<bool, String>;
 }
 
 /// What deleting a kit did: whether it is gone, what was left where, whether something else was

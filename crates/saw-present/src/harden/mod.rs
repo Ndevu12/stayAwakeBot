@@ -1,14 +1,28 @@
 //! The lines `saw harden` prints.
 
+mod put_in_place;
+mod take_back;
+
+pub use put_in_place::{NOT_ON_THIS_SYSTEM, live_check_refused, put_in_place_report};
+pub use take_back::take_back_report;
+
 use saw_model::agent_approvals::{AgentsCorrected, AgentsTakenBack};
 use saw_model::editor_controls::EditorsTakenBack;
 
 /// The line printed when `--ide` comes without `--take-back`.
 pub const IDE_WITHOUT_TAKE_BACK: &str = "--ide goes with --take-back: `saw harden --take-back --ide`.";
+/// The watcher's record could not take `saw harden`'s acknowledgement.
+pub const NOT_ACKNOWLEDGED: &str =
+    "The watcher could not record that what it found has been dealt with, so it will keep reminding you. Run `saw watch status`.";
+/// Code came back or kept running while the run ran.
+pub const CAME_BACK_DURING: &str =
+    "Code came back or kept running while saw harden ran. Run `saw harden` again, then `saw audit` to find what brings it back.";
+/// The watcher's record belongs to the account the run was raised from.
+pub const SETTLE_WITHOUT_SUDO: &str = "Run `saw harden` again without sudo to mark what the watcher found as dealt with.";
 
 const EDITORS_GIVEN_BACK: &str =
     "The editor settings saw changed are back as they were. `saw watch` leaves them until you run `saw harden` again.";
-const EDITORS_KEPT: &str = "An editor setting was left as it is. Run `saw audit`.";
+pub(crate) const EDITORS_KEPT: &str = "An editor setting was left as it is. Run `saw audit`.";
 const EDITORS_NOT_BACK: &str = "An editor setting saw changed could not be put back. Run `saw harden --take-back` again.";
 const EDITORS_NOT_LOOKED_UP: &str =
     "The editor settings saw changed could not be looked up, so they were left as they are. Run `saw audit`.";

@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use saw_platform::elevate;
 use saw_platform::processes::own::saws_own_processes;
 use saw_platform::processes::stopping::{self, Outcome};
 use saw_platform::processes::Identity;
@@ -66,6 +67,8 @@ pub struct Ending {
     pub quiet: bool,
     pub still_holding: usize,
     pub captured: Option<PathBuf>,
+    /// How asking the administrator ended, none where the stop did not ask.
+    pub asking: Option<elevate::Outcome>,
 }
 
 impl Ending {
@@ -82,6 +85,13 @@ struct Frozen {
     program: String,
 }
 
+/// How the stop asks the administrator, through the system's own prompt, to end identified code
+/// saw's account cannot: the asking itself, and the reader of a process's signature it checks first.
+pub struct AskingRoot<'a> {
+    pub end_as_root: &'a dyn Fn(&[u32], &BTreeMap<u32, String>) -> (elevate::Outcome, Vec<u32>),
+    pub signature: &'a dyn Fn(u32) -> Option<String>,
+}
+
 /// Where the stop keeps its record of what it froze, and the time stamp that names it.
 pub struct Capture<'a> {
     pub folder: &'a Path,
@@ -90,18 +100,21 @@ pub struct Capture<'a> {
 
 /// Freeze every process holding live code until a look finds nothing new, then end each one.
 /// saw's own process and those above it are never touched, nor is unidentified code outside the acting account.
+/// Identified code only the administrator can end is asked for once, when `asking_root` is given.
 pub fn stop_live_code<E>(
     find: &mut dyn FnMut() -> Result<Vec<HeldCode>, E>,
     control: &dyn ProcessControl,
     also_protected: &BTreeSet<u32>,
     own_account: Option<i64>,
     capture: &Capture<'_>,
+    asking_root: Option<&AskingRoot<'_>>,
 ) -> Result<Ending, E> {
-    stop_live_code_keeping(find, control, saws_own_processes(), also_protected, own_account, capture)
+    stop_live_code_keeping(find, control, saws_own_processes(), also_protected, own_account, capture, asking_root)
 }
 
 /// Stop live code as `stop_live_code` does, keeping out the given processes of saw's own. With
 /// none, saw's own could not be told, and every process is left as refused.
+#[allow(clippy::too_many_arguments)]
 pub fn stop_live_code_keeping<E>(
     find: &mut dyn FnMut() -> Result<Vec<HeldCode>, E>,
     control: &dyn ProcessControl,
@@ -109,16 +122,18 @@ pub fn stop_live_code_keeping<E>(
     also_protected: &BTreeSet<u32>,
     own_account: Option<i64>,
     capture: &Capture<'_>,
+    asking_root: Option<&AskingRoot<'_>>,
 ) -> Result<Ending, E> {
     let own_known = saws_own.is_some();
     let mut keep_out = saws_own.unwrap_or_default();
     keep_out.extend(also_protected);
     let mut held: BTreeMap<u32, Frozen> = BTreeMap::new();
     let mut held_done: BTreeSet<u32> = BTreeSet::new();
-    let mut needs_privilege: BTreeSet<u32> = BTreeSet::new();
+    let mut needs_privilege: BTreeMap<u32, Option<String>> = BTreeMap::new();
     let mut refused: Vec<u32> = Vec::new();
     let mut out = Ending::default();
-    let rounds = freeze_rounds(find, control, own_known, own_account, &mut keep_out, &mut held, &mut needs_privilege, &mut refused, &mut out);
+    let signature = asking_root.map(|asking| asking.signature);
+    let rounds = freeze_rounds(find, control, own_known, own_account, signature, &mut keep_out, &mut held, &mut needs_privilege, &mut refused, &mut out);
     if let Err(stopped) = rounds {
         out.frozen_left = held.keys().copied().collect();
         return Err(stopped);
@@ -136,8 +151,18 @@ pub fn stop_live_code_keeping<E>(
             out.survived.push(pid);
         }
     }
-    out.asked_for = needs_privilege.iter().copied().collect();
-    refused.extend(out.asked_for.iter().copied());
+    out.asked_for = needs_privilege.keys().copied().collect();
+    let ended_as_root = match asking_root {
+        Some(asking) if !out.asked_for.is_empty() => {
+            let signatures: BTreeMap<u32, String> = needs_privilege.iter().filter_map(|(pid, signature)| Some((*pid, signature.clone()?))).collect();
+            let (asked, ended) = (asking.end_as_root)(&out.asked_for, &signatures);
+            out.asking = Some(asked);
+            ended
+        }
+        _ => Vec::new(),
+    };
+    out.ended += ended_as_root.len();
+    refused.extend(out.asked_for.iter().copied().filter(|pid| !ended_as_root.contains(pid)));
     out.refused = refused.into_iter().collect::<BTreeSet<_>>().into_iter().collect();
     out.frozen_left = held.keys().copied().filter(|pid| !held_done.contains(pid)).collect();
     out.still_holding = find()?.len();
@@ -150,9 +175,10 @@ fn freeze_rounds<E>(
     control: &dyn ProcessControl,
     own_known: bool,
     own_account: Option<i64>,
+    signature: Option<&dyn Fn(u32) -> Option<String>>,
     keep_out: &mut BTreeSet<u32>,
     held: &mut BTreeMap<u32, Frozen>,
-    needs_privilege: &mut BTreeSet<u32>,
+    needs_privilege: &mut BTreeMap<u32, Option<String>>,
     refused: &mut Vec<u32>,
     out: &mut Ending,
 ) -> Result<(), E> {
@@ -181,7 +207,7 @@ fn freeze_rounds<E>(
                     held.insert(item.pid, Frozen { identity, code: item.code, program });
                 }
                 Outcome::NeedsPrivilege if item.confirmed => {
-                    needs_privilege.insert(item.pid);
+                    needs_privilege.insert(item.pid, signature.and_then(|read| read(item.pid)));
                     keep_out.insert(item.pid);
                 }
                 Outcome::NeedsPrivilege => {

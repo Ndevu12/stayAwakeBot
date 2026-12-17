@@ -22,6 +22,9 @@ impl StagingKitTest for OnlyDependencies {
     fn is_a_kit(&self, _manifest: &str, held: &Value) -> Result<bool, String> {
         Ok(held.as_map().is_some_and(|entries| entries.len() == 1) && held.get("dependencies").is_some())
     }
+    fn holds_a_kit(&self, folder: &std::path::Path) -> Result<bool, String> {
+        Ok(fs::read_to_string(folder.join("package.json")).is_ok_and(|text| text.contains("dependencies")))
+    }
 }
 
 #[test]

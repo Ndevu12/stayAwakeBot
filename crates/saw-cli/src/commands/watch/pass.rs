@@ -133,7 +133,7 @@ pub fn make_pass(needs: PassNeeds<'_>) -> (u8, Vec<PassEvent>) {
             Ok(found)
         };
         let capture = Capture { folder: &capture_folder, stamp: &capture_stamp };
-        let Ok(done) = stop_live_code(&mut find_confirmed, control, &protected, own_account, &capture) else {
+        let Ok(done) = stop_live_code(&mut find_confirmed, control, &protected, own_account, &capture, None) else {
             return (INCOMPLETE, vec![PassEvent::PassFailed]);
         };
         ending = Some(done);
@@ -185,14 +185,14 @@ pub fn make_pass(needs: PassNeeds<'_>) -> (u8, Vec<PassEvent>) {
 }
 
 /// Write the pass's time in the record's stamp and in a capture's name.
-fn stamps(now: &Now) -> (String, String) {
+pub(crate) fn stamps(now: &Now) -> (String, String) {
     let whole_seconds = now.utc_microseconds.div_euclid(1_000_000) * 1_000_000;
     let stamp = iso_text(&Now { utc_microseconds: whole_seconds, local_offset_seconds: 0 });
     let capture: String = stamp.chars().take(19).filter(|letter| *letter != '-' && *letter != ':').collect();
     (stamp, format!("{capture}Z"))
 }
 
-fn held_code(live: LiveCode) -> HeldCode {
+pub(crate) fn held_code(live: LiveCode) -> HeldCode {
     let program = live.process.program().unwrap_or_default().to_string();
     HeldCode { pid: live.process.pid, identity: live.process.identity, code: live.code, program, confirmed: live.confirmed }
 }
