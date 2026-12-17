@@ -44,7 +44,7 @@ pub struct Removal {
 /// Delete the known kit held open at a path, its facts recorded in `capture_dir`, and read back
 /// whether it is gone.
 pub fn remove(path: &Path, capture_dir: &Path, named_for: Option<&Path>, now: &Now, kits: &dyn StagingKitTest, rights: &HostRights<'_>) -> Result<Removal, PassStopped> {
-    let Ok(held) = hold(path) else { return Ok(Removal::default()) };
+    let Ok(mut held) = hold(path) else { return Ok(Removal::default()) };
     let owner = held.owned_by(rights.environment).map_err(|error| PassStopped(error.to_string()))?;
     if !(owner == Holder::Operator || (owner == Holder::Root && rights.privileged)) {
         return Ok(Removal::default());
