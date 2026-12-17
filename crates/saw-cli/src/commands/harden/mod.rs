@@ -2,11 +2,11 @@
 
 pub mod agent_rules;
 pub mod editor_rules;
+pub mod git_hooks;
 #[cfg(unix)]
 pub mod kit_rules;
 #[cfg(unix)]
 pub mod live_code;
-pub mod not_yet_rebuilt;
 pub mod own_command;
 pub mod steps;
 #[cfg(unix)]
@@ -29,6 +29,7 @@ use crate::arguments::{Command, Opt, Parsed};
 use crate::commands::shared_options;
 
 const IDE_ALONE: u8 = 2;
+#[cfg(unix)]
 const DID_NOT_COMPLETE: u8 = 4;
 
 /// What a `saw harden` run needs from the program that starts it.
