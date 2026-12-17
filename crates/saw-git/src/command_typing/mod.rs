@@ -1,0 +1,15 @@
+//! Reads git's own command line: the folder a command acts on, its subcommand after aliases, the
+//! settings and repository it names, and whether saw's git stand-in runs it as typed.
+
+pub mod command_line;
+mod destinations;
+pub mod git_reads;
+pub mod runs_directly;
+mod subcommand_options;
+mod tables;
+pub mod typed_command;
+
+use std::collections::HashMap;
+
+/// The environment a command runs in, by variable name.
+pub type Environment = HashMap<String, String>;

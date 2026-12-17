@@ -225,4 +225,39 @@ registered! {
     REV_PARSE_IN_GIT_DIR = untrusted("rev-parse", &[Fixed("--is-inside-git-dir")]);
     /// Read the folder a repository's settings name for its hooks.
     CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
+    /// Read one of the operator's settings from the global settings file alone.
+    CONFIG_GLOBAL_VALUE = operator_config("config", &[Fixed("--global"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
+    /// Set one of the operator's global settings.
+    CONFIG_GLOBAL_SET = operator_config("config", &[Fixed("--global"), Fixed("--"), Value(SettingName), Value(Text)]);
+    /// Set one of the operator's global settings to one value, in place of every value it had.
+    CONFIG_GLOBAL_REPLACE_ALL = operator_config("config", &[Fixed("--global"), Fixed("--replace-all"), Fixed("--"), Value(SettingName), Value(Text)]);
+    /// Stop naming a template folder for new repositories in the operator's global settings.
+    CONFIG_GLOBAL_UNSET_TEMPLATE_DIR = operator_config("config", &[Fixed("--global"), Fixed("--unset"), Fixed("init.templateDir")]);
+    /// Remove one section of the operator's global settings.
+    CONFIG_GLOBAL_REMOVE_SECTION = operator_config("config", &[Fixed("--global"), Fixed("--remove-section"), Fixed("--"), Value(SettingName)]);
+    /// Read what one alias stands for in a folder's settings.
+    CONFIG_ALIAS = untrusted("config", &[Fixed("--get"), Fixed("--"), Joined("alias.", Text)]).reading_settings();
+    /// Find the repository the operator's command acts on, outside a working tree.
+    REV_PARSE_REPOSITORY_OF_A_COMMAND = untrusted("rev-parse", &[
+        Fixed("--path-format=absolute"), Fixed("--absolute-git-dir"), Fixed("--git-common-dir"), Fixed("--is-inside-work-tree"),
+        Fixed("--show-object-format"), Fixed("--git-path"), Fixed("index"), Fixed("--git-path"), Fixed("objects"),
+    ]).reading_settings().naming_the_commands_repository();
+    /// Find the repository the operator's command acts on and the top of its working tree.
+    REV_PARSE_REPOSITORY_AND_TREE_OF_A_COMMAND = untrusted("rev-parse", &[
+        Fixed("--path-format=absolute"), Fixed("--absolute-git-dir"), Fixed("--git-common-dir"), Fixed("--is-inside-work-tree"),
+        Fixed("--show-object-format"), Fixed("--git-path"), Fixed("index"), Fixed("--git-path"), Fixed("objects"),
+        Fixed("--show-toplevel"), Fixed("--show-prefix"),
+    ]).reading_settings().naming_the_commands_repository();
+    /// Find the top of the working tree the operator's command acts on.
+    REV_PARSE_TREE_OF_A_COMMAND = untrusted("rev-parse", &[Fixed("--show-toplevel"), Fixed("--show-prefix")]).naming_the_commands_repository();
+    /// Name the branch checked out, without failing on a detached HEAD.
+    SYMBOLIC_REF_BRANCH = untrusted("symbolic-ref", &[Fixed("--short"), Fixed("-q"), Fixed("HEAD")]);
+    /// Name the remote a branch pushes to.
+    FOR_EACH_REF_PUSH_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(push:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]);
+    /// Name the remote a branch fetches from.
+    FOR_EACH_REF_UPSTREAM_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(upstream:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]);
+    /// List every address a remote pushes to.
+    REMOTE_PUSH_ADDRESSES = untrusted("remote", &[Fixed("get-url"), Fixed("--push"), Fixed("--all"), Fixed("--"), Value(Text)]);
+    /// Name the address git reaches for a repository, without reaching it.
+    LS_REMOTE_ADDRESS = untrusted("ls-remote", &[Fixed("--get-url"), Fixed("--"), Value(Text)]);
 }

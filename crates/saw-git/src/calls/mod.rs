@@ -1,6 +1,7 @@
 //! The git calls saw makes, each declared once by its exact shape and filled with checked values.
 
 mod feeds;
+pub mod location_options;
 mod registered;
 mod slots;
 
@@ -51,11 +52,12 @@ pub struct Shape {
     settings: Settings,
     feed: Feed,
     saw_settings: bool,
+    commands_repository: bool,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -88,6 +90,10 @@ impl Shape {
 
     const fn given_saw_settings(self) -> Shape {
         Shape { saw_settings: true, ..self }
+    }
+
+    const fn naming_the_commands_repository(self) -> Shape {
+        Shape { commands_repository: true, ..self }
     }
 
     /// The context the call runs under.
@@ -123,6 +129,11 @@ impl Shape {
     /// Whether the call takes the settings saw gives it through its environment.
     pub fn takes_saw_settings(&self) -> bool {
         self.saw_settings
+    }
+
+    /// Whether the call may name the repository the operator's command names, by that command's options.
+    pub fn names_the_commands_repository(&self) -> bool {
+        self.commands_repository
     }
 
     /// Whether the call may name another git folder.

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use saw_platform::sandbox::paths::{expand_user_path, tidy};
 use saw_utils::program_text::{decoded_text, stripped};
 
-use crate::calls::{CONFIG_REPOSITORY_HOOKS_PATH, REV_PARSE_IN_GIT_DIR, REV_PARSE_IN_WORK_TREE};
+use crate::calls::{CONFIG_REPOSITORY_HOOKS_PATH, REV_PARSE_COMMON_DIR, REV_PARSE_IN_GIT_DIR, REV_PARSE_IN_WORK_TREE};
 use crate::exec_paths::hooks_folder;
 use crate::{Git, Request};
 
@@ -15,6 +15,18 @@ pub fn repository_hooks_folder(git: &Git, repo: &Path, home: &Path) -> Option<Pa
     let answer = hooks_folder(git, repo)?;
     let named = expand_user_path(&answer, home);
     Some(if named.is_absolute() { named } else { tidy(repo.join(named)) })
+}
+
+/// Name the hooks folder inside a repository's own git folder, whatever its settings say, or none
+/// when git cannot say.
+pub fn repository_own_hooks_folder(git: &Git, repo: &Path, home: &Path) -> Option<PathBuf> {
+    let done = git.run(&Request::new(Some(repo), REV_PARSE_COMMON_DIR.call())).ok().filter(|done| done.succeeded())?;
+    let answer = stripped(&decoded_text(&done.stdout)).to_string();
+    if answer.is_empty() {
+        return None;
+    }
+    let named = expand_user_path(Path::new(&answer), home);
+    Some(if named.is_absolute() { named } else { tidy(repo.join(named)) }.join("hooks"))
 }
 
 /// Tell whether a repository's settings set `core.hooksPath`, even to nothing.

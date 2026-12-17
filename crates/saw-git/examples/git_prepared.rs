@@ -76,7 +76,7 @@ fn main() -> Result<(), String> {
         let inherited = map("inherited").unwrap_or_default();
         let args: Vec<String> = case["args"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect();
         let prepared = registered_call(context(&text("context")), &args).and_then(|call| {
-            let request = Request { call, repo: repo.as_deref(), paths: Vec::new(), settings_file: None, git_dir: None, env: callers.as_ref(), operator_repository_variables: repository_variables.as_ref(), saw_settings: None, stdin: None, timeout: Duration::from_secs(1) };
+            let request = Request { call, repo: repo.as_deref(), paths: Vec::new(), settings_file: None, git_dir: None, env: callers.as_ref(), operator_repository_variables: repository_variables.as_ref(), command_location_options: Vec::new(), saw_settings: None, stdin: None, timeout: Duration::from_secs(1) };
             git::prepare(&request, git::real_git(&inherited).as_deref(), &folders, &inherited)
         });
         let answer = match prepared {

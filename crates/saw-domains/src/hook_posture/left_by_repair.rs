@@ -52,14 +52,16 @@ fn parent_of(path: &Path) -> PathBuf {
 
 /// List the template hooks folders repair puts saw's hooks back in: saw's own, the recorded one and the
 /// one git gives new clones.
-fn template_hooks_folders(account: &HookAccount<'_>) -> Vec<PathBuf> {
+pub fn template_hooks_folders(account: &HookAccount<'_>) -> Vec<PathBuf> {
     let mut folders = vec![account.saws_hooks_folder()];
     folders.extend(account.installed_into());
     folders.extend(account.configured_template().filter(|folder| folder.is_absolute()).map(|folder| folder.join("hooks")));
     folders
 }
 
-fn why_saw_does_not_write(account: &HookAccount<'_>, folder: &Path, templates: &[PathBuf]) -> Option<&'static str> {
+/// Say why `saw hook repair` does not write saw's hooks in a hooks folder, none where it rewrites
+/// them, given the template hooks folders.
+pub fn why_saw_does_not_write(account: &HookAccount<'_>, folder: &Path, templates: &[PathBuf]) -> Option<&'static str> {
     if is_link(folder) || is_link(&parent_of(folder)) {
         return Some("is a link");
     }

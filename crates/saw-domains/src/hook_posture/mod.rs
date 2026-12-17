@@ -15,9 +15,11 @@ use saw_platform::files::same_place;
 use saw_platform::sandbox::paths::expand_user_path;
 
 pub use account::HookAccount;
+pub use folders::{hook_folders, hooks_folders_to_check, HooksFolder};
+pub use left_by_repair::{template_hooks_folders, why_saw_does_not_write};
 pub use obstacles::{settings_hooks_set, why_saws_hooks_may_not_run, Obstacle};
 
-use folders::{altered_hooks, hook_folders, hooks_folders_to_check};
+use folders::altered_hooks;
 use left_by_repair::{folders_repair_does_not_write, left_by_repair, not_written, Reasons};
 
 /// One problem the status report names, with the command that repairs it, empty for none.
@@ -117,6 +119,12 @@ pub fn posture(account: &HookAccount<'_>, here: Option<&Path>) -> Posture {
         problems.push(problem(obstacle.code, obstacle.message + &also, &obstacle.repair));
     }
     Posture { installed, events, via, disabled_by_env, problems }
+}
+
+/// Tell whether any file where git runs saw's hooks on this account is not what saw installs.
+pub fn any_hook_altered(account: &HookAccount<'_>) -> bool {
+    let folders: Vec<PathBuf> = hook_folders(account).into_iter().map(|(folder, _)| folder).collect();
+    !altered_hooks(account, &folders).is_empty()
 }
 
 /// Name the command that puts saw's hooks back, and the words a sentence names it with.

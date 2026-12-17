@@ -23,8 +23,8 @@ const HOOK_STATUS_SCHEMA_VERSION: u32 = 1;
 /// The problems the report shows without a warning sign.
 const PLAIN_PROBLEMS: [&str; 3] = ["no-record", "disabled-by-env", "older-git"];
 
-/// What a status report needs from the system it runs on.
-pub struct HookStatusRun<'a> {
+/// What a `saw hook` report needs from the system it runs on.
+pub struct HookReportRun<'a> {
     pub environment: &'a Environment,
     pub output_is_terminal: bool,
     pub error_is_terminal: bool,
@@ -32,16 +32,12 @@ pub struct HookStatusRun<'a> {
 
 /// Report whether scan-on-clone is in place, the document on the output stream for `--json` and the
 /// report on the error stream then.
-pub fn run(parsed: &Parsed, needs: &HookStatusRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
-    let sandbox = Sandbox::new(needs.environment.clone());
-    let scratch = sandbox.scratch();
-    let neutral = scratch.new_dir("git neutral", None)?.join("dir");
-    std::fs::create_dir_all(&neutral)?;
-    let git = Git::new(Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral }, sandbox.env().os_variables().clone());
-    let here = std::env::current_dir().ok().and_then(|folder| repository_root(&git, &folder));
+pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
+    let git = account_git(needs.environment)?;
+    let here = here(&git);
     let found = posture(&HookAccount::new(&git, needs.environment), here.as_deref());
     if parsed.flag("json") {
-        writeln!(out, "{}", document_text(&found))?;
+        writeln!(out, "{}", document_text(&found, None))?;
         write!(err, "{}", report(&found, colour(needs, needs.error_is_terminal)))?;
     } else {
         write!(out, "{}", report(&found, colour(needs, needs.output_is_terminal)))?;
@@ -49,7 +45,22 @@ pub fn run(parsed: &Parsed, needs: &HookStatusRun<'_>, out: &mut dyn Write, err:
     Ok(0)
 }
 
-fn colour(needs: &HookStatusRun<'_>, on_a_terminal: bool) -> bool {
+/// Make the git a `saw hook` command asks and writes the operator's settings with.
+pub fn account_git(environment: &Environment) -> io::Result<Git> {
+    let sandbox = Sandbox::new(environment.clone());
+    let scratch = sandbox.scratch();
+    let neutral = scratch.new_dir("git neutral", None)?.join("dir");
+    std::fs::create_dir_all(&neutral)?;
+    Ok(Git::new(Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral }, sandbox.env().os_variables().clone()))
+}
+
+/// Name the root of the repository the command runs in, if any.
+pub fn here(git: &Git) -> Option<PathBuf> {
+    std::env::current_dir().ok().and_then(|folder| repository_root(git, &folder))
+}
+
+/// Tell whether a stream takes colour.
+pub fn colour(needs: &HookReportRun<'_>, on_a_terminal: bool) -> bool {
     saw_platform::terminal::supports_color(needs.environment, on_a_terminal)
 }
 
@@ -60,8 +71,8 @@ fn repository_root(git: &Git, folder: &Path) -> Option<PathBuf> {
     (!root.is_empty()).then(|| PathBuf::from(root))
 }
 
-/// Write the `hook-status` document as main writes it.
-pub fn document_text(found: &Posture) -> String {
+/// Write the `hook-status` document as main writes it, with what a command changed, if it changes.
+pub fn document_text(found: &Posture, changed: Option<&[String]>) -> String {
     let document = HookStatusDocument {
         schema_version: HOOK_STATUS_SCHEMA_VERSION,
         installed: found.installed,
@@ -69,7 +80,7 @@ pub fn document_text(found: &Posture) -> String {
         via: found.via.clone(),
         disabled_by_env: found.disabled_by_env,
         problems: found.problems.iter().map(|item| HookProblem { code: item.code.clone(), message: item.message.clone(), repair: Some(item.repair.clone()) }).collect(),
-        changed: None,
+        changed: changed.map(<[String]>::to_vec),
     };
     to_string(&document, Style { indent: Some(2), compact_separators: false, ensure_ascii: true }).unwrap_or_default()
 }

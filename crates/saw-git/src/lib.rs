@@ -6,11 +6,14 @@ pub mod blob_copies;
 pub mod blob_ids;
 pub mod calls;
 pub mod changes_since;
+pub mod command_typing;
 pub mod contexts;
 pub mod exec_paths;
 pub mod exec_surface;
+pub mod folder_guard;
 pub mod git_dir_pointers;
 pub mod global_settings;
+pub mod global_settings_writes;
 pub mod history;
 pub mod history_tips;
 pub mod hook_folders;
@@ -136,6 +139,8 @@ pub struct Request<'a> {
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<OsString, OsString>>,
     pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
+    /// The options the operator's command names its repository with, given before the subcommand.
+    pub command_location_options: Vec<String>,
     /// The settings saw gives a call that takes them, read after every other setting.
     pub saw_settings: Option<&'a saw_settings::SawSettings>,
     pub stdin: Option<Vec<u8>>,
@@ -145,7 +150,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request to make a registered call in a repository or none.
     pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
-        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, saw_settings: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -208,6 +213,12 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if request.saw_settings.is_some() && !shape.takes_saw_settings() {
         return refuse("the call takes no settings from saw");
     }
+    if !request.command_location_options.is_empty() && !shape.names_the_commands_repository() {
+        return refuse("the call names no repository of the operator's command");
+    }
+    if let Some(why) = calls::location_options::refusal(&request.command_location_options) {
+        return refuse(why);
+    }
     if request.git_dir.is_some() && !shape.takes_a_git_dir() {
         return refuse("the call names no other git folder");
     }
@@ -222,6 +233,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if shape.settings() == Settings::Hardened {
         leading_args.extend(contexts::config_prefix(context, &folders.empty_hooks));
     }
+    leading_args.extend(request.command_location_options.iter().map(OsString::from));
     if let Some(folder) = request.git_dir {
         let mut option = OsString::from("--git-dir=");
         option.push(folder.as_os_str());
