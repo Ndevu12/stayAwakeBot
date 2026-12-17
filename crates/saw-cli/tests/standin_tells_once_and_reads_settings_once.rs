@@ -1,6 +1,6 @@
 #![cfg(unix)]
-//! The stand-in tells a caller no one watches once per fingerprint, still asks a person at a terminal,
-//! and reuses a fingerprint only while nothing it was read from changed.
+//! The stand-in tells a caller that captures its output once per fingerprint at a terminal, and every
+//! time elsewhere, still asks a person, and reuses a fingerprint only while nothing it was read from changed.
 
 mod support;
 
@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::folder_guard::fingerprint::read_from::state_of;
 use saw_git::folder_guard::{command_key, fingerprint, fingerprint_read_from, Environment, ReadFrom};
+use saw_domains::govern::kept_settings;
+use saw_platform::env::Environment as SawEnvironment;
+use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::Isolated;
 use support::{linked_as, real_git, run_in, sandbox_path, script, variable, work_folder, Output};
 
@@ -85,6 +88,16 @@ impl Repository {
         run_in(Path::new("/usr/bin/script"), &["-qec", &command, "/dev/null"], &self.repo, &self.standin_variables())
     }
 
+    /// Run the stand-in at a terminal with its output piped to `cat` and its errors redirected.
+    fn piped_at_a_terminal(&self, args: &str, errors: &str) -> Output {
+        self.at_a_terminal(&format!("{args} {errors} | cat"))
+    }
+
+    fn told_record(&self) -> PathBuf {
+        let environment = SawEnvironment::from_os_variables(self.variables());
+        kept_settings::record_path(&Stores::new(&environment)).with_file_name("told-settings.json")
+    }
+
     fn commit(&self, message: &str) -> Output {
         std::fs::write(self.repo.join("notes.txt"), format!("{message}\n")).unwrap();
         let done = self.captured(&["commit", "-q", "-a", "-m", message]);
@@ -126,18 +139,39 @@ impl Repository {
 }
 
 fn told(done: &Output) -> bool {
-    done.said().contains("saw govern trust")
+    done.said().contains("saw govern trust") || String::from_utf8_lossy(&done.stdout).contains("saw govern trust")
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_caller_that_pipes_its_output_at_a_terminal_is_told_once_then_again_when_the_settings_change() {
+    let repository = Repository::new("standin-told-once");
+    assert!(told(&repository.piped_at_a_terminal("status --short", "")), "the first call was not told");
+    assert!(!told(&repository.piped_at_a_terminal("status --short", "")), "a second call was told again");
+    assert!(!told(&repository.piped_at_a_terminal("rev-parse --git-dir", "")), "another command was told again");
+    script(&repository.repo.join(".husky/_/pre-push"), "#!/bin/sh\nexit 0\n");
+    assert!(told(&repository.piped_at_a_terminal("status --short", "")), "changed settings were not told");
+    assert!(!told(&repository.piped_at_a_terminal("status --short", "")), "changed settings were told twice");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_notice_thrown_away_or_closed_is_not_counted_as_told() {
+    let repository = Repository::new("standin-told-thrown-away");
+    for errors in ["2>/dev/null", "2>&-"] {
+        repository.piped_at_a_terminal("status --short", errors);
+        assert!(!repository.told_record().exists(), "a notice written with {errors} was recorded as told");
+    }
+    assert!(told(&repository.piped_at_a_terminal("status --short", "")), "a terminal was not told after the notice was thrown away");
 }
 
 #[test]
-fn a_caller_that_captures_output_is_told_once_then_again_when_the_settings_change() {
-    let repository = Repository::new("standin-told-once");
-    assert!(told(&repository.captured(&["status", "--short"])), "the first call was not told");
-    assert!(!told(&repository.captured(&["status", "--short"])), "a second call was told again");
-    assert!(!told(&repository.captured(&["rev-parse", "--git-dir"])), "another command was told again");
-    script(&repository.repo.join(".husky/_/pre-push"), "#!/bin/sh\nexit 0\n");
-    assert!(told(&repository.captured(&["status", "--short"])), "changed settings were not told");
-    assert!(!told(&repository.captured(&["status", "--short"])), "changed settings were told twice");
+fn a_caller_whose_errors_go_to_a_pipe_is_told_every_time_and_nothing_is_recorded() {
+    let repository = Repository::new("standin-told-pipe");
+    for _ in 0..2 {
+        assert!(told(&repository.captured(&["status", "--short"])), "a caller reading a pipe was not told");
+    }
+    assert!(!repository.told_record().exists(), "a notice written to a pipe was recorded as told");
 }
 
 #[cfg(target_os = "linux")]

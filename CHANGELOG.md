@@ -31,8 +31,8 @@ reader, not the mechanism or the weakness it closed.
 - The Rust build carries saw's git stand-in, which checks git and gh commands before they run as main's does,
   and finds the real git even when another stand-in comes first on PATH.
 - In a terminal whose prompt runs git, such as your editor's, the Rust build's git stand-in tells you once
-  that a folder's git settings did not run, not on every prompt, and tells you again when they change. It
-  still guards every command, and reads a folder's settings again only when something they come from changed.
+  that a folder's git settings did not run, not on every prompt, and tells you again when they change. Where
+  its message goes elsewhere than a terminal, it still says so every time. It still guards every command.
 - The Rust build's `saw hook run` first brings the repository's saw hooks up to date, as main's does.
 - The Rust build's `saw harden` puts saw's git hooks in place as main does, and says when a hook was
   changed or the `saw` the hooks call is gone.

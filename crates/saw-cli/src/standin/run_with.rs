@@ -1,10 +1,10 @@
 //! Decides how to run a git command directly: as typed when the repository's own settings start
-//! no program or the operator kept them, else without the settings that start a program, telling a
-//! caller no one watches once per fingerprint.
+//! no program or the operator kept them, else without the settings that start a program.
 
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+use std::io::{self, IsTerminal, Write};
 use std::path::Path;
 
 use saw_domains::govern::fingerprints_read;
@@ -64,17 +64,21 @@ fn settings_fingerprint(reads: &dyn Fn() -> Reads, real: &Path, folder: &Path, a
 }
 
 /// Ask the person at a terminal, through `saw govern trust`, about settings no one answered no to,
-/// or say how to keep them: to that person each time, to a caller no one watches once for these
-/// settings. Tell whether the operator kept exactly these settings.
+/// or say how to keep them: once per fingerprint to a terminal not asked, else each time. Tell whether
+/// the operator kept exactly these settings.
 fn kept_when_asked(found: &Fingerprint, digest: &str, recorded: &Recorded, folder: &Path, environ: &Environment) -> bool {
     let inside = fs::canonicalize(folder).ok().is_some_and(|here| here.starts_with(&found.folder));
     let named_folder = (!inside).then(|| found.folder.to_string_lossy().into_owned());
     let in_person = attended() && output_is_terminal();
     let Some(saw) = real_saw().filter(|_| !recorded.declined(digest) && in_person) else {
-        if in_person || !recorded.told(digest) {
-            eprintln!("{}", ran_without_the_settings(&found.named(), &trust_command(named_folder.as_deref())));
+        let errors_at_a_terminal = io::stderr().is_terminal();
+        let told_before = !in_person && errors_at_a_terminal && recorded.told(digest);
+        if told_before {
+            return false;
         }
-        if !in_person && !recorded.told(digest) {
+        let notice = ran_without_the_settings(&found.named(), &trust_command(named_folder.as_deref()));
+        let written = writeln!(io::stderr(), "{notice}").and_then(|()| io::stderr().flush()).is_ok();
+        if !in_person && errors_at_a_terminal && written {
             record_told(environ, &found.repository, digest);
         }
         return false;
@@ -83,7 +87,7 @@ fn kept_when_asked(found: &Fingerprint, digest: &str, recorded: &Recorded, folde
     asked.is_ok_and(|code| code == Some(0)) && recorded_for(environ, &found.repository).keeps(digest)
 }
 
-/// Record that a caller no one watches was told about these settings.
+/// Record that a terminal not asked was told about these settings.
 fn record_told(environ: &Environment, repository: &Path, digest: &str) {
     if let Ok(no_hooks) = no_hooks_folder(environ) {
         kept_settings::record_told(&SawEnvironment::from_process(), &no_hooks, repository, digest);
