@@ -183,3 +183,87 @@ fn files_a_merge_brings_in_under_names_that_differ_in_one_byte_are_each_flagged_
     assert_eq!(read.payloads.keys().cloned().collect::<BTreeSet<_>>(), exact);
     assert_eq!(read.unread, Vec::<String>::new());
 }
+
+/// Names a file carrying a worm's ignore entries as carrying a payload.
+struct WormIgnores;
+
+impl PayloadCheck for WormIgnores {
+    type Payload = ();
+
+    fn check(&self, _path: &str, merged: &str, _earlier: &mut dyn FnMut() -> Result<Vec<String>, HistoryError>, _parents: &ParentsWrote<'_>) -> Result<Option<()>, HistoryError> {
+        Ok(merged.contains("temp_auto_push.bat").then_some(()))
+    }
+}
+
+#[test]
+fn an_octopus_merge_over_a_parent_holding_a_path_as_a_submodule_still_finds_the_payload_beside_it() {
+    let isolated = Isolated::new("merge-octopus-submodule").unwrap();
+    let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
+    let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
+    let repo = isolated.folder("repo").unwrap();
+    let run = |args: &[&str]| support::fixture_git(&git.inherited, &repo, args, &[]);
+    run(&["init", "-q"]);
+    fs::write(repo.join(".gitignore"), "node_modules/\n").unwrap();
+    fs::write(repo.join("X"), "x\n").unwrap();
+    write_and_commit(&git, &repo, &[b"b.txt", b"c.txt"], "base\n", "base");
+    run(&["checkout", "-q", "-b", "one"]);
+    let one = write_and_commit(&git, &repo, &[b"b.txt"], "b2\n", "one");
+    run(&["checkout", "-q", "HEAD~1"]);
+    run(&["rm", "-q", "X"]);
+    run(&["update-index", "--add", "--cacheinfo", "160000,1234567890123456789012345678901234567890,X"]);
+    run(&["commit", "-q", "-m", "submodule"]);
+    let submodule = run(&["rev-parse", "HEAD"]);
+    run(&["checkout", "-q", "HEAD~1"]);
+    let main = write_and_commit(&git, &repo, &[b"c.txt"], "c2\n", "main");
+    fs::write(repo.join(".gitignore"), "node_modules/\ntemp_auto_push.bat\nbranch_structure.json\n").unwrap();
+    fs::write(repo.join("X"), "x\nextra line\n").unwrap();
+    fs::write(repo.join("b.txt"), "b2\n").unwrap();
+    run(&["add", "-A"]);
+    let tree = run(&["write-tree"]);
+    let merge = run(&["commit-tree", &tree, "-p", &main, "-p", &one, "-p", &submodule, "-m", "octopus"]);
+    let scratch = Scratch::new(isolated.folder("tmp").unwrap(), isolated.folder("kept").unwrap());
+    let history = GitHistory::new(&repo, &git, None, &scratch);
+    let limits = Limits::default();
+    let no_loader = |_: &str| Ok(None);
+    let no_obfuscation = |_: &str, _: &str, _: &str| Ok(None);
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &no_obfuscation, payload: Some(&WormIgnores as &dyn PayloadCheck<Payload = ()>), limits: &limits, judged: None };
+    let read = merge_evidence(&history, &merge, None, &checks, &ReadBudget::new(&limits), &|_| {}).expect("the merge is read");
+    assert_eq!(read.unjudged, Vec::new());
+    assert_eq!(read.payloads.keys().cloned().collect::<Vec<_>>(), [SurrogateText::from(".gitignore")]);
+}
+
+#[test]
+fn a_conflict_one_side_holds_as_a_submodule_is_judged_with_no_file_text_on_that_side() {
+    let isolated = Isolated::new("merge-replay-submodule").unwrap();
+    let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
+    let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
+    let repo = isolated.folder("repo").unwrap();
+    let run = |args: &[&str]| support::fixture_git(&git.inherited, &repo, args, &[]);
+    run(&["init", "-q"]);
+    fs::write(repo.join(".gitignore"), "node_modules/\n").unwrap();
+    write_and_commit(&git, &repo, &[b"X"], "x\n", "base");
+    run(&["checkout", "-q", "-b", "side"]);
+    run(&["rm", "-q", "X"]);
+    run(&["update-index", "--add", "--cacheinfo", "160000,1234567890123456789012345678901234567890,X"]);
+    run(&["commit", "-q", "-m", "submodule"]);
+    let side = run(&["rev-parse", "HEAD"]);
+    run(&["checkout", "-q", "HEAD~1"]);
+    let main = write_and_commit(&git, &repo, &[b"X"], "x2\n", "main");
+    fs::write(repo.join(".gitignore"), "node_modules/\ntemp_auto_push.bat\n").unwrap();
+    fs::write(repo.join("X"), "x2\nextra line\n").unwrap();
+    run(&["add", "-A"]);
+    let tree = run(&["write-tree"]);
+    let merge = run(&["commit-tree", &tree, "-p", &main, "-p", &side, "-m", "merge"]);
+    let scratch = Scratch::new(isolated.folder("tmp").unwrap(), isolated.folder("kept").unwrap());
+    let history = GitHistory::new(&repo, &git, None, &scratch);
+    let replay = history.replay().unwrap_or_else(|_| panic!("no replay repository"));
+    let merged = replay.merge_tree(&main, &side).expect("git replays the merge");
+    assert_eq!(merged.conflicted.get(&SurrogateText::from("X")).map(|versions| versions.theirs.clone()), Some(None));
+    let limits = Limits::default();
+    let no_loader = |_: &str| Ok(None);
+    let no_obfuscation = |_: &str, _: &str, _: &str| Ok(None);
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &no_obfuscation, payload: Some(&WormIgnores as &dyn PayloadCheck<Payload = ()>), limits: &limits, judged: None };
+    let read = merge_evidence(&history, &merge, Some(&*replay), &checks, &ReadBudget::new(&limits), &|_| {}).expect("the merge is read");
+    assert_eq!(read.unjudged, Vec::new());
+    assert_eq!(read.payloads.keys().cloned().collect::<Vec<_>>(), [SurrogateText::from(".gitignore")]);
+}

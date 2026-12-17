@@ -1,7 +1,7 @@
 //! Decides whether a path a merge deviates on is a real evil-merge signal: what git could have done
 //! at the path decides what evidence counts.
 
-use crate::history::reads::{GITLINK_MODE, ObjectReads, TREE_MODE};
+use crate::history::reads::{GITLINK_MODE, ObjectReads};
 use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -44,15 +44,11 @@ pub fn stores_path(reads: &dyn ObjectReads, treeish: &str, path: &SurrogateText)
     Ok(entry.is_some_and(|entry| entry.mode != GITLINK_MODE))
 }
 
-/// Read the file a commit holds at a path. Takes the reads, the commit and the path. Returns its
-/// blob id and text, two empty texts when no file is there, or None when git could not read it or a
-/// submodule holds the path.
+/// Read the file a commit holds at a path: its blob id and text, two empty texts when no file is there (a submodule or a folder holds no file text), None when git could not read it.
 pub fn file_text_at(reads: &dyn ObjectReads, treeish: &str, path: &SurrogateText) -> Option<(String, String)> {
-    let entry = reads.entry_at(treeish, path)?;
-    match entry {
-        None => Some((String::new(), String::new())),
-        Some(entry) if entry.mode == TREE_MODE => Some((String::new(), String::new())),
-        Some(entry) => reads.blob_text(&entry.oid).map(|text| (entry.oid, text)),
+    match reads.entry_at(treeish, path)? {
+        Some(entry) if entry.is_blob() => reads.blob_text(&entry.oid).map(|text| (entry.oid, text)),
+        _ => Some((String::new(), String::new())),
     }
 }
 

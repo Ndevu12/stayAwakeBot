@@ -95,17 +95,19 @@ pub struct MergeChecks<'a, P> {
 }
 
 /// What one merge brought in beyond a clean merge of its parents: the corroborated paths with why,
-/// the known payload each path carries, and the paths whose payload could not be checked.
+/// the known payload each path carries, the paths whose payload could not be checked, and what git
+/// could not read to judge a path, named for the operator.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergeEvidence<P> {
     pub flagged: BTreeMap<SurrogateText, String>,
     pub payloads: BTreeMap<SurrogateText, P>,
     pub unread: Vec<String>,
+    pub unjudged: Vec<Unread>,
 }
 
 impl<P> Default for MergeEvidence<P> {
     fn default() -> Self {
-        MergeEvidence { flagged: BTreeMap::new(), payloads: BTreeMap::new(), unread: Vec::new() }
+        MergeEvidence { flagged: BTreeMap::new(), payloads: BTreeMap::new(), unread: Vec::new(), unjudged: Vec::new() }
     }
 }
 
@@ -179,8 +181,13 @@ fn flag<P>(
             Some(None) => PathMerge::Clean,
             Some(Some(versions)) => PathMerge::Conflicted(versions),
         };
-        if let Some(reason) = corroborated(reads, base_tree, merge, path, parents, merged_at_path, checks)? {
-            evidence.flagged.insert(path.clone(), reason);
+        match corroborated(reads, base_tree, merge, path, parents, merged_at_path, checks) {
+            Ok(Some(reason)) => {
+                evidence.flagged.insert(path.clone(), reason);
+            }
+            Ok(None) => {}
+            Err(HistoryError::Unread(missed)) => evidence.unjudged.push(missed),
+            Err(error) => return Err(error),
         }
     }
     let Some(payload) = checks.payload.filter(|_| !deviating.is_empty()) else { return Ok(evidence) };
@@ -193,5 +200,7 @@ fn flag<P>(
         Err(HistoryError::Unread(_)) => evidence.unread = sorted.iter().map(SurrogateText::with_surrogates_replaced).collect(),
         Err(error) => return Err(error),
     }
+    let unjudged: Vec<&String> = evidence.unjudged.iter().map(|missed| &missed.0).collect();
+    evidence.unread.retain(|path| !unjudged.contains(&path));
     Ok(evidence)
 }

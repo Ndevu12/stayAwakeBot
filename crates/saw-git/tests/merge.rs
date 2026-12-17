@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_git::merge::{
-    CLEAN_DEVIATION, ConflictTexts, HistoryError, JudgedResolutions, Limits, Liveness, MergeChecks, MergeEvidence, RESOLUTION_WROTE_PREFIX, ReadBudget, Unread, introduced_liveness, resolution_reason,
+    CLEAN_DEVIATION, ConflictTexts, HistoryError, JudgedResolutions, Limits, Liveness, MergeChecks, MergeEvidence, ParentsWrote, PayloadCheck, RESOLUTION_WROTE_PREFIX, ReadBudget, Unread, introduced_liveness, resolution_reason,
     loosely,
     merge_evidence,
 };
@@ -24,6 +24,18 @@ struct StandIn {
     replay_error: Option<ReplayError>,
     hunk_reads: std::cell::Cell<usize>,
     unreadable_hunks: std::cell::Cell<bool>,
+    unreadable_blobs: BTreeSet<String>,
+}
+
+/// The text a stand-in tree holds where a submodule is: an entry with no blob of its own.
+const SUBMODULE: &str = "\0submodule";
+
+/// Name the entry a stand-in tree holds for a path's text: a submodule's commit, or a file's blob.
+fn entry_for(treeish: &str, path: &str, text: &str) -> Entry {
+    match text {
+        SUBMODULE => Entry { mode: "160000".into(), oid: "1234567890123456789012345678901234567890".into() },
+        _ => Entry { mode: "100644".into(), oid: format!("{treeish}:{path}") },
+    }
 }
 
 impl StandIn {
@@ -79,17 +91,20 @@ impl ObjectReads for StandIn {
 
     fn entry_at(&self, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>> {
         let path = path.as_str()?;
-        Some(self.files(treeish).contains_key(path).then(|| Entry { mode: "100644".into(), oid: format!("{treeish}:{path}") }))
+        Some(self.files(treeish).get(path).map(|text| entry_for(treeish, path, text)))
     }
 
     fn entries_at(&self, treeish: &str, paths: Option<&[SurrogateText]>) -> Option<Vec<(SurrogateText, Entry)>> {
         let files = self.files(treeish);
         let wanted = |path: &SurrogateText| paths.is_none_or(|paths| paths.contains(path));
-        let named = files.keys().map(|path| SurrogateText::Text(path.clone()));
-        Some(named.filter(wanted).map(|path| (path.clone(), Entry { mode: "100644".into(), oid: format!("{treeish}:{}", path.with_surrogates_replaced()) })).collect())
+        let named = files.iter().map(|(path, text)| (SurrogateText::Text(path.clone()), entry_for(treeish, path, text)));
+        Some(named.filter(|(path, _)| wanted(path)).collect())
     }
 
     fn blob_text(&self, oid: &str) -> Option<String> {
+        if self.unreadable_blobs.contains(oid) {
+            return None;
+        }
         let (treeish, path) = oid.split_once(':')?;
         self.files(treeish).get(path).cloned()
     }
@@ -265,7 +280,8 @@ fn a_conflict_resolution_that_could_not_be_read_is_read_again_in_a_later_round()
     let edited = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side\nconst stolen = readSecrets();\n")]);
     let judged = JudgedResolutions::default();
     edited.unreadable_hunks.set(true);
-    assert_eq!(evidence_judged(&edited, "merge", Some(&judged)), Err(HistoryError::Unread(Unread("app.js".into()))));
+    let unread = evidence_judged(&edited, "merge", Some(&judged));
+    assert_eq!(unread.map(|read| (read.flagged, read.unjudged)), Ok((BTreeMap::new(), vec![Unread("app.js".into())])));
     edited.unreadable_hunks.set(false);
     let read = evidence_judged(&edited, "merge", Some(&judged));
     assert!(read.as_ref().is_ok_and(|read| !read.flagged.is_empty()), "{read:?}");
@@ -295,6 +311,49 @@ fn a_merge_of_more_than_two_parents_is_read_against_its_first_parent_as_if_every
         .merged("merge", &["one", "two", "three"]);
     let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
     assert_eq!(flagged.keys().collect::<Vec<_>>(), [&SurrogateText::from("app.js")]);
+}
+
+/// Names a file holding PAYLOAD as carrying one.
+struct PayloadText;
+
+impl PayloadCheck for PayloadText {
+    type Payload = ();
+
+    fn check(&self, _path: &str, merged: &str, _earlier: &mut dyn FnMut() -> Result<Vec<String>, HistoryError>, _parents: &ParentsWrote<'_>) -> Result<Option<()>, HistoryError> {
+        Ok(merged.contains("PAYLOAD").then_some(()))
+    }
+}
+
+/// Read one merge with no replay, checking each file for PAYLOAD.
+fn evidence_with_payloads(repo: &StandIn, merge: &str) -> Result<MergeEvidence<()>, HistoryError> {
+    let limits = Limits::default();
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: Some(&PayloadText as &dyn PayloadCheck<Payload = ()>), limits: &limits, judged: None };
+    merge_evidence(repo, merge, None, &checks, &ReadBudget::new(&limits), &|_| {})
+}
+
+#[test]
+fn a_parent_holding_a_path_as_a_submodule_holds_no_file_text_there_and_every_path_is_judged() {
+    let repo = StandIn::default()
+        .with("one", &[("app.js", "a\n"), (".gitignore", "node_modules/\n")])
+        .with("two", &[("app.js", SUBMODULE), (".gitignore", "node_modules/\n")])
+        .with("merge", &[("app.js", "a\nextra line\n"), (".gitignore", "node_modules/\nPAYLOAD\n")])
+        .merged("merge", &["one", "two"]);
+    let read = evidence_with_payloads(&repo, "merge").expect("the merge is read");
+    assert_eq!(read.unjudged, Vec::<Unread>::new());
+    assert!(read.flagged.get(&SurrogateText::from("app.js")).is_some_and(|reason| reason.starts_with(RESOLUTION_WROTE_PREFIX)), "{read:?}");
+    assert_eq!(read.payloads.keys().collect::<Vec<_>>(), [&SurrogateText::from(".gitignore")]);
+}
+
+#[test]
+fn a_path_that_cannot_be_read_is_named_unread_beside_the_payload_another_path_carries() {
+    let repo = StandIn { unreadable_blobs: BTreeSet::from(["one:app.js".to_string()]), ..StandIn::default() }
+        .with("one", &[("app.js", "a\n"), (".gitignore", "node_modules/\n")])
+        .with("two", &[("app.js", "a\n"), (".gitignore", "node_modules/\n")])
+        .with("merge", &[("app.js", "a\nextra line\n"), (".gitignore", "node_modules/\nPAYLOAD\n")])
+        .merged("merge", &["one", "two", "three"]);
+    let read = evidence_with_payloads(&repo, "merge").expect("the merge is read");
+    assert_eq!(read.unjudged, vec![Unread("app.js".into())]);
+    assert_eq!(read.payloads.keys().collect::<Vec<_>>(), [&SurrogateText::from(".gitignore")]);
 }
 
 #[test]

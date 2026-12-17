@@ -14,7 +14,7 @@ use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
 use crate::history::copied_store::{CopyFailure, CopyLimits, copy_every_object};
 use crate::history::shared_copies::SharedCopies;
-use crate::history::reads::{AutoMerge, ConflictVersions, ObjectReads, Replay, ReplayError};
+use crate::history::reads::{AutoMerge, ConflictVersions, GITLINK_MODE, ObjectReads, Replay, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
 use crate::{self as git, Request};
@@ -227,8 +227,11 @@ impl Borrowed<'_> {
         for staged in fields.take_while(|field| !field.is_empty()) {
             let at = staged.iter().position(|byte| *byte == b'\t')?;
             let words: Vec<String> = decoded_text(&staged[..at]).split(' ').map(String::from).collect();
-            let [_, oid, stage] = &words[..] else { return None };
+            let [mode, oid, stage] = &words[..] else { return None };
             let versions = conflicted.entry(decoded(&staged[at + 1..])).or_default();
+            if mode == GITLINK_MODE {
+                continue;
+            }
             match stage.as_str() {
                 "1" => versions.base = Some(oid.clone()),
                 "2" => versions.ours = Some(oid.clone()),

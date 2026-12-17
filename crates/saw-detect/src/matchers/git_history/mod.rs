@@ -182,6 +182,9 @@ impl Matcher for GitHistoryMatcher {
                 Err(HistoryError::Pattern(error)) => return Err(error.into()),
                 Err(HistoryError::ReplayFailed(why)) => return Err(MatcherError::Unscannable(why)),
             };
+            for missed in &read.unjudged {
+                target.record_unread(format!("merge {}: {} could not be read", first_chars(merge, 12), missed.0));
+            }
             if !read.unread.is_empty() {
                 target.record_history_note(HistoryNote::NotKnownClean(unchecked_note(merge, &read.unread)));
             }
