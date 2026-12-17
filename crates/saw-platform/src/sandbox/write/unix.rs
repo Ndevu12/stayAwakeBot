@@ -427,9 +427,9 @@ impl Folder {
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
 fn kernel_rename_no_replace(folder: libc::c_int, from: &CString, to: &CString) -> Option<io::Result<()>> {
-    // SAFETY: both names are NUL-terminated and the folder is open.
-    let result = unsafe { libc::renameat2(folder, from.as_ptr(), folder, to.as_ptr(), libc::RENAME_NOREPLACE) };
-    unsupported_or(result)
+    // SAFETY: both names are NUL-terminated and the folder is open; the raw call also links under musl.
+    let result = unsafe { libc::syscall(libc::SYS_renameat2, folder, from.as_ptr(), folder, to.as_ptr(), libc::RENAME_NOREPLACE) };
+    unsupported_or(if result == 0 { 0 } else { -1 })
 }
 
 #[cfg(target_os = "macos")]
