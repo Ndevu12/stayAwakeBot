@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -341,19 +342,54 @@ def _fixed_prefixes_writable() -> bool:
     return False
 
 
-def _this_machine_is_quiet() -> bool:
-    """Tell whether running both whole commands here signals no process and writes no watcher state:
-    no live code runs, and the account's watcher keeps no record. The commands read the watcher's
-    record under the account's real home, which no test environment moves."""
-    return (not os.path.lexists(REAL_HOME / ".local/state/saw/watch-events.json")
-            and not any(issue.id == "live-obfuscated-process" for issue in check_live_processes()))
+def _no_live_code_runs_here() -> bool:
+    """Tell whether running both whole commands here signals no process: no live code runs."""
+    return not any(issue.id == "live-obfuscated-process" for issue in check_live_processes())
+
+
+REAL_ACKNOWLEDGEMENT = REAL_HOME / ".local/state/saw/watch-acknowledged.json"
+_PRIVATE_ACCOUNT_DATABASE = ('mount --bind "$1" /etc/passwd && shift && '
+                             'exec unshare --user --map-user="$SAW_TEST_UID" --map-group="$SAW_TEST_GID" "$@"')
+
+
+def _with_account_home(passwd: Path, home: Path) -> list[str]:
+    """Write an account database naming `home` as this account's home, and give the command prefix
+    that runs a program under it, as this account, in namespaces of its own."""
+    import pwd
+    entry = list(pwd.getpwuid(os.getuid()))
+    real = Path("/etc/passwd").read_text()
+    mine = ":".join(str(field) for field in [*entry[:5], home, entry[6]])
+    passwd.write_text("".join(line + "\n" for line in real.splitlines() if line.split(":")[2:3] != [str(os.getuid())]) + mine + "\n")
+    return ["unshare", "--user", "--map-root-user", "--mount", "sh", "-c", _PRIVATE_ACCOUNT_DATABASE, "sh", str(passwd)]
+
+
+def _private_account_database_works() -> bool:
+    """Tell whether a program can be run here under an account database of its own."""
+    if not shutil.which("unshare"):
+        return False
+    with tempfile.TemporaryDirectory() as scratch:
+        prefix = _with_account_home(Path(scratch) / "passwd", Path(scratch))
+        environment = {**os.environ, "SAW_TEST_UID": str(os.getuid()), "SAW_TEST_GID": str(os.getgid())}
+        ran = subprocess.run([*prefix, sys.executable, "-c", "import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)"],
+                             capture_output=True, text=True, env=environment)
+        return ran.returncode == 0 and ran.stdout.strip() == scratch
+
+
+def _real_acknowledgement():
+    """Read the real account's acknowledgement file: its bytes and time, none where it is missing."""
+    try:
+        return REAL_ACKNOWLEDGEMENT.read_bytes(), REAL_ACKNOWLEDGEMENT.stat().st_mtime_ns
+    except FileNotFoundError:
+        return None
 
 
 @unittest.skipUnless(shutil.which("cargo") and sys.platform == "linux" and os.geteuid() != 0
-                     and not _fixed_prefixes_writable() and _this_machine_is_quiet(),
-                     "needs cargo on Linux, not root, no writable install prefix, and no live code or watcher record here")
+                     and not _fixed_prefixes_writable() and _no_live_code_runs_here()
+                     and _private_account_database_works(),
+                     "needs cargo on Linux, not root, no writable install prefix, no live code running, and user namespaces")
 class HardenCommandMatchesMain(HostDenialActsCase):
-    """The whole commands, on prepared homes whose `saw watch` folder is unreadable."""
+    """The whole commands, on prepared homes whose `saw watch` folder is unreadable, each side run
+    under an account database that names the prepared home as the account's home."""
 
     @classmethod
     def setUpClass(cls):
@@ -363,11 +399,17 @@ class HardenCommandMatchesMain(HostDenialActsCase):
     def command(self, program, argv):
         environment = {key: value for key, value in os.environ.items() if key not in ("PREFIX", "NODE_PREFIX", "npm_config_prefix")}
         environment = {**environment, **self.environment, "PYTHONPATH": f"{REPO_ROOT / 'src'}{os.pathsep}{REPO_ROOT}"}
-        run = subprocess.run([*program, *argv], capture_output=True, text=True, cwd=self.root, env=environment)
+        environment = {**environment, "SAW_TEST_UID": str(os.getuid()), "SAW_TEST_GID": str(os.getgid())}
+        prefix = _with_account_home(self.root / "passwd", self.home)
+        run = subprocess.run([*prefix, *program, *argv], capture_output=True, text=True, cwd=self.root, env=environment)
         return {"stdout": run.stdout.replace(f"sudo {self.saw}", "sudo saw"), "stderr": run.stderr, "status": run.returncode}
 
-    def same(self, prepare, argv):
+    def same(self, prepare, argv, main_notice=None):
+        """Run both sides on the same prepared home and compare them. Takes the preparation, the
+        command line, and the line main's every command prints on stderr for an open watcher matter,
+        which the Rust does not print for any command yet."""
         sides = {}
+        real_before = _real_acknowledgement()
         systemd = self.home / ".config/systemd"
         for side, program in (("main", [sys.executable, main_harden_with_gaps.__file__]), ("rust", [str(self.saw)])):
             self.wipe()
@@ -378,7 +420,11 @@ class HardenCommandMatchesMain(HostDenialActsCase):
                 ran = self.command(program, argv)
             finally:
                 systemd.chmod(0o755)
+            if side == "main" and main_notice is not None:
+                self.assertEqual(ran["stderr"], f"saw: {main_notice}\n")
+                ran = {**ran, "stderr": ""}
             sides[side] = (ran, home_tree(self.home))
+            self.assertEqual(_real_acknowledgement(), real_before, f"{side} touched the real home")
         self.assertEqual(sides["rust"][0], sides["main"][0])
         self.assertEqual(sides["rust"][1], sides["main"][1])
         return sides["main"][0]
@@ -387,6 +433,19 @@ class HardenCommandMatchesMain(HostDenialActsCase):
         for prepare in (homes, an_editor_to_fix):
             with self.subTest(prepare.__name__):
                 self.same(prepare, ["harden", "--no-stream"])
+
+    def test_harden_marks_what_the_watcher_found_as_dealt_with(self):
+        def watched(home: Path) -> None:
+            homes(home)
+            shared = home / ".local/state/saw"
+            shared.mkdir(parents=True, exist_ok=True)
+            (shared / "watch-events.json").write_text(json.dumps(
+                {"epoch": EPOCH, "returns_seen": 2, "unacknowledged": 1765000000.5, "pending": {"came-back": True}}))
+        came_back = ("Code stopped here before came back and has not been dealt with. "
+                     "Run `saw harden`, then `saw audit` to find what brings it back.")
+        main = self.same(watched, ["harden", "--no-stream"], main_notice=came_back)
+        self.assertIn(os.fsencode(".local/state/saw/watch-acknowledged.json").hex(), home_tree(self.home))
+        self.assertEqual(main["status"], 3)
 
     def test_take_back_and_take_back_ide(self):
         for argv in (["harden", "--take-back"], ["harden", "--take-back", "--ide"]):
