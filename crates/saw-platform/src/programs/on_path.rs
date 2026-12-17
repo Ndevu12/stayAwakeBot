@@ -21,12 +21,12 @@ pub fn find_program(name: &str, path: &str, windows: bool, pathext: &str, runnab
         if !is_absolute(name, windows) {
             return None;
         }
-        return names(name, windows, pathext).into_iter().find(|candidate| runnable(candidate));
+        return file_names(name, windows, pathext).into_iter().find(|candidate| runnable(candidate));
     }
     let separator = if windows { ';' } else { ':' };
     for entry in path.split(separator) {
         let Some(folder) = search_folder(entry, windows) else { continue };
-        for candidate_name in names(name, windows, pathext) {
+        for candidate_name in file_names(name, windows, pathext) {
             let candidate = if windows {
                 format!("{}\\{candidate_name}", folder.trim_end_matches(['\\', '/']))
             } else if folder.ends_with('/') {
@@ -61,7 +61,9 @@ pub fn resolved(program: &Path, env: &Environment) -> io::Result<PathBuf> {
     found.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{} was not found in an absolute PATH folder", program.display())))
 }
 
-fn names(name: &str, windows: bool, pathext: &str) -> Vec<String> {
+/// List the file names a program can have in a folder: the name as given when it ends in an
+/// extension PATHEXT lists or the rules are not Windows', else the name with each of them.
+pub fn file_names(name: &str, windows: bool, pathext: &str) -> Vec<String> {
     if !windows {
         return vec![name.to_string()];
     }

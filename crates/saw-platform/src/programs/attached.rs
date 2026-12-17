@@ -1,0 +1,30 @@
+//! Runs a program attached to this process's terminal and waits for it, with no time limit: with
+//! every stream shared, or with its output read while its errors reach the terminal.
+
+use std::ffi::OsString;
+use std::io;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+/// Run a program with this process's input, output and errors, without the variables named, and
+/// wait for it. Gives its exit code, none when a signal ended it, or why it did not start.
+pub fn waited(program: &Path, args: &[OsString], removed: &[&str]) -> io::Result<Option<i32>> {
+    let mut command = Command::new(program);
+    command.args(args);
+    for name in removed {
+        command.env_remove(name);
+    }
+    command.status().map(|status| status.code())
+}
+
+/// Run a program with no input, read its output while its errors reach this terminal, and wait
+/// for it. Gives its exit code, none when a signal ended it, and its output.
+pub fn output_read(program: &Path, args: &[OsString]) -> io::Result<(Option<i32>, Vec<u8>)> {
+    let done = Command::new(program).args(args).stdout(Stdio::piped()).stderr(Stdio::inherit()).output()?;
+    Ok((done.status.code(), done.stdout))
+}
+
+/// End this process with an exit code.
+pub fn exit_with(code: i32) -> ! {
+    std::process::exit(code)
+}

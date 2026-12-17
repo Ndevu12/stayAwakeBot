@@ -142,13 +142,13 @@ pub fn no_hooks_folder(environ: &Environment) -> Result<PathBuf, String> {
 
 /// Name the home folder `~` stands for in an environment.
 #[cfg(not(windows))]
-fn home_folder(environ: &Environment) -> Option<String> {
+pub fn home_folder(environ: &Environment) -> Option<String> {
     environ.get("HOME").cloned()
 }
 
 /// Name the home folder `~` stands for in an environment.
 #[cfg(windows)]
-fn home_folder(environ: &Environment) -> Option<String> {
+pub fn home_folder(environ: &Environment) -> Option<String> {
     if let Some(profile) = environ.get("USERPROFILE") {
         return Some(profile.clone());
     }
