@@ -6,7 +6,7 @@
 #
 # Fields (common):
 #   id          unique, kebab-case
-#   category    grouping (code-loader | fake-font | vscode-autorun | git-marker | camouflage | evil-merge | exfil | npm-lifecycle | workflow-autorun | runner-persistence | agent-autorun | supply-chain-dep | supply-chain-vuln | git-exec)
+#   category    grouping (code-loader | fake-font | vscode-autorun | git-marker | camouflage | evil-merge | exfil | npm-lifecycle | workflow-autorun | runner-persistence | agent-autorun | supply-chain-dep | supply-chain-vuln | git-exec | git-objects)
 #   severity    critical | high | medium | low
 #   matcher     content | filename | structural-json | git-history | heuristic | obfuscation |
 #               npm-manifest | workflow-yaml | dependency-audit | installed-package-audit | symlink |
@@ -402,6 +402,15 @@ signatures:
     kind: evil-merge
     description: "Merge commit carrying a known payload past review (the merge's own text matches a confirmed signature)"
     shown_as: "a merge commit that slips in a known payload"
+    remediation: report
+  - id: collision-attack-object
+    category: git-objects
+    severity: critical
+    matcher: git-history
+    confidence: confirmed
+    kind: collision-attack-object
+    description: "An object the repository stores is part of a known SHA-1 collision attack"
+    shown_as: "an object forged to share its id with a different object"
     remediation: report
 
   # ── A known worm's exfiltration / persistence branding (content) ─────────────
