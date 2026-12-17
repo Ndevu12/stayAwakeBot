@@ -111,7 +111,7 @@ impl DenialActs<'_> {
             }
             None => {}
         }
-        let made = if found.is_none() { hold_entry(path, true).ok() } else { None };
+        let made = if found.is_none() { hold_entry(path, true).ok().map(std::os::fd::OwnedFd::from) } else { None };
         self.seal(path, made.as_ref(), may_move)
     }
 

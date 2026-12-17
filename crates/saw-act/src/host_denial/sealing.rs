@@ -87,7 +87,7 @@ impl DenialActs<'_> {
         if open_to_its_owner(path).is_ok()
             && let Some(owner) = owner
         {
-            let _ = give_to(path, owner);
+            let _ = give_to(path, &owner);
         }
         let (locked, empty) = (self.immutable(path), empty_folder(path));
         if let Some(failure) = failure
@@ -99,7 +99,7 @@ impl DenialActs<'_> {
             return DenialOutcome::new(path, DenialState::LockedOverContent, "something is in it and the lock could not be taken off — look at it before anything else");
         }
         let opening = "something arrived while the lock was off; the lock was NOT put back, so nothing is ";
-        let rest = if owner.is_some_and(|owner| reachable_by(path, owner)) {
+        let rest = if owner.is_some_and(|owner| reachable_by(path, &owner)) {
             "sealed in and you can read and remove what is in it"
         } else {
             "sealed in, but the directory is not yours — read what is in it with sudo before anything else"
