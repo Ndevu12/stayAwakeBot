@@ -140,7 +140,7 @@ registered! {
     /// Show the lines a diff between two revisions changes at paths.
     DIFF_LINES_AT = untrusted("diff", &[Fixed("--unified=0"), Fixed("--no-color"), Value(ObjectId), Value(ObjectId), Fixed("--")]).taking_paths();
     /// Merge three stored blobs, ours, base and theirs, printing each conflict with its base lines.
-    MERGE_FILE_WITH_BASE = untrusted("merge-file", &[Fixed("--diff3"), Fixed("-p"), Fixed("--object-id"), Value(ObjectId), Value(ObjectId), Value(ObjectId)]);
+    MERGE_FILE_WITH_BASE = untrusted("merge-file", &[Fixed("--diff3"), Fixed("-p"), Fixed("--object-id"), Fixed("--"), Value(ObjectId), Value(ObjectId), Value(ObjectId)]);
     /// List the files each commit that is not a merge writes, on every branch, tag and fetched branch, against its parent.
     LOG_WRITTEN_VERSIONS = untrusted("log", &[
         Fixed("--no-merges"), Fixed("--branches"), Fixed("--tags"), Fixed("--remotes"), Fixed("--root"), Fixed("--no-renames"), Fixed("--format=%x01%H"),
