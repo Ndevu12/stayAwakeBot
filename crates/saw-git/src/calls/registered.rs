@@ -217,4 +217,12 @@ registered! {
     REV_PARSE_IN_GIT_DIR = untrusted("rev-parse", &[Fixed("--is-inside-git-dir")]);
     /// Read the folder a repository's settings name for its hooks.
     CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
+    /// Set one of the operator's global settings.
+    CONFIG_GLOBAL_SET = operator_config("config", &[Fixed("--global"), Fixed("--"), Value(SettingName), Value(Text)]);
+    /// Set one of the operator's global settings to one value, in place of every value it had.
+    CONFIG_GLOBAL_REPLACE_ALL = operator_config("config", &[Fixed("--global"), Fixed("--replace-all"), Fixed("--"), Value(SettingName), Value(Text)]);
+    /// Stop naming a template folder for new repositories in the operator's global settings.
+    CONFIG_GLOBAL_UNSET_TEMPLATE_DIR = operator_config("config", &[Fixed("--global"), Fixed("--unset"), Fixed("init.templateDir")]);
+    /// Remove one section of the operator's global settings.
+    CONFIG_GLOBAL_REMOVE_SECTION = operator_config("config", &[Fixed("--global"), Fixed("--remove-section"), Fixed("--"), Value(SettingName)]);
 }
