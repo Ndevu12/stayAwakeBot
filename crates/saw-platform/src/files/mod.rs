@@ -12,6 +12,8 @@ mod error_reason;
 mod execute_access;
 pub mod free_space;
 mod glob;
+#[cfg(any(unix, windows))]
+mod marked_beside;
 mod path_glob;
 mod permission_bits;
 pub mod presence;
@@ -31,6 +33,8 @@ pub use error_names::error_kind_name;
 pub use error_reason::error_reason;
 pub use execute_access::may_execute;
 pub use glob::glob;
+#[cfg(any(unix, windows))]
+pub use marked_beside::marked_beside;
 pub use path_glob::glob_under;
 pub use permission_bits::permission_bits;
 pub use same_place::same_place;
