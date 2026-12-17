@@ -10,6 +10,7 @@ mod disk;
 mod error_names;
 mod error_reason;
 mod execute_access;
+pub mod free_space;
 mod glob;
 #[cfg(any(unix, windows))]
 mod marked_beside;

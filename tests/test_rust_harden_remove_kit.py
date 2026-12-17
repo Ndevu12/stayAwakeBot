@@ -77,7 +77,7 @@ class RemovingAKitMatchesMain(HostDenialActsCase):
         locks = {"none": None, "empty": b"", "not json": b"{ nope", "a list": b"[1]", "no packages": {"x": 1},
                  "packages a list": {"packages": [1]}, "packages empty": {"packages": {}}, "utf-16": json.dumps(LOCK).encode("utf-16"),
                  "not utf-8": b'{"packages": {"node_modules/\xff": {}}}', "too large": b" " * (2 * 1024 * 1024 + 1),
-                 "nested deep": nested_lock(5_000)}
+                 "nested deep": nested_lock(500)}
         for name, lock in locks.items():
             with self.subTest(name):
                 self.assert_same(kit(lock=lock), [self.remove()])

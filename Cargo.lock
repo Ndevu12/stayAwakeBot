@@ -217,6 +217,7 @@ dependencies = [
 name = "saw-git"
 version = "0.0.0"
 dependencies = [
+ "flate2",
  "saw-platform",
  "saw-utils",
  "serde_json",

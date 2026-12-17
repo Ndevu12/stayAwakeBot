@@ -67,7 +67,7 @@ fn main() -> Result<(), String> {
     std::fs::create_dir_all(&folders.neutral).map_err(|error| error.to_string())?;
     let git = Git::new(folders, sandbox.env().os_variables().clone());
     let home = PathBuf::from(request["home"].as_str().unwrap_or("/nonexistent-home"));
-    let target = LocalTarget::new(folder, &options, home, Some(GitAccess { git: &git, pass: None, scratch }));
+    let target = LocalTarget::new(folder, &options, home, Some(GitAccess { git: &git, pass: None, scratch, copies: None }));
     let target = match request["stored_tree"].as_bool() {
         Some(true) => target.reading_the_stored_tree(StoredTree::new(&root, &git, None, None, &options)),
         _ => target,

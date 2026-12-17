@@ -6,11 +6,9 @@ pub mod config_file;
 pub mod editor_controls;
 #[cfg(unix)]
 pub mod hold_aside;
-#[cfg(unix)]
-pub mod host_denial;
+pub mod live_code_stop;
 #[cfg(unix)]
 mod marked_name;
-pub mod live_code_stop;
 mod pass_stopped;
 #[cfg(unix)]
 pub mod remove_kit;

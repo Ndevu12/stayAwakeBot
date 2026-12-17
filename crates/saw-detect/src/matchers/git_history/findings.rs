@@ -80,6 +80,14 @@ pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvi
     Some(finding)
 }
 
+/// Build the finding for an object git refused as part of a SHA-1 collision attack.
+pub fn collision_attack_finding(signature: &Signature, oid: &str) -> Finding {
+    let mut finding = finding_of(signature, &FilePath::of_text(first_chars(oid, 10)));
+    finding.evidence = Some(format!("git refused stored object {oid} as part of a SHA-1 collision attack").into());
+    finding.confidence = Confidence::Confirmed;
+    finding
+}
+
 /// Build the finding for a merge that carries a known payload other than a loader. Takes the
 /// history, the merge, its evidence and the signature. Returns the finding.
 pub fn payload_finding(history: &dyn HistoryReads, merge: &str, read: &MergeEvidence<Signature>, signature: &Signature) -> Finding {
