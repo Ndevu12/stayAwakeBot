@@ -76,7 +76,8 @@ fn schedule_line(schedule: Schedule) -> &'static str {
     }
 }
 
-fn matter_of(open: OpenMatter) -> Matter {
+/// Give an open matter its kind, the line that says it, and whether every command says it.
+pub fn matter_of(open: OpenMatter) -> Matter {
     let (kind, line, urgent) = match open {
         OpenMatter::CameBack => ("came-back", format!("Code stopped here before came back and has not been dealt with. {DEAL_WITH_IT}"), true),
         OpenMatter::NotStopped => ("not-stopped", "Code was running here that could not be stopped. Run `saw harden`.".to_string(), true),

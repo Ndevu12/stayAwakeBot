@@ -81,6 +81,15 @@ fn document_nested_at_most(text: &str, max_nesting: usize) -> Result<Value, Json
 /// Read a JSON document from bytes as `json.loads` reads bytes, its encoding told from its first
 /// bytes. Takes the bytes. Returns the value, or the error main raises.
 pub fn loads_bytes(bytes: &[u8]) -> Result<Value, JsonError> {
+    bytes_nested_at_most(bytes, MAX_NESTING)
+}
+
+/// Read a JSON document from bytes as `loads_bytes` reads it, however deeply its arrays and objects nest.
+pub fn loads_bytes_at_any_depth(bytes: &[u8]) -> Result<Value, JsonError> {
+    bytes_nested_at_most(bytes, usize::MAX)
+}
+
+fn bytes_nested_at_most(bytes: &[u8], max_nesting: usize) -> Result<Value, JsonError> {
     let points = encoding::decoded(bytes).map_err(|text| JsonError::raised(ReadErrorKind::UnicodeDecodeError, text))?;
-    parser::document(&points, MAX_NESTING)
+    parser::document(&points, max_nesting)
 }

@@ -121,6 +121,11 @@ impl<'a> Stores<'a> {
         self.state("agent-approvals.json")
     }
 
+    /// Return the record of what `saw harden` moved aside.
+    pub fn held_aside(&self) -> PathBuf {
+        self.state("held-aside.json")
+    }
+
     /// Return the record of editor changes `saw harden` made.
     pub fn editor_changes(&self) -> PathBuf {
         self.state("editor-changes.json")

@@ -2,6 +2,8 @@
 
 pub mod agent_rules;
 pub mod editor_rules;
+#[cfg(unix)]
+pub mod kit_rules;
 
 use std::io::Write;
 

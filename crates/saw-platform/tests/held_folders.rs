@@ -16,7 +16,7 @@ fn a_held_folder_is_its_own_and_knows_where_it_is() {
     let isolated = Isolated::new("held-folder-self").expect("sandbox");
     let folder = isolated.folder("kit").expect("folder");
     isolated.file("kit/a", b"a").expect("file");
-    let held = hold(&folder).expect("held");
+    let mut held = hold(&folder).expect("held");
     assert_eq!(held.owned_by(isolated.sandbox().env()).expect("owner"), Holder::Operator);
     assert_eq!(held.device().expect("device"), std::fs::metadata(&folder).expect("found").dev());
     assert_eq!(held.names().expect("names"), ["a"]);
@@ -96,13 +96,13 @@ fn modes_and_owners_change_on_the_entry_and_never_through_a_link() {
     let me = owner_of(&folder).expect("owner");
     close_to_writes(&folder).expect("closed");
     assert_eq!(std::fs::metadata(&folder).expect("found").mode() & 0o7777, 0o555);
-    assert!(!reachable_by(&folder, me));
+    assert!(!reachable_by(&folder, &me));
     open_to_its_owner(&folder).expect("opened");
-    assert!(reachable_by(&folder, me) && !reachable_by(&folder, me + 1));
+    assert!(reachable_by(&folder, &me) && !reachable_by(&folder, &(me + 1)));
     #[cfg(target_os = "linux")]
     assert!(close_to_writes(&link).is_err());
     assert_eq!(std::fs::metadata(&folder).expect("found").mode() & 0o7777, 0o700);
-    give_to(&folder, me).expect("given back");
+    give_to(&folder, &me).expect("given back");
     assert_eq!(owner_of(&link).expect("owner"), me);
 }
 

@@ -25,6 +25,8 @@ REGISTERED = {
         ["config", "--type=path", "--show-scope", "-z", "--get-all", "core.hookspath"],
         ["config", "--type=path", "--get-all", "core.hookspath"],
         ["config", "--get-regexp", "--", "^credential"],
+        ["config", "--get", "core.hooksPath"],
+        ["rev-parse", "--is-inside-git-dir"],
         ["remote", "get-url", "origin"],
         ["ls-files", "-z"],
         ["ls-files", "--stage", "-z"],
@@ -74,6 +76,12 @@ REGISTERED = {
         ["config", "--global", "--list", "-z"],
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],
         ["var", "GIT_CONFIG_GLOBAL"],
+        ["version"],
+        ["config", "-z", "--includes", "--show-scope", "--get-all", "core.hooksPath"],
+        ["config", "--includes", "--get", "--", "init.templateDir"],
+        ["config", "--includes", "--get-all", "--", "core.hooksPath"],
+        ["config", "--includes", "--type=bool", "--get", "--", "hook.post-checkout.enabled"],
+        ["config", "-z", "--includes", "--show-scope", "--type=bool", "--get-all", "--", "hook.post-checkout.enabled"],
     ],
 }
 REBUILD_ONLY = {

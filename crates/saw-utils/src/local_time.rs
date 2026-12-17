@@ -27,6 +27,32 @@ pub fn iso_text(now: &Now) -> String {
     )
 }
 
+/// Write a moment in UTC as `strftime("%Y%m%dT%H%M%SZ")` writes it, its microseconds dropped.
+pub fn utc_stamp(utc_microseconds: i128) -> String {
+    let (year, month, day) = civil_date(utc_microseconds.div_euclid(MICROSECONDS_PER_DAY) as i64);
+    let seconds = utc_microseconds.rem_euclid(MICROSECONDS_PER_DAY) as i64 / 1_000_000;
+    format!("{year:04}{month:02}{day:02}T{:02}{:02}{:02}Z", seconds / 3600, seconds / 60 % 60, seconds % 60)
+}
+
+/// Turn float seconds from 1970 into whole microseconds, a half rounded to even.
+pub fn microseconds_of_float_seconds(seconds: f64) -> i128 {
+    let mut whole = seconds.trunc();
+    let mut fraction = half_to_even((seconds - whole) * 1e6);
+    if fraction >= 1e6 {
+        fraction -= 1e6;
+        whole += 1.0;
+    } else if fraction < 0.0 {
+        fraction += 1e6;
+        whole -= 1.0;
+    }
+    whole as i128 * 1_000_000 + fraction as i128
+}
+
+fn half_to_even(value: f64) -> f64 {
+    let rounded = value.round();
+    if (value - rounded).abs() == 0.5 { 2.0 * (value / 2.0).round() } else { rounded }
+}
+
 /// Write an offset from UTC as `isoformat` writes it. Takes the offset in seconds. Returns the text.
 fn offset_text(offset_seconds: i64) -> String {
     let sign = if offset_seconds < 0 { '-' } else { '+' };
