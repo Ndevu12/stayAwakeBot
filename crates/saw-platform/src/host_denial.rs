@@ -1,6 +1,7 @@
 //! Reads back whether a saw harden denial is in place at a folder: an empty folder nothing may
 //! write into, and who holds it.
 
+mod host_rights;
 mod immutable_flag;
 mod privilege;
 
@@ -12,6 +13,7 @@ use saw_utils::characters::{is_alpha, is_space};
 use crate::env::Environment;
 use crate::programs::RunInvocation;
 
+pub use host_rights::HostRights;
 pub use immutable_flag::{clear_immutable, clear_immutable_with, set_immutable, set_immutable_with};
 pub use privilege::{can_write_into, lock_needs_privilege, privileged};
 
@@ -29,11 +31,16 @@ pub enum Holder {
 /// Tell who holds the denial at a path. Takes the path and the environment, which names the account
 /// saw acts for. Returns the holder, if any.
 pub fn held_by(path: &Path, env: &Environment) -> Option<Holder> {
+    held_by_with(path, env, &crate::programs::run)
+}
+
+/// Tell who holds the denial at a path, running `lsattr` on Linux through the given runner.
+pub fn held_by_with(path: &Path, env: &Environment, run: &RunInvocation<'_>) -> Option<Holder> {
     let found = fs::symlink_metadata(path).ok()?;
     if found.file_type().is_symlink() || !found.is_dir() {
         return None;
     }
-    if !(immutable(path) && empty_folder(path)) {
+    if !(immutable_with(path, run) && empty_folder(path)) {
         return None;
     }
     if cfg!(windows) {

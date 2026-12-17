@@ -22,7 +22,7 @@ fn main() -> Result<(), String> {
         "set_mode" => outcome(write::set_mode(p(1), u32::from_str_radix(&a[2], 8).map_err(|e| e.to_string())?).map(|_| String::new())),
         "new_folder" => outcome(write::new_folder(p(1), &a[2], 0o755, 1000).map(|made| made.file_name().unwrap().to_string_lossy().into_owned())),
         "rename_in" => outcome(write::rename_in(p(1), &a[2], &a[3]).map(|_| String::new())),
-        "rename_beside" => outcome(write::rename_beside(p(1), &a[2], &a[3]).map(|_| String::new())),
+        "rename_beside" => outcome(write::rename_beside(p(1), OsStr::new(&a[2]), OsStr::new(&a[3])).map(|_| String::new())),
         "move_into" => outcome(write::move_into(p(1), p(2), &a[3]).map(|_| String::new())),
         "copy" => {
             let origin = write::open_folder(p(1), false, 0o777).map_err(|e| e.to_string())?;

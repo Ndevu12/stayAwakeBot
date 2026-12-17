@@ -74,3 +74,14 @@ fn a_loop_of_links_is_refused() {
     symlink(root.join("a"), root.join("b")).unwrap();
     assert!(matches!(replace(&root.join("a/file.txt"), b"x", Mode::Set(0o600), AtALink::Refuse), Err(WriteError::Redirected(_))));
 }
+
+#[test]
+fn a_new_file_is_written_once_and_never_replaces_an_entry() {
+    let sandbox = Isolated::new("write-new").unwrap();
+    let target = sandbox.folder("work").unwrap().join("record.json");
+    write_new(&target, b"first", Mode::AsAPlainWrite, AtALink::Refuse).unwrap();
+    let refused = write_new(&target, b"second", Mode::AsAPlainWrite, AtALink::Refuse);
+    assert!(matches!(refused, Err(WriteError::Io(error)) if error.kind() == io::ErrorKind::AlreadyExists));
+    assert_eq!(fs::read(&target).unwrap(), b"first");
+    assert_eq!(fs::read_dir(target.parent().unwrap()).unwrap().count(), 1);
+}
