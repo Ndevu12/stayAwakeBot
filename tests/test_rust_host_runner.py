@@ -146,10 +146,30 @@ class RunnerMatchesMain(ProbeCase):
                      [[name, argv] for name, argv, _fields in runner._service_listings()]]
         self.assertEqual(self.probe(requests), expected)
 
-    def test_this_host_s_listings_read_as_main_reads_them(self):
-        argvs = [argv for _name, argv, _fields in runner._service_listings()] + [["saw-no-such-listing-tool"]]
+    def test_this_host_s_listings_are_parsed_as_main_parses_them(self):
+        live = [runner._run_tool(argv) for _name, argv, _fields in runner._service_listings()]
+        outputs = {_key(argv): out for (_name, argv, _fields), out in zip(runner._service_listings(), live)
+                   if out is not None}
+        candidates = [self.work / "absent-runner"]
+        requests = [{"ask": "fields", "output": out} for out in outputs.values()]
+        requests.append({"ask": "check", "candidates": [_path_given(c) for c in candidates], "outputs": outputs})
+        expected = [[runner._launchctl_fields(out), runner._systemctl_fields(out)] for out in outputs.values()]
+        with mock.patch.object(runner, "_RUNNER_DIR_CANDIDATES", tuple(candidates)), \
+                mock.patch.object(runner, "_run_tool", side_effect=lambda cmd: outputs.get(_key(cmd))):
+            expected.append(_main_answer(runner.check_runner_persistence(), runner.services_predicate(),
+                                         runner._runner_services()))
+        self.assertEqual(self.probe(requests), expected)
+
+    def test_this_host_s_listings_are_read_where_main_reads_them(self):
+        listings = runner._service_listings()
+        argvs = [argv for _name, argv, _fields in listings] + [["saw-no-such-listing-tool"]]
         answers = self.probe([{"ask": "read_listing", "argv": argv} for argv in argvs])
-        self.assertEqual(answers, [runner._run_tool(argv) for argv in argvs])
+        self.assertIsNone(answers[-1])
+        for (_name, argv, fields), answer in zip(listings, answers):
+            main = runner._run_tool(argv)
+            with self.subTest(listing=_key(argv)):
+                self.assertEqual((answer is None, bool(answer and fields(answer))),
+                                 (main is None, bool(main and fields(main))))
 
     @unittest.skipUnless(BYTES_SYSTEM and shutil.which("sh") and shutil.which("od"), "needs a byte environment, sh and od")
     def test_a_variable_that_is_not_utf8_reaches_a_listing_program_as_main_passes_it(self):
