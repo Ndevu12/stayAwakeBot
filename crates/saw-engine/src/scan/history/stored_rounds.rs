@@ -38,6 +38,7 @@ pub(in crate::scan) struct StoredRounds {
     links: BTreeMap<String, Vec<String>>,
     enumerated: bool,
     ask_to_clone: bool,
+    rounds_with_merges: usize,
     judged: RefCell<HashMap<usize, Rc<JudgedRound>>>,
 }
 
@@ -47,16 +48,16 @@ impl StoredRounds {
         let (versions, complete) = versions_by_path(view, DEFAULT_LIMIT, offline);
         let (links, every_link) = stored_link_targets(view, DEFAULT_LIMIT, offline);
         let ask_to_clone = offline && !holds_its_objects(view);
-        StoredRounds::listed(versions, links.into_iter().collect(), complete && every_link, ask_to_clone)
+        StoredRounds::listed(versions, links.into_iter().collect(), complete && every_link, ask_to_clone, super::ROUNDS)
     }
 
     /// Hold versions listed elsewhere, with no links.
     pub(in crate::scan) fn of_versions(versions: Vec<(String, Vec<String>)>) -> StoredRounds {
-        StoredRounds::listed(versions, BTreeMap::new(), true, false)
+        StoredRounds::listed(versions, BTreeMap::new(), true, false, 0)
     }
 
-    fn listed(versions: Vec<(String, Vec<String>)>, links: BTreeMap<String, Vec<String>>, enumerated: bool, ask_to_clone: bool) -> StoredRounds {
-        StoredRounds { versions, links, enumerated, ask_to_clone, judged: RefCell::default() }
+    fn listed(versions: Vec<(String, Vec<String>)>, links: BTreeMap<String, Vec<String>>, enumerated: bool, ask_to_clone: bool, rounds_with_merges: usize) -> StoredRounds {
+        StoredRounds { versions, links, enumerated, ask_to_clone, rounds_with_merges, judged: RefCell::default() }
     }
 
     pub(in crate::scan) fn versions(&self) -> &[(String, Vec<String>)] {
@@ -99,7 +100,10 @@ impl LocalScan<'_> {
             return Rc::new(JudgedRound { len: 0, hits: Vec::new(), unread: BTreeSet::new(), elsewhere: BTreeSet::new(), findings: Vec::new(), read_errors: Vec::new() });
         };
         let round_links = if index == 0 { stored.links.clone() } else { BTreeMap::new() };
-        let round = StoredVersions::round(root, access, self.options, &stored.versions, index, round_links).until(self.deadline);
+        let mut round = StoredVersions::round(root, access, self.options, &stored.versions, index, round_links).until(self.deadline);
+        if index >= stored.rounds_with_merges {
+            round = round.without_merges();
+        }
         let judged = Rc::new(self.judge_round(&round));
         stored.judged.borrow_mut().insert(index, Rc::clone(&judged));
         judged
