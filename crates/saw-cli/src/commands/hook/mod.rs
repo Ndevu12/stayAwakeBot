@@ -1,6 +1,7 @@
 //! `saw hook`: the command line it accepts.
 
 mod install;
+mod keep_current;
 pub mod install_report;
 mod repair;
 pub mod repair_report;

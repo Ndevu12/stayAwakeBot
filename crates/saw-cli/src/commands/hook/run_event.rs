@@ -27,6 +27,7 @@ use saw_utils::local_time::Now;
 use saw_utils::safe_text::plain;
 use saw_utils::shell_words::shell_quoted;
 
+use super::keep_current::bring_up_to_date;
 use crate::arguments::Parsed;
 
 /// The events whose checkout the hook judges.
@@ -56,10 +57,12 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
     if event == "pre-push" {
         return None;
     }
-    if !JUDGED_EVENTS.contains(&event) {
-        return Some(0);
-    }
-    let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| judged_event(parsed, event, needs, err)));
+    let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if !parsed.flag("from_settings") {
+            bring_up_to_date(needs, err)?;
+        }
+        if JUDGED_EVENTS.contains(&event) { judged_event(parsed, event, needs, err) } else { Ok(0) }
+    }));
     Some(match judged {
         Ok(Ok(status)) => status,
         _ => {
