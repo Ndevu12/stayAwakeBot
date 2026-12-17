@@ -16,6 +16,7 @@ from pathlib import Path
 
 from tests.support.isolation import REAL_HOME
 from tests.support.rust_probe import REPO_ROOT, built_program
+from tests.support.scan_report_runs import CASE_VARIABLES
 
 EPOCH = "0123456789abcdef"
 LONG_AGO = 1_000_000_000
@@ -44,15 +45,20 @@ def _private_account_database_works() -> bool:
     with tempfile.TemporaryDirectory() as scratch:
         prefix = _with_account_home(Path(scratch) / "passwd", Path(scratch))
         ran = subprocess.run([*prefix, sys.executable, "-c", "import os, pwd; print(pwd.getpwuid(os.getuid()).pw_dir)"],
-                             capture_output=True, text=True, env=_environment(Path(scratch)))
+                             capture_output=True, text=True,
+                             env={name: value for name, value in os.environ.items()
+                                  if name not in CASE_VARIABLES and not _names_another_home(name)} | _home_variables(Path(scratch)))
         return ran.returncode == 0 and ran.stdout.strip() == scratch
 
 
-def _environment(home: Path) -> dict:
-    """Give a run the prepared home and nothing that names another account or another state folder."""
-    kept = {name: value for name, value in os.environ.items()
-            if not name.startswith(("XDG_", "SUDO_", "DOAS_", "SAW_")) and name not in ("HOME", "USER", "LOGNAME")}
-    return {**kept, "HOME": str(home), "NO_COLOR": "1", "SAW_TEST_UID": str(os.getuid()), "SAW_TEST_GID": str(os.getgid())}
+def _names_another_home(name: str) -> bool:
+    """Tell whether a variable names an account, a home or a state folder the run must not inherit."""
+    return name.startswith(("XDG_", "SUDO_", "DOAS_", "SAW_")) or name in ("HOME", "USER", "LOGNAME")
+
+
+def _home_variables(home: Path) -> dict:
+    """Give the variables that point a run at the prepared home, as this account."""
+    return {"HOME": str(home), "NO_COLOR": "1", "SAW_TEST_UID": str(os.getuid()), "SAW_TEST_GID": str(os.getgid())}
 
 
 def _real_state() -> dict:
@@ -136,7 +142,8 @@ class WatcherReminderMatchesMain(unittest.TestCase):
             for step in steps:
                 step(shared)
             prefix = _with_account_home(Path(scratch) / "passwd", home)
-            environment = {**_environment(home), "PYTHONPATH": f"{REPO_ROOT / 'src'}{os.pathsep}{REPO_ROOT}"}
+            environment = {name: value for name, value in os.environ.items() if name not in CASE_VARIABLES and not _names_another_home(name)} \
+                | _home_variables(home) | {"PYTHONPATH": f"{REPO_ROOT / 'src'}{os.pathsep}{REPO_ROOT}"}
             done = subprocess.run([*prefix, *program, *argv], capture_output=True, text=True, cwd=home, env=environment)
             for path in shared.rglob("*"):
                 path.chmod(0o700)
