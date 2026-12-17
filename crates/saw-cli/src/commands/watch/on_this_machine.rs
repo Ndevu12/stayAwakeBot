@@ -115,31 +115,40 @@ pub fn run_watch_command(parsed: &Parsed, env: &Environment, out: &mut dyn Write
     if subcommand == "run" {
         return watch_until_stopped(env);
     }
+    with_watch_placing(env, |placing| run_watch_subcommand(subcommand, placing, parsed, env, out, err, terminals))
+}
+
+/// Hand `act` where `saw watch`'s item lives on this machine and what places it.
+pub fn with_watch_placing<T>(env: &Environment, act: impl FnOnce(&Placing<'_>) -> T) -> T {
     let stores = Stores::new(env);
     let (item, install_record) = (stores.watch_schedule(), stores.watch_install());
     let own_program: Vec<String> = std::env::current_exe().map(|program| vec![program.display().to_string()]).unwrap_or_default();
     let manager = Manager::find();
     let runner = service_manager_runner();
-    let placing = Placing { item: &item, install_record: &install_record, own_program: &own_program, manager: manager.as_ref(), runner: &runner };
+    act(&Placing { item: &item, install_record: &install_record, own_program: &own_program, manager: manager.as_ref(), runner: &runner })
+}
+
+/// Put `saw watch` in place, take it back or say where it stands, through its placing.
+fn run_watch_subcommand(subcommand: &str, placing: &Placing<'_>, parsed: &Parsed, env: &Environment, out: &mut dyn Write, err: &mut (dyn Write + Send), terminals: (bool, bool)) -> u8 {
     let asked = LiveOutputAsked { on: parsed.flag("force_stream"), off: parsed.flag("no_stream") };
     let live = |on_a_terminal| live_output_on(asked, environment_asked(env), on_a_terminal);
     let (status, text) = match subcommand {
-        "stop" => show_spinner_while("stopping the check…", err, live(terminals.1), || take_back(&placing)),
+        "stop" => show_spinner_while("stopping the check…", err, live(terminals.1), || take_back(placing)),
         "status" => {
             let shared = shared_folder(env);
             let (record, acknowledgement) = (record_path(&shared), acknowledgement_path(&shared));
             let now = clock::now().map_or(0.0, |now| now.utc_microseconds as f64 / 1e6);
             let files = WatchFiles { record: &record, acknowledgement: &acknowledgement, now };
             if parsed.flag("json") {
-                let (status, document) = status_document(&placing, &files);
+                let (status, document) = status_document(placing, &files);
                 let _ = writeln!(out, "{}", to_string(&document, Style::INDENTED).unwrap_or_default());
                 return status;
             }
-            show_spinner_while("reading whether saw watch is in place…", err, live(terminals.1), || status_text(&placing, &files))
+            show_spinner_while("reading whether saw watch is in place…", err, live(terminals.1), || status_text(placing, &files))
         }
         _ => {
             let notifier = platform_notifier();
-            let (status, lines) = show_spinner_while("putting saw watch in place…", err, live(terminals.1), || put_in_place(&placing, &env.home(), &notifier));
+            let (status, lines) = show_spinner_while("putting saw watch in place…", err, live(terminals.1), || put_in_place(placing, &env.home(), &notifier));
             let mut typewriter = Typewriter::new(out, live(terminals.0));
             for line in lines {
                 let _ = typewriter.report(&line);

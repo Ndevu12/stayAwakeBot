@@ -35,6 +35,14 @@ pub fn recorded_hook_install(record: &Path) -> Option<SawsHookInstall> {
     Some(SawsHookInstall { saw, config })
 }
 
+/// Name the hooks folder the last `saw hook install` wrote into: the absolute one its record names,
+/// else saw's own, none where nothing usable is recorded.
+pub fn installed_into(record: &Path, own_hooks: &Path) -> Option<PathBuf> {
+    let (data, _) = hook_install_document(record)?;
+    let named = data.get("hooks").and_then(|value| value.as_text().map(PathBuf::from)).filter(|folder| folder.is_absolute());
+    Some(named.unwrap_or_else(|| own_hooks.to_path_buf()))
+}
+
 /// List the folders git runs every repository's hooks from that `saw hook install` recorded
 /// installing into, each absolute.
 pub fn installed_hooks_folders(record: &Path) -> Vec<PathBuf> {
