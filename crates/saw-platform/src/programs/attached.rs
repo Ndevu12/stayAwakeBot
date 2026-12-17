@@ -17,6 +17,18 @@ pub fn waited(program: &Path, args: &[OsString], removed: &[&str]) -> io::Result
     command.status().map(|status| status.code())
 }
 
+/// Run a program in a folder with this process's input, output and errors, without the variables
+/// named and with the ones set, and wait for it. Gives its exit code, or why it did not start.
+pub fn waited_in(program: &Path, args: &[OsString], folder: &Path, removed: &[&str], set: &[(String, OsString)]) -> io::Result<Option<i32>> {
+    let mut command = Command::new(program);
+    command.args(args).current_dir(folder);
+    for name in removed {
+        command.env_remove(name);
+    }
+    command.envs(set.iter().map(|(name, value)| (name, value)));
+    command.status().map(|status| status.code())
+}
+
 /// Run a program with no input, read its output while its errors reach this terminal, and wait
 /// for it. Gives its exit code, none when a signal ended it, and its output.
 pub fn output_read(program: &Path, args: &[OsString]) -> io::Result<(Option<i32>, Vec<u8>)> {

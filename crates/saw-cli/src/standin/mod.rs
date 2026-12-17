@@ -2,10 +2,13 @@
 //! folder's program-starting settings, and asks `saw govern` about the rest.
 
 mod decisions;
+mod editor_questions;
 mod found_programs;
 mod govern;
+mod let_in;
 mod naming;
-mod not_yet_ported;
+mod placing;
+mod questions_folder;
 mod run_with;
 mod running;
 
@@ -30,7 +33,7 @@ pub fn run() -> i32 {
     let by_its_own_name = !TOOLS.iter().any(|tool| naming::same_file_name(&base, tool)) && env::var_os(naming::TOOL_VARIABLE).is_none();
     let rest = argv.get(1..).unwrap_or(&[]);
     let (tool, args, must_check) = match rest.first().map(String::as_str) {
-        Some(sub) if by_its_own_name && ADMIN_SUBCOMMANDS.contains(&sub) => return not_yet_ported::manage_placement(),
+        Some(sub) if by_its_own_name && ADMIN_SUBCOMMANDS.contains(&sub) => return placing::manage(sub, &rest[1..]),
         Some(sub) if by_its_own_name && TOOLS.contains(&sub) => (sub.to_string(), rest[1..].to_vec(), true),
         _ => match naming::tool_name(argv0) {
             Some(tool) => (tool, rest.to_vec(), false),
