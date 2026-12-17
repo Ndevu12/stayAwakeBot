@@ -170,7 +170,7 @@ fn evidence(repo: &StandIn, merge: &str) -> Result<MergeEvidence<()>, HistoryErr
     evidence_judged(repo, merge, None)
 }
 
-/// Read one merge as `evidence` does, keeping its conflict resolutions' judgements. Takes the repository, the merge and the judgements kept.
+/// Read one merge as `evidence` does, keeping its conflict resolutions' judgements in the ones given.
 fn evidence_judged(repo: &StandIn, merge: &str, judged: Option<&JudgedResolutions>) -> Result<MergeEvidence<()>, HistoryError> {
     let limits = Limits::default();
     let checks = MergeChecks { loader: &no_loader, obfuscation: &packed, payload: None, limits: &limits, judged };

@@ -1,4 +1,4 @@
-//! Keeps each conflict resolution judged in one object store, so a later round of the same scan does not read it again.
+//! The conflict resolutions judged in one object store, kept for the later rounds of the same scan.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
