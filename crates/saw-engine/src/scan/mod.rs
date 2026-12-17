@@ -94,26 +94,20 @@ impl LocalScan<'_> {
         }
         evidence.narrowed_to = planned.narrowed_to();
         evidence.changes_since = planned.changes_since.as_ref().map(|since| since.commit.clone());
-        let mut recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
+        let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
         let matchers = evidence.matcher_order.clone();
-        let mut finished = !evidence.out_of_time;
+        let out_of_time = evidence.out_of_time;
         let mut judged = judge(evidence, self.allowlist, &chosen.every_signature());
-        let reads_history = planned.is_repo() && !planned.names_one_file() && self.options.history;
-        let stored = OnceCell::new();
-        let stored_rounds = || stored.get_or_init(|| self.stored_rounds(&planned.root)).as_ref();
-        if finished && reads_history {
-            let mut found = CommitPayloads::default();
-            finished = finished_before_deadline(|| self.commit_payloads(&target, &chosen, &planned.root, &stored_rounds, &mut found)).is_some();
-            recorded.extend(commit_payloads::add_to(&mut judged, found, &chosen, self.allowlist));
-        }
-        let dated = !finished || !self.date_findings || finished_before_deadline(|| target.date(&mut judged)).is_some();
+        let dated = out_of_time || !self.date_findings || finished_before_deadline(|| target.date(&mut judged)).is_some();
         judged.add_unread(stalls.outside_the_matchers(&recorded, &matchers));
-        if !finished || !dated {
+        if out_of_time || !dated {
             judged.ran_out_of_time();
             return judged;
         }
-        if reads_history {
+        if planned.is_repo() && !planned.names_one_file() && self.options.history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
+            let stored = OnceCell::new();
+            let stored_rounds = || stored.get_or_init(|| self.stored_rounds(&planned.root)).as_ref();
             let Some(reading) = finished_before_deadline(|| self.history_reading(&planned.root, stored_rounds())) else {
                 judged.ran_out_of_time();
                 return judged;
@@ -121,6 +115,13 @@ impl LocalScan<'_> {
             judged.add_notes([reading.text.clone()]);
             if reading.found_payload {
                 judged.keep_stored_payload(reading.text);
+            }
+            let mut found = CommitPayloads::default();
+            let finished = finished_before_deadline(|| self.commit_payloads(&target, &chosen, &planned.root, &stored_rounds, &mut found)).is_some();
+            commit_payloads::add_to(&mut judged, found, &chosen, self.allowlist);
+            if !finished {
+                judged.ran_out_of_time();
+                return judged;
             }
         }
         if nothing_to_read && judged.findings().is_empty() {

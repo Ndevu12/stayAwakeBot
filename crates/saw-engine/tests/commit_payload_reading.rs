@@ -211,3 +211,22 @@ fn a_deadline_reached_in_a_long_history_keeps_the_tree_finding_and_says_the_targ
     let with_history = scanned(&isolated, &repo, &signatures, true, Deadline::after_seconds(4.0));
     assert!(marked(&with_history) && out_of_time(&with_history), "{:?} {:?}", with_history.findings(), with_history.coverage());
 }
+
+#[test]
+fn a_deadline_reached_in_the_commits_check_keeps_the_stored_payload_the_history_reading_named() {
+    let isolated = Isolated::new("commit-payload-stored-first").unwrap();
+    let repo = isolated.folder("repo").unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    padded(&repo, 300, 10);
+    fs::create_dir(repo.join("x")).unwrap();
+    fs::write(repo.join("x/.gitignore"), "node_modules/\ntemp_auto_push.bat\n").unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "payload"]);
+    git(&repo, &["rm", "-q", "x/.gitignore"]);
+    git(&repo, &["commit", "-q", "-m", "removed"]);
+    let signatures = load_signatures(None).unwrap();
+    let judged = scanned(&isolated, &repo, &signatures, true, Deadline::after_seconds(6.0));
+    let out_of_time = judged.coverage().gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime);
+    assert!(out_of_time, "the commits' check finished in time, so this does not test the deadline: {:?}", judged.coverage());
+    assert!(judged.stored_payload().is_some_and(|line| line.contains("x/.gitignore")), "{:?} {:?}", judged.stored_payload(), judged.notes());
+}

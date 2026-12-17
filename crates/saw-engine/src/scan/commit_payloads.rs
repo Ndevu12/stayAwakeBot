@@ -95,8 +95,8 @@ impl VersionVerdicts for Unjudged {
     }
 }
 
-/// Add what the commits' check found to a judgement already made, and name what it could not read.
-pub(super) fn add_to(judged: &mut Judgement, found: CommitPayloads, chosen: &Signatures, allowlist: &[Value]) -> Vec<String> {
+/// Add what the commits' check found to a judgement already made.
+pub(super) fn add_to(judged: &mut Judgement, found: CommitPayloads, chosen: &Signatures, allowlist: &[Value]) {
     let mut later = Later { findings: found.findings, ..Later::default() };
     for recorded in found.recorded {
         match recorded {
@@ -104,7 +104,5 @@ pub(super) fn add_to(judged: &mut Judgement, found: CommitPayloads, chosen: &Sig
             Recorded::Note(HistoryNote::NotKnownClean(note) | HistoryNote::MergesLeftUnchecked(note) | HistoryNote::ReplayUnavailable(note)) => later.notes.push(note),
         }
     }
-    let unread = later.read_errors.clone();
     judge_later(judged, later, allowlist, &chosen.every_signature());
-    unread
 }
