@@ -14,7 +14,7 @@ use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
 
 use super::decisions::{attended, run_or_leave};
-use super::not_yet_ported::let_in_held_update;
+use super::let_in::let_in_or_leave;
 use super::target_repo;
 
 /// What became of a command sent to saw.
@@ -90,7 +90,8 @@ fn govern_with(saw: &Path, tool: &str, args: &[String], holding: &Path, holding_
         relay_output(&answer);
     }
     if offers(&answer, "let-in") {
-        return Checked::Ended(let_in_held_update(tool, &answer, code.filter(|code| *code != 0).unwrap_or(1)));
+        let held = code.filter(|code| *code != 0).unwrap_or(1);
+        return Checked::Ended(let_in_or_leave(saw, tool, args, &answer, held, holding_is_temporary));
     }
     if let Some(reason) = unchecked_reason(&answer) {
         let checked = scan_finished(&answer);

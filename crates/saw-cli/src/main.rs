@@ -32,6 +32,8 @@ use saw_present::command_line::help;
 const REFUSED: u8 = 2;
 const NOT_PORTED: u8 = 3;
 const DID_NOT_RUN: u8 = 4;
+/// The `saw govern` actions the stand-in carries out by its own name.
+const PLACEMENT_ACTIONS: [&str; 3] = ["install", "status", "uninstall"];
 
 fn main() -> ExitCode {
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
@@ -81,6 +83,8 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "scan" => Some(run_scan(parsed)),
         "harden" => run_harden(parsed),
         "govern" if parsed.text("govern_action") == Some("classify") => Some(run_govern_classify(parsed)),
+        "govern" if parsed.text("govern_action") == Some("let-in") => Some(commands::govern::let_in::run(parsed)),
+        "govern" => parsed.text("govern_action").filter(|action| PLACEMENT_ACTIONS.contains(action)).map(commands::govern::placement::run),
         "hook" if parsed.text("hook_command") == Some("run") => run_hook(parsed),
         "hook" if parsed.text("hook_command") == Some("status") => run_hook_report(parsed, "status", show_status::run),
         "hook" if parsed.text("hook_command") == Some("install") => run_hook_report(parsed, "install", install_report::run),

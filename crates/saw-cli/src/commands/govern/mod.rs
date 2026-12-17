@@ -3,9 +3,11 @@
 mod apply;
 pub mod classify;
 mod install;
-mod let_in;
+pub mod let_in;
+pub mod placement;
 mod prepare;
 mod restore;
+mod standin_program;
 mod status;
 mod trust;
 mod uninstall;

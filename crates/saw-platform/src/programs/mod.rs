@@ -9,6 +9,7 @@ pub mod locale_text;
 pub mod notifications;
 pub mod on_path;
 pub mod pager;
+pub mod placed_link;
 pub mod printed;
 pub mod secret_pipe;
 pub mod started_environment;

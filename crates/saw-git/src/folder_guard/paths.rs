@@ -171,14 +171,14 @@ fn create_private_folder(path: &Path) -> std::io::Result<()> {
 
 /// Tell whether the user saw runs as owns a file.
 #[cfg(unix)]
-fn belongs_to_this_user(_path: &Path, found: &fs::Metadata) -> bool {
+pub fn belongs_to_this_user(_path: &Path, found: &fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
     found.uid() == fs::metadata("/proc/self").map(|own| own.uid()).unwrap_or_else(|_| saw_platform::account::user_id())
 }
 
 /// Tell whether the user saw runs as owns a file.
 #[cfg(windows)]
-fn belongs_to_this_user(path: &Path, _found: &fs::Metadata) -> bool {
+pub fn belongs_to_this_user(path: &Path, _found: &fs::Metadata) -> bool {
     use saw_platform::windows_security::{current_sid, owner_sid};
     owner_sid(path).is_some_and(|owner| Some(owner) == current_sid())
 }

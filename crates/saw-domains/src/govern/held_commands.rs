@@ -1,0 +1,95 @@
+//! The command of an update `saw govern` held where no one could be asked, kept per repository
+//! until `saw govern let-in` runs it again in a terminal.
+
+use std::fs;
+use std::path::{Path, PathBuf, MAIN_SEPARATOR};
+
+use saw_engine::records::Records;
+use saw_git::command_typing::git_reads::Git as Reads;
+use saw_git::command_typing::runs_directly::{decide, Decision};
+use saw_git::command_typing::typed_command::take_environment;
+use saw_git::command_typing::Environment as Variables;
+use saw_git::working_tree_top::top_of_working_tree;
+use saw_git::Git;
+use saw_platform::env::Environment;
+use saw_platform::sandbox::write::{self, AtALink};
+use saw_utils::data_value::Value;
+use saw_utils::json::reading::loads;
+use sha2::{Digest, Sha256};
+
+const VERSION: i64 = 1;
+const MOST_BYTES: u64 = 64 << 10;
+const KEY_LENGTH: usize = 32;
+const TOOLS: [&str; 2] = ["git", "gh"];
+
+/// A command kept for a repository: the repository's top folder, the folder it ran in and the
+/// command line with the tool first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldCommand {
+    pub repository: String,
+    pub ran_in: String,
+    pub command: Vec<String>,
+    record: PathBuf,
+}
+
+/// Name the folder the held commands are kept in, one file per repository.
+pub fn store(environment: &Environment) -> PathBuf {
+    environment.xdg_state_home().join("saw").join("govern").join("held")
+}
+
+/// Find the top of the working tree a folder is in, resolved, else the folder itself resolved.
+pub fn repository_of(git: &Git, folder: &Path) -> String {
+    let top = top_of_working_tree(git, folder).unwrap_or_else(|| folder.to_path_buf());
+    fs::canonicalize(&top).unwrap_or(top).to_string_lossy().into_owned()
+}
+
+/// Read the command kept for the repository a folder is in, none when there is none or it cannot
+/// be used.
+pub fn read(environment: &Environment, git: &Git, folder: &Path) -> Option<HeldCommand> {
+    let store = store(environment);
+    let repository = repository_of(git, folder);
+    let record = store.join(format!("{}.json", folder_key(&repository)));
+    let raw = Records::new(&store, git).read_back(&record, MOST_BYTES, AtALink::Refuse).ok()??;
+    let kept = loads(String::from_utf8_lossy(&raw).trim()).ok()?;
+    let version = matches!(kept.get("version"), Some(Value::Integer(VERSION)));
+    if !version || kept.get("repository").as_ref().and_then(Value::as_text) != Some(repository.as_str()) {
+        return None;
+    }
+    let words = kept.get("command")?;
+    let command: Vec<String> = words.as_list()?.iter().map(|word| word.as_text().map(String::from)).collect::<Option<_>>()?;
+    let ran_in = kept.get("ran_in")?.as_text()?.to_string();
+    command.first().filter(|tool| TOOLS.contains(&tool.as_str()))?;
+    Some(HeldCommand { repository, ran_in, command, record })
+}
+
+/// Say why a kept command is not run again: it ran outside its repository, or the stand-in runs
+/// it without asking saw. None when it may run.
+pub fn refusal_to_run(held: &HeldCommand, variables: &Variables) -> Option<&'static str> {
+    let ran_in = fs::canonicalize(&held.ran_in).map(|real| real.to_string_lossy().into_owned()).unwrap_or_else(|_| held.ran_in.clone());
+    let inside = format!("{}{MAIN_SEPARATOR}", held.repository.trim_end_matches(MAIN_SEPARATOR));
+    if ran_in != held.repository && !ran_in.starts_with(&inside) {
+        return Some("the folder it ran in is outside its repository");
+    }
+    let (tool, args) = held.command.split_first()?;
+    let (left, _taken) = take_environment(variables);
+    let decided = decide(tool, args, Path::new(&ran_in), variables, &Reads::new(&left));
+    (decided == Decision::RunsAsTyped).then_some("it is not a command saw checks")
+}
+
+/// Remove a kept command.
+pub fn drop(held: &HeldCommand) {
+    let _ = write::remove_file(&held.record);
+}
+
+/// Remove the command kept for the repository a folder is in, when it is still the one given.
+pub fn clear(environment: &Environment, git: &Git, folder: &Path, held: &HeldCommand) {
+    if read(environment, git, folder).as_ref() == Some(held) {
+        drop(held);
+    }
+}
+
+/// Key a folder the way the editor does: the first 32 hex digits of the SHA-256 of its path.
+fn folder_key(folder: &str) -> String {
+    let digest = Sha256::digest(folder.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()[..KEY_LENGTH].to_string()
+}
