@@ -102,6 +102,13 @@ pub trait ObjectReads {
     /// total is left out.
     fn read_blobs(&self, oids: &[String], largest: u64, total: u64) -> BTreeMap<String, Vec<u8>>;
 
+    /// Hand each blob `read_blobs` would read to a visitor, one at a time, and give the ids handed over.
+    fn visit_blobs(&self, oids: &[String], largest: u64, total: u64, visit: &mut dyn FnMut(&str, &[u8])) -> BTreeSet<String> {
+        let read = self.read_blobs(oids, largest, total);
+        read.iter().for_each(|(oid, body)| visit(oid, body));
+        read.into_keys().collect()
+    }
+
     /// Find the merge base of several commits. Takes the commits. Returns the first base git
     /// names, or an empty text when git named none or could not answer.
     fn merge_base(&self, commits: &[String]) -> String;

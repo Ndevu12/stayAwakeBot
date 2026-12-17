@@ -18,6 +18,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::program_text::decoded_text;
 
 use saw_platform::programs::Finished;
+use saw_platform::programs::streaming::Streaming;
 use crate::history_tips::refs_containing;
 use crate::own_view::OwnView;
 use crate::calls::{CAT_FILE_BLOB, REV_PARSE_IN_WORK_TREE, REV_PARSE_REVISION, SHOW_AUTHOR};
@@ -97,6 +98,13 @@ impl<'a> GitRepo<'a> {
         answer.ok().filter(Finished::succeeded).map(|done| done.stdout)
     }
 
+    /// Start a call fed some bytes, its output read while it runs.
+    fn streamed(&self, call: Call, stdin: Vec<u8>) -> Option<Streaming> {
+        let mut request = Request::new(Some(&self.repo), call);
+        request.stdin = Some(stdin);
+        self.git.stream(self.pass, &request).ok()
+    }
+
     /// Read the raw output of a call fed some bytes.
     fn bytes_fed(&self, call: Call, stdin: Vec<u8>) -> Option<Vec<u8>> {
         self.finished(call, Vec::new(), Some(stdin)).filter(Finished::succeeded).map(|done| done.stdout)
@@ -142,6 +150,10 @@ impl ObjectReads for GitRepo<'_> {
 
     fn read_blobs(&self, oids: &[String], largest: u64, total: u64) -> BTreeMap<String, Vec<u8>> {
         objects::read_blobs(self, oids, largest, total)
+    }
+
+    fn visit_blobs(&self, oids: &[String], largest: u64, total: u64, visit: &mut dyn FnMut(&str, &[u8])) -> BTreeSet<String> {
+        objects::visit_blobs(self, oids, largest, total, visit)
     }
 
     fn merge_base(&self, commits: &[String]) -> String {
