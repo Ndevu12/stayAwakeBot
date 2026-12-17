@@ -3,7 +3,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read};
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::AsRawFd;
 use std::path::Path;
 
 use super::{Folder, c_name, entries_of, is_kind, open_at, stat_at, stat_of};
@@ -18,9 +18,9 @@ pub fn hold(path: &Path) -> io::Result<Folder> {
 
 /// Open a folder or a regular file by its own name, refusing a link there, without keeping anyone
 /// from renaming or deleting it.
-pub fn hold_entry(path: &Path, is_folder: bool) -> io::Result<OwnedFd> {
+pub fn hold_entry(path: &Path, is_folder: bool) -> io::Result<File> {
     let flags = if is_folder { libc::O_DIRECTORY } else { libc::O_NONBLOCK };
-    open_at(libc::AT_FDCWD, &c_name(path.as_os_str())?, libc::O_RDONLY | libc::O_NOFOLLOW | flags, 0)
+    open_at(libc::AT_FDCWD, &c_name(path.as_os_str())?, libc::O_RDONLY | libc::O_NOFOLLOW | flags, 0).map(File::from)
 }
 
 impl Folder {
@@ -51,7 +51,7 @@ impl Folder {
     }
 
     /// Tell whether this folder was renamed to a path.
-    pub fn settle_at(&self, path: &Path) -> bool {
+    pub fn settle_at(&mut self, path: &Path) -> bool {
         self.is_at(path)
     }
 
@@ -66,7 +66,7 @@ impl Folder {
     }
 
     /// Remove the empty folder held open, named by a path.
-    pub fn remove_at(&self, path: &Path) -> io::Result<()> {
+    pub fn remove_at(&mut self, path: &Path) -> io::Result<()> {
         std::fs::remove_dir(path)
     }
 
