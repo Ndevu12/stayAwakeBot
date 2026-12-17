@@ -4,6 +4,7 @@ pub mod in_place;
 pub mod keep_going;
 pub mod on_this_machine;
 pub mod pass;
+pub mod reminder;
 pub mod teller;
 mod run;
 mod status;

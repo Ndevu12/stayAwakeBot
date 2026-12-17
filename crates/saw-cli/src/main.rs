@@ -12,6 +12,7 @@ use saw_cli::commands::harden::{self, HardenRun};
 use saw_cli::commands::hook::run_event::{self, HookRun};
 use saw_cli::commands::hook::show_status::{self, HookStatusRun};
 use saw_cli::commands::scan::{self, ScanRun};
+use saw_cli::commands::watch::reminder::watcher_reminder;
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
@@ -44,27 +45,10 @@ fn main() -> ExitCode {
             print!("{}", help::render(&command, &prog, terminal::columns(&Environment::from_process())));
             ExitCode::SUCCESS
         }
-        Ok(Outcome::Run(parsed)) if command_name(&parsed) == "audit" => run_audit(&parsed),
-        Ok(Outcome::Run(parsed)) if command_name(&parsed) == "db" => run_db(&parsed),
-        Ok(Outcome::Run(parsed)) if command_name(&parsed) == "guard" => run_guard(&parsed),
-        Ok(Outcome::Run(parsed)) if command_name(&parsed) == "scan" => run_scan(&parsed),
-        Ok(Outcome::Run(parsed)) => match command_name(&parsed) {
-            "harden" => run_harden(&parsed),
-            "hook" if parsed.text("hook_command") == Some("run") => run_hook(&parsed),
-            "hook" if parsed.text("hook_command") == Some("status") => run_hook_status(&parsed),
-            "watch" => Some(ExitCode::from(commands::watch::on_this_machine::run_watch_command(
-                &parsed,
-                &Environment::from_process(),
-                &mut io::stdout().lock(),
-                &mut io::stderr(),
-                (StandardStream::Output.is_terminal(), StandardStream::Error.is_terminal()),
-            ))),
-            _ => None,
+        Ok(Outcome::Run(parsed)) => {
+            remind_of_the_watcher(&parsed);
+            run_command(&parsed)
         }
-        .unwrap_or_else(|| {
-            eprintln!("saw: this command is not yet available in this build");
-            ExitCode::from(NOT_PORTED)
-        }),
         Err(refused) => {
             let path: Vec<String> = refused.prog.split(' ').skip(1).map(String::from).collect();
             let (command, prog) = commands::command_at(&commands::root(), &path);
@@ -73,6 +57,40 @@ fn main() -> ExitCode {
             ExitCode::from(REFUSED)
         }
     }
+}
+
+/// Print the watcher's reminder on stderr before any command but `saw watch`.
+fn remind_of_the_watcher(parsed: &Parsed) {
+    if !matches!(command_name(parsed), "" | "watch")
+        && let Some(line) = watcher_reminder(&Environment::from_process())
+    {
+        eprintln!("{line}");
+    }
+}
+
+/// Run a parsed command line, or say this build does not run that command yet.
+fn run_command(parsed: &Parsed) -> ExitCode {
+    match command_name(parsed) {
+        "audit" => Some(run_audit(parsed)),
+        "db" => Some(run_db(parsed)),
+        "guard" => Some(run_guard(parsed)),
+        "scan" => Some(run_scan(parsed)),
+        "harden" => run_harden(parsed),
+        "hook" if parsed.text("hook_command") == Some("run") => run_hook(parsed),
+        "hook" if parsed.text("hook_command") == Some("status") => run_hook_status(parsed),
+        "watch" => Some(ExitCode::from(commands::watch::on_this_machine::run_watch_command(
+            parsed,
+            &Environment::from_process(),
+            &mut io::stdout().lock(),
+            &mut io::stderr(),
+            (StandardStream::Output.is_terminal(), StandardStream::Error.is_terminal()),
+        ))),
+        _ => None,
+    }
+    .unwrap_or_else(|| {
+        eprintln!("saw: this command is not yet available in this build");
+        ExitCode::from(NOT_PORTED)
+    })
 }
 
 /// Name the command a parsed line runs, reading an alias for the command it stands for. Takes the
