@@ -12,7 +12,7 @@ use saw_domains::govern::standin_records::StandinRecords;
 use saw_domains::govern::kept_settings::{self, Recorded};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{command_key, fingerprint_read_from, guard_by, no_hooks_folder, starts_no_program, Environment, Fingerprint, RunWith};
+use saw_git::folder_guard::{command_key, fingerprint_read_from, may_reuse, guard_by, no_hooks_folder, starts_no_program, Environment, Fingerprint, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{ran_without_the_settings, trust_command};
@@ -53,8 +53,10 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
 /// read from changed, else read anew and recorded with what it was read from.
 fn settings_fingerprint(reads: &dyn Fn() -> Reads, real: &Path, folder: &Path, args: &[String], environ: &Environment, records: &StandinRecords,
                         key: Option<&str>) -> Result<Option<Fingerprint>, String> {
-    if let Some(found) = key.and_then(|key| records.fingerprint(key)) {
-        return Ok(Some(found));
+    if let (Some(key), Some((found, read_from))) = (key, records.fingerprint()) {
+        if may_reuse(&reads(), folder, args, environ, key, &read_from) {
+            return Ok(Some(found));
+        }
     }
     let Some((found, read_from)) = fingerprint_read_from(reads, real, folder, args, environ)? else { return Ok(None) };
     if let (Ok(no_hooks), Some(read_from)) = (no_hooks_folder(environ), &read_from) {

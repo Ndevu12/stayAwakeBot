@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::folder_guard::fingerprint::read_from::state_of;
-use saw_git::folder_guard::{command_key, fingerprint, fingerprint_read_from, Environment, ReadFrom};
+use saw_git::folder_guard::{may_reuse, command_key, fingerprint, fingerprint_read_from, Environment, ReadFrom};
 use saw_domains::govern::kept_settings;
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::sandbox::stores::Stores;
@@ -326,10 +326,39 @@ fn a_link_swapped_on_the_way_to_the_repository_forces_a_fresh_read() {
         let read = fingerprint_read_from(&reads, &repository.git, &folder, &args, &environ).unwrap().unwrap();
         let read_from = read.1.unwrap_or_else(|| panic!("{what}: the fingerprint names everything it was read from"));
         let key = command_key(&folder, &args, &environ, &repository.git).unwrap();
-        assert!(read_from.still_holds(&key), "{what}: a fingerprint did not hold while nothing changed");
+        assert!(may_reuse(&repository.reads(), &folder, &args, &environ, &key, &read_from), "{what}: a fingerprint did not hold while nothing changed");
         point(&link, &then);
         let swapped = fingerprint(&repository.reads(), &folder, &args, &environ).unwrap().unwrap();
         assert!(swapped.named().contains(&"core.fsmonitor".to_string()), "{what}: the swapped repository's program was not found");
-        assert!(!read_from.still_holds(&command_key(&folder, &args, &environ, &repository.git).unwrap()), "{what}: a swapped link kept the fingerprint");
+        assert!(!may_reuse(&repository.reads(), &folder, &args, &environ, &key, &read_from), "{what}: a swapped link kept the fingerprint");
+    }
+}
+
+#[test]
+fn a_nested_repository_git_no_longer_takes_forces_a_fresh_read() {
+    let breaks: Vec<(&str, fn(&Path))> = vec![
+        ("refs made unenterable", |git_dir| std::fs::set_permissions(git_dir.join("refs"), std::fs::Permissions::from_mode(0o644)).unwrap()),
+        ("objects replaced by a file", |git_dir| {
+            std::fs::remove_dir_all(git_dir.join("objects")).unwrap();
+            std::fs::write(git_dir.join("objects"), "").unwrap();
+        }),
+        ("HEAD made invalid", |git_dir| std::fs::write(git_dir.join("HEAD"), "not a reference\n").unwrap()),
+    ];
+    for (index, (what, break_it)) in breaks.into_iter().enumerate() {
+        let repository = Repository::new(&format!("standin-key-nested-{index}"));
+        let (outer, inner) = (repository.dir.join("q"), repository.dir.join("q/a"));
+        repository_at(&repository, &outer, Some("/bin/evil.sh"));
+        repository_at(&repository, &inner, Some("/bin/good.sh"));
+        let (environ, args) = (repository.environ(), vec!["status".to_string()]);
+        let reads = || Reads::new(&environ).running(&repository.git);
+        let read_from = fingerprint_read_from(&reads, &repository.git, &inner, &args, &environ).unwrap().unwrap().1.expect("read with what it was read from");
+        let key = command_key(&inner, &args, &environ, &repository.git).unwrap();
+        assert!(may_reuse(&repository.reads(), &inner, &args, &environ, &key, &read_from), "{what}: a fingerprint did not hold while nothing changed");
+        break_it(&inner.join(".git"));
+        let landed = fingerprint(&repository.reads(), &inner, &args, &environ).unwrap().unwrap();
+        let reused = may_reuse(&repository.reads(), &inner, &args, &environ, &key, &read_from);
+        std::fs::set_permissions(inner.join(".git/refs"), std::fs::Permissions::from_mode(0o755)).ok();
+        assert!(landed.entries.iter().any(|entry| entry.iter().any(|field| field.contains("evil.sh"))), "{what}: git did not land on the outer repository");
+        assert!(!reused, "{what}: the inner repository's fingerprint was used for the outer one");
     }
 }

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_engine::records::Records;
-use saw_git::folder_guard::Fingerprint;
+use saw_git::folder_guard::{Fingerprint, ReadFrom};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::stores::Stores;
 
@@ -36,8 +36,8 @@ impl StandinRecords {
         kept_settings::recorded_from(self.kept.as_deref(), self.told.as_deref(), repository)
     }
 
-    /// Give the fingerprint recorded for a command key when nothing it was read from changed.
-    pub fn fingerprint(&self, key: &str) -> Option<Fingerprint> {
-        fingerprints_read::remembered_from(self.fingerprint.as_deref()?, key)
+    /// Give the fingerprint recorded for a command key, with what it was read from.
+    pub fn fingerprint(&self) -> Option<(Fingerprint, ReadFrom)> {
+        fingerprints_read::remembered_from(self.fingerprint.as_deref()?)
     }
 }

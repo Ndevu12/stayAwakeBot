@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use super::kept_settings::{self, records_git};
 
 const NAME_PREFIX: &str = "fingerprint-";
-const RECORD_VERSION: i64 = 2;
+const RECORD_VERSION: i64 = 3;
 const RECORD_LIMIT: usize = 1 << 22;
 const COMPACT: Style = Style { indent: None, compact_separators: true, ensure_ascii: false };
 
@@ -33,20 +33,17 @@ struct FingerprintRecord<'a> {
     entries: &'a [Vec<String>],
 }
 
-/// Give the fingerprint read before for a command key when everything it was read from is
-/// unchanged, none for a record that is missing, unreadable, not saw's or out of date.
-pub(super) fn remembered_from(text: &str, key: &str) -> Option<Fingerprint> {
+/// Give the fingerprint a record holds, with what it was read from, none for a record that is
+/// unreadable or not saw's. Whether it may be used again is the folder guard's to tell.
+pub(super) fn remembered_from(text: &str) -> Option<(Fingerprint, ReadFrom)> {
     let record = loads(Some(text).filter(|text| text.len() <= RECORD_LIMIT)?).ok()?;
     if !matches!(record.get("version"), Some(Value::Integer(RECORD_VERSION))) {
         return None;
     }
     let read_from = ReadFrom { key: record.get("key")?.as_text()?.to_string(), landed: texts(&record.get("landed")?)?, states: pairs(&record.get("states")?)? };
-    if !read_from.still_holds(key) {
-        return None;
-    }
     let entries = record.get("entries")?.as_list()?.iter().map(|entry| texts(&entry)).collect::<Option<Vec<_>>>()?;
     let path = |name: &str| record.get(name).and_then(|value| value.as_text().map(PathBuf::from));
-    Some(Fingerprint { repository: path("repository")?, folder: path("folder")?, entries })
+    Some((Fingerprint { repository: path("repository")?, folder: path("folder")?, entries }, read_from))
 }
 
 /// Keep a fingerprint with what it was read from. Tell whether it was written.
