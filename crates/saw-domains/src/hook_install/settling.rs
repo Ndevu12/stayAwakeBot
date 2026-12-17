@@ -100,7 +100,7 @@ fn settle_templates(context: &Installing<'_>, theirs: bool, target: &std::path::
         actions
     };
     actions.extend(settle_settings_hooks(context));
-    let (hooks_folder, folder_actions) = settle_hooks_folder(context, written)?;
+    let (hooks_folder, folder_actions) = settle_hooks_folder(context, Some(written))?;
     actions.extend(folder_actions);
     Ok((hooks_folder, actions))
 }

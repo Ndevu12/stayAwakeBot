@@ -1,10 +1,12 @@
-//! Puts saw's hooks in place for `saw hook install` and takes them away for `saw hook uninstall`,
-//! writing what main writes, in the order main writes it.
+//! Puts saw's hooks in place for `saw hook install`, back for `saw hook repair` and takes them away
+//! for `saw hook uninstall`, writing what main writes, in the order main writes it.
 
 mod git_settings;
 mod outcome;
+mod put_back;
 mod record;
 mod repair;
+mod repairing;
 mod repositories;
 mod set_aside;
 mod settle;
@@ -22,6 +24,7 @@ use saw_platform::sandbox::stores::Stores;
 use crate::hook_posture::HookAccount;
 
 pub use outcome::{lines, Action, DIM, OK, WARN};
+pub use repairing::{repair_hooks, Repairing, NOTHING_TO_REPAIR};
 pub use repositories::{repositories_named_by, Named};
 pub use settling::{settle_hooks, Settling};
 pub use uninstall::{uninstall, Removal, NOT_ALL_REMOVED};

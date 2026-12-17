@@ -15,9 +15,11 @@ use saw_platform::files::same_place;
 use saw_platform::sandbox::paths::expand_user_path;
 
 pub use account::HookAccount;
+pub use folders::{hook_folders, hooks_folders_to_check, HooksFolder};
+pub use left_by_repair::{template_hooks_folders, why_saw_does_not_write};
 pub use obstacles::{settings_hooks_set, why_saws_hooks_may_not_run, Obstacle};
 
-use folders::{altered_hooks, hook_folders, hooks_folders_to_check};
+use folders::altered_hooks;
 use left_by_repair::{folders_repair_does_not_write, left_by_repair, not_written, Reasons};
 
 /// One problem the status report names, with the command that repairs it, empty for none.
