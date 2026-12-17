@@ -1,6 +1,52 @@
-//! `saw govern classify`: the command line it accepts.
+//! `saw govern classify`: the command line it accepts, and its answer for one command or, with
+//! `--serve`, for each request line until the requests end.
 
-use crate::arguments::{Command, Count, Exclusive, Opt, Positional};
+use std::collections::HashMap;
+use std::io::{self, BufRead, Write};
+
+use saw_domains::govern::classify::classify;
+use saw_domains::govern::classify_document::{document, reason_only, written};
+use saw_domains::govern::classify_requests::answered;
+
+use crate::arguments::{Command, Count, Exclusive, Opt, Parsed, Positional};
+
+const CLEAN: u8 = 0;
+const INCOMPLETE: u8 = 2;
+const DID_NOT_RUN: u8 = 4;
+const SERVE_TAKES_NO_COMMAND: &str = "--serve takes no --repo and no arguments: each request on stdin names them";
+
+/// Answer a `saw govern classify` command line: one command's document on the output stream, or
+/// with `--serve` one answer line for each request line until the requests end.
+pub fn run(parsed: &Parsed, environment: &HashMap<String, String>, requests: &mut dyn BufRead, out: &mut dyn Write) -> io::Result<u8> {
+    let args = operator_args(parsed.list("args"));
+    if parsed.flag("serve") {
+        if parsed.text("repo").is_some() || !args.is_empty() {
+            writeln!(out, "{}", written(&reason_only(SERVE_TAKES_NO_COMMAND)))?;
+            return Ok(DID_NOT_RUN);
+        }
+        let mut line = Vec::new();
+        while requests.read_until(b'\n', &mut line)? > 0 {
+            writeln!(out, "{}", answered(&line))?;
+            out.flush()?;
+            line.clear();
+        }
+        return Ok(CLEAN);
+    }
+    let tool = parsed.text("tool").unwrap_or("git");
+    let answer = classify(parsed.text("repo").unwrap_or("."), tool, args, environment);
+    let code = if answer.readable { CLEAN } else { INCOMPLETE };
+    writeln!(out, "{}", written(&document(&answer)))?;
+    Ok(code)
+}
+
+/// Drop the leading `--` that separates the command's arguments.
+fn operator_args(raw: &[String]) -> &[String] {
+    match raw.first() {
+        Some(first) if first == "--" => &raw[1..],
+        _ => raw,
+    }
+}
+
 
 /// Return the `govern classify` command.
 pub fn command() -> Command {

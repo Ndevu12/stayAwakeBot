@@ -77,6 +77,7 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "guard" => Some(run_guard(parsed)),
         "scan" => Some(run_scan(parsed)),
         "harden" => run_harden(parsed),
+        "govern" if parsed.text("govern_action") == Some("classify") => Some(run_govern_classify(parsed)),
         "hook" if parsed.text("hook_command") == Some("run") => run_hook(parsed),
         "hook" if parsed.text("hook_command") == Some("status") => run_hook_report(parsed, "status", show_status::run),
         "hook" if parsed.text("hook_command") == Some("install") => run_hook_report(parsed, "install", install_report::run),
@@ -180,6 +181,18 @@ fn run_hook(parsed: &Parsed) -> Option<ExitCode> {
         colour: terminal::supports_color(&environment, StandardStream::Error.is_terminal()),
     };
     run_event::run(parsed, &needs, &mut io::stderr()).map(ExitCode::from)
+}
+
+/// Answer a `saw govern classify` command line with the system's environment and standard streams.
+fn run_govern_classify(parsed: &Parsed) -> ExitCode {
+    let environment = std::env::vars_os().map(|(name, value)| (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect();
+    match commands::govern::classify::run(parsed, &environment, &mut io::stdin().lock(), &mut io::stdout().lock()) {
+        Ok(status) => ExitCode::from(status),
+        Err(error) => {
+            eprintln!("saw govern classify: the command did not complete. OSError: {error}");
+            ExitCode::from(DID_NOT_RUN)
+        }
+    }
 }
 
 /// The shape of a `saw hook` report command.

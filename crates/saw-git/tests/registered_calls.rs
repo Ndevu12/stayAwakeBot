@@ -193,7 +193,7 @@ fn a_refusal_names_the_call_and_why() {
 #[test]
 fn each_open_value_or_named_revision_ends_the_options_or_comes_before_the_paths() {
     let closed_sets = [Slot::Count, Slot::DiffFilter, Slot::GitPathName, Slot::ScopeFileVariable, Slot::ObjectFormat];
-    let reading_no_paths = ["cat-file", "merge-base", "merge-tree"];
+    let reading_no_paths = ["cat-file", "merge-base", "merge-tree", "symbolic-ref"];
     let reading_paths = ["diff", "log", "show", "rev-list", "ls-tree"];
     for shape in ALL {
         let words = shape.words();
@@ -201,7 +201,7 @@ fn each_open_value_or_named_revision_ends_the_options_or_comes_before_the_paths(
             let open = match word {
                 Word::Value(Slot::ObjectId) | Word::Each(Slot::ObjectId) => !reading_no_paths.contains(&shape.subcommand()),
                 Word::Value(kind) | Word::Each(kind) => !closed_sets.contains(kind),
-                Word::Fixed(fixed) => *fixed == "HEAD" || fixed.starts_with("refs/"),
+                Word::Fixed(fixed) => (*fixed == "HEAD" || fixed.starts_with("refs/")) && !reading_no_paths.contains(&shape.subcommand()),
                 Word::Joined(..) => false,
             };
             if !open {
