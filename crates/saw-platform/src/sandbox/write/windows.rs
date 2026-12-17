@@ -1,49 +1,63 @@
 //! Opens folders and writes files within held folders, on Windows.
 
-use std::ffi::{OsStr, OsString};
+mod entries;
+mod held;
+mod one_volume;
+mod ownership;
+mod trusted_links;
+
+use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 
+use entries::{ENTRY_ITSELF, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_WRITE_ATTRIBUTES, HOLD_A_FOLDER, OTHERS_MAY_READ_AND_WRITE};
 use crate::sandbox::write::{Mode, WriteError};
 
-const FILE_READ_ATTRIBUTES: u32 = 0x0080;
-const FILE_SHARE_READ: u32 = 0x0001;
-const FILE_SHARE_WRITE: u32 = 0x0002;
-const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+pub use held::{hold, hold_entry};
+pub use trusted_links::open_parent;
+pub use ownership::{Account, close_to_writes, give_to, give_to_root, open_to_its_owner, owner_of, reachable_by};
+
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
 
-/// An open folder, with every folder on the way to it held open.
+/// An open folder, with every folder on the way to it held open, itself last.
 #[derive(Debug)]
 pub struct Folder {
     path: PathBuf,
-    _held: Vec<File>,
-}
-
-fn hold(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(path)
+    held: Vec<File>,
+    /// The folder held again where it was renamed to, against anyone else renaming it from there.
+    settled: Option<File>,
 }
 
 fn is_reparse_point(found: &fs::Metadata) -> bool {
     found.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
-fn checked_folder(path: &Path, original: &Path) -> Result<File, WriteError> {
-    let held = hold(path)?;
-    let found = held.metadata()?;
-    if is_reparse_point(&found) {
+/// Hold one folder open, refusing a link or junction and anything that is not a folder.
+fn hold_folder(path: &Path, original: &Path, access: u32, sharing: u32) -> Result<File, WriteError> {
+    let held = entries::open_entry(path, access, sharing, ENTRY_ITSELF)?;
+    let found = entries::facts_of(&held)?;
+    if found.is_link {
         return Err(WriteError::Redirected(format!("{} reaches elsewhere through a link at {}", original.display(), path.display())));
     }
-    if !found.is_dir() {
+    if !found.is_folder {
         return Err(io::Error::new(io::ErrorKind::NotADirectory, path.display().to_string()).into());
     }
     Ok(held)
+}
+
+fn checked_folder(path: &Path, original: &Path) -> Result<File, WriteError> {
+    hold_folder(path, original, HOLD_A_FOLDER, OTHERS_MAY_READ_AND_WRITE)
+}
+
+/// Refuse a name that is not exactly one entry of a folder.
+fn one_entry(name: &OsStr) -> io::Result<()> {
+    let text = name.to_string_lossy();
+    if matches!(text.as_ref(), "" | "." | "..") || text.contains(['/', '\\']) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("'{text}' is not one entry of a folder")));
+    }
+    Ok(())
 }
 
 /// Open a folder for writing in, holding every folder on the way. Takes the folder, whether to make missing parts, and their mode. Returns the
@@ -82,27 +96,14 @@ pub fn open_folder(path: &Path, create: bool, _mode: u32) -> Result<Folder, Writ
             }
         }
     }
-    Ok(Folder { path: current, _held: held })
-}
-
-/// Open the folder a file is named in, refusing a link at the file's own name. Takes the file,
-/// whether to make missing folders and their mode. Returns the open folder and the name in it, or
-/// why they were not opened.
-pub fn open_parent(where_: &Path, create: bool, mode: u32) -> Result<(Folder, OsString), WriteError> {
-    let parent = where_.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let folder = open_folder(parent, create, mode)?;
-    let name = where_.file_name().map(OsStr::to_os_string).ok_or_else(|| WriteError::Redirected(format!("{} names no file", where_.display())))?;
-    if folder.is_link(&name)? {
-        return Err(WriteError::Redirected(format!("{} is a link", where_.display())));
-    }
-    Ok((folder, name))
+    Ok(Folder { path: current, held, settled: None })
 }
 
 impl Folder {
     /// Tell whether a name in this folder is a link. Takes the name. Returns the answer.
     pub fn is_link(&self, name: &OsStr) -> io::Result<bool> {
-        match fs::symlink_metadata(self.path.join(name)) {
-            Ok(found) => Ok(is_reparse_point(&found)),
+        match entries::look_at(&self.child(name)?) {
+            Ok(found) => Ok(found.is_link),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
             Err(error) => Err(error),
         }
@@ -118,7 +119,7 @@ impl Folder {
             write(&mut file)?;
             file.flush()?;
             drop(file);
-            fs::rename(&staged, self.path.join(name))
+            fs::rename(&staged, self.child(name)?)
         })();
         if outcome.is_err() {
             let _ = fs::remove_file(&staged);
@@ -127,14 +128,31 @@ impl Folder {
     }
 
     pub(crate) fn read_regular(&self, name: &OsStr, limit: u64) -> Option<Vec<u8>> {
-        let file = OpenOptions::new().read(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(self.path.join(name)).ok()?;
-        let found = file.metadata().ok()?;
-        if is_reparse_point(&found) || !found.is_file() {
-            return None;
+        self.read_regular_entry(name, limit).ok().flatten()
+    }
+
+    /// Read a regular file in this folder itself, never what a link at its name points to: at most
+    /// `limit` + 1 bytes, none for anything but a regular file, an error when it cannot be opened or read.
+    pub fn read_regular_entry(&self, name: &OsStr, limit: u64) -> io::Result<Option<Vec<u8>>> {
+        let file = entries::open_entry(&self.child(name)?, entries::GENERIC_READ, entries::OTHERS_MAY_DO_ANYTHING, FILE_FLAG_OPEN_REPARSE_POINT)?;
+        let found = entries::facts_of(&file)?;
+        if found.is_link || found.is_folder {
+            return Ok(None);
         }
         let mut bytes = Vec::new();
-        file.take(limit + 1).read_to_end(&mut bytes).ok()?;
-        Some(bytes)
+        file.take(limit + 1).read_to_end(&mut bytes)?;
+        Ok(Some(bytes))
+    }
+
+    /// Name an entry of this folder, refusing a name that is not exactly one entry.
+    fn child(&self, name: &OsStr) -> io::Result<PathBuf> {
+        one_entry(name)?;
+        Ok(self.path.join(name))
+    }
+
+    /// The handle of this folder itself.
+    fn own(&self) -> &File {
+        self.held.last().expect("a held folder holds itself")
     }
 
     pub(crate) fn set_own_mode(&self, _mode: u32) -> io::Result<()> {
@@ -152,8 +170,8 @@ impl Folder {
     /// Check a file in this folder is a file of its own. Takes its name and the mode. Returns
     /// nothing, or why it is not.
     pub fn set_mode_of(&self, name: &OsStr, _mode: u32) -> Result<(), WriteError> {
-        let found = fs::symlink_metadata(self.path.join(name))?;
-        if is_reparse_point(&found) || !found.is_file() {
+        let found = entries::look_at(&self.child(name)?)?;
+        if found.is_link || found.is_folder {
             return Err(WriteError::Redirected(format!("{} is not a file of its own", name.to_string_lossy())));
         }
         Ok(())
@@ -161,13 +179,13 @@ impl Folder {
 
     /// Make a folder in this one. Takes its name and mode. Returns nothing, or why it was not made.
     pub fn make_dir(&self, name: &OsStr, _mode: u32) -> io::Result<()> {
-        fs::create_dir(self.path.join(name))
+        fs::create_dir(self.child(name)?)
     }
 
     /// Move an entry of this folder into another folder under a name, replacing what is there.
     /// Takes the entry, the folder and the name. Returns nothing, or why it was not moved.
     pub fn rename_to(&self, entry: &OsStr, folder: &Folder, name: &OsStr) -> io::Result<()> {
-        fs::rename(self.path.join(entry), folder.path.join(name))
+        fs::rename(self.child(entry)?, folder.child(name)?)
     }
 
     /// Rename an entry of this folder without replacing what has the new name. Takes the entry and
@@ -176,7 +194,7 @@ impl Folder {
     pub fn rename_no_replace(&self, entry: &OsStr, name: &OsStr) -> io::Result<()> {
         use std::os::windows::ffi::OsStrExt;
         let wide = |path: PathBuf| path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<u16>>();
-        let (from, to) = (wide(self.path.join(entry)), wide(self.path.join(name)));
+        let (from, to) = (wide(self.child(entry)?), wide(self.child(name)?));
         // SAFETY: both strings are NUL-terminated locals that outlive the call.
         let moved = unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileExW(from.as_ptr(), to.as_ptr(), 0) };
         if moved == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
@@ -185,13 +203,13 @@ impl Folder {
     /// Copy an entry of this folder into another folder under a name, keeping times. Takes the
     /// entry, the folder and the name. Returns whether it was a folder, or why it was not copied.
     pub fn copy_into(&self, entry: &OsStr, folder: &Folder, name: &OsStr) -> io::Result<bool> {
-        copy_path(&self.path.join(entry), &folder.path.join(name))
+        copy_path(&self.child(entry)?, &folder.child(name)?)
     }
 
     /// Remove an entry of this folder, and everything under it when it is a folder. Takes the
     /// entry. Returns nothing, or why it was not removed.
     pub fn remove(&self, entry: &OsStr) -> io::Result<()> {
-        let path = self.path.join(entry);
+        let path = self.child(entry)?;
         if fs::symlink_metadata(&path)?.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
     }
 }
@@ -208,7 +226,7 @@ fn copy_path(from: &Path, to: &Path) -> io::Result<bool> {
             let child = child?;
             copy_path(&child.path(), &to.join(child.file_name()))?;
         }
-        hold(to)?.set_times(times)?;
+        entries::open_entry(to, FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, OTHERS_MAY_READ_AND_WRITE, ENTRY_ITSELF)?.set_times(times)?;
         return Ok(true);
     }
     fs::copy(from, to)?;

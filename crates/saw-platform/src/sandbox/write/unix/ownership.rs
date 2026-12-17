@@ -8,14 +8,17 @@ use std::path::Path;
 
 use super::{c_name, checked};
 
+/// An account, by its user id.
+pub type Account = u32;
+
 /// Name the account that owns an entry itself.
-pub fn owner_of(path: &Path) -> io::Result<u32> {
+pub fn owner_of(path: &Path) -> io::Result<Account> {
     Ok(fs::symlink_metadata(path)?.uid())
 }
 
 /// Give an entry itself back to the account `owner_of` named.
-pub fn give_to(path: &Path, owner: u32) -> io::Result<()> {
-    lchown(path, Some(owner), None)
+pub fn give_to(path: &Path, owner: &Account) -> io::Result<()> {
+    lchown(path, Some(*owner), None)
 }
 
 /// Give an entry itself to the machine's administrator, its group included.
@@ -34,8 +37,8 @@ pub fn open_to_its_owner(path: &Path) -> io::Result<()> {
 }
 
 /// Tell whether an account owns a folder itself and may remove what is in it.
-pub fn reachable_by(path: &Path, owner: u32) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|found| found.uid() == owner && found.mode() & 0o200 != 0)
+pub fn reachable_by(path: &Path, owner: &Account) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|found| found.uid() == *owner && found.mode() & 0o200 != 0)
 }
 
 /// Set an entry's own mode. A link at the name is refused where the system cannot change a link's.

@@ -30,7 +30,7 @@ mod probe {
         json!(text.as_bytes())
     }
 
-    fn held_answer(held: &Folder, op: &Value, env: &Environment) -> Value {
+    fn held_answer(held: &mut Folder, op: &Value, env: &Environment) -> Value {
         match op[0].as_str().unwrap_or_default() {
             "owned_by" => done(held.owned_by(env), |owner| json!(match owner { Holder::Root => "root", Holder::Operator => "self", Holder::Other => "other" })),
             "device" => done(held.device(), |device| json!(device)),
@@ -90,14 +90,14 @@ mod probe {
             "set_immutable" => scripted_flag_change(request, true),
             "clear_immutable" => scripted_flag_change(request, false),
             "owner_of" => done(write::owner_of(&target), |uid| json!(uid)),
-            "give_to" => done(write::give_to(&target, owner), |()| Value::Null),
+            "give_to" => done(write::give_to(&target, &owner), |()| Value::Null),
             "give_to_root" => done(write::give_to_root(&target), |()| Value::Null),
             "close_to_writes" => done(write::close_to_writes(&target), |()| Value::Null),
             "open_to_its_owner" => done(write::open_to_its_owner(&target), |()| Value::Null),
-            "reachable_by" => json!(write::reachable_by(&target, owner)),
+            "reachable_by" => json!(write::reachable_by(&target, &owner)),
             "hold_entry" => done(write::hold_entry(&target, request["is_folder"].as_bool().unwrap_or_default()), |_| Value::Null),
             "held" => match write::hold(&target) {
-                Ok(held) => json!(request["ops"].as_array().into_iter().flatten().map(|op| held_answer(&held, op, env)).collect::<Vec<_>>()),
+                Ok(mut held) => json!(request["ops"].as_array().into_iter().flatten().map(|op| held_answer(&mut held, op, env)).collect::<Vec<_>>()),
                 Err(_) => json!("failed"),
             },
             _ => json!("unknown"),
