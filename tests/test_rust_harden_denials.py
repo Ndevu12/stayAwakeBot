@@ -388,8 +388,8 @@ def _real_acknowledgement():
                      and _private_account_database_works(),
                      "needs cargo on Linux, not root, no writable install prefix, no live code running, and user namespaces")
 class HardenCommandMatchesMain(HostDenialActsCase):
-    """The whole commands, on prepared homes whose `saw watch` folder is unreadable, each side run
-    under an account database that names the prepared home as the account's home."""
+    """The whole commands, on prepared homes with an unreadable `saw watch` folder, each side run
+    with the prepared home as the account's home."""
 
     @classmethod
     def setUpClass(cls):
