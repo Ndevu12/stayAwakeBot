@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_git::global_settings_writes::{remove_global_section, replace_all_global, set_global, unset_global_template_folder};
+use saw_git::global_settings_writes::{remove_global_section, replace_all_global, set_global, set_global_when_changed, unset_global_template_folder};
 use saw_git::hook_folders::answers_inside_a_repository;
 use saw_git::hook_scripts::EVENTS;
 use saw_git::hook_settings::{hooks_path_git_uses, settings_hook_state, HooksPathSetting, SettingsHookState};
@@ -20,7 +20,7 @@ use crate::host::mechanism::git_hooks::{settings_command, SawsHookInstall};
 /// Set git to give new clones saw's template folder. Tells whether git did it.
 pub fn give_new_clones_saws_template(context: &Installing<'_>) -> bool {
     let template = context.account.saws_template_folder().display().to_string();
-    set_global(context.account.git, "init.templateDir", &template)
+    set_global_when_changed(context.account.git, "init.templateDir", &template)
 }
 
 /// Stop git giving new clones saw's template folder. Tells whether git did it.
