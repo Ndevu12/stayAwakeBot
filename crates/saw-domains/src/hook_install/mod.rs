@@ -2,6 +2,7 @@
 //! for `saw hook uninstall`, writing what main writes, in the order main writes it.
 
 mod git_settings;
+mod keep_current;
 mod outcome;
 mod put_back;
 mod record;
@@ -23,7 +24,8 @@ use saw_platform::sandbox::stores::Stores;
 
 use crate::hook_posture::HookAccount;
 
-pub use outcome::{lines, Action, DIM, OK, WARN};
+pub use keep_current::keep_current;
+pub use outcome::{lines, Action, DIM, OK, UNVERIFIED, WARN};
 pub use repairing::{repair_hooks, Repairing, NOTHING_TO_REPAIR};
 pub use repositories::{repositories_named_by, Named};
 pub use settling::{settle_hooks, Settling};

@@ -37,8 +37,7 @@ class TheHookJudgesTheRepositoryOnTheEngine(GitSandbox):
         """Run main's hook for an event in a repository. Returns its exit status and what it printed."""
         err = io.StringIO()
         pointed_home = {**environment_for(self.home("main")), **(extra or {})}
-        with mock.patch.dict(os.environ, pointed_home), contextlib.chdir(repo), contextlib.redirect_stderr(err), \
-                mock.patch.object(hook, "_bring_up_to_date", lambda: None):
+        with mock.patch.dict(os.environ, pointed_home), contextlib.chdir(repo), contextlib.redirect_stderr(err):
             status = hook.run_event(event, list(args))
         return status, err.getvalue()
 

@@ -23,6 +23,9 @@ const MOST_FINDINGS_NAMED: usize = 5;
 /// The most characters a finding's place shows.
 const PLACE_LIMIT: usize = 300;
 
+/// The most characters a problem shows.
+const PROBLEM_LIMIT: usize = 300;
+
 /// The repository a hook reports on: as shown, quoted for a shell, and whether its lines are coloured.
 pub struct HookReport<'r> {
     pub shown: &'r str,
@@ -57,6 +60,22 @@ impl HookReport<'_> {
     /// Give the line saying the scan did not finish.
     pub fn did_not_finish(&self) -> String {
         format!("{}\n", self.at("warn", &format!("\u{26a0}  {BRAND}: the scan did not finish, so this repository is not known to be clean. Run `saw scan` in this repository.")))
+    }
+
+    /// Give the line naming the hooks brought up to date in the repository a hook runs in.
+    pub fn brought_up_to_date(&self, hooks: &[String]) -> String {
+        format!("{}\n", self.at("dim", &format!("{BRAND}: brought this repository's hooks up to date ({})", hooks.join(", "))))
+    }
+
+    /// Give the line naming the hooks that could not be brought up to date.
+    pub fn not_brought_up_to_date(&self, hooks: &[String]) -> String {
+        format!("{}\n", self.at("warn", &format!("{BRAND}: could not bring {} up to date here; run `saw hook repair`", hooks.join(", "))))
+    }
+
+    /// Give the line saying the repository's hooks could not be brought up to date, with the problem.
+    pub fn hooks_not_brought_up_to_date(&self, problem: &str) -> String {
+        let problem = plain(&SurrogateText::from(problem), PROBLEM_LIMIT);
+        format!("{}\n", self.at("warn", &format!("{BRAND}: could not bring this repository's hooks up to date \u{2014} {problem}")))
     }
 
     /// Give what a scan's result comes to and its lines, naming the given findings of an infected
