@@ -1,7 +1,7 @@
 //! `saw govern`: the command line it accepts.
 
 mod apply;
-mod classify;
+pub mod classify;
 mod install;
 mod let_in;
 mod prepare;

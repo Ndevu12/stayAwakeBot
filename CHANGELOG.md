@@ -27,6 +27,7 @@ reader, not the mechanism or the weakness it closed.
   main writes and printing main's report, and for install its `--json` document.
 - The Rust build runs `saw hook repair`, putting saw's hooks back as main does and printing main's report or
   its `--json` document.
+- The Rust build runs `saw govern classify`, with `--json` and `--serve`, answering every command line as main does.
 - The Rust build's `saw hook run` first brings the repository's saw hooks up to date, as main's does.
 - The Rust build's `saw harden` puts saw's git hooks in place as main does, and says when a hook was
   changed or the `saw` the hooks call is gone.
