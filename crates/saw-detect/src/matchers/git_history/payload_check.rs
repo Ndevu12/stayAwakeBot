@@ -66,20 +66,25 @@ impl<'a> MergePayloadCheck<'a> {
         Ok(MergePayloadCheck { content, scripts, left_out: left_out.iter().cloned().collect(), corroborators })
     }
 
-    /// Tell whether a parent wrote the text a signature matched, in a file of the kind the signature
-    /// reads. Takes the parents' answers, the matched text, the files to ask about and the name of
-    /// that choice. Returns the answer, or what could not be read.
-    fn written_by_a_parent(parents: &ParentsWrote<'_>, matched: &SurrogateText, scope: Scope<'_>, key: &str) -> Result<bool, Unread> {
+    /// Tell whether the text a signature matched was written elsewhere, in a file of the kind the signature reads.
+    fn written_by(written_elsewhere: &dyn Fn(&SurrogateText, Scope<'_>, &str) -> Result<bool, Unread>, matched: &SurrogateText, scope: Scope<'_>, key: &str) -> Result<bool, Unread> {
         let blank = matched.code_points().iter().all(|point| char::from_u32(*point).is_some_and(is_space));
-        Ok(!blank && parents.holds(matched, scope, key)?)
+        Ok(!blank && written_elsewhere(matched, scope, key)?)
     }
 
+    /// Name the known payload a commit wrote into a file that its parent's version, if any, did not hold.
+    pub fn payload_written(&self, path: &str, written: &str, before: Option<&str>) -> Result<Option<Signature>, HistoryError> {
+        let mut earlier = || Ok(before.map(String::from).into_iter().collect());
+        self.judge(path, written, &mut earlier, &|_, _, _| Ok(false))
+    }
+
+    /// Name the known payload a version of a file holds that no earlier version holds and that was not written elsewhere.
     fn judge(
         &self,
         path: &str,
         merged: &str,
         earlier: &mut dyn FnMut() -> Result<Vec<String>, HistoryError>,
-        parents: &ParentsWrote<'_>,
+        written_elsewhere: &dyn Fn(&SurrogateText, Scope<'_>, &str) -> Result<bool, Unread>,
     ) -> Result<Option<Signature>, HistoryError> {
         let folders: Vec<&str> = path.split('/').collect();
         if folders[..folders.len() - 1].iter().any(|folder| self.left_out.contains(*folder)) {
@@ -111,7 +116,7 @@ impl<'a> MergePayloadCheck<'a> {
             let accepts = |relative: &str| globs_ok(relative, signature);
             let scope: Scope<'_> = if signature.get("file_globs").is_some_and(Value::is_truthy) { Some(&accepts) } else { None };
             let matched = SurrogateText::Text(found.as_str().to_string());
-            if !held_before.contains(&signature.id()) && !Self::written_by_a_parent(parents, &matched, scope, &signature.id())? {
+            if !held_before.contains(&signature.id()) && !Self::written_by(written_elsewhere, &matched, scope, &signature.id())? {
                 return Ok(Some((*signature).clone()));
             }
         }
@@ -124,7 +129,7 @@ impl<'a> MergePayloadCheck<'a> {
             }
         }
         for (command, signature, matched) in &run {
-            if !ran_before.contains(&command.code_points()) && !Self::written_by_a_parent(parents, matched, Some(&a_manifest), "package.json")? {
+            if !ran_before.contains(&command.code_points()) && !Self::written_by(written_elsewhere, matched, Some(&a_manifest), "package.json")? {
                 return Ok(Some((*signature).clone()));
             }
         }
@@ -142,6 +147,6 @@ impl PayloadCheck for MergePayloadCheck<'_> {
         earlier: &mut dyn FnMut() -> Result<Vec<String>, HistoryError>,
         parents: &ParentsWrote<'_>,
     ) -> Result<Option<Signature>, HistoryError> {
-        self.judge(path, merged, earlier, parents)
+        self.judge(path, merged, earlier, &|matched, scope, key| parents.holds(matched, scope, key))
     }
 }

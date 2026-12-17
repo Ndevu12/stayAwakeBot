@@ -85,6 +85,9 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
     if let Some(note) = notes::payload_merge_note(&judgement.findings) {
         judgement.notes.push(note.into());
     }
+    if let Some(note) = notes::payload_commit_note(&judgement.findings) {
+        judgement.notes.push(note.into());
+    }
     if let Some(found) = evidence.checkout {
         checkout::judge_checkout(found, &mut judgement);
     }

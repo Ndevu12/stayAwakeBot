@@ -1,8 +1,11 @@
 //! The evil-merge detector: matches merge commits that brought in content beyond a clean merge of
 //! their parents, where no review of either parent shows it.
 
+mod commit_payloads;
 mod findings;
 mod payload_check;
+
+pub use commit_payloads::COMMIT_PAYLOAD_VECTOR;
 
 pub use findings::unchecked_note;
 pub use payload_check::MergePayloadCheck;
@@ -173,6 +176,9 @@ impl Matcher for GitHistoryMatcher {
                 continue;
             };
             findings.push(finding);
+        }
+        if let (Some(check), None) = (&payload_check, &view.merge_scope) {
+            findings.extend(commit_payloads::commit_payload_findings(history, check, &self.limits, target)?);
         }
         if let (Some(replay), Some(signature)) = (&replay, signatures.iter().find(|signature| signature.text("kind") == Some("collision-attack-object"))) {
             findings.extend(replay.collision_attacks().iter().map(|oid| findings::collision_attack_finding(signature, oid)));

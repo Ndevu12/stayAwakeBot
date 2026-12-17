@@ -26,7 +26,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 pub use borrowed::Borrowed;
 
-use crate::history::reads::{Entry, HistoryReads, ObjectReads, Replay, ReplayError};
+use crate::history::reads::{AddedHunk, Entry, HistoryReads, ObjectReads, Replay, ReplayError, WrittenVersion};
 
 /// One repository git is asked about, the git that answers and the pass it runs in.
 pub struct GitRepo<'a> {
@@ -116,6 +116,14 @@ impl ObjectReads for GitRepo<'_> {
         commits::added_text(self, base, target, path)
     }
 
+    fn added_hunks(&self, base: &str, target: &str, path: &SurrogateText) -> Option<Vec<AddedHunk>> {
+        commits::added_hunks(self, base, target, path)
+    }
+
+    fn merged_with_base(&self, ours: &str, base: &str, theirs: &str) -> Option<String> {
+        commits::merged_with_base(self, ours, base, theirs)
+    }
+
     fn entry_at(&self, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>> {
         trees::entry_at(self, treeish, path)
     }
@@ -179,6 +187,10 @@ impl HistoryReads for GitHistory<'_> {
 
     fn merge_commits(&self) -> Option<Vec<String>> {
         commits::merge_commits(&self.objects)
+    }
+
+    fn written_versions(&self) -> Option<Vec<WrittenVersion>> {
+        commits::written_versions(&self.objects)
     }
 
     fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError> {

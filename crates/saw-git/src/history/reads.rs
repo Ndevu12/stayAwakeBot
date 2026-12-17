@@ -27,11 +27,36 @@ impl Entry {
     }
 }
 
-/// The tree a clean 3-way merge of two commits writes, and the paths where it conflicted.
+/// The blob ids a conflicted path holds in the merge base, ours and theirs, None where that version has no file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConflictVersions {
+    pub base: Option<String>,
+    pub ours: Option<String>,
+    pub theirs: Option<String>,
+}
+
+/// The lines a diff adds in one place: the 0-based range of old lines they replace, and the lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedHunk {
+    pub old_start: usize,
+    pub old_end: usize,
+    pub lines: Vec<String>,
+}
+
+/// One file version a commit that is not a merge wrote: the commit, the path, its blob and the blob its parent held there, None for none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WrittenVersion {
+    pub commit: String,
+    pub path: SurrogateText,
+    pub blob: String,
+    pub before: Option<String>,
+}
+
+/// The tree a clean 3-way merge of two commits writes, and each path where it conflicted with its versions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoMerge {
     pub tree: String,
-    pub conflicted: BTreeSet<SurrogateText>,
+    pub conflicted: BTreeMap<SurrogateText, ConflictVersions>,
 }
 
 /// Reads the objects one repository holds. Each read answers None where git could not answer.
@@ -46,6 +71,12 @@ pub trait ObjectReads {
     /// Read the lines the diff from a base to a target adds to a path. Takes the base, the target
     /// and the path. Returns the added lines joined by newlines, or None.
     fn added_text(&self, base: &str, target: &str, path: &SurrogateText) -> Option<String>;
+
+    /// Read the hunks the diff from a base to a target adds to a path, in order, None when git could not answer.
+    fn added_hunks(&self, base: &str, target: &str, path: &SurrogateText) -> Option<Vec<AddedHunk>>;
+
+    /// Merge three blobs, ours, base and theirs, each conflict printed with its base lines, None when git could not answer.
+    fn merged_with_base(&self, ours: &str, base: &str, theirs: &str) -> Option<String>;
 
     /// Read the entry a commit or tree holds at a path. Takes the commit or tree and the path.
     /// Returns None when git could not answer, else the path's own entry, the submodule's entry
@@ -118,6 +149,9 @@ pub trait HistoryReads {
     /// List the merges that changed what their first parent holds, on every branch, tag and
     /// fetched branch. Returns their ids, newest first, or None.
     fn merge_commits(&self) -> Option<Vec<String>>;
+
+    /// List each file version the commits that are not merges wrote, on every branch, tag and fetched branch, None when git could not answer.
+    fn written_versions(&self) -> Option<Vec<WrittenVersion>>;
 
     /// Make a repository saw owns over this one's objects. Returns it, or why it was not made.
     fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError>;

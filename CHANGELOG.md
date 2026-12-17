@@ -69,6 +69,10 @@ reader, not the mechanism or the weakness it closed.
   already had or brought in new files. (#2081)
 - A history scan no longer changes the timestamps of the scanned repository's object files.
 - A history scan reports an object the repository stores that git refuses as part of a known SHA-1 collision attack.
+- In the Rust build, a merge commit is judged the same way whatever its file names. A conflict resolution that writes a
+  line none of the conflict's versions holds, or edits lines git merged cleanly, is flagged for review.
+- In the Rust build, a commit that wrote a known payload is reported as critical on its own, at any file name, even when
+  a later commit removed it. Run `saw fix amend` to take it out.
 
 ## [0.20.1] - 2026-12-08
 

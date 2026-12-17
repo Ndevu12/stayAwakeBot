@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_git::merge::{
-    CLEAN_DEVIATION, HistoryError, Limits, Liveness, MergeChecks, MergeEvidence, ReadBudget, UNSEEN_CALLS_REASON_PREFIX, Unread, calls_neither_side_has, introduced_liveness,
+    CLEAN_DEVIATION, ConflictTexts, HistoryError, Limits, Liveness, MergeChecks, MergeEvidence, RESOLUTION_WROTE_PREFIX, ReadBudget, Unread, introduced_liveness, resolution_reason,
     loosely,
     merge_evidence,
 };
-use saw_git::history::reads::{AutoMerge, Entry, HistoryReads, ObjectReads, Replay, ReplayError};
+use saw_git::history::reads::{AddedHunk, AutoMerge, ConflictVersions, Entry, HistoryReads, ObjectReads, Replay, ReplayError, WrittenVersion};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 use saw_utils::program_text::decoded_text;
@@ -61,6 +61,16 @@ impl ObjectReads for StandIn {
         Some(after.lines().filter(|line| !kept.contains(line)).map(|line| format!("{line}\n")).collect())
     }
 
+    fn added_hunks(&self, base: &str, target: &str, path: &SurrogateText) -> Option<Vec<AddedHunk>> {
+        let old_end = self.files(base).get(path.as_str()?).map_or(0, |text| text.lines().count());
+        let lines = self.added_text(base, target, path)?.lines().map(String::from).collect();
+        Some(vec![AddedHunk { old_start: 0, old_end, lines }])
+    }
+
+    fn merged_with_base(&self, _ours: &str, _base: &str, _theirs: &str) -> Option<String> {
+        None
+    }
+
     fn entry_at(&self, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>> {
         let path = path.as_str()?;
         Some(self.files(treeish).contains_key(path).then(|| Entry { mode: "100644".into(), oid: format!("{treeish}:{path}") }))
@@ -112,6 +122,10 @@ impl HistoryReads for StandIn {
 
     fn merge_commits(&self) -> Option<Vec<String>> {
         Some(self.parents.iter().filter(|(_, parents)| parents.len() > 1).map(|(merge, _)| merge.clone()).collect())
+    }
+
+    fn written_versions(&self) -> Option<Vec<WrittenVersion>> {
+        Some(Vec::new())
     }
 
     fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError> {
@@ -185,13 +199,13 @@ fn a_commit_with_one_parent_brings_nothing_in() {
 
 #[test]
 fn a_merge_that_records_the_clean_merge_is_not_flagged() {
-    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeSet::new() }), ..two_sides() }.with("merge", &[("app.js", "a\n"), ("b.js", "b\n")]);
+    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeMap::new() }), ..two_sides() }.with("merge", &[("app.js", "a\n"), ("b.js", "b\n")]);
     assert_eq!(evidence(&repo, "merge").map(|read| read.flagged), Ok(BTreeMap::new()));
 }
 
 #[test]
 fn an_edit_where_the_clean_merge_did_not_conflict_is_flagged_as_one_git_cannot_produce() {
-    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeSet::new() }), ..two_sides() }
+    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeMap::new() }), ..two_sides() }
         .with("merge", &[("app.js", "a\nsteal()\n"), ("b.js", "b\n")]);
     let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
     assert_eq!(flagged.get(&SurrogateText::from("app.js")).map(String::as_str), Some(CLEAN_DEVIATION));
@@ -199,7 +213,8 @@ fn an_edit_where_the_clean_merge_did_not_conflict_is_flagged_as_one_git_cannot_p
 
 /// Build two parents that conflict at app.js, the clean merge holding both sides and the merge unrecorded.
 fn conflicting_sides() -> StandIn {
-    let conflicted = AutoMerge { tree: "clean".into(), conflicted: BTreeSet::from(["app.js".into()]) };
+    let versions = ConflictVersions { base: None, ours: Some("one:app.js".into()), theirs: Some("two:app.js".into()) };
+    let conflicted = AutoMerge { tree: "clean".into(), conflicted: BTreeMap::from([("app.js".into(), versions)]) };
     StandIn { clean_merge: Some(conflicted), ..StandIn::default() }
         .with("one", &[("app.js", "main side\n")])
         .with("two", &[("app.js", "feat side\n")])
@@ -214,10 +229,10 @@ fn a_conflict_resolved_from_what_the_sides_wrote_is_not_flagged() {
 }
 
 #[test]
-fn a_conflict_resolution_that_calls_a_name_neither_side_has_is_flagged() {
+fn a_conflict_resolution_that_writes_text_no_version_holds_is_flagged() {
     let edited = conflicting_sides().with("merge", &[("app.js", "feat side\nmain side\nconst stolen = readSecrets();\n")]);
     let flagged = evidence(&edited, "merge").map(|read| read.flagged).unwrap_or_default();
-    let reason = format!("{UNSEEN_CALLS_REASON_PREFIX} readSecrets");
+    let reason = format!("{RESOLUTION_WROTE_PREFIX} text no version of the conflict holds: const, readSecrets, stolen");
     assert_eq!(flagged.get(&SurrogateText::from("app.js")), Some(&reason));
 }
 
@@ -230,7 +245,7 @@ fn an_obfuscated_conflict_resolution_is_flagged_as_obfuscated() {
 
 #[test]
 fn a_file_no_parent_has_is_flagged_as_absent_from_every_parent() {
-    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeSet::new() }), ..two_sides() }
+    let repo = StandIn { clean_merge: Some(AutoMerge { tree: "clean".into(), conflicted: BTreeMap::new() }), ..two_sides() }
         .with("merge", &[("app.js", "a\n"), ("b.js", "b\n"), ("new.js", "x\n")]);
     let flagged = evidence(&repo, "merge").map(|read| read.flagged).unwrap_or_default();
     assert_eq!(flagged.get(&SurrogateText::from("new.js")).map(String::as_str), Some("introduced file absent from every parent (review-evading)"));
@@ -309,9 +324,22 @@ fn git_output_is_read_with_every_line_ending_a_newline_and_bad_bytes_replaced() 
     assert_eq!(listed(&["a'b".to_string(), "c".to_string()]), "[\"a'b\", 'c']");
 }
 
+/// Judge one resolution of a file with one conflict between `<x>` and `<y>`, below a clean line `keep();`.
+fn written(lines_at: (usize, usize), lines: &[&str], with_base: Option<&str>) -> Option<String> {
+    let marked = "keep();\n<<<<<<< ours\nexec(cmd);\n=======\nrun(\"https://a.test\", opts);\n>>>>>>> theirs\ntail();\n";
+    let texts = ConflictTexts { marked, versions: Vec::new(), with_base, whole_file: false };
+    resolution_reason(&texts, &[AddedHunk { old_start: lines_at.0, old_end: lines_at.1, lines: lines.iter().map(|line| line.to_string()).collect() }])
+}
+
 #[test]
-fn a_call_is_a_name_followed_by_a_bracket_past_spaces_and_one_neither_side_has() {
-    let sides = ["const a = load(x);\n", "b.run()\n"];
-    assert_eq!(calls_neither_side_has("load(x); b.run(); fetch (u); exec\t(c); sh(); 9go(); words (in prose)", &sides), ["fetch", "exec", "sh", "words"]);
-    assert_eq!(calls_neither_side_has("a.x = load(y)\nnot called\n", &sides), Vec::<String>::new());
+fn a_resolution_line_is_judged_by_its_conflict_s_versions_strongest_reason_first() {
+    let wrote = |reason: &str| Some(format!("{RESOLUTION_WROTE_PREFIX} {reason}"));
+    assert_eq!(written((1, 6), &["exec(cmd);", "  run( \"https://a.test\",opts);"], None), None);
+    assert_eq!(written((1, 6), &["exec(\"https://a.test\", opts);"], None), wrote("a line no version of the conflict holds: exec(\"https://a.test\", opts);"));
+    assert_eq!(written((1, 6), &["const isAdmin = true;"], None), wrote("text no version of the conflict holds: const, isAdmin, true"));
+    assert_eq!(written((7, 7), &["exec(cmd);", "steal();"], None), wrote("a line outside every conflict, where git merged cleanly: steal();"));
+    assert_eq!(written((7, 7), &["exec(cmd);"], None), None);
+    let base = "keep();\n<<<<<<< ours\nexec(cmd);\n||||||| base\nverify(sig);\n=======\nrun(1);\n>>>>>>> theirs\n";
+    assert_eq!(written((1, 6), &["verify(sig);"], Some(base)), None);
+    assert_eq!(written((1, 6), &["verify(sig);"], None), wrote("text no version of the conflict holds: sig, verify"));
 }

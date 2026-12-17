@@ -2,6 +2,7 @@
 //! objects or reading them in place.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,8 @@ use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
 use crate::history::copied_store::{CopyFailure, CopyLimits, copy_every_object};
 use crate::history::shared_copies::SharedCopies;
-use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
+use crate::history::reads::{AutoMerge, ConflictVersions, ObjectReads, Replay, ReplayError};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
 use crate::{self as git, Request};
 use saw_platform::sandbox::scratch::Scratch;
@@ -221,7 +223,19 @@ impl Borrowed<'_> {
         if !matches!(tree.len(), 40 | 64) || !tree.chars().all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch)) {
             return None;
         }
-        let conflicted = fields.take_while(|path| !path.is_empty()).map(decoded).collect();
+        let mut conflicted: BTreeMap<SurrogateText, ConflictVersions> = BTreeMap::new();
+        for staged in fields.take_while(|field| !field.is_empty()) {
+            let at = staged.iter().position(|byte| *byte == b'\t')?;
+            let words: Vec<String> = decoded_text(&staged[..at]).split(' ').map(String::from).collect();
+            let [_, oid, stage] = &words[..] else { return None };
+            let versions = conflicted.entry(decoded(&staged[at + 1..])).or_default();
+            match stage.as_str() {
+                "1" => versions.base = Some(oid.clone()),
+                "2" => versions.ours = Some(oid.clone()),
+                "3" => versions.theirs = Some(oid.clone()),
+                _ => return None,
+            }
+        }
         Some(AutoMerge { tree, conflicted })
     }
 }

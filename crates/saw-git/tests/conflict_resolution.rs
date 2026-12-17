@@ -11,7 +11,7 @@ use std::path::Path;
 use saw_git::history::GitHistory;
 use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_git::merge::{HistoryError, Limits, MergeChecks, ParentsWrote, PayloadCheck, ReadBudget, UNSEEN_CALLS_REASON_PREFIX, merge_evidence};
+use saw_git::merge::{HistoryError, Limits, MergeChecks, ParentsWrote, PayloadCheck, ReadBudget, RESOLUTION_WROTE_PREFIX, merge_evidence};
 use saw_git::history::reads::HistoryReads;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
@@ -48,7 +48,8 @@ fn conflicted_names_that_differ_in_one_byte_stay_apart_and_are_found_in_each_par
     let changed = history.objects().changed_paths(&ours, &theirs, "AM").expect("the parents' changes are listed");
     let exact: BTreeSet<SurrogateText> = names.iter().map(|name| decoded(name)).collect();
     assert_eq!(changed, exact);
-    assert_eq!(merged.conflicted, exact);
+    assert_eq!(merged.conflicted.keys().cloned().collect::<BTreeSet<_>>(), exact);
+    assert!(merged.conflicted.values().all(|versions| versions.base.is_some() && versions.ours.is_some() && versions.theirs.is_some()));
     for name in &exact {
         for parent in [&ours, &theirs] {
             assert!(matches!(history.objects().entry_at(parent, name), Some(Some(_))), "{name:?} not found in {parent}");
@@ -72,7 +73,7 @@ fn a_clean_replay_names_no_conflicted_path() {
     let history = GitHistory::new(&repo, &git, None, &scratch);
     let replay = history.replay().unwrap_or_else(|_| panic!("no replay repository"));
     let merged = replay.merge_tree(&ours, &theirs).expect("git replays the merge");
-    assert_eq!(merged.conflicted, BTreeSet::new());
+    assert_eq!(merged.conflicted, BTreeMap::new());
     assert!(matches!(merged.tree.len(), 40 | 64), "{:?}", merged.tree);
 }
 
@@ -116,14 +117,28 @@ fn a_resolution_from_what_the_sides_wrote_is_clean_whatever_the_name() {
     assert_eq!(flagged_resolution("feat side\nmain side\n"), BTreeMap::new());
 }
 
-#[test]
-fn a_resolution_that_calls_what_neither_side_has_is_flagged_whatever_the_name() {
-    let reason = format!("{UNSEEN_CALLS_REASON_PREFIX} readSecrets");
-    let every: BTreeMap<SurrogateText, String> = RESOLVED_NAMES.iter().map(|name| (decoded(name), reason.clone())).collect();
-    assert_eq!(flagged_resolution("feat side\nmain side\nconst stolen = readSecrets();\n"), every);
+/// Read why one resolution recorded at every name is flagged, the same reason at each.
+fn flagged_everywhere(resolution: &str, reason: &str) {
+    let every: BTreeMap<SurrogateText, String> = RESOLVED_NAMES.iter().map(|name| (decoded(name), format!("{RESOLUTION_WROTE_PREFIX} {reason}"))).collect();
+    assert_eq!(flagged_resolution(resolution), every, "{resolution:?}");
 }
 
+#[test]
+fn a_resolution_that_writes_text_no_version_holds_is_flagged_whatever_the_name() {
+    flagged_everywhere("feat side\nmain side\nconst stolen = readSecrets();\n", "text no version of the conflict holds: const, readSecrets, stolen");
+    flagged_everywhere("feat side\nmain side\nconst isAdmin = true;\n", "text no version of the conflict holds: const, isAdmin, true");
+}
 
+#[test]
+fn a_resolution_that_recombines_its_versions_text_is_flagged_whatever_the_name() {
+    flagged_everywhere("side feat\n", "a line no version of the conflict holds: side feat");
+}
+
+#[test]
+fn a_resolution_that_takes_one_side_or_drops_both_is_clean_whatever_the_name() {
+    assert_eq!(flagged_resolution("feat side\n"), BTreeMap::new());
+    assert_eq!(flagged_resolution(""), BTreeMap::new());
+}
 
 /// Names every file it is asked about as carrying a payload.
 struct EveryFile;

@@ -26,6 +26,8 @@ pub struct Limits {
     pub parent_files: usize,
     /// The most texts looked for in what one merge's parents wrote.
     pub parent_searches: usize,
+    /// The most bytes read of the files commits wrote, in one scan.
+    pub written_bytes: u64,
 }
 
 impl Default for Limits {
@@ -38,6 +40,7 @@ impl Default for Limits {
             scan_files: 20_000,
             parent_files: 2_000,
             parent_searches: 64,
+            written_bytes: 512_000_000,
         }
     }
 }

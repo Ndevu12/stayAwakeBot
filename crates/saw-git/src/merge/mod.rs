@@ -6,20 +6,20 @@ mod carried;
 mod corroborate;
 mod liveness;
 mod parents_wrote;
-mod unseen_calls;
+mod written_lines;
 
 use std::collections::BTreeMap;
 
-use crate::history::reads::{HistoryReads, ObjectReads, Replay, ReplayError};
+use crate::history::reads::{ConflictVersions, HistoryReads, ObjectReads, Replay, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 pub use budget::{Limits, ReadBudget, Versions, read_versions};
 pub use carried::carried_payloads;
-pub use corroborate::{ABSENT_FROM_EVERY_PARENT, CLEAN_DEVIATION, LOADER_REASON_PREFIX, corroborated, file_text_at, stores_path};
+pub use corroborate::{ABSENT_FROM_EVERY_PARENT, CLEAN_DEVIATION, LOADER_REASON_PREFIX, PathMerge, corroborated, file_text_at, stores_path};
 pub use liveness::{Liveness, introduced_liveness};
 pub use parents_wrote::{ParentsWrote, Scope, loosely};
-pub use unseen_calls::{UNSEEN_CALLS_REASON_PREFIX, calls_neither_side_has};
+pub use written_lines::{ConflictTexts, RESOLUTION_WROTE_PREFIX, resolution_reason};
 
 /// Git could not read something a decision rests on. Holds what, named for the operator.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,7 +161,7 @@ fn flag<P>(
     merge: &str,
     parents: &[String],
     base_tree: &str,
-    conflicted: Option<&std::collections::BTreeSet<SurrogateText>>,
+    conflicted: Option<&BTreeMap<SurrogateText, ConflictVersions>>,
     checks: &MergeChecks<'_, P>,
     budget: &ReadBudget,
 ) -> Result<MergeEvidence<P>, HistoryError> {
@@ -170,8 +170,12 @@ fn flag<P>(
     };
     let mut evidence = MergeEvidence::default();
     for path in &deviating {
-        let path_conflicted = conflicted.is_none_or(|conflicted| conflicted.contains(path));
-        if let Some(reason) = corroborated(reads, base_tree, merge, path, parents, path_conflicted, checks)? {
+        let merged_at_path = match conflicted.map(|conflicted| conflicted.get(path)) {
+            None => PathMerge::Unknown,
+            Some(None) => PathMerge::Clean,
+            Some(Some(versions)) => PathMerge::Conflicted(versions),
+        };
+        if let Some(reason) = corroborated(reads, base_tree, merge, path, parents, merged_at_path, checks)? {
             evidence.flagged.insert(path.clone(), reason);
         }
     }

@@ -10,8 +10,20 @@ fn unread(path: &SurrogateText) -> Unread {
     Unread(path.with_surrogates_replaced())
 }
 
-use crate::merge::unseen_calls::{calls_neither_side_has, unseen_calls_reason};
+use crate::history::reads::ConflictVersions;
+use crate::merge::written_lines::{ConflictTexts, resolution_reason};
 use crate::merge::{HistoryError, MergeChecks, Unread};
+
+/// What git's own merge did at a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PathMerge<'a> {
+    /// It merged the path cleanly.
+    Clean,
+    /// It conflicted there, with these versions.
+    Conflicted(&'a ConflictVersions),
+    /// No merge was replayed: every path is read as conflicted against the parents' files.
+    Unknown,
+}
 
 /// Why a path that did not conflict yet differs from the clean merge is flagged.
 pub const CLEAN_DEVIATION: &str =
@@ -62,7 +74,7 @@ fn introduced(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &Surr
 }
 
 /// Decide whether one deviating path is corroborated as review-evading. Takes the reads, the clean
-/// merge's tree, the merge, the path, the parents, whether the clean merge conflicted there and the
+/// merge's tree, the merge, the path, the parents, what the clean merge did there and the
 /// checks. Returns the reason when corroborated, None otherwise, or why git could not read what the
 /// decision rests on.
 pub fn corroborated<P>(
@@ -71,7 +83,7 @@ pub fn corroborated<P>(
     merge: &str,
     path: &SurrogateText,
     parents: &[String],
-    conflicted: bool,
+    merged_at_path: PathMerge<'_>,
     checks: &MergeChecks<'_, P>,
 ) -> Result<Option<String>, HistoryError> {
     let mut stored_by_a_parent = false;
@@ -93,7 +105,7 @@ pub fn corroborated<P>(
             return Ok(Some(format!("{LOADER_REASON_PREFIX} {hit}")));
         }
     }
-    if !conflicted {
+    if merged_at_path == PathMerge::Clean {
         return Ok(Some(CLEAN_DEVIATION.to_string()));
     }
     for (baseline, added) in &pairs {
@@ -102,12 +114,36 @@ pub fn corroborated<P>(
             return Ok(Some(format!("obfuscated merge-introduced hunk: {reason}")));
         }
     }
-    let mut sides = Vec::with_capacity(parents.len());
-    for parent in parents {
-        let Some((_, text)) = file_text_at(reads, parent, path) else { return Err(unread(path).into()) };
-        sides.push(text);
-    }
-    let written: Vec<&str> = pairs.iter().map(|(_, added)| added.as_str()).collect();
-    let unseen = calls_neither_side_has(&written.join("\n"), &sides.iter().map(String::as_str).collect::<Vec<_>>());
-    Ok((!unseen.is_empty()).then(|| unseen_calls_reason(&unseen)))
+    written_reason(reads, base_tree, merge, path, parents, merged_at_path).map_err(HistoryError::from)
+}
+
+/// Judge the lines a conflicted path's resolution wrote against its conflict's versions, the path unread when git could not read them.
+fn written_reason(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &SurrogateText, parents: &[String], merged_at_path: PathMerge<'_>) -> Result<Option<String>, Unread> {
+    let blob = |oid: &Option<String>| match oid {
+        Some(oid) => reads.blob_text(oid).map(Some).ok_or_else(|| unread(path)),
+        None => Ok(None),
+    };
+    let (versions, with_base, whole_file) = match merged_at_path {
+        PathMerge::Conflicted(conflict) => {
+            let (ours, base, theirs) = (blob(&conflict.ours)?, blob(&conflict.base)?, blob(&conflict.theirs)?);
+            let with_base = match (&conflict.ours, &conflict.base, &conflict.theirs) {
+                (Some(ours), Some(base), Some(theirs)) => reads.merged_with_base(ours, base, theirs),
+                _ => None,
+            };
+            let whole_file = ours.is_none() || theirs.is_none() || [&ours, &theirs].into_iter().flatten().any(|text| text.contains('\0'));
+            (vec![ours, base, theirs].into_iter().flatten().collect::<Vec<String>>(), with_base, whole_file)
+        }
+        _ => {
+            let mut sides = Vec::with_capacity(parents.len());
+            for parent in parents {
+                let Some((_, text)) = file_text_at(reads, parent, path) else { return Err(unread(path)) };
+                sides.push(text);
+            }
+            (sides, None, true)
+        }
+    };
+    let Some((_, marked)) = file_text_at(reads, base_tree, path) else { return Err(unread(path)) };
+    let Some(hunks) = reads.added_hunks(base_tree, merge, path) else { return Err(unread(path)) };
+    let texts = ConflictTexts { marked: &marked, versions: versions.iter().map(String::as_str).collect(), with_base: with_base.as_deref(), whole_file };
+    Ok(resolution_reason(&texts, &hunks))
 }
