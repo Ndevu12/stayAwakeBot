@@ -124,8 +124,10 @@ class ServicesMatchMain(unittest.TestCase):
                    "allow": lambda: winlock.allow_writes(Path(case["path"]), case["sid"], run=run, binary=r"C:\icacls.exe"),
                    "give": lambda: winlock.give_to_administrators(Path(case["path"]), run=run, binary=r"C:\icacls.exe")}
             result = act[case["action"]]()
+            # The Rust build adds /L: icacls acts on a link itself, never what it points to.
+            on_the_link_itself = [[*argv, "/L"] for argv in seen]
             with self.subTest(case=case):
-                self.assertEqual(answer, [result, seen])
+                self.assertEqual(answer, [result, on_the_link_itself])
 
 
 if __name__ == "__main__":
