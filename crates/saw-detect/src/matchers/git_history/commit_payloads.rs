@@ -68,7 +68,7 @@ pub fn commit_payload_findings(history: &dyn HistoryReads, versions: &[WrittenVe
         let Some(signature) = carried.into_iter().find(|signature| !before.contains_key(&signature.id())) else { continue };
         let what = signature.get("shown_as").filter(|shown| shown.is_truthy()).map_or_else(|| signature.description(), |shown| shown.display_text());
         let mut finding = finding_of(signature, &FilePath::new(version.path.clone()));
-        (finding.severity, finding.confidence) = written[&signature.id()].clone();
+        (finding.severity, finding.confidence) = written[&signature.id()];
         finding.remediation = Remediation::Report;
         finding.vector = Some(COMMIT_PAYLOAD_VECTOR.to_string());
         finding.commit_sha = Some(version.commit.clone());

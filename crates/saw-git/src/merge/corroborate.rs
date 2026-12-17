@@ -72,6 +72,7 @@ fn introduced(reads: &dyn ObjectReads, base_tree: &str, merge: &str, path: &Surr
 
 /// Decide whether one deviating path is corroborated as review-evading, naming in `resolutions_unread`
 /// a conflict resolution git cannot read beside the other checks' answer.
+#[allow(clippy::too_many_arguments)]
 pub fn corroborated<P>(
     reads: &dyn ObjectReads,
     base_tree: &str,

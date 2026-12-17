@@ -104,8 +104,11 @@ impl HistoryReads for Stored {
     }
 }
 
-/// The verdicts a judgement of the stored versions gave, by blob: the signature ids named, or None for a version not read.
-struct Judged(BTreeMap<&'static str, Option<BTreeMap<String, (Severity, Confidence)>>>);
+/// The severity and confidence a judgement gave each signature it named, by id.
+type Named = BTreeMap<String, (Severity, Confidence)>;
+
+/// The verdicts a judgement of the stored versions gave, by blob: the signatures named, or None for a version not read.
+struct Judged(BTreeMap<&'static str, Option<Named>>);
 
 impl VersionVerdicts for Judged {
     fn verdict(&self, _path: &str, blob: &str) -> VersionVerdict {
@@ -175,7 +178,7 @@ fn a_payload_is_reported_at_the_severity_the_judgement_gave_it_never_a_fixed_cri
     let history = stored(&[("b1", "console.log(1);\n".to_string())], vec![version("c1", "b1", None)]);
     let mut found = CommitPayloads::default();
     commit_payload_findings(&history, &history.versions, &held_to, &Judged(BTreeMap::from([("b1", named_at(&[&id], Severity::Medium))])), &mut found);
-    let judged: Vec<(Severity, Confidence)> = found.findings.iter().map(|finding| (finding.severity, finding.confidence.clone())).collect();
+    let judged: Vec<(Severity, Confidence)> = found.findings.iter().map(|finding| (finding.severity, finding.confidence)).collect();
     assert_eq!(judged, vec![(Severity::Medium, Confidence::Confirmed)]);
 }
 

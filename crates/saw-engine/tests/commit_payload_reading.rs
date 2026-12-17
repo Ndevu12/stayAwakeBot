@@ -117,7 +117,7 @@ fn a_written_version_with_crlf_and_nul_bytes_is_judged_as_the_tree_scan_judges_i
 
 /// What a finding says of a signature: its id, severity and confidence.
 fn graded(finding: &Finding) -> (String, Severity, Confidence) {
-    (finding.signature_id.clone(), finding.severity, finding.confidence.clone())
+    (finding.signature_id.clone(), finding.severity, finding.confidence)
 }
 
 #[test]
