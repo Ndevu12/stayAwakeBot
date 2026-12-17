@@ -27,7 +27,7 @@ use super::agent_rules::AgentCheck;
 use super::editor_rules::EditorCheck;
 use super::kit_rules::KitCheck;
 use super::live_code::stop_live_code_here;
-use super::not_yet_rebuilt;
+use super::git_hooks::{hooks_run_saw, saws_hooks_altered, settle_git_hooks};
 use super::watch_schedule::{settle_watch, take_watch_back};
 use super::own_command::saw_through_sudo;
 use super::steps::{PutInPlaceSteps, TakeBackSteps};
@@ -94,7 +94,7 @@ impl PutInPlaceSteps for ThisMachine<'_> {
         apply_one(&self.acts, folder)
     }
     fn settle_hooks(&self) -> Option<HooksSettled> {
-        not_yet_rebuilt::settle_hooks()
+        settle_git_hooks(self.environment)
     }
     fn settle_watch(&self) -> Option<WatchSettled> {
         Some(with_watch_placing(self.environment, |placing| settle_watch(placing, &self.environment.home())))
@@ -109,10 +109,10 @@ impl PutInPlaceSteps for ThisMachine<'_> {
         agent_approvals::put_in_place(&AgentCheck { environment: self.environment }, &self.stores).ok()
     }
     fn hooks_altered(&self) -> bool {
-        not_yet_rebuilt::hooks_altered()
+        saws_hooks_altered(self.environment)
     }
     fn hooks_run_saw(&self) -> bool {
-        not_yet_rebuilt::hooks_run_saw()
+        hooks_run_saw(self.environment)
     }
     fn sudo_saw(&self) -> String {
         saw_through_sudo()

@@ -121,6 +121,12 @@ pub fn posture(account: &HookAccount<'_>, here: Option<&Path>) -> Posture {
     Posture { installed, events, via, disabled_by_env, problems }
 }
 
+/// Tell whether any file where git runs saw's hooks on this account is not what saw installs.
+pub fn any_hook_altered(account: &HookAccount<'_>) -> bool {
+    let folders: Vec<PathBuf> = hook_folders(account).into_iter().map(|(folder, _)| folder).collect();
+    !altered_hooks(account, &folders).is_empty()
+}
+
 /// Name the command that puts saw's hooks back, and the words a sentence names it with.
 fn put_back_command(recorded: bool) -> (&'static str, &'static str) {
     if recorded {
