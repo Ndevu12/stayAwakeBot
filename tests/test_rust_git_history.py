@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import unittest
 from contextlib import ExitStack, redirect_stderr
 from unittest import mock
@@ -19,7 +20,7 @@ from tests.support.git_history_cases import history_cases
 from tests.support.git_history_exact_names import EXACT_NAMES
 from tests.support.git_history_rebuild_changes import COMMIT_WROTE_PAYLOAD, RESOLUTION_WROTE
 from tests.support.gitrepo import GitSandbox
-from tests.support.rust_probe import ProbeCase
+from tests.support.rust_probe import ProbeCase, built_example
 
 _LIMITS = {
     "most_merges_checked": (git_history, "MOST_MERGES_CHECKED"),
@@ -190,15 +191,13 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
                 names.append(name)
         with mock.patch.dict(os.environ, {"TMPDIR": str(self.root)}):
             answers = self.probe(requests)
-        wrote_payloads = set()
         for name, request, answer, main in zip(names, requests, answers, expected):
             with self.subTest(case=name, exec_sink=request["exec_sink"]):
                 rebuilt, commit_payloads = _commit_payloads_apart(_stopped_alike(answer))
                 self.assertEqual(*_resolution_wrote_apart(name, rebuilt, _read_exactly(name, main)))
                 self.assertTrue(all((finding["severity"], finding["confidence"], finding["remediation"]) == ("critical", "confirmed", "report")
                                     for finding in commit_payloads), commit_payloads)
-                wrote_payloads |= {name} if commit_payloads else set()
-        self.assertEqual(wrote_payloads, COMMIT_WROTE_PAYLOAD)
+                self.assertEqual(commit_payloads, [])
         scanned = [main for main in expected if "error" not in main]
         found = {finding["signature_id"] for main in scanned for finding in main["findings"]}
         self.assertEqual(found, {"evil-merge", "evil-merge-loader", "evil-merge-payload"})
@@ -210,6 +209,29 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
         self.assertTrue({"new file(s) this merge added that neither side had",
                          "file(s) where this merge added lines neither side had",
                          "file(s) where this merge added lines neither side had, 1 of them new files"} <= openings, openings)
+    def test_the_engine_names_each_commit_that_wrote_a_payload(self):
+        """The engine takes each written version's verdict from its judgement of the stored versions, and names the
+        commit that wrote a payload on exactly the cases the rebuild lists."""
+        tool = built_example("saw-engine", "scan_local_probe")
+        config = self.root / "saw.yml"
+        config.write_text("{}\n")
+        home = self.root / "engine-home"
+        home.mkdir()
+        wrote_payloads = set()
+        for name, repo, _fields in history_cases(self):
+            request = {"patterns": [str(repo)], "config": str(config), "matchers": ["content", "npm-manifest", "git-history"],
+                       "exclude_dirs": sorted(ScanOptions().exclude_dirs), "date_findings": False, "registry": False,
+                       "history": False, "now": [0, 0]}
+            answer = subprocess.run([str(tool)], input=json.dumps(request), capture_output=True, text=True, check=True,
+                                    env={**os.environ, "HOME": str(home), "TMPDIR": str(self.root)})
+            found = [finding for result in json.loads(answer.stdout) for finding in result["findings"]
+                     if finding.get("vector") == "commit-payload"]
+            with self.subTest(case=name):
+                self.assertTrue(all((finding["severity"], finding["confidence"], finding["remediation"])
+                                    == ("critical", "confirmed", "report") for finding in found), found)
+            wrote_payloads |= {name} if found else set()
+        self.assertEqual(wrote_payloads, COMMIT_WROTE_PAYLOAD)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 //! that answer about a target of its shape, judges what they find, and adds what the target owes
 //! the operator.
 
+mod commit_payloads;
 mod concurrent;
 mod disclosures;
 mod git_not_run;
@@ -13,6 +14,7 @@ mod session;
 mod unknown_bareness;
 mod work;
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
@@ -89,6 +91,11 @@ impl LocalScan<'_> {
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
+        let stored = OnceCell::new();
+        let stored_rounds = || stored.get_or_init(|| self.stored_rounds(&planned.root)).as_ref();
+        if let Some(found) = self.commit_payloads(&target, &chosen, &planned.root, planned.is_repo(), &stored_rounds) {
+            commit_payloads::add_to(&mut evidence, found, &chosen);
+        }
         evidence.narrowed_to = planned.narrowed_to();
         evidence.changes_since = planned.changes_since.as_ref().map(|since| since.commit.clone());
         let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
@@ -103,7 +110,7 @@ impl LocalScan<'_> {
         }
         if planned.is_repo() && !planned.names_one_file() && self.options.history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
-            let Some(reading) = finished_before_deadline(|| self.history_reading(&planned.root)) else {
+            let Some(reading) = finished_before_deadline(|| self.history_reading(&planned.root, stored_rounds())) else {
                 judged.ran_out_of_time();
                 return judged;
             };

@@ -5,20 +5,14 @@ mod commit_payloads;
 mod findings;
 mod payload_check;
 
-pub use commit_payloads::COMMIT_PAYLOAD_VECTOR;
+pub use commit_payloads::{COMMIT_PAYLOAD_VECTOR, CommitPayloads, Recorded, VersionVerdict, VersionVerdicts, commit_payload_findings};
 
 pub use findings::unchecked_note;
-pub use payload_check::MergePayloadCheck;
+pub use payload_check::{MergePayloadCheck, PayloadSignatures};
 
 pub use saw_git::merge::Limits;
 
 use std::sync::{Arc, Mutex};
-
-use saw_git::history::reads::WrittenVersion;
-use commit_payloads::CommitPayloads;
-
-/// One read of the versions commits wrote: the repository's object store, the versions, the folders left out and what the read found.
-type CommitPayloadsRead = (String, Vec<WrittenVersion>, Vec<String>, CommitPayloads);
 
 use saw_git::history::reads::{HistoryReads, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateStr;
@@ -59,7 +53,6 @@ pub struct GitHistoryMatcher {
     corroborators: Corroborators,
     all_signatures: Vec<Signature>,
     limits: Limits,
-    commit_payloads_read: Mutex<Vec<CommitPayloadsRead>>,
     resolutions_judged: Mutex<Vec<(String, Arc<JudgedResolutions>)>>,
 }
 
@@ -68,7 +61,7 @@ impl GitHistoryMatcher {
     /// payload check holds fingerprints to, every signature of the database and the limits on what
     /// it checks and reads. Returns the matcher.
     pub fn new(analyze: AnalyzeDelta, corroborators: Corroborators, all_signatures: Vec<Signature>, limits: Limits) -> GitHistoryMatcher {
-        GitHistoryMatcher { analyze, corroborators, all_signatures, limits, commit_payloads_read: Mutex::default(), resolutions_judged: Mutex::default() }
+        GitHistoryMatcher { analyze, corroborators, all_signatures, limits, resolutions_judged: Mutex::default() }
     }
 
     /// Name the obfuscation in a merge-introduced hunk, none in vendored, minified or generated
@@ -79,20 +72,6 @@ impl GitHistoryMatcher {
             return Ok(None);
         }
         (self.analyze)(delta, baseline)
-    }
-
-    /// Read the versions commits wrote for known payloads, once for each object store, history and set of left-out folders the scan asks about again.
-    fn commit_payloads_of(&self, history: &dyn HistoryReads, store: Option<String>, versions: Vec<WrittenVersion>, check: &MergePayloadCheck<'_>, left_out: &[String]) -> Result<CommitPayloads, MatcherError> {
-        let Some(store) = store else {
-            return commit_payloads::commit_payload_findings(history, &versions, check, &self.limits);
-        };
-        let mut read = self.commit_payloads_read.lock().expect("the reads are never poisoned");
-        if let Some((_, _, _, known)) = read.iter().find(|(held_in, known, folders, _)| *held_in == store && *known == versions && folders == left_out) {
-            return Ok(known.clone());
-        }
-        let found = commit_payloads::commit_payload_findings(history, &versions, check, &self.limits)?;
-        read.push((store, versions, left_out.to_vec(), found.clone()));
-        Ok(found)
     }
 
     /// Give the conflict resolutions judged in an object store, none yet for a store first seen.
@@ -121,6 +100,12 @@ fn evil_merge_signatures(signatures: &[Signature]) -> Vec<(String, &Signature)> 
     kept
 }
 
+/// Give the evil-merge signature that grades a known payload a merge or a commit wrote, None when the database has none and no such payload is checked.
+pub fn payload_merge_signature(signatures: &[Signature]) -> Option<&Signature> {
+    let graded = evil_merge_signatures(signatures);
+    graded.into_iter().map(|(_, signature)| signature).find(|signature| signature.text("confidence") == Some("confirmed") && signature.text("remediation") == Some("report"))
+}
+
 impl Matcher for GitHistoryMatcher {
     fn handles(&self) -> &'static str {
         "git-history"
@@ -143,7 +128,7 @@ impl Matcher for GitHistoryMatcher {
         let reported = |signature: &Signature| signature.text("remediation") == Some("report");
         let loader = graded.iter().map(|(_, signature)| *signature).find(|signature| confidence(signature).as_deref() != Some("heuristic") && !reported(signature));
         let heuristic = graded.iter().map(|(_, signature)| *signature).find(|signature| confidence(signature).as_deref() == Some("heuristic"));
-        let payload_merge = graded.iter().map(|(_, signature)| *signature).find(|signature| confidence(signature).as_deref() == Some("confirmed") && reported(signature));
+        let payload_merge = payload_merge_signature(signatures);
         let every = if self.all_signatures.is_empty() { signatures } else { &self.all_signatures };
         let loader_check = build_confirmed_loader_check(every)?;
         let payload_check = match payload_merge {
@@ -215,18 +200,6 @@ impl Matcher for GitHistoryMatcher {
             };
             findings.push(finding);
         }
-        let mut commit_findings = Vec::new();
-        if let (Some(check), None) = (&payload_check, &view.merge_scope) {
-            match history.written_versions() {
-                Some(versions) => {
-                    let found = self.commit_payloads_of(history, store, versions, check, &view.exclude_dirs)?;
-                    found.record_on(target);
-                    commit_findings = found.findings;
-                }
-                None => target.record_unread("the files commits wrote could not be listed".to_string()),
-            }
-        }
-        let collisions_from = findings.len();
         if let (Some(replay), Some(signature)) = (&replay, signatures.iter().find(|signature| signature.text("kind") == Some("collision-attack-object"))) {
             findings.extend(replay.collision_attacks().iter().map(|oid| findings::collision_attack_finding(signature, oid)));
         }
@@ -235,7 +208,6 @@ impl Matcher for GitHistoryMatcher {
             let Some(commit) = finding.commit_sha.clone() else { continue };
             finding.refs = history.refs_containing(&commit).unwrap_or_default();
         }
-        findings.splice(collisions_from..collisions_from, commit_findings);
         Ok(findings.into_iter().map(|finding| MatchedFinding { finding, matched_text: None }).collect())
     }
 }

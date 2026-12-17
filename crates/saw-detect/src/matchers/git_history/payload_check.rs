@@ -15,11 +15,18 @@ use saw_platform::deadline::Deadline;
 use crate::matchers::npm_manifest::lifecycle_scripts;
 use crate::signatures::Signature;
 
+/// The signatures a version of a file is held to for a known payload: the confirmed content signatures, the install-script signatures graded confirmed, and the folders a scan leaves out.
+pub struct PayloadSignatures<'a> {
+    content: Vec<&'a Signature>,
+    scripts: Vec<&'a Signature>,
+    left_out: BTreeSet<String>,
+}
+
 /// The known-payload check of a merge's files.
 pub struct MergePayloadCheck<'a> {
-    content: Vec<(&'a Signature, Pattern)>,
-    scripts: Vec<(&'a Signature, Pattern)>,
-    left_out: BTreeSet<String>,
+    held_to: PayloadSignatures<'a>,
+    content: Vec<Pattern>,
+    scripts: Vec<Pattern>,
     corroborators: &'a Corroborators,
 }
 
@@ -51,26 +58,25 @@ fn matched_in(pattern: &Pattern, command: &SurrogateText) -> Result<Option<Surro
     }
 }
 
-impl<'a> MergePayloadCheck<'a> {
-    /// Build the check. Takes the signatures, the folders a scan leaves out and the corroborators.
-    /// Returns the check, or why a pattern does not compile.
-    pub fn new(signatures: &'a [Signature], left_out: &[String], corroborators: &'a Corroborators) -> Result<MergePayloadCheck<'a>, PatternError> {
+impl<'a> PayloadSignatures<'a> {
+    /// Choose the signatures from the database, or say why a signature's pattern cannot be read.
+    pub fn new(signatures: impl IntoIterator<Item = &'a Signature>, left_out: &[String]) -> Result<PayloadSignatures<'a>, PatternError> {
         let mut content = Vec::new();
         let mut scripts = Vec::new();
         for signature in signatures {
             let matcher = signature.text("matcher");
             if matcher == Some("content") && confirmed(signature.get("confidence")) {
-                if let Some(pattern) = signature.pattern()? {
-                    content.push((signature, Pattern::ignoring_case(pattern)?));
+                if signature.pattern()?.is_some() {
+                    content.push(signature);
                 }
             } else if matcher == Some("npm-manifest")
                 && (confirmed(signature.get("confidence")) || confirmed(signature.get("confidence_when_installed")))
-                && let Some(pattern) = signature.pattern()?
+                && signature.pattern()?.is_some()
             {
-                scripts.push((signature, Pattern::ignoring_case(pattern)?));
+                scripts.push(signature);
             }
         }
-        Ok(MergePayloadCheck { content, scripts, left_out: left_out.iter().cloned().collect(), corroborators })
+        Ok(PayloadSignatures { content, scripts, left_out: left_out.iter().cloned().collect() })
     }
 
     /// Name the signatures a path's versions are held to, None for a path in a folder the scan leaves out.
@@ -79,15 +85,37 @@ impl<'a> MergePayloadCheck<'a> {
         if folders[..folders.len() - 1].iter().any(|folder| self.left_out.contains(*folder)) {
             return None;
         }
-        let content = self.content.iter().enumerate().filter(|(_, (signature, _))| globs_ok(path, signature)).map(|(at, _)| at).collect();
+        let content = self.content.iter().enumerate().filter(|(_, signature)| globs_ok(path, signature)).map(|(at, _)| at).collect();
         let scripts = (!self.scripts.is_empty() && a_manifest(path))
-            .then(|| self.scripts.iter().enumerate().filter(|(_, (signature, _))| confirmed(signature.stated_at("confidence", path))).map(|(at, _)| at).collect());
+            .then(|| self.scripts.iter().enumerate().filter(|(_, signature)| confirmed(signature.stated_at("confidence", path))).map(|(at, _)| at).collect());
         Some(PathScope { content, scripts })
+    }
+
+    /// List the signatures a path's versions are held to, content signatures first, None for a path in a folder the scan leaves out.
+    pub fn at(&self, path: &str) -> Option<Vec<&'a Signature>> {
+        let scope = self.scope_of(path)?;
+        let scripts = scope.scripts.iter().flatten().map(|at| self.scripts[*at]);
+        Some(scope.content.iter().map(|at| self.content[*at]).chain(scripts).collect())
+    }
+}
+
+/// Compile the patterns of chosen signatures, in their order.
+fn compiled(signatures: &[&Signature]) -> Result<Vec<Pattern>, PatternError> {
+    signatures.iter().map(|signature| Pattern::ignoring_case(signature.pattern()?.unwrap_or_default())).collect()
+}
+
+impl<'a> MergePayloadCheck<'a> {
+    /// Build the check from the signatures, the folders a scan leaves out and the corroborators.
+    pub fn new(signatures: &'a [Signature], left_out: &[String], corroborators: &'a Corroborators) -> Result<MergePayloadCheck<'a>, PatternError> {
+        let held_to = PayloadSignatures::new(signatures, left_out)?;
+        let content = compiled(&held_to.content)?;
+        let scripts = compiled(&held_to.scripts)?;
+        Ok(MergePayloadCheck { held_to, content, scripts, corroborators })
     }
 
     /// The content signatures a scope holds, with their patterns.
     fn scoped(&self, scope: &PathScope) -> Vec<(&'a Signature, &Pattern)> {
-        scope.content.iter().map(|at| (self.content[*at].0, &self.content[*at].1)).collect()
+        scope.content.iter().map(|at| (self.held_to.content[*at], &self.content[*at])).collect()
     }
 
     /// Find each install script of a manifest that a scope's script signatures match: the command, the signature and the matched text.
@@ -95,31 +123,19 @@ impl<'a> MergePayloadCheck<'a> {
         let mut run = Vec::new();
         let Some(graded) = &scope.scripts else { return Ok(run) };
         for (_, command) in lifecycle_scripts(text).map_err(|_| Unread(path.to_string()))? {
-            for (signature, pattern) in graded.iter().map(|at| &self.scripts[*at]) {
+            for (signature, pattern) in graded.iter().map(|at| (self.held_to.scripts[*at], &self.scripts[*at])) {
                 if let Some(matched) = matched_in(pattern, &command)? {
-                    run.push((command.clone(), *signature, matched));
+                    run.push((command.clone(), signature, matched));
                 }
             }
         }
         Ok(run)
     }
 
-    /// Tell whether any signature of a scope matches a version, the judgement's first step, read with no earlier version, a failed search answering yes.
-    pub fn may_hold_payload(&self, scope: &PathScope, text: &str) -> bool {
-        let carried = matching_signatures(text, &self.scoped(scope), self.corroborators, Deadline::none());
-        !matches!(carried, Ok(found) if found.is_empty()) || !matches!(self.scripts_run(scope, "", text), Ok(run) if run.is_empty())
-    }
-
     /// Tell whether the text a signature matched was written elsewhere, in a file of the kind the signature reads.
     fn written_by(written_elsewhere: &dyn Fn(&SurrogateText, Scope<'_>, &str) -> Result<bool, Unread>, matched: &SurrogateText, scope: Scope<'_>, key: &str) -> Result<bool, Unread> {
         let blank = matched.code_points().iter().all(|point| char::from_u32(*point).is_some_and(is_space));
         Ok(!blank && written_elsewhere(matched, scope, key)?)
-    }
-
-    /// Name the known payload a commit wrote into a file that its parent's version, if any, did not hold.
-    pub fn payload_written(&self, path: &str, written: &str, before: Option<&str>) -> Result<Option<Signature>, HistoryError> {
-        let mut earlier = || Ok(before.map(String::from).into_iter().collect());
-        self.judge(path, written, &mut earlier, &|_, _, _| Ok(false))
     }
 
     /// Name the known payload a version of a file holds that no earlier version holds and that was not written elsewhere.
@@ -130,7 +146,7 @@ impl<'a> MergePayloadCheck<'a> {
         earlier: &mut dyn FnMut() -> Result<Vec<String>, HistoryError>,
         written_elsewhere: &dyn Fn(&SurrogateText, Scope<'_>, &str) -> Result<bool, Unread>,
     ) -> Result<Option<Signature>, HistoryError> {
-        let Some(scope) = self.scope_of(path) else { return Ok(None) };
+        let Some(scope) = self.held_to.scope_of(path) else { return Ok(None) };
         let scoped = self.scoped(&scope);
         let carried = matching_signatures(merged, &scoped, self.corroborators, Deadline::none())?;
         let run = self.scripts_run(&scope, path, merged)?;

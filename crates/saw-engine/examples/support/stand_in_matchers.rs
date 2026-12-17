@@ -7,6 +7,7 @@ use saw_detect::matchers::content::{ContentMatcher, Corroborators};
 use saw_detect::matchers::destructive::DestructiveMatcher;
 use saw_detect::matchers::filename::FilenameMatcher;
 use saw_detect::matchers::git_exec_surface::{GitExecSurfaceMatcher, SawsOwnHooks};
+use saw_detect::matchers::git_history::{GitHistoryMatcher, Limits};
 use saw_detect::matchers::heuristic::HeuristicMatcher;
 use saw_detect::matchers::npm_manifest::NpmManifestMatcher;
 use saw_detect::matchers::obfuscation::ObfuscationMatcher;
@@ -14,7 +15,7 @@ use saw_detect::matchers::structural::StructuralMatcher;
 use saw_detect::matchers::symlink::SymlinkMatcher;
 use saw_detect::matchers::task_package_script::TaskPackageScriptMatcher;
 use saw_detect::matchers::workflow::WorkflowMatcher;
-use saw_detect::obfuscation::analyze_file;
+use saw_detect::obfuscation::{analyze_delta, analyze_file};
 use saw_detect::signatures::Signature;
 use saw_detect::taint::detect_destructive;
 use saw_engine::examiner::matchers::MatcherSet;
@@ -46,6 +47,7 @@ pub fn matchers(every: &[Signature]) -> MatcherSet {
         Box::new(TaskPackageScriptMatcher::new(corroborators(), every.to_vec())),
         Box::new(ConfigSecretMatcher),
         Box::new(GitExecSurfaceMatcher::new(corroborators(), every.to_vec(), stand_in_saws_own_hooks(), Box::new(analyze_file))),
+        Box::new(GitHistoryMatcher::new(Box::new(analyze_delta), corroborators(), every.to_vec(), Limits::default())),
     ];
     MatcherSet::new(built)
 }
