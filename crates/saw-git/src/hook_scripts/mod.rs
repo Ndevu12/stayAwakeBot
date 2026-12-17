@@ -5,10 +5,14 @@
 mod exec_bit;
 mod pieces;
 mod recognising;
+mod runnable;
+mod verdict;
 mod writing;
 
 pub use exec_bit::honours_exec_bit;
-pub use recognising::{claims_to_be_saws, is_exactly_saws, saw_command};
+pub use recognising::{claims_to_be_saws, event_of, is_exactly_saws, saw_command};
+pub use runnable::copies_that_cannot_run;
+pub use verdict::{HookVerdict, is_saws_hook_file, verdict};
 pub use writing::{render, render_earlier};
 
 /// The marker the header line of every hook script saw installs carries.

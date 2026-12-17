@@ -199,4 +199,22 @@ registered! {
     FILE_BOOLEAN = operator_config("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]).reading_a_settings_file();
     /// Name the files git reads a scope's settings from.
     VAR_SCOPE_FILE = operator_config("var", &[Value(ScopeFileVariable)]);
+    /// Read the version of the operator's git.
+    VERSION = operator_config("version", &[]);
+    /// List every folder the operator's settings name for every repository's hooks, with their scopes.
+    CONFIG_HOOKS_PATH_EVERYWHERE = operator_config("config", &[Fixed("-z"), Fixed("--includes"), Fixed("--show-scope"), Fixed("--get-all"), Fixed("core.hooksPath")]);
+    /// Read the last value of one of the operator's settings, with the files it includes.
+    CONFIG_INCLUDED_VALUE = operator_config("config", &[Fixed("--includes"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
+    /// Read every value of one of the operator's settings, with the files it includes.
+    CONFIG_INCLUDED_VALUES = operator_config("config", &[Fixed("--includes"), Fixed("--get-all"), Fixed("--"), Value(SettingName)]);
+    /// Read one of the operator's boolean settings, with the files it includes.
+    CONFIG_INCLUDED_BOOLEAN = operator_config("config", &[Fixed("--includes"), Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
+    /// List every value of one of the operator's boolean settings, with their scopes.
+    CONFIG_INCLUDED_BOOLEANS_WITH_SCOPE = operator_config("config", &[
+        Fixed("-z"), Fixed("--includes"), Fixed("--show-scope"), Fixed("--type=bool"), Fixed("--get-all"), Fixed("--"), Value(SettingName),
+    ]);
+    /// Ask whether a place is in a git folder.
+    REV_PARSE_IN_GIT_DIR = untrusted("rev-parse", &[Fixed("--is-inside-git-dir")]);
+    /// Read the folder a repository's settings name for its hooks.
+    CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
 }

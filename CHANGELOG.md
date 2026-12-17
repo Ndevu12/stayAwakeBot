@@ -22,6 +22,7 @@ reader, not the mechanism or the weakness it closed.
   merges made since that commit.
 - The Rust build's `saw hook run` answers once per git command: the same event run twice gives its first
   outcome, and a warning never names again a finding the command already showed.
+- The Rust build runs `saw hook status`, printing main's report or its `--json` document.
 - `saw db status --json` prints the advisory database's health for a program to read: its snapshot,
   age, counts and integrity, a verdict, and the command to run when it needs updating. `saw db update
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
