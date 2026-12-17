@@ -9,7 +9,8 @@ use std::path::Path;
 use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{left_unchanged_until_answered, left_unchanged_until_decided, run_as_typed_question, why_not_brought_in};
 
-use super::not_yet_ported::ask_the_editor;
+use super::editor_questions::{Asked, Question, RUN_AS_TYPED};
+use super::questions_folder::QuestionsFolder;
 
 const NOT_RUN: i32 = 127;
 
@@ -58,7 +59,7 @@ pub fn run_or_leave_in_person(tool: &str, args: &[String], reason: &str, real: &
 }
 
 /// Ask the user whether to run a command saw could not check, or checked and could not bring in:
-/// a decision set ahead, else the person at a terminal, else leave it unchanged.
+/// a decision set ahead, else the person at a terminal, else the editor, else leave it unchanged.
 fn decide(tool: &str, args: &[String], reason: &str, checked: bool) -> Decision {
     match env::var("SAW_GOVERN_DECISION").as_deref() {
         Ok("run-as-typed") => return Decision::RunAsTyped,
@@ -68,8 +69,9 @@ fn decide(tool: &str, args: &[String], reason: &str, checked: bool) -> Decision 
     let said = why_not_brought_in(reason, checked);
     if !attended() {
         eprintln!("{said}");
-        ask_the_editor();
-        return Decision::LeaveUnchanged;
+        let asked = Asked::CannotCheck { reason: reason.to_string(), checked };
+        let answered = QuestionsFolder::named().and_then(|folder| folder.ask(&Question::about(tool, args, asked)));
+        return if answered == Some(RUN_AS_TYPED) { Decision::RunAsTyped } else { Decision::LeaveUnchanged };
     }
     eprint!("{}", run_as_typed_question(&said, &typed(tool, args), checked));
     if matches!(read_answer().to_lowercase().as_str(), "y" | "yes") {
@@ -93,7 +95,7 @@ fn typed(tool: &str, args: &[String]) -> String {
 }
 
 /// Read one line the user typed, trimmed.
-fn read_answer() -> String {
+pub fn read_answer() -> String {
     let mut answer = String::new();
     let _ = io::stdin().lock().read_line(&mut answer);
     answer.trim().to_string()

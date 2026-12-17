@@ -16,8 +16,14 @@ use crate::command_typing::{command_line, typed_command};
 
 pub use crate::command_typing::Environment;
 pub use fingerprint::Fingerprint;
-pub use paths::no_hooks_folder;
+pub use paths::{belongs_to_this_user, no_hooks_folder};
 pub use starts_no_program::starts_no_program;
+
+/// Tell whether a folder lies inside a git repository: it or a folder above it, every link
+/// followed, holds a `.git` or is a git directory.
+pub fn lies_inside_a_repository(folder: &Path) -> bool {
+    paths::real_path(folder).ancestors().any(|at| paths::lexists(&at.join(".git")) || surface::is_git_directory(at))
+}
 
 const SUBCOMMANDS_THAT_REPORT_SETTINGS: [&str; 2] = ["config", "var"];
 const HOOKS_KEY: &str = "core.hookspath";
