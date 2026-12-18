@@ -172,7 +172,7 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
     let served: Vec<_> = signatures.for_matcher("git-history").to_vec();
     let answer = match matcher.scan(&target, &served) {
         Ok(found) => {
-            let findings: Vec<Json> = found.into_iter().map(|found| serde_json::to_value(&found.finding).unwrap_or(Json::Null)).collect();
+            let findings: Vec<Json> = found.into_iter().map(|found| serde_json::to_value(&found.finding).unwrap_or_else(|_| lossy_json(found.finding))).collect();
             json!({
                 "findings": findings,
                 "read_errors": target.read_errors.take(),
@@ -186,4 +186,11 @@ pub fn answer(request: &Json, signatures: &Signatures) -> Json {
     drop(target);
     sandbox.scratch().release();
     answer
+}
+
+/// Write a finding whose paths hold a lone surrogate as JSON, each such path shown with U+FFFD.
+fn lossy_json(mut finding: saw_model::finding::Finding) -> Json {
+    finding.path = finding.path.with_surrogates_replaced().into();
+    finding.payload_paths = finding.payload_paths.iter().map(|path| path.with_surrogates_replaced().into()).collect();
+    serde_json::to_value(&finding).unwrap_or(Json::Null)
 }

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 
 use crate::Call;
 use crate::calls::{LS_TREE_ALL, LS_TREE_AT, LS_TREE_ENTRIES_AT, LS_TREE_FOLDERS_AT};
@@ -36,9 +36,9 @@ fn batches(paths: &[SurrogateText]) -> Vec<Vec<SurrogateText>> {
 }
 
 /// List the folders above a path, shallowest first. Takes the path. Returns them.
-fn folders_above(path: &str) -> Vec<SurrogateText> {
-    let parts: Vec<&str> = path.split('/').collect();
-    (1..parts.len()).map(|depth| SurrogateText::Text(parts[..depth].join("/"))).collect()
+fn folders_above(path: &SurrogateText) -> Vec<SurrogateText> {
+    let parts = path.view().split_where(|point| point == u32::from('/'));
+    (1..parts.len()).map(|depth| joined(parts[..depth].iter().copied(), "/")).collect()
 }
 
 /// Read each entry a tree listing names at paths, by name in git's order.
@@ -70,8 +70,8 @@ fn listed(repo: &GitRepo<'_>, call: Call, paths: &[SurrogateText]) -> Option<Vec
 /// Read the entry a commit or tree holds at a path. Takes the repository, the commit or tree and
 /// the path. Returns None when git could not answer, else the path's own entry, the submodule's
 /// entry when a submodule holds the path, or None when nothing is there.
-pub fn entry_at(repo: &GitRepo<'_>, treeish: &str, path: &str) -> Option<Option<Entry>> {
-    let asked = SurrogateText::Text(path.to_string());
+pub fn entry_at(repo: &GitRepo<'_>, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>> {
+    let asked = path.clone();
     let found = listed(repo, LS_TREE_AT.with(&[treeish]), std::slice::from_ref(&asked))?;
     if let Some((_, entry)) = found.iter().find(|(name, _)| *name == asked) {
         return Some(Some(entry.clone()));
