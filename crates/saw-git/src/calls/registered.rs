@@ -451,6 +451,14 @@ registered! {
     CONFIG_FILE_LIST_WITH_INCLUDES = untrusted("config", &[Fixed("--includes"), Fixed("--list"), Fixed("-z")]).reading_a_settings_file().reading_settings();
     /// Read whether a repository signs the commits made in it.
     CONFIG_COMMIT_SIGNING = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("commit.gpgsign")]).reading_settings();
+    /// Read whether the operator's global settings sign commits, as seen from a repository.
+    CONFIG_GLOBAL_COMMIT_SIGNING = untrusted("config", &[Fixed("--global"), Fixed("--includes"), Fixed("--type=bool"), Fixed("--get"), Fixed("commit.gpgsign")]).reading_settings();
+    /// List every setting a repository sees.
+    CONFIG_LIST_IN_A_REPOSITORY = untrusted("config", &[Fixed("--list"), Fixed("-z")]).reading_settings();
+    /// Read the template folder a `git init` in a folder copies from.
+    CONFIG_TEMPLATE_DIR = untrusted("config", &[Fixed("--get"), Fixed("init.templateDir")]).reading_settings();
+    /// Read whether a repository's maintenance runs prefetch.
+    CONFIG_MAINTENANCE_PREFETCH = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("maintenance.prefetch.enabled")]).reading_settings();
     /// Read whether a repository's commands also update its submodules.
     CONFIG_SUBMODULE_RECURSE = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("submodule.recurse")]).reading_settings();
     /// Load a commit's tree into the index a copy is named.

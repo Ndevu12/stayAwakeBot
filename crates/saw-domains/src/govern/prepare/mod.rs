@@ -5,8 +5,10 @@ mod answers;
 mod before_replay;
 mod checking;
 mod judge;
+mod push_and_ls_remote;
 mod scan;
 pub mod seams;
+mod sent_for_what_it_names;
 mod state;
 
 use std::fs;
@@ -80,9 +82,7 @@ fn prepare_held(checking: &Checking<'_>, holding_refusal: Option<&'static str>) 
         Ok(holding) => holding,
         Err(why) => return unchecked(status, repo, &why, None),
     };
-    let Some(signing) = checking.signing(location.folder_repository.as_deref().unwrap_or(Path::new(repo))) else {
-        return unchecked(status, repo, seams::SIGNS_ITS_COMMITS, None);
-    };
+    let signing = checking.signing(location.folder_repository.as_deref().unwrap_or(Path::new(repo)));
     let replayed = if checking.tool == "gh" { Ok(replay_gh(git, &holding, checking.args)) } else { replay(git, &holding, &command, &signing) };
     let result = match replayed {
         Ok(result) => result,

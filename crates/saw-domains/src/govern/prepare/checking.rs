@@ -12,7 +12,7 @@ use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyFingerpr
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::command_typing::Environment as Variables;
-use saw_git::governed::asked::signs_its_commits;
+use saw_git::governed::signing::commit_signing;
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::deadline::Deadline;
@@ -160,10 +160,9 @@ impl<'a> Checking<'a> {
         iso_text(&self.needs.now)
     }
 
-    /// Give the `-c` settings a commit made for a folder signs with, None for a folder that signs
-    /// its commits.
-    pub fn signing(&self, folder: &Path) -> Option<Vec<String>> {
-        (!signs_its_commits(self.git, folder)).then(|| vec!["-c".to_string(), "commit.gpgsign=false".to_string()])
+    /// Give the `-c` settings a commit made for a folder signs with.
+    pub fn signing(&self, folder: &Path) -> Vec<String> {
+        commit_signing(self.git, folder)
     }
 
     /// Open the scan under the operator's policy, or say why it cannot be opened.

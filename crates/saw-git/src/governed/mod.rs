@@ -16,6 +16,7 @@ pub mod replay;
 pub mod reproduce;
 pub mod result;
 pub mod runs_from_the_folder;
+pub mod signing;
 pub mod written;
 
 use std::collections::BTreeMap;
