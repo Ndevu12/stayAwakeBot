@@ -89,7 +89,41 @@ pub fn clear(environment: &Environment, git: &Git, folder: &Path, held: &HeldCom
 }
 
 /// Key a folder the way the editor does: the first 32 hex digits of the SHA-256 of its path.
-fn folder_key(folder: &str) -> String {
+pub fn folder_key(folder: &str) -> String {
     let digest = Sha256::digest(folder.as_bytes());
     digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()[..KEY_LENGTH].to_string()
+}
+
+/// Keep the command of an update saw held and offers to let in, replacing the repository's earlier
+/// one. Gives the command that lets it in, None when it was not kept.
+pub fn keep_for_let_in(environment: &Environment, git: &Git, repo: &Path, command: &[String], ran_in: &Path, at: &str, variables: &Variables) -> Option<Vec<String>> {
+    let store = store(environment);
+    if saw_git::governed::holding::in_a_repository(git, &store).is_some() {
+        return None;
+    }
+    let repository = repository_of(git, repo);
+    let ran_in = fs::canonicalize(ran_in).unwrap_or_else(|_| ran_in.to_path_buf()).to_string_lossy().into_owned();
+    let record = store.join(format!("{}.json", folder_key(&repository)));
+    let held = HeldCommand { repository: repository.clone(), ran_in: ran_in.clone(), command: command.to_vec(), record: record.clone() };
+    if refusal_to_run(&held, variables).is_some() {
+        return None;
+    }
+    let text = |value: &str| Value::Text(value.to_string());
+    let body = Value::map(vec![
+        (text("version"), Value::Integer(VERSION)),
+        (text("repository"), text(&repository)),
+        (text("ran_in"), text(&ran_in)),
+        (text("command"), Value::list(command.iter().map(|word| text(word)).collect())),
+        (text("at"), text(at)),
+    ]);
+    let written = saw_utils::json::writing::to_string(&body, saw_utils::json::writing::Style::LINE).ok()?;
+    let records = Records::new(&store, git);
+    records.make_folder(&store).ok()?;
+    records.replace(&record, written.as_bytes(), write::Mode::Set(0o600), AtALink::Refuse).ok()?;
+    let here = repository_of(git, &std::env::current_dir().ok()?);
+    let mut let_in = vec!["saw".to_string(), "govern".into(), "let-in".into()];
+    if here != repository {
+        let_in.extend(["--repo".to_string(), repository]);
+    }
+    Some(let_in)
 }

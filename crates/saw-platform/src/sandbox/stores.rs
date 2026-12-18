@@ -80,6 +80,11 @@ impl<'a> Stores<'a> {
         self.cache("govern-applied.json")
     }
 
+    /// Return the record of file contents `saw govern` let into each repository.
+    pub fn govern_let_in_blobs(&self) -> PathBuf {
+        self.cache("govern-let-in-blobs.json")
+    }
+
     /// Return the record of held trees the user let in.
     pub fn govern_accepted(&self) -> PathBuf {
         self.cache("govern-accepted.json")

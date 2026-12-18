@@ -65,6 +65,7 @@ fn command_of(value: &Value) -> ReplayedCommand {
         bare: value["bare"].as_bool().unwrap_or(false),
         settings: pairs("settings").iter().map(|pair| (pair[0].as_str().unwrap_or_default().into(), pair[1].as_str().map(String::from))).collect(),
         locations: pairs("locations").iter().map(|pair| (pair[0].as_str().unwrap_or_default().into(), pair[1].as_str().unwrap_or_default().into())).collect(),
+        ..TypedCommand::default()
     };
     ReplayedCommand { typed, sub: text(value, "sub"), rest: words(&value["rest"]), flags: words(&value["flags"]), namespace: text(value, "namespace") }
 }

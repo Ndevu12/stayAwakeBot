@@ -55,7 +55,7 @@ pub fn run(parsed: &Parsed) -> ExitCode {
         eprintln!("{}", nothing_held(&held_commands::repository_of(&git, &folder)));
         return ExitCode::from(DID_NOT_RUN);
     };
-    if let Some(why) = held_commands::refusal_to_run(&held, &variables()) {
+    if let Some(why) = held_commands::refusal_to_run(&held, &environment_variables()) {
         held_commands::drop(&held);
         eprintln!("{}", held_command_dropped(why));
         return ExitCode::from(DID_NOT_RUN);
@@ -84,6 +84,6 @@ pub fn run(parsed: &Parsed) -> ExitCode {
 }
 
 /// Read this process's environment, each name spelled the way this system compares names.
-fn variables() -> HashMap<String, String> {
+pub fn environment_variables() -> HashMap<String, String> {
     env::vars_os().map(|(name, value)| (environment_key(&name).to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect()
 }

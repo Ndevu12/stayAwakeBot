@@ -3,7 +3,7 @@
 pub(crate) mod borrowed;
 mod commits;
 pub mod copied_store;
-mod objects;
+pub(crate) mod objects;
 pub mod object_hash;
 pub mod reads;
 pub mod shared_copies;

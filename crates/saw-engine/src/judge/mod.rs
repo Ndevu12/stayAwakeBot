@@ -94,3 +94,5 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
 fn most_severe_first(first: &Finding, second: &Finding) -> Ordering {
     second.severity.cmp(&first.severity).then_with(|| first.path.cmp(&second.path))
 }
+
+pub use notes::unreadable;

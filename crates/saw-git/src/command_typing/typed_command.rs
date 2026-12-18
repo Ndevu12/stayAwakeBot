@@ -31,6 +31,18 @@ pub struct TypedCommand {
     pub settings: Vec<(String, Option<String>)>,
     /// The variables that name the repository, with their values.
     pub locations: Vec<(String, String)>,
+    /// The subcommand, empty before one is read.
+    pub sub: String,
+    /// The arguments after the subcommand.
+    pub rest: Vec<String>,
+    /// Git's own options a replay keeps, the pathspec variables written as options first.
+    pub flags: Vec<String>,
+    /// What `--namespace` or `GIT_NAMESPACE` names, empty when none.
+    pub namespace: String,
+    /// The folder `GIT_TEMPLATE_DIR` names, empty when none.
+    pub template: String,
+    /// The configuration files the environment names.
+    pub setting_files: Vec<String>,
 }
 
 impl TypedCommand {
@@ -65,7 +77,7 @@ pub fn read(args: &[String], environment: &Environment) -> Result<TypedCommand, 
     if UNREAD_VARIABLES.iter().any(|name| environment.get(*name).is_some_and(|value| !value.is_empty())) {
         return Err(NOT_READ);
     }
-    let mut command = TypedCommand::default();
+    let mut command = TypedCommand { flags: pathspec_flags(environment), ..TypedCommand::default() };
     let mut index = 0;
     while index < args.len() {
         let arg = args[index].as_str();
@@ -75,6 +87,13 @@ pub fn read(args: &[String], environment: &Environment) -> Result<TypedCommand, 
                 .iter()
                 .filter_map(|name| environment.get(*name).filter(|value| !value.is_empty()).map(|value| (name.to_string(), value.clone())))
                 .collect();
+            if command.namespace.is_empty() {
+                command.namespace = environment.get("GIT_NAMESPACE").cloned().unwrap_or_default();
+            }
+            command.template = environment.get(TEMPLATE_VARIABLE).cloned().unwrap_or_default();
+            command.setting_files = SETTING_FILE_VARIABLES.iter().filter_map(|name| environment.get(*name).filter(|value| !value.is_empty()).cloned()).collect();
+            command.sub = arg.to_string();
+            command.rest = args[index + 1..].to_vec();
             return Ok(command);
         }
         let (name, value) = match arg.split_once('=') {
@@ -85,6 +104,9 @@ pub fn read(args: &[String], environment: &Environment) -> Result<TypedCommand, 
             return Err(NOT_READ);
         }
         if KEPT_FLAGS.contains(&arg) || DROPPED_FLAGS.contains(&arg) {
+            if KEPT_FLAGS.contains(&arg) {
+                command.flags.push(arg.to_string());
+            }
             index += 1;
             continue;
         }
@@ -122,6 +144,7 @@ pub fn read(args: &[String], environment: &Environment) -> Result<TypedCommand, 
             }
             "--git-dir" => command.git_dir = value,
             "--work-tree" => command.work_tree = value,
+            "--namespace" => command.namespace = value,
             _ => {}
         }
     }
@@ -193,6 +216,21 @@ fn quoted(text: &str, mut index: usize) -> Option<(String, usize)> {
     None
 }
 
+/// Write the pathspec variables of a command's environment in the form of git's own options.
+fn pathspec_flags(environment: &Environment) -> Vec<String> {
+    let mut flags = Vec::new();
+    for (name, kind) in PATHSPEC_VARIABLES.iter().zip(PATHSPEC_KINDS) {
+        let Some(value) = environment.get(*name) else { continue };
+        let on = !matches!(value.trim().to_lowercase().as_str(), "" | "0" | "false" | "no" | "off");
+        if on || kind == "literal" {
+            flags.push(if on { format!("--{kind}-pathspecs") } else { "--no-literal-pathspecs".to_string() });
+        }
+    }
+    flags
+}
+
+const PATHSPEC_KINDS: [&str; 4] = ["literal", "glob", "noglob", "icase"];
+const SETTING_FILE_VARIABLES: [&str; 3] = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG"];
 const SETTINGS_VARIABLES: [&str; 2] = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
 const NUMBERED_SETTINGS: [&str; 2] = ["GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"];
 const TEMPLATE_VARIABLE: &str = "GIT_TEMPLATE_DIR";

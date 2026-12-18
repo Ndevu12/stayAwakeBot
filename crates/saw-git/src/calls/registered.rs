@@ -445,6 +445,20 @@ registered! {
     /// Start a copy's unborn branch at a commit, for a replayed pull.
     PULL_START_THE_BRANCH = saw_owned("update-ref", &[Fixed("-m"), Fixed("initial pull"), Fixed("--"), Fixed("HEAD"), Value(ObjectId), Value(ObjectId)])
         .replaying_a_typed_command();
+    /// Name a repository's git folder, whole.
+    REV_PARSE_ABSOLUTE_GIT_DIR = untrusted("rev-parse", &[Fixed("--path-format=absolute"), Fixed("--absolute-git-dir")]);
+    /// List a named settings file's settings, its includes followed.
+    CONFIG_FILE_LIST_WITH_INCLUDES = untrusted("config", &[Fixed("--includes"), Fixed("--list"), Fixed("-z")]).reading_a_settings_file().reading_settings();
+    /// Read whether a repository signs the commits made in it.
+    CONFIG_COMMIT_SIGNING = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("commit.gpgsign")]).reading_settings();
+    /// Read whether a repository's commands also update its submodules.
+    CONFIG_SUBMODULE_RECURSE = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("submodule.recurse")]).reading_settings();
+    /// Load a commit's tree into the index a copy is named.
+    READ_TREE_IN_A_COPY = saw_owned("read-tree", &[Fixed("--"), Value(ObjectId)]);
+    /// Write the files on the input from a copy's index to temporary files, converted as checked out.
+    CHECKOUT_INDEX_TEMPORARY_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--temp"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
+    /// List the files of a tree in a copy, below the paths given.
+    LS_TREE_IN_A_COPY = saw_owned("ls-tree", &[Fixed("-r"), Fixed("-z"), Value(Revision), Fixed("--")]).taking_paths();
     /// Fetch for a replayed pull in a copy, through the operator's own transports.
     PULL_FETCH = operator_push("fetch", &[Fixed("--update-head-ok"), AsTyped]).replaying_a_typed_command();
 }

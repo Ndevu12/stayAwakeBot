@@ -1,0 +1,11 @@
+//! Finds what makes git run files from a working tree on its own: the folder git runs hooks from,
+//! the files a hook manager runs or reads, and settings whose value names a file or folder there.
+
+mod hooks;
+mod on_arrival;
+pub mod places;
+pub mod settings;
+
+pub use hooks::{hook_files, hooks_folder};
+pub use on_arrival::run_on_arrival;
+pub use settings::{configured_paths, lies_in_a_working_tree, lies_in_any_working_tree, settings_running_working_tree_files, top_of};
