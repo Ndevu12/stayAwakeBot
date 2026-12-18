@@ -3,7 +3,7 @@
 
 mod decisions;
 mod editor_questions;
-mod found_programs;
+pub mod found_programs;
 mod govern;
 mod let_in;
 mod naming;
