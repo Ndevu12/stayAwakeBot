@@ -14,6 +14,7 @@ pub mod folder_guard;
 pub mod git_dir_pointers;
 pub mod global_settings;
 pub mod global_settings_writes;
+pub mod governed;
 pub mod history;
 pub mod history_tips;
 pub mod hook_folders;
@@ -144,6 +145,8 @@ pub struct Request<'a> {
     pub command_location_options: Vec<String>,
     /// The settings saw gives a call that takes them, read after every other setting.
     pub saw_settings: Option<&'a saw_settings::SawSettings>,
+    /// The options before the subcommand of a command the operator typed, which a replay gives git.
+    pub typed_options: Vec<String>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
 }
@@ -151,7 +154,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request to make a registered call in a repository or none.
     pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
-        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -220,6 +223,12 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if let Some(why) = calls::location_options::refusal(&request.command_location_options) {
         return refuse(why);
     }
+    if !request.typed_options.is_empty() && !shape.replays_a_typed_command() {
+        return refuse("the call replays no command the operator typed");
+    }
+    if let Some(why) = calls::typed_options::refusal(&request.typed_options) {
+        return refuse(&why);
+    }
     if request.git_dir.is_some() && !shape.takes_a_git_dir() {
         return refuse("the call names no other git folder");
     }
@@ -235,6 +244,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         leading_args.extend(contexts::config_prefix(context, &folders.empty_hooks));
     }
     leading_args.extend(request.command_location_options.iter().map(OsString::from));
+    leading_args.extend(request.typed_options.iter().map(OsString::from));
     if let Some(folder) = request.git_dir {
         let mut option = OsString::from("--git-dir=");
         option.push(folder.as_os_str());

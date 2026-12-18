@@ -1,7 +1,7 @@
 //! Compares a working tree with its commit: the index's entries, the files on disk and submodules.
 
-mod listings;
-mod recorded;
+pub(crate) mod listings;
+pub(crate) mod recorded;
 
 use std::fs;
 use std::path::Path;
@@ -48,7 +48,7 @@ pub fn head_commit(queries: &RepositoryQueries<'_>) -> Option<String> {
     (matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| commit.to_string())
 }
 
-fn modified_nanoseconds(path: &Path) -> Option<i128> {
+pub(crate) fn modified_nanoseconds(path: &Path) -> Option<i128> {
     let modified = fs::metadata(path).ok()?.modified().ok()?;
     let since = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
     Some(i128::try_from(since.as_nanos()).ok()?)

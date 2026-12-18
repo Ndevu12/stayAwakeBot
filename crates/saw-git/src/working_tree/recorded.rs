@@ -6,15 +6,15 @@ use std::path::Path;
 /// What a comparison with the index's record reads beside the file: whether the executable bit
 /// counts, and when the index was written, in nanoseconds.
 #[cfg_attr(not(unix), allow(dead_code))]
-pub(super) struct OnDisk {
-    pub(super) executable_bit_counts: bool,
-    pub(super) index_written: i128,
+pub(crate) struct OnDisk {
+    pub(crate) executable_bit_counts: bool,
+    pub(crate) index_written: i128,
 }
 
 /// Tell whether a file still has the times, size, inode, kind and executable bit the index
 /// recorded, and was written before the index was. No for anything git's record cannot vouch for.
 #[cfg(unix)]
-pub(super) fn unchanged_since_recorded(path: &Path, recorded: &BTreeMap<String, String>, mode: &[u8], on_disk: &OnDisk) -> bool {
+pub(crate) fn unchanged_since_recorded(path: &Path, recorded: &BTreeMap<String, String>, mode: &[u8], on_disk: &OnDisk) -> bool {
     use std::os::unix::fs::MetadataExt;
     const SYMLINK: &[u8] = b"120000";
     const EXECUTABLE: &[u8] = b"100755";
@@ -38,7 +38,7 @@ pub(super) fn unchanged_since_recorded(path: &Path, recorded: &BTreeMap<String, 
 /// Tell whether a file still has what the index recorded: never on a system whose file details
 /// differ from the ones git records here.
 #[cfg(not(unix))]
-pub(super) fn unchanged_since_recorded(_: &Path, _: &BTreeMap<String, String>, _: &[u8], _: &OnDisk) -> bool {
+pub(crate) fn unchanged_since_recorded(_: &Path, _: &BTreeMap<String, String>, _: &[u8], _: &OnDisk) -> bool {
     false
 }
 

@@ -4,18 +4,18 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 /// Which listing an entry is read from: a tree's (mode, kind, id) or the index's (mode, id, stage).
-pub(super) enum Listing {
+pub(crate) enum Listing {
     Tree,
     Index,
 }
 
 /// The fields of one listed entry: its mode, its object id, and its stage in the index ("0" for a tree).
-pub(super) type Entry = (Vec<u8>, Vec<u8>, Vec<u8>);
+pub(crate) type Entry = (Vec<u8>, Vec<u8>, Vec<u8>);
 
 const STAT_FIELDS: [&str; 8] = ["ctime", "mtime", "dev", "ino", "uid", "gid", "size", "flags"];
 
 /// Read the entries of a `-z` listing by path, None for a record git did not write as listed.
-pub(super) fn entries(listed: &[u8], listing: Listing) -> Option<BTreeMap<Vec<u8>, Entry>> {
+pub(crate) fn entries(listed: &[u8], listing: Listing) -> Option<BTreeMap<Vec<u8>, Entry>> {
     let mut found = BTreeMap::new();
     for record in listed.split(|byte| *byte == 0).filter(|record| !record.is_empty()) {
         let tab = record.iter().position(|byte| *byte == b'\t')?;
@@ -31,7 +31,7 @@ pub(super) fn entries(listed: &[u8], listing: Listing) -> Option<BTreeMap<Vec<u8
 }
 
 /// Read the file details the index records for each path from `ls-files --stage --debug -z`.
-pub(super) fn recorded_stats(listed: &[u8]) -> BTreeMap<Vec<u8>, BTreeMap<String, String>> {
+pub(crate) fn recorded_stats(listed: &[u8]) -> BTreeMap<Vec<u8>, BTreeMap<String, String>> {
     let mut stats = BTreeMap::new();
     let mut chunks = listed.split(|byte| *byte == 0);
     let mut header = chunks.next().unwrap_or_default().to_vec();
@@ -68,7 +68,7 @@ fn stat_fields(line: &[u8]) -> Vec<(String, String)> {
 }
 
 /// Turn a path git listed into one the system opens, None where the system cannot name it.
-pub(super) fn native_path(listed: &[u8]) -> Option<PathBuf> {
+pub(crate) fn native_path(listed: &[u8]) -> Option<PathBuf> {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
