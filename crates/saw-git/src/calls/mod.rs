@@ -292,7 +292,7 @@ impl Call {
 pub fn registered_call(context: Context, args: &[String]) -> Result<Call, GitError> {
     let shown = args.iter().take(SHOWN_WORDS).cloned().collect::<Vec<_>>().join(" ");
     let mut why = NOT_REGISTERED.to_string();
-    for shape in ALL.iter().filter(|shape| shape.context == context && !shape.settings_file) {
+    for shape in ALL.iter().filter(|shape| shape.context == context && !shape.settings_file && !shape.typed) {
         let Some(values) = slot_values(shape, args) else { continue };
         let call = Call { shape, values };
         match call.arguments() {

@@ -17,6 +17,8 @@ pub enum Feed {
     ObjectIdsOrExcluded,
     /// Index entries, each `<mode> <id> [<stage>]\t<path>` ended by a NUL.
     IndexEntries,
+    /// Paths, each ended by a NUL.
+    Paths,
     /// Ref updates, one per line: `option no-deref`, or a create, update or delete of a ref under `refs/`.
     RefUpdates,
 }
@@ -30,7 +32,7 @@ impl Feed {
         if self == Feed::Nothing {
             return Some("the call reads nothing on its input".into());
         }
-        let ending = if self == Feed::IndexEntries { b'\0' } else { b'\n' };
+        let ending = if matches!(self, Feed::IndexEntries | Feed::Paths) { b'\0' } else { b'\n' };
         let body = fed.strip_suffix(&[ending]).unwrap_or(fed);
         body.split(|byte| *byte == ending).find(|line| !self.admits(line)).map(|line| format!("`{}` on the input is not {}", String::from_utf8_lossy(line), self.name()))
     }
@@ -44,6 +46,7 @@ impl Feed {
             Feed::ObjectIds => whole_id(line),
             Feed::ObjectIdsOrExcluded => whole_id(line.strip_prefix(b"^").unwrap_or(line)),
             Feed::IndexEntries => index_entry(line, whole_id),
+            Feed::Paths => !line.is_empty(),
             Feed::RefUpdates => ref_update(line, whole_id),
         }
     }
@@ -56,6 +59,7 @@ impl Feed {
             Feed::ObjectIds => "a whole object id",
             Feed::ObjectIdsOrExcluded => "a whole object id or one excluded",
             Feed::IndexEntries => "an index entry",
+            Feed::Paths => "a path",
             Feed::RefUpdates => "a ref update",
         }
     }

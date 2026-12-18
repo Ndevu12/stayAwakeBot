@@ -88,6 +88,14 @@ REGISTERED = {
         ["config", "--get", "--type=bool", "core.bare"],
         ["config", "--get", "core.worktree"],
         ["ls-files", "-z", "--others", "--exclude-standard"],
+        ["ls-files", "-s", "-z", "--full-name", "--"],
+        ["config", "--null", "--get-regexp", '^(pull|branch|rebase|merge)\\.|^submodule\\.recurse$'],
+        ["config", "--get", "core.autocrlf"],
+        ["config", "--get", "core.eol"],
+        ["config", "--get", "core.safecrlf"],
+        ["config", "--get", "core.checkroundtripencoding"],
+        ["config", "--get", "core.attributesfile"],
+        ["check-attr", "-z", "--stdin", "filter", "text", "eol", "crlf", "ident", "working-tree-encoding"],
     ],
     "SAW_OWNED": [
         ["init", "-q"],
@@ -115,6 +123,8 @@ REGISTERED = {
         ["diff-tree", "-r", "-z", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["for-each-ref", "--format=%(objectname) %(refname) %(symref)"],
         ["commit-tree", "-m", "files", "--", "0123456789abcdef0123456789abcdef01234567"],
+        ["check-attr", "-z", "--stdin", "filter", "text", "eol", "crlf", "ident", "working-tree-encoding"],
+        ["hash-object", "--path=needle", "--stdin"],
     ],
     "OPERATOR_PUSH": [
         ["clone", "--depth", "50", "--no-tags", "--config", "core.hooksPath=/dev/null", "--", "https://github.com/your-org/your-repo.git",
@@ -136,6 +146,7 @@ REGISTERED = {
         ["config", "--global", "--unset", "init.templateDir"],
         ["config", "--global", "--remove-section", "--", "hook.post-checkout"],
         ["config", "--null", "--get-regexp", '^branch\\..+\\.mergeoptions$|^pull\\.(twohead|octopus)$|^(merge\\.ff|merge\\.autostash|merge\\.conflictstyle|merge\\.log|merge\\.renames|merge\\.directoryrenames|rebase\\.autostash|rebase\\.updaterefs|rebase\\.rebasemerges|rebase\\.forkpoint|rebase\\.backend)$'],
+        ["config", "--null", "--get-regexp", '^(pull|branch|rebase|merge)\\.|^submodule\\.recurse$'],
     ],
 }
 REBUILD_ONLY = {

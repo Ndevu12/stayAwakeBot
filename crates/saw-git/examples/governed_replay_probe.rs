@@ -1,12 +1,15 @@
 //! Print, for each JSON request on standard input, the holding folder's refusals and clearing for
-//! `step` `holding`, else the location, copy and changes of `command` replayed in `folder`.
+//! `step` `holding`, the uncommitted paths of `folder` for `step` `uncommitted`, else the location,
+//! copy and changes of `command` replayed in `folder`.
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use saw_git::command_typing::typed_command::TypedCommand;
 use saw_git::governed::listings::IndexEntry;
-use saw_git::governed::{Holding, Location, ReplayedCommand, holding, locate, replay, reproduce};
+use saw_git::governed::pull::version::running_version;
+use saw_git::governed::{Holding, Location, ReplayedCommand, holding, locate, replay_with, reproduce};
+use saw_git::working_tree::uncommitted::uncommitted_paths;
 use saw_git::{Folders, Git};
 use serde_json::{Value, json};
 
@@ -22,6 +25,7 @@ fn main() -> Result<(), String> {
         let git = Git::new(folders, inherited.clone());
         let answer = match text(&request, "step").as_str() {
             "holding" => holding_answer(&git, &request),
+            "uncommitted" => uncommitted_answer(&git, &request),
             _ => replay_answer(&git, &request),
         };
         writeln!(out, "{answer}").map_err(|e| e.to_string())?;
@@ -48,6 +52,11 @@ fn holding_answer(git: &Git, request: &Value) -> Value {
     })
 }
 
+fn uncommitted_answer(git: &Git, request: &Value) -> Value {
+    let found = uncommitted_paths(git, Path::new(&text(request, "folder")), Path::new(&text(request, "place")));
+    json!({"paths": found.map(|paths| paths.iter().map(|path| lossy(path)).collect::<Vec<_>>())})
+}
+
 fn command_of(value: &Value) -> ReplayedCommand {
     let pairs = |key: &str| value[key].as_array().cloned().unwrap_or_default();
     let typed = TypedCommand {
@@ -72,7 +81,9 @@ fn replay_answer(git: &Git, request: &Value) -> Value {
         Err(refused) => return json!({"location": location_json(&location), "refused": refused}),
     };
     let mut answer = json!({"location": location_json(&location), "holding": holding_json(&held)});
-    match replay(git, &held, &command, &words(&request["signing"])) {
+    let unread = |_: &Git| None;
+    let version: &dyn Fn(&Git) -> Option<Vec<u64>> = if request["git_version_unread"].as_bool().unwrap_or(false) { &unread } else { &running_version };
+    match replay_with(git, &held, &command, &words(&request["signing"]), version) {
         Ok(done) => {
             let files: Vec<Value> = done.files.iter().map(|file| json!([lossy(&file.path), file.mode, file.blob])).collect();
             let index: Vec<Value> = done.index.iter().map(|change| json!([lossy(&change.path), entries(&change.before), entries(&change.after)])).collect();

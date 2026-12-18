@@ -3,9 +3,12 @@
 
 mod checkouts;
 pub mod command;
+mod fetches;
+pub mod gh;
 pub mod holding;
 pub mod listings;
 pub mod locate;
+pub mod pull;
 pub mod replay;
 pub mod reproduce;
 pub mod result;
@@ -21,7 +24,8 @@ use crate::{Call, Git, Request};
 
 pub use command::ReplayedCommand;
 pub use locate::{Location, locate};
-pub use replay::replay;
+pub use gh::replay_gh;
+pub use replay::{replay, replay_with};
 pub use reproduce::{Holding, reproduce};
 pub use result::{FileChange, IndexChange, RefChange, Replayed};
 
@@ -43,6 +47,11 @@ fn ran(git: &Git, request: &Request) -> Option<Finished> {
 /// Give the output of a request that succeeded, None for one that did not.
 fn output_of(git: &Git, request: &Request) -> Option<Vec<u8>> {
     ran(git, request).filter(Finished::succeeded).map(|done| done.stdout)
+}
+
+/// Read what a program printed, each line ending written as `\n`.
+fn printed_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// Tell whether a request succeeded.

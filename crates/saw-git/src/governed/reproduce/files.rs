@@ -8,13 +8,14 @@ use super::super::listings::{IndexEntries, index_entries, index_lines, zero_id};
 use super::super::locate::Location;
 use super::super::{naming_the_index, output_of, succeeded};
 use super::index::set_entries;
-use super::uncommitted::uncommitted_paths;
 use super::{FILES_UNREAD, INDEX_UNREAD};
 use crate::calls::{CHECKOUT_INDEX_ALL_IN_A_COPY, LS_FILES_ENTRIES, UPDATE_INDEX_REFRESH_IN_A_COPY};
 use crate::working_tree::listings::native_path;
+use crate::working_tree::uncommitted::uncommitted_paths;
 use crate::{Git, Request};
 
 const LARGEST_OVERLAY: i128 = 1 << 30;
+const CONVERSION_CHECK: &str = "conversion-check";
 const MOST_COPIED_FILES: u64 = 50000;
 const LARGEST_COPIED_TREE: u64 = 256 << 20;
 pub const NOT_COPIED: &str = "the folder's files could not be copied for the check";
@@ -22,8 +23,9 @@ pub const UNCOMMITTED_UNREAD: &str = "the folder's uncommitted work could not be
 pub const UNCOMMITTED_TOO_LARGE: &str = "the folder's uncommitted work is too large to check";
 pub const TOO_LARGE: &str = "the folder is too large to check";
 
-/// Write the folder's files into the copy's working tree, read into the files index.
-pub(super) fn reproduce_files(git: &Git, location: &Location, work: &Path, files_index: &Path, entries: &IndexEntries) -> Result<(), String> {
+/// Write the folder's files into the copy's working tree, read into the files index, with `bare`
+/// the copy's git folder.
+pub(super) fn reproduce_files(git: &Git, location: &Location, work: &Path, bare: &Path, files_index: &Path, entries: &IndexEntries) -> Result<(), String> {
     let top = location.work_tree.as_deref().unwrap_or(work);
     let Some(own) = &location.folder_repository else { return copy_tree(top, work) };
     let listed = if location.writable {
@@ -43,7 +45,7 @@ pub(super) fn reproduce_files(git: &Git, location: &Location, work: &Path, files
     if !succeeded(git, &checking_out) {
         return Err(NOT_COPIED.into());
     }
-    let changed = uncommitted_paths(git, own).ok_or(UNCOMMITTED_UNREAD)?;
+    let changed = uncommitted_paths(git, own, &bare.join(CONVERSION_CHECK)).ok_or(UNCOMMITTED_UNREAD)?;
     overlay(top, work, &changed)?;
     let mut refreshing = Request::new(Some(work), UPDATE_INDEX_REFRESH_IN_A_COPY.call());
     refreshing.env = Some(&env);

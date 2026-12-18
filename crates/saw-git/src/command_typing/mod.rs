@@ -5,7 +5,7 @@ pub mod command_line;
 mod destinations;
 pub mod git_reads;
 pub mod runs_directly;
-mod subcommand_options;
+pub(crate) mod subcommand_options;
 pub mod tables;
 pub mod typed_command;
 

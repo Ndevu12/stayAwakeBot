@@ -1,6 +1,6 @@
 //! Reads a repository's history by running git, only through saw's git runner.
 
-mod borrowed;
+pub(crate) mod borrowed;
 mod commits;
 pub mod copied_store;
 mod objects;

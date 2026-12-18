@@ -1,19 +1,27 @@
 """saw-git's governed replay reads what main's does: the holding folder's refusals and clearing, the
-location of a command's repository, the copy made of it and what a merge, a checkout, a rebase step and
-a fetch change there, and it refuses wherever main refuses."""
+location of a command's repository, the copy made of it, the uncommitted changes it carries, and what
+a merge, a checkout, a rebase step, a fetch and a pull change there, and it refuses wherever main
+refuses. A command run below the top copies the whole index, where main copies only its folder's."""
+import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.lib.git import holding_directory, replay, typed_command
+from stayawake.lib.git import git_version, holding_directory, replay, typed_command
+from stayawake.lib.git.write import working_tree
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import built_example
 
 LOG_BYTES = 13 << 20
+FAKE_SSH = '#!/bin/sh\nfor last; do :; done\nexec sh -c "git ${last#git-}"\n'
+OBJECT_ID = re.compile(r"\b[0-9a-f]{40}\b")
+CONVERTED = "one\n$Id$\ntwo\n"
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
@@ -76,12 +84,70 @@ class TheGovernedReplayReadsAsMainDoes(GitSandbox):
             "exit_code": done.exit_code, "unchanged": done.unchanged}
         return answer
 
-    def rusts(self, folder: Path, argv: list[str], into: Path, with_files: bool = True) -> dict:
+    def rusts(self, folder: Path, argv: list[str], into: Path, with_files: bool = True, version_unread: bool = False) -> dict:
         command = typed_command.read(argv)
         typed = {"sub": command.sub, "rest": list(command.rest), "git_dir": command.git_dir, "work_tree": command.work_tree,
                  "bare": command.bare, "flags": list(command.flags), "namespace": command.namespace,
                  "settings": [list(pair) for pair in command.settings], "locations": [list(pair) for pair in command.locations]}
-        return self.probe({"step": "replay", "folder": str(folder), "into": str(into), "command": typed, "with_files": with_files, "signing": []})
+        return self.probe({"step": "replay", "folder": str(folder), "into": str(into), "command": typed, "with_files": with_files, "signing": [],
+                           "git_version_unread": version_unread})
+
+    def pulled_folder(self) -> tuple[Path, Path]:
+        ssh = self.root / "bin" / "fake-ssh"
+        ssh.parent.mkdir()
+        ssh.write_text(FAKE_SSH)
+        ssh.chmod(0o755)
+        reached = mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": str(ssh)})
+        reached.start()
+        self.addCleanup(reached.stop)
+        upstream = self.new_repo("upstream")
+        self.write(upstream, "kept.txt", "one\ntwo\nthree\n")
+        self.commit(upstream, "start")
+        open_ = self.root / "open"
+        subprocess.run(["git", "clone", "-q", str(upstream), str(open_)], check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        self.git(open_, "remote", "set-url", "origin", f"ssh://localhost{upstream}")
+        for key, value in (("user.name", "Operator"), ("user.email", "operator@example.invalid"), ("commit.gpgsign", "false")):
+            self.git(open_, "config", key, value)
+        return upstream, open_
+
+    def assert_pulls_alike(self, folder: Path, argv: list[str], known: set[str], version_unread: bool = False) -> dict:
+        main_into, rust_into = self.root / "into-main", self.root / "into-rust"
+        unread = mock.patch.object(git_version, "running", return_value=None) if version_unread else contextlib.nullcontext()
+        with unread:
+            main = self.mains(folder, argv, main_into)
+        rust = self.rusts(folder, argv, rust_into, version_unread=version_unread)
+
+        def normalized(answer: dict, into: Path) -> dict:
+            made: dict[str, str] = {}
+            text = json.dumps(answer).replace(str(into), "<into>")
+            return json.loads(OBJECT_ID.sub(lambda found: found[0] if found[0] in known else made.setdefault(found[0], f"<made {len(made)}>"), text))
+        main, rust = normalized(main, main_into), normalized(rust, rust_into)
+        self.assertEqual(rust, main)
+        return main
+
+    def known_objects(self, *repos: Path) -> set[str]:
+        return {line.split()[0] for repo in repos for line in self.git(repo, "rev-list", "--all", "--objects").splitlines() if line}
+
+    def uncommitted_alike(self, folder: Path) -> list | None:
+        main = working_tree.uncommitted_paths(folder)
+        rust = self.probe({"step": "uncommitted", "folder": str(folder), "place": str(self.root / "place")})["paths"]
+        self.assertEqual(rust, None if main is None else [path.decode(errors="replace") for path in main])
+        return rust
+
+    def converted_checkout(self, name: str, attributes: str = "", **config: str) -> Path:
+        repo = self.new_repo(name, **config)
+        if attributes:
+            self.write(repo, ".gitattributes", attributes)
+        self.write(repo, "a.txt", CONVERTED)
+        self.commit(repo, "first")
+        (repo / "a.txt").unlink()
+        self.git(repo, "checkout", "--", "a.txt")
+        held = (repo / "a.txt").read_bytes()
+        time.sleep(0.02)
+        (repo / "a.txt").write_bytes(held)
+        if "filter" not in attributes:
+            self.assertNotEqual(held, CONVERTED.encode(), name)
+        return repo
 
     def assert_alike(self, folder: Path, argv: list[str], with_files: bool = True) -> dict:
         main_into, rust_into = self.root / "into-main", self.root / "into-rust"
@@ -128,22 +194,80 @@ class TheGovernedReplayReadsAsMainDoes(GitSandbox):
             (repo / ".git" / "logs" / "refs" / "heads" / f"big{number}").write_bytes(b"x" * LOG_BYTES)
         self.assertEqual(self.assert_alike(repo, ["checkout", "topic"])["refused"], "the repository's refs could not be copied")
 
-    def test_a_folder_below_the_top_and_a_working_tree_apart_from_its_repository(self):
+    def test_a_checkout_below_the_top_copies_the_whole_index_where_main_copies_its_folders_alone(self):
         repo = self.repository()
-        below = repo / "lib-not-tracked"
-        below.mkdir()
-        self.assertEqual(self.assert_alike(below, ["checkout", "topic"])["location"]["prefix"], "lib-not-tracked/")
+        self.write(repo, "lib/c.txt", "c\n")
+        self.commit(repo, "lib on main")
+        below = repo / "lib"
+        main = self.mains(below, ["checkout", "topic"], self.root / "into-main")
+        rust = self.rusts(below, ["checkout", "topic"], self.root / "into-rust")
+        self.assertEqual(rust["location"], main["location"])
+        self.assertEqual(rust["location"]["prefix"], "lib/")
+        self.assertEqual([path for path, _ in main["holding"]["index"]], ["c.txt"])
+        self.assertEqual([path for path, _ in rust["holding"]["index"]], ["a.txt", "lib/c.txt"])
+        self.assertFalse(main["replayed"]["finished"])
+        self.assertTrue(rust["replayed"]["finished"], rust["replayed"]["output"])
+        self.assertEqual(rust["replayed"]["head"], "ref: refs/heads/topic")
+
+    def test_a_working_tree_apart_from_its_repository(self):
+        repo = self.repository()
         apart = self.root / "apart"
         apart.mkdir()
         (apart / "a.txt").write_text("one\ntwo\n")
         argv = [f"--git-dir={repo / '.git'}", f"--work-tree={apart}", "checkout", "topic"]
         self.assertFalse(self.assert_alike(self.root, argv)["location"]["writable"])
 
-    def test_a_pull_is_refused_until_its_replay_is_ported(self):
-        repo = self.repository()
-        self.git(repo, "remote", "add", "origin", str(self.repository("upstream")))
-        rust = self.rusts(repo, ["pull"], self.root / "into-rust")
-        self.assertEqual(rust["refused"], "that command cannot be checked")
+    def test_pulls_replay_alike(self):
+        upstream, open_ = self.pulled_folder()
+        self.write(upstream, "new.txt", "new\n")
+        self.commit(upstream, "upstream moves")
+        known = self.known_objects(upstream, open_)
+        self.assertTrue(self.assert_pulls_alike(open_, ["pull"], known)["replayed"]["finished"])
+        self.assertTrue(self.assert_pulls_alike(open_, ["pull", "--rebase", "origin", "main"], known)["replayed"]["finished"])
+        self.write(open_, "local.txt", "local\n")
+        self.commit(open_, "local moves")
+        known = self.known_objects(upstream, open_)
+        refused = self.assert_pulls_alike(open_, ["pull", "--ff-only"], known)["replayed"]
+        self.assertFalse(refused["finished"])
+        self.assertIn("Not possible to fast-forward", refused["output"][1])
+        self.assertTrue(self.assert_pulls_alike(open_, ["pull", "--no-rebase"], known)["replayed"]["finished"])
+        self.git(open_, "config", "pull.rebase", "true")
+        self.assertTrue(self.assert_pulls_alike(open_, ["pull"], known)["replayed"]["finished"])
+        self.assertEqual(self.assert_pulls_alike(open_, ["pull"], known, version_unread=True)["refused"],
+                         "the version of git could not be read")
+
+    def test_the_change_check_reads_files_as_git_converts_them(self):
+        cases = {"autocrlf": ({"core__autocrlf": "true"}, "", []), "eol": ({}, "*.txt text eol=crlf\n", []),
+                 "ident": ({}, "*.txt ident\n", []),
+                 "filter": ({"filter__same__clean": "cat", "filter__same__smudge": "cat"}, "*.txt filter=same\n", ["a.txt"])}
+        for name, (config, attributes, changed) in cases.items():
+            with self.subTest(case=name):
+                repo = self.converted_checkout(f"converted-{name}", attributes, **config)
+                self.assertEqual(self.uncommitted_alike(repo), changed)
+                self.assert_alike(repo, ["checkout", "-b", "side"])
+        global_settings = self.root / "global.gitconfig"
+        global_settings.write_text("[core]\n\tautocrlf = true\n")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(global_settings)}):
+            repo = self.converted_checkout("converted-globally")
+            self.assertEqual(self.uncommitted_alike(repo), [])
+            self.assert_alike(repo, ["checkout", "-b", "side"])
+
+    def test_the_change_check_reads_a_submodule_off_its_commit_and_the_global_ignore_file(self):
+        repo, inner = self.repository(), self.new_repo("inner")
+        self.write(inner, "x.txt", "x\n")
+        self.commit(inner, "inner")
+        self.git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "sub")
+        self.commit(repo, "with a submodule")
+        self.assertEqual(self.uncommitted_alike(repo), [])
+        self.write(repo / "sub", "y.txt", "y\n")
+        self.commit(repo / "sub", "moves on")
+        self.assertEqual(self.uncommitted_alike(repo), ["sub"])
+        xdg = self.root / "xdg"
+        self.write(xdg, "git/ignore", "*.log\n")
+        self.write(repo, "build.log", "noise\n")
+        self.write(repo, "notes.md", "mine\n")
+        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(xdg)}):
+            self.assertEqual(self.uncommitted_alike(repo), ["notes.md", "sub"])
 
     def test_the_holding_folder_refuses_and_clears_as_main_does(self):
         repo = self.repository()
