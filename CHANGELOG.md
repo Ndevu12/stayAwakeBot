@@ -32,6 +32,9 @@ reader, not the mechanism or the weakness it closed.
 - The Rust build runs `saw govern classify`, with `--json` and `--serve`, answering every command line as main does.
 - The Rust build carries saw's git stand-in, which checks git and gh commands before they run as main's does,
   and finds the real git even when another stand-in comes first on PATH.
+- In a terminal whose prompt runs git, such as your editor's, the Rust build's git stand-in tells you once
+  that a folder's git settings did not run, not on every prompt, and tells you again the next day or when
+  they change. Where its message goes elsewhere than a terminal, it still says so every time.
 - The Rust build runs `saw govern install`, `status`, `uninstall` and `let-in`, and after an update is let in
   the stand-in says in one line what became of it.
 - The Rust build's `saw hook run` first brings the repository's saw hooks up to date, as main's does.
