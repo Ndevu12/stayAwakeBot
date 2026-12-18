@@ -52,7 +52,7 @@ pub struct Borrowed<'a> {
 
 /// Find where a repository keeps its objects, its working tree (None when bare) and its object
 /// format. Takes the repository. Returns them, or why they could not be found.
-fn layout(operator: &GitRepo<'_>) -> Result<(PathBuf, Option<PathBuf>, String), String> {
+pub(crate) fn layout(operator: &GitRepo<'_>) -> Result<(PathBuf, Option<PathBuf>, String), String> {
     let common = operator.trimmed(REV_PARSE_COMMON_DIR.call());
     let objects = Path::new(&common).join("objects");
     if common.is_empty() || common.contains('\n') || !objects.is_dir() {
@@ -67,7 +67,7 @@ fn layout(operator: &GitRepo<'_>) -> Result<(PathBuf, Option<PathBuf>, String), 
 
 /// Build the one attributes file equivalent to a repository's. Takes the repository, its working
 /// tree and its common git folder. Returns the bytes.
-fn carried_attributes(operator: &GitRepo<'_>, worktree: Option<&Path>, common: &Path) -> Vec<u8> {
+pub(crate) fn carried_attributes(operator: &GitRepo<'_>, worktree: Option<&Path>, common: &Path) -> Vec<u8> {
     let mut tracked = Vec::new();
     if worktree.is_some()
         && let Some(listing) = operator.answer(LS_FILES.call())

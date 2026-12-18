@@ -5,7 +5,6 @@ mod files;
 mod index;
 mod settings;
 mod state;
-mod uncommitted;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -18,7 +17,7 @@ use super::locate::Location;
 use super::{output_of, succeeded, text_of};
 use crate::calls::{
     CONFIG_HOOKS_PATH_IN_A_COPY, CONFIG_NOT_BARE_IN_A_COPY, CONFIG_NO_PRECOMPOSE_IN_A_COPY, CONFIG_SPARSE_CHECKOUT, CONFIG_WORKTREE_IN_A_COPY, INIT_BARE,
-    LS_FILES_ENTRIES, REV_PARSE_HEAD_COMMIT_IN_A_COPY,
+    LS_FILES_ENTRIES_FROM_THE_TOP, REV_PARSE_HEAD_COMMIT_IN_A_COPY,
 };
 use crate::{Call, Git, Request};
 
@@ -98,10 +97,10 @@ pub fn reproduce(git: &Git, location: &Location, into: &Path, command: &Replayed
     if String::from_utf8_lossy(&sparse).trim() == "true" {
         return Err(SPARSE.into());
     }
-    let entries = in_the_commands_repository(git, location, command, LS_FILES_ENTRIES.call()).and_then(|listed| index_entries(&listed)).ok_or(INDEX_UNREAD)?;
+    let entries = index_from_the_top(git, location, command).and_then(|listed| index_entries(&listed)).ok_or(INDEX_UNREAD)?;
     let files_index = bare.join("files.index");
     if with_files && location.work_tree.is_some() {
-        files::reproduce_files(git, location, &work, &files_index, &entries)?;
+        files::reproduce_files(git, location, &work, &bare, &files_index, &entries)?;
     }
     if !index::load_index(git, location, &work, &bare, &files_index, &entries) {
         return Err(INDEX_UNREAD.into());
@@ -123,5 +122,19 @@ pub(super) fn in_the_commands_repository(git: &Git, location: &Location, command
     let mut request = Request::new(Some(&location.folder), call);
     request.command_location_options = command.location_options();
     request.operator_repository_variables = Some(&variables);
+    output_of(git, &request)
+}
+
+/// List the index of the command's repository with every path named from the top, from the
+/// command's own place below it.
+fn index_from_the_top(git: &Git, location: &Location, command: &ReplayedCommand) -> Option<Vec<u8>> {
+    let variables = command.location_variables();
+    let mut request = Request::new(Some(&location.folder), LS_FILES_ENTRIES_FROM_THE_TOP.call());
+    request.command_location_options = command.location_options();
+    request.operator_repository_variables = Some(&variables);
+    let depth = location.prefix.split('/').filter(|part| !part.is_empty()).count();
+    if depth > 0 {
+        request.paths = vec![vec![".."; depth].join("/").into_bytes()];
+    }
     output_of(git, &request)
 }

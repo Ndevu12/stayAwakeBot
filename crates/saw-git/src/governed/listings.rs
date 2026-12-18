@@ -86,3 +86,20 @@ pub fn same_key(one: &str, other: &str) -> bool {
     };
     split(one) == split(other)
 }
+
+/// The settings a command sees: those it gives git itself, then its repository's, then the
+/// operator's own.
+#[derive(Debug, Clone, Default)]
+pub struct SettingsSeen {
+    pub given: Vec<Setting>,
+    pub folder: Vec<Setting>,
+    pub operator: Vec<Setting>,
+}
+
+impl SettingsSeen {
+    /// Read a setting from the first of them that sets it: None when none does, else its last value
+    /// there, None for a key set with no value.
+    pub fn read(&self, key: &str) -> Option<Option<String>> {
+        [&self.given, &self.folder, &self.operator].into_iter().find_map(|listed| listed.iter().rev().find(|(name, _)| same_key(name, key)).map(|(_, value)| value.clone()))
+    }
+}

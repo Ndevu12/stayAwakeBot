@@ -79,6 +79,11 @@ fn option_table() -> &'static OptionTable {
     })
 }
 
+/// Tell whether an option is one every subcommand takes.
+pub fn every_subcommand_takes(option: &str) -> bool {
+    option_table().every_subcommand_takes.iter().any(|name| name == option)
+}
+
 /// Tell whether a subcommand is one the option table lists.
 pub fn is_listed(sub: &str) -> bool {
     option_table().subcommands.contains_key(sub)

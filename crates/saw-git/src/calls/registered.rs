@@ -41,6 +41,13 @@ pub const SETTINGS_A_REPLAY_READS: &str = concat!(
     r"^(merge\.ff|merge\.autostash|merge\.conflictstyle|merge\.log|merge\.renames|merge\.directoryrenames|",
     r"rebase\.autostash|rebase\.updaterefs|rebase\.rebasemerges|rebase\.forkpoint|rebase\.backend)$",
 );
+/// The settings a pull reads from the repository and the operator.
+pub const SETTINGS_A_PULL_READS: &str = r"^(pull|branch|rebase|merge)\.|^submodule\.recurse$";
+const CONVERSION_ATTRIBUTES: [Word; 6] = [Fixed("filter"), Fixed("text"), Fixed("eol"), Fixed("crlf"), Fixed("ident"), Fixed("working-tree-encoding")];
+const CHECK_ATTR_CONVERSION_WORDS: [Word; 8] = [
+    Fixed("-z"), Fixed("--stdin"), CONVERSION_ATTRIBUTES[0], CONVERSION_ATTRIBUTES[1], CONVERSION_ATTRIBUTES[2], CONVERSION_ATTRIBUTES[3], CONVERSION_ATTRIBUTES[4],
+    CONVERSION_ATTRIBUTES[5],
+];
 const ID_NAME_AND_TARGET: Word = Fixed("--format=%(objectname) %(refname) %(symref)");
 
 macro_rules! registered {
@@ -393,4 +400,59 @@ registered! {
     REPLAYED_APPLY = replayed("apply");
     /// Replay the operator's fetch in a copy, through the operator's own transports.
     REPLAYED_FETCH = operator_push("fetch", &[AsTyped]).replaying_a_typed_command();
+    /// List the index's entries with their modes and stages, each path named from the top, below the paths given.
+    LS_FILES_ENTRIES_FROM_THE_TOP = untrusted("ls-files", &[Fixed("-s"), Fixed("-z"), Fixed("--full-name"), Fixed("--")]).taking_paths().naming_the_commands_repository();
+    /// List the settings a pull reads in the command's repository.
+    CONFIG_PULL_SETTINGS = untrusted("config", &[Fixed("--null"), Fixed("--get-regexp"), Fixed(SETTINGS_A_PULL_READS)])
+        .reading_settings().naming_the_commands_repository();
+    /// List the operator's settings a pull reads.
+    OPERATOR_PULL_SETTINGS = operator_config("config", &[Fixed("--null"), Fixed("--get-regexp"), Fixed(SETTINGS_A_PULL_READS)]);
+    /// Read how a repository's settings convert line endings.
+    CONFIG_AUTOCRLF = untrusted("config", &[Fixed("--get"), Fixed("core.autocrlf")]).reading_settings();
+    /// Read the line ending a repository's settings name.
+    CONFIG_EOL = untrusted("config", &[Fixed("--get"), Fixed("core.eol")]).reading_settings();
+    /// Read how a repository's settings check a line-ending conversion.
+    CONFIG_SAFECRLF = untrusted("config", &[Fixed("--get"), Fixed("core.safecrlf")]).reading_settings();
+    /// Read whether a repository's settings check an encoding round trip.
+    CONFIG_CHECK_ROUND_TRIP_ENCODING = untrusted("config", &[Fixed("--get"), Fixed("core.checkroundtripencoding")]).reading_settings();
+    /// Read the attributes file a repository's settings name.
+    CONFIG_ATTRIBUTES_FILE = untrusted("config", &[Fixed("--get"), Fixed("core.attributesfile")]).reading_settings();
+    /// Read the conversion attributes of the paths on the input.
+    CHECK_ATTR_CONVERSION = untrusted("check-attr", &CHECK_ATTR_CONVERSION_WORDS).fed(Feed::Paths).given_saw_settings();
+    /// Read the conversion attributes of the paths on the input in a repository saw made.
+    CHECK_ATTR_CONVERSION_IN_A_COPY = saw_owned("check-attr", &CHECK_ATTR_CONVERSION_WORDS).fed(Feed::Paths).given_saw_settings();
+    /// Hash a file's bytes converted by git's rules for a path, in a repository saw made.
+    HASH_OBJECT_CONVERTED_IN_A_COPY = saw_owned("hash-object", &[Joined("--path=", Text), Fixed("--stdin")]).fed(Feed::Content).given_saw_settings();
+    /// Name the branch a copy's HEAD names, for a replayed pull.
+    PULL_CURRENT_BRANCH = saw_owned("symbolic-ref", &[Fixed("-q"), Fixed("HEAD")]).replaying_a_typed_command();
+    /// Name the commit a copy's HEAD names, for a replayed pull.
+    PULL_HEAD_COMMIT = saw_owned("rev-parse", &[Fixed("-q"), Fixed("--verify"), Fixed("HEAD")]).replaying_a_typed_command();
+    /// List a copy's index paths, for a replayed pull.
+    PULL_INDEX_PATHS = saw_owned("ls-files", &[Fixed("-z")]).replaying_a_typed_command();
+    /// List a copy's conflicted index entries, for a replayed pull.
+    PULL_UNMERGED_ENTRIES = saw_owned("ls-files", &[Fixed("-u"), Fixed("-z")]).replaying_a_typed_command();
+    /// Tell whether one commit is an ancestor of another in a copy, for a replayed pull.
+    PULL_IS_ANCESTOR = saw_owned("merge-base", &[Fixed("--is-ancestor"), Value(ObjectId), Value(ObjectId)]).replaying_a_typed_command();
+    /// Refresh a copy's index, for a replayed pull.
+    PULL_REFRESH_INDEX = saw_owned("update-index", &[Fixed("-q"), Fixed("--ignore-submodules"), Fixed("--refresh")]).replaying_a_typed_command();
+    /// Tell whether a copy's files differ from its index, for a replayed pull.
+    PULL_UNSTAGED_CHANGES = saw_owned("diff-files", &[Fixed("--quiet"), Fixed("--ignore-submodules")]).replaying_a_typed_command();
+    /// Tell whether a copy's index differs from a commit, for a replayed pull.
+    PULL_UNCOMMITTED_CHANGES = saw_owned("diff-index", &[Fixed("--cached"), Fixed("--quiet"), Fixed("--ignore-submodules"), Value(ObjectId), Fixed("--")])
+        .replaying_a_typed_command();
+    /// Find where a branch forked from the ref it pulls, in a copy, for a replayed pull.
+    PULL_FORK_POINT = saw_owned("merge-base", &[Fixed("--fork-point"), Fixed("--"), Value(Text), Value(Text)]).replaying_a_typed_command();
+    /// Name the upstream a copy's branch tracks, for a replayed pull.
+    PULL_UPSTREAM = saw_owned("for-each-ref", &[Fixed("--format=%(upstream)"), Joined("refs/heads/", Text)]).replaying_a_typed_command();
+    /// List a copy's remotes, for a replayed pull.
+    PULL_REMOTE_NAMES = saw_owned("remote", &[]).replaying_a_typed_command();
+    /// Find the best common ancestor of three commits in a copy, for a replayed pull.
+    PULL_OCTOPUS_BASE = saw_owned("merge-base", &[Fixed("--octopus"), Value(ObjectId), Value(ObjectId), Value(ObjectId)]).replaying_a_typed_command();
+    /// Move a copy's index and files from one commit to another, for a replayed pull.
+    PULL_READ_TREE = saw_owned("read-tree", &[Fixed("-m"), Fixed("-u"), Fixed("--"), Value(ObjectId), Value(ObjectId)]).replaying_a_typed_command();
+    /// Start a copy's unborn branch at a commit, for a replayed pull.
+    PULL_START_THE_BRANCH = saw_owned("update-ref", &[Fixed("-m"), Fixed("initial pull"), Fixed("--"), Fixed("HEAD"), Value(ObjectId), Value(ObjectId)])
+        .replaying_a_typed_command();
+    /// Fetch for a replayed pull in a copy, through the operator's own transports.
+    PULL_FETCH = operator_push("fetch", &[Fixed("--update-head-ok"), AsTyped]).replaying_a_typed_command();
 }

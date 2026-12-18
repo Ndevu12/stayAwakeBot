@@ -109,16 +109,22 @@ fn a_folder_that_checks_out_part_of_its_files_is_refused() {
 }
 
 #[test]
-fn a_command_run_below_the_top_replays_from_its_own_place() {
+fn a_command_run_below_the_top_copies_the_whole_index_and_checks_out_there() {
     let places = Places::new("governed-prefix");
     let repo = places.repository();
     let below = places.isolated.folder("repo/deeper").unwrap();
-    let location = locate(&places.git, &below, &command("checkout", &["topic"])).unwrap();
+    let checking_out = command("checkout", &["topic"]);
+    let location = locate(&places.git, &below, &checking_out).unwrap();
     assert_eq!(location.prefix, "deeper/");
     let into = places.isolated.folder("holding").unwrap();
-    let holding = reproduce(&places.git, &location, &into, &command("checkout", &["topic"]), true).unwrap();
+    let holding = reproduce(&places.git, &location, &into, &checking_out, true).unwrap();
     assert!(holding.work.join("deeper").is_dir());
-    assert!(holding.index.is_empty(), "the index is read from the command's own place, as git lists it there");
+    let listed: Vec<String> = holding.index.keys().map(|path| String::from_utf8_lossy(path).into_owned()).collect();
+    assert_eq!(listed, vec!["a.txt".to_string()], "the copy's index is the repository's, read from the top");
+    let result = replay(&places.git, &holding, &checking_out, &[]).unwrap();
+    assert!(result.finished, "{:?}", result.output);
+    assert_eq!(result.refs.len(), 0);
+    assert_eq!(result.head, "ref: refs/heads/topic");
     assert_eq!(location.work_tree.as_deref(), Some(repo.as_path()).map(|top| top.canonicalize().unwrap()).as_deref());
 }
 

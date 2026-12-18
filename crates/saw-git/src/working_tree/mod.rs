@@ -1,7 +1,10 @@
 //! Compares a working tree with its commit: the index's entries, the files on disk and submodules.
 
+pub(crate) mod conversion;
 pub(crate) mod listings;
+pub(crate) mod operator_files;
 pub(crate) mod recorded;
+pub mod uncommitted;
 
 use std::fs;
 use std::path::Path;
