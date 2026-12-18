@@ -1,10 +1,12 @@
 """saw-detect's git-history matcher reads a repository's history as main's does: the same findings, commits, refs,
 notes and read errors, in the same order, on every shape main's evil-merge tests build, except the one difference the
 rebuild fixes (see `_fixed_in_rebuild`)."""
+import copy
 import io
 import json
 import os
 import shutil
+import subprocess
 import unittest
 from contextlib import ExitStack, redirect_stderr
 from unittest import mock
@@ -15,8 +17,10 @@ from stayawake.bots.security.targets import LocalRepoTarget, ScanOptions
 from stayawake.lib.git.merge import corroborate
 from stayawake.utils import scratch
 from tests.support.git_history_cases import history_cases
+from tests.support.git_history_exact_names import EXACT_NAMES
+from tests.support.git_history_rebuild_changes import COMMIT_WROTE_PAYLOAD, RESOLUTION_WROTE
 from tests.support.gitrepo import GitSandbox
-from tests.support.rust_probe import ProbeCase
+from tests.support.rust_probe import ProbeCase, built_example
 
 _LIMITS = {
     "most_merges_checked": (git_history, "MOST_MERGES_CHECKED"),
@@ -110,6 +114,67 @@ def _fixed_in_rebuild(main: dict, flagged_by_merge: dict) -> dict:
     return main
 
 
+def _commit_payloads_apart(answer: dict) -> tuple[dict, list]:
+    """Take the findings and notes of payloads commits wrote out of the rebuild's answer, which main has no rule for.
+    Takes the answer. Returns the rest and those findings."""
+    rest = copy.deepcopy(answer)
+    found = [finding for finding in rest.get("findings", []) if finding.get("vector") == "commit-payload"]
+    if "findings" in rest:
+        rest["findings"] = [finding for finding in rest["findings"] if finding.get("vector") != "commit-payload"]
+    if "notes" in rest:
+        rest["notes"] = [note for note in rest["notes"] if "that commits wrote could not be read" not in note]
+    return rest, found
+
+
+def _resolution_wrote_apart(name: str, rebuilt: dict, main: dict) -> tuple[dict, dict]:
+    """Leave out of both answers what judging a conflict resolution by the lines it wrote changes, for a case in
+    `RESOLUTION_WROTE`, after checking the rebuild names such a line. Takes the case and both answers. Returns them."""
+    if name not in RESOLUTION_WROTE:
+        return rebuilt, main
+    rebuilt, main = copy.deepcopy(rebuilt), copy.deepcopy(main)
+    wrote = [finding for finding in rebuilt["findings"] if "conflict resolution wrote" in finding["evidence"]]
+    named = [finding for finding in rebuilt["findings"] if finding["vector"] == "evil-merge" and finding["related_paths"]]
+    if not (wrote or named):
+        raise AssertionError(f"the rebuild no longer judges {name!r} by what its resolution wrote ({RESOLUTION_WROTE[name]})")
+    rebuilt["findings"] = [finding for finding in rebuilt["findings"] if finding not in wrote]
+    main["findings"] = [finding for finding in main["findings"] if "could not be read in full" not in finding["evidence"]]
+    for finding in rebuilt["findings"] + main["findings"]:
+        finding["related_paths"] = []
+    return rebuilt, main
+
+
+def _for_merge(value, merge: str):
+    """Name a merge in a recorded value. Takes the value and the merge's short id. Returns the value with `{merge}`
+    replaced."""
+    if isinstance(value, str):
+        return value.replace("{merge}", merge)
+    if isinstance(value, list):
+        return [_for_merge(item, merge) for item in value]
+    return value
+
+
+def _read_exactly(name: str, main: dict) -> dict:
+    """Write main's answer into the rebuild's for a case recorded in `EXACT_NAMES`, after checking main still gives its
+    own recorded value for each field. Takes the case and main's answer. Returns the rebuild's answer."""
+    exact = EXACT_NAMES.get(name)
+    if exact is None:
+        return main
+    merge = main["findings"][0]["commit_sha"][:10]
+    answer = copy.deepcopy(main)
+    for field, (lossy, kept) in exact["fields"].items():
+        holder, key = (answer["findings"][0], field.removeprefix("finding.")) if field.startswith("finding.") else (answer, field)
+        if holder.get(key) != _for_merge(lossy, merge):
+            raise AssertionError(f"main no longer reads {name!r} as recorded ({exact['why']}): {key} is {holder.get(key)!r}")
+        holder[key] = _for_merge(kept, merge)
+    return answer
+
+
+def _own_values(signature_id: str) -> tuple[str, str, str]:
+    """Read the severity and confidence signatures.yml gives a signature, and the remediation a commit's finding takes."""
+    own = {signature["id"]: signature for group in load_signatures().values() for signature in group}[signature_id]
+    return own["severity"], own["confidence"], "report"
+
+
 def _stopped_alike(answer: dict) -> dict:
     """Read the probe's answer, a scan stopped for want of a scratch folder written as main's raise is. Takes the
     answer. Returns it."""
@@ -134,7 +199,11 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
             answers = self.probe(requests)
         for name, request, answer, main in zip(names, requests, answers, expected):
             with self.subTest(case=name, exec_sink=request["exec_sink"]):
-                self.assertEqual(_stopped_alike(answer), main)
+                rebuilt, commit_payloads = _commit_payloads_apart(_stopped_alike(answer))
+                self.assertEqual(*_resolution_wrote_apart(name, rebuilt, _read_exactly(name, main)))
+                self.assertTrue(all((finding["severity"], finding["confidence"], finding["remediation"]) == _own_values(finding["signature_id"])
+                                    for finding in commit_payloads), commit_payloads)
+                self.assertEqual(commit_payloads, [])
         scanned = [main for main in expected if "error" not in main]
         found = {finding["signature_id"] for main in scanned for finding in main["findings"]}
         self.assertEqual(found, {"evil-merge", "evil-merge-loader", "evil-merge-payload"})
@@ -146,6 +215,29 @@ class GitHistoryMatchesMain(GitSandbox, ProbeCase):
         self.assertTrue({"new file(s) this merge added that neither side had",
                          "file(s) where this merge added lines neither side had",
                          "file(s) where this merge added lines neither side had, 1 of them new files"} <= openings, openings)
+    def test_the_engine_names_each_commit_that_wrote_a_payload(self):
+        """The engine takes each written version's verdict from its judgement of the stored versions, and names the
+        commit that wrote a payload on exactly the cases the rebuild lists."""
+        tool = built_example("saw-engine", "scan_local_probe")
+        config = self.root / "saw.yml"
+        config.write_text("{}\n")
+        home = self.root / "engine-home"
+        home.mkdir()
+        wrote_payloads = set()
+        for name, repo, _fields in history_cases(self):
+            request = {"patterns": [str(repo)], "config": str(config), "matchers": ["content", "npm-manifest", "git-history"],
+                       "exclude_dirs": sorted(ScanOptions().exclude_dirs), "date_findings": False, "registry": False,
+                       "history": True, "now": [0, 0]}
+            answer = subprocess.run([str(tool)], input=json.dumps(request), capture_output=True, text=True, check=True,
+                                    env={**os.environ, "HOME": str(home), "TMPDIR": str(self.root)})
+            found = [finding for result in json.loads(answer.stdout) for finding in result["findings"]
+                     if finding.get("vector") == "commit-payload"]
+            with self.subTest(case=name):
+                self.assertTrue(all((finding["severity"], finding["confidence"], finding["remediation"])
+                                    == _own_values(finding["signature_id"]) for finding in found), found)
+            wrote_payloads |= {name} if found else set()
+        self.assertEqual(wrote_payloads, COMMIT_WROTE_PAYLOAD)
+
 
 if __name__ == "__main__":
     unittest.main()
