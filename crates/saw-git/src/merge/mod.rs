@@ -4,19 +4,24 @@
 mod budget;
 mod carried;
 mod corroborate;
+mod judged;
 mod liveness;
 mod parents_wrote;
+mod written_lines;
 
 use std::collections::BTreeMap;
 
-use crate::history::reads::{HistoryReads, ObjectReads, Replay, ReplayError};
+use crate::history::reads::{ConflictVersions, HistoryReads, ObjectReads, Replay, ReplayError};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 pub use budget::{Limits, ReadBudget, Versions, read_versions};
 pub use carried::carried_payloads;
-pub use corroborate::{ABSENT_FROM_EVERY_PARENT, CLEAN_DEVIATION, LOADER_REASON_PREFIX, corroborated, file_text_at, stores_path};
+pub use corroborate::{ABSENT_FROM_EVERY_PARENT, CLEAN_DEVIATION, LOADER_REASON_PREFIX, PathMerge, corroborated, file_text_at, stores_path};
+pub use judged::{JudgedAt, JudgedResolutions};
 pub use liveness::{Liveness, introduced_liveness};
 pub use parents_wrote::{ParentsWrote, Scope, loosely};
+pub use written_lines::{ConflictTexts, RESOLUTION_WROTE_PREFIX, resolution_reason};
 
 /// Git could not read something a decision rests on. Holds what, named for the operator.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,20 +90,24 @@ pub struct MergeChecks<'a, P> {
     pub payload: Option<&'a dyn PayloadCheck<Payload = P>>,
     /// The limits on what is read.
     pub limits: &'a Limits,
+    /// The conflict resolutions already judged in the scanned repository's object store, None to keep none.
+    pub judged: Option<&'a JudgedResolutions>,
 }
 
-/// What one merge brought in beyond a clean merge of its parents: the corroborated paths with why,
-/// the known payload each path carries, and the paths whose payload could not be checked.
+/// What one merge brought in beyond a clean merge of its parents: flagged paths, payloads, paths whose
+/// payload or judgement could not be read, and conflict resolutions git could not read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MergeEvidence<P> {
-    pub flagged: BTreeMap<String, String>,
-    pub payloads: BTreeMap<String, P>,
+    pub flagged: BTreeMap<SurrogateText, String>,
+    pub payloads: BTreeMap<SurrogateText, P>,
     pub unread: Vec<String>,
+    pub unjudged: Vec<Unread>,
+    pub resolutions_unread: Vec<Unread>,
 }
 
 impl<P> Default for MergeEvidence<P> {
     fn default() -> Self {
-        MergeEvidence { flagged: BTreeMap::new(), payloads: BTreeMap::new(), unread: Vec::new() }
+        MergeEvidence { flagged: BTreeMap::new(), payloads: BTreeMap::new(), unread: Vec::new(), unjudged: Vec::new(), resolutions_unread: Vec::new() }
     }
 }
 
@@ -158,7 +167,7 @@ fn flag<P>(
     merge: &str,
     parents: &[String],
     base_tree: &str,
-    conflicted: Option<&std::collections::BTreeSet<String>>,
+    conflicted: Option<&BTreeMap<SurrogateText, ConflictVersions>>,
     checks: &MergeChecks<'_, P>,
     budget: &ReadBudget,
 ) -> Result<MergeEvidence<P>, HistoryError> {
@@ -167,20 +176,31 @@ fn flag<P>(
     };
     let mut evidence = MergeEvidence::default();
     for path in &deviating {
-        let path_conflicted = conflicted.is_none_or(|conflicted| conflicted.contains(path));
-        if let Some(reason) = corroborated(reads, base_tree, merge, path, parents, path_conflicted, checks)? {
-            evidence.flagged.insert(path.clone(), reason);
+        let merged_at_path = match conflicted.map(|conflicted| conflicted.get(path)) {
+            None => PathMerge::Unknown,
+            Some(None) => PathMerge::Clean,
+            Some(Some(versions)) => PathMerge::Conflicted(versions),
+        };
+        match corroborated(reads, base_tree, merge, path, parents, merged_at_path, checks, &mut evidence.resolutions_unread) {
+            Ok(Some(reason)) => {
+                evidence.flagged.insert(path.clone(), reason);
+            }
+            Ok(None) => {}
+            Err(HistoryError::Unread(missed)) => evidence.unjudged.push(missed),
+            Err(error) => return Err(error),
         }
     }
     let Some(payload) = checks.payload.filter(|_| !deviating.is_empty()) else { return Ok(evidence) };
-    let sorted: Vec<String> = deviating.into_iter().collect();
+    let sorted: Vec<SurrogateText> = deviating.into_iter().collect();
     match carried_payloads(reads, base_tree, merge, &sorted, parents, payload, checks.limits, budget) {
         Ok((payloads, unread)) => {
             evidence.payloads = payloads;
             evidence.unread = unread;
         }
-        Err(HistoryError::Unread(_)) => evidence.unread = sorted,
+        Err(HistoryError::Unread(_)) => evidence.unread = sorted.iter().map(SurrogateText::with_surrogates_replaced).collect(),
         Err(error) => return Err(error),
     }
+    let unjudged: Vec<&String> = evidence.unjudged.iter().map(|missed| &missed.0).collect();
+    evidence.unread.retain(|path| !unjudged.contains(&path));
     Ok(evidence)
 }

@@ -59,6 +59,8 @@ REGISTERED = {
         ["rev-list", "--stdin", "--format=%T"],
         ["diff", "--name-only", "-z", "--diff-filter=AM", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff", "--unified=0", "--no-color", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["merge-file", "--diff3", "-p", "--object-id", "--", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        ["log", "--no-merges", "--branches", "--tags", "--remotes", "--root", "--no-renames", "--format=%x01%H", "--raw", "-z", "--no-abbrev"],
         ["merge-base", "--octopus", "0123456789abcdef0123456789abcdef01234567"],
         ["for-each-ref", "--format=%(refname)"],
         ["for-each-ref", "--format=%(refname)", "--", "refs/heads/"],
@@ -77,7 +79,7 @@ REGISTERED = {
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
         ["index-pack", "objects/pack/copy.pack"],
-        ["merge-tree", "--write-tree", "--name-only", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        ["-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["pack-objects", "--revs", "--local", "-q", "--", "/saw/repo.git"],
     ],
@@ -106,9 +108,12 @@ REBUILD_ONLY = {
     "UNTRUSTED": [
         ["cat-file", "--batch-all-objects", "--batch"],
         ["cat-file", "--batch-all-objects", "--batch-check=%(objectsize:disk)"],
+        ["merge-file", "--diff3", "-p", "--object-id", "--", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        ["log", "--no-merges", "--branches", "--tags", "--remotes", "--root", "--no-renames", "--format=%x01%H", "--raw", "-z", "--no-abbrev"],
     ],
     "SAW_OWNED": [
         ["index-pack", "objects/pack/copy.pack"],
+        ["-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
     ],
     "OPERATOR_CONFIG": [
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],
