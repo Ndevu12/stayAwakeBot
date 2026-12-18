@@ -43,14 +43,13 @@ impl CleanTrees {
         dumps(&Value::map(self.entries.clone()))
     }
 
-    /// Write the record in one step: the scan cache with a plain write through a trusted link, the
-    /// settings scans readable by the user alone with a link at its name refused. Takes the records. Returns nothing once it is written and read back unchanged, or why
-    /// it was not.
+    /// Write the record in one step and read it back unchanged: the settings scans for the user alone
+    /// with a link at their name refused, every other record plainly through a trusted link.
     pub(super) fn save(&self, records: &Records) -> Result<(), SaveError> {
         let text = self.written_form().ok_or(SaveError::NotJson)?;
         let (mode, at_a_link) = match self.which {
-            TreesRecord::ScanCache => (Mode::AsAPlainWrite, AtALink::FollowTrusted),
             TreesRecord::SettingsScans => (Mode::Set(0o600), AtALink::Refuse),
+            _ => (Mode::AsAPlainWrite, AtALink::FollowTrusted),
         };
         match records.replace(&self.path, text.as_bytes(), mode, at_a_link) {
             Ok(()) => Ok(()),

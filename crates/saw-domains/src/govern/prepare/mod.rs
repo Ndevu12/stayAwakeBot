@@ -21,9 +21,9 @@ use saw_git::governed::replay::NOT_REPLAYED;
 use saw_git::governed::{ReplayedCommand, locate, replay, replay_gh, reproduce};
 use saw_model::documents::govern::{GovernField, Refusal};
 
-pub use answers::{Answer, CLEAN, FINDINGS, INCOMPLETE};
+pub use answers::{Answer, CLEAN, FINDINGS, INCOMPLETE, in_words};
 pub use checking::{Checking, PrepareNeeds, PrepareRequest};
-use answers::{decision, git_stopped, in_words, said, unchecked};
+use answers::{decision, git_stopped, said, unchecked};
 use before_replay::{Before, before_replay};
 
 /// Replay a command in a holding copy saw owns and judge what it would write into the open folder.

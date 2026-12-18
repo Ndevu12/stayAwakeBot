@@ -1,6 +1,7 @@
 //! Replays an operator's git command in a copy saw owns of the repository it acts on, and reads
 //! what it would change there before anything reaches the operator's folder.
 
+pub mod apply;
 pub mod asked;
 mod checkouts;
 pub mod command;
@@ -71,7 +72,7 @@ pub fn text_of(git: &Git, request: &Request) -> String {
 }
 
 /// Build a request in a repository fed some bytes.
-fn fed<'a>(repo: &'a Path, call: Call, input: Vec<u8>) -> Request<'a> {
+pub(crate) fn fed<'a>(repo: &'a Path, call: Call, input: Vec<u8>) -> Request<'a> {
     let mut request = Request::new(Some(repo), call);
     request.stdin = Some(input);
     request
@@ -90,7 +91,7 @@ fn state_bytes(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// Read a small text file without following a link, empty when it cannot be read.
-fn small_text(path: &Path) -> String {
+pub(crate) fn small_text(path: &Path) -> String {
     regular_file(path, SMALL_TEXT_BYTES).map(|data| String::from_utf8_lossy(&data).into_owned()).unwrap_or_default()
 }
 

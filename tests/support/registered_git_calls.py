@@ -103,6 +103,9 @@ REGISTERED = {
         ["config", "--get", "core.checkroundtripencoding"],
         ["config", "--get", "core.attributesfile"],
         ["check-attr", "-z", "--stdin", "filter", "text", "eol", "crlf", "ident", "working-tree-encoding"],
+        ["update-index", "-z", "--index-info"],
+        ["update-ref", "--stdin"],
+        ["diff", "--no-renames", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
     ],
     "SAW_OWNED": [
         ["init", "-q"],
@@ -135,6 +138,7 @@ REGISTERED = {
         ["read-tree", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["checkout-index", "-f", "-z", "--temp", "--stdin"],
         ["ls-tree", "-r", "-z", "HEAD", "--"],
+        ["checkout-index", "-f", "-z", "--stdin"],
     ],
     "OPERATOR_PUSH": [
         ["clone", "--depth", "50", "--no-tags", "--config", "core.hooksPath=/dev/null", "--", "https://github.com/your-org/your-repo.git",
@@ -161,6 +165,7 @@ REGISTERED = {
 }
 REBUILD_ONLY = {
     "UNTRUSTED": [
+        ["diff", "--no-renames", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["cat-file", "--batch-all-objects", "--batch"],
         ["cat-file", "--batch-all-objects", "--batch-check=%(objectsize:disk)"],
     ],

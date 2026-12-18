@@ -1,10 +1,10 @@
-//! Reads what `saw govern` let into a repository before: the commit it last let in, and each file
-//! content it let in, under the current policy.
+//! Reads what `saw govern` let into a repository before: the commit it last let in, each file
+//! content it let in under the current policy, and the held trees the user let in.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use saw_engine::ledger::clean_trees::recorded_clean_commit;
+use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, entry_for, recorded_clean_commit, scanned_clean};
 use saw_engine::ledger::record_file::{field, read_object};
 use saw_engine::policy::PolicyFingerprint;
 use saw_engine::records::Records;
@@ -44,4 +44,19 @@ pub fn blobs_let_in(records: &Records, stores: &Stores, root: &Path, policy: Opt
         let texts: Vec<String> = parts.iter().map(|part| part.as_text().map(String::from)).collect::<Option<_>>()?;
         (texts.len() == 3).then(|| (texts[0].clone(), texts[1].clone(), texts[2].clone()))
     }).collect()
+}
+
+/// Name the verdict of a held tree the user let into a repository, when it is this commit.
+pub fn accepted_verdict(records: &Records, stores: &Stores, root: &Path, commit: &str) -> Option<String> {
+    let entry = entry_for(records, stores, TreesRecord::GovernAccepted, root)?;
+    let held = entry.get("commit");
+    if held.as_ref().and_then(Value::as_text) != Some(commit) {
+        return None;
+    }
+    entry.get("verdict").as_ref().and_then(Value::as_text).map(String::from)
+}
+
+/// Tell whether saw vouches for a tree: scanned clean by a hook, or let in by govern, clean or residue.
+pub fn governed(records: &Records, stores: &Stores, root: &Path, key: &CleanKey) -> bool {
+    scanned_clean(records, stores, root, key) || entry_for(records, stores, TreesRecord::GovernApplied, root).as_ref().and_then(Value::as_text) == Some(key.as_text())
 }

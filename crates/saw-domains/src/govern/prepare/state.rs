@@ -3,10 +3,11 @@
 use std::fs;
 use std::path::Path;
 
+use saw_git::governed::apply::state_of;
+
 use saw_git::governed::Replayed;
 use saw_git::governed::holding::{STATE, STATE_BEING_WRITTEN};
 use saw_git::governed::listings::IndexEntry;
-use saw_git::governed::written::hex_sha256;
 use saw_utils::data_value::Value;
 use saw_utils::json::writing::{Style, to_string};
 
@@ -44,21 +45,6 @@ fn optional(value: &Option<String>) -> Value {
 
 fn entries(found: &[IndexEntry]) -> Value {
     Value::list(found.iter().map(|(mode, oid, stage)| texts(&[&name(mode), &name(oid), &name(stage)])).collect())
-}
-
-/// Describe what a path holds now: absent, a folder, or the digest of a file or a link's target.
-fn state_of(path: &Path) -> String {
-    let Ok(found) = fs::symlink_metadata(path) else { return "absent".into() };
-    if found.is_dir() {
-        return "folder".into();
-    }
-    if found.file_type().is_symlink() {
-        return fs::read_link(path).map(|target| hex_sha256(target.as_os_str().as_encoded_bytes())).unwrap_or_default();
-    }
-    if !found.is_file() {
-        return String::new();
-    }
-    fs::read(path).map(|data| hex_sha256(&data)).unwrap_or_default()
 }
 
 /// Write the record of a judged replay into the holding folder, None when it could not be written.

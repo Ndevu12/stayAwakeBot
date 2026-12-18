@@ -463,6 +463,14 @@ registered! {
     CONFIG_SUBMODULE_RECURSE = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("submodule.recurse")]).reading_settings();
     /// Load a commit's tree into the index a copy is named.
     READ_TREE_IN_A_COPY = saw_owned("read-tree", &[Fixed("--"), Value(ObjectId)]);
+    /// Write the files on the input from a copy's index into its working tree, converted as checked out.
+    CHECKOUT_INDEX_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
+    /// Set the index entries on the input in the index a repository is named.
+    UPDATE_INDEX_ENTRIES = untrusted("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries).on_a_private_index();
+    /// Apply the ref updates on the input to a repository in one transaction.
+    UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
+    /// List every path that differs between two commits, deletions included.
+    DIFF_NAMES_BETWEEN = untrusted("diff", &[Fixed("--no-renames"), Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Write the files on the input from a copy's index to temporary files, converted as checked out.
     CHECKOUT_INDEX_TEMPORARY_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--temp"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
     /// List the files of a tree in a copy, below the paths given.

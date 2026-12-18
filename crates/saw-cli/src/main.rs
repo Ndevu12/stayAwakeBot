@@ -82,6 +82,8 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "govern" if parsed.text("govern_action") == Some("classify") => Some(run_govern_classify(parsed)),
         "govern" if parsed.text("govern_action") == Some("let-in") => Some(commands::govern::let_in::run(parsed)),
         "govern" if parsed.text("govern_action") == Some("prepare") => Some(commands::govern::prepare::run(parsed)),
+        "govern" if parsed.text("govern_action") == Some("apply") => Some(commands::govern::apply::run(parsed)),
+        "govern" if parsed.text("govern_action") == Some("verdict") => Some(commands::govern::verdict::run(parsed)),
         "govern" => parsed.text("govern_action").filter(|action| PLACEMENT_ACTIONS.contains(action)).map(commands::govern::placement::run),
         "hook" if parsed.text("hook_command") == Some("run") => run_hook(parsed),
         "hook" if parsed.text("hook_command") == Some("status") => run_hook_report(parsed, "status", show_status::run),

@@ -67,6 +67,13 @@ pub struct Refusal {
     pub exit: Option<i64>,
 }
 
+/// Where the open folder is after an apply that did not finish.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Interrupted {
+    pub matches: String,
+}
+
 /// One setting a command runs with.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -143,6 +150,7 @@ govern_fields! {
     Code(String) = "code",
     Head(String) = "head",
     LetIn(String) = "let_in",
+    Interrupted(Interrupted) = "interrupted",
     Restored(bool) = "restored",
     Commit(String) = "commit",
     Reason(String) = "reason",
