@@ -15,7 +15,7 @@ branches, the merges) are in the `rust-rebuild` skill. This page covers the work
 | 4 | `saw-detect` | Matching content against the signatures |
 | 5 | `saw-engine` | The engine every command shares |
 | 6 | `saw-domains`, `saw-act`, `saw-present` | Domain judges; carrying out a judgement; rendering it |
-| 7 | `saw-cli` and, once promoted, `saw-mcp` and `saw-git-standin` | The programs |
+| 7 | `saw-cli` | The programs: `saw` (with `saw mcp`) and the git stand-in `saw-git-standin` |
 
 A crate depends only on crates of a lower layer. `layers.toml` is the source; a new crate is placed
 there before it is used. The editor session crate under `src/stayawake/bots/mcp/session` still
