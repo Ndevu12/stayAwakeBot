@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::calls::{
     ALL, CAT_FILE_BATCH, CAT_FILE_BLOB, CAT_FILE_OBJECT_IDS, DIFF_NAMES, HASH_OBJECT, INIT_BARE, LS_FILES, MERGE_BASE, MERGE_TREE, PACK_OBJECTS, REV_LIST_OBJECTS,
-    REV_LIST_PARENTS, REV_LIST_TREES_OF, REV_PARSE_REVISION, SHOW_AUTHOR, STORED_COMMITS_CHANGING, STORED_LINE_WRITTEN, Settings, Shape, Slot, Word, registered_call,
+    REV_LIST_PARENTS, REV_LIST_TREES_OF, REV_PARSE_REVISION, REPLAYED_CHECKOUT, SHOW_AUTHOR, STORED_COMMITS_CHANGING, STORED_LINE_WRITTEN, Settings, Shape, Slot, Word, registered_call,
 };
 use saw_git::{Call, Context, Folders, GitError, Request, prepare};
 
@@ -52,7 +52,7 @@ fn folders() -> Folders {
 fn each_registered_call_writes_arguments_that_name_it_again() {
     for shape in ALL {
         let written = filled(shape).arguments().unwrap_or_else(|why| panic!("{}: {why}", shape.subcommand())).all();
-        if shape.reads_a_settings_file() {
+        if shape.reads_a_settings_file() || shape.replays_a_typed_command() {
             continue;
         }
         let found = registered_call(shape.context(), &written).unwrap_or_else(|error| panic!("{written:?}: {error}"));
@@ -175,6 +175,34 @@ fn a_value_that_does_not_fit_its_slot_is_refused_before_git_runs() {
 }
 
 #[test]
+fn a_replay_of_a_typed_command_is_never_read_from_a_command_line() {
+    for args in [&["checkout", "x"][..], &["fetch", "origin"], &["merge", "--no-ff", "x"]] {
+        for context in CONTEXTS {
+            assert!(refused(context, args), "{context:?} {args:?}");
+        }
+    }
+}
+
+#[test]
+fn a_replay_takes_only_the_options_a_replay_keeps() {
+    let repo = Some(Path::new("/nonexistent/repo"));
+    let offered = |options: &[&str]| {
+        let mut request = Request::new(None, REPLAYED_CHECKOUT.with(&["-q", "x"]));
+        request.typed_options = strings(options);
+        let refused_as_given = matches!(prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()), Err(GitError::Refused(_)));
+        let mut elsewhere = Request::new(repo, LS_FILES.call());
+        elsewhere.typed_options = strings(options);
+        assert!(matches!(prepare(&elsewhere, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()), Err(GitError::Refused(_))));
+        refused_as_given
+    };
+    for refused_options in [&["-c", "core.hooksPath=/x"][..], &["-c", "HOOK.pre-commit.command=x"], &["-c"], &["--exec-path=/x"], &["-C", "/x"]] {
+        assert!(offered(refused_options), "{refused_options:?}");
+    }
+    let written = REPLAYED_CHECKOUT.with(&["-q", "--", "a b"]).arguments().unwrap().all();
+    assert_eq!(written, strings(&["checkout", "-q", "--", "a b"]));
+}
+
+#[test]
 fn a_joined_value_may_start_with_a_dash_inside_its_one_argument() {
     let written = STORED_COMMITS_CHANGING.with(&["5", "--needle"]).arguments().unwrap().all();
     assert!(written.contains(&"-S--needle".to_string()), "{written:?}");
@@ -202,7 +230,7 @@ fn each_open_value_or_named_revision_ends_the_options_or_comes_before_the_paths(
                 Word::Value(Slot::ObjectId) | Word::Each(Slot::ObjectId) => !reading_no_paths.contains(&shape.subcommand()),
                 Word::Value(kind) | Word::Each(kind) => !closed_sets.contains(kind),
                 Word::Fixed(fixed) => (*fixed == "HEAD" || fixed.starts_with("refs/")) && !reading_no_paths.contains(&shape.subcommand()),
-                Word::Joined(..) => false,
+                Word::Joined(..) | Word::AsTyped => false,
             };
             if !open {
                 continue;

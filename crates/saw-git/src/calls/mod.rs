@@ -4,6 +4,7 @@ mod feeds;
 pub mod location_options;
 mod registered;
 mod slots;
+pub mod typed_options;
 
 pub use feeds::Feed;
 pub use registered::*;
@@ -26,6 +27,8 @@ pub enum Word {
     Joined(&'static str, Slot),
     /// Any number of values of the slot's kind at the end, each never starting with `-`.
     Each(Slot),
+    /// The words of a command the operator typed, at the end, options included.
+    AsTyped,
 }
 
 /// The settings a call runs under.
@@ -53,11 +56,12 @@ pub struct Shape {
     feed: Feed,
     saw_settings: bool,
     commands_repository: bool,
+    typed: bool,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -94,6 +98,10 @@ impl Shape {
 
     const fn naming_the_commands_repository(self) -> Shape {
         Shape { commands_repository: true, ..self }
+    }
+
+    const fn replaying_a_typed_command(self) -> Shape {
+        Shape { typed: true, ..self }
     }
 
     /// The context the call runs under.
@@ -136,6 +144,11 @@ impl Shape {
         self.commands_repository
     }
 
+    /// Whether the call replays a command the operator typed, its words and options given as typed.
+    pub fn replays_a_typed_command(&self) -> bool {
+        self.typed
+    }
+
     /// Whether the call may name another git folder.
     pub fn takes_a_git_dir(&self) -> bool {
         self.git_dir
@@ -166,7 +179,7 @@ impl Shape {
         self.words
             .iter()
             .filter_map(|word| match word {
-                Word::Fixed(_) => None,
+                Word::Fixed(_) | Word::AsTyped => None,
                 Word::Value(kind) | Word::Joined(_, kind) | Word::Each(kind) => Some(*kind),
             })
             .collect()
@@ -222,7 +235,7 @@ impl Call {
                 Word::Fixed(fixed) => words.push(fixed.to_string()),
                 Word::Value(_) => words.extend(values.next()),
                 Word::Joined(prefix, _) => words.extend(values.next().map(|value| format!("{prefix}{value}"))),
-                Word::Each(_) => words.extend(values.by_ref()),
+                Word::Each(_) | Word::AsTyped => words.extend(values.by_ref()),
             }
         }
         words.truncate(SHOWN_WORDS);
@@ -255,6 +268,14 @@ impl Call {
                 Word::Each(kind) => {
                     for value in values.by_ref() {
                         words.push(alone(*kind, value)?);
+                    }
+                }
+                Word::AsTyped => {
+                    for value in values.by_ref() {
+                        if value.contains(&0) {
+                            return Err("a typed word holds a NUL byte".into());
+                        }
+                        words.push(value.clone());
                     }
                 }
             }
@@ -299,6 +320,7 @@ fn slot_values(shape: &Shape, args: &[String]) -> Option<Vec<Vec<u8>>> {
             Word::Value(_) => values.push(given.next()?.as_bytes().to_vec()),
             Word::Joined(prefix, _) => values.push(given.next()?.strip_prefix(prefix)?.as_bytes().to_vec()),
             Word::Each(_) => values.extend(given.by_ref().map(|value| value.as_bytes().to_vec())),
+            Word::AsTyped => return None,
         }
     }
     given.next().is_none().then_some(values)

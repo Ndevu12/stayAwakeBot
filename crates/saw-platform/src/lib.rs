@@ -7,6 +7,7 @@ pub mod clock;
 pub mod deadline;
 pub mod env;
 pub mod files;
+pub mod folder_lock;
 pub mod os_text;
 pub mod host_denial;
 pub mod host_names;

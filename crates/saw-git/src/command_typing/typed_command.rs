@@ -18,7 +18,7 @@ const PRINTS_AND_STOPS: [&str; 8] = ["-h", "--help", "-v", "--version", "--exec-
 pub const NOT_READ: &str = "how git would run this command cannot be checked";
 
 /// A git command read through git's own options.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct TypedCommand {
     /// What `--git-dir` names, unchanged.
     pub git_dir: String,

@@ -4,7 +4,7 @@ use super::Slot::{
     AbsolutePath, Count, DiffFilter, GitPathName, GithubRepository, LineRange, ObjectFormat, ObjectId, Pattern, RefPattern, Revision,
     RunFolderPath, ScopeFileVariable, SettingName, Text,
 };
-use super::Word::{Each, Fixed, Joined, Value};
+use super::Word::{AsTyped, Each, Fixed, Joined, Value};
 use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
@@ -29,6 +29,18 @@ const fn operator_push(subcommand: &'static str, words: &'static [Word]) -> Shap
 const fn operator_config(subcommand: &'static str, words: &'static [Word]) -> Shape {
     Shape::new(Context::OperatorConfig, subcommand, words)
 }
+
+const fn replayed(subcommand: &'static str) -> Shape {
+    Shape::new(Context::SawOwned, subcommand, &[AsTyped]).replaying_a_typed_command()
+}
+
+/// The settings a replay reads from the repository and the operator to carry into its copy.
+pub const SETTINGS_A_REPLAY_READS: &str = concat!(
+    r"^branch\..+\.mergeoptions$|^pull\.(twohead|octopus)$|",
+    r"^(merge\.ff|merge\.autostash|merge\.conflictstyle|merge\.log|merge\.renames|merge\.directoryrenames|",
+    r"rebase\.autostash|rebase\.updaterefs|rebase\.rebasemerges|rebase\.forkpoint|rebase\.backend)$",
+);
+const ID_NAME_AND_TARGET: Word = Fixed("--format=%(objectname) %(refname) %(symref)");
 
 macro_rules! registered {
     ($($(#[$doc:meta])* $name:ident = $shape:expr;)+) => {
@@ -257,4 +269,120 @@ registered! {
     REMOTE_PUSH_ADDRESSES = untrusted("remote", &[Fixed("get-url"), Fixed("--push"), Fixed("--all"), Fixed("--"), Value(Text)]);
     /// Name the address git reaches for a repository, without reaching it.
     LS_REMOTE_ADDRESS = untrusted("ls-remote", &[Fixed("--get-url"), Fixed("--"), Value(Text)]);
+    /// Find the top of the working tree the operator's command acts on, then its repository.
+    REV_PARSE_TOP_THEN_REPOSITORY_OF_A_COMMAND = untrusted("rev-parse", &[
+        Fixed("--show-toplevel"), Fixed("--show-prefix"), Fixed("--path-format=absolute"), Fixed("--absolute-git-dir"), Fixed("--git-common-dir"),
+        Fixed("--is-inside-work-tree"), Fixed("--show-object-format"),
+    ]).naming_the_commands_repository();
+    /// Find the repository the operator's command acts on, its working tree left out.
+    REV_PARSE_REPOSITORY_ALONE_OF_A_COMMAND = untrusted("rev-parse", &[
+        Fixed("--path-format=absolute"), Fixed("--absolute-git-dir"), Fixed("--git-common-dir"), Fixed("--is-inside-work-tree"), Fixed("--show-object-format"),
+    ]).naming_the_commands_repository();
+    /// Find the index file and object folder of the repository the operator's command acts on.
+    REV_PARSE_INDEX_AND_OBJECTS_OF_A_COMMAND = untrusted("rev-parse", &[
+        Fixed("--path-format=absolute"), Fixed("--git-path"), Fixed("index"), Fixed("--git-path"), Fixed("objects"),
+    ]).reading_settings().naming_the_commands_repository();
+    /// Find the top of a working tree and the git folder git finds there by itself.
+    REV_PARSE_TOP_AND_GIT_DIR = untrusted("rev-parse", &[Fixed("--show-toplevel"), Fixed("--path-format=absolute"), Fixed("--absolute-git-dir")]);
+    /// Find the common git folder in git's own form.
+    REV_PARSE_COMMON_DIR_AS_WRITTEN = untrusted("rev-parse", &[Fixed("--git-common-dir")]);
+    /// List every ref with its object and the ref it names when symbolic.
+    FOR_EACH_REF_IDS_NAMES_AND_TARGETS = untrusted("for-each-ref", &[ID_NAME_AND_TARGET]).naming_the_commands_repository();
+    /// Read whether a repository checks out only part of its files.
+    CONFIG_SPARSE_CHECKOUT = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("core.sparseCheckout")])
+        .reading_settings().naming_the_commands_repository();
+    /// List the index's entries with their modes and stages.
+    LS_FILES_ENTRIES = untrusted("ls-files", &[Fixed("-s"), Fixed("-z")]).naming_the_commands_repository();
+    /// List a repository's own remote, branch, pull and identity settings.
+    CONFIG_TRACKING_SETTINGS = untrusted("config", &[Fixed("--local"), Fixed("--null"), Fixed("--get-regexp"), Fixed(r"^(remote|branch|pull|user)\.")])
+        .reading_settings().naming_the_commands_repository();
+    /// List the merge and rebase settings a replay reads.
+    CONFIG_REPLAY_SETTINGS = untrusted("config", &[Fixed("--null"), Fixed("--get-regexp"), Fixed(SETTINGS_A_REPLAY_READS)])
+        .reading_settings().naming_the_commands_repository();
+    /// Read the ignore file a repository's settings name.
+    CONFIG_EXCLUDES_FILE = untrusted("config", &[Fixed("--get"), Fixed("core.excludesFile")]).reading_settings();
+    /// List the operator's global settings with the files they include, as seen from a repository.
+    CONFIG_GLOBAL_INCLUDED_LIST = untrusted("config", &[Fixed("--global"), Fixed("--includes"), Fixed("--list"), Fixed("-z")]).reading_settings();
+    /// Read whether a repository is bare, from its settings.
+    CONFIG_BARE = untrusted("config", &[Fixed("--get"), Fixed("--type=bool"), Fixed("core.bare")]).reading_settings();
+    /// Read the working tree a repository's settings name.
+    CONFIG_WORKTREE = untrusted("config", &[Fixed("--get"), Fixed("core.worktree")]).reading_settings();
+    /// List the untracked files git does not ignore.
+    LS_FILES_UNTRACKED = untrusted("ls-files", &[Fixed("-z"), Fixed("--others"), Fixed("--exclude-standard")]).given_saw_settings();
+    /// Point a copy's HEAD at a branch.
+    SYMBOLIC_REF_HEAD_IN_A_COPY = saw_owned("symbolic-ref", &[Fixed("--"), Fixed("HEAD"), Value(Text)]);
+    /// Point a copy's symbolic ref at a ref.
+    SYMBOLIC_REF_IN_A_COPY = saw_owned("symbolic-ref", &[Fixed("--"), Value(RefPattern), Value(Text)]);
+    /// Detach a copy's HEAD at a commit.
+    UPDATE_REF_DETACHED_HEAD_IN_A_COPY = saw_owned("update-ref", &[Fixed("--no-deref"), Fixed("--"), Fixed("HEAD"), Value(ObjectId)]);
+    /// Apply the ref updates on the input to a copy in one transaction.
+    UPDATE_REFS_IN_A_COPY = saw_owned("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
+    /// Name the commit a copy's HEAD names, none when it names none.
+    REV_PARSE_HEAD_COMMIT_IN_A_COPY = saw_owned("rev-parse", &[Fixed("--verify"), Fixed("--quiet"), Fixed("HEAD^{commit}")]);
+    /// Give a copy a working tree.
+    CONFIG_NOT_BARE_IN_A_COPY = saw_owned("config", &[Fixed("core.bare"), Fixed("false")]);
+    /// Name a copy's working tree.
+    CONFIG_WORKTREE_IN_A_COPY = saw_owned("config", &[Fixed("--"), Fixed("core.worktree"), Value(AbsolutePath)]);
+    /// Name a copy's hooks folder.
+    CONFIG_HOOKS_PATH_IN_A_COPY = saw_owned("config", &[Fixed("--"), Fixed("core.hooksPath"), Value(AbsolutePath)]);
+    /// Keep a copy's file names as written.
+    CONFIG_NO_PRECOMPOSE_IN_A_COPY = saw_owned("config", &[Fixed("core.precomposeUnicode"), Fixed("false")]);
+    /// List a copy's remotes.
+    REMOTE_NAMES_IN_A_COPY = saw_owned("remote", &[]);
+    /// Set the index entries on the input in a copy's index.
+    UPDATE_INDEX_ENTRIES_IN_A_COPY = saw_owned("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries);
+    /// Write every index entry's file into a copy's working tree.
+    CHECKOUT_INDEX_ALL_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-a"), Fixed("-f"), Fixed("-u")]);
+    /// Refresh a copy's index from its working tree.
+    UPDATE_INDEX_REFRESH_IN_A_COPY = saw_owned("update-index", &[Fixed("-q"), Fixed("--refresh")]);
+    /// Record every file of a copy's working tree in its index.
+    ADD_EVERY_FILE_IN_A_COPY = saw_owned("add", &[Fixed("-A"), Fixed("-f")]);
+    /// Write the tree of a copy's index.
+    WRITE_TREE_IN_A_COPY = saw_owned("write-tree", &[]);
+    /// List a copy's index entries with their modes and stages.
+    LS_FILES_ENTRIES_IN_A_COPY = saw_owned("ls-files", &[Fixed("-s"), Fixed("-z")]);
+    /// List the files that differ between two trees of a copy.
+    DIFF_TREE_FILES_IN_A_COPY = saw_owned("diff-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--no-renames"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// List every ref of a copy with its object and the ref it names when symbolic.
+    FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY = saw_owned("for-each-ref", &[ID_NAME_AND_TARGET]);
+    /// Make a commit of a tree in a copy.
+    COMMIT_TREE_FILES_IN_A_COPY = saw_owned("commit-tree", &[Fixed("-m"), Fixed("files"), Fixed("--"), Value(ObjectId)]);
+    /// List the operator's merge and rebase settings a replay reads.
+    OPERATOR_REPLAY_SETTINGS = operator_config("config", &[Fixed("--null"), Fixed("--get-regexp"), Fixed(SETTINGS_A_REPLAY_READS)]);
+    /// Replay the operator's checkout in a copy.
+    REPLAYED_CHECKOUT = replayed("checkout");
+    /// Replay the operator's switch in a copy.
+    REPLAYED_SWITCH = replayed("switch");
+    /// Replay the operator's restore in a copy.
+    REPLAYED_RESTORE = replayed("restore");
+    /// Replay the operator's reset in a copy.
+    REPLAYED_RESET = replayed("reset");
+    /// Replay the operator's merge in a copy.
+    REPLAYED_MERGE = replayed("merge");
+    /// Replay the operator's rebase in a copy.
+    REPLAYED_REBASE = replayed("rebase");
+    /// Replay the operator's cherry-pick in a copy.
+    REPLAYED_CHERRY_PICK = replayed("cherry-pick");
+    /// Replay the operator's revert in a copy.
+    REPLAYED_REVERT = replayed("revert");
+    /// Replay the operator's stash in a copy.
+    REPLAYED_STASH = replayed("stash");
+    /// Replay the operator's update-index in a copy.
+    REPLAYED_UPDATE_INDEX = replayed("update-index");
+    /// Replay the operator's update-ref in a copy.
+    REPLAYED_UPDATE_REF = replayed("update-ref");
+    /// Replay the operator's symbolic-ref in a copy.
+    REPLAYED_SYMBOLIC_REF = replayed("symbolic-ref");
+    /// Replay the operator's add in a copy.
+    REPLAYED_ADD = replayed("add");
+    /// Replay the operator's stage in a copy.
+    REPLAYED_STAGE = replayed("stage");
+    /// Replay the operator's read-tree in a copy.
+    REPLAYED_READ_TREE = replayed("read-tree");
+    /// Replay the operator's checkout-index in a copy.
+    REPLAYED_CHECKOUT_INDEX = replayed("checkout-index");
+    /// Replay the operator's apply in a copy.
+    REPLAYED_APPLY = replayed("apply");
+    /// Replay the operator's fetch in a copy, through the operator's own transports.
+    REPLAYED_FETCH = operator_push("fetch", &[AsTyped]).replaying_a_typed_command();
 }
