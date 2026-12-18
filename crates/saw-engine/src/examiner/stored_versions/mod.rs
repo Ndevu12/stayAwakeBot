@@ -98,6 +98,11 @@ impl<'a> StoredVersions<'a> {
         }
     }
 
+    /// Leave the repository's merges unchecked in this reading, for a round only the commits' payload check reads.
+    pub fn without_merges(self) -> StoredVersions<'a> {
+        StoredVersions { merge_scope: Some(Vec::new()), ..self }
+    }
+
     /// Stop the reading at a deadline.
     pub fn until(self, deadline: Deadline) -> StoredVersions<'a> {
         StoredVersions { deadline, ..self }

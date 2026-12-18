@@ -11,6 +11,7 @@ use crate::contexts::Context;
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
 /// Where a replay repository's copy writes its pack, from the repository's own folder.
 pub const COPY_PACK: &str = "objects/pack/copy.pack";
+const MERGE_STYLE_CONFLICTS: &[&str] = &["-c", "merge.conflictStyle=merge"];
 const COMMIT_AND_DATE: Word = Fixed("--format=%H %cs");
 const REF_TIPS: Word = Fixed("--format=%(refname)%00%(objectname)%00%(symref)");
 
@@ -143,6 +144,13 @@ registered! {
     DIFF_NAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Show the lines a diff between two revisions changes at paths.
     DIFF_LINES_AT = untrusted("diff", &[Fixed("--unified=0"), Fixed("--no-color"), Value(ObjectId), Value(ObjectId), Fixed("--")]).taking_paths();
+    /// Merge three stored blobs, ours, base and theirs, printing each conflict with its base lines.
+    MERGE_FILE_WITH_BASE = untrusted("merge-file", &[Fixed("--diff3"), Fixed("-p"), Fixed("--object-id"), Fixed("--"), Value(ObjectId), Value(ObjectId), Value(ObjectId)]);
+    /// List the files each commit that is not a merge writes, on every branch, tag and fetched branch, against its parent.
+    LOG_WRITTEN_VERSIONS = untrusted("log", &[
+        Fixed("--no-merges"), Fixed("--branches"), Fixed("--tags"), Fixed("--remotes"), Fixed("--root"), Fixed("--no-renames"), Fixed("--format=%x01%H"),
+        Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
+    ]);
     /// Name the merge base of revisions.
     MERGE_BASE = untrusted("merge-base", &[Fixed("--octopus"), Each(ObjectId)]);
     /// List every ref's name.
@@ -179,8 +187,8 @@ registered! {
     INIT_BARE = saw_owned("init", &[Fixed("--bare"), Fixed("--quiet"), Joined("--object-format=", ObjectFormat), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
     /// Index the pack a replay repository's copy wrote, checking every object in it against its id.
     INDEX_PACK_COPY = saw_owned("index-pack", &[Fixed(COPY_PACK)]);
-    /// Merge two commits into a tree, naming the conflicted paths.
-    MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("--name-only"), Value(ObjectId), Value(ObjectId)]);
+    /// Merge two commits into a tree, naming each conflicted path's versions, its conflicts marked as `merge` style marks them.
+    MERGE_TREE = saw_owned("merge-tree", &[Fixed("--write-tree"), Fixed("-z"), Value(ObjectId), Value(ObjectId)]).after(MERGE_STYLE_CONFLICTS);
     /// List the objects the input's revisions reach.
     REV_LIST_OBJECTS = saw_owned("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
     /// Pack the objects the input's revisions reach under a whole path.

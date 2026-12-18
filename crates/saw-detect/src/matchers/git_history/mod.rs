@@ -1,18 +1,23 @@
 //! The evil-merge detector: matches merge commits that brought in content beyond a clean merge of
 //! their parents, where no review of either parent shows it.
 
+mod commit_payloads;
 mod findings;
 mod payload_check;
 
+pub use commit_payloads::{COMMIT_PAYLOAD_VECTOR, CommitPayloads, Recorded, VersionVerdict, VersionVerdicts, commit_payload_findings};
+
 pub use findings::unchecked_note;
-pub use payload_check::MergePayloadCheck;
+pub use payload_check::{MergePayloadCheck, PayloadSignatures};
 
 pub use saw_git::merge::Limits;
+
+use std::sync::{Arc, Mutex};
 
 use saw_git::history::reads::{HistoryReads, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateStr;
 
-use saw_git::merge::{HistoryError, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, first_chars, merge_evidence};
+use saw_git::merge::{HistoryError, JudgedResolutions, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, first_chars, merge_evidence};
 use crate::matchers::base::build_confirmed_loader_check;
 use crate::matchers::content::Corroborators;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
@@ -48,6 +53,7 @@ pub struct GitHistoryMatcher {
     corroborators: Corroborators,
     all_signatures: Vec<Signature>,
     limits: Limits,
+    resolutions_judged: Mutex<Vec<(String, Arc<JudgedResolutions>)>>,
 }
 
 impl GitHistoryMatcher {
@@ -55,7 +61,7 @@ impl GitHistoryMatcher {
     /// payload check holds fingerprints to, every signature of the database and the limits on what
     /// it checks and reads. Returns the matcher.
     pub fn new(analyze: AnalyzeDelta, corroborators: Corroborators, all_signatures: Vec<Signature>, limits: Limits) -> GitHistoryMatcher {
-        GitHistoryMatcher { analyze, corroborators, all_signatures, limits }
+        GitHistoryMatcher { analyze, corroborators, all_signatures, limits, resolutions_judged: Mutex::default() }
     }
 
     /// Name the obfuscation in a merge-introduced hunk, none in vendored, minified or generated
@@ -66,6 +72,17 @@ impl GitHistoryMatcher {
             return Ok(None);
         }
         (self.analyze)(delta, baseline)
+    }
+
+    /// Give the conflict resolutions judged in an object store, none yet for a store first seen.
+    fn resolutions_judged_in(&self, store: &str) -> Arc<JudgedResolutions> {
+        let mut judged = self.resolutions_judged.lock().expect("the judgements are never poisoned");
+        if let Some((_, known)) = judged.iter().find(|(held_in, _)| held_in == store) {
+            return Arc::clone(known);
+        }
+        let made = Arc::new(JudgedResolutions::default());
+        judged.push((store.to_string(), Arc::clone(&made)));
+        made
     }
 }
 
@@ -81,6 +98,12 @@ fn evil_merge_signatures(signatures: &[Signature]) -> Vec<(String, &Signature)> 
         }
     }
     kept
+}
+
+/// Give the evil-merge signature that grades a known payload a merge or a commit wrote, None when the database has none and no such payload is checked.
+pub fn payload_merge_signature(signatures: &[Signature]) -> Option<&Signature> {
+    let graded = evil_merge_signatures(signatures);
+    graded.into_iter().map(|(_, signature)| signature).find(|signature| signature.text("confidence") == Some("confirmed") && signature.text("remediation") == Some("report"))
 }
 
 impl Matcher for GitHistoryMatcher {
@@ -105,7 +128,7 @@ impl Matcher for GitHistoryMatcher {
         let reported = |signature: &Signature| signature.text("remediation") == Some("report");
         let loader = graded.iter().map(|(_, signature)| *signature).find(|signature| confidence(signature).as_deref() != Some("heuristic") && !reported(signature));
         let heuristic = graded.iter().map(|(_, signature)| *signature).find(|signature| confidence(signature).as_deref() == Some("heuristic"));
-        let payload_merge = graded.iter().map(|(_, signature)| *signature).find(|signature| confidence(signature).as_deref() == Some("confirmed") && reported(signature));
+        let payload_merge = payload_merge_signature(signatures);
         let every = if self.all_signatures.is_empty() { signatures } else { &self.all_signatures };
         let loader_check = build_confirmed_loader_check(every)?;
         let payload_check = match payload_merge {
@@ -114,14 +137,17 @@ impl Matcher for GitHistoryMatcher {
         };
         let loader_hit = |hunk: &str| loader_check.check(SurrogateStr::Text(hunk), &self.corroborators);
         let obfuscation = |path: &str, delta: &str, baseline: &str| self.obfuscation_reason(path, delta, baseline);
+        let history = view.history;
+        let store = history.object_store();
+        let judged = store.as_deref().map(|store| self.resolutions_judged_in(store));
         let checks = MergeChecks {
             loader: &loader_hit,
             obfuscation: &obfuscation,
             payload: payload_check.as_ref().map(|check| check as &dyn PayloadCheck<Payload = Signature>),
             limits: &self.limits,
+            judged: judged.as_deref(),
         };
         let budget = ReadBudget::new(&self.limits);
-        let history = view.history;
         let unreplayed = |warning: String| target.record_history_note(HistoryNote::ReplayUnavailable(warning));
         let replay = match history.replay() {
             Ok(replay) => Some(replay),
@@ -156,6 +182,9 @@ impl Matcher for GitHistoryMatcher {
                 Err(HistoryError::Pattern(error)) => return Err(error.into()),
                 Err(HistoryError::ReplayFailed(why)) => return Err(MatcherError::Unscannable(why)),
             };
+            for missed in read.unjudged.iter().chain(&read.resolutions_unread) {
+                target.record_unread(format!("merge {}: {} could not be read", first_chars(merge, 12), missed.0));
+            }
             if !read.unread.is_empty() {
                 target.record_history_note(HistoryNote::NotKnownClean(unchecked_note(merge, &read.unread)));
             }

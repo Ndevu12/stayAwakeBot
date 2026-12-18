@@ -18,15 +18,16 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::program_text::decoded_text;
 
 use saw_platform::programs::Finished;
+use saw_platform::programs::streaming::Streaming;
 use crate::history_tips::refs_containing;
 use crate::own_view::OwnView;
-use crate::calls::{CAT_FILE_BLOB, REV_PARSE_IN_WORK_TREE, REV_PARSE_REVISION, SHOW_AUTHOR};
+use crate::calls::{CAT_FILE_BLOB, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_REVISION, SHOW_AUTHOR};
 use crate::{Call, Git, Pass, Request};
 use saw_platform::sandbox::scratch::Scratch;
 
 pub use borrowed::Borrowed;
 
-use crate::history::reads::{Entry, HistoryReads, ObjectReads, Replay, ReplayError};
+use crate::history::reads::{AddedHunk, Entry, HistoryReads, ObjectReads, Replay, ReplayError, WrittenVersion};
 
 /// One repository git is asked about, the git that answers and the pass it runs in.
 pub struct GitRepo<'a> {
@@ -97,6 +98,13 @@ impl<'a> GitRepo<'a> {
         answer.ok().filter(Finished::succeeded).map(|done| done.stdout)
     }
 
+    /// Start a call fed some bytes, its output read while it runs.
+    fn streamed(&self, call: Call, stdin: Vec<u8>) -> Option<Streaming> {
+        let mut request = Request::new(Some(&self.repo), call);
+        request.stdin = Some(stdin);
+        self.git.stream(self.pass, &request).ok()
+    }
+
     /// Read the raw output of a call fed some bytes.
     fn bytes_fed(&self, call: Call, stdin: Vec<u8>) -> Option<Vec<u8>> {
         self.finished(call, Vec::new(), Some(stdin)).filter(Finished::succeeded).map(|done| done.stdout)
@@ -108,15 +116,23 @@ impl ObjectReads for GitRepo<'_> {
         commits::parents(self, commit)
     }
 
-    fn changed_paths(&self, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<String>> {
+    fn changed_paths(&self, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<SurrogateText>> {
         commits::changed_paths(self, base, target, diff_filter)
     }
 
-    fn added_text(&self, base: &str, target: &str, path: &str) -> Option<String> {
+    fn added_text(&self, base: &str, target: &str, path: &SurrogateText) -> Option<String> {
         commits::added_text(self, base, target, path)
     }
 
-    fn entry_at(&self, treeish: &str, path: &str) -> Option<Option<Entry>> {
+    fn added_hunks(&self, base: &str, target: &str, path: &SurrogateText) -> Option<Vec<AddedHunk>> {
+        commits::added_hunks(self, base, target, path)
+    }
+
+    fn merged_with_base(&self, ours: &str, base: &str, theirs: &str) -> Option<String> {
+        commits::merged_with_base(self, ours, base, theirs)
+    }
+
+    fn entry_at(&self, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>> {
         trees::entry_at(self, treeish, path)
     }
 
@@ -134,6 +150,10 @@ impl ObjectReads for GitRepo<'_> {
 
     fn read_blobs(&self, oids: &[String], largest: u64, total: u64) -> BTreeMap<String, Vec<u8>> {
         objects::read_blobs(self, oids, largest, total)
+    }
+
+    fn visit_blobs(&self, oids: &[String], largest: u64, total: u64, visit: &mut dyn FnMut(&str, &[u8])) -> BTreeSet<String> {
+        objects::visit_blobs(self, oids, largest, total, visit)
     }
 
     fn merge_base(&self, commits: &[String]) -> String {
@@ -179,6 +199,15 @@ impl HistoryReads for GitHistory<'_> {
 
     fn merge_commits(&self) -> Option<Vec<String>> {
         commits::merge_commits(&self.objects)
+    }
+
+    fn written_versions(&self) -> Option<Vec<WrittenVersion>> {
+        commits::written_versions(&self.objects)
+    }
+
+    fn object_store(&self) -> Option<String> {
+        let common = self.objects.trimmed(REV_PARSE_COMMON_DIR.call());
+        (!common.is_empty()).then(|| format!("{common}/objects"))
     }
 
     fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError> {

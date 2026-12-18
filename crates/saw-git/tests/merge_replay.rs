@@ -60,11 +60,11 @@ fn read_merge_within(isolated: &Isolated, git: &Git, repo: &Path, merge: &str, l
     };
     let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
     let limits = Limits::default();
-    let checks = MergeChecks { loader: &no_loader, obfuscation: &evil_line, payload: None, limits: &limits };
+    let checks = MergeChecks { loader: &no_loader, obfuscation: &evil_line, payload: None, limits: &limits, judged: None };
     let notices = RefCell::new(Vec::new());
     let read: MergeEvidence<()> =
         merge_evidence(&history, merge, Some(replay.as_ref()), &checks, &ReadBudget::new(&limits), &|notice| notices.borrow_mut().push(notice)).unwrap();
-    (read.flagged, notices.into_inner())
+    (read.flagged.into_iter().map(|(path, why)| (path.with_surrogates_replaced(), why)).collect(), notices.into_inner())
 }
 /// Build a repository whose merge brings in a line neither parent wrote, and give the merge and its parents.
 fn evil_merge(isolated: &Isolated, git: &Git, name: &str) -> (PathBuf, String, String, String) {
