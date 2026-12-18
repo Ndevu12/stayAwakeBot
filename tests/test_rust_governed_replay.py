@@ -259,6 +259,8 @@ class TheGovernedReplayReadsAsMainDoes(GitSandbox):
         self.git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "sub")
         self.commit(repo, "with a submodule")
         self.assertEqual(self.uncommitted_alike(repo), [])
+        for key, value in (("user.name", "Operator"), ("user.email", "operator@example.invalid"), ("commit.gpgsign", "false")):
+            self.git(repo / "sub", "config", key, value)
         self.write(repo / "sub", "y.txt", "y\n")
         self.commit(repo / "sub", "moves on")
         self.assertEqual(self.uncommitted_alike(repo), ["sub"])
