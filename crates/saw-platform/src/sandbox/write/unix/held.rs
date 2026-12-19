@@ -62,6 +62,27 @@ impl Folder {
         Ok(File::from(fd))
     }
 
+    /// Name the type of file system this folder is on, None where the system does not give one.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[allow(unsafe_code)]
+    pub fn file_system_type(&self) -> Option<u32> {
+        let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: the folder is open and `stats` is written by fstatfs before it is read.
+        if unsafe { libc::fstatfs(self.0.as_raw_fd(), stats.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        // SAFETY: fstatfs returned 0 and filled `stats`.
+        let stats = unsafe { stats.assume_init() };
+        #[allow(clippy::unnecessary_cast, clippy::cast_possible_truncation)]
+        Some(stats.f_type as u32)
+    }
+
+    /// Name the type of file system this folder is on: none on this system.
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    pub fn file_system_type(&self) -> Option<u32> {
+        None
+    }
+
     /// Name the device this folder is on.
     pub fn device(&self) -> io::Result<u64> {
         Ok(stat_of(self.0.as_raw_fd())?.st_dev as u64)

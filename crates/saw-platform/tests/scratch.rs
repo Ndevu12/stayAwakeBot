@@ -134,15 +134,20 @@ fn record(pid: u32, uid: u32, machine: &str) -> String {
     format!("{{\"version\": 2, \"pid\": {pid}, \"uid\": {uid}, \"machine_id\": \"{machine}\"}}")
 }
 
-/// Give the names of the run folders a sweep of a disk folder by this account on machine "machine-a" removes, sorted.
-fn swept(disk: &std::path::Path, uid: u32) -> Vec<String> {
+const EXT4: u32 = 0xEF53;
+
+/// Give the names of the run folders a sweep by an account on machine "machine-a" removes, on a file system and with mount points, sorted.
+fn swept_on(disk: &std::path::Path, uid: u32, file_system_type: u32, mounts: &[std::path::PathBuf]) -> Vec<String> {
     let held = saw_platform::sandbox::write::hold(disk).unwrap();
-    let mut removed: Vec<String> = disk_runs::remove_gone_runs(&held, disk, uid, "machine-a")
-        .into_iter()
-        .map(|name| name.to_string_lossy().trim_start_matches(ROOT_PREFIX).to_string())
-        .collect();
+    let sweep = disk_runs::GoneRunSweep { uid, machine: "machine-a".to_string(), file_system_type: Some(file_system_type), mounts: mounts.iter().cloned().collect() };
+    let mut removed: Vec<String> = sweep.remove_gone_runs(&held, disk).into_iter().map(|name| name.to_string_lossy().trim_start_matches(ROOT_PREFIX).to_string()).collect();
     removed.sort();
     removed
+}
+
+/// Give the names of the run folders a sweep by an account on machine "machine-a" on ext4 removes, sorted.
+fn swept(disk: &std::path::Path, uid: u32) -> Vec<String> {
+    swept_on(disk, uid, EXT4, &[])
 }
 
 /// Start a program that holds a run folder's lock until it is killed, and wait until it holds it.
@@ -228,23 +233,53 @@ fn a_scratch_folder_another_account_may_write_or_owns_is_not_swept() {
 }
 
 #[test]
+fn a_disk_folder_on_a_file_system_that_may_hide_locks_is_not_swept() {
+    let sandbox = Isolated::new("gone-runs-remote").unwrap();
+    let disk = sandbox.folder("cache/saw/scratch").unwrap();
+    let uid = saw_platform::account::user_id();
+    let dead = run_folder(&disk, "dead", &record(100, uid, "machine-a"), true);
+    for (overlay_or_nfs, name) in [(0x794C_7630, "overlay"), (0x6969, "nfs")] {
+        assert_eq!(swept_on(&disk, uid, overlay_or_nfs, &[]), Vec::<String>::new(), "{name}");
+    }
+    assert!(dead.exists());
+    assert_eq!(swept_on(&disk, uid, EXT4, &[]), vec!["dead"]);
+}
+
+#[test]
+fn a_gone_runs_folder_holding_a_mount_point_is_kept() {
+    let sandbox = Isolated::new("gone-runs-mount").unwrap();
+    let disk = sandbox.folder("cache/saw/scratch").unwrap();
+    let uid = saw_platform::account::user_id();
+    let dead = run_folder(&disk, "dead", &record(100, uid, "machine-a"), true);
+    assert_eq!(swept_on(&disk, uid, EXT4, &[dead.join("objects.git")]), Vec::<String>::new());
+    assert!(dead.join("objects.git").exists());
+}
+
+#[test]
 fn a_killed_run_is_removed_by_the_next_run_and_a_new_run_locks_its_own() {
-    let sandbox = Isolated::new("sweeps-killed-runs").unwrap();
-    let (run, _temp, disk) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
+    let room = make_unique_folder(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")), "killed-runs-").unwrap();
+    let (temp, disk) = (room.join("temp"), room.join("disk"));
+    fs::create_dir_all(&temp).unwrap();
     fs::create_dir_all(&disk).unwrap();
+    fs::set_permissions(&disk, fs::Permissions::from_mode(0o700)).unwrap();
+    let new_run = || Scratch::new(temp.clone(), room.join("kept")).with_disk_folder(disk.clone()).reading_storage_with(Arc::new(MemoryUnder(temp.clone())));
     let machine = disk_runs::machine_id().expect("this machine has an identity");
     let killed = run_folder(&disk, "a-copy-killed", &record(1, saw_platform::account::user_id(), &machine), true);
     drop(lock_holder(&killed));
+    let on_seen_locks = saw_platform::sandbox::write::hold(&disk).unwrap().file_system_type().is_some_and(|kind| disk_runs::FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind));
+    let run = new_run();
     let made = run.new_dir_off_memory("a copy", &[]).unwrap();
-    assert!(!killed.exists());
+    assert_eq!(killed.exists(), !on_seen_locks);
+    assert!(made.starts_with(&disk));
     assert!(fs::read_to_string(made.join(RECORD)).unwrap().contains(&machine));
     let probe = fs::File::open(made.join(disk_runs::LOCK_FILE)).unwrap();
     assert!(matches!(probe.try_lock(), Err(fs::TryLockError::WouldBlock)));
-    let (later, _, _) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
+    let later = new_run();
     later.new_dir_off_memory("a copy", &[]).unwrap();
     assert!(made.join(RECORD).exists());
     assert_eq!(later.release(), Vec::<String>::new());
     assert_eq!(run.release(), Vec::<String>::new());
+    remove_tree(&room);
 }
 
 #[test]

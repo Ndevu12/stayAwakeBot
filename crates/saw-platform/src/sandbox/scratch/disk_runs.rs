@@ -1,5 +1,6 @@
 //! Makes run folders in saw's disk scratch folder, each locked for its run's life, and removes those whose run is gone.
 
+use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -17,6 +18,8 @@ use crate::sandbox::write::Folder;
 /// The file in a run folder its run holds locked while it lives.
 pub const LOCK_FILE: &str = "run.lock";
 const MOST_RECORD_BYTES: u64 = 4096;
+/// The local file systems whose locks every process on the machine sees: ext2/3/4, xfs, btrfs, f2fs and zfs.
+pub const FILE_SYSTEMS_WITH_SEEN_LOCKS: [u32; 5] = [0xEF53, 0x5846_5342, 0x9123_683E, 0xF2F5_2010, 0x2FC1_2FC1];
 
 /// Read this machine's identity, None where it cannot be read.
 pub fn machine_id() -> Option<String> {
@@ -67,7 +70,7 @@ pub fn make_run_folder(disk: &Folder, disk_path: &Path, prefix: &str) -> io::Res
             Ok(RunFolder { path: path.clone(), lock })
         })();
         if made.is_err() {
-            disk.remove_on_one_device(&name, device, &crate::mount_points::mount_points(), &path);
+            disk.remove_on_one_device(&name, device, &crate::mount_points::mount_points(), disk_path);
         }
         return made;
     }
@@ -84,31 +87,46 @@ fn recorded_owner(bytes: &[u8]) -> Option<(u32, String)> {
     Some((uid, read.get("machine_id")?.as_text()?.to_string()))
 }
 
-/// Remove the run folders this machine and account made whose lock no run holds, in a disk folder this account alone may write, and give their names.
-pub fn remove_gone_runs(disk: &Folder, disk_path: &Path, uid: u32, machine: &str) -> Vec<OsString> {
-    if !disk.owned_alone_by(uid).unwrap_or(false) {
-        return Vec::new();
+/// What a sweep of a disk folder goes by: this account, this machine, the folder's file system and the mount points.
+pub struct GoneRunSweep {
+    pub uid: u32,
+    pub machine: String,
+    pub file_system_type: Option<u32>,
+    pub mounts: BTreeSet<PathBuf>,
+}
+
+impl GoneRunSweep {
+    /// Read what a sweep of a held disk folder goes by from the system, None when this account or machine cannot be named.
+    pub fn of_system(disk: &Folder) -> Option<GoneRunSweep> {
+        Some(GoneRunSweep { uid: super::user_id()?, machine: machine_id()?, file_system_type: disk.file_system_type(), mounts: crate::mount_points::mount_points() })
     }
-    let (Ok(device), Ok(names)) = (disk.device(), disk.names()) else { return Vec::new() };
-    let mounts = crate::mount_points::mount_points();
-    let mut removed = Vec::new();
-    for name in names.into_iter().filter(|name| name.to_str().is_some_and(|text| text.starts_with(ROOT_PREFIX))) {
-        let Ok(run) = disk.hold_child(&name) else { continue };
-        if !run.owned_alone_by(uid).unwrap_or(false) {
-            continue;
+
+    /// Remove the run folders this machine and account made whose lock no run holds, in a local disk folder this account alone may write, and give their names.
+    pub fn remove_gone_runs(&self, disk: &Folder, disk_path: &Path) -> Vec<OsString> {
+        let seen_locks = self.file_system_type.is_some_and(|kind| FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind));
+        if !seen_locks || !disk.owned_alone_by(self.uid).unwrap_or(false) {
+            return Vec::new();
         }
-        let record = run.read_regular_entry(OsStr::new(RECORD), MOST_RECORD_BYTES).ok().flatten().filter(|bytes| bytes.len() as u64 <= MOST_RECORD_BYTES);
-        if record.and_then(|bytes| recorded_owner(&bytes)) != Some((uid, machine.to_string())) {
-            continue;
+        let (Ok(device), Ok(names)) = (disk.device(), disk.names()) else { return Vec::new() };
+        let mut removed = Vec::new();
+        for name in names.into_iter().filter(|name| name.to_str().is_some_and(|text| text.starts_with(ROOT_PREFIX))) {
+            let Ok(run) = disk.hold_child(&name) else { continue };
+            if !run.owned_alone_by(self.uid).unwrap_or(false) {
+                continue;
+            }
+            let record = run.read_regular_entry(OsStr::new(RECORD), MOST_RECORD_BYTES).ok().flatten().filter(|bytes| bytes.len() as u64 <= MOST_RECORD_BYTES);
+            if record.and_then(|bytes| recorded_owner(&bytes)) != Some((self.uid, self.machine.clone())) {
+                continue;
+            }
+            let Ok(lock) = run.open_regular_file(OsStr::new(LOCK_FILE)) else { continue };
+            if lock.try_lock().is_err() {
+                continue;
+            }
+            drop(run);
+            if disk.remove_on_one_device(&name, device, &self.mounts, disk_path) {
+                removed.push(name);
+            }
         }
-        let Ok(lock) = run.open_regular_file(OsStr::new(LOCK_FILE)) else { continue };
-        if lock.try_lock().is_err() {
-            continue;
-        }
-        drop(run);
-        if disk.remove_on_one_device(&name, device, &mounts, &disk_path.join(&name)) {
-            removed.push(name);
-        }
+        removed
     }
-    removed
 }
