@@ -29,7 +29,7 @@ pub struct Arrived {
     pub commit: String,
     pub base: String,
     pub head: String,
-    pub written: Vec<(String, String)>,
+    pub written: Vec<(Vec<u8>, String)>,
     pub versions: Vec<Version>,
     pub stopped: Option<Stopped>,
     pub bring_in: Vec<String>,

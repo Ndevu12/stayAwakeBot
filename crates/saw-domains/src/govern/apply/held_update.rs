@@ -8,6 +8,7 @@ use saw_model::documents::govern::GovernField;
 use saw_utils::data_value::Value;
 
 use super::super::held::{HELD_VERDICTS, INFECTED, folder_name};
+use super::super::recorded_names::folder_path;
 use super::super::prepare::Answer;
 use super::{FOLDER_MAY_HAVE_CHANGED, Governing, HELD, HOLDING_UNUSABLE, NO_CHECKED_UPDATE, NOTHING_TO_APPLY, NOT_BROUGHT_IN, applied, in_progress, interrupted, is_set, read_state, replaced, replayed, text};
 use super::ApplyRequest;
@@ -27,7 +28,7 @@ pub(super) fn apply_held(governing: &Governing<'_>, request: &ApplyRequest<'_>) 
         return (fields, code);
     }
     let Some(state) = read_state(into) else { return applied(false, NO_CHECKED_UPDATE, NOTHING_TO_APPLY) };
-    let places: Vec<PathBuf> = ["top", "git_dir"].iter().filter_map(|key| text(&state, key)).map(PathBuf::from).collect();
+    let places: Vec<PathBuf> = ["top", "git_dir"].iter().filter_map(|key| folder_path(&state.get(key)?)).collect();
     if let Some(refused) = holding::overlaps(into, &places) {
         return applied(false, refused, HOLDING_UNUSABLE);
     }

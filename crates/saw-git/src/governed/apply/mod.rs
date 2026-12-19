@@ -25,18 +25,18 @@ pub const NOT_WRITTEN: &str = "the update could not be written into the open fol
 pub const LEFT_PART_WAY: &str = "the update could not be written into the open folder, and the folder may have changed; check it with git status";
 const NOT_COPIED: &str = "the update could not be copied into the open folder";
 
-/// A replayed result to write: files as (path, mode, blob) with their state before and digest after,
-/// index paths with their entries before and after, refs as (ref, new, old), HEAD and state files.
+/// A replayed result to write: files as (path bytes, mode, blob) with their state before and digest
+/// after, index paths with their entries before and after, refs as (ref, new, old), HEAD and state files.
 #[derive(Debug, Clone, Default)]
 pub struct Written {
     pub top: PathBuf,
     pub git_dir: PathBuf,
     pub holding: PathBuf,
     pub files_after: String,
-    pub files: Vec<(String, String, String)>,
-    pub before: BTreeMap<String, String>,
-    pub digests: BTreeMap<String, String>,
-    pub index: Vec<(String, Vec<IndexEntry>, Vec<IndexEntry>)>,
+    pub files: Vec<(Vec<u8>, String, String)>,
+    pub before: BTreeMap<Vec<u8>, String>,
+    pub digests: BTreeMap<Vec<u8>, String>,
+    pub index: Vec<(Vec<u8>, Vec<IndexEntry>, Vec<IndexEntry>)>,
     pub refs: Vec<(String, String, String)>,
     pub head_before: String,
     pub head_after: String,
@@ -65,7 +65,7 @@ pub fn write(git: &Git, scratch: &Scratch, result: &Written) -> Result<(), Strin
     if !lock.stage(git, &result.top, index_feed(result)) {
         return Err(NOT_WRITTEN.to_string());
     }
-    let paths: Vec<&str> = result.files.iter().map(|(rel, _, _)| rel.as_str()).collect();
+    let paths: Vec<&[u8]> = result.files.iter().map(|(rel, _, _)| rel.as_slice()).collect();
     let Some(saved) = Backups::take(&result.top, &paths) else { return Err(NOT_WRITTEN.to_string()) };
     let written = write_under_the_lock(git, scratch, result, &mut lock, &saved);
     drop(saved);
@@ -78,7 +78,7 @@ pub fn write(git: &Git, scratch: &Scratch, result: &Written) -> Result<(), Strin
 /// when a step fails.
 fn write_under_the_lock(git: &Git, scratch: &Scratch, result: &Written, lock: &mut IndexLock, saved: &Backups) -> Result<(), &'static str> {
     let put_back = |reason: &'static str| if saved.put_back() { reason } else { LEFT_PART_WAY };
-    let paths: Vec<Vec<u8>> = result.files.iter().map(|(rel, _, _)| rel.as_bytes().to_vec()).collect();
+    let paths: Vec<Vec<u8>> = result.files.iter().map(|(rel, _, _)| rel.clone()).collect();
     if !(write_files(git, scratch, &result.top, &result.top, &result.files_after, &paths) && unchanged::holds_the_digests(result)) {
         return Err(put_back(NOT_WRITTEN));
     }
@@ -110,7 +110,7 @@ fn tips(result: &Written) -> Vec<String> {
 /// Write the `update-index --index-info` lines that set each changed path.
 fn index_feed(result: &Written) -> Vec<u8> {
     let width = if result.base.is_empty() { 40 } else { result.base.len() };
-    let entries: IndexEntries = result.index.iter().map(|(rel, _, after)| (rel.as_bytes().to_vec(), after.clone())).collect();
-    let paths: Vec<Vec<u8>> = result.index.iter().map(|(rel, _, _)| rel.as_bytes().to_vec()).collect();
+    let entries: IndexEntries = result.index.iter().map(|(rel, _, after)| (rel.clone(), after.clone())).collect();
+    let paths: Vec<Vec<u8>> = result.index.iter().map(|(rel, _, _)| rel.clone()).collect();
     index_lines(&entries, &paths, &vec![b'0'; width])
 }

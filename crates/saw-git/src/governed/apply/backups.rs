@@ -18,20 +18,20 @@ enum Saved {
 /// The saved paths of one write.
 pub(super) struct Backups {
     top: PathBuf,
-    saved: Vec<(String, Saved)>,
+    saved: Vec<(Vec<u8>, Saved)>,
 }
 
 impl Backups {
-    /// Save what each path holds, leaving a folder unsaved. None when one could not be read.
-    pub(super) fn take(top: &Path, paths: &[&str]) -> Option<Backups> {
+    /// Save what each path holds, leaving a folder unsaved. None when one could not be read or named.
+    pub(super) fn take(top: &Path, paths: &[&[u8]]) -> Option<Backups> {
         let mut saved = Vec::new();
         for rel in paths {
-            let path = in_the_folder(top, rel);
+            let path = in_the_folder(top, rel)?;
             match fs::symlink_metadata(&path) {
-                Ok(found) if found.file_type().is_symlink() => saved.push((rel.to_string(), Saved::Link(fs::read_link(&path).ok()?))),
-                Ok(found) if found.is_file() => saved.push((rel.to_string(), Saved::File(regular_file(&path, found.len())?, mode_of(&found)))),
+                Ok(found) if found.file_type().is_symlink() => saved.push((rel.to_vec(), Saved::Link(fs::read_link(&path).ok()?))),
+                Ok(found) if found.is_file() => saved.push((rel.to_vec(), Saved::File(regular_file(&path, found.len())?, mode_of(&found)))),
                 Ok(_) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => saved.push((rel.to_string(), Saved::Nothing)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => saved.push((rel.to_vec(), Saved::Nothing)),
                 Err(_) => return None,
             }
         }
@@ -42,7 +42,7 @@ impl Backups {
     pub(super) fn put_back(&self) -> bool {
         let mut whole = true;
         for (rel, saved) in &self.saved {
-            let path = in_the_folder(&self.top, rel);
+            let Some(path) = in_the_folder(&self.top, rel) else { whole = false; continue };
             if !holds(&path, saved) && put(&path, saved).is_err() {
                 whole = false;
             }

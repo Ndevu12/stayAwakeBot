@@ -7,7 +7,7 @@ use std::path::Path;
 use saw_platform::sandbox::scratch::Scratch;
 
 use crate::calls::CAT_FILE_OBJECT_TYPES;
-use crate::governed::{fed, output_of};
+use crate::governed::{fed, output_of, small_utf8_text};
 use crate::transfer::{Carry, adopt_objects, missing_objects};
 use crate::working_tree::changes_in_the_way::changes_in_the_way;
 use crate::working_tree::prepared_move::PreparedMove;
@@ -16,7 +16,6 @@ use crate::working_tree::head_commit;
 use crate::repository_queries::RepositoryQueries;
 use crate::Git;
 
-use super::arrived::head_text;
 use super::place::place;
 use super::read::read;
 use super::restore::{git_dir_of, write_head};
@@ -28,6 +27,7 @@ const NOT_WRITTEN: &str = "the update could not be written into the open folder"
 const NOT_COPIED: &str = "the update could not be copied into the open folder";
 const CHANGED_SINCE: &str = "the open folder changed while the update was checked";
 const UNCOMMITTED_UNREAD: &str = "the folder was not changed: its uncommitted work could not be read";
+const HEAD_UNREAD: &str = "the folder was not changed: its HEAD could not be read";
 const IN_THE_WAY: &str = "uncommitted work would be overwritten, so the folder was not changed";
 
 /// Carry what a command left in progress into the open folder from the holding repository, or give
@@ -41,9 +41,9 @@ pub fn carry_in(git: &Git, scratch: &Scratch, repo: &Path, bare: &Path, arrived:
         return Err(CHANGED_SINCE.into());
     }
     let Some(git_dir) = git_dir_of(git, repo) else { return Err("the open folder is not a git checkout".into()) };
-    let head = head_text(&git_dir);
-    let on = head.strip_prefix("ref: ").map_or("detached HEAD", str::trim);
-    if stopped.operation == REBASE && branch_named(&stopped.files) != on {
+    let Some(head) = small_utf8_text(&git_dir.join("HEAD")) else { return Err(HEAD_UNREAD.into()) };
+    let on = head.trim().strip_prefix("ref: ").map_or("detached HEAD", str::trim);
+    if stopped.operation == REBASE && branch_named(&stopped.files).as_deref() != Some(on) {
         return Err(CHANGED_SINCE.into());
     }
     let trees = trees_named(&stopped.files);
@@ -73,7 +73,7 @@ pub fn carry_in(git: &Git, scratch: &Scratch, repo: &Path, bare: &Path, arrived:
         return Err(NOT_WRITTEN.into());
     }
     let Some(placed) = place(&git_dir, &stopped.files) else { return Err(NOT_WRITTEN.into()) };
-    let expected: BTreeMap<Vec<u8>, String> = arrived.written.iter().map(|(rel, digest)| (rel.as_bytes().to_vec(), digest.clone())).collect();
+    let expected: BTreeMap<Vec<u8>, String> = arrived.written.iter().cloned().collect();
     if prepared.apply(Some(&expected)) && (stopped.operation != REBASE || write_head(&git_dir, &stopped.head)) {
         return Ok(());
     }

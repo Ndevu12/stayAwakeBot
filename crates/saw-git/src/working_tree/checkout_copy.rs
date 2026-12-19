@@ -42,7 +42,7 @@ impl<'a> CopyCheckout<'a> {
     fn prepared(&self, repo: &Path, commit: &str, destination: &Path, also_objects: Option<&Path>) -> bool {
         let (git, place) = (self.git, self.place.as_path());
         let Ok((objects, _top, format)) = layout(&GitRepo::new(repo, git, None)) else { return false };
-        if !succeeded(git, &Request::new(None, INIT_BARE.with(&[&format, &place.to_string_lossy()]))) {
+        if !succeeded(git, &Request::new(None, INIT_BARE.with_bytes(&[format.as_bytes(), place.as_os_str().as_encoded_bytes()]))) {
             return false;
         }
         crate::own(place);
@@ -56,8 +56,8 @@ impl<'a> CopyCheckout<'a> {
         if written.is_err() {
             return false;
         }
-        let into = destination.to_string_lossy();
-        if !succeeded(git, &Request::new(Some(place), CONFIG_NOT_BARE_IN_A_COPY.call())) || !succeeded(git, &Request::new(Some(place), CONFIG_WORKTREE_IN_A_COPY.with(&[&into]))) {
+        let into = destination.as_os_str().as_encoded_bytes();
+        if !succeeded(git, &Request::new(Some(place), CONFIG_NOT_BARE_IN_A_COPY.call())) || !succeeded(git, &Request::new(Some(place), CONFIG_WORKTREE_IN_A_COPY.with_bytes(&[into]))) {
             return false;
         }
         let mut loaded = Request::new(Some(place), READ_TREE_IN_A_COPY.with(&[commit]));

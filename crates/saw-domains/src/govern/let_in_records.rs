@@ -13,7 +13,8 @@ use saw_platform::sandbox::paths::real_path;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::AtALink;
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_escape::{decoded, encoded};
+
+use super::recorded_names::name_bytes;
 
 /// One content let in: its path in git's bytes, its mode and its blob id.
 pub type LetIn = (Vec<u8>, String, String);
@@ -65,11 +66,4 @@ pub fn governed(records: &Records, stores: &Stores, root: &Path, key: &CleanKey)
 fn kept_for(records: &Records, record: &Path, root: &Path) -> Option<Value> {
     let entries = read_object(records, record, AtALink::Refuse).ok().flatten()?;
     Value::Map(entries).get_by(os_text(real_path(root).as_os_str()).view())
-}
-
-/// Turn a recorded name back into the bytes it was read from, None for text no name decodes to.
-fn name_bytes(recorded: &Value) -> Option<Vec<u8>> {
-    let text = recorded.to_surrogate_text()?;
-    let bytes = encoded(&text)?;
-    decoded(&bytes).view().points().eq(text.view().points()).then_some(bytes)
 }

@@ -32,9 +32,14 @@ pub fn state_of(path: &Path) -> String {
     regular_file(path, found.len()).map(|data| hex_sha256(&data)).unwrap_or_default()
 }
 
-/// Name a file of the folder by its listed path.
-pub(super) fn in_the_folder(top: &Path, rel: &str) -> PathBuf {
-    top.join(native(rel.as_bytes()).unwrap_or_default())
+/// Name a file of the folder by its listed path, None for a name the system cannot hold.
+pub(super) fn in_the_folder(top: &Path, rel: &[u8]) -> Option<PathBuf> {
+    native(rel).map(|name| top.join(name))
+}
+
+/// Describe what a listed path of the folder holds now, None for a name the system cannot hold.
+fn state_in_the_folder(top: &Path, rel: &[u8]) -> Option<String> {
+    in_the_folder(top, rel).map(|path| state_of(&path))
 }
 
 /// Say why the folder no longer matches the recorded check, None for a folder that does.
@@ -42,11 +47,11 @@ pub(super) fn changed_since_the_check(git: &Git, result: &Written) -> Option<&'s
     if small_text(&result.git_dir.join("HEAD")).trim() != result.head_before.trim() {
         return Some(CHANGED_SINCE);
     }
-    if result.files.iter().any(|(rel, _, _)| Some(&state_of(&in_the_folder(&result.top, rel))) != result.before.get(rel)) {
+    if result.files.iter().any(|(rel, _, _)| state_in_the_folder(&result.top, rel).as_ref() != result.before.get(rel)) {
         return Some(CHANGED_SINCE);
     }
     let Some(current) = folder_index(git, &result.top) else { return Some(INDEX_NOT_READ) };
-    let differs = result.index.iter().any(|(rel, before, _)| current.get(rel.as_bytes()).map(Vec::as_slice).unwrap_or_default() != before.as_slice());
+    let differs = result.index.iter().any(|(rel, before, _)| current.get(rel).map(Vec::as_slice).unwrap_or_default() != before.as_slice());
     differs.then_some(CHANGED_SINCE)
 }
 
@@ -57,7 +62,7 @@ fn folder_index(git: &Git, top: &Path) -> Option<IndexEntries> {
 /// Tell whether each written file holds the digest it was judged with, and each removed one is gone.
 pub(super) fn holds_the_digests(result: &Written) -> bool {
     result.files.iter().all(|(rel, mode, _)| {
-        let now = state_of(&in_the_folder(&result.top, rel));
+        let Some(now) = state_in_the_folder(&result.top, rel) else { return false };
         if mode.is_empty() { now == ABSENT || now == FOLDER } else { Some(&now) == result.digests.get(rel) }
     })
 }

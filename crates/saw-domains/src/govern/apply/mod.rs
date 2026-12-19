@@ -6,7 +6,7 @@ mod held_update;
 mod in_progress;
 pub mod interrupted;
 mod replayed;
-mod written_state;
+pub mod written_state;
 
 use std::path::Path;
 
@@ -65,10 +65,10 @@ fn apply_with(governing: &Governing<'_>, request: &ApplyRequest<'_>) -> Answer {
     answer
 }
 
-/// Read the recorded check in a holding folder, None when there is none to read.
+/// Read the recorded check in a holding folder, None when there is none to read or it is not UTF-8.
 fn read_state(into: &Path) -> Option<Value> {
     let raw = saw_git::attributes::regular_file(&into.join(STATE), MOST_STATE_BYTES)?;
-    loads(&String::from_utf8_lossy(&raw)).ok().filter(|state| state.as_map().is_some())
+    loads(std::str::from_utf8(&raw).ok()?).ok().filter(|state| state.as_map().is_some())
 }
 
 /// Read a text field of the recorded check.

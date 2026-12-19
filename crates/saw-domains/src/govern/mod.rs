@@ -11,6 +11,7 @@ pub mod kept_settings;
 pub mod let_in_records;
 pub mod let_in_writes;
 pub mod prepare;
+pub mod recorded_names;
 pub mod restore;
 pub mod status;
 pub mod verdict;

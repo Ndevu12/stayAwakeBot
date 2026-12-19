@@ -19,6 +19,8 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use sha2::{Digest, Sha256};
 
+use super::recorded_names::folder_value;
+
 const VERSION: i64 = 1;
 const MOST_BYTES: u64 = 64 << 10;
 const KEY_LENGTH: usize = 32;
@@ -119,11 +121,10 @@ pub fn keep_for_let_in(environment: &Environment, git: &Git, repo: &Path, comman
         return None;
     }
     let text = |value: &str| Value::Text(value.to_string());
-    let place = |folder: &Path| Value::text(os_text(folder.as_os_str()));
     let body = Value::map(vec![
         (text("version"), Value::Integer(VERSION)),
-        (text("repository"), place(&repository)),
-        (text("ran_in"), place(&ran_in)),
+        (text("repository"), folder_value(&repository)),
+        (text("ran_in"), folder_value(&ran_in)),
         (text("command"), Value::list(command.iter().map(|word| text(word)).collect())),
         (text("at"), text(at)),
     ]);

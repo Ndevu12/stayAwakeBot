@@ -7,7 +7,9 @@ use std::path::Path;
 use saw_git::governed::holding::{STATE, STATE_BEING_WRITTEN};
 use saw_git::governed::in_progress::{Arrived, CANNOT_CARRY, CANNOT_CARRY_IN_PROGRESS, CHERRY_PICK, MERGE, REBASE, REVERT, STAGED, Stopped, finish_command};
 use saw_utils::data_value::Value;
-use saw_utils::json::writing::{Style, to_string};
+use saw_utils::json::value_writing::dumps;
+
+use super::super::recorded_names::{folder_value, name_value};
 
 const SCHEMA: i64 = 1;
 
@@ -16,7 +18,7 @@ const SCHEMA: i64 = 1;
 pub struct Checked<'a> {
     pub releasable: bool,
     pub verdict: Option<&'a str>,
-    pub written: Vec<(String, String)>,
+    pub written: Vec<(Vec<u8>, String)>,
     pub asks: bool,
 }
 
@@ -30,8 +32,8 @@ pub fn write_arrived_state(into: &Path, arrived: &Arrived, state_id: &str, check
         ("schema", Value::Integer(SCHEMA)),
         ("state_id", text(state_id)),
         ("releasable", Value::Bool(checked.releasable)),
-        ("root", text(&arrived.root.to_string_lossy())),
-        ("paths", Value::list(arrived.paths.iter().map(|path| text(&String::from_utf8_lossy(path))).collect())),
+        ("root", folder_value(&arrived.root)),
+        ("paths", Value::list(arrived.paths.iter().map(|path| name_value(path)).collect())),
         ("mode", text(&arrived.mode)),
         ("commit", text(&arrived.commit)),
         ("base", text(&arrived.base)),
@@ -43,11 +45,11 @@ pub fn write_arrived_state(into: &Path, arrived: &Arrived, state_id: &str, check
         ("clean_mark", Value::Null),
         ("applied_mark", Value::Null),
         ("verdict", checked.verdict.map_or(Value::Null, text)),
-        ("written", Value::map(checked.written.iter().map(|(path, digest)| (text(path), text(digest))).collect())),
+        ("written", Value::map(checked.written.iter().map(|(path, digest)| (name_value(path), text(digest))).collect())),
         ("asks", Value::Bool(checked.asks)),
     ];
     let body = Value::map(pairs.into_iter().map(|(key, value)| (text(key), value)).collect());
-    let written = to_string(&body, Style::LINE).ok()?;
+    let written = dumps(&body)?;
     let temporary = into.join(STATE_BEING_WRITTEN);
     fs::write(&temporary, written).ok()?;
     fs::rename(&temporary, into.join(STATE)).ok()

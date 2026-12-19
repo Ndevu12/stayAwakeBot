@@ -8,10 +8,10 @@ use saw_git::governed::apply::state_of;
 use saw_git::governed::Replayed;
 use saw_git::governed::holding::{STATE, STATE_BEING_WRITTEN};
 use saw_git::governed::listings::IndexEntry;
-use saw_platform::os_text::os_text;
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::json::value_writing::dumps;
+
+use super::super::recorded_names::{folder_value, name_value};
 
 const SCHEMA: i64 = 1;
 const REPLAYED: &str = "replayed";
@@ -37,22 +37,12 @@ fn texts(values: &[&str]) -> Value {
     Value::list(values.iter().map(|value| text(value)).collect())
 }
 
-/// Write bytes as text, each byte that is not UTF-8 kept in a lone surrogate.
-fn exact(bytes: &[u8]) -> Value {
-    Value::text(decoded(bytes))
-}
-
-/// Write a folder as text, byte for byte.
-fn place(folder: &Path) -> Value {
-    Value::text(os_text(folder.as_os_str()))
-}
-
 fn optional(value: &Option<String>) -> Value {
     value.as_deref().map_or(Value::Null, text)
 }
 
 fn entries(found: &[IndexEntry]) -> Value {
-    Value::list(found.iter().map(|(mode, oid, stage)| Value::list(vec![exact(mode), exact(oid), exact(stage)])).collect())
+    Value::list(found.iter().map(|(mode, oid, stage)| Value::list(vec![name_value(mode), name_value(oid), name_value(stage)])).collect())
 }
 
 /// Write the record of a judged replay into the holding folder, None when it could not be written.
@@ -67,17 +57,17 @@ pub fn write_replayed_state(into: &Path, result: &Replayed, state_id: &str, judg
         ("mode", text(REPLAYED)),
         ("releasable", Value::Bool(judged.releasable)),
         ("commit", text(&commit)),
-        ("paths", Value::list(result.files.iter().filter(|change| !change.mode.is_empty()).map(|change| exact(&change.path)).collect())),
+        ("paths", Value::list(result.files.iter().filter(|change| !change.mode.is_empty()).map(|change| name_value(&change.path)).collect())),
         ("verdict", text(&judged.verdict)),
         ("asks", Value::Bool(judged.asks)),
-        ("top", place(&top)),
-        ("git_dir", place(&holding.location.git_dir)),
-        ("holding", place(&holding.bare)),
+        ("top", folder_value(&top)),
+        ("git_dir", folder_value(&holding.location.git_dir)),
+        ("holding", folder_value(&holding.bare)),
         ("files_after", text(&result.files_after)),
-        ("files", Value::list(result.files.iter().map(|change| Value::list(vec![exact(&change.path), text(&change.mode), text(&change.blob)])).collect())),
-        ("before", Value::map(result.files.iter().map(|change| (exact(&change.path), text(&state_of(&top.join(saw_git::governed::written::native(&change.path).unwrap_or_default()))))).collect())),
-        ("index", Value::list(result.index.iter().map(|change| Value::list(vec![exact(&change.path), entries(&change.before), entries(&change.after)])).collect())),
-        ("refs", Value::list(result.refs.iter().map(|change| Value::list(vec![exact(&change.name), text(&change.new), text(&change.old)])).collect())),
+        ("files", Value::list(result.files.iter().map(|change| Value::list(vec![name_value(&change.path), text(&change.mode), text(&change.blob)])).collect())),
+        ("before", Value::map(result.files.iter().map(|change| (name_value(&change.path), text(&state_of(&top.join(saw_git::governed::written::native(&change.path).unwrap_or_default()))))).collect())),
+        ("index", Value::list(result.index.iter().map(|change| Value::list(vec![name_value(&change.path), entries(&change.before), entries(&change.after)])).collect())),
+        ("refs", Value::list(result.refs.iter().map(|change| Value::list(vec![name_value(&change.name), text(&change.new), text(&change.old)])).collect())),
         ("head_before", text(&holding.head)),
         ("head_after", text(&result.head)),
         ("state_removed", texts(&result.state_removed.iter().map(String::as_str).collect::<Vec<_>>())),
@@ -87,8 +77,8 @@ pub fn write_replayed_state(into: &Path, result: &Replayed, state_id: &str, judg
         ("fetch_head", hex(&result.fetch_head)),
         ("clean_mark", optional(&judged.clean_mark)),
         ("applied_mark", optional(&judged.applied_mark)),
-        ("written", Value::map(judged.written.iter().map(|(path, digest)| (exact(path), text(digest))).collect())),
-        ("let_in", Value::list(judged.let_in.iter().map(|(path, mode, oid)| Value::list(vec![exact(path), text(mode), text(oid)])).collect())),
+        ("written", Value::map(judged.written.iter().map(|(path, digest)| (name_value(path), text(digest))).collect())),
+        ("let_in", Value::list(judged.let_in.iter().map(|(path, mode, oid)| Value::list(vec![name_value(path), text(mode), text(oid)])).collect())),
         ("policy", optional(&judged.policy)),
         ("moved_to", text(&judged.moved_to)),
     ];

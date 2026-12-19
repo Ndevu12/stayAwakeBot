@@ -96,6 +96,11 @@ pub(crate) fn small_text(path: &Path) -> String {
     regular_file(path, SMALL_TEXT_BYTES).map(|data| String::from_utf8_lossy(&data).into_owned()).unwrap_or_default()
 }
 
+/// Read a small file as UTF-8 text, empty for a file not read, None for one not UTF-8.
+pub(crate) fn small_utf8_text(path: &Path) -> Option<String> {
+    regular_file(path, SMALL_TEXT_BYTES).map_or(Some(String::new()), |data| String::from_utf8(data).ok())
+}
+
 /// Tell whether anything is at a path, a link included.
 pub(crate) fn exists_at(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok()

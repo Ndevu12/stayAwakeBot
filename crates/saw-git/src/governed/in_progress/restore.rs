@@ -8,15 +8,13 @@ use saw_platform::sandbox::write::{self, AtALink, Mode};
 
 use crate::calls::{REV_PARSE_COMMON_DIR, REV_PARSE_QUIETLY};
 use crate::governed::apply::after_the_index::update_refs;
-use crate::governed::{small_text, text_of};
+use crate::governed::{small_text, small_utf8_text, text_of};
 use crate::repository_queries::RepositoryQueries;
 use crate::working_tree::changes_in_the_way::changes_in_the_way;
 use crate::working_tree::head_commit;
 use crate::working_tree::prepared_move::PreparedMove;
 use crate::working_tree::uncommitted::uncommitted_paths;
 use crate::{Git, Request};
-
-use super::arrived::head_text;
 
 pub const PUT_BACK_LEFT_PART_WAY: &str = "the folder could not be put back, and it may have changed; check it with git status";
 const NOT_PUT_BACK: &str = "the folder could not be put back";
@@ -34,7 +32,7 @@ pub fn restore(git: &Git, scratch: &Scratch, repo: &Path, commit: &str) -> Resul
     if !way.blocking.is_empty() {
         return Err("uncommitted work would be overwritten, so the folder was not changed");
     }
-    let head = head_text(&git_dir);
+    let Some(head) = small_utf8_text(&git_dir.join("HEAD")).map(|text| text.trim().to_string()) else { return Err("the folder was not changed: its HEAD could not be read") };
     let branch = head.strip_prefix("ref: ").map(|name| name.trim().to_string());
     let Some(before) = place_for().and_then(|at| uncommitted_paths(git, repo, &at)) else { return Err("the folder was not changed: its uncommitted work could not be read") };
     let mut prepared = PreparedMove::new(git, scratch, repo, &git_dir, &base, commit);

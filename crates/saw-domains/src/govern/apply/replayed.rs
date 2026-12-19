@@ -16,7 +16,7 @@ use super::{BROUGHT_IN, Governing, NOT_BROUGHT_IN, applied, is_set, not_brought_
 pub(super) fn apply_replayed(governing: &Governing<'_>, repo: &Path, into: &Path, state: &Value, accepted: Option<&str>) -> Answer {
     let (Some(written), Some(commit)) = (written_of(state), text(state, "commit")) else { return applied(false, "the checked update could not be read", NOT_BROUGHT_IN) };
     holding::claim(into);
-    let paths: Vec<String> = written.files.iter().map(|(rel, _, _)| rel.clone()).collect();
+    let paths: Vec<Vec<u8>> = written.files.iter().map(|(rel, _, _)| rel.clone()).collect();
     governing.status.write_applying(repo, &written.base, &commit, &paths);
     if let Err(reason) = write(governing.git, governing.scratch, &written) {
         return not_brought_in(governing, repo, &reason);

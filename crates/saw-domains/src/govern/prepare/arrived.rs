@@ -61,7 +61,7 @@ pub fn judge_arrived(checking: &Checking<'_>, result: &Replayed, arrived: Result
         status.write(Path::new(repo), "held", Some(&verdict), &[NOT_APPLIED.into()], None);
     }
     let state_id = checking.state_id();
-    let written = landing.digests.iter().map(|(path, digest)| (String::from_utf8_lossy(path).into_owned(), digest.clone())).collect();
+    let written = landing.digests.iter().map(|(path, digest)| (path.clone(), digest.clone())).collect();
     let checked = Checked { releasable, verdict: Some(&verdict), written, asks };
     if write_arrived_state(checking.into, &arrived, &state_id, &checked).is_none() {
         return unchecked(status, repo, "the check could not finish", None);

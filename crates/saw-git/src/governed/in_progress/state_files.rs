@@ -96,6 +96,7 @@ pub fn trees_named(files: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
 }
 
 /// Read the branch a rebase replays: its ref, `detached HEAD`, or empty for any other operation.
-pub fn branch_named(files: &BTreeMap<String, Vec<u8>>) -> String {
-    files.get(&format!("{REBASE_STATE}/head-name")).map(|data| String::from_utf8_lossy(data).trim().to_string()).unwrap_or_default()
+/// None for a name that is not UTF-8.
+pub fn branch_named(files: &BTreeMap<String, Vec<u8>>) -> Option<String> {
+    files.get(&format!("{REBASE_STATE}/head-name")).map_or(Some(String::new()), |data| std::str::from_utf8(data).ok().map(|named| named.trim().to_string()))
 }

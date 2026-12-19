@@ -8,6 +8,7 @@ use saw_git::repository_queries::RepositoryQueries;
 use saw_git::working_tree::uncommitted::uncommitted_paths;
 use saw_git::working_tree::{head_commit, paths_between};
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_escape::encoded;
 
 use super::Governing;
 
@@ -28,7 +29,7 @@ pub fn interrupted_apply(governing: &Governing<'_>, repo: &Path) -> Option<Strin
         .and_then(|(base, commit)| paths_between(&queries, base, commit));
     let changed = governing.new_place("a repository to compare files in").and_then(|place| uncommitted_paths(git, repo, &place));
     let (Some(differing), Some(changed)) = (differing, changed) else { return Some("neither".into()) };
-    let recorded: BTreeSet<Vec<u8>> = applying.get("paths").and_then(|paths| paths.as_list().map(|listed| listed.iter().filter_map(|path| path.as_text().map(|path| path.as_bytes().to_vec())).collect())).unwrap_or_default();
+    let recorded: BTreeSet<Vec<u8>> = applying.get("paths").and_then(|paths| paths.as_list().map(|listed| listed.iter().filter_map(|path| encoded(&path.to_surrogate_text()?)).collect())).unwrap_or_default();
     let touched = changed.iter().any(|path| differing.contains(path) || recorded.contains(path));
     let answer = match () {
         _ if !touched && Some(head.as_str()) == commit.as_deref() => "update",

@@ -13,40 +13,14 @@ use super::super::held::absolute;
 use super::super::let_in_writes::{remember_accepted, remember_applied, remember_clean};
 use super::super::prepare::{Answer, CLEAN, INCOMPLETE};
 use super::super::prepare::arrived_state::what_is_left;
+use super::written_state::arrived_of;
 use super::{BROUGHT_IN, Governing, NOT_BROUGHT_IN, applied, is_set, not_brought_in, text};
-
-/// Read the update a recorded check left in progress, None when a field is missing or not as written.
-fn arrived_of(state: &Value) -> Option<Arrived> {
-    let texts = |key: &str| -> Option<Vec<String>> { state.get(key)?.as_list()?.iter().map(|item| item.as_text().map(String::from)).collect() };
-    let written = match state.get("written") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(found) => found.as_map()?.iter().map(|(path, digest)| Some((path.as_text()?.to_string(), digest.as_text()?.to_string()))).collect::<Option<_>>()?,
-    };
-    let stopped = match state.get("stopped") {
-        None | Some(Value::Null) => None,
-        Some(record) => Some(Stopped::from_record(&record)?),
-    };
-    state.get("refs")?.as_list()?;
-    Some(Arrived {
-        root: text(state, "root")?.into(),
-        paths: texts("paths")?.into_iter().map(String::into_bytes).collect(),
-        mode: text(state, "mode")?,
-        commit: text(state, "commit")?,
-        base: text(state, "base")?,
-        head: text(state, "head")?,
-        written,
-        stopped,
-        finished: is_set(state.get("finished")),
-        ..Arrived::default()
-    })
-}
 
 /// Carry a checked update a command left in progress into the open folder, with the verdict the
 /// user let in when they let in a held update.
 pub(super) fn apply_in_progress(governing: &Governing<'_>, repo: &Path, into: &Path, state: &Value, accepted: Option<&str>) -> Answer {
     let Some(arrived) = arrived_of(state) else { return applied(false, "the checked update could not be read", NOT_BROUGHT_IN) };
-    let paths: Vec<String> = arrived.paths.iter().map(|path| String::from_utf8_lossy(path).into_owned()).collect();
-    governing.status.write_applying(repo, &arrived.base, &arrived.commit, &paths);
+    governing.status.write_applying(repo, &arrived.base, &arrived.commit, &arrived.paths);
     let open = absolute(repo);
     let open = std::fs::canonicalize(&open).unwrap_or(open);
     holding::claim(into);

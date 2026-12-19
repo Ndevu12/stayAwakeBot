@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import shutil
+import sys
 import time
 import unittest
 
@@ -45,6 +46,11 @@ class GovernApplyWritesAsMainDoes(GovernApplyTwins):
     def test_a_clean_fast_forward_is_applied(self):
         answers = self.same_steps({"b.txt": "two\n", "a.txt": "changed\n"}, MERGE, [apply()])
         self.assertEqual((answers[0]["exit"], answers[0]["document"]["outcome"]), (0, "brought_in"), answers[0])
+
+    def test_names_not_utf8_are_applied_where_the_platform_allows_them(self):
+        if sys.platform.startswith("linux"):
+            answers = self.same_steps({b"caf\xe9.txt": "two\n", b"caf\xe8.txt": "three\n"}, MERGE, [apply()])
+            self.assertEqual(answers[0]["document"]["outcome"], "brought_in", answers[0])
 
     def test_a_checkout_is_applied(self):
         answers = self.same_steps({"b.txt": "two\n", "tool.sh": "echo hi\n"}, ["checkout", "-q", "-b", "topic", "origin/main"],

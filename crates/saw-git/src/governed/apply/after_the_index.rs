@@ -9,6 +9,7 @@ use saw_platform::sandbox::write::{self, AtALink, Mode};
 use super::{LEFT_PART_WAY, Written};
 use crate::attributes::regular_file;
 use crate::calls::{REV_PARSE_COMMON_DIR, UPDATE_REFS};
+use crate::governed::written::native;
 use crate::governed::{LARGEST_STATE_FILE, fed, output_of, succeeded};
 use crate::{Git, Request};
 
@@ -30,7 +31,7 @@ pub(super) fn finish(git: &Git, result: &Written) -> Result<(), &'static str> {
         }
     }
     if let Some(log) = &result.stash_log
-        && !replaced(&common_dir(git, &result.top).join("logs").join("refs").join("stash"), log)
+        && !common_dir(git, &result.top).is_some_and(|common| replaced(&common.join("logs").join("refs").join("stash"), log))
     {
         return Err(LEFT_PART_WAY);
     }
@@ -98,11 +99,11 @@ fn lines(data: &[u8]) -> Vec<&[u8]> {
     found
 }
 
-/// Find the folder's common git directory.
-fn common_dir(git: &Git, top: &Path) -> PathBuf {
+/// Find the folder's common git directory, None for one the system cannot name.
+fn common_dir(git: &Git, top: &Path) -> Option<PathBuf> {
     let found = output_of(git, &Request::new(Some(top), REV_PARSE_COMMON_DIR.call())).unwrap_or_default();
-    let text = String::from_utf8_lossy(&found).trim().to_string();
-    if text.is_empty() { top.join(".git") } else { PathBuf::from(text) }
+    let named = found.trim_ascii();
+    if named.is_empty() { Some(top.join(".git")) } else { native(named) }
 }
 
 /// Replace a file's bytes in one step through `<name>.saw` beside it, making its folder first.

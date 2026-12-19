@@ -12,6 +12,7 @@ use saw_utils::json::writing::{Style, to_string};
 
 use super::held::absolute;
 use super::held_commands::folder_key;
+use super::recorded_names::name_value;
 
 const MOST_BYTES: u64 = 1 << 20;
 
@@ -35,11 +36,11 @@ impl StatusRecords<'_> {
 
     /// Record that a checked update is being written into a folder: the commit it was on, the
     /// commit it brings and the paths it writes.
-    pub fn write_applying(&self, repo: &Path, base: &str, commit: &str, paths: &[String]) {
+    pub fn write_applying(&self, repo: &Path, base: &str, commit: &str, paths: &[Vec<u8>]) {
         let applying = Value::map(vec![
             entry("base", Value::Text(base.into())),
             entry("commit", Value::Text(commit.into())),
-            entry("paths", Value::list(paths.iter().map(|path| Value::Text(path.clone())).collect())),
+            entry("paths", Value::list(paths.iter().map(|path| name_value(path)).collect())),
         ]);
         self.write_with(repo, "checking", None, &[], Some("applying the checked update"), Some(applying));
     }
