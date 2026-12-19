@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_platform::os_text::os_string_of_text;
 use saw_platform::sandbox::paths::real_path;
+use saw_utils::encodings::surrogate_escape::decoded;
 
 use super::command::ReplayedCommand;
 use crate::calls::{
@@ -29,8 +31,8 @@ pub struct Location {
     pub objects: PathBuf,
     /// The further object folders the command names.
     pub alternates: Vec<PathBuf>,
-    /// The command's place in the working tree, `/`-ended or empty.
-    pub prefix: String,
+    /// The command's place in the working tree, empty at its top.
+    pub prefix: PathBuf,
     pub object_format: String,
     /// The working tree when it is the top of the repository git finds there by itself.
     pub folder_repository: Option<PathBuf>,
@@ -49,56 +51,74 @@ impl Location {
 /// Find the repository a command acts on, or say why git cannot find one.
 pub fn locate(git: &Git, folder: &Path, command: &ReplayedCommand) -> Result<Location, String> {
     let variables = command.location_variables();
-    let answer = |call: Call| -> Option<Vec<String>> {
+    let answer = |call: Call| -> Option<Vec<Vec<u8>>> {
         let mut request = Request::new(Some(folder), call);
         request.command_location_options = command.asking();
         request.operator_repository_variables = Some(&variables);
         let done = git.run(&request).ok().filter(|done| done.succeeded())?;
-        Some(String::from_utf8_lossy(&done.stdout).lines().map(String::from).collect())
+        Some(lines_of(&done.stdout))
     };
     let both = answer(REV_PARSE_TOP_THEN_REPOSITORY_OF_A_COMMAND.call());
     let (placed, found) = match both {
         Some(lines) if lines.len() == 6 => (Some(lines[..2].to_vec()), Some(lines[2..].to_vec())),
         _ => (None, answer(REV_PARSE_REPOSITORY_ALONE_OF_A_COMMAND.call())),
     };
-    let Some([git_dir, common_dir, inside, object_format]) = found.and_then(|found| <[String; 4]>::try_from(found).ok()) else {
+    let Some([git_dir, common_dir, inside, object_format]) = found.and_then(|found| <[Vec<u8>; 4]>::try_from(found).ok()) else {
         return Err(NOT_READ.into());
     };
+    let (inside, object_format) = (String::from_utf8_lossy(&inside).into_owned(), String::from_utf8_lossy(&object_format).into_owned());
     let top = placed.as_ref().map(|placed| placed[0].clone()).unwrap_or_default();
     let prefix = placed.as_ref().filter(|_| inside == "true").map(|placed| placed[1].clone()).unwrap_or_default();
     if inside == "true" && top.is_empty() {
         return Err(NOT_READ.into());
     }
-    let Some([index_file, objects]) = answer(REV_PARSE_INDEX_AND_OBJECTS_OF_A_COMMAND.call()).and_then(|found| <[String; 2]>::try_from(found).ok()) else {
+    let Some([index_file, objects]) = answer(REV_PARSE_INDEX_AND_OBJECTS_OF_A_COMMAND.call()).and_then(|found| <[Vec<u8>; 2]>::try_from(found).ok()) else {
         return Err(NOT_READ.into());
     };
     let alternates: Vec<PathBuf> = command.location(ALTERNATES_VARIABLE).unwrap_or_default().split(LIST_SEPARATOR).filter(|entry| !entry.is_empty()).map(PathBuf::from).collect();
     if alternates.iter().any(|entry| !entry.is_absolute()) {
         return Err(OBJECT_FOLDERS_UNREAD.into());
     }
-    let work_tree = (!top.is_empty()).then(|| PathBuf::from(&top));
+    let places: Option<Vec<PathBuf>> = [&top, &git_dir, &common_dir, &index_file, &objects, &prefix].into_iter().map(|line| place(line)).collect();
+    let Some([top, git_dir, common_dir, index_file, objects, prefix]) = places.and_then(|places| <[PathBuf; 6]>::try_from(places).ok()) else {
+        return Err(NOT_READ.into());
+    };
+    let work_tree = (!top.as_os_str().is_empty()).then_some(top);
     let (folder_repository, own_git_dir) = own_repository(git, work_tree.as_deref());
-    let (git_dir, common_dir, index_file, objects) = (PathBuf::from(git_dir), PathBuf::from(common_dir), PathBuf::from(index_file), PathBuf::from(objects));
-    let writable = folder_repository.is_some() && alternates.is_empty() && same(&objects, &common_dir.join("objects")) && is_default(&own_git_dir, &git_dir, &index_file);
+    let writable = folder_repository.is_some() && alternates.is_empty() && same(&objects, &common_dir.join("objects")) && is_default(own_git_dir.as_deref(), &git_dir, &index_file);
     let object_format = if object_format.is_empty() { "sha1".to_string() } else { object_format };
     Ok(Location { folder: folder.to_path_buf(), git_dir, common_dir, work_tree, index_file, objects, alternates, prefix, object_format, folder_repository, writable })
 }
 
+/// Split what git wrote into its lines, each without its line ending.
+fn lines_of(written: &[u8]) -> Vec<Vec<u8>> {
+    let mut lines: Vec<Vec<u8>> = written.split(|byte| *byte == b'\n').map(|line| line.strip_suffix(b"\r").unwrap_or(line).to_vec()).collect();
+    if written.is_empty() || written.ends_with(b"\n") {
+        lines.pop();
+    }
+    lines
+}
+
+/// Read the path a line git wrote names, byte for byte.
+fn place(written: &[u8]) -> Option<PathBuf> {
+    os_string_of_text(&decoded(written)).map(PathBuf::from)
+}
+
 /// Give the working tree when it is the top of the repository git finds there by itself, with the
-/// git folder git finds there, empty when it finds none.
-fn own_repository(git: &Git, work_tree: Option<&Path>) -> (Option<PathBuf>, String) {
-    let Some(work_tree) = work_tree else { return (None, String::new()) };
+/// git folder git finds there, None when it finds none.
+fn own_repository(git: &Git, work_tree: Option<&Path>) -> (Option<PathBuf>, Option<PathBuf>) {
+    let Some(work_tree) = work_tree else { return (None, None) };
     let found = git.run(&Request::new(Some(work_tree), REV_PARSE_TOP_AND_GIT_DIR.call())).ok().filter(|done| done.succeeded()).map(|done| done.stdout).unwrap_or_default();
-    let text = String::from_utf8_lossy(&found);
-    let lines: Vec<&str> = text.lines().collect();
-    let (top, git_dir) = if lines.len() == 2 { (lines[0].trim(), lines[1].trim()) } else { ("", "") };
-    let own = (!top.is_empty() && same(Path::new(top), work_tree)).then(|| work_tree.to_path_buf());
-    (own, git_dir.to_string())
+    let lines = lines_of(&found);
+    let (top, git_dir) = if lines.len() == 2 { (lines[0].trim_ascii(), lines[1].trim_ascii()) } else { (&[][..], &[][..]) };
+    let top = place(top).filter(|top| !top.as_os_str().is_empty());
+    let own = top.filter(|top| same(top, work_tree)).map(|_| work_tree.to_path_buf());
+    (own, place(git_dir).filter(|git_dir| !git_dir.as_os_str().is_empty()))
 }
 
 /// Tell whether a git folder and index are the ones git finds for a repository by itself.
-fn is_default(found: &str, git_dir: &Path, index_file: &Path) -> bool {
-    !found.is_empty() && same(Path::new(found), git_dir) && same(index_file, &Path::new(found).join("index"))
+fn is_default(found: Option<&Path>, git_dir: &Path, index_file: &Path) -> bool {
+    found.is_some_and(|found| same(found, git_dir) && same(index_file, &found.join("index")))
 }
 
 /// Tell whether two paths name the same place once links are resolved.

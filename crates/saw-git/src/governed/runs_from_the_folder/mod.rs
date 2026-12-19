@@ -8,4 +8,4 @@ pub mod settings;
 
 pub use hooks::{hook_files, hooks_folder};
 pub use on_arrival::run_on_arrival;
-pub use settings::{configured_paths, lies_in_a_working_tree, lies_in_any_working_tree, settings_running_working_tree_files, top_of};
+pub use settings::{configured_paths, lies_in_a_working_tree, lies_in_any_working_tree, path_lies_in_a_working_tree, settings_running_working_tree_files, top_of};

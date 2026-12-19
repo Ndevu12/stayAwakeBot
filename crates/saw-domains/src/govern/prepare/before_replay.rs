@@ -8,7 +8,7 @@ use saw_git::governed::asked::{records_a_submodule, recurses_into_submodules, se
 use saw_git::command_typing::subcommand_options::{is_listed, resolve};
 use saw_git::governed::refusal::{refusal, replays};
 use saw_git::governed::replay::NOT_REPLAYED;
-use saw_git::governed::runs_from_the_folder::{lies_in_a_working_tree, lies_in_any_working_tree, settings_running_working_tree_files, top_of};
+use saw_git::governed::runs_from_the_folder::{lies_in_any_working_tree, path_lies_in_a_working_tree, settings_running_working_tree_files, top_of};
 use saw_git::governed::{ReplayedCommand, locate};
 
 use super::seams::{CONTINUES_A_REBASE, NAMED_FOR_WHAT_IT_NAMES};
@@ -146,7 +146,7 @@ fn without_a_working_tree(git: &Git, folder: &Path, command: &ReplayedCommand) -
     }
     let Ok(location) = locate(git, folder, command) else { return false };
     let above = location.git_dir.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    !location.has_a_working_tree() && !lies_in_a_working_tree(git, &above.to_string_lossy(), folder)
+    !location.has_a_working_tree() && !path_lies_in_a_working_tree(git, &folder.join(above))
 }
 
 /// Find the folder a clone or a `worktree add` creates, named the way git names it.

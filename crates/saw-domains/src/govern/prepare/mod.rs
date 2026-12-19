@@ -7,7 +7,7 @@ mod checking;
 mod judge;
 mod scan;
 pub mod seams;
-mod state;
+pub mod state;
 
 use std::fs;
 use std::path::Path;
