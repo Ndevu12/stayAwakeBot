@@ -1,0 +1,15 @@
+# saw db status: the advisory database's health, read from the sandbox home's cache folder.
+- name: status with no database
+  run: {argv: [db, status]}
+  compare: [output, stderr, exit, home]
+
+- name: status as json with no database
+  known_difference: main has no `saw db status --json`; it refuses the flag where the Rust prints the report
+  run: {argv: [db, status, --json]}
+  compare: [output, stderr, exit]
+
+- name: status with only a manifest that is not json
+  home:
+    .cache/saw/advisories/manifest.json: "{not json"
+  run: {argv: [db, status]}
+  compare: [output, stderr, exit, home]

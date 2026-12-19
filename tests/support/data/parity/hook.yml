@@ -1,0 +1,8 @@
+# saw hook status: whether scan-on-clone is installed, read from a fresh sandbox home.
+- name: status as json in a fresh home
+  run: {argv: [hook, status, --json]}
+  compare: [output, stderr, exit, home]
+
+- name: status in a fresh home
+  run: {argv: [hook, status]}
+  compare: [output, stderr, exit, home]
