@@ -257,7 +257,8 @@ fn a_gone_runs_folder_holding_a_mount_point_is_kept() {
 
 #[test]
 fn a_killed_run_is_removed_by_the_next_run_and_a_new_run_locks_its_own() {
-    let room = make_unique_folder(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")), "killed-runs-").unwrap();
+    let sandbox = Isolated::new("killed-runs").unwrap();
+    let room = sandbox.folder("room").unwrap();
     let (temp, disk) = (room.join("temp"), room.join("disk"));
     fs::create_dir_all(&temp).unwrap();
     fs::create_dir_all(&disk).unwrap();
