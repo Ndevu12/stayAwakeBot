@@ -27,11 +27,36 @@ impl Entry {
     }
 }
 
-/// The tree a clean 3-way merge of two commits writes, and the paths where it conflicted.
+/// The blob ids a conflicted path holds in the merge base, ours and theirs, None where that version has no file text: no file, or a submodule.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ConflictVersions {
+    pub base: Option<String>,
+    pub ours: Option<String>,
+    pub theirs: Option<String>,
+}
+
+/// The lines a diff adds in one place: the 0-based range of old lines they replace, and the lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedHunk {
+    pub old_start: usize,
+    pub old_end: usize,
+    pub lines: Vec<String>,
+}
+
+/// One file version a commit that is not a merge wrote: the commit, the path, its blob and the blob its parent held there, None for none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WrittenVersion {
+    pub commit: String,
+    pub path: SurrogateText,
+    pub blob: String,
+    pub before: Option<String>,
+}
+
+/// The tree a clean 3-way merge of two commits writes, and each path where it conflicted with its versions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoMerge {
     pub tree: String,
-    pub conflicted: BTreeSet<String>,
+    pub conflicted: BTreeMap<SurrogateText, ConflictVersions>,
 }
 
 /// Reads the objects one repository holds. Each read answers None where git could not answer.
@@ -41,16 +66,22 @@ pub trait ObjectReads {
 
     /// List the paths that differ between two commits or trees. Takes the base, the target and the
     /// `git diff --diff-filter` letters to keep. Returns the paths, or None.
-    fn changed_paths(&self, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<String>>;
+    fn changed_paths(&self, base: &str, target: &str, diff_filter: &str) -> Option<BTreeSet<SurrogateText>>;
 
     /// Read the lines the diff from a base to a target adds to a path. Takes the base, the target
     /// and the path. Returns the added lines joined by newlines, or None.
-    fn added_text(&self, base: &str, target: &str, path: &str) -> Option<String>;
+    fn added_text(&self, base: &str, target: &str, path: &SurrogateText) -> Option<String>;
+
+    /// Read the hunks the diff from a base to a target adds to a path, in order, None when git could not answer.
+    fn added_hunks(&self, base: &str, target: &str, path: &SurrogateText) -> Option<Vec<AddedHunk>>;
+
+    /// Merge three blobs, ours, base and theirs, each conflict printed with its base lines, None when git could not answer.
+    fn merged_with_base(&self, ours: &str, base: &str, theirs: &str) -> Option<String>;
 
     /// Read the entry a commit or tree holds at a path. Takes the commit or tree and the path.
     /// Returns None when git could not answer, else the path's own entry, the submodule's entry
     /// when a submodule holds the path, or None when nothing is there.
-    fn entry_at(&self, treeish: &str, path: &str) -> Option<Option<Entry>>;
+    fn entry_at(&self, treeish: &str, path: &SurrogateText) -> Option<Option<Entry>>;
 
     /// Read the entries a commit or tree holds at several paths. Takes the commit or tree and the
     /// paths as main holds them, None for every file it holds. Returns each path with an entry of
@@ -70,6 +101,13 @@ pub trait ObjectReads {
     /// the most bytes in all. Returns each blob read whole; one too large, missing or past the
     /// total is left out.
     fn read_blobs(&self, oids: &[String], largest: u64, total: u64) -> BTreeMap<String, Vec<u8>>;
+
+    /// Hand each blob `read_blobs` would read to a visitor, one at a time, and give the ids handed over.
+    fn visit_blobs(&self, oids: &[String], largest: u64, total: u64, visit: &mut dyn FnMut(&str, &[u8])) -> BTreeSet<String> {
+        let read = self.read_blobs(oids, largest, total);
+        read.iter().for_each(|(oid, body)| visit(oid, body));
+        read.into_keys().collect()
+    }
 
     /// Find the merge base of several commits. Takes the commits. Returns the first base git
     /// names, or an empty text when git named none or could not answer.
@@ -118,6 +156,14 @@ pub trait HistoryReads {
     /// List the merges that changed what their first parent holds, on every branch, tag and
     /// fetched branch. Returns their ids, newest first, or None.
     fn merge_commits(&self) -> Option<Vec<String>>;
+
+    /// List each file version the commits that are not merges wrote, on every branch, tag and fetched branch, None when git could not answer.
+    fn written_versions(&self) -> Option<Vec<WrittenVersion>>;
+
+    /// Name the folder that holds the repository's objects, None when git could not answer.
+    fn object_store(&self) -> Option<String> {
+        None
+    }
 
     /// Make a repository saw owns over this one's objects. Returns it, or why it was not made.
     fn replay(&self) -> Result<Box<dyn Replay + '_>, ReplayError>;

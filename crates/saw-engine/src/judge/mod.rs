@@ -45,26 +45,14 @@ pub struct Evidence {
 /// Judge one subject. Takes what its examination found, the allowlist rules and every signature.
 /// Returns the judgement.
 pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature]) -> Judgement {
-    let grades = grading::Grades::of(signatures);
     let mut judgement = Judgement::of(evidence.target, evidence.source);
-    for name in &evidence.matcher_order {
-        for finding in evidence.by_matcher.get(name).into_iter().flatten() {
-            if !allowlist::allowed(finding, allowlist) {
-                grades.route(finding.clone(), &mut judgement);
-            }
-        }
-    }
-    judgement.findings.sort_by(most_severe_first);
-    judgement.advisories.sort_by(most_severe_first);
+    let found: Vec<Finding> = evidence.matcher_order.iter().flat_map(|name| evidence.by_matcher.get(name).into_iter().flatten().cloned()).collect();
     if evidence.out_of_time {
         judgement.ran_out_of_time();
     }
     judgement.coverage.narrowed_to = evidence.narrowed_to;
     judgement.coverage.changes_since = evidence.changes_since;
-    if !evidence.read_errors.is_empty() {
-        judgement.coverage.gaps.push(Gap { kind: GapKind::Unreadable, detail: notes::unreadable(&evidence.read_errors) });
-    }
-    judgement.read_errors = evidence.read_errors;
+    judge_later(&mut judgement, Later { findings: found, read_errors: evidence.read_errors, notes: evidence.coverage_notes }, allowlist, signatures);
     let mut merges: Vec<String> = Vec::new();
     for merge in evidence.merges_left_unchecked {
         if !merges.contains(&merge) {
@@ -76,19 +64,46 @@ pub fn judge(evidence: Evidence, allowlist: &[Value], signatures: &[&Signature])
         judgement.coverage.gaps.push(Gap { kind: GapKind::Unchecked, detail: joined.clone() });
         judgement.merges_left_unchecked = Some(joined);
     }
-    judgement.notes.extend(evidence.coverage_notes.into_iter().map(SurrogateText::from));
-    for note in unread_rule_notes(allowlist).into_iter().map(SurrogateText::from) {
-        if !judgement.notes.contains(&note) {
-            judgement.notes.push(note);
-        }
-    }
-    if let Some(note) = notes::payload_merge_note(&judgement.findings) {
-        judgement.notes.push(note.into());
-    }
     if let Some(found) = evidence.checkout {
         checkout::judge_checkout(found, &mut judgement);
     }
     judgement
+}
+
+/// What a step after the examination found: its findings, what it could not read and its notes.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Later {
+    pub findings: Vec<Finding>,
+    pub read_errors: Vec<String>,
+    pub notes: Vec<String>,
+}
+
+/// Add what a step found to a judgement, graded, routed and ordered as `judge` does, the verdict already judged kept.
+pub fn judge_later(judgement: &mut Judgement, later: Later, allowlist: &[Value], signatures: &[&Signature]) {
+    let grades = grading::Grades::of(signatures);
+    for finding in later.findings {
+        if !allowlist::allowed(&finding, allowlist) {
+            grades.route(finding, judgement);
+        }
+    }
+    judgement.findings.sort_by(most_severe_first);
+    judgement.advisories.sort_by(most_severe_first);
+    if !later.read_errors.is_empty() {
+        judgement.read_errors.extend(later.read_errors);
+        let detail = notes::unreadable(&judgement.read_errors);
+        match judgement.coverage.gaps.iter_mut().find(|gap| gap.kind == GapKind::Unreadable) {
+            Some(gap) => gap.detail = detail,
+            None => judgement.coverage.gaps.push(Gap { kind: GapKind::Unreadable, detail }),
+        }
+    }
+    judgement.notes.extend(later.notes.into_iter().map(SurrogateText::from));
+    let rule_notes = unread_rule_notes(allowlist).into_iter();
+    let payload_notes = [notes::payload_merge_note(&judgement.findings), notes::payload_commit_note(&judgement.findings)].into_iter().flatten();
+    for note in rule_notes.chain(payload_notes).map(SurrogateText::from) {
+        if !judgement.notes.contains(&note) {
+            judgement.notes.push(note);
+        }
+    }
 }
 
 fn most_severe_first(first: &Finding, second: &Finding) -> Ordering {

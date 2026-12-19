@@ -14,6 +14,8 @@ use saw_cli::commands::hook::show_status::{self, HookReportRun};
 use saw_cli::commands::hook::{install_report, repair_report, uninstall_report};
 use saw_cli::commands::scan::{self, ScanRun};
 use saw_cli::commands::watch::reminder::watcher_reminder;
+use saw_cli::mcp::{self, McpRun};
+use saw_cli::standin::found_programs::real_saw;
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
@@ -77,6 +79,7 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "audit" => Some(run_audit(parsed)),
         "db" => Some(run_db(parsed)),
         "guard" => Some(run_guard(parsed)),
+        "mcp" => Some(run_mcp()),
         "scan" => Some(run_scan(parsed)),
         "harden" => run_harden(parsed),
         "govern" if parsed.text("govern_action") == Some("classify") => Some(run_govern_classify(parsed)),
@@ -112,6 +115,11 @@ fn command_name(parsed: &Parsed) -> &'static str {
 
 /// Run a `saw audit` command line with the system's environment, clock, programs and network.
 fn run_audit(parsed: &Parsed) -> ExitCode {
+    ExitCode::from(audited_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
+}
+
+/// Run a `saw audit` command line, writing what it prints to the stream given: the exit status.
+fn audited_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal: bool) -> u8 {
     let environment = Environment::from_process();
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -119,7 +127,7 @@ fn run_audit(parsed: &Parsed) -> ExitCode {
         Ok(now) => now,
         Err(error) => {
             eprintln!("saw audit: the command did not complete. OSError: {error}");
-            return ExitCode::from(DID_NOT_RUN);
+            return DID_NOT_RUN;
         }
     };
     let sign_in = || scan::github_sign_in(&environment, &transport, now);
@@ -128,7 +136,7 @@ fn run_audit(parsed: &Parsed) -> ExitCode {
     let needs = AuditRun {
         environment: &environment,
         now,
-        output_is_terminal: StandardStream::Output.is_terminal(),
+        output_is_terminal,
         error_is_terminal: StandardStream::Error.is_terminal(),
         transport: &transport,
         sign_in: &sign_in,
@@ -136,7 +144,7 @@ fn run_audit(parsed: &Parsed) -> ExitCode {
         clock: &seconds_now,
         own_program,
     };
-    ExitCode::from(audit::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
+    audit::run(parsed, &needs, out, &mut io::stderr())
 }
 
 /// Run a `saw db` command line with the system's environment, clock and the advisory host.
@@ -240,6 +248,11 @@ fn run_harden(parsed: &Parsed) -> Option<ExitCode> {
 
 /// Run a `saw scan` command line with the system's environment and clock.
 fn run_scan(parsed: &Parsed) -> ExitCode {
+    ExitCode::from(scanned_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
+}
+
+/// Run a `saw scan` command line, writing what it prints to the stream given: the exit status.
+fn scanned_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal: bool) -> u8 {
     let environment = Environment::from_process();
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -248,7 +261,7 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
         Ok(now) => now,
         Err(error) => {
             eprintln!("saw scan: the command did not complete. OSError: {error}");
-            return ExitCode::from(DID_NOT_RUN);
+            return DID_NOT_RUN;
         }
     };
     let sign_in = || scan::github_sign_in(&environment, &transport, now);
@@ -256,7 +269,7 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
         environment: &environment,
         now,
         clock: clock::now,
-        output_is_terminal: StandardStream::Output.is_terminal(),
+        output_is_terminal,
         error_is_terminal: StandardStream::Error.is_terminal(),
         release: RELEASE,
         pager: &pager,
@@ -264,5 +277,20 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
         auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
         sign_in: &sign_in,
     };
-    ExitCode::from(scan::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
+    scan::run(parsed, &needs, out, &mut io::stderr())
+}
+
+/// Answer an editor's agent on standard input and output until it closes standard input.
+fn run_mcp() -> ExitCode {
+    let environment = Environment::from_process();
+    let scan = |parsed: &Parsed, out: &mut dyn io::Write| scanned_into(parsed, out, false);
+    let audit = |parsed: &Parsed, out: &mut dyn io::Write| audited_into(parsed, out, false);
+    let needs = McpRun { scan: &scan, audit: &audit, find_saw: &real_saw, environment: &environment, release: RELEASE };
+    match mcp::serve(&needs, &mut io::stdin().lock(), &mut io::stdout()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => {
+            eprintln!("saw mcp could not start. The answer is not verified.");
+            ExitCode::from(REFUSED)
+        }
+    }
 }

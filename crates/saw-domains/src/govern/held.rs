@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use saw_model::documents::govern::HeldDecision;
 use saw_model::finding::{Confidence, Finding};
 use saw_model::scan_report::ScanResult;
+use saw_platform::os_text::os_text;
 use saw_utils::data_value::Value;
 
 pub const LET_IN: &str = "let-in";
@@ -91,7 +92,7 @@ pub fn next_steps(verdict: &str, findings: &[Finding], already_there: &[Finding]
 
 /// Gather what the terminal shows about a held update for the status record: its findings by the
 /// recorded fields, the command and the folder it ran in, the next steps and whether let-in reviews it.
-pub fn details(findings: &[Value], command: &[String], folder: &str, next_steps: &[String], let_in: bool) -> Vec<(String, Value)> {
+pub fn details(findings: &[Value], command: &[String], folder: &Path, next_steps: &[String], let_in: bool) -> Vec<(String, Value)> {
     let text = |words: &[String]| Value::list(words.iter().map(|word| Value::Text(word.clone())).collect());
     let recorded = findings
         .iter()
@@ -100,7 +101,7 @@ pub fn details(findings: &[Value], command: &[String], folder: &str, next_steps:
         .collect();
     vec![
         ("findings".into(), Value::list(recorded)),
-        ("command".into(), Value::map(vec![(Value::Text("argv".into()), text(command)), (Value::Text("folder".into()), Value::Text(folder.into()))])),
+        ("command".into(), Value::map(vec![(Value::Text("argv".into()), text(command)), (Value::Text("folder".into()), Value::text(os_text(folder.as_os_str())))])),
         ("next_steps".into(), text(next_steps)),
         ("let_in".into(), Value::Bool(let_in)),
     ]

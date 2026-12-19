@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_engine::records::Records;
+use saw_platform::os_text::os_text;
 use saw_platform::sandbox::write::{AtALink, Mode};
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
@@ -23,7 +24,7 @@ pub struct StatusRecords<'a> {
 impl StatusRecords<'_> {
     /// Name the record of an open folder.
     pub fn path(&self, repo: &Path) -> PathBuf {
-        self.folder.join(format!("{}.json", folder_key(&absolute(repo).to_string_lossy())))
+        self.folder.join(format!("{}.json", folder_key(&absolute(repo))))
     }
 
     /// Record where a check for a folder is: its phase, with the verdict, reasons and step when
@@ -31,7 +32,7 @@ impl StatusRecords<'_> {
     pub fn write(&self, repo: &Path, phase: &str, verdict: Option<&str>, reasons: &[String], step: Option<&str>) {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as i64).unwrap_or_default();
         let mut body = vec![
-            entry("repo", Value::Text(absolute(repo).to_string_lossy().into_owned())),
+            entry("repo", Value::text(os_text(absolute(repo).as_os_str()))),
             entry("phase", Value::Text(phase.into())),
             entry("at", Value::Integer(at)),
             entry("reasons", Value::list(reasons.iter().map(|reason| Value::Text(reason.clone())).collect())),

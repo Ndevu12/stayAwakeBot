@@ -55,14 +55,14 @@ fn a_replayed_merge_names_each_file_it_writes_and_moves_the_branch_in_the_copy_o
     let topic = places.git_in(&repo, &["rev-parse", "topic"]);
     let merging = command("merge", &["--ff-only", "topic"]);
     let location = locate(&places.git, &repo, &merging).unwrap();
-    assert!(location.writable && location.prefix.is_empty());
+    assert!(location.writable && location.prefix.as_os_str().is_empty());
     let into = places.isolated.folder("holding").unwrap();
     let holding = reproduce(&places.git, &location, &into, &merging, true).unwrap();
     let result = replay(&places.git, &holding, &merging, &[]).unwrap();
     assert!(result.finished, "{}", result.said);
     let written: Vec<(String, String)> = result.files.iter().map(|file| (String::from_utf8_lossy(&file.path).into_owned(), file.mode.clone())).collect();
     assert_eq!(written, vec![("a.txt".to_string(), "100644".to_string()), ("b.txt".to_string(), "100644".to_string())]);
-    assert_eq!(result.refs.iter().map(|change| (change.name.as_str(), change.new.as_str())).collect::<Vec<_>>(), vec![("refs/heads/main", topic.as_str())]);
+    assert_eq!(result.refs.iter().map(|change| (change.name.as_slice(), change.new.as_str())).collect::<Vec<_>>(), vec![(b"refs/heads/main".as_slice(), topic.as_str())]);
     assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "one\n");
     assert_eq!(places.git_in(&repo, &["rev-parse", "main"]), holding.base);
 }
@@ -115,7 +115,7 @@ fn a_command_run_below_the_top_copies_the_whole_index_and_checks_out_there() {
     let below = places.isolated.folder("repo/deeper").unwrap();
     let checking_out = command("checkout", &["topic"]);
     let location = locate(&places.git, &below, &checking_out).unwrap();
-    assert_eq!(location.prefix, "deeper/");
+    assert_eq!(location.prefix, std::path::Path::new("deeper/"));
     let into = places.isolated.folder("holding").unwrap();
     let holding = reproduce(&places.git, &location, &into, &checking_out, true).unwrap();
     assert!(holding.work.join("deeper").is_dir());

@@ -96,9 +96,9 @@ def is_mains_wording(text: str) -> bool:
     return len(longest) >= 12 and longest in mains_words()
 
 
-def user_text(path: str, line: str) -> str:
-    """Return the part of an added line a person reads. Takes its path and the line. Returns the
-    text, or "" for none."""
+def user_text(path: str, line: str, before: str = "") -> str:
+    """Return the part of an added line a person reads. Takes its path, the line and the added line
+    before it. Returns the text, or "" for none."""
     if path.endswith(".md") or path.startswith("docs/"):
         return line
     if path.endswith((".yml", ".yaml")):
@@ -106,6 +106,8 @@ def user_text(path: str, line: str) -> str:
         return found.group(1) if found else ""
     if path.startswith("tests/") or "/tests/" in path:
         found = TEST_NAME.match(line)
+        if found and found.group(3) and not before.lstrip().startswith("#["):
+            return ""
         return " ".join(group.replace("_", " ") for group in found.groups() if group) if found else ""
     if line.lstrip().startswith(("#", TRIPLE_QUOTE, "'" * 3, "//")):
         return ""
@@ -118,11 +120,12 @@ def main(diff_path: str) -> int:
     raws = open(diff_path, encoding="utf-8", errors="replace").read().splitlines(keepends=True)
     if not any(raw.startswith("+++ b/") for raw in raws):
         raws = ["+++ b/PR-TEXT.md\n"] + ["+" + raw for raw in raws]
-    path, broken, checked = None, 0, 0
+    path, broken, checked, before = None, 0, 0, ""
     for raw in raws:
         if raw.startswith("+++ b/"):
             path = raw[6:].strip()
             continue
+        added, before = before, raw[1:] if raw.startswith("+") and not raw.startswith("+++") else ""
         if not raw.startswith("+") or raw.startswith("+++") or not path:
             continue
         if path != "PR-TEXT.md" and not USER_FACING.match(path):
@@ -133,7 +136,7 @@ def main(diff_path: str) -> int:
             broken += 1
             print(f"{path}: [names a campaign, in code or a comment] {line.strip()[:160]}")
             continue
-        text = user_text(path, line)
+        text = user_text(path, line, added)
         if text and names_a_campaign(text):
             broken += 1
             print(f"{path}: [names a campaign] {text.strip()[:160]}")

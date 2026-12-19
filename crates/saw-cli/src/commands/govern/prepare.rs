@@ -71,7 +71,7 @@ pub fn run(parsed: &Parsed) -> ExitCode {
         let findings = read.get("scan").and_then(|scan| scan.get("results")).and_then(|results| results.as_list().and_then(|list| list.iter().next()))
             .and_then(|first| first.get("findings")).and_then(|found| found.as_list().map(|list| list.iter().collect::<Vec<Value>>())).unwrap_or_default();
         let steps = fields.iter().find_map(|field| if let GovernField::NextSteps(steps) = field { Some(steps.clone()) } else { None }).unwrap_or_default();
-        status.add_held_details(Path::new(repo), details(&findings, &command, &ran_in.to_string_lossy(), &steps, kept));
+        status.add_held_details(Path::new(repo), details(&findings, &command, &ran_in, &steps, kept));
     }
     let mut document = vec![GovernField::SchemaVersion(GOVERN_SCHEMA_VERSION)];
     document.extend(fields);

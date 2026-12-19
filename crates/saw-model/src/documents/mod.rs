@@ -8,5 +8,6 @@ pub mod fix;
 pub mod govern;
 pub mod guard_drift;
 pub mod hook_status;
+pub mod mcp;
 pub mod scan;
 pub mod watch_status;

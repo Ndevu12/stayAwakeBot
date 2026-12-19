@@ -2,19 +2,20 @@
 //! objects or reading them in place.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_utils::characters::is_space;
-use saw_utils::program_text::{decoded_text, split_lines};
+use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::program_text::decoded_text;
 use saw_utils::text_forms::quoted_text;
 
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::history::GitRepo;
 use crate::history::copied_store::{CopyFailure, CopyLimits, copy_every_object};
 use crate::history::shared_copies::SharedCopies;
-use crate::history::reads::{AutoMerge, ObjectReads, Replay, ReplayError};
+use crate::history::reads::{AutoMerge, ConflictVersions, GITLINK_MODE, ObjectReads, Replay, ReplayError};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use crate::calls::{INIT_BARE, LS_FILES, MERGE_TREE, REV_PARSE_COMMON_DIR, REV_PARSE_IN_WORK_TREE, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
 use crate::{self as git, Request};
 use saw_platform::sandbox::scratch::Scratch;
@@ -217,21 +218,28 @@ impl Borrowed<'_> {
         if !matches!(done.code, Some(0 | 1)) {
             return None;
         }
-        let text = decoded_text(&done.stdout);
-        let lines = split_lines(&text);
-        let tree = lines.first().map(|line| line.trim_matches(is_space)).unwrap_or_default();
+        let mut fields = done.stdout.split(|byte| *byte == 0);
+        let tree = decoded_text(fields.next().unwrap_or_default());
         if !matches!(tree.len(), 40 | 64) || !tree.chars().all(|ch| ch.is_ascii_digit() || ('a'..='f').contains(&ch)) {
             return None;
         }
-        let mut conflicted = BTreeSet::new();
-        for line in lines.iter().skip(1) {
-            let path = line.trim_matches(is_space);
-            if path.is_empty() {
-                break;
+        let mut conflicted: BTreeMap<SurrogateText, ConflictVersions> = BTreeMap::new();
+        for staged in fields.take_while(|field| !field.is_empty()) {
+            let at = staged.iter().position(|byte| *byte == b'\t')?;
+            let words: Vec<String> = decoded_text(&staged[..at]).split(' ').map(String::from).collect();
+            let [mode, oid, stage] = &words[..] else { return None };
+            let versions = conflicted.entry(decoded(&staged[at + 1..])).or_default();
+            if mode == GITLINK_MODE {
+                continue;
             }
-            conflicted.insert(path.to_string());
+            match stage.as_str() {
+                "1" => versions.base = Some(oid.clone()),
+                "2" => versions.ours = Some(oid.clone()),
+                "3" => versions.theirs = Some(oid.clone()),
+                _ => return None,
+            }
         }
-        Some(AutoMerge { tree: tree.to_string(), conflicted })
+        Some(AutoMerge { tree, conflicted })
     }
 }
 

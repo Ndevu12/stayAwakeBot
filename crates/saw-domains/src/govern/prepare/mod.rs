@@ -9,7 +9,7 @@ mod push_and_ls_remote;
 mod scan;
 pub mod seams;
 mod sent_for_what_it_names;
-mod state;
+pub mod state;
 
 use std::fs;
 use std::path::Path;
