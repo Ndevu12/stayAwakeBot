@@ -1,17 +1,22 @@
 //! Replays an operator's git command in a copy saw owns of the repository it acts on, and reads
 //! what it would change there before anything reaches the operator's folder.
 
+pub mod asked;
 mod checkouts;
 pub mod command;
 mod fetches;
 pub mod gh;
 pub mod holding;
+pub mod judged;
 pub mod listings;
 pub mod locate;
 pub mod pull;
+pub mod refusal;
 pub mod replay;
 pub mod reproduce;
 pub mod result;
+pub mod runs_from_the_folder;
+pub mod written;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -45,7 +50,7 @@ fn ran(git: &Git, request: &Request) -> Option<Finished> {
 }
 
 /// Give the output of a request that succeeded, None for one that did not.
-fn output_of(git: &Git, request: &Request) -> Option<Vec<u8>> {
+pub fn output_of(git: &Git, request: &Request) -> Option<Vec<u8>> {
     ran(git, request).filter(Finished::succeeded).map(|done| done.stdout)
 }
 
@@ -55,12 +60,12 @@ fn printed_text(bytes: &[u8]) -> String {
 }
 
 /// Tell whether a request succeeded.
-fn succeeded(git: &Git, request: &Request) -> bool {
+pub(crate) fn succeeded(git: &Git, request: &Request) -> bool {
     output_of(git, request).is_some()
 }
 
 /// Give the trimmed text of a request that succeeded, empty for one that did not.
-fn text_of(git: &Git, request: &Request) -> String {
+pub fn text_of(git: &Git, request: &Request) -> String {
     String::from_utf8_lossy(&output_of(git, request).unwrap_or_default()).trim().to_string()
 }
 
@@ -72,7 +77,7 @@ fn fed<'a>(repo: &'a Path, call: Call, input: Vec<u8>) -> Request<'a> {
 }
 
 /// Give the inherited environment with an index file named.
-fn naming_the_index(git: &Git, index: &Path) -> BTreeMap<OsString, OsString> {
+pub(crate) fn naming_the_index(git: &Git, index: &Path) -> BTreeMap<OsString, OsString> {
     let mut env = git.inherited.clone();
     env.insert("GIT_INDEX_FILE".into(), index.as_os_str().to_os_string());
     env
@@ -89,6 +94,6 @@ fn small_text(path: &Path) -> String {
 }
 
 /// Tell whether anything is at a path, a link included.
-fn exists_at(path: &Path) -> bool {
+pub(crate) fn exists_at(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }

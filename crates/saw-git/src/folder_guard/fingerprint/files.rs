@@ -6,13 +6,13 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::sync::OnceLock;
 
 use saw_utils::json::reading::loads;
 use sha2::{Digest, Sha256};
 
 use super::hex;
 use crate::folder_guard::paths;
+use crate::hook_managers::hook_managers;
 
 const TREE: &str = "tree";
 const TREE_LINK: &str = "tree-link";
@@ -22,29 +22,10 @@ const ABSENT: &str = "absent";
 const PACKAGE: &str = "package.json";
 const MOST_FILES: usize = 2000;
 const NOT_A_FILE: &str = "not-a-file";
-const MANAGERS_FILE: &str = include_str!("../../../../../src/stayawake/lib/data/git_hook_managers.json");
 
 /// One file read: its path from where the reading started, whether it is a link, and the sha256 of
 /// a file, or a link's target and the sha256 of what it points to.
 pub(super) type Read = (String, bool, String);
-
-/// What hook managers run or read: file patterns, and the package.json keys they read.
-struct HookManagers {
-    files: Vec<String>,
-    package_keys: Vec<String>,
-}
-
-fn hook_managers() -> &'static HookManagers {
-    static READ: OnceLock<HookManagers> = OnceLock::new();
-    READ.get_or_init(|| {
-        let table = loads(MANAGERS_FILE).expect("saw's hook manager files");
-        let texts = |key: &str| -> Vec<String> {
-            let listed = table.get(key).expect("saw's hook manager files name each list");
-            listed.as_list().expect("saw's hook manager lists").iter().filter_map(|item| item.as_text().map(String::from)).collect()
-        };
-        HookManagers { files: texts("files"), package_keys: texts("package_keys") }
-    })
-}
 
 /// List every file under a folder in byte order, links recorded and never followed, or say why a
 /// file could not be read.

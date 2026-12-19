@@ -7,7 +7,7 @@ use saw_model::finding::{Finding, Remediation};
 
 /// Name the paths a scan could not read. Takes the paths. Returns the sentence: how many, and the
 /// first five in order.
-pub(super) fn unreadable(names: &[String]) -> String {
+pub fn unreadable(names: &[String]) -> String {
     let unique: BTreeSet<&str> = names.iter().map(String::as_str).collect();
     let shown: Vec<&str> = unique.iter().take(5).copied().collect();
     let more = if unique.len() > 5 { " …" } else { "" };

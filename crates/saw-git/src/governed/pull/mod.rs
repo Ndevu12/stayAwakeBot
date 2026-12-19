@@ -3,7 +3,6 @@
 
 mod messages;
 pub mod reading;
-pub mod refused;
 mod run;
 mod steps;
 pub mod table;
@@ -17,7 +16,6 @@ use crate::Git;
 use table::GitVersion;
 
 pub use messages::tracking_branch;
-pub use refused::refusal;
 
 pub const UNLISTED: &str = "the pull gives an option git does not list";
 pub const UNKNOWN_GIT_VERSION: &str = "the version of git could not be read";

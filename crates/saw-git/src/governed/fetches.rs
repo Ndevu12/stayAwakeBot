@@ -20,7 +20,7 @@ const IN_PLACE_OF_AN_UNREAD_FETCH_HEAD: &[u8] = b"000000000000000000000000000000
 /// changed. A pull signs its commits with `signing` and reads the version of git with `version_of_git`.
 pub(super) fn replay_what_fetches(git: &Git, holding: &Holding, command: &ReplayedCommand, signing: &[String], version_of_git: &VersionReader) -> Result<Replayed, String> {
     if command.sub == "pull"
-        && let Some(refused) = pull::refusal(command)
+        && let Some(refused) = super::refusal::refusal(command)
     {
         return Err(refused);
     }
@@ -46,7 +46,7 @@ pub(super) fn replay_what_fetches(git: &Git, holding: &Holding, command: &Replay
         let mut settings = signing.to_vec();
         settings.extend(command.settings_given());
         let copy = PullCopy { work: holding.work.clone(), git_dir: holding.bare.clone(), object_format: holding.location.object_format.clone(), settings };
-        let (finished, output) = pull::replay(git, &copy, &command.rest, &seen, version_of_git(git)).map_err(|kind| pull::refused::sentence_for(&kind))?;
+        let (finished, output) = pull::replay(git, &copy, &command.rest, &seen, version_of_git(git)).map_err(|kind| super::refusal::sentence_for(&kind))?;
         Ending { finished, output, ..Ending::default() }
     } else {
         let words: Vec<&str> = command.rest.iter().map(String::as_str).collect();
