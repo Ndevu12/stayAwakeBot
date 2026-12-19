@@ -70,8 +70,9 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
-- The Rust build's history scan now catches a worm payload a merge writes into a file that one side
-  held as a submodule or a symbolic link, which `saw scan --history` on main reports clean.
+- The Rust build's history scan now catches a worm payload a merge writes into a file it renames, or
+  into a file that one side held as a submodule or a symbolic link, which `saw scan --history` on main
+  reports clean.
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
 - The Rust build's hooks leave your global git settings file untouched when nothing in it would change.
 - A relative `signatures_path` in your config is now read from the config's own folder, never from

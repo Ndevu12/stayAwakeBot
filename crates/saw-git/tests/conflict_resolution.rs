@@ -386,3 +386,30 @@ fn a_merge_that_turns_a_link_into_a_file_or_back_is_judged_by_the_text_git_store
         assert_eq!(read.flagged.get(&SurrogateText::from("X")).map(String::as_str), Some(saw_git::merge::CLEAN_DEVIATION), "{before_is_link}");
     }
 }
+
+#[test]
+fn a_file_a_merge_renames_and_writes_into_is_judged_at_its_new_name() {
+    let read = type_change_evidence("merge-rename-payload", &|run, repo| {
+        fs::write(repo.join("a.txt"), "node_modules/\ndist/\ncoverage/\nbuild/\n").unwrap();
+        fs::write(repo.join("other.txt"), "other\n").unwrap();
+        run(&["add", "-A"]);
+        run(&["commit", "-q", "-m", "base"]);
+        run(&["checkout", "-q", "-b", "side"]);
+        fs::write(repo.join("side.txt"), "side\n").unwrap();
+        run(&["add", "-A"]);
+        run(&["commit", "-q", "-m", "side"]);
+        let side = run(&["rev-parse", "HEAD"]);
+        run(&["checkout", "-q", "HEAD~1"]);
+        fs::write(repo.join("other.txt"), "other2\n").unwrap();
+        run(&["commit", "-q", "-am", "main"]);
+        let main = run(&["rev-parse", "HEAD"]);
+        run(&["checkout", "-q", &side, "--", "side.txt"]);
+        run(&["mv", "a.txt", "b.txt"]);
+        fs::write(repo.join("b.txt"), "node_modules/\ndist/\ncoverage/\nbuild/\ntemp_auto_push.bat\n").unwrap();
+        run(&["add", "-A"]);
+        let tree = run(&["write-tree"]);
+        run(&["commit-tree", &tree, "-p", &main, "-p", &side, "-m", "merge"])
+    });
+    assert_eq!(read.payloads.keys().cloned().collect::<Vec<_>>(), [SurrogateText::from("b.txt")]);
+    assert_eq!(read.flagged.get(&SurrogateText::from("b.txt")).map(String::as_str), Some(saw_git::merge::ABSENT_FROM_EVERY_PARENT));
+}
