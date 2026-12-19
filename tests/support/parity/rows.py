@@ -8,7 +8,9 @@ rows in the format below."""
 #   folder: {repository: [...]}               # or a git repository built step by step (`repository`)
 #   run: {argv: [scan, "{folder}"], stdin: "", env: {NAME: value}, cwd: "{folder}"}
 #   steps: [{run: {...}, compare: [...], normalise: [...]}]   # several runs in order, in place of run
-#   compare: [output, stderr, exit, folder, home, origin, "records:<glob>"]   # default: output, stderr, exit
+#   compare: [output, stderr, exit, folder, home, origin, "records:<glob>", "no-records:<glob>"]   # default: output, stderr, exit
+#   # records:<glob>: the records main writes, compared.
+#   # no-records:<glob>: neither side writes one.
 #   normalise: [object_ids, commit_dates, "key:<name>", "pattern:<regex>"]
 #
 # A file maps a name to text, to bytes or to {content, mode} or {link}. In names, contents and argv,
@@ -28,7 +30,7 @@ STEP_KEYS = frozenset({"run", "compare", "normalise"})
 FOLDER_KEYS = frozenset({"files", "repository"})
 FILE_KEYS = frozenset({"content", "mode", "link"})
 COMPARED = frozenset({"output", "stderr", "exit", "folder", "home", "origin"})
-COMPARED_BY_PREFIX = ("records:",)
+COMPARED_BY_PREFIX = ("records:", "no-records:")
 SET_ASIDE = frozenset({"object_ids", "commit_dates"})
 SET_ASIDE_BY_PREFIX = ("key:", "pattern:")
 PLATFORMS = frozenset({"linux", "macos", "windows"})
@@ -132,7 +134,7 @@ def _run(entry, where: str) -> Run:
 def _compared(fields, where: str) -> tuple:
     unknown = [item for item in fields if item not in COMPARED and not str(item).startswith(COMPARED_BY_PREFIX)]
     if unknown:
-        raise RowError(f"{where}: compare names {unknown}; known: {sorted(COMPARED)} and records:<glob>")
+        raise RowError(f"{where}: compare names {unknown}; known: {sorted(COMPARED)}, records:<glob> and no-records:<glob>")
     return tuple(fields)
 
 

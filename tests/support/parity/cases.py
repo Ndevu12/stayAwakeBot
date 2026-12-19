@@ -28,9 +28,18 @@ def normalised_answer(sandbox, done, step) -> dict:
     normaliser = Normaliser(sandbox.root, step.normalise)
     answer = normaliser(answer_of(sandbox, done, step.compare))
     for field, value in answer.items():
-        if field.startswith("records:"):
+        if field.startswith(("records:", "no-records:")):
             answer[field] = sorted(value, key=lambda body: json.dumps(body, sort_keys=True))
     return answer
+
+
+def check_records_named(case: unittest.TestCase, name: str, index: int, compared: tuple, main_answer: dict) -> None:
+    """Fail a step whose records:<glob> matches nothing on main's side, or whose no-records:<glob> does."""
+    for field in compared:
+        if field.startswith("records:") and not main_answer[field]:
+            case.fail(f"{name}, step {index}: {field} matched no record on main's side, so it compares nothing")
+        if field.startswith("no-records:") and main_answer[field]:
+            case.fail(f"{name}, step {index}: {field} found records on main's side")
 
 
 def run_row(case: unittest.TestCase, row) -> None:
@@ -42,6 +51,7 @@ def run_row(case: unittest.TestCase, row) -> None:
     for index, step in enumerate(row.steps):
         answers = {side: normalised_answer(sandbox, run_side(sandbox, side, step.run), step)
                    for side, sandbox in sandboxes.items()}
+        check_records_named(case, row.name, index, step.compare, answers["main"])
         found = differences(row.name, index, step.run.argv, answers["main"], answers["rust"])
         if found:
             case.fail(f"{row.source.name}: main and the Rust differ\n" + "\n\n".join(found))

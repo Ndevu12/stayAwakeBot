@@ -6,8 +6,8 @@ from pathlib import Path
 
 STATE_FILES = ("HEAD", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD", "MERGE_MSG", "AUTO_MERGE", "CHERRY_PICK_HEAD",
                "REVERT_HEAD", "index.lock")
-RECORDS_FOLDER = (".local", "state", "saw")
 REFS_FORMAT = "%(objectname) %(refname) %(symref)"
+RECORD_FIELDS = ("records:", "no-records:")
 
 
 def tree_of(top: Path, skipped: tuple = ()) -> dict:
@@ -64,8 +64,8 @@ def home_snapshot(sandbox) -> dict:
 
 
 def records_snapshot(sandbox, pattern: str) -> list:
-    """Read saw's records under the state folder that match a glob."""
-    folder = sandbox.home.joinpath(*RECORDS_FOLDER)
+    """Read saw's records under the cache folder the sandbox gives both builds that match a glob."""
+    folder = Path(sandbox.environment["XDG_CACHE_HOME"]) / "saw"
     return [readable(path.read_text(errors="surrogateescape")) for path in sorted(folder.glob(pattern)) if path.is_file()]
 
 
@@ -86,5 +86,5 @@ def answer_of(sandbox, done, compared: tuple) -> dict:
                "folder": lambda: folder_snapshot(sandbox),
                "home": lambda: home_snapshot(sandbox),
                "origin": lambda: origin_snapshot(sandbox)}
-    return {name: records_snapshot(sandbox, name.split(":", 1)[1]) if name.startswith("records:") else readers[name]()
+    return {name: records_snapshot(sandbox, name.split(":", 1)[1]) if name.startswith(RECORD_FIELDS) else readers[name]()
             for name in compared}
