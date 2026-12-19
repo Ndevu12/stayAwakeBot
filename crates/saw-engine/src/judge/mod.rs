@@ -109,3 +109,5 @@ pub fn judge_later(judgement: &mut Judgement, later: Later, allowlist: &[Value],
 fn most_severe_first(first: &Finding, second: &Finding) -> Ordering {
     second.severity.cmp(&first.severity).then_with(|| first.path.cmp(&second.path))
 }
+
+pub use notes::unreadable;

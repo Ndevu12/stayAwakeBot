@@ -128,7 +128,7 @@ pub fn sets_merge_options(key: &str) -> bool {
 /// Hold a result to the branches other worktrees have checked out: a rebase or a pull leaves them
 /// where they are, and any other command that moves one is refused.
 pub(super) fn leaving_other_checkouts(git: &Git, holding: &Holding, command: &ReplayedCommand, mut result: Replayed) -> Result<Replayed, String> {
-    if !result.refs.iter().any(|change| change.name.starts_with("refs/heads/")) {
+    if !result.refs.iter().any(|change| change.name.starts_with(b"refs/heads/")) {
         return Ok(result);
     }
     let listed = checkouts(git, &holding.location.folder).map_err(|_| CHECKOUTS_UNREAD.to_string())?;
@@ -136,14 +136,15 @@ pub(super) fn leaving_other_checkouts(git: &Git, holding: &Holding, command: &Re
     let branch = |head: &String| head.strip_prefix("ref: ").map(String::from);
     let held_here: Vec<String> = listed.iter().filter(|(git_dir, _)| real_path(git_dir) == own).filter_map(|(_, head)| branch(head)).collect();
     let held_elsewhere: Vec<String> = listed.iter().filter(|(git_dir, _)| real_path(git_dir) != own).filter_map(|(_, head)| branch(head)).filter(|name| !held_here.contains(name)).collect();
-    let moved = |name: &String| name.starts_with("refs/heads/") && held_elsewhere.contains(name);
+    let as_a_head = |name: &[u8]| String::from_utf8_lossy(name).into_owned();
+    let moved = |name: &[u8]| name.starts_with(b"refs/heads/") && held_elsewhere.contains(&as_a_head(name));
     if !result.refs.iter().any(|change| moved(&change.name)) {
         return Ok(result);
     }
     if !matches!(command.sub.as_str(), "rebase" | "pull") {
         return Err(CHECKED_OUT_ELSEWHERE.into());
     }
-    result.refs.retain(|change| !held_elsewhere.contains(&change.name));
+    result.refs.retain(|change| !held_elsewhere.contains(&as_a_head(&change.name)));
     Ok(result)
 }
 

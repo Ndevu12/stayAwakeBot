@@ -5,7 +5,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, IsTerminal};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use saw_domains::govern::held_commands;
 use saw_platform::env::{environment_key, Environment};
@@ -52,10 +52,10 @@ pub fn run(parsed: &Parsed) -> ExitCode {
         return ExitCode::from(DID_NOT_RUN);
     };
     let Some(held) = held_commands::read(&environment, &git, &folder) else {
-        eprintln!("{}", nothing_held(&held_commands::repository_of(&git, &folder)));
+        eprintln!("{}", nothing_held(&held_commands::repository_of(&git, &folder).to_string_lossy()));
         return ExitCode::from(DID_NOT_RUN);
     };
-    if let Some(why) = held_commands::refusal_to_run(&held, &variables()) {
+    if let Some(why) = held_commands::refusal_to_run(&held, &environment_variables()) {
         held_commands::drop(&held);
         eprintln!("{}", held_command_dropped(why));
         return ExitCode::from(DID_NOT_RUN);
@@ -71,11 +71,11 @@ pub fn run(parsed: &Parsed) -> ExitCode {
     eprintln!("{}", checking_again(&held.command));
     let set: Vec<(String, OsString)> = this_saw().map(|own| ("SAW_BIN".to_string(), own.into_os_string())).into_iter().collect();
     let given: Vec<OsString> = held.command.iter().map(OsString::from).collect();
-    let ran = waited_in(&standin, &given, Path::new(&held.ran_in), &NOT_HANDED_ON, &set);
+    let ran = waited_in(&standin, &given, &held.ran_in, &NOT_HANDED_ON, &set);
     let code = match ran {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("{}", could_not_run_in(&held.ran_in, &error.to_string()));
+            eprintln!("{}", could_not_run_in(&held.ran_in.to_string_lossy(), &error.to_string()));
             return ExitCode::from(DID_NOT_RUN);
         }
     };
@@ -84,6 +84,6 @@ pub fn run(parsed: &Parsed) -> ExitCode {
 }
 
 /// Read this process's environment, each name spelled the way this system compares names.
-fn variables() -> HashMap<String, String> {
+pub fn environment_variables() -> HashMap<String, String> {
     env::vars_os().map(|(name, value)| (environment_key(&name).to_string_lossy().into_owned(), value.to_string_lossy().into_owned())).collect()
 }

@@ -10,3 +10,8 @@ pub fn composed_path(path: &str, folds: bool) -> String {
     let composed: String = path.nfc().collect();
     if folds { casefold(&composed) } else { composed }
 }
+
+/// Write a text in its Unicode decomposed form.
+pub fn decomposed(text: &str) -> String {
+    text.nfd().collect()
+}

@@ -35,10 +35,10 @@ pub struct IndexChange {
     pub after: Vec<IndexEntry>,
 }
 
-/// One ref that moves: its name, where it points after and before, empty for none.
+/// One ref that moves: its name in git's bytes, where it points after and before, empty for none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefChange {
-    pub name: String,
+    pub name: Vec<u8>,
     pub new: String,
     pub old: String,
 }
@@ -151,8 +151,8 @@ fn files_changed(listed: &[u8]) -> Vec<FileChange> {
     files
 }
 
-fn changed_refs(before: &BTreeMap<String, String>, after: &BTreeMap<String, String>) -> Vec<RefChange> {
-    let names: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+fn changed_refs(before: &BTreeMap<Vec<u8>, String>, after: &BTreeMap<Vec<u8>, String>) -> Vec<RefChange> {
+    let names: BTreeSet<&Vec<u8>> = before.keys().chain(after.keys()).collect();
     names.into_iter().filter_map(|name| {
         let (new, old) = (after.get(name).cloned().unwrap_or_default(), before.get(name).cloned().unwrap_or_default());
         (new != old).then(|| RefChange { name: name.clone(), new, old })

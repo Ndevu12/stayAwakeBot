@@ -26,6 +26,11 @@ pub struct ReplayedCommand {
 }
 
 impl ReplayedCommand {
+    /// Make the command a replay runs from one read through git's own options.
+    pub fn of(typed: TypedCommand) -> ReplayedCommand {
+        ReplayedCommand { sub: typed.sub.clone(), rest: typed.rest.clone(), flags: typed.flags.clone(), namespace: typed.namespace.clone(), typed }
+    }
+
     /// List the options that name the command's repository, in git's own spelling.
     pub fn location_options(&self) -> Vec<String> {
         self.typed.location_options()

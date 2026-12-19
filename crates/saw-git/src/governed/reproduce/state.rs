@@ -84,16 +84,17 @@ fn copy_state(location: &Location, bare: &Path) -> io::Result<Vec<(String, Optio
 
 /// Copy every ref of the command's repository into the copy, symbolic ones as symbolic, then its
 /// ref logs. Gives the refs and the symbolic refs by name.
-pub(super) fn copy_refs(git: &Git, location: &Location, command: &ReplayedCommand, bare: &Path) -> Result<(BTreeMap<String, String>, BTreeMap<String, String>), String> {
+pub(super) fn copy_refs(git: &Git, location: &Location, command: &ReplayedCommand, bare: &Path) -> Result<(BTreeMap<Vec<u8>, String>, BTreeMap<Vec<u8>, Vec<u8>>), String> {
     let listed = in_the_commands_repository(git, location, command, FOR_EACH_REF_IDS_NAMES_AND_TARGETS.call()).ok_or(REFS_NOT_COPIED)?;
     let (refs, symbolic) = refs_listed(&listed);
     if !refs.is_empty() {
-        let lines: String = refs.iter().map(|(name, id)| format!("option no-deref\ncreate {name} {id}\n")).collect();
-        if !succeeded(git, &fed(bare, UPDATE_REFS_IN_A_COPY.call(), lines.into_bytes())) {
+        let lines: Vec<u8> = refs.iter().flat_map(|(name, id)| [b"option no-deref\ncreate ".as_slice(), name, b" ", id.as_bytes(), b"\n"].concat()).collect();
+        if !succeeded(git, &fed(bare, UPDATE_REFS_IN_A_COPY.call(), lines)) {
             return Err(REFS_NOT_COPIED.into());
         }
     }
     for (name, target) in &symbolic {
+        let (Ok(name), Ok(target)) = (std::str::from_utf8(name), std::str::from_utf8(target)) else { return Err(REFS_NOT_COPIED.into()) };
         succeeded(git, &Request::new(Some(bare), SYMBOLIC_REF_IN_A_COPY.with(&[name, target])));
     }
     if !copy_logs(location, bare) {

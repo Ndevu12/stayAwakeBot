@@ -48,19 +48,28 @@ pub fn zero_id(object_format: &str) -> Vec<u8> {
 }
 
 /// Read `for-each-ref --format=%(objectname) %(refname) %(symref)` output into the refs by name
-/// and the symbolic refs by name with what each names.
-pub fn refs_listed(listed: &[u8]) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+/// and the symbolic refs by name with what each names, every name kept byte for byte.
+pub fn refs_listed(listed: &[u8]) -> (BTreeMap<Vec<u8>, String>, BTreeMap<Vec<u8>, Vec<u8>>) {
     let (mut refs, mut symbolic) = (BTreeMap::new(), BTreeMap::new());
-    for line in String::from_utf8_lossy(listed).lines() {
-        let (id, rest) = line.split_once(' ').unwrap_or((line, ""));
-        let (name, target) = rest.split_once(' ').unwrap_or((rest, ""));
+    for line in listed.split(|byte| *byte == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let (id, rest) = at_the_first_space(line);
+        let (name, target) = at_the_first_space(rest);
         if !target.is_empty() {
-            symbolic.insert(name.to_string(), target.to_string());
+            symbolic.insert(name.to_vec(), target.to_vec());
         } else if !id.is_empty() && !name.is_empty() {
-            refs.insert(name.to_string(), id.to_string());
+            refs.insert(name.to_vec(), String::from_utf8_lossy(id).into_owned());
         }
     }
     (refs, symbolic)
+}
+
+/// Split bytes at their first space, the second part empty when there is none.
+fn at_the_first_space(bytes: &[u8]) -> (&[u8], &[u8]) {
+    match bytes.iter().position(|byte| *byte == b' ') {
+        Some(at) => (&bytes[..at], &bytes[at + 1..]),
+        None => (bytes, &[]),
+    }
 }
 
 /// Read the settings `git config --null --get-regexp` lists, in git's order.

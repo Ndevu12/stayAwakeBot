@@ -121,6 +121,18 @@ pub struct Resolved {
     pub words: Vec<String>,
 }
 
+impl Resolved {
+    /// Name the last of the given options the arguments hold, None when they hold none.
+    pub fn last(&self, names: &[&str]) -> Option<&str> {
+        self.options.iter().rev().map(|(name, _)| name.as_str()).find(|name| names.contains(name))
+    }
+
+    /// List the values an option was given, in order.
+    pub fn values(&self, name: &str) -> Vec<&str> {
+        self.options.iter().filter(|(given, _)| given == name).filter_map(|(_, value)| value.as_deref()).collect()
+    }
+}
+
 /// Whether an argument may name one of the options: a long option that is, or is the leading part
 /// of, one, or a bundle of short options holding one.
 fn may_name(arg: &str, names: &[String]) -> bool {

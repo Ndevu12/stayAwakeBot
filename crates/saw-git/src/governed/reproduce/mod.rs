@@ -41,7 +41,7 @@ pub struct Holding {
     pub files_index: PathBuf,
     /// The tree the folder's files make.
     pub files_before: String,
-    pub refs: BTreeMap<String, String>,
+    pub refs: BTreeMap<Vec<u8>, String>,
     /// What the repository's HEAD file held, trimmed.
     pub head: String,
     /// The command's index entries before it ran.
@@ -51,7 +51,7 @@ pub struct Holding {
     /// The commit HEAD named, empty when none.
     pub base: String,
     pub location: Location,
-    pub symbolic_refs: BTreeMap<String, String>,
+    pub symbolic_refs: BTreeMap<Vec<u8>, Vec<u8>>,
 }
 
 impl Holding {
@@ -106,7 +106,7 @@ pub fn reproduce(git: &Git, location: &Location, into: &Path, command: &Replayed
         return Err(INDEX_UNREAD.into());
     }
     let before = tree_of_files(git, &work, &files_index, &bare.join("before.index")).ok_or(FILES_UNREAD)?;
-    if !location.prefix.is_empty() {
+    if !location.prefix.as_os_str().is_empty() {
         let place = work.join(&location.prefix);
         fs::create_dir_all(&place).map_err(|_| NOT_MADE.to_string())?;
         crate::own(&place);
@@ -132,7 +132,7 @@ fn index_from_the_top(git: &Git, location: &Location, command: &ReplayedCommand)
     let mut request = Request::new(Some(&location.folder), LS_FILES_ENTRIES_FROM_THE_TOP.call());
     request.command_location_options = command.location_options();
     request.operator_repository_variables = Some(&variables);
-    let depth = location.prefix.split('/').filter(|part| !part.is_empty()).count();
+    let depth = location.prefix.components().filter(|part| matches!(part, std::path::Component::Normal(_))).count();
     if depth > 0 {
         request.paths = vec![vec![".."; depth].join("/").into_bytes()];
     }
