@@ -9,9 +9,9 @@ mod liveness;
 mod parents_wrote;
 mod written_lines;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::history::reads::{ConflictVersions, HistoryReads, ObjectReads, Replay, ReplayError};
+use crate::history::reads::{ConflictVersions, GITLINK_MODE, HistoryReads, ObjectReads, Replay, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
@@ -158,6 +158,26 @@ pub fn merge_evidence<P>(
     }
 }
 
+/// The `git diff --diff-filter` letters of every change that leaves content at a path: added, copied, modified, renamed and type changed.
+const CONTENT_WRITING_STATUSES: &str = "ACMRT";
+
+/// Drop the paths a merge turned from a file or link into a submodule: a submodule entry holds no file text.
+fn without_files_turned_into_submodules(reads: &dyn ObjectReads, base_tree: &str, merge: &str, paths: BTreeSet<SurrogateText>) -> Result<BTreeSet<SurrogateText>, Unread> {
+    if paths.is_empty() {
+        return Ok(paths);
+    }
+    let unread = || Unread(format!("what {} changes", first_chars(merge, 12)));
+    let asked: Vec<SurrogateText> = paths.iter().cloned().collect();
+    let held = reads.entries_at(merge, Some(&asked)).ok_or_else(unread)?;
+    let submodules: Vec<SurrogateText> = held.into_iter().filter(|(_, entry)| entry.mode == GITLINK_MODE).map(|(path, _)| path).collect();
+    if submodules.is_empty() {
+        return Ok(paths);
+    }
+    let before = reads.entries_at(base_tree, Some(&submodules)).ok_or_else(unread)?;
+    let turned: BTreeSet<SurrogateText> = before.into_iter().filter(|(_, entry)| entry.mode != GITLINK_MODE).map(|(path, _)| path).collect();
+    Ok(paths.into_iter().filter(|path| !turned.contains(path)).collect())
+}
+
 /// Read the corroborated paths a merge changed against a base tree, and the payloads they carry.
 /// Takes the repository the base tree is read in, the merge, its parents, the base tree, the paths
 /// that conflicted (None when unknown), the checks and the budget. Returns the evidence, or why
@@ -171,9 +191,10 @@ fn flag<P>(
     checks: &MergeChecks<'_, P>,
     budget: &ReadBudget,
 ) -> Result<MergeEvidence<P>, HistoryError> {
-    let Some(deviating) = reads.changed_paths(base_tree, merge, "AM") else {
+    let Some(listed) = reads.changed_paths(base_tree, merge, CONTENT_WRITING_STATUSES) else {
         return Err(Unread(format!("what {} changes", first_chars(merge, 12))).into());
     };
+    let deviating = without_files_turned_into_submodules(reads, base_tree, merge, listed)?;
     let mut evidence = MergeEvidence::default();
     for path in &deviating {
         let merged_at_path = match conflicted.map(|conflicted| conflicted.get(path)) {
