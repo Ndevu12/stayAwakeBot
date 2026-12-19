@@ -125,9 +125,35 @@ fn run_folder(disk: &std::path::Path, name: &str, record: &str) -> std::path::Pa
     folder
 }
 
-/// Give a record naming a process, an account and a start time.
-fn record(pid: u32, uid: u32, start_time: i64) -> String {
-    format!("{{\"version\": 1, \"pid\": {pid}, \"uid\": {uid}, \"start_time\": {start_time}}}")
+/// Give a record naming a process, an account, a start time, a boot and a process id namespace.
+fn record(pid: u32, uid: u32, start_time: i64, boot_id: &str, pid_namespace: u64) -> String {
+    format!("{{\"version\": 1, \"pid\": {pid}, \"uid\": {uid}, \"start_time\": {start_time}, \"boot_id\": \"{boot_id}\", \"pid_namespace\": {pid_namespace}}}")
+}
+
+/// Give this account in boot "boot-a" and namespace 7.
+fn this_run() -> saw_platform::sandbox::scratch::gone_runs::ThisRun {
+    saw_platform::sandbox::scratch::gone_runs::ThisRun { uid: saw_platform::account::user_id(), boot_id: "boot-a".to_string(), pid_namespace: 7 }
+}
+
+/// Say process 100 is gone, 200 started at 7, 300 started at 9, and nothing of the rest.
+fn processes(pid: u32) -> saw_platform::sandbox::scratch::gone_runs::RunProcess {
+    use saw_platform::sandbox::scratch::gone_runs::RunProcess;
+    match pid {
+        100 => RunProcess::Gone,
+        200 => RunProcess::StartedAt(7),
+        300 => RunProcess::StartedAt(9),
+        _ => RunProcess::Unknown,
+    }
+}
+
+/// Give the names of the run folders a sweep of a folder removes, sorted.
+fn swept(disk: &std::path::Path, this_run: &saw_platform::sandbox::scratch::gone_runs::ThisRun) -> Vec<String> {
+    let mut removed: Vec<String> = saw_platform::sandbox::scratch::gone_runs::remove_gone_runs(disk, this_run, &processes)
+        .into_iter()
+        .map(|name| name.to_string_lossy().trim_start_matches(ROOT_PREFIX).to_string())
+        .collect();
+    removed.sort();
+    removed
 }
 
 /// Give a pid no process holds now, the highest free one below the system's limit.
@@ -138,36 +164,67 @@ fn gone_pid() -> u32 {
 }
 
 #[test]
-fn only_the_folders_of_gone_runs_of_this_account_are_removed() {
-    use saw_platform::sandbox::scratch::gone_runs::{RunProcess, remove_gone_runs};
+fn only_the_folders_of_gone_runs_of_this_account_and_namespace_are_removed() {
     let sandbox = Isolated::new("gone-runs").unwrap();
     let disk = sandbox.folder("cache/saw/scratch").unwrap();
     let uid = saw_platform::account::user_id();
-    let dead = run_folder(&disk, "dead", &record(100, uid, 5));
-    let live = run_folder(&disk, "live", &record(200, uid, 7));
-    let reused = run_folder(&disk, "reused", &record(300, uid, 7));
-    let foreign = run_folder(&disk, "foreign", &record(100, uid + 1, 5));
-    let corrupt = run_folder(&disk, "corrupt", "{\"pid\": 100, \"uid\": ");
-    let unstarted = run_folder(&disk, "unstarted", &format!("{{\"pid\": 200, \"uid\": {uid}}}"));
-    let unnamed = run_folder(&disk, "x", &record(100, uid, 5)).with_file_name("other-dead");
-    fs::rename(disk.join(format!("{ROOT_PREFIX}x")), &unnamed).unwrap();
-    let outside = run_folder(&sandbox.folder("outside").unwrap(), "target", &record(100, uid, 5));
-    let link = disk.join(format!("{ROOT_PREFIX}link"));
-    std::os::unix::fs::symlink(&outside, &link).unwrap();
-    let processes = |pid: u32| match pid {
-        100 => RunProcess::Gone,
-        200 => RunProcess::StartedAt(7),
-        300 => RunProcess::StartedAt(9),
-        _ => RunProcess::Unknown,
-    };
-    let mut removed = remove_gone_runs(&disk, uid, &processes);
-    removed.sort();
-    assert_eq!(removed, vec![dead.clone(), reused.clone()]);
-    assert!(!dead.exists() && !reused.exists());
-    for kept in [&live, &foreign, &corrupt, &unstarted, &unnamed, &outside] {
-        assert!(kept.join(RECORD).exists(), "{}", kept.display());
+    run_folder(&disk, "dead", &record(100, uid, 5, "boot-a", 7));
+    run_folder(&disk, "reused", &record(300, uid, 7, "boot-a", 7));
+    run_folder(&disk, "earlier-boot", &record(200, uid, 7, "boot-old", 7));
+    let mut kept = vec![
+        run_folder(&disk, "live", &record(200, uid, 7, "boot-a", 7)),
+        run_folder(&disk, "other-namespace", &record(100, uid, 5, "boot-a", 8)),
+        run_folder(&disk, "foreign", &record(100, uid + 1, 5, "boot-a", 7)),
+        run_folder(&disk, "corrupt", "{\"pid\": 100, \"uid\": "),
+        run_folder(&disk, "unstarted", &format!("{{\"pid\": 200, \"uid\": {uid}, \"boot_id\": \"boot-a\", \"pid_namespace\": 7}}")),
+        run_folder(&disk, "unbooted", &format!("{{\"pid\": 100, \"uid\": {uid}, \"start_time\": 5, \"pid_namespace\": 7}}")),
+        run_folder(&disk, "shared", &record(100, uid, 5, "boot-a", 7)),
+    ];
+    fs::set_permissions(&kept[6], fs::Permissions::from_mode(0o770)).unwrap();
+    let unnamed = disk.join("other-dead");
+    fs::rename(run_folder(&disk, "x", &record(100, uid, 5, "boot-a", 7)), &unnamed).unwrap();
+    kept.push(unnamed);
+    let outside = run_folder(&sandbox.folder("outside").unwrap(), "target", &record(100, uid, 5, "boot-a", 7));
+    std::os::unix::fs::symlink(&outside, disk.join(format!("{ROOT_PREFIX}link"))).unwrap();
+    kept.push(outside);
+    assert_eq!(swept(&disk, &this_run()), vec!["dead", "earlier-boot", "reused"]);
+    for folder in &kept {
+        assert!(folder.join(RECORD).exists(), "{}", folder.display());
     }
-    assert!(fs::symlink_metadata(&link).is_ok());
+    assert!(fs::symlink_metadata(disk.join(format!("{ROOT_PREFIX}link"))).is_ok());
+}
+
+#[test]
+fn a_gone_runs_folder_is_removed_without_touching_what_a_link_in_it_names() {
+    let sandbox = Isolated::new("gone-run-link").unwrap();
+    let disk = sandbox.folder("cache/saw/scratch").unwrap();
+    let victim = sandbox.folder("victim").unwrap();
+    fs::write(victim.join("kept.txt"), b"mine").unwrap();
+    fs::set_permissions(&victim, fs::Permissions::from_mode(0o750)).unwrap();
+    let dead = run_folder(&disk, "dead", &record(100, saw_platform::account::user_id(), 5, "boot-a", 7));
+    let shut = dead.join("objects.git").join("shut");
+    fs::create_dir_all(&shut).unwrap();
+    std::os::unix::fs::symlink(&victim, shut.join("victim")).unwrap();
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o555)).unwrap();
+    assert_eq!(swept(&disk, &this_run()), vec!["dead"]);
+    assert!(!dead.exists());
+    assert_eq!(fs::metadata(&victim).unwrap().permissions().mode() & 0o7777, 0o750);
+    assert_eq!(fs::read(victim.join("kept.txt")).unwrap(), b"mine");
+}
+
+#[test]
+fn a_scratch_folder_another_account_may_write_or_owns_is_not_swept() {
+    let sandbox = Isolated::new("gone-runs-shared").unwrap();
+    let disk = sandbox.folder("cache/saw/scratch").unwrap();
+    let uid = saw_platform::account::user_id();
+    let dead = run_folder(&disk, "dead", &record(100, uid, 5, "boot-a", 7));
+    fs::set_permissions(&disk, fs::Permissions::from_mode(0o770)).unwrap();
+    assert_eq!(swept(&disk, &this_run()), Vec::<String>::new());
+    fs::set_permissions(&disk, fs::Permissions::from_mode(0o700)).unwrap();
+    let foreign = run_folder(&disk, "foreign", &record(100, uid + 1, 5, "boot-a", 7));
+    let elsewhere = saw_platform::sandbox::scratch::gone_runs::ThisRun { uid: uid + 1, ..this_run() };
+    assert_eq!(swept(&disk, &elsewhere), Vec::<String>::new());
+    assert!(dead.exists() && foreign.exists());
 }
 
 #[cfg(target_os = "linux")]
@@ -181,14 +238,17 @@ fn the_system_tells_a_gone_process_from_a_running_one() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_new_run_removes_a_gone_runs_disk_folder_and_records_its_own() {
+    use saw_platform::sandbox::scratch::gone_runs::ThisRun;
     let sandbox = Isolated::new("sweeps-gone-runs").unwrap();
     let (run, _temp, disk) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
-    let uid = saw_platform::account::user_id();
-    let gone = run_folder(&disk, "a-copy-gone", &record(gone_pid(), uid, 1));
+    let this_run = ThisRun::of_system().unwrap();
+    let gone = run_folder(&disk, "a-copy-gone", &record(gone_pid(), this_run.uid, 1, &this_run.boot_id, this_run.pid_namespace));
     let made = run.new_dir_off_memory("a copy", &[]).unwrap();
     assert!(!gone.exists());
     let written = fs::read_to_string(made.join(RECORD)).unwrap();
-    assert!(written.contains(&format!("\"pid\": {}", saw_platform::programs::process_id())) && written.contains("\"start_time\""), "{written}");
+    for field in [format!("\"pid\": {}", saw_platform::programs::process_id()), "\"start_time\"".to_string(), "\"boot_id\"".to_string(), "\"pid_namespace\"".to_string()] {
+        assert!(written.contains(&field), "{written}");
+    }
     let (later, _, _) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
     later.new_dir_off_memory("a copy", &[]).unwrap();
     assert!(made.join(RECORD).exists());

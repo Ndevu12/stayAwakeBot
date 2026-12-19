@@ -36,6 +36,17 @@ impl Folder {
         })
     }
 
+    /// Tell whether this folder belongs to an account and no other account may write in it.
+    pub fn owned_alone_by(&self, uid: u32) -> io::Result<bool> {
+        let found = stat_of(self.0.as_raw_fd())?;
+        Ok(found.st_uid == uid && found.st_mode & 0o022 == 0)
+    }
+
+    /// Hold a folder in this folder open by its name, refusing a link there.
+    pub fn hold_child(&self, name: &OsStr) -> io::Result<Folder> {
+        Ok(Folder(open_at(self.0.as_raw_fd(), &c_name(name)?, libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW, 0)?))
+    }
+
     /// Name the device this folder is on.
     pub fn device(&self) -> io::Result<u64> {
         Ok(stat_of(self.0.as_raw_fd())?.st_dev as u64)

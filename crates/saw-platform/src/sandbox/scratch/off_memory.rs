@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use std::sync::atomic::Ordering;
 
-use super::gone_runs::{remove_gone_runs, system_run_process, write_run_record};
-use super::{Area, ROOT_PREFIX, Scratch, make_private_folder_in_place, make_unique_folder, slug, user_id};
+use super::gone_runs::write_run_record;
+use super::{Area, ROOT_PREFIX, Scratch, make_private_folder_in_place, make_unique_folder, slug};
 
 impl Scratch {
     /// Make a folder in saw's disk folder when this run's root keeps files in memory and that folder lies outside every avoided one, else under the root.
@@ -30,8 +30,9 @@ impl Scratch {
             return None;
         }
         make_private_folder_in_place(&resolved).ok()?;
-        if let Some(uid) = user_id().filter(|_| !self.disk_folder_swept.swap(true, Ordering::Relaxed)) {
-            remove_gone_runs(&resolved, uid, &system_run_process);
+        owned_alone(&resolved).then_some(())?;
+        if !self.disk_folder_swept.swap(true, Ordering::Relaxed) {
+            remove_gone_runs_of_system(&resolved);
         }
         (self.storage.is_memory_backed(&resolved) == Some(false)).then_some(resolved)
     }
@@ -54,4 +55,30 @@ fn resolved(path: &Path) -> PathBuf {
             _ => return absolute,
         }
     }
+}
+
+/// Remove the folders of gone runs in saw's disk folder, judged against this run's own account, boot and namespace.
+#[cfg(unix)]
+fn remove_gone_runs_of_system(disk: &Path) {
+    use super::gone_runs::{ThisRun, remove_gone_runs, system_run_process};
+    if let Some(this_run) = ThisRun::of_system() {
+        remove_gone_runs(disk, &this_run, &system_run_process);
+    }
+}
+
+/// Remove nothing: no folder of a gone run is judged on this system.
+#[cfg(not(unix))]
+fn remove_gone_runs_of_system(_disk: &Path) {}
+
+/// Tell whether a folder belongs to this account and no other account may write in it.
+#[cfg(unix)]
+fn owned_alone(folder: &Path) -> bool {
+    let held = crate::sandbox::write::hold(folder);
+    super::user_id().is_some_and(|uid| held.is_ok_and(|held| held.owned_alone_by(uid).unwrap_or(false)))
+}
+
+/// Tell whether a folder belongs to this account alone: taken as given on this system.
+#[cfg(not(unix))]
+fn owned_alone(_folder: &Path) -> bool {
+    true
 }
