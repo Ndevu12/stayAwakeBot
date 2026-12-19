@@ -4,7 +4,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{Area, ROOT_PREFIX, Scratch, make_private_folder_in_place, make_unique_folder, slug};
+use std::sync::atomic::Ordering;
+
+use super::gone_runs::{remove_gone_runs, system_run_process, write_run_record};
+use super::{Area, ROOT_PREFIX, Scratch, make_private_folder_in_place, make_unique_folder, slug, user_id};
 
 impl Scratch {
     /// Make a folder in saw's disk folder when this run's root keeps files in memory and that folder lies outside every avoided one, else under the root.
@@ -13,6 +16,7 @@ impl Scratch {
             return self.new_dir(purpose, None);
         };
         let made = make_unique_folder(&disk, &format!("{ROOT_PREFIX}{}-", slug(purpose)))?;
+        write_run_record(&made);
         self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: false });
         Ok(made)
     }
@@ -26,6 +30,9 @@ impl Scratch {
             return None;
         }
         make_private_folder_in_place(&resolved).ok()?;
+        if let Some(uid) = user_id().filter(|_| !self.disk_folder_swept.swap(true, Ordering::Relaxed)) {
+            remove_gone_runs(&resolved, uid, &system_run_process);
+        }
         (self.storage.is_memory_backed(&resolved) == Some(false)).then_some(resolved)
     }
 }

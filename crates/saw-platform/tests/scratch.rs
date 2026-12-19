@@ -116,3 +116,82 @@ fn a_disk_folder_inside_an_avoided_folder_or_in_memory_is_not_used() {
     assert_eq!(in_memory.release(), Vec::<String>::new());
     assert!(!disk.exists());
 }
+
+/// Make a run folder in a disk scratch folder holding a record.
+fn run_folder(disk: &std::path::Path, name: &str, record: &str) -> std::path::PathBuf {
+    let folder = disk.join(format!("{ROOT_PREFIX}{name}"));
+    fs::create_dir_all(folder.join("objects.git")).unwrap();
+    fs::write(folder.join(RECORD), record).unwrap();
+    folder
+}
+
+/// Give a record naming a process, an account and a start time.
+fn record(pid: u32, uid: u32, start_time: i64) -> String {
+    format!("{{\"version\": 1, \"pid\": {pid}, \"uid\": {uid}, \"start_time\": {start_time}}}")
+}
+
+/// Give a pid no process holds now, the highest free one below the system's limit.
+#[cfg(target_os = "linux")]
+fn gone_pid() -> u32 {
+    let most: u32 = fs::read_to_string("/proc/sys/kernel/pid_max").unwrap().trim().parse().unwrap();
+    (2..most).rev().find(|pid| !std::path::Path::new(&format!("/proc/{pid}")).exists()).unwrap()
+}
+
+#[test]
+fn only_the_folders_of_gone_runs_of_this_account_are_removed() {
+    use saw_platform::sandbox::scratch::gone_runs::{RunProcess, remove_gone_runs};
+    let sandbox = Isolated::new("gone-runs").unwrap();
+    let disk = sandbox.folder("cache/saw/scratch").unwrap();
+    let uid = saw_platform::account::user_id();
+    let dead = run_folder(&disk, "dead", &record(100, uid, 5));
+    let live = run_folder(&disk, "live", &record(200, uid, 7));
+    let reused = run_folder(&disk, "reused", &record(300, uid, 7));
+    let foreign = run_folder(&disk, "foreign", &record(100, uid + 1, 5));
+    let corrupt = run_folder(&disk, "corrupt", "{\"pid\": 100, \"uid\": ");
+    let unstarted = run_folder(&disk, "unstarted", &format!("{{\"pid\": 200, \"uid\": {uid}}}"));
+    let unnamed = run_folder(&disk, "x", &record(100, uid, 5)).with_file_name("other-dead");
+    fs::rename(disk.join(format!("{ROOT_PREFIX}x")), &unnamed).unwrap();
+    let outside = run_folder(&sandbox.folder("outside").unwrap(), "target", &record(100, uid, 5));
+    let link = disk.join(format!("{ROOT_PREFIX}link"));
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    let processes = |pid: u32| match pid {
+        100 => RunProcess::Gone,
+        200 => RunProcess::StartedAt(7),
+        300 => RunProcess::StartedAt(9),
+        _ => RunProcess::Unknown,
+    };
+    let mut removed = remove_gone_runs(&disk, uid, &processes);
+    removed.sort();
+    assert_eq!(removed, vec![dead.clone(), reused.clone()]);
+    assert!(!dead.exists() && !reused.exists());
+    for kept in [&live, &foreign, &corrupt, &unstarted, &unnamed, &outside] {
+        assert!(kept.join(RECORD).exists(), "{}", kept.display());
+    }
+    assert!(fs::symlink_metadata(&link).is_ok());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_system_tells_a_gone_process_from_a_running_one() {
+    use saw_platform::sandbox::scratch::gone_runs::{RunProcess, system_run_process};
+    assert!(matches!(system_run_process(saw_platform::programs::process_id()), RunProcess::StartedAt(_)));
+    assert_eq!(system_run_process(gone_pid()), RunProcess::Gone);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_new_run_removes_a_gone_runs_disk_folder_and_records_its_own() {
+    let sandbox = Isolated::new("sweeps-gone-runs").unwrap();
+    let (run, _temp, disk) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
+    let uid = saw_platform::account::user_id();
+    let gone = run_folder(&disk, "a-copy-gone", &record(gone_pid(), uid, 1));
+    let made = run.new_dir_off_memory("a copy", &[]).unwrap();
+    assert!(!gone.exists());
+    let written = fs::read_to_string(made.join(RECORD)).unwrap();
+    assert!(written.contains(&format!("\"pid\": {}", saw_platform::programs::process_id())) && written.contains("\"start_time\""), "{written}");
+    let (later, _, _) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
+    later.new_dir_off_memory("a copy", &[]).unwrap();
+    assert!(made.join(RECORD).exists());
+    assert_eq!(later.release(), Vec::<String>::new());
+    assert_eq!(run.release(), Vec::<String>::new());
+}

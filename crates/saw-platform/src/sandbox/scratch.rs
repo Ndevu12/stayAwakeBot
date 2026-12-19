@@ -5,12 +5,13 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::env::Environment;
 use crate::files::storage_reads::{StorageReads, SystemStorage};
 
 mod destination;
+pub mod gone_runs;
 mod off_memory;
 mod on_a_filesystem;
 
@@ -34,6 +35,7 @@ pub struct Scratch {
     kept_reports: PathBuf,
     disk_folder: Option<PathBuf>,
     storage: Arc<dyn StorageReads>,
+    disk_folder_swept: std::sync::atomic::AtomicBool,
     root: Mutex<Option<PathBuf>>,
     areas: Mutex<Vec<Area>>,
 }
@@ -106,7 +108,7 @@ impl Scratch {
     /// Make an empty run. Takes the system's temporary folder and the folder saw keeps what it gives
     /// the operator in. Returns the run.
     pub fn new(temp: PathBuf, kept_reports: PathBuf) -> Scratch {
-        Scratch { temp, kept_reports, disk_folder: None, storage: Arc::new(SystemStorage), root: Mutex::new(None), areas: Mutex::new(Vec::new()) }
+        Scratch { temp, kept_reports, disk_folder: None, storage: Arc::new(SystemStorage), disk_folder_swept: AtomicBool::new(false), root: Mutex::new(None), areas: Mutex::new(Vec::new()) }
     }
 
     /// Make large folders in a folder of saw's own on disk when the temporary folder keeps files in memory.
