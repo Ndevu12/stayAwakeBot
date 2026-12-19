@@ -49,7 +49,7 @@ pub(super) fn finish(git: &Git, result: &Written) -> Result<(), &'static str> {
 
 /// Apply every (ref, new, old) in one transaction, each while the ref is still at its old value,
 /// an empty new value deleting and an empty old one requiring no ref. Tells whether all applied.
-pub(super) fn update_refs(git: &Git, top: &Path, changes: &[(String, String, String)]) -> bool {
+pub(crate) fn update_refs(git: &Git, top: &Path, changes: &[(String, String, String)]) -> bool {
     if changes.is_empty() {
         return true;
     }

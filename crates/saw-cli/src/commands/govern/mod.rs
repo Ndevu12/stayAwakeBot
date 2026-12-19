@@ -6,7 +6,7 @@ mod install;
 pub mod let_in;
 pub mod placement;
 pub mod prepare;
-mod restore;
+pub mod restore;
 mod standin_program;
 mod status;
 mod trust;

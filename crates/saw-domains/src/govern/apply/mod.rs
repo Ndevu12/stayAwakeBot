@@ -3,6 +3,7 @@
 
 mod governing;
 mod held_update;
+mod in_progress;
 pub mod interrupted;
 mod replayed;
 mod written_state;

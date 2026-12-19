@@ -63,7 +63,7 @@ pub fn decided(records: &Records, stores: &Stores, root: &Path, head: Option<Str
 }
 
 /// Name the operator's policy for the ledger, None when it cannot be read or has no name.
-fn fingerprint(governing: &Governing<'_>, config: Option<&str>) -> Option<PolicyFingerprint> {
+pub(super) fn fingerprint(governing: &Governing<'_>, config: Option<&str>) -> Option<PolicyFingerprint> {
     let working_folder = std::env::current_dir().unwrap_or_default();
     let resolution = resolve(&PolicyRequest { named_config: config.map(Path::new), installed_with: None, working_folder: &working_folder, acts_on: "the open folder", switches: Switches::default() });
     let policy = resolution.policy?;

@@ -11,7 +11,6 @@ use saw_git::governed::replay::NOT_REPLAYED;
 use saw_git::governed::runs_from_the_folder::{lies_in_a_working_tree, lies_in_any_working_tree, settings_running_working_tree_files, top_of};
 use saw_git::governed::{ReplayedCommand, locate};
 
-use super::seams::CONTINUES_A_REBASE;
 use super::sent_for_what_it_names::sent_for_what_it_names;
 
 pub const BRINGS_NOTHING: &str = "the command brings no files in";
@@ -67,7 +66,6 @@ fn answer_before_replay(git: &Git, folder: &Path, command: &ReplayedCommand, bri
         return Some(Before::Passthrough(BRINGS_NOTHING.into()));
     }
     if command.sub == "rebase" && resolve("rebase", &words(command)).is_some_and(|reading| reading.last(&["--continue", "--skip"]).is_some()) {
-        let _ = CONTINUES_A_REBASE;
         return Some(Before::ContinuesARebase);
     }
     let bringing_nothing: Option<&[&str]> = match command.sub.as_str() {

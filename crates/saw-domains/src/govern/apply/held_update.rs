@@ -9,8 +9,7 @@ use saw_utils::data_value::Value;
 
 use super::super::held::{HELD_VERDICTS, INFECTED, folder_name};
 use super::super::prepare::Answer;
-use super::super::prepare::seams::APPLIES_AN_UPDATE_LEFT_IN_PROGRESS;
-use super::{FOLDER_MAY_HAVE_CHANGED, Governing, HELD, HOLDING_UNUSABLE, NO_CHECKED_UPDATE, NOTHING_TO_APPLY, NOT_BROUGHT_IN, applied, interrupted, is_set, read_state, replaced, replayed, text};
+use super::{FOLDER_MAY_HAVE_CHANGED, Governing, HELD, HOLDING_UNUSABLE, NO_CHECKED_UPDATE, NOTHING_TO_APPLY, NOT_BROUGHT_IN, applied, in_progress, interrupted, is_set, read_state, replaced, replayed, text};
 use super::ApplyRequest;
 
 const REPLAYED: &str = "replayed";
@@ -51,7 +50,7 @@ pub(super) fn apply_held(governing: &Governing<'_>, request: &ApplyRequest<'_>) 
     if mode == REPLAYED {
         return replayed::apply_replayed(governing, repo, into, &state, accepted.as_deref());
     }
-    applied(false, APPLIES_AN_UPDATE_LEFT_IN_PROGRESS, NOT_BROUGHT_IN)
+    in_progress::apply_in_progress(governing, repo, into, &state, accepted.as_deref())
 }
 
 /// Say why a held update cannot be let in, None when it can.

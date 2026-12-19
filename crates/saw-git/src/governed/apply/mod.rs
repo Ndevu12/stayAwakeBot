@@ -1,7 +1,7 @@
 //! Writes what a replayed command changes into the operator's folder with saw's own writers, each
 //! written file holding the digest it was judged with.
 
-mod after_the_index;
+pub(crate) mod after_the_index;
 mod backups;
 mod unchanged;
 

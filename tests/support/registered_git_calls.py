@@ -106,6 +106,13 @@ REGISTERED = {
         ["update-index", "-z", "--index-info"],
         ["update-ref", "--stdin"],
         ["diff", "--no-renames", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["rev-parse", "--verify", "--quiet", "HEAD"],
+        ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+        ["diff", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["ls-tree", "-r", "-z", "--name-only", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+        ["rev-parse", "--git-path", "MERGE_HEAD", "--git-path", "CHERRY_PICK_HEAD", "--git-path", "REVERT_HEAD",
+         "--git-path", "rebase-merge", "--git-path", "rebase-apply"],
     ],
     "SAW_OWNED": [
         ["init", "-q"],
@@ -139,6 +146,14 @@ REGISTERED = {
         ["checkout-index", "-f", "-z", "--temp", "--stdin"],
         ["ls-tree", "-r", "-z", "HEAD", "--"],
         ["checkout-index", "-f", "-z", "--stdin"],
+        ["ls-files", "-s", "-u", "-z"],
+        ["rev-parse", "--verify", "--quiet", "HEAD"],
+        ["hash-object", "-w", "--no-filters", "--"],
+        ["merge-base", "--octopus", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
+        ["diff", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["ls-tree", "-r", "-z", "--name-only", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["diff", "--raw", "-z", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["merge-base", "--octopus", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
     ],
     "OPERATOR_PUSH": [
         ["clone", "--depth", "50", "--no-tags", "--config", "core.hooksPath=/dev/null", "--", "https://github.com/your-org/your-repo.git",
@@ -165,12 +180,18 @@ REGISTERED = {
 }
 REBUILD_ONLY = {
     "UNTRUSTED": [
+        ["diff", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["ls-tree", "-r", "-z", "--name-only", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff", "--no-renames", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["cat-file", "--batch-all-objects", "--batch"],
         ["cat-file", "--batch-all-objects", "--batch-check=%(objectsize:disk)"],
     ],
     "SAW_OWNED": [
         ["index-pack", "objects/pack/copy.pack"],
+        ["diff", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["ls-tree", "-r", "-z", "--name-only", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["diff", "--raw", "-z", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["merge-base", "--octopus", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
     ],
     "OPERATOR_CONFIG": [
         ["config", "--show-origin", "--show-scope", "-z", "--get-regexp", "--", "^credential"],

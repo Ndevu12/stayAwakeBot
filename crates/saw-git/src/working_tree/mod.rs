@@ -1,10 +1,12 @@
 //! Compares a working tree with its commit: the index's entries, the files on disk and submodules.
 
+pub mod changes_in_the_way;
 pub(crate) mod checkout_copy;
 pub(crate) mod conversion;
 pub mod index_lock;
 pub(crate) mod listings;
 pub(crate) mod operator_files;
+pub mod prepared_move;
 pub(crate) mod recorded;
 pub mod uncommitted;
 pub mod write_files;

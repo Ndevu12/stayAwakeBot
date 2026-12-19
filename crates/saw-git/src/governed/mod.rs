@@ -8,6 +8,7 @@ pub mod command;
 mod fetches;
 pub mod gh;
 pub mod holding;
+pub mod in_progress;
 pub mod judged;
 pub mod listings;
 pub mod locate;

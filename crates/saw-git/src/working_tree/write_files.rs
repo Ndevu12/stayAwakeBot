@@ -38,7 +38,7 @@ pub fn write_files(git: &Git, scratch: &Scratch, repo: &Path, worktree: &Path, c
 }
 
 /// List every entry `commit` records under the name a move writes it, None when git could not.
-fn landing_entries(git: &Git, repo: &Path, commit: &str) -> Option<BTreeMap<Vec<u8>, Entry>> {
+pub(crate) fn landing_entries(git: &Git, repo: &Path, commit: &str) -> Option<BTreeMap<Vec<u8>, Entry>> {
     entries(&output_of(git, &Request::new(Some(repo), LS_TREE_ALL.with(&[commit])))?, Listing::Tree)
 }
 
