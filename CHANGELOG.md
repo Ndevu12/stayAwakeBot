@@ -16,6 +16,9 @@ reader, not the mechanism or the weakness it closed.
 ### Added
 - The Rust build checks a governed update with `saw govern prepare`: it holds, asks about or readies
   the update in the same words and with the same records as before.
+- The Rust build writes a checked update into the folder with `saw govern apply`, answers
+  `saw govern verdict`, carries in a merge or rebase that stops for conflicts, and puts the folder back
+  with `saw govern restore`, as before.
 - The Rust build runs `saw mcp` itself: an editor's agent gets the same answers as before, with no
   separate program to install beside `saw`.
 - The Rust build reminds you before every command but `saw watch` when the watcher has found something

@@ -1,8 +1,8 @@
-//! saw's record of the repository trees it checked clean, by repository and policy: the hooks' scan
-//! cache, which also lists the repositories saw's hooks were given, and the record of clean scans a
-//! run from git's settings made.
+//! saw's records of the repository trees it checked clean or let in, by repository and policy: the
+//! hooks' scan cache, the clean scans a run from git's settings made, and what `saw govern` let in.
 
 pub(crate) mod roots;
+mod entries;
 mod saving;
 
 use std::path::{Path, PathBuf};
@@ -17,6 +17,7 @@ use crate::judge::Judgement;
 use crate::ledger::record_file::{read_object, LoadProblem, Loaded};
 use crate::policy::PolicyFingerprint;
 
+pub use entries::{entry_for, remember_entry};
 pub use saving::SaveError;
 
 /// A complete clean scan of a repository's tree: its commit joined to the policy it was judged under.
@@ -48,13 +49,19 @@ fn named_by_git(commit: &str) -> bool {
     matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Which record of trees checked clean.
+/// Which record of trees checked clean or let in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TreesRecord {
     /// The hooks' scan cache, which also lists the repositories saw's hooks were given.
     ScanCache,
     /// The clean scans a run from git's settings made.
     SettingsScans,
+    /// The trees `saw govern` let in, clean or residue.
+    GovernApplied,
+    /// The held trees the user let in, with the verdict saw gave each.
+    GovernAccepted,
+    /// The file contents `saw govern` let in, under the policy they were judged by.
+    GovernLetInBlobs,
 }
 
 impl TreesRecord {
@@ -62,6 +69,9 @@ impl TreesRecord {
         match self {
             TreesRecord::ScanCache => stores.hook_scan_cache(),
             TreesRecord::SettingsScans => stores.hook_settings_scans(),
+            TreesRecord::GovernApplied => stores.govern_applied(),
+            TreesRecord::GovernAccepted => stores.govern_accepted(),
+            TreesRecord::GovernLetInBlobs => stores.govern_let_in_blobs(),
         }
     }
 }
@@ -165,7 +175,7 @@ pub fn remember_not_clean(records: &Records, stores: &Stores, which: TreesRecord
     remember(records, stores, which, root, Value::Text(String::new()))
 }
 
-fn remember(records: &Records, stores: &Stores, which: TreesRecord, root: &Path, held: Value) -> Remembered {
+pub(super) fn remember(records: &Records, stores: &Stores, which: TreesRecord, root: &Path, held: Value) -> Remembered {
     let Loaded { mut record, problem } = CleanTrees::load(records, stores, which);
     let written = if record.set(root, held) { record.save(records).map(|()| true) } else { Ok(false) };
     Remembered { problem, written }

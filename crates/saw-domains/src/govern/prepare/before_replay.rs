@@ -11,13 +11,13 @@ use saw_git::governed::replay::NOT_REPLAYED;
 use saw_git::governed::runs_from_the_folder::{lies_in_any_working_tree, path_lies_in_a_working_tree, settings_running_working_tree_files, top_of};
 use saw_git::governed::{ReplayedCommand, locate};
 
-use super::seams::{CONTINUES_A_REBASE, NAMED_FOR_WHAT_IT_NAMES};
+use super::sent_for_what_it_names::sent_for_what_it_names;
 
 pub const BRINGS_NOTHING: &str = "the command brings no files in";
 pub const NO_WORKING_TREE: &str = "the repository the command acts on has no working tree";
 pub const UPDATES_SUBMODULES: &str = "a command that also updates submodules cannot be checked";
 pub const PUSHES_INTO_A_FOLDER: &str = "a push into a repository with files on this machine cannot be checked";
-const FETCHES: &str = "the command fetches outside the check; fetch with git fetch instead";
+pub const FETCHES: &str = "the command fetches outside the check; fetch with git fetch instead";
 const WORKTREE_WORDS_THAT_BRING_NOTHING: [&str; 7] = ["list", "lock", "unlock", "move", "prune", "remove", "repair"];
 const SUBMODULE_WORDS_THAT_BRING_NOTHING: [&str; 9] = ["", "status", "init", "deinit", "sync", "summary", "absorbgitdirs", "set-branch", "set-url"];
 const SAYS_NO: [&str; 4] = ["no", "false", "off", "0"];
@@ -60,13 +60,12 @@ fn answer_before_replay(git: &Git, folder: &Path, command: &ReplayedCommand, bri
         return Some(Before::Unchecked(PUSHES_INTO_A_FOLDER.into(), None));
     }
     if brings_no_files {
-        return Some(Before::Unchecked(NAMED_FOR_WHAT_IT_NAMES.into(), None));
+        return Some(sent_for_what_it_names(git, folder, top.as_deref(), command));
     }
     if command.sub == "merge" && command.rest == ["--continue"] {
         return Some(Before::Passthrough(BRINGS_NOTHING.into()));
     }
     if command.sub == "rebase" && resolve("rebase", &words(command)).is_some_and(|reading| reading.last(&["--continue", "--skip"]).is_some()) {
-        let _ = CONTINUES_A_REBASE;
         return Some(Before::ContinuesARebase);
     }
     let bringing_nothing: Option<&[&str]> = match command.sub.as_str() {
@@ -92,12 +91,12 @@ fn words(command: &ReplayedCommand) -> Vec<&str> {
 }
 
 /// Say which settings make git run files from the folder.
-fn runs_sentence(settings: &[String]) -> String {
+pub(super) fn runs_sentence(settings: &[String]) -> String {
     format!("the command makes git run files from this folder ({}); check them first", settings.join(", "))
 }
 
 /// Tell whether settings let a push into this repository update its working tree.
-fn lets_a_push_write(settings: &[(String, Option<String>)]) -> bool {
+pub(super) fn lets_a_push_write(settings: &[(String, Option<String>)]) -> bool {
     settings.iter().any(|(key, value)| key.eq_ignore_ascii_case("receive.denycurrentbranch") && value.as_deref().unwrap_or_default().trim().eq_ignore_ascii_case("updateinstead"))
 }
 

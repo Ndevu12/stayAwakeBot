@@ -63,15 +63,18 @@ fn an_exec_path_is_refused_in_every_context() {
 
 #[test]
 fn an_exec_path_a_caller_sets_in_the_environment_is_refused_in_every_context() {
-    let inherited: BTreeMap<OsString, OsString> = [("PATH".into(), "/bin".into()), ("GIT_EXEC_PATH".into(), "/usr/lib/git-core".into())].into();
-    let mut callers = inherited.clone();
-    callers.insert("GIT_EXEC_PATH".into(), "/scanned/repo/bin".into());
     let named: BTreeMap<OsString, OsString> = [("GIT_EXEC_PATH".into(), "/scanned/repo/bin".into())].into();
     for shape in ALL {
+        let private_index: BTreeMap<OsString, OsString> = shape.needs_a_private_index().then(|| ("GIT_INDEX_FILE".into(), "/saw/index".into())).into_iter().collect();
+        let mut inherited: BTreeMap<OsString, OsString> = [("PATH".into(), "/bin".into()), ("GIT_EXEC_PATH".into(), "/usr/lib/git-core".into())].into();
+        inherited.extend(private_index.clone());
+        let mut callers = inherited.clone();
+        callers.insert("GIT_EXEC_PATH".into(), "/scanned/repo/bin".into());
+        let own_environment = (!private_index.is_empty()).then_some(&private_index);
         let mut request = request_for(shape);
         request.env = Some(&inherited);
         prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &inherited).expect("an inherited exec path is the operator's");
-        for (env, repository_variables) in [(Some(&callers), None), (None, Some(&named))] {
+        for (env, repository_variables) in [(Some(&callers), None), (own_environment, Some(&named))] {
             let mut request = request_for(shape);
             request.env = env;
             request.operator_repository_variables = repository_variables;

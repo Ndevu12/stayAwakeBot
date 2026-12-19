@@ -15,8 +15,38 @@ const MERGE_STYLE_CONFLICTS: &[&str] = &["-c", "merge.conflictStyle=merge"];
 const COMMIT_AND_DATE: Word = Fixed("--format=%H %cs");
 const REF_TIPS: Word = Fixed("--format=%(refname)%00%(objectname)%00%(symref)");
 
+/// The subcommands that write an index, which run on the operator's repository only on a private one.
+const WRITES_AN_INDEX: [&str; 3] = ["read-tree", "write-tree", "update-index"];
+
 const fn untrusted(subcommand: &'static str, words: &'static [Word]) -> Shape {
-    Shape::new(Context::Untrusted, subcommand, words)
+    let shape = Shape::new(Context::Untrusted, subcommand, words);
+    if names_one_of(subcommand, &WRITES_AN_INDEX) { shape.on_a_private_index() } else { shape }
+}
+
+/// Tell whether a subcommand is one of the names given.
+const fn names_one_of(subcommand: &str, names: &[&str]) -> bool {
+    let mut at = 0;
+    while at < names.len() {
+        if same_text(subcommand.as_bytes(), names[at].as_bytes()) {
+            return true;
+        }
+        at += 1;
+    }
+    false
+}
+
+const fn same_text(one: &[u8], other: &[u8]) -> bool {
+    if one.len() != other.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < one.len() {
+        if one[at] != other[at] {
+            return false;
+        }
+        at += 1;
+    }
+    true
 }
 
 const fn saw_owned(subcommand: &'static str, words: &'static [Word]) -> Shape {
@@ -459,14 +489,57 @@ registered! {
     CONFIG_FILE_LIST_WITH_INCLUDES = untrusted("config", &[Fixed("--includes"), Fixed("--list"), Fixed("-z")]).reading_a_settings_file().reading_settings();
     /// Read whether a repository signs the commits made in it.
     CONFIG_COMMIT_SIGNING = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("commit.gpgsign")]).reading_settings();
+    /// Read whether the operator's global settings sign commits, as seen from a repository.
+    CONFIG_GLOBAL_COMMIT_SIGNING = untrusted("config", &[Fixed("--global"), Fixed("--includes"), Fixed("--type=bool"), Fixed("--get"), Fixed("commit.gpgsign")]).reading_settings();
+    /// List every setting a repository sees.
+    CONFIG_LIST_IN_A_REPOSITORY = untrusted("config", &[Fixed("--list"), Fixed("-z")]).reading_settings();
+    /// Read the template folder a `git init` in a folder copies from.
+    CONFIG_TEMPLATE_DIR = untrusted("config", &[Fixed("--get"), Fixed("init.templateDir")]).reading_settings();
+    /// Read whether a repository's maintenance runs prefetch.
+    CONFIG_MAINTENANCE_PREFETCH = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("maintenance.prefetch.enabled")]).reading_settings();
     /// Read whether a repository's commands also update its submodules.
     CONFIG_SUBMODULE_RECURSE = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("submodule.recurse")]).reading_settings();
     /// Load a commit's tree into the index a copy is named.
     READ_TREE_IN_A_COPY = saw_owned("read-tree", &[Fixed("--"), Value(ObjectId)]);
+    /// Write the files on the input from a copy's index into its working tree, converted as checked out.
+    CHECKOUT_INDEX_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
+    /// Set the index entries on the input in the index a repository is named.
+    UPDATE_INDEX_ENTRIES = untrusted("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries);
+    /// Apply the ref updates on the input to a repository in one transaction.
+    UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
+    /// List every path that differs between two commits, deletions included.
+    DIFF_NAMES_BETWEEN = untrusted("diff", &[Fixed("--no-renames"), Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Write the files on the input from a copy's index to temporary files, converted as checked out.
     CHECKOUT_INDEX_TEMPORARY_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--temp"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
     /// List the files of a tree in a copy, below the paths given.
     LS_TREE_IN_A_COPY = saw_owned("ls-tree", &[Fixed("-r"), Fixed("-z"), Value(Revision), Fixed("--")]).taking_paths();
     /// Fetch for a replayed pull in a copy, through the operator's own transports.
     PULL_FETCH = operator_push("fetch", &[Fixed("--update-head-ok"), AsTyped]).replaying_a_typed_command();
+    /// List the conflicted entries of a copy's index.
+    LS_FILES_UNMERGED_IN_A_COPY = saw_owned("ls-files", &[Fixed("-s"), Fixed("-u"), Fixed("-z")]);
+    /// Name the object a revision names in a copy, saying nothing when it names none.
+    REV_PARSE_QUIETLY_IN_A_COPY = saw_owned("rev-parse", &[Fixed("--verify"), Fixed("--quiet"), Value(Revision)]);
+    /// Store the bytes of files in a copy's working tree as blobs, unconverted.
+    HASH_OBJECT_STORED_IN_A_COPY = saw_owned("hash-object", &[Fixed("-w"), Fixed("--no-filters"), Fixed("--")]).taking_paths();
+    /// Name the best common ancestor of two commits in a copy.
+    MERGE_BASE_OF_TWO_IN_A_COPY = saw_owned("merge-base", &[Fixed("--octopus"), Value(ObjectId), Value(ObjectId)]);
+    /// List the paths that differ between two commits in a copy.
+    DIFF_NAMES_IN_A_COPY = saw_owned("diff", &[Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// List every path a commit records in a copy.
+    LS_TREE_NAMES_IN_A_COPY = saw_owned("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Value(ObjectId), Fixed("--")]);
+    /// List each path that differs between two commits in a copy, with both modes.
+    DIFF_RAW_IN_A_COPY = saw_owned("diff", &[Fixed("--raw"), Fixed("-z"), Fixed("--no-renames"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// Name the object a revision names, saying nothing when it names none.
+    REV_PARSE_QUIETLY = untrusted("rev-parse", &[Fixed("--verify"), Fixed("--quiet"), Value(Revision)]);
+    /// List the paths that differ between two commits.
+    DIFF_NAMES_OF_A_COMMIT = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// List every path a commit records.
+    LS_TREE_NAMES_OF_A_COMMIT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Value(ObjectId), Fixed("--")]);
+    /// Name the type of each object on the input.
+    CAT_FILE_OBJECT_TYPES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype)")]).fed(Feed::ObjectIds);
+    /// Name where a repository keeps the state of each operation git can leave in progress.
+    REV_PARSE_OPERATION_PATHS = untrusted("rev-parse", &[
+        Fixed("--git-path"), Fixed("MERGE_HEAD"), Fixed("--git-path"), Fixed("CHERRY_PICK_HEAD"), Fixed("--git-path"), Fixed("REVERT_HEAD"),
+        Fixed("--git-path"), Fixed("rebase-merge"), Fixed("--git-path"), Fixed("rebase-apply"),
+    ]).reading_settings();
 }
