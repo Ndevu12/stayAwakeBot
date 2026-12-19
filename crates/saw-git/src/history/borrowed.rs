@@ -99,7 +99,7 @@ impl<'a> Borrowed<'a> {
         let unavailable = |why: String| ReplayError::Unavailable(format!("saw: the clean merge could not be replayed for {}: {why}", operator.repo.display()));
         let (objects, worktree, format) = layout(operator).map_err(unavailable)?;
         let area = scratch
-            .new_dir("a borrowed object store", None)
+            .new_dir_off_memory("a borrowed object store", &[&operator.repo, &objects])
             .map_err(|error| ReplayError::Failed(format!("a folder for a borrowed object store could not be made: {error}")))?;
         let bare = area.join("repo.git");
         let borrowed = Borrowed {
@@ -144,7 +144,7 @@ impl Borrowed<'_> {
         if self.store.get() == Store::Unsettled {
             let copied = match self.copies {
                 Some(copies) => copies.objects_of(&self.scanned, &self.scanned_objects, &self.format, self.copy_limits).and_then(|objects| self.read_from(&objects)),
-                None => copy_every_object(&self.scanned, &self.scanned_objects, &self.objects, &self.format, self.copy_limits),
+                None => copy_every_object(&self.scanned, &self.scanned_objects, &self.objects, &self.format, self.copy_limits, self.scratch.storage()),
             };
             let store = match copied {
                 Ok(()) => Store::Copied,
