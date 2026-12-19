@@ -1,0 +1,10 @@
+# saw govern: the terminal cover's status.
+- name: status refuses json
+  run: {argv: [govern, status, --json]}
+  compare: [output, stderr, exit]
+
+- name: status with the stand-in named
+  run:
+    argv: [govern, status]
+    env: {SAW_STANDIN_BIN: "{program:saw-git-standin}"}
+  compare: [output, stderr, exit, home]
