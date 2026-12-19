@@ -29,23 +29,24 @@ pub fn verdict_text(verdict: Verdict) -> &'static str {
     }
 }
 
-fn text(bytes: &[u8]) -> String {
+/// Write a mode or object id git listed, which is ASCII, as text.
+fn listed_word(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// List the index entries a replayed command stages whose content and mode the folder does not
 /// hold and saw has not let in.
-fn new_staged(checking: &Checking<'_>, result: &Replayed, let_in: &BTreeSet<(String, String, String)>, let_in_commit: &str) -> Vec<Content> {
+fn new_staged(checking: &Checking<'_>, result: &Replayed, let_in: &BTreeSet<Content>, let_in_commit: &str) -> Vec<Content> {
     let paths: Vec<Vec<u8>> = result.index.iter().map(|change| change.path.clone()).collect();
     let holds = folder_holds(checking.git, &result.holding, &paths, let_in_commit);
     let mut staged: Vec<Content> = Vec::new();
     for change in &result.index {
         for entry in &change.after {
-            let (mode, oid) = (text(&entry.0), text(&entry.1));
+            let (mode, oid) = (listed_word(&entry.0), listed_word(&entry.1));
             let content = (mode.clone(), oid.clone());
             let written = result.files.iter().find(|file| file.path == change.path).map(|file| (file.mode.clone(), file.blob.clone()));
             if change.before.contains(entry) || mode == GITLINK || holds.get(&change.path).is_some_and(|held| held.contains(&content))
-                || written.as_ref() == Some(&content) || let_in.contains(&(text(&change.path), mode.clone(), oid.clone()))
+                || written.as_ref() == Some(&content) || let_in.contains(&(change.path.clone(), mode.clone(), oid.clone()))
             {
                 continue;
             }
@@ -70,8 +71,7 @@ pub fn judge_replayed(checking: &Checking<'_>, result: &Replayed) -> Answer {
     let fingerprint = checking.fingerprint();
     let let_in = own.map(|own| checking.blobs_let_in(own, fingerprint.as_ref())).unwrap_or_default();
     let let_in_commit = own.and_then(|own| checking.let_in_commit(own, fingerprint.as_ref())).unwrap_or_default();
-    let is_let_in = |(rel, mode, oid): &Content| let_in.contains(&(text(rel), mode.clone(), oid.clone()));
-    let judged: Vec<Vec<u8>> = written_files.iter().filter(|content| !is_let_in(content)).map(|(rel, _, _)| rel.clone()).collect();
+    let judged: Vec<Vec<u8>> = written_files.iter().filter(|content| !let_in.contains(*content)).map(|(rel, _, _)| rel.clone()).collect();
     let staged = new_staged(checking, result, &let_in, &let_in_commit);
     status.write(Path::new(repo), "checking", None, &[], Some("scanning what arrived"));
     let store = holding.bare.join("objects");
@@ -104,7 +104,7 @@ pub fn judge_replayed(checking: &Checking<'_>, result: &Replayed) -> Answer {
     let code = arrived.code;
     let scanned_clean = code == CLEAN && (verdict == "clean" || verdict == "residue");
     let top = location.work_tree.clone().unwrap_or_else(|| holding.work.clone());
-    let changed: Vec<String> = written_files.iter().map(|(rel, _, _)| text(rel)).collect();
+    let changed: Vec<String> = written_files.iter().map(|(rel, _, _)| String::from_utf8_lossy(rel).into_owned()).collect();
     let before = |rel: &str| saw_git::attributes::regular_file(&top.join(rel), MOST_READ_BEFORE);
     let after = |rel: &str| as_written.get(rel.as_bytes()).cloned();
     let runs = run_on_arrival(checking.git, writer, &changed, &before, &after);
@@ -131,14 +131,13 @@ pub fn judge_replayed(checking: &Checking<'_>, result: &Replayed) -> Answer {
     let releasable = scanned_clean && !asks;
     let strictly_clean = code == CLEAN && verdict == "clean" && already_there.is_empty();
     let mut judged_now: BTreeSet<Content> = written_files.iter().chain(staged.iter()).cloned().collect();
-    judged_now.extend(let_in.iter().map(|(rel, mode, oid)| (rel.as_bytes().to_vec(), mode.clone(), oid.clone())));
+    judged_now.extend(let_in.iter().cloned());
     let whole = scanned_clean && !moved.is_empty() && judged_whole(checking.git, &holding.bare, &moved, &judged_now, &let_in_commit);
     let applied_mark = whole.then(|| checking.clean_key(&moved, fingerprint.as_ref())).flatten();
-    let mut blobs: Vec<(String, String, String)> = Vec::new();
-    for (rel, mode, oid) in written_files.iter().chain(staged.iter()) {
-        let content = (text(rel), mode.clone(), oid.clone());
-        if !blobs.contains(&content) {
-            blobs.push(content);
+    let mut blobs: Vec<Content> = Vec::new();
+    for content in written_files.iter().chain(staged.iter()) {
+        if !blobs.contains(content) {
+            blobs.push(content.clone());
         }
     }
     let state_id = checking.state_id();
@@ -148,7 +147,7 @@ pub fn judge_replayed(checking: &Checking<'_>, result: &Replayed) -> Answer {
         asks,
         clean_mark: applied_mark.clone().filter(|_| strictly_clean),
         applied_mark,
-        written: as_written.iter().map(|(name, data)| (text(name), hex_sha256(data))).collect(),
+        written: as_written.iter().map(|(name, data)| (name.clone(), hex_sha256(data))).collect(),
         let_in: blobs,
         policy: fingerprint.as_ref().map(|found| found.as_text().to_string()),
         moved_to: moved.clone(),

@@ -14,6 +14,10 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build checks a governed update with `saw govern prepare`: it holds, asks about or readies
+  the update in the same words and with the same records as before.
+- The Rust build runs `saw mcp` itself: an editor's agent gets the same answers as before, with no
+  separate program to install beside `saw`.
 - The Rust build reminds you before every command but `saw watch` when the watcher has found something
   you still need to deal with, in the same words as before.
 - The Rust build of `saw hook run` judges the whole repository after a clone, a pull, a branch switch or a
@@ -85,6 +89,13 @@ reader, not the mechanism or the weakness it closed.
   already had or brought in new files. (#2081)
 - A history scan no longer changes the timestamps of the scanned repository's object files.
 - A history scan reports an object the repository stores that git refuses as part of a known SHA-1 collision attack.
+- In the Rust build, a merge commit is judged the same way whatever its file names, accented or not UTF-8 included. A
+  conflict resolution that writes a line none of the conflict's versions holds, or edits lines git merged cleanly, is
+  flagged for review.
+- In the Rust build, `saw scan --history` reports each commit that wrote a known payload, at the payload's own severity,
+  even when a later commit removed it. Run `saw fix amend` to take it out.
+- In the Rust build, a history scan checks every readable file of a merge, and names each file it could only partly
+  read, so that merge stays unverified.
 
 ## [0.20.1] - 2026-12-08
 

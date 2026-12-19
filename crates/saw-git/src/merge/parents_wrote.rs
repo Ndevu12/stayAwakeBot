@@ -162,7 +162,7 @@ fn changed_since_merge_base(reads: &dyn ObjectReads, parents: &[String]) -> Resu
         let Some(paths) = reads.changed_paths(&base, parent, "AM") else {
             return Err(Unread(format!("what {} changes", first_chars(parent, 12))));
         };
-        changed.push((parent.clone(), Some(paths.into_iter().map(SurrogateText::Text).collect())));
+        changed.push((parent.clone(), Some(paths.into_iter().collect())));
     }
     Ok(changed)
 }

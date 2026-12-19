@@ -2,6 +2,7 @@
 //! that answer about a target of its shape, judges what they find, and adds what the target owes
 //! the operator.
 
+mod commit_payloads;
 mod concurrent;
 mod disclosures;
 mod git_not_run;
@@ -13,11 +14,13 @@ mod session;
 mod unknown_bareness;
 mod work;
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
 use saw_detect::matchers::Target;
+use saw_detect::matchers::git_history::CommitPayloads;
 use saw_detect::signatures::Signatures;
 use saw_git::waiting::is_git_directory;
 use saw_platform::deadline::{Deadline, finished_before_deadline};
@@ -103,13 +106,22 @@ impl LocalScan<'_> {
         }
         if planned.is_repo() && !planned.names_one_file() && self.options.history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
-            let Some(reading) = finished_before_deadline(|| self.history_reading(&planned.root)) else {
+            let stored = OnceCell::new();
+            let stored_rounds = || stored.get_or_init(|| self.stored_rounds(&planned.root)).as_ref();
+            let Some(reading) = finished_before_deadline(|| self.history_reading(&planned.root, stored_rounds())) else {
                 judged.ran_out_of_time();
                 return judged;
             };
             judged.add_notes([reading.text.clone()]);
             if reading.found_payload {
                 judged.keep_stored_payload(reading.text);
+            }
+            let mut found = CommitPayloads::default();
+            let finished = finished_before_deadline(|| self.commit_payloads(&target, &chosen, &planned.root, &stored_rounds, &mut found)).is_some();
+            commit_payloads::add_to(&mut judged, found, &chosen, self.allowlist);
+            if !finished {
+                judged.ran_out_of_time();
+                return judged;
             }
         }
         if nothing_to_read && judged.findings().is_empty() {

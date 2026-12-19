@@ -102,14 +102,24 @@ pub fn configured_paths(git: &Git, repo: &Path) -> Option<BTreeSet<String>> {
 
 /// Tell whether a path lies in the command's own working tree or in any other, outside its git directory.
 pub fn lies_in_any_working_tree(git: &Git, path: &Path, top: Option<&Path>, place: &Path) -> bool {
-    top.is_some_and(|top| in_the_tree(top, path).is_some()) || lies_in_a_working_tree(git, &path.to_string_lossy(), place)
+    top.is_some_and(|top| in_the_tree(top, path).is_some())
+        || match path.to_str() {
+            Some(written) => lies_in_a_working_tree(git, written, place),
+            None => path_lies_in_a_working_tree(git, &place.join(path)),
+        }
 }
 
 /// Tell whether a folder is inside some git working tree, also through a repository with no
 /// working tree that lies among its files.
 pub fn lies_in_a_working_tree(git: &Git, folder: &str, place: &Path) -> bool {
     let named = expanded(git, folder);
-    let path = if named.is_absolute() { named } else { place.join(named) };
+    path_lies_in_a_working_tree(git, &if named.is_absolute() { named } else { place.join(named) })
+}
+
+/// Tell whether a path, read byte for byte from the nearest folder of it that exists, is inside
+/// some git working tree, also through a repository with no working tree among its files.
+pub fn path_lies_in_a_working_tree(git: &Git, path: &Path) -> bool {
+    let path = path.to_path_buf();
     let mut probe = if path.is_dir() { path.clone() } else { path.parent().map_or_else(|| path.clone(), Path::to_path_buf) };
     while !probe.is_dir() && let Some(above) = probe.parent().map(Path::to_path_buf) {
         if above == probe {

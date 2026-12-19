@@ -2,6 +2,7 @@
 //! `step` `holding`, the uncommitted paths of `folder` for `step` `uncommitted`, else the location,
 //! copy and changes of `command` replayed in `folder`.
 
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
@@ -88,7 +89,7 @@ fn replay_answer(git: &Git, request: &Value) -> Value {
         Ok(done) => {
             let files: Vec<Value> = done.files.iter().map(|file| json!([lossy(&file.path), file.mode, file.blob])).collect();
             let index: Vec<Value> = done.index.iter().map(|change| json!([lossy(&change.path), entries(&change.before), entries(&change.after)])).collect();
-            let refs: Vec<Value> = done.refs.iter().map(|change| json!([change.name, change.new, change.old])).collect();
+            let refs: Vec<Value> = done.refs.iter().map(|change| json!([lossy(&change.name), change.new, change.old])).collect();
             answer["replayed"] = json!({
                 "finished": done.finished, "said": done.said, "files": files, "files_after": done.files_after, "index": index, "refs": refs,
                 "head": done.head, "state_left": done.state_left, "state_removed": done.state_removed, "stash_log": done.stash_log.as_deref().map(lossy),
@@ -106,7 +107,7 @@ fn location_json(location: &Location) -> Value {
     json!({
         "folder": shown(&location.folder), "git_dir": shown(&location.git_dir), "common_dir": shown(&location.common_dir),
         "work_tree": location.work_tree.as_deref().map(shown), "index_file": shown(&location.index_file), "objects": shown(&location.objects),
-        "alternates": location.alternates.iter().map(|path| shown(path)).collect::<Vec<_>>(), "prefix": location.prefix, "object_format": location.object_format,
+        "alternates": location.alternates.iter().map(|path| shown(path)).collect::<Vec<_>>(), "prefix": shown(&location.prefix), "object_format": location.object_format,
         "folder_repository": location.folder_repository.as_deref().map(shown), "writable": location.writable,
     })
 }
@@ -114,7 +115,7 @@ fn location_json(location: &Location) -> Value {
 fn holding_json(held: &Holding) -> Value {
     let index: Vec<Value> = held.index.iter().map(|(path, found)| json!([lossy(path), entries(found)])).collect();
     let state: Vec<Value> = held.state.iter().map(|(name, data)| json!([name, data.as_deref().map(lossy)])).collect();
-    json!({"files_before": held.files_before, "refs": held.refs, "symbolic_refs": held.symbolic_refs, "head": held.head, "base": held.base, "index": index, "state": state})
+    json!({"files_before": held.files_before, "refs": held.refs.iter().map(|(name, id)| (lossy(name), id.clone())).collect::<BTreeMap<_, _>>(), "symbolic_refs": held.symbolic_refs.iter().map(|(name, target)| (lossy(name), lossy(target))).collect::<BTreeMap<_, _>>(), "head": held.head, "base": held.base, "index": index, "state": state})
 }
 
 fn entries(found: &[IndexEntry]) -> Vec<Value> {

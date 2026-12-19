@@ -18,28 +18,27 @@ pub fn carried_payloads<P>(
     reads: &dyn ObjectReads,
     base_tree: &str,
     merge: &str,
-    paths: &[String],
+    paths: &[SurrogateText],
     parents: &[String],
     check: &dyn PayloadCheck<Payload = P>,
     limits: &Limits,
     budget: &ReadBudget,
-) -> Result<(BTreeMap<String, P>, Vec<String>), HistoryError> {
-    let asked: Vec<SurrogateText> = paths.iter().cloned().map(SurrogateText::Text).collect();
+) -> Result<(BTreeMap<SurrogateText, P>, Vec<String>), HistoryError> {
+    let asked: Vec<SurrogateText> = paths.to_vec();
     let Some(held) = reads.entries_at(merge, Some(&asked)) else {
         return Err(Unread(format!("the files of {}", first_chars(merge, 12))).into());
     };
-    let held: Vec<(String, _)> = held.into_iter().map(|(path, entry)| (path.with_surrogates_replaced(), entry)).collect();
-    let blobs: Vec<(String, String)> = held.iter().filter(|(_, entry)| entry.is_blob()).map(|(path, entry)| (path.clone(), entry.oid.clone())).collect();
-    let listed: BTreeSet<&String> = held.iter().map(|(path, _)| path).collect();
-    let mut unread: Vec<String> = paths.iter().filter(|path| !listed.contains(path)).cloned().collect();
+    let blobs: Vec<(SurrogateText, String)> = held.iter().filter(|(_, entry)| entry.is_blob()).map(|(path, entry)| (path.clone(), entry.oid.clone())).collect();
+    let listed: BTreeSet<&SurrogateText> = held.iter().map(|(path, _)| path).collect();
+    let mut unread: Vec<String> = paths.iter().filter(|path| !listed.contains(path)).map(SurrogateText::with_surrogates_replaced).collect();
     let mut seen = BTreeSet::new();
     let oids: Vec<String> = blobs.iter().map(|(_, oid)| oid.clone()).filter(|oid| seen.insert(oid.clone())).collect();
     let read = reads.read_blobs(&oids, limits.largest_blob_bytes, limits.merge_bytes);
-    let mut texts: Vec<(String, String)> = Vec::new();
+    let mut texts: Vec<(SurrogateText, String)> = Vec::new();
     for (path, oid) in blobs {
         match read.get(&oid) {
             Some(body) => texts.push((path, decoded_text(body))),
-            None => unread.push(path),
+            None => unread.push(path.with_surrogates_replaced()),
         }
     }
     let parents_wrote = ParentsWrote::new(reads, parents, limits, budget);
@@ -49,7 +48,7 @@ pub fn carried_payloads<P>(
             treeishes.push(treeish);
         }
     }
-    let read_paths: Vec<String> = texts.iter().map(|(path, _)| path.clone()).collect();
+    let read_paths: Vec<SurrogateText> = texts.iter().map(|(path, _)| path.clone()).collect();
     let earlier: Vec<Versions<'_>> = treeishes.iter().map(|treeish| Versions::new(reads, treeish, read_paths.clone(), limits, budget)).collect();
     let mut payloads = BTreeMap::new();
     for (path, text) in &texts {
@@ -60,12 +59,12 @@ pub fn carried_payloads<P>(
             }
             Ok(found)
         };
-        match check.check(path, text, &mut versions_of, &parents_wrote) {
+        match check.check(&path.with_surrogates_replaced(), text, &mut versions_of, &parents_wrote) {
             Ok(Some(payload)) => {
                 payloads.insert(path.clone(), payload);
             }
             Ok(None) => {}
-            Err(HistoryError::Unread(_)) => unread.push(path.clone()),
+            Err(HistoryError::Unread(_)) => unread.push(path.with_surrogates_replaced()),
             Err(error) => return Err(error),
         }
     }
