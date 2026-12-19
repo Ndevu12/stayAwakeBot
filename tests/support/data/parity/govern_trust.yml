@@ -1,0 +1,99 @@
+# saw govern trust: keeping, or forgetting, the programs a repository's own git settings start.
+# A row that asks runs on a pseudo-terminal (`tty: true`), where all the command writes is its stderr.
+# The kept digest below is that of the single setting `filter.crypt.clean = git-crypt clean`. A digest that
+# covers hooks covers their folder's path, which differs between the two sandboxes, and is set aside.
+
+- name: trust outside a repository
+  folder: {files: {notes.txt: "x\n"}}
+  run: {argv: [govern, trust]}
+  compare: [output, stderr, exit, "no-records:govern/*.json"]
+
+- name: trust a repository whose settings start no program
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+  run: {argv: [govern, trust]}
+  compare: [output, stderr, exit, "no-records:govern/*.json"]
+
+- name: trust with no terminal keeps nothing
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+      - git: [config, filter.crypt.clean, git-crypt clean]
+  run: {argv: [govern, trust], stdin: "yes\n"}
+  compare: [output, stderr, exit, "no-records:govern/*.json"]
+
+- name: trust settings kept already
+  home:
+    .cache/saw/govern/kept-settings.json: >-
+      {"version": 1, "declined": {},
+      "repositories": {"{folder}/.git": "34070d312b04a5a6dbd069cd1665aa477796812ac7b49a4bcfac10f7ba8bffc1"}}
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+      - git: [config, filter.crypt.clean, git-crypt clean]
+  run: {argv: [govern, trust]}
+  compare: [output, stderr, exit, "records:govern/*.json"]
+
+- name: trust forget when kept
+  home:
+    .cache/saw/govern/kept-settings.json: >-
+      {"version": 1, "declined": {"/elsewhere/.git": "0"},
+      "repositories": {"{folder}/.git": "34070d312b04a5a6dbd069cd1665aa477796812ac7b49a4bcfac10f7ba8bffc1",
+      "/elsewhere/.git": "1"}}
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+      - git: [config, filter.crypt.clean, git-crypt clean]
+  run: {argv: [govern, trust, --forget]}
+  compare: [output, stderr, exit, "records:govern/*.json"]
+
+- name: trust forget when not kept
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+      - git: [config, filter.crypt.clean, git-crypt clean]
+  run: {argv: [govern, trust, --forget, --repo, "{folder}"], cwd: "{home}"}
+  compare: [output, stderr, exit, "no-records:govern/*.json"]
+
+- name: trust forget a kept digest of other settings
+  home:
+    .cache/saw/govern/kept-settings.json: '{"version": 1, "repositories": {"{folder}/.git": "0"}}'
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+  run: {argv: [govern, trust, --forget, --repo, "{folder}"], cwd: "{root}"}
+  compare: [output, stderr, exit, "records:govern/*.json"]
+
+- name: trust at a terminal keeps on yes and then finds them kept
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+      - git: [config, filter.crypt.clean, git-crypt clean]
+      - edit: {.git/hooks/pre-commit: "#!/bin/sh\nexit 0\n"}
+  steps:
+    - run: {argv: [govern, trust], tty: true, stdin: "Yes\n"}
+    - run: {argv: [govern, trust], tty: true}
+  compare: [stderr, exit, "records:govern/*.json"]
+  normalise: [object_ids]
+
+- name: trust at a terminal declines on no and keeps on a later yes
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+      - git: [config, filter.crypt.clean, git-crypt clean]
+  steps:
+    - run: {argv: [govern, trust], tty: true, stdin: "no\n"}
+    - run: {argv: [govern, trust], tty: true}
+    - run: {argv: [govern, trust, --repo, "{folder}"], tty: true, stdin: " y \n", cwd: "{home}"}
+  compare: [stderr, exit, "records:govern/*.json"]
+
+- name: trust at a terminal when the record cannot be written
+  home:
+    .cache/saw/govern: "a file where the record's folder belongs\n"
+  folder:
+    repository:
+      - commit: {notes.txt: "x\n"}
+      - git: [config, filter.crypt.clean, git-crypt clean]
+  run: {argv: [govern, trust], tty: true, stdin: "y\n"}
+  compare: [stderr, exit, "records:govern*"]

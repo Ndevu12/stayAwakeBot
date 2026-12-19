@@ -2,6 +2,7 @@
 //! questions it asks the person at a terminal, and how to keep a folder's own git settings.
 
 pub mod editor_questions;
+pub mod keeping_settings;
 pub mod let_in_command;
 pub mod placing;
 

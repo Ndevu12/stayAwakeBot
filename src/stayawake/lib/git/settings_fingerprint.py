@@ -74,24 +74,24 @@ class Fingerprint:
         return next((entry[1] for entry in self.entries if entry[0] == HOOKS_FOLDER), None)
 
 
-def fingerprint(folder: str | Path) -> Fingerprint | str | None:
-    """Read the fingerprint of the repository a folder is in. Takes the folder. Returns it, None when
-    the folder is in no repository, or why it cannot be read."""
-    located = run(folder, _LOCATE)
+def fingerprint(folder: str | Path, named: dict | None = None) -> Fingerprint | str | None:
+    """Read the fingerprint of the repository a folder is in, under `named`, the variables a command
+    names its repository with (`GIT_DIR`, `GIT_WORK_TREE`, ...): the top of the working tree is the
+    one git names, also from outside that tree. Takes the folder and those variables. Returns it, None
+    when the folder is in no repository, or why it cannot be read."""
+    located = run(folder, _LOCATE, named=named)
     lines = (located.stdout or "").splitlines() if located is not None and located.returncode == 0 else []
     if len(lines) != 3:
         return None
     git_dir, common_dir, inside = lines
-    top = None
-    if inside == "true":
-        shown = run(folder, ["rev-parse", "--show-toplevel"])
-        top = (shown.stdout or "").splitlines()[0] if shown is not None and shown.returncode == 0 and shown.stdout else ""
-        if not top:
-            return f"the working tree of {folder} could not be found"
-    listed = run(folder, ["config", "--list", "--show-scope", "-z"])
+    shown = run(folder, ["rev-parse", "--show-toplevel"], named=named)
+    top = ((shown.stdout or "").splitlines() or [""])[0] if shown is not None and shown.returncode == 0 else ""
+    if inside == "true" and not top:
+        return f"the working tree of {folder} could not be found"
+    listed = run(folder, ["config", "--list", "--show-scope", "-z"], named=named)
     if listed is None or listed.returncode != 0:
         return f"the git settings of {folder} did not load"
-    return from_listing(listed.stdout or "", git_dir, common_dir, top)
+    return from_listing(listed.stdout or "", git_dir, common_dir, top or None)
 
 
 def from_listing(listing: str, git_dir: str, common_dir: str, top: str | None) -> Fingerprint | str:

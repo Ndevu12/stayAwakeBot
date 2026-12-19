@@ -2,6 +2,7 @@
 //! settings, its own hooks but saw's, and the files around them. Nothing in the folder is run.
 
 mod files;
+mod hooks_run_from;
 
 use std::cell::Cell;
 use std::fs;
@@ -37,6 +38,9 @@ pub struct Fingerprint {
     /// The folder to name it by: the top of its working tree, or its git directory without one.
     pub folder: PathBuf,
     pub entries: Vec<Vec<String>>,
+    /// Whether git, for this command, runs the hooks of the folder the entries cover: always but for
+    /// a relative hooks folder git resolves against another folder.
+    pub covers_the_hooks_git_runs: bool,
 }
 
 impl Fingerprint {
@@ -66,6 +70,11 @@ impl Fingerprint {
         }
         names
     }
+
+    /// Name the hooks folder whose files are in the fingerprint, none without one.
+    pub fn hooks_folder(&self) -> Option<&str> {
+        self.entries.iter().find(|entry| entry.first().is_some_and(|tag| tag == HOOKS_FOLDER)).and_then(|entry| entry.get(1)).map(String::as_str)
+    }
 }
 
 /// Read the fingerprint from git's listing of every setting with its scope and where the
@@ -87,6 +96,7 @@ pub fn from_listing(listing: &[u8], found: &Found, environ: &Environment) -> Res
         }
     }
     let named_by_a_setting = hooks_setting.is_some();
+    let covers_the_hooks_git_runs = hooks_run_from::covers_the_hooks_git_runs(hooks_setting.as_ref().map(|(_, value)| value.as_str()), found, environ);
     let folder = own_hooks_folder(hooks_setting, found, environ);
     let budget = Cell::new(0);
     if let Some(folder) = &folder {
@@ -104,7 +114,7 @@ pub fn from_listing(listing: &[u8], found: &Found, environ: &Environment) -> Res
     entries.sort();
     entries.dedup();
     let folder = found.top.clone().unwrap_or_else(|| found.git_dir.clone());
-    Ok(Fingerprint { repository: paths::real_path(&found.common_dir), folder, entries })
+    Ok(Fingerprint { repository: paths::real_path(&found.common_dir), folder, entries, covers_the_hooks_git_runs })
 }
 
 /// Tell whether a setting's value starts a program, by its rule and key.

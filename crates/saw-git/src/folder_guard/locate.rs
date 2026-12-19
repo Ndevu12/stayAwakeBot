@@ -18,12 +18,16 @@ pub fn repository(git: &Git, place: &Path, command: &TypedCommand, environ: &Env
 }
 
 /// Where the repository a command acts on lies: its git directory, its common directory and the top
-/// of its working tree, none without one.
+/// of the working tree git names for it, also from outside that tree, none without one.
 #[derive(Debug, Clone)]
 pub struct Found {
     pub git_dir: PathBuf,
     pub common_dir: PathBuf,
     pub top: Option<PathBuf>,
+    /// Whether the command runs inside that working tree.
+    pub inside_the_work_tree: bool,
+    /// The folder the command runs in.
+    pub place: PathBuf,
 }
 
 /// Find where the repository a command acts on lies, None for no repository, or the reason the
@@ -87,8 +91,9 @@ fn locate(git: &Git, place: &Path, command: &TypedCommand) -> Result<Found, &'st
     if alternates.split(PATH_LIST_SEPARATOR).filter(|entry| !entry.is_empty()).any(|entry| !Path::new(entry).is_absolute()) {
         return Err("the object directories the command names cannot be read");
     }
-    let top = (lines[2] == "true").then(|| PathBuf::from(&top));
-    Ok(Found { git_dir: PathBuf::from(&lines[0]), common_dir: PathBuf::from(&lines[1]), top })
+    let top = (!top.is_empty()).then(|| PathBuf::from(&top));
+    let inside_the_work_tree = lines[2] == "true";
+    Ok(Found { git_dir: PathBuf::from(&lines[0]), common_dir: PathBuf::from(&lines[1]), top, inside_the_work_tree, place: place.to_path_buf() })
 }
 
 /// List the reads that find the command's repository: one that answers all at once inside a working

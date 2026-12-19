@@ -9,7 +9,7 @@ pub mod prepare;
 mod restore;
 mod standin_program;
 mod status;
-mod trust;
+pub mod trust;
 mod uninstall;
 mod verdict;
 
