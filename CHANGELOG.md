@@ -14,6 +14,10 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build runs `saw govern trust`: it shows the programs a repository's own git settings start,
+  asks whether to keep them, and keeps or forgets them in the same words and record as before. Settings
+  kept for a repository cover only the hooks git runs for the command: a command run from outside the
+  repository's working tree runs without them.
 - The Rust build checks a governed update with `saw govern prepare`: it holds, asks about or readies
   the update in the same words and with the same records as before.
 - The Rust build runs `saw mcp` itself: an editor's agent gets the same answers as before, with no

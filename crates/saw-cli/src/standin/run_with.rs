@@ -35,7 +35,8 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
         Ok(Some(found)) => {
             let digest = found.digest();
             let recorded = recorded_for(&environ, &found.repository);
-            if recorded.keeps(&digest) || kept_when_asked(&found, &digest, &recorded, &folder, &environ) {
+            let kept = found.covers_the_hooks_git_runs && recorded.keeps(&digest);
+            if kept || kept_when_asked(&found, &digest, &recorded, &folder, &environ) {
                 return Ok(RunWith::default());
             }
         }
@@ -44,14 +45,13 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
     guard_by(&reads(), &folder, args, &environ)
 }
 
-/// Ask the person at a terminal, through `saw govern trust`, about settings no one answered no to,
-/// or say how to keep them: once per fingerprint to a terminal not asked, else each time. Tell whether
-/// the operator kept exactly these settings.
+/// Ask a person at a terminal, through `saw govern trust`, about settings whose hooks git runs and no
+/// one answered no to, or say how to keep them, once per fingerprint unasked. Tell whether they are kept.
 fn kept_when_asked(found: &Fingerprint, digest: &str, recorded: &Recorded, folder: &Path, environ: &Environment) -> bool {
     let inside = fs::canonicalize(folder).ok().is_some_and(|here| here.starts_with(&found.folder));
     let named_folder = (!inside).then(|| found.folder.to_string_lossy().into_owned());
     let in_person = attended() && output_is_terminal();
-    let Some(saw) = real_saw().filter(|_| !recorded.declined(digest) && in_person) else {
+    let Some(saw) = real_saw().filter(|_| found.covers_the_hooks_git_runs && !recorded.declined(digest) && in_person) else {
         let errors_at_a_terminal = io::stderr().is_terminal();
         let told_before = !in_person && errors_at_a_terminal && recorded.told(digest);
         if told_before {
