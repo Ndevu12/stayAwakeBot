@@ -53,3 +53,66 @@ fn a_kept_folder_outlives_the_run_and_the_run_folder_does_not() {
     assert!(kept.is_dir());
     assert!(!root.exists());
 }
+
+/// Storage that keeps files in memory under one folder and on disk everywhere else.
+struct MemoryUnder(std::path::PathBuf);
+
+impl saw_platform::files::storage_reads::StorageReads for MemoryUnder {
+    fn available_bytes(&self, _folder: &std::path::Path) -> Option<u64> {
+        Some(1 << 40)
+    }
+
+    fn is_memory_backed(&self, folder: &std::path::Path) -> Option<bool> {
+        Some(folder.starts_with(&self.0))
+    }
+
+    fn available_memory_bytes(&self) -> Option<u64> {
+        Some(1 << 30)
+    }
+}
+
+/// Make a run whose temporary folder is in a sandbox, with a disk folder and storage that keeps files in memory under one folder.
+fn run_with_memory_under(sandbox: &Isolated, memory_under: &str, disk: &str) -> (Scratch, std::path::PathBuf, std::path::PathBuf) {
+    let temp = sandbox.folder("temp").unwrap();
+    let disk = sandbox.root().join(disk);
+    let run = Scratch::new(temp.clone(), sandbox.root().join("kept"))
+        .with_disk_folder(disk.clone())
+        .reading_storage_with(Arc::new(MemoryUnder(sandbox.root().join(memory_under))));
+    (run, temp, disk)
+}
+
+#[test]
+fn a_large_folder_goes_to_disk_when_the_temporary_folder_is_memory_and_is_released() {
+    let sandbox = Isolated::new("off-memory").unwrap();
+    let (run, _temp, disk) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
+    let made = run.new_dir_off_memory("a copy", &[&sandbox.root().join("repo")]).unwrap();
+    assert_eq!(made.parent(), Some(disk.as_path()));
+    assert!(made.file_name().unwrap().to_string_lossy().starts_with(ROOT_PREFIX));
+    assert_eq!(run.release(), Vec::<String>::new());
+    assert!(!made.exists());
+    assert_eq!(fs::read_dir(&disk).unwrap().count(), 0);
+}
+
+#[test]
+fn a_large_folder_stays_in_a_temporary_folder_on_disk() {
+    let sandbox = Isolated::new("on-disk").unwrap();
+    let (run, temp, disk) = run_with_memory_under(&sandbox, "elsewhere", "cache/saw/scratch");
+    let made = run.new_dir_off_memory("a copy", &[]).unwrap();
+    assert!(made.starts_with(&temp));
+    assert!(!disk.exists());
+    assert_eq!(run.release(), Vec::<String>::new());
+}
+
+#[test]
+fn a_disk_folder_inside_an_avoided_folder_or_in_memory_is_not_used() {
+    let sandbox = Isolated::new("avoided").unwrap();
+    let (run, temp, disk) = run_with_memory_under(&sandbox, "temp", "repo/.cache/saw/scratch");
+    let made = run.new_dir_off_memory("a copy", &[&sandbox.root().join("repo")]).unwrap();
+    assert!(made.starts_with(&temp));
+    assert!(!sandbox.root().join("repo").exists());
+    let (in_memory, temp, _) = run_with_memory_under(&sandbox, "", "cache/saw/scratch");
+    assert!(in_memory.new_dir_off_memory("a copy", &[]).unwrap().starts_with(&temp));
+    assert_eq!(run.release(), Vec::<String>::new());
+    assert_eq!(in_memory.release(), Vec::<String>::new());
+    assert!(!disk.exists());
+}

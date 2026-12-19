@@ -70,6 +70,8 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
+  your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead.
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
 - The Rust build's hooks leave your global git settings file untouched when nothing in it would change.
 - A relative `signatures_path` in your config is now read from the config's own folder, never from
