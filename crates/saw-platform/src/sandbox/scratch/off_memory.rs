@@ -4,21 +4,15 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use std::sync::atomic::Ordering;
-
-use super::gone_runs::write_run_record;
-use super::{Area, ROOT_PREFIX, Scratch, make_private_folder_in_place, make_unique_folder, slug};
+use super::{Scratch, make_private_folder_in_place};
 
 impl Scratch {
     /// Make a folder in saw's disk folder when this run's root keeps files in memory and that folder lies outside every avoided one, else under the root.
     pub fn new_dir_off_memory(&self, purpose: &str, avoiding: &[&Path]) -> io::Result<PathBuf> {
-        let Some(disk) = self.disk_folder_for(avoiding) else {
-            return self.new_dir(purpose, None);
-        };
-        let made = make_unique_folder(&disk, &format!("{ROOT_PREFIX}{}-", slug(purpose)))?;
-        write_run_record(&made);
-        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: false });
-        Ok(made)
+        if let Some(made) = self.disk_folder_for(avoiding).and_then(|disk| self.disk_run_folder(&disk, purpose)) {
+            return Ok(made);
+        }
+        self.new_dir(purpose, None)
     }
 
     /// Give saw's disk folder when the run's root is in memory and that folder is on disk outside every avoided folder.
@@ -30,11 +24,31 @@ impl Scratch {
             return None;
         }
         make_private_folder_in_place(&resolved).ok()?;
-        owned_alone(&resolved).then_some(())?;
-        if !self.disk_folder_swept.swap(true, Ordering::Relaxed) {
-            remove_gone_runs_of_system(&resolved);
-        }
         (self.storage.is_memory_backed(&resolved) == Some(false)).then_some(resolved)
+    }
+
+    /// Make a locked run folder in the held disk folder when this account alone may write there, removing gone runs' folders first once a run.
+    #[cfg(unix)]
+    fn disk_run_folder(&self, disk: &Path, purpose: &str) -> Option<PathBuf> {
+        use super::disk_runs::{machine_id, make_run_folder, remove_gone_runs};
+        use super::{Area, ROOT_PREFIX, slug};
+        let held = crate::sandbox::write::hold(disk).ok()?;
+        let uid = super::user_id()?;
+        held.owned_alone_by(uid).ok().filter(|alone| *alone)?;
+        if !self.disk_folder_swept.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            if let Some(machine) = machine_id() {
+                remove_gone_runs(&held, disk, uid, &machine);
+            }
+        }
+        let made = make_run_folder(&held, disk, &format!("{ROOT_PREFIX}{}-", slug(purpose))).ok()?;
+        self.hold(Area { path: made.path.clone(), purpose: purpose.to_string(), teardown: None, kept: false, lock: Some(made.lock) });
+        Some(made.path)
+    }
+
+    /// Make no run folder on disk on this system.
+    #[cfg(not(unix))]
+    fn disk_run_folder(&self, _disk: &Path, _purpose: &str) -> Option<PathBuf> {
+        None
     }
 }
 
@@ -55,30 +69,4 @@ fn resolved(path: &Path) -> PathBuf {
             _ => return absolute,
         }
     }
-}
-
-/// Remove the folders of gone runs in saw's disk folder, judged against this run's own account, boot and namespace.
-#[cfg(unix)]
-fn remove_gone_runs_of_system(disk: &Path) {
-    use super::gone_runs::{ThisRun, remove_gone_runs, system_run_process};
-    if let Some(this_run) = ThisRun::of_system() {
-        remove_gone_runs(disk, &this_run, &system_run_process);
-    }
-}
-
-/// Remove nothing: no folder of a gone run is judged on this system.
-#[cfg(not(unix))]
-fn remove_gone_runs_of_system(_disk: &Path) {}
-
-/// Tell whether a folder belongs to this account and no other account may write in it.
-#[cfg(unix)]
-fn owned_alone(folder: &Path) -> bool {
-    let held = crate::sandbox::write::hold(folder);
-    super::user_id().is_some_and(|uid| held.is_ok_and(|held| held.owned_alone_by(uid).unwrap_or(false)))
-}
-
-/// Tell whether a folder belongs to this account alone: taken as given on this system.
-#[cfg(not(unix))]
-fn owned_alone(_folder: &Path) -> bool {
-    true
 }

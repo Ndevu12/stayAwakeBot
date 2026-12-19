@@ -11,7 +11,8 @@ use crate::env::Environment;
 use crate::files::storage_reads::{StorageReads, SystemStorage};
 
 mod destination;
-pub mod gone_runs;
+#[cfg(unix)]
+pub mod disk_runs;
 mod off_memory;
 mod on_a_filesystem;
 
@@ -27,6 +28,9 @@ struct Area {
     purpose: String,
     teardown: Option<Teardown>,
     kept: bool,
+    /// The lock the run holds on a disk run folder until the area is removed.
+    #[allow(dead_code)]
+    lock: Option<std::fs::File>,
 }
 
 /// One run's folder and the areas it made in it.
@@ -169,7 +173,7 @@ impl Scratch {
     /// the path.
     pub fn new_dir(&self, purpose: &str, teardown: Option<Teardown>) -> io::Result<PathBuf> {
         let made = make_unique_folder(&self.base(&[&slug(purpose)])?, "tmp")?;
-        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown, kept: false });
+        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown, kept: false, lock: None });
         Ok(made)
     }
 
@@ -179,7 +183,7 @@ impl Scratch {
         let base = self.kept_reports.join(slug(purpose));
         make_private_folder_in_place(&base)?;
         let made = make_unique_folder(&base, &local_stamp())?;
-        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: true });
+        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: true, lock: None });
         Ok(made)
     }
 
@@ -199,7 +203,7 @@ impl Scratch {
                 Ok(_) => {
                     #[cfg(unix)]
                     fs::set_permissions(&candidate, std::os::unix::fs::PermissionsExt::from_mode(mode))?;
-                    self.hold(Area { path: candidate.clone(), purpose: purpose.to_string(), teardown: None, kept: false });
+                    self.hold(Area { path: candidate.clone(), purpose: purpose.to_string(), teardown: None, kept: false, lock: None });
                     return Ok(candidate);
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,

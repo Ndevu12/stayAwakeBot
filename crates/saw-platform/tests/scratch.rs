@@ -10,6 +10,7 @@ use std::sync::atomic::Ordering;
 
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::scratch::*;
+use saw_platform::sandbox::scratch::disk_runs;
 
 #[test]
 fn a_folder_that_denies_removal_is_reopened_and_removed() {
@@ -117,38 +118,26 @@ fn a_disk_folder_inside_an_avoided_folder_or_in_memory_is_not_used() {
     assert!(!disk.exists());
 }
 
-/// Make a run folder in a disk scratch folder holding a record.
-fn run_folder(disk: &std::path::Path, name: &str, record: &str) -> std::path::PathBuf {
+/// Make a run folder in a disk scratch folder holding a record and, when asked, a lock file.
+fn run_folder(disk: &std::path::Path, name: &str, record: &str, with_lock: bool) -> std::path::PathBuf {
     let folder = disk.join(format!("{ROOT_PREFIX}{name}"));
     fs::create_dir_all(folder.join("objects.git")).unwrap();
     fs::write(folder.join(RECORD), record).unwrap();
+    if with_lock {
+        fs::write(folder.join(disk_runs::LOCK_FILE), b"").unwrap();
+    }
     folder
 }
 
-/// Give a record naming a process, an account, a start time, a boot and a process id namespace.
-fn record(pid: u32, uid: u32, start_time: i64, boot_id: &str, pid_namespace: u64) -> String {
-    format!("{{\"version\": 1, \"pid\": {pid}, \"uid\": {uid}, \"start_time\": {start_time}, \"boot_id\": \"{boot_id}\", \"pid_namespace\": {pid_namespace}}}")
+/// Give a record naming a process, an account and a machine.
+fn record(pid: u32, uid: u32, machine: &str) -> String {
+    format!("{{\"version\": 2, \"pid\": {pid}, \"uid\": {uid}, \"machine_id\": \"{machine}\"}}")
 }
 
-/// Give this account in boot "boot-a" and namespace 7.
-fn this_run() -> saw_platform::sandbox::scratch::gone_runs::ThisRun {
-    saw_platform::sandbox::scratch::gone_runs::ThisRun { uid: saw_platform::account::user_id(), boot_id: "boot-a".to_string(), pid_namespace: 7 }
-}
-
-/// Say process 100 is gone, 200 started at 7, 300 started at 9, and nothing of the rest.
-fn processes(pid: u32) -> saw_platform::sandbox::scratch::gone_runs::RunProcess {
-    use saw_platform::sandbox::scratch::gone_runs::RunProcess;
-    match pid {
-        100 => RunProcess::Gone,
-        200 => RunProcess::StartedAt(7),
-        300 => RunProcess::StartedAt(9),
-        _ => RunProcess::Unknown,
-    }
-}
-
-/// Give the names of the run folders a sweep of a folder removes, sorted.
-fn swept(disk: &std::path::Path, this_run: &saw_platform::sandbox::scratch::gone_runs::ThisRun) -> Vec<String> {
-    let mut removed: Vec<String> = saw_platform::sandbox::scratch::gone_runs::remove_gone_runs(disk, this_run, &processes)
+/// Give the names of the run folders a sweep of a disk folder by this account on machine "machine-a" removes, sorted.
+fn swept(disk: &std::path::Path, uid: u32) -> Vec<String> {
+    let held = saw_platform::sandbox::write::hold(disk).unwrap();
+    let mut removed: Vec<String> = disk_runs::remove_gone_runs(&held, disk, uid, "machine-a")
         .into_iter()
         .map(|name| name.to_string_lossy().trim_start_matches(ROOT_PREFIX).to_string())
         .collect();
@@ -156,42 +145,53 @@ fn swept(disk: &std::path::Path, this_run: &saw_platform::sandbox::scratch::gone
     removed
 }
 
-/// Give a pid no process holds now, the highest free one below the system's limit.
-#[cfg(target_os = "linux")]
-fn gone_pid() -> u32 {
-    let most: u32 = fs::read_to_string("/proc/sys/kernel/pid_max").unwrap().trim().parse().unwrap();
-    (2..most).rev().find(|pid| !std::path::Path::new(&format!("/proc/{pid}")).exists()).unwrap()
+/// Start a program that holds a run folder's lock until it is killed, and wait until it holds it.
+fn lock_holder(run: &std::path::Path) -> saw_platform::programs::streaming::Streaming {
+    let lock = run.join(disk_runs::LOCK_FILE);
+    let invocation = saw_platform::programs::Invocation {
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), format!("exec flock -o '{}' sleep 30", lock.display())],
+        env: std::collections::BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]),
+        timeout: std::time::Duration::from_secs(60),
+        ..saw_platform::programs::Invocation::default()
+    };
+    let holder = saw_platform::programs::streaming::start(&invocation).unwrap();
+    let probe = fs::File::open(&lock).unwrap();
+    for _ in 0..500 {
+        if matches!(probe.try_lock(), Err(fs::TryLockError::WouldBlock)) {
+            return holder;
+        }
+        let _ = probe.unlock();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the lock was never taken");
 }
 
 #[test]
-fn only_the_folders_of_gone_runs_of_this_account_and_namespace_are_removed() {
+fn a_run_folder_is_removed_only_when_no_run_holds_its_lock_and_this_machine_made_it() {
     let sandbox = Isolated::new("gone-runs").unwrap();
     let disk = sandbox.folder("cache/saw/scratch").unwrap();
     let uid = saw_platform::account::user_id();
-    run_folder(&disk, "dead", &record(100, uid, 5, "boot-a", 7));
-    run_folder(&disk, "reused", &record(300, uid, 7, "boot-a", 7));
-    run_folder(&disk, "earlier-boot", &record(200, uid, 7, "boot-old", 7));
-    let mut kept = vec![
-        run_folder(&disk, "live", &record(200, uid, 7, "boot-a", 7)),
-        run_folder(&disk, "other-namespace", &record(100, uid, 5, "boot-a", 8)),
-        run_folder(&disk, "foreign", &record(100, uid + 1, 5, "boot-a", 7)),
-        run_folder(&disk, "corrupt", "{\"pid\": 100, \"uid\": "),
-        run_folder(&disk, "unstarted", &format!("{{\"pid\": 200, \"uid\": {uid}, \"boot_id\": \"boot-a\", \"pid_namespace\": 7}}")),
-        run_folder(&disk, "unbooted", &format!("{{\"pid\": 100, \"uid\": {uid}, \"start_time\": 5, \"pid_namespace\": 7}}")),
-        run_folder(&disk, "shared", &record(100, uid, 5, "boot-a", 7)),
+    run_folder(&disk, "dead", &record(100, uid, "machine-a"), true);
+    let live_elsewhere = run_folder(&disk, "live-in-another-namespace", &record(1, uid, "machine-a"), true);
+    let holder = lock_holder(&live_elsewhere);
+    let kept = [
+        live_elsewhere.clone(),
+        run_folder(&disk, "another-machine", &record(100, uid, "machine-b"), true),
+        run_folder(&disk, "no-lock", &record(100, uid, "machine-a"), false),
+        run_folder(&disk, "foreign", &record(100, uid + 1, "machine-a"), true),
+        run_folder(&disk, "corrupt", "{\"uid\": ", true),
+        run_folder(&disk, "shared", &record(100, uid, "machine-a"), true),
     ];
-    fs::set_permissions(&kept[6], fs::Permissions::from_mode(0o770)).unwrap();
-    let unnamed = disk.join("other-dead");
-    fs::rename(run_folder(&disk, "x", &record(100, uid, 5, "boot-a", 7)), &unnamed).unwrap();
-    kept.push(unnamed);
-    let outside = run_folder(&sandbox.folder("outside").unwrap(), "target", &record(100, uid, 5, "boot-a", 7));
+    fs::set_permissions(&kept[5], fs::Permissions::from_mode(0o770)).unwrap();
+    let outside = run_folder(&sandbox.folder("outside").unwrap(), "target", &record(100, uid, "machine-a"), true);
     std::os::unix::fs::symlink(&outside, disk.join(format!("{ROOT_PREFIX}link"))).unwrap();
-    kept.push(outside);
-    assert_eq!(swept(&disk, &this_run()), vec!["dead", "earlier-boot", "reused"]);
-    for folder in &kept {
+    assert_eq!(swept(&disk, uid), vec!["dead"]);
+    for folder in kept.iter().chain([&outside]) {
         assert!(folder.join(RECORD).exists(), "{}", folder.display());
     }
-    assert!(fs::symlink_metadata(disk.join(format!("{ROOT_PREFIX}link"))).is_ok());
+    drop(holder);
+    assert_eq!(swept(&disk, uid), vec!["live-in-another-namespace"]);
 }
 
 #[test]
@@ -201,12 +201,13 @@ fn a_gone_runs_folder_is_removed_without_touching_what_a_link_in_it_names() {
     let victim = sandbox.folder("victim").unwrap();
     fs::write(victim.join("kept.txt"), b"mine").unwrap();
     fs::set_permissions(&victim, fs::Permissions::from_mode(0o750)).unwrap();
-    let dead = run_folder(&disk, "dead", &record(100, saw_platform::account::user_id(), 5, "boot-a", 7));
+    let uid = saw_platform::account::user_id();
+    let dead = run_folder(&disk, "dead", &record(100, uid, "machine-a"), true);
     let shut = dead.join("objects.git").join("shut");
     fs::create_dir_all(&shut).unwrap();
     std::os::unix::fs::symlink(&victim, shut.join("victim")).unwrap();
     fs::set_permissions(&shut, fs::Permissions::from_mode(0o555)).unwrap();
-    assert_eq!(swept(&disk, &this_run()), vec!["dead"]);
+    assert_eq!(swept(&disk, uid), vec!["dead"]);
     assert!(!dead.exists());
     assert_eq!(fs::metadata(&victim).unwrap().permissions().mode() & 0o7777, 0o750);
     assert_eq!(fs::read(victim.join("kept.txt")).unwrap(), b"mine");
@@ -217,41 +218,45 @@ fn a_scratch_folder_another_account_may_write_or_owns_is_not_swept() {
     let sandbox = Isolated::new("gone-runs-shared").unwrap();
     let disk = sandbox.folder("cache/saw/scratch").unwrap();
     let uid = saw_platform::account::user_id();
-    let dead = run_folder(&disk, "dead", &record(100, uid, 5, "boot-a", 7));
+    let dead = run_folder(&disk, "dead", &record(100, uid, "machine-a"), true);
     fs::set_permissions(&disk, fs::Permissions::from_mode(0o770)).unwrap();
-    assert_eq!(swept(&disk, &this_run()), Vec::<String>::new());
+    assert_eq!(swept(&disk, uid), Vec::<String>::new());
     fs::set_permissions(&disk, fs::Permissions::from_mode(0o700)).unwrap();
-    let foreign = run_folder(&disk, "foreign", &record(100, uid + 1, 5, "boot-a", 7));
-    let elsewhere = saw_platform::sandbox::scratch::gone_runs::ThisRun { uid: uid + 1, ..this_run() };
-    assert_eq!(swept(&disk, &elsewhere), Vec::<String>::new());
+    let foreign = run_folder(&disk, "foreign", &record(100, uid + 1, "machine-a"), true);
+    assert_eq!(swept(&disk, uid + 1), Vec::<String>::new());
     assert!(dead.exists() && foreign.exists());
 }
 
-#[cfg(target_os = "linux")]
 #[test]
-fn the_system_tells_a_gone_process_from_a_running_one() {
-    use saw_platform::sandbox::scratch::gone_runs::{RunProcess, system_run_process};
-    assert!(matches!(system_run_process(saw_platform::programs::process_id()), RunProcess::StartedAt(_)));
-    assert_eq!(system_run_process(gone_pid()), RunProcess::Gone);
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn a_new_run_removes_a_gone_runs_disk_folder_and_records_its_own() {
-    use saw_platform::sandbox::scratch::gone_runs::ThisRun;
-    let sandbox = Isolated::new("sweeps-gone-runs").unwrap();
+fn a_killed_run_is_removed_by_the_next_run_and_a_new_run_locks_its_own() {
+    let sandbox = Isolated::new("sweeps-killed-runs").unwrap();
     let (run, _temp, disk) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
-    let this_run = ThisRun::of_system().unwrap();
-    let gone = run_folder(&disk, "a-copy-gone", &record(gone_pid(), this_run.uid, 1, &this_run.boot_id, this_run.pid_namespace));
+    fs::create_dir_all(&disk).unwrap();
+    let machine = disk_runs::machine_id().expect("this machine has an identity");
+    let killed = run_folder(&disk, "a-copy-killed", &record(1, saw_platform::account::user_id(), &machine), true);
+    drop(lock_holder(&killed));
     let made = run.new_dir_off_memory("a copy", &[]).unwrap();
-    assert!(!gone.exists());
-    let written = fs::read_to_string(made.join(RECORD)).unwrap();
-    for field in [format!("\"pid\": {}", saw_platform::programs::process_id()), "\"start_time\"".to_string(), "\"boot_id\"".to_string(), "\"pid_namespace\"".to_string()] {
-        assert!(written.contains(&field), "{written}");
-    }
+    assert!(!killed.exists());
+    assert!(fs::read_to_string(made.join(RECORD)).unwrap().contains(&machine));
+    let probe = fs::File::open(made.join(disk_runs::LOCK_FILE)).unwrap();
+    assert!(matches!(probe.try_lock(), Err(fs::TryLockError::WouldBlock)));
     let (later, _, _) = run_with_memory_under(&sandbox, "temp", "cache/saw/scratch");
     later.new_dir_off_memory("a copy", &[]).unwrap();
     assert!(made.join(RECORD).exists());
     assert_eq!(later.release(), Vec::<String>::new());
     assert_eq!(run.release(), Vec::<String>::new());
+}
+
+#[test]
+fn a_run_folder_is_made_in_the_held_folder_even_when_its_path_is_swapped() {
+    let sandbox = Isolated::new("swapped-disk").unwrap();
+    let disk = sandbox.folder("cache/saw/scratch").unwrap();
+    let held = saw_platform::sandbox::write::hold(&disk).unwrap();
+    let moved = sandbox.root().join("cache/saw/moved");
+    fs::rename(&disk, &moved).unwrap();
+    fs::create_dir(&disk).unwrap();
+    fs::set_permissions(&disk, fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(disk_runs::make_run_folder(&held, &disk, &format!("{ROOT_PREFIX}a-copy-")).is_err());
+    assert_eq!(fs::read_dir(&disk).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(&moved).unwrap().count(), 0);
 }

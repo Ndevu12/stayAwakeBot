@@ -47,6 +47,21 @@ impl Folder {
         Ok(Folder(open_at(self.0.as_raw_fd(), &c_name(name)?, libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW, 0)?))
     }
 
+    /// Create a new file in this folder by its name, refusing a link or an entry already there.
+    pub fn create_file(&self, name: &OsStr, mode: u32) -> io::Result<File> {
+        let flags = libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW;
+        Ok(File::from(open_at(self.0.as_raw_fd(), &c_name(name)?, flags, mode as libc::c_uint)?))
+    }
+
+    /// Open a regular file in this folder for reading by its name, refusing a link or anything but a regular file.
+    pub fn open_regular_file(&self, name: &OsStr) -> io::Result<File> {
+        let fd = open_at(self.0.as_raw_fd(), &c_name(name)?, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK, 0)?;
+        if !is_kind(&stat_of(fd.as_raw_fd())?, libc::S_IFREG) {
+            return Err(io::Error::other(format!("{} is not a regular file", name.to_string_lossy())));
+        }
+        Ok(File::from(fd))
+    }
+
     /// Name the device this folder is on.
     pub fn device(&self) -> io::Result<u64> {
         Ok(stat_of(self.0.as_raw_fd())?.st_dev as u64)
