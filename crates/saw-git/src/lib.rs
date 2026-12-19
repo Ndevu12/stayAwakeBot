@@ -18,6 +18,7 @@ pub mod governed;
 pub mod history;
 pub mod history_tips;
 pub mod hook_folders;
+pub mod hook_managers;
 pub mod hook_scripts;
 pub mod hook_settings;
 pub mod inside_a_repository;

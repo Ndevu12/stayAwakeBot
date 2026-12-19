@@ -19,3 +19,4 @@ pub mod sarif;
 pub mod target_line;
 pub mod terminal;
 pub(crate) mod words;
+pub use words::described;

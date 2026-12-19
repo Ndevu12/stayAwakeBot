@@ -33,6 +33,8 @@ pub struct HeldDecision {
     pub confirm: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub type_to_confirm: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub let_in_later: Option<Vec<String>>,
 }
 
 /// The way through an update saw could not check.

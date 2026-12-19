@@ -5,7 +5,7 @@ pub mod classify;
 mod install;
 pub mod let_in;
 pub mod placement;
-mod prepare;
+pub mod prepare;
 mod restore;
 mod standin_program;
 mod status;

@@ -14,6 +14,8 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build checks a governed update with `saw govern prepare`: it holds, asks about or readies
+  the update in the same words and with the same records as before.
 - The Rust build runs `saw mcp` itself: an editor's agent gets the same answers as before, with no
   separate program to install beside `saw`.
 - The Rust build reminds you before every command but `saw watch` when the watcher has found something
@@ -73,6 +75,9 @@ reader, not the mechanism or the weakness it closed.
 - The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
   your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead,
   and the next scan removes a copy that a stopped scan left there.
+- The Rust build's history scan now catches a worm payload a merge writes into a file it renames, or
+  into a file that one side held as a submodule or a symbolic link, which `saw scan --history` on main
+  reports clean.
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
 - The Rust build's hooks leave your global git settings file untouched when nothing in it would change.
 - A relative `signatures_path` in your config is now read from the config's own folder, never from
