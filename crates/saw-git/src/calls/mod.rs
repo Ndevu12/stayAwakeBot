@@ -57,11 +57,12 @@ pub struct Shape {
     saw_settings: bool,
     commands_repository: bool,
     typed: bool,
+    private_index: bool,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false, private_index: false }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -90,6 +91,10 @@ impl Shape {
 
     const fn fed(self, feed: Feed) -> Shape {
         Shape { feed, ..self }
+    }
+
+    const fn on_a_private_index(self) -> Shape {
+        Shape { private_index: true, ..self }
     }
 
     const fn given_saw_settings(self) -> Shape {
@@ -132,6 +137,11 @@ impl Shape {
     /// What the call reads on its input.
     pub fn feed(&self) -> Feed {
         self.feed
+    }
+
+    /// Whether the call writes only an index its environment names.
+    pub fn needs_a_private_index(&self) -> bool {
+        self.private_index
     }
 
     /// Whether the call takes the settings saw gives it through its environment.

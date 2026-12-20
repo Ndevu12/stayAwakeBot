@@ -40,12 +40,26 @@ impl Scanning<'_> {
     /// Scan the files an update brought as they land, and set aside each finding the folder had
     /// before it at `folder` on disk or in `base`, the commit saw last let in.
     pub fn arrived(&self, root: &Path, landing: &BlobCopies, paths: &[Vec<u8>], base: &str, folder: Option<&Path>, generated_at: String) -> Result<Arrived, OutOfTime> {
-        let mut found = self.copies(landing)?;
+        self.arrived_with(root, &[(landing, paths)], base, folder, generated_at)
+    }
+
+    /// Scan the files an update brought as they land and each other version of files it brings,
+    /// given as (copies, paths), setting aside what the folder had before each.
+    pub fn arrived_with(&self, root: &Path, sides: &[(&BlobCopies, &[Vec<u8>])], base: &str, folder: Option<&Path>, generated_at: String) -> Result<Arrived, OutOfTime> {
         let mut already = Vec::new();
-        if !found.findings.is_empty() && (!base.is_empty() || folder.is_some()) {
-            let before = self.before(root, base, folder, paths)?;
-            already = set_aside_already_there(&mut found, &before);
+        let mut result: Option<ScanResult> = None;
+        for (copies, paths) in sides {
+            let mut found = self.copies(copies)?;
+            if !found.findings.is_empty() && (!base.is_empty() || folder.is_some()) {
+                let before = self.before(root, base, folder, paths)?;
+                already.extend(set_aside_already_there(&mut found, &before));
+            }
+            result = Some(match result {
+                None => found,
+                Some(earlier) => joined(earlier, found),
+            });
         }
+        let found = result.ok_or(OutOfTime)?;
         let report = ScanReport { generated_at, results: vec![found] };
         let code = if report.any_infected() { FINDINGS } else if report.any_error() { INCOMPLETE } else { CLEAN };
         let mut already_there: Vec<Finding> = Vec::new();
