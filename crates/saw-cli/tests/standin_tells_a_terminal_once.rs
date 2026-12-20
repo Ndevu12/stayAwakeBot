@@ -87,9 +87,6 @@ impl Repository {
         kept_settings::record_path(&Stores::new(&environment)).with_file_name("told-settings.json")
     }
 
-    fn asked_saw(&self) -> String {
-        std::fs::read_to_string(self.dir.join("saw.log")).unwrap_or_default()
-    }
 
 }
 
@@ -135,9 +132,9 @@ fn a_person_at_a_terminal_is_still_asked_after_a_captured_caller_was_told() {
     let repository = Repository::new("standin-told-terminal");
     assert!(told(&repository.captured(&["status", "--short"])));
     for _ in 0..2 {
-        std::fs::remove_file(repository.dir.join("saw.log")).ok();
-        repository.at_a_terminal("status --short");
-        assert!(repository.asked_saw().contains("govern trust"), "the person at the terminal was not asked: {:?}", repository.asked_saw());
+        let done = repository.at_a_terminal("status --short");
+        let shown = String::from_utf8_lossy(&done.stdout).into_owned() + &done.said();
+        assert!(shown.contains("Keep them for this folder?"), "the person at the terminal was not asked: {shown:?}");
     }
 }
 
