@@ -10,7 +10,7 @@ use std::path::Path;
 use saw_domains::govern::kept_settings::{self, Recorded};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Pin, RunWith};
+use saw_git::folder_guard::{fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Judged, Place, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{ran_without_settings_saw_cannot_check, ran_without_the_settings, trust_command};
@@ -24,40 +24,48 @@ const CANNOT_BE_CHECKED: &str = "cannot be checked: ";
 /// Decide how to run a git command directly with the real git, asking a person at a terminal once
 /// about settings saw was not told to keep. Gives why saw cannot vouch for running it directly.
 pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
-    let folder = env::current_dir().map_err(|error| format!("the current folder cannot be read: {error}"))?;
+    let typed = env::current_dir().map_err(|error| format!("the current folder cannot be read: {error}"))?;
+    let Some(place) = Place::of(&typed, args) else { return judged_in(real, &typed, args) };
+    let mut run_with = judged_in(real, &place.folder, &place.args)?;
+    run_with.pin = Some(place.pinned(run_with.judged.as_ref())?);
+    Ok(run_with)
+}
+
+/// Decide how to run a git command started in a folder.
+fn judged_in(real: &Path, folder: &Path, args: &[String]) -> Result<RunWith, String> {
     let environ = environment();
     let (left, _taken) = take_environment(&environ);
     let reads = || Reads::new(&left).running(real);
-    if let Some(pin) = starts_no_program_in(&reads(), &folder, args, &environ) {
-        return Ok(as_typed_on(pin));
+    if let Some(judged) = starts_no_program_in(&reads(), folder, args, &environ) {
+        return Ok(as_typed_on(judged));
     }
-    match fingerprint_pinned(&reads(), &folder, args, &environ) {
+    match fingerprint_pinned(&reads(), folder, args, &environ) {
         Ok(None) => return Ok(RunWith::default()),
-        Ok(Some((found, pin))) if found.is_empty() => return Ok(as_typed_on(Some(pin))),
-        Ok(Some((found, pin))) => {
+        Ok(Some((found, judged))) if found.is_empty() => return Ok(as_typed_on(Some(judged))),
+        Ok(Some((found, judged))) => {
             let digest = found.digest();
             let recorded = recorded_for(&environ, &found.repository);
             let kept = found.covers_the_hooks_git_runs && recorded.keeps(&digest);
-            if kept || kept_when_asked(&found, &digest, &recorded, &folder, &environ) {
-                return Ok(as_typed_on(Some(pin)));
+            if kept || kept_when_asked(&found, &digest, &recorded, folder, &environ) {
+                return Ok(as_typed_on(Some(judged)));
             }
         }
         Err(why) => {
-            let guarded = guard_by(&reads(), &folder, args, &environ);
+            let guarded = guard_by(&reads(), folder, args, &environ);
             if guarded.is_ok() {
-                let repository = repository_of(&reads(), &folder, args, &environ);
+                let repository = repository_of(&reads(), folder, args, &environ);
                 let in_person = attended() && output_is_terminal();
                 tell_once(ran_without_settings_saw_cannot_check(), repository.as_deref(), &format!("{CANNOT_BE_CHECKED}{why}"), in_person, &environ);
             }
             return guarded;
         }
     }
-    guard_by(&reads(), &folder, args, &environ)
+    guard_by(&reads(), folder, args, &environ)
 }
 
 /// Run a command as typed on the repository the judgement read.
-fn as_typed_on(pin: Option<Pin>) -> RunWith {
-    RunWith { pin, ..RunWith::default() }
+fn as_typed_on(judged: Option<Judged>) -> RunWith {
+    RunWith { judged, ..RunWith::default() }
 }
 
 /// Ask a person at a terminal, through `saw govern trust`, about settings whose hooks git runs and no

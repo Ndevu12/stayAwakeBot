@@ -4,7 +4,7 @@ use std::env;
 use std::ffi::OsString;
 use std::path::Path;
 
-use saw_git::folder_guard::{pinned, RunWith};
+use saw_git::folder_guard::RunWith;
 use saw_platform::programs::in_place::run_in_place_of_this_process;
 use saw_present::standin_messages::{could_not_be_checked, could_not_run, program_not_found};
 
@@ -12,19 +12,24 @@ use super::found_programs::which;
 
 const NOT_RUN: i32 = 127;
 const REFUSED: i32 = 2;
+const CEILING_VARIABLE: &str = "GIT_CEILING_DIRECTORIES";
 
 /// Run git on the repository saw judged, with the settings and environment that keep its programs from starting.
 pub fn run_real_with(real: &Path, args: &[String], run_with: &RunWith) -> i32 {
-    let Some(pinned) = pinned(args, run_with.pin.as_ref()) else { return refused() };
-    let every: Vec<OsString> = run_with.arguments.iter().chain(&pinned.args).map(OsString::from).collect();
-    let environment: Vec<(String, String)> = run_with.environment.iter().chain(&pinned.environment).cloned().collect();
-    if run_with.pin.as_ref().is_some_and(|pin| !pin.still_holds()) {
-        return refused();
+    let (args, mut environment) = (run_with.pin.as_ref().map_or(args, |pin| &pin.place.args), run_with.environment.clone());
+    if let Some(pin) = &run_with.pin {
+        let had = env::var_os(CEILING_VARIABLE).map(|had| had.into_string());
+        let Some(ceiling) = had.transpose().ok().and_then(|had| pin.ceiling_variable(had.as_deref())) else { return refused() };
+        environment.extend(ceiling);
+        if env::set_current_dir(&pin.place.folder).is_err() || !pin.still_holds() {
+            return refused();
+        }
     }
+    let every: Vec<OsString> = run_with.arguments.iter().chain(args).map(OsString::from).collect();
     could_not_start(real, run_in_place_of_this_process(real, &every, &environment))
 }
 
-/// Say git did not run: the folder it would act on is not the one saw checked.
+/// Say git did not run: the folder it would start in is not the one saw checked.
 fn refused() -> i32 {
     eprintln!("{}", could_not_be_checked("git"));
     REFUSED

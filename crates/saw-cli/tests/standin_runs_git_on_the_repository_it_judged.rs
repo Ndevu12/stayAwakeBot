@@ -16,11 +16,13 @@ use support::kept::Home;
 use support::run_in;
 
 const RUNS: usize = 300;
-const READS: [&[&str]; 4] = [
-    &["rev-parse", "--show-toplevel", "--show-prefix", "--is-inside-work-tree", "--is-bare-repository", "--is-inside-git-dir"],
+const READS: [&[&str]; 6] = [
+    &["rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"],
+    &["rev-parse", "--git-dir", "--git-common-dir", "--show-prefix", "--is-inside-work-tree", "--is-bare-repository", "--is-inside-git-dir"],
     &["status", "--porcelain=v1", "--branch"],
     &["log", "--oneline"],
     &["ls-files"],
+    &["rev-parse", "--absolute-git-dir"],
 ];
 
 /// Require the same exit code and output from git through the stand-in and the real git in a folder.
