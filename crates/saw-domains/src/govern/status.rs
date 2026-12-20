@@ -12,6 +12,7 @@ use saw_utils::json::writing::{Style, to_string};
 
 use super::held::absolute;
 use super::held_commands::folder_key;
+use super::recorded_names::name_value;
 
 const MOST_BYTES: u64 = 1 << 20;
 
@@ -30,6 +31,21 @@ impl StatusRecords<'_> {
     /// Record where a check for a folder is: its phase, with the verdict, reasons and step when
     /// there are any. A write that fails is skipped.
     pub fn write(&self, repo: &Path, phase: &str, verdict: Option<&str>, reasons: &[String], step: Option<&str>) {
+        self.write_with(repo, phase, verdict, reasons, step, None);
+    }
+
+    /// Record that a checked update is being written into a folder: the commit it was on, the
+    /// commit it brings and the paths it writes.
+    pub fn write_applying(&self, repo: &Path, base: &str, commit: &str, paths: &[Vec<u8>]) {
+        let applying = Value::map(vec![
+            entry("base", Value::Text(base.into())),
+            entry("commit", Value::Text(commit.into())),
+            entry("paths", Value::list(paths.iter().map(|path| name_value(path)).collect())),
+        ]);
+        self.write_with(repo, "checking", None, &[], Some("applying the checked update"), Some(applying));
+    }
+
+    fn write_with(&self, repo: &Path, phase: &str, verdict: Option<&str>, reasons: &[String], step: Option<&str>, applying: Option<Value>) {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_millis() as i64).unwrap_or_default();
         let mut body = vec![
             entry("repo", Value::text(os_text(absolute(repo).as_os_str()))),
@@ -42,6 +58,9 @@ impl StatusRecords<'_> {
         }
         if let Some(step) = step.filter(|step| !step.is_empty()) {
             body.push(entry("step", Value::Text(step.into())));
+        }
+        if let Some(applying) = applying {
+            body.push(entry("applying", applying));
         }
         self.save(repo, body);
     }

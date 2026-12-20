@@ -2,11 +2,15 @@
 //! write into the open folder, before anything reaches it.
 
 mod answers;
+mod arrived;
+pub mod arrived_state;
 mod before_replay;
 mod checking;
+mod continuing;
 mod judge;
+mod push_and_ls_remote;
 mod scan;
-pub mod seams;
+mod sent_for_what_it_names;
 pub mod state;
 
 use std::fs;
@@ -15,13 +19,14 @@ use std::path::Path;
 use saw_git::command_typing::runs_directly::gh_brings_files;
 use saw_git::command_typing::typed_command;
 use saw_git::governed::holding::{self, BUSY};
+use saw_git::governed::in_progress::arrived_in_progress;
 use saw_git::governed::replay::NOT_REPLAYED;
 use saw_git::governed::{ReplayedCommand, locate, replay, replay_gh, reproduce};
 use saw_model::documents::govern::{GovernField, Refusal};
 
-pub use answers::{Answer, CLEAN, FINDINGS, INCOMPLETE};
+pub use answers::{Answer, CLEAN, FINDINGS, INCOMPLETE, in_words};
 pub use checking::{Checking, PrepareNeeds, PrepareRequest};
-use answers::{decision, git_stopped, in_words, said, unchecked};
+use answers::{decision, git_stopped, said, unchecked};
 use before_replay::{Before, before_replay};
 
 /// Replay a command in a holding copy saw owns and judge what it would write into the open folder.
@@ -80,16 +85,17 @@ fn prepare_held(checking: &Checking<'_>, holding_refusal: Option<&'static str>) 
         Ok(holding) => holding,
         Err(why) => return unchecked(status, repo, &why, None),
     };
-    let Some(signing) = checking.signing(location.folder_repository.as_deref().unwrap_or(Path::new(repo))) else {
-        return unchecked(status, repo, seams::SIGNS_ITS_COMMITS, None);
-    };
+    let signing = checking.signing(location.folder_repository.as_deref().unwrap_or(Path::new(repo)));
     let replayed = if checking.tool == "gh" { Ok(replay_gh(git, &holding, checking.args)) } else { replay(git, &holding, &command, &signing) };
     let result = match replayed {
         Ok(result) => result,
         Err(why) => return unchecked(status, repo, &why, None),
     };
     if !result.state_left.is_empty() && result.holding.location.writable {
-        return unchecked(status, repo, seams::CONTINUES_A_REBASE, None);
+        let kind = if command.sub.is_empty() { "gh" } else { command.sub.as_str() };
+        let holding = &result.holding;
+        let left = arrived_in_progress(git, checking.scratch, &holding.work, &holding.bare, &holding.base, kind, result.finished);
+        return arrived::judge_arrived(checking, &result, left);
     }
     if !result.finished && result.exit_code.is_some_and(|code| code > 0) && result.unchanged() && result.holding.holds_the_operation_state() {
         let (mut fields, code) = unchecked(status, repo, &git_stopped(&result.said), None);
@@ -107,7 +113,7 @@ fn prepare_held(checking: &Checking<'_>, holding_refusal: Option<&'static str>) 
 fn answered_before_replay(checking: &Checking<'_>, before: Before) -> Answer {
     match before {
         Before::Passthrough(reason) => (vec![GovernField::Passthrough(true), GovernField::Reason(reason)], CLEAN),
-        Before::ContinuesARebase => unchecked(checking.status, checking.repo, seams::CONTINUES_A_REBASE, None),
+        Before::ContinuesARebase => continuing::continuing_a_rebase(checking),
         Before::Asks(reason) => {
             let (mut fields, code) = unchecked(checking.status, checking.repo, &reason, None);
             fields.push(GovernField::Checked(true));

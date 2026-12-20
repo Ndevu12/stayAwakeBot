@@ -1,6 +1,8 @@
 //! Asks git where a push or ls-remote goes, for telling whether it reaches this machine.
 
-use super::git_reads::Call;
+use std::path::Path;
+
+use super::git_reads::{AnswersReads, Call};
 use super::runs_directly::Place;
 use super::subcommand_options::Resolved;
 
@@ -12,32 +14,33 @@ pub fn reaches_this_machine(sub: &str, resolved: &Resolved, place: &Place) -> bo
     if resolved.words.first().is_some_and(|word| place.here.join(word).is_dir()) {
         return true;
     }
-    destinations(sub, resolved, place).is_none_or(|addresses| !addresses.iter().all(|address| is_network_address(address)))
+    destinations(sub, resolved, place.target, place.git).is_none_or(|addresses| !addresses.iter().all(|address| is_network_address(address)))
 }
 
-/// List the addresses git names for each repository a push or ls-remote names, or for the remote it
-/// would use. None when git names none or gives no answer.
-fn destinations(sub: &str, resolved: &Resolved, place: &Place) -> Option<Vec<String>> {
+/// List the addresses git names in `target` for each repository a push or ls-remote names, or for
+/// the remote it would use. None when git names none or gives no answer.
+pub fn destinations(sub: &str, resolved: &Resolved, target: &Path, git: &dyn AnswersReads) -> Option<Vec<String>> {
+    let asked_lines = |args: &[&str]| git_lines(git, target, args);
     let pushes = sub == "push";
     let repo_values = resolved.options.iter().filter(|(name, _)| pushes && name == "--repo").filter_map(|(_, value)| value.clone());
     let mut named: Vec<String> = repo_values.chain(resolved.words.first().cloned()).collect();
     if named.is_empty() {
-        let branch = git_lines(place, &["symbolic-ref", "--short", "-q", "HEAD"])?;
+        let branch = asked_lines(&["symbolic-ref", "--short", "-q", "HEAD"])?;
         let asked = if pushes { "--format=%(push:remotename)" } else { "--format=%(upstream:remotename)" };
-        named = git_lines(place, &["for-each-ref", asked, &format!("refs/heads/{}", branch[0])])?;
+        named = asked_lines(&["for-each-ref", asked, &format!("refs/heads/{}", branch[0])])?;
     }
     let mut addresses = Vec::new();
     for repository in named {
         if pushes {
-            if let Some(configured) = git_lines(place, &["remote", "get-url", "--push", "--all", &repository]) {
+            if let Some(configured) = asked_lines(&["remote", "get-url", "--push", "--all", &repository]) {
                 addresses.extend(configured);
                 continue;
             }
-            if git_lines(place, &["config", "--get-regexp", PUSH_REWRITES]).is_some() {
+            if asked_lines(&["config", "--get-regexp", PUSH_REWRITES]).is_some() {
                 return None;
             }
         }
-        addresses.extend(git_lines(place, &["ls-remote", "--get-url", &repository])?);
+        addresses.extend(asked_lines(&["ls-remote", "--get-url", &repository])?);
         if pushes {
             addresses.push(repository);
         }
@@ -47,8 +50,8 @@ fn destinations(sub: &str, resolved: &Resolved, place: &Place) -> Option<Vec<Str
 
 /// Ask git a question in the folder the command acts on and read the lines of its answer. None
 /// when git fails or answers nothing.
-fn git_lines(place: &Place, args: &[&str]) -> Option<Vec<String>> {
-    let answered = place.git.answer(&Call::repository(place.target, args));
+fn git_lines(git: &dyn AnswersReads, target: &Path, args: &[&str]) -> Option<Vec<String>> {
+    let answered = git.answer_read(&Call::repository(target, args));
     let lines: Vec<String> = String::from_utf8_lossy(answered.succeeded()?).lines().filter(|line| !line.trim().is_empty()).map(String::from).collect();
     (!lines.is_empty()).then_some(lines)
 }
