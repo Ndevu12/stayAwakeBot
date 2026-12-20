@@ -22,6 +22,7 @@ from stayawake.utils.json_documents import versioned
 from tests.support.rust_probe import built_example
 
 HOST, USER = "probe-host.example", "probe-user"
+POSIX_INSTALL_PREFIXES = (Path("/usr/local"), Path("/usr"), Path("/opt/homebrew"), Path("/opt/local"))
 DECLARED = ("PREFIX", "NODE_PREFIX", "npm_config_prefix", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramW6432")
 
 
@@ -64,6 +65,23 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
             folder.mkdir()
         self.environment = {}
         self.host = HOST
+        self.shared_temp = self.root / "shared-tmp"
+        self.shared_temp.mkdir()
+        self.install_prefixes = [self.root / "prefixes" / root.name for root in POSIX_INSTALL_PREFIXES]
+
+    def _sandboxed_temp_dirs(self, real_temp_dirs):
+        """Run main's temp folder listing with the shared /tmp moved into the sandbox."""
+        return lambda: [self.shared_temp if folder == Path("/tmp") else folder for folder in real_temp_dirs()]
+
+    def _sandboxed_prefix_roots(self, real_prefix_roots):
+        """Run main's prefix listing with its fixed POSIX install prefixes moved into the sandbox."""
+        def roots():
+            found = real_prefix_roots()
+            fixed = len(POSIX_INSTALL_PREFIXES)
+            if tuple(found[-fixed:]) == POSIX_INSTALL_PREFIXES:
+                return found[:-fixed] + self.install_prefixes
+            return found
+        return roots
 
     def _main(self, verify_contents: bool, action: str, windows: bool):
         environment = {key: value for key, value in os.environ.items() if key not in DECLARED}
@@ -78,6 +96,8 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
                  mock.patch.object(hostdenial, "held_by_us", _held_by_us), \
                  mock.patch.object(staging_kit, "holds_a_kit", _holds_a_kit), \
                  mock.patch.object(verify, "verify_dir", _verify_dir), \
+                 mock.patch.object(host_artifacts, "_temp_dirs", self._sandboxed_temp_dirs(host_artifacts._temp_dirs)), \
+                 mock.patch.object(host_artifacts, "_npm_prefix_roots", self._sandboxed_prefix_roots(host_artifacts._npm_prefix_roots)), \
                  mock.patch.object(sys, "platform", "win32" if windows else sys.platform):
                 if action == "global_folders":
                     return [str(folder) for folder in host_artifacts._global_folders()]
@@ -97,6 +117,8 @@ class TheHostArtifactsCheckMatchesMain(unittest.TestCase):
         ask and whether Windows' prefix rules apply. Returns the probe's answer."""
         main = self._main(verify_contents, action, windows)
         case = {"action": action, "home_bytes": os.fsencode(self.home).hex(), "temp_folder_bytes": os.fsencode(self.temp).hex(),
+                "shared_temp_folder_bytes": os.fsencode(self.shared_temp).hex(),
+                "posix_install_prefixes_bytes": [os.fsencode(prefix).hex() for prefix in self.install_prefixes],
                 "working_folder_bytes": os.fsencode(self.work).hex(),
                 "host_name_bytes": os.fsencode(self.host).hex(), "user_name": USER, "windows": windows, "verify": verify_contents,
                 "environment": {key: value for key, value in self.environment.items()}}
