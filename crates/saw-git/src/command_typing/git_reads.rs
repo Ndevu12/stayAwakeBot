@@ -192,6 +192,7 @@ fn registered(args: &[String]) -> Option<(Registered, Option<PathBuf>)> {
         ["rev-parse", "--is-bare-repository"] => calls::REV_PARSE_IS_BARE.call(),
         ["rev-parse", "--show-toplevel", "--show-prefix"] => calls::REV_PARSE_TREE_OF_A_COMMAND.call(),
         ["rev-parse", "--path-format=absolute", "--git-path", "hooks"] => calls::REV_PARSE_HOOKS_FOLDER_OF_A_COMMAND.call(),
+        ["rev-parse", "--path-format=absolute", "--absolute-git-dir"] => calls::REV_PARSE_ABSOLUTE_GIT_DIR.call(),
         ["rev-parse", rest @ ..] if rest.len() == 11 => calls::REV_PARSE_REPOSITORY_AND_TREE_OF_A_COMMAND.call(),
         ["rev-parse", rest @ ..] if rest.len() == 9 => calls::REV_PARSE_REPOSITORY_OF_A_COMMAND.call(),
         ["ls-files", "--stage", "-z"] => calls::LS_FILES_STAGE.call(),
