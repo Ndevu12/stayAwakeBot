@@ -2,6 +2,9 @@
 //! depth.
 
 use super::*;
+use saw_platform::files::path_of_bytes;
+
+const GIT_DIR_FOUND: [&str; 3] = ["rev-parse", "--path-format=absolute", "--absolute-git-dir"];
 
 impl<'a> Surface<'a> {
     /// Find every linked worktree of a repository, each git directory with its working tree, or
@@ -34,35 +37,52 @@ impl<'a> Surface<'a> {
     /// Find a repository's main working tree: the common directory itself for a bare one, or None
     /// when the repository does not record where it is.
     pub(super) fn main_worktree(&self, common_dir: &Path, entries: &[Entry]) -> Option<PathBuf> {
-        if common_dir.file_name().is_some_and(|name| name == ".git") {
-            return common_dir.parent().map(Path::to_path_buf);
-        }
         if let Some(configured) = last(entries, "core.worktree") {
             return Some(self.resolve(common_dir, &configured));
+        }
+        if common_dir.file_name().is_some_and(|name| name == ".git") {
+            return common_dir.parent().map(Path::to_path_buf);
         }
         let bare = last(entries, "core.bare")?;
         matches!(bare.to_lowercase().as_str(), "true" | "yes" | "on" | "1").then(|| common_dir.to_path_buf())
     }
 
-    /// Find the submodules one view holds: the git directories under its `modules/` and those its
-    /// tree's `.gitmodules` and index place, recording each tree found.
-    pub(super) fn submodules_of(&mut self, git_dir: Option<&Path>, tree: &Path) -> Vec<(PathBuf, Option<PathBuf>)> {
-        let mut found: Vec<(PathBuf, Option<PathBuf>)> = match git_dir {
-            Some(git_dir) => self.module_git_dirs(git_dir).into_iter().map(|module| (module, None)).collect(),
+    /// Find the submodules one view holds: the git directories stored under a `modules/`, and the git
+    /// directory git finds in each folder its tree's `.gitmodules` or its index names, recording each tree.
+    pub(super) fn submodules_of(&mut self, git_dir: &Path, modules_of: Option<&Path>, tree: &Path) -> Vec<(PathBuf, Option<PathBuf>)> {
+        let mut found: Vec<(PathBuf, Option<PathBuf>)> = match modules_of {
+            Some(holder) => self.module_git_dirs(holder).into_iter().map(|module| (module, None)).collect(),
             None => Vec::new(),
         };
-        if Some(tree) != git_dir && tree.is_dir() {
-            for (module, module_tree) in self.submodule_pointers(tree) {
-                self.work_trees.entry(module.clone()).or_insert_with(|| module_tree.clone());
-                found.push((module, Some(module_tree)));
-            }
-            for path in self.gitlinks(tree) {
-                let module_tree = tree.join(path);
-                let module = if module_tree.is_dir() { git_dir_of(&module_tree, self.environ) } else { None };
-                if let Some(module) = module {
-                    self.work_trees.entry(module.clone()).or_insert_with(|| module_tree.clone());
-                    found.push((module, Some(module_tree)));
-                }
+        if tree == git_dir || !tree.is_dir() {
+            return found;
+        }
+        let mut module_trees = self.submodule_paths(tree);
+        match self.gitlinks(git_dir) {
+            Some(paths) => module_trees.extend(paths.into_iter().map(|path| tree.join(path))),
+            None => self.unexamined.push(format!("{}: git could not list the submodules its index holds", tree.display())),
+        }
+        for (module_tree, module) in self.git_dirs_found_in(module_trees) {
+            self.work_trees.entry(module.clone()).or_insert_with(|| module_tree.clone());
+            found.push((module, Some(module_tree)));
+        }
+        found
+    }
+
+    /// Ask git which git directory it finds in each folder holding a `.git`, each folder with its answer.
+    fn git_dirs_found_in(&mut self, mut module_trees: Vec<PathBuf>) -> Vec<(PathBuf, PathBuf)> {
+        module_trees.retain(|module_tree| paths::lexists(&module_tree.join(".git")));
+        module_trees.sort();
+        module_trees.dedup();
+        let asks: Vec<Call> = module_trees.iter().map(|module_tree| Call::repository(module_tree, &GIT_DIR_FOUND)).collect();
+        self.git.run_all(&asks);
+        let mut found = Vec::new();
+        for (module_tree, ask) in module_trees.into_iter().zip(&asks) {
+            let answer = self.git.answer(ask);
+            let line = answer.succeeded().and_then(|out| out.split(|byte| *byte == b'\n').next());
+            match line.and_then(path_of_bytes).filter(|git_dir| git_dir.is_dir()) {
+                Some(git_dir) => found.push((module_tree, git_dir)),
+                None => self.unexamined.push(format!("{}: git could not tell which repository it finds there", module_tree.display())),
             }
         }
         found
@@ -104,69 +124,64 @@ impl<'a> Surface<'a> {
         found
     }
 
-    /// Find the git directory of each submodule `.gitmodules` places, with the tree it serves.
-    pub(super) fn submodule_pointers(&mut self, tree: &Path) -> Vec<(PathBuf, PathBuf)> {
+    /// List the folder of each submodule a tree's `.gitmodules` places.
+    pub(super) fn submodule_paths(&mut self, tree: &Path) -> Vec<PathBuf> {
         let listed = tree.join(".gitmodules");
         let (pairs, why) = self.list_config_file(&listed);
         if let Some(why) = why {
             self.unexamined.push(format!("{}: {why}", listed.display()));
         }
-        let mut found = Vec::new();
-        for (key, value) in pairs {
-            let lowered = key.to_lowercase();
-            let Some(value) = value.filter(|v| !v.is_empty() && lowered.starts_with("submodule.") && lowered.ends_with(".path")) else { continue };
-            let dot_git = self.resolve(tree, &value).join(".git");
-            if dot_git.is_dir() && !paths::is_symlink(&dot_git) {
-                let parent = dot_git.parent().unwrap_or(tree).to_path_buf();
-                found.push((dot_git, parent));
-            } else if paths::lexists(&dot_git) {
-                if let Some(target) = pointer(&dot_git, self.environ) {
-                    found.push((target, dot_git.parent().unwrap_or(tree).to_path_buf()));
-                }
-            }
-        }
-        found
+        pairs
+            .into_iter()
+            .filter(|(key, _)| key.to_lowercase().starts_with("submodule.") && key.to_lowercase().ends_with(".path"))
+            .filter_map(|(_, value)| value.filter(|value| !value.is_empty()))
+            .map(|value| self.resolve(tree, &value))
+            .collect()
     }
 
-    /// Ask git which paths its index records as submodules, relative to the tree.
-    pub(super) fn gitlinks(&self, tree: &Path) -> Vec<String> {
-        let listed = self.git.answer(&Call::repository(tree, &["ls-files", "--stage", "-z"]));
-        let Some(listed) = listed.succeeded() else { return Vec::new() };
-        listed
-            .split(|byte| *byte == 0)
-            .filter_map(|record| {
-                let tab = record.iter().position(|byte| *byte == b'\t')?;
-                record[..tab].starts_with(b"160000 ").then(|| String::from_utf8_lossy(&record[tab + 1..]).into_owned())
-            })
-            .collect()
+    /// Ask git which paths a git directory's index records as submodules, relative to the top of its
+    /// tree, None when git cannot list them.
+    pub(super) fn gitlinks(&self, git_dir: &Path) -> Option<Vec<PathBuf>> {
+        let listed = self.git.answer(&Call::repository(git_dir, &["ls-files", "--stage", "-z"]));
+        let mut found = Vec::new();
+        for record in listed.succeeded()?.split(|byte| *byte == 0) {
+            let Some(tab) = record.iter().position(|byte| *byte == b'\t') else { continue };
+            if record[..tab].starts_with(b"160000 ") {
+                found.push(path_of_bytes(&record[tab + 1..])?);
+            }
+        }
+        Some(found)
     }
 }
 
-/// Tell whether a repository's git directory or working tree reaches a submodule the reading walks,
-/// or holds a part the reading cannot examine.
+/// Tell whether a repository may reach another one: its git directory stores submodules, its tree
+/// holds a `.gitmodules`, or git lists a gitlink in its index or cannot list it.
 pub fn reaches_another_repository(git: &Git, git_dir: &Path, tree: &Path, environ: &Environment) -> bool {
-    let mut surface = Surface::new(git, environ);
-    let found = surface.submodules_of(Some(git_dir), tree);
-    !found.is_empty() || !surface.unexamined.is_empty()
+    let surface = Surface::new(git, environ);
+    paths::lexists(&git_dir.join("modules")) || paths::lexists(&tree.join(".gitmodules"))
+        || surface.gitlinks(git_dir).is_none_or(|found| !found.is_empty())
 }
 
 impl<'a> Surface<'a> {
     /// Start a reading that has read nothing yet.
     pub(super) fn new(git: &'a Git, environ: &'a Environment) -> Surface<'a> {
         Surface { git, environ, commands: Vec::new(), unexamined: Vec::new(), git_dirs: Vec::new(), work_trees: HashMap::new(),
-            files_read: HashMap::new() }
+            views: Vec::new(), files_read: HashMap::new() }
     }
 
-    /// List every repository the reading reached past the one it started from, each git directory
-    /// with the folder git runs in for it: its working tree, or the git directory without one.
+    /// List every repository and view the reading reached past the one it started from, each git
+    /// directory with the folder git runs in for it: its working tree, or the git directory without one.
     pub fn reached(&self) -> Vec<(PathBuf, PathBuf)> {
         let Some(first) = self.git_dirs.first() else { return Vec::new() };
         let started = [paths::real_path(first), paths::real_path(&common_dir_of(first, self.environ))];
-        let mut found = Vec::new();
-        for git_dir in self.git_dirs.iter().filter(|git_dir| !started.contains(&paths::real_path(git_dir))) {
-            let tree = self.work_trees.get(git_dir).filter(|tree| tree.is_dir() && self.belongs(tree, git_dir));
-            found.push((git_dir.clone(), tree.cloned().unwrap_or_else(|| git_dir.clone())));
-        }
-        found
+        let modules = self.git_dirs.iter().filter(|git_dir| !started.contains(&paths::real_path(git_dir))).map(|git_dir| (git_dir, self.work_trees.get(git_dir)));
+        let views = self.views.iter().map(|(git_dir, tree)| (git_dir, Some(tree)));
+        modules
+            .chain(views)
+            .map(|(git_dir, tree)| {
+                let place = tree.filter(|tree| tree.is_dir() && self.belongs(tree, git_dir)).unwrap_or(git_dir);
+                (git_dir.clone(), place.clone())
+            })
+            .collect()
     }
 }

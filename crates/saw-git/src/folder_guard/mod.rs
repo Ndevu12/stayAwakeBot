@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::command_typing::git_reads as git;
 use crate::command_typing::{command_line, typed_command};
+use crate::git_dir_pointers::may_be_a_git_directory;
 
 pub use crate::command_typing::Environment;
 pub use fingerprint::Fingerprint;
@@ -21,9 +22,9 @@ pub use paths::{belongs_to_this_user, no_hooks_folder};
 pub use starts_no_program::starts_no_program;
 
 /// Tell whether a folder lies inside a git repository: it or a folder above it, every link
-/// followed, holds a `.git` or is a git directory.
+/// followed, holds a `.git` or git could take it for a git directory.
 pub fn lies_inside_a_repository(folder: &Path) -> bool {
-    paths::real_path(folder).ancestors().any(|at| paths::lexists(&at.join(".git")) || surface::is_git_directory(at))
+    paths::real_path(folder).ancestors().any(|at| paths::lexists(&at.join(".git")) || may_be_a_git_directory(at))
 }
 
 const SUBCOMMANDS_THAT_REPORT_SETTINGS: [&str; 2] = ["config", "var"];
@@ -108,16 +109,16 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     let hooks = paths::no_hooks_folder(environ)?;
     git.use_no_hooks_folder(&hooks);
     let mut first: Vec<git::Call> = locate::reads(&place, &command)[..1].to_vec();
-    if let Some(likely) = surface::likely_git_dir(&place, environ) {
+    if let Some(likely) = surface::likely_git_dir(&place) {
         first.extend(surface::first_reads(&likely, environ));
     }
     git.run_all(&first);
-    let git_dir = locate::repository(git, &place, &command, environ)?;
-    let listed_at = git_dir.clone().unwrap_or_else(|| place.clone());
+    let found = locate::found(git, &place, &command, environ)?;
+    let listed_at = found.as_ref().map_or_else(|| place.clone(), |found| found.git_dir.clone());
     let (operator, controlled) = operator_entries(git, &listed_at).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;
-    let mut commands = match &git_dir {
-        Some(git_dir) => {
-            let read = surface::read(git, git_dir, environ);
+    let mut commands = match &found {
+        Some(found) => {
+            let read = surface::read(git, &found.git_dir, found.top.as_deref(), environ);
             if let Some(first) = read.unexamined.first() {
                 return Err(format!("part of the git settings of {} did not load: {first}", place.display()));
             }
