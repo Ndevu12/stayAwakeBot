@@ -14,6 +14,10 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- Governed git now reaches every repository a git command does: a submodule whose git folder sits in its
+  parent's tree, the tree `core.worktree` names, each linked worktree's own settings, and a bare repository
+  git accepts. The programs their settings start run only once kept with `saw govern trust`. A push to
+  a repository on this machine runs that repository's programs only once it is kept too.
 - The Rust build runs `saw govern trust`: it shows the programs a repository's own git settings start,
   asks whether to keep them, and keeps or forgets them in the same words and record as before. Settings
   kept for a repository cover only the hooks git runs for the command: a command run from outside the

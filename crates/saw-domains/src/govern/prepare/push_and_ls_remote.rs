@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_git::Git;
-use saw_git::command_typing::destinations::{destinations, is_network_address};
+use saw_git::command_typing::destinations::{destinations, is_network_address, path_in_address};
 use saw_git::command_typing::subcommand_options::resolve;
 use saw_git::governed::asked::is_a_bare_repository;
 use saw_git::governed::runs_from_the_folder::places::expanded;
@@ -47,16 +47,7 @@ pub fn ls_remote(git: &Git, folder: &Path, rest: &[&str]) -> Before {
 
 /// Find the folder on this machine an address reaches, None for an address elsewhere.
 fn local_place(git: &Git, folder: &Path, address: &str) -> Option<PathBuf> {
-    let address = if let Some(path) = address.strip_prefix("file://") {
-        path
-    } else if let Some(path) = address.strip_prefix("file:") {
-        path
-    } else if address.contains("::") || address.contains("://") || is_network_address(address) {
-        return None;
-    } else {
-        address
-    };
-    let named = expanded(git, address);
+    let named = expanded(git, path_in_address(address)?);
     let path = if named.is_absolute() { named } else { folder.join(named) };
     path.exists().then_some(path)
 }

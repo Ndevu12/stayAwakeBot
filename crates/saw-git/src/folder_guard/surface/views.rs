@@ -19,8 +19,7 @@ impl<'a> Surface<'a> {
         }
         let recorded = if as_a_submodule { self.work_trees.get(git_dir).cloned().or(tree) } else { tree };
         let tree = recorded.unwrap_or_else(|| git_dir.to_path_buf());
-        let git_can_run = (tree == git_dir || self.belongs(&tree, git_dir)) && tree.is_dir();
-        let answer = if git_can_run { Some(self.repository_settings(&tree)) } else { None };
+        let answer = self.asked_where_git_runs(git_dir, &tree);
         let mut all = entries.clone();
         all.extend(opened);
         self.read_view(&tree, &common_dir, all, unsure, answer, &mut collected);
@@ -31,31 +30,29 @@ impl<'a> Surface<'a> {
         }
         let mut views = vec![(git_dir.to_path_buf(), tree.clone()), (common_dir.clone(), main_worktree.unwrap_or_else(|| common_dir.clone()))];
         views.extend(self.linked_worktrees(&common_dir));
-        let views: Vec<(PathBuf, PathBuf)> = views
-            .into_iter()
-            .map(|(view_git_dir, view_tree)| {
-                let place = if self.belongs(&view_tree, &view_git_dir) { view_tree } else { view_git_dir.clone() };
-                (view_git_dir, place)
-            })
-            .collect();
-        let mut submodules = self.submodules_of(Some(&common_dir), &tree);
+        let mut submodules = self.submodules_of(git_dir, Some(&common_dir), &tree);
         let mut read_views: HashSet<Identity> = HashSet::new();
         for (position, (view_git_dir, view_tree)) in views.into_iter().enumerate() {
-            if !read_views.insert(file_identity(&view_git_dir)) {
+            if !read_views.insert(file_identity(&view_git_dir)) || position == 0 {
                 continue;
             }
-            if position == 0 {
-                continue;
-            }
+            self.views.push((view_git_dir.clone(), view_tree.clone()));
             let (mut unsure, mut opened) = (Vec::new(), Vec::new());
             let mut entries = self.repo_config(&view_git_dir, &common_dir, &mut unsure, &mut opened);
             entries.extend(opened);
-            let answer = Some(self.repository_settings(&view_tree));
+            let answer = self.asked_where_git_runs(&view_git_dir, &view_tree);
             self.read_view(&view_tree, &common_dir, entries, unsure, answer, &mut collected);
             let holds_its_own_modules = paths::real_path(&view_git_dir) != paths::real_path(&common_dir);
-            submodules.extend(self.submodules_of(holds_its_own_modules.then_some(view_git_dir.as_path()), &view_tree));
+            submodules.extend(self.submodules_of(&view_git_dir, holds_its_own_modules.then_some(view_git_dir.as_path()), &view_tree));
         }
         submodules
+    }
+
+    /// Ask git which settings it reads for one view: in its working tree when that leads back to its
+    /// git directory, else in the git directory.
+    fn asked_where_git_runs(&self, git_dir: &Path, tree: &Path) -> Option<Option<Reported>> {
+        let place = if self.belongs(tree, git_dir) { tree } else { git_dir };
+        place.is_dir().then(|| self.repository_settings(place))
     }
 
     /// Collect the commands the settings of one view of a repository name, from saw's reading joined
@@ -148,6 +145,6 @@ impl<'a> Surface<'a> {
 
     /// Tell whether a working tree is a view of a git directory: its `.git` leads back to it.
     pub(super) fn belongs(&self, tree: &Path, git_dir: &Path) -> bool {
-        git_dir_of(tree, self.environ).is_some_and(|found| file_identity(&found) == file_identity(git_dir))
+        git_dir_of(tree).is_some_and(|found| file_identity(&found) == file_identity(git_dir))
     }
 }

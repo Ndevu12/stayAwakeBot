@@ -6,6 +6,7 @@ mod editor_questions;
 pub mod found_programs;
 mod govern;
 mod let_in;
+mod local_destinations;
 mod naming;
 mod placing;
 mod questions_folder;

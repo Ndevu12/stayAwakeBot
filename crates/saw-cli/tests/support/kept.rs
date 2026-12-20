@@ -93,12 +93,18 @@ impl Home {
 
     /// Run git through the stand-in in a folder.
     pub fn standin(&self, folder: &Path, args: &[&str]) -> Output {
+        self.standin_with(folder, args, &[])
+    }
+
+    /// Run git through the stand-in in a folder, with more variables set.
+    pub fn standin_with(&self, folder: &Path, args: &[&str], more: &[(OsString, OsString)]) -> Output {
         let mut variables = self.variables();
         variables.extend([
             variable("SAW_REAL_GIT", &self.git),
             variable("SAW_BIN", self.dir.join("fake-saw")),
             variable("SAW_GOVERN_HOLDING", self.dir.join("holding")),
         ]);
+        variables.extend(more.iter().cloned());
         run_in(&linked_as(&self.sandbox, "git"), args, folder, &variables)
     }
 

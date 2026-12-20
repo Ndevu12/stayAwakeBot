@@ -19,6 +19,10 @@ const MOST_HEAD_BYTES: u64 = 4096;
 const SYMBOLIC_HEAD_PREFIX: &[u8] = b"ref: refs/";
 /// The bytes git never allows in a reference name.
 const NOT_IN_A_REFERENCE: &[u8] = b"~^:?*[\\";
+/// The entries that, all present, let git take a folder for a git directory.
+const GIT_DIRECTORY_ENTRIES: [&str; 3] = ["HEAD", "objects", "refs"];
+/// The entries a linked worktree's git directory holds.
+const LINKED_GIT_DIRECTORY_ENTRIES: [&str; 2] = ["commondir", "gitdir"];
 
 /// Name the git directory a `.git` file points at, accepting only canonical text: the exact
 /// `gitdir: ` prefix and a non-empty target with no NUL or carriage return and at most one final
@@ -50,6 +54,28 @@ pub fn common_dir(git_dir: &Path) -> Option<PathBuf> {
 pub fn is_git_directory(git_dir: &Path) -> bool {
     let Some(common) = common_dir(git_dir) else { return false };
     canonical_head(&git_dir.join("HEAD")) && searchable_folder(&common.join("objects")) && searchable_folder(&common.join("refs"))
+}
+
+/// Tell whether git could take a path for a git directory by any reading: a folder holding entries
+/// named `HEAD`, `objects` and `refs` of any kind, or one named `commondir` or `gitdir`.
+pub fn may_be_a_git_directory(folder: &Path) -> bool {
+    let a_folder_or_unknown = match fs::metadata(folder) {
+        Ok(found) => found.is_dir(),
+        Err(error) => !finds_nothing(&error),
+    };
+    a_folder_or_unknown
+        && (GIT_DIRECTORY_ENTRIES.iter().all(|name| may_hold(folder, name)) || LINKED_GIT_DIRECTORY_ENTRIES.iter().any(|name| may_hold(folder, name)))
+}
+
+/// Tell whether a folder may hold an entry of a name, a link that leads nowhere included: anything but
+/// a lookup that finds nothing.
+fn may_hold(folder: &Path, name: &str) -> bool {
+    fs::symlink_metadata(folder.join(name)).map_or_else(|error| !finds_nothing(&error), |_| true)
+}
+
+/// Tell whether a lookup error says nothing is at the path.
+pub fn finds_nothing(error: &std::io::Error) -> bool {
+    matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
 }
 
 /// The git directory a `.git` file points at, in git's reading.

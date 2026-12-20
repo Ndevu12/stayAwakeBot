@@ -21,7 +21,7 @@ pub fn read(git: &Git, found: &Found, command: &TypedCommand, environ: &Environm
     let own = [locate::reading_settings(command, &found.place, &LISTING), locate::reading_settings(command, &found.place, &HOOKS_FOLDER)];
     let read = one_repository(git, &own, found, &budget, environ)?;
     let mut entries = read.entries;
-    let walked = surface::read(git, &found.git_dir, environ);
+    let walked = surface::read(git, &found.git_dir, found.top.as_deref(), environ);
     if let Some(first) = walked.unexamined.first() {
         return Err(format!("part of the git settings of {} did not load: {first}", found.place.display()));
     }
