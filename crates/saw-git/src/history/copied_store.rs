@@ -14,13 +14,14 @@ use crate::calls::{CAT_FILE_DISK_SIZES, CAT_FILE_EVERY_OBJECT, COPY_PACK, INDEX_
 use crate::history::GitRepo;
 use crate::history::object_hash::{ObjectHasher, hex};
 use crate::history::store_census::stored_copies;
-use saw_platform::files::free_space::available_bytes;
+use saw_platform::files::storage_reads::StorageReads;
 
 const LEAST_COPY_TIME: Duration = Duration::from_secs(60);
 const BYTES_WRITTEN_PER_SECOND: u64 = 16 << 20;
 const MOST_TIMES_STORE_SIZE: u64 = 16;
 const STORE_SIZE_MARGIN_BYTES: u64 = 64 << 20;
 const MOST_SHARE_OF_FREE_SPACE: u64 = 4;
+const MOST_SHARE_OF_AVAILABLE_MEMORY: u64 = 8;
 const CHUNK_BYTES: usize = 1 << 16;
 const COMPRESSION_LEVEL: u32 = 1;
 const PACK_HEADER_BYTES: u64 = 12;
@@ -33,9 +34,14 @@ pub struct CopyLimits {
 }
 
 impl CopyLimits {
-    /// Give the limits for a copy into a folder: a quarter of its free space, and the time writing that takes.
-    pub fn for_folder(folder: &Path) -> Option<CopyLimits> {
-        Some(CopyLimits::of_bytes(available_bytes(folder)? / MOST_SHARE_OF_FREE_SPACE))
+    /// Give the limits for a copy into a folder: a share of its free space, and of the memory free when the folder keeps files in memory.
+    pub fn for_folder(folder: &Path, storage: &dyn StorageReads) -> Option<CopyLimits> {
+        let room = storage.available_bytes(folder)? / MOST_SHARE_OF_FREE_SPACE;
+        let room = match storage.is_memory_backed(folder)? {
+            true => room.min(storage.available_memory_bytes()? / MOST_SHARE_OF_AVAILABLE_MEMORY),
+            false => room,
+        };
+        Some(CopyLimits::of_bytes(room))
     }
 
     /// Give the limits for a copy that writes at most a given number of bytes.
@@ -71,9 +77,17 @@ pub struct CopyFailure {
 }
 
 /// Copy every object the scanned repository stores into the replay repository, or say why it could not.
-pub fn copy_every_object(scanned: &GitRepo<'_>, scanned_objects: &Path, replay: &GitRepo<'_>, format: &str, limits: Option<CopyLimits>) -> Result<(), CopyFailure> {
+pub fn copy_every_object(
+    scanned: &GitRepo<'_>,
+    scanned_objects: &Path,
+    replay: &GitRepo<'_>,
+    format: &str,
+    limits: Option<CopyLimits>,
+    storage: &dyn StorageReads,
+) -> Result<(), CopyFailure> {
     let objects = replay.repo.join("objects");
     let mut collision_attack = None;
+    let limits = limits.or_else(|| CopyLimits::for_folder(&objects, storage));
     let copied = copied(scanned, scanned_objects, replay, &objects, format, limits, &mut collision_attack);
     copied.map_err(|why| {
         let _ = fs::remove_dir_all(&objects);
@@ -92,7 +106,7 @@ fn copied(
     collision_attack: &mut Option<String>,
 ) -> Result<(), String> {
     let stored = stored_copies(scanned_objects).ok_or("its object stores could not be counted")?;
-    let limits = limits.or_else(|| CopyLimits::for_folder(objects)).ok_or("the free space in the scratch area could not be read")?;
+    let limits = limits.ok_or("the room in the scratch area could not be read")?;
     let limits = limits.within_store_size(store_bytes(scanned).ok_or("git could not say how much room its objects take")?);
     let path = replay.repo.join(COPY_PACK);
     fs::create_dir_all(objects.join("pack")).map_err(|error| error.to_string())?;

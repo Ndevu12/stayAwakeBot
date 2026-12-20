@@ -75,6 +75,9 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
+  your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead,
+  and the next scan removes a copy that a stopped scan left there.
 - The Rust build's history scan now catches a worm payload a merge writes into a file it renames, or
   into a file that one side held as a submodule or a symbolic link, which `saw scan --history` on main
   reports clean.

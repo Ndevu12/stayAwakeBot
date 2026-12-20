@@ -11,12 +11,14 @@ mod error_names;
 mod error_reason;
 mod execute_access;
 pub mod free_space;
+pub mod memory_backed;
 mod glob;
 #[cfg(any(unix, windows))]
 mod marked_beside;
 mod path_glob;
 mod permission_bits;
 pub mod presence;
+pub mod storage_reads;
 mod same_place;
 mod top_down;
 mod walk;

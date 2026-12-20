@@ -16,7 +16,9 @@ use saw_git::history::shared_copies::SharedCopies;
 use saw_git::history::reads::HistoryReads;
 use saw_git::merge::{CLEAN_DEVIATION, Limits, MergeChecks, MergeEvidence, ReadBudget, merge_evidence};
 use saw_git::{Folders, Git};
+use saw_platform::files::storage_reads::{StorageReads, SystemStorage};
 use saw_platform::sandbox::Isolated;
+use saw_platform::sandbox::scratch::{ReleaseOnDrop, Scratch};
 use saw_utils::patterns::PatternError;
 
 mod support;
@@ -53,7 +55,12 @@ fn read_merge(isolated: &Isolated, git: &Git, repo: &Path, merge: &str) -> (BTre
 
 /// Read one merge the way a history scan does, its copy held within limits when given.
 fn read_merge_within(isolated: &Isolated, git: &Git, repo: &Path, merge: &str, limits: Option<CopyLimits>) -> (BTreeMap<String, String>, Vec<String>) {
-    let history = GitHistory::new(repo, git, None, isolated.sandbox().scratch());
+    read_merge_in(isolated.sandbox().scratch(), git, repo, merge, limits)
+}
+
+/// Read one merge the way a history scan does, in a given run's scratch area.
+fn read_merge_in(scratch: &Scratch, git: &Git, repo: &Path, merge: &str, limits: Option<CopyLimits>) -> (BTreeMap<String, String>, Vec<String>) {
+    let history = GitHistory::new(repo, git, None, scratch);
     let history = match limits {
         Some(limits) => history.copying_within(limits),
         None => history,
@@ -602,4 +609,97 @@ fn a_merge_of_unrelated_histories_is_read_as_before_with_no_notice() {
     let (copied, notices) = read_merge(&isolated, &git, &repo, &merge);
     assert_eq!(copied, borrowed);
     assert_eq!(notices, Vec::<String>::new());
+}
+
+/// Storage with set free space and memory, kept in memory or not.
+struct StandInStorage {
+    free: Option<u64>,
+    memory_backed: Option<bool>,
+    memory: Option<u64>,
+}
+
+impl StorageReads for StandInStorage {
+    fn available_bytes(&self, _folder: &Path) -> Option<u64> {
+        self.free
+    }
+
+    fn is_memory_backed(&self, _folder: &Path) -> Option<bool> {
+        self.memory_backed
+    }
+
+    fn available_memory_bytes(&self) -> Option<u64> {
+        self.memory
+    }
+}
+
+#[test]
+fn a_copy_into_memory_is_held_to_a_share_of_the_memory_free_as_well() {
+    let folder = Path::new("/scratch");
+    let storage = |memory_backed, memory| StandInStorage { free: Some(4 << 30), memory_backed: Some(memory_backed), memory };
+    let on_disk = CopyLimits::for_folder(folder, &storage(false, None)).map(|limits| limits.most_bytes);
+    let in_memory = CopyLimits::for_folder(folder, &storage(true, Some(1 << 30))).map(|limits| limits.most_bytes);
+    let in_plenty_of_memory = CopyLimits::for_folder(folder, &storage(true, Some(64 << 30))).map(|limits| limits.most_bytes);
+    assert_eq!(on_disk, Some(1 << 30));
+    assert_eq!(in_memory, Some(128 << 20));
+    assert_eq!(in_plenty_of_memory, on_disk);
+    assert_eq!(CopyLimits::for_folder(folder, &storage(true, None)), None);
+    assert_eq!(CopyLimits::for_folder(folder, &StandInStorage { free: Some(4 << 30), memory_backed: None, memory: Some(1 << 30) }), None);
+}
+
+/// Give bytes that do not compress.
+fn noise(length: usize) -> Vec<u8> {
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    (0..length)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_le_bytes()[0]
+        })
+        .collect()
+}
+
+#[test]
+fn a_copy_past_the_memory_free_borrows_the_objects_with_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-memory").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "memory");
+    let blob = isolated.file("noise/blob", &noise(256 << 10)).unwrap();
+    make(&git, &repo, &["hash-object", "-w", &blob.display().to_string()]);
+    let (copied, none) = read_merge(&isolated, &git, &repo, &merge);
+    assert_eq!(none, Vec::<String>::new());
+    let storage = StandInStorage { free: Some(1 << 40), memory_backed: Some(true), memory: Some(64 << 10) };
+    let scratch = Scratch::new(isolated.folder("memory-temp").unwrap(), isolated.root().join("kept")).reading_storage_with(std::sync::Arc::new(storage));
+    let _release = ReleaseOnDrop(&scratch);
+    let (bounded, notices) = read_merge_in(&scratch, &git, &repo, &merge, None);
+    assert_eq!(bounded, copied);
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("outgrew the room it is given"), "{}", notices[0]);
+}
+
+#[test]
+fn a_scan_whose_temporary_folder_is_on_disk_copies_there_as_before() {
+    let isolated = Isolated::new("merge-replay-disk-temp").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "disk-temp");
+    let (in_isolated, _) = read_merge(&isolated, &git, &repo, &merge);
+    let room = saw_platform::sandbox::scratch::make_unique_folder(Path::new(env!("CARGO_TARGET_TMPDIR")), "disk-temp-").unwrap();
+    let (temp, disk) = (room.join("temp"), room.join("disk"));
+    fs::create_dir_all(&temp).unwrap();
+    let scratch = Scratch::new(temp.clone(), room.join("kept")).with_disk_folder(disk.clone());
+    let copies = SharedCopies::new(&scratch);
+    let history = GitHistory::new(&repo, &git, None, &scratch).sharing(Some(&copies));
+    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
+    let (first, second) = parents(&git, &repo);
+    assert!(replay.merge_tree(&first, &second).is_some());
+    assert_eq!(replay.notices(), Vec::<String>::new());
+    let expected_home = if SystemStorage.is_memory_backed(&temp) == Some(true) { &disk } else { &temp };
+    assert!(scratch.held().iter().all(|(path, _)| path.starts_with(expected_home)), "{:?}", scratch.held());
+    drop(replay);
+    drop(copies);
+    let (in_disk_temp, notices) = read_merge_in(&scratch, &git, &repo, &merge, None);
+    assert_eq!(notices, Vec::<String>::new());
+    assert_eq!(in_disk_temp, in_isolated);
+    assert_eq!(scratch.release(), Vec::<String>::new());
+    fs::remove_dir_all(&room).unwrap();
 }
