@@ -3,6 +3,7 @@ Rust build's `saw`, in the side's sandbox with the row's input and environment."
 import errno
 import functools
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -16,6 +17,8 @@ SOURCE = REPO_ROOT / "src"
 RUN_TIMEOUT = 300
 MID_WRITE_ERRORS = frozenset({errno.ENOEXEC, errno.ETXTBSY, errno.EACCES, errno.ENOENT})
 MID_WRITE_WAIT = 3
+END_OF_INPUT = b"\x04"
+READ_SIZE = 4096
 
 
 @functools.cache
@@ -50,6 +53,8 @@ def run_side(sandbox, side: str, run) -> subprocess.CompletedProcess:
     argv = [*program_for(side), *[sandbox.filled(arg) if isinstance(arg, (str, bytes)) else str(arg)
                                   for arg in run.argv]]
     stdin = run.stdin.encode() if isinstance(run.stdin, str) else run.stdin
+    if run.tty:
+        return run_on_a_terminal(argv, sandbox.filled(run.cwd), environment_for_side(sandbox, side, run.env), stdin or b"")
     options = dict(cwd=sandbox.filled(run.cwd), env=environment_for_side(sandbox, side, run.env),
                    capture_output=True, timeout=RUN_TIMEOUT)
     if stdin is None:
@@ -66,3 +71,35 @@ def run_side(sandbox, side: str, run) -> subprocess.CompletedProcess:
                 raise
         time.sleep(MID_WRITE_WAIT)
     return subprocess.run(argv, **options)
+
+
+def run_on_a_terminal(argv: list, cwd: str, environment: dict, typed: bytes) -> subprocess.CompletedProcess:
+    """Run a command with a pseudo-terminal as its input, output and errors, the input typed there
+    and then ended. Returns the finished process, all it wrote as its error stream."""
+    import pty
+    controller, terminal = pty.openpty()
+    try:
+        process = subprocess.Popen(argv, cwd=cwd, env=environment, stdin=terminal, stdout=terminal, stderr=terminal,
+                                   start_new_session=True)
+    finally:
+        os.close(terminal)
+    written = bytearray()
+    try:
+        os.write(controller, typed + END_OF_INPUT)
+        deadline = time.monotonic() + RUN_TIMEOUT
+        while select.select([controller], [], [], max(0.0, deadline - time.monotonic()))[0]:
+            try:
+                chunk = os.read(controller, READ_SIZE)
+            except OSError:
+                break
+            if not chunk:
+                break
+            written += chunk
+    finally:
+        os.close(controller)
+    try:
+        code = process.wait(timeout=RUN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        code = process.wait()
+    return subprocess.CompletedProcess(argv, code, b"", bytes(written))

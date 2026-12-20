@@ -7,6 +7,7 @@ pub mod classify_document;
 pub mod classify_requests;
 pub mod held;
 pub mod held_commands;
+pub mod keeping_settings;
 pub mod kept_settings;
 pub mod let_in_records;
 pub mod let_in_writes;

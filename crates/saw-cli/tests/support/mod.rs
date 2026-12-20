@@ -13,6 +13,7 @@ use saw_platform::programs::{Asker, FolderAsker};
 use saw_platform::sandbox::Isolated;
 
 pub mod editor;
+pub mod kept;
 
 pub const STANDIN: &str = env!("CARGO_BIN_EXE_saw-git-standin");
 const TIME_LIMIT: Duration = Duration::from_secs(120);

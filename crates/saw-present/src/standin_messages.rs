@@ -2,6 +2,7 @@
 //! questions it asks the person at a terminal, and how to keep a folder's own git settings.
 
 pub mod editor_questions;
+pub mod keeping_settings;
 pub mod let_in_command;
 pub mod placing;
 
@@ -43,6 +44,11 @@ pub fn update_cannot_be_checked(tool: &str) -> String {
 /// Say git ran without the folder's own settings, and how to keep them.
 pub fn ran_without_the_settings(names: &[String], trust: &str) -> String {
     format!("saw: this folder's git settings run {}. git ran without them. To keep them for this folder, run: {trust}", named_briefly(names))
+}
+
+/// Say git ran without the folder's own settings, whose programs saw cannot check.
+pub fn ran_without_settings_saw_cannot_check() -> &'static str {
+    "saw: this folder's git settings start programs saw cannot check. git ran without them."
 }
 
 /// Give the command that keeps a folder's settings: plain inside the folder, else naming it.

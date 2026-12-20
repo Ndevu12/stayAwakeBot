@@ -4,6 +4,7 @@
 mod exec_keys;
 pub mod fingerprint;
 mod locate;
+mod origins;
 mod overrides;
 mod paths;
 mod starts_no_program;
@@ -65,7 +66,20 @@ pub fn fingerprint(runner: &git::Git, folder: &Path, args: &[String], environ: &
     }
 }
 
+/// Name the repository a git command acts on by its common git directory, every link resolved, none
+/// when it acts on none or saw cannot find it.
+pub fn repository_of(runner: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Option<PathBuf> {
+    let (found, _) = located(runner, folder, args, environ).ok()??;
+    Some(paths::real_path(&found.common_dir))
+}
+
 fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<Fingerprint>, String> {
+    let Some((found, command)) = located(git, folder, args, environ)? else { return Ok(None) };
+    fingerprint::read(git, &found, &command, environ).map(Some)
+}
+
+/// Find where the repository a command acts on lies, with the command as typed, none for no repository.
+fn located(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<(locate::Found, typed_command::TypedCommand)>, String> {
     let located = command_line::read(args, folder, &|_, _| None);
     if !located.readable {
         return Err(format!("this command line cannot be read: {}", located.reason));
@@ -73,10 +87,7 @@ fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &En
     let place: PathBuf = located.folder.clone().unwrap_or_else(|| folder.to_path_buf());
     let command = typed_command::read(args, environ).map_err(|why| format!("this command line cannot be read: {why}"))?;
     git.use_no_hooks_folder(&paths::no_hooks_folder(environ)?);
-    let Some(found) = locate::found(git, &place, &command, environ)? else { return Ok(None) };
-    let listed = git.answer(&locate::reading_settings(&command, &place, &["config", "--list", "--show-scope", "-z"]));
-    let listing = listed.succeeded().ok_or_else(|| format!("the git settings of {} did not load", place.display()))?;
-    fingerprint::from_listing(listing, &found, environ).map(Some)
+    Ok(locate::found(git, &place, &command, environ)?.map(|found| (found, command)))
 }
 
 fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<RunWith, String> {
@@ -103,8 +114,8 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     git.run_all(&first);
     let git_dir = locate::repository(git, &place, &command, environ)?;
     let listed_at = git_dir.clone().unwrap_or_else(|| place.clone());
-    let operator = operator_entries(git, &listed_at).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;
-    let commands = match &git_dir {
+    let (operator, controlled) = operator_entries(git, &listed_at).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;
+    let mut commands = match &git_dir {
         Some(git_dir) => {
             let read = surface::read(git, git_dir, environ);
             if let Some(first) = read.unexamined.first() {
@@ -114,6 +125,7 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
         }
         None => Vec::new(),
     };
+    commands.extend(controlled);
     let (mut settings, mut environment) = overrides::decide(&commands, &operator, &hooks, environ)?;
     if reading.readable && reading.subcommand.as_deref() == Some("rev-parse") && reading.rest.iter().any(|arg| arg == "--git-path") {
         settings.retain(|(key, _)| key.to_lowercase() != HOOKS_KEY);
@@ -146,21 +158,27 @@ fn names_a_blob(rest: &[String]) -> bool {
 }
 
 /// List each key and value (None for a bare key) of the operator's system and global scopes and
-/// what they include, in git's order at a place. None when git could not list them.
-fn operator_entries(git: &git::Git, place: &Path) -> Option<Vec<(String, Option<String>)>> {
+/// what they include, in git's order at a place, and apart the program-running keys among them a
+/// file a repository controls gives. None when git could not list them.
+fn operator_entries(git: &git::Git, place: &Path) -> Option<(Vec<(String, Option<String>)>, Vec<surface::Found>)> {
     let listed = git.answer(&git::Call::settings(Some(place), &["config", "--list", "--show-origin", "--show-scope", "-z"]));
     let listed = String::from_utf8_lossy(listed.succeeded()?).into_owned();
     let fields: Vec<&str> = listed.split('\0').collect();
-    let mut found = Vec::new();
+    let (mut own, mut controlled) = (Vec::new(), Vec::new());
     for triple in fields.chunks_exact(3) {
-        let (scope, entry) = (triple[0], triple[2]);
+        let (scope, origin, entry) = (triple[0], triple[1], triple[2]);
         let (key, value) = match entry.split_once('\n') {
             Some((key, value)) => (key, Some(value.to_string())),
             None => (entry, None),
         };
-        if matches!(scope, "system" | "global") && !key.is_empty() {
-            found.push((key.to_string(), value));
+        if !origins::is_operator_scope(scope) || key.is_empty() {
+            continue;
+        }
+        match exec_keys::rule_for(key) {
+            Some(rule) if origins::controlled_by_a_repository(scope, origin, place) => controlled.push(surface::Found { rule, key: key.to_string() }),
+            _ if origins::controlled_by_a_repository(scope, origin, place) => {}
+            _ => own.push((key.to_string(), value)),
         }
     }
-    Some(found)
+    Some((own, controlled))
 }

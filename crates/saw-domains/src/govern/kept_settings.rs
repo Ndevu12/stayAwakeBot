@@ -9,17 +9,19 @@ use saw_engine::records::Records;
 use saw_git::command_typing::tables::table;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
+use saw_platform::os_text::os_text;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::write::{AtALink, Mode};
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::writing::{to_string, Style};
 use serde::Serialize;
 
 const RECORD_TABLE: &str = "kept_settings_record";
 const RECORD_LIMIT: usize = 1 << 20;
-const KEPT: &str = "repositories";
-const DECLINED: &str = "declined";
+pub(super) const KEPT: &str = "repositories";
+pub(super) const DECLINED: &str = "declined";
 const TOLD_FILE: &str = "told-settings.json";
 const TOLD: &str = "told";
 const RECORD_VERSION: i64 = 2;
@@ -84,10 +86,35 @@ fn told_path(stores: &Stores) -> PathBuf {
 
 /// Read one repository's digests from the texts of the kept-settings and told records.
 fn recorded_from(kept_text: Option<&str>, told_text: Option<&str>, repository: &Path) -> Recorded {
-    let Some(key) = repository.to_str() else { return Recorded::default() };
-    let told = told_text.and_then(told_from).and_then(|mut record| record.remove(key));
-    let kept = kept_text.map(|text| recorded_for(&first_bytes(text), key)).unwrap_or_default();
-    Recorded { told, ..kept }
+    let key = record_key(repository).code_points();
+    let told = repository.to_str().and_then(|name| told_text.and_then(told_from).and_then(|mut record| record.remove(name)));
+    let tables = kept_text.map(Tables::from_text).unwrap_or_default();
+    let digest = |table: &BTreeMap<Vec<u32>, SurrogateText>| table.get(&key).and_then(|digest| digest.as_str().map(String::from));
+    Recorded { kept: digest(&tables.kept), declined: digest(&tables.declined), told }
+}
+
+/// Give the key a repository is recorded under: its folder's text, each byte not UTF-8 kept apart.
+pub fn record_key(repository: &Path) -> SurrogateText {
+    os_text(repository.as_os_str())
+}
+
+/// The record's digests the operator kept and a person answered no to, each by repository key.
+#[derive(Debug, Default)]
+pub(super) struct Tables {
+    pub kept: BTreeMap<Vec<u32>, SurrogateText>,
+    pub declined: BTreeMap<Vec<u32>, SurrogateText>,
+}
+
+impl Tables {
+    /// Read both tables from a record's text, each entry not text by text left out.
+    pub fn from_text(text: &str) -> Tables {
+        let Ok(record) = loads(&first_bytes(text)) else { return Tables::default() };
+        let table = |listed: &str| -> BTreeMap<Vec<u32>, SurrogateText> {
+            let Some(entries) = record.get(listed).and_then(|by_repository| by_repository.as_map().cloned()) else { return BTreeMap::new() };
+            entries.iter().filter_map(|(repository, digest)| Some((repository.to_surrogate_text()?.code_points(), digest.to_surrogate_text()?))).collect()
+        };
+        Tables { kept: table(KEPT), declined: table(DECLINED) }
+    }
 }
 
 /// Record that a caller no one watches was told about a repository's settings with this digest.
@@ -133,17 +160,6 @@ struct ToldRecord {
 pub fn records_git(environment: &Environment, no_hooks: &Path) -> Git {
     let folders = Folders { empty_hooks: no_hooks.to_path_buf(), neutral: no_hooks.to_path_buf() };
     Git::new(folders, environment.os_variables().clone())
-}
-
-/// Read one repository's digests from a record's text.
-fn recorded_for(text: &str, key: &str) -> Recorded {
-    let Ok(record) = loads(text) else { return Recorded::default() };
-    let digest = |listed: &str| record.get(listed).and_then(|by_repository| digest_of(&by_repository, key));
-    Recorded { kept: digest(KEPT), declined: digest(DECLINED), told: None }
-}
-
-fn digest_of(by_repository: &Value, key: &str) -> Option<String> {
-    by_repository.get(key).and_then(|digest| digest.as_text().map(String::from))
 }
 
 /// Keep the text a record holds within the most saw reads of it.

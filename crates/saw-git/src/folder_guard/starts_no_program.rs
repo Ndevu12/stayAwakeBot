@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::exec_keys::rule_for;
 use super::fingerprint::{runs_a_program, saws_own_hook};
+use super::origins::{controlled_by_a_repository, is_operator_scope};
 use super::{paths, surface, Environment};
 use crate::command_typing::git_reads::{Call, Git};
 use crate::command_typing::{command_line, typed_command};
@@ -33,7 +34,8 @@ pub fn starts_no_program(git: &Git, folder: &Path, args: &[String], environ: &En
     }
     let place = located.folder.clone().unwrap_or_else(|| folder.to_path_buf());
     operator_names_nothing(git) && match git_folder(&paths::real_path(&place)) {
-        Some(Some(git_dir)) => own_settings_name_nothing(&git_dir, environ) && only_known_hooks(&git_dir.join("hooks"), environ),
+        Some(Some(git_dir)) => own_settings_name_nothing(&git_dir, environ) && only_known_hooks(&git_dir.join("hooks"), environ)
+            && !surface::reaches_another_repository(git, &git_dir, git_dir.parent().unwrap_or(&git_dir), environ),
         Some(None) => true,
         None => false,
     }
@@ -56,16 +58,18 @@ fn git_folder(start: &Path) -> Option<Option<PathBuf>> {
     Some(None)
 }
 
-/// Tell whether the operator's own settings name no hooks folder and no other settings file, as
-/// git lists them from the top folder. False when git cannot list them.
+/// Tell whether the operator's own settings, listed by git from the top folder, name no hooks folder and
+/// no other settings file and come from no file a repository controls. False when git cannot list them.
 fn operator_names_nothing(git: &Git) -> bool {
-    let listed = git.answer(&Call::settings(Some(Path::new(TOP_FOLDER)), &["config", "--list", "--show-scope", "--name-only", "-z"]));
+    let top = Path::new(TOP_FOLDER);
+    let listed = git.answer(&Call::settings(Some(top), &["config", "--list", "--show-origin", "--show-scope", "--name-only", "-z"]));
     let Some(listed) = listed.succeeded() else { return false };
     let text = String::from_utf8_lossy(listed);
     let fields: Vec<&str> = text.split('\0').collect();
-    fields.chunks_exact(2).all(|pair| {
-        let key = pair[1].to_lowercase();
-        !matches!(pair[0], "system" | "global") || !(key == HOOKS_KEY || OPERATOR_SECTIONS.iter().any(|section| key.starts_with(section)))
+    fields.chunks_exact(3).all(|triple| {
+        let (scope, origin, key) = (triple[0], triple[1], triple[2].to_lowercase());
+        let names_a_file = key == HOOKS_KEY || OPERATOR_SECTIONS.iter().any(|section| key.starts_with(section));
+        !is_operator_scope(scope) || !(names_a_file || controlled_by_a_repository(scope, origin, top))
     })
 }
 

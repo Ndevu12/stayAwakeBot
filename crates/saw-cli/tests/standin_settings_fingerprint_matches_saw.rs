@@ -68,22 +68,35 @@ fn every_shared_case_reads_the_same_fingerprint() {
         let name = case["name"].as_str().unwrap();
         let sandbox = Isolated::new(&format!("standin-fingerprint-{name}")).unwrap();
         let git = real_git(&sandbox);
-        let (root, environ) = build(&sandbox, case, operator, &git);
+        let (root, mut environ) = build(&sandbox, case, operator, &git);
         let shown = root.display().to_string();
-        let read = fingerprint(&reads(&environ, &git), &root.join("repo"), &["status".to_string()], &environ)
+        let read_in = root.join(case["read_in"].as_str().unwrap_or("repo"));
+        std::fs::create_dir_all(&read_in).unwrap();
+        let named: Environment = case["named"].as_object().into_iter().flatten()
+            .map(|(name, value)| (name.clone(), value.as_str().unwrap().replace(ROOT, &shown))).collect();
+        let left = environ.clone();
+        environ.extend(named);
+        let read_at = || fingerprint(&reads(&left, &git), &read_in, &["status".to_string()], &environ)
             .unwrap_or_else(|why| panic!("{name}: {why}"))
             .unwrap_or_else(|| panic!("{name}: no repository"));
+        let read = read_at();
         let expected: Vec<Vec<String>> = case["expected"].as_array().unwrap().iter()
             .map(|entry| entry.as_array().unwrap().iter().map(|part| part.as_str().unwrap().replace(ROOT, &shown)).collect())
             .collect();
         let covered: Vec<Vec<String>> = read.entries.iter().filter(|entry| entry[0] != "absent").cloned().collect();
         assert_eq!(covered, expected, "{name}");
         assert_eq!(read.is_empty(), case["starts_nothing"].as_bool().unwrap(), "{name}");
-        let read_plainly = starts_no_program(&reads(&environ, &git), &root.join("repo"), &["status".to_string()], &environ);
+        let read_plainly = starts_no_program(&reads(&left, &git), &read_in, &["status".to_string()], &environ);
         assert!(!read_plainly || read.is_empty(), "{name}: read plainly as starting no program");
         assert_eq!(read_plainly, READ_PLAINLY.contains(&name), "{name}: read plainly");
         if let Some(digest) = case["digest"].as_str() {
             assert_eq!(read.digest(), digest, "{name}");
+        }
+        for (path, contents) in case["changed"].as_object().into_iter().flatten() {
+            std::fs::write(root.join(path), contents.as_str().unwrap()).unwrap();
+        }
+        if case.get("changed").is_some() {
+            assert_ne!(read_at().digest(), read.digest(), "{name}: writing the changed files left the digest as it was");
         }
     }
 }
