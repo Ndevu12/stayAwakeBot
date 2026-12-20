@@ -24,6 +24,7 @@ PACKED = "const s='%s';new Function(Buffer.from(s,'base64').toString())();\n" % 
 IDENTITY = {"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.invalid", "GIT_COMMITTER_NAME": "a",
              "GIT_COMMITTER_EMAIL": "a@example.invalid", "GIT_AUTHOR_DATE": "1700000000 +0000",
              "GIT_COMMITTER_DATE": "1700000000 +0000"}
+OPERATOR_IDENTITY = "[user]\n\tname = a\n\temail = a@example.invalid\n"
 SCRATCH = re.compile(r"/[^\"]*?/saw-run-[^\"/]*/[^\"]*")
 MARKS = ("clean_mark", "applied_mark", "policy")
 FAKE_SSH = '#!/bin/sh\nfor last; do :; done\nexec sh -c "git ${last#git-}"\n'
@@ -36,7 +37,7 @@ class Twin:
     def __init__(self, root: Path, upstream_files: dict, folder_files: "dict | None" = None):
         self.root = root
         (root / "home").mkdir(parents=True)
-        (root / "home" / ".gitconfig").write_text("", encoding="utf-8")
+        (root / "home" / ".gitconfig").write_text(OPERATOR_IDENTITY, encoding="utf-8")
         self.env = dict(HOME=str(root / "home"), XDG_STATE_HOME=str(root / "state"), XDG_CACHE_HOME=str(root / "cache"),
                         XDG_CONFIG_HOME=str(root / "config"), GIT_CONFIG_NOSYSTEM="1")
         origin, seed, self.repo = root / "origin.git", root / "seed", root / "repo"
