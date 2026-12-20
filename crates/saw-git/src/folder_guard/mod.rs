@@ -19,7 +19,7 @@ use crate::command_typing::{command_line, typed_command};
 pub use crate::command_typing::Environment;
 pub use fingerprint::Fingerprint;
 pub use paths::{belongs_to_this_user, no_hooks_folder};
-pub use pin::{Judged, Pin, Place};
+pub use pin::{Held, Judged, Judgement, Pin, Place};
 pub use starts_no_program::{starts_no_program, starts_no_program_in};
 
 /// Tell whether a folder lies inside a git repository: it or a folder above it, every link
@@ -41,8 +41,8 @@ pub struct RunWith {
     pub arguments: Vec<String>,
     pub settings: Vec<(String, String)>,
     pub environment: Vec<(String, String)>,
-    /// The repository the judgement read, none for no repository.
-    pub judged: Option<Judged>,
+    /// What the judgement read of the repository the command acts on.
+    pub judgement: Judgement,
     /// The folder the real git starts in, held from the judgement, none for one not held.
     pub pin: Option<Pin>,
 }
@@ -77,6 +77,20 @@ pub fn fingerprint_pinned(runner: &git::Git, folder: &Path, args: &[String], env
     }
 }
 
+/// Tell whether git, asked from a folder, still finds what the judgement read, no repository included.
+pub fn lands_where_judged(runner: &git::Git, folder: &Path, args: &[String], environ: &Environment, judgement: &Judgement) -> bool {
+    if *judgement == Judgement::Unread {
+        return true;
+    }
+    let answer = located(runner, folder, args, environ);
+    match (answer, judgement) {
+        _ if runner.stalled().is_some() => false,
+        (Ok(None), Judgement::NoRepository) => true,
+        (Ok(Some((found, _))), Judgement::Repository(judged)) => judged.is(&found),
+        _ => false,
+    }
+}
+
 /// Name the repository a git command acts on by its common git directory, every link resolved, none
 /// when it acts on none or saw cannot find it.
 pub fn repository_of(runner: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Option<PathBuf> {
@@ -86,7 +100,7 @@ pub fn repository_of(runner: &git::Git, folder: &Path, args: &[String], environ:
 
 fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<(Fingerprint, Judged)>, String> {
     let Some((found, command)) = located(git, folder, args, environ)? else { return Ok(None) };
-    let judged = Judged { git_dir: found.git_dir.clone() };
+    let judged = Judged::of(&found.git_dir, &found.common_dir, found.top.as_deref())?;
     Ok(Some((fingerprint::read(git, &found, &command, environ)?, judged)))
 }
 
@@ -125,7 +139,10 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     }
     git.run_all(&first);
     let found = locate::found(git, &place, &command, environ)?;
-    let judged = found.as_ref().map(|found| Judged { git_dir: found.git_dir.clone() });
+    let judgement = match &found {
+        Some(found) => Judgement::Repository(Judged::of(&found.git_dir, &found.common_dir, found.top.as_deref())?),
+        None => Judgement::NoRepository,
+    };
     let git_dir = found.map(|found| found.git_dir);
     let listed_at = git_dir.clone().unwrap_or_else(|| place.clone());
     let (operator, controlled) = operator_entries(git, &listed_at).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;
@@ -148,7 +165,7 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     for (name, value) in values {
         overrides::set(&mut environment, &name, &value);
     }
-    Ok(RunWith { arguments, settings, environment, judged, pin: None })
+    Ok(RunWith { arguments, settings, environment, judgement, pin: None })
 }
 
 

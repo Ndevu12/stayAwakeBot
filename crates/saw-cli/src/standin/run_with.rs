@@ -10,7 +10,7 @@ use std::path::Path;
 use saw_domains::govern::kept_settings::{self, Recorded};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Judged, Place, RunWith};
+use saw_git::folder_guard::{fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Judgement, Place, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{ran_without_settings_saw_cannot_check, ran_without_the_settings, trust_command};
@@ -31,7 +31,7 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
         return if kept { Err(CANNOT_BE_PINNED.to_string()) } else { Ok(run_with) };
     };
     let (mut run_with, _) = judged_in(real, &place.folder, &place.args)?;
-    run_with.pin = Some(place.pinned(run_with.judged.as_ref())?);
+    run_with.pin = Some(place.pinned(std::mem::take(&mut run_with.judgement)));
     Ok(run_with)
 }
 
@@ -44,14 +44,14 @@ fn judged_in(real: &Path, folder: &Path, args: &[String]) -> Result<(RunWith, bo
         return Ok((as_typed_on(judged), false));
     }
     match fingerprint_pinned(&reads(), folder, args, &environ) {
-        Ok(None) => return Ok((RunWith::default(), false)),
-        Ok(Some((found, judged))) if found.is_empty() => return Ok((as_typed_on(Some(judged)), false)),
+        Ok(None) => return Ok((as_typed_on(Judgement::NoRepository), false)),
+        Ok(Some((found, judged))) if found.is_empty() => return Ok((as_typed_on(Judgement::Repository(judged)), false)),
         Ok(Some((found, judged))) => {
             let digest = found.digest();
             let recorded = recorded_for(&environ, &found.repository);
             let kept = found.covers_the_hooks_git_runs && recorded.keeps(&digest);
             if kept || kept_when_asked(&found, &digest, &recorded, folder, &environ) {
-                return Ok((as_typed_on(Some(judged)), true));
+                return Ok((as_typed_on(Judgement::Repository(judged)), true));
             }
         }
         Err(why) => {
@@ -68,8 +68,8 @@ fn judged_in(real: &Path, folder: &Path, args: &[String]) -> Result<(RunWith, bo
 }
 
 /// Run a command as typed on the repository the judgement read.
-fn as_typed_on(judged: Option<Judged>) -> RunWith {
-    RunWith { judged, ..RunWith::default() }
+fn as_typed_on(judgement: Judgement) -> RunWith {
+    RunWith { judgement, ..RunWith::default() }
 }
 
 /// Ask a person at a terminal, through `saw govern trust`, about settings whose hooks git runs and no

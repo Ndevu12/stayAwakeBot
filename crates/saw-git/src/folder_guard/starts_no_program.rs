@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use super::exec_keys::rule_for;
 use super::fingerprint::{runs_a_program, saws_own_hook};
 use super::origins::{controlled_by_a_repository, is_operator_scope};
-use super::pin::Judged;
+use super::pin::{Judged, Judgement};
 use super::{paths, surface, Environment};
 use crate::command_typing::git_reads::{Call, Git};
 use crate::command_typing::{command_line, typed_command};
@@ -31,7 +31,7 @@ pub fn starts_no_program(git: &Git, folder: &Path, args: &[String], environ: &En
 }
 
 /// Tell the same, giving the repository read plainly, none when the command acts on none.
-pub fn starts_no_program_in(git: &Git, folder: &Path, args: &[String], environ: &Environment) -> Option<Option<Judged>> {
+pub fn starts_no_program_in(git: &Git, folder: &Path, args: &[String], environ: &Environment) -> Option<Judgement> {
     if environ.keys().any(|name| NAMES_A_REPOSITORY.contains(&name.as_str()) || GIVES_SETTINGS_PREFIXES.iter().any(|prefix| name.starts_with(prefix))) {
         return None;
     }
@@ -46,9 +46,9 @@ pub fn starts_no_program_in(git: &Git, folder: &Path, args: &[String], environ: 
             let work_tree = git_dir.parent().unwrap_or(&git_dir);
             let plain = own_settings_name_nothing(&git_dir, environ) && only_known_hooks(&git_dir.join("hooks"), environ)
                 && !surface::reaches_another_repository(git, &git_dir, work_tree, environ);
-            plain.then(|| Some(Judged { git_dir: git_dir.clone() }))
+            plain.then(|| Judged::of(&git_dir, &git_dir, Some(work_tree)).ok().map(Judgement::Repository))?
         }
-        None => Some(None),
+        None => Some(Judgement::NoRepository),
     }
 }
 

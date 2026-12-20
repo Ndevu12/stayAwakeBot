@@ -84,9 +84,10 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds
   the same repository there: a folder link changed while saw checks a command no longer makes git act
-  on another repository and start its programs. saw refuses the command when that folder or its
-  repository's git folder was replaced, and when it cannot hold the folder of a command that runs
-  settings you kept.
+  on another repository and start its programs. Just before git starts, saw asks git again where the
+  command lands and refuses it when the repository is not the one it checked, a repository appearing
+  where it found none included, and when it cannot hold the folder of a command that runs settings
+  you kept.
 - The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
   your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead,
   and the next scan removes a copy that a stopped scan left there.

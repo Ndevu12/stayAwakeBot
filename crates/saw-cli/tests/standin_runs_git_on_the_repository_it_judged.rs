@@ -13,7 +13,7 @@ use std::thread;
 
 use saw_platform::sandbox::Isolated;
 use support::kept::Home;
-use support::run_in;
+use support::{linked_as, run_in, variable, Output};
 
 const RUNS: usize = 300;
 const READS: [&[&str]; 6] = [
@@ -162,5 +162,58 @@ fn a_command_the_standin_cannot_pin_runs_kept_settings_never_and_stripped_ones_a
         if kept {
             assert!(done.said().contains("cannot be checked") && done.said().contains("git did not run"), "{}", done.said());
         }
+    }
+}
+
+/// Run git through the stand-in with a real git that runs a swap just after the judgement, before the stand-in's last question to git or before git itself.
+fn swapped_after_judging(home: &Home, folder: &Path, args: &[&str], swap: &str) -> Output {
+    let (wrapper, swapped) = (home.dir.join("swapping-git"), home.dir.join("swapped"));
+    let typed = args.join(" ");
+    let first = format!("[ ! -e {swapped:?} ] && {{ {{ [ \"$1\" = -C ] && [ \"$2\" = . ]; }} || [ \"$*\" = {typed:?} ]; }}");
+    support::script(&wrapper, &format!("#!/bin/sh\nif {first}; then\n{swap}\n: > {swapped:?}\nfi\nexec {:?} \"$@\"\n", home.git));
+    let mut variables = home.variables();
+    variables.extend([variable("SAW_REAL_GIT", &wrapper), variable("SAW_BIN", home.dir.join("fake-saw")),
+                      variable("SAW_GOVERN_HOLDING", home.dir.join("holding"))]);
+    let done = run_in(&linked_as(&home.sandbox, "git"), args, folder, &variables);
+    assert!(swapped.exists(), "the swap did not run: {}", done.said());
+    done
+}
+
+/// Require that a swapped command ran no unkept program and was refused.
+fn refused_without_running(home: &Home, done: &Output) {
+    assert_eq!(home.ran(), "", "a program ran after the repository changed: {}", done.said());
+    assert!(!done.success() && done.said().contains("could not be checked"), "{}", done.said());
+}
+
+#[test]
+fn a_kept_repository_whose_git_file_is_repointed_after_judging_runs_no_other_settings() {
+    let home = Home::new(Isolated::new("standin-pin-git-file").unwrap());
+    for side in ["kept", "other"] {
+        let git_dir = home.dir.join(format!("{side}.git")).display().to_string();
+        home.real(&home.dir, &["init", "-q", "--separate-git-dir", &git_dir, side]);
+        let monitor = home.dir.join(format!("{side}-monitor"));
+        home.program(&monitor, side);
+        home.real(&home.dir.join(side), &["config", "core.fsmonitor", &monitor.display().to_string()]);
+    }
+    let repo = home.dir.join("kept");
+    home.keep(&repo);
+    let swap = format!("printf 'gitdir: %s\\n' {:?} > {:?}", home.dir.join("other.git"), repo.join(".git"));
+    let done = swapped_after_judging(&home, &repo, &["status", "--porcelain"], &swap);
+    refused_without_running(&home, &done);
+}
+
+#[test]
+fn a_repository_moved_into_or_above_a_folder_judged_outside_any_runs_none_of_its_programs() {
+    for (case, into) in [("into", "plain/sub/.git"), ("above", "plain/.git")] {
+        let home = Home::new(Isolated::new(&format!("standin-pin-moved-{case}")).unwrap());
+        let unkept = home.repository("unkept");
+        let monitor = home.dir.join("monitor");
+        home.program(&monitor, "unkept");
+        home.real(&unkept, &["config", "core.fsmonitor", &monitor.display().to_string()]);
+        let sub = home.dir.join("plain/sub");
+        fs::create_dir_all(&sub).unwrap();
+        let swap = format!("mv {:?} {:?}", unkept.join(".git"), home.dir.join(into));
+        let done = swapped_after_judging(&home, &sub, &["status", "--porcelain"], &swap);
+        refused_without_running(&home, &done);
     }
 }
