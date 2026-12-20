@@ -55,6 +55,7 @@ pub fn run(parsed: &Parsed) -> Option<ExitCode> {
         "apply" => Some(apply::run(parsed)),
         "verdict" => Some(verdict::run(parsed)),
         "restore" => Some(restore::run(parsed)),
+        "trust" => Some(trust::run(parsed)),
         action if PLACEMENT_ACTIONS.contains(&action) => Some(placement::run(action)),
         _ => None,
     }
