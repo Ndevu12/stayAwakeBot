@@ -400,6 +400,57 @@ fn a_forged_copy_in_a_second_pack_is_read_as_git_reads_it_in_place() {
     replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, true, "second pack");
 }
 
+/// Read a merge from a copy, check the object files keep their times, and check the findings equal those read by borrowing.
+fn copied_leaving_the_objects_untouched(isolated: &Isolated, git: &Git, repo: &Path, merge: &str, label: &str) {
+    let before = aged_objects(repo);
+    let (copied, notices) = read_merge(isolated, git, repo, merge);
+    assert_eq!(notices, Vec::<String>::new(), "{label}");
+    assert_eq!(stamps(repo), before, "{label}");
+    let (borrowed, _) = read_merge(isolated, &failing(isolated, git, "index-pack"), repo, merge);
+    assert_eq!(copied, borrowed, "{label}");
+}
+
+/// Copy a repository's one pack under a second name.
+fn pack_again(repo: &Path) {
+    let folder = repo.join(".git").join("objects").join("pack");
+    let pack = fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().path()).find(|path| path.extension().is_some_and(|extension| extension == "pack")).unwrap();
+    fs::copy(&pack, folder.join("pack-again.pack")).unwrap();
+    fs::copy(pack.with_extension("idx"), folder.join("pack-again.idx")).unwrap();
+}
+
+#[test]
+fn objects_stored_both_loose_and_packed_as_the_same_bytes_are_copied() {
+    let isolated = Isolated::new("merge-replay-loose-and-packed").unwrap();
+    let git = git_in(&isolated);
+    for format in ["sha1", "sha256"] {
+        let (repo, merge, _) = loader_merge(&isolated, &git, &format!("both-{format}"), format, false);
+        make(&git, &repo, &["repack", "-q", "-a"]);
+        copied_leaving_the_objects_untouched(&isolated, &git, &repo, &merge, format);
+    }
+}
+
+#[test]
+fn objects_stored_in_two_packs_as_the_same_bytes_are_copied() {
+    let isolated = Isolated::new("merge-replay-two-packs").unwrap();
+    let git = git_in(&isolated);
+    for format in ["sha1", "sha256"] {
+        let (repo, merge, _) = loader_merge(&isolated, &git, &format!("twice-{format}"), format, true);
+        pack_again(&repo);
+        copied_leaving_the_objects_untouched(&isolated, &git, &repo, &merge, format);
+    }
+}
+
+#[test]
+fn a_duplicate_copy_that_cannot_be_read_borrows_the_objects_with_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-unreadable-copy").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, blob) = loader_merge(&isolated, &git, "unreadable", "sha1", true);
+    let folder = repo.join(".git").join("objects").join(&blob[..2]);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(&blob[2..]), b"not a compressed object").unwrap();
+    replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, true, "unreadable loose copy");
+}
+
 #[test]
 fn an_uncompressed_pack_setting_does_not_reach_the_copy() {
     let isolated = Isolated::new("merge-replay-no-compression").unwrap();
