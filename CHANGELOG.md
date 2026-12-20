@@ -16,6 +16,9 @@ reader, not the mechanism or the weakness it closed.
 ### Added
 - The Rust build checks a governed update with `saw govern prepare`: it holds, asks about or readies
   the update in the same words and with the same records as before.
+- The Rust build writes a checked update into the folder with `saw govern apply`, answers
+  `saw govern verdict`, carries in a merge or rebase that stops for conflicts, and puts the folder back
+  with `saw govern restore`, as before.
 - The Rust build runs `saw mcp` itself: an editor's agent gets the same answers as before, with no
   separate program to install beside `saw`.
 - The Rust build reminds you before every command but `saw watch` when the watcher has found something
@@ -75,6 +78,8 @@ reader, not the mechanism or the weakness it closed.
 - The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
   your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead,
   and the next scan removes a copy that a stopped scan left there.
+- The Rust build's `saw scan --history` no longer changes the timestamps of a repository's object files when
+  it stores some objects more than once: it checks that every copy holds the same object and copies the store.
 - The Rust build's history scan now catches a worm payload a merge writes into a file it renames, or
   into a file that one side held as a submodule or a symbolic link, which `saw scan --history` on main
   reports clean.

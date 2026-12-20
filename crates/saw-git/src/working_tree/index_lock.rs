@@ -1,0 +1,98 @@
+//! Holds git's own `index.lock` for a checkout while a new index is prepared on a private copy, and
+//! swaps the copy in while the lock is still held.
+
+use std::fs::{self, File, FileTimes};
+use std::io;
+use std::path::{Path, PathBuf};
+
+use saw_platform::sandbox::scratch::Scratch;
+use saw_platform::sandbox::write::{self, AtALink, Mode};
+
+use crate::calls::UPDATE_INDEX_ENTRIES;
+use crate::governed::{fed, naming_the_index, succeeded};
+use crate::Git;
+
+const LOCK_NAME: &str = "index.lock";
+const INDEX_NAME: &str = "index";
+
+/// The checkout's index lock, keeping every other writer off the index, and the private copy the
+/// new index is prepared on.
+pub struct IndexLock<'a> {
+    scratch: &'a Scratch,
+    git_dir: PathBuf,
+    private_folder: PathBuf,
+    held: bool,
+}
+
+impl<'a> IndexLock<'a> {
+    /// Take the lock of the index in a git directory, the way git takes it. None when someone holds
+    /// it or it cannot be taken.
+    pub fn take(scratch: &'a Scratch, git_dir: &Path) -> Option<IndexLock<'a>> {
+        let private_folder = scratch.new_dir("the index a replayed command writes", None).ok()?;
+        let mut lock = IndexLock { scratch, git_dir: git_dir.to_path_buf(), private_folder, held: false };
+        lock.held = write::write_new(&lock.lock(), b"", Mode::Set(0o644), AtALink::Refuse).is_ok();
+        lock.held.then_some(lock)
+    }
+
+    fn lock(&self) -> PathBuf {
+        self.git_dir.join(LOCK_NAME)
+    }
+
+    fn private(&self) -> PathBuf {
+        self.private_folder.join(INDEX_NAME)
+    }
+
+    /// Copy the index and set the entries on the input on the copy, with git run in `top`. Tells
+    /// whether the copy holds them.
+    pub fn stage(&self, git: &Git, top: &Path, feed: Vec<u8>) -> bool {
+        let index = self.git_dir.join(INDEX_NAME);
+        let copied = if index.exists() { copy_index(&index, &self.private()) } else { fs::remove_file(self.private()).or_else(absent_is_fine) };
+        if copied.is_err() {
+            return false;
+        }
+        if feed.is_empty() {
+            return true;
+        }
+        let env = naming_the_index(git, &self.private());
+        let mut request = fed(top, UPDATE_INDEX_ENTRIES.call(), feed);
+        request.env = Some(&env);
+        succeeded(git, &request)
+    }
+
+    /// Put the prepared copy in place of the index. Tells whether it is in place.
+    pub fn swap(&mut self) -> bool {
+        let moved = copy_index(&self.private(), &self.lock()).and_then(|()| write::rename_in(&self.git_dir, LOCK_NAME, INDEX_NAME).map_err(io::Error::from));
+        if moved.is_ok() {
+            self.held = false;
+        }
+        moved.is_ok()
+    }
+}
+
+impl Drop for IndexLock<'_> {
+    fn drop(&mut self) {
+        if self.held {
+            let _ = write::remove_file(&self.lock());
+        }
+        self.scratch.release_path(&self.private_folder);
+    }
+}
+
+fn absent_is_fine(error: io::Error) -> io::Result<()> {
+    if error.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
+}
+
+/// Apply `update-index --index-info` lines to a checkout's index: on a private copy first, then
+/// swapped in while git's own `index.lock` is held. Tells whether the index holds them.
+pub fn rewrite_index(git: &Git, scratch: &Scratch, worktree: &Path, git_dir: &Path, feed: Vec<u8>) -> bool {
+    let Some(mut lock) = IndexLock::take(scratch, git_dir) else { return false };
+    lock.stage(git, worktree, feed) && lock.swap()
+}
+
+/// Copy an index file, keeping its times and permissions.
+pub(crate) fn copy_index(source: &Path, target: &Path) -> io::Result<()> {
+    fs::copy(source, target)?;
+    let found = fs::metadata(source)?;
+    let times = FileTimes::new().set_accessed(found.accessed()?).set_modified(found.modified()?);
+    File::options().write(true).open(target)?.set_times(times)
+}

@@ -2,8 +2,10 @@
 //! settings and repository it names, and whether saw's git stand-in runs it as typed.
 
 pub mod command_line;
-mod destinations;
+pub mod config_and_init;
+pub mod destinations;
 pub mod git_reads;
+pub mod named_by_options;
 pub mod runs_directly;
 pub mod subcommand_options;
 pub mod tables;

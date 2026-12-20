@@ -1,13 +1,13 @@
 //! Writes the command's index into the copy, and the tree the copy's files make.
 
-use std::fs::{self, File, FileTimes};
-use std::io;
+use std::fs;
 use std::path::Path;
 
 use super::super::listings::{IndexEntries, index_lines, zero_id};
 use super::super::locate::Location;
 use super::super::{fed, naming_the_index, output_of, succeeded};
 use crate::calls::{ADD_EVERY_FILE_IN_A_COPY, UPDATE_INDEX_ENTRIES_IN_A_COPY, WRITE_TREE_IN_A_COPY};
+use crate::working_tree::index_lock::copy_index;
 use crate::{Git, Request};
 
 /// Write the command's index into the copy: the files index with fresh file details and the
@@ -55,12 +55,4 @@ pub fn tree_of_files(git: &Git, work: &Path, files_index: &Path, copy: &Path) ->
     writing.env = Some(&env);
     let tree = String::from_utf8_lossy(&output_of(git, &writing)?).trim().to_string();
     (!tree.is_empty()).then_some(tree)
-}
-
-/// Copy an index file, keeping its times and permissions.
-fn copy_index(source: &Path, target: &Path) -> io::Result<()> {
-    fs::copy(source, target)?;
-    let found = fs::metadata(source)?;
-    let times = FileTimes::new().set_accessed(found.accessed()?).set_modified(found.modified()?);
-    File::options().write(true).open(target)?.set_times(times)
 }

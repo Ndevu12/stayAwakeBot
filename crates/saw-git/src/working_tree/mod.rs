@@ -1,15 +1,21 @@
 //! Compares a working tree with its commit: the index's entries, the files on disk and submodules.
 
+pub mod changes_in_the_way;
+pub(crate) mod checkout_copy;
 pub(crate) mod conversion;
+pub mod index_lock;
 pub(crate) mod listings;
 pub(crate) mod operator_files;
+pub mod prepared_move;
 pub(crate) mod recorded;
 pub mod uncommitted;
+pub mod write_files;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use crate::calls::{CONFIG_FILE_MODE, LS_FILES_STAGE, LS_FILES_STAGE_DEBUG, LS_TREE_ALL, REV_PARSE_GIT_PATH, REV_PARSE_REVISION};
+use crate::calls::{CONFIG_FILE_MODE, DIFF_NAMES_BETWEEN, LS_FILES_STAGE, LS_FILES_STAGE_DEBUG, LS_TREE_ALL, REV_PARSE_GIT_PATH, REV_PARSE_REVISION};
 use crate::repository_queries::RepositoryQueries;
 use listings::{Listing, entries, recorded_stats};
 use recorded::{OnDisk, unchanged_since_recorded};
@@ -49,6 +55,12 @@ pub fn head_commit(queries: &RepositoryQueries<'_>) -> Option<String> {
     let named = queries.text(REV_PARSE_REVISION.with(&["HEAD"]));
     let commit = named.trim();
     (matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| commit.to_string())
+}
+
+/// List every path that differs between two commits, deletions included, None when git could not.
+pub fn paths_between(queries: &RepositoryQueries<'_>, base: &str, commit: &str) -> Option<BTreeSet<Vec<u8>>> {
+    let listed = queries.output(DIFF_NAMES_BETWEEN.with(&[base, commit]), Vec::new(), Vec::new())?;
+    Some(listed.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect())
 }
 
 pub(crate) fn modified_nanoseconds(path: &Path) -> Option<i128> {
