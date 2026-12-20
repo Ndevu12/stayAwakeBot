@@ -7,6 +7,7 @@ mod locate;
 mod origins;
 mod overrides;
 mod paths;
+mod pin;
 mod starts_no_program;
 mod surface;
 
@@ -18,7 +19,8 @@ use crate::command_typing::{command_line, typed_command};
 pub use crate::command_typing::Environment;
 pub use fingerprint::Fingerprint;
 pub use paths::{belongs_to_this_user, no_hooks_folder};
-pub use starts_no_program::starts_no_program;
+pub use pin::{pinned, Pin, Pinned};
+pub use starts_no_program::{starts_no_program, starts_no_program_in};
 
 /// Tell whether a folder lies inside a git repository: it or a folder above it, every link
 /// followed, holds a `.git` or is a git directory.
@@ -39,6 +41,8 @@ pub struct RunWith {
     pub arguments: Vec<String>,
     pub settings: Vec<(String, String)>,
     pub environment: Vec<(String, String)>,
+    /// The repository the judgement read, for the real git to run on, none for no repository.
+    pub pin: Option<Pin>,
 }
 
 /// Work out the settings and environment that keep a git command run in a folder from starting
@@ -59,6 +63,11 @@ pub fn guard_by(runner: &git::Git, folder: &Path, args: &[String], environ: &Env
 /// Read the fingerprint of the programs the own settings of the repository a git command acts on
 /// start, None when it acts on no repository, or why it cannot be read.
 pub fn fingerprint(runner: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<Fingerprint>, String> {
+    Ok(fingerprint_pinned(runner, folder, args, environ)?.map(|(found, _)| found))
+}
+
+/// Read the same fingerprint with the pin of the repository it was read from.
+pub fn fingerprint_pinned(runner: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<(Fingerprint, Pin)>, String> {
     let read = fingerprint_with(runner, folder, args, environ);
     match runner.stalled() {
         Some(stalled) => Err(format!("git did not answer: {stalled}")),
@@ -73,9 +82,10 @@ pub fn repository_of(runner: &git::Git, folder: &Path, args: &[String], environ:
     Some(paths::real_path(&found.common_dir))
 }
 
-fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<Fingerprint>, String> {
+fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<(Fingerprint, Pin)>, String> {
     let Some((found, command)) = located(git, folder, args, environ)? else { return Ok(None) };
-    fingerprint::read(git, &found, &command, environ).map(Some)
+    let pin = Pin::of(&found.git_dir, found.top.as_deref())?;
+    Ok(Some((fingerprint::read(git, &found, &command, environ)?, pin)))
 }
 
 /// Find where the repository a command acts on lies, with the command as typed, none for no repository.
@@ -112,7 +122,9 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
         first.extend(surface::first_reads(&likely, environ));
     }
     git.run_all(&first);
-    let git_dir = locate::repository(git, &place, &command, environ)?;
+    let found = locate::found(git, &place, &command, environ)?;
+    let pin = found.as_ref().map(|found| Pin::of(&found.git_dir, found.top.as_deref())).transpose()?;
+    let git_dir = found.map(|found| found.git_dir);
     let listed_at = git_dir.clone().unwrap_or_else(|| place.clone());
     let (operator, controlled) = operator_entries(git, &listed_at).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;
     let mut commands = match &git_dir {
@@ -134,7 +146,7 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     for (name, value) in values {
         overrides::set(&mut environment, &name, &value);
     }
-    Ok(RunWith { arguments, settings, environment })
+    Ok(RunWith { arguments, settings, environment, pin })
 }
 
 

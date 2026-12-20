@@ -10,7 +10,7 @@ use std::path::Path;
 use saw_domains::govern::kept_settings::{self, Recorded};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{fingerprint, guard_by, no_hooks_folder, repository_of, starts_no_program, Environment, Fingerprint, RunWith};
+use saw_git::folder_guard::{fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Pin, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{ran_without_settings_saw_cannot_check, ran_without_the_settings, trust_command};
@@ -28,18 +28,18 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
     let environ = environment();
     let (left, _taken) = take_environment(&environ);
     let reads = || Reads::new(&left).running(real);
-    if starts_no_program(&reads(), &folder, args, &environ) {
-        return Ok(RunWith::default());
+    if let Some(pin) = starts_no_program_in(&reads(), &folder, args, &environ) {
+        return Ok(as_typed_on(pin));
     }
-    match fingerprint(&reads(), &folder, args, &environ) {
+    match fingerprint_pinned(&reads(), &folder, args, &environ) {
         Ok(None) => return Ok(RunWith::default()),
-        Ok(Some(found)) if found.is_empty() => return Ok(RunWith::default()),
-        Ok(Some(found)) => {
+        Ok(Some((found, pin))) if found.is_empty() => return Ok(as_typed_on(Some(pin))),
+        Ok(Some((found, pin))) => {
             let digest = found.digest();
             let recorded = recorded_for(&environ, &found.repository);
             let kept = found.covers_the_hooks_git_runs && recorded.keeps(&digest);
             if kept || kept_when_asked(&found, &digest, &recorded, &folder, &environ) {
-                return Ok(RunWith::default());
+                return Ok(as_typed_on(Some(pin)));
             }
         }
         Err(why) => {
@@ -53,6 +53,11 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
         }
     }
     guard_by(&reads(), &folder, args, &environ)
+}
+
+/// Run a command as typed on the repository the judgement read.
+fn as_typed_on(pin: Option<Pin>) -> RunWith {
+    RunWith { pin, ..RunWith::default() }
 }
 
 /// Ask a person at a terminal, through `saw govern trust`, about settings whose hooks git runs and no

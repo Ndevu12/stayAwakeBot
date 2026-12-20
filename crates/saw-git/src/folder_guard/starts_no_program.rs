@@ -8,11 +8,14 @@ use std::path::{Path, PathBuf};
 use super::exec_keys::rule_for;
 use super::fingerprint::{runs_a_program, saws_own_hook};
 use super::origins::{controlled_by_a_repository, is_operator_scope};
+use super::pin::Pin;
 use super::{paths, surface, Environment};
 use crate::command_typing::git_reads::{Call, Git};
 use crate::command_typing::{command_line, typed_command};
 
 const HOOKS_KEY: &str = "core.hookspath";
+const WORK_TREE_KEY: &str = "core.worktree";
+const BARE_KEY: &str = "core.bare";
 const NEVER_RUN_SUFFIX: &str = ".sample";
 const SETTINGS_LIMIT: u64 = 1 << 16;
 const NAMES_A_REPOSITORY: [&str; 9] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
@@ -24,20 +27,28 @@ const OPERATOR_SECTIONS: [&str; 2] = ["include.", "includeif."];
 /// Tell whether a git command run in a folder with an environment acts on a repository that
 /// plainly starts no program of its own, asking git only for the operator's own settings.
 pub fn starts_no_program(git: &Git, folder: &Path, args: &[String], environ: &Environment) -> bool {
+    starts_no_program_in(git, folder, args, environ).is_some()
+}
+
+/// Tell the same, giving the pin of the repository read plainly, none when the command acts on none.
+pub fn starts_no_program_in(git: &Git, folder: &Path, args: &[String], environ: &Environment) -> Option<Option<Pin>> {
     if environ.keys().any(|name| NAMES_A_REPOSITORY.contains(&name.as_str()) || GIVES_SETTINGS_PREFIXES.iter().any(|prefix| name.starts_with(prefix))) {
-        return false;
+        return None;
     }
     let located = command_line::read(args, folder, &|_, _| None);
-    let Ok(command) = typed_command::read(args, environ) else { return false };
-    if !located.readable || command.names_its_repository() || !command.settings.is_empty() {
-        return false;
+    let command = typed_command::read(args, environ).ok()?;
+    if !located.readable || command.names_its_repository() || !command.settings.is_empty() || !operator_names_nothing(git) {
+        return None;
     }
     let place = located.folder.clone().unwrap_or_else(|| folder.to_path_buf());
-    operator_names_nothing(git) && match git_folder(&paths::real_path(&place)) {
-        Some(Some(git_dir)) => own_settings_name_nothing(&git_dir, environ) && only_known_hooks(&git_dir.join("hooks"), environ)
-            && !surface::reaches_another_repository(git, &git_dir, git_dir.parent().unwrap_or(&git_dir), environ),
-        Some(None) => true,
-        None => false,
+    match git_folder(&paths::real_path(&place))? {
+        Some(git_dir) => {
+            let work_tree = git_dir.parent().unwrap_or(&git_dir);
+            let plain = own_settings_name_nothing(&git_dir, environ) && only_known_hooks(&git_dir.join("hooks"), environ)
+                && !surface::reaches_another_repository(git, &git_dir, work_tree, environ);
+            plain.then(|| Pin::of(&git_dir, Some(work_tree)).ok().map(Some))?
+        }
+        None => Some(None),
     }
 }
 
@@ -101,7 +112,7 @@ fn own_settings_name_nothing(git_dir: &Path, environ: &Environment) -> bool {
             return false;
         }
         let listed = format!("{section}.{}", key.to_ascii_lowercase());
-        if listed == HOOKS_KEY {
+        if listed == HOOKS_KEY || listed == WORK_TREE_KEY || (listed == BARE_KEY && value != Some("false")) {
             return false;
         }
         if let (Some(rule), Some(value)) = (rule_for(&listed), value) {

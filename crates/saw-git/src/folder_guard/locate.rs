@@ -11,12 +11,6 @@ use super::Environment;
 const PATH_LIST_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 const NOT_A_REPOSITORY: &str = "the folder is not in a git repository saw can read";
 
-/// Find the git directory a command acts on, None for no repository, or the reason the repository
-/// it acts on cannot be read.
-pub fn repository(git: &Git, place: &Path, command: &TypedCommand, environ: &Environment) -> Result<Option<PathBuf>, String> {
-    Ok(found(git, place, command, environ)?.map(|found| found.git_dir))
-}
-
 /// Where the repository a command acts on lies: its git directory, its common directory and the top
 /// of the working tree git names for it, also from outside that tree, none without one.
 #[derive(Debug, Clone)]
