@@ -17,12 +17,13 @@ use std::sync::{Arc, Mutex};
 use saw_git::history::reads::{HistoryReads, ReplayError};
 use saw_utils::encodings::surrogate_text::SurrogateStr;
 
-use saw_git::merge::{HistoryError, JudgedResolutions, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, first_chars, merge_evidence};
+use saw_git::merge::{HistoryError, JudgedResolutions, LOADER_REASON_PREFIX, MergeChecks, PayloadCheck, ReadBudget, merge_evidence};
 use crate::matchers::base::build_confirmed_loader_check;
 use crate::matchers::content::Corroborators;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
 use crate::obfuscation::{AnalyzeDelta, is_generated_context};
 use crate::signatures::Signature;
+use saw_utils::characters::first_characters;
 
 /// What the matcher reads of a scanned folder's history.
 pub struct HistoryView<'a> {
@@ -176,14 +177,14 @@ impl Matcher for GitHistoryMatcher {
             let read = match merge_evidence(history, merge, replay.as_deref(), &checks, &budget, &unreplayed) {
                 Ok(read) => read,
                 Err(HistoryError::Unread(missed)) => {
-                    target.record_unread(format!("merge {}: {} could not be read", first_chars(merge, 12), missed.0));
+                    target.record_unread(format!("merge {}: {} could not be read", first_characters(merge, 12), missed.0));
                     continue;
                 }
                 Err(HistoryError::Pattern(error)) => return Err(error.into()),
                 Err(HistoryError::ReplayFailed(why)) => return Err(MatcherError::Unscannable(why)),
             };
             for missed in read.unjudged.iter().chain(&read.resolutions_unread) {
-                target.record_unread(format!("merge {}: {} could not be read", first_chars(merge, 12), missed.0));
+                target.record_unread(format!("merge {}: {} could not be read", first_characters(merge, 12), missed.0));
             }
             if !read.unread.is_empty() {
                 target.record_history_note(HistoryNote::NotKnownClean(unchecked_note(merge, &read.unread)));

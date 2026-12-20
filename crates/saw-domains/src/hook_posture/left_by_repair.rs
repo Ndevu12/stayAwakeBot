@@ -8,6 +8,7 @@ use saw_git::hook_folders::{answers_inside_a_repository, inside_a_git_directory}
 use saw_platform::files::same_place;
 
 use super::account::HookAccount;
+use saw_platform::files::presence::is_link;
 
 /// The reason found for each hooks folder, None where repair writes it.
 pub type Reasons = BTreeMap<PathBuf, Option<&'static str>>;
@@ -76,10 +77,6 @@ pub fn why_saw_does_not_write(account: &HookAccount<'_>, folder: &Path, template
         return None;
     }
     hooks_folder_problem(account, folder)
-}
-
-fn is_link(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
 }
 
 /// Say why saw may not put its hooks in a folder, or None for an absolute, real folder of the

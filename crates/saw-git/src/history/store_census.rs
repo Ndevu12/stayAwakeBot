@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use saw_utils::encodings::hex::lower_hex;
 
 const MOST_ALTERNATE_DEPTH: usize = 5;
 const MOST_ALTERNATES_BYTES: u64 = 1 << 20;
@@ -45,7 +46,7 @@ pub fn census(objects: &Path, id_bytes: usize) -> Option<Census> {
     for run in ids.chunk_by(|one, other| one.0 == other.0) {
         taken.distinct += 1;
         if run.len() > 1 {
-            let oid = hex(&run[0].0);
+            let oid = lower_hex(&run[0].0);
             let copies = run.iter().map(|(_, at)| match &places[*at] {
                 Place::LooseIn(store) => StoredCopy::Loose(store.join(&oid[..2]).join(&oid[2..])),
                 Place::Pack(pack) => StoredCopy::Packed(pack.clone()),
@@ -83,9 +84,6 @@ fn stores(objects: &Path) -> Option<Vec<PathBuf>> {
     Some(found)
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
 
 /// Read the stores an object folder names as its alternates, each relative one taken from that folder.
 fn alternates(store: &Path) -> Vec<PathBuf> {

@@ -10,6 +10,7 @@ use saw_git::governed::holding::{STATE, STATE_BEING_WRITTEN};
 use saw_git::governed::listings::IndexEntry;
 use saw_utils::data_value::Value;
 use saw_utils::json::value_writing::dumps;
+use saw_utils::encodings::hex::lower_hex;
 
 use super::super::recorded_names::{folder_value, name_value};
 
@@ -29,16 +30,12 @@ pub struct Judged {
     pub moved_to: String,
 }
 
-fn text(value: &str) -> Value {
-    Value::Text(value.to_string())
-}
-
 fn texts(values: &[&str]) -> Value {
-    Value::list(values.iter().map(|value| text(value)).collect())
+    Value::list(values.iter().map(|value| Value::plain_text(value)).collect())
 }
 
 fn optional(value: &Option<String>) -> Value {
-    value.as_deref().map_or(Value::Null, text)
+    value.as_deref().map_or(Value::Null, Value::plain_text)
 }
 
 fn entries(found: &[IndexEntry]) -> Value {
@@ -50,39 +47,39 @@ pub fn write_replayed_state(into: &Path, result: &Replayed, state_id: &str, judg
     let holding = &result.holding;
     let top = holding.location.work_tree.clone().unwrap_or_else(|| holding.work.clone());
     let commit = if judged.moved_to.is_empty() { result.files_after.clone() } else { judged.moved_to.clone() };
-    let hex = |bytes: &Option<Vec<u8>>| bytes.as_ref().map_or(Value::Null, |bytes| text(&bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>()));
+    let hex = |bytes: &Option<Vec<u8>>| bytes.as_ref().map_or(Value::Null, |bytes| Value::plain_text(&lower_hex(&bytes)));
     let pairs: Vec<(&str, Value)> = vec![
         ("schema", Value::Integer(SCHEMA)),
-        ("state_id", text(state_id)),
-        ("mode", text(REPLAYED)),
+        ("state_id", Value::plain_text(state_id)),
+        ("mode", Value::plain_text(REPLAYED)),
         ("releasable", Value::Bool(judged.releasable)),
-        ("commit", text(&commit)),
+        ("commit", Value::plain_text(&commit)),
         ("paths", Value::list(result.files.iter().filter(|change| !change.mode.is_empty()).map(|change| name_value(&change.path)).collect())),
-        ("verdict", text(&judged.verdict)),
+        ("verdict", Value::plain_text(&judged.verdict)),
         ("asks", Value::Bool(judged.asks)),
         ("top", folder_value(&top)),
         ("git_dir", folder_value(&holding.location.git_dir)),
         ("holding", folder_value(&holding.bare)),
-        ("files_after", text(&result.files_after)),
-        ("files", Value::list(result.files.iter().map(|change| Value::list(vec![name_value(&change.path), text(&change.mode), text(&change.blob)])).collect())),
-        ("before", Value::map(result.files.iter().map(|change| (name_value(&change.path), text(&state_of(&top.join(saw_git::governed::written::native(&change.path).unwrap_or_default()))))).collect())),
+        ("files_after", Value::plain_text(&result.files_after)),
+        ("files", Value::list(result.files.iter().map(|change| Value::list(vec![name_value(&change.path), Value::plain_text(&change.mode), Value::plain_text(&change.blob)])).collect())),
+        ("before", Value::map(result.files.iter().map(|change| (name_value(&change.path), Value::plain_text(&state_of(&top.join(saw_git::governed::written::native(&change.path).unwrap_or_default()))))).collect())),
         ("index", Value::list(result.index.iter().map(|change| Value::list(vec![name_value(&change.path), entries(&change.before), entries(&change.after)])).collect())),
-        ("refs", Value::list(result.refs.iter().map(|change| Value::list(vec![name_value(&change.name), text(&change.new), text(&change.old)])).collect())),
-        ("head_before", text(&holding.head)),
-        ("head_after", text(&result.head)),
+        ("refs", Value::list(result.refs.iter().map(|change| Value::list(vec![name_value(&change.name), Value::plain_text(&change.new), Value::plain_text(&change.old)])).collect())),
+        ("head_before", Value::plain_text(&holding.head)),
+        ("head_after", Value::plain_text(&result.head)),
         ("state_removed", texts(&result.state_removed.iter().map(String::as_str).collect::<Vec<_>>())),
         ("stash_log", hex(&result.stash_log)),
-        ("base", text(&holding.base)),
+        ("base", Value::plain_text(&holding.base)),
         ("pseudo_refs", Value::list(result.pseudo_refs.iter().map(|(ref_name, value)| texts(&[ref_name, value])).collect())),
         ("fetch_head", hex(&result.fetch_head)),
         ("clean_mark", optional(&judged.clean_mark)),
         ("applied_mark", optional(&judged.applied_mark)),
-        ("written", Value::map(judged.written.iter().map(|(path, digest)| (name_value(path), text(digest))).collect())),
-        ("let_in", Value::list(judged.let_in.iter().map(|(path, mode, oid)| Value::list(vec![name_value(path), text(mode), text(oid)])).collect())),
+        ("written", Value::map(judged.written.iter().map(|(path, digest)| (name_value(path), Value::plain_text(digest))).collect())),
+        ("let_in", Value::list(judged.let_in.iter().map(|(path, mode, oid)| Value::list(vec![name_value(path), Value::plain_text(mode), Value::plain_text(oid)])).collect())),
         ("policy", optional(&judged.policy)),
-        ("moved_to", text(&judged.moved_to)),
+        ("moved_to", Value::plain_text(&judged.moved_to)),
     ];
-    let body = Value::map(pairs.into_iter().map(|(key, value)| (text(key), value)).collect());
+    let body = Value::map(pairs.into_iter().map(|(key, value)| (Value::plain_text(key), value)).collect());
     let written = dumps(&body)?;
     let temporary = into.join(STATE_BEING_WRITTEN);
     fs::write(&temporary, written).ok()?;

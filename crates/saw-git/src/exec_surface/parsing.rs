@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 
 use super::config::{Reader, expanded_by_git};
 use super::keys::rule_for;
-use super::layout::{MAX_GIT_DIRS, hooks_in, last, lexists, module_git_dirs};
+use super::layout::{MAX_GIT_DIRS, hooks_in, last, module_git_dirs};
 use super::places::{normalised, shown};
 use super::reading::{Command, ConfigEntry, Reading};
 use super::surface::Runs;
+use saw_platform::files::presence::anything_at;
 
 /// Make the commands a set of entries names. Takes the entries, the git folder they are graded
 /// against and the home folder `~` names. Returns the commands.
@@ -125,5 +126,5 @@ impl Reader<'_> {
 /// common folder. Returns the files.
 fn other_worktree_configs(common_dir: &Path) -> Vec<PathBuf> {
     let Ok(listed) = fs::read_dir(common_dir.join("worktrees")) else { return Vec::new() };
-    listed.filter_map(Result::ok).map(|entry| entry.path().join("config.worktree")).filter(|config| lexists(config)).collect()
+    listed.filter_map(Result::ok).map(|entry| entry.path().join("config.worktree")).filter(|config| anything_at(config)).collect()
 }

@@ -7,7 +7,8 @@ use saw_utils::patterns::{Pattern, PatternError, escape};
 
 use super::home::{named_file_cleanup_end, same_scope, targets_home};
 use super::patterns::{DELETE, WALK_HOME};
-use crate::taint::text_places::{Compiled, after_chars, compiled, longer_than};
+use crate::taint::text_places::{after_chars, longer_than};
+use saw_utils::patterns::{Compiled, compiled};
 
 static JS_CALLABLE: Compiled = LazyLock::new(|| {
     Pattern::ignoring_case(concat!(

@@ -6,14 +6,14 @@ use std::sync::LazyLock;
 
 use saw_platform::sandbox::paths::expand_user;
 use saw_utils::invocation::POSIX_SHELLS;
-use saw_utils::patterns::{Pattern, PatternError};
+use saw_utils::patterns::Pattern;
 use saw_utils::posix_paths::{code_points, normalised};
 
-use crate::host::agents::grading::pattern_stopped;
+use crate::host::outcome::pattern_stopped;
 use crate::host::models::SCRATCH_ROOTS;
 use crate::host::outcome::CheckStopped;
+use saw_utils::patterns::Compiled;
 
-type Compiled = LazyLock<Result<Pattern, PatternError>>;
 
 fn alternatives(names: &[&str], after_each: &str) -> String {
     format!("(?:{})", names.iter().map(|name| format!("{name}{after_each}")).collect::<Vec<_>>().join("|"))
@@ -83,10 +83,4 @@ pub fn under_scratch(path: &str, home: &Path) -> bool {
     let expanded = expand_user(path, home);
     let normal: String = normalised(&code_points(&expanded.to_string_lossy())).into_iter().filter_map(char::from_u32).collect();
     SCRATCH_ROOTS.iter().any(|root| normal == *root || normal.strip_prefix(root).is_some_and(|rest| rest.starts_with('/')))
-}
-
-/// Shorten text to its first characters. Takes the text and how many characters to keep. Returns
-/// the kept text.
-pub fn first_characters(text: &str, count: usize) -> String {
-    text.chars().take(count).collect()
 }

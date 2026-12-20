@@ -15,6 +15,7 @@ use crate::matchers::git_exec_surface::GitExecView;
 use crate::matchers::git_history::{HistoryNote, HistoryView};
 use crate::matchers::symlink::Links;
 use crate::matchers::{FilePath, Target};
+use saw_platform::files::presence::is_link;
 
 /// The lockfile names main reads in the project a linked install belongs to.
 pub const OWNER_LOCKFILES: [&str; 4] = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"];
@@ -60,10 +61,6 @@ impl LockRoot {
             None => path_of_text(path.exact()).map(|relative| self.root.join(relative)),
         }
     }
-}
-
-fn is_link(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
 }
 
 /// List a folder and each folder above it up to a stop. Takes the start and the stop. Returns them

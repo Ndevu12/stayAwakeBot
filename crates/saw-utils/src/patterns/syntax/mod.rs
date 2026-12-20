@@ -148,3 +148,8 @@ pub(crate) fn parse(source: &str, flags: Flags) -> Result<Parsed, PatternError> 
     };
     Ok(Parsed { nodes, flags, groups: state.closed.len() - 1 })
 }
+
+/// Name a pattern that does not compile by what is wrong with it.
+fn invalid(what: &str) -> PatternError {
+    PatternError::Invalid(what.to_string())
+}

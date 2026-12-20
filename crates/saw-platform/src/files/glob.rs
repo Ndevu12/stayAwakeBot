@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::shell_pattern;
+use super::presence::anything_at;
 
 const MAGIC: [char; 3] = ['*', '?', '['];
 
@@ -23,7 +24,7 @@ pub(super) fn has_magic(pattern: &str) -> bool {
 fn expand(pattern: &str, folders_only: bool) -> Vec<OsString> {
     let (folder, name) = split(pattern);
     if !has_magic(pattern) {
-        let there = if name.is_empty() { is_folder(Path::new(folder)) } else { lexists(Path::new(pattern)) };
+        let there = if name.is_empty() { is_folder(Path::new(folder)) } else { anything_at(Path::new(pattern)) };
         return if there { vec![OsString::from(pattern)] } else { Vec::new() };
     }
     if folder.is_empty() {
@@ -63,12 +64,8 @@ fn matching_names(folder: &Path, pattern: &str, folders_only: bool) -> Vec<OsStr
 /// name when the entry exists, an empty name for a folder named with a trailing separator, else
 /// none.
 fn literal_name(folder: &Path, name: &str) -> Vec<OsString> {
-    let there = if name.is_empty() { is_folder(folder) } else { lexists(&folder.join(name)) };
+    let there = if name.is_empty() { is_folder(folder) } else { anything_at(&folder.join(name)) };
     if there { vec![OsString::from(name)] } else { Vec::new() }
-}
-
-pub(super) fn lexists(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok()
 }
 
 fn is_folder(path: &Path) -> bool {

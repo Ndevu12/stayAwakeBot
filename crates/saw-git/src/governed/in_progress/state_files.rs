@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::attributes::regular_file;
-use crate::governed::exists_at;
+use saw_platform::files::presence::anything_at;
 
 use super::forms::{Form, REBASE_STATE, form_of, id_in, in_form, lines, rebase_state_form, second_word, words};
 use super::{CHERRY_PICK, LARGEST_STATE_FILE, MERGE, REBASE, REVERT, STAGED};
@@ -33,13 +33,13 @@ fn kept_when_present(operation: &str) -> &'static [&'static str] {
 /// Name the operation a command left in progress in a holding git directory: merge, rebase,
 /// cherry-pick, revert or staged, empty when none is left that saw brings into a folder.
 pub fn operation_left(holding: &Path) -> &'static str {
-    if NOT_CARRIED.iter().any(|name| exists_at(&holding.join(name))) {
+    if NOT_CARRIED.iter().any(|name| anything_at(&holding.join(name))) {
         return "";
     }
-    let found: Vec<&'static str> = MARKERS.iter().filter(|(marker, _)| exists_at(&holding.join(marker))).map(|(_, operation)| *operation).collect();
+    let found: Vec<&'static str> = MARKERS.iter().filter(|(marker, _)| anything_at(&holding.join(marker))).map(|(_, operation)| *operation).collect();
     match found.as_slice() {
         [one] => one,
-        [] if PREPARED_MESSAGES.iter().any(|name| exists_at(&holding.join(name))) => STAGED,
+        [] if PREPARED_MESSAGES.iter().any(|name| anything_at(&holding.join(name))) => STAGED,
         _ => "",
     }
 }
@@ -48,7 +48,7 @@ pub fn operation_left(holding: &Path) -> &'static str {
 /// place in a git directory. None when one is missing or not in the form git writes it in.
 pub fn operation_files(holding: &Path, operation: &str, base: &str) -> Option<BTreeMap<String, Vec<u8>>> {
     let mut names: Vec<String> = needed(operation).iter().map(|name| name.to_string()).collect();
-    names.extend(kept_when_present(operation).iter().filter(|name| exists_at(&holding.join(name))).map(|name| name.to_string()));
+    names.extend(kept_when_present(operation).iter().filter(|name| anything_at(&holding.join(name))).map(|name| name.to_string()));
     if operation == REBASE {
         let mut listed: Vec<String> = fs::read_dir(holding.join(REBASE_STATE)).ok()?.map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned())).collect::<Result<_, _>>().ok()?;
         listed.sort();

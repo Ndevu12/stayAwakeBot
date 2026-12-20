@@ -10,7 +10,8 @@ use super::grading::{Grader, Judgement, Tier, is_comment};
 use super::surface::Hook;
 use crate::lines::split_lines;
 use crate::matchers::MatcherError;
-use crate::matchers::command_shape::{compiled, fetches_or_decodes_then_runs};
+use crate::matchers::command_shape::fetches_or_decodes_then_runs;
+use saw_utils::patterns::compiled;
 
 static SCRIPT_SHEBANG: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"^#!.{0,200}?\b(?:node|nodejs|bun|deno)\b"));
 

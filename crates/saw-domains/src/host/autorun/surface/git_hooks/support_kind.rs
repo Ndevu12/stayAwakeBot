@@ -7,6 +7,7 @@ use std::path::Path;
 
 use saw_platform::files::may_execute;
 use sha2::{Digest, Sha256};
+use saw_utils::encodings::hex::lower_hex;
 
 /// The most bytes of a file read to tell what it is.
 pub const HEAD_BYTES: u64 = 1024;
@@ -31,7 +32,7 @@ pub enum SupportKind {
     Notes,
 }
 
-fn is_regular_file(path: &Path) -> bool {
+pub(super) fn is_regular_file(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|found| found.is_file())
 }
 
@@ -64,7 +65,7 @@ pub fn digest_file(path: &Path) -> Option<String> {
         hasher.update(&chunk[..read]);
         size += read;
     }
-    let hex: String = hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+    let hex: String = lower_hex(&hasher.finalize());
     Some(format!("{hex}:{size}"))
 }
 

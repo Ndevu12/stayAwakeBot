@@ -13,7 +13,8 @@ use super::outcome::{
 };
 use super::record::WrittenFolders;
 use super::set_aside::set_aside;
-use super::{is_link, sorted_entries, Installing};
+use super::{sorted_entries, Installing};
+use saw_platform::files::presence::is_link;
 
 /// The event whose hook of the operator's saw leaves in place when a saved copy of it is there too.
 const YIELDS_TO_THE_OPERATOR: &str = "pre-push";

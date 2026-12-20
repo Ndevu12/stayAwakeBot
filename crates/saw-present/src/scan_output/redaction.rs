@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::text_forms::quoted_code_points;
+use saw_utils::encodings::hex::lower_hex;
 
 /// How many characters of evidence a fingerprint previews.
 const PREVIEW_LENGTH: usize = 48;
@@ -42,7 +43,7 @@ pub fn sha256_hex(text: &SurrogateText) -> String {
             _ => bytes.extend([0xf0 | (point >> 18) as u8, 0x80 | ((point >> 12) & 0x3f) as u8, 0x80 | ((point >> 6) & 0x3f) as u8, 0x80 | (point & 0x3f) as u8]),
         }
     }
-    Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+    lower_hex(&Sha256::digest(&bytes))
 }
 
 impl Fingerprint {

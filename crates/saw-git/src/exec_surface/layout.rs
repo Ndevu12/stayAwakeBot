@@ -13,18 +13,9 @@ use super::reading::{ConfigEntry, HookFile, Reading};
 use crate::contexts::HOOK_NAMES;
 use saw_platform::files::path_text;
 use saw_platform::system_programs::is_runnable;
+use saw_platform::files::presence::{anything_at, is_link};
 
 pub const MAX_GIT_DIRS: usize = 256;
-
-/// Tell whether a path is a link. Takes the path. Returns the answer, no when it cannot be looked at.
-pub fn is_link(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
-}
-
-/// Tell whether anything is at a path, a broken link included. Takes the path. Returns the answer.
-pub fn lexists(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok()
-}
 
 /// List a folder's entries sorted by the code points of each name.
 fn sorted_entries(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
@@ -52,7 +43,7 @@ impl Reader<'_> {
         if dot_git.is_dir() {
             return Some(dot_git);
         }
-        if lexists(&dot_git) { self.pointer(&dot_git) } else { None }
+        if anything_at(&dot_git) { self.pointer(&dot_git) } else { None }
     }
 
     /// Tell whether a tree's `.git` is a pointer file naming a git folder that is not there. Takes
@@ -88,7 +79,7 @@ impl Reader<'_> {
             let dot_git = self.resolve(work_tree, &value).join(".git");
             if dot_git.is_dir() && !is_link(&dot_git) {
                 found.push((dot_git.clone(), parent(&dot_git)));
-            } else if lexists(&dot_git) {
+            } else if anything_at(&dot_git) {
                 if let Some(target) = self.pointer(&dot_git) {
                     found.push((target, parent(&dot_git)));
                 }

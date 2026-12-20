@@ -9,7 +9,8 @@ use saw_git::exec_surface::places::parent;
 use saw_platform::sandbox::paths::{expand_user, real_path, tidy};
 
 use super::LocalPlanner;
-use super::repository::{holds_git, lexists};
+use super::repository::holds_git;
+use saw_platform::files::presence::anything_at;
 
 /// The repositories a walk found, and the folders it could not list.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -55,6 +56,6 @@ impl LocalPlanner<'_> {
             Some((before, _)) if !before.is_empty() => tidy(PathBuf::from(before)),
             _ => PathBuf::from("/"),
         };
-        [named.clone(), parent(&named)].into_iter().find(|start| lexists(start))
+        [named.clone(), parent(&named)].into_iter().find(|start| anything_at(start))
     }
 }

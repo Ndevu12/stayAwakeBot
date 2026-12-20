@@ -8,9 +8,10 @@ use saw_utils::patterns::{Pattern, PatternError, escape};
 use super::flow::{DECODE, decode_nested_in_exec, decode_variable_names, decoded_variable_reaches_exec, has_encoded_payload};
 use super::rebinding::{name_rebound, scope_closed};
 use super::scrub::scrubbed;
-use super::text_places::{Compiled, compiled, literal_alternation, same_place};
+use super::text_places::{literal_alternation, same_place};
 use super::vocabulary::{CP_RUNNERS, DECODE_CALLS, SHELL_CODE_FLAGS, SHELL_INTERPRETERS};
 use crate::source_text::{dechunked, without_data_uris};
+use saw_utils::patterns::{Compiled, compiled};
 
 const DECODED_AND_RUN: &str = "encoded code that is decoded and run";
 const RUN_AS_SHELL_COMMAND: &str = "base64/hex decoded and run as a shell command (sh/bash/cmd/powershell -c)";

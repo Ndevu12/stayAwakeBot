@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
+use saw_utils::encodings::hex::lower_hex;
 
 /// A macOS launch agent.
 pub const LAUNCH_AGENT: &str = "launch-agent";
@@ -81,7 +82,7 @@ impl AutorunEntry {
                 content.push_str(part);
             }
         }
-        Sha256::digest(content.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+        lower_hex(&Sha256::digest(content.as_bytes()))
     }
 
     /// Give the parts of the entry its attribution reads. Returns them, borrowed from the entry.

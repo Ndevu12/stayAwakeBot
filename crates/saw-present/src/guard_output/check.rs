@@ -5,21 +5,12 @@ use saw_model::gate::{FreshnessState, GuardStatus, Mechanism, Pin};
 use saw_ui::icons::{FAIL, INFO, OK, WARNING};
 use saw_ui::paint::paint;
 use saw_ui::palette::severity_colour;
-use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{plural, Painter};
 
 const SAW_GUARD_NAME: &str = "SAW Guard";
 const SAW_GUARD_ACTION: &str = "Ndevu12/SAW_GUARD";
-
-/// Write text with a workflow's path between two pieces, the path kept as main holds it.
-fn naming(before: &str, path: &SurrogateText, after: &str) -> SurrogateText {
-    let mut text = SurrogateTextBuilder::default();
-    text.push_str(before);
-    text.push_view(path.view());
-    text.push_str(after);
-    text.finish()
-}
 
 /// Write the report for a repository that has no SAW Guard gate of its own.
 fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
@@ -42,7 +33,7 @@ fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
     let file = status.gate_file.clone().unwrap_or_else(|| SurrogateText::from(""));
     let untracked = colours.dim(&format!("{INFO} not the pinned {SAW_GUARD_NAME} action"))
         + &format!(" \u{2014} its pin, freshness, and required-status can't be tracked. `saw guard setup` can adopt the SHA-pinned `{SAW_GUARD_ACTION}` gate.");
-    naming(&(colours.ok(&format!("{OK} Worm gate found")) + " \u{2014} "), &file, &format!(" runs a worm scan via {how}.\n  {untracked}"))
+    SurrogateText::surrounded(&(colours.ok(&format!("{OK} Worm gate found")) + " \u{2014} "), &file, &format!(" runs a worm scan via {how}.\n  {untracked}"))
 }
 
 /// Write the lines about how a gate is configured.
@@ -106,7 +97,7 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
         }
     }
     let found = colours.ok(&format!("{OK} {SAW_GUARD_NAME} gate found")) + " \u{2014} ";
-    naming(&found, &gate.workflow, &format!(" (job \u{201c}{}\u{201d}){}", gate.job, lines.join("\n")))
+    SurrogateText::surrounded(&found, &gate.workflow, &format!(" (job \u{201c}{}\u{201d}){}", gate.job, lines.join("\n")))
 }
 
 /// Name a checked repository's tag and detail on the sweep board.

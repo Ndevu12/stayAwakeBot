@@ -16,10 +16,11 @@ use super::places::{INSIDE_A_GIT_DIRECTORY, in_git_dir_outside_hooks, joined, ow
 use super::surface::{ConfiguredCommand, ExecSurface, Runs};
 use crate::lines::split_lines;
 use crate::matchers::base::ContentCheck;
-use crate::matchers::command_shape::{compiled, fetches_or_decodes_then_runs, not_plain, runs_downloaded_or_decoded_code, split_quotes_joined};
+use crate::matchers::command_shape::{fetches_or_decodes_then_runs, not_plain, runs_downloaded_or_decoded_code, split_quotes_joined};
 use crate::matchers::content::Corroborators;
 use crate::matchers::payload_command::may_run_a_font;
 use crate::obfuscation::AnalyzeFile;
+use saw_utils::patterns::compiled;
 
 static INLINE_INTERPRETER_CODE: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| {
     let options = r"(?:-[\w:=.-]{1,40}\s{1,8}){0,4}";

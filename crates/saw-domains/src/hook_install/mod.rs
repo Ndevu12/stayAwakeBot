@@ -61,16 +61,6 @@ fn records<'a>(folder: &'a Path, account: &'a HookAccount<'a>) -> Records<'a> {
     Records::new(folder, account.git)
 }
 
-/// Tell whether a path is a link.
-fn is_link(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
-}
-
-/// Tell whether anything is at a path, a link that leads nowhere included.
-fn lexists(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok()
-}
-
 /// List a folder's entries, sorted.
 fn sorted_entries(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut entries = fs::read_dir(folder)?.map(|entry| entry.map(|entry| entry.path())).collect::<std::io::Result<Vec<_>>>()?;

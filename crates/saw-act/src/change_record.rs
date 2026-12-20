@@ -12,10 +12,6 @@ use saw_utils::read_error::ReadErrorKind;
 
 use crate::PassStopped;
 
-fn text(word: &str) -> Value {
-    Value::Text(word.into())
-}
-
 /// Read the changes the record holds, none for a record that cannot be read.
 pub fn remembered(record: &Path) -> Result<Option<Vec<Value>>, PassStopped> {
     let bytes = match read_regular(record, u64::MAX, Follow::Links, None) {
@@ -38,7 +34,7 @@ pub fn remembered(record: &Path) -> Result<Option<Vec<Value>>, PassStopped> {
 
 /// Write the record holding exactly these changes, and tell whether it read back as written.
 pub fn write_record(record: &Path, entries: Vec<Value>) -> bool {
-    let document = Value::map(vec![(text("version"), Value::Integer(1)), (text("entries"), Value::list(entries))]);
+    let document = Value::map(vec![(Value::plain_text("version"), Value::Integer(1)), (Value::plain_text("entries"), Value::list(entries))]);
     dumps(&document).is_some_and(|written| replace(record, written.as_bytes(), Mode::Set(0o600), AtALink::Refuse).is_ok())
 }
 

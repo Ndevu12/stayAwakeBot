@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::calls::REV_PARSE_GIT_PATH;
 use crate::{Git, Pass, Request};
 use saw_platform::sandbox::paths::real_path;
+use saw_platform::files::path_of_bytes_lossy;
 
 /// Ask a repository where it executes from, as main's `exec_paths` does. Takes the git handle, the
 /// pass the scan runs in (None for none) and the repository's folder. Returns the resolved hooks
@@ -47,16 +48,5 @@ fn holds_the_tree(here: &Path, root: &Path) -> bool {
 fn path_of(output: &[u8]) -> Option<PathBuf> {
     let start = output.iter().position(|byte| !byte.is_ascii_whitespace())?;
     let end = output.iter().rposition(|byte| !byte.is_ascii_whitespace())?;
-    Some(path_from_bytes(&output[start..=end]))
-}
-
-#[cfg(unix)]
-fn path_from_bytes(bytes: &[u8]) -> PathBuf {
-    use std::os::unix::ffi::OsStrExt;
-    PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
-}
-
-#[cfg(not(unix))]
-fn path_from_bytes(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
+    Some(path_of_bytes_lossy(&output[start..=end]))
 }

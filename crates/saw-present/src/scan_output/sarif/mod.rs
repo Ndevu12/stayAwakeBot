@@ -47,21 +47,17 @@ pub fn render_sarif(report: &ScanReport, words: &SignatureWords, release: &str) 
         rules.push(not_scanned_rule());
         results.extend(errored.iter().map(|result| not_scanned_result(result, rules.len() - 1)));
     }
-    let unscanned: Vec<Value> = errored.iter().map(|result| entries(vec![("level", text("error")), ("message", entries(vec![("text", text(&not_scanned_text(result)))]))])).collect();
-    let driver = entries(vec![("name", text(TOOL_NAME)), ("informationUri", text(INFORMATION_URI)), ("version", text(release)), ("rules", Value::list(rules))]);
+    let unscanned: Vec<Value> = errored.iter().map(|result| entries(vec![("level", Value::plain_text("error")), ("message", entries(vec![("text", Value::plain_text(&not_scanned_text(result)))]))])).collect();
+    let driver = entries(vec![("name", Value::plain_text(TOOL_NAME)), ("informationUri", Value::plain_text(INFORMATION_URI)), ("version", Value::plain_text(release)), ("rules", Value::list(rules))]);
     let invocation = entries(vec![("executionSuccessful", Value::Bool(unscanned.is_empty())), ("toolExecutionNotifications", Value::list(unscanned))]);
     let run = entries(vec![("tool", entries(vec![("driver", driver)])), ("invocations", Value::list(vec![invocation])), ("results", Value::list(results))]);
-    let log = entries(vec![("$schema", text(SCHEMA)), ("version", text("2.1.0")), ("runs", Value::list(vec![run]))]);
+    let log = entries(vec![("$schema", Value::plain_text(SCHEMA)), ("version", Value::plain_text("2.1.0")), ("runs", Value::list(vec![run]))]);
     Ok(to_string(&log, Style::INDENTED).map_err(|error| error.to_string())? + "\n")
 }
 
 /// Build a JSON object. Takes its keys and values in order. Returns it.
 fn entries(pairs: Vec<(&str, Value)>) -> Value {
-    Value::map(pairs.into_iter().map(|(key, value)| (text(key), value)).collect())
-}
-
-fn text(words: &str) -> Value {
-    Value::Text(words.to_string())
+    Value::map(pairs.into_iter().map(|(key, value)| (Value::plain_text(key), value)).collect())
 }
 
 /// The stable fingerprint of a finding's signature and place, so a triage decision carries across
@@ -74,18 +70,18 @@ fn location_fingerprint(signature_id: &str, path: &SurrogateText, line: Option<u
     place.push_view(path.view());
     place.push_char('|');
     place.push_str(&line);
-    entries(vec![("sawSignatureLocation/v1", text(&sha256_hex(&place.finish())))])
+    entries(vec![("sawSignatureLocation/v1", Value::plain_text(&sha256_hex(&place.finish())))])
 }
 
 fn not_scanned_rule() -> Value {
     entries(vec![
-        ("id", text(NOT_SCANNED_ID)),
-        ("name", text("TargetNotScanned")),
-        ("shortDescription", entries(vec![("text", text("A target could not be scanned"))])),
-        ("fullDescription", entries(vec![("text", text(NOT_SCANNED_HELP))])),
-        ("help", entries(vec![("text", text(NOT_SCANNED_HELP))])),
-        ("defaultConfiguration", entries(vec![("level", text("error"))])),
-        ("properties", entries(vec![("category", text("scan")), ("tags", Value::list(vec![text("scan")]))])),
+        ("id", Value::plain_text(NOT_SCANNED_ID)),
+        ("name", Value::plain_text("TargetNotScanned")),
+        ("shortDescription", entries(vec![("text", Value::plain_text("A target could not be scanned"))])),
+        ("fullDescription", entries(vec![("text", Value::plain_text(NOT_SCANNED_HELP))])),
+        ("help", entries(vec![("text", Value::plain_text(NOT_SCANNED_HELP))])),
+        ("defaultConfiguration", entries(vec![("level", Value::plain_text("error"))])),
+        ("properties", entries(vec![("category", Value::plain_text("scan")), ("tags", Value::list(vec![Value::plain_text("scan")]))])),
     ])
 }
 
@@ -97,15 +93,15 @@ fn not_scanned_text(result: &TargetResult) -> String {
 
 fn not_scanned_result(result: &TargetResult, rule_index: usize) -> Value {
     let target = if result.target.is_empty() { "." } else { &result.target };
-    let location = entries(vec![("physicalLocation", entries(vec![("artifactLocation", entries(vec![("uri", text(&percent_encoded(target)))]))]))]);
+    let location = entries(vec![("physicalLocation", entries(vec![("artifactLocation", entries(vec![("uri", Value::plain_text(&percent_encoded(target)))]))]))]);
     entries(vec![
-        ("ruleId", text(NOT_SCANNED_ID)),
+        ("ruleId", Value::plain_text(NOT_SCANNED_ID)),
         ("ruleIndex", Value::Integer(rule_index as i64)),
-        ("level", text("error")),
-        ("message", entries(vec![("text", text(&not_scanned_text(result)))])),
+        ("level", Value::plain_text("error")),
+        ("message", entries(vec![("text", Value::plain_text(&not_scanned_text(result)))])),
         ("locations", Value::list(vec![location])),
         ("partialFingerprints", location_fingerprint(NOT_SCANNED_ID, &SurrogateText::from(target), None)),
-        ("properties", entries(vec![("target", text(&result.target)), ("source", text(&result.source))])),
+        ("properties", entries(vec![("target", Value::plain_text(&result.target)), ("source", Value::plain_text(&result.source))])),
     ])
 }
 

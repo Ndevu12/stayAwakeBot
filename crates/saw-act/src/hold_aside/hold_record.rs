@@ -8,17 +8,13 @@ use saw_utils::data_value::Value;
 use super::Seen;
 use crate::change_record::{remember, remembered, write_record};
 
-fn text(word: &str) -> Value {
-    Value::Text(word.into())
-}
-
 fn entry(location: &Path, held: &Path, seen: &Seen) -> Value {
     Value::map(vec![
-        (text("location"), Value::text(path_text(location))),
-        (text("held"), Value::text(path_text(held))),
-        (text("device"), Value::Integer(seen.device as i64)),
-        (text("inode"), Value::Integer(seen.inode as i64)),
-        (text("kind"), Value::Integer(i64::from(seen.kind))),
+        (Value::plain_text("location"), Value::text(path_text(location))),
+        (Value::plain_text("held"), Value::text(path_text(held))),
+        (Value::plain_text("device"), Value::Integer(seen.device as i64)),
+        (Value::plain_text("inode"), Value::Integer(seen.inode as i64)),
+        (Value::plain_text("kind"), Value::Integer(i64::from(seen.kind))),
     ])
 }
 

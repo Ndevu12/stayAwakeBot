@@ -12,13 +12,14 @@ use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::taint::comment_runs::CommentRunWalk;
 use crate::taint::has_corroborated_dynamic_exec;
-use crate::taint::text_places::{before_chars, compiled};
+use crate::taint::text_places::before_chars;
 use command_runs::runs_a_command;
 use obfuscated_forms::has_obfuscated_exec_forms;
 use require_vm::REQUIRE_VM_RUN;
 use patterns::{
     CHARCODE_CONSUMER, CONSTRUCTOR_EXEC, DECODE_PRIMITIVE, EXEC_SINK, EXEC_SINK_NO_DECODE, NEW_CLONE_PREFIX, NUM_ARRAY, REFLECTIVE_EXEC, SINK_NAME, STR_CONCAT_FOLD,
 };
+use saw_utils::patterns::compiled;
 
 const MAX_FOLD_PASSES: usize = 24;
 /// The characters before a computed constructor call looked at for the `new` of a clone.

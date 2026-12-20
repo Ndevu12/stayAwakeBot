@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 
 use crate::attributes::regular_file;
-use crate::governed::exists_at;
+use saw_platform::files::presence::anything_at;
 
 use super::LARGEST_STATE_FILE;
 
@@ -31,12 +31,12 @@ impl Placed {
             let target = self.git_dir.join(place);
             whole = match data {
                 Some(data) => write::replace(&target, data, Mode::AsAPlainWrite, AtALink::Refuse).is_ok() && whole,
-                None => (!exists_at(&target) || write::remove_file(&target).is_ok()) && whole,
+                None => (!anything_at(&target) || write::remove_file(&target).is_ok()) && whole,
             };
         }
         for folder in &self.made {
             let _ = fs::remove_dir_all(self.git_dir.join(folder));
-            whole = whole && !exists_at(&self.git_dir.join(folder));
+            whole = whole && !anything_at(&self.git_dir.join(folder));
         }
         whole
     }
@@ -45,13 +45,13 @@ impl Placed {
 /// Write the files an operation in progress keeps into a git directory, None with every name put
 /// back when another operation is under way there or a file could not be written.
 pub fn place(git_dir: &Path, files: &BTreeMap<String, Vec<u8>>) -> Option<Placed> {
-    if UNDER_WAY.iter().any(|name| exists_at(&git_dir.join(name))) {
+    if UNDER_WAY.iter().any(|name| anything_at(&git_dir.join(name))) {
         return None;
     }
     let made: Vec<String> = files.keys().filter_map(|name| name.split_once('/').map(|(folder, _)| folder.to_string())).collect::<BTreeSet<_>>().into_iter().collect();
     let mut previous = BTreeMap::new();
     for name in files.keys() {
-        let earlier = if !name.contains('/') && exists_at(&git_dir.join(name)) { Some(regular_file(&git_dir.join(name), LARGEST_STATE_FILE)?) } else { None };
+        let earlier = if !name.contains('/') && anything_at(&git_dir.join(name)) { Some(regular_file(&git_dir.join(name), LARGEST_STATE_FILE)?) } else { None };
         previous.insert(name.clone(), earlier);
     }
     let placed = Placed { git_dir: git_dir.to_path_buf(), previous, made };

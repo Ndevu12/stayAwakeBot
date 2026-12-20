@@ -9,7 +9,8 @@ use saw_platform::sandbox::write;
 use super::outcome::{Action, CHAINED, IN_PLACE, LEFT, NOT_PUT_IN_PLACE, OUT_OF_DATE, PUT_BACK, REPOSITORYS_OWN, RESTORED, UNVERIFIED, UPDATED, YOURS_RUNS_AFTER};
 use super::set_aside::set_aside;
 use super::settle::{kept, write_verified, Stopped};
-use super::{is_link, lexists, Installing};
+use super::Installing;
+use saw_platform::files::presence::{anything_at, is_link};
 
 /// Which of saw's hooks a repair of one hooks folder puts back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,7 +23,7 @@ pub enum PutBack {
 
 /// Put back the hooks saw seeded into one hooks folder, leaving what is not saw's.
 pub fn repair_repository(context: &Installing<'_>, hooks: &Path, put_back: PutBack) -> Result<Vec<Action>, Stopped> {
-    let not_a_folder = lexists(hooks) && !hooks.is_dir();
+    let not_a_folder = anything_at(hooks) && !hooks.is_dir();
     if is_link(hooks) || hooks.parent().is_some_and(is_link) || not_a_folder || context.account.inside_what_saw_keeps(hooks) {
         return Ok(vec![Action::new(UNVERIFIED, hooks, NOT_PUT_IN_PLACE)]);
     }

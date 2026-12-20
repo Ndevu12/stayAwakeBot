@@ -9,7 +9,8 @@ use crate::matchers::{FilePath, MatchedFinding, Target};
 use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
 
-use super::{HeuristicMatcher, compiled, emit};
+use super::{HeuristicMatcher, emit};
+use saw_utils::patterns::compiled;
 
 const MAGIC_READ: usize = 512;
 const SVG_CAP: usize = 1_000_000;

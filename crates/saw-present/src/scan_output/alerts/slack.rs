@@ -43,12 +43,12 @@ fn listed(results: &[&ScanResult], said: impl Fn(&ScanResult) -> String) -> Stri
 /// Build one summary message: its colour, title, text and the footer with the stamp.
 fn message(colour: &str, title: &str, text: &str, stamp: &str) -> Value {
     let attachment = Value::map(vec![
-        (word("color"), word(colour)),
-        (word("title"), word(title)),
-        (word("text"), word(text)),
-        (word("footer"), word(&format!("{SENDER} | {stamp}"))),
+        (Value::plain_text("color"), Value::plain_text(colour)),
+        (Value::plain_text("title"), Value::plain_text(title)),
+        (Value::plain_text("text"), Value::plain_text(text)),
+        (Value::plain_text("footer"), Value::plain_text(&format!("{SENDER} | {stamp}"))),
     ]);
-    Value::map(vec![(word("text"), word(SENDER)), (word("attachments"), Value::list(vec![attachment]))])
+    Value::map(vec![(Value::plain_text("text"), Value::plain_text(SENDER)), (Value::plain_text("attachments"), Value::list(vec![attachment]))])
 }
 
 /// Post one message, naming a refused post on standard output.
@@ -57,8 +57,4 @@ fn posted(alerting: &Alerting<'_>, webhook: &str, message: &Value, out: &mut dyn
         Ok(_) => Ok(()),
         Err(why) => writeln!(out, "Slack send failed: {why}"),
     }
-}
-
-fn word(text: &str) -> Value {
-    Value::Text(text.to_string())
 }

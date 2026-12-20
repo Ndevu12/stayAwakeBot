@@ -135,7 +135,7 @@ fn links_its_working_tree(holding: &Path) -> bool {
     while end > 0 && matches!(named[end - 1], b'\r' | b'\n') {
         end -= 1;
     }
-    let named = crate::working_tree::listings::native_path(&named[..end]).unwrap_or_default();
+    let named = saw_platform::files::path_of_bytes(&named[..end]).unwrap_or_default();
     let named = if named.is_absolute() { named } else { work.join(named) };
     same_place(&real_path(&named), &real_path(&holding.join(REPOSITORY)))
 }

@@ -7,23 +7,19 @@ use saw_utils::patterns::PatternError;
 use super::bindings::{Bindings, Places, assignments, ever_loads_a_runner_module, properties, statement_at};
 use super::names_a_whole_sink;
 use super::patterns::{ASSIGNED_A_REGEXP, BARE_EXEC_CALL, COMMAND_RUNNER, DECODE_PRIMITIVE, REGEXP_RECEIVER};
-use crate::taint::text_places::{before_chars, compiled};
+use crate::taint::text_places::before_chars;
+use saw_utils::patterns::compiled;
+use saw_utils::characters::is_ascii_name_char;
 
 /// The characters before a call of `exec` its receiver is looked for in.
 const RECEIVER_LOOKBACK: usize = 224;
-
-/// Tell whether a character goes in a JavaScript name as main reads one: an ASCII letter, digit,
-/// underscore or dollar.
-pub(super) fn is_ident_char(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
-}
 
 /// Give the name a text ends with before a dot, `name .` at its very end. Takes the text. Returns
 /// the name, or None.
 fn named_receiver(before: &str) -> Option<&str> {
     let before = before.trim_end_matches(is_space);
     let before = before.strip_suffix('.')?.trim_end_matches(is_space);
-    let name = &before[before.trim_end_matches(is_ident_char).len()..];
+    let name = &before[before.trim_end_matches(is_ascii_name_char).len()..];
     (!name.is_empty() && !name.starts_with(|ch: char| ch.is_ascii_digit())).then_some(name)
 }
 

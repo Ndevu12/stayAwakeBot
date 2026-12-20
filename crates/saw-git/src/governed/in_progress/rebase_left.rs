@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::Git;
 use crate::attributes::regular_file;
-use crate::governed::exists_at;
+use saw_platform::files::presence::anything_at;
 
 use super::forms::{only_picks, picks_in};
 use super::restore::git_dir_of;
@@ -25,10 +25,10 @@ pub enum RebaseLeft {
 /// Read what a rebase in progress in the open folder has left to do.
 pub fn rebase_left(git: &Git, repo: &Path) -> RebaseLeft {
     let Some(git_dir) = git_dir_of(git, repo) else { return RebaseLeft::Unreadable("the open folder is not a git checkout") };
-    if exists_at(&git_dir.join("rebase-apply")) {
+    if anything_at(&git_dir.join("rebase-apply")) {
         return RebaseLeft::Unreadable(CANNOT_BE_CHECKED);
     }
-    if !exists_at(&git_dir.join("rebase-merge")) {
+    if !anything_at(&git_dir.join("rebase-merge")) {
         return RebaseLeft::NoneInProgress;
     }
     let onto = regular_file(&git_dir.join("rebase-merge").join("onto"), MOST_ONTO_BYTES);

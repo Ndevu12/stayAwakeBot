@@ -7,9 +7,10 @@ use saw_utils::patterns::{Pattern, PatternError, escape};
 
 use super::rebinding::{name_rebound, scope_closed};
 use super::scrub::scrubbed;
-use super::text_places::{Compiled, after_chars, compiled, name_alternation};
+use super::text_places::{after_chars, name_alternation};
 use super::vocabulary::{CP_RUNNERS, DECODE_CALLS};
 use crate::source_text::shannon;
+use saw_utils::patterns::{Compiled, compiled};
 
 /// A decode call as it appears in source, through its opening parenthesis.
 pub(crate) static DECODE: LazyLock<String> = LazyLock::new(|| name_alternation(&DECODE_CALLS) + r"\s*\(");

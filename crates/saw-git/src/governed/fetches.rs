@@ -10,9 +10,10 @@ use super::replay::{
 };
 use super::reproduce::Holding;
 use super::result::{Ending, Replayed, read_result};
-use super::{exists_at, ran, state_bytes, text_of};
+use super::{ran, state_bytes, text_of};
 use crate::calls::{CONFIG_PULL_SETTINGS, OPERATOR_PULL_SETTINGS, REMOTE_NAMES_IN_A_COPY, REPLAYED_FETCH};
 use crate::{Git, Request};
+use saw_platform::files::presence::anything_at;
 
 const IN_PLACE_OF_AN_UNREAD_FETCH_HEAD: &[u8] = b"0000000000000000000000000000000000000000\tnot-for-merge\t\n";
 
@@ -30,7 +31,7 @@ pub(super) fn replay_what_fetches(git: &Git, holding: &Holding, command: &Replay
     }
     let held = holding.location.git_dir.join("FETCH_HEAD");
     let read = state_bytes(&held);
-    let unread = read.is_none() && exists_at(&held);
+    let unread = read.is_none() && anything_at(&held);
     let before = if unread { Some(IN_PLACE_OF_AN_UNREAD_FETCH_HEAD.to_vec()) } else { read };
     let copied = holding.bare.join("FETCH_HEAD");
     if let Some(before) = &before
@@ -55,7 +56,7 @@ pub(super) fn replay_what_fetches(git: &Git, holding: &Holding, command: &Replay
         ended(ran(git, &request))
     };
     let after = state_bytes(&copied);
-    if after.is_none() && exists_at(&copied) {
+    if after.is_none() && anything_at(&copied) {
         return Err(FETCH_HEAD_UNREAD.into());
     }
     if let (true, Some(after), Some(before)) = (unread, &after, &before)

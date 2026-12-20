@@ -15,6 +15,7 @@ use saw_utils::numbers::{int_from_text, UnboundedInt};
 use sha2::{Digest, Sha256};
 
 use super::live_code::{fingerprint, LiveCode};
+use saw_utils::encodings::hex::lower_hex;
 
 /// The most entries of each kind, identified and not, the record keeps.
 const MOST_ENTRIES: usize = 512;
@@ -179,14 +180,10 @@ fn str_of(value: &Value) -> SurrogateText {
 fn self_hash(rows: Value, last_pass: Option<&SurrogateText>) -> Option<String> {
     let held = match last_pass {
         None => rows,
-        Some(last_pass) => Value::map(vec![(text_value("entries"), rows), (text_value("last_pass"), Value::text(last_pass.clone()))]),
+        Some(last_pass) => Value::map(vec![(Value::plain_text("entries"), rows), (Value::plain_text("last_pass"), Value::text(last_pass.clone()))]),
     };
     let written = dumps_with_sorted_keys(&held)?;
-    Some(Sha256::digest(written.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
-fn text_value(text: &str) -> Value {
-    Value::Text(text.to_string())
+    Some(lower_hex(&Sha256::digest(written.as_bytes())))
 }
 
 /// Fold this run's sightings and the fingerprints it ended into the record read at its start,
@@ -251,12 +248,12 @@ pub fn save(record: &SeenRunning, path: &Path) -> bool {
             .iter()
             .map(|(key, seen)| {
                 let row = Value::map(vec![
-                    (text_value("first"), Value::text(seen.first.clone())),
-                    (text_value("last"), Value::text(seen.last.clone())),
-                    (text_value("times"), Value::integer(seen.times.clone())),
-                    (text_value("identified"), Value::Bool(seen.identified)),
-                    (text_value("ended"), Value::integer(seen.ended.clone())),
-                    (text_value("last_ended"), Value::text(seen.last_ended.clone())),
+                    (Value::plain_text("first"), Value::text(seen.first.clone())),
+                    (Value::plain_text("last"), Value::text(seen.last.clone())),
+                    (Value::plain_text("times"), Value::integer(seen.times.clone())),
+                    (Value::plain_text("identified"), Value::Bool(seen.identified)),
+                    (Value::plain_text("ended"), Value::integer(seen.ended.clone())),
+                    (Value::plain_text("last_ended"), Value::text(seen.last_ended.clone())),
                 ]);
                 (Value::text(key.clone()), row)
             })
@@ -264,10 +261,10 @@ pub fn save(record: &SeenRunning, path: &Path) -> bool {
     );
     let Some(hashed) = self_hash(rows.clone(), Some(&record.last_pass)) else { return false };
     let payload = Value::map(vec![
-        (text_value("version"), Value::Integer(2)),
-        (text_value("entries"), rows),
-        (text_value("last_pass"), Value::text(record.last_pass.clone())),
-        (text_value("self_hash"), Value::Text(hashed)),
+        (Value::plain_text("version"), Value::Integer(2)),
+        (Value::plain_text("entries"), rows),
+        (Value::plain_text("last_pass"), Value::text(record.last_pass.clone())),
+        (Value::plain_text("self_hash"), Value::Text(hashed)),
     ]);
     let Some(written) = dumps(&payload) else { return false };
     write::replace(path, written.as_bytes(), Mode::Set(0o600), AtALink::Refuse).is_ok()

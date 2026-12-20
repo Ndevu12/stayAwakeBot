@@ -6,9 +6,9 @@ use std::sync::LazyLock;
 use saw_utils::characters::{is_digit, is_space};
 use saw_utils::patterns::{Pattern, PatternError};
 
-use crate::matchers::command_shape::compiled;
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
+use saw_utils::patterns::compiled;
 
 const KIND: &str = "config-credential-default";
 const CONFIG_EXTENSIONS: [&str; 9] = [".yml", ".yaml", ".properties", ".json", ".toml", ".env", ".conf", ".cfg", ".ini"];

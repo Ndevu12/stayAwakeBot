@@ -8,7 +8,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 use super::conversion::{Borrowed, conversion_settings, converted_as_in};
 use super::index_lock::IndexLock;
-use super::listings::{Entry, Listing, entries, native_path};
+use super::listings::{Entry, Listing, entries};
 use super::uncommitted::uncommitted_paths;
 use super::write_files::{landing_entries, write_files};
 use crate::calls::LS_FILES_STAGE;
@@ -16,6 +16,7 @@ use crate::governed::apply::state_of;
 use crate::governed::listings::IndexEntry;
 use crate::governed::output_of;
 use crate::{Git, Request};
+use saw_platform::files::path_of_bytes;
 
 const SUBMODULE: &[u8] = b"160000";
 
@@ -103,7 +104,7 @@ impl<'a> PreparedMove<'a> {
     /// Tell whether each written file holds the digest expected of it.
     fn holds(&self, expected: &BTreeMap<Vec<u8>, String>, written: &[Vec<u8>]) -> bool {
         written.iter().filter(|rel| self.target.get(*rel).is_some_and(|entry| entry.0 != SUBMODULE)).all(|rel| {
-            native_path(rel).is_some_and(|relative| expected.get(rel) == Some(&state_of(&self.worktree.join(relative))))
+            path_of_bytes(rel).is_some_and(|relative| expected.get(rel) == Some(&state_of(&self.worktree.join(relative))))
         })
     }
 

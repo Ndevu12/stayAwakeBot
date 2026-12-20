@@ -12,6 +12,7 @@ use saw_utils::data_value::Value;
 use super::constants::{SAW_GUARD_NAME, SAW_GUARD_OWNER, SAW_GUARD_REPO};
 use super::refs::SawGuardRef;
 use super::value_text::{folded_text, stripped_text};
+use saw_utils::characters::first_characters;
 
 const SCANNER_OWNER: &str = "Ndevu12";
 const SCANNER_REPO: &str = "stayAwakeBot";
@@ -31,11 +32,6 @@ pub fn latest_saw_guard(fetch: Fetch<'_>, token: Option<&str>) -> LatestSawGuard
     LatestSawGuard { tag: Some(tag), sha }
 }
 
-/// The first `count` characters of a text.
-fn leading(text: &str, count: usize) -> String {
-    text.chars().take(count).collect()
-}
-
 /// Grade a gate's action pin against the latest SAW Guard release, reading the release's commit
 /// again after the sweep failed to.
 pub fn freshness(gate: &SawGuardRef, latest: &LatestSawGuard, fetch: Fetch<'_>, token: Option<&str>) -> Freshness {
@@ -51,7 +47,7 @@ pub fn freshness(gate: &SawGuardRef, latest: &LatestSawGuard, fetch: Fetch<'_>, 
             let Some(sha) = sha.filter(|sha| !sha.is_empty()) else {
                 return Freshness::new(FreshnessState::Unknown, Some(tag), "couldn't resolve the latest release commit");
             };
-            let detail = format!("pinned {}\u{2026}, {tag} is {}\u{2026}", leading(&gate.action_ref, 12), leading(&sha, 12));
+            let detail = format!("pinned {}\u{2026}, {tag} is {}\u{2026}", first_characters(&gate.action_ref, 12), first_characters(&sha, 12));
             current(lowercase_text(&gate.action_ref) == lowercase_text(&sha), detail)
         }
     }

@@ -17,8 +17,9 @@ use super::outcome::{Action, HOOKS_FOLDER_UNKNOWN, LEFT, NOT_PUT_IN_PLACE, RECOR
 use super::record::WrittenFolders;
 use super::repair::{repair_repository, PutBack};
 use super::settle::{settle, Stopped};
-use super::{lexists, records, Installing};
+use super::{records, Installing};
 use crate::hook_posture::HookAccount;
+use saw_platform::files::presence::anything_at;
 
 /// The repositories some paths or globs name, each once, with the patterns that name nothing on disk
 /// and those that name no repository.
@@ -37,13 +38,13 @@ pub fn repositories_named_by(account: &HookAccount<'_>, patterns: &[String]) -> 
         let mut found: Vec<PathBuf> = Vec::new();
         let targets = planner.resolve_local_targets(std::slice::from_ref(pattern)).map(|plan| plan.targets).unwrap_or_default();
         for target in targets {
-            if lexists(&target.root.join(".git")) && !found.iter().any(|root| same_place(root, &target.root)) {
+            if anything_at(&target.root.join(".git")) && !found.iter().any(|root| same_place(root, &target.root)) {
                 found.push(target.root);
             }
         }
         if found.is_empty() {
             let place = tidy(expand_user(pattern, &home));
-            let on_disk = lexists(&place) || !glob(&place.to_string_lossy()).is_empty();
+            let on_disk = anything_at(&place) || !glob(&place.to_string_lossy()).is_empty();
             if on_disk { &mut named.empty } else { &mut named.missing }.push(pattern.clone());
         }
         for root in found {
@@ -111,7 +112,7 @@ fn remember_repositories(context: &Installing<'_>, roots: &[PathBuf]) -> bool {
         return true;
     }
     let cache = context.scan_cache();
-    if lexists(&cache) && std::fs::File::open(&cache).is_err() {
+    if anything_at(&cache) && std::fs::File::open(&cache).is_err() {
         return false;
     }
     let folder = context.records_folder();

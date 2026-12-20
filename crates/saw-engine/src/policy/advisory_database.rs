@@ -6,6 +6,7 @@ use std::path::Path;
 
 use saw_platform::files::{Follow, read_regular};
 use sha2::{Digest, Sha256};
+use saw_utils::encodings::hex::lower_hex;
 
 const MANIFEST: &str = "manifest.json";
 const LARGEST_MANIFEST: u64 = 64 << 20;
@@ -29,13 +30,9 @@ impl AdvisoryDatabase {
             Err(error) if error.kind() == ErrorKind::NotFound => AdvisoryDatabase::Absent,
             Err(_) => AdvisoryDatabase::Unreadable,
             Ok(_) => match read_regular(&manifest, LARGEST_MANIFEST, Follow::Links, None) {
-                Ok(bytes) => AdvisoryDatabase::Manifest(hex(&Sha256::digest(&bytes))),
+                Ok(bytes) => AdvisoryDatabase::Manifest(lower_hex(&Sha256::digest(&bytes))),
                 Err(_) => AdvisoryDatabase::Unreadable,
             },
         }
     }
-}
-
-pub(super) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

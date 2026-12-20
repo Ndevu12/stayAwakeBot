@@ -5,7 +5,8 @@ use std::path::Path;
 
 use crate::attributes::regular_file;
 use crate::calls::{DIFF_NAMES_IN_A_COPY, DIFF_NAMES_OF_A_COMMIT, DIFF_RAW_IN_A_COPY, LS_TREE_NAMES_IN_A_COPY, LS_TREE_NAMES_OF_A_COMMIT, MERGE_BASE_OF_TWO_IN_A_COPY, REV_PARSE_QUIETLY, REV_PARSE_QUIETLY_IN_A_COPY};
-use crate::governed::{exists_at, output_of, text_of};
+use crate::governed::{output_of, text_of};
+use saw_platform::files::presence::anything_at;
 use crate::{Call, Git, Request};
 
 use super::forms::{is_abbreviation, is_object_id, lines};
@@ -94,7 +95,7 @@ pub fn incoming_commits(holding: &Path) -> (&'static str, Vec<String>) {
 /// Read the commits a stopped sequence of cherry-picks or reverts has yet to apply, with which it
 /// is: empty when none is under way, None when its list cannot be read.
 pub fn sequence_left(git: &Git, work: &Path, holding: &Path) -> Option<(&'static str, Vec<String>)> {
-    if !exists_at(&holding.join("sequencer")) {
+    if !anything_at(&holding.join("sequencer")) {
         return Some(("", Vec::new()));
     }
     let todo = regular_file(&holding.join("sequencer").join("todo"), LARGEST_STATE_FILE)?;
@@ -125,5 +126,5 @@ pub fn sequence_left(git: &Git, work: &Path, holding: &Path) -> Option<(&'static
 /// Name the operation in progress in a holding git directory: merge when a merge is under way,
 /// else rebase.
 pub fn operation_in(holding: &Path) -> &'static str {
-    if exists_at(&holding.join("MERGE_HEAD")) { MERGE } else { REBASE }
+    if anything_at(&holding.join("MERGE_HEAD")) { MERGE } else { REBASE }
 }

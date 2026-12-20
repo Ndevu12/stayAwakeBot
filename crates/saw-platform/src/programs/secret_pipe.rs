@@ -79,6 +79,7 @@ mod platform {
     };
 
     use super::{awaited, command_for, started, Finished, Invocation, RunError};
+    use crate::os_text::wide_nul_ended;
 
     const LISTENING: u32 = 4;
     const MOST_INSTANCES: u32 = 16;
@@ -86,10 +87,6 @@ mod platform {
     const SDDL_REVISION_1: u32 = 1;
     const STOP_LIMIT: Duration = Duration::from_secs(2);
     static NEXT: AtomicU32 = AtomicU32::new(0);
-
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
-    }
 
     fn pipe_name() -> String {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_nanos()).unwrap_or_default();
@@ -102,7 +99,7 @@ mod platform {
     impl OwnerOnly {
         fn new() -> io::Result<Self> {
             let sid = crate::windows_security::current_sid().ok_or_else(|| io::Error::other("this account's identity cannot be read"))?;
-            let text = wide(&format!("D:P(A;;GA;;;{sid})"));
+            let text = wide_nul_ended(&format!("D:P(A;;GA;;;{sid})"));
             let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
             // SAFETY: `text` is NUL-terminated and the descriptor is a local that receives the result.
             let made = unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(text.as_ptr(), SDDL_REVISION_1, &mut descriptor, std::ptr::null_mut()) };
@@ -162,7 +159,7 @@ mod platform {
 
     pub(super) fn run(invocation: &Invocation, secret: &[u8], arguments: &dyn Fn(&str) -> Vec<String>) -> Result<Finished, RunError> {
         let name = pipe_name();
-        let wide_name = wide(&name);
+        let wide_name = wide_nul_ended(&name);
         let owner_only = OwnerOnly::new().map_err(RunError::Io)?;
         let mut pipes = Vec::new();
         for index in 0..LISTENING {
