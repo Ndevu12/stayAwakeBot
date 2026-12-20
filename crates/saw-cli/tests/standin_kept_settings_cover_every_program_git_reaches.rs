@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
 use support::kept::{Home, TOLD_HOW_TO_KEEP};
+use support::{linked_asking_a_saw_program_as, run_in, script, variable, Output};
 
 /// Make a repository holding a submodule `sub` whose settings run a program on status.
 fn with_a_submodule(home: &Home) -> (PathBuf, PathBuf) {
@@ -88,10 +89,23 @@ fn settings_the_operators_file_takes_from_a_repository_are_kept_like_the_reposit
     fs::write(&global, operator).unwrap();
     let repo = home.repository("repo");
     home.ran();
-    let done = home.standin(&repo, &["status", "--short"]);
+    let checked = home.standin(&repo, &["status", "--short"]);
+    assert_eq!(home.ran(), "", "a program a repository's file gave the operator's settings started");
+    assert!(!checked.success() && checked.said().contains("makes git run files from this folder"), "{}", checked.said());
+    let done = run_as_typed_when_saw_says_so(&home, &repo, &["status", "--short"]);
     assert_eq!(home.ran(), "", "a program a repository's file gave the operator's settings started");
     assert!(done.said().contains(TOLD_HOW_TO_KEEP) && done.said().contains("core.fsmonitor"), "{}", done.said());
     home.keep(&repo);
-    assert!(home.standin(&repo, &["status", "--short"]).success());
+    assert!(run_as_typed_when_saw_says_so(&home, &repo, &["status", "--short"]).success());
     assert!(home.ran().contains("included-fsmonitor"), "the kept program did not start");
+}
+
+/// Run git through the stand-in that asks a scripted saw program which answers that the command runs
+/// as typed, as saw answers a command it lets through.
+fn run_as_typed_when_saw_says_so(home: &Home, folder: &Path, args: &[&str]) -> Output {
+    let saw = home.dir.join("saw-letting-it-run");
+    script(&saw, "#!/bin/sh\nprintf '%s\\n' '{\"passthrough\":true,\"reason\":\"lets it run\"}'\n");
+    let mut variables = home.variables();
+    variables.extend([variable("SAW_REAL_GIT", &home.git), variable("SAW_BIN", &saw), variable("SAW_GOVERN_HOLDING", home.dir.join("holding"))]);
+    run_in(&linked_asking_a_saw_program_as(&home.sandbox, "git"), args, folder, &variables)
 }
