@@ -13,7 +13,8 @@ use crate::Request;
 use crate::calls::{CAT_FILE_DISK_SIZES, CAT_FILE_EVERY_OBJECT, COPY_PACK, INDEX_PACK_COPY};
 use crate::history::GitRepo;
 use crate::history::object_hash::{ObjectHasher, hex};
-use crate::history::store_census::stored_copies;
+use crate::history::duplicated_copies::copies_agree;
+use crate::history::store_census::census;
 use saw_platform::files::storage_reads::StorageReads;
 
 const LEAST_COPY_TIME: Duration = Duration::from_secs(60);
@@ -105,13 +106,21 @@ fn copied(
     limits: Option<CopyLimits>,
     collision_attack: &mut Option<String>,
 ) -> Result<(), String> {
-    let stored = stored_copies(scanned_objects).ok_or("its object stores could not be counted")?;
+    let id_bytes = ObjectHasher::for_format(format).ok_or("the object format is not one git has")?.finish().len();
+    let stored = census(scanned_objects, id_bytes).ok_or("its object stores could not be counted")?;
+    if !stored.duplicated.is_empty() && stored.beyond_loose_and_packs {
+        return Err("it stores some objects more than once".to_string());
+    }
     let limits = limits.ok_or("the room in the scratch area could not be read")?;
     let limits = limits.within_store_size(store_bytes(scanned).ok_or("git could not say how much room its objects take")?);
+    let started = Instant::now();
+    let checking = replay.repo.parent().unwrap_or(&replay.repo);
+    let checked = copies_agree(&stored.duplicated, scanned, checking, format, limits, started)
+        .map_err(|why| format!("it stores some objects more than once and {why}"))?;
     let path = replay.repo.join(COPY_PACK);
     fs::create_dir_all(objects.join("pack")).map_err(|error| error.to_string())?;
     let pack = OpenOptions::new().read(true).write(true).create_new(true).open(&path).map_err(|error| error.to_string())?;
-    let mut copy = Copy { pack, objects: objects.to_path_buf(), format: format.to_string(), count: 0, given: 0, end: 0, written: 0, limits, started: Instant::now() };
+    let mut copy = Copy { pack, objects: objects.to_path_buf(), format: format.to_string(), count: 0, given: 0, end: 0, written: checked, limits, started };
     copy.write_header(0)?;
     let mut request = Request::new(Some(&scanned.repo), CAT_FILE_EVERY_OBJECT.call());
     request.timeout = limits.most_time;
@@ -141,8 +150,8 @@ fn copied(
     if !complaints.is_empty() {
         return Err(format!("git could not read every object: {}", String::from_utf8_lossy(&complaints).trim_end()));
     }
-    if stored != copy.given {
-        return Err("it stores some objects more than once".to_string());
+    if stored.distinct != copy.given {
+        return Err("git gave another number of objects than its stores hold".to_string());
     }
     copy.finish(replay, &path, collision_attack)
 }
