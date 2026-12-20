@@ -36,6 +36,53 @@ impl Folder {
         })
     }
 
+    /// Tell whether this folder belongs to an account and no other account may write in it.
+    pub fn owned_alone_by(&self, uid: u32) -> io::Result<bool> {
+        let found = stat_of(self.0.as_raw_fd())?;
+        Ok(found.st_uid == uid && found.st_mode & 0o022 == 0)
+    }
+
+    /// Hold a folder in this folder open by its name, refusing a link there.
+    pub fn hold_child(&self, name: &OsStr) -> io::Result<Folder> {
+        Ok(Folder(open_at(self.0.as_raw_fd(), &c_name(name)?, libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW, 0)?))
+    }
+
+    /// Create a new file in this folder by its name, refusing a link or an entry already there.
+    pub fn create_file(&self, name: &OsStr, mode: u32) -> io::Result<File> {
+        let flags = libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW;
+        Ok(File::from(open_at(self.0.as_raw_fd(), &c_name(name)?, flags, mode as libc::c_uint)?))
+    }
+
+    /// Open a regular file in this folder for reading by its name, refusing a link or anything but a regular file.
+    pub fn open_regular_file(&self, name: &OsStr) -> io::Result<File> {
+        let fd = open_at(self.0.as_raw_fd(), &c_name(name)?, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK, 0)?;
+        if !is_kind(&stat_of(fd.as_raw_fd())?, libc::S_IFREG) {
+            return Err(io::Error::other(format!("{} is not a regular file", name.to_string_lossy())));
+        }
+        Ok(File::from(fd))
+    }
+
+    /// Name the type of file system this folder is on, None where the system does not give one.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[allow(unsafe_code)]
+    pub fn file_system_type(&self) -> Option<u32> {
+        let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: the folder is open and `stats` is written by fstatfs before it is read.
+        if unsafe { libc::fstatfs(self.0.as_raw_fd(), stats.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        // SAFETY: fstatfs returned 0 and filled `stats`.
+        let stats = unsafe { stats.assume_init() };
+        #[allow(clippy::unnecessary_cast, clippy::cast_possible_truncation)]
+        Some(stats.f_type as u32)
+    }
+
+    /// Name the type of file system this folder is on: none on this system.
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    pub fn file_system_type(&self) -> Option<u32> {
+        None
+    }
+
     /// Name the device this folder is on.
     pub fn device(&self) -> io::Result<u64> {
         Ok(stat_of(self.0.as_raw_fd())?.st_dev as u64)

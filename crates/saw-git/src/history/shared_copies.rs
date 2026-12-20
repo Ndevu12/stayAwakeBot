@@ -11,7 +11,7 @@ use crate::history::GitRepo;
 use crate::history::copied_store::{CopyFailure, CopyLimits, copy_every_object};
 use crate::{self as git, Request};
 
-/// A copy made in the scratch area, and its objects folder or why it could not be made.
+/// A copy made in the scratch area or saw's disk folder, and its objects folder or why it could not be made.
 struct SharedCopy {
     area: Option<PathBuf>,
     bare: Option<PathBuf>,
@@ -48,7 +48,7 @@ impl<'a> SharedCopies<'a> {
 
     fn make(&self, scanned: &GitRepo<'_>, scanned_objects: &Path, format: &str, limits: Option<CopyLimits>) -> SharedCopy {
         let failed = |why: String| CopyFailure { why, collision_attack: None };
-        let area = match self.scratch.new_dir("a copy of a repository's objects", None) {
+        let area = match self.scratch.new_dir_off_memory("a copy of a repository's objects", &[&scanned.repo, scanned_objects]) {
             Ok(area) => area,
             Err(error) => return SharedCopy { area: None, bare: None, copied: Err(failed(format!("a folder for the copy could not be made: {error}"))) },
         };
@@ -59,7 +59,7 @@ impl<'a> SharedCopies<'a> {
         }
         git::own(&bare);
         let copy = GitRepo::new(&bare, scanned.git, scanned.pass);
-        let copied = copy_every_object(scanned, scanned_objects, &copy, format, limits).map(|()| bare.join("objects"));
+        let copied = copy_every_object(scanned, scanned_objects, &copy, format, limits, self.scratch.storage()).map(|()| bare.join("objects"));
         SharedCopy { area: Some(area), bare: Some(bare), copied }
     }
 }
