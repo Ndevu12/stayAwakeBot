@@ -56,6 +56,8 @@
     "GIT_CONFIG", "GIT_CONFIG_NOSYSTEM"],
   "gh_repository_options": ["-R", "--repo"],
   "gh_commands_that_bring_files": ["pr checkout", "repo sync", "release download", "run download"],
+  "subcommands_that_push_into_the_repository_they_name": ["push"],
+  "commands_that_may_start_an_unnamed_repositorys_programs": ["archive --remote", "push --recurse-submodules", "send-pack"],
   "kept_settings_record": ["govern", "kept-settings.json"],
   "saws_own_hooks_folder": ["saw", "git-template", "hooks"],
   "held_finding_fields": ["signature_id", "severity", "path", "description"]

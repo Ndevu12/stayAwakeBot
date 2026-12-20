@@ -74,7 +74,7 @@ fn may_hold(folder: &Path, name: &str) -> bool {
 }
 
 /// Tell whether a lookup error says nothing is at the path.
-fn finds_nothing(error: &std::io::Error) -> bool {
+pub fn finds_nothing(error: &std::io::Error) -> bool {
     matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
 }
 

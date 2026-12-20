@@ -7,7 +7,7 @@ use std::path::Path;
 use super::exec_keys::{always_set, exec_keys, rule_for, subsection, ExecKey, Runs};
 use super::paths;
 use super::surface::Found;
-use super::Environment;
+use super::{Environment, RunWith};
 
 pub const VALUE_VARIABLE_PREFIX: &str = "SAW_GUARD_VALUE_";
 const ALLOWED_PROTOCOLS: &str = "GIT_ALLOW_PROTOCOL";
@@ -70,6 +70,27 @@ pub fn decide(commands: &[Found], operator: &[(String, Option<String>)], hooks: 
         set(&mut environment, &name, &value);
     }
     Ok((once(settings), environment))
+}
+
+/// Add to how a command runs each setting saw always gives, which turns git's local transport off,
+/// with the allowed transports in the environment narrowed to match.
+pub fn with_local_transport_off(mut run_with: RunWith, environ: &Environment) -> RunWith {
+    let missing: Vec<(String, String)> = always_set().iter().filter(|setting| !run_with.settings.contains(setting)).cloned().collect();
+    run_with.settings.extend(missing);
+    let (options, values) = arguments(&run_with.settings);
+    run_with.arguments = options;
+    for (name, value) in values {
+        set(&mut run_with.environment, &name, &value);
+    }
+    if let Some((name, value)) = protocols_left(&run_with.settings, environ) {
+        set(&mut run_with.environment, &name, &value);
+    }
+    run_with
+}
+
+/// Tell whether a command runs with git's local transport turned off: every setting saw always gives.
+pub fn turns_local_transport_off(run_with: &RunWith) -> bool {
+    always_set().iter().all(|setting| run_with.settings.contains(setting))
 }
 
 /// Set a variable in an ordered environment, keeping its place when it is already there.
