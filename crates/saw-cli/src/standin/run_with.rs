@@ -20,34 +20,38 @@ use super::environment;
 use super::found_programs::real_saw;
 
 const CANNOT_BE_CHECKED: &str = "cannot be checked: ";
+const CANNOT_BE_PINNED: &str = "the folder this command starts in cannot be held while saw checks it";
 
 /// Decide how to run a git command directly with the real git, asking a person at a terminal once
 /// about settings saw was not told to keep. Gives why saw cannot vouch for running it directly.
 pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
     let typed = env::current_dir().map_err(|error| format!("the current folder cannot be read: {error}"))?;
-    let Some(place) = Place::of(&typed, args) else { return judged_in(real, &typed, args) };
-    let mut run_with = judged_in(real, &place.folder, &place.args)?;
+    let Some(place) = Place::of(&typed, args) else {
+        let (run_with, kept) = judged_in(real, &typed, args)?;
+        return if kept { Err(CANNOT_BE_PINNED.to_string()) } else { Ok(run_with) };
+    };
+    let (mut run_with, _) = judged_in(real, &place.folder, &place.args)?;
     run_with.pin = Some(place.pinned(run_with.judged.as_ref())?);
     Ok(run_with)
 }
 
-/// Decide how to run a git command started in a folder.
-fn judged_in(real: &Path, folder: &Path, args: &[String]) -> Result<RunWith, String> {
+/// Decide how to run a git command started in a folder, and tell whether it runs settings the operator kept.
+fn judged_in(real: &Path, folder: &Path, args: &[String]) -> Result<(RunWith, bool), String> {
     let environ = environment();
     let (left, _taken) = take_environment(&environ);
     let reads = || Reads::new(&left).running(real);
     if let Some(judged) = starts_no_program_in(&reads(), folder, args, &environ) {
-        return Ok(as_typed_on(judged));
+        return Ok((as_typed_on(judged), false));
     }
     match fingerprint_pinned(&reads(), folder, args, &environ) {
-        Ok(None) => return Ok(RunWith::default()),
-        Ok(Some((found, judged))) if found.is_empty() => return Ok(as_typed_on(Some(judged))),
+        Ok(None) => return Ok((RunWith::default(), false)),
+        Ok(Some((found, judged))) if found.is_empty() => return Ok((as_typed_on(Some(judged)), false)),
         Ok(Some((found, judged))) => {
             let digest = found.digest();
             let recorded = recorded_for(&environ, &found.repository);
             let kept = found.covers_the_hooks_git_runs && recorded.keeps(&digest);
             if kept || kept_when_asked(&found, &digest, &recorded, folder, &environ) {
-                return Ok(as_typed_on(Some(judged)));
+                return Ok((as_typed_on(Some(judged)), true));
             }
         }
         Err(why) => {
@@ -57,10 +61,10 @@ fn judged_in(real: &Path, folder: &Path, args: &[String]) -> Result<RunWith, Str
                 let in_person = attended() && output_is_terminal();
                 tell_once(ran_without_settings_saw_cannot_check(), repository.as_deref(), &format!("{CANNOT_BE_CHECKED}{why}"), in_person, &environ);
             }
-            return guarded;
+            return guarded.map(|run_with| (run_with, false));
         }
     }
-    guard_by(&reads(), folder, args, &environ)
+    guard_by(&reads(), folder, args, &environ).map(|run_with| (run_with, false))
 }
 
 /// Run a command as typed on the repository the judgement read.

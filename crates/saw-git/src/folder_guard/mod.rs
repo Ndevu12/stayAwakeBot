@@ -86,7 +86,7 @@ pub fn repository_of(runner: &git::Git, folder: &Path, args: &[String], environ:
 
 fn fingerprint_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environment) -> Result<Option<(Fingerprint, Judged)>, String> {
     let Some((found, command)) = located(git, folder, args, environ)? else { return Ok(None) };
-    let judged = Judged { top: found.top.clone(), git_dir: found.git_dir.clone() };
+    let judged = Judged { git_dir: found.git_dir.clone() };
     Ok(Some((fingerprint::read(git, &found, &command, environ)?, judged)))
 }
 
@@ -125,7 +125,7 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     }
     git.run_all(&first);
     let found = locate::found(git, &place, &command, environ)?;
-    let judged = found.as_ref().map(|found| Judged { top: found.top.clone(), git_dir: found.git_dir.clone() });
+    let judged = found.as_ref().map(|found| Judged { git_dir: found.git_dir.clone() });
     let git_dir = found.map(|found| found.git_dir);
     let listed_at = git_dir.clone().unwrap_or_else(|| place.clone());
     let (operator, controlled) = operator_entries(git, &listed_at).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;

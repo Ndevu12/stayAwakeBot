@@ -123,3 +123,44 @@ fn init_and_clone_make_the_repository_they_name_as_git_does() {
     assert!(done.success(), "{}", done.said());
     same_as_git(&home, &outside.join("copy"), &["log", "--oneline"]);
 }
+
+/// Write a pre-commit hook that runs a git command of its own in another folder and logs the repository it found.
+fn hook_running_git(home: &Home, repo: &Path, from: &Path) {
+    let body = format!("#!/bin/sh\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\ngit -C {from:?} rev-parse --show-toplevel >> {:?} 2>&1\n", home.log);
+    support::script(&repo.join(".git/hooks/pre-commit"), &body);
+}
+
+#[test]
+fn a_kept_hook_finds_a_repository_above_the_one_it_runs_for_as_git_does() {
+    let home = Home::new(Isolated::new("standin-pin-above").unwrap());
+    let outer = home.repository("outer");
+    fs::create_dir_all(outer.join("notes")).unwrap();
+    let inner = home.repository("outer/inner");
+    hook_running_git(&home, &inner, &outer.join("notes"));
+    home.keep(&inner);
+    home.commit(&inner);
+    assert_eq!(home.ran(), format!("{}\n", outer.display()), "the hook's own git did not find the repository above");
+}
+
+#[test]
+fn a_command_the_standin_cannot_pin_runs_kept_settings_never_and_stripped_ones_as_before() {
+    let home = Home::new(Isolated::new("standin-pin-unpinned").unwrap());
+    let unpinned = ["--git-dir", "-C", "--work-tree", ".", "commit", "-q", "-a", "-m", "change"];
+    for (name, kept) in [("kept", true), ("stripped", false)] {
+        let repo = home.repository(name);
+        let hooks = home.dir.join(format!("{name}-hooks"));
+        home.program(&hooks.join("pre-commit"), name);
+        home.real(&repo, &["config", "core.hooksPath", &hooks.display().to_string()]);
+        if kept {
+            home.keep(&repo);
+        }
+        symlink(".git", repo.join("-C")).unwrap();
+        fs::write(repo.join("a"), "changed\n").unwrap();
+        let done = home.standin(&repo, &unpinned);
+        assert_eq!(home.ran(), "", "{name}: a hook ran for a command the stand-in could not pin: {}", done.said());
+        assert_eq!(done.success(), !kept, "{name}: {}", done.said());
+        if kept {
+            assert!(done.said().contains("cannot be checked") && done.said().contains("git did not run"), "{}", done.said());
+        }
+    }
+}

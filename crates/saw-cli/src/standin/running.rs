@@ -12,21 +12,15 @@ use super::found_programs::which;
 
 const NOT_RUN: i32 = 127;
 const REFUSED: i32 = 2;
-const CEILING_VARIABLE: &str = "GIT_CEILING_DIRECTORIES";
 
 /// Run git on the repository saw judged, with the settings and environment that keep its programs from starting.
 pub fn run_real_with(real: &Path, args: &[String], run_with: &RunWith) -> i32 {
-    let (args, mut environment) = (run_with.pin.as_ref().map_or(args, |pin| &pin.place.args), run_with.environment.clone());
-    if let Some(pin) = &run_with.pin {
-        let had = env::var_os(CEILING_VARIABLE).map(|had| had.into_string());
-        let Some(ceiling) = had.transpose().ok().and_then(|had| pin.ceiling_variable(had.as_deref())) else { return refused() };
-        environment.extend(ceiling);
-        if env::set_current_dir(&pin.place.folder).is_err() || !pin.still_holds() {
-            return refused();
-        }
+    let args = run_with.pin.as_ref().map_or(args, |pin| &pin.place.args);
+    if run_with.pin.as_ref().is_some_and(|pin| env::set_current_dir(&pin.place.folder).is_err() || !pin.still_holds()) {
+        return refused();
     }
     let every: Vec<OsString> = run_with.arguments.iter().chain(args).map(OsString::from).collect();
-    could_not_start(real, run_in_place_of_this_process(real, &every, &environment))
+    could_not_start(real, run_in_place_of_this_process(real, &every, &run_with.environment))
 }
 
 /// Say git did not run: the folder it would start in is not the one saw checked.

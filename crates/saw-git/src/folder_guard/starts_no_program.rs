@@ -46,7 +46,7 @@ pub fn starts_no_program_in(git: &Git, folder: &Path, args: &[String], environ: 
             let work_tree = git_dir.parent().unwrap_or(&git_dir);
             let plain = own_settings_name_nothing(&git_dir, environ) && only_known_hooks(&git_dir.join("hooks"), environ)
                 && !surface::reaches_another_repository(git, &git_dir, work_tree, environ);
-            plain.then(|| Some(Judged { top: Some(work_tree.to_path_buf()), git_dir: git_dir.clone() }))
+            plain.then(|| Some(Judged { git_dir: git_dir.clone() }))
         }
         None => Some(None),
     }
