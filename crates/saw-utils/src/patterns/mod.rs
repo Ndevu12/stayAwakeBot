@@ -98,6 +98,11 @@ impl Pattern {
         Pattern::build(source, Flags::IGNORE_CASE)
     }
 
+    /// Compile a pattern that ignores case and anchors `^` and `$` at each line.
+    pub fn ignoring_case_by_line(source: &str) -> Result<Pattern, PatternError> {
+        Pattern::build(source, Flags(Flags::IGNORE_CASE.0 | Flags::MULTILINE.0))
+    }
+
     fn build(source: &str, flags: Flags) -> Result<Pattern, PatternError> {
         let tagged = |error: PatternError| match error {
             PatternError::Invalid(why) => PatternError::Invalid(format!("{why} in {source:?}")),
