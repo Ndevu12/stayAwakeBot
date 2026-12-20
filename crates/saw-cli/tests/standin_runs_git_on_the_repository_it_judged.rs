@@ -282,3 +282,43 @@ fn an_alias_to_status_runs_stripped_and_an_alias_to_config_prints_what_git_print
     assert_eq!(home.ran(), "", "the fsmonitor of a repository not kept ran");
     same_as_git(&home, &repo, &["st"]);
 }
+
+/// Make a repository whose settings give aliases, with a program that writes `marker` to the log.
+fn with_aliases(home: &Home, name: &str, aliases: &[(&str, &str)]) -> (std::path::PathBuf, String) {
+    let repo = home.repository(name);
+    let marker = home.dir.join(format!("{name}-marker"));
+    home.program(&marker, "marker");
+    let option = format!("-c core.fsmonitor={} status", marker.display());
+    for (alias, expansion) in aliases {
+        home.real(&repo, &["config", &format!("alias.{alias}"), &expansion.replace("OPTION", &option)]);
+    }
+    (repo, option)
+}
+
+#[test]
+fn an_alias_that_gives_git_options_runs_no_program_of_a_repository_not_kept() {
+    let home = Home::new(Isolated::new("standin-alias-options").unwrap());
+    let (direct, _) = with_aliases(&home, "direct", &[("x", "OPTION")]);
+    let (nested, _) = with_aliases(&home, "nested", &[("p", "q"), ("q", "OPTION")]);
+    let included = home.repository("included");
+    let marker = home.dir.join("included-marker");
+    home.program(&marker, "marker");
+    let file = home.dir.join("aliases.inc");
+    fs::write(&file, format!("[alias]\n\tx = -c core.fsmonitor={} status\n", marker.display())).unwrap();
+    home.real(&included, &["config", "include.path", &file.display().to_string()]);
+    for (repo, alias) in [(&direct, "x"), (&nested, "p"), (&included, "x")] {
+        let done = home.standin(repo, &[alias, "--porcelain"]);
+        assert_eq!(home.ran(), "", "{}: the alias's program ran: {}", repo.display(), done.said());
+    }
+}
+
+#[test]
+fn a_kept_repositorys_alias_that_gives_git_options_runs_as_git_does() {
+    let home = Home::new(Isolated::new("standin-alias-kept").unwrap());
+    let (repo, _) = with_aliases(&home, "kept", &[("x", "OPTION")]);
+    home.keep(&repo);
+    let real = run_in(&home.git, &["x", "--porcelain"], &repo, &home.variables());
+    let plain = home.ran();
+    let done = home.standin(&repo, &["x", "--porcelain"]);
+    assert_eq!((done.code, &done.stdout, home.ran()), (real.code, &real.stdout, plain), "{}", done.said());
+}
