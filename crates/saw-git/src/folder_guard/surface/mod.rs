@@ -9,6 +9,7 @@ use super::exec_keys::{rule_for, ExecKey, Runs};
 use super::git::{Call, Git};
 use super::paths::{self, file_identity, Identity};
 use super::Environment;
+use crate::git_dir_pointers::{common_dir_as_git_reads, git_accepts_head, gitfile_target_as_git_reads};
 
 mod config_files;
 mod repositories;
@@ -55,6 +56,8 @@ pub struct Surface<'a> {
     pub unexamined: Vec<String>,
     git_dirs: Vec<PathBuf>,
     work_trees: HashMap<PathBuf, PathBuf>,
+    /// Every view read past the one a command runs in: its git directory and its working tree.
+    views: Vec<(PathBuf, PathBuf)>,
     files_read: HashMap<PathBuf, ConfigFile>,
 }
 
@@ -64,9 +67,9 @@ struct Collected {
     hook_dirs: HashSet<(Identity, bool)>,
 }
 
-/// Read what git would run for the repository at a git directory, with what could not be read in
-/// `unexamined`.
-pub fn read<'a>(git: &'a Git, git_dir: &Path, environ: &'a Environment) -> Surface<'a> {
+/// Read what git would run for the repository at a git directory and the top of the working tree git
+/// names for it, with what could not be read in `unexamined`.
+pub fn read<'a>(git: &'a Git, git_dir: &Path, top: Option<&Path>, environ: &'a Environment) -> Surface<'a> {
     let mut surface = Surface::new(git, environ);
     let common_dir = common_dir_of(git_dir, environ);
     if !git_dir.is_dir() {
@@ -77,10 +80,11 @@ pub fn read<'a>(git: &'a Git, git_dir: &Path, environ: &'a Environment) -> Surfa
     if common_dir != git_dir {
         surface.git_dirs.push(common_dir.clone());
     }
-    let mut pending = surface.read_repository(Some(git_dir.to_path_buf()), git_dir, false);
+    let tree = top.map_or_else(|| git_dir.to_path_buf(), Path::to_path_buf);
+    let mut pending = surface.read_repository(Some(tree), git_dir, false);
     while !pending.is_empty() {
         let (module, module_tree) = pending.remove(0);
-        if surface.git_dirs.contains(&module) {
+        if surface.git_dirs.iter().any(|seen| file_identity(seen) == file_identity(&module)) {
             continue;
         }
         if let Some(tree) = &module_tree {
@@ -119,8 +123,8 @@ pub fn first_reads(git_dir: &Path, environ: &Environment) -> Vec<Call> {
 
 /// The git directory git most likely finds for a folder: the first `.git` at or above it. Returns
 /// it, or None when there is none.
-pub fn likely_git_dir(place: &Path, environ: &Environment) -> Option<PathBuf> {
-    paths::real_path(place).ancestors().find_map(|at| git_dir_of(at, environ))
+pub fn likely_git_dir(place: &Path) -> Option<PathBuf> {
+    paths::real_path(place).ancestors().find_map(git_dir_of)
 }
 
 /// Split `git config --list -z` output into keys and values, None for a bare key.
@@ -149,20 +153,13 @@ fn absolute(path: &Path) -> PathBuf {
     if path.is_absolute() { paths::normalize(path) } else { paths::normalize(&std::env::current_dir().unwrap_or_default().join(path)) }
 }
 
-/// Follow a `gitdir:` pointer file to the directory it names, or None.
-fn pointer(dot_git: &Path, environ: &Environment) -> Option<PathBuf> {
-    let text = paths::read_regular_text(dot_git)?;
-    let target = text.strip_prefix("gitdir:")?.trim();
-    (!target.is_empty()).then(|| paths::resolve(dot_git.parent().unwrap_or(Path::new("")), target, environ))
-}
-
-/// Find the git directory of a working tree.
-fn git_dir_of(tree: &Path, environ: &Environment) -> Option<PathBuf> {
+/// Find the git directory of a working tree, a `.git` file read the way git reads it.
+fn git_dir_of(tree: &Path) -> Option<PathBuf> {
     let dot_git = tree.join(".git");
     if dot_git.is_dir() {
         return Some(dot_git);
     }
-    if paths::lexists(&dot_git) { pointer(&dot_git, environ) } else { None }
+    if paths::lexists(&dot_git) { gitfile_target_as_git_reads(&dot_git) } else { None }
 }
 
 /// Find where a git directory keeps what its worktrees share.
@@ -173,27 +170,8 @@ pub fn common_dir_of(git_dir: &Path, environ: &Environment) -> PathBuf {
     }
 }
 
-/// Tell whether a path is a git directory: it holds a HEAD git accepts, and an objects and a refs
-/// directory.
+/// Tell whether git may take a path for a git directory: it holds a HEAD git accepts, and its common
+/// directory an objects and a refs directory.
 pub fn is_git_directory(path: &Path) -> bool {
-    let common = if paths::lexists(&path.join("commondir")) { followed(&path.join("commondir")) } else { Some(path.to_path_buf()) };
-    common.is_some_and(|common| valid_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
-}
-
-fn followed(pointer: &Path) -> Option<PathBuf> {
-    let text = paths::read_regular_text(pointer)?;
-    let value = text.trim();
-    (!value.is_empty()).then(|| paths::real_path(&pointer.parent().unwrap_or(Path::new("")).join(value)))
-}
-
-fn valid_head(head: &Path) -> bool {
-    if paths::is_symlink(head) {
-        return fs::read_link(head).is_ok_and(|target| target.to_string_lossy().starts_with("refs/"));
-    }
-    let Some(text) = paths::read_regular_text(head) else { return false };
-    if let Some(rest) = text.strip_prefix("ref:") {
-        return rest.trim_start().starts_with("refs/");
-    }
-    let word = text.split_whitespace().next().unwrap_or("");
-    matches!(word.len(), 40 | 64) && word.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    common_dir_as_git_reads(path).is_some_and(|common| git_accepts_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
 }

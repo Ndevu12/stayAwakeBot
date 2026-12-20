@@ -108,16 +108,16 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     let hooks = paths::no_hooks_folder(environ)?;
     git.use_no_hooks_folder(&hooks);
     let mut first: Vec<git::Call> = locate::reads(&place, &command)[..1].to_vec();
-    if let Some(likely) = surface::likely_git_dir(&place, environ) {
+    if let Some(likely) = surface::likely_git_dir(&place) {
         first.extend(surface::first_reads(&likely, environ));
     }
     git.run_all(&first);
-    let git_dir = locate::repository(git, &place, &command, environ)?;
-    let listed_at = git_dir.clone().unwrap_or_else(|| place.clone());
+    let found = locate::found(git, &place, &command, environ)?;
+    let listed_at = found.as_ref().map_or_else(|| place.clone(), |found| found.git_dir.clone());
     let (operator, controlled) = operator_entries(git, &listed_at).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;
-    let mut commands = match &git_dir {
-        Some(git_dir) => {
-            let read = surface::read(git, git_dir, environ);
+    let mut commands = match &found {
+        Some(found) => {
+            let read = surface::read(git, &found.git_dir, found.top.as_deref(), environ);
             if let Some(first) = read.unexamined.first() {
                 return Err(format!("part of the git settings of {} did not load: {first}", place.display()));
             }
