@@ -141,3 +141,32 @@ impl<'a> Surface<'a> {
             .collect()
     }
 }
+
+/// Tell whether a repository's git directory or working tree reaches a submodule the reading walks,
+/// or holds a part the reading cannot examine.
+pub fn reaches_another_repository(git: &Git, git_dir: &Path, tree: &Path, environ: &Environment) -> bool {
+    let mut surface = Surface::new(git, environ);
+    let found = surface.submodules_of(Some(git_dir), tree);
+    !found.is_empty() || !surface.unexamined.is_empty()
+}
+
+impl<'a> Surface<'a> {
+    /// Start a reading that has read nothing yet.
+    pub(super) fn new(git: &'a Git, environ: &'a Environment) -> Surface<'a> {
+        Surface { git, environ, commands: Vec::new(), unexamined: Vec::new(), git_dirs: Vec::new(), work_trees: HashMap::new(),
+            files_read: HashMap::new() }
+    }
+
+    /// List every repository the reading reached past the one it started from, each git directory
+    /// with the folder git runs in for it: its working tree, or the git directory without one.
+    pub fn reached(&self) -> Vec<(PathBuf, PathBuf)> {
+        let Some(first) = self.git_dirs.first() else { return Vec::new() };
+        let started = [paths::real_path(first), paths::real_path(&common_dir_of(first, self.environ))];
+        let mut found = Vec::new();
+        for git_dir in self.git_dirs.iter().filter(|git_dir| !started.contains(&paths::real_path(git_dir))) {
+            let tree = self.work_trees.get(git_dir).filter(|tree| tree.is_dir() && self.belongs(tree, git_dir));
+            found.push((git_dir.clone(), tree.cloned().unwrap_or_else(|| git_dir.clone())));
+        }
+        found
+    }
+}

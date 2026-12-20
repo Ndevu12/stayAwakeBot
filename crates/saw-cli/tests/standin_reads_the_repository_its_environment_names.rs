@@ -94,12 +94,12 @@ impl Folders {
 }
 
 /// List each way of naming the other repository, with the folder whose own reading gives the same
-/// fingerprint: the repository, or its git folder for a working tree named from outside it.
+/// fingerprint: the repository, its working tree named from outside it included.
 fn namings(folders: &Folders) -> Vec<(Vec<(&'static str, PathBuf)>, PathBuf)> {
     let git_dir = folders.named.join(".git");
     vec![
         (vec![("GIT_DIR", git_dir.clone())], folders.named.clone()),
-        (vec![("GIT_DIR", git_dir.clone()), ("GIT_WORK_TREE", folders.named.clone())], git_dir.clone()),
+        (vec![("GIT_DIR", git_dir.clone()), ("GIT_WORK_TREE", folders.named.clone())], folders.named.clone()),
         (vec![("GIT_DIR", git_dir.clone()), ("GIT_COMMON_DIR", git_dir.clone())], folders.named.clone()),
     ]
 }

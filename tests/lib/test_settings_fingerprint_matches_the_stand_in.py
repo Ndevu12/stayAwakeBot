@@ -53,10 +53,13 @@ class TheFingerprintMatchesTheStandIn(unittest.TestCase):
                 root = Path(tempfile.mkdtemp(prefix="saw-fingerprint-"))
                 self.addCleanup(shutil.rmtree, root, True)
                 environment = build(root, case, cases["operator_settings"], git)
-                with mock.patch.dict(os.environ, environment):
-                    found = settings_fingerprint.fingerprint(root / "repo")
-                self.assertIsInstance(found, settings_fingerprint.Fingerprint, found)
                 shown = os.path.realpath(root)
+                named = {name: value.replace(ROOT, shown) for name, value in case.get("named", {}).items()}
+                read_in = root / case.get("read_in", "repo")
+                read_in.mkdir(exist_ok=True)
+                with mock.patch.dict(os.environ, environment):
+                    found = settings_fingerprint.fingerprint(read_in, named)
+                self.assertIsInstance(found, settings_fingerprint.Fingerprint, found)
                 expected = tuple(tuple(part.replace(ROOT, shown) for part in entry) for entry in case["expected"])
                 self.assertEqual(tuple(entry for entry in found.entries if entry[0] != settings_fingerprint.ABSENT), expected)
                 self.assertEqual(found.empty, case["starts_nothing"])
@@ -66,7 +69,7 @@ class TheFingerprintMatchesTheStandIn(unittest.TestCase):
                     (root / path).write_bytes(contents.encode("utf-8"))
                 if "changed" in case:
                     with mock.patch.dict(os.environ, environment):
-                        self.assertNotEqual(settings_fingerprint.fingerprint(root / "repo").digest(), found.digest())
+                        self.assertNotEqual(settings_fingerprint.fingerprint(read_in, named).digest(), found.digest())
 
     def test_a_folder_in_no_repository_has_none(self):
         root = tempfile.mkdtemp(prefix="saw-fingerprint-")

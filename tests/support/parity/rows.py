@@ -7,6 +7,8 @@ rows in the format below."""
 #   folder: {files: {...}}                    # the working folder: plain files,
 #   folder: {repository: [...]}               # or a git repository built step by step (`repository`)
 #   run: {argv: [scan, "{folder}"], stdin: "", env: {NAME: value}, cwd: "{folder}"}
+#   run: {argv: [...], tty: true, stdin: "y\n"}  # a pseudo-terminal as input, output and errors, the input
+#                                             # typed there and ended, all it wrote read as its stderr
 #   steps: [{run: {...}, compare: [...], normalise: [...]}]   # several runs in order, in place of run
 #   compare: [output, stderr, exit, folder, home, origin, "records:<glob>", "no-records:<glob>"]   # default: output, stderr, exit
 #   # records:<glob>: the records main writes, compared.
@@ -25,7 +27,7 @@ import yaml
 ROWS_FOLDER = Path(__file__).resolve().parents[1] / "data" / "parity"
 ROW_KEYS = frozenset({"name", "platforms", "known_difference", "home", "folder", "run", "steps", "compare",
                       "normalise"})
-RUN_KEYS = frozenset({"argv", "stdin", "env", "cwd"})
+RUN_KEYS = frozenset({"argv", "stdin", "env", "cwd", "tty"})
 STEP_KEYS = frozenset({"run", "compare", "normalise"})
 FOLDER_KEYS = frozenset({"files", "repository"})
 FILE_KEYS = frozenset({"content", "mode", "link"})
@@ -50,11 +52,13 @@ RowLoader.add_constructor("!bytes", lambda loader, node: loader.construct_scalar
 
 @dataclass(frozen=True)
 class Run:
-    """Holds one command: the arguments after `saw`, its input, its extra environment and its folder."""
+    """Holds one command: the arguments after `saw`, its input, its extra environment, its folder and
+    whether it runs on a pseudo-terminal."""
     argv: tuple
     stdin: "str | bytes | None" = None
     env: dict = field(default_factory=dict)
     cwd: str = "{folder}"
+    tty: bool = False
 
 
 @dataclass(frozen=True)
@@ -128,7 +132,10 @@ def _run(entry, where: str) -> Run:
     _only(entry, RUN_KEYS, f"{where} run")
     if not isinstance(entry.get("argv"), list):
         raise RowError(f"{where}: run names argv, a list")
-    return Run(tuple(entry["argv"]), entry.get("stdin"), dict(entry.get("env") or {}), entry.get("cwd", "{folder}"))
+    if not isinstance(entry.get("tty", False), bool):
+        raise RowError(f"{where}: tty is true or false")
+    return Run(tuple(entry["argv"]), entry.get("stdin"), dict(entry.get("env") or {}), entry.get("cwd", "{folder}"),
+               entry.get("tty", False))
 
 
 def _compared(fields, where: str) -> tuple:
