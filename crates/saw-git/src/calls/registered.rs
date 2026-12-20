@@ -546,4 +546,16 @@ registered! {
         Fixed("--git-path"), Fixed("MERGE_HEAD"), Fixed("--git-path"), Fixed("CHERRY_PICK_HEAD"), Fixed("--git-path"), Fixed("REVERT_HEAD"),
         Fixed("--git-path"), Fixed("rebase-merge"), Fixed("--git-path"), Fixed("rebase-apply"),
     ]).reading_settings();
+    /// List what each commit on the input adds against the parent named beside it.
+    DIFF_TREE_INTRODUCED = untrusted("diff-tree", &[Fixed("--stdin"), Fixed("-r"), Fixed("-z"), Fixed("--raw"), Fixed("--no-renames"), Fixed("--root")])
+        .fed(Feed::CommitsAndParents);
+    /// List what differs between two tree-ishes, every entry with its mode and id.
+    DIFF_TREE_BETWEEN = untrusted("diff-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--raw"), Fixed("--no-renames"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// List the commits, each with its parents, that the input's commits reach and its excluded ones do not.
+    REV_LIST_PARENTS_BETWEEN = untrusted("rev-list", &[Fixed("--parents"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
+    /// List the commits, each with its parents, that the input's commits reach and neither its excluded ones nor a remote's tracking refs do.
+    REV_LIST_PARENTS_PAST_A_REMOTE = untrusted("rev-list", &[Fixed("--parents"), Fixed("--stdin"), Fixed("--not"), Joined("--remotes=", Text)])
+        .fed(Feed::ObjectIdsOrExcluded);
+    /// List each ref under a prefix with the object it names.
+    FOR_EACH_REF_NAMES_AND_IDS_UNDER = untrusted("for-each-ref", &[Fixed("--format=%(refname) %(objectname)"), Fixed("--"), Value(RefPattern)]);
 }

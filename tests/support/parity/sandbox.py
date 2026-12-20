@@ -9,13 +9,14 @@ from pathlib import Path
 from stayawake.lib.git.run import is_standin
 from tests.support.isolation import REAL_HOME, TEST_IDENTITY, environment_for
 from tests.support.parity.repository import build_repository
+from tests.support.samples import INFECTED_PROJECT
 from tests.support.rust_probe import TARGET_DIR
 
 LEFT_OUT = ("GIT_", "SAW_", "XDG_", "SSH_")
 IDENTITY = {"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.invalid", "GIT_COMMITTER_NAME": "a",
             "GIT_COMMITTER_EMAIL": "a@example.invalid", "GIT_AUTHOR_DATE": "1700000000 +0000",
             "GIT_COMMITTER_DATE": "1700000000 +0000"}
-PLACEHOLDER = re.compile(r"\{(folder|home|origin|root|program:[\w.-]+)\}")
+PLACEHOLDER = re.compile(r"\{(folder|home|origin|root|program:[\w.-]+|sample:[\w./-]+|rev:[\w./~^-]+)\}")
 REFUSED_GIT = frozenset({"worktree", "merge-tree", "pack-objects"})
 
 
@@ -78,6 +79,10 @@ class Sandbox:
     def _place(self, name: str) -> str:
         if name.startswith("program:"):
             return str(TARGET_DIR / "debug" / name.split(":", 1)[1])
+        if name.startswith("sample:"):
+            return INFECTED_PROJECT[name.split(":", 1)[1]]()
+        if name.startswith("rev:"):
+            return self.git(self.folder, "rev-parse", "--verify", name.split(":", 1)[1]).strip()
         return str({"folder": self.folder, "home": self.home, "origin": self.origin, "root": self.root}[name])
 
     def path_name(self, name) -> str:

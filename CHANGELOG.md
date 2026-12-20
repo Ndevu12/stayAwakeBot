@@ -14,6 +14,7 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
 - The Rust build runs `saw govern trust`: it shows the programs a repository's own git settings start,
   asks whether to keep them, and keeps or forgets them in the same words and record as before. Settings
   kept for a repository cover only the hooks git runs for the command: a command run from outside the
