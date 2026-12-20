@@ -99,11 +99,12 @@ registered! {
     CONFIG_IGNORE_CASE = untrusted("config", &[Fixed("--get"), Fixed("--type=bool"), Fixed("core.ignorecase")]).reading_settings();
     /// List the settings with their scopes and files.
     CONFIG_LIST_WITH_SCOPES = untrusted("config", &[Fixed("--list"), Fixed("--show-origin"), Fixed("--show-scope"), Fixed("-z")]).reading_settings();
-    /// List every setting with its scope in the repository the operator's command acts on.
-    CONFIG_LIST_WITH_SCOPE_OF_A_COMMAND = untrusted("config", &[Fixed("--list"), Fixed("--show-scope"), Fixed("-z")])
+    /// List every setting with its scope and file in the repository the operator's command acts on.
+    CONFIG_LIST_WITH_SCOPES_OF_A_COMMAND = untrusted("config", &[Fixed("--list"), Fixed("--show-scope"), Fixed("--show-origin"), Fixed("-z")])
         .reading_settings().naming_the_commands_repository();
-    /// List the name of every setting with its scope.
-    CONFIG_LIST_NAMES_WITH_SCOPES = untrusted("config", &[Fixed("--list"), Fixed("--show-scope"), Fixed("--name-only"), Fixed("-z")]).reading_settings();
+    /// List the name of every setting with its scope and file.
+    CONFIG_LIST_NAMES_WITH_SCOPES = untrusted("config", &[Fixed("--list"), Fixed("--show-origin"), Fixed("--show-scope"), Fixed("--name-only"), Fixed("-z")])
+        .reading_settings();
     /// Read the hooks folders the settings name, with their scopes.
     CONFIG_HOOKS_PATHS_WITH_SCOPES =
         untrusted("config", &[Fixed("--type=path"), Fixed("--show-scope"), Fixed("-z"), Fixed("--get-all"), Fixed("core.hookspath")]).reading_settings();
@@ -272,6 +273,9 @@ registered! {
         Fixed("--show-object-format"), Fixed("--git-path"), Fixed("index"), Fixed("--git-path"), Fixed("objects"),
         Fixed("--show-toplevel"), Fixed("--show-prefix"),
     ]).reading_settings().naming_the_commands_repository();
+    /// Find the whole path of the hooks folder git runs hooks from for the operator's command.
+    REV_PARSE_HOOKS_FOLDER_OF_A_COMMAND = untrusted("rev-parse", &[Fixed("--path-format=absolute"), Fixed("--git-path"), Fixed("hooks")])
+        .reading_settings().naming_the_commands_repository();
     /// Find the top of the working tree the operator's command acts on.
     REV_PARSE_TREE_OF_A_COMMAND = untrusted("rev-parse", &[Fixed("--show-toplevel"), Fixed("--show-prefix")]).naming_the_commands_repository();
     /// Name the branch checked out, without failing on a detached HEAD.

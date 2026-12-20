@@ -12,6 +12,8 @@ use super::Environment;
 
 mod config_files;
 mod repositories;
+
+pub use repositories::reaches_another_repository;
 mod views;
 
 const MAX_INCLUDE_DEPTH: usize = 10;
@@ -65,8 +67,7 @@ struct Collected {
 /// Read what git would run for the repository at a git directory, with what could not be read in
 /// `unexamined`.
 pub fn read<'a>(git: &'a Git, git_dir: &Path, environ: &'a Environment) -> Surface<'a> {
-    let mut surface = Surface { git, environ, commands: Vec::new(), unexamined: Vec::new(), git_dirs: Vec::new(),
-        work_trees: HashMap::new(), files_read: HashMap::new() };
+    let mut surface = Surface::new(git, environ);
     let common_dir = common_dir_of(git_dir, environ);
     if !git_dir.is_dir() {
         surface.unexamined.push(format!("{}: not a directory", git_dir.display()));

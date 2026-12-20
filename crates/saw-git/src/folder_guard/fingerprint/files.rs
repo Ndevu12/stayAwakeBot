@@ -81,7 +81,8 @@ fn read_path(path: &Path, rel: &str, budget: &Cell<usize>) -> Result<Vec<Read>, 
     Ok(vec![(rel.to_string(), false, hex(&Sha256::digest(&bytes)))])
 }
 
-fn count_one(budget: &Cell<usize>, path: &Path) -> Result<(), String> {
+/// Count one more file read, or say that more files lie around a path than saw reads.
+pub(super) fn count_one(budget: &Cell<usize>, path: &Path) -> Result<(), String> {
     budget.set(budget.get() + 1);
     if budget.get() > MOST_FILES {
         return Err(format!("more than {MOST_FILES} files lie around {}", path.display()));

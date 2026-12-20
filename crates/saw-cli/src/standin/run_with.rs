@@ -10,14 +10,16 @@ use std::path::Path;
 use saw_domains::govern::kept_settings::{self, Recorded};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{fingerprint, guard_by, no_hooks_folder, starts_no_program, Environment, Fingerprint, RunWith};
+use saw_git::folder_guard::{fingerprint, guard_by, no_hooks_folder, repository_of, starts_no_program, Environment, Fingerprint, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::programs::attached::waited;
-use saw_present::standin_messages::{ran_without_the_settings, trust_command};
+use saw_present::standin_messages::{ran_without_settings_saw_cannot_check, ran_without_the_settings, trust_command};
 
 use super::decisions::{attended, output_is_terminal};
 use super::environment;
 use super::found_programs::real_saw;
+
+const CANNOT_BE_CHECKED: &str = "cannot be checked: ";
 
 /// Decide how to run a git command directly with the real git, asking a person at a terminal once
 /// about settings saw was not told to keep. Gives why saw cannot vouch for running it directly.
@@ -40,7 +42,15 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
                 return Ok(RunWith::default());
             }
         }
-        Err(_) => {}
+        Err(why) => {
+            let guarded = guard_by(&reads(), &folder, args, &environ);
+            if guarded.is_ok() {
+                let repository = repository_of(&reads(), &folder, args, &environ);
+                let in_person = attended() && output_is_terminal();
+                tell_once(ran_without_settings_saw_cannot_check(), repository.as_deref(), &format!("{CANNOT_BE_CHECKED}{why}"), in_person, &environ);
+            }
+            return guarded;
+        }
     }
     guard_by(&reads(), &folder, args, &environ)
 }
@@ -52,20 +62,25 @@ fn kept_when_asked(found: &Fingerprint, digest: &str, recorded: &Recorded, folde
     let named_folder = (!inside).then(|| found.folder.to_string_lossy().into_owned());
     let in_person = attended() && output_is_terminal();
     let Some(saw) = real_saw().filter(|_| found.covers_the_hooks_git_runs && !recorded.declined(digest) && in_person) else {
-        let errors_at_a_terminal = io::stderr().is_terminal();
-        let told_before = !in_person && errors_at_a_terminal && recorded.told(digest);
-        if told_before {
-            return false;
-        }
         let notice = ran_without_the_settings(&found.named(), &trust_command(named_folder.as_deref()));
-        let written = writeln!(io::stderr(), "{notice}").and_then(|()| io::stderr().flush()).is_ok();
-        if !in_person && errors_at_a_terminal && written {
-            record_told(environ, &found.repository, digest);
-        }
+        tell_once(&notice, Some(found.repository.as_path()), digest, in_person, environ);
         return false;
     };
     let asked = waited(&saw, &[OsString::from("govern"), "trust".into(), "--repo".into(), found.folder.clone().into()], &["SAW_GOVERN_DECISION"]);
     asked.is_ok_and(|code| code == Some(0)) && recorded_for(environ, &found.repository).keeps(digest)
+}
+
+/// Write a notice, to a terminal no person is asked at only once a day for a repository and digest,
+/// each such tell recorded.
+fn tell_once(notice: &str, repository: Option<&Path>, digest: &str, in_person: bool, environ: &Environment) {
+    let recorded = repository.filter(|_| !in_person && io::stderr().is_terminal());
+    if recorded.is_some_and(|repository| recorded_for(environ, repository).told(digest)) {
+        return;
+    }
+    let written = writeln!(io::stderr(), "{notice}").and_then(|()| io::stderr().flush()).is_ok();
+    if let Some(repository) = recorded.filter(|_| written) {
+        record_told(environ, repository, digest);
+    }
 }
 
 /// Record that a terminal not asked was told about these settings.
