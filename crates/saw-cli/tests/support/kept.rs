@@ -53,7 +53,7 @@ impl Home {
     /// Run the real git in a folder, and require that it succeeded.
     pub fn real(&self, folder: &Path, args: &[&str]) {
         let done = run_in(&self.git, args, folder, &self.variables());
-        assert!(done.success(), "git {}: {}", args.first().copied().unwrap_or_default(), done.said());
+        assert!(done.success(), "a setup git command failed: {}", done.said());
     }
 
     /// Make a repository with one commit in a folder of the home.
