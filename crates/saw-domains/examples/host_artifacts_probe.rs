@@ -8,7 +8,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use saw_domains::host::document::as_document;
-use saw_domains::host::host_artifacts::{ArtifactJudges, FolderScan, HostFacts, check_host_artifacts, global_folders, host_drop_files_outcome};
+use saw_domains::host::host_artifacts::{ArtifactJudges, FolderScan, HostFacts, check_host_artifacts, global_folders, host_drop_files_outcome, posix_install_prefixes, shared_temp_folder};
 use saw_domains::host::models::HygieneIssue;
 use saw_platform::env::Environment;
 use saw_utils::encodings::surrogate_escape::decoded;
@@ -126,6 +126,8 @@ fn main() {
         home: path("home_bytes"),
         environment: Environment::from_variables(variables),
         temp_folder: path("temp_folder_bytes"),
+        shared_temp_folder: shared_temp_folder(),
+        posix_install_prefixes: posix_install_prefixes(),
         working_folder: path("working_folder_bytes"),
         host_name: case["host_name_bytes"].as_str().map(|hex| decoded(&bytes_of_hex(hex))),
         user_name: named("user_name").map(SurrogateText::from),
