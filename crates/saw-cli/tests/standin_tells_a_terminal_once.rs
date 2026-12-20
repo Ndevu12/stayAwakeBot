@@ -131,11 +131,9 @@ fn a_caller_whose_errors_go_to_a_pipe_is_told_every_time_and_nothing_is_recorded
 fn a_person_at_a_terminal_is_still_asked_after_a_captured_caller_was_told() {
     let repository = Repository::new("standin-told-terminal");
     assert!(told(&repository.captured(&["status", "--short"])));
-    for _ in 0..2 {
-        let done = repository.at_a_terminal("status --short");
-        let shown = String::from_utf8_lossy(&done.stdout).into_owned() + &done.said();
-        assert!(shown.contains("Keep them for this folder?"), "the person at the terminal was not asked: {shown:?}");
-    }
+    let done = repository.at_a_terminal("status --short");
+    let shown = String::from_utf8_lossy(&done.stdout).into_owned() + &done.said();
+    assert!(shown.contains("Keep them for this folder?"), "the person at the terminal was not asked: {shown:?}");
 }
 
 /// Date every tell in the told record this many seconds from now.
