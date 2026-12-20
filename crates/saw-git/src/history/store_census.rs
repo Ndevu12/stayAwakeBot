@@ -15,28 +15,33 @@ pub enum StoredCopy {
     Packed(PathBuf),
 }
 
-/// The objects the stores hold: how many distinct ids, and where each id stored more than once keeps every copy.
+/// The objects the stores hold: how many distinct ids, where each id stored more than once keeps every copy, and whether the stores hold more than loose objects and plain packs.
 #[derive(Debug, Default)]
 pub struct Census {
     pub distinct: u64,
     pub duplicated: BTreeMap<String, Vec<StoredCopy>>,
+    pub beyond_loose_and_packs: bool,
 }
+
+const PLAIN_PACK_FILES: [&str; 5] = ["pack", "idx", "rev", "bitmap", "mtimes"];
 
 /// Take the census of the stores reached from an object folder, for ids of a given length in bytes. None when a store cannot be read or holds a pack with no index.
 pub fn census(objects: &Path, id_bytes: usize) -> Option<Census> {
     let mut places = Vec::new();
     let mut ids: Vec<(Box<[u8]>, usize)> = Vec::new();
+    let mut beyond = false;
     for store in stores(objects)? {
+        beyond |= fs::symlink_metadata(store.join("info").join("alternates")).is_ok() || !only_object_folders(&store)?;
         places.push(Place::LooseIn(store.clone()));
-        loose_ids(&store, id_bytes, places.len() - 1, &mut ids)?;
-        for pack in indexed_packs(&store.join("pack"))? {
+        loose_ids(&store, id_bytes, places.len() - 1, &mut ids, &mut beyond)?;
+        for pack in indexed_packs(&store.join("pack"), &mut beyond)? {
             places.push(Place::Pack(pack.clone()));
             let at = places.len() - 1;
             ids.extend(index_ids(&pack.with_extension("idx"), id_bytes)?.into_iter().map(|id| (id, at)));
         }
     }
     ids.sort_unstable();
-    let mut taken = Census::default();
+    let mut taken = Census { beyond_loose_and_packs: beyond, ..Census::default() };
     for run in ids.chunk_by(|one, other| one.0 == other.0) {
         taken.distinct += 1;
         if run.len() > 1 {
@@ -93,8 +98,21 @@ fn alternates(store: &Path) -> Vec<PathBuf> {
     text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).map(|line| store.join(line.trim_matches('"'))).collect()
 }
 
-/// Add the id of every loose object file in a store's two-letter folders. None when one of them cannot be listed.
-fn loose_ids(store: &Path, id_bytes: usize, at: usize, ids: &mut Vec<(Box<[u8]>, usize)>) -> Option<()> {
+/// Tell whether a store holds only its two-letter folders, its pack folder and its info folder. None when it cannot be listed.
+fn only_object_folders(store: &Path) -> Option<bool> {
+    for entry in fs::read_dir(store).ok()? {
+        let name = entry.ok()?.file_name();
+        let name = name.to_string_lossy();
+        let loose_folder = name.len() == 2 && name.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase());
+        if !loose_folder && name != "pack" && name != "info" {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// Add the id of every loose object file in a store's two-letter folders, marking any other file found there. None when one of them cannot be listed.
+fn loose_ids(store: &Path, id_bytes: usize, at: usize, ids: &mut Vec<(Box<[u8]>, usize)>, beyond: &mut bool) -> Option<()> {
     for first in 0..=255u8 {
         let entries = match fs::read_dir(store.join(format!("{first:02x}"))) {
             Ok(entries) => entries,
@@ -105,6 +123,7 @@ fn loose_ids(store: &Path, id_bytes: usize, at: usize, ids: &mut Vec<(Box<[u8]>,
             let name = entry.ok()?.file_name();
             let name = name.to_string_lossy();
             if name.len() + 2 != id_bytes * 2 || !name.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                *beyond = true;
                 continue;
             }
             let id = std::iter::once(first).chain((0..name.len()).step_by(2).filter_map(|from| u8::from_str_radix(&name[from..from + 2], 16).ok()));
@@ -114,8 +133,8 @@ fn loose_ids(store: &Path, id_bytes: usize, at: usize, ids: &mut Vec<(Box<[u8]>,
     Some(())
 }
 
-/// List the packs in a store's pack folder that have an index. None for a pack with no index or a folder that cannot be listed.
-fn indexed_packs(folder: &Path) -> Option<Vec<PathBuf>> {
+/// List the packs in a store's pack folder that have an index, marking any file there but a plain pack's. None for a pack with no index or a folder that cannot be listed.
+fn indexed_packs(folder: &Path, beyond: &mut bool) -> Option<Vec<PathBuf>> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
@@ -124,7 +143,9 @@ fn indexed_packs(folder: &Path) -> Option<Vec<PathBuf>> {
     let mut packs = Vec::new();
     for entry in entries {
         let path = entry.ok()?.path();
-        if path.extension().and_then(|extension| extension.to_str()) == Some("pack") {
+        let extension = path.extension().and_then(|extension| extension.to_str());
+        *beyond |= !extension.is_some_and(|extension| PLAIN_PACK_FILES.contains(&extension)) || path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("multi-pack-index"));
+        if extension == Some("pack") {
             path.with_extension("idx").is_file().then_some(())?;
             packs.push(path);
         }

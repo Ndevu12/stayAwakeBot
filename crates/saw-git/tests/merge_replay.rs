@@ -440,6 +440,39 @@ fn objects_stored_in_two_packs_as_the_same_bytes_are_copied() {
     }
 }
 
+/// Point a multi-pack index's entry for one object at where another object is stored.
+fn misdirect_multi_pack_index(repo: &Path, oid: &str, other: &str) {
+    let path = repo.join(".git").join("objects").join("pack").join("multi-pack-index");
+    let mut bytes = fs::read(&path).unwrap();
+    let word = |bytes: &[u8], at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    let chunk = |bytes: &[u8], id: &[u8]| (0..=usize::from(bytes[6])).map(|row| 12 + row * 12).find(|row| &bytes[*row..*row + 4] == id).map(|row| u64::from_be_bytes(bytes[row + 4..row + 12].try_into().unwrap()) as usize).unwrap();
+    let (fanout, ids, offsets) = (chunk(&bytes, b"OIDF"), chunk(&bytes, b"OIDL"), chunk(&bytes, b"OOFF"));
+    let id_bytes = oid.len() / 2;
+    let listed: Vec<String> = (0..word(&bytes, fanout + 255 * 4)).map(|at| bytes[ids + at * id_bytes..ids + (at + 1) * id_bytes].iter().map(|byte| format!("{byte:02x}")).collect()).collect();
+    let (moved, target) = (listed.iter().position(|id| id == oid).unwrap(), listed.iter().position(|id| id == other).unwrap());
+    let stored_at = bytes[offsets + target * 8..offsets + target * 8 + 8].to_vec();
+    bytes[offsets + moved * 8..offsets + moved * 8 + 8].copy_from_slice(&stored_at);
+    fs::write(&path, bytes).unwrap();
+}
+
+#[test]
+fn a_duplicated_store_with_a_misleading_multi_pack_index_borrows_the_objects_with_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-misleading-midx").unwrap();
+    let git = git_in(&isolated);
+    for format in ["sha1", "sha256"] {
+        let (repo, merge, blob) = loader_merge(&isolated, &git, &format!("midx-{format}"), format, true);
+        pack_again(&repo);
+        fs::write(repo.join("benign.js"), "quiet(0);\n").unwrap();
+        let benign = make(&git, &repo, &["hash-object", "-w", "benign.js"]);
+        make(&git, &repo, &["tag", "benign", &benign]);
+        make(&git, &repo, &["repack", "-q", "-d"]);
+        make(&git, &repo, &["multi-pack-index", "write"]);
+        misdirect_multi_pack_index(&repo, &blob, &benign);
+        make(&git, &repo, &["config", "core.multiPackIndex", "false"]);
+        replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, true, format);
+    }
+}
+
 #[test]
 fn a_duplicate_copy_that_cannot_be_read_borrows_the_objects_with_the_same_findings() {
     let isolated = Isolated::new("merge-replay-unreadable-copy").unwrap();

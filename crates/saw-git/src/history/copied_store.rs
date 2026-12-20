@@ -108,6 +108,9 @@ fn copied(
 ) -> Result<(), String> {
     let id_bytes = ObjectHasher::for_format(format).ok_or("the object format is not one git has")?.finish().len();
     let stored = census(scanned_objects, id_bytes).ok_or("its object stores could not be counted")?;
+    if !stored.duplicated.is_empty() && stored.beyond_loose_and_packs {
+        return Err("it stores some objects more than once".to_string());
+    }
     let limits = limits.ok_or("the room in the scratch area could not be read")?;
     let limits = limits.within_store_size(store_bytes(scanned).ok_or("git could not say how much room its objects take")?);
     let started = Instant::now();
