@@ -27,7 +27,7 @@ const OPERATOR_SECTIONS: [&str; 2] = ["include.", "includeif."];
 /// Tell whether a git command run in a folder with an environment acts on a repository that
 /// plainly starts no program of its own, asking git only for the operator's own settings.
 pub fn starts_no_program(git: &Git, folder: &Path, args: &[String], environ: &Environment) -> bool {
-    if environ.keys().any(|name| NAMES_A_REPOSITORY.contains(&name.as_str()) || GIVES_SETTINGS_PREFIXES.iter().any(|prefix| name.starts_with(prefix))) {
+    if names_a_repository_or_settings(environ) {
         return false;
     }
     let located = command_line::read(args, folder, &|_, _| None);
@@ -42,6 +42,11 @@ pub fn starts_no_program(git: &Git, folder: &Path, args: &[String], environ: &En
         Some(None) => true,
         None => false,
     }
+}
+
+/// Tell whether an environment names a repository, its parts or settings for git to use.
+pub(super) fn names_a_repository_or_settings(environ: &Environment) -> bool {
+    environ.keys().any(|name| NAMES_A_REPOSITORY.contains(&name.as_str()) || GIVES_SETTINGS_PREFIXES.iter().any(|prefix| name.starts_with(prefix)))
 }
 
 /// Find the `.git` folder at or above a folder, every link resolved: Some(None) with no repository,
@@ -72,7 +77,7 @@ fn operator_names_nothing(git: &Git) -> bool {
     fields.chunks_exact(3).all(|triple| {
         let (scope, origin, key) = (triple[0], triple[1], triple[2].to_lowercase());
         let names_a_file = key == HOOKS_KEY || OPERATOR_SECTIONS.iter().any(|section| key.starts_with(section));
-        !is_operator_scope(scope) || !(names_a_file || controlled_by_a_repository(scope, origin, top))
+        !is_operator_scope(scope) || !(names_a_file || controlled_by_a_repository(scope, origin, top, None))
     })
 }
 

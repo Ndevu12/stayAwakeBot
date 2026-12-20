@@ -3,6 +3,7 @@
 
 mod exec_keys;
 pub mod fingerprint;
+mod local_transport;
 mod locate;
 mod origins;
 mod overrides;
@@ -18,6 +19,8 @@ use crate::git_dir_pointers::may_be_a_git_directory;
 
 pub use crate::command_typing::Environment;
 pub use fingerprint::Fingerprint;
+pub use local_transport::{reached_here, ReachedHere, RepositoryHere};
+pub use overrides::{turns_local_transport_off, with_local_transport_off};
 pub use paths::{belongs_to_this_user, no_hooks_folder};
 pub use starts_no_program::starts_no_program;
 
@@ -29,6 +32,7 @@ pub fn lies_inside_a_repository(folder: &Path) -> bool {
 
 const SUBCOMMANDS_THAT_REPORT_SETTINGS: [&str; 2] = ["config", "var"];
 const HOOKS_KEY: &str = "core.hookspath";
+const A_PLAIN_COMMAND: &str = "status";
 const BLOB_OPTION: &str = "--blob";
 const SHORTEST_BLOB_SPELLING: usize = 3;
 const END_OF_OPTIONS: [&str; 2] = ["--", "--end-of-options"];
@@ -65,6 +69,12 @@ pub fn fingerprint(runner: &git::Git, folder: &Path, args: &[String], environ: &
         Some(stalled) => Err(format!("git did not answer: {stalled}")),
         None => read,
     }
+}
+
+/// Read the fingerprint `saw govern trust` keeps for the repository a plain git command in a folder
+/// finds, None for no repository, or why it cannot be read.
+pub fn fingerprint_of_folder(runner: &git::Git, folder: &Path, environ: &Environment) -> Result<Option<Fingerprint>, String> {
+    fingerprint(runner, folder, &[A_PLAIN_COMMAND.to_string()], environ)
 }
 
 /// Name the repository a git command acts on by its common git directory, every link resolved, none
@@ -115,7 +125,7 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     git.run_all(&first);
     let found = locate::found(git, &place, &command, environ)?;
     let listed_at = found.as_ref().map_or_else(|| place.clone(), |found| found.git_dir.clone());
-    let (operator, controlled) = operator_entries(git, &listed_at).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;
+    let (operator, controlled) = operator_entries(git, &listed_at, found.as_ref().and_then(|found| found.top.as_deref())).ok_or_else(|| format!("your own git settings did not load in {}", place.display()))?;
     let mut commands = match &found {
         Some(found) => {
             let read = surface::read(git, &found.git_dir, found.top.as_deref(), environ);
@@ -161,7 +171,7 @@ fn names_a_blob(rest: &[String]) -> bool {
 /// List each key and value (None for a bare key) of the operator's system and global scopes and
 /// what they include, in git's order at a place, and apart the program-running keys among them a
 /// file a repository controls gives. None when git could not list them.
-fn operator_entries(git: &git::Git, place: &Path) -> Option<(Vec<(String, Option<String>)>, Vec<surface::Found>)> {
+fn operator_entries(git: &git::Git, place: &Path, tree: Option<&Path>) -> Option<(Vec<(String, Option<String>)>, Vec<surface::Found>)> {
     let listed = git.answer(&git::Call::settings(Some(place), &["config", "--list", "--show-origin", "--show-scope", "-z"]));
     let listed = String::from_utf8_lossy(listed.succeeded()?).into_owned();
     let fields: Vec<&str> = listed.split('\0').collect();
@@ -176,8 +186,8 @@ fn operator_entries(git: &git::Git, place: &Path) -> Option<(Vec<(String, Option
             continue;
         }
         match exec_keys::rule_for(key) {
-            Some(rule) if origins::controlled_by_a_repository(scope, origin, place) => controlled.push(surface::Found { rule, key: key.to_string() }),
-            _ if origins::controlled_by_a_repository(scope, origin, place) => {}
+            Some(rule) if origins::controlled_by_a_repository(scope, origin, place, tree) => controlled.push(surface::Found { rule, key: key.to_string() }),
+            _ if origins::controlled_by_a_repository(scope, origin, place, tree) => {}
             _ => own.push((key.to_string(), value)),
         }
     }
