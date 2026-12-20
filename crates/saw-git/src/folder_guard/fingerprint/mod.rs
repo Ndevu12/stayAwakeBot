@@ -1,10 +1,9 @@
 //! The fingerprint of the programs a repository's own git settings start: its own program-running
-//! settings and the files they name, its own hooks but saw's, the files around them, and the same of
-//! every repository it reaches. Nothing in the folder is run.
+//! settings, its own hooks but saw's, the files around them, and the same of every repository it
+//! reaches. Nothing in the folder is run.
 
 mod files;
 mod hooks_run_from;
-mod named_files;
 mod reached;
 mod repository;
 

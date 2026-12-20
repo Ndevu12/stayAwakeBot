@@ -1,6 +1,6 @@
 #![cfg(unix)]
-//! Kept settings cover a submodule's programs, the files a setting's words name, and settings taken from
-//! a file inside a repository. A program they do not cover does not start, and the stand-in tells how to keep it.
+//! Kept settings cover their own values, a submodule's programs, and settings taken from a file inside
+//! a repository. A program they do not cover does not start, and the stand-in tells how to keep it.
 
 mod support;
 
@@ -57,29 +57,23 @@ fn a_submodules_program_added_after_keeping_the_parent_does_not_start_until_kept
 }
 
 #[test]
-fn a_file_a_kept_setting_names_is_kept_by_its_bytes() {
-    let home = Home::new(Isolated::new("standin-reach-named-file").unwrap());
+fn a_kept_setting_whose_value_changes_is_not_kept() {
+    let home = Home::new(Isolated::new("standin-reach-value-changed").unwrap());
     let repo = home.repository("repo");
-    home.filter(&repo.join("tools/clean.sh"), "clean-v1");
+    let (kept, changed) = (home.dir.join("clean-kept.sh"), home.dir.join("clean-changed.sh"));
+    home.filter(&kept, "clean-kept");
+    home.filter(&changed, "clean-changed");
     fs::write(repo.join(".gitattributes"), "*.txt filter=x\n").unwrap();
-    home.real(&repo, &["config", "filter.x.clean", "./tools/clean.sh"]);
+    home.real(&repo, &["config", "filter.x.clean", &kept.display().to_string()]);
     home.keep(&repo);
     fs::write(repo.join("f.txt"), "one\n").unwrap();
     assert!(home.standin(&repo, &["add", "f.txt"]).success());
-    assert_eq!(home.ran(), "clean-v1\n", "the kept filter did not run");
-    home.filter(&repo.join("tools/clean.sh"), "clean-v2");
+    assert_eq!(home.ran(), "clean-kept\n", "the kept filter did not run");
+    home.real(&repo, &["config", "filter.x.clean", &changed.display().to_string()]);
     fs::write(repo.join("f.txt"), "two\n").unwrap();
     let done = home.standin(&repo, &["add", "f.txt"]);
-    assert_eq!(home.ran(), "", "a filter changed since keeping ran");
+    assert_eq!(home.ran(), "", "a filter whose setting changed after keeping ran");
     assert!(done.said().contains(TOLD_HOW_TO_KEEP), "{}", done.said());
-}
-
-#[test]
-fn a_setting_whose_words_the_shell_expands_is_never_kept() {
-    let home = Home::new(Isolated::new("standin-reach-unsplit").unwrap());
-    let repo = home.repository("repo");
-    home.real(&repo, &["config", "filter.x.clean", "./tools/$CLEANER"]);
-    assert!(home.fingerprint(&repo).is_err(), "a value saw cannot split read as naming no file");
 }
 
 #[test]

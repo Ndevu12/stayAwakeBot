@@ -1,5 +1,5 @@
 //! Reads the entries one repository adds to a fingerprint: the program-running settings a repository
-//! controls and the files their words name, the hooks in the folder git names, and the files around them.
+//! controls, the hooks in the folder git names, and the files around them.
 
 use std::cell::Cell;
 use std::fs;
@@ -12,7 +12,7 @@ use super::super::exec_keys::rule_for;
 use super::super::locate::Found;
 use super::super::origins::{controlled_by_a_repository, is_operator_scope};
 use super::super::paths;
-use super::{files, hex, named_files, runs_a_program, saws_own_hook, Environment, HOOK, HOOKS_FOLDER, HOOK_LINK, SETTING};
+use super::{files, hex, runs_a_program, saws_own_hook, Environment, HOOK, HOOKS_FOLDER, HOOK_LINK, SETTING};
 
 const OWN_SCOPES: [&str; 2] = ["local", "worktree"];
 const HOOKS_KEY: &str = "core.hookspath";
@@ -37,17 +37,15 @@ struct Listed {
 /// whole path of the hooks folder git names for it and where it lies, or say why a file is not read.
 pub(super) fn read(listing: &[u8], hooks_folder: &Path, found: &Found, budget: &Cell<usize>, environ: &Environment) -> Result<Read, String> {
     let listed = settings(listing, &found.place);
-    let base = found.top.clone().unwrap_or_else(|| found.place.clone());
     let mut entries: Vec<Vec<String>> = Vec::new();
     let mut hooks_setting: Option<&Listed> = None;
     for setting in &listed {
         if setting.key.to_lowercase() == HOOKS_KEY && !setting.value.is_empty() {
             hooks_setting = Some(setting);
         }
-        let Some(rule) = rule_for(&setting.key).filter(|rule| runs_a_program(rule, &setting.key, &setting.value, environ)) else { continue };
-        if setting.repository_controlled {
+        let runs = rule_for(&setting.key).is_some_and(|rule| runs_a_program(rule, &setting.key, &setting.value, environ));
+        if runs && setting.repository_controlled {
             entries.push(vec![SETTING.into(), setting.scope.clone(), setting.key.clone(), setting.value.clone()]);
-            entries.extend(named_files::read(rule, &setting.key, &setting.value, &base, budget, environ)?);
         }
     }
     let operators_own = hooks_setting.is_some_and(|setting| !setting.repository_controlled && names_a_whole_path(&setting.value));
