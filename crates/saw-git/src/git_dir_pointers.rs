@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::presence::exists;
-use saw_platform::files::{head_and_tail, read_regular, Follow};
+use saw_platform::files::{read_regular, Follow};
 
 use crate::settled_paths::per_process_path_reached;
 
@@ -19,10 +19,10 @@ const MOST_HEAD_BYTES: u64 = 4096;
 const SYMBOLIC_HEAD_PREFIX: &[u8] = b"ref: refs/";
 /// The bytes git never allows in a reference name.
 const NOT_IN_A_REFERENCE: &[u8] = b"~^:?*[\\";
-/// The most bytes of `HEAD` git's `validate_headref` reads.
-const MOST_HEAD_BYTES_GIT_READS: u64 = 255;
-/// The hex digits that start a detached `HEAD`.
-const SHORTEST_ID_DIGITS: usize = 40;
+/// The entries that, all present, let git take a folder for a git directory.
+const GIT_DIRECTORY_ENTRIES: [&str; 3] = ["HEAD", "objects", "refs"];
+/// The entries a linked worktree's git directory holds.
+const LINKED_GIT_DIRECTORY_ENTRIES: [&str; 2] = ["commondir", "gitdir"];
 
 /// Name the git directory a `.git` file points at, accepting only canonical text: the exact
 /// `gitdir: ` prefix and a non-empty target with no NUL or carriage return and at most one final
@@ -56,20 +56,26 @@ pub fn is_git_directory(git_dir: &Path) -> bool {
     canonical_head(&git_dir.join("HEAD")) && searchable_folder(&common.join("objects")) && searchable_folder(&common.join("refs"))
 }
 
-/// Tell whether git's `validate_headref` accepts a `HEAD`: a link into `refs/`, `ref:` naming a
-/// branch, or a detached id in hex of either case.
-pub fn git_accepts_head(head: &Path) -> bool {
-    if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
-        return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
-    }
-    let Ok((bytes, _)) = head_and_tail(head, MOST_HEAD_BYTES_GIT_READS, Follow::NoLinks) else { return false };
-    if let Some(named) = bytes.strip_prefix(b"ref:") {
-        let named = named.iter().position(|byte| !matches!(byte, b'\t' | b'\n' | b'\r' | b' ')).map_or(&[][..], |first| &named[first..]);
-        if named.starts_with(b"refs/") {
-            return true;
-        }
-    }
-    bytes.get(..SHORTEST_ID_DIGITS).is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+/// Tell whether git could take a path for a git directory by any reading: a folder holding entries
+/// named `HEAD`, `objects` and `refs` of any kind, or one named `commondir` or `gitdir`.
+pub fn may_be_a_git_directory(folder: &Path) -> bool {
+    let a_folder_or_unknown = match fs::metadata(folder) {
+        Ok(found) => found.is_dir(),
+        Err(error) => !finds_nothing(&error),
+    };
+    a_folder_or_unknown
+        && (GIT_DIRECTORY_ENTRIES.iter().all(|name| may_hold(folder, name)) || LINKED_GIT_DIRECTORY_ENTRIES.iter().any(|name| may_hold(folder, name)))
+}
+
+/// Tell whether a folder may hold an entry of a name, a link that leads nowhere included: anything but
+/// a lookup that finds nothing.
+fn may_hold(folder: &Path, name: &str) -> bool {
+    fs::symlink_metadata(folder.join(name)).map_or_else(|error| !finds_nothing(&error), |_| true)
+}
+
+/// Tell whether a lookup error says nothing is at the path.
+fn finds_nothing(error: &std::io::Error) -> bool {
+    matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
 }
 
 /// The git directory a `.git` file points at, in git's reading.

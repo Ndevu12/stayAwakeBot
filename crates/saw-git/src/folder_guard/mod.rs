@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::command_typing::git_reads as git;
 use crate::command_typing::{command_line, typed_command};
+use crate::git_dir_pointers::may_be_a_git_directory;
 
 pub use crate::command_typing::Environment;
 pub use fingerprint::Fingerprint;
@@ -21,9 +22,9 @@ pub use paths::{belongs_to_this_user, no_hooks_folder};
 pub use starts_no_program::starts_no_program;
 
 /// Tell whether a folder lies inside a git repository: it or a folder above it, every link
-/// followed, holds a `.git` or is a git directory.
+/// followed, holds a `.git` or git could take it for a git directory.
 pub fn lies_inside_a_repository(folder: &Path) -> bool {
-    paths::real_path(folder).ancestors().any(|at| paths::lexists(&at.join(".git")) || surface::is_git_directory(at))
+    paths::real_path(folder).ancestors().any(|at| paths::lexists(&at.join(".git")) || may_be_a_git_directory(at))
 }
 
 const SUBCOMMANDS_THAT_REPORT_SETTINGS: [&str; 2] = ["config", "var"];

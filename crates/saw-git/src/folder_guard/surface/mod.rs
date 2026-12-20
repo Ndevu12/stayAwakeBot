@@ -9,7 +9,7 @@ use super::exec_keys::{rule_for, ExecKey, Runs};
 use super::git::{Call, Git};
 use super::paths::{self, file_identity, Identity};
 use super::Environment;
-use crate::git_dir_pointers::{common_dir_as_git_reads, git_accepts_head, gitfile_target_as_git_reads};
+use crate::git_dir_pointers::gitfile_target_as_git_reads;
 
 mod config_files;
 mod repositories;
@@ -168,10 +168,4 @@ pub fn common_dir_of(git_dir: &Path, environ: &Environment) -> PathBuf {
         Some(text) => paths::resolve(git_dir, &text, environ),
         None => git_dir.to_path_buf(),
     }
-}
-
-/// Tell whether git may take a path for a git directory: it holds a HEAD git accepts, and its common
-/// directory an objects and a refs directory.
-pub fn is_git_directory(path: &Path) -> bool {
-    common_dir_as_git_reads(path).is_some_and(|common| git_accepts_head(&path.join("HEAD")) && common.join("objects").is_dir() && common.join("refs").is_dir())
 }

@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::Git;
 use crate::exec_surface::config::{MAX_INCLUDE_DEPTH, list_config_file};
-use crate::git_dir_pointers::{common_dir_as_git_reads, git_accepts_head, gitfile_target_as_git_reads};
+use crate::git_dir_pointers::{common_dir_as_git_reads, gitfile_target_as_git_reads};
+use saw_platform::files::{Follow, head_and_tail};
 
 pub const MAX_WAIT_FILES: usize = 256;
 
@@ -108,6 +109,27 @@ fn valid_head(head: &Path) -> bool {
     }
     let word = text.split_whitespace().next().unwrap_or("");
     matches!(word.len(), 40 | 64) && word.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// The most bytes of `HEAD` git reads.
+const MOST_HEAD_BYTES_READ: u64 = 255;
+
+/// The hex digits that start a detached `HEAD`.
+const SHORTEST_ID_DIGITS: usize = 40;
+
+/// Whether git's `validate_headref` accepts a `HEAD`.
+fn git_accepts_head(head: &Path) -> bool {
+    if fs::symlink_metadata(head).is_ok_and(|found| found.file_type().is_symlink()) {
+        return fs::read_link(head).is_ok_and(|target| target.as_os_str().as_encoded_bytes().starts_with(b"refs/"));
+    }
+    let Ok((bytes, _)) = head_and_tail(head, MOST_HEAD_BYTES_READ, Follow::NoLinks) else { return false };
+    if let Some(named) = bytes.strip_prefix(b"ref:") {
+        let named = named.iter().position(|byte| !matches!(byte, b'\t' | b'\n' | b'\r' | b' ')).map_or(&[][..], |first| &named[first..]);
+        if named.starts_with(b"refs/") {
+            return true;
+        }
+    }
+    bytes.get(..SHORTEST_ID_DIGITS).is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
 }
 
 /// What git, run by saw, meets when it opens a path to read it.

@@ -15,7 +15,7 @@ use crate::command_typing::{command_line, typed_command};
 
 const HOOKS_KEY: &str = "core.hookspath";
 const WORK_TREE_KEY: &str = "core.worktree";
-const OTHER_VIEWS: [&str; 3] = ["commondir", "config.worktree", "worktrees"];
+const OTHER_VIEWS: [&str; 4] = ["commondir", "gitdir", "config.worktree", "worktrees"];
 const NEVER_RUN_SUFFIX: &str = ".sample";
 const SETTINGS_LIMIT: u64 = 1 << 16;
 const NAMES_A_REPOSITORY: [&str; 9] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
@@ -45,17 +45,17 @@ pub fn starts_no_program(git: &Git, folder: &Path, args: &[String], environ: &En
 }
 
 /// Find the `.git` folder at or above a folder, every link resolved: Some(None) with no repository,
-/// None for a repository not read plainly or one git may find in its place.
+/// None for a repository not read plainly or a folder git could take for a git directory.
 fn git_folder(start: &Path) -> Option<Option<PathBuf>> {
     for at in start.ancestors() {
+        if git_dir_pointers::may_be_a_git_directory(at) {
+            return None;
+        }
         let dot_git = at.join(".git");
         if paths::lexists(&dot_git) {
             let plain = fs::symlink_metadata(&dot_git).is_ok_and(|found| found.is_dir()) && git_dir_pointers::is_git_directory(&dot_git);
             let one_view = !OTHER_VIEWS.iter().any(|part| paths::lexists(&dot_git.join(part)));
             return (plain && one_view).then_some(Some(dot_git));
-        }
-        if surface::is_git_directory(at) {
-            return None;
         }
     }
     Some(None)

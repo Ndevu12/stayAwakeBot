@@ -7,6 +7,7 @@ use super::paths;
 use super::surface;
 use super::typed_command::TypedCommand;
 use super::Environment;
+use crate::git_dir_pointers::may_be_a_git_directory;
 
 const PATH_LIST_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 const NOT_A_REPOSITORY: &str = "the folder is not in a git repository saw can read";
@@ -107,5 +108,5 @@ pub fn split_lines(text: &str) -> Vec<String> {
 /// Whether git could find a repository at or above a folder.
 fn looks_like_a_repository(place: &Path) -> bool {
     let resolved = paths::real_path(place);
-    std::iter::once(place).chain(resolved.ancestors().skip(1)).any(|at| paths::lexists(&at.join(".git")) || surface::is_git_directory(at))
+    std::iter::once(place).chain(resolved.ancestors().skip(1)).any(|at| paths::lexists(&at.join(".git")) || may_be_a_git_directory(at))
 }
