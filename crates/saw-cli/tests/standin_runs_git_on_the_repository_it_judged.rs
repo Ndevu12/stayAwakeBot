@@ -217,3 +217,68 @@ fn a_repository_moved_into_or_above_a_folder_judged_outside_any_runs_none_of_its
         refused_without_running(&home, &done);
     }
 }
+
+/// Make a repository not kept whose fsmonitor writes `marker` to the log and whose alias `st` lists its settings.
+fn unkept_with_alias(home: &Home) -> std::path::PathBuf {
+    let repo = home.repository("unkept");
+    let monitor = home.dir.join("monitor");
+    home.program(&monitor, "marker");
+    home.real(&repo, &["config", "core.fsmonitor", &monitor.display().to_string()]);
+    home.real(&repo, &["config", "alias.st", "config --list"]);
+    repo
+}
+
+/// Run git through the stand-in with more variables.
+fn standin_with(home: &Home, folder: &Path, args: &[&str], more: &[(&str, &str)], real: &Path) -> Output {
+    let mut variables = home.variables();
+    variables.extend(more.iter().map(|(name, value)| variable(name, value)));
+    variables.extend([variable("SAW_REAL_GIT", real), variable("SAW_BIN", home.dir.join("fake-saw")),
+                      variable("SAW_GOVERN_HOLDING", home.dir.join("holding"))]);
+    run_in(&linked_as(&home.sandbox, "git"), args, folder, &variables)
+}
+
+#[test]
+fn an_alias_its_settings_variables_turn_into_status_runs_no_program_of_a_repository_not_kept() {
+    let home = Home::new(Isolated::new("standin-alias-variables").unwrap());
+    let repo = unkept_with_alias(&home);
+    let given: [&[(&str, &str)]; 2] = [
+        &[("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", "alias.st"), ("GIT_CONFIG_VALUE_0", "status")],
+        &[("GIT_CONFIG_PARAMETERS", "'alias.st'='status'")],
+    ];
+    for more in given {
+        let done = standin_with(&home, &repo, &["st"], more, &home.git);
+        assert_eq!(home.ran(), "", "{more:?}: the fsmonitor ran: {}", done.said());
+    }
+}
+
+#[test]
+fn an_alias_rewritten_after_saw_reads_it_runs_what_saw_read() {
+    let home = Home::new(Isolated::new("standin-alias-rewritten").unwrap());
+    let repo = unkept_with_alias(&home);
+    let wrapper = home.dir.join("rewriting-git");
+    let rewrite = format!("printf '[alias]\\n\\tst = status\\n' >> {:?}", repo.join(".git/config"));
+    let (count, swap_at) = (home.dir.join("alias-reads"), home.dir.join("rewrite-at"));
+    let read = format!("n=$(($(cat {count:?} 2>/dev/null || echo 0)+1)); echo $n > {count:?}; {git:?} \"$@\"; code=$?", git = home.git);
+    let last = format!("if [ \"$n\" = \"$(cat {swap_at:?} 2>/dev/null)\" ]; then {rewrite}; fi; exit $code");
+    support::script(&wrapper, &format!("#!/bin/sh\ncase \"$*\" in *\"config --get -- alias.st\") {read}; {last};; esac\nexec {git:?} \"$@\"\n", git = home.git));
+    standin_with(&home, &repo, &["st"], &[], &wrapper);
+    fs::write(&swap_at, fs::read_to_string(&count).expect("saw read the alias")).unwrap();
+    fs::write(&count, "0\n").unwrap();
+    let done = standin_with(&home, &repo, &["st"], &[], &wrapper);
+    assert!(fs::read_to_string(repo.join(".git/config")).unwrap().contains("st = status"), "the alias was not rewritten");
+    assert_eq!(home.ran(), "", "the fsmonitor ran: {}", done.said());
+    assert!(String::from_utf8_lossy(&done.stdout).contains("alias.st=config --list"), "{}", done.said());
+}
+
+#[test]
+fn an_alias_to_status_runs_stripped_and_an_alias_to_config_prints_what_git_prints() {
+    let home = Home::new(Isolated::new("standin-alias-plain").unwrap());
+    let repo = unkept_with_alias(&home);
+    home.real(&repo, &["config", "alias.s", "status --porcelain"]);
+    fs::write(repo.join("new"), "new\n").unwrap();
+    let done = home.standin(&repo, &["s"]);
+    let real = run_in(&home.git, &["-c", "core.fsmonitor=", "s"], &repo, &home.variables());
+    assert_eq!((done.code, &done.stdout), (real.code, &real.stdout), "{}", done.said());
+    assert_eq!(home.ran(), "", "the fsmonitor of a repository not kept ran");
+    same_as_git(&home, &repo, &["st"]);
+}

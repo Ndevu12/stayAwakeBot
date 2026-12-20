@@ -17,7 +17,7 @@ const REFUSED: i32 = 2;
 
 /// Run git on the repository saw judged, with the settings and environment that keep its programs from starting.
 pub fn run_real_with(real: &Path, args: &[String], run_with: &RunWith) -> i32 {
-    let args = run_with.pin.as_ref().map_or(args, |pin| &pin.place.args);
+    let args = run_with.pin.as_ref().map(|pin| &pin.place.args).or(run_with.line.as_ref()).map_or(args, Vec::as_slice);
     if run_with.pin.as_ref().is_some_and(|pin| env::set_current_dir(&pin.place.folder).is_err() || !pin.still_holds() || !git_lands_where_judged(real, pin)) {
         return refused();
     }

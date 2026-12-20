@@ -87,7 +87,8 @@ reader, not the mechanism or the weakness it closed.
   on another repository and start its programs. Just before git starts, saw asks git again where the
   command lands and refuses it when the repository is not the one it checked, a repository appearing
   where it found none included, and when it cannot hold the folder of a command that runs settings
-  you kept.
+  you kept. A git alias is read once, with the settings the command itself gives, and git runs the
+  command it stands for, so changing an alias while saw checks it no longer changes what runs.
 - The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
   your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead,
   and the next scan removes a copy that a stopped scan left there.

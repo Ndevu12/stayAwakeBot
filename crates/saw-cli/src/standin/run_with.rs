@@ -10,7 +10,7 @@ use std::path::Path;
 use saw_domains::govern::kept_settings::{self, Recorded};
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Judgement, Place, RunWith};
+use saw_git::folder_guard::{expanded_line, fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Judgement, Place, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{ran_without_settings_saw_cannot_check, ran_without_the_settings, trust_command};
@@ -26,9 +26,12 @@ const CANNOT_BE_PINNED: &str = "the folder this command starts in cannot be held
 /// about settings saw was not told to keep. Gives why saw cannot vouch for running it directly.
 pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
     let typed = env::current_dir().map_err(|error| format!("the current folder cannot be read: {error}"))?;
-    let Some(place) = Place::of(&typed, args) else {
-        let (run_with, kept) = judged_in(real, &typed, args)?;
-        return if kept { Err(CANNOT_BE_PINNED.to_string()) } else { Ok(run_with) };
+    let environ = environment();
+    let (left, _taken) = take_environment(&environ);
+    let line = expanded_line(&Reads::new(&left).running(real), &typed, args, &environ);
+    let Some(place) = Place::of(&typed, &line) else {
+        let (run_with, kept) = judged_in(real, &typed, &line)?;
+        return if kept { Err(CANNOT_BE_PINNED.to_string()) } else { Ok(RunWith { line: Some(line), ..run_with }) };
     };
     let (mut run_with, _) = judged_in(real, &place.folder, &place.args)?;
     run_with.pin = Some(place.pinned(std::mem::take(&mut run_with.judgement)));
