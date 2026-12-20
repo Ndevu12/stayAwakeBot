@@ -13,9 +13,9 @@ use crate::history::GitRepo;
 use crate::history::borrowed::{carried_attributes, layout};
 use crate::repository_queries::RepositoryQueries;
 use crate::saw_settings::SawSettings;
-use crate::working_tree::listings::native_path;
 use crate::working_tree::operator_files::{global_settings, home_expanded};
 use crate::{Call, Git, Request};
+use saw_platform::files::path_of_bytes;
 
 const SYMLINK: &[u8] = b"120000";
 const EXECUTABLE: &[u8] = b"100755";
@@ -116,7 +116,7 @@ pub(crate) fn converted_as_in(git: &Git, worktree: &Path, borrowed: &Borrowed<'_
 /// built-in rules for that path in the borrowed repository. No when unsure.
 pub(crate) fn content_matches(borrowed: &Borrowed<'_>, worktree: &Path, entry: (&[u8], &[u8], &[u8]), executable_bit_counts: bool, settings: &SawSettings) -> bool {
     let (path, mode, id) = entry;
-    let Some(relative) = native_path(path) else { return false };
+    let Some(relative) = path_of_bytes(path) else { return false };
     let file = worktree.join(&relative);
     if passes_through_a_link(worktree, &relative) {
         return false;

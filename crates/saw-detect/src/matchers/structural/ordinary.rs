@@ -8,10 +8,10 @@ use saw_utils::encodings::surrogate_text::SurrogateStr;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use super::tasks::changes_what_a_name_runs;
-use crate::matchers::command_shape::compiled;
 use crate::matchers::editor_task::{command_lines, command_text, has_key, text};
 use crate::matchers::payload_command::plain_call;
 use crate::signatures::Signature;
+use saw_utils::patterns::compiled;
 
 const MOST_DEPENDENCY_HOPS: u32 = 4;
 const EXTENSION_INSTALL: &str = "--install-extension";

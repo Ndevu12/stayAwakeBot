@@ -7,6 +7,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::env::Environment;
 use crate::sandbox::paths::real_path;
+use crate::files::same_file;
 
 pub const PATH: &str = "PATH";
 pub const PYTHONPATH: &str = "PYTHONPATH";
@@ -141,23 +142,6 @@ fn absolute_from(working: &Path, entry: &str) -> PathBuf {
         }
     }
     out
-}
-
-#[cfg(unix)]
-fn same_file(one: &Path, other: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    match (std::fs::metadata(one), std::fs::metadata(other)) {
-        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
-        _ => false,
-    }
-}
-
-#[cfg(not(unix))]
-fn same_file(one: &Path, other: &Path) -> bool {
-    match (std::fs::canonicalize(one), std::fs::canonicalize(other)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
 }
 
 fn names_folder(entry: &str, folder: &Path, rules: &SearchRules) -> bool {

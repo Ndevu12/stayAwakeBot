@@ -12,7 +12,7 @@ use crate::calls::{HASH_OBJECT_STORED_IN_A_COPY, LS_FILES_UNMERGED_IN_A_COPY, LS
 use crate::governed::listings::IndexEntry;
 use crate::governed::{fed, naming_the_index, output_of, succeeded, text_of};
 use crate::working_tree::index_lock::copy_index;
-use crate::working_tree::listings::native_path;
+use saw_platform::files::path_of_bytes;
 use crate::{Git, Request};
 
 use super::forms::{id_in, picks_in};
@@ -95,7 +95,7 @@ fn landed_tree(git: &Git, scratch: &Scratch, work: &Path, holding: &Path, stages
         let mut feed = Vec::new();
         for (path, entries) in stages {
             feed.extend([b"0 ".as_slice(), &vec![b'0'; width], b"\t", path, b"\0"].concat());
-            match fs::symlink_metadata(work.join(native_path(path)?)) {
+            match fs::symlink_metadata(work.join(path_of_bytes(path)?)) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
                 Err(_) => return None,
                 Ok(found) if !found.is_file() => return None,

@@ -13,6 +13,7 @@ use crate::lfs::named_object;
 use crate::calls::REV_PARSE_COMMON_DIR;
 use crate::own_view::OwnView;
 use saw_platform::sandbox::paths::real_path;
+use saw_utils::encodings::hex::lower_hex;
 
 const CHUNK_BYTES: usize = 1 << 20;
 
@@ -39,7 +40,7 @@ fn sha256_hex(mut file: fs::File) -> Option<String> {
         };
         digest.update(&chunk[..read]);
     }
-    Some(digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+    Some(lower_hex(&digest.finalize()))
 }
 
 /// Find the object a pointer names in a local store, checked against the pointer. Takes the objects

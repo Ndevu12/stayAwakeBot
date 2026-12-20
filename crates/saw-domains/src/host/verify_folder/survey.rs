@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use saw_detect::extensions::extension_of;
 use saw_engine::examiner::content::{BINARY_SNIFF_BYTES, content_was_read};
+use saw_platform::files::presence::is_link;
 
 pub const UNREAD_ARCHIVE: &str = "archives and binaries are not opened";
 pub const UNREAD_PARTIAL: &str = "a file could not be read";
@@ -107,10 +108,6 @@ fn listed(folder: &Path) -> Option<(Vec<std::ffi::OsString>, Vec<std::ffi::OsStr
         if is_folder { folders.push(entry.file_name()) } else { files.push(entry.file_name()) }
     }
     Some((folders, files))
-}
-
-fn is_link(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
 }
 
 /// Tell whether a folder link points outside the folder walked, or cannot be resolved.

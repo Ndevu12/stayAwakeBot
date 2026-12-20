@@ -1,17 +1,6 @@
-//! How the analysis builds its patterns and measures its text: patterns compiled once, call names
-//! written as an alternation, and distances counted in characters, as main counts them.
+//! How the analysis writes call names in one alternation and counts distances in characters.
 
-use std::sync::LazyLock;
-
-use saw_utils::patterns::{Pattern, PatternError, escape};
-
-/// A pattern compiled the first time it is used.
-pub(crate) type Compiled = LazyLock<Result<Pattern, PatternError>>;
-
-/// Give a pattern compiled once. Takes it. Returns the pattern, or why it does not compile.
-pub(crate) fn compiled(pattern: &Compiled) -> Result<&Pattern, PatternError> {
-    pattern.as_ref().map_err(Clone::clone)
-}
+use saw_utils::patterns::escape;
 
 /// Write call names as one group of alternatives, longest first so a longer name wins over its
 /// prefix, the dotted parts of each joined by optional white space. Takes the names. Returns the

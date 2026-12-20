@@ -15,8 +15,9 @@ use super::outcome::{Action, CHANGED, HOOKS_FOLDER_UNKNOWN, NOT_PUT_IN_PLACE, NO
 use super::record::{forget, hooks_written};
 use super::set_aside::set_aside;
 use super::settle::set_aside_or_not;
-use super::{is_link, lexists, sorted_entries, Installing};
+use super::{sorted_entries, Installing};
 use crate::hook_posture::HookAccount;
+use saw_platform::files::presence::{anything_at, is_link};
 
 /// The sentence for hooks that could not all be removed.
 pub const NOT_ALL_REMOVED: &str = "saw's hooks could not all be removed. Run `saw hook uninstall` to try again.";
@@ -100,7 +101,7 @@ fn remove_from(context: &Installing<'_>, hooks: &Path, own: bool, repository: Op
     let mut actions = Vec::new();
     for event in EVENTS {
         let (dest, saved) = (hooks.join(event), hooks.join(format!("{event}.local")));
-        let yours = !own && lexists(&saved);
+        let yours = !own && anything_at(&saved);
         let state = verdict(&dest, saw, config);
         if matches!(state, HookVerdict::Altered | HookVerdict::Stale) {
             if set_aside(&dest, context.account.environment).is_none() {

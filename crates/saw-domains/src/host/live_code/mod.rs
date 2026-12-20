@@ -20,6 +20,8 @@ use sha2::{Digest, Sha256};
 
 use super::outcome::CheckStopped;
 use erlang_port::{port_programs, runs_for_the_erlang_vm};
+use saw_utils::encodings::hex::lower_hex;
+use crate::host::outcome::pattern_stopped;
 
 const IDENTIFIED: &str = "code this tool has identified";
 const FED_ON_STANDARD_INPUT: &str = "a program handed to it on standard input";
@@ -57,7 +59,7 @@ pub fn fingerprint(code: &str) -> String {
     if code.is_empty() {
         return String::new();
     }
-    Sha256::digest(code.as_bytes()).iter().take(6).map(|byte| format!("{byte:02x}")).collect()
+    lower_hex(&Sha256::digest(code.as_bytes())[..6])
 }
 
 /// The grade of one code argument: why it is live code, and whether the signatures identify it.
@@ -199,10 +201,6 @@ impl LiveCodeFinder {
 /// name, or None for no name.
 fn short_name(pid: u32) -> Option<String> {
     started(pid).map(|start| start.name).filter(|name| !name.is_empty())
-}
-
-fn pattern_stopped(error: PatternError) -> CheckStopped {
-    CheckStopped { kind: "PatternError".to_string(), message: error.to_string() }
 }
 
 fn value_error(message: String) -> CheckStopped {

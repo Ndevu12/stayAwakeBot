@@ -1,7 +1,7 @@
 //! Lists a local folder's symlinks as main's symlink matcher meets them.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
 use saw_platform::files::{LinkMet, path_text, walk};
@@ -9,6 +9,7 @@ use saw_git::exec_paths::exec_paths;
 use saw_platform::sandbox::paths::real_path;
 
 use super::LocalTarget;
+use saw_platform::files::relative_or_whole;
 
 impl LocalTarget<'_> {
     /// List the folder's symlinks without following them: the named file when the target names
@@ -41,7 +42,7 @@ impl LocalTarget<'_> {
             .map(|path| LinkMet {
                 left_out: path.file_name().and_then(|name| name.to_str()).is_some_and(|name| self.options.exclude_dirs.contains(name)),
                 names_folder: fs::metadata(&path).is_ok_and(|meta| meta.is_dir()),
-                path: relative(root, &path),
+                path: relative_or_whole(root, &path),
             })
             .collect()
     }
@@ -57,8 +58,4 @@ fn on_disk(root: &Path, link: LinkMet) -> LinkOnDisk {
         names_folder: link.names_folder,
         name_left_out: link.left_out,
     }
-}
-
-fn relative(root: &Path, path: &Path) -> PathBuf {
-    path.strip_prefix(root).map(Path::to_path_buf).unwrap_or_else(|_| path.to_path_buf())
 }

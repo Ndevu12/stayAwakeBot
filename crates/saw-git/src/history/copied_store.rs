@@ -12,10 +12,11 @@ use flate2::write::ZlibEncoder;
 use crate::Request;
 use crate::calls::{CAT_FILE_DISK_SIZES, CAT_FILE_EVERY_OBJECT, COPY_PACK, INDEX_PACK_COPY};
 use crate::history::GitRepo;
-use crate::history::object_hash::{ObjectHasher, hex};
+use crate::history::object_hash::ObjectHasher;
 use crate::history::duplicated_copies::copies_agree;
 use crate::history::store_census::census;
 use saw_platform::files::storage_reads::StorageReads;
+use saw_utils::encodings::hex::lower_hex;
 
 const LEAST_COPY_TIME: Duration = Duration::from_secs(60);
 const BYTES_WRITTEN_PER_SECOND: u64 = 16 << 20;
@@ -258,7 +259,7 @@ impl Copy {
         }
         encoder.finish().map_err(failed)?;
         let after = self.pack.stream_position().map_err(failed)?;
-        if hex(&hash.finish()) == oid {
+        if lower_hex(&hash.finish()) == oid {
             self.count = self.count.checked_add(1).ok_or("the store holds more objects than one pack can")?;
             self.end = after;
             return Ok(());

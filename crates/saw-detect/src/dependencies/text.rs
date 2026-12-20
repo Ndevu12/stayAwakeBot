@@ -3,11 +3,7 @@
 
 use saw_utils::characters::{is_digit, is_space, lowercase_text};
 use saw_utils::encodings::surrogate_text::SurrogateText;
-
-/// Turn text into code points. Takes it. Returns them.
-fn points(text: &str) -> Vec<u32> {
-    text.chars().map(u32::from).collect()
-}
+use saw_utils::posix_paths::code_points;
 
 /// Build text from code points. Takes them. Returns the text, held as Rust text when it can be.
 pub fn from_points(points: &[u32]) -> SurrogateText {
@@ -36,7 +32,7 @@ pub fn holds(text: &SurrogateText, piece: &str) -> bool {
     match text {
         SurrogateText::Text(text) => text.contains(piece),
         SurrogateText::CodePoints(held) => {
-            let piece = points(piece);
+            let piece = code_points(piece);
             piece.is_empty() || held.windows(piece.len()).any(|window| window == piece.as_slice())
         }
     }
@@ -48,7 +44,7 @@ pub fn after_last(text: &SurrogateText, piece: &str) -> SurrogateText {
     match text {
         SurrogateText::Text(text) => SurrogateText::Text(text.rsplit(piece).next().unwrap_or_default().to_string()),
         SurrogateText::CodePoints(held) => {
-            let piece = points(piece);
+            let piece = code_points(piece);
             let found = (0..=held.len().saturating_sub(piece.len())).rev().find(|at| held[*at..].starts_with(&piece));
             from_points(found.map_or(held.as_slice(), |at| &held[at + piece.len()..]))
         }
@@ -68,7 +64,7 @@ pub fn before_first(text: &SurrogateText, mark: char) -> SurrogateText {
 /// whether each end is stripped and which characters go. Returns the stripped text.
 pub fn trimmed(text: &SurrogateText, start: bool, end: bool, goes: &dyn Fn(&u32) -> bool) -> SurrogateText {
     let held = match text {
-        SurrogateText::Text(text) => points(text),
+        SurrogateText::Text(text) => code_points(text),
         SurrogateText::CodePoints(held) => held.clone(),
     };
     let first = if start { held.iter().position(|point| !goes(point)).unwrap_or(held.len()) } else { 0 };
@@ -90,16 +86,12 @@ pub fn without_v_before_digit(text: &SurrogateText) -> SurrogateText {
             if chars.next() == Some('v') && chars.next().is_some_and(is_digit) {
                 return SurrogateText::Text(text[1..].to_string());
             }
-            return text_clone(text);
+            return SurrogateText::from(text.as_str());
         }
         SurrogateText::CodePoints(held) => held,
     };
     let digit_next = held.get(1).and_then(|point| char::from_u32(*point)).is_some_and(is_digit);
     if held.first() == Some(&u32::from('v')) && digit_next { from_points(&held[1..]) } else { text.clone() }
-}
-
-fn text_clone(text: &str) -> SurrogateText {
-    SurrogateText::Text(text.to_string())
 }
 
 /// Lower text as `str.lower` does, each lone surrogate kept. Takes the text. Returns it lowered.

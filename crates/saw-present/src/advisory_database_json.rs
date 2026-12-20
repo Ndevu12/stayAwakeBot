@@ -9,10 +9,6 @@ use saw_utils::numbers::UnboundedInt;
 /// The command that puts a database right.
 const UPDATE: &str = "saw db update";
 
-fn text(text: &str) -> Value {
-    Value::Text(text.to_string())
-}
-
 fn number(number: &UnboundedInt) -> Value {
     Value::integer(number.clone())
 }
@@ -37,16 +33,16 @@ fn health_fields(health: &CacheHealth) -> Vec<(&'static str, Value)> {
         .iter()
         .map(|tally| {
             let counts = Value::map(vec![
-                (text("count"), number(&tally.count)),
-                (text("malicious"), number(&tally.malicious)),
-                (text("vulnerabilities"), number(&tally.vulnerabilities)),
+                (Value::plain_text("count"), number(&tally.count)),
+                (Value::plain_text("malicious"), number(&tally.malicious)),
+                (Value::plain_text("vulnerabilities"), number(&tally.vulnerabilities)),
             ]);
-            (text(&tally.ecosystem), counts)
+            (Value::plain_text(&tally.ecosystem), counts)
         })
         .collect();
     vec![
         ("present", Value::Bool(true)),
-        ("cache_dir", text(&health.folder)),
+        ("cache_dir", Value::plain_text(&health.folder)),
         ("schema", health.schema.value.clone()),
         ("schema_compatible", Value::Bool(health.schema_compatible)),
         ("saved_by_this_saw", Value::Bool(health.saved_by_this_saw)),
@@ -57,7 +53,7 @@ fn health_fields(health: &CacheHealth) -> Vec<(&'static str, Value)> {
         ("total_malicious", number(&health.total_malicious)),
         ("total_vulnerabilities", number(&health.total_vulnerabilities)),
         ("integrity_ok", Value::Bool(health.integrity_ok)),
-        ("mismatches", Value::list(health.mismatches.iter().map(|name| text(name)).collect())),
+        ("mismatches", Value::list(health.mismatches.iter().map(|name| Value::plain_text(name)).collect())),
     ]
 }
 
@@ -66,11 +62,11 @@ fn health_fields(health: &CacheHealth) -> Vec<(&'static str, Value)> {
 /// line end.
 pub fn health_json(reading: &CacheReading, verdict: CacheVerdict, update_needed: bool) -> Result<String, String> {
     let mut fields = match reading {
-        CacheReading::Absent { folder } => vec![("present", Value::Bool(false)), ("cache_dir", text(folder))],
+        CacheReading::Absent { folder } => vec![("present", Value::Bool(false)), ("cache_dir", Value::plain_text(folder))],
         CacheReading::Present(health) => health_fields(health),
     };
-    fields.push(("verdict", text(verdict_word(verdict))));
-    fields.push(("run", if update_needed { text(UPDATE) } else { Value::Null }));
-    let document = Value::map(fields.into_iter().map(|(key, value)| (text(key), value)).collect());
+    fields.push(("verdict", Value::plain_text(verdict_word(verdict))));
+    fields.push(("run", if update_needed { Value::plain_text(UPDATE) } else { Value::Null }));
+    let document = Value::map(fields.into_iter().map(|(key, value)| (Value::plain_text(key), value)).collect());
     Ok(to_string(&document, Style::INDENTED).map_err(|error| error.to_string())? + "\n")
 }

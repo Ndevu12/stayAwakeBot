@@ -5,8 +5,9 @@ use std::cmp::Ordering;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::numbers::UnboundedInt;
 
-use super::whole_numbers::{all_digits, digit_and_letter_runs, replaced, stripped, whole_number};
+use super::whole_numbers::{all_digits, digit_and_letter_runs, whole_number};
 use super::{VersionError, VersionOrder};
+use saw_utils::program_text::stripped;
 
 /// One segment of a gem version: a number, or letters, lowered, that mark a prerelease.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +27,7 @@ impl VersionOrder for RubyGemsOrder {
     type Key = RubyGemsSegments;
 
     fn key(&self, version: &SurrogateText) -> Result<Option<RubyGemsSegments>, VersionError> {
-        let text = replaced(version);
+        let text = version.as_replaced_str();
         let runs = digit_and_letter_runs(stripped(&text))?;
         if runs.is_empty() {
             return Ok(None);

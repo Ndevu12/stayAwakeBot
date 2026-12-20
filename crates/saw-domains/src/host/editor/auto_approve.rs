@@ -6,8 +6,9 @@ use std::sync::LazyLock;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::host::risky_commands;
+use saw_utils::patterns::compiled;
+use saw_utils::patterns::Compiled;
 
-type Compiled = LazyLock<Result<Pattern, PatternError>>;
 
 static BLANKET_TRUE: Compiled = LazyLock::new(|| Pattern::new(r#""chat\.tools\.terminal\.autoApprove"\s*:\s*true\b"#));
 static SETTING_KEY: Compiled = LazyLock::new(|| Pattern::new(r#""chat\.tools\.terminal\.autoApprove"\s*:\s*"#));
@@ -17,21 +18,17 @@ static APPROVED_ENTRY: Compiled = LazyLock::new(|| Pattern::new(r#""([^"]*)"\s*:
 /// The regex bodies that match every command line.
 const CATCH_ALL_REGEX_BODIES: [&str; 13] = ["", ".", ".*", ".+", "^", "$", "^$", "^.*$", "^.*", ".*$", "^.+$", "^.+", ".+$"];
 
-fn pattern(compiled: &'static Compiled) -> Result<&'static Pattern, PatternError> {
-    compiled.as_ref().map_err(Clone::clone)
-}
-
 /// Tell whether the setting is the single value `true`, which approves every terminal command.
 /// Takes the settings text. Returns the answer, or why the search stopped.
 pub fn blanket_autoapprove(text: &str) -> Result<bool, PatternError> {
-    pattern(&BLANKET_TRUE)?.is_match(text)
+    compiled(&BLANKET_TRUE)?.is_match(text)
 }
 
 /// Return the setting's object value, its braces balanced and braces inside quoted keys ignored.
 /// Takes the settings text. Returns the object's text or none, or why the search stopped. A setting
 /// that is absent, or whose value is not an object, gives none.
 fn autoapprove_block(text: &str) -> Result<Option<&str>, PatternError> {
-    let Some(key) = pattern(&SETTING_KEY)?.search(text)? else { return Ok(None) };
+    let Some(key) = compiled(&SETTING_KEY)?.search(text)? else { return Ok(None) };
     let start = key.end();
     if !text[start..].starts_with('{') {
         return Ok(None);
@@ -69,7 +66,7 @@ fn autoapprove_block(text: &str) -> Result<Option<&str>, PatternError> {
 fn approved_entries(text: &str, entry: &'static Compiled, keep: impl Fn(&str) -> Result<bool, PatternError>) -> Result<Vec<String>, PatternError> {
     let Some(block) = autoapprove_block(text)? else { return Ok(Vec::new()) };
     let mut found: Vec<String> = Vec::new();
-    for matched in pattern(entry)?.find_all(block)? {
+    for matched in compiled(entry)?.find_all(block)? {
         let key = matched.group(1).unwrap_or_default();
         if keep(key)? && !found.iter().any(|seen| seen == key) {
             found.push(key.to_string());

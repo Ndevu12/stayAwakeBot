@@ -4,6 +4,7 @@
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
 use super::models::{HygieneIssue, BLOCKED_ID, BLOCKED_SURFACE_ID};
+use saw_utils::patterns::PatternError;
 
 /// The state a check ended in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,4 +101,9 @@ pub fn run_probe(
         return outcome(CheckState::CheckedClean, issues, None);
     }
     outcome(CheckState::Found, issues, None)
+}
+
+/// Name a check stopped by a pattern that failed to compile or search.
+pub fn pattern_stopped(error: PatternError) -> CheckStopped {
+    CheckStopped { kind: "PatternError".to_string(), message: error.to_string() }
 }

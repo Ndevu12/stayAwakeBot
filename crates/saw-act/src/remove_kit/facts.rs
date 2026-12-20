@@ -11,6 +11,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads_bytes_at_any_depth;
 use saw_utils::json::writing::{Style, to_string};
 use saw_utils::local_time::{Now, iso_text, microseconds_of_float_seconds};
+use saw_utils::encodings::hex::lower_hex;
 
 const NODE_MODULES: &str = "node_modules/";
 
@@ -59,7 +60,7 @@ fn created(_found: &Metadata) -> Option<String> {
 }
 
 fn digest(bytes: Option<&Vec<u8>>) -> Option<String> {
-    bytes.map(|bytes| Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect())
+    bytes.map(|bytes| lower_hex(&Sha256::digest(bytes)))
 }
 
 /// List the packages a lockfile records by name and version, at any depth it nests.

@@ -9,8 +9,9 @@ use saw_utils::patterns::{Pattern, PatternError};
 use super::comment_runs::CommentRun;
 use super::flow::{DECODE, RUNNERS_BUT_EXEC};
 use super::scrub::scrubbed;
-use super::text_places::{Compiled, compiled, name_alternation};
+use super::text_places::name_alternation;
 use super::vocabulary::CP_RUNNERS;
+use saw_utils::patterns::{Compiled, compiled};
 
 /// An argument built by concatenation or interpolation.
 const CONSTRUCTED_ARG: &str = concat!(

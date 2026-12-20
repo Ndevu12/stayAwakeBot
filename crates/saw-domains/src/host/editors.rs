@@ -12,6 +12,7 @@ use saw_utils::json::reading::loads;
 use saw_utils::program_text::stripped;
 
 use super::app_data::{sandboxed_data_folders, user_data_folders};
+use saw_platform::files::file_name_lossy;
 
 const SETTINGS: &str = "settings.json";
 const STATE_FOLDER: &str = "globalStorage";
@@ -88,14 +89,10 @@ fn settings_of(candidate: &Path) -> (Option<PathBuf>, bool) {
     (Some(settings), false)
 }
 
-fn file_name(path: &Path) -> String {
-    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
-}
-
 /// Name an editor in an operator's words. Takes its folder. Returns the name, or the folder's own
 /// name.
 fn display_name(candidate: &Path) -> String {
-    let own = file_name(candidate);
+    let own = file_name_lossy(candidate);
     DISPLAY_NAMES.iter().find(|(folder, _)| *folder == own).map_or(own, |(_, shown)| shown.to_string())
 }
 
@@ -108,7 +105,7 @@ fn profile_label(folder: &Path) -> String {
         .and_then(|text| loads(&text).ok())
         .and_then(|held| held.get("name"))
         .and_then(|name| name.as_text_replacing_surrogates().map(|text| stripped(&text).to_string()));
-    given.filter(|name| !name.is_empty()).unwrap_or_else(|| file_name(folder))
+    given.filter(|name| !name.is_empty()).unwrap_or_else(|| file_name_lossy(folder))
 }
 
 /// List a folder's entries in name order. Takes it. Returns them, or why it could not be read.
@@ -167,7 +164,7 @@ pub fn installed(bases: Option<&[PathBuf]>, env: &Environment) -> Found {
                     }
                 }
                 (None, false) => {
-                    let own = file_name(&candidate);
+                    let own = file_name_lossy(&candidate);
                     if let Some((_, shown)) = NOT_MODELLED.iter().find(|(folder, _)| *folder == own) {
                         not_modelled.insert(shown.to_string());
                     }

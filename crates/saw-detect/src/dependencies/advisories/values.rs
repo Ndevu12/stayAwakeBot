@@ -16,7 +16,7 @@ pub fn items(value: &Value) -> Result<Vec<Value>, Raised> {
         Value::Map(entries) => Ok(entries.iter().map(|(key, _)| key).collect()),
         Value::Text(text) => Ok(text.chars().map(|ch| Value::Text(ch.to_string())).collect()),
         Value::TextWithSurrogates(points) => {
-            Ok(points.iter().map(|point| Value::text(from_code_points(vec![*point]))).collect())
+            Ok(points.iter().map(|point| Value::text(SurrogateText::from_code_points(vec![*point]))).collect())
         }
         other => Err(Raised::not_iterable(other)),
     }
@@ -111,15 +111,6 @@ pub fn repr_of_text(text: &SurrogateText) -> String {
     quoted_code_points(&text.code_points())
 }
 
-/// Build text from code points, as Rust text when it holds no lone surrogate. Takes the code
-/// points. Returns the text.
-pub fn from_code_points(points: Vec<u32>) -> SurrogateText {
-    match points.iter().map(|point| char::from_u32(*point)).collect::<Option<String>>() {
-        Some(text) => SurrogateText::Text(text),
-        None => SurrogateText::CodePoints(points),
-    }
-}
-
 /// Strip white space from both ends as `str.strip` does. Takes the text. Returns it stripped.
 pub fn stripped(text: &SurrogateText) -> SurrogateText {
     let is_space_point = |point: &u32| char::from_u32(*point).is_some_and(is_space);
@@ -128,7 +119,7 @@ pub fn stripped(text: &SurrogateText) -> SurrogateText {
         SurrogateText::CodePoints(points) => {
             let start = points.iter().position(|point| !is_space_point(point)).unwrap_or(points.len());
             let end = points.iter().rposition(|point| !is_space_point(point)).map_or(start, |last| last + 1);
-            from_code_points(points[start..end].to_vec())
+            SurrogateText::from_code_points(points[start..end].to_vec())
         }
     }
 }
@@ -145,7 +136,7 @@ pub fn in_capitals(text: &SurrogateText) -> SurrogateText {
                     None => capitals.push(*point),
                 }
             }
-            from_code_points(capitals)
+            SurrogateText::from_code_points(capitals)
         }
     }
 }

@@ -23,7 +23,6 @@ pub use shell_code::{command_argvs, crosses_a_boundary, python_dirname, shell_co
 pub use shell_lines::{shell_command_lines, MAX_SHELL_SCRIPT};
 pub use spawned::{runs_as_shell_text, shebang_program, spawned_shell_lines, LEADING_NOISE};
 pub use verdict::{correlate, grade, FOOTHOLD_ID, RETURN_ID, REVIEW_ID};
-pub use words::split_command;
 
 /// What the content-shape engines found in one entry: whether a shape is decisive, and the reasons.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

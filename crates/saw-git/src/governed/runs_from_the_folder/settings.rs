@@ -9,8 +9,9 @@ use saw_platform::sandbox::paths::real_path;
 use super::places::{Places, candidates, expanded, in_the_tree, words};
 use crate::calls::{CONFIG_LIST_WITH_SCOPES, REV_PARSE_ABSOLUTE_GIT_DIR, REV_PARSE_TOP_LEVEL};
 use crate::exec_surface::{Runs, rule_for};
-use crate::governed::{exists_at, output_of, text_of};
+use crate::governed::{output_of, text_of};
 use crate::{Git, Request};
+use saw_platform::files::presence::anything_at;
 
 const FOLDER_KEYS: [&str; 1] = ["init.templatedir"];
 const INCLUDES: [&str; 1] = ["include.path"];
@@ -38,7 +39,7 @@ pub fn settings_running_working_tree_files(git: &Git, place: &Path, top: Option<
     let placed: Vec<PlacedSetting> = settings.iter().map(|(key, value)| (key.clone(), value.clone(), beside.unwrap_or(&base).to_path_buf())).collect();
     let mut picked: Vec<String> = Vec::new();
     for (text, path, named_program) in named_paths(git, &base, &git_dir, &placed) {
-        if (named_program || exists_at(&path)) && lies_in_any_working_tree(git, &path, top, place) && !picked.contains(&text) {
+        if (named_program || anything_at(&path)) && lies_in_any_working_tree(git, &path, top, place) && !picked.contains(&text) {
             picked.push(text);
         }
     }

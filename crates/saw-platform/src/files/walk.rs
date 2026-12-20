@@ -41,7 +41,7 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) => {
-            found.unwalkable.push((relative(root, folder), error));
+            found.unwalkable.push((relative_or_whole(root, folder), error));
             return;
         }
     };
@@ -51,7 +51,7 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) => {
-                found.unwalkable.push((relative(root, folder), error));
+                found.unwalkable.push((relative_or_whole(root, folder), error));
                 return;
             }
         };
@@ -64,16 +64,16 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
         };
         if !is_folder {
             if is_link {
-                linked_files.push(LinkMet { path: relative(root, &path), names_folder: false, left_out: false });
+                linked_files.push(LinkMet { path: relative_or_whole(root, &path), names_folder: false, left_out: false });
             }
-            files.push(relative(root, &path));
+            files.push(relative_or_whole(root, &path));
             continue;
         }
         let name = entry.file_name();
         let left_out_name = name.to_str().filter(|name| leave_out(name));
         let left_out = left_out_name.is_some();
         if is_link {
-            linked_folders.push(LinkMet { path: relative(root, &path), names_folder: true, left_out });
+            linked_folders.push(LinkMet { path: relative_or_whole(root, &path), names_folder: true, left_out });
         }
         if let Some(name) = left_out_name {
             pruned.push(name.to_string());
@@ -92,6 +92,7 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
     }
 }
 
-fn relative(root: &Path, path: &Path) -> PathBuf {
+/// Give a path below a root, the path whole for one outside the root.
+pub fn relative_or_whole(root: &Path, path: &Path) -> PathBuf {
     path.strip_prefix(root).map(Path::to_path_buf).unwrap_or_else(|_| path.to_path_buf())
 }

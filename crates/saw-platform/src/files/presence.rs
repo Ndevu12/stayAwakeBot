@@ -98,3 +98,14 @@ fn present(found: io::Result<fs::Metadata>) -> io::Result<Option<fs::Metadata>> 
         Err(error) => Err(error),
     }
 }
+
+/// Tell whether a path is a link, false for a path that cannot be looked at.
+pub fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|found| found.file_type().is_symlink())
+}
+
+/// Tell whether anything, a broken link included, is at a path, false for a path that cannot be
+/// looked at.
+pub fn anything_at(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}

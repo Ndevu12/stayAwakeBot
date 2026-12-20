@@ -114,3 +114,13 @@ pub fn is_name_mark(ch: char) -> bool {
 pub fn is_line_boundary(ch: char) -> bool {
     tables().line_boundary.holds(u32::from(ch))
 }
+
+/// Cut text to its first characters, the whole text when it is shorter.
+pub fn first_characters(text: &str, count: usize) -> &str {
+    text.char_indices().nth(count).map_or(text, |(at, _)| &text[..at])
+}
+
+/// Tell whether a character goes in a name: an ASCII letter, digit, underscore or dollar.
+pub fn is_ascii_name_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
+}

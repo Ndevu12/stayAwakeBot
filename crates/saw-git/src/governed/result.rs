@@ -6,9 +6,10 @@ use std::path::Path;
 
 use super::listings::{IndexEntry, index_entries, refs_listed};
 use super::reproduce::{Holding, tree_of_files};
-use super::{PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, exists_at, output_of, small_text, state_bytes};
+use super::{PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, output_of, small_text, state_bytes};
 use crate::calls::{COMMIT_TREE_FILES_IN_A_COPY, DIFF_TREE_FILES_IN_A_COPY, FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY, LS_FILES_ENTRIES_IN_A_COPY};
 use crate::{Git, Request};
+use saw_platform::files::presence::anything_at;
 
 const GITLINK: &[u8] = b"160000";
 const SAID_CHARACTERS: usize = 600;
@@ -116,8 +117,8 @@ pub fn read_result(git: &Git, holding: &Holding, ending: Ending) -> Replayed {
         let now = small_text(&bare.join(name));
         (now != held).then(|| (name.to_string(), now.trim().to_string()))
     }).collect();
-    let mut present: Vec<(String, Option<Vec<u8>>)> = STATE_FILES.iter().filter(|name| exists_at(&bare.join(name))).map(|name| (name.to_string(), state_bytes(&bare.join(name)))).collect();
-    present.extend(STATE_FOLDERS.iter().filter(|name| exists_at(&bare.join(name))).map(|name| (name.to_string(), None)));
+    let mut present: Vec<(String, Option<Vec<u8>>)> = STATE_FILES.iter().filter(|name| anything_at(&bare.join(name))).map(|name| (name.to_string(), state_bytes(&bare.join(name)))).collect();
+    present.extend(STATE_FOLDERS.iter().filter(|name| anything_at(&bare.join(name))).map(|name| (name.to_string(), None)));
     let held = |name: &str| holding.state.iter().find(|(found, _)| found == name).map(|(_, data)| data);
     let state_left = present.iter().filter(|(name, data)| held(name).is_none_or(|before| before != data)).map(|(name, _)| name.clone()).collect();
     let state_removed = holding.state.iter().map(|(name, _)| name).filter(|name| !present.iter().any(|(found, _)| found == *name) && !PSEUDO_REFS.contains(&name.as_str())).cloned().collect();

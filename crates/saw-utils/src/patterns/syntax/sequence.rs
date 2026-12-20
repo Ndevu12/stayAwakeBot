@@ -6,10 +6,7 @@ use super::groups::group;
 use super::reader::{Reader, Token};
 use super::{Anchor, Flags, Greed, MAX_REPEAT, Node, State};
 use crate::patterns::PatternError;
-
-fn invalid(what: &str) -> PatternError {
-    PatternError::Invalid(what.to_string())
-}
+use super::invalid;
 
 /// Read one alternative. Takes the reader, the parser's state, the nesting depth and whether it is
 /// the first alternative of the whole pattern. Returns its nodes, groups without a number or flags

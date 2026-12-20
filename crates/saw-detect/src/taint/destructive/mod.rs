@@ -9,10 +9,10 @@ use saw_utils::characters::is_word;
 use saw_utils::patterns::PatternError;
 
 use super::dropper::detect_dropper;
-use super::text_places::compiled;
 use home::{recursive_delete_of_home_name, targets_home, without_comment_lines};
 use patterns::{DEADMAN, DESTRUCT_FLAG, DISABLED_VALUE, NAMED_IOC, OVERWRITE, RECURSIVE_DELETE_HOME, RMSYNC_RECURSIVE_HOME, ROOT_WIPE};
 use walks::{walk_result_reaches_a_deleter, walks_home_and_deletes};
+use saw_utils::patterns::compiled;
 
 /// What the wipe detection found in a file: whether it overwrites before deleting, why it is a wipe,
 /// and whether a disabled feature flag holds it back.
@@ -91,7 +91,7 @@ fn has_disabled_flag(text: &str) -> Result<bool, PatternError> {
 
 /// Tell whether any match of a pattern reaches home itself. Takes the text and the pattern. Returns
 /// the answer, or why a search stopped.
-fn any_targets_home(code: &str, pattern: &super::text_places::Compiled) -> Result<bool, PatternError> {
+fn any_targets_home(code: &str, pattern: &saw_utils::patterns::Compiled) -> Result<bool, PatternError> {
     for hit in compiled(pattern)?.matches_from(code, 0) {
         let hit = hit?;
         if targets_home(code, hit.start(), hit.end())? {

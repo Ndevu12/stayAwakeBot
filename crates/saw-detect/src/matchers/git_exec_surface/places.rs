@@ -5,12 +5,11 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::files::exact_paths::{from_code_points, joined as joined_text, normalised, starts_at_root};
 use saw_platform::files::{Disk, path_text};
-use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::posix_paths::PurePosixPath;
-use saw_utils::shell_words::{Splitting, split};
 
 use super::surface::ExecSurface;
+use saw_utils::shell_words::command_words;
 
 const SCRATCH_ROOTS: [&str; 4] = ["/tmp", "/var/tmp", "/private/tmp", "/dev/shm"];
 const MOST_PROGRAM_TOKENS: usize = 2;
@@ -54,15 +53,6 @@ pub fn joined(folder: &Path, path: &Path) -> PathBuf {
 fn parent(path: &Path) -> PathBuf {
     let read = pure(path);
     from_code_points(read.first_parts(read.parts().len().saturating_sub(1)).text())
-}
-
-/// Split a command line into words as `shlex.split` does, or at white space when it does not
-/// split. Takes the command line, Rust text read from a file. Returns the words.
-pub fn words(text: &str) -> Vec<String> {
-    match split(text, Splitting { operators: false, comments: false }) {
-        Ok(words) => words.iter().map(SurrogateText::with_surrogates_replaced).collect(),
-        Err(_) => text.split(is_space).filter(|word| !word.is_empty()).map(String::from).collect(),
-    }
 }
 
 /// Tell whether a path leads under a shared scratch folder, read as written. Takes the path and the
@@ -110,7 +100,7 @@ pub fn unsafe_location(path: &Path, surface: &ExecSurface, disk: &dyn Disk) -> O
 /// command line, the folder git runs it from and the disk. Returns their paths.
 pub fn program_paths(text: &str, work_tree: &Path, disk: &dyn Disk) -> Vec<PathBuf> {
     let mut found: Vec<Option<PathBuf>> = Vec::new();
-    for word in words(text) {
+    for word in command_words(text) {
         if word.starts_with('-') || word.split('/').next().unwrap_or_default().contains('=') {
             continue;
         }
@@ -140,7 +130,7 @@ pub fn pointed_files(text: &str, surface: &ExecSurface, base: &Path, disk: &dyn 
         .map(|root| disk.real_path(root))
         .collect();
     let mut found: Vec<PathBuf> = Vec::new();
-    for word in words(text) {
+    for word in command_words(text) {
         for part in word.split('=') {
             if part.is_empty() || part.starts_with('-') {
                 continue;

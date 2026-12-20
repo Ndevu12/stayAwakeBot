@@ -13,6 +13,7 @@ use saw_utils::read_error::ReadErrorKind;
 use super::{Agent, ConfigFormat};
 use crate::host::outcome::CheckStopped;
 use crate::host::risky_commands::named_in;
+use crate::host::outcome::pattern_stopped;
 
 /// The approval and sandbox settings that mean an agent asks nothing.
 const ASKS_NOTHING: &[&str] = &[
@@ -61,11 +62,6 @@ impl Standing {
 /// Tell whether a standing rule matches any command.
 pub fn matches_anything(rule: &str) -> bool {
     MATCHES_ANYTHING.contains(&lowercase_text(stripped(rule)).as_str())
-}
-
-/// Name a pattern that could not answer by the stop it causes. Takes the error. Returns the stop.
-pub fn pattern_stopped(error: PatternError) -> CheckStopped {
-    CheckStopped { kind: "PatternError".to_string(), message: error.to_string() }
 }
 
 /// Visit every mapping entry and list item of a value, at any depth. Takes the value and the

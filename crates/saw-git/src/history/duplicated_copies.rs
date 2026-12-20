@@ -11,10 +11,11 @@ use flate2::read::ZlibDecoder;
 use crate::calls::{INIT_BARE, STORED_OBJECTS};
 use crate::history::GitRepo;
 use crate::history::copied_store::CopyLimits;
-use crate::history::object_hash::{ObjectHasher, hex};
+use crate::history::object_hash::ObjectHasher;
 use crate::history::store_census::StoredCopy;
 use crate::object_batch::batch_header;
 use crate::{self as git, Request};
+use saw_utils::encodings::hex::lower_hex;
 
 const CHUNK_BYTES: usize = 1 << 16;
 const MOST_LOOSE_HEADER_BYTES: u64 = 64;
@@ -66,7 +67,7 @@ fn loose_agrees(file: &Path, oid: &str, format: &str, limits: CopyLimits, starte
     let mut hash = ObjectHasher::for_format(format).ok_or("the object format is not one git has")?;
     hash.update(&header);
     let read = hashed(&mut inflated, &mut hash, size.saturating_add(1), limits, started).map_err(unread)?;
-    if read != size || hex(&hash.finish()) != oid {
+    if read != size || lower_hex(&hash.finish()) != oid {
         return Err(format!("the copy of {oid} in {} holds other bytes", file.display()));
     }
     Ok(())
@@ -109,7 +110,7 @@ fn packed_agree(scanned: &GitRepo<'_>, alone: &Path, pack: &Path, oids: &[&str],
         let read = hashed(&mut (&mut stream).take(size), &mut hash, size, limits, started).map_err(unread)?;
         let mut end = [0u8];
         stream.read_exact(&mut end).map_err(unread)?;
-        if read != size || end != *b"\n" || hex(&hash.finish()) != *oid {
+        if read != size || end != *b"\n" || lower_hex(&hash.finish()) != *oid {
             return Err(format!("the copy of {oid} in {} holds other bytes", pack.display()));
         }
     }

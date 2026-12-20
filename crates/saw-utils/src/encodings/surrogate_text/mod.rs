@@ -26,6 +26,23 @@ impl SurrogateText {
         }
     }
 
+    /// Read the text with each lone surrogate written U+FFFD, borrowed when it holds none.
+    pub fn as_replaced_str(&self) -> std::borrow::Cow<'_, str> {
+        match self.as_str() {
+            Some(text) => std::borrow::Cow::Borrowed(text),
+            None => std::borrow::Cow::Owned(self.with_surrogates_replaced()),
+        }
+    }
+
+    /// Write text with a middle piece between two pieces.
+    pub fn surrounded(before: &str, middle: &SurrogateText, after: &str) -> SurrogateText {
+        let mut text = SurrogateTextBuilder::default();
+        text.push_str(before);
+        text.push_view(middle.view());
+        text.push_str(after);
+        text.finish()
+    }
+
     /// Borrow the text. Returns the borrowed view.
     pub fn view(&self) -> SurrogateStr<'_> {
         match self {

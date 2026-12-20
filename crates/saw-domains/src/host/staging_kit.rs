@@ -46,11 +46,7 @@ impl std::fmt::Display for KitError {
 impl std::error::Error for KitError {}
 
 fn names(raw: &Value, field: &str) -> Result<BTreeSet<String>, String> {
-    let listed = raw.get(field);
-    let items: Option<Vec<String>> = listed.as_ref().and_then(Value::as_list).filter(|items| !items.is_empty()).and_then(|items| {
-        items.iter().map(|name| name.as_text().filter(|name| !name.is_empty()).map(String::from)).collect()
-    });
-    items.map(|items| items.into_iter().collect()).ok_or_else(|| format!("a staging kit needs a non-empty list of names in `{field}`"))
+    raw.listed_names(field).ok_or_else(|| format!("a staging kit needs a non-empty list of names in `{field}`"))
 }
 
 /// Read staging kits from their data's text. Takes the text. Returns the kits, or why the data is

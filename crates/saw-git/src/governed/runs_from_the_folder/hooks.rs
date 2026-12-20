@@ -13,6 +13,7 @@ use super::settings::{git_dir_of, top_of};
 use crate::calls::CONFIG_REPOSITORY_HOOKS_PATH;
 use crate::governed::text_of;
 use crate::{Git, Request};
+use saw_platform::files::same_file;
 
 /// The most hook files read.
 const MOST_FOLLOWED: usize = 500;
@@ -98,20 +99,4 @@ fn other_spelling_is_the_same(path: &Path, other: &dyn Fn(&str) -> String) -> bo
         probe = parent;
     }
     true
-}
-
-/// Tell whether two paths name one file.
-#[cfg(unix)]
-fn same_file(one: &Path, other: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    match (fs::metadata(one), fs::metadata(other)) {
-        (Ok(one), Ok(other)) => one.dev() == other.dev() && one.ino() == other.ino(),
-        _ => false,
-    }
-}
-
-/// Tell whether two paths name one file.
-#[cfg(not(unix))]
-fn same_file(one: &Path, other: &Path) -> bool {
-    matches!((fs::canonicalize(one), fs::canonicalize(other)), (Ok(one), Ok(other)) if one == other)
 }

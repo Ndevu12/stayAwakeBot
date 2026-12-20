@@ -5,9 +5,10 @@ use saw_git::history::reads::HistoryReads;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::text_forms::listed;
 
-use saw_git::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, first_chars, introduced_liveness};
+use saw_git::merge::{ABSENT_FROM_EVERY_PARENT, Liveness, LOADER_REASON_PREFIX, MergeEvidence, introduced_liveness};
 use crate::matchers::{FilePath, finding_of};
 use crate::signatures::Signature;
+use saw_utils::characters::first_characters;
 
 /// Say whether the content a merge introduced at some paths is still in the working tree. Takes the
 /// history, the merge and the paths. Returns the clause, per state and never collapsed to removed.
@@ -28,7 +29,7 @@ fn liveness_note(history: &dyn HistoryReads, merge: &str, paths: &[String]) -> S
 /// Start a merge's finding. Takes the signature, the merge, the evidence and the confidence. Returns
 /// the finding.
 fn merge_finding(signature: &Signature, merge: &str, evidence: String, confidence: Confidence) -> Finding {
-    let mut finding = finding_of(signature, &FilePath::of_text(first_chars(merge, 10)));
+    let mut finding = finding_of(signature, &FilePath::of_text(first_characters(merge, 10)));
     finding.evidence = Some(evidence.into());
     finding.vector = Some("evil-merge".to_string());
     finding.commit_sha = Some(merge.to_string());
@@ -83,7 +84,7 @@ pub fn added_finding(history: &dyn HistoryReads, merge: &str, flagged: &MergeEvi
 
 /// Build the finding for an object git refused as part of a SHA-1 collision attack.
 pub fn collision_attack_finding(signature: &Signature, oid: &str) -> Finding {
-    let mut finding = finding_of(signature, &FilePath::of_text(first_chars(oid, 10)));
+    let mut finding = finding_of(signature, &FilePath::of_text(first_characters(oid, 10)));
     finding.evidence = Some(format!("git refused stored object {oid} as part of a SHA-1 collision attack").into());
     finding.confidence = Confidence::Confirmed;
     finding
@@ -135,7 +136,7 @@ pub fn unchecked_note(merge: &str, unread: &[String]) -> String {
     let shown = paths[..paths.len().min(3)].join(", ") + if paths.len() > 3 { " …" } else { "" };
     format!(
         "Merge commit {} brought in {} file(s) that could not be read in full, so it is not known to be clean: {shown}.",
-        first_chars(merge, 10),
+        first_characters(merge, 10),
         paths.len(),
     )
 }

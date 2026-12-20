@@ -100,8 +100,3 @@ pub(crate) fn small_text(path: &Path) -> String {
 pub(crate) fn small_utf8_text(path: &Path) -> Option<String> {
     regular_file(path, SMALL_TEXT_BYTES).map_or(Some(String::new()), |data| String::from_utf8(data).ok())
 }
-
-/// Tell whether anything is at a path, a link included.
-pub(crate) fn exists_at(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok()
-}

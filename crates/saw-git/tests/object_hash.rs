@@ -4,7 +4,8 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use saw_git::calls::CAT_FILE_EVERY_OBJECT;
-use saw_git::history::object_hash::{ObjectHasher, hex};
+use saw_git::history::object_hash::ObjectHasher;
+use saw_utils::encodings::hex::lower_hex;
 use saw_git::{Folders, Git, Request};
 use saw_platform::sandbox::Isolated;
 
@@ -32,7 +33,7 @@ fn every_object_hashes_to_its_id(isolated: &Isolated, repo: &Path) -> usize {
         let mut hash = ObjectHasher::for_format(&format).unwrap();
         hash.update(format!("{kind} {size}\0").as_bytes());
         hash.update(&content[..size]);
-        assert_eq!(hex(&hash.finish()), oid, "{format} {kind}");
+        assert_eq!(lower_hex(&hash.finish()), oid, "{format} {kind}");
         checked += 1;
     }
     assert!(stream.into_inner().finished());

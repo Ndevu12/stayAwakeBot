@@ -12,8 +12,9 @@ use crate::calls::LS_TREE_ALL;
 use crate::governed::output_of;
 use crate::working_tree::checkout_copy::CopyCheckout;
 use crate::working_tree::conversion::passes_through_a_link;
-use crate::working_tree::listings::{Entry, Listing, entries, native_path};
+use crate::working_tree::listings::{Entry, Listing, entries};
 use crate::{Git, Request};
+use saw_platform::files::path_of_bytes;
 
 const GITLINK: &[u8] = b"160000";
 
@@ -49,7 +50,7 @@ fn is_attributes_file(rel: &[u8]) -> bool {
 /// Delete a path a commit does not record, and every folder it leaves empty, leaving a path reached
 /// through a link and a folder holding anything in place. Tells whether nothing else is left there.
 fn removed(worktree: &Path, rel: &[u8]) -> bool {
-    let Some(relative) = native_path(rel) else { return false };
+    let Some(relative) = path_of_bytes(rel) else { return false };
     if passes_through_a_link(worktree, &relative) {
         return false;
     }
