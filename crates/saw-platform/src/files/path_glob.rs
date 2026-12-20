@@ -6,8 +6,9 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::glob::{has_magic, lexists, name_matches, name_text};
+use super::glob::{has_magic, name_matches, name_text};
 use super::top_down::names_a_folder;
+use super::presence::anything_at;
 
 /// Expand a pattern of names, split on `/`, under a folder. Takes the folder and the pattern.
 /// Returns each path it names, in the order the system lists them, none for a pattern that names
@@ -23,7 +24,7 @@ pub fn glob_under(folder: &Path, pattern: &str) -> Vec<PathBuf> {
 /// path is already known to exist, and where the paths go.
 fn select(path: PathBuf, parts: &[&str], exists: bool, found: &mut Vec<PathBuf>) {
     let Some((part, rest)) = parts.split_first() else {
-        if exists || lexists(&path) {
+        if exists || anything_at(&path) {
             found.push(path);
         }
         return;

@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use saw_utils::patterns::Pattern;
 
 use crate::taint::comment_runs::CommentRun;
-use crate::taint::text_places::Compiled;
+use saw_utils::patterns::Compiled;
 
 /// `require(` and the spaces after it, before any comments.
 static REQUIRE_CALL: Compiled = LazyLock::new(|| Pattern::ignoring_case(r"\brequire\s*\(\s*"));

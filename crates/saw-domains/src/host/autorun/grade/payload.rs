@@ -14,7 +14,8 @@ use super::super::entry::{AutorunEntry, GIT_HOOK};
 use super::shell_code::{command_argvs, shell_code_args};
 use super::shell_lines::shell_command_lines;
 use super::spawned::{spawned_shell_lines, LEADING_NOISE};
-use super::words::{as_words, compiled};
+use super::words::as_words;
+use saw_utils::patterns::compiled;
 
 const MAX_REFERENCED: u64 = 256 * 1024;
 const VENDOR_NAMESPACES: [&str; 5] = ["com", "org", "net", "io", "co"];

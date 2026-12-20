@@ -13,9 +13,10 @@ use saw_utils::program_text::{decoded_text, stripped, words};
 
 use super::git_hooks::{configured_hook_command, configured_hook_events, is_saws_own_hook, SawsHookInstall};
 use super::others_may_write;
-use super::signals::{first_characters, runs_fetched_or_scratch_code, under_scratch};
+use super::signals::{runs_fetched_or_scratch_code, under_scratch};
 use crate::host::models::HygieneIssue;
 use crate::host::outcome::CheckStopped;
+use saw_utils::characters::first_characters;
 
 const BOOLEAN_WORDS: &[&str] = &["true", "false", "yes", "no", "on", "off", "1", "0"];
 

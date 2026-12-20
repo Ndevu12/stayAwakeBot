@@ -6,7 +6,8 @@ use crate::history::reads::ObjectReads;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::program_text::decoded_text;
 
-use crate::merge::{HistoryError, Limits, ParentsWrote, PayloadCheck, ReadBudget, Unread, Versions, first_chars};
+use crate::merge::{HistoryError, Limits, ParentsWrote, PayloadCheck, ReadBudget, Unread, Versions};
+use saw_utils::characters::first_characters;
 
 /// Find the known payload a merge brought into each path it deviates on. Takes the reads, the clean
 /// merge's tree, the merge, the paths in order, the merge's parents, the payload check, the limits
@@ -26,7 +27,7 @@ pub fn carried_payloads<P>(
 ) -> Result<(BTreeMap<SurrogateText, P>, Vec<String>), HistoryError> {
     let asked: Vec<SurrogateText> = paths.to_vec();
     let Some(held) = reads.entries_at(merge, Some(&asked)) else {
-        return Err(Unread(format!("the files of {}", first_chars(merge, 12))).into());
+        return Err(Unread(format!("the files of {}", first_characters(merge, 12))).into());
     };
     let blobs: Vec<(SurrogateText, String)> = held.iter().filter(|(_, entry)| entry.is_blob()).map(|(path, entry)| (path.clone(), entry.oid.clone())).collect();
     let listed: BTreeSet<&SurrogateText> = held.iter().map(|(path, _)| path).collect();

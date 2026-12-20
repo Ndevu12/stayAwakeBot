@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use saw_utils::patterns::{Pattern, PatternError, escape};
 
 use super::patterns::{CLEANUP_END, CLEANUP_ROOT_CLOSE, CLEANUP_STEP, COMMENT_LINE, HOME, HOME_ROOT, NAMED_INSIDE_HOME, TRAVERSAL, WITHIN_STATEMENT};
-use crate::taint::text_places::{Compiled, compiled};
+use saw_utils::patterns::{Compiled, compiled};
 
 const CLEANUP_STEPS_MAX: usize = 12;
 /// The kinds of `find` step, in the order of their groups in the step pattern.

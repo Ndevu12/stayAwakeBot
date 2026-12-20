@@ -124,22 +124,13 @@ pub struct Finding {
 impl Finding {
     /// Give the path to show, each lone surrogate written as U+FFFD. Returns it.
     pub fn shown_path(&self) -> Cow<'_, str> {
-        shown(&self.path)
+        self.path.as_replaced_str()
     }
 
     /// Give the evidence to show, each lone surrogate written as U+FFFD. Returns it, or None when the
     /// finding has none.
     pub fn shown_evidence(&self) -> Option<Cow<'_, str>> {
-        self.evidence.as_ref().map(shown)
-    }
-}
-
-/// Show text, each lone surrogate written as U+FFFD. Takes it. Returns it, borrowed when it holds
-/// none.
-fn shown(text: &SurrogateText) -> Cow<'_, str> {
-    match text.as_str() {
-        Some(text) => Cow::Borrowed(text),
-        None => Cow::Owned(text.with_surrogates_replaced()),
+        self.evidence.as_ref().map(SurrogateText::as_replaced_str)
     }
 }
 

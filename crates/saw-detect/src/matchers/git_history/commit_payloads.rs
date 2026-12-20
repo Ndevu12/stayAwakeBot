@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use saw_git::history::reads::{HistoryReads, WrittenVersion};
-use saw_git::merge::first_chars;
 use saw_model::finding::{Confidence, Finding, Remediation, Severity};
 
 use super::HistoryNote;
 use super::payload_check::PayloadSignatures;
 use crate::matchers::{FilePath, finding_of};
+use saw_utils::characters::first_characters;
 
 /// How a commit's finding for a payload it wrote is told apart from a merge's.
 pub const COMMIT_PAYLOAD_VECTOR: &str = "commit-payload";
@@ -61,7 +61,7 @@ pub fn commit_payload_findings(history: &dyn HistoryReads, versions: &[WrittenVe
             None => BTreeMap::new(),
             Some(VersionVerdict::Read(held)) => held,
             Some(VersionVerdict::Unread) => {
-                found.recorded.push(Recorded::Unread(format!("commit {}: {path} could not be read", first_chars(&version.commit, 12))));
+                found.recorded.push(Recorded::Unread(format!("commit {}: {path} could not be read", first_characters(&version.commit, 12))));
                 continue;
             }
         };
@@ -72,7 +72,7 @@ pub fn commit_payload_findings(history: &dyn HistoryReads, versions: &[WrittenVe
         finding.remediation = Remediation::Report;
         finding.vector = Some(COMMIT_PAYLOAD_VECTOR.to_string());
         finding.commit_sha = Some(version.commit.clone());
-        finding.evidence = Some(format!("commit {} wrote a known payload its parent did not hold ({what})", first_chars(&version.commit, 10)).into());
+        finding.evidence = Some(format!("commit {} wrote a known payload its parent did not hold ({what})", first_characters(&version.commit, 10)).into());
         finding.payload_paths = vec![version.path.clone()];
         finding.refs = history.refs_containing(&version.commit).unwrap_or_default();
         found.findings.push(finding);

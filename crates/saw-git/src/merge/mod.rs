@@ -22,6 +22,7 @@ pub use judged::{JudgedAt, JudgedResolutions};
 pub use liveness::{Liveness, introduced_liveness};
 pub use parents_wrote::{ParentsWrote, Scope, loosely};
 pub use written_lines::{ConflictTexts, RESOLUTION_WROTE_PREFIX, resolution_reason};
+use saw_utils::characters::first_characters;
 
 /// Git could not read something a decision rests on. Holds what, named for the operator.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,12 +50,6 @@ impl From<PatternError> for HistoryError {
     fn from(error: PatternError) -> HistoryError {
         HistoryError::Pattern(error)
     }
-}
-
-/// Cut text to its first characters, as Python's `text[:count]` does. Takes the text and the count.
-/// Returns the start.
-pub fn first_chars(text: &str, count: usize) -> &str {
-    text.char_indices().nth(count).map_or(text, |(at, _)| &text[..at])
 }
 
 /// Checks a merge's version of a file for a known payload no earlier version and no parent wrote.
@@ -124,7 +119,7 @@ pub fn merge_evidence<P>(
     unreplayed: &dyn Fn(String),
 ) -> Result<MergeEvidence<P>, HistoryError> {
     let Some(parents) = history.objects().parents(merge) else {
-        return Err(Unread(format!("merge {}", first_chars(merge, 12))).into());
+        return Err(Unread(format!("merge {}", first_characters(merge, 12))).into());
     };
     if parents.len() < 2 {
         return Ok(MergeEvidence::default());
@@ -166,7 +161,7 @@ fn without_files_turned_into_submodules(reads: &dyn ObjectReads, base_tree: &str
     if paths.is_empty() {
         return Ok(paths);
     }
-    let unread = || Unread(format!("what {} changes", first_chars(merge, 12)));
+    let unread = || Unread(format!("what {} changes", first_characters(merge, 12)));
     let asked: Vec<SurrogateText> = paths.iter().cloned().collect();
     let held = reads.entries_at(merge, Some(&asked)).ok_or_else(unread)?;
     let submodules: Vec<SurrogateText> = held.into_iter().filter(|(_, entry)| entry.mode == GITLINK_MODE).map(|(path, _)| path).collect();
@@ -192,7 +187,7 @@ fn flag<P>(
     budget: &ReadBudget,
 ) -> Result<MergeEvidence<P>, HistoryError> {
     let Some(listed) = reads.changed_paths(base_tree, merge, CONTENT_WRITING_STATUSES) else {
-        return Err(Unread(format!("what {} changes", first_chars(merge, 12))).into());
+        return Err(Unread(format!("what {} changes", first_characters(merge, 12))).into());
     };
     let deviating = without_files_turned_into_submodules(reads, base_tree, merge, listed)?;
     let mut evidence = MergeEvidence::default();

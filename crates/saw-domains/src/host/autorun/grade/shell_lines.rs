@@ -6,7 +6,9 @@ use std::sync::LazyLock;
 use saw_utils::characters::is_space;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use super::words::{compiled, strip_assignments, text_of, trimmed};
+use super::words::{strip_assignments, text_of};
+use saw_utils::patterns::compiled;
+use saw_utils::program_text::stripped;
 
 /// The most characters of a script read for its command positions.
 pub const MAX_SHELL_SCRIPT: usize = 64 * 1024;
@@ -134,7 +136,7 @@ fn command_lines_at_depth(script: &str, nesting: usize) -> Result<Vec<String>, P
             let opens_case = case_opens.is_match(&chunk)?;
             if opens_case {
                 in_case = true;
-            } else if in_case && trimmed(&chunk) == "esac" {
+            } else if in_case && stripped(&chunk) == "esac" {
                 in_case = false;
             }
             if in_case && (opens_case || text.holds_at(i, ";;")) {
@@ -151,9 +153,9 @@ fn command_lines_at_depth(script: &str, nesting: usize) -> Result<Vec<String>, P
 /// Record a command position, past any assignment prefix and any keyword that only introduces one,
 /// and the bodies of its command substitutions, which run even inside an assignment.
 fn emit(out: &mut Vec<String>, chunk: &str, nesting: usize) -> Result<(), PatternError> {
-    let chunk = trimmed(chunk).trim_start_matches(['&', '|', ';']);
+    let chunk = stripped(chunk).trim_start_matches(['&', '|', ';']);
     for body in substitutions(chunk) {
-        if trimmed(&body).is_empty() || body == chunk {
+        if stripped(&body).is_empty() || body == chunk {
             continue;
         }
         if nesting < MAX_SUBSTITUTION_DEPTH {
@@ -168,14 +170,14 @@ fn emit(out: &mut Vec<String>, chunk: &str, nesting: usize) -> Result<(), Patter
 
 /// Append a command position, and again past each keyword or assignment that only introduces one.
 fn step_past_keywords(out: &mut Vec<String>, chunk: &str) {
-    let mut piece = strip_assignments(trimmed(chunk));
+    let mut piece = strip_assignments(stripped(chunk));
     while !piece.is_empty() {
         out.push(piece.clone());
         let (head, rest) = piece.split_once(' ').unwrap_or((piece.as_str(), ""));
-        if !OPENS_A_COMMAND.contains(&head) || trimmed(rest).is_empty() {
+        if !OPENS_A_COMMAND.contains(&head) || stripped(rest).is_empty() {
             return;
         }
-        piece = strip_assignments(trimmed(rest));
+        piece = strip_assignments(stripped(rest));
     }
 }
 
@@ -224,7 +226,7 @@ fn skip_heredoc_bodies(text: &Script, mut i: usize, delimiters: &mut Vec<String>
     while !pending.is_empty() {
         let end = text.chars[i.min(text.chars.len())..].iter().position(|c| *c == '\n').map(|at| at + i);
         let line = text.slice(i, end.unwrap_or(text.chars.len()));
-        if trimmed(&line) == pending[0] {
+        if stripped(&line) == pending[0] {
             pending.remove(0);
         }
         let end = end?;

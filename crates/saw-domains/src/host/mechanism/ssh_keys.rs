@@ -4,11 +4,12 @@ use std::path::Path;
 
 use saw_utils::program_text::{split_lines, stripped, words};
 
-use super::signals::{first_characters, forced_command, runs_fetched_or_scratch_code, under_scratch};
+use super::signals::{forced_command, runs_fetched_or_scratch_code, under_scratch};
 use super::{others_may_write, text_ignoring_bad_bytes};
 use crate::host::models::{HygieneIssue, WIPER_NOTE};
 use crate::host::outcome::CheckStopped;
 use crate::host::path_wording::{worded, Part};
+use saw_utils::characters::first_characters;
 
 const AUTHORIZED_KEYS_FILES: &[&str] = &["authorized_keys", "authorized_keys2"];
 
@@ -31,7 +32,7 @@ fn forced_commands(text: &str, home: &Path) -> Result<ForcedCommands, CheckStopp
         let Some(command) = forced_command(line)? else { continue };
         let program = words(&command).first().copied();
         if runs_fetched_or_scratch_code(&command)? || program.is_some_and(|program| under_scratch(program, home)) {
-            graded.suspicious.push(first_characters(&command, 120));
+            graded.suspicious.push(first_characters(&command, 120).to_string());
         } else {
             graded.restricted += 1;
         }

@@ -7,6 +7,7 @@ mod quote_keeping;
 
 pub use quote_keeping::quote_keeping_words;
 
+use crate::characters::is_space;
 use crate::encodings::surrogate_text::{SurrogateStr, SurrogateText, SurrogateTextBuilder, joined};
 
 const WHITESPACE: [u32; 4] = [' ' as u32, '\t' as u32, '\r' as u32, '\n' as u32];
@@ -47,6 +48,15 @@ enum State {
 /// which may hold lone surrogates, and how to split it. Returns the words, or why it does not split.
 pub fn split<'t>(text: impl Into<SurrogateStr<'t>>, how: Splitting) -> Result<Vec<SurrogateText>, SplitError> {
     split_view(text.into(), how)
+}
+
+/// Split a command line into words by shell quoting, at white space when a quote is left open, each
+/// lone surrogate written U+FFFD.
+pub fn command_words(line: &str) -> Vec<String> {
+    match split(line, Splitting { operators: false, comments: false }) {
+        Ok(words) => words.iter().map(SurrogateText::with_surrogates_replaced).collect(),
+        Err(_) => line.split(is_space).filter(|word| !word.is_empty()).map(String::from).collect(),
+    }
 }
 
 /// Split borrowed text into words. Takes the text and how. Returns the words, or why it does not split.

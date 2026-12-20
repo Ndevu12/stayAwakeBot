@@ -8,6 +8,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::super::entries::{entries_under, posix_text};
 use super::super::{ROLLBACK_FOLDER, ROLLBACK_NAME, SAW_FOLDER};
+use saw_platform::files::presence::anything_at;
 
 const LARGEST_COPY: u64 = 64 * 1024 * 1024;
 
@@ -32,12 +33,12 @@ pub(super) fn held(root: &Path) -> Vec<Held> {
         || saw_folder.is_symlink()
         || folder.is_symlink()
         || !folder.is_dir()
-        || exists(&saw_folder.join(".git"))
-        || exists(&folder.join(".git"))
+        || anything_at(&saw_folder.join(".git"))
+        || anything_at(&folder.join(".git"))
     {
         return Vec::new();
     }
-    let outside_a_repository = |path: &Path| !exists(&path.join(".git"));
+    let outside_a_repository = |path: &Path| !anything_at(&path.join(".git"));
     entries_under(&folder, &outside_a_repository)
         .into_iter()
         .filter(|entry| !entry.is_folder)
@@ -66,9 +67,4 @@ pub(super) fn on_disk(path: &Path) -> Option<Vec<u8>> {
 /// Returns the answer, false when the folder cannot be listed.
 fn named_exactly(folder: &Path, name: &str) -> bool {
     fs::read_dir(folder).is_ok_and(|listing| listing.flatten().any(|entry| entry.file_name() == name))
-}
-
-/// Tell whether anything, a broken link included, is at a path. Takes the path. Returns the answer.
-pub(super) fn exists(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok()
 }

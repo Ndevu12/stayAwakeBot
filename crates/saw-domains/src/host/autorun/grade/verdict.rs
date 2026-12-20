@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use saw_platform::files::Disk;
-use saw_utils::encodings::surrogate_text::{joined, SurrogateStr, SurrogateText, SurrogateTextBuilder};
+use saw_utils::encodings::surrogate_text::{joined, SurrogateStr, SurrogateText};
 use saw_utils::posix_paths::{code_points, normalised};
 
 use super::super::super::models::{HygieneIssue, WIPER_NOTE};
@@ -52,16 +52,6 @@ fn shape_of(entry: &AutorunEntry, attribution: &dyn AttributionFacts) -> Surroga
     if tags.is_empty() { "no distinguishing shape".into() } else { joined(tags, ", ") }
 }
 
-/// Write a finding's detail around an entry's shape: the words before it, the shape, then the words
-/// after it. Takes the three parts. Returns the detail.
-fn around_shape(before: &str, shape: &SurrogateText, after: &str) -> SurrogateText {
-    let mut detail = SurrogateTextBuilder::default();
-    detail.push_str(before);
-    detail.push_view(shape.view());
-    detail.push_str(after);
-    detail.finish()
-}
-
 /// Grade one entry from its four signals. Takes the entry, its attribution, its novelty, its
 /// content signal and whether its payload is shared. Returns the finding, or None when it is clean.
 pub fn grade(
@@ -85,7 +75,7 @@ pub fn grade(
         }
         let after = if why.is_empty() { ".".to_string() } else { format!(". It {}.", why.join("; ")) };
         let detail =
-            around_shape("An autorun entry re-executes code no package, app or signed binary accounts for — ", &shape_of(entry, attribution), &after);
+            SurrogateText::surrounded("An autorun entry re-executes code no package, app or signed binary accounts for — ", &shape_of(entry, attribution), &after);
         let mut issue = HygieneIssue::new(
             FOOTHOLD_ID,
             "warning",
@@ -103,7 +93,7 @@ pub fn grade(
             RETURN_ID,
             "warning",
             "An autorun entry came back after it was removed",
-            around_shape(
+            SurrogateText::surrounded(
                 "An autorun entry that was gone has come back — ",
                 &shape_of(entry, attribution),
                 ". No package, app or signed binary accounts for it.",
@@ -117,7 +107,7 @@ pub fn grade(
             REVIEW_ID,
             "info",
             "New unattributed autorun entry since your last audit",
-            around_shape(&format!("An autorun entry {verb} that no package, app or signed binary accounts for — "), &shape_of(entry, attribution), "."),
+            SurrogateText::surrounded(&format!("An autorun entry {verb} that no package, app or signed binary accounts for — "), &shape_of(entry, attribution), "."),
             "Confirm you set it up. If not, run `saw harden`.",
         ));
     }

@@ -12,6 +12,8 @@ use sha2::{Digest, Sha256};
 
 use super::raised::Raised;
 use super::values::shown;
+use saw_platform::files::path_of_bytes_lossy;
+use saw_utils::encodings::hex::lower_hex;
 
 const CHUNK_BYTES: usize = 8192;
 
@@ -70,7 +72,7 @@ impl RecordsFile {
         joined.extend_from_slice(&file_name);
         let text = tidied(&joined);
         let last = text.iter().rposition(|point| is_separator(*point)).map_or(0, |separator| separator + 1);
-        let name = shown(&super::values::from_code_points(text[last..].to_vec()));
+        let name = shown(&SurrogateText::from_code_points(text[last..].to_vec()));
         RecordsFile { text, name }
     }
 
@@ -97,7 +99,7 @@ impl RecordsFile {
         if bytes.contains(&0) {
             return Err(Raised::new("ValueError", "embedded null byte"));
         }
-        Ok(path_from_bytes(bytes))
+        Ok(path_of_bytes_lossy(&bytes))
     }
 
     /// Open the file. Returns it, None when it cannot be opened, or the exception Python raises for
@@ -118,17 +120,6 @@ pub fn unencodable(text: &[u32], start: usize, end: usize) -> Raised {
     Raised::new("UnicodeEncodeError", why)
 }
 
-#[cfg(unix)]
-fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
-    use std::os::unix::ffi::OsStringExt;
-    PathBuf::from(std::ffi::OsString::from_vec(bytes))
-}
-
-#[cfg(not(unix))]
-fn path_from_bytes(bytes: Vec<u8>) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(&bytes).into_owned())
-}
-
 /// Hash a file's content and return to its start. Takes the open file. Returns the SHA-256 in
 /// lowercase hex, or None when it could not be read.
 pub fn digest_and_rewind(file: &mut File) -> Option<String> {
@@ -147,7 +138,7 @@ pub fn digest_and_rewind(file: &mut File) -> Option<String> {
 }
 
 fn hex_digest(hasher: Sha256) -> String {
-    hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    lower_hex(&hasher.finalize())
 }
 
 /// The lines of a records file as Python's text reader yields them: decoded from UTF-8 a chunk at

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use crate::files::path_of_bytes_lossy;
 
 /// Return every mount point this process can see. None where the system does not list them or the
 /// table cannot be read.
@@ -18,7 +19,7 @@ pub fn mount_points_in(table: &[u8]) -> BTreeSet<PathBuf> {
     table
         .split(|&byte| byte == b'\n')
         .filter_map(|line| line.split(|&byte| byte == b' ').filter(|field| !field.is_empty()).nth(4))
-        .map(|field| path_of(&unescaped(field)))
+        .map(|field| path_of_bytes_lossy(&unescaped(field)))
         .collect()
 }
 
@@ -40,15 +41,4 @@ fn unescaped(field: &[u8]) -> Vec<u8> {
         }
     }
     out
-}
-
-#[cfg(unix)]
-fn path_of(bytes: &[u8]) -> PathBuf {
-    use std::os::unix::ffi::OsStrExt;
-    PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
-}
-
-#[cfg(not(unix))]
-fn path_of(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
 }

@@ -30,7 +30,7 @@ pub fn holds_its_commit(queries: &RepositoryQueries<'_>, root: &Path, commit: &s
         if stage.as_slice() != b"0" || index_mode != mode || index_id != id {
             return Some(false);
         }
-        let file = root.join(listings::native_path(path)?);
+        let file = root.join(saw_platform::files::path_of_bytes(path)?);
         if mode.as_slice() == SUBMODULE {
             if fs::symlink_metadata(file.join(".git")).is_ok() {
                 return Some(false);

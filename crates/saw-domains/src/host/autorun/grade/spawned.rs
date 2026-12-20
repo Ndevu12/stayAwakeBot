@@ -8,7 +8,10 @@ use saw_utils::patterns::{Pattern, PatternError};
 
 use super::shell_code::shell_code_args;
 use super::shell_lines::{shell_command_lines, MAX_SHELL_SCRIPT};
-use super::words::{compiled, name_of, split_command, trimmed};
+use super::words::name_of;
+use saw_utils::patterns::compiled;
+use saw_utils::program_text::stripped;
+use saw_utils::shell_words::command_words;
 
 /// The characters skipped before a script's first line: a byte-order mark and whitespace.
 pub const LEADING_NOISE: [char; 5] = ['\u{feff}', ' ', '\t', '\r', '\n'];
@@ -49,7 +52,7 @@ fn is_non_shell_interpreter(name: &str) -> bool {
 pub fn shebang_program(text: &str) -> Option<String> {
     let first = text.trim_start_matches(LEADING_NOISE).split('\n').next().unwrap_or_default();
     let rest = first.strip_prefix("#!")?;
-    let mut tokens = split_command(trimmed(rest));
+    let mut tokens = command_words(stripped(rest));
     if tokens.first().is_some_and(|token| name_of(token) == "env") {
         tokens.remove(0);
         while tokens.first().is_some_and(|token| token.starts_with('-')) {
@@ -82,7 +85,7 @@ pub fn spawned_shell_lines(text: &str) -> Result<Vec<String>, PatternError> {
         }
         let command = words.join(" ");
         out.extend(shell_command_lines(&command)?);
-        for code in shell_code_args(&split_command(&command)) {
+        for code in shell_code_args(&command_words(&command)) {
             out.extend(shell_command_lines(&code)?);
         }
     }

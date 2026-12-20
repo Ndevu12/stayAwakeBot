@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use super::conversion::{Borrowed, NO_FILTER, content_matches, conversion_settings, converted_as_in};
-use super::listings::{Listing, entries, native_path, recorded_stats};
+use super::listings::{Listing, entries, recorded_stats};
 use super::operator_files::{global_excludes_file, global_settings};
 use super::recorded::{OnDisk, unchanged_since_recorded};
 use super::{head_commit, modified_nanoseconds};
@@ -14,6 +14,7 @@ use crate::calls::{CONFIG_EXCLUDES_FILE, CONFIG_FILE_MODE, LS_FILES_STAGE, LS_FI
 use crate::repository_queries::RepositoryQueries;
 use crate::saw_settings::SawSettings;
 use crate::{Call, Git, Request};
+use saw_platform::files::path_of_bytes;
 
 const SUBMODULE: &[u8] = b"160000";
 const SIZE_BITS: u64 = 0xFFFF_FFFF;
@@ -45,7 +46,7 @@ fn paths_at_depth(git: &Git, worktree: &Path, place: &Path, depth: usize) -> Opt
     }).cloned().collect();
     let tracked: Vec<(&Vec<u8>, &Vec<u8>, &Vec<u8>)> = indexed.iter().filter(|(_, (_, _, stage))| stage.as_slice() == b"0").map(|(path, (mode, id, _))| (path, mode, id)).collect();
     for (path, mode, id) in &tracked {
-        if mode.as_slice() == SUBMODULE && submodule_dirty(git, &worktree.join(native_path(path)?), id, place, depth) {
+        if mode.as_slice() == SUBMODULE && submodule_dirty(git, &worktree.join(path_of_bytes(path)?), id, place, depth) {
             changed.insert((*path).clone());
         }
     }
@@ -55,7 +56,7 @@ fn paths_at_depth(git: &Git, worktree: &Path, place: &Path, depth: usize) -> Opt
     let no_stats = BTreeMap::new();
     let mut compare = Vec::new();
     for (path, mode, id) in tracked.into_iter().filter(|(_, mode, _)| mode.as_slice() != SUBMODULE) {
-        let file = worktree.join(native_path(path)?);
+        let file = worktree.join(path_of_bytes(path)?);
         let recorded = stats.get(path).unwrap_or(&no_stats);
         if unchanged_since_recorded(&file, recorded, mode, &on_disk) {
             continue;

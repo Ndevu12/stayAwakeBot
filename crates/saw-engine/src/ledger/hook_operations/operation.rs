@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 
 use saw_platform::processes::started;
 use saw_platform::programs::process_id;
+use saw_utils::encodings::hex::lower_hex;
 
 const GIT_PROGRAMS: [&str; 2] = ["git", "git.exe"];
 const ANCESTORS_TO_GIT: usize = 8;
@@ -30,7 +31,7 @@ pub fn git_command() -> Option<String> {
 /// git command.
 pub fn operation_key(commit_and_policy: &str, event: &str, args: &[String], command: &str) -> String {
     let called: Vec<&str> = std::iter::once(event).chain(args.iter().map(String::as_str)).chain(["\u{1}", ""]).collect();
-    let digest: String = Sha256::digest(called.join("\0").as_bytes()).iter().take(8).map(|byte| format!("{byte:02x}")).collect();
+    let digest: String = lower_hex(&Sha256::digest(called.join("\0").as_bytes())[..8]);
     format!("{commit_and_policy}:{digest}:{command}")
 }
 

@@ -7,7 +7,8 @@ use crate::history::reads::ObjectReads;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::program_text::decoded_text;
 
-use crate::merge::{Unread, first_chars};
+use crate::merge::Unread;
+use saw_utils::characters::first_characters;
 
 /// The limits on what the git-history matcher checks and reads, main's values by default.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,7 +85,7 @@ impl ReadBudget {
 /// each file's text by path in the order listed; a submodule or a folder has none. Returns what
 /// could not be read when git could not read one or they are more than the budget covers.
 pub fn read_versions(reads: &dyn ObjectReads, treeish: &str, paths: Option<&[SurrogateText]>, limits: &Limits, budget: &ReadBudget) -> Result<Vec<(SurrogateText, String)>, Unread> {
-    let subject = format!("the files of {}", first_chars(treeish, 12));
+    let subject = format!("the files of {}", first_characters(treeish, 12));
     let Some(held) = reads.entries_at(treeish, paths) else { return Err(Unread(subject)) };
     let blobs: Vec<(SurrogateText, String)> = held.into_iter().filter(|(_, entry)| entry.is_blob()).map(|(path, entry)| (path, entry.oid)).collect();
     if blobs.len() > limits.parent_files {

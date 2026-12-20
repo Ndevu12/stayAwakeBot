@@ -1,13 +1,13 @@
 //! Says why a path named on the command line gave nothing to scan, as main's `_why_nothing_at`
 //! says it.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::may_execute;
 use saw_platform::sandbox::paths::expand_user;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
+use saw_platform::files::presence::anything_at;
 
 /// The most characters of a path a reason quotes.
 const SHOWN_PATH_LIMIT: usize = 4096;
@@ -20,10 +20,10 @@ pub fn why_nothing_at(pattern: &str, home: &Path) -> String {
         return format!("{shown} matched nothing");
     }
     let mut folder = parent_of(&expand_user(pattern, home));
-    while !lexists(&folder) && folder != parent_of(&folder) {
+    while !anything_at(&folder) && folder != parent_of(&folder) {
         folder = parent_of(&folder);
     }
-    if lexists(&folder) && !may_execute(&folder) {
+    if anything_at(&folder) && !may_execute(&folder) {
         let inside = plain(&SurrogateText::from(folder.to_string_lossy().as_ref()), SHOWN_PATH_LIMIT);
         return format!("{shown} is inside {inside}, which this account cannot open");
     }
@@ -39,9 +39,4 @@ fn parent_of(path: &Path) -> PathBuf {
         None if path.as_os_str().is_empty() => PathBuf::from("."),
         None => path.to_path_buf(),
     }
-}
-
-/// Tell whether anything is at a path, a broken link included. Takes the path. Returns the answer.
-fn lexists(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok()
 }

@@ -5,10 +5,7 @@ use super::escapes::backreference;
 use super::reader::{Reader, Token};
 use super::{Flags, Node, State};
 use crate::patterns::PatternError;
-
-fn invalid(what: &str) -> PatternError {
-    PatternError::Invalid(what.to_string())
-}
+use super::invalid;
 
 /// Read a flag letter. Takes the letter. Returns the flag, or why the engine refuses it.
 fn flag(letter: char) -> Result<Option<Flags>, PatternError> {

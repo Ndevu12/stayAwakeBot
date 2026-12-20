@@ -8,7 +8,8 @@ use crate::history::reads::ObjectReads;
 use saw_utils::characters::{casefold, is_space};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::merge::{Limits, ReadBudget, Unread, first_chars, read_versions};
+use crate::merge::{Limits, ReadBudget, Unread, read_versions};
+use saw_utils::characters::first_characters;
 
 /// The files a question is asked about: each path it accepts, or None for every file. A name that
 /// holds bytes that are not UTF-8 is asked with each such byte as U+FFFD: a file glob reads that as
@@ -131,7 +132,7 @@ impl<'a> ParentsWrote<'a> {
                 Some(paths) => paths,
                 None => {
                     let Some(listed) = self.reads.entries_at(&parent, None) else {
-                        return Err(Unread(format!("the files of {}", first_chars(&parent, 12))));
+                        return Err(Unread(format!("the files of {}", first_characters(&parent, 12))));
                     };
                     let mut every: Vec<SurrogateText> = listed.into_iter().map(|(path, _)| path).collect();
                     every.sort_by_cached_key(SurrogateText::code_points);
@@ -140,7 +141,7 @@ impl<'a> ParentsWrote<'a> {
             };
             let chosen: Vec<SurrogateText> = paths.into_iter().filter(|path| scope.is_none_or(|accepts| accepts(&path.with_surrogates_replaced()))).collect();
             if texts.len() + chosen.len() > self.limits.parent_files {
-                return Err(Unread(format!("the files {} changed", first_chars(&parent, 12))));
+                return Err(Unread(format!("the files {} changed", first_characters(&parent, 12))));
             }
             texts.extend(read_versions(self.reads, &parent, Some(&chosen), self.limits, self.budget)?.into_iter().map(|(_, text)| text));
         }
@@ -160,7 +161,7 @@ fn changed_since_merge_base(reads: &dyn ObjectReads, parents: &[String]) -> Resu
             continue;
         }
         let Some(paths) = reads.changed_paths(&base, parent, "AM") else {
-            return Err(Unread(format!("what {} changes", first_chars(parent, 12))));
+            return Err(Unread(format!("what {} changes", first_characters(parent, 12))));
         };
         changed.push((parent.clone(), Some(paths.into_iter().collect())));
     }

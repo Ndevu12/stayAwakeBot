@@ -16,6 +16,7 @@ mod glob;
 #[cfg(any(unix, windows))]
 mod marked_beside;
 mod path_glob;
+mod path_forms;
 mod permission_bits;
 pub mod presence;
 pub mod storage_reads;
@@ -38,10 +39,11 @@ pub use glob::glob;
 #[cfg(any(unix, windows))]
 pub use marked_beside::marked_beside;
 pub use path_glob::glob_under;
+pub use path_forms::{file_name_lossy, path_of_bytes, path_of_bytes_lossy};
 pub use permission_bits::permission_bits;
-pub use same_place::same_place;
+pub use same_place::{same_file, same_place};
 pub use top_down::{walk_folders, walk_tree};
-pub use walk::{walk, LinkMet, Walk};
+pub use walk::{relative_or_whole, walk, LinkMet, Walk};
 pub use windows::{windows, Window};
 #[cfg(any(unix, windows))]
 pub use path_text::{path_of_text, path_text};

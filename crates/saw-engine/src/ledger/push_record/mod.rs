@@ -14,6 +14,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
 
 use crate::policy::PolicyFingerprint;
+use saw_utils::encodings::hex::lower_hex;
 
 pub use loading::Loaded;
 pub use crate::ledger::record_file::{LoadProblem, MAX_RECORD_NESTING, UnreadableRecord};
@@ -32,7 +33,7 @@ pub fn version_key(path: &SurrogateText, oid: &SurrogateText) -> Option<String> 
     bytes.push(0);
     bytes.extend_from_slice(oid.as_str()?.as_bytes());
     let digest = Sha256::digest(&bytes);
-    Some(digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()[..40].to_string())
+    Some(lower_hex(&digest)[..40].to_string())
 }
 
 /// The verified versions and the versions still to read, for one repository.

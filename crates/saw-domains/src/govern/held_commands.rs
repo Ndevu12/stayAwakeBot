@@ -18,6 +18,7 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use sha2::{Digest, Sha256};
+use saw_utils::encodings::hex::lower_hex;
 
 const VERSION: i64 = 1;
 const MOST_BYTES: u64 = 64 << 10;
@@ -101,7 +102,7 @@ pub fn clear(environment: &Environment, git: &Git, folder: &Path, held: &HeldCom
 /// byte for byte.
 pub fn folder_key(folder: &Path) -> String {
     let digest = Sha256::digest(folder.as_os_str().as_encoded_bytes());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()[..KEY_LENGTH].to_string()
+    lower_hex(&digest)[..KEY_LENGTH].to_string()
 }
 
 /// Keep the command of an update saw held and offers to let in, replacing the repository's earlier

@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use crate::history::reads::AddedHunk;
-use crate::merge::first_chars;
+use saw_utils::characters::first_characters;
+use saw_utils::characters::is_ascii_name_char;
 
 /// How the reason of a conflicted path whose resolution wrote lines of its own starts.
 pub const RESOLUTION_WROTE_PREFIX: &str = "conflict resolution wrote";
@@ -46,11 +47,6 @@ fn without_space(line: &str) -> String {
     line.chars().filter(|ch| !ch.is_whitespace()).collect()
 }
 
-/// Tell whether a character continues a name.
-fn in_name(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || ch == '_' || ch == '$'
-}
-
 /// Split text into its pieces: quoted strings, numbers and names.
 fn pieces(text: &str) -> BTreeSet<String> {
     let chars: Vec<char> = text.chars().collect();
@@ -68,7 +64,7 @@ fn pieces(text: &str) -> BTreeSet<String> {
             let run = chars[at..].iter().position(|ch| !(ch.is_alphanumeric() || *ch == '_' || *ch == '.')).map_or(chars.len(), |length| at + length);
             Some(run - chars[at..run].iter().rev().take_while(|ch| **ch == '.').count())
         } else if ch.is_ascii_alphabetic() || ch == '_' || ch == '$' {
-            Some(chars[at..].iter().position(|ch| !in_name(*ch)).map_or(chars.len(), |length| at + length))
+            Some(chars[at..].iter().position(|ch| !is_ascii_name_char(*ch)).map_or(chars.len(), |length| at + length))
         } else {
             None
         };
@@ -130,7 +126,7 @@ pub fn resolution_reason(texts: &ConflictTexts<'_>, hunks: &[AddedHunk]) -> Opti
             if held_by_a_side.contains(&bare) {
                 continue;
             }
-            let shown = first_chars(line.trim(), MOST_CHARS_SHOWN).to_string();
+            let shown = first_characters(line.trim(), MOST_CHARS_SHOWN).to_string();
             let written = match owner {
                 None if conflicts.iter().any(|conflict| conflict.lines.contains(&bare)) => continue,
                 None => Written::OutsideEveryConflict(shown),

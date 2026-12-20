@@ -8,15 +8,15 @@ use saw_utils::characters::is_space;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::github_workflow::jobs_by_id;
-use saw_utils::patterns::{Pattern, PatternError};
+use saw_utils::patterns::Pattern;
 use saw_utils::yaml;
 
 pub use saw_model::gate::Pin;
 
 use super::config::grade_config;
 use super::jobs::{triggers_on_a_change, WorkflowJobs};
+use saw_utils::patterns::Compiled;
 
-type Compiled = LazyLock<Result<Pattern, PatternError>>;
 
 static SAW_GUARD_USES: Compiled = LazyLock::new(|| Pattern::new(r"(?i)^Ndevu12/SAW_GUARD@(?P<ref>\S+?)\s*(?:#.*)?$"));
 static COMMIT_SHA: Compiled = LazyLock::new(|| Pattern::new(r"(?i)^[0-9a-f]{40}$"));

@@ -8,6 +8,7 @@ use crate::object_batch::batch_objects;
 use crate::calls::CAT_FILE_BATCH;
 use crate::own_view::OwnView;
 use crate::stored::EntryType;
+use saw_utils::encodings::hex::lower_hex;
 
 /// One entry of a tree: its mode, its name and the id it points at.
 pub type TreeEntry = (Vec<u8>, Vec<u8>, String);
@@ -46,7 +47,7 @@ pub fn tree_entries(body: &[u8], id_bytes: usize) -> (Vec<TreeEntry>, bool) {
         if nul + 1 + id_bytes > body.len() {
             break;
         }
-        let id: String = body[nul + 1..nul + 1 + id_bytes].iter().map(|byte| format!("{byte:02x}")).collect();
+        let id: String = lower_hex(&body[nul + 1..nul + 1 + id_bytes]);
         entries.push((body[at..space].to_vec(), body[space + 1..nul].to_vec(), id));
         at = nul + 1 + id_bytes;
     }

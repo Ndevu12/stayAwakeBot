@@ -15,6 +15,7 @@ mod serialization;
 mod shared;
 mod times;
 mod whole_number;
+mod listed_names;
 
 pub use document::{Document, documents_in_memory};
 pub use shared::{Element, Shared};
@@ -51,6 +52,11 @@ impl Value {
     /// Build a mapping. Takes its entries. Returns the value.
     pub fn map(entries: Vec<(Value, Value)>) -> Value {
         Value::Map(Shared::filled(entries))
+    }
+
+    /// Build text from Rust text.
+    pub fn plain_text(text: &str) -> Value {
+        Value::Text(text.to_string())
     }
 
     /// Build text. Takes it. Returns the value, text with surrogates when Rust text cannot hold it.

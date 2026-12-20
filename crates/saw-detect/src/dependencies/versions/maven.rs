@@ -6,8 +6,9 @@ use saw_utils::characters::lowercase_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::numbers::UnboundedInt;
 
-use super::whole_numbers::{all_digits, digit_and_letter_runs, replaced, stripped, whole_number};
+use super::whole_numbers::{all_digits, digit_and_letter_runs, whole_number};
 use super::{VersionError, VersionOrder};
+use saw_utils::program_text::stripped;
 
 const RANK_OF_EACH_QUALIFIER: [(&str, i8); 14] = [
     ("alpha", -5),
@@ -45,7 +46,7 @@ impl VersionOrder for MavenOrder {
     type Key = MavenItems;
 
     fn key(&self, version: &SurrogateText) -> Result<Option<MavenItems>, VersionError> {
-        let text = lowercase_text(stripped(&replaced(version)));
+        let text = lowercase_text(stripped(&version.as_replaced_str()));
         let mut items = Vec::new();
         for run in digit_and_letter_runs(&text)? {
             items.push(if all_digits(run) { MavenItem::Number(whole_number(run)?) } else { MavenItem::Qualifier(run.to_string()) });

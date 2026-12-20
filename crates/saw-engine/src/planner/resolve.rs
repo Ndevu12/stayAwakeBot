@@ -11,8 +11,8 @@ use saw_utils::patterns::PatternError;
 use super::LocalPlanner;
 use super::discovery::Discovered;
 use super::named::{asked_about, sensitive_destination, was_asked_about};
-use super::repository::lexists;
 use super::target::{PlannedTarget, TargetKind};
+use saw_platform::files::presence::anything_at;
 
 /// The local targets a request names, and the folders a walk could not list that no path of the
 /// request names.
@@ -64,7 +64,7 @@ impl LocalPlanner<'_> {
     /// for a sensitive place stopped.
     fn targets_of(&self, pattern: &str, unsearched: &mut Vec<PathBuf>) -> Result<Vec<PlannedTarget>, PatternError> {
         let named = tidy(expand_user(pattern, &self.home));
-        if !lexists(&named) && glob(&named.to_string_lossy()).is_empty() {
+        if !anything_at(&named) && glob(&named.to_string_lossy()).is_empty() {
             return Ok(Vec::new());
         }
         let shape = Shape::of(&named);

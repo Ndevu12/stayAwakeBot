@@ -43,8 +43,3 @@ impl LocalPlanner<'_> {
 pub(super) fn holds_git(folder: &Path) -> bool {
     fs::metadata(folder.join(".git")).is_ok()
 }
-
-/// Tell whether anything is at a path, a broken link included. Takes the path. Returns the answer.
-pub(super) fn lexists(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok()
-}

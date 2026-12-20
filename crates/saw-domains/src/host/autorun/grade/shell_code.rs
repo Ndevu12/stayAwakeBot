@@ -5,7 +5,8 @@ use saw_utils::encodings::surrogate_text::SurrogateStr;
 use saw_utils::invocation::{is_shell_code_flag, program_index, POSIX_SHELLS, SYSTEM_BIN_DIRS};
 
 use super::super::entry::AutorunEntry;
-use super::words::{as_words, name_of, split_command};
+use super::words::{as_words, name_of};
+use saw_utils::shell_words::command_words;
 
 const SHELL_VALUE_OPTIONS: [&str; 4] = ["-o", "+o", "--rcfile", "--init-file"];
 const EXTRA_C_FLAG_SHELLS: [&str; 13] =
@@ -36,7 +37,7 @@ pub fn shell_code_args(argv: &[String]) -> Vec<String> {
     }
     for (n, arg) in argv.iter().enumerate().take(last) {
         if (arg == "-S" || arg == "--split-string") && name_of(&argv[(n + argv.len() - 1) % argv.len()]) == "env" {
-            code.extend(shell_code_args(&split_command(&argv[n + 1])));
+            code.extend(shell_code_args(&command_words(&argv[n + 1])));
         }
     }
     code
@@ -93,7 +94,7 @@ pub fn command_argvs(entry: &AutorunEntry) -> Vec<Vec<String>> {
         candidates.push(entry.argv.clone());
     }
     if !entry.argv_is_exact {
-        candidates.extend(entry.shell_lines.iter().map(|line| split_command(line)));
+        candidates.extend(entry.shell_lines.iter().map(|line| command_words(line)));
     }
     let mut out: Vec<Vec<String>> = Vec::new();
     for candidate in candidates {

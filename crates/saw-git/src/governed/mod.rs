@@ -92,8 +92,3 @@ fn state_bytes(path: &Path) -> Option<Vec<u8>> {
 fn small_text(path: &Path) -> String {
     regular_file(path, SMALL_TEXT_BYTES).map(|data| String::from_utf8_lossy(&data).into_owned()).unwrap_or_default()
 }
-
-/// Tell whether anything is at a path, a link included.
-pub(crate) fn exists_at(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok()
-}

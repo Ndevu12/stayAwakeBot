@@ -35,11 +35,6 @@ impl ObjectHasher {
     }
 }
 
-/// Write bytes as lowercase hexadecimal.
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 /// A running SHA-1 hash, the one git's sha1 object format names objects with.
 pub struct Sha1 {
     state: [u32; 5],

@@ -17,13 +17,10 @@ use windows_sys::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, SetFileA
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 use super::access_list::{self, AccessEntry};
-
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain(std::iter::once(0)).collect()
-}
+use crate::os_text::wide_nul_ended;
 
 pub(super) fn clear_read_only(path: &str) {
-    let name = wide(path);
+    let name = wide_nul_ended(path);
     // SAFETY: `name` is NUL-terminated and outlives the call.
     unsafe { SetFileAttributesW(name.as_ptr(), FILE_ATTRIBUTE_DIRECTORY) };
 }

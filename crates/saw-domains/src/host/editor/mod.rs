@@ -19,8 +19,8 @@ use crate::host::models::{could_not_read, HygieneIssue};
 use crate::host::outcome::CheckStopped;
 
 pub use settings::{setting_for, Setting, AUTO_APPROVE, EDITORS_NOT_EXAMINED_ID, SETTING_FOR};
+use saw_utils::patterns::Compiled;
 
-type Compiled = LazyLock<Result<Pattern, PatternError>>;
 
 static AUTOMATIC_TASKS_VALUE: Compiled = LazyLock::new(|| Pattern::new(r#""task\.allowAutomaticTasks"\s*:\s*"([^"]+)""#));
 static TRUST_TURNED_OFF: Compiled = LazyLock::new(|| Pattern::new(r#""security\.workspace\.trust\.enabled"\s*:\s*false"#));

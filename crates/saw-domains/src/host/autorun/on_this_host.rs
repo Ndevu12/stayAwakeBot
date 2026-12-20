@@ -18,7 +18,7 @@ use super::provenance::{attribute, Attribution, Machine, PathClass, SawsOwn};
 use super::surface::{enumerate_entries, user_persistence_dirs, SurfacePlaces};
 use super::windows::{self, command_shapes, SystemRegistry, WindowsReaders};
 use super::{check_autorun, AutorunSources};
-use crate::host::agents::grading::pattern_stopped;
+use crate::host::outcome::pattern_stopped;
 use crate::host::models::HygieneIssue;
 use crate::host::outcome::CheckStopped;
 

@@ -18,6 +18,7 @@ pub use downloads::{
     FETCH_OR_DECODE_THEN_RUN, feeds_a_download_to_a_runner, fetches_or_decodes_then_runs, runs_downloaded_or_decoded_code, split_quotes_joined,
 };
 use stages::inline;
+use saw_utils::patterns::compiled;
 
 /// The shells, and the words that run a file in the current shell.
 pub const SHELLS: [&str; 17] = ["sh", "bash", "zsh", "dash", "ksh", "mksh", "ash", "fish", "tcsh", "csh", "yash", "rbash", "pwsh", "powershell", "cmd", "source", "."];
@@ -41,11 +42,6 @@ static VERSIONED: LazyLock<Result<Pattern, PatternError>> =
     LazyLock::new(|| Pattern::new(r"^(python|pypy|perl|ruby|php|lua|luajit|node|tclsh|bash|zsh|ksh|pwsh)[\d.]*(?:\.exe)?$"));
 static SHELL_SYNTAX: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"[$`\\\n\r;|&<>(){}\[\]*?!#]"));
 static POSITIONAL: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"(?<![\w$])\$[0-9@*](?![\w{(])"));
-
-/// Give a compiled pattern. Takes its lazily compiled form. Returns it, or why it does not compile.
-pub(crate) fn compiled(pattern: &'static LazyLock<Result<Pattern, PatternError>>) -> Result<&'static Pattern, PatternError> {
-    pattern.as_ref().map_err(Clone::clone)
-}
 
 /// Split a command line into shell words, each operator a word of its own and each newline a `;`.
 /// Takes the text. Returns the words, None for a line that does not split, or why a search stopped.

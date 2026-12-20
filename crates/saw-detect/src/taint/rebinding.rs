@@ -6,7 +6,8 @@ use std::sync::LazyLock;
 use saw_utils::characters::{is_alnum, is_space};
 use saw_utils::patterns::{Pattern, PatternError};
 
-use super::text_places::{Compiled, before_chars, compiled};
+use super::text_places::before_chars;
+use saw_utils::patterns::{Compiled, compiled};
 
 static PARAMS_THEN_BODY: Compiled = LazyLock::new(|| Pattern::new(r"\(([^)\n]{0,120})\)\s*(?:=>|\{)"));
 /// The words that open a condition, whose parentheses bind nothing.

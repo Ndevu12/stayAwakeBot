@@ -12,6 +12,7 @@ use super::as_written::bytes_as_written;
 use super::stored::{file_entries, read_blobs};
 use crate::attributes::regular_file;
 use crate::Git;
+use saw_utils::encodings::hex::lower_hex;
 
 const LARGEST_BATCHED_BLOB: u64 = 16 << 20;
 
@@ -91,7 +92,7 @@ pub fn native(name: &[u8]) -> Option<PathBuf> {
 
 /// Write the sha256 of some bytes in lower-case hex.
 pub fn hex_sha256(data: &[u8]) -> String {
-    Sha256::digest(data).iter().map(|byte| format!("{byte:02x}")).collect()
+    lower_hex(&Sha256::digest(data))
 }
 
 /// Write the files into folders. The first holds every name it can. Each further one holds names

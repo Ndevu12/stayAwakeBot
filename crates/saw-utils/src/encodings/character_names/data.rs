@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
+use crate::encodings::hex::hex_code_point;
 
 const DATA: &str = include_str!("../../../data/character_names.txt");
 
@@ -39,15 +40,10 @@ pub(super) fn names() -> &'static Names {
     &NAMES
 }
 
-/// Read a hex code point. Takes the field. Returns the code point, or why it is not one.
-fn code(field: &str) -> Result<u32, String> {
-    u32::from_str_radix(field, 16).ok().filter(|code| *code < 0x11_0000).ok_or_else(|| format!("a bad code point {field:?}"))
-}
-
 /// Add a name or alias of one character. Takes the names, the hex code point and the name. Returns
 /// nothing, or why the entry is bad.
 fn add_exact(names: &mut Names, field: &str, name: &'static str) -> Result<(), String> {
-    let found = char::from_u32(code(field)?).ok_or_else(|| format!("a surrogate named {name:?}"))?;
+    let found = char::from_u32(hex_code_point(field)?).ok_or_else(|| format!("a surrogate named {name:?}"))?;
     match names.exact.insert(name, found) {
         None => Ok(()),
         Some(_) => Err(format!("the name {name:?} twice")),
@@ -80,7 +76,7 @@ fn read_header_line(names: &mut Names, line: &'static str) -> Result<bool, Strin
         "python" | "unicode" => {}
         "hangul" => {
             let (first, last) = rest.split_once(' ').ok_or_else(bad)?;
-            (names.hangul.first, names.hangul.last) = (code(first)?, code(last)?);
+            (names.hangul.first, names.hangul.last) = (hex_code_point(first)?, hex_code_point(last)?);
         }
         "jamo" => {
             let mut fields = rest.splitn(3, ' ');
@@ -91,7 +87,7 @@ fn read_header_line(names: &mut Names, line: &'static str) -> Result<bool, Strin
             let mut fields = rest.splitn(3, ' ');
             let (first, last, prefix) = (fields.next(), fields.next(), fields.next());
             let (Some(first), Some(last), Some(prefix)) = (first, last, prefix) else { return Err(bad()) };
-            let (first, last) = (code(first)?, code(last)?);
+            let (first, last) = (hex_code_point(first)?, hex_code_point(last)?);
             if first > last {
                 return Err(bad());
             }
