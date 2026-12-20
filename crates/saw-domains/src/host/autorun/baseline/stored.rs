@@ -17,6 +17,7 @@ use sha2::{Digest, Sha256};
 use super::super::entry::{is_location, AutorunEntry, DirectoryListing};
 use super::next_state::next_state;
 use super::{Baseline, BaselineStatus, BaselineStore, Seen};
+use saw_utils::encodings::hex::lower_hex;
 
 /// The version of the baseline format written.
 pub const VERSION: i64 = 2;
@@ -106,7 +107,7 @@ fn write_file(path: &Path, bytes: &[u8]) -> bool {
 /// both. Returns the hex digest, or None for a value JSON cannot write.
 pub fn self_hash(entries: &Value, removed: &Value) -> Option<String> {
     let both = Value::map(vec![(text("entries"), sorted_keys(entries)), (text("removed"), sorted_keys(removed))]);
-    Some(hex(&Sha256::digest(dumps(&both)?.as_bytes())))
+    Some(lower_hex(&Sha256::digest(dumps(&both)?.as_bytes())))
 }
 
 /// Read a snapshot in the version-1 format, whose rows are bare digests. Takes its entries and
@@ -116,7 +117,7 @@ fn restored_from_version_1(entries: &Value, stamp: &Value) -> Baseline {
     if rows.iter().any(|(_, row)| row.to_surrogate_text().is_none()) {
         return Baseline::with_status(BaselineStatus::Tampered);
     }
-    let expected = dumps(&sorted_keys(entries)).map(|written| hex(&Sha256::digest(written.as_bytes())));
+    let expected = dumps(&sorted_keys(entries)).map(|written| lower_hex(&Sha256::digest(written.as_bytes())));
     if expected.is_none() || stamp.as_text() != expected.as_deref() {
         return Baseline::with_status(BaselineStatus::Tampered);
     }
@@ -148,10 +149,6 @@ fn text(value: &str) -> Value {
 
 fn key_text(key: &Value) -> SurrogateText {
     key.to_surrogate_text().unwrap_or_else(|| SurrogateText::from(""))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Tell whether a value equals a whole number by Python's `==`, a bool counting 0 or 1. Takes the value and the number. Returns the answer.

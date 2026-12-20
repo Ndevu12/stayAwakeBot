@@ -11,8 +11,9 @@ use saw_platform::sandbox::write::{self, AtALink, Mode};
 use saw_utils::json::writing::{to_string, Style};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use saw_platform::files::presence::{anything_at, is_link};
+use saw_utils::encodings::hex::lower_hex;
 
-use super::{is_link, lexists};
 
 /// The largest file whose digest the record carries.
 const LARGEST_DIGESTED_FILE: u64 = 64 << 20;
@@ -58,7 +59,7 @@ pub fn set_aside(path: &Path, environment: &Environment) -> Option<PathBuf> {
     write::replace(&folder.join("origin.json"), text.as_bytes(), Mode::AsAPlainWrite, AtALink::FollowTrusted).ok()?;
     let kept = write::new_folder(&folder, "kept", 0o777, 1).ok()?;
     write::move_into(path, &kept, &name).ok()?;
-    (lexists(&kept.join(&name)) && !lexists(path)).then_some(folder)
+    (anything_at(&kept.join(&name)) && !anything_at(path)).then_some(folder)
 }
 
 /// Reduce a name to letters, digits, dot, dash and underscore, at most 64 long.
@@ -74,7 +75,7 @@ fn digest_file(path: &Path, found: &Metadata) -> Option<String> {
         return None;
     }
     let bytes = fs::read(path).ok()?;
-    let digest: String = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+    let digest: String = lower_hex(&Sha256::digest(&bytes));
     Some(format!("{digest}:{}", bytes.len()))
 }
 

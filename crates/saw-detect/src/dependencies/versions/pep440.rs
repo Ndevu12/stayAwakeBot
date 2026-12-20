@@ -11,8 +11,9 @@ use saw_utils::text_forms::quoted_text;
 
 use crate::dependencies::advisories::raised::Raised;
 
-use super::whole_numbers::{replaced, stripped, whole_number};
+use super::whole_numbers::whole_number;
 use super::{VersionError, VersionOrder};
+use saw_utils::program_text::stripped;
 
 const VERSION_FORM: &str = concat!(
     r"^\s*v?",
@@ -58,7 +59,7 @@ impl VersionOrder for Pep440Order {
     type Key = Pep440Key;
 
     fn key(&self, version: &SurrogateText) -> Result<Option<Pep440Key>, VersionError> {
-        let text = lowercase_text(stripped(&replaced(version)));
+        let text = lowercase_text(stripped(&version.as_replaced_str()));
         let pattern = VERSION_PATTERN.as_ref().map_err(Clone::clone)?;
         let Some(found) = pattern.match_at(&text, 0)? else { return Ok(None) };
         let epoch = found.group(EPOCH).map_or(Ok(UnboundedInt::default()), whole_number)?;

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use super::super::command::ReplayedCommand;
 use super::super::listings::refs_listed;
 use super::super::locate::Location;
-use super::super::{LARGEST_STATE_FILE, PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, exists_at, fed, state_bytes, succeeded, text_of};
+use super::super::{LARGEST_STATE_FILE, PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, fed, state_bytes, succeeded, text_of};
 use super::{REFS_NOT_COPIED, in_the_commands_repository};
 use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
 use crate::calls::{
@@ -17,6 +17,7 @@ use crate::calls::{
     UPDATE_REFS_IN_A_COPY,
 };
 use crate::{Git, Request};
+use saw_platform::files::presence::anything_at;
 
 const MOST_SHALLOW_BYTES: u64 = 64 << 20;
 const LARGEST_LOGS: u64 = 64 << 20;
@@ -75,7 +76,7 @@ fn copy_state(location: &Location, bare: &Path) -> io::Result<Vec<(String, Optio
         }
     }
     for name in STATE_FOLDERS {
-        if exists_at(&location.git_dir.join(name)) {
+        if anything_at(&location.git_dir.join(name)) {
             state.push((name.to_string(), None));
         }
     }

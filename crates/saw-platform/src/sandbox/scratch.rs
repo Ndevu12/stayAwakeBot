@@ -4,12 +4,16 @@ use std::fs::{self, DirBuilder, OpenOptions};
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::env::Environment;
+use crate::files::storage_reads::{StorageReads, SystemStorage};
 
 mod destination;
+#[cfg(unix)]
+pub mod disk_runs;
+mod off_memory;
 mod on_a_filesystem;
 
 pub use destination::Destination;
@@ -24,12 +28,18 @@ struct Area {
     purpose: String,
     teardown: Option<Teardown>,
     kept: bool,
+    /// The lock the run holds on a disk run folder until the area is removed.
+    #[allow(dead_code)]
+    lock: Option<std::fs::File>,
 }
 
 /// One run's folder and the areas it made in it.
 pub struct Scratch {
     temp: PathBuf,
     kept_reports: PathBuf,
+    disk_folder: Option<PathBuf>,
+    storage: Arc<dyn StorageReads>,
+    disk_folder_swept: std::sync::atomic::AtomicBool,
     root: Mutex<Option<PathBuf>>,
     areas: Mutex<Vec<Area>>,
 }
@@ -102,7 +112,22 @@ impl Scratch {
     /// Make an empty run. Takes the system's temporary folder and the folder saw keeps what it gives
     /// the operator in. Returns the run.
     pub fn new(temp: PathBuf, kept_reports: PathBuf) -> Scratch {
-        Scratch { temp, kept_reports, root: Mutex::new(None), areas: Mutex::new(Vec::new()) }
+        Scratch { temp, kept_reports, disk_folder: None, storage: Arc::new(SystemStorage), disk_folder_swept: AtomicBool::new(false), root: Mutex::new(None), areas: Mutex::new(Vec::new()) }
+    }
+
+    /// Make large folders in a folder of saw's own on disk when the temporary folder keeps files in memory.
+    pub fn with_disk_folder(self, disk_folder: PathBuf) -> Scratch {
+        Scratch { disk_folder: Some(disk_folder), ..self }
+    }
+
+    /// Read the storage through a stand-in for the system.
+    pub fn reading_storage_with(self, storage: Arc<dyn StorageReads>) -> Scratch {
+        Scratch { storage, ..self }
+    }
+
+    /// Give what reads the room the run's folders have.
+    pub fn storage(&self) -> &dyn StorageReads {
+        self.storage.as_ref()
     }
 
     /// Return the folder this run puts everything under, making it on first use.
@@ -148,7 +173,7 @@ impl Scratch {
     /// the path.
     pub fn new_dir(&self, purpose: &str, teardown: Option<Teardown>) -> io::Result<PathBuf> {
         let made = make_unique_folder(&self.base(&[&slug(purpose)])?, "tmp")?;
-        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown, kept: false });
+        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown, kept: false, lock: None });
         Ok(made)
     }
 
@@ -158,7 +183,7 @@ impl Scratch {
         let base = self.kept_reports.join(slug(purpose));
         make_private_folder_in_place(&base)?;
         let made = make_unique_folder(&base, &local_stamp())?;
-        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: true });
+        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: true, lock: None });
         Ok(made)
     }
 
@@ -178,7 +203,7 @@ impl Scratch {
                 Ok(_) => {
                     #[cfg(unix)]
                     fs::set_permissions(&candidate, std::os::unix::fs::PermissionsExt::from_mode(mode))?;
-                    self.hold(Area { path: candidate.clone(), purpose: purpose.to_string(), teardown: None, kept: false });
+                    self.hold(Area { path: candidate.clone(), purpose: purpose.to_string(), teardown: None, kept: false, lock: None });
                     return Ok(candidate);
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,

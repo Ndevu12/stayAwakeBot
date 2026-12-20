@@ -12,31 +12,31 @@ use saw_utils::patterns::{Pattern, PatternError};
 use super::text::stripped;
 use crate::host::autorun::entry::{AutorunEntry, WINDOWS_LOCATIONS, WINDOWS_WMI_CONSUMER};
 use crate::host::autorun::provenance::{classify_path, PathClass};
+use saw_utils::patterns::Compiled;
 
-type CompiledShape = LazyLock<Result<Pattern, PatternError>>;
 
 const FETCHERS: &str = r"(?:\biwr\b|\birm\b|invoke-webrequest|invoke-restmethod|downloadstring|net\.webclient)";
 
-static ENCODED_POWERSHELL: CompiledShape = LazyLock::new(|| {
+static ENCODED_POWERSHELL: Compiled = LazyLock::new(|| {
     Pattern::ignoring_case(r"\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*\s[-/]e(?:nc?|ncodedcommand|ncoded|c)?\s+[A-Za-z0-9+/=]{16,}")
 });
-static DOWNLOAD_AND_RUN: CompiledShape = LazyLock::new(|| {
+static DOWNLOAD_AND_RUN: Compiled = LazyLock::new(|| {
     Pattern::ignoring_case(&format!(
         r"(?:\biex\b|invoke-expression)[^\n]*{FETCHERS}|{FETCHERS}[^\n]*(?:\|\s*iex\b|invoke-expression)"
     ))
 });
-static MSHTA_SCRIPT: CompiledShape =
+static MSHTA_SCRIPT: Compiled =
     LazyLock::new(|| Pattern::ignoring_case(r#"\bmshta(?:\.exe)?\b\s+["']?(?:https?:|javascript:|vbscript:)"#));
-static RUNDLL32_SCRIPT: CompiledShape = LazyLock::new(|| Pattern::ignoring_case(r"\brundll32(?:\.exe)?\b[^\n]*javascript:"));
-static REGSVR32_REMOTE: CompiledShape =
+static RUNDLL32_SCRIPT: Compiled = LazyLock::new(|| Pattern::ignoring_case(r"\brundll32(?:\.exe)?\b[^\n]*javascript:"));
+static REGSVR32_REMOTE: Compiled =
     LazyLock::new(|| Pattern::ignoring_case(r#"\bregsvr32(?:\.exe)?\b[^\n]*/i:\s*["']?https?:"#));
-static CERTUTIL_DOWNLOAD: CompiledShape = LazyLock::new(|| Pattern::ignoring_case(r"\bcertutil(?:\.exe)?\b[^\n]*-urlcache[^\n]*https?:"));
-static BITSADMIN_DOWNLOAD: CompiledShape = LazyLock::new(|| Pattern::ignoring_case(r"\bbitsadmin(?:\.exe)?\b[^\n]*/transfer\b"));
-static RUNNERS: CompiledShape = LazyLock::new(|| {
+static CERTUTIL_DOWNLOAD: Compiled = LazyLock::new(|| Pattern::ignoring_case(r"\bcertutil(?:\.exe)?\b[^\n]*-urlcache[^\n]*https?:"));
+static BITSADMIN_DOWNLOAD: Compiled = LazyLock::new(|| Pattern::ignoring_case(r"\bbitsadmin(?:\.exe)?\b[^\n]*/transfer\b"));
+static RUNNERS: Compiled = LazyLock::new(|| {
     Pattern::ignoring_case(r"(?:^|[\\/])(?:wscript|cscript|mshta|powershell|pwsh|cmd|node|python[0-9.]*|rundll32|regsvr32)(?:\.exe)?$")
 });
 
-const SHAPES: [(&CompiledShape, &str); 7] = [
+const SHAPES: [(&Compiled, &str); 7] = [
     (&ENCODED_POWERSHELL, "runs an encoded PowerShell command"),
     (&DOWNLOAD_AND_RUN, "downloads code and runs it"),
     (&MSHTA_SCRIPT, "runs a script through mshta"),
@@ -46,7 +46,7 @@ const SHAPES: [(&CompiledShape, &str); 7] = [
     (&BITSADMIN_DOWNLOAD, "downloads a file through bitsadmin"),
 ];
 
-fn compiled(pattern: &'static CompiledShape) -> Result<&'static Pattern, PatternError> {
+fn compiled(pattern: &'static Compiled) -> Result<&'static Pattern, PatternError> {
     pattern.as_ref().map_err(Clone::clone)
 }
 

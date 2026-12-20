@@ -139,6 +139,24 @@ impl Git {
     }
 }
 
+/// Answers one git read.
+pub trait AnswersReads {
+    /// Answer one read.
+    fn answer_read(&self, call: &Call) -> Answer;
+}
+
+impl AnswersReads for Git {
+    fn answer_read(&self, call: &Call) -> Answer {
+        self.answer(call)
+    }
+}
+
+impl AnswersReads for Runner {
+    fn answer_read(&self, call: &Call) -> Answer {
+        run_one(self, call).0
+    }
+}
+
 /// Run one read through its registered call, giving its answer and, for a read that did not finish
 /// in time, the line that names it.
 fn run_one(runner: &Runner, call: &Call) -> (Answer, Option<String>) {

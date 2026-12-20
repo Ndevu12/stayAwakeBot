@@ -4,8 +4,8 @@
 use std::sync::LazyLock;
 
 use saw_utils::patterns::Pattern;
+use saw_utils::patterns::Compiled;
 
-use crate::taint::text_places::Compiled;
 
 /// A reference to the home folder.
 pub(super) const HOME: &str = concat!(

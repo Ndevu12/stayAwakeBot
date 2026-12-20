@@ -16,6 +16,7 @@ use super::iso_time::Now;
 use super::manifest::{FILTER, SCHEMA};
 use super::raised::Raised;
 use super::saved_at::now_iso;
+use saw_utils::encodings::hex::lower_hex;
 
 /// What the manifest records for one ecosystem, its fields in the order main sorts them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -44,7 +45,7 @@ pub fn snapshot_digest(ecosystems: &BTreeMap<String, ManifestEntry>) -> String {
     for (ecosystem, entry) in ecosystems {
         hasher.update(format!("{ecosystem}:{}\n", entry.sha256).as_bytes());
     }
-    hasher.finalize().iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+    lower_hex(&hasher.finalize()[..8])
 }
 
 /// Write the manifest of a database folder. Takes the folder, each ecosystem's update, a later one

@@ -11,9 +11,10 @@ use super::outcome::{Action, IN_PLACE, NOTED, NOT_SAWS, PRESERVED, RECORD_NOT_WR
 use super::record::{record_what_was_written, WrittenFolders};
 use super::repositories::{keep_seeded_current, seed_repositories};
 use super::settle::{set_aside_or_not, settle, Stopped};
-use super::{is_link, sorted_entries, Installing};
+use super::{sorted_entries, Installing};
 use crate::hook_posture::{why_saws_hooks_may_not_run, HookAccount};
 use crate::host::mechanism::git_hooks::hook_install_record;
+use saw_platform::files::presence::is_link;
 
 /// The sentence for hooks that could not all be put in place.
 const NOT_PUT_IN_PLACE: &str = "saw's hooks could not all be put in place. Run `saw hook install` to try again.";

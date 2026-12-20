@@ -1,10 +1,7 @@
 //! Reads the whole numbers and the text of versions as main's Python reads them.
 
-use std::borrow::Cow;
 use std::sync::LazyLock;
 
-use saw_utils::characters::is_space;
-use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::numbers::{UnboundedInt, int_from_text};
 use saw_utils::patterns::{Pattern, PatternError};
 
@@ -16,20 +13,6 @@ use super::VersionError;
 /// ValueError Python raises.
 pub(super) fn whole_number(text: &str) -> Result<UnboundedInt, VersionError> {
     int_from_text(text, 10).map_err(|error| VersionError::Raised(Raised::new("ValueError", error.message(text))))
-}
-
-/// Read a version as text, each lone surrogate written as U+FFFD, which no version rule reads as a
-/// digit, a letter or a space. Takes the version. Returns the text, borrowed when it holds none.
-pub(super) fn replaced(version: &SurrogateText) -> Cow<'_, str> {
-    match version.as_str() {
-        Some(text) => Cow::Borrowed(text),
-        None => Cow::Owned(version.with_surrogates_replaced()),
-    }
-}
-
-/// Strip white space from both ends of text, as `str.strip` does. Takes the text. Returns it stripped.
-pub(super) fn stripped(text: &str) -> &str {
-    text.trim_matches(is_space)
 }
 
 static DIGITS_OR_LETTERS: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"\d+|[a-zA-Z]+"));

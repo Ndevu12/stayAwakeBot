@@ -14,6 +14,7 @@ pub use iterating::{Matches, escape};
 pub use surrogate_search::FoundText;
 
 use std::fmt;
+use std::sync::LazyLock;
 
 use matching::{Anchoring, Span, Stop};
 use program::Program;
@@ -226,4 +227,12 @@ fn encoded(points: &[u32]) -> Result<Vec<u8>, PatternError> {
 
 fn encoded_len(points: &[u32]) -> usize {
     points.iter().map(|point| char::from_u32(*point).map_or(3, char::len_utf8)).sum()
+}
+
+/// A pattern compiled the first time it is used.
+pub type Compiled = LazyLock<Result<Pattern, PatternError>>;
+
+/// Give a pattern compiled once, or why it does not compile.
+pub fn compiled(pattern: &Compiled) -> Result<&Pattern, PatternError> {
+    pattern.as_ref().map_err(Clone::clone)
 }

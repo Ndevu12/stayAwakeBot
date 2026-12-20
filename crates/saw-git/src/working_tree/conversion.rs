@@ -13,9 +13,9 @@ use crate::history::GitRepo;
 use crate::history::borrowed::{carried_attributes, layout};
 use crate::repository_queries::RepositoryQueries;
 use crate::saw_settings::SawSettings;
-use crate::working_tree::listings::native_path;
 use crate::working_tree::operator_files::{global_settings, home_expanded};
 use crate::{Call, Git, Request};
+use saw_platform::files::path_of_bytes;
 
 const SYMLINK: &[u8] = b"120000";
 const EXECUTABLE: &[u8] = b"100755";
@@ -61,8 +61,7 @@ impl<'a> Borrowed<'a> {
         let (objects, top, format) = layout(&operator).ok()?;
         let attributes = carried_attributes(&operator, top.as_deref(), objects.parent().unwrap_or(&objects));
         let _ = fs::remove_dir_all(place);
-        let shown = place.to_string_lossy();
-        git.run(&Request::new(None, INIT_BARE.with(&[&format, &shown]))).ok().filter(|done| done.succeeded())?;
+        git.run(&Request::new(None, INIT_BARE.with_bytes(&[format.as_bytes(), place.as_os_str().as_encoded_bytes()]))).ok().filter(|done| done.succeeded())?;
         crate::own(place);
         let borrowed = Borrowed { git, path: place.to_path_buf(), attributes };
         borrowed.attributes_then(b"").then_some(borrowed)
@@ -117,7 +116,7 @@ pub(crate) fn converted_as_in(git: &Git, worktree: &Path, borrowed: &Borrowed<'_
 /// built-in rules for that path in the borrowed repository. No when unsure.
 pub(crate) fn content_matches(borrowed: &Borrowed<'_>, worktree: &Path, entry: (&[u8], &[u8], &[u8]), executable_bit_counts: bool, settings: &SawSettings) -> bool {
     let (path, mode, id) = entry;
-    let Some(relative) = native_path(path) else { return false };
+    let Some(relative) = path_of_bytes(path) else { return false };
     let file = worktree.join(&relative);
     if passes_through_a_link(worktree, &relative) {
         return false;
@@ -139,7 +138,7 @@ pub(crate) fn content_matches(borrowed: &Borrowed<'_>, worktree: &Path, entry: (
 }
 
 /// Tell whether a folder between a working tree and a path in it is a link.
-fn passes_through_a_link(worktree: &Path, relative: &Path) -> bool {
+pub(crate) fn passes_through_a_link(worktree: &Path, relative: &Path) -> bool {
     let mut here = worktree.to_path_buf();
     let parts: Vec<_> = relative.components().collect();
     parts.iter().take(parts.len().saturating_sub(1)).any(|part| {

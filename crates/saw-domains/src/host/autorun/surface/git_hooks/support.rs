@@ -13,7 +13,9 @@ use saw_utils::program_text::{decoded_text, stripped};
 
 use super::hook_files::{support_files, unread_text, MAX_SUPPORT_FILES};
 use super::support_kind::{digest_file, read_head, support_kind, SupportKind, HEAD_BYTES};
-use crate::host::autorun::grade::{runs_as_shell_text, shell_command_lines, spawned_shell_lines, split_command, MAX_SHELL_SCRIPT};
+use crate::host::autorun::grade::{runs_as_shell_text, shell_command_lines, spawned_shell_lines, MAX_SHELL_SCRIPT};
+use saw_platform::files::file_name_lossy;
+use saw_utils::shell_words::command_words;
 
 /// The largest support file read as text.
 pub const MAX_SUPPORT_FILE: u64 = 1 << 20;
@@ -39,16 +41,12 @@ fn base_name(path: &str) -> String {
     path.rsplit('/').next().unwrap_or(path).to_string()
 }
 
-fn file_name(path: &Path) -> String {
-    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
-}
-
 /// Name the files shell command lines run through a POSIX shell or `source`, and those they execute
 /// directly. Takes the lines. Returns both sets of file names.
 pub fn shell_run_names(lines: &[String]) -> (BTreeSet<String>, BTreeSet<String>) {
     let (mut by_shell, mut directly) = (BTreeSet::new(), BTreeSet::new());
     for line in lines {
-        let argv = split_command(line);
+        let argv = command_words(line);
         if argv.len() > 1 && (argv[0] == "." || argv[0] == "source") {
             by_shell.insert(base_name(&argv[1]));
             continue;
@@ -78,7 +76,7 @@ impl Support {
         directly.extend(self.run_directly.iter().cloned());
         let mut lines: Vec<String> = own_lines.iter().chain(&self.shell_lines).cloned().collect();
         for (path, text) in &self.programs {
-            let name = file_name(path);
+            let name = file_name_lossy(path);
             if by_shell.contains(&name) || (directly.contains(&name) && runs_as_shell_text(text)) {
                 lines.extend(shell_command_lines(text)?);
             } else {

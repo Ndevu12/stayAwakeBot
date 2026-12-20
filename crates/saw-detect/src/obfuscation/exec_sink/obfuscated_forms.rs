@@ -4,7 +4,8 @@
 use saw_utils::patterns::{Pattern, PatternError, escape};
 
 use super::patterns::{BARE_BINDING_END, BIND_DANGEROUS_KEY, BIND_EVAL_FN, INDIRECT_EVAL, NEW_CLONE_PREFIX, NOT_A_DECLARATION, NOT_A_METHOD_BODY};
-use crate::taint::text_places::{after_chars, before_chars, compiled};
+use crate::taint::text_places::{after_chars, before_chars};
+use saw_utils::patterns::compiled;
 
 /// The characters after a binding in which its call is looked for.
 const ALIAS_CALL_WINDOW: usize = 240;

@@ -4,8 +4,8 @@
 use std::sync::LazyLock;
 
 use saw_utils::patterns::Pattern;
+use saw_utils::patterns::Compiled;
 
-use crate::taint::text_places::Compiled;
 
 /// An array literal of eight or more small numbers.
 pub(super) static NUM_ARRAY: Compiled = LazyLock::new(|| Pattern::new(r#"\[\s*(?:0x[0-9a-fA-F]+|\d{1,3})\s*(?:,\s*(?:0x[0-9a-fA-F]+|\d{1,3})\s*){7,}\]"#));

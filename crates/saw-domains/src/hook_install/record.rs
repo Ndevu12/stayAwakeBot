@@ -10,8 +10,9 @@ use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
 use saw_utils::json::value_writing::dumps;
 
-use super::{is_link, Installing};
+use super::Installing;
 use crate::host::mechanism::git_hooks::{hook_install_record, installed_hooks_folders, recorded_hook_install, SawsHookInstall};
+use saw_platform::files::presence::is_link;
 
 /// The key of the operator's hooks folders saw wrote into.
 const HOOKS_WRITTEN: &str = "hooks_written";

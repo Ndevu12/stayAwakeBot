@@ -10,9 +10,9 @@ use super::super::{naming_the_index, output_of, succeeded};
 use super::index::set_entries;
 use super::{FILES_UNREAD, INDEX_UNREAD};
 use crate::calls::{CHECKOUT_INDEX_ALL_IN_A_COPY, LS_FILES_ENTRIES, UPDATE_INDEX_REFRESH_IN_A_COPY};
-use crate::working_tree::listings::native_path;
 use crate::working_tree::uncommitted::uncommitted_paths;
 use crate::{Git, Request};
+use saw_platform::files::path_of_bytes;
 
 const LARGEST_OVERLAY: i128 = 1 << 30;
 const CONVERSION_CHECK: &str = "conversion-check";
@@ -63,7 +63,7 @@ fn overlay(top: &Path, work: &Path, changed: &[Vec<u8>]) -> Result<(), String> {
         if relative.ends_with(b"/") {
             continue;
         }
-        let Some(relative) = native_path(relative) else { return Err(UNCOMMITTED_UNREAD.into()) };
+        let Some(relative) = path_of_bytes(relative) else { return Err(UNCOMMITTED_UNREAD.into()) };
         let (source, target) = (top.join(&relative), work.join(&relative));
         let found = match fs::symlink_metadata(&source) {
             Ok(found) => Some(found),

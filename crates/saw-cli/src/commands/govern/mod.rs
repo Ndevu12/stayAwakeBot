@@ -1,17 +1,17 @@
 //! `saw govern`: the command line it accepts.
 
-mod apply;
+pub mod apply;
 pub mod classify;
 mod install;
 pub mod let_in;
 pub mod placement;
 pub mod prepare;
-mod restore;
+pub mod restore;
 mod standin_program;
 mod status;
 pub mod trust;
 mod uninstall;
-mod verdict;
+pub mod verdict;
 
 use crate::arguments::{Command, Opt};
 

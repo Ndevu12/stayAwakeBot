@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use saw_utils::patterns::{Pattern, PatternError};
+use saw_utils::patterns::{Compiled, compiled};
 
-use super::text_places::{Compiled, compiled};
 
 static SPACES: Compiled = LazyLock::new(|| Pattern::new(r"\s*"));
 

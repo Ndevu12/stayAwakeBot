@@ -218,6 +218,9 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if request.saw_settings.is_some() && !shape.takes_saw_settings() {
         return refuse("the call takes no settings from saw");
     }
+    if shape.needs_a_private_index() && !request.env.is_some_and(|env| env.get(std::ffi::OsStr::new("GIT_INDEX_FILE")).is_some_and(|index| !index.is_empty())) {
+        return refuse(&format!("`git {}` outside a private GIT_INDEX_FILE touches the operator's index", shape.subcommand()));
+    }
     if !request.command_location_options.is_empty() && !shape.names_the_commands_repository() {
         return refuse("the call names no repository of the operator's command");
     }

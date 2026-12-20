@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 use saw_platform::env::Environment;
 use saw_utils::program_text::{split_lines, stripped};
 
-use super::signals::{first_characters, runs_fetched_or_scratch_code};
+use super::signals::runs_fetched_or_scratch_code;
 use super::text_ignoring_bad_bytes;
 use crate::host::models::{HygieneIssue, WIPER_NOTE};
 use crate::host::outcome::CheckStopped;
 use crate::host::path_wording::{worded, Part};
+use saw_utils::characters::first_characters;
 
 const BASH_STARTUP_FILES: &[&str] = &[".bashrc", ".bash_profile", ".bash_login", ".profile"];
 const ZSH_STARTUP_FILES: &[&str] = &[".zshrc", ".zprofile", ".zshenv", ".zlogin"];

@@ -12,15 +12,18 @@ use flate2::write::ZlibEncoder;
 use crate::Request;
 use crate::calls::{CAT_FILE_DISK_SIZES, CAT_FILE_EVERY_OBJECT, COPY_PACK, INDEX_PACK_COPY};
 use crate::history::GitRepo;
-use crate::history::object_hash::{ObjectHasher, hex};
-use crate::history::store_census::stored_copies;
-use saw_platform::files::free_space::available_bytes;
+use crate::history::object_hash::ObjectHasher;
+use crate::history::duplicated_copies::copies_agree;
+use crate::history::store_census::census;
+use saw_platform::files::storage_reads::StorageReads;
+use saw_utils::encodings::hex::lower_hex;
 
 const LEAST_COPY_TIME: Duration = Duration::from_secs(60);
 const BYTES_WRITTEN_PER_SECOND: u64 = 16 << 20;
 const MOST_TIMES_STORE_SIZE: u64 = 16;
 const STORE_SIZE_MARGIN_BYTES: u64 = 64 << 20;
 const MOST_SHARE_OF_FREE_SPACE: u64 = 4;
+const MOST_SHARE_OF_AVAILABLE_MEMORY: u64 = 8;
 const CHUNK_BYTES: usize = 1 << 16;
 const COMPRESSION_LEVEL: u32 = 1;
 const PACK_HEADER_BYTES: u64 = 12;
@@ -33,9 +36,14 @@ pub struct CopyLimits {
 }
 
 impl CopyLimits {
-    /// Give the limits for a copy into a folder: a quarter of its free space, and the time writing that takes.
-    pub fn for_folder(folder: &Path) -> Option<CopyLimits> {
-        Some(CopyLimits::of_bytes(available_bytes(folder)? / MOST_SHARE_OF_FREE_SPACE))
+    /// Give the limits for a copy into a folder: a share of its free space, and of the memory free when the folder keeps files in memory.
+    pub fn for_folder(folder: &Path, storage: &dyn StorageReads) -> Option<CopyLimits> {
+        let room = storage.available_bytes(folder)? / MOST_SHARE_OF_FREE_SPACE;
+        let room = match storage.is_memory_backed(folder)? {
+            true => room.min(storage.available_memory_bytes()? / MOST_SHARE_OF_AVAILABLE_MEMORY),
+            false => room,
+        };
+        Some(CopyLimits::of_bytes(room))
     }
 
     /// Give the limits for a copy that writes at most a given number of bytes.
@@ -71,9 +79,17 @@ pub struct CopyFailure {
 }
 
 /// Copy every object the scanned repository stores into the replay repository, or say why it could not.
-pub fn copy_every_object(scanned: &GitRepo<'_>, scanned_objects: &Path, replay: &GitRepo<'_>, format: &str, limits: Option<CopyLimits>) -> Result<(), CopyFailure> {
+pub fn copy_every_object(
+    scanned: &GitRepo<'_>,
+    scanned_objects: &Path,
+    replay: &GitRepo<'_>,
+    format: &str,
+    limits: Option<CopyLimits>,
+    storage: &dyn StorageReads,
+) -> Result<(), CopyFailure> {
     let objects = replay.repo.join("objects");
     let mut collision_attack = None;
+    let limits = limits.or_else(|| CopyLimits::for_folder(&objects, storage));
     let copied = copied(scanned, scanned_objects, replay, &objects, format, limits, &mut collision_attack);
     copied.map_err(|why| {
         let _ = fs::remove_dir_all(&objects);
@@ -91,13 +107,21 @@ fn copied(
     limits: Option<CopyLimits>,
     collision_attack: &mut Option<String>,
 ) -> Result<(), String> {
-    let stored = stored_copies(scanned_objects).ok_or("its object stores could not be counted")?;
-    let limits = limits.or_else(|| CopyLimits::for_folder(objects)).ok_or("the free space in the scratch area could not be read")?;
+    let id_bytes = ObjectHasher::for_format(format).ok_or("the object format is not one git has")?.finish().len();
+    let stored = census(scanned_objects, id_bytes).ok_or("its object stores could not be counted")?;
+    if !stored.duplicated.is_empty() && stored.beyond_loose_and_packs {
+        return Err("it stores some objects more than once".to_string());
+    }
+    let limits = limits.ok_or("the room in the scratch area could not be read")?;
     let limits = limits.within_store_size(store_bytes(scanned).ok_or("git could not say how much room its objects take")?);
+    let started = Instant::now();
+    let checking = replay.repo.parent().unwrap_or(&replay.repo);
+    let checked = copies_agree(&stored.duplicated, scanned, checking, format, limits, started)
+        .map_err(|why| format!("it stores some objects more than once and {why}"))?;
     let path = replay.repo.join(COPY_PACK);
     fs::create_dir_all(objects.join("pack")).map_err(|error| error.to_string())?;
     let pack = OpenOptions::new().read(true).write(true).create_new(true).open(&path).map_err(|error| error.to_string())?;
-    let mut copy = Copy { pack, objects: objects.to_path_buf(), format: format.to_string(), count: 0, given: 0, end: 0, written: 0, limits, started: Instant::now() };
+    let mut copy = Copy { pack, objects: objects.to_path_buf(), format: format.to_string(), count: 0, given: 0, end: 0, written: checked, limits, started };
     copy.write_header(0)?;
     let mut request = Request::new(Some(&scanned.repo), CAT_FILE_EVERY_OBJECT.call());
     request.timeout = limits.most_time;
@@ -127,8 +151,8 @@ fn copied(
     if !complaints.is_empty() {
         return Err(format!("git could not read every object: {}", String::from_utf8_lossy(&complaints).trim_end()));
     }
-    if stored != copy.given {
-        return Err("it stores some objects more than once".to_string());
+    if stored.distinct != copy.given {
+        return Err("git gave another number of objects than its stores hold".to_string());
     }
     copy.finish(replay, &path, collision_attack)
 }
@@ -235,7 +259,7 @@ impl Copy {
         }
         encoder.finish().map_err(failed)?;
         let after = self.pack.stream_position().map_err(failed)?;
-        if hex(&hash.finish()) == oid {
+        if lower_hex(&hash.finish()) == oid {
             self.count = self.count.checked_add(1).ok_or("the store holds more objects than one pack can")?;
             self.end = after;
             return Ok(());

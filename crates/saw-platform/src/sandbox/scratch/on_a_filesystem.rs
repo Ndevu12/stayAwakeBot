@@ -14,7 +14,7 @@ impl Scratch {
             return self.new_dir(purpose, None);
         }
         let made = make_unique_folder(folder, &format!("{ROOT_PREFIX}{}-", slug(purpose)))?;
-        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: false });
+        self.hold(Area { path: made.clone(), purpose: purpose.to_string(), teardown: None, kept: false, lock: None });
         Ok(made)
     }
 }

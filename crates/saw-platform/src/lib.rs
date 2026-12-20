@@ -11,6 +11,7 @@ pub mod folder_lock;
 pub mod os_text;
 pub mod host_denial;
 pub mod host_names;
+pub mod memory;
 pub mod mount_points;
 pub mod sandbox;
 pub mod elevate;

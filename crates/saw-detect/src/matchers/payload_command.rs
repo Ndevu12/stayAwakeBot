@@ -12,9 +12,10 @@ use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::shell_words::{Splitting, split};
 
 use crate::matchers::base::ContentCheck;
-use crate::matchers::command_shape::{compiled, name_of, not_plain, runs_downloaded_or_decoded_code, simple_commands};
+use crate::matchers::command_shape::{name_of, not_plain, runs_downloaded_or_decoded_code, simple_commands};
 use crate::matchers::content::Corroborators;
 use crate::signatures::Signature;
+use saw_utils::patterns::compiled;
 
 const OUTPUT_OPTIONS: [&str; 5] = ["-o", "--out", "--output", "--out-file", "--output-file"];
 const CODE_TAKING_FLAGS: [&str; 10] = ["--eval", "--print", "--command", "--execute", "--exec", "--run", "--require", "--import", "--preload", "--loader"];

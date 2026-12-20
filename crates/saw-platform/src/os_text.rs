@@ -46,3 +46,9 @@ pub fn os_string_of_text(text: &SurrogateText) -> Option<OsString> {
     }
     Some(OsString::from_wide(&units))
 }
+
+/// Write text in nul-ended UTF-16 units.
+#[cfg(windows)]
+pub(crate) fn wide_nul_ended(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}

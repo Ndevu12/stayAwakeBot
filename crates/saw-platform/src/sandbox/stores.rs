@@ -141,6 +141,11 @@ impl<'a> Stores<'a> {
         self.state("editor-controls-given-back")
     }
 
+    /// Return the folder on disk a run makes its large folders in when its temporary folder keeps files in memory.
+    pub fn disk_scratch(&self) -> PathBuf {
+        self.cache("scratch")
+    }
+
     /// Return the folder saw keeps what it gives the operator in.
     pub fn kept_reports(&self) -> PathBuf {
         self.state("reports")

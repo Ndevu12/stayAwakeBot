@@ -7,10 +7,11 @@ use std::collections::{HashMap, HashSet};
 use saw_utils::characters::is_space;
 use saw_utils::patterns::PatternError;
 
-use super::command_runs::is_ident_char;
 use super::patterns::{BARE_ALIAS, LITERAL_SPECIFIER, LOADS_A_MODULE};
-use crate::taint::text_places::{after_chars, compiled};
+use crate::taint::text_places::after_chars;
 use crate::taint::vocabulary::COMMAND_RUNNING_MODULES;
+use saw_utils::patterns::compiled;
+use saw_utils::characters::is_ascii_name_char;
 
 /// The characters of one statement read at most.
 const STATEMENT_WINDOW: usize = 200;
@@ -70,7 +71,7 @@ fn loads_a_runner(value: &str) -> Result<bool, PatternError> {
 /// and the byte position to read back from. Returns the name's start and the name.
 fn name_before(view: &str, end: usize) -> (usize, &str) {
     let end = view[..end].trim_end_matches(is_space).len();
-    let start = view[..end].trim_end_matches(is_ident_char).len();
+    let start = view[..end].trim_end_matches(is_ascii_name_char).len();
     (start, &view[start..end])
 }
 
@@ -103,7 +104,7 @@ pub(super) fn assignments(view: &str) -> (Places, Places) {
         let value = value_start(view, sign);
         assigned.entry(name.to_string()).or_default().push((sign, value));
         if let Some(dot) = view[..start].strip_suffix('.') {
-            let owner = &dot[dot.trim_end_matches(is_ident_char).len()..];
+            let owner = &dot[dot.trim_end_matches(is_ascii_name_char).len()..];
             if is_a_name(owner) {
                 owners.entry(owner.to_string()).or_default().push((sign, value));
             }

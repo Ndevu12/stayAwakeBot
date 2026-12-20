@@ -10,6 +10,8 @@ use saw_platform::files::presence::{grade, Grade};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::host::autorun::name_order::path_order;
+use saw_platform::files::file_name_lossy;
+use super::support_kind::is_regular_file;
 
 
 /// The most support files one hooks folder may hold before the whole folder counts as unread.
@@ -28,14 +30,6 @@ fn sorted_children(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut children: Vec<PathBuf> = fs::read_dir(folder)?.map(|entry| entry.map(|found| found.path())).collect::<Result<_, _>>()?;
     children.sort_by_key(|child| path_order(child));
     Ok(children)
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
-}
-
-fn is_regular_file(path: &Path) -> bool {
-    fs::metadata(path).is_ok_and(|found| found.is_file())
 }
 
 /// List the hooks git runs from a folder: readable regular files this account may execute, with a
@@ -58,7 +52,7 @@ pub fn executable_hook_files(folder: &Path, unread: &mut Vec<SurrogateText>) -> 
     for child in children {
         match grade(&child) {
             Grade::Unverified => unread.push(unread_text(&child)),
-            Grade::Readable if is_regular_file(&child) && may_execute(&child) && runs_as_hook(&file_name(&child)) => hooks.push(child),
+            Grade::Readable if is_regular_file(&child) && may_execute(&child) && runs_as_hook(&file_name_lossy(&child)) => hooks.push(child),
             _ => {}
         }
     }
@@ -68,7 +62,7 @@ pub fn executable_hook_files(folder: &Path, unread: &mut Vec<SurrogateText>) -> 
 /// Tell whether a file is a hook git runs from a folder: at its root, with a hook's name,
 /// and executable. Takes the folder and the file. Returns the answer.
 pub fn is_hook_of(folder: &Path, path: &Path) -> bool {
-    path.parent() == Some(folder) && runs_as_hook(&file_name(path)) && may_execute(path)
+    path.parent() == Some(folder) && runs_as_hook(&file_name_lossy(path)) && may_execute(path)
 }
 
 /// List every file under a hooks folder that is not a hook git runs, shallowest first, stopping one

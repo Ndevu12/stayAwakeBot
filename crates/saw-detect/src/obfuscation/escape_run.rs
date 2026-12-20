@@ -8,7 +8,7 @@ use saw_utils::patterns::{Pattern, PatternError};
 use super::AnalysisError;
 
 use crate::source_text::shannon_of_points;
-use crate::taint::text_places::{Compiled, compiled};
+use saw_utils::patterns::{Compiled, compiled};
 
 pub(super) static ESCAPE_RUN: Compiled = LazyLock::new(|| Pattern::new(r#"(?:\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}|\\u\{[0-9a-fA-F]{1,6}\}|\\[0-3][0-7]{2}){48,}"#));
 pub(super) static ESCAPE_TOKEN: Compiled = LazyLock::new(|| Pattern::new(r#"\\x([0-9a-fA-F]{2})|\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\([0-3][0-7]{2})"#));

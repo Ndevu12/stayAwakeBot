@@ -15,6 +15,7 @@ use saw_utils::encodings::surrogate_text::SurrogateStr;
 
 use saw_utils::patterns::{Pattern, PatternError};
 use crate::signatures::Signature;
+use saw_utils::patterns::compiled;
 mod magic_bytes;
 
 const DEFAULT_THRESHOLD: i64 = 2000;
@@ -25,9 +26,6 @@ static HIDDEN_WHITESPACE_RUN: LazyLock<Result<Pattern, PatternError>> =
 static CONCEALMENT_CHARACTER: LazyLock<Result<Pattern, PatternError>> =
     LazyLock::new(|| Pattern::new("[\u{200b}\u{2060}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}]"));
 
-fn compiled(pattern: &'static LazyLock<Result<Pattern, PatternError>>) -> Result<&'static Pattern, PatternError> {
-    pattern.as_ref().map_err(Clone::clone)
-}
 fn threshold_of(signature: &Signature) -> Result<i64, MatcherError> {
     match signature.get("threshold") {
         None => Ok(DEFAULT_THRESHOLD),

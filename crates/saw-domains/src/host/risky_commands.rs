@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::program_text::words;
+use saw_utils::patterns::compiled;
 
 /// Every risky command, in name order.
 pub const RISKY_IN_ORDER: [&str; 38] = [
@@ -17,10 +18,6 @@ static INSIDE_A_TOOL: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(||
 static LEADING_ENV: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"^\w+=[^\s]*$"));
 static COMMAND_WORD: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"[A-Za-z0-9_.\-]+"));
 
-fn pattern(compiled: &'static LazyLock<Result<Pattern, PatternError>>) -> Result<&'static Pattern, PatternError> {
-    compiled.as_ref().map_err(Clone::clone)
-}
-
 /// Tell whether a command is one worth a prompt. Takes its name. Returns the answer.
 pub fn is_risky(name: &str) -> bool {
     RISKY_IN_ORDER.contains(&name)
@@ -29,14 +26,14 @@ pub fn is_risky(name: &str) -> bool {
 /// Name the command a standing approval rule lets an agent run. Takes the rule. Returns the
 /// command, or none.
 pub fn invoked_by(rule: &str) -> Result<Option<String>, PatternError> {
-    let inner = pattern(&INSIDE_A_TOOL)?.search(rule)?;
+    let inner = compiled(&INSIDE_A_TOOL)?.search(rule)?;
     let mut payload = inner.as_ref().and_then(|found| found.group(1)).unwrap_or(rule);
     if inner.is_none() && payload.contains(':') {
         payload = payload.split(':').next().unwrap_or("");
     }
     let spaced = payload.replace(':', " ");
     for token in words(&spaced) {
-        if pattern(&LEADING_ENV)?.is_match(token)? {
+        if compiled(&LEADING_ENV)?.is_match(token)? {
             continue;
         }
         let last = token.rsplit('/').next().unwrap_or(token);
@@ -56,7 +53,7 @@ pub fn named_in(rule: &str) -> Result<Vec<String>, PatternError> {
 /// name order.
 pub fn named_anywhere(text: &str) -> Result<Vec<String>, PatternError> {
     let lowered = text.to_lowercase();
-    let found = pattern(&COMMAND_WORD)?.find_all(&lowered)?;
+    let found = compiled(&COMMAND_WORD)?.find_all(&lowered)?;
     let present: BTreeSet<&str> = found.iter().map(|word| word.as_str()).collect();
     Ok(RISKY_IN_ORDER.iter().filter(|name| present.contains(**name)).map(|name| name.to_string()).collect())
 }

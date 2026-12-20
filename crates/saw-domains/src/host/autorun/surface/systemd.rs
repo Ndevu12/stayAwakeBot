@@ -12,6 +12,7 @@ use saw_utils::program_text::decoded_text;
 use super::listing::regular_bytes;
 
 use crate::host::autorun::entry::{AutorunEntry, SYSTEMD_USER};
+use saw_utils::patterns::compiled;
 
 static EXEC_START: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"(?m)^\s*ExecStart\s*=\s*(.*)$"));
 static EXEC_DIRECTIVE: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"(?m)^\s*Exec[A-Za-z]*\s*=\s*(.*)$"));
@@ -22,10 +23,6 @@ static WANTED_BY: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pat
 
 const MODIFIERS: [char; 5] = ['-', '@', '!', '+', ':'];
 const TIMER_VALUE_SHOWN: usize = 32;
-
-fn compiled(pattern: &'static LazyLock<Result<Pattern, PatternError>>) -> Result<&'static Pattern, PatternError> {
-    pattern.as_ref().map_err(Clone::clone)
-}
 
 /// Strip the modifier characters systemd allows before the program, leaving the real command
 /// line. Takes the directive's value. Returns the command line.

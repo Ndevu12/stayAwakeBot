@@ -8,6 +8,7 @@ STATE_FILES = ("HEAD", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD", "MERGE_MSG", "AU
                "REVERT_HEAD", "index.lock")
 REFS_FORMAT = "%(objectname) %(refname) %(symref)"
 RECORD_FIELDS = ("records:", "no-records:")
+RECORD_HOMES = ("XDG_STATE_HOME", "XDG_CACHE_HOME")
 
 
 def tree_of(top: Path, skipped: tuple = ()) -> dict:
@@ -64,9 +65,10 @@ def home_snapshot(sandbox) -> dict:
 
 
 def records_snapshot(sandbox, pattern: str) -> list:
-    """Read saw's records under the cache folder the sandbox gives both builds that match a glob."""
-    folder = Path(sandbox.environment["XDG_CACHE_HOME"]) / "saw"
-    return [readable(path.read_text(errors="surrogateescape")) for path in sorted(folder.glob(pattern)) if path.is_file()]
+    """Read saw's records that match a glob, under the state and cache folders the sandbox gives both builds."""
+    folders = [Path(sandbox.environment[name]) / "saw" for name in RECORD_HOMES]
+    return [readable(path.read_text(errors="surrogateescape")) for folder in folders for path in sorted(folder.glob(pattern))
+            if path.is_file()]
 
 
 def origin_snapshot(sandbox):

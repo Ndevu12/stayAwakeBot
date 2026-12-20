@@ -14,6 +14,7 @@ use super::{entry_for, made_moments_ago, text};
 use crate::ledger::clean_trees::roots::{names_a_folder, same_text, written_as};
 use crate::ledger::record_file::{field, read_object};
 use crate::records::Records;
+use saw_utils::encodings::hex::lower_hex;
 
 const SAME_COMMAND_WITHIN_SECONDS: f64 = 120.0;
 const MOST_FINDINGS_HELD_SHOWN: usize = 512;
@@ -59,5 +60,5 @@ pub fn digest_of(finding: &Finding) -> String {
     let path: String = finding.path.code_points().into_iter().map(|point| char::from_u32(point).unwrap_or('?')).collect();
     let line = finding.line.filter(|line| *line != 0).map(|line| line.to_string()).unwrap_or_default();
     let joined = [finding.signature_id.as_str(), &path, &line, finding.commit_sha.as_deref().unwrap_or_default()].join("\0");
-    Sha256::digest(joined.as_bytes()).iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+    lower_hex(&Sha256::digest(joined.as_bytes())[..8])
 }

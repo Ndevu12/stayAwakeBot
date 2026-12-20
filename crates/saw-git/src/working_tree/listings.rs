@@ -1,7 +1,6 @@
 //! Reads git's listings of a tree, of the index, and of the file details the index records.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 /// Which listing an entry is read from: a tree's (mode, kind, id) or the index's (mode, id, stage).
 pub(crate) enum Listing {
@@ -65,17 +64,4 @@ fn stat_fields(line: &[u8]) -> Vec<(String, String)> {
             STAT_FIELDS.contains(&name).then(|| (name.to_string(), pair[1].to_string()))
         })
         .collect()
-}
-
-/// Turn a path git listed into one the system opens, None where the system cannot name it.
-pub(crate) fn native_path(listed: &[u8]) -> Option<PathBuf> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        Some(PathBuf::from(std::ffi::OsStr::from_bytes(listed)))
-    }
-    #[cfg(not(unix))]
-    {
-        String::from_utf8(listed.to_vec()).ok().map(PathBuf::from)
-    }
 }

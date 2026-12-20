@@ -1,4 +1,4 @@
-# saw govern: the terminal cover's status.
+# saw govern: the terminal cover's status, and an incoming update checked then written.
 - name: status refuses json
   run: {argv: [govern, status, --json]}
   compare: [output, stderr, exit]
@@ -8,3 +8,34 @@
     argv: [govern, status]
     env: {SAW_STANDIN_BIN: "{program:saw-git-standin}"}
   compare: [output, stderr, exit, home]
+
+- name: a clean fast forward is prepared then applied
+  folder:
+    repository: &moved_on
+      - {in: origin, commit: {a.txt: "one\n"}}
+      - clone: true
+      - {in: origin, commit: {a.txt: "changed\n", b.txt: "two\n"}}
+      - fetch: true
+  normalise: &govern_marks [key:state_id, key:clean_mark, key:applied_mark, key:policy]
+  steps:
+    - run: {argv: [govern, prepare, --json, --repo, "{folder}", --into, "{root}/hold", --tool, git, --,
+                   merge, --ff-only, origin/main]}
+      compare: [output, exit, folder, "records:govern/status/*.json"]
+    - run: {argv: [govern, apply, --json, --repo, "{folder}", --into, "{root}/hold"]}
+      compare: [output, exit, folder, "records:govern/status/*.json"]
+
+- name: a file name that is not utf-8 is prepared then applied
+  platforms: [linux]
+  folder:
+    repository:
+      - {in: origin, commit: {a.txt: "one\n"}}
+      - clone: true
+      - {in: origin, commit: {!bytes "caf\xe9.txt": "two\n"}}
+      - fetch: true
+  normalise: *govern_marks
+  steps:
+    - run: {argv: [govern, prepare, --json, --repo, "{folder}", --into, "{root}/hold", --tool, git, --,
+                   merge, --ff-only, origin/main]}
+      compare: [output, exit, folder]
+    - run: {argv: [govern, apply, --json, --repo, "{folder}", --into, "{root}/hold"]}
+      compare: [output, exit, folder]

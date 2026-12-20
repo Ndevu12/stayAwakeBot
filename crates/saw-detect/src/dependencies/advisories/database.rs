@@ -20,6 +20,7 @@ use super::raised::Raised;
 use super::stored_writing::stored_line;
 use super::values::repr_of_text;
 use crate::dependencies::ecosystems::PURL_TO_OSV;
+use saw_utils::encodings::hex::lower_hex;
 
 /// One ecosystem's update: its name and what the manifest records for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,7 +94,7 @@ pub fn update_ecosystem(ecosystem: &str, cache_dir: &Path, source: &dyn ExportSo
         count: records.len(),
         malicious,
         vulnerabilities: records.len() - malicious,
-        sha256: hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect(),
+        sha256: lower_hex(&hasher.finalize()),
         source: export_address(bucket),
     };
     Ok(EcosystemUpdate { ecosystem: ecosystem.to_string(), entry })

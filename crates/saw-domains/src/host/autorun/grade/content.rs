@@ -18,7 +18,7 @@ use saw_utils::posix_paths::{code_points, normalised};
 use super::super::super::models::SCRATCH_ROOTS;
 use super::super::entry::{AutorunEntry, GIT_HOOK};
 use super::payload::{contradicts_its_name, payload_path, referenced_text, shell_context_text};
-use super::words::compiled;
+use saw_utils::patterns::compiled;
 use super::{ContentJudges, ContentSignal};
 
 const SCRATCH: &str = "(?:/tmp/|/var/tmp/|/private/tmp/|/dev/shm/)";

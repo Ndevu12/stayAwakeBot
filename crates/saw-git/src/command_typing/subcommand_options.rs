@@ -92,7 +92,7 @@ pub fn is_listed(sub: &str) -> bool {
 /// Tell whether any argument, those after `--` included, is or begins an option that runs a program,
 /// writes a file or fetches, or, for a subcommand without its own rule, its reading holds one or fails.
 pub fn options_name_what_saw_checks(sub: &str, rest: &[&str], resolved: Option<&Resolved>) -> bool {
-    let checked = options_saw_checks(sub);
+    let checked = options_saw_checks(sub).concat();
     if rest.iter().any(|arg| may_name(arg, &checked)) {
         return true;
     }
@@ -102,13 +102,15 @@ pub fn options_name_what_saw_checks(sub: &str, rest: &[&str], resolved: Option<&
     resolved.is_none_or(|resolved| resolved.options.iter().any(|(name, _)| checked.contains(name)))
 }
 
-/// The options of a subcommand, and of the words it takes, whose value names a program to run,
-/// that name a file git writes, or that fetch.
-fn options_saw_checks(sub: &str) -> Vec<String> {
-    let mut checked = Vec::new();
+/// List the options of a subcommand, and of the words it takes, whose value names a program to run,
+/// those that name a file git writes, and those that fetch.
+pub fn options_saw_checks(sub: &str) -> [Vec<String>; 3] {
+    let mut checked: [Vec<String>; 3] = Default::default();
     for (name, options) in &option_table().subcommands {
         if name == sub || name.strip_prefix(sub).is_some_and(|word| word.starts_with(' ')) {
-            checked.extend(options.runs_a_program.iter().chain(&options.writes_a_file).chain(&options.fetches).cloned());
+            for (kind, listed) in checked.iter_mut().zip([&options.runs_a_program, &options.writes_a_file, &options.fetches]) {
+                kind.extend(listed.iter().cloned());
+            }
         }
     }
     checked
@@ -119,6 +121,7 @@ fn options_saw_checks(sub: &str) -> Vec<String> {
 pub struct Resolved {
     pub options: Vec<(String, Option<String>)>,
     pub words: Vec<String>,
+    given_in_the_next_word: Vec<usize>,
 }
 
 impl Resolved {
@@ -131,11 +134,16 @@ impl Resolved {
     pub fn values(&self, name: &str) -> Vec<&str> {
         self.options.iter().filter(|(given, _)| given == name).filter_map(|(_, value)| value.as_deref()).collect()
     }
+
+    /// Give the value of the option at `at` when git read it from the next word.
+    pub fn value_in_the_next_word(&self, at: usize) -> Option<&str> {
+        self.given_in_the_next_word.contains(&at).then(|| self.options[at].1.as_deref()).flatten()
+    }
 }
 
 /// Whether an argument may name one of the options: a long option that is, or is the leading part
 /// of, one, or a bundle of short options holding one.
-fn may_name(arg: &str, names: &[String]) -> bool {
+pub fn may_name(arg: &str, names: &[String]) -> bool {
     if arg.starts_with("--") {
         let written = arg.split('=').next().unwrap_or("");
         written.len() > 2 && names.iter().any(|name| name.starts_with("--") && name.starts_with(written))
@@ -150,6 +158,7 @@ pub fn resolve(sub: &str, args: &[&str]) -> Option<Resolved> {
     let table = option_table();
     let mut options = table.subcommands.get(sub).filter(|options| options.lists_every_option)?;
     let mut given: Vec<(String, Option<String>)> = Vec::new();
+    let mut in_the_next_word = Vec::new();
     let mut words = Vec::new();
     let mut word_seen = false;
     let mut index = 0;
@@ -178,6 +187,7 @@ pub fn resolve(sub: &str, args: &[&str]) -> Option<Resolved> {
             let name = full_long_name(options, written)?;
             let value = if joined.is_none() && options.next_word.contains(&name) {
                 index += 1;
+                in_the_next_word.push(given.len());
                 args.get(index - 1).map(|value| value.to_string())
             } else {
                 joined
@@ -197,6 +207,7 @@ pub fn resolve(sub: &str, args: &[&str]) -> Option<Resolved> {
             if options.next_word.contains(&name) {
                 let value = if bundle.is_empty() {
                     index += 1;
+                    in_the_next_word.push(given.len());
                     args.get(index - 1).map(|value| value.to_string())
                 } else {
                     Some(bundle.to_string())
@@ -214,7 +225,7 @@ pub fn resolve(sub: &str, args: &[&str]) -> Option<Resolved> {
             given.push((name, None));
         }
     }
-    Some(Resolved { options: given, words })
+    Some(Resolved { options: given, words, given_in_the_next_word: in_the_next_word })
 }
 
 /// The long option git reads a written one for: itself, or the one option it begins. None for any

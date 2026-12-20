@@ -10,9 +10,10 @@ use saw_utils::github_workflow::{jobs, triggers};
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::yaml;
 
-use crate::matchers::command_shape::{compiled, runs_downloaded_or_decoded_code};
+use crate::matchers::command_shape::runs_downloaded_or_decoded_code;
 use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
+use saw_utils::patterns::compiled;
 
 /// The events that run a workflow on text an outsider controls.
 pub const DANGEROUS_TRIGGERS: [&str; 6] = ["pull_request_target", "issue_comment", "issues", "discussion", "discussion_comment", "workflow_run"];

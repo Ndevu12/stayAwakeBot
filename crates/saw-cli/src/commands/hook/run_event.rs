@@ -29,6 +29,7 @@ use saw_utils::shell_words::shell_quoted;
 
 use super::keep_current::bring_up_to_date;
 use crate::arguments::Parsed;
+use saw_platform::files::path_of_bytes;
 
 /// The events whose checkout the hook judges.
 const JUDGED_EVENTS: [&str; 3] = ["post-checkout", "post-merge", "post-rewrite"];
@@ -115,7 +116,7 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
         _ => None,
     };
     let target = match since.and_then(|since| changes_since(&queries, &since, head.as_deref()?).map(|changes| (since, changes))) {
-        Some((since, changes)) => whole.changes_since(since, changes.files.iter().filter_map(|name| native_path(name)).collect(), changes.merges),
+        Some((since, changes)) => whole.changes_since(since, changes.files.iter().filter_map(|name| path_of_bytes(name)).collect(), changes.merges),
         None => whole.clone(),
     };
     let Some(judged) = finished_before_deadline(|| run.judged(&target, &display)).filter(|judged| !cut_short(judged) || infected(judged)) else {
@@ -172,18 +173,6 @@ fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &
         writeln!(err, "{notice}")?;
     }
     Ok(resolution.policy)
-}
-
-fn native_path(listed: &[u8]) -> Option<PathBuf> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        Some(PathBuf::from(std::ffi::OsStr::from_bytes(listed)))
-    }
-    #[cfg(not(unix))]
-    {
-        String::from_utf8(listed.to_vec()).ok().map(PathBuf::from)
-    }
 }
 
 fn folder_named(named: &[u8]) -> Option<PathBuf> {

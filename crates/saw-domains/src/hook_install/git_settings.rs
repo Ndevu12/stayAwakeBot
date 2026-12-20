@@ -14,8 +14,9 @@ use saw_platform::sandbox::paths::expand_user_path;
 use super::outcome::{Action, HOOKS_FOLDER_REFUSED, IN_PLACE, NOTED, SETTINGS_NOT_SET, SETTINGS_SWITCHED_OFF, STILL_IN_SETTINGS, UNVERIFIED, UPDATED, WRITTEN};
 use super::record::WrittenFolders;
 use super::settle::{settle, Stopped};
-use super::{lexists, Installing};
+use super::Installing;
 use crate::host::mechanism::git_hooks::{settings_command, SawsHookInstall};
+use saw_platform::files::presence::anything_at;
 
 /// Set git to give new clones saw's template folder. Tells whether git did it.
 pub fn give_new_clones_saws_template(context: &Installing<'_>) -> bool {
@@ -100,7 +101,7 @@ fn hooks_folder_problem(context: &Installing<'_>, folder: &Path) -> Option<&'sta
     if let Some(problem) = ownership_problem(&found) {
         return Some(problem);
     }
-    if folder.ancestors().any(|above| lexists(&above.join(".git"))) {
+    if folder.ancestors().any(|above| anything_at(&above.join(".git"))) {
         return Some("lies inside a git working tree");
     }
     answers_inside_a_repository(context.account.git, folder).then_some("lies inside a git repository")

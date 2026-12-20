@@ -1,5 +1,6 @@
 //! The record `saw govern prepare` leaves writes names and folders that are not UTF-8 with lone
-//! surrogates, reads them back to their bytes, and keeps apart names differing in one such byte.
+//! surrogates, `saw govern apply` reads them back to their bytes, and names differing in one such
+//! byte stay apart.
 #![cfg(unix)]
 
 use std::collections::BTreeMap;
@@ -7,7 +8,10 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
+use saw_domains::govern::apply::written_state::{arrived_of, written_of};
+use saw_domains::govern::prepare::arrived_state::{Checked, write_arrived_state};
 use saw_domains::govern::prepare::state::{Judged, write_replayed_state};
+use saw_git::governed::in_progress::Arrived;
 use saw_git::governed::{FileChange, Holding, IndexChange, Location, RefChange, Replayed};
 use saw_platform::sandbox::Isolated;
 use saw_utils::data_value::Value;
@@ -116,4 +120,57 @@ fn two_names_differing_only_in_a_byte_not_utf8_stay_two_names() {
         let names: Vec<Vec<u8>> = listed(state.get(list)).iter().map(|entry| if list == "paths" { bytes_of(entry) } else { first_name(entry) }).collect();
         assert_eq!(names, [E_ACUTE, E_GRAVE], "{list}");
     }
+}
+
+#[test]
+fn apply_reads_two_names_differing_in_a_byte_not_utf8_back_as_two_exact_names() {
+    let isolated = Isolated::new("govern-apply-reads-two-names").unwrap();
+    let (text, top) = recorded_on_a_utf8_branch(&isolated, &[E_ACUTE, E_GRAVE]);
+    assert!(text.contains(r#""caf\udce9.txt""#) && text.contains(r#""caf\udce8.txt""#), "{text}");
+    let written = written_of(&loads(&text).unwrap()).unwrap();
+    let both = [E_ACUTE.to_vec(), E_GRAVE.to_vec()];
+    assert_eq!(written.top.as_os_str().as_bytes(), top.as_os_str().as_bytes());
+    assert!(written.holding.as_os_str().as_bytes().ends_with(b"bare-\xff"));
+    assert_eq!(written.files.iter().map(|(name, _, _)| name.clone()).collect::<Vec<_>>(), both);
+    assert_eq!(written.index.iter().map(|(name, _, _)| name.clone()).collect::<Vec<_>>(), both);
+    let sorted = [E_GRAVE.to_vec(), E_ACUTE.to_vec()];
+    assert_eq!(written.before.keys().cloned().collect::<Vec<_>>(), sorted);
+    assert_eq!(written.digests.keys().cloned().collect::<Vec<_>>(), sorted);
+}
+
+#[test]
+fn apply_refuses_a_recorded_name_no_name_decodes_to_and_a_branch_not_utf8() {
+    let isolated = Isolated::new("govern-apply-refuses-a-name").unwrap();
+    let (text, _) = recorded_on_a_utf8_branch(&isolated, &[E_ACUTE]);
+    assert!(written_of(&loads(&text).unwrap()).is_some());
+    let aliased = text.replace(r#""caf\udce9.txt""#, r#""caf\udcc3\udca9.txt""#);
+    assert_ne!(aliased, text);
+    assert!(written_of(&loads(&aliased).unwrap()).is_none());
+    let (on_a_branch_not_utf8, _) = recorded(&isolated, &[E_ACUTE]);
+    assert!(written_of(&loads(&on_a_branch_not_utf8).unwrap()).is_none());
+}
+
+/// Write the record of a replay of the names, its branch renamed to one in UTF-8.
+fn recorded_on_a_utf8_branch(isolated: &Isolated, names: &[&[u8]]) -> (String, PathBuf) {
+    let (text, top) = recorded(isolated, names);
+    (text.replace(r#""refs/heads/caf\udce9.txt""#, r#""refs/heads/main""#), top)
+}
+
+#[test]
+fn an_update_left_in_progress_round_trips_its_folder_names_and_digests_byte_for_byte() {
+    let isolated = Isolated::new("govern-arrived-not-utf8").unwrap();
+    let into = isolated.folder("hold").unwrap();
+    let root = place(isolated.root(), b"work-\xe9");
+    let arrived = Arrived {
+        root: root.clone(), paths: vec![E_ACUTE.to_vec(), E_GRAVE.to_vec()], mode: "in-progress".into(),
+        commit: BLOB.into(), base: BLOB.into(), head: "ref: refs/heads/main".into(), ..Arrived::default()
+    };
+    let checked = Checked { written: vec![(E_ACUTE.to_vec(), "1".repeat(64)), (E_GRAVE.to_vec(), "2".repeat(64))], ..Checked::default() };
+    write_arrived_state(&into, &arrived, "state", &checked).unwrap();
+    let text = std::fs::read_to_string(into.join("state.json")).unwrap();
+    assert!(text.contains(r#""caf\udce9.txt""#) && text.contains(r#"/work-\udce9""#) && !text.contains('\u{fffd}'), "{text}");
+    let read = arrived_of(&loads(&text).unwrap()).unwrap();
+    assert_eq!(read.root.as_os_str().as_bytes(), root.as_os_str().as_bytes());
+    assert_eq!(read.paths, arrived.paths);
+    assert_eq!(read.written, checked.written);
 }

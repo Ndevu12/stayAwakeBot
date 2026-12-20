@@ -16,7 +16,9 @@ use saw_git::history::shared_copies::SharedCopies;
 use saw_git::history::reads::HistoryReads;
 use saw_git::merge::{CLEAN_DEVIATION, Limits, MergeChecks, MergeEvidence, ReadBudget, merge_evidence};
 use saw_git::{Folders, Git};
+use saw_platform::files::storage_reads::{StorageReads, SystemStorage};
 use saw_platform::sandbox::Isolated;
+use saw_platform::sandbox::scratch::{ReleaseOnDrop, Scratch};
 use saw_utils::patterns::PatternError;
 
 mod support;
@@ -53,7 +55,12 @@ fn read_merge(isolated: &Isolated, git: &Git, repo: &Path, merge: &str) -> (BTre
 
 /// Read one merge the way a history scan does, its copy held within limits when given.
 fn read_merge_within(isolated: &Isolated, git: &Git, repo: &Path, merge: &str, limits: Option<CopyLimits>) -> (BTreeMap<String, String>, Vec<String>) {
-    let history = GitHistory::new(repo, git, None, isolated.sandbox().scratch());
+    read_merge_in(isolated.sandbox().scratch(), git, repo, merge, limits)
+}
+
+/// Read one merge the way a history scan does, in a given run's scratch area.
+fn read_merge_in(scratch: &Scratch, git: &Git, repo: &Path, merge: &str, limits: Option<CopyLimits>) -> (BTreeMap<String, String>, Vec<String>) {
+    let history = GitHistory::new(repo, git, None, scratch);
     let history = match limits {
         Some(limits) => history.copying_within(limits),
         None => history,
@@ -393,6 +400,90 @@ fn a_forged_copy_in_a_second_pack_is_read_as_git_reads_it_in_place() {
     replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, true, "second pack");
 }
 
+/// Read a merge from a copy, check the object files keep their times, and check the findings equal those read by borrowing.
+fn copied_leaving_the_objects_untouched(isolated: &Isolated, git: &Git, repo: &Path, merge: &str, label: &str) {
+    let before = aged_objects(repo);
+    let (copied, notices) = read_merge(isolated, git, repo, merge);
+    assert_eq!(notices, Vec::<String>::new(), "{label}");
+    assert_eq!(stamps(repo), before, "{label}");
+    let (borrowed, _) = read_merge(isolated, &failing(isolated, git, "index-pack"), repo, merge);
+    assert_eq!(copied, borrowed, "{label}");
+}
+
+/// Copy a repository's one pack under a second name.
+fn pack_again(repo: &Path) {
+    let folder = repo.join(".git").join("objects").join("pack");
+    let pack = fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().path()).find(|path| path.extension().is_some_and(|extension| extension == "pack")).unwrap();
+    fs::copy(&pack, folder.join("pack-again.pack")).unwrap();
+    fs::copy(pack.with_extension("idx"), folder.join("pack-again.idx")).unwrap();
+}
+
+#[test]
+fn objects_stored_both_loose_and_packed_as_the_same_bytes_are_copied() {
+    let isolated = Isolated::new("merge-replay-loose-and-packed").unwrap();
+    let git = git_in(&isolated);
+    for format in ["sha1", "sha256"] {
+        let (repo, merge, _) = loader_merge(&isolated, &git, &format!("both-{format}"), format, false);
+        make(&git, &repo, &["repack", "-q", "-a"]);
+        copied_leaving_the_objects_untouched(&isolated, &git, &repo, &merge, format);
+    }
+}
+
+#[test]
+fn objects_stored_in_two_packs_as_the_same_bytes_are_copied() {
+    let isolated = Isolated::new("merge-replay-two-packs").unwrap();
+    let git = git_in(&isolated);
+    for format in ["sha1", "sha256"] {
+        let (repo, merge, _) = loader_merge(&isolated, &git, &format!("twice-{format}"), format, true);
+        pack_again(&repo);
+        copied_leaving_the_objects_untouched(&isolated, &git, &repo, &merge, format);
+    }
+}
+
+/// Point a multi-pack index's entry for one object at where another object is stored.
+fn misdirect_multi_pack_index(repo: &Path, oid: &str, other: &str) {
+    let path = repo.join(".git").join("objects").join("pack").join("multi-pack-index");
+    let mut bytes = fs::read(&path).unwrap();
+    let word = |bytes: &[u8], at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    let chunk = |bytes: &[u8], id: &[u8]| (0..=usize::from(bytes[6])).map(|row| 12 + row * 12).find(|row| &bytes[*row..*row + 4] == id).map(|row| u64::from_be_bytes(bytes[row + 4..row + 12].try_into().unwrap()) as usize).unwrap();
+    let (fanout, ids, offsets) = (chunk(&bytes, b"OIDF"), chunk(&bytes, b"OIDL"), chunk(&bytes, b"OOFF"));
+    let id_bytes = oid.len() / 2;
+    let listed: Vec<String> = (0..word(&bytes, fanout + 255 * 4)).map(|at| bytes[ids + at * id_bytes..ids + (at + 1) * id_bytes].iter().map(|byte| format!("{byte:02x}")).collect()).collect();
+    let (moved, target) = (listed.iter().position(|id| id == oid).unwrap(), listed.iter().position(|id| id == other).unwrap());
+    let stored_at = bytes[offsets + target * 8..offsets + target * 8 + 8].to_vec();
+    bytes[offsets + moved * 8..offsets + moved * 8 + 8].copy_from_slice(&stored_at);
+    fs::write(&path, bytes).unwrap();
+}
+
+#[test]
+fn a_duplicated_store_with_a_misleading_multi_pack_index_borrows_the_objects_with_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-misleading-midx").unwrap();
+    let git = git_in(&isolated);
+    for format in ["sha1", "sha256"] {
+        let (repo, merge, blob) = loader_merge(&isolated, &git, &format!("midx-{format}"), format, true);
+        pack_again(&repo);
+        fs::write(repo.join("benign.js"), "quiet(0);\n").unwrap();
+        let benign = make(&git, &repo, &["hash-object", "-w", "benign.js"]);
+        make(&git, &repo, &["tag", "benign", &benign]);
+        make(&git, &repo, &["repack", "-q", "-d"]);
+        make(&git, &repo, &["multi-pack-index", "write"]);
+        misdirect_multi_pack_index(&repo, &blob, &benign);
+        make(&git, &repo, &["config", "core.multiPackIndex", "false"]);
+        replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, true, format);
+    }
+}
+
+#[test]
+fn a_duplicate_copy_that_cannot_be_read_borrows_the_objects_with_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-unreadable-copy").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, blob) = loader_merge(&isolated, &git, "unreadable", "sha1", true);
+    let folder = repo.join(".git").join("objects").join(&blob[..2]);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(&blob[2..]), b"not a compressed object").unwrap();
+    replay_reads_as_in_place(&isolated, &git, &repo, &merge, &blob, true, "unreadable loose copy");
+}
+
 #[test]
 fn an_uncompressed_pack_setting_does_not_reach_the_copy() {
     let isolated = Isolated::new("merge-replay-no-compression").unwrap();
@@ -602,4 +693,97 @@ fn a_merge_of_unrelated_histories_is_read_as_before_with_no_notice() {
     let (copied, notices) = read_merge(&isolated, &git, &repo, &merge);
     assert_eq!(copied, borrowed);
     assert_eq!(notices, Vec::<String>::new());
+}
+
+/// Storage with set free space and memory, kept in memory or not.
+struct StandInStorage {
+    free: Option<u64>,
+    memory_backed: Option<bool>,
+    memory: Option<u64>,
+}
+
+impl StorageReads for StandInStorage {
+    fn available_bytes(&self, _folder: &Path) -> Option<u64> {
+        self.free
+    }
+
+    fn is_memory_backed(&self, _folder: &Path) -> Option<bool> {
+        self.memory_backed
+    }
+
+    fn available_memory_bytes(&self) -> Option<u64> {
+        self.memory
+    }
+}
+
+#[test]
+fn a_copy_into_memory_is_held_to_a_share_of_the_memory_free_as_well() {
+    let folder = Path::new("/scratch");
+    let storage = |memory_backed, memory| StandInStorage { free: Some(4 << 30), memory_backed: Some(memory_backed), memory };
+    let on_disk = CopyLimits::for_folder(folder, &storage(false, None)).map(|limits| limits.most_bytes);
+    let in_memory = CopyLimits::for_folder(folder, &storage(true, Some(1 << 30))).map(|limits| limits.most_bytes);
+    let in_plenty_of_memory = CopyLimits::for_folder(folder, &storage(true, Some(64 << 30))).map(|limits| limits.most_bytes);
+    assert_eq!(on_disk, Some(1 << 30));
+    assert_eq!(in_memory, Some(128 << 20));
+    assert_eq!(in_plenty_of_memory, on_disk);
+    assert_eq!(CopyLimits::for_folder(folder, &storage(true, None)), None);
+    assert_eq!(CopyLimits::for_folder(folder, &StandInStorage { free: Some(4 << 30), memory_backed: None, memory: Some(1 << 30) }), None);
+}
+
+/// Give bytes that do not compress.
+fn noise(length: usize) -> Vec<u8> {
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    (0..length)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_le_bytes()[0]
+        })
+        .collect()
+}
+
+#[test]
+fn a_copy_past_the_memory_free_borrows_the_objects_with_the_same_findings() {
+    let isolated = Isolated::new("merge-replay-memory").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "memory");
+    let blob = isolated.file("noise/blob", &noise(256 << 10)).unwrap();
+    make(&git, &repo, &["hash-object", "-w", &blob.display().to_string()]);
+    let (copied, none) = read_merge(&isolated, &git, &repo, &merge);
+    assert_eq!(none, Vec::<String>::new());
+    let storage = StandInStorage { free: Some(1 << 40), memory_backed: Some(true), memory: Some(64 << 10) };
+    let scratch = Scratch::new(isolated.folder("memory-temp").unwrap(), isolated.root().join("kept")).reading_storage_with(std::sync::Arc::new(storage));
+    let _release = ReleaseOnDrop(&scratch);
+    let (bounded, notices) = read_merge_in(&scratch, &git, &repo, &merge, None);
+    assert_eq!(bounded, copied);
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(notices[0].contains("outgrew the room it is given"), "{}", notices[0]);
+}
+
+#[test]
+fn a_scan_whose_temporary_folder_is_on_disk_copies_there_as_before() {
+    let isolated = Isolated::new("merge-replay-disk-temp").unwrap();
+    let git = git_in(&isolated);
+    let (repo, merge, _, _) = evil_merge(&isolated, &git, "disk-temp");
+    let (in_isolated, _) = read_merge(&isolated, &git, &repo, &merge);
+    let room = saw_platform::sandbox::scratch::make_unique_folder(Path::new(env!("CARGO_TARGET_TMPDIR")), "disk-temp-").unwrap();
+    let (temp, disk) = (room.join("temp"), room.join("disk"));
+    fs::create_dir_all(&temp).unwrap();
+    let scratch = Scratch::new(temp.clone(), room.join("kept")).with_disk_folder(disk.clone());
+    let copies = SharedCopies::new(&scratch);
+    let history = GitHistory::new(&repo, &git, None, &scratch).sharing(Some(&copies));
+    let replay = history.replay().unwrap_or_else(|_| panic!("no replay"));
+    let (first, second) = parents(&git, &repo);
+    assert!(replay.merge_tree(&first, &second).is_some());
+    assert_eq!(replay.notices(), Vec::<String>::new());
+    let expected_home = if SystemStorage.is_memory_backed(&temp) == Some(true) { &disk } else { &temp };
+    assert!(scratch.held().iter().all(|(path, _)| path.starts_with(expected_home)), "{:?}", scratch.held());
+    drop(replay);
+    drop(copies);
+    let (in_disk_temp, notices) = read_merge_in(&scratch, &git, &repo, &merge, None);
+    assert_eq!(notices, Vec::<String>::new());
+    assert_eq!(in_disk_temp, in_isolated);
+    assert_eq!(scratch.release(), Vec::<String>::new());
+    fs::remove_dir_all(&room).unwrap();
 }

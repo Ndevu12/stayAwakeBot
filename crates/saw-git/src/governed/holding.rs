@@ -50,6 +50,15 @@ pub fn overlaps(into: &Path, places: &[PathBuf]) -> Option<&'static str> {
     None
 }
 
+/// Mark the holding repository and its work tree as ones this process may write.
+pub fn claim(into: &Path) {
+    for made in [into.join(REPOSITORY), into.join(WORK_TREE)] {
+        if made.is_dir() {
+            crate::own(&made);
+        }
+    }
+}
+
 /// Hold the holding folder for this run, waiting up to 30 seconds for another run to let go.
 pub fn hold(into: &Path) -> Result<FolderHold, String> {
     folder_lock::hold(into, HOLD_WAIT).map_err(|error| match error {
@@ -126,7 +135,7 @@ fn links_its_working_tree(holding: &Path) -> bool {
     while end > 0 && matches!(named[end - 1], b'\r' | b'\n') {
         end -= 1;
     }
-    let named = crate::working_tree::listings::native_path(&named[..end]).unwrap_or_default();
+    let named = saw_platform::files::path_of_bytes(&named[..end]).unwrap_or_default();
     let named = if named.is_absolute() { named } else { work.join(named) };
     same_place(&real_path(&named), &real_path(&holding.join(REPOSITORY)))
 }

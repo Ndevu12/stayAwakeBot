@@ -12,7 +12,7 @@ use saw_utils::encodings::surrogate_text::{joined, SurrogateText};
 use saw_utils::characters::lowercase_text;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use super::agents::grading::pattern_stopped;
+use super::outcome::pattern_stopped;
 use super::models::{could_not_read, HygieneIssue, WIPER_NOTE};
 use super::outcome::CheckStopped;
 use super::path_wording::{sorted_paths, worded, Part};

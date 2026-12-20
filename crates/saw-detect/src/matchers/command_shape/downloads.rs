@@ -6,7 +6,8 @@ use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
 use saw_utils::patterns::{Pattern, PatternError};
 
 use super::stages::{reads_code, shell_scripts};
-use super::{FETCHERS, ansi_c_decoded, commands, compiled, runner, tokens};
+use super::{FETCHERS, ansi_c_decoded, commands, runner, tokens};
+use saw_utils::patterns::compiled;
 
 const MOST_SHELL_DEPTH: u32 = 3;
 

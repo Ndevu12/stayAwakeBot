@@ -1,12 +1,14 @@
 //! Replays an operator's git command in a copy saw owns of the repository it acts on, and reads
 //! what it would change there before anything reaches the operator's folder.
 
+pub mod apply;
 pub mod asked;
 mod checkouts;
 pub mod command;
 mod fetches;
 pub mod gh;
 pub mod holding;
+pub mod in_progress;
 pub mod judged;
 pub mod listings;
 pub mod locate;
@@ -16,6 +18,7 @@ pub mod replay;
 pub mod reproduce;
 pub mod result;
 pub mod runs_from_the_folder;
+pub mod signing;
 pub mod written;
 
 use std::collections::BTreeMap;
@@ -70,7 +73,7 @@ pub fn text_of(git: &Git, request: &Request) -> String {
 }
 
 /// Build a request in a repository fed some bytes.
-fn fed<'a>(repo: &'a Path, call: Call, input: Vec<u8>) -> Request<'a> {
+pub(crate) fn fed<'a>(repo: &'a Path, call: Call, input: Vec<u8>) -> Request<'a> {
     let mut request = Request::new(Some(repo), call);
     request.stdin = Some(input);
     request
@@ -89,11 +92,11 @@ fn state_bytes(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// Read a small text file without following a link, empty when it cannot be read.
-fn small_text(path: &Path) -> String {
+pub(crate) fn small_text(path: &Path) -> String {
     regular_file(path, SMALL_TEXT_BYTES).map(|data| String::from_utf8_lossy(&data).into_owned()).unwrap_or_default()
 }
 
-/// Tell whether anything is at a path, a link included.
-pub(crate) fn exists_at(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok()
+/// Read a small file as UTF-8 text, empty for a file not read, None for one not UTF-8.
+pub(crate) fn small_utf8_text(path: &Path) -> Option<String> {
+    regular_file(path, SMALL_TEXT_BYTES).map_or(Some(String::new()), |data| String::from_utf8(data).ok())
 }

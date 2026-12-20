@@ -20,11 +20,7 @@ pub struct PortPrograms {
 }
 
 fn names(data: &Value, field: &str) -> Result<BTreeSet<String>, String> {
-    let listed = data.get(field);
-    let items: Option<Vec<String>> = listed.as_ref().and_then(Value::as_list).filter(|items| !items.is_empty()).and_then(|items| {
-        items.iter().map(|name| name.as_text().filter(|name| !name.is_empty()).map(String::from)).collect()
-    });
-    items.map(|items| items.into_iter().collect()).ok_or_else(|| format!("erlang port programs need a non-empty list of names in `{field}`"))
+    data.listed_names(field).ok_or_else(|| format!("erlang port programs need a non-empty list of names in `{field}`"))
 }
 
 fn port(raw: &Value, shells: &BTreeSet<String>) -> Result<(Vec<Vec<String>>, Vec<String>), String> {
