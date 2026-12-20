@@ -56,6 +56,15 @@ fn git_lines(git: &dyn AnswersReads, target: &Path, args: &[&str]) -> Option<Vec
     (!lines.is_empty()).then_some(lines)
 }
 
+/// Give the path on this machine an address names: the address itself or what follows `file://` or
+/// `file:`, none for an address with a scheme or a remote helper.
+pub fn path_in_address(address: &str) -> Option<&str> {
+    if let Some(path) = address.strip_prefix("file://").or_else(|| address.strip_prefix("file:")) {
+        return Some(path);
+    }
+    (!(address.contains("::") || address.contains("://") || is_network_address(address))).then_some(address)
+}
+
 /// Tell whether git reaches an address over the network: `http://`, `https://`, `ssh://`, `git://`,
 /// or `[user@]host:path` with no `::`, no `://`, no drive letter and no `/` or `\\` before its first `:`.
 pub fn is_network_address(address: &str) -> bool {
