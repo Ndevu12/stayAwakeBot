@@ -13,8 +13,10 @@ use saw_platform::programs::{Asker, FolderAsker};
 use saw_platform::sandbox::Isolated;
 
 pub mod editor;
+pub mod upstream;
 
 pub const STANDIN: &str = env!("CARGO_BIN_EXE_saw-git-standin");
+const STANDIN_ASKING_A_SAW_PROGRAM: &str = "standin_asking_a_saw_program";
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 
 /// What a program did: its exit code, none when a signal ended it, and what it wrote.
@@ -46,6 +48,25 @@ pub fn linked_as(sandbox: &Isolated, tool: &str) -> PathBuf {
     let link = sandbox.folder("standin").unwrap().join(tool);
     if fs::symlink_metadata(&link).is_err() {
         std::os::unix::fs::symlink(STANDIN, &link).unwrap();
+    }
+    link
+}
+
+/// Find the stand-in that asks a scripted saw program in place of the engine, built with saw-cli's
+/// examples.
+pub fn standin_asking_a_saw_program() -> PathBuf {
+    let built = Path::new(STANDIN).with_file_name("examples").join(STANDIN_ASKING_A_SAW_PROGRAM);
+    assert!(built.is_file(), "{} is not built: `cargo test -p saw-cli` builds it with saw-cli's examples", built.display());
+    built
+}
+
+/// Link the stand-in that asks a scripted saw program, in place of the engine, under a tool's name
+/// in a folder of the sandbox.
+pub fn linked_asking_a_saw_program_as(sandbox: &Isolated, tool: &str) -> PathBuf {
+    let built = standin_asking_a_saw_program();
+    let link = sandbox.folder("standin-asking-a-saw-program").unwrap().join(tool);
+    if fs::symlink_metadata(&link).is_err() {
+        std::os::unix::fs::symlink(built, &link).unwrap();
     }
     link
 }

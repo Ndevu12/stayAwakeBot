@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, run_in, sandbox_variables, script, variable, work_folder, Output, STANDIN};
+use support::{linked_asking_a_saw_program_as, run_in, sandbox_variables, script, standin_asking_a_saw_program, variable, work_folder, Output};
 
 const LET_IN: &str = r#"{"scan":{"results":[{"verdict":"suspicious"}]},"next_steps":["Check .claude/settings.json"],"decision":{"choices":["let-in","leave-unchanged"],"let_in":["saw","govern","apply","--accept","c0ffee"],"confirm":"yes""#;
 
@@ -39,7 +39,7 @@ impl Fixture {
         variables.extend([variable("SAW_REAL_GIT", self.dir.join("real-git")), variable("SAW_BIN", self.dir.join("fake-saw")), variable("PATH", &self.dir)]);
         variables.retain(|(name, _)| !extra.iter().any(|(given, _)| name == given));
         variables.extend(extra.iter().map(|(name, value)| variable(name, *value)));
-        run_in(&linked_as(&self.sandbox, "git"), &["pull"], &self.dir, &variables)
+        run_in(&linked_asking_a_saw_program_as(&self.sandbox, "git"), &["pull"], &self.dir, &variables)
     }
 
     fn systmp(&self) -> PathBuf {
@@ -114,7 +114,7 @@ fn named_by_itself_it_has_saw_check_the_command_in_a_terminal_saw_does_not_cover
     std::os::unix::fs::symlink(f.dir.join("real-git"), plain.join("git")).unwrap();
     let mut variables = sandbox_variables(&f.sandbox);
     variables.extend([variable("PATH", &plain), variable("SAW_BIN", f.dir.join("fake-saw")), variable("SAW_FAKE_LET_IN", "1")]);
-    let out = run_in(Path::new(STANDIN), &["git", "pull"], &f.dir, &variables);
+    let out = run_in(&standin_asking_a_saw_program(), &["git", "pull"], &f.dir, &variables);
     assert_ne!(out.code, Some(0));
     assert!(f.prepared().contains("[--tool][git][--][pull]"), "saw was not asked: {}", f.prepared());
     assert!(!f.real_ran(), "the held update ran unchecked");

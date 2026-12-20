@@ -2,7 +2,6 @@
 //! no program or the operator kept them, else without the settings that start a program.
 
 use std::env;
-use std::ffi::OsString;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::Path;
@@ -12,16 +11,15 @@ use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_git::folder_guard::{fingerprint, guard_by, no_hooks_folder, starts_no_program, Environment, Fingerprint, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
-use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{ran_without_the_settings, trust_command};
 
 use super::decisions::{attended, output_is_terminal};
 use super::environment;
-use super::found_programs::real_saw;
+use super::saw::Saw;
 
 /// Decide how to run a git command directly with the real git, asking a person at a terminal once
 /// about settings saw was not told to keep. Gives why saw cannot vouch for running it directly.
-pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
+pub fn run_with_for(real: &Path, args: &[String], saw: &dyn Saw) -> Result<RunWith, String> {
     let folder = env::current_dir().map_err(|error| format!("the current folder cannot be read: {error}"))?;
     let environ = environment();
     let (left, _taken) = take_environment(&environ);
@@ -35,7 +33,7 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
         Ok(Some(found)) => {
             let digest = found.digest();
             let recorded = recorded_for(&environ, &found.repository);
-            if recorded.keeps(&digest) || kept_when_asked(&found, &digest, &recorded, &folder, &environ) {
+            if recorded.keeps(&digest) || kept_when_asked(saw, &found, &digest, &recorded, &folder, &environ) {
                 return Ok(RunWith::default());
             }
         }
@@ -47,11 +45,11 @@ pub fn run_with_for(real: &Path, args: &[String]) -> Result<RunWith, String> {
 /// Ask the person at a terminal, through `saw govern trust`, about settings no one answered no to,
 /// or say how to keep them: once per fingerprint to a terminal not asked, else each time. Tell whether
 /// the operator kept exactly these settings.
-fn kept_when_asked(found: &Fingerprint, digest: &str, recorded: &Recorded, folder: &Path, environ: &Environment) -> bool {
+fn kept_when_asked(saw: &dyn Saw, found: &Fingerprint, digest: &str, recorded: &Recorded, folder: &Path, environ: &Environment) -> bool {
     let inside = fs::canonicalize(folder).ok().is_some_and(|here| here.starts_with(&found.folder));
     let named_folder = (!inside).then(|| found.folder.to_string_lossy().into_owned());
     let in_person = attended() && output_is_terminal();
-    let Some(saw) = real_saw().filter(|_| !recorded.declined(digest) && in_person) else {
+    if recorded.declined(digest) || !in_person {
         let errors_at_a_terminal = io::stderr().is_terminal();
         let told_before = !in_person && errors_at_a_terminal && recorded.told(digest);
         if told_before {
@@ -63,9 +61,8 @@ fn kept_when_asked(found: &Fingerprint, digest: &str, recorded: &Recorded, folde
             record_told(environ, &found.repository, digest);
         }
         return false;
-    };
-    let asked = waited(&saw, &[OsString::from("govern"), "trust".into(), "--repo".into(), found.folder.clone().into()], &["SAW_GOVERN_DECISION"]);
-    asked.is_ok_and(|code| code == Some(0)) && recorded_for(environ, &found.repository).keeps(digest)
+    }
+    saw.ask_to_keep_settings(&found.folder) && recorded_for(environ, &found.repository).keeps(digest)
 }
 
 /// Record that a terminal not asked was told about these settings.

@@ -13,7 +13,7 @@ use saw_git::folder_guard::{fingerprint, Environment, Fingerprint};
 use saw_platform::env::Environment as SawEnvironment;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, real_git, run_in, sandbox_path, script, variable, work_folder, Output};
+use support::{linked_asking_a_saw_program_as, real_git, run_in, sandbox_path, script, variable, work_folder, Output};
 
 const RUNS_AS_TYPED: &str = r#"{"passthrough":true,"reason":"the command brings no files in"}"#;
 
@@ -83,7 +83,7 @@ impl Folders {
             variable("SAW_GOVERN_HOLDING", self.dir.join("holding")),
         ]);
         variables.extend(naming.iter().map(|(name, value)| variable(name, value)));
-        let done = run_in(&linked_as(&self.sandbox, "git"), &["status", "--short"], &self.here, &variables);
+        let done = run_in(&linked_asking_a_saw_program_as(&self.sandbox, "git"), &["status", "--short"], &self.here, &variables);
         assert!(done.success(), "{}", done.said());
         done
     }

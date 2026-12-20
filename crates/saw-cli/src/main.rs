@@ -1,5 +1,6 @@
 //! The `saw` command.
 
+use std::ffi::OsString;
 use std::io;
 use std::sync::Arc;
 
@@ -12,10 +13,10 @@ use saw_cli::commands::harden::{self, HardenRun};
 use saw_cli::commands::hook::run_event::{self, HookRun};
 use saw_cli::commands::hook::show_status::{self, HookReportRun};
 use saw_cli::commands::hook::{install_report, repair_report, uninstall_report};
-use saw_cli::commands::scan::{self, ScanRun};
-use saw_cli::commands::watch::reminder::watcher_reminder;
+use saw_cli::commands::scan;
+use saw_cli::in_process::{self, command_name, remind_of_the_watcher, say_refused};
 use saw_cli::mcp::{self, McpRun};
-use saw_cli::standin::found_programs::real_saw;
+use saw_domains::govern::classify_document::written;
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
@@ -24,16 +25,12 @@ use saw_platform::network::{self, Request};
 use saw_platform::programs::ExitCode;
 use saw_platform::watch::schedule::service_manager_runner;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
-use saw_platform::programs::pager::SystemPager;
 use saw_platform::search_paths::SearchRules;
 use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
 
 const REFUSED: u8 = 2;
-const NOT_PORTED: u8 = 3;
 const DID_NOT_RUN: u8 = 4;
-/// The `saw govern` actions the stand-in carries out by its own name.
-const PLACEMENT_ACTIONS: [&str; 3] = ["install", "status", "uninstall"];
 
 fn main() -> ExitCode {
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
@@ -55,21 +52,9 @@ fn main() -> ExitCode {
             run_command(&parsed)
         }
         Err(refused) => {
-            let path: Vec<String> = refused.prog.split(' ').skip(1).map(String::from).collect();
-            let (command, prog) = commands::command_at(&commands::root(), &path);
-            eprint!("{}", help::usage_text(&command, &prog, terminal::columns(&Environment::from_process())));
-            eprintln!("{}: error: {}", refused.prog, refused.message);
+            say_refused(&refused);
             ExitCode::from(REFUSED)
         }
-    }
-}
-
-/// Print the watcher's reminder on stderr before any command but `saw watch`.
-fn remind_of_the_watcher(parsed: &Parsed) {
-    if !matches!(command_name(parsed), "" | "watch")
-        && let Some(line) = watcher_reminder(&Environment::from_process())
-    {
-        eprintln!("{line}");
     }
 }
 
@@ -83,12 +68,7 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "scan" => Some(run_scan(parsed)),
         "harden" => run_harden(parsed),
         "govern" if parsed.text("govern_action") == Some("classify") => Some(run_govern_classify(parsed)),
-        "govern" if parsed.text("govern_action") == Some("let-in") => Some(commands::govern::let_in::run(parsed)),
-        "govern" if parsed.text("govern_action") == Some("prepare") => Some(commands::govern::prepare::run(parsed)),
-        "govern" if parsed.text("govern_action") == Some("apply") => Some(commands::govern::apply::run(parsed)),
-        "govern" if parsed.text("govern_action") == Some("verdict") => Some(commands::govern::verdict::run(parsed)),
-        "govern" if parsed.text("govern_action") == Some("restore") => Some(commands::govern::restore::run(parsed)),
-        "govern" => parsed.text("govern_action").filter(|action| PLACEMENT_ACTIONS.contains(action)).map(commands::govern::placement::run),
+        "govern" => commands::govern::run(parsed),
         "hook" if parsed.text("hook_command") == Some("run") => run_hook(parsed),
         "hook" if parsed.text("hook_command") == Some("status") => run_hook_report(parsed, "status", show_status::run),
         "hook" if parsed.text("hook_command") == Some("install") => run_hook_report(parsed, "install", install_report::run),
@@ -103,17 +83,7 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         ))),
         _ => None,
     }
-    .unwrap_or_else(|| {
-        eprintln!("saw: this command is not yet available in this build");
-        ExitCode::from(NOT_PORTED)
-    })
-}
-
-/// Name the command a parsed line runs, reading an alias for the command it stands for. Takes the
-/// line. Returns the name, empty for none.
-fn command_name(parsed: &Parsed) -> &'static str {
-    let (command, _) = commands::command_at(&commands::root(), &parsed.command[..parsed.command.len().min(1)]);
-    if parsed.command.is_empty() { "" } else { command.name }
+    .unwrap_or_else(in_process::not_yet_available)
 }
 
 /// Run a `saw audit` command line with the system's environment, clock, programs and network.
@@ -251,44 +221,16 @@ fn run_harden(parsed: &Parsed) -> Option<ExitCode> {
 
 /// Run a `saw scan` command line with the system's environment and clock.
 fn run_scan(parsed: &Parsed) -> ExitCode {
-    ExitCode::from(scanned_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
-}
-
-/// Run a `saw scan` command line, writing what it prints to the stream given: the exit status.
-fn scanned_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal: bool) -> u8 {
-    let environment = Environment::from_process();
-    let entries = process_environment();
-    let transport = |request: &Request| network::fetch(request, &entries);
-    let pager = SystemPager::new(&environment, SearchRules::for_this_process(&environment));
-    let now = match clock::now() {
-        Ok(now) => now,
-        Err(error) => {
-            eprintln!("saw scan: the command did not complete. OSError: {error}");
-            return DID_NOT_RUN;
-        }
-    };
-    let sign_in = || scan::github_sign_in(&environment, &transport, now);
-    let needs = ScanRun {
-        environment: &environment,
-        now,
-        clock: clock::now,
-        output_is_terminal,
-        error_is_terminal: StandardStream::Error.is_terminal(),
-        release: RELEASE,
-        pager: &pager,
-        transport: &transport,
-        auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
-        sign_in: &sign_in,
-    };
-    scan::run(parsed, &needs, out, &mut io::stderr())
+    ExitCode::from(scan::scanned_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
 }
 
 /// Answer an editor's agent on standard input and output until it closes standard input.
 fn run_mcp() -> ExitCode {
     let environment = Environment::from_process();
-    let scan = |parsed: &Parsed, out: &mut dyn io::Write| scanned_into(parsed, out, false);
+    let scan = |parsed: &Parsed, out: &mut dyn io::Write| scan::scanned_into(parsed, out, false);
     let audit = |parsed: &Parsed, out: &mut dyn io::Write| audited_into(parsed, out, false);
-    let needs = McpRun { scan: &scan, audit: &audit, find_saw: &real_saw, environment: &environment, release: RELEASE };
+    let govern = |line: &[OsString]| in_process::govern_answer(line).document.map(|document| written(&document).into_bytes()).unwrap_or_default();
+    let needs = McpRun { scan: &scan, audit: &audit, govern: &govern, environment: &environment, release: RELEASE };
     match mcp::serve(&needs, &mut io::stdin().lock(), &mut io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => {
