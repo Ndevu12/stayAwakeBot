@@ -27,12 +27,12 @@ pub fn run_with_for(real: &Path, args: &[String], saw: &dyn Saw) -> Result<RunWi
     let environ = environment();
     let (left, _taken) = take_environment(&environ);
     let reads = || Reads::new(&left).running(real);
-    let run_with = for_the_repository_it_acts_on(&reads, &folder, args, &environ)?;
-    Ok(reaching_only_kept_repositories(run_with, &reads, &folder, args, &environ, &left))
+    let run_with = for_the_repository_it_acts_on(&reads, &folder, args, &environ, saw)?;
+    Ok(reaching_only_kept_repositories(run_with, &reads, &folder, args, &environ, &left, saw))
 }
 
 /// Decide how to run a git command for the settings of the repository it acts on.
-fn for_the_repository_it_acts_on(reads: &dyn Fn() -> Reads, folder: &Path, args: &[String], environ: &Environment) -> Result<RunWith, String> {
+fn for_the_repository_it_acts_on(reads: &dyn Fn() -> Reads, folder: &Path, args: &[String], environ: &Environment, saw: &dyn Saw) -> Result<RunWith, String> {
     if starts_no_program(&reads(), &folder, args, &environ) {
         return Ok(RunWith::default());
     }
@@ -70,7 +70,7 @@ fn folder_notice(found: &Fingerprint, folder: &Path) -> String {
 
 /// Ask a person at a terminal, through `saw govern trust`, about settings whose hooks git runs and no
 /// one answered no to, or tell a notice, once per fingerprint unasked. Tell whether they are kept.
-pub(super) fn kept_when_asked(found: &Fingerprint, digest: &str, recorded: &Recorded, notice: &str, environ: &Environment) -> bool {
+pub(super) fn kept_when_asked(saw: &dyn Saw, found: &Fingerprint, digest: &str, recorded: &Recorded, notice: &str, environ: &Environment) -> bool {
     let in_person = attended() && output_is_terminal();
     if !found.covers_the_hooks_git_runs || recorded.declined(digest) || !in_person {
         tell_once(notice, Some(found.repository.as_path()), digest, in_person, environ);
