@@ -1,6 +1,7 @@
 //! What saw's git stand-in prints: why a command did not run, what saw said about an update, the
 //! questions it asks the person at a terminal, and how to keep a folder's own git settings.
 
+pub mod destinations;
 pub mod editor_questions;
 pub mod keeping_settings;
 pub mod let_in_command;

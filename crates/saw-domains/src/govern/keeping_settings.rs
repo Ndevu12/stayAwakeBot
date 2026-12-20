@@ -17,14 +17,13 @@ use saw_utils::json::value_writing::dumps_with_sorted_keys;
 
 use super::kept_settings::{self, record_key, record_path, records_git, Tables, DECLINED, KEPT};
 
-const A_PLAIN_COMMAND: &str = "status";
 const RECORD_VERSION: i64 = 1;
 
 /// Read the fingerprint a plain git command in a folder finds, with no location variable: None for
 /// no repository, or why it cannot be read.
 pub fn fingerprint_of(environment: &Environment, folder: &Path) -> Result<Option<Fingerprint>, String> {
     let (unlocated, _location) = take_environment(&git_environment(environment));
-    folder_guard::fingerprint(&Reads::new(&unlocated), folder, &[A_PLAIN_COMMAND.to_string()], &unlocated)
+    folder_guard::fingerprint_of_folder(&Reads::new(&unlocated), folder, &unlocated)
 }
 
 /// Tell whether the operator kept exactly these settings.

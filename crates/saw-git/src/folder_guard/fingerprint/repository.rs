@@ -36,7 +36,7 @@ struct Listed {
 /// Read one repository's entries from git's listing of every setting with its scope and file, the
 /// whole path of the hooks folder git names for it and where it lies, or say why a file is not read.
 pub(super) fn read(listing: &[u8], hooks_folder: &Path, found: &Found, budget: &Cell<usize>, environ: &Environment) -> Result<Read, String> {
-    let listed = settings(listing, &found.place);
+    let listed = settings(listing, &found.place, found.top.as_deref());
     let mut entries: Vec<Vec<String>> = Vec::new();
     let mut hooks_setting: Option<&Listed> = None;
     for setting in &listed {
@@ -89,14 +89,14 @@ pub(super) fn hooks_folder_named(printed: Option<&[u8]>) -> Result<PathBuf, Stri
 
 /// Split git's listing into settings, each marked when a repository controls it: the repository's own
 /// scopes, and the operator's scopes read from a file inside a repository.
-fn settings(listing: &[u8], place: &Path) -> Vec<Listed> {
+fn settings(listing: &[u8], place: &Path, tree: Option<&Path>) -> Vec<Listed> {
     let listed = String::from_utf8_lossy(listing);
     let fields: Vec<&str> = listed.split('\0').collect();
     let mut found = Vec::new();
     for triple in fields.chunks_exact(3) {
         let (scope, origin, entry) = (triple[0], triple[1], triple[2]);
         let Some((key, value)) = entry.split_once('\n') else { continue };
-        let repository_controlled = OWN_SCOPES.contains(&scope) || (is_operator_scope(scope) && controlled_by_a_repository(scope, origin, place));
+        let repository_controlled = OWN_SCOPES.contains(&scope) || (is_operator_scope(scope) && controlled_by_a_repository(scope, origin, place, tree));
         found.push(Listed { scope: scope.into(), repository_controlled, key: key.into(), value: value.into() });
     }
     found
