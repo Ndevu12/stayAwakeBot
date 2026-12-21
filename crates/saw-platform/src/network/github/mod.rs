@@ -1,7 +1,9 @@
 //! Reads GitHub's REST API as main's GitHub adapter does: the same addresses, headers and timeout,
 //! and the same cause named when a read fails.
 
+pub mod account;
 pub mod app_installation;
+pub mod app_settings;
 pub mod branch_protection;
 pub mod contents;
 pub mod issues;
