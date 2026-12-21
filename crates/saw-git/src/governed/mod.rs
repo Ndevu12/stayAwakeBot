@@ -3,7 +3,6 @@
 
 pub mod apply;
 pub mod asked;
-mod checkouts;
 pub mod command;
 mod fetches;
 pub mod gh;
