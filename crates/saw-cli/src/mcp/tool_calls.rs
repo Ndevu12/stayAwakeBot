@@ -40,7 +40,7 @@ fn answered(answer: Answer) -> ToolCalled {
     let unverified = answer.verdict == "not verified" && answer.document.is_none();
     let mut content = vec![Text::new(answer.verdict)];
     if let Some(document) = answer.document {
-        content.push(Text::new(document.to_string()));
+        content.push(Text::new(serde_json::to_value(&document).map(|value| value.to_string()).unwrap_or_default()));
     }
     if let Some(release) = answer.release {
         content.push(Text::new(format!("saw {release}")));
