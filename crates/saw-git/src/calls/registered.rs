@@ -544,7 +544,7 @@ registered! {
     /// Ask whether one commit is an ancestor of another.
     MERGE_BASE_IS_ANCESTOR = untrusted("merge-base", &[Fixed("--is-ancestor"), Value(ObjectId), Value(ObjectId)]);
     /// List the paths of the filter's kinds that differ between two commits, with renames split into a deletion and an addition.
-    DIFF_NAMES_OF_KINDS_NO_RENAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Fixed("--no-renames"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId)]);
+    DIFF_NAMES_OF_KINDS_NO_RENAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Fixed("--no-renames"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Load a commit's tree into a private index.
     READ_TREE_OF_A_COMMIT = untrusted("read-tree", &[Fixed("--"), Value(ObjectId)]);
     /// Store the input's bytes in a blob and name it.
@@ -554,19 +554,19 @@ registered! {
     /// Write a private index into a tree.
     WRITE_TREE = untrusted("write-tree", &[]);
     /// List every path that differs between two trees.
-    DIFF_TREE_NAMES = untrusted("diff-tree", &[Fixed("--name-only"), Fixed("-r"), Fixed("-z"), Value(ObjectId), Value(ObjectId)]);
+    DIFF_TREE_NAMES = untrusted("diff-tree", &[Fixed("--name-only"), Fixed("-r"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Read the name a repository's commits are made under.
-    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("user.name")]).reading_settings();
+    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("--"), Fixed("user.name")]).reading_settings();
     /// Read the email a repository's commits are made under.
-    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("user.email")]).reading_settings();
+    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("--"), Fixed("user.email")]).reading_settings();
     /// Make a commit of a tree on one parent.
-    COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Value(ObjectId), Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text)]);
+    COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
     /// Ask whether a ref exists.
     /// Commit a tree on a parent, signed with the operator's signing settings.
     COMMIT_TREE_SIGNED_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-S"), Value(ObjectId), Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text)]).signing_as_the_operator();
-    SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Value(RefPattern)]);
+    SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
     /// Point a new ref at a commit.
-    UPDATE_REF_TO = untrusted("update-ref", &[Value(RefPattern), Value(ObjectId)]);
+    UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Delete a ref while it still names the commit given.
     UPDATE_REF_DELETE = untrusted("update-ref", &[Fixed("-d"), Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Apply the ref updates on the input to a repository in one transaction.
