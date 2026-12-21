@@ -14,7 +14,7 @@ mod targets;
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;
 
-pub use github_sign_in::{github_sign_in, signed_out};
+pub use github_sign_in::{github_sign_in, signed_out, with_app_minting};
 pub use run::{ScanRun, run};
 
 /// Return the `scan` command.
