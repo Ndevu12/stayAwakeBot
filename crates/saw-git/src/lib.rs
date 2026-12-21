@@ -36,6 +36,7 @@ pub mod repository_queries;
 pub mod saw_settings;
 pub mod settled_paths;
 pub mod program;
+pub mod pushed;
 pub mod stall_record;
 pub mod stored;
 pub mod streaming;

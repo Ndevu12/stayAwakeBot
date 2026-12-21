@@ -116,6 +116,11 @@ REGISTERED = {
         ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
         ["rev-parse", "--git-path", "MERGE_HEAD", "--git-path", "CHERRY_PICK_HEAD", "--git-path", "REVERT_HEAD",
          "--git-path", "rebase-merge", "--git-path", "rebase-apply"],
+        ["diff-tree", "--stdin", "-r", "-z", "--raw", "--no-renames", "--root"],
+        ["diff-tree", "-r", "-z", "--raw", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["rev-list", "--parents", "--stdin"],
+        ["rev-list", "--parents", "--stdin", "--not", "--remotes=needle"],
+        ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/heads/"],
     ],
     "SAW_OWNED": [
         ["init", "-q"],
@@ -183,6 +188,10 @@ REGISTERED = {
 }
 REBUILD_ONLY = {
     "UNTRUSTED": [
+        ["diff-tree", "-r", "-z", "--raw", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["rev-list", "--parents", "--stdin"],
+        ["rev-list", "--parents", "--stdin", "--not", "--remotes=needle"],
+        ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/heads/"],
         ["diff", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["ls-tree", "-r", "-z", "--name-only", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff", "--no-renames", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
