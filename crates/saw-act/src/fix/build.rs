@@ -17,12 +17,13 @@ use super::base_history::BaseHistory;
 use super::branches::choose_fix_branch;
 use super::build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped, manual_for, removable};
 use super::checkout_grade::checkout_of;
+use super::dependency_chooser::{DependencyChooser, manifest_changes};
 use super::engine_reads::EngineReads;
 use super::fix_checkout::{FixCheckout, ROLLBACK_DIR, default_branch, ref_exists};
 use super::held::history_holds;
 use super::verdict::BaseState;
 use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
-use crate::remediation::git_settings::SettingsRemoval;
+use crate::remediation::git_settings::{SettingsRemoval, SettingsTaker};
 use crate::remediation::installed::{lockfile_stays, remove_lockfiles_of};
 use crate::remediation::live::{CheckoutChoices, LiveCheckout, StoredContent, clean_checkout};
 use crate::remediation::preserve::Checkout as LiveRepo;
@@ -40,6 +41,8 @@ pub struct FixParts<'a> {
     pub max_file_bytes: u64,
     pub environment: &'a Environment,
     pub stamp: &'a str,
+    pub settings: &'a SettingsTaker<'a>,
+    pub chooser: &'a DependencyChooser<'a>,
 }
 
 /// Build the fix for one repository on a base, the default when none is named.
@@ -70,7 +73,8 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let rollback = parts.scratch.new_dir("rollback", None).map_err(|_| Stopped::new(BaseState::Aborted, "could not create worktree", base))?;
     let confirmed_base = findings.iter().any(removable);
     let remove_lockfiles = !lockfile_stays(parts.environment);
-    let take_settings = |_: &[Finding]| SettingsRemoval::default();
+    let take_settings = |found: &[Finding]| parts.settings.take_out_payload_settings(repo, found).unwrap_or_else(|_| SettingsRemoval::default());
+    let choose = |found: &[Finding]| parts.chooser.choose(found);
     let live = LiveCheckout {
         checkout: LiveRepo { git, repo, scratch: parts.scratch },
         scan: parts.reads,
@@ -82,8 +86,9 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         remove_kept_copies: &|| (Vec::new(), Vec::new()),
         stamp: parts.stamp,
     };
-    let choices = CheckoutChoices { keep: parts.keep, lockfile_root: Some(&root), base_confirmed: confirmed_base, remove_lockfiles, choose_dependencies: None };
+    let choices = CheckoutChoices { keep: parts.keep, lockfile_root: Some(&root), base_confirmed: confirmed_base, remove_lockfiles, choose_dependencies: Some(&choose) };
     let checkout = clean_checkout(&live, &choices).unwrap_or_default();
+    let chosen = parts.chooser.choose(&findings);
     let (state, detail) = checkout_of(&checkout);
     let stored = StoredContent::new(git, repo, parts.reads);
     let mut history = history_holds(git, repo, &checkout.cleared, baseref, &stored, &wt.branch);
@@ -105,12 +110,14 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
             removed.push(path.clone());
         }
     }
-    let seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), ..CheckoutSeen::default() };
+    let seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), ..CheckoutSeen::default() };
     let stopped = |text: &str| Stopped { state: BaseState::Aborted, text: text.to_string(), base: base.to_string(), checkout: seen.clone() };
     let mut manual_reviews: BTreeMap<SurrogateText, Manual> = BTreeMap::new();
     let mut computed = Vec::new();
     if !scan.error_besides_unchecked_merges() {
         let applying = Applying { root: &root, rollback: Some(&rollback), gitignore_markers: parts.markers, condemned: None };
+        let manifests = manifest_changes(&root, &findings, &chosen);
+        applied.extend(manifests.iter().map(|path| Applied::new("update", &SurrogateText::from(path.as_str()), "removed a known-malicious dependency")));
         let done = applying.apply(&plan(&findings), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix"))?;
         applied.extend(done.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
         let suggested = recover(parts, repo, baseref, &root, &rollback, &findings, &mut applied, &mut manual_reviews);
@@ -166,7 +173,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         };
         return Err(Stopped { state: BaseState::NothingToFix, text, base: base.to_string(), checkout: seen });
     }
-    Ok(BuiltFix { base: base.to_string(), branch: wt.branch.clone(), applied, computed, suspicious, findings, advisories: scan.advisories.clone(), manual, signed: true, checkout: seen })
+    Ok(BuiltFix { base: base.to_string(), branch: wt.branch.clone(), applied, computed, suspicious, findings, advisories: scan.advisories.clone(), manual, signed: wt.signed, checkout: seen })
 }
 
 /// Recover each code-loader file a clean version in history proves, giving the computed strips left to try.

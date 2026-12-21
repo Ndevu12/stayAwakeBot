@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use saw_act::fix::{EngineReads, FixParts, remediation_record, signature_parts};
+use saw_act::fix::{DependencyChooser, EngineReads, FixParts, SettingsParts, remediation_record, signature_parts};
 use saw_act::remediator::{FixStatus, fix_local_in_order, fix_status, fix_tally};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
@@ -73,6 +73,10 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let exclude_dirs: BTreeSet<String> = options.exclude_dirs.clone();
     let reads = EngineReads { run: &run, scratch: session.scratch() };
     let stamp = saw_utils::local_time::iso_text(&needs.now).chars().take(19).collect::<String>().replace([':', 'T'], "-");
+    let max_file_bytes = u64::try_from(options.max_file_bytes).unwrap_or(0);
+    let settings_parts = SettingsParts::new(&policy, &session.home());
+    let settings = settings_parts.taker(session.git(), max_file_bytes);
+    let chooser = DependencyChooser::new(None);
     let parts = FixParts {
         git: session.git(),
         scratch: session.scratch(),
@@ -81,9 +85,11 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         fingerprints: &fingerprints,
         exclude_dirs: &exclude_dirs,
         keep: &keep,
-        max_file_bytes: u64::try_from(options.max_file_bytes).unwrap_or(0),
+        max_file_bytes,
         environment: needs.environment,
         stamp: &stamp,
+        settings: &settings,
+        chooser: &chooser,
     };
     let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     let services = LocalFix { run: &run, parts: &parts, configured, working_folder };

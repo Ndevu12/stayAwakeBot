@@ -3,7 +3,13 @@
 use std::fs;
 use std::path::Path;
 
+use saw_detect::matchers::git_exec_surface::{GitExecSurfaceMatcher, SawsOwnHooks};
+use saw_detect::obfuscation::analyze_file;
+use saw_detect::signatures::Signature;
+use saw_engine::examiner::registry::corroborators;
 use saw_engine::policy::Policy;
+use saw_git::Git;
+use saw_platform::files::LocalDisk;
 use saw_engine::scan::LocalRun;
 use saw_model::finding::{Confidence, Finding};
 use saw_platform::sandbox::scratch::Scratch;
@@ -11,6 +17,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::remediation::LoaderFingerprints;
 use crate::remediation::changes::GitignoreMarkers;
+use crate::remediation::git_settings::SettingsTaker;
 use crate::remediation::live::{CheckoutRead, CheckoutScan};
 use crate::remediation::oracle::{ContentJudge, MATERIALIZE_ERROR, SCAN_ERROR};
 
@@ -105,4 +112,26 @@ pub fn signature_parts(policy: &Policy) -> Result<(GitignoreMarkers, LoaderFinge
     let markers = GitignoreMarkers::new(&every).map_err(|error| format!("{error:?}"))?;
     let fingerprints = LoaderFingerprints::new(&every).map_err(|error| format!("{error:?}"))?;
     Ok((markers, fingerprints))
+}
+
+/// What taking payload settings out of a checkout grades with: the matcher of what git runs, every signature, and the disk.
+pub struct SettingsParts {
+    matcher: GitExecSurfaceMatcher,
+    every: Vec<Signature>,
+    disk: LocalDisk,
+}
+
+impl SettingsParts {
+    /// Build the grading from the policy's signatures, the home folder read through the disk.
+    pub fn new(policy: &Policy, home: &Path) -> SettingsParts {
+        let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
+        let hooks = SawsOwnHooks { claims_to_be_saws: Box::new(|_| Ok(false)), is_exactly_saws: Box::new(|_| Ok(false)) };
+        let matcher = GitExecSurfaceMatcher::new(corroborators(), every.clone(), hooks, Box::new(analyze_file));
+        SettingsParts { matcher, every, disk: LocalDisk::new(home.to_path_buf()) }
+    }
+
+    /// The taker that removes payload settings with this grading.
+    pub fn taker<'a>(&'a self, git: &'a Git, max_file_bytes: u64) -> SettingsTaker<'a> {
+        SettingsTaker { git, pass: None, matcher: &self.matcher, every_signature: &self.every, disk: &self.disk, max_file_bytes }
+    }
 }

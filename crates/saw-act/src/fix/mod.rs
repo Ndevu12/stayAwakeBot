@@ -8,6 +8,7 @@ pub mod branches;
 mod build;
 mod build_parts;
 mod checkout_grade;
+mod dependency_chooser;
 mod engine_reads;
 mod fix_checkout;
 mod held;
@@ -18,8 +19,9 @@ mod verdict;
 mod verdict_lines;
 
 pub use build::{FixParts, build_fix};
+pub use dependency_chooser::{AskToTakeOut, DependencyChooser};
 pub use build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped};
-pub use engine_reads::{EngineReads, FolderScan, signature_parts};
+pub use engine_reads::{EngineReads, FolderScan, SettingsParts, signature_parts};
 pub use fix_checkout::{default_branch, ref_exists};
 pub use prepare::{Destination, ReviewText, prepared_verdict};
 pub use arrivals_for_fix::{ArrivalAnswers, confirmed_versions, delivered_holds, settled_arrivals};

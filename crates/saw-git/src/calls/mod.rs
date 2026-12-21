@@ -58,11 +58,12 @@ pub struct Shape {
     commands_repository: bool,
     typed: bool,
     private_index: bool,
+    signing: bool,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false, private_index: false }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false, private_index: false, signing: false }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -91,6 +92,11 @@ impl Shape {
 
     const fn fed(self, feed: Feed) -> Shape {
         Shape { feed, ..self }
+    }
+
+    /// Let the call take the operator's signing settings before its subcommand.
+    const fn signing_as_the_operator(self) -> Shape {
+        Shape { signing: true, ..self }
     }
 
     const fn on_a_private_index(self) -> Shape {
@@ -166,17 +172,17 @@ impl Shape {
 
     /// The call with no values.
     pub fn call(&'static self) -> Call {
-        Call { shape: self, values: Vec::new() }
+        Call { shape: self, values: Vec::new(), signing: Vec::new() }
     }
 
     /// The call with these values for its slots, in order.
     pub fn with(&'static self, values: &[&str]) -> Call {
-        Call { shape: self, values: values.iter().map(|value| value.as_bytes().to_vec()).collect() }
+        Call { shape: self, values: values.iter().map(|value| value.as_bytes().to_vec()).collect(), signing: Vec::new() }
     }
 
     /// The call with these bytes for its slots, in order.
     pub fn with_bytes(&'static self, values: &[&[u8]]) -> Call {
-        Call { shape: self, values: values.iter().map(|value| value.to_vec()).collect() }
+        Call { shape: self, values: values.iter().map(|value| value.to_vec()).collect(), signing: Vec::new() }
     }
 
     /// The words after the subcommand, in order.
@@ -206,6 +212,7 @@ impl Shape {
 pub struct Call {
     shape: &'static Shape,
     values: Vec<Vec<u8>>,
+    signing: Vec<String>,
 }
 
 /// A call's arguments: git's own options, the subcommand and the subcommand's words, each word the bytes git takes.
@@ -225,6 +232,12 @@ impl Arguments {
 }
 
 impl Call {
+    /// The call made with the operator's signing settings, given as `-c key=value` pairs.
+    pub fn signed_with(mut self, settings: &[String]) -> Call {
+        self.signing = settings.to_vec();
+        self
+    }
+
     /// The call's shape.
     pub fn shape(&self) -> &'static Shape {
         self.shape
@@ -293,7 +306,13 @@ impl Call {
         if values.next().is_some() {
             return Err("the caller gave more values than the call has slots".into());
         }
-        let globals = self.shape.globals.iter().map(|global| global.to_string()).collect();
+        if !self.signing.is_empty() && !self.shape.signing {
+            return Err("the call takes no signing settings".into());
+        }
+        if let Some(refused) = self.signing.chunks(2).find(|pair| !is_signing_pair(pair)) {
+            return Err(format!("`{}` is not a signing setting", refused.join(" ")));
+        }
+        let globals = self.signing.iter().cloned().chain(self.shape.globals.iter().map(|global| global.to_string())).collect();
         Ok(Arguments { globals, subcommand: self.shape.subcommand.to_string(), words })
     }
 }
@@ -304,7 +323,7 @@ pub fn registered_call(context: Context, args: &[String]) -> Result<Call, GitErr
     let mut why = NOT_REGISTERED.to_string();
     for shape in ALL.iter().filter(|shape| shape.context == context && !shape.settings_file && !shape.typed) {
         let Some(values) = slot_values(shape, args) else { continue };
-        let call = Call { shape, values };
+        let call = Call { shape, values, signing: Vec::new() };
         match call.arguments() {
             Ok(written) if written.all() == args => return Ok(call),
             Ok(_) => {}
@@ -334,4 +353,11 @@ fn slot_values(shape: &Shape, args: &[String]) -> Option<Vec<Vec<u8>>> {
         }
     }
     given.next().is_none().then_some(values)
+}
+
+/// Tell whether a pair is `-c` and a setting a commit signs with.
+fn is_signing_pair(pair: &[String]) -> bool {
+    let [flag, setting] = pair else { return false };
+    let key = setting.split_once('=').map_or("", |(key, _)| key);
+    flag == "-c" && crate::governed::signing::is_signing_setting(key)
 }

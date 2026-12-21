@@ -136,6 +136,7 @@ REGISTERED = {
         ["config", "--get", "user.name"],
         ["config", "--get", "user.email"],
         ["commit-tree", "0123456789abcdef0123456789abcdef01234567", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle"],
+        ["commit-tree", "-S", "0123456789abcdef0123456789abcdef01234567", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle"],
         ["show-ref", "--verify", "--quiet", "refs/heads/"],
         ["update-ref", "refs/heads/", "0123456789abcdef0123456789abcdef01234567"],
         ["diff-tree", "--stdin", "-r", "-z", "--raw", "--no-renames", "--root"],
