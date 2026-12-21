@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use saw_domains::hook_install::{lines, repositories_named_by, saw_executable, settle_hooks, DIM, OK, WARN};
-use saw_domains::hook_posture::{posture, why_saws_hooks_may_not_run, HookAccount};
+use saw_domains::hook_posture::{not_reached_problems, posture, why_saws_hooks_may_not_run, HookAccount};
 use saw_engine::planner::no_repository_in;
 use saw_engine::policy::{resolve, Policy, PolicyRequest, Switches};
 use saw_git::hook_settings::git_runs_settings_hooks;
@@ -52,7 +52,7 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     if let Some(problem) = &done.problem {
         writeln!(err, "error: {problem}")?;
         if as_json {
-            writeln!(out, "{}", document_text(&posture(&installed, here.as_deref()), Some(&[])))?;
+            writeln!(out, "{}", document_text(&posture(&installed, here.as_deref(), &named.roots), Some(&[])))?;
         }
         return Ok(done.code);
     }
@@ -64,7 +64,7 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     let headline = if settled { "✓ scan-on-clone installed — future `git clone` / `git pull` will be scanned automatically." } else { "scan-on-clone is NOT fully installed — see below." };
     let changed: Vec<String> = [headline.to_string()].into_iter().chain(missing.iter().cloned()).chain(unnamed.clone()).chain(outcome.iter().map(|(text, _)| text.clone())).collect();
     let (report, colour): (&mut dyn Write, bool) = if as_json {
-        writeln!(out, "{}", document_text(&posture(&installed, here.as_deref()), Some(&changed)))?;
+        writeln!(out, "{}", document_text(&posture(&installed, here.as_deref(), &named.roots), Some(&changed)))?;
         (err, colour(needs, needs.error_is_terminal))
     } else {
         (out, colour(needs, needs.output_is_terminal))
@@ -89,8 +89,13 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     if let Some(obstacle) = why_saws_hooks_may_not_run(&installed) {
         writeln!(report, "{}", painted(&format!("  ⚠ {}", obstacle.message), WARN))?;
     }
-    if !git_runs_settings_hooks(&git) {
+    let runs_settings_hooks = git_runs_settings_hooks(&git);
+    if !runs_settings_hooks {
         writeln!(report, "{}", painted(OLDER_GIT, WARN))?;
+    }
+    let known: Vec<PathBuf> = here.iter().cloned().chain(named.roots.iter().cloned()).collect();
+    for item in not_reached_problems(&installed, &known, runs_settings_hooks) {
+        writeln!(report, "{}", painted(&format!("  ⚠ {}", item.message), WARN))?;
     }
     Ok(if settled { 0 } else { 3 })
 }

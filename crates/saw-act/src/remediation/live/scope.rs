@@ -80,7 +80,7 @@ pub fn digests(repo: &Path, findings: &[Finding], limit: u64) -> HashSet<Vec<u8>
 }
 
 /// The kept folders that are there, as real folders written relative to the repository, sorted.
-pub fn kept_within(repo: &Path, keep: &[String]) -> Vec<SurrogateText> {
+pub fn kept_within(repo: &Path, keep: &[SurrogateText]) -> Vec<SurrogateText> {
     let found: BTreeSet<SurrogateText> = kept_paths(repo, keep)
         .into_iter()
         .filter(|path| path.is_dir() && !path.is_symlink())

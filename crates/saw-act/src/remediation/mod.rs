@@ -1,7 +1,5 @@
-//! Decides how a confirmed finding is remediated, proves a computed fix safe, strips a footprint
-//! from a file's text, asks whether content still carries a payload, and removes from a checkout
-//! what a confirmed finding names, including a git setting that runs a program, and keeps the
-//! operator's uncommitted work and the history that brought a payload in view.
+//! Decides how a confirmed finding is remediated and proves the fix safe, takes the payload out of
+//! a checkout, its history and its git settings, and keeps the work it would have overwritten.
 
 pub mod changes;
 pub mod classify;

@@ -3,6 +3,7 @@
 mod feeds;
 pub mod location_options;
 mod registered;
+pub mod signing_options;
 mod slots;
 pub mod typed_options;
 
@@ -27,6 +28,8 @@ pub enum Word {
     Joined(&'static str, Slot),
     /// Any number of values of the slot's kind at the end, each never starting with `-`.
     Each(Slot),
+    /// Any number of values of the slot's kind, each after the fixed option and never starting with `-`.
+    EachAfter(&'static str, Slot),
     /// The words of a command the operator typed, at the end, options included.
     AsTyped,
 }
@@ -58,12 +61,12 @@ pub struct Shape {
     commands_repository: bool,
     typed: bool,
     private_index: bool,
-    signing: bool,
+    signs: bool,
 }
 
 impl Shape {
     const fn new(context: Context, subcommand: &'static str, words: &'static [Word]) -> Shape {
-        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false, private_index: false, signing: false }
+        Shape { context, globals: &[], subcommand, words, paths: false, settings_file: false, git_dir: false, settings: Settings::Hardened, feed: Feed::Nothing, saw_settings: false, commands_repository: false, typed: false, private_index: false, signs: false }
     }
 
     const fn after(self, globals: &'static [&'static str]) -> Shape {
@@ -94,11 +97,6 @@ impl Shape {
         Shape { feed, ..self }
     }
 
-    /// Let the call take the operator's signing settings before its subcommand.
-    const fn signing_as_the_operator(self) -> Shape {
-        Shape { signing: true, ..self }
-    }
-
     const fn on_a_private_index(self) -> Shape {
         Shape { private_index: true, ..self }
     }
@@ -113,6 +111,10 @@ impl Shape {
 
     const fn replaying_a_typed_command(self) -> Shape {
         Shape { typed: true, ..self }
+    }
+
+    const fn signing_its_commit(self) -> Shape {
+        Shape { signs: true, ..self }
     }
 
     /// The context the call runs under.
@@ -165,6 +167,11 @@ impl Shape {
         self.typed
     }
 
+    /// Whether the call makes a commit signed with the settings its caller gives.
+    pub fn signs_its_commit(&self) -> bool {
+        self.signs
+    }
+
     /// Whether the call may name another git folder.
     pub fn takes_a_git_dir(&self) -> bool {
         self.git_dir
@@ -172,22 +179,27 @@ impl Shape {
 
     /// The call with no values.
     pub fn call(&'static self) -> Call {
-        Call { shape: self, values: Vec::new(), signing: Vec::new() }
+        Call { shape: self, values: Vec::new() }
     }
 
     /// The call with these values for its slots, in order.
     pub fn with(&'static self, values: &[&str]) -> Call {
-        Call { shape: self, values: values.iter().map(|value| value.as_bytes().to_vec()).collect(), signing: Vec::new() }
+        Call { shape: self, values: values.iter().map(|value| value.as_bytes().to_vec()).collect() }
     }
 
     /// The call with these bytes for its slots, in order.
     pub fn with_bytes(&'static self, values: &[&[u8]]) -> Call {
-        Call { shape: self, values: values.iter().map(|value| value.to_vec()).collect(), signing: Vec::new() }
+        Call { shape: self, values: values.iter().map(|value| value.to_vec()).collect() }
     }
 
     /// The words after the subcommand, in order.
     pub fn words(&self) -> &'static [Word] {
         self.words
+    }
+
+    /// Count the single values the words from `at` on take.
+    fn values_from(&self, at: usize) -> usize {
+        self.words[at..].iter().filter(|word| matches!(word, Word::Value(_) | Word::Joined(..))).count()
     }
 
     /// The kinds of the call's slots, in order.
@@ -196,7 +208,7 @@ impl Shape {
             .iter()
             .filter_map(|word| match word {
                 Word::Fixed(_) | Word::AsTyped => None,
-                Word::Value(kind) | Word::Joined(_, kind) | Word::Each(kind) => Some(*kind),
+                Word::Value(kind) | Word::Joined(_, kind) | Word::Each(kind) | Word::EachAfter(_, kind) => Some(*kind),
             })
             .collect()
     }
@@ -212,7 +224,6 @@ impl Shape {
 pub struct Call {
     shape: &'static Shape,
     values: Vec<Vec<u8>>,
-    signing: Vec<String>,
 }
 
 /// A call's arguments: git's own options, the subcommand and the subcommand's words, each word the bytes git takes.
@@ -232,12 +243,6 @@ impl Arguments {
 }
 
 impl Call {
-    /// The call made with the operator's signing settings, given as `-c key=value` pairs.
-    pub fn signed_with(mut self, settings: &[String]) -> Call {
-        self.signing = settings.to_vec();
-        self
-    }
-
     /// The call's shape.
     pub fn shape(&self) -> &'static Shape {
         self.shape
@@ -253,9 +258,15 @@ impl Call {
         let mut values = self.values.iter().map(|value| String::from_utf8_lossy(value).into_owned());
         let mut words: Vec<String> = self.shape.globals.iter().map(|global| global.to_string()).collect();
         words.push(self.shape.subcommand.to_string());
-        for word in self.shape.words {
+        for (at, word) in self.shape.words.iter().enumerate() {
             match word {
                 Word::Fixed(fixed) => words.push(fixed.to_string()),
+                Word::EachAfter(option, _) => {
+                    let repeated = values.len().saturating_sub(self.shape.values_from(at + 1));
+                    for value in values.by_ref().take(repeated) {
+                        words.extend([option.to_string(), value]);
+                    }
+                }
                 Word::Value(_) => words.extend(values.next()),
                 Word::Joined(prefix, _) => words.extend(values.next().map(|value| format!("{prefix}{value}"))),
                 Word::Each(_) | Word::AsTyped => words.extend(values.by_ref()),
@@ -277,10 +288,16 @@ impl Call {
         let alone = |kind: Slot, value: &Vec<u8>| {
             if value.starts_with(b"-") || !kind.admits(value) { Err(unfit(kind, value)) } else { Ok(value.clone()) }
         };
-        for word in self.shape.words {
+        for (at, word) in self.shape.words.iter().enumerate() {
             match word {
                 Word::Fixed(fixed) => words.push(fixed.as_bytes().to_vec()),
                 Word::Value(kind) => words.push(alone(*kind, values.next().ok_or_else(|| unfilled(*kind))?)?),
+                Word::EachAfter(option, kind) => {
+                    let repeated = values.len().saturating_sub(self.shape.values_from(at + 1));
+                    for value in values.by_ref().take(repeated) {
+                        words.extend([option.as_bytes().to_vec(), alone(*kind, value)?]);
+                    }
+                }
                 Word::Joined(prefix, kind) => {
                     let value = values.next().ok_or_else(|| unfilled(*kind))?;
                     if !kind.admits(value) {
@@ -306,13 +323,7 @@ impl Call {
         if values.next().is_some() {
             return Err("the caller gave more values than the call has slots".into());
         }
-        if !self.signing.is_empty() && !self.shape.signing {
-            return Err("the call takes no signing settings".into());
-        }
-        if let Some(refused) = self.signing.chunks(2).find(|pair| !is_signing_pair(pair)) {
-            return Err(format!("`{}` is not a signing setting", refused.join(" ")));
-        }
-        let globals = self.signing.iter().cloned().chain(self.shape.globals.iter().map(|global| global.to_string())).collect();
+        let globals = self.shape.globals.iter().map(|global| global.to_string()).collect();
         Ok(Arguments { globals, subcommand: self.shape.subcommand.to_string(), words })
     }
 }
@@ -323,7 +334,7 @@ pub fn registered_call(context: Context, args: &[String]) -> Result<Call, GitErr
     let mut why = NOT_REGISTERED.to_string();
     for shape in ALL.iter().filter(|shape| shape.context == context && !shape.settings_file && !shape.typed) {
         let Some(values) = slot_values(shape, args) else { continue };
-        let call = Call { shape, values, signing: Vec::new() };
+        let call = Call { shape, values };
         match call.arguments() {
             Ok(written) if written.all() == args => return Ok(call),
             Ok(_) => {}
@@ -349,15 +360,14 @@ fn slot_values(shape: &Shape, args: &[String]) -> Option<Vec<Vec<u8>>> {
             Word::Value(_) => values.push(given.next()?.as_bytes().to_vec()),
             Word::Joined(prefix, _) => values.push(given.next()?.strip_prefix(prefix)?.as_bytes().to_vec()),
             Word::Each(_) => values.extend(given.by_ref().map(|value| value.as_bytes().to_vec())),
+            Word::EachAfter(option, _) => {
+                while given.as_slice().first().is_some_and(|word| word == option) {
+                    given.next();
+                    values.push(given.next()?.as_bytes().to_vec());
+                }
+            }
             Word::AsTyped => return None,
         }
     }
     given.next().is_none().then_some(values)
-}
-
-/// Tell whether a pair is `-c` and a setting a commit signs with.
-fn is_signing_pair(pair: &[String]) -> bool {
-    let [flag, setting] = pair else { return false };
-    let key = setting.split_once('=').map_or("", |(key, _)| key);
-    flag == "-c" && crate::governed::signing::is_signing_setting(key)
 }

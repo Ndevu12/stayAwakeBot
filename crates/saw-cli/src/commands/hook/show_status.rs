@@ -35,7 +35,7 @@ pub struct HookReportRun<'a> {
 pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
     let git = account_git(needs.environment)?;
     let here = here(&git);
-    let found = posture(&HookAccount::new(&git, needs.environment), here.as_deref());
+    let found = posture(&HookAccount::new(&git, needs.environment), here.as_deref(), &[]);
     if parsed.flag("json") {
         writeln!(out, "{}", document_text(&found, None))?;
         write!(err, "{}", report(&found, colour(needs, needs.error_is_terminal)))?;

@@ -4,13 +4,14 @@ use std::collections::BTreeSet;
 
 use saw_utils::characters::{is_line_boundary, is_space};
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::jsonc::load_jsonc;
 
 use super::DEPENDENCY_FIELDS;
 
 /// Remove the names from every dependency field of one manifest's text, giving None unless the edit is exact.
-pub fn drop_from_manifest(text: &str, names: &BTreeSet<String>) -> Option<String> {
+pub fn drop_from_manifest(text: &str, names: &BTreeSet<SurrogateText>) -> Option<String> {
     let data = load_jsonc(text).ok()??;
     let expected = without_names(&data, names)?;
     let kept: String = lines_with_endings(text)
@@ -45,7 +46,7 @@ fn same_as_read(read: &Value, expected: &Value) -> bool {
 }
 
 /// Give the manifest's value without the names in its dependency fields, None when it declares none.
-fn without_names(data: &Value, names: &BTreeSet<String>) -> Option<Value> {
+fn without_names(data: &Value, names: &BTreeSet<SurrogateText>) -> Option<Value> {
     let mut dropped = false;
     let entries = data.as_map()?.iter().map(|(key, value)| {
         let field = key
@@ -55,7 +56,7 @@ fn without_names(data: &Value, names: &BTreeSet<String>) -> Option<Value> {
             Some(deps) if field => {
                 let kept: Vec<(Value, Value)> = deps
                     .iter()
-                    .filter(|(name, _)| !name.as_text().is_some_and(|name| names.contains(name)))
+                    .filter(|(name, _)| !name.to_surrogate_text().is_some_and(|name| names.contains(&name)))
                     .collect();
                 dropped |= kept.len() != deps.len();
                 (key, Value::map(kept))
@@ -92,7 +93,8 @@ fn lines_with_endings(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// Tell whether a line is one `"name": "version"` entry and nothing else, spaces around.
-fn is_entry_line(line: &str, name: &str) -> bool {
+fn is_entry_line(line: &str, name: &SurrogateText) -> bool {
+    let Some(name) = name.as_str() else { return false };
     let rest = line.trim_start_matches(is_space);
     let Some(rest) = rest
         .strip_prefix('"')

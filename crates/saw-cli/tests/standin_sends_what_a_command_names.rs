@@ -7,7 +7,7 @@ mod support;
 use std::path::PathBuf;
 
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, real_git, run_in, sandbox_variables, script, took, variable, work_folder, Output};
+use support::{linked_asking_a_saw_program_as, real_git, run_in, sandbox_variables, script, took, variable, work_folder, Output};
 
 /// Answers the questions the stand-in asks git about where a push or ls-remote goes the way git
 /// answers them outside a repository, and leaves them out of the record of git running.
@@ -46,7 +46,7 @@ impl Terminal {
             variable("SAW_GOVERN_HOLDING", self.dir.join("holding")),
         ]);
         variables.extend(environment.iter().map(|(name, value)| variable(name, *value)));
-        run_in(&linked_as(&self.sandbox, "git"), args, &self.dir, &variables)
+        run_in(&linked_asking_a_saw_program_as(&self.sandbox, "git"), args, &self.dir, &variables)
     }
 }
 

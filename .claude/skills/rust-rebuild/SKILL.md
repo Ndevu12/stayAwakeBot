@@ -51,11 +51,25 @@ The rebuild moves fast without downgrading the tool.
 
 - **The proof is a differential test:** the Rust and `main`'s own code answer the same inputs, and
   the answers are compared. Add CI green on every platform, and one mutation on the riskiest line.
-- **Refuter rounds are the exception on the rebuild for now,** run when the maintainer asks for one.
+- **A rebuild pull request ships when it matches `main` and CI is green.** Parity is shown by the
+  shared parity rows or a differential test. Security hardening comes after the rebuild, in its own
+  phase.
+- **Refuter rounds are the exception on the rebuild.** One runs only when the maintainer asks, or
+  when the change makes a trust or removal decision `main` does not make. Then it is one round,
+  after the draft pull request is open, on a copy of the built program, while the next slice goes on.
   `CLAUDE.md`'s refuter gate is for security changes on `main`.
-- **A round that does run goes until clean,** as `briefing-agents` sets out. Parity with `main` is
-  the least it must reach. A hole `main` also has is fixed here when this change is the place for
-  it, or gets its outcome in the ledger.
+- **Every finding is judged before it is fixed.** Ask how likely it is: does a clone or a pull deliver
+  it, or does it need someone who can already edit the repository's own settings? Ask how bad a miss
+  is: silent, or still reported or refused. Then:
+  - a finding this pull request caused is fixed in this pull request;
+  - a gap `main` also has is one row in the maintainer's ledger for the security phase, unless it is
+    likely, silent and serious;
+  - a finding of a different class gets its own pull request, never a growing one.
+- **One extra round per class, at most.** When the same check fails one level deeper a second time,
+  the way it decides is wrong: make git answer the question, narrow what is allowed, or stop and
+  record the rest. Never patch a third variant.
+- **Status is reported by milestone:** what moved, what is left, who owns it. Holes closed are not
+  progress on the plan.
 - **One pull request per slice,** small enough to review: files near 200 lines, split by concern.
 
 ## Where Rust code and tests live
@@ -76,6 +90,9 @@ Guard tests in `tests/test_rust_*.py` enforce these. Read them before CI does.
   feature ships from `main` until the rebuild is done. Every other fix goes into the rebuild.
 - **`rebuild/one-engine` is the rebuild's integration branch.** Treat it like `main`: never push to
   it directly, never force-push it, never rewrite its history.
+- **A merge commit holds only git's result and its conflict resolutions.** Touch only the files the
+  merge stopped on; any other change the merged code needs goes in the next ordinary commit. saw's
+  own scan reports a merge that adds content neither side had.
 - **Feature branches are named `rebuild/<topic>`**, cut from a freshly fetched
   `origin/rebuild/one-engine`, and their pull requests target `rebuild/one-engine`. Keep a feature
   branch current by merging `origin/rebuild/one-engine` into it. The maintainer merges with merge

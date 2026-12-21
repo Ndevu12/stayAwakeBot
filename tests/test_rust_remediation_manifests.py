@@ -24,7 +24,8 @@ FINDINGS = [finding("package.json"), finding("a/package.json", package="evil@2.0
             finding("package.json", name="@scope/bad", package="@scope/bad@3.1.0"), finding("package.json", name="x", package="@x"),
             finding("package.json", name="y", package="y"), finding("package.json", state="vulnerable", name="ok"),
             finding("package.json", name=None), finding("package.json", name=""), finding("a/lock.json", name="z"),
-            finding("b/package.json/", name="trail")]
+            finding("b/package.json/", name="trail"), finding("package.json", name="\ud800", package="evil@1"),
+            finding("odd\udcff/package.json", name="evil")]
 
 MANIFEST = '{\n  "name": "app",\n  "dependencies": {\n    "left": "1",\n    "evil": "^1.0.0"\n  },\n  "devDependencies": {\n    "evil": "1",\n    "kept": "2"\n  }\n}\n'
 TEXTS = {
@@ -36,7 +37,7 @@ TEXTS = {
     "escaped name": '{\n "dependencies": {\n  "\\u0065vil": "1"\n }\n}', "pattern name": '{\n "dependencies": {\n  "e.il": "1",\n  "x": "1"\n }\n}',
     "last only": '{\n "optionalDependencies": {\n  "a": "1",\n  "evil": "1"\n },\n "peerDependencies": {"evil": "1"}\n}',
     "line separator": '{\n "d": "\u2028",\n "dependencies": {\n  "evil": "1"\n }\n}', "tabs": '{\n\t"dependencies": {\n\t\t"evil"\t:\t"1" ,\n\t\t"a": "1"\n\t}\n}',
-    "duplicate field": '{\n "dependencies": {"a": "1"},\n "dependencies": {\n  "evil": "1"\n }\n}', "whole numbers": '{\n "v": 1.0,\n "dependencies": {\n  "evil": "1"\n }\n}',
+    "lone surrogate name": '{\n "dependencies": {\n  "\\ud800": "1",\n  "a": "1"\n }\n}', "duplicate field": '{\n "dependencies": {"a": "1"},\n "dependencies": {\n  "evil": "1"\n }\n}', "whole numbers": '{\n "v": 1.0,\n "dependencies": {\n  "evil": "1"\n }\n}',
 }
 
 
@@ -49,7 +50,9 @@ def checkout(root: Path) -> None:
              "pkg/node_modules/x/index.js": "x", ".pnp.cjs": "x", ".yarn/cache/z": "z", ".yarn/other": "o",
              "pkg/.pnp.data.json": "{}", "dist/app.js": "x", "dist/kept/k.js": "k", "build/b.js": "b", "out": "a file",
              "node_modules/keep-me/k.js": "k", "node_modules/.bin/tool": "t", "package-lock.json": LOCK, "a/yarn.lock": "",
-             "proof/package-lock.json": LOCK, "proof/a/yarn.lock": "", "linked/target.txt": "t"}
+             "proof/package-lock.json": LOCK, "proof/a/yarn.lock": "", "linked/target.txt": "t",
+             "odd\udcff/package.json": MANIFEST, "p\udcfe/node_modules/x/i.js": "x", "dist/\udcff.js": "x",
+             "s/package.json": '{\n "dependencies": {\n  "\\ud800": "1",\n  "evil": "1"\n }\n}'}
     for relative, content in files.items():
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
         (root / relative).write_bytes(content if isinstance(content, bytes) else content.encode())
@@ -81,7 +84,7 @@ def _rel(paths, root: Path) -> list:
 def main_answer(request: dict, root: Path):
     """Ask main's remediation the request the probe answers."""
     keep = request.get("keep", [])
-    found = [finding_of(f) for f in request.get("findings", [])]
+    found = request.get("findings", [])
     at = lambda field: root / request[field]
     op = request["op"]
     if op == "drop_from_manifest":
@@ -133,10 +136,6 @@ def main_answer(request: dict, root: Path):
     raise ValueError(op)
 
 
-def finding_of(fields: dict) -> Finding:
-    return Finding(**{**fields, "severity": Severity[fields["severity"].upper()]})
-
-
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix")
 class RemediationManifestsMatchMain(ProbeCase):
     package = "saw-act"
@@ -150,46 +149,50 @@ class RemediationManifestsMatchMain(ProbeCase):
             root.mkdir()
             if prepare:
                 prepare(root)
-            asked = {**request, "root": str(root),
-                     "findings": [f.to_dict() for f in request.get("findings", [])]}
-            answer = main_answer({**asked, "findings": asked["findings"]}, root) if side == "main" else self.probe([asked])[0]
+            asked = {**request, "root": str(root)}
+            sent = {**asked, "findings": [{k: f.to_dict()[k] for k in ("path", "package_name", "package", "dependency_state")}
+                                                for f in request.get("findings", [])]}
+            answer = main_answer(asked, root) if side == "main" else self.probe([sent])[0]
             sides[side] = (answer, tree(root))
             shutil.rmtree(root, ignore_errors=True)
         self.assertEqual(sides["main"], sides["rust"])
 
     def test_each_manifest_text_is_rewritten_as_main_rewrites_it(self):
         for name, text in TEXTS.items():
-            for names in (["evil"], ["evil", "@scope/bad"], ["e.il"], []):
+            for names in (["evil"], ["evil", "@scope/bad"], ["e.il"], [], ["\ud800"]):
                 with self.subTest(name, names=names):
                     self.assert_same({"op": "drop_from_manifest", "text": text, "names": names}, None)
 
     def test_the_findings_name_the_same_packages_and_manifests(self):
         self.assert_same({"op": "declared_malicious", "findings": FINDINGS}, None)
-        for chosen in (["evil", "y"], [], ["trail", "@scope/bad"]):
+        for chosen in (["evil", "y"], [], ["trail", "@scope/bad"], ["\ud800", "evil"]):
             self.assert_same({"op": "dropping", "findings": FINDINGS, "chosen": chosen}, None)
 
     def test_the_same_manifests_are_found_planned_rewritten_and_cleared(self):
         self.assert_same({"op": "manifests"})
         for relative in ("package.json", "a/b/package.json", "bad/package.json", "big/package.json", "d-package.json",
-                         "e/package.json", "f/package.json", "missing/package.json", "../escape/package.json", "c/package.json"):
-            for names in (["evil"], []):
+                         "e/package.json", "f/package.json", "missing/package.json", "../escape/package.json", "c/package.json",
+                         "odd\udcff/package.json", "s/package.json"):
+            for names in (["evil"], [], ["\ud800"]):
                 self.assert_same({"op": "proposed_text", "relative": relative, "names": names})
-        for within in (None, {"a/package.json": ["evil"], "c/package.json": ["kept"]}, {}):
+        for within in (None, {"a/package.json": ["evil"], "c/package.json": ["kept"], "odd\udcff/package.json": ["evil"]}, {}):
             self.assert_same({"op": "drop_dependencies", "names": ["evil", "@scope/bad"], "within": within})
         self.assert_same({"op": "drop_dependencies", "names": [], "within": None})
+        self.assert_same({"op": "drop_dependencies", "names": ["\ud800"], "within": None})
         cleared = [finding("c/package.json", name="@scope/bad"), finding("bad/package.json"), finding("a/b/package.json", name="left")]
         self.assert_same({"op": "manifests_cleared", "findings": FINDINGS + cleared,
-                          "rewritten": ["package.json", "a/package.json", "bad/package.json", "a/b/package.json", "c/package.json", "none"]})
+                          "rewritten": ["package.json", "a/package.json", "bad/package.json", "a/b/package.json", "c/package.json", "none",
+                                        "odd\udcff/package.json"]})
 
     KEEPS = [[], ["dist/kept"], ["./node_modules/keep-me/", "nothere", "../x", "/abs", "", ".", "link-dir", " dist ", "a\\b"],
-             ["build"], ["node_modules"], ["pkg"]]
+             ["build"], ["node_modules"], ["pkg"], ["odd\udcff", "p\udcfe/node_modules", "gone\udcff"]]
 
     def test_the_kept_folders_are_read_as_main_reads_them(self):
         for keep in self.KEEPS:
             with self.subTest(keep=keep):
                 for op in ("kept_paths", "unmatched_keep", "build_output_dirs", "derived_paths"):
                     self.assert_same({"op": op, "keep": keep})
-                for path in ("dist/kept/k.js", "dist", "node_modules/keep-me", "node_modules", "a", "nowhere"):
+                for path in ("dist/kept/k.js", "dist", "node_modules/keep-me", "node_modules", "a", "nowhere", "odd\udcff", "p\udcfe/node_modules"):
                     self.assert_same({"op": "kept_by_operator", "keep": keep, "path": path})
                     self.assert_same({"op": "holds_a_kept_path", "keep": keep, "path": path})
 
