@@ -21,6 +21,8 @@ pub enum Feed {
     Paths,
     /// Ref updates, one per line: `option no-deref`, or a create, update or delete of a ref under `refs/`.
     RefUpdates,
+    /// Commits, one per line, each a whole object id with an optional second one for its parent.
+    CommitsAndParents,
 }
 
 impl Feed {
@@ -48,6 +50,7 @@ impl Feed {
             Feed::IndexEntries => index_entry(line, whole_id),
             Feed::Paths => !line.is_empty(),
             Feed::RefUpdates => ref_update(line, whole_id),
+            Feed::CommitsAndParents => line.split(|byte| *byte == b' ').count() <= 2 && line.split(|byte| *byte == b' ').all(whole_id),
         }
     }
 
@@ -61,6 +64,7 @@ impl Feed {
             Feed::IndexEntries => "an index entry",
             Feed::Paths => "a path",
             Feed::RefUpdates => "a ref update",
+            Feed::CommitsAndParents => "a commit with its parent",
         }
     }
 }
