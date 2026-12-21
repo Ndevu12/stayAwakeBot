@@ -28,6 +28,8 @@ use saw_utils::safe_text::plain;
 use saw_utils::shell_words::shell_quoted;
 
 use super::keep_current::bring_up_to_date;
+use super::run_push::{push_checked, refs_git_gave};
+use saw_domains::outbound::EVENT;
 use crate::arguments::Parsed;
 use saw_platform::files::path_of_bytes;
 
@@ -48,19 +50,19 @@ pub struct HookRun<'a> {
     pub colour: bool,
 }
 
-/// Run a hook event, giving 0 for nothing to report, 1 infected, 2 not verified, or None for an event
-/// not yet run on the engine.
+/// Run a hook event, giving 0 for nothing to report, 1 infected or 2 not verified.
 pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<u8> {
     if needs.environment.hook_disabled() {
         return Some(0);
     }
     let event = parsed.text("event").unwrap_or_default();
-    if event == "pre-push" {
-        return None;
-    }
     let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let refs_text = if event == EVENT { refs_git_gave()? } else { String::new() };
         if !parsed.flag("from_settings") {
             bring_up_to_date(needs, err)?;
+        }
+        if event == EVENT {
+            return push_checked(parsed, &refs_text, needs, err);
         }
         if JUDGED_EVENTS.contains(&event) { judged_event(parsed, event, needs, err) } else { Ok(0) }
     }));
@@ -98,7 +100,7 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let command = git_command();
     let operation = command.as_deref().zip(head.as_deref()).map(|(command, head)| {
         let commit_and_policy = key.as_ref().map_or_else(|| format!("{head}:"), |key| key.as_text().to_string());
-        operation_key(&commit_and_policy, event, args, command)
+        operation_key(&commit_and_policy, event, args, "", command)
     });
     if let Some(outcome) = operation.as_deref().and_then(|operation| outcome_already_found(&records, &stores, &root, operation, now)) {
         return Ok(outcome);
@@ -160,7 +162,7 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     Ok(status)
 }
 
-fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &Path, err: &mut dyn Write) -> io::Result<Option<Policy>> {
+pub(super) fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &Path, err: &mut dyn Write) -> io::Result<Option<Policy>> {
     let installed_with = recorded_hook_install(&hook_install_record(environment)).and_then(|install| install.config).map(PathBuf::from);
     let resolution = resolve(&PolicyRequest {
         named_config: parsed.text("config").map(Path::new),
@@ -175,7 +177,7 @@ fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &
     Ok(resolution.policy)
 }
 
-fn folder_named(named: &[u8]) -> Option<PathBuf> {
+pub(super) fn folder_named(named: &[u8]) -> Option<PathBuf> {
     let text = String::from_utf8(named.to_vec()).ok()?;
     let folder = text.trim_end_matches(['\n', '\r']);
     (!folder.is_empty()).then(|| PathBuf::from(folder))

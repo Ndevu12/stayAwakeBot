@@ -14,6 +14,7 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
 - Governed git now reaches every repository a git command does: a submodule whose git folder sits in its
   parent's tree, the tree `core.worktree` names, each linked worktree's own settings, and a bare repository
   git accepts. The programs their settings start run only once kept with `saw govern trust`. A push to

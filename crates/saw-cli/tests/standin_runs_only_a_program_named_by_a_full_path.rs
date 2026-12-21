@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, real_git, run_in, sandbox_variables, script, took, variable, work_folder, Output};
+use support::{linked_as, linked_asking_a_saw_program_as, real_git, run_in, sandbox_variables, script, took, variable, work_folder, Output};
 
 fn as_git(sandbox: &Isolated, here: &Path, path: &Path, real_git_setting: impl Into<OsString>) -> Output {
     let mut variables = sandbox_variables(sandbox);
@@ -74,7 +74,7 @@ fn a_saw_setting_that_is_not_a_full_path_is_not_run_and_the_saw_on_path_is() {
             variable("PATH", &on_path),
             variable("SAW_GOVERN_HOLDING", here.join("holding")),
         ]);
-        let through = run_in(&linked_as(&sandbox, "git"), &["pull"], &here, &variables);
+        let through = run_in(&linked_asking_a_saw_program_as(&sandbox, "git"), &["pull"], &here, &variables);
         assert!(!planted_log.exists(), "{setting}: the saw named by a path that is not a full one ran");
         assert!(took(&on_path_log).unwrap_or_default().contains("govern"), "{setting}: {}", through.said());
         assert_eq!(times_named(&through, "SAW_BIN"), 1, "{setting}: {}", through.said());
