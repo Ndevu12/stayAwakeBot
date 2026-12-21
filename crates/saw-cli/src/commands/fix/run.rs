@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use saw_act::fix::{DependencyChooser, EngineReads, FixParts, SettingsParts, remediation_record, signature_parts};
-use saw_act::remediator::{FixStatus, fix_local_in_order, fix_status, fix_tally};
+use saw_act::remediator::{FixStatus, fix_local, fix_status, fix_tally};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
@@ -59,7 +59,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         installed_with: installed_with.as_deref(),
         working_folder: &working_folder,
         acts_on: "the current repository",
-        switches: Switches::default(),
+        switches: Switches { jobs: jobs_asked(parsed), ..Switches::default() },
     });
     for notice in &resolution.notices {
         eprintln!("{notice}");
@@ -92,11 +92,11 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         chooser: &chooser,
     };
     let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
-    let services = LocalFix { run: &run, parts: &parts, configured, working_folder };
+    let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
     eprintln!("{}", header(&needs.now));
     eprintln!();
     let branches = parsed.list("branch").to_vec();
-    let outcomes = fix_local_in_order(&services, &ErrorLines, &positionals, parsed.flag("pr"), &branches, true);
+    let outcomes = fix_local(&services, &ErrorLines, &positionals, parsed.flag("pr"), &branches, jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1)), true);
     if parsed.flag("json") {
         let results: Vec<serde_json::Value> = outcomes.iter().map(|outcome| remediation_record(&outcome.repository, outcome.verdict.as_ref(), &[])).collect();
         let document = json!({"results": results, "schema_version": 1});
@@ -116,4 +116,12 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         FixStatus::Findings => 1,
         FixStatus::Clean => 0,
     })
+}
+
+/// Read the count of repositories `-j` asks to fix at once, None for the policy's own.
+fn jobs_asked(parsed: &Parsed) -> Option<u64> {
+    match parsed.values.get("jobs") {
+        Some(crate::arguments::Value::Whole(count)) => count.to_i64().and_then(|count| u64::try_from(count).ok()),
+        _ => None,
+    }
 }

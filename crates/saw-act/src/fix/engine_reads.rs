@@ -9,6 +9,7 @@ use saw_detect::signatures::Signature;
 use saw_engine::examiner::registry::corroborators;
 use saw_engine::policy::Policy;
 use saw_git::Git;
+use saw_git::hook_scripts::{claims_to_be_saws, is_exactly_saws};
 use saw_platform::files::LocalDisk;
 use saw_engine::scan::LocalRun;
 use saw_model::finding::{Confidence, Finding};
@@ -125,7 +126,7 @@ impl SettingsParts {
     /// Build the grading from the policy's signatures, the home folder read through the disk.
     pub fn new(policy: &Policy, home: &Path) -> SettingsParts {
         let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
-        let hooks = SawsOwnHooks { claims_to_be_saws: Box::new(|_| Ok(false)), is_exactly_saws: Box::new(|_| Ok(false)) };
+        let hooks = SawsOwnHooks { claims_to_be_saws: Box::new(|script| Ok(claims_to_be_saws(script).unwrap_or(true))), is_exactly_saws: Box::new(|script| Ok(is_exactly_saws(script).unwrap_or(true))) };
         let matcher = GitExecSurfaceMatcher::new(corroborators(), every.clone(), hooks, Box::new(analyze_file));
         SettingsParts { matcher, every, disk: LocalDisk::new(home.to_path_buf()) }
     }

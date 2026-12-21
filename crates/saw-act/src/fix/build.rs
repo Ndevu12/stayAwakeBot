@@ -6,20 +6,19 @@ use std::path::Path;
 
 use saw_git::Git;
 use saw_git::history::GitRepo;
-use saw_git::history::deliveries::{commit_named, is_ancestor};
-use saw_git::naming::SIBLING_LIMIT;
+use saw_git::history::deliveries::commit_named;
 use saw_model::finding::{Confidence, Finding};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::base_history::BaseHistory;
-use super::branches::choose_fix_branch;
 use super::build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped, manual_for, removable};
 use super::checkout_grade::checkout_of;
 use super::dependency_chooser::{DependencyChooser, manifest_changes};
-use super::engine_reads::EngineReads;
-use super::fix_checkout::{FixCheckout, ROLLBACK_DIR, default_branch, ref_exists};
+use super::engine_reads::{EngineReads, FolderScan};
+use super::opened::OpenedFix;
+use super::fix_checkout::{FixCheckout, ROLLBACK_DIR};
 use super::held::history_holds;
 use super::verdict::BaseState;
 use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
@@ -45,30 +44,17 @@ pub struct FixParts<'a> {
     pub chooser: &'a DependencyChooser<'a>,
 }
 
-/// Build the fix for one repository on a base, the default when none is named.
-pub fn build_fix(parts: &FixParts<'_>, repo: &Path, base: Option<&str>) -> Result<BuiltFix, Stopped> {
-    let git = parts.git;
-    let base = base.map_or_else(|| default_branch(git, repo), str::to_string);
-    let origin_base = format!("origin/{base}");
-    let baseref = if ref_exists(git, repo, &origin_base) { origin_base } else { base.clone() };
-    if !ref_exists(git, repo, &baseref) {
-        return Err(Stopped::new(BaseState::Aborted, "no default branch to build a fix from — skipped", &base));
-    }
-    let objects = GitRepo::new(repo, git, None);
-    let forward = |name: &str| is_ancestor(&objects, &commit_named(&objects, &format!("origin/{name}")), &commit_named(&objects, &baseref)) == Some(true);
-    let branch = choose_fix_branch(&base, &mut |name| ref_exists(git, repo, &format!("origin/{name}")), &mut |name| forward(name), SIBLING_LIMIT);
-    let Some(mut wt) = FixCheckout::open(git, parts.scratch, repo, &branch, &baseref) else {
-        return Err(Stopped::new(BaseState::Aborted, "could not create worktree", &base));
-    };
-    let built = build_in(parts, repo, &mut wt, &base, &baseref);
-    wt.remove();
+/// Act on an opened fix from the engine's first scan of its copy: clear the checkout, remove or recover what is confirmed, and commit to the fix branch.
+pub fn act_on(parts: &FixParts<'_>, mut opened: OpenedFix<'_>, scan: FolderScan) -> Result<BuiltFix, Stopped> {
+    let (repo, base, baseref) = (opened.repo.clone(), opened.base.clone(), opened.baseref.clone());
+    let built = build_in(parts, &repo, &mut opened.checkout, &base, &baseref, scan);
+    opened.checkout.remove();
     built
 }
 
-fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &str, baseref: &str) -> Result<BuiltFix, Stopped> {
+fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &str, baseref: &str, scan: FolderScan) -> Result<BuiltFix, Stopped> {
     let (git, root) = (parts.git, wt.dir.clone());
     let display = repo.display().to_string();
-    let scan = parts.reads.folder(&root, &display);
     let findings = scan.findings.clone();
     let rollback = parts.scratch.new_dir("rollback", None).map_err(|_| Stopped::new(BaseState::Aborted, "could not create worktree", base))?;
     let confirmed_base = findings.iter().any(removable);

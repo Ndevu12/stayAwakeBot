@@ -58,6 +58,8 @@ pub trait FixServices {
     fn ref_exists(&self, repo: &Path, name: &str) -> bool;
     /// Tell whether the operator is there to be asked.
     fn attended(&self) -> bool;
+    /// Open every item's fix before any is prepared, so the engine scans them together.
+    fn open_all(&self, _items: &[(PathBuf, Option<String>)]) {}
     /// Prepare a fix branch for one repository and base, asking the operator when `ask`.
     fn prepare_fix(&self, repo: &Path, base: Option<&str>, spin: bool, ask: bool) -> Result<Option<Self::Verdict>, String>;
     /// Prepare, push and open or update the fix PR for one repository and base.

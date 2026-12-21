@@ -22,7 +22,7 @@ const NO_OBJECT: &str = "0000000000000000000000000000000000000000";
 /// The base's files in a folder of saw's, and the branch each fix commit lands on.
 pub struct FixCheckout<'a> {
     git: &'a Git,
-    repo: &'a Path,
+    repo: PathBuf,
     pub dir: PathBuf,
     pub branch: String,
     tip: String,
@@ -45,7 +45,7 @@ pub fn default_branch(git: &Git, repo: &Path) -> String {
 
 impl<'a> FixCheckout<'a> {
     /// Write the base's files into a new folder and set the branch to the base, or say why not.
-    pub fn open(git: &'a Git, scratch: &Scratch, repo: &'a Path, branch: &str, baseref: &str) -> Option<FixCheckout<'a>> {
+    pub fn open(git: &'a Git, scratch: &Scratch, repo: &Path, branch: &str, baseref: &str) -> Option<FixCheckout<'a>> {
         let base = commit_named(&GitRepo::new(repo, git, None), baseref);
         let entries = tree_entries(git, repo, &base)?;
         let dir = scratch.new_dir("the fix worktree", None).ok()?;
@@ -60,13 +60,13 @@ impl<'a> FixCheckout<'a> {
             write_entry(&at, &bytes, mode).ok()?;
         }
         let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
-        create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo, dir, branch: branch.to_string(), tip: base, index_file, signed: true })
+        create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, branch: branch.to_string(), tip: base, index_file, signed: true })
     }
 
     /// Commit the folder onto the branch, telling whether the commit landed.
     pub fn commit(&mut self, message: &str) -> bool {
-        let index = PrivateIndex::new(self.git, self.repo, &self.index_file);
-        let Some(before) = tree_entries(self.git, self.repo, &self.tip) else { return false };
+        let index = PrivateIndex::new(self.git, &self.repo, &self.index_file);
+        let Some(before) = tree_entries(self.git, &self.repo, &self.tip) else { return false };
         if !index.read_tree(&self.tip) {
             return false;
         }
@@ -80,7 +80,7 @@ impl<'a> FixCheckout<'a> {
         let mut files = Vec::new();
         walk(&self.dir, &self.dir, &mut files);
         for (name, mode, bytes) in files {
-            let Some(object) = store_blob(self.git, self.repo, bytes) else { return false };
+            let Some(object) = store_blob(self.git, &self.repo, bytes) else { return false };
             lines.push(format!("{mode} {object}\t{name}").into_bytes());
         }
         let mut feed = lines.join(&0u8);
@@ -90,7 +90,7 @@ impl<'a> FixCheckout<'a> {
         }
         let Some(tree) = index.write_tree() else { return false };
         let Some(commit) = self.signed_where_asked(&tree, message) else { return false };
-        if !create_branch(self.git, self.repo, &self.branch, &commit) {
+        if !create_branch(self.git, &self.repo, &self.branch, &commit) {
             return false;
         }
         self.tip = commit;
@@ -99,14 +99,14 @@ impl<'a> FixCheckout<'a> {
 
     /// Commit a tree on the tip, signed where the repository asks, noting an unsigned fallback.
     fn signed_where_asked(&mut self, tree: &str, message: &str) -> Option<String> {
-        let signing = commit_signing(self.git, self.repo);
+        let signing = commit_signing(self.git, &self.repo);
         if signing.iter().any(|setting| setting == "commit.gpgsign=true") {
-            if let Ok(commit) = signed_commit_tree(self.git, self.repo, tree, &self.tip, message, FIX_AUTHOR, &signing) {
+            if let Ok(commit) = signed_commit_tree(self.git, &self.repo, tree, &self.tip, message, FIX_AUTHOR, &signing) {
                 return Some(commit);
             }
             self.signed = false;
         }
-        commit_tree(self.git, self.repo, tree, &self.tip, message, FIX_AUTHOR).ok()
+        commit_tree(self.git, &self.repo, tree, &self.tip, message, FIX_AUTHOR).ok()
     }
 
     /// Delete the folder, leaving the branch.

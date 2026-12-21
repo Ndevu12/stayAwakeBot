@@ -12,13 +12,15 @@ mod dependency_chooser;
 mod engine_reads;
 mod fix_checkout;
 mod held;
+mod opened;
 mod prepare;
 mod record_files;
 mod remediation_record;
 mod verdict;
 mod verdict_lines;
 
-pub use build::{FixParts, build_fix};
+pub use build::{FixParts, act_on};
+pub use opened::{OpenedFix, open_fix};
 pub use dependency_chooser::{AskToTakeOut, DependencyChooser};
 pub use build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped};
 pub use engine_reads::{EngineReads, FolderScan, SettingsParts, signature_parts};

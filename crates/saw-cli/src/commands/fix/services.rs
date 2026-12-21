@@ -2,7 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use saw_act::fix::{Destination, FixParts, FixVerdict, build_fix, prepared_verdict, ref_exists};
+use std::cell::RefCell;
+
+use saw_act::fix::{Destination, FixParts, FixVerdict, FolderScan, OpenedFix, Stopped, act_on, open_fix, prepared_verdict, ref_exists};
+use saw_engine::policy::Policy;
+use saw_engine::scan::{ScanProgress, ScanSession};
 use saw_act::remediator::{FixServices, Progress};
 use saw_engine::planner::{TargetKind, bare_run_targets, no_repository_in};
 use saw_engine::scan::LocalRun;
@@ -14,10 +18,21 @@ use super::review_text::ReportedReview;
 /// The engine's run, the policy's parts and the targets the config names.
 pub struct LocalFix<'a> {
     pub run: &'a LocalRun<'a>,
+    pub session: &'a ScanSession,
+    pub policy: &'a Policy,
     pub parts: &'a FixParts<'a>,
     pub configured: Vec<String>,
     pub working_folder: PathBuf,
+    pub opened: RefCell<Vec<Opened<'a>>>,
 }
+
+/// One item's fix as opened: its repository and base, and its open copy with the engine's first scan, or why none was opened.
+pub type Opened<'a> = ((PathBuf, Option<String>), Result<(OpenedFix<'a>, FolderScan), Stopped>);
+
+/// Hears nothing of the scan of the fix copies.
+struct Unheard;
+
+impl ScanProgress for Unheard {}
 
 /// Writes each line of a fix run to the error stream.
 pub struct ErrorLines;
@@ -48,7 +63,17 @@ impl LocalFix<'_> {
 
     fn prepared(&self, repo: &Path, base: Option<&str>, destination: Destination) -> FixVerdict {
         let label = if destination == Destination::NoOrigin { repo.display().to_string().replace(&self.run.home.display().to_string(), "~") } else { self.label(repo) };
-        prepared_verdict(&label, repo, build_fix(self.parts, repo, base), &ReportedReview, destination)
+        let item = (repo.to_path_buf(), base.map(str::to_string));
+        let taken = {
+            let mut opened = self.opened.borrow_mut();
+            opened.iter().position(|(key, _)| *key == item).map(|at| opened.remove(at).1)
+        };
+        let ready = taken.unwrap_or_else(|| open_fix(self.parts, repo, base).map(|fix| {
+            let scan = self.parts.reads.folder(fix.copy(), &repo.display().to_string());
+            (fix, scan)
+        }));
+        let built = ready.and_then(|(fix, scan)| act_on(self.parts, fix, scan));
+        prepared_verdict(&label, repo, built, &ReportedReview, destination)
     }
 }
 
@@ -103,6 +128,27 @@ impl FixServices for LocalFix<'_> {
         std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
     }
 
+    fn open_all(&self, items: &[(PathBuf, Option<String>)]) {
+        let mut opened: Vec<Opened<'_>> = items.iter().map(|(repo, base)| ((repo.clone(), base.clone()), open_fix(self.parts, repo, base.as_deref()).map(|fix| (fix, unscanned())))).collect();
+        let mut targets = Vec::new();
+        let mut scanned_for = Vec::new();
+        for (index, (_, ready)) in opened.iter().enumerate() {
+            let Ok((fix, _)) = ready else { continue };
+            let planned = self.run.plan(&[fix.copy().display().to_string()]).ok().and_then(|plan| plan.targets.into_iter().next());
+            if let Some(target) = planned {
+                targets.push(target);
+                scanned_for.push(index);
+            }
+        }
+        let scans = self.session.scan_targets(self.policy, false, &targets, &mut Unheard);
+        for (index, scan) in scanned_for.into_iter().zip(scans) {
+            if let Ok((_, first)) = &mut opened[index].1 {
+                *first = FolderScan::from(scan.result);
+            }
+        }
+        *self.opened.borrow_mut() = opened;
+    }
+
     fn prepare_fix(&self, repo: &Path, base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<FixVerdict>, String> {
         Ok(Some(self.prepared(repo, base, Destination::Local)))
     }
@@ -126,4 +172,9 @@ impl FixServices for LocalFix<'_> {
 /// The run's start written as its header shows it.
 pub fn header(now: &Now) -> String {
     format!("Security fix — {}", saw_utils::local_time::iso_text(now))
+}
+
+/// The first scan of a fix copy the engine could not plan: a gap, so the fix fails closed.
+fn unscanned() -> FolderScan {
+    FolderScan { error: Some("the fix copy could not be planned".to_string()), ..FolderScan::default() }
 }
