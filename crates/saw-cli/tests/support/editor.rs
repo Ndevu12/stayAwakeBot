@@ -13,7 +13,7 @@ use std::time::Duration;
 use saw_platform::sandbox::Isolated;
 use serde_json::{json, Value};
 
-use super::{linked_as, run_in, sandbox_variables, script, variable, work_folder, Output};
+use super::{linked_asking_a_saw_program_as, run_in, sandbox_variables, script, variable, work_folder, Output};
 
 pub const COMMIT: &str = "c0ffee0123456789c0ffee0123456789c0ffee01";
 const FAKE_SAW: &str = "#!/bin/sh\n\
@@ -110,7 +110,7 @@ impl Editor {
         let named: Vec<(OsString, OsString)> = extra.iter().map(|(name, value)| variable(name, *value)).collect();
         variables.retain(|(name, _)| !named.iter().any(|(given, _)| given == name));
         variables.extend(named);
-        let output = run_in(&linked_as(&self.sandbox, "git"), &["pull"], &self.dir, &variables);
+        let output = run_in(&linked_asking_a_saw_program_as(&self.sandbox, "git"), &["pull"], &self.dir, &variables);
         finished.store(true, Ordering::SeqCst);
         (output, editor.join().unwrap())
     }
