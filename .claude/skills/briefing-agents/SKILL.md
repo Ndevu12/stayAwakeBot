@@ -40,6 +40,14 @@ Assume another agent, or the maintainer, works in the same repository at the sam
   can point at another checkout. Confirm the code under test resolves inside your own worktree
   before trusting a green run.
 - Leave another session's pull requests and branches alone.
+- **Talk through the one issue the other session watches,** and answer every post there: an ask, a
+  pull request ready for review, a merge. Open each of your comments with which session wrote it,
+  since both sessions may post as the same account. When the other session says nothing reached it,
+  look for a newer issue it moved to before writing again.
+- **An assignment is an issue of its own:** slices in order, what done means for each, which files
+  belong to whom, and the rules every pull request keeps. A one-line comment is not a brief.
+- **Keep the other session on its assignment.** A side quest it finds goes to the ledger with the
+  same judgement as your own findings, not ahead of the assignment.
 
 ## When an agent reports
 

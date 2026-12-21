@@ -22,7 +22,7 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     let repairing = repair_hooks(&HookAccount::new(&git, needs.environment), here.as_deref());
     let repaired = HookAccount::new(&git, needs.environment);
     let as_json = parsed.flag("json");
-    let document = |changed: &[String]| document_text(&posture(&repaired, here.as_deref()), Some(changed));
+    let document = |changed: &[String]| document_text(&posture(&repaired, here.as_deref(), &[]), Some(changed));
     let actions = match repairing {
         Repairing::NothingToRepair if as_json => {
             writeln!(out, "{}", document(&[NOTHING_TO_REPAIR.to_string()]))?;
