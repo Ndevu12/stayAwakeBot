@@ -2,12 +2,12 @@
 # The release and where the git stand-in is installed are set aside: a source tree names neither as
 # a built saw does.
 - name: capabilities as json
-  known_difference: the Rust does not yet run fix, discard, auth or doctor, so it lists neither their documents nor fix's questions
+  known_difference: the Rust does not yet run fix or discard, so it lists neither their documents nor fix's questions
   run: {argv: [capabilities, --json]}
   normalise: ["key:version", "key:git_standin"]
 
 - name: capabilities for a person
-  known_difference: the Rust does not yet run fix, discard, auth or doctor, so it lists neither their documents nor fix's questions
+  known_difference: the Rust does not yet run fix or discard, so it lists neither their documents nor fix's questions
   run: {argv: [capabilities]}
   normalise: ["pattern:saw \\S+ on", "pattern:Git stand-in: .*"]
 

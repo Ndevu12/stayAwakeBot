@@ -38,7 +38,7 @@ pub fn command() -> Command {
             Opt::flag(&["--json"], "json", "machine-readable output"),
             Opt::flag(&["-q", "--quiet"], "quiet", "print only problems"),
         ],
-        not_yet_available: true,
+        not_yet_available: false,
         ..Command::default()
     }
 }
