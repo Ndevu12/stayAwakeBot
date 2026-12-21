@@ -2,5 +2,6 @@
 
 pub mod arguments;
 pub mod commands;
+pub mod in_process;
 pub mod mcp;
 pub mod standin;
