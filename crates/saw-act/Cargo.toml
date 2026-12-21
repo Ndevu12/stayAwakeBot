@@ -13,10 +13,10 @@ saw-engine = { path = "../saw-engine" }
 saw-detect = { path = "../saw-detect" }
 saw-git = { path = "../saw-git" }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 sha2 = "0.11"
 
 [dev-dependencies]
-serde_json = "1"
 
 [lints]
 workspace = true
