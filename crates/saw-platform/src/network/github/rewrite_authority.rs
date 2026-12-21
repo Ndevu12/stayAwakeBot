@@ -43,7 +43,7 @@ impl Protection {
     }
 }
 
-/// May the token's identity rewrite `owner/name`, asking with the operator's own session only when the token names no login.
+/// Whether the token's identity may rewrite `owner/name`, falling back to the operator's own session for a token that names no login.
 pub fn may_rewrite(fetch: Fetch<'_>, slug: &str, token: Option<&str>, identity_fallback: Option<&str>) -> Authority {
     let assessed = assess(fetch, slug, token);
     if assessed.reason == "identity_unknown"
@@ -112,7 +112,7 @@ pub fn fork_count(fetch: Fetch<'_>, slug: &str, token: Option<&str>) -> Option<u
     }
 }
 
-/// What protects `branch` on `owner/name`; an unreadable rule is unknown, never unprotected.
+/// What protects `branch` on `owner/name`, an unreadable rule read as unknown.
 pub fn ref_protection(fetch: Fetch<'_>, slug: &str, branch: &str, token: Option<&str>) -> Protection {
     let Some((owner, name)) = split_slug(slug) else {
         return Protection::unknown("malformed_slug", "the repository slug is not 'owner/name'");
@@ -153,7 +153,7 @@ pub fn ref_protection(fetch: Fetch<'_>, slug: &str, branch: &str, token: Option<
     }
 }
 
-/// A rule's `{"<key>": {"enabled": bool}}` as the bool, None when absent or oddly shaped.
+/// The `enabled` flag of one part of a protection rule, None when absent or oddly shaped.
 fn enabled(rule: &Value, key: &str) -> Option<bool> {
     match rule.get(key)?.get("enabled")? {
         Value::Bool(on) => Some(on),

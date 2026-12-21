@@ -1,6 +1,5 @@
-//! Where a rewritten branch goes and how its push is judged: the branch itself unless protection
-//! forbids a force-update, the remote read back after the push, and what the force-update leaves
-//! reachable on GitHub.
+//! Where a rewritten branch goes, how its push is judged by reading the remote back, and what the
+//! force-update leaves reachable on GitHub.
 
 use std::path::Path;
 

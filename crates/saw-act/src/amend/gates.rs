@@ -1,6 +1,5 @@
-//! The checks one repository's `saw fix amend` passes before its history is read: a repository with
-//! a GitHub origin, a sign-in that may rewrite it, its whole history, fresh origin refs and branches
-//! that each name a commit.
+//! The checks a repository passes before `saw fix amend` reads its history: a GitHub origin, a
+//! sign-in that may rewrite it, its whole history, fresh origin refs and branches that name commits.
 
 use std::path::Path;
 

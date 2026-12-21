@@ -1,6 +1,5 @@
-//! Ask GitHub, through scripted answers given in JSON lines, whether a credential may rewrite a
-//! repository, what protects a branch, how many forks it has and which signing keys its account
-//! holds, and answer with every request sent and what each read gave.
+//! Ask scripted GitHub answers, given in JSON lines, about rewrite authority, branch protection, forks
+//! and signing keys, and answer with every request sent and what each read gave.
 
 use std::cell::RefCell;
 use std::io::{self, BufRead};
