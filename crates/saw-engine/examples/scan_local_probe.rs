@@ -1,7 +1,8 @@
 //! Plans the local targets a request on standard input names, scans each as main's worker does, and
 //! prints each target's result in main's form: with every matcher saw examines with when the request
 //! asks for the registry, else with the matchers that need no advisory store, stood in for as main's
-//! tests stand them in. Used to compare the engine's scan of local targets with main's.
+//! tests stand them in. A request naming a fix copy scans that copy as its repository at a revision.
+//! Used to compare the engine's scan of local targets with main's.
 
 use std::collections::BTreeSet;
 use std::io::Read;
@@ -14,7 +15,7 @@ use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::signatures::Signature;
 use saw_engine::examiner::registry::{MatcherInputs, every_matcher};
 use saw_engine::examiner::local::GitAccess;
-use saw_engine::planner::LocalPlanner;
+use saw_engine::planner::{LocalPlanner, PlannedTarget};
 use saw_engine::policy::{PolicyRequest, ScanOptions, Switches, resolve};
 use saw_engine::scan::LocalScan;
 use saw_model::documents::scan::TargetResult;
@@ -68,7 +69,13 @@ fn main() -> Result<(), String> {
     let git = Git::new(folders, sandbox.env().os_variables().clone());
     let home = sandbox.env().home();
     let planner = LocalPlanner::new(&git, None, home.clone(), &options);
-    let plan = planner.resolve_local_targets(&texts(&request["patterns"])).map_err(|error| error.to_string())?;
+    let targets = match request["fix_copy"].as_object() {
+        Some(fix_copy) => {
+            let text = |key: &str| fix_copy.get(key).and_then(Json::as_str).map(String::from).ok_or(format!("fix_copy.{key}"));
+            vec![PlannedTarget::fix_copy(text("copy")?.into(), text("repository")?.into(), text("revision")?)]
+        }
+        None => planner.resolve_local_targets(&texts(&request["patterns"])).map_err(|error| error.to_string())?.targets,
+    };
     let matchers = if registry {
         every_matcher(&MatcherInputs {
             every_signature: &every,
@@ -95,8 +102,7 @@ fn main() -> Result<(), String> {
         deadline: Deadline::none(),
     };
     let shown_home = home.to_string_lossy().into_owned();
-    let results: Vec<TargetResult> = plan
-        .targets
+    let results: Vec<TargetResult> = targets
         .iter()
         .map(|planned| {
             let display = planned.label().to_string_lossy().replace(&shown_home, "~");

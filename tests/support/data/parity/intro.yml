@@ -1,0 +1,29 @@
+# saw intro and bare saw: the tour and the welcome, plain when piped and painted when colour is forced.
+# The release each side names is set aside: a source tree and an unstamped build name different ones.
+- name: bare saw prints the welcome
+  run: {argv: []}
+  normalise: ["pattern:saw v\\S+"]
+
+- name: intro prints the tour
+  run: {argv: [intro]}
+  normalise: ["pattern:saw v\\S+"]
+
+- name: welcome is the tour by its other name
+  run: {argv: [welcome, --no-stream]}
+  normalise: ["pattern:saw v\\S+"]
+
+- name: intro painted in full colour
+  run: {argv: [intro], env: {CLICOLOR_FORCE: "1", COLORTERM: truecolor}}
+  normalise: ["pattern:saw v\\S+"]
+
+- name: bare saw painted in 256 colours
+  run: {argv: [], env: {CLICOLOR_FORCE: "1", TERM: xterm-256color, COLORTERM: null}}
+  normalise: ["pattern:saw v\\S+"]
+
+- name: bare saw painted in 16 colours
+  run: {argv: [], env: {CLICOLOR_FORCE: "1", TERM: xterm, COLORTERM: null}}
+  normalise: ["pattern:saw v\\S+"]
+
+- name: no colour wins over forced colour
+  run: {argv: [intro], env: {CLICOLOR_FORCE: "1", NO_COLOR: "1"}}
+  normalise: ["pattern:saw v\\S+"]

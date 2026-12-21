@@ -3,13 +3,12 @@
 
 use saw_utils::characters::{is_line_boundary, is_space};
 
-use crate::calls::{FOR_EACH_REF_NAMES_UNDER, REV_LIST_COUNT_HEAD};
+use crate::calls::{FOR_EACH_REF_NAMES_UNDER, REV_LIST_COUNT_AT};
 use crate::repository_queries::RepositoryQueries;
 
-/// Ask how many commits HEAD reaches. Takes the queries. Returns git's answer, empty when it gave
-/// none.
+/// Ask how many commits HEAD reaches, or the revision a copy holds, empty when git gave none.
 pub fn commit_count(queries: &RepositoryQueries<'_>) -> String {
-    queries.text(REV_LIST_COUNT_HEAD.call())
+    queries.text(REV_LIST_COUNT_AT.with(&[queries.read_at()]))
 }
 
 /// Count the references under a prefix. Takes the queries and the prefix. Returns the count, zero

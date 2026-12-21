@@ -35,6 +35,8 @@ pub(super) enum Question {
 pub(super) struct History<'a> {
     pub(super) access: GitAccess<'a>,
     pub(super) repo: &'a Path,
+    pub(super) git_folder: &'a Path,
+    pub(super) revision: &'a str,
     pub(super) asked: WentInQuestions<'a>,
     answers: HashMap<Question, Option<WentIn>>,
     subjects: HashSet<Subject>,
@@ -49,13 +51,17 @@ pub(super) struct History<'a> {
 }
 
 impl<'a> History<'a> {
-    /// Start asking a repository's history. Takes the git to ask and the repository. Returns it.
-    pub(super) fn new(access: GitAccess<'a>, repo: &'a Path) -> History<'a> {
+    /// Start asking the history of the repository whose files are on disk in a folder, or of the
+    /// repository and revision a copy in that folder stands for.
+    pub(super) fn new(access: GitAccess<'a>, repo: &'a Path, stands_for: Option<(&'a Path, &'a str)>) -> History<'a> {
         let deadline = Instant::now() + Duration::from_secs(SECONDS_AT_MOST);
+        let (git_folder, revision) = stands_for.unwrap_or((repo, "HEAD"));
         History {
             access,
             repo,
-            asked: WentInQuestions::new(access.git, access.pass, repo, deadline),
+            git_folder,
+            revision,
+            asked: WentInQuestions::new(access.git, access.pass, git_folder, deadline).at_revision(revision),
             answers: HashMap::new(),
             subjects: HashSet::new(),
             committed: HashMap::new(),
