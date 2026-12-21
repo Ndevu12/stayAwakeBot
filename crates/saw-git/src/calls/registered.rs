@@ -269,6 +269,17 @@ registered! {
     FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
     /// Write one commit to a patch `git am` takes.
     FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("--stdout"), Fixed("-1"), Value(ObjectId), Fixed("--")]);
+    /// Push one commit over a branch of a GitHub repository only while the branch is still at the commit named after its name.
+    PUSH_GITHUB_WITH_LEASE = operator_push("push", &[Joined("--force-with-lease=refs/heads/", Text), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// Fetch every branch of an address into the origin's remote-tracking refs, dropping the ones it no longer has, in a copy saw owns.
+    FETCH_EVERY_BRANCH = operator_push("fetch", &[
+        Fixed("--quiet"), Fixed("--prune"), Fixed("--no-tags"), Fixed("--"), Value(Text), Fixed("+refs/heads/*:refs/remotes/origin/*"),
+    ])
+    .given_saw_settings();
+    /// List the branch a GitHub repository holds under one name.
+    LS_REMOTE_GITHUB_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// List every tag a GitHub repository holds, each annotated one also by the commit it names.
+    LS_REMOTE_GITHUB_TAGS = operator_push("ls-remote", &[Fixed("--tags"), Fixed("--"), Value(GithubRepository)]).given_saw_settings();
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// Read the folder the operator's global settings name for new repositories' templates.
@@ -306,6 +317,8 @@ registered! {
     REV_PARSE_IN_GIT_DIR = untrusted("rev-parse", &[Fixed("--is-inside-git-dir")]);
     /// Read the folder a repository's settings name for its hooks.
     CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
+    /// Read the origin remote's address written in the repository's settings, unrewritten.
+    CONFIG_ORIGIN_URL = untrusted("config", &[Fixed("--get"), Fixed("remote.origin.url")]).reading_settings();
     /// Read one of the operator's settings from the global settings file alone.
     CONFIG_GLOBAL_VALUE = operator_config("config", &[Fixed("--global"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
     /// Set one of the operator's global settings.
@@ -647,4 +660,16 @@ registered! {
         .fed(Feed::ObjectIdsOrExcluded);
     /// List each ref under a prefix with the object it names.
     FOR_EACH_REF_NAMES_AND_IDS_UNDER = untrusted("for-each-ref", &[Fixed("--format=%(refname) %(objectname)"), Fixed("--"), Value(RefPattern)]);
+    /// List every commit the input's commits reach with its parents, each parent before its children.
+    REV_LIST_GRAPH = untrusted("rev-list", &[Fixed("--reverse"), Fixed("--topo-order"), Fixed("--parents"), Fixed("--stdin")]).fed(Feed::ObjectIds);
+    /// Count the commits the input's commits reach and its excluded ones do not.
+    REV_LIST_COUNT_BETWEEN = untrusted("rev-list", &[Fixed("--count"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
+    /// Count the objects the input's commits reach and its excluded ones do not.
+    REV_LIST_OBJECT_COUNT_BETWEEN = untrusted("rev-list", &[Fixed("--objects"), Fixed("--count"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
+    /// Store the input unconverted in a blob.
+    HASH_OBJECT_WRITTEN = untrusted("hash-object", &[Fixed("-w"), Fixed("--no-filters"), Fixed("--stdin")]).fed(Feed::Content);
+    /// Write a bundle at a whole path of what the input's names reach and its excluded ones do not, in a copy saw owns.
+    BUNDLE_CREATE_IN_A_COPY = saw_owned("bundle", &[Fixed("create"), Fixed("--"), Value(AbsolutePath), Fixed("--stdin")]).fed(Feed::ObjectNames);
+    /// Read a bundle at a whole path back against a copy saw owns.
+    BUNDLE_VERIFY_IN_A_COPY = saw_owned("bundle", &[Fixed("verify"), Fixed("--"), Value(AbsolutePath)]);
 }
