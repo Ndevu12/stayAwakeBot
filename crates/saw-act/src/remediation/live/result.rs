@@ -1,26 +1,29 @@
 //! What a run did to the live checkout, and what it found there and did about it.
 
+use saw_platform::os_text::os_text;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use crate::remediation::installed::Report;
 use crate::remediation::preserve::Preserved;
 
 /// The condemned paths a run removed, stripped, found gone, could not read or was refused.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LiveResult {
-    pub removed: Vec<String>,
-    pub stripped: Vec<String>,
-    pub absent: Vec<String>,
-    pub unread: Vec<String>,
-    pub refused: Vec<String>,
+    pub removed: Vec<SurrogateText>,
+    pub stripped: Vec<SurrogateText>,
+    pub absent: Vec<SurrogateText>,
+    pub unread: Vec<SurrogateText>,
+    pub refused: Vec<SurrogateText>,
 }
 
 impl LiveResult {
     /// Every path the plan condemned, whatever became of it.
-    pub fn named(&self) -> Vec<String> {
+    pub fn named(&self) -> Vec<SurrogateText> {
         [&self.removed, &self.stripped, &self.absent, &self.unread, &self.refused].into_iter().flatten().cloned().collect()
     }
 
     /// The paths still to account for.
-    pub fn unfinished(&self) -> Vec<String> {
+    pub fn unfinished(&self) -> Vec<SurrogateText> {
         self.unread.iter().chain(&self.refused).cloned().collect()
     }
 
@@ -34,15 +37,15 @@ impl LiveResult {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CheckoutResult {
     pub confirmed: usize,
-    pub left_alone: Vec<String>,
+    pub left_alone: Vec<SurrogateText>,
     pub report: Option<Report>,
     pub removed: LiveResult,
     pub kept: Preserved,
     pub scan_error: String,
     pub failure: String,
-    pub staged: Vec<String>,
-    pub unstaged: Vec<String>,
-    pub cleared: Vec<String>,
+    pub staged: Vec<SurrogateText>,
+    pub unstaged: Vec<SurrogateText>,
+    pub cleared: Vec<SurrogateText>,
     pub index_unread: String,
     pub settings_left: Vec<String>,
     pub copies_removed: Vec<String>,
@@ -61,13 +64,13 @@ impl CheckoutResult {
     }
 
     /// Name what the installed-tree pass could not remove.
-    pub fn not_removed(&self) -> Vec<String> {
-        self.report.iter().flat_map(|report| &report.not_removed).map(|path| path.to_string_lossy().into_owned()).collect()
+    pub fn not_removed(&self) -> Vec<SurrogateText> {
+        self.report.iter().flat_map(|report| &report.not_removed).map(|path| os_text(path.as_os_str())).collect()
     }
 
     /// Name the confirmed paths still in the checkout, staged ones among them.
-    pub fn still_in(&self) -> Vec<String> {
-        let mut found: Vec<String> = Vec::new();
+    pub fn still_in(&self) -> Vec<SurrogateText> {
+        let mut found: Vec<SurrogateText> = Vec::new();
         for path in self.left_alone.iter().chain(&self.removed.refused).chain(&self.staged) {
             if !found.contains(path) {
                 found.push(path.clone());

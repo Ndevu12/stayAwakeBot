@@ -11,7 +11,7 @@ from unittest import mock
 
 from stayawake.bots.security import kept_copies, remediator
 from stayawake.bots.security.pr.fix_verdict import Checkout, Grade
-from stayawake.bots.security.remediation import git_settings, live, oracle, preserve
+from stayawake.bots.security.remediation import git_settings, live, manifest, oracle, preserve
 from stayawake.bots.security.targets import ScanOptions
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import built_example
@@ -20,6 +20,9 @@ from tests.test_rust_remediation_gates import PAYLOAD, CLEAN
 STAMP = "2026-01-02-030405"
 MARK = ("global[" + "'!'" + "]='").encode()
 EXCLUDED = [".git", "node_modules", "dist", "build"]
+PATH_KEYS = ("left_alone", "removed", "stripped", "absent", "unread", "refused", "staged", "unstaged", "cleared", "still_in")
+UNDECODABLE = os.fsdecode(b"n\xffame.js")
+UNDECODABLE_WORK = os.fsdecode(b"w\xfeork.txt")
 
 
 def _sample(content, path, payload, allowlist, opts, is_symlink=False):
@@ -46,11 +49,17 @@ def _scan(target, signatures, allowlist):
             data = path.read_bytes()
             unread |= b"BROKEN" in data
             rel = path.relative_to(root).as_posix()
-            kind = (("confirmed", "remove-file") if MARK in data else ("heuristic", "remove-file") if b"HEURISTIC" in data
-                    else ("confirmed", "report") if b"REPORTED" in data else None)
+            dependency = b"MALICIOUS-DEP" in data
+            kind = (("confirmed", "manual") if dependency else ("confirmed", "remove-file") if MARK in data
+                    else ("heuristic", "remove-file") if b"HEURISTIC" in data else ("confirmed", "report") if b"REPORTED" in data
+                    else None)
+            extra = ({"dependency_state": manifest.MALICIOUS, "package_name": "evil-pkg", "package": "evil-pkg@1.0.0"}
+                     if dependency else {})
             if kind:
+                shown = rel.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
                 found.append(types.SimpleNamespace(path=rel, signature_id="payload", category="worm", severity="critical",
-                                                   description=f"payload in {rel}", confidence=kind[0], remediation=kind[1]))
+                                                   description=f"payload in {shown}", confidence=kind[0], remediation=kind[1],
+                                                   **extra))
     walk(root / within if within else root)
     return types.SimpleNamespace(findings=found, error_besides_unchecked_merges=unread)
 
@@ -101,7 +110,8 @@ class LiveCleanMatchesMain(GitSandbox):
         folders = {name: str(self.owned(self.root / f"{repo.name}-{name}")) for name in ("hooks", "neutral", "scratch")}
         for folder in folders.values():
             os.makedirs(folder, exist_ok=True)
-        return self.ask([{**case, **folders, "op": "checkout", "repo": str(repo), "env": dict(os.environ), "stamp": STAMP}])[0]
+        answer = self.ask([{**case, **folders, "op": "checkout", "repo": str(repo), "env": dict(os.environ), "stamp": STAMP}])[0]
+        return {**answer, **{key: [json.loads(path) for path in answer[key]] for key in PATH_KEYS if key in answer}}
 
     def left(self, repo: Path) -> dict:
         """What a run left: the files, every ref, each saved branch's files, the index and the status."""
@@ -155,6 +165,36 @@ class LiveCleanMatchesMain(GitSandbox):
         self.write(repo, "evil.js", PAYLOAD + "\n")
         return repo
 
+    def manifest(self, repo: Path) -> Path:
+        self.write(repo, "README.md", "readme\n")
+        self.write(repo, "package.json", '{\n  "description": "MALICIOUS-DEP",\n  "dependencies": {\n    "evil-pkg": "1.0.0",\n'
+                                         '    "ok": "1.0.0"\n  }\n}\n')
+        self.commit(repo, "init")
+        return repo
+
+    def hard_linked(self, repo: Path) -> Path:
+        self.clean(repo)
+        self.write(repo, "hard.js", PAYLOAD + "\n")
+        os.link(repo / "hard.js", repo / "hard2.js")
+        return repo
+
+    def locked(self, repo: Path) -> Path:
+        self.clean(repo)
+        self.write(repo, "locked/evil.js", PAYLOAD + "\n")
+        os.chmod(repo / "locked", 0o555)
+        self.addCleanup(os.chmod, repo / "locked", 0o755)
+        return repo
+
+    def undecodable(self, repo: Path) -> Path:
+        self.write(repo, "README.md", "readme\n")
+        self.write(repo, "src/evil.js", PAYLOAD + "\n")
+        self.commit(repo, "init")
+        self.write(repo, UNDECODABLE, CLEAN + PAYLOAD + "\n")
+        self.git(repo, "add", "--", UNDECODABLE)
+        self.write(repo, UNDECODABLE, CLEAN)
+        self.write(repo, UNDECODABLE_WORK, "mine\n")
+        return repo
+
     def broken(self, repo: Path) -> Path:
         self.infected(repo)
         self.write(repo, "odd.txt", "BROKEN\n")
@@ -175,6 +215,11 @@ class LiveCleanMatchesMain(GitSandbox):
             ("a file the scan could not read", self.broken, {}),
             ("no commit to branch from", self.unborn, {}),
             ("a small read limit", self.infected, {"max_file_bytes": 10}),
+            ("a chosen package dropped from its manifest", self.manifest, {"choose": ["evil-pkg"]}),
+            ("an installed folder read once the tree is gone", self.infected, {"keep": ["node_modules/pkg"]}),
+            ("hard-linked payloads", self.hard_linked, {}),
+            ("a payload in a folder that cannot be written", self.locked, {}),
+            ("names that are not UTF-8", self.undecodable, {}),
         ]
         for number, (name, build, case) in enumerate(cases):
             with self.subTest(name):

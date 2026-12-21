@@ -15,7 +15,10 @@ use saw_act::remediation::preserve::Checkout;
 use saw_act::remediator::{FixOutcome, FixServices, FixVerdict, Grade, Progress, discard_local, fix_local, fix_status, fix_tag, fix_tally};
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
+use saw_platform::files::path_of_text;
+use saw_platform::os_text::os_text;
 use saw_platform::sandbox::scratch::Scratch;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde_json::{Value as Json, json};
 
 const PAYLOAD_MARK: &[u8] = concat!("global[", "'!'", "]='").as_bytes();
@@ -65,8 +68,12 @@ impl MarkerScan<'_> {
             let Ok(bytes) = std::fs::read(&path) else { continue };
             let holds = |mark: &[u8]| bytes.windows(mark.len()).any(|window| window == mark);
             read.unread |= holds(b"BROKEN");
-            let relative = path.strip_prefix(repo).unwrap_or(&path).to_string_lossy().into_owned();
-            let (confidence, remediation) = if holds(PAYLOAD_MARK) {
+            let relative = os_text(path.strip_prefix(repo).unwrap_or(&path).as_os_str());
+            let mut extra = json!({});
+            let (confidence, remediation) = if holds(b"MALICIOUS-DEP") {
+                extra = json!({"dependency_state": "malicious", "package_name": "evil-pkg", "package": "evil-pkg@1.0.0"});
+                ("confirmed", "manual")
+            } else if holds(PAYLOAD_MARK) {
                 ("confirmed", "remove-file")
             } else if holds(b"HEURISTIC") {
                 ("heuristic", "remove-file")
@@ -75,33 +82,44 @@ impl MarkerScan<'_> {
             } else {
                 continue;
             };
-            let finding = json!({"signature_id": "payload", "category": "worm", "severity": "critical", "path": relative,
-                "description": format!("payload in {relative}"), "remediation": remediation, "confidence": confidence,
+            let shown = relative.with_surrogates_replaced();
+            let mut finding = json!({"signature_id": "payload", "category": "worm", "severity": "critical", "path": "",
+                "description": format!("payload in {shown}"), "remediation": remediation, "confidence": confidence,
                 "related_paths": [], "payload_paths": [], "refs": [], "composed_evidence": false, "advisory_only": false,
                 "line": null, "evidence": null, "vector": null, "commit_sha": null, "fix_advice": null, "fixed_version": null,
                 "dependency_state": null, "fix_command": null, "package": null, "package_name": null, "reference": null, "also_reads": []});
-            read.findings.push(serde_json::from_value::<Finding>(finding).expect("a finding"));
+            finding.as_object_mut().expect("an object").extend(extra.as_object().expect("an object").clone());
+            let mut finding = serde_json::from_value::<Finding>(finding).expect("a finding");
+            finding.path = relative;
+            read.findings.push(finding);
         }
     }
 }
 
 impl CheckoutScan for MarkerScan<'_> {
-    fn read(&self, repo: &Path, within: Option<&str>) -> CheckoutRead {
+    fn read(&self, repo: &Path, within: Option<&SurrogateText>) -> CheckoutRead {
         let mut read = CheckoutRead::default();
-        self.walk(repo, &within.map_or_else(|| repo.to_path_buf(), |folder| repo.join(folder)), within.is_some(), &mut read);
+        let folder = within.map_or_else(|| repo.to_path_buf(), |folder| repo.join(path_of_text(folder).unwrap_or_default()));
+        self.walk(repo, &folder, within.is_some(), &mut read);
         read
     }
 }
 
+/// Write each path quoted twice in JSON, keeping lone surrogates.
+fn quoted(paths: &[SurrogateText]) -> Json {
+    Json::Array(paths.iter().map(|path| Json::String(serde_json::to_string(path).expect("written"))).collect())
+}
+
 fn result_json(done: &CheckoutResult) -> Json {
     let removed = &done.removed;
-    json!({"confirmed": done.confirmed, "left_alone": done.left_alone, "removed": removed.removed, "stripped": removed.stripped,
-        "absent": removed.absent, "unread": removed.unread, "refused": removed.refused, "kept": {"branch": done.kept.branch,
+    json!({"confirmed": done.confirmed, "left_alone": quoted(&done.left_alone), "removed": quoted(&removed.removed),
+        "stripped": quoted(&removed.stripped), "absent": quoted(&removed.absent), "unread": quoted(&removed.unread),
+        "refused": quoted(&removed.refused), "kept": {"branch": done.kept.branch,
         "files": done.kept.files, "reason": done.kept.reason, "blocked": done.kept.blocked}, "scan_error": done.scan_error,
-        "failure": done.failure, "staged": done.staged, "unstaged": done.unstaged, "cleared": done.cleared, "index_unread": done.index_unread,
+        "failure": done.failure, "staged": quoted(&done.staged), "unstaged": quoted(&done.unstaged), "cleared": quoted(&done.cleared), "index_unread": done.index_unread,
         "settings_left": done.settings_left, "copies_removed": done.copies_removed, "copies_left": done.copies_left,
         "report": done.report.as_ref().map(|report| json!({"acted": report.acted(), "trees": report.removed_trees})),
-        "infected": done.infected(), "is_unread": done.unread(), "still_in": done.still_in(), "complete": done.complete()})
+        "infected": done.infected(), "is_unread": done.unread(), "still_in": quoted(&done.still_in()), "complete": done.complete()})
 }
 
 fn checkout_answer(case: &Json, markers: &GitignoreMarkers) -> Json {

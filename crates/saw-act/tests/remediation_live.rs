@@ -17,6 +17,7 @@ use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::scratch::Scratch;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const MARK: &str = concat!("global[", "'!'", "]='");
 const PAYLOAD: &str = concat!("global[", "'!'", "]='", "aGVsbG8gd29ybGQgaGVsbG8gd29ybGQgaGVsbG8gd29ybGQ';\n");
@@ -34,7 +35,7 @@ impl ContentJudge for SampleJudge {
 struct NamedScan(Vec<&'static str>);
 
 impl CheckoutScan for NamedScan {
-    fn read(&self, _repo: &Path, within: Option<&str>) -> CheckoutRead {
+    fn read(&self, _repo: &Path, within: Option<&SurrogateText>) -> CheckoutRead {
         let findings = if within.is_some() { Vec::new() } else { self.0.iter().map(|path| confirmed(path)).collect() };
         CheckoutRead { findings, unread: false }
     }
@@ -47,6 +48,10 @@ fn confirmed(path: &str) -> Finding {
         "commit_sha": null, "fix_advice": null, "fixed_version": null, "dependency_state": null, "fix_command": null, "package": null,
         "package_name": null, "reference": null, "also_reads": []}))
     .unwrap()
+}
+
+fn text(path: &str) -> SurrogateText {
+    SurrogateText::from(path)
 }
 
 fn git_in(isolated: &Isolated) -> Git {
@@ -99,8 +104,8 @@ fn a_committed_payload_is_removed_and_the_uncommitted_work_kept_on_a_branch() {
     run(&git, &repo, &["commit", "-qm", "init"]);
     isolated.file("repo/a.js", b"clean\nedited\n").unwrap();
     let done = cleared(&isolated, &git, &repo, vec!["evil.js"]);
-    assert_eq!(done.removed.removed, ["evil.js"]);
-    assert_eq!(done.cleared, ["evil.js"]);
+    assert_eq!(done.removed.removed, [text("evil.js")]);
+    assert_eq!(done.cleared, [text("evil.js")]);
     assert_eq!(done.kept.branch, "saw/uncommitted-2026-01-02-030405");
     assert!(done.complete() && done.infected());
     assert!(!repo.join("evil.js").exists());
@@ -118,7 +123,7 @@ fn a_payload_only_the_index_holds_is_taken_out_of_the_staged_changes() {
     run(&git, &repo, &["add", "s.js"]);
     isolated.file("repo/s.js", b"clean\n").unwrap();
     let done = cleared(&isolated, &git, &repo, Vec::new());
-    assert_eq!((done.confirmed, done.unstaged.clone(), done.staged.clone()), (1, vec!["s.js".to_string()], Vec::new()));
+    assert_eq!((done.confirmed, done.unstaged.clone(), done.staged.clone()), (1, vec![text("s.js")], Vec::new()));
     assert_eq!(run(&git, &repo, &["status", "--porcelain"]), "");
 }
 
@@ -130,7 +135,7 @@ fn a_checkout_with_no_commit_keeps_its_installed_tree_and_says_why() {
     isolated.file("repo/evil.js", PAYLOAD.as_bytes()).unwrap();
     let done = cleared(&isolated, &git, &repo, vec!["evil.js"]);
     assert_eq!(done.failure, "the installed tree was left, because your uncommitted work could not be held: this repository has no commit to branch from");
-    assert_eq!(done.removed.removed, ["evil.js"]);
+    assert_eq!(done.removed.removed, [text("evil.js")]);
     assert!(!done.complete());
 }
 
@@ -154,16 +159,16 @@ fn the_folders_a_scan_leaves_out_are_named_outermost_and_their_files_unread() {
         isolated.file(file, b"x\n").unwrap();
     }
     let names: BTreeSet<String> = ["dist", "node_modules"].map(String::from).into();
-    assert_eq!(skipped_within(&repo, &names, &["kept".to_string()], &["node_modules"]), ["dist", "src/dist"]);
-    assert!(unread("src/dist/y.js", &names, &[]));
-    assert!(!unread("kept/dist/z.js", &names, &["kept".to_string()]));
-    assert!(!unread("dist", &names, &[]));
+    assert_eq!(skipped_within(&repo, &names, &[text("kept")], &["node_modules"]), [text("dist"), text("src/dist")]);
+    assert!(unread(&text("src/dist/y.js"), &names, &[]));
+    assert!(!unread(&text("kept/dist/z.js"), &names, &[text("kept")]));
+    assert!(!unread(&text("dist"), &names, &[]));
 }
 
 #[test]
 fn a_live_result_names_what_is_unfinished() {
-    let result = LiveResult { removed: vec!["a".into()], unread: vec!["b".into()], refused: vec!["c".into()], ..LiveResult::default() };
-    assert_eq!(result.named(), ["a", "b", "c"]);
-    assert_eq!(result.unfinished(), ["b", "c"]);
+    let result = LiveResult { removed: vec![text("a")], unread: vec![text("b")], refused: vec![text("c")], ..LiveResult::default() };
+    assert_eq!(result.named(), [text("a"), text("b"), text("c")]);
+    assert_eq!(result.unfinished(), [text("b"), text("c")]);
     assert!(!result.complete());
 }

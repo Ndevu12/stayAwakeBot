@@ -6,6 +6,7 @@ use std::path::Path;
 
 use saw_git::Git;
 use saw_git::working_tree::listed_entries::{Entry, blob};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
 
 use crate::remediation::oracle::ContentJudge;
@@ -15,7 +16,7 @@ pub struct StoredContent<'a> {
     git: &'a Git,
     repo: &'a Path,
     judge: &'a dyn ContentJudge,
-    verdicts: RefCell<HashMap<(String, String, String), Option<bool>>>,
+    verdicts: RefCell<HashMap<(SurrogateText, String, String), Option<bool>>>,
     confirmed_digests: RefCell<HashSet<Vec<u8>>>,
 }
 
@@ -26,17 +27,17 @@ impl<'a> StoredContent<'a> {
     }
 
     /// Tell whether the blob an entry names confirms at a path, None when it could not be read, false for a folder or submodule.
-    pub fn confirms(&self, path: &str, entry: &Entry) -> Option<bool> {
+    pub fn confirms(&self, path: &SurrogateText, entry: &Entry) -> Option<bool> {
         let (mode, object) = entry;
         if mode.starts_with("040") || mode.starts_with("160") {
             return Some(false);
         }
-        let judged = (path.to_string(), mode.clone(), object.clone());
+        let judged = (path.clone(), mode.clone(), object.clone());
         if let Some(known) = self.verdicts.borrow().get(&judged) {
             return *known;
         }
         let verdict = blob(self.git, self.repo, object).map(|bytes| {
-            let confirms = self.judge.confirms(&bytes, path, mode == "120000").is_some_and(|said| !said.is_empty());
+            let confirms = self.judge.confirms(&bytes, &path.with_surrogates_replaced(), mode == "120000").is_some_and(|said| !said.is_empty());
             if confirms {
                 self.confirmed_digests.borrow_mut().insert(Sha256::digest(&bytes).to_vec());
             }

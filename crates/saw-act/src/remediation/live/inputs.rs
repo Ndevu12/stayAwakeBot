@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use saw_model::finding::Finding;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::remediation::changes::GitignoreMarkers;
 use crate::remediation::git_settings::SettingsRemoval;
@@ -20,7 +21,7 @@ pub struct CheckoutRead {
 /// The scan a live clean runs: the repository with every signature, or one folder read whole for payloads only.
 pub trait CheckoutScan {
     /// Scan the repository when `within` is None, else that folder of it read whole.
-    fn read(&self, repo: &Path, within: Option<&str>) -> CheckoutRead;
+    fn read(&self, repo: &Path, within: Option<&SurrogateText>) -> CheckoutRead;
 }
 
 /// What clearing a checkout works with: git, the scan, the judge and the parts the engine provides.

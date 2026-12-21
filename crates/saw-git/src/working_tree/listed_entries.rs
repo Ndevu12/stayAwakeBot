@@ -6,13 +6,15 @@ use std::path::Path;
 use crate::calls::{CAT_FILE_BLOB, CONFIG_IGNORE_CASE, LS_FILES_STAGE, LS_TREE_ALL, REV_PARSE_ABSOLUTE_GIT_DIR, REV_PARSE_REVISION};
 use crate::{Call, Git, Request};
 use saw_platform::programs::Finished;
+use saw_platform::os_text::text_of_bytes;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
 
 /// A `(mode, object)` pair git lists for a path.
 pub type Entry = (String, String);
 
 /// Every entry git lists for each path, a conflict's stages among them.
-pub type Entries = BTreeMap<String, Vec<Entry>>;
+pub type Entries = BTreeMap<SurrogateText, Vec<Entry>>;
 
 /// Run one call in a repository, None when git could not run.
 fn ran(git: &Git, repo: &Path, call: Call, stdin: Option<Vec<u8>>) -> Option<Finished> {
@@ -42,9 +44,9 @@ pub fn git_dir(git: &Git, repo: &Path) -> String {
 }
 
 /// Build the key two spellings of one path meet under: composed, case-folded when the repository ignores case.
-pub fn path_key(git: &Git, repo: &Path) -> impl Fn(&str) -> String + use<> {
+pub fn path_key(git: &Git, repo: &Path) -> impl Fn(&SurrogateText) -> SurrogateText + use<> {
     let folds = output(git, repo, CONFIG_IGNORE_CASE.call(), None).is_some_and(|out| String::from_utf8_lossy(&out).trim() == "true");
-    move |path: &str| composed_path(path, folds)
+    move |path: &SurrogateText| path.as_str().map_or_else(|| path.clone(), |text| SurrogateText::from(composed_path(text, folds)))
 }
 
 /// Read a stored blob's bytes, None when git could not.
@@ -53,12 +55,12 @@ pub fn blob(git: &Git, repo: &Path, object: &str) -> Option<Vec<u8>> {
 }
 
 /// Split a NUL-separated listing into each record's fields and its path.
-pub fn records(listed: &[u8]) -> Vec<(String, String)> {
+pub fn records(listed: &[u8]) -> Vec<(String, SurrogateText)> {
     listed
         .split(|byte| *byte == 0)
         .map(|record| match record.iter().position(|byte| *byte == b'\t') {
-            Some(tab) => (String::from_utf8_lossy(&record[..tab]).into_owned(), String::from_utf8_lossy(&record[tab + 1..]).into_owned()),
-            None => (String::from_utf8_lossy(record).into_owned(), String::new()),
+            Some(tab) => (String::from_utf8_lossy(&record[..tab]).into_owned(), text_of_bytes(&record[tab + 1..])),
+            None => (String::from_utf8_lossy(record).into_owned(), SurrogateText::from("")),
         })
         .collect()
 }
@@ -68,7 +70,7 @@ pub fn entries_of(listed: &[u8], staged: bool) -> Entries {
     let mut found = Entries::new();
     for (meta, path) in records(listed) {
         let fields: Vec<&str> = meta.split_whitespace().collect();
-        if path.is_empty() || fields.len() < 3 {
+        if path.view().is_empty() || fields.len() < 3 {
             continue;
         }
         let object = if staged { fields[1] } else { fields[2] };

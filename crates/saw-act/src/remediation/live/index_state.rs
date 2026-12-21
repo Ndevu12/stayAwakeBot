@@ -7,6 +7,10 @@ use std::path::Path;
 use saw_git::working_tree::index_lock::rewrite_index;
 use saw_git::working_tree::saved_branch::head_commit;
 use saw_git::working_tree::listed_entries::{Entries, git_dir, has_head, head_entries, index_entries, index_listing, is_repository, path_key, records};
+use saw_platform::files::path_of_bytes_lossy;
+use saw_platform::os_text::{bytes_of_text, text_of_bytes};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use super::stored_content::StoredContent;
 use crate::remediation::preserve::{Checkout, uncommitted};
 
@@ -14,8 +18,8 @@ use crate::remediation::preserve::{Checkout, uncommitted};
 type StagedRecord = (String, String, String);
 
 /// Tell whether the path exists on disk, a dangling link included.
-pub(super) fn lexists(repo: &Path, path: &str) -> bool {
-    std::fs::symlink_metadata(repo.join(path)).is_ok()
+pub(super) fn lexists(repo: &Path, path: &SurrogateText) -> bool {
+    std::fs::symlink_metadata(repo.join(path_of_bytes_lossy(&bytes_of_text(path)))).is_ok()
 }
 
 /// The current commit's entries when it has one, empty when it has none, None when git failed.
@@ -24,7 +28,7 @@ fn head_or_empty(checkout: &Checkout<'_>, head: bool) -> Option<Entries> {
 }
 
 /// Tell whether git's index tracks a path at the version the current commit holds, false when git could not say.
-pub fn tracked_as_committed(checkout: &Checkout<'_>, path: &str) -> bool {
+pub fn tracked_as_committed(checkout: &Checkout<'_>, path: &SurrogateText) -> bool {
     let (Some(index), Some(head)) = (index_entries(checkout.git, checkout.repo), head_entries(checkout.git, checkout.repo)) else { return false };
     let staged: Vec<&String> = index.get(path).into_iter().flatten().map(|(_, object)| object).collect();
     let committed: Vec<&String> = head.get(path).into_iter().flatten().map(|(_, object)| object).collect();
@@ -33,7 +37,7 @@ pub fn tracked_as_committed(checkout: &Checkout<'_>, path: &str) -> bool {
 
 /// The paths whose staged content carries a payload HEAD does not, the paths where HEAD holds a
 /// payload the index or the disk differs from, and why the index could not be read, empty when it could.
-pub fn index_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>) -> (Vec<String>, Vec<String>, String) {
+pub fn index_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>) -> (Vec<SurrogateText>, Vec<SurrogateText>, String) {
     let (Some(repository), Some(head)) = (is_repository(checkout.git, checkout.repo), has_head(checkout.git, checkout.repo)) else {
         return (Vec::new(), Vec::new(), "git could not run".to_string());
     };
@@ -46,7 +50,7 @@ pub fn index_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>) -> (V
     let (Some(index), Some(tree), Some(differs)) = (index, tree, differs) else {
         return (Vec::new(), Vec::new(), "the index or the current commit could not be read".to_string());
     };
-    let changed: BTreeSet<String> = differs.iter().map(|path| String::from_utf8_lossy(path).into_owned()).collect();
+    let changed: BTreeSet<SurrogateText> = differs.iter().map(|path| text_of_bytes(path)).collect();
     let (mut found, mut committed, mut unreadable) = (Vec::new(), Vec::new(), false);
     for path in changed.iter().filter(|path| tree.contains_key(*path)) {
         let held: Vec<Option<bool>> = tree[path].iter().map(|entry| stored.confirms(path, entry)).collect();
@@ -71,7 +75,7 @@ pub fn index_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>) -> (V
 }
 
 /// The paths HEAD holds a payload at, or could not be read at, that are no longer on disk and not yet accounted for.
-pub fn removed_committed_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>, known: &BTreeSet<String>) -> Vec<String> {
+pub fn removed_committed_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>, known: &BTreeSet<SurrogateText>) -> Vec<SurrogateText> {
     if has_head(checkout.git, checkout.repo) != Some(true) {
         return Vec::new();
     }
@@ -86,20 +90,20 @@ pub fn removed_committed_payloads(checkout: &Checkout<'_>, stored: &StoredConten
 
 /// Take confirmed content out of the staged changes, a conflict losing only its confirmed stages, and
 /// give the paths taken out and whether the index could not be rewritten.
-pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[String], stored: &StoredContent<'_>) -> (Vec<String>, bool) {
+pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[SurrogateText], stored: &StoredContent<'_>) -> (Vec<SurrogateText>, bool) {
     if paths.is_empty() {
         return (Vec::new(), false);
     }
     let (git, repo) = (checkout.git, checkout.repo);
     let key = path_key(git, repo);
-    let wanted: BTreeSet<String> = paths.iter().map(|path| key(path)).collect();
+    let wanted: BTreeSet<SurrogateText> = paths.iter().map(&key).collect();
     let listed = index_listing(git, repo);
     let head = if has_head(git, repo) == Some(true) { head_entries(git, repo) } else { Some(Entries::new()) };
     let (Some(listed), Some(head)) = (listed, head) else { return (Vec::new(), true) };
-    let mut staged: Vec<(String, Vec<StagedRecord>)> = Vec::new();
+    let mut staged: Vec<(SurrogateText, Vec<StagedRecord>)> = Vec::new();
     for (meta, path) in records(&listed) {
         let fields: Vec<&str> = meta.split_whitespace().collect();
-        if !path.is_empty() && fields.len() == 3 && wanted.contains(&key(&path)) {
+        if !path.view().is_empty() && fields.len() == 3 && wanted.contains(&key(&path)) {
             let entry = (fields[0].to_string(), fields[1].to_string(), fields[2].to_string());
             match staged.iter_mut().find(|(known, _)| *known == path) {
                 Some((_, found)) => found.push(entry),
@@ -118,20 +122,22 @@ pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[String], stored: &Sto
         if confirmed.is_empty() || (!committed.is_empty() && staged_once && committed.contains(&first)) {
             continue;
         }
-        lines.push(format!("0 {zero}\t{path}"));
+        let stored_path = bytes_of_text(path);
+        let line = |meta: String| [meta.into_bytes(), b"\t".to_vec(), stored_path.clone()].concat();
+        lines.push(line(format!("0 {zero}")));
         if staged_once {
             if let Some(clean) = committed.first().filter(|entry| stored.confirms(path, entry) == Some(false)) {
-                lines.push(format!("{} {}\t{path}", clean.0, clean.1));
+                lines.push(line(format!("{} {}", clean.0, clean.1)));
             }
         } else {
-            lines.extend(found.iter().filter(|entry| !confirmed.contains(entry)).map(|(mode, object, stage)| format!("{mode} {object} {stage}\t{path}")));
+            lines.extend(found.iter().filter(|entry| !confirmed.contains(entry)).map(|(mode, object, stage)| line(format!("{mode} {object} {stage}"))));
         }
         taken.push(path.clone());
     }
     if lines.is_empty() {
         return (Vec::new(), false);
     }
-    let mut feed = lines.join("\0").into_bytes();
+    let mut feed = lines.join(&0u8);
     feed.push(0);
     let place = git_dir(git, repo);
     if place.is_empty() || !rewrite_index(git, checkout.scratch, repo, Path::new(&place), feed) {
@@ -141,7 +147,7 @@ pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[String], stored: &Sto
 }
 
 /// Which paths git's index still holds with confirmed content HEAD does not, and why git could not be asked, empty when it could.
-pub fn still_staged(checkout: &Checkout<'_>, paths: &[String], stored: &StoredContent<'_>) -> (Vec<String>, String) {
+pub fn still_staged(checkout: &Checkout<'_>, paths: &[SurrogateText], stored: &StoredContent<'_>) -> (Vec<SurrogateText>, String) {
     if paths.is_empty() {
         return (Vec::new(), String::new());
     }
@@ -151,7 +157,7 @@ pub fn still_staged(checkout: &Checkout<'_>, paths: &[String], stored: &StoredCo
     let (Some(index), Some(head)) = (index_entries(git, repo), head_or_empty(checkout, head_exists)) else {
         return (Vec::new(), "the index or the current commit could not be read".to_string());
     };
-    let held: BTreeSet<String> = index
+    let held: BTreeSet<SurrogateText> = index
         .iter()
         .filter(|(path, staged)| {
             staged.iter().any(|entry| !head.get(*path).is_some_and(|at| at.contains(entry)) && stored.confirms(path, entry) != Some(false))

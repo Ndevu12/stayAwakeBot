@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use saw_model::finding::Finding;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::result::LiveResult;
 use crate::remediation::changes::{Applying, ChangeAction, ChangeError, GitignoreMarkers, plan};
@@ -18,7 +19,7 @@ pub fn clean(root: &Path, findings: &[Finding], markers: &GitignoreMarkers, judg
     let condemned = |path: &str| still_condemned(root, path, judge).to_string();
     let applying = Applying { root, rollback: None, gitignore_markers: markers, condemned: Some(&condemned) };
     let mut skipped = Vec::new();
-    let applied = applying.apply(&changes, &mut |path, reason| skipped.push((path.to_string(), reason.to_string())))?;
+    let applied = applying.apply(&changes, &mut |path, reason| skipped.push((SurrogateText::from(path), reason.to_string())))?;
     for (path, reason) in skipped {
         match reason.as_str() {
             ABSENT => result.absent.push(path),
@@ -28,9 +29,9 @@ pub fn clean(root: &Path, findings: &[Finding], markers: &GitignoreMarkers, judg
     }
     for change in applied {
         if change.action == ChangeAction::Remove {
-            result.removed.push(change.path);
+            result.removed.push(SurrogateText::from(change.path));
         } else {
-            result.stripped.push(change.path);
+            result.stripped.push(SurrogateText::from(change.path));
         }
     }
     Ok(result)
