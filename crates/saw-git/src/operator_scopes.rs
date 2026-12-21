@@ -112,3 +112,17 @@ fn is_pipe_or_socket(found: &fs::Metadata) -> bool {
 fn is_pipe_or_socket(_found: &fs::Metadata) -> bool {
     false
 }
+
+/// List the files git reads the operator's own settings from, system and global scopes and what they
+/// include, each once, in git's order. None when git could not list them.
+pub fn operator_settings_files(git: &Git) -> Option<Vec<PathBuf>> {
+    let done = git.run(&crate::Request::new(None, crate::calls::OPERATOR_SETTINGS_FILES.call())).ok().filter(|done| done.succeeded())?;
+    let mut files: Vec<PathBuf> = Vec::new();
+    for origin in done.stdout.split(|byte| *byte == 0).step_by(2) {
+        let Some(path) = origin.strip_prefix(b"file:").and_then(path_of_git_bytes) else { continue };
+        if !files.contains(&path) {
+            files.push(path);
+        }
+    }
+    Some(files)
+}
