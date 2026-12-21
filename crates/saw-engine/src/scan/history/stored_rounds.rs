@@ -110,7 +110,7 @@ impl LocalScan<'_> {
     }
 
     /// Run the matchers over one round and what a checkout of it also holds, and judge what they found.
-    fn judge_round(&self, round: &StoredVersions<'_>) -> JudgedRound {
+    pub(in crate::scan) fn judge_round(&self, round: &StoredVersions<'_>) -> JudgedRound {
         let MatcherFindings { order, mut by_matcher, out_of_time } = run_matchers(round, self.matchers, self.signatures);
         if out_of_time {
             self.deadline.stop_if_passed();

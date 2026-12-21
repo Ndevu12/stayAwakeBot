@@ -156,7 +156,7 @@ fn run_guard(parsed: &Parsed) -> ExitCode {
 
 /// Run a `saw harden` command line with the system's environment, none for a form not built yet.
 /// Run a `saw hook run` event with the system's environment, clock and installed auditors, or None
-/// for an event not yet run on the engine.
+/// when the clock cannot be read.
 fn run_hook(parsed: &Parsed) -> Option<ExitCode> {
     let environment = Environment::from_process();
     let now = clock::now().ok()?;
