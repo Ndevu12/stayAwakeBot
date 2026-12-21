@@ -4,6 +4,7 @@
 
 mod governed_update;
 mod jsonrpc;
+mod on_standard_streams;
 mod questions;
 mod requests;
 mod session;
@@ -18,6 +19,7 @@ use saw_platform::env::Environment;
 
 use crate::arguments::Parsed;
 
+pub use on_standard_streams::{answer_on_standard_streams, with_session_needs};
 pub use questions::answer_questions;
 pub use requests::serve;
 

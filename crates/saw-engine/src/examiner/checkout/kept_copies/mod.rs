@@ -14,22 +14,19 @@ use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
 
-use crate::judge::KeptCopy;
+pub use crate::judge::KeptCopy;
 
 use super::ROLLBACK_FOLDER;
 use held::{Held, on_disk};
 
-/// Find the copies an older `saw fix` kept that the repository's history proves. Takes the queries
-/// and the repository. Returns them, or None for a question git could not answer.
-pub(super) fn proven(queries: &RepositoryQueries<'_>, root: &Path) -> Option<Vec<KeptCopy>> {
+/// Find the copies an older `saw fix` kept in a checkout, or in a copy read at a revision, that the
+/// repository's history proves. None for a question git could not answer.
+pub fn proven(queries: &RepositoryQueries<'_>, root: &Path) -> Option<Vec<KeptCopy>> {
     let held = held::held(root);
     if held.is_empty() {
         return Some(Vec::new());
     }
-    let top = top_level(queries)?;
-    let end = top.iter().rposition(|byte| *byte != b'\n').map_or(0, |last| last + 1);
-    let Some(top) = path_of_text(&decoded(&top[..end])) else { return Some(Vec::new()) };
-    if resolved(&top) != resolved(root) {
+    if queries.revision().is_none() && !is_the_working_tree(queries, root)? {
         return Some(Vec::new());
     }
     let in_index = index_paths(queries);
@@ -64,6 +61,14 @@ pub(super) fn proven(queries: &RepositoryQueries<'_>, root: &Path) -> Option<Vec
             })
             .collect(),
     )
+}
+
+/// Tell whether a folder is the top of the repository's working tree, None for a question git
+/// could not answer.
+fn is_the_working_tree(queries: &RepositoryQueries<'_>, root: &Path) -> Option<bool> {
+    let top = top_level(queries)?;
+    let end = top.iter().rposition(|byte| *byte != b'\n').map_or(0, |last| last + 1);
+    Some(path_of_text(&decoded(&top[..end])).is_some_and(|top| resolved(&top) == resolved(root)))
 }
 
 /// Name the file a kept copy is a copy of: the copy's path after the rollback folder.
