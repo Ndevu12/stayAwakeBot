@@ -2,33 +2,28 @@
 
 use std::io::{BufRead, Write};
 
-use saw_model::fix_report::questions::{Answer, DeliveryAnswer, DeliveryQuestion, DependencyAnswer, DependencyQuestion, KEEP, Question, Resolution, Resolver, TAKE_OUT, UNANSWERED};
+use saw_model::fix_report::questions::{Answer, DeliveryAnswer, DeliveryQuestion, DependencyAnswer, DependencyQuestion, KEEP, Question, REMOVE, RESTORE, Resolution, Resolver, SUPPLY, TAKE_OUT, UncertainItem};
 use saw_platform::random::fill_random;
 use saw_utils::encodings::hex::lower_hex;
 use saw_utils::json::writing::{Style, to_string};
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
-use super::json_question_shapes::{AskEvent, delivery_asked, package_asked};
+use super::json_question_shapes::{AskEvent, delivery_asked, file_asked, package_asked};
+use super::supplied_file::read_supplied_file;
 
 const TRIES: usize = 3;
 
-/// Puts questions to a program on its streams and keeps each choice it made.
+/// Puts questions to a program on its streams.
 pub struct JsonQuestions<R: BufRead, W: Write> {
     answers: R,
     questions: W,
-    made: Vec<Value>,
 }
 
 impl<R: BufRead, W: Write> JsonQuestions<R, W> {
     /// Ask on these streams: answers read from the first, questions written to the second.
     pub fn new(answers: R, questions: W) -> Self {
-        JsonQuestions { answers, questions, made: Vec::new() }
-    }
-
-    /// List each choice made, in the order it was made.
-    pub fn made(&self) -> &[Value] {
-        &self.made
+        JsonQuestions { answers, questions }
     }
 
     /// Write the question and read its accepted answer, up to three tries.
@@ -72,6 +67,23 @@ impl<R: BufRead, W: Write> JsonQuestions<R, W> {
         DeliveryAnswer { action: TAKE_OUT.into(), chosen }
     }
 
+    /// Read the answer about one uncertain file, keeping it on giving up.
+    fn file(&mut self, item: &UncertainItem) -> Resolution {
+        let accept = |answer: &Map<String, Value>| match action_of(answer) {
+            REMOVE | KEEP => true,
+            RESTORE => item.restore_candidate.is_some(),
+            SUPPLY => item.keep_content && answer.get("path").and_then(Value::as_str).is_some_and(|path| read_supplied_file(path).is_some()),
+            _ => false,
+        };
+        let Some(answer) = self.exchange(file_asked(item), &accept) else { return Resolution::default() };
+        match action_of(&answer) {
+            REMOVE => Resolution { action: REMOVE.into(), ..Resolution::default() },
+            RESTORE => Resolution { action: RESTORE.into(), restore: item.restore_candidate.clone(), supply: None },
+            SUPPLY => Resolution { action: SUPPLY.into(), restore: None, supply: answer.get("path").and_then(Value::as_str).and_then(read_supplied_file) },
+            _ => Resolution::default(),
+        }
+    }
+
     /// Read the answer about one known-malicious package.
     fn package(&mut self, question: &DependencyQuestion) -> DependencyAnswer {
         let accept = |answer: &Map<String, Value>| matches!(action_of(answer), KEEP | TAKE_OUT);
@@ -82,21 +94,9 @@ impl<R: BufRead, W: Write> JsonQuestions<R, W> {
 impl<R: BufRead, W: Write> Resolver for JsonQuestions<R, W> {
     fn resolve(&mut self, question: &Question) -> Answer {
         match question {
-            Question::Delivery(asked) => {
-                let answer = self.delivery(asked);
-                if answer.action != UNANSWERED {
-                    self.made.push(json!({"kind": "delivery", "commit": asked.commit, "action": answer.action, "chosen": answer.chosen}));
-                }
-                Answer::Delivery(answer)
-            }
-            Question::Dependency(asked) => {
-                let answer = self.package(asked);
-                if answer.action != UNANSWERED {
-                    self.made.push(json!({"kind": "package", "name": asked.name, "action": answer.action}));
-                }
-                Answer::Dependency(answer)
-            }
-            Question::Finding(_) => Answer::Finding(Resolution::default()),
+            Question::Finding(item) => Answer::Finding(self.file(item)),
+            Question::Delivery(asked) => Answer::Delivery(self.delivery(asked)),
+            Question::Dependency(asked) => Answer::Dependency(self.package(asked)),
         }
     }
 }

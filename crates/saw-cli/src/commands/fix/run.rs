@@ -22,7 +22,9 @@ use serde_json::json;
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
 
+use super::choices_made::ChoicesMade;
 use super::json_questions::JsonQuestions;
+use super::terminal_questions::TerminalQuestions;
 use super::pull_request::submitted;
 use super::remote::fix_remote;
 use super::services::{ErrorLines, LocalFix, header};
@@ -88,7 +90,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let settings_parts = SettingsParts::new(&policy, &session.home());
     let settings = settings_parts.taker(session.git(), max_file_bytes);
     let chooser = DependencyChooser::default();
-    let questions = (parsed.text("ask") == Some("jsonl") && !remote).then(|| RefCell::new(JsonQuestions::new(io::stdin().lock(), io::stderr())));
+    let questions = asking(parsed.text("ask") == Some("jsonl"), remote, needs.environment).map(RefCell::new);
     let resolver: Option<Asking<'_>> = questions.as_ref().map(|questions| questions as Asking<'_>);
     let parts = FixParts {
         git: session.git(),
@@ -143,6 +145,18 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         FixStatus::Findings => 1,
         FixStatus::Clean => 0,
     })
+}
+
+/// The operator's answers for a local run: a program's with `--ask=jsonl`, else a person's on a terminal outside CI, else none.
+fn asking(jsonl: bool, remote: bool, environment: &Environment) -> Option<ChoicesMade<'static>> {
+    if remote {
+        return None;
+    }
+    if jsonl {
+        return Some(ChoicesMade::new(Box::new(JsonQuestions::new(io::stdin().lock(), io::stderr()))));
+    }
+    let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !environment.is_ci();
+    attended.then(|| ChoicesMade::new(Box::new(TerminalQuestions::new(io::stdin().lock(), io::stderr()))))
 }
 
 /// Read the count of repositories `-j` asks to fix at once, None for the policy's own.

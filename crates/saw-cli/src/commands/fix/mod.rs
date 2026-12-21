@@ -1,13 +1,17 @@
 //! `saw fix`: the command line it accepts, and the run that prepares each repository's fix.
 
+mod choices_made;
 mod json_question_shapes;
-mod json_questions;
+pub mod json_questions;
 mod pull_request;
 mod pull_request_text;
+pub mod question_render;
 mod remote;
 mod review_text;
 mod run;
 mod services;
+mod supplied_file;
+pub mod terminal_questions;
 
 pub use remote::fix_remote;
 pub use run::{FixRun, run};

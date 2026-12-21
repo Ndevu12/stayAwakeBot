@@ -40,22 +40,22 @@ class FixDependencyMatchesMain(unittest.TestCase):
 
     maxDiff = None
 
-    def answer(self, base: Path, side: str, argv: tuple, stdin: str | None) -> dict:
+    def answer(self, base: Path, side: str, argv: tuple, stdin: str | None, tty: bool = False) -> dict:
         sandbox = Sandbox.built(base / side, {}, FOLDER)
         built_database(sandbox.home / ".cache" / "saw" / "advisories", datetime.now().astimezone().isoformat())
         for path, body in INSTALLED.items():
             (sandbox.folder / path).parent.mkdir(parents=True, exist_ok=True)
             (sandbox.folder / path).write_text(json.dumps(body))
-        step = Step(Run(argv, stdin), COMPARED, SET_ASIDE)
+        step = Step(Run(argv, stdin, {}, "{folder}", tty), COMPARED, SET_ASIDE)
         answer = normalised_answer(sandbox, run_side(sandbox, side, step.run), step)
         if isinstance(answer["output"], dict):
             for result in answer["output"]["results"]:
                 result["removed"] = sorted(result["removed"])
         return answer
 
-    def compared(self, argv: tuple, stdin: str | None = None) -> dict:
+    def compared(self, argv: tuple, stdin: str | None = None, tty: bool = False) -> dict:
         with tempfile.TemporaryDirectory() as base:
-            answers = {side: self.answer(Path(base), side, argv, stdin) for side in SIDES}
+            answers = {side: self.answer(Path(base), side, argv, stdin, tty) for side in SIDES}
         self.assertEqual(answers["main"], answers["rust"])
         return answers["main"]
 
@@ -85,6 +85,15 @@ class FixDependencyMatchesMain(unittest.TestCase):
     def test_the_package_choice_is_in_the_document_json_prints(self):
         main = self.compared(("fix", "--ask=jsonl", "--json", "."), TAKE_OUT)
         self.assertIn("take-out", json.dumps(main["output"]))
+
+
+    def test_a_terminal_shows_the_package_and_removes_it_on_yes(self):
+        main = self.compared(("fix", "."), "maybe\nyes\n", tty=True)
+        self.assertIn("'maybe' is not an answer here", main["stderr"])
+
+    def test_a_terminal_keeps_the_package_on_enter(self):
+        main = self.compared(("fix", "."), "\n", tty=True)
+        self.assertIn("a known-malicious package your project declares", main["stderr"])
 
 
 if __name__ == "__main__":

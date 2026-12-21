@@ -1,7 +1,11 @@
 //! The JSON objects `saw fix --ask=jsonl` writes for each question, their fields in the order a reader sees them.
 
-use saw_model::fix_report::questions::{DeliveryQuestion, DependencyQuestion};
+use saw_model::fix_report::questions::{DeliveryQuestion, DependencyQuestion, UncertainItem};
+use saw_utils::encodings::hex::lower_hex;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
+
+use super::question_render::content_withheld;
 
 /// The schema version of the questions `--ask=jsonl` writes.
 pub const FIX_ASK_SCHEMA_VERSION: u32 = 1;
@@ -94,5 +98,51 @@ pub fn package_asked(question: &DependencyQuestion) -> PackageAsked {
         name: question.name.clone(),
         versions: question.versions.clone(),
         manifests: question.declared_in.iter().map(|path| DeclaringManifest { path: path.clone(), proposed: proposed(path) }).collect(),
+    }
+}
+
+/// The clean version a file question offers to put back.
+#[derive(Serialize)]
+pub struct RestoreOffered {
+    pub commit: String,
+    pub blob: String,
+}
+
+/// One uncertain file, without its bytes.
+#[derive(Serialize)]
+pub struct FileAsked {
+    pub kind: &'static str,
+    pub path: String,
+    pub category: String,
+    pub signature_id: String,
+    pub description: String,
+    pub confirmed: bool,
+    pub introduced_by: String,
+    pub arrived_with_removed: Vec<String>,
+    pub origin_unread: bool,
+    pub supply: bool,
+    pub sha256: String,
+    pub withheld: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restore: Option<RestoreOffered>,
+}
+
+/// Shape a file question.
+pub fn file_asked(item: &UncertainItem) -> FileAsked {
+    let either = |first: &String, second: &String| if first.is_empty() { second.clone() } else { first.clone() };
+    FileAsked {
+        kind: "file",
+        path: item.path.clone(),
+        category: item.category.clone(),
+        signature_id: item.signature_id.clone(),
+        description: item.description.clone(),
+        confirmed: item.confirmed,
+        introduced_by: either(&item.commit, &item.introduced_by),
+        arrived_with_removed: item.arrived_with_removed.clone(),
+        origin_unread: item.origin_unread,
+        supply: item.keep_content,
+        sha256: lower_hex(&Sha256::digest(&item.preview)),
+        withheld: content_withheld(item),
+        restore: item.restore_candidate.as_ref().map(|(_, blob)| RestoreOffered { commit: either(&item.restore_commit, &item.restore_source), blob: blob.clone() }),
     }
 }
