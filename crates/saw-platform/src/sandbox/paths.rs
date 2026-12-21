@@ -236,3 +236,8 @@ pub fn expand_user_path_with(given: &Path, home: &Path, home_of_user: &dyn Fn(&O
     }
     os_string_of_text(&SurrogateText::from_code_points(expanded)).map_or_else(|| given.to_path_buf(), PathBuf::from)
 }
+
+/// Tell whether writing or deleting a path stays inside a root, the path itself no link.
+pub fn is_safe_write_target(path: &Path, root: &Path) -> bool {
+    !path.is_symlink() && real_path(path).starts_with(real_path(root))
+}

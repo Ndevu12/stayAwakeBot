@@ -1,6 +1,7 @@
 //! Decides how a confirmed finding is remediated, proves a computed fix safe, strips a footprint
 //! from a file's text, and asks whether content still carries a payload.
 
+pub mod changes;
 pub mod classify;
 pub mod file_history;
 pub mod footprint;
@@ -10,6 +11,7 @@ mod payload_lines;
 pub mod recovery_proof;
 pub mod remedies;
 pub mod seam;
+pub mod writeback;
 
 pub use classify::classify_recovery;
 pub use file_history::{FileHistory, RepositoryHistory};
@@ -18,3 +20,5 @@ pub use payload_lines::{is_concealment, is_packed_line, line_is_pure_payload};
 pub use recovery_proof::{file_extension, recovery_diff, safe_to_recover};
 pub use remedies::{ClassifyError, Manual, Recovery, Remedy, Suggested};
 pub use seam::{has_concealment_seam, is_subsequence, seam_strip};
+pub use changes::{Change, ChangeAction, ChangeError, plan};
+pub use writeback::{apply_recovery, apply_suggested};
