@@ -6,7 +6,8 @@ use std::io;
 use std::path::Path;
 
 use saw_model::finding::Finding;
-use saw_platform::sandbox::paths::{is_safe_write_target, real_path};
+use saw_platform::files::is_safe_write_target;
+use saw_platform::sandbox::paths::real_path;
 
 use super::backup::backup;
 use super::ignore_file::GitignoreMarkers;

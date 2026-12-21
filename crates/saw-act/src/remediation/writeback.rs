@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use saw_platform::sandbox::paths::is_safe_write_target;
+use saw_platform::files::is_safe_write_target;
 use saw_utils::program_text::decoded_text;
 
 use super::changes::{ChangeError, backup};
