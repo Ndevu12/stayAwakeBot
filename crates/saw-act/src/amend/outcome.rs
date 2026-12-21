@@ -45,7 +45,7 @@ pub fn amend_repository(parts: &FixParts<'_>, repo: &Path, display: &str, token:
         return refused(display, Reason::bare(Cause::NotAGitRepository), "", Vec::new());
     }
     let every: Vec<Signature> = reads.signatures.every_signature().into_iter().cloned().collect();
-    let placing = Placing { signatures: &every, gitignore_markers: parts.markers, judge: parts.reads };
+    let placing = Placing { signatures: &every, gitignore_markers: parts.markers, judge: parts.judge };
     let target = AmendRepository {
         git: parts.git,
         scratch: parts.scratch,
@@ -150,7 +150,7 @@ fn cleaned_checkout(parts: &FixParts<'_>, repo: &Path, base_confirmed: bool) -> 
     let live = LiveCheckout {
         checkout: LiveRepo { git: parts.git, repo, scratch: parts.scratch },
         scan: parts.reads,
-        judge: parts.reads,
+        judge: parts.judge,
         markers: parts.markers,
         exclude_dirs: parts.exclude_dirs,
         max_file_bytes: parts.max_file_bytes,

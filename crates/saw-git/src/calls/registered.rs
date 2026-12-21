@@ -9,6 +9,7 @@ use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
+const SHOW_ROOT: &[&str] = &["-c", "log.showRoot=true"];
 /// Where a replay repository's copy writes its pack, from the repository's own folder.
 pub const COPY_PACK: &str = "objects/pack/copy.pack";
 const MERGE_STYLE_CONFLICTS: &[&str] = &["-c", "merge.conflictStyle=merge"];
@@ -203,6 +204,13 @@ registered! {
         Fixed("--no-merges"), Fixed("--branches"), Fixed("--tags"), Fixed("--remotes"), Fixed("--root"), Fixed("--no-renames"), Fixed("--format=%x01%H"),
         Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
     ]);
+    /// List every version written at paths by every ref's history and the commits fed, each merge against each parent.
+    LOG_PATH_VERSIONS = untrusted("log", &[
+        Fixed("--root"), Joined("-n", Count), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
+        Fixed("--no-renames"), Fixed("--all"), Fixed("--full-history"), Fixed("--stdin"), Fixed("--"),
+    ]).fed(Feed::ObjectIdsOrExcluded).taking_paths();
+    /// Name one commit any ref reaches that holds paths.
+    REV_LIST_ANY_COMMIT_AT = untrusted("rev-list", &[Fixed("--all"), Fixed("-n"), Fixed("1"), Fixed("--")]).taking_paths();
     /// Name the merge base of revisions.
     MERGE_BASE = untrusted("merge-base", &[Fixed("--octopus"), Each(ObjectId)]);
     /// List every ref's name.
@@ -255,6 +263,9 @@ registered! {
         Value(RunFolderPath),
     ])
     .given_saw_settings();
+    /// Clone a GitHub repository with its whole history, every branch and its tags, no hooks, into a folder of a saw run.
+    CLONE_GITHUB_WHOLE = operator_push("clone", &[Fixed("--quiet"), Fixed("--config"), Fixed("core.hooksPath=/dev/null"), Fixed("--"), Value(GithubRepository), Value(RunFolderPath)])
+        .given_saw_settings();
     /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
     PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
     /// Delete a branch of a GitHub repository, from an empty repository saw owns.
@@ -269,6 +280,15 @@ registered! {
     FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
     /// Write one commit to a patch `git am` takes.
     FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("--stdout"), Fixed("-1"), Value(ObjectId), Fixed("--")]);
+    /// Push one commit over a branch of a GitHub repository only while the branch is still at the commit named after its name.
+    PUSH_GITHUB_WITH_LEASE = operator_push("push", &[Joined("--force-with-lease=refs/heads/", Text), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// Fetch every branch of an address into the origin's remote-tracking refs, dropping the ones it no longer has, in a copy saw owns.
+    FETCH_EVERY_BRANCH = operator_push("fetch", &[
+        Fixed("--quiet"), Fixed("--prune"), Fixed("--no-tags"), Fixed("--"), Value(Text), Fixed("+refs/heads/*:refs/remotes/origin/*"),
+    ])
+    .given_saw_settings();
+    /// List every tag a GitHub repository holds, each annotated one also by the commit it names.
+    LS_REMOTE_GITHUB_TAGS = operator_push("ls-remote", &[Fixed("--tags"), Fixed("--"), Value(GithubRepository)]).given_saw_settings();
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// Read the folder the operator's global settings name for new repositories' templates.
@@ -308,6 +328,8 @@ registered! {
     CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
     /// Read one boolean setting from a repository's settings.
     CONFIG_REPOSITORY_BOOLEAN = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]).reading_settings();
+    /// Read the origin remote's address written in the repository's settings, unrewritten.
+    CONFIG_ORIGIN_URL = untrusted("config", &[Fixed("--get"), Fixed("remote.origin.url")]).reading_settings();
     /// Read one of the operator's settings from the global settings file alone.
     CONFIG_GLOBAL_VALUE = operator_config("config", &[Fixed("--global"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
     /// Set one of the operator's global settings.
@@ -551,6 +573,19 @@ registered! {
         Fixed("--exclude=refs/remotes/origin/notes/*"), Fixed("--exclude=refs/remotes/origin/replace/*"), Fixed("--glob=refs/remotes/origin/*"),
         Fixed("--branches"), Fixed("--full-history"), Fixed("--"),
     ]).taking_paths();
+    /// List the commits on every local and fetched origin branch that write or remove a blob, with their raw changes.
+    LOG_BLOB_CHANGES_ON_EVERY_BRANCH = untrusted("log", &[
+        Fixed("-n100000"), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
+        Joined("--find-object=", ObjectId), Fixed("--exclude=refs/remotes/origin/HEAD"), Fixed("--exclude=refs/remotes/origin/notes"),
+        Fixed("--exclude=refs/remotes/origin/notes/*"), Fixed("--exclude=refs/remotes/origin/replace/*"), Fixed("--glob=refs/remotes/origin/*"),
+        Fixed("--branches"), Fixed("--full-history"), Fixed("--"),
+    ]).after(SHOW_ROOT);
+    /// Name the latest commit the commits on the input reach that writes or removes a blob.
+    LOG_LATEST_BLOB_CHANGE = untrusted("log", &[Fixed("-n1"), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Joined("--find-object=", ObjectId), Fixed("--stdin")])
+        .fed(Feed::ObjectIds)
+        .after(SHOW_ROOT);
+    /// List every object the commits on the input reach that the excluded ones do not.
+    REV_LIST_OBJECTS_REACHED = untrusted("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
     /// Ask whether one commit is an ancestor of another.
     MERGE_BASE_IS_ANCESTOR = untrusted("merge-base", &[Fixed("--is-ancestor"), Value(ObjectId), Value(ObjectId)]);
     /// List the paths of the filter's kinds that differ between two commits, with renames split into a deletion and an addition.
@@ -613,6 +648,16 @@ registered! {
     COMMIT_TREE_SIGNED = untrusted("commit-tree", &[Fixed("-S"), Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
     /// Write an unsigned commit of a tree on its parents, its message read from a file.
     COMMIT_TREE_UNSIGNED = untrusted("commit-tree", &[Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
+    /// Make the repository a signing probe commits in.
+    INIT_SIGNING_PROBE = saw_owned("init", &[Fixed("-q"), Fixed("-b"), Fixed("main"), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
+    /// Make an empty signed commit in a signing probe.
+    COMMIT_SIGNING_PROBE = saw_owned("commit", &[Fixed("--allow-empty"), Fixed("-q"), Fixed("-m"), Fixed("saw signing probe"), Fixed("-S")]).signing_its_commit();
+    /// Read a commit saw made in a repository it owns.
+    CAT_FILE_COMMIT_IN_A_COPY = saw_owned("cat-file", &[Fixed("commit"), Value(ObjectId)]);
+    /// Ask whether the history is cut short.
+    REV_PARSE_IS_SHALLOW = untrusted("rev-parse", &[Fixed("--is-shallow-repository")]);
+    /// List the local tags that point at a commit, by short name.
+    FOR_EACH_REF_TAGS_AT = untrusted("for-each-ref", &[Joined("--points-at=", ObjectId), Fixed("--format=%(refname:short)"), Fixed("--"), Fixed("refs/tags")]);
     /// Name the type of each object on the input.
     CAT_FILE_OBJECT_TYPES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype)")]).fed(Feed::ObjectIds);
     /// Name where a repository keeps the state of each operation git can leave in progress.
@@ -632,4 +677,14 @@ registered! {
         .fed(Feed::ObjectIdsOrExcluded);
     /// List each ref under a prefix with the object it names.
     FOR_EACH_REF_NAMES_AND_IDS_UNDER = untrusted("for-each-ref", &[Fixed("--format=%(refname) %(objectname)"), Fixed("--"), Value(RefPattern)]);
+    /// List every commit the input's commits reach with its parents, each parent before its children.
+    REV_LIST_GRAPH = untrusted("rev-list", &[Fixed("--reverse"), Fixed("--topo-order"), Fixed("--parents"), Fixed("--stdin")]).fed(Feed::ObjectIds);
+    /// Count the commits the input's commits reach and its excluded ones do not.
+    REV_LIST_COUNT_BETWEEN = untrusted("rev-list", &[Fixed("--count"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
+    /// Count the objects the input's commits reach and its excluded ones do not.
+    REV_LIST_OBJECT_COUNT_BETWEEN = untrusted("rev-list", &[Fixed("--objects"), Fixed("--count"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
+    /// Write a bundle at a whole path of what the input's names reach and its excluded ones do not, in a copy saw owns.
+    BUNDLE_CREATE_IN_A_COPY = saw_owned("bundle", &[Fixed("create"), Fixed("--"), Value(AbsolutePath), Fixed("--stdin")]).fed(Feed::ObjectNames);
+    /// Read a bundle at a whole path back against a copy saw owns.
+    BUNDLE_VERIFY_IN_A_COPY = saw_owned("bundle", &[Fixed("verify"), Fixed("--"), Value(AbsolutePath)]);
 }
