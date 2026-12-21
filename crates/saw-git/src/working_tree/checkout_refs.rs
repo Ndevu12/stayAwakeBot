@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::calls::{REV_LIST_STASH, REV_PARSE_QUIETLY, SYMBOLIC_REF_BRANCH};
+use crate::calls::{REV_LIST_STASH, REV_PARSE_QUIETLY, SYMBOLIC_REF_HEAD};
 use crate::{Call, Git, Request};
 use saw_platform::programs::Finished;
 use saw_utils::program_text::{decoded_text, words};
@@ -11,10 +11,11 @@ fn ran(git: &Git, repo: &Path, call: Call) -> Option<Finished> {
     git.run(&Request::new(Some(repo), call)).ok()
 }
 
-/// Name the branch the checkout is on, empty when HEAD names none, None when git could not run.
+/// Name the branch the checkout is on in full, a tag of the same name aside, empty when HEAD names none, None when git could not run.
 pub fn current_branch(git: &Git, repo: &Path) -> Option<String> {
-    let done = ran(git, repo, SYMBOLIC_REF_BRANCH.call())?;
-    Some(if done.succeeded() { decoded_text(&done.stdout).trim().to_string() } else { String::new() })
+    let done = ran(git, repo, SYMBOLIC_REF_HEAD.call())?;
+    let named = if done.succeeded() { decoded_text(&done.stdout).trim().to_string() } else { String::new() };
+    Some(named.strip_prefix("refs/heads/").map_or_else(|| named.clone(), str::to_string))
 }
 
 /// List the commit of each stash entry, newest first, None when git could not list them.

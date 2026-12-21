@@ -320,6 +320,8 @@ registered! {
     REV_PARSE_TREE_OF_A_COMMAND = untrusted("rev-parse", &[Fixed("--show-toplevel"), Fixed("--show-prefix")]).naming_the_commands_repository();
     /// Name the branch checked out, without failing on a detached HEAD.
     SYMBOLIC_REF_BRANCH = untrusted("symbolic-ref", &[Fixed("--short"), Fixed("-q"), Fixed("HEAD")]);
+    /// Name the full ref HEAD points at, without failing on a detached HEAD.
+    SYMBOLIC_REF_HEAD = untrusted("symbolic-ref", &[Fixed("-q"), Fixed("HEAD")]);
     /// Name the remote a branch pushes to.
     FOR_EACH_REF_PUSH_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(push:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]);
     /// Name the remote a branch fetches from.

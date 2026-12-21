@@ -237,6 +237,33 @@ class FixVerdictMatchesMain(GitSandbox):
         self.assertEqual(self.ask_git(repo, {"op": "history", "paths": ["evil.js"], "baseref": "main", "fix_branch": ""}), main)
         self.assertEqual(main["holds"][0]["name"], "HEAD")
 
+    def test_a_stored_blob_git_cannot_read_leaves_the_history_unread_as_main(self):
+        repo = self.new_repo("unreadable")
+        self.write(repo, "evil.js", CLEAN + PAYLOAD + "\n")
+        self.commit(repo, "init")
+        blob = self.git(repo, "rev-parse", "HEAD:evil.js").strip()
+        (repo / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        main = self.main_history(repo, ["evil.js"], "main", "")
+        self.assertEqual(main["unread"], "git could not read evil.js in a stored version")
+        self.assertEqual(self.ask_git(repo, {"op": "history", "paths": ["evil.js"], "baseref": "main", "fix_branch": ""}), main)
+        with mock.patch.object(live, "content_confirms", _sample), mock.patch.object(oracle, "content_confirms", _sample):
+            with self.assertRaises(gitutil.Unread) as missed:
+                arrivals_for_fix._confirmed_versions(repo, "evil.js", live.StoredContent(repo, {}, [], ScanOptions()))
+        self.assertEqual(self.ask_git(repo, {"op": "confirmed", "path": "evil.js", "baseref": "", "fix_branch": ""}),
+                         {"unread": missed.exception.subject})
+
+    def test_a_tag_named_like_the_branch_names_the_same_places_as_main(self):
+        repo = self.history_repo("tagged")
+        self.git(repo, "tag", "topic", "main")
+        self.git(repo, "tag", "feature", "main")
+        for on in ("topic", "feature"):
+            self.git(repo, "checkout", "-q", on)
+            main = self.main_history(repo, ["evil.js", "a.js", "b.js"], "main", "")
+            self.assertEqual(main["holds"][0]["name"], on)
+            with self.subTest(on=on):
+                self.assertEqual(self.ask_git(repo, {"op": "history", "paths": ["evil.js", "a.js", "b.js"], "baseref": "main",
+                                                     "fix_branch": ""}), main)
+
     def test_named_versions_are_found_where_main_finds_them(self):
         repo = self.history_repo("versions")
         evil = self.git(repo, "rev-parse", "main~1:evil.js").strip()
