@@ -8,6 +8,8 @@ use saw_platform::files::{Follow, read_regular};
 const ATTRIBUTES_FILE: &str = ".gitattributes";
 /// The most bytes read of one attributes file.
 pub const MOST_ATTRIBUTES_BYTES: u64 = 1 << 20;
+/// The attributes line that makes git write every file exactly as stored.
+pub const WRITTEN_AS_STORED: &[u8] = b"* -text -eol -ident -filter -working-tree-encoding\n";
 
 /// Read a regular file within a size, without following a link at its name. Takes the path and the
 /// most bytes. Returns the bytes, or None when it is not such a file or cannot be read.

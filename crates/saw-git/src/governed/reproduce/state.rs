@@ -11,7 +11,7 @@ use super::super::listings::refs_listed;
 use super::super::locate::Location;
 use super::super::{LARGEST_STATE_FILE, PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, fed, state_bytes, succeeded, text_of};
 use super::{REFS_NOT_COPIED, in_the_commands_repository};
-use crate::attributes::{MOST_ATTRIBUTES_BYTES, carried, regular_file};
+use crate::attributes::{MOST_ATTRIBUTES_BYTES, WRITTEN_AS_STORED, carried, regular_file};
 use crate::calls::{
     FOR_EACH_REF_IDS_NAMES_AND_TARGETS, LS_FILES, REV_PARSE_COMMON_DIR, SYMBOLIC_REF_HEAD_IN_A_COPY, SYMBOLIC_REF_IN_A_COPY, UPDATE_REF_DETACHED_HEAD_IN_A_COPY,
     UPDATE_REFS_IN_A_COPY,
@@ -21,7 +21,6 @@ use saw_platform::files::presence::anything_at;
 
 const MOST_SHALLOW_BYTES: u64 = 64 << 20;
 const LARGEST_LOGS: u64 = 64 << 20;
-const RAW: &[u8] = b"* -text -eol -ident -filter -working-tree-encoding\n";
 
 /// List the repository's object folders in the copy's alternates, and copy its shallow list,
 /// attributes and operation state into the copy. Gives each state file copied with its bytes.
@@ -51,7 +50,7 @@ pub(super) fn borrow_objects_and_state(git: &Git, location: &Location, bare: &Pa
     if !info.is_dir() {
         fs::create_dir(&info)?;
     }
-    fs::write(info.join("attributes"), [attributes.as_slice(), RAW].concat())?;
+    fs::write(info.join("attributes"), [attributes.as_slice(), WRITTEN_AS_STORED].concat())?;
     copy_state(location, bare)
 }
 
