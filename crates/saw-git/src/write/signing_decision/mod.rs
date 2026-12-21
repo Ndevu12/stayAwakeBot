@@ -10,8 +10,8 @@ use std::path::Path;
 use saw_platform::sandbox::scratch::Scratch;
 
 use crate::Git;
-use crate::governed::signing::commit_signing;
-use crate::write::commit_signing::{RewriteSigning, configured_identity};
+use crate::governed::signing::signing_settings;
+use crate::write::commit_signing::RewriteSigning;
 use keys::{SigningKey, keys_you_have, public_key_of};
 use probe::first_probe_failure;
 
@@ -43,7 +43,7 @@ impl SigningStatus {
 /// Decide whether a rewrite of `repo` signs, given whether the commits it replaces are signed and
 /// a reader of the operator's registered signing keys.
 pub fn signing_status(git: &Git, scratch: &Scratch, repo: &Path, history_is_signed: bool, registered_signing_keys: Option<RegisteredSigningKeys>) -> SigningStatus {
-    let config = resolved_signing_config(git, repo);
+    let config = signing_settings(git, repo);
     let signature_format = config.get("gpg.format").filter(|format| !format.is_empty()).cloned().unwrap_or_else(|| "openpgp".into());
     let status = |required, available, reason: String, signature_format: &str, config: &BTreeMap<String, String>| SigningStatus {
         required, available, reason, signature_format: signature_format.into(), config: config.clone().into_iter().collect(),
@@ -61,19 +61,6 @@ pub fn signing_status(git: &Git, scratch: &Scratch, repo: &Path, history_is_sign
         return status(true, true, format!("a test ssh signature was produced with the key in {}", key.found_in), "ssh", &settings);
     }
     status(true, false, format!("{because} but no {signature_format} signature could be produced: {failure}"), &signature_format, &config)
-}
-
-/// Read the signing settings a commit in `repo` is made with, the committer's identity among them.
-fn resolved_signing_config(git: &Git, repo: &Path) -> BTreeMap<String, String> {
-    let given = commit_signing(git, repo);
-    let mut config: BTreeMap<String, String> = given.chunks(2).filter_map(|pair| pair.get(1)?.split_once('=')).map(|(key, value)| (key.to_string(), value.to_string())).collect();
-    let (name, email) = configured_identity(git, repo);
-    for (key, value) in [("user.name", name), ("user.email", email)] {
-        if !value.is_empty() {
-            config.insert(key.into(), value);
-        }
-    }
-    config
 }
 
 /// Find a key on this machine that the operator's account lists and that signs, with the settings

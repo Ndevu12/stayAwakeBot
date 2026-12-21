@@ -60,7 +60,7 @@ pub fn refusing_to_prompt(mut env: BTreeMap<OsString, OsString>) -> BTreeMap<OsS
 }
 
 /// Read the `user.name` and `user.email` git gives in the repository from every scope, empty where none is set.
-pub(crate) fn configured_identity(git: &Git, repo: &Path) -> (String, String) {
+fn configured_identity(git: &Git, repo: &Path) -> (String, String) {
     (setting(git, repo, CONFIG_USER_NAME.call()), setting(git, repo, CONFIG_USER_EMAIL.call()))
 }
 
