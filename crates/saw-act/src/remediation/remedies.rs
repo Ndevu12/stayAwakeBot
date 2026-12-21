@@ -33,7 +33,7 @@ pub struct Manual {
     pub path: SurrogateText,
     pub signature_id: String,
     pub reason: String,
-    pub action: String,
+    pub action: SurrogateText,
     pub line: Option<u64>,
 }
 
@@ -43,7 +43,7 @@ pub struct Suggested {
     pub path: SurrogateText,
     pub signature_id: String,
     pub reason: String,
-    pub action: String,
+    pub action: SurrogateText,
     pub diff: String,
     pub excised_text: String,
     pub line: Option<u64>,

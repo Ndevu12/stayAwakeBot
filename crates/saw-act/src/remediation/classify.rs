@@ -27,7 +27,7 @@ struct Named<'f> {
 }
 
 impl Named<'_> {
-    fn manual(&self, reason: &str, action: String) -> Manual {
+    fn manual(&self, reason: &str, action: SurrogateText) -> Manual {
         Manual { path: self.path.clone(), signature_id: self.signature_id.to_string(), reason: reason.into(), action, line: self.line }
     }
 
@@ -73,7 +73,7 @@ pub fn classify_recovery(root: &Path, history: &dyn FileHistory, finding: &Findi
         return named.try_suggest(&work, fingerprints, named.manual(UNTRACKED, action.into()));
     }
     Ok(from_history(&named, history, finding, &work, fingerprints, merge_clean).unwrap_or_else(|| {
-        let action = format!("Could not read this file's git history to find a clean version. Inspect it manually and recover from a known-good commit: `git log -- {}`.", named.shown);
+        let action = SurrogateText::surrounded("Could not read this file's git history to find a clean version. Inspect it manually and recover from a known-good commit: `git log -- ", &named.path, "`.");
         Remedy::Manual(named.manual(INSPECT_FAILED, action))
     }))
 }
@@ -100,7 +100,8 @@ fn from_history(named: &Named<'_>, history: &dyn FileHistory, finding: &Finding,
             let action = "No clean version in git history and the content is packed/obfuscated — likely born infected. Review and, if confirmed, remove it.";
             return named.try_suggest(work, fingerprints, named.manual(BORN_INFECTED, action.into())).ok();
         }
-        let action = format!("No clean version in history, but it is a plain literal — likely intentional (test/research data). If so, allowlist `{}` for `{shown}`.", named.signature_id);
+        let before = format!("No clean version in history, but it is a plain literal — likely intentional (test/research data). If so, allowlist `{}` for `", named.signature_id);
+        let action = SurrogateText::surrounded(&before, path, "`.");
         return Some(Remedy::Manual(named.manual(INTRINSIC_MATCH, action)));
     };
     let summary = history.commit_summary(&commit);
@@ -117,7 +118,9 @@ fn from_history(named: &Named<'_>, history: &dyn FileHistory, finding: &Finding,
         Some(excised) if excised == clean_text => recovery(true),
         Some(excised) => named.suggested(work, excised, LEGIT_CHANGES, fingerprints).ok(),
         None => {
-            let action = format!("Payload shares a line with real code and the payload-stripped file doesn't match a clean commit, and no safe concealment seam was found — can't auto-separate it. Delete just the payload run from that line, keeping the rest. Note `git checkout {short} -- {shown}` reverts the ENTIRE file to {short} (diff it first so you don't lose other edits made since then).");
+            let before = format!("Payload shares a line with real code and the payload-stripped file doesn't match a clean commit, and no safe concealment seam was found — can't auto-separate it. Delete just the payload run from that line, keeping the rest. Note `git checkout {short} -- ");
+            let after = format!("` reverts the ENTIRE file to {short} (diff it first so you don't lose other edits made since then).");
+            let action = SurrogateText::surrounded(&before, path, &after);
             Some(Remedy::Manual(named.manual(LEGIT_CHANGES, action)))
         }
     }
