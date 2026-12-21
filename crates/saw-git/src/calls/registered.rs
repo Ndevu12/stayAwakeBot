@@ -585,10 +585,6 @@ registered! {
     COMMIT_TREE_SIGNED = untrusted("commit-tree", &[Fixed("-S"), Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
     /// Write an unsigned commit of a tree on its parents, its message read from a file.
     COMMIT_TREE_UNSIGNED = untrusted("commit-tree", &[Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
-    /// Load a commit's tree into a private index of the operator's repository.
-    READ_TREE_INTO_A_PRIVATE_INDEX = untrusted("read-tree", &[Fixed("--"), Value(ObjectId)]);
-    /// Write the tree a private index of the operator's repository holds.
-    WRITE_TREE_OF_A_PRIVATE_INDEX = untrusted("write-tree", &[]);
     /// Make the repository a signing probe commits in.
     INIT_SIGNING_PROBE = saw_owned("init", &[Fixed("-q"), Fixed("-b"), Fixed("main"), Fixed("--template="), Fixed("--"), Value(AbsolutePath)]);
     /// Make an empty signed commit in a signing probe.
