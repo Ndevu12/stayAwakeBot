@@ -88,6 +88,13 @@ impl Ord for SurrogateText {
     }
 }
 
+/// Empty text.
+impl Default for SurrogateText {
+    fn default() -> SurrogateText {
+        SurrogateText::Text(String::new())
+    }
+}
+
 impl From<&str> for SurrogateText {
     fn from(text: &str) -> SurrogateText {
         SurrogateText::Text(text.to_string())

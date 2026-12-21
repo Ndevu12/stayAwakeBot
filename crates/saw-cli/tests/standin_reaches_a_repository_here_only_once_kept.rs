@@ -41,7 +41,9 @@ fn source_with_programs(home: &Home, name: &str) -> PathBuf {
 }
 
 fn runs_as_typed_and_starts_nothing(home: &Home, folder: &Path, args: &[&str]) {
-    let done = home.standin(folder, args);
+    let checked = home.standin(folder, args);
+    assert_eq!(home.ran(), "", "a program of a repository on this machine started: {}", checked.said());
+    let done = home.standin_letting_it_run(folder, args);
     assert!(done.success(), "{}", done.said());
     assert_eq!(home.ran(), "", "a program of a repository on this machine started");
     assert!(!done.said().contains("saw:"), "{}", done.said());

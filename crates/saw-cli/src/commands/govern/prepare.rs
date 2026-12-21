@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use saw_domains::govern::classify_document::{GOVERN_SCHEMA_VERSION, written};
+use saw_domains::govern::classify_document::written;
 use saw_domains::govern::held::{LET_IN, details};
 use saw_domains::govern::held_commands::keep_for_let_in;
 use saw_domains::govern::prepare::{PrepareNeeds, PrepareRequest, prepare};
@@ -24,6 +24,7 @@ use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
 use saw_utils::local_time::iso_text;
 
+use super::Answered;
 use super::let_in::environment_variables;
 use crate::arguments::{Command, Count, Opt, Parsed, Positional};
 use crate::commands::shared_options;
@@ -33,12 +34,17 @@ const DID_NOT_RUN: u8 = 4;
 
 /// Check one incoming update and print the `govern` document. Gives prepare's exit.
 pub fn run(parsed: &Parsed) -> ExitCode {
+    answered(parsed).printed()
+}
+
+/// Check one incoming update. Gives the `govern` document and prepare's exit.
+pub fn answered(parsed: &Parsed) -> Answered {
     let raw = parsed.list("args");
     let args: Vec<String> = if raw.first().map(String::as_str) == Some("--") { raw[1..].to_vec() } else { raw.to_vec() };
     let process = environment_variables();
     let (left, taken) = take_environment(&process);
     let environment = Environment::from_os_variables(Environment::from_process().os_variables().iter().filter(|(name, _)| left.contains_key(&name.to_string_lossy().into_owned())).map(|(name, value)| (name.clone(), value.clone())));
-    let Ok(now) = clock::now() else { return ExitCode::from(DID_NOT_RUN) };
+    let Ok(now) = clock::now() else { return Answered { document: None, code: DID_NOT_RUN } };
     let words = signature_words();
     let describe = |finding: &Finding| described(&words, &finding.signature_id, &finding.category, &finding.description).to_string();
     let (repo, into, tool) = (parsed.text("repo").unwrap_or("."), parsed.text("into").unwrap_or_default(), parsed.text("tool").unwrap_or("git"));
@@ -73,10 +79,7 @@ pub fn run(parsed: &Parsed) -> ExitCode {
         let steps = fields.iter().find_map(|field| if let GovernField::NextSteps(steps) = field { Some(steps.clone()) } else { None }).unwrap_or_default();
         status.add_held_details(Path::new(repo), details(&findings, &command, &ran_in, &steps, kept));
     }
-    let mut document = vec![GovernField::SchemaVersion(GOVERN_SCHEMA_VERSION)];
-    document.extend(fields);
-    println!("{}", written(&GovernDocument(document)));
-    ExitCode::from(code)
+    Answered::of(fields, code)
 }
 
 /// Keep a held update's command for `saw govern let-in` when its decision offers to let it in, and

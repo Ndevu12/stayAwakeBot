@@ -245,6 +245,8 @@ fn host_in(isolated: &Isolated, environment: Environment, user_name: Option<Surr
         home: isolated.root().join("home"),
         environment,
         temp_folder: isolated.root().join("tmp"),
+        shared_temp_folder: isolated.root().join("shared-tmp"),
+        posix_install_prefixes: vec![isolated.root().join("usr-local")],
         working_folder: isolated.root().to_path_buf(),
         host_name: Some(SurrogateText::from("box.example")),
         user_name,
