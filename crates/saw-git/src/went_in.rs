@@ -18,6 +18,7 @@ pub struct WentInQuestions<'a> {
     git: &'a Git,
     pass: Option<&'a Pass>,
     repo: &'a Path,
+    revision: &'a str,
     deadline: Instant,
 }
 
@@ -25,7 +26,12 @@ impl<'a> WentInQuestions<'a> {
     /// Start asking. Takes the git, the pass or none, the repository and when the time runs out.
     /// Returns the questions.
     pub fn new(git: &'a Git, pass: Option<&'a Pass>, repo: &'a Path, deadline: Instant) -> WentInQuestions<'a> {
-        WentInQuestions { git, pass, repo, deadline }
+        WentInQuestions { git, pass, repo, revision: "HEAD", deadline }
+    }
+
+    /// Ask about the history a revision reaches in place of HEAD's.
+    pub fn at_revision(self, revision: &'a str) -> WentInQuestions<'a> {
+        WentInQuestions { revision, ..self }
     }
 
     /// Ask whether the history is cut short and whether the repository is bare. Returns git's
@@ -42,7 +48,7 @@ impl<'a> WentInQuestions<'a> {
     /// Ask which first-parent commits changed how often a text occurs in a file, newest first. Takes
     /// the path, the text and the most commits to name.
     pub fn commits_changing(&self, path: &SurrogateText, text: &str, candidates_at_most: usize) -> Option<String> {
-        self.git(STORED_COMMITS_CHANGING.with(&[&candidates_at_most.to_string(), text]), &named(std::slice::from_ref(path))?, None)
+        self.git(STORED_COMMITS_CHANGING.with(&[&candidates_at_most.to_string(), text, self.revision]), &named(std::slice::from_ref(path))?, None)
     }
 
     /// Ask the id, type and size of objects. Takes one object name per line. Returns a line per
@@ -55,12 +61,12 @@ impl<'a> WentInQuestions<'a> {
     pub fn line_last_written(&self, line: u64, path: &SurrogateText) -> Option<String> {
         let mut range = format!("{line},{line}:").into_bytes();
         range.extend_from_slice(&encoded(path)?);
-        self.git(STORED_LINE_WRITTEN.with_bytes(&[&range]), &[], None)
+        self.git(STORED_LINE_WRITTEN.with_bytes(&[&range, self.revision.as_bytes()]), &[], None)
     }
 
     /// Ask the id and date of the last commit that changed any of the files.
     pub fn files_last_changed(&self, paths: &[SurrogateText]) -> Option<String> {
-        self.git(STORED_LAST_CHANGE.call(), &named(paths)?, None)
+        self.git(STORED_LAST_CHANGE.with(&[self.revision]), &named(paths)?, None)
     }
 
     /// Read one blob's bytes. Takes its id and the size git gave for it. Returns the bytes, or None.

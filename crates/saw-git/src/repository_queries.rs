@@ -12,12 +12,29 @@ pub struct RepositoryQueries<'a> {
     git: &'a Git,
     pass: Option<&'a Pass>,
     repo: &'a Path,
+    revision: Option<&'a str>,
 }
 
 impl<'a> RepositoryQueries<'a> {
     /// Build the queries. Takes the git to ask, the pass or none, and the repository. Returns them.
     pub fn new(git: &'a Git, pass: Option<&'a Pass>, repo: &'a Path) -> RepositoryQueries<'a> {
-        RepositoryQueries { git, pass, repo }
+        RepositoryQueries { git, pass, repo, revision: None }
+    }
+
+    /// Ask about the repository at a revision a copy of its files holds, in place of HEAD and its
+    /// checkout.
+    pub fn at_revision(self, revision: &'a str) -> RepositoryQueries<'a> {
+        RepositoryQueries { revision: Some(revision), ..self }
+    }
+
+    /// Name the revision a copy of the repository's files holds, None for the repository's own checkout.
+    pub fn revision(&self) -> Option<&'a str> {
+        self.revision
+    }
+
+    /// Name the revision the queries read: the copy's, else HEAD.
+    pub(crate) fn read_at(&self) -> &'a str {
+        self.revision.unwrap_or("HEAD")
     }
 
     /// Read the output of a call that succeeded, given paths byte for byte and fed some bytes.
