@@ -137,6 +137,11 @@ REGISTERED = {
         ["commit-tree", "0123456789abcdef0123456789abcdef01234567", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle"],
         ["show-ref", "--verify", "--quiet", "refs/heads/"],
         ["update-ref", "refs/heads/", "0123456789abcdef0123456789abcdef01234567"],
+        ["diff-tree", "--stdin", "-r", "-z", "--raw", "--no-renames", "--root"],
+        ["diff-tree", "-r", "-z", "--raw", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["rev-list", "--parents", "--stdin"],
+        ["rev-list", "--parents", "--stdin", "--not", "--remotes=needle"],
+        ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/heads/"],
     ],
     "SAW_OWNED": [
         ["init", "-q"],
@@ -206,6 +211,10 @@ REGISTERED = {
 REBUILD_ONLY = {
     "UNTRUSTED": [
         ["read-tree", "--", "0123456789abcdef0123456789abcdef01234567"],
+        ["diff-tree", "-r", "-z", "--raw", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
+        ["rev-list", "--parents", "--stdin"],
+        ["rev-list", "--parents", "--stdin", "--not", "--remotes=needle"],
+        ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/heads/"],
         ["diff", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["ls-tree", "-r", "-z", "--name-only", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff", "--no-renames", "--name-only", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],

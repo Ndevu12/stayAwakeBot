@@ -134,7 +134,7 @@ impl LocalRun<'_> {
     }
 
     /// Run some work with a target's scan in a git pass of its own, giving what the work gives.
-    fn scanning<T>(&self, work: impl FnOnce(&LocalScan<'_>) -> T) -> T {
+    pub(super) fn scanning<T>(&self, work: impl FnOnce(&LocalScan<'_>) -> T) -> T {
         let pass = Pass::default();
         let copies = SharedCopies::new(self.scratch);
         let planner = LocalPlanner::new(self.git, Some(&pass), self.home.clone(), self.options);

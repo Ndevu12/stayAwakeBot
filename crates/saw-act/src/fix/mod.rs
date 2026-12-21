@@ -1,8 +1,12 @@
-//! What one `saw fix` run established for one repository: its verdict, the lines and record it renders to, what the history still stores, and the files added beside a payload.
+//! What one `saw fix` run established for one repository and the pieces that act on it: its verdict, the lines and record it renders to, what the history still stores, the branch it commits to and the arrival record it keeps.
 
+pub mod arrival_decisions;
+pub mod arrival_record;
 mod arrivals_for_fix;
+pub mod branches;
 mod checkout_grade;
 mod held;
+mod record_files;
 mod remediation_record;
 mod verdict;
 mod verdict_lines;

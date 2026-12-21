@@ -17,7 +17,9 @@ rows in the format below."""
 #
 # A file maps a name to text, to bytes or to {content, mode} or {link}. In names, contents and argv,
 # `!bytes "caf\xe9"` gives the bytes of each character's code point, and `!!binary` reads base64.
-# Placeholders: {folder}, {home}, {origin}, {root} and {program:<name>}, a program the Rust build made.
+# Placeholders: {folder}, {home}, {origin}, {root}, {program:<name>}, a program the Rust build made,
+# {sample:<path>}, the text of that file in the infected sample project, and {rev:<revision>}, the
+# object the folder's repository names by it. Placeholders are filled in stdin too.
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
