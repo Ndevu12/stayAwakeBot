@@ -1,26 +1,49 @@
-//! How `saw fix amend` reads stored versions and committed files until the engine reads them: it names
-//! every version unread and writes no committed files out, and the amend refuses or asks for review.
+//! How `saw fix amend` reads stored versions and committed files: through the engine's own scans,
+//! a version batch the engine leaves unscanned read as not read.
 
 use std::path::Path;
 
 use saw_act::amend::history::{CommittedFiles, VersionScan, VersionsScanned};
 use saw_act::fix::FolderScan;
+use saw_engine::policy::Policy;
+use saw_engine::scan::{LocalRun, ScanSession};
 use saw_git::pushed::Introduced;
 
-/// A scan of stored versions that reads none of them.
-pub struct VersionsNotYetRead;
+/// Scans stored versions with the policy's payload matchers through the engine's session.
+pub struct EngineVersions<'a> {
+    pub session: &'a ScanSession,
+    pub policy: &'a Policy,
+}
 
-impl VersionScan for VersionsNotYetRead {
-    fn scan(&self, _repo: &Path, _display: &str, versions: &[Introduced]) -> VersionsScanned {
-        VersionsScanned { unread: versions.iter().map(|version| version.path.with_surrogates_replaced()).collect(), ..VersionsScanned::default() }
+impl VersionScan for EngineVersions<'_> {
+    fn scan(&self, repo: &Path, _display: &str, versions: &[Introduced]) -> VersionsScanned {
+        let mut scanned = VersionsScanned::default();
+        let batches = self.session.payload_versions(self.policy, repo, versions);
+        if batches.is_empty() && !versions.is_empty() {
+            scanned.unread = versions.iter().map(|version| version.path.with_surrogates_replaced()).collect();
+        }
+        for batch in batches {
+            let place_in_versions = |place: usize| {
+                let version = batch.versions.get(place)?;
+                versions.iter().position(|given| given.path == version.path && given.oid == version.oid)
+            };
+            scanned.findings.extend(batch.scan.findings.iter().map(|(finding, place)| (finding.clone(), place.and_then(place_in_versions))));
+            scanned.unread.extend(batch.scan.unread);
+            scanned.in_part.extend(batch.scan.outside_git);
+            scanned.runnable.extend(batch.scan.runnable);
+        }
+        scanned
     }
 }
 
-/// A scan of a commit's files that never writes them out.
-pub struct CommittedFilesNotYetRead;
+/// Scans the files a commit records through the engine's local run.
+pub struct EngineCommittedFiles<'a> {
+    pub run: &'a LocalRun<'a>,
+}
 
-impl CommittedFiles for CommittedFilesNotYetRead {
-    fn scan_commit(&self, _repo: &Path, _commit: &str) -> Option<FolderScan> {
-        None
+impl CommittedFiles for EngineCommittedFiles<'_> {
+    fn scan_commit(&self, repo: &Path, commit: &str) -> Option<FolderScan> {
+        let result = self.run.committed_files(repo, commit)?;
+        Some(FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, merges_left_unchecked: String::new() })
     }
 }

@@ -16,7 +16,7 @@ use saw_present::fix_report::amend_line::render_amend_line;
 use saw_utils::local_time::Now;
 
 use super::pull_request::replace_infected_commits_check;
-use super::amend_reads::{CommittedFilesNotYetRead, VersionsNotYetRead};
+use super::amend_reads::{EngineCommittedFiles, EngineVersions};
 use super::services::{ErrorLines, LocalFix};
 use crate::arguments::Parsed;
 use crate::commands::remote_sweep::{SweepReach, repositories_word};
@@ -105,9 +105,11 @@ fn amend_remote(services: &LocalFix<'_>, slugs: &[String], now: Now) -> Vec<FixO
     run_fix_sweep(&targets.slugs, &make_outcome, &ErrorLines, 1)
 }
 
-/// One repository's amend with the scans this build reads stored versions and committed files with.
+/// One repository's amend, reading stored versions and committed files through the engine's scans.
 fn amended(services: &LocalFix<'_>, repo: &Path, display: &str, token: Option<&str>, github: &GithubReach<'_>, operator_context: Option<&Path>, operator_checkout: bool) -> AmendOutcome {
-    let reads = AmendReads { signatures: services.policy.signatures(), versions: &VersionsNotYetRead, committed: &CommittedFilesNotYetRead, operator_context };
+    let versions = EngineVersions { session: services.session, policy: services.policy };
+    let committed = EngineCommittedFiles { run: services.run };
+    let reads = AmendReads { signatures: services.policy.signatures(), versions: &versions, committed: &committed, operator_context };
     amend_repository(services.parts, repo, display, token, github, &reads, operator_checkout, operator_checkout)
 }
 
@@ -147,7 +149,9 @@ impl AmendServices for LocalFix<'_> {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);
         let github = GithubReach { fetch: &transport, identity_fallback };
-        let reads = AmendReads { signatures: self.policy.signatures(), versions: &VersionsNotYetRead, committed: &CommittedFilesNotYetRead, operator_context: None };
+        let versions = EngineVersions { session: self.session, policy: self.policy };
+        let committed = EngineCommittedFiles { run: self.run };
+        let reads = AmendReads { signatures: self.policy.signatures(), versions: &versions, committed: &committed, operator_context: None };
         Ok(AmendLine(amend_repository(self.parts, repo, display, token, &github, &reads, true, ask)))
     }
 }

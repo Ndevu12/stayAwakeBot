@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use saw_detect::extensions::{extension_of, is_source_ext};
+use saw_engine::scan::batches;
 use saw_git::history::GitRepo;
 use saw_git::pushed::{CommitWithParents, Introduced, MOST_VERSIONS_LISTED, Role, commits_reached, history_entries};
 use saw_model::finding::{Confidence, Finding};
@@ -69,27 +70,29 @@ pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], skip: Skip<'
     if fresh.is_empty() {
         return confirmed;
     }
-    let result = reading.scan.scan(reading.repo, reading.display, &fresh);
-    out.unread.extend(result.unread.iter().map(|path| format!("every copy of {path}")));
-    let mut found_here: BTreeSet<String> = BTreeSet::new();
-    for (finding, place) in result.findings {
-        if finding.confidence != Confidence::Confirmed || finding.advisory_only {
-            continue;
-        }
-        match place.and_then(|at| fresh.get(at)) {
-            None => {
-                let path = finding.path.with_surrogates_replaced();
-                out.unread.push(format!("every copy of {}", if path.is_empty() { "?" } else { &path }));
+    for batch in batches(&fresh) {
+        let result = reading.scan.scan(reading.repo, reading.display, &batch);
+        out.unread.extend(result.unread.iter().map(|path| format!("every copy of {path}")));
+        let mut found_here: BTreeSet<String> = BTreeSet::new();
+        for (finding, place) in result.findings {
+            if finding.confidence != Confidence::Confirmed || finding.advisory_only {
+                continue;
             }
-            Some(entry) => {
-                found_here.insert(entry.path.with_surrogates_replaced());
-                out.confirmed.insert((entry.path.clone(), entry.oid.clone()));
-                confirmed.push((finding, entry.clone()));
+            match place.and_then(|at| batch.get(at)) {
+                None => {
+                    let path = finding.path.with_surrogates_replaced();
+                    out.unread.push(format!("every copy of {}", if path.is_empty() { "?" } else { &path }));
+                }
+                Some(entry) => {
+                    found_here.insert(entry.path.with_surrogates_replaced());
+                    out.confirmed.insert((entry.path.clone(), entry.oid.clone()));
+                    confirmed.push((finding, entry.clone()));
+                }
             }
         }
+        out.partly_read.extend(result.in_part.difference(&found_here).cloned().chain(result.outside_git.iter().cloned()));
+        out.runnable.extend(result.runnable.difference(&found_here).cloned());
     }
-    out.partly_read.extend(result.in_part.difference(&found_here).cloned().chain(result.outside_git.iter().cloned()));
-    out.runnable.extend(result.runnable.difference(&found_here).cloned());
     confirmed
 }
 

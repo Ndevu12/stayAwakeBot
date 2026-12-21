@@ -52,9 +52,9 @@ pub struct VersionsScanned {
     pub runnable: BTreeSet<String>,
 }
 
-/// Scans stored versions with the payload matchers alone, in batches that hold each path once.
+/// Scans one batch of stored versions, each path once, with the payload matchers alone.
 pub trait VersionScan {
-    /// Scan the versions of the repository at `repo`, its report naming it `display`.
+    /// Scan the batch's versions of the repository at `repo`, its report naming it `display`.
     fn scan(&self, repo: &Path, display: &str, versions: &[Introduced]) -> VersionsScanned;
 }
 
