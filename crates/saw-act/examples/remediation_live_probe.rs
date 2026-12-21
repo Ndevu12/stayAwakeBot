@@ -143,9 +143,9 @@ fn checkout_answer(case: &Json, markers: &GitignoreMarkers) -> Json {
     };
     let take_settings = |_: &[Finding]| settings.clone();
     let copies = || (texts(&case["copies"][0]), texts(&case["copies"][1]));
-    let chosen: BTreeSet<String> = texts(&case["choose"]).into_iter().collect();
+    let chosen: BTreeSet<SurrogateText> = texts(&case["choose"]).into_iter().map(SurrogateText::from).collect();
     let choose = |_: &[Finding]| chosen.clone();
-    let keep = texts(&case["keep"]);
+    let keep: Vec<SurrogateText> = texts(&case["keep"]).into_iter().map(SurrogateText::from).collect();
     let scan = MarkerScan { exclude_dirs: &exclude_dirs };
     let stamp = text(&case["stamp"]);
     let live = LiveCheckout {
