@@ -28,7 +28,17 @@ pub fn global_folders(host: &HostFacts) -> Vec<PathBuf> {
 /// List this host's temporary folders. Takes the host's facts. Returns them, each place once, in
 /// the order of their names.
 pub fn temp_folders(host: &HostFacts) -> Vec<PathBuf> {
-    distinct_folders(vec![PathBuf::from(format!("{MAIN_SEPARATOR_STR}tmp")), host.temp_folder.clone()])
+    distinct_folders(vec![host.shared_temp_folder.clone(), host.temp_folder.clone()])
+}
+
+/// Name the machine-wide temporary folder every account shares on a real host.
+pub fn shared_temp_folder() -> PathBuf {
+    PathBuf::from(format!("{MAIN_SEPARATOR_STR}tmp"))
+}
+
+/// Name the folders Node is installed under on a real host that is not Windows.
+pub fn posix_install_prefixes() -> Vec<PathBuf> {
+    POSIX_PREFIX_ROOTS.iter().map(PathBuf::from).collect()
 }
 
 /// Write a path as main writes it in a finding. Takes the path. Returns the text.
@@ -52,7 +62,7 @@ pub fn npm_prefix_roots(host: &HostFacts) -> Vec<PathBuf> {
             }
         }
     } else {
-        roots.extend(POSIX_PREFIX_ROOTS.iter().map(PathBuf::from));
+        roots.extend(host.posix_install_prefixes.iter().cloned());
     }
     roots
 }

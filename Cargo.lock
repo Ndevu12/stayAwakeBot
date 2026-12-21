@@ -146,6 +146,7 @@ dependencies = [
 name = "saw-act"
 version = "0.0.0"
 dependencies = [
+ "saw-detect",
  "saw-engine",
  "saw-git",
  "saw-model",

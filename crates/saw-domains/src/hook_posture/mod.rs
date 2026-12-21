@@ -4,6 +4,7 @@
 pub mod account;
 mod folders;
 mod left_by_repair;
+mod not_reached;
 mod obstacles;
 
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use saw_platform::sandbox::paths::expand_user_path;
 pub use account::HookAccount;
 pub use folders::{hook_folders, hooks_folders_to_check, HooksFolder};
 pub use left_by_repair::{template_hooks_folders, why_saw_does_not_write};
+pub use not_reached::{not_reached_problems, repositories_not_reached, why_not_reached, NotReached, NOT_REACHED};
 pub use obstacles::{settings_hooks_set, why_saws_hooks_may_not_run, Obstacle};
 
 use folders::altered_hooks;
@@ -45,8 +47,8 @@ fn problem(code: &str, message: impl Into<String>, repair: &str) -> Problem {
 }
 
 /// Read whether scan-on-clone is in place and what would stop it, counting the hooks of the
-/// repository the command runs in when one is given.
-pub fn posture(account: &HookAccount<'_>, here: Option<&Path>) -> Posture {
+/// repository the command runs in when one is given and naming the repositories saw's hooks do not reach.
+pub fn posture(account: &HookAccount<'_>, here: Option<&Path>, named_repositories: &[PathBuf]) -> Posture {
     let existing = account.configured_template();
     let hooks = existing.as_ref().map_or_else(|| account.saws_hooks_folder(), |folder| folder.join("hooks"));
     let events: Vec<String> = EVENTS.iter().filter(|event| is_saws_hook_file(&hooks.join(event))).map(|event| event.to_string()).collect();
@@ -59,7 +61,8 @@ pub fn posture(account: &HookAccount<'_>, here: Option<&Path>) -> Posture {
         via.push("git-settings".to_string());
     }
     let mut problems = Vec::new();
-    if installed && !git_runs_settings_hooks(account.git) {
+    let runs_settings_hooks = git_runs_settings_hooks(account.git);
+    if installed && !runs_settings_hooks {
         problems.push(problem("older-git", "update git to 2.54 or later so the repositories you already have are scanned too.", ""));
     }
     let recorded = account.recorded.as_ref();
@@ -117,6 +120,10 @@ pub fn posture(account: &HookAccount<'_>, here: Option<&Path>) -> Posture {
     if let Some(obstacle) = obstacle {
         let also = folded.map_or_else(String::new, |(folder, count, changed)| format!(" {}", not_written("there", count, changed, reason_of(&folder), fix_in_words)));
         problems.push(problem(obstacle.code, obstacle.message + &also, &obstacle.repair));
+    }
+    if installed {
+        let known: Vec<PathBuf> = here.map(Path::to_path_buf).into_iter().chain(named_repositories.iter().cloned()).collect();
+        problems.extend(not_reached_problems(account, &known, runs_settings_hooks));
     }
     Posture { installed, events, via, disabled_by_env, problems }
 }
