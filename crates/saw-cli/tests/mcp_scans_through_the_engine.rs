@@ -56,7 +56,7 @@ fn scanned(isolated: &Isolated, path: &str) -> Vec<String> {
         scan::run(parsed, &needs, out, &mut Vec::new())
     };
     let no_audit = |_: &Parsed, _: &mut dyn Write| panic!("no audit was asked for");
-    let needs = McpRun { scan: &scan, audit: &no_audit, find_saw: &|| None, environment, release: "1.2.3" };
+    let needs = McpRun { scan: &scan, audit: &no_audit, govern: &|_: &[std::ffi::OsString]| Vec::new(), environment, release: "1.2.3" };
     let request = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "saw_scan_folder", "arguments": {"path": path}}});
     let mut output = Vec::new();
     serve(&needs, &mut format!("{request}\n").as_bytes(), &mut output).unwrap();

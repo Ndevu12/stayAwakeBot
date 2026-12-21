@@ -62,9 +62,13 @@ class TheHookJudgesTheRepositoryOnTheEngine(GitSandbox):
                 repo = self.repository(f"clone-{infected}", infected)
                 args = (_NO_COMMIT, self.rev(repo), "1")
                 mains = self.mains(repo, "post-checkout", *args)
-                self.assertEqual(self.rusts(repo, "post-checkout", *args), mains)
+                rusts = self.rusts(repo, "post-checkout", *args)
                 self.assertEqual(mains[0], 1 if infected else 0)
                 self.assertIn("WORM DETECTED" if infected else "scanned clean.", mains[1])
+                if infected:
+                    self.assertEqual(rusts, mains)
+                else:
+                    self.assertEqual(rusts, (0, ""), "a clean clone with no one reading is quiet on the Rust build")
 
     def test_a_pull_into_a_commit_that_already_holds_a_payload_is_reported(self):
         repo = self.repository("pulled", infected=True)

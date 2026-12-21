@@ -1,4 +1,4 @@
-//! Splits the versions a push check reads into scan batches that hold each path once.
+//! Splits the stored versions a scan reads into batches that hold each path once.
 
 use std::collections::HashMap;
 
