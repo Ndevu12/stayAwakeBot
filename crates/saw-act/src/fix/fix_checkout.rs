@@ -1,0 +1,152 @@
+//! The fix's own copy of its base: the base's files in a folder of saw's, the branch set to the base, and each commit landed on that branch.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use saw_git::Git;
+use saw_git::history::GitRepo;
+use saw_git::history::deliveries::commit_named;
+use saw_git::working_tree::listed_entries::{blob, git_dir, tree_entries};
+use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, store_blob};
+use saw_platform::sandbox::scratch::Scratch;
+
+/// The name and email the fix commits carry.
+pub const FIX_AUTHOR: (&str, &str) = ("StayAwakeBot Security", "security-bot@users.noreply.github.com");
+/// The folder of the fix checkout the rollback copies sit in, never committed.
+pub const ROLLBACK_DIR: &str = ".stayawake/rollback";
+const SUBMODULE: &str = "160000";
+const LINK: &str = "120000";
+const NO_OBJECT: &str = "0000000000000000000000000000000000000000";
+
+/// The base's files in a folder of saw's, and the branch each fix commit lands on.
+pub struct FixCheckout<'a> {
+    git: &'a Git,
+    repo: &'a Path,
+    pub dir: PathBuf,
+    pub branch: String,
+    tip: String,
+    index_file: PathBuf,
+}
+
+/// Tell whether a ref names a commit in the repository.
+pub fn ref_exists(git: &Git, repo: &Path, name: &str) -> bool {
+    !commit_named(&GitRepo::new(repo, git, None), name).is_empty()
+}
+
+/// Name the origin's default branch, `main` when the origin names none.
+pub fn default_branch(git: &Git, repo: &Path) -> String {
+    let pointer = Path::new(&git_dir(git, repo)).join("refs/remotes/origin/HEAD");
+    let named = fs::read_to_string(pointer).unwrap_or_default();
+    let target = named.trim().strip_prefix("ref: ").unwrap_or_default();
+    target.rsplit('/').next().filter(|name| !name.is_empty()).unwrap_or("main").to_string()
+}
+
+impl<'a> FixCheckout<'a> {
+    /// Write the base's files into a new folder and set the branch to the base, or say why not.
+    pub fn open(git: &'a Git, scratch: &Scratch, repo: &'a Path, branch: &str, baseref: &str) -> Option<FixCheckout<'a>> {
+        let base = commit_named(&GitRepo::new(repo, git, None), baseref);
+        let entries = tree_entries(git, repo, &base)?;
+        let dir = scratch.new_dir("the fix worktree", None).ok()?;
+        for (path, listed) in &entries {
+            let Some((mode, oid)) = listed.first() else { continue };
+            if mode == SUBMODULE {
+                continue;
+            }
+            let at = dir.join(path.with_surrogates_replaced());
+            let bytes = blob(git, repo, oid)?;
+            fs::create_dir_all(at.parent()?).ok()?;
+            write_entry(&at, &bytes, mode).ok()?;
+        }
+        let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
+        create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo, dir, branch: branch.to_string(), tip: base, index_file })
+    }
+
+    /// Commit the folder onto the branch, telling whether the commit landed.
+    pub fn commit(&mut self, message: &str) -> bool {
+        let index = PrivateIndex::new(self.git, self.repo, &self.index_file);
+        let Some(before) = tree_entries(self.git, self.repo, &self.tip) else { return false };
+        if !index.read_tree(&self.tip) {
+            return false;
+        }
+        let mut lines: Vec<Vec<u8>> = Vec::new();
+        for path in before.keys() {
+            let name = path.with_surrogates_replaced();
+            if fs::symlink_metadata(self.dir.join(&name)).is_err() && before[path].first().is_some_and(|(mode, _)| mode != SUBMODULE) {
+                lines.push(format!("0 {NO_OBJECT}\t{name}").into_bytes());
+            }
+        }
+        let mut files = Vec::new();
+        walk(&self.dir, &self.dir, &mut files);
+        for (name, mode, bytes) in files {
+            let Some(object) = store_blob(self.git, self.repo, bytes) else { return false };
+            lines.push(format!("{mode} {object}\t{name}").into_bytes());
+        }
+        let mut feed = lines.join(&0u8);
+        feed.push(0);
+        if !index.set_entries(feed) {
+            return false;
+        }
+        let Some(tree) = index.write_tree() else { return false };
+        let Ok(commit) = commit_tree(self.git, self.repo, &tree, &self.tip, message, FIX_AUTHOR) else { return false };
+        if !create_branch(self.git, self.repo, &self.branch, &commit) {
+            return false;
+        }
+        self.tip = commit;
+        true
+    }
+
+    /// Delete the folder, leaving the branch.
+    pub fn remove(&self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[cfg(unix)]
+fn write_entry(at: &Path, bytes: &[u8], mode: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    if mode == LINK {
+        return std::os::unix::fs::symlink(String::from_utf8_lossy(bytes).as_ref(), at);
+    }
+    fs::write(at, bytes)?;
+    if mode == "100755" {
+        fs::set_permissions(at, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn write_entry(at: &Path, bytes: &[u8], _mode: &str) -> std::io::Result<()> {
+    fs::write(at, bytes)
+}
+
+/// List each file under a folder with its index mode and bytes, the rollback copies left out.
+fn walk(top: &Path, folder: &Path, found: &mut Vec<(String, &'static str, Vec<u8>)>) {
+    let Ok(listed) = fs::read_dir(folder) else { return };
+    for item in listed.flatten() {
+        let path = item.path();
+        let Ok(name) = path.strip_prefix(top).map(|rel| rel.to_string_lossy().replace('\\', "/")) else { continue };
+        if name == ".git" || name == ROLLBACK_DIR || name.starts_with(&format!("{ROLLBACK_DIR}/")) {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+        if meta.file_type().is_symlink() {
+            let target = fs::read_link(&path).map(|to| to.to_string_lossy().into_owned()).unwrap_or_default();
+            found.push((name, LINK, target.into_bytes()));
+        } else if meta.is_dir() {
+            walk(top, &path, found);
+        } else if let Ok(bytes) = fs::read(&path) {
+            found.push((name, if executable(&meta) { "100755" } else { "100644" }, bytes));
+        }
+    }
+}
+
+#[cfg(unix)]
+fn executable(meta: &fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o100 != 0
+}
+
+#[cfg(not(unix))]
+fn executable(_meta: &fs::Metadata) -> bool {
+    false
+}

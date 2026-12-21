@@ -1,0 +1,96 @@
+# saw fix: the fix it prepares on a local branch, or refuses, for one repository. Each row compares
+# what it says, the working copy and the origin's refs; the run's start time and the fix commit's
+# object ids and dates are set aside.
+- name: a clean repository
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a confirmed infection is prepared on a local branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a pull request asked without a credential publishes nothing
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, --pr, .], env: {GH_SECURITY_TOKEN: "", GITHUB_TOKEN: "", GH_TOKEN: ""}}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: what the fix did as JSON
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, --json, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "key:generated_at"]
+
+- name: a heuristic finding is disclosed and left alone
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", src/index.js: "const p = \"aGVsbG8=\";\neval(Buffer.from(p, \"base64\").toString());\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: uncommitted work is kept on a local branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+      - edit: {notes.txt: "my unsaved notes\n"}
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]
+
+- name: a named branch is fixed in place of the default
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, branch: develop}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, --branch, develop, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a folder that is not a repository cannot be fixed
+  folder:
+    files: {notes.txt: "hello\n"}
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder]
+  normalise: ["pattern:Security fix — \\S+"]
+
+- name: an infected file with a clean version is recovered on the fix branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a recovered fix keeps uncommitted work on a local branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+      - edit: {notes.txt: "my unsaved notes\n"}
+  run: {argv: [fix, --json, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]

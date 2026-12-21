@@ -1,4 +1,10 @@
-//! `saw fix`: the command line it accepts.
+//! `saw fix`: the command line it accepts, and the run that prepares each repository's fix.
+
+mod review_text;
+mod run;
+mod services;
+
+pub use run::{FixRun, run};
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;

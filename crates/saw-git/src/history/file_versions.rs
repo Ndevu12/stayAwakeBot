@@ -6,7 +6,7 @@ use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::program_text::split_lines;
 
-use crate::calls::{CAT_FILE_BLOB, LS_FILES_TRACKS, REV_PARSE_IN_WORK_TREE, SHOW_AUTHOR, STORED_FIRST_PARENT_COMMITS_OF};
+use crate::calls::{CAT_FILE_BLOB, LS_FILES_TRACKS, REV_PARSE_IN_WORK_TREE, SHOW_AUTHOR, STORED_FIRST_PARENT_COMMITS_OF, STORED_FIRST_PARENT_COMMITS_FROM};
 use crate::history::GitRepo;
 
 /// A commit's author, email, date and subject, each empty when git did not give all four.
@@ -33,6 +33,12 @@ impl GitRepo<'_> {
     /// List up to `limit` first-parent commits from HEAD that changed a path, newest first, None when git could not walk them.
     pub fn first_parent_commits_of(&self, path: &SurrogateText, limit: usize) -> Option<Vec<String>> {
         let listed = self.answer_at(STORED_FIRST_PARENT_COMMITS_OF.with(&[&limit.to_string()]), vec![encoded(path)?])?;
+        Some(split_lines(&listed).into_iter().map(|line| line.trim_matches(is_space)).filter(|line| !line.is_empty()).map(String::from).collect())
+    }
+
+    /// List the first-parent commits from a commit that changed a path, newest first, None when git could not.
+    pub fn first_parent_commits_from(&self, commit: &str, path: &SurrogateText, limit: usize) -> Option<Vec<String>> {
+        let listed = self.answer_at(STORED_FIRST_PARENT_COMMITS_FROM.with(&[&limit.to_string(), commit]), vec![encoded(path)?])?;
         Some(split_lines(&listed).into_iter().map(|line| line.trim_matches(is_space)).filter(|line| !line.is_empty()).map(String::from).collect())
     }
 

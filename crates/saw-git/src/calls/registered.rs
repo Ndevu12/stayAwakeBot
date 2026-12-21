@@ -232,6 +232,8 @@ registered! {
     /// Read the last commit that changed paths, from the objects stored.
     /// List the first-parent commits that changed a path, newest first, from the objects stored.
     STORED_FIRST_PARENT_COMMITS_OF = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Fixed("--")]).after(AS_STORED).taking_paths();
+    /// List the first-parent commits from a commit that changed a path.
+    STORED_FIRST_PARENT_COMMITS_FROM = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Value(ObjectId), Fixed("--")]).after(AS_STORED).taking_paths();
     STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Fixed("HEAD"), Fixed("--")]).after(AS_STORED).taking_paths();
     /// Read the objects named on the input, from the objects stored.
     STORED_OBJECTS = untrusted("cat-file", &[Fixed("--batch")]).after(AS_STORED).fed(Feed::ObjectIds);

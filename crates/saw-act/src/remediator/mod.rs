@@ -8,8 +8,8 @@ mod sweep;
 mod targets;
 
 pub use discard::discard_local;
-pub use fix_local::fix_local;
+pub use fix_local::{fix_local, fix_local_in_order};
 pub use outcome::{FixOutcome, FixStatus, Grade, amend_outcome, amend_tag, fix_status, fix_tag, fix_tally, graded_fix, review, safe};
 pub use services::{AmendResult, FixServices, FixVerdict, Progress};
-pub use sweep::run_fix_sweep;
+pub use sweep::{run_fix_sweep, run_in_order};
 pub use targets::{bases_for, board_detail, item_label, local_patterns, named_but_absent, shown_from_home};

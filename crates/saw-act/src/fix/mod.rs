@@ -3,14 +3,25 @@
 pub mod arrival_decisions;
 pub mod arrival_record;
 mod arrivals_for_fix;
+mod base_history;
 pub mod branches;
+mod build;
+mod build_parts;
 mod checkout_grade;
+mod engine_reads;
+mod fix_checkout;
 mod held;
+mod prepare;
 mod record_files;
 mod remediation_record;
 mod verdict;
 mod verdict_lines;
 
+pub use build::{FixParts, build_fix};
+pub use build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped};
+pub use engine_reads::{EngineReads, FolderScan, signature_parts};
+pub use fix_checkout::{default_branch, ref_exists};
+pub use prepare::{Destination, ReviewText, prepared_verdict};
 pub use arrivals_for_fix::{ArrivalAnswers, confirmed_versions, delivered_holds, settled_arrivals};
 pub use checkout_grade::checkout_of;
 pub use held::{ExactVersions, StoredJudge, history_holds, versions_held};

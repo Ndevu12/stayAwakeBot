@@ -17,15 +17,7 @@ pub fn run_fix_sweep<V: Send>(
 ) -> Vec<FixOutcome<V>> {
     let count = labels.len();
     if workers <= 1 {
-        let mut outcomes = Vec::new();
-        for (index, label) in labels.iter().enumerate() {
-            progress.target(label, index + 1, count);
-            progress.line(&format!("  [{}/{count}] {label}", index + 1));
-            let outcome = make_outcome(index, progress.enabled());
-            progress.line(&format!("      → {}", outcome.summary));
-            outcomes.push(outcome);
-        }
-        return outcomes;
+        return run_in_order(labels, make_outcome, progress);
     }
     let next = AtomicUsize::new(0);
     let done: Mutex<Vec<Option<FixOutcome<V>>>> = Mutex::new((0..count).map(|_| None).collect());
@@ -52,4 +44,18 @@ pub fn run_fix_sweep<V: Send>(
         .enumerate()
         .map(|(index, outcome)| outcome.unwrap_or_else(|| review(format!("{}: error — the worker stopped", labels[index]), &labels[index])))
         .collect()
+}
+
+/// Run `make_outcome(index, spin)` over each item in order on this thread, with the per-repository lines.
+pub fn run_in_order<V>(labels: &[String], make_outcome: &dyn Fn(usize, bool) -> FixOutcome<V>, progress: &dyn Progress) -> Vec<FixOutcome<V>> {
+    let count = labels.len();
+    let mut outcomes = Vec::new();
+    for (index, label) in labels.iter().enumerate() {
+        progress.target(label, index + 1, count);
+        progress.line(&format!("  [{}/{count}] {label}", index + 1));
+        let outcome = make_outcome(index, progress.enabled());
+        progress.line(&format!("      → {}", outcome.summary));
+        outcomes.push(outcome);
+    }
+    outcomes
 }

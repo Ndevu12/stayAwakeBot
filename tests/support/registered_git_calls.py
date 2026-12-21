@@ -82,6 +82,7 @@ REGISTERED = {
         ["-c", "core.commitGraph=false", "show", "-s", "--format=%H %cs", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["-c", "core.commitGraph=false", "log", "--diff-merges=first-parent", "-s", "-n5", "-Sneedle", "--format=%H %cs", "HEAD", "--"],
         ["-c", "core.commitGraph=false", "log", "-n5", "--format=%H", "--first-parent", "--"],
+        ["-c", "core.commitGraph=false", "log", "-n5", "--format=%H", "--first-parent", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["-c", "core.commitGraph=false", "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
         ["-c", "core.commitGraph=false", "log", "-1", "-s", "--format=%H %cs", "-L3,3:a.js", "HEAD", "--"],
         ["-c", "core.commitGraph=false", "log", "-1", "--format=%H %cs", "HEAD", "--"],
@@ -210,6 +211,7 @@ REGISTERED = {
 }
 REBUILD_ONLY = {
     "UNTRUSTED": [
+        ["-c", "core.commitGraph=false", "log", "-n5", "--format=%H", "--first-parent", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["read-tree", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["diff-tree", "-r", "-z", "--raw", "--no-renames", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["rev-list", "--parents", "--stdin"],
