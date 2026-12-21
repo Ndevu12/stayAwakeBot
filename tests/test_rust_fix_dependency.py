@@ -40,22 +40,22 @@ class FixDependencyMatchesMain(unittest.TestCase):
 
     maxDiff = None
 
-    def answer(self, base: Path, side: str, argv: tuple, stdin: str | None, tty: bool = False) -> dict:
+    def answer(self, base: Path, side: str, argv: tuple, stdin: str | None, tty: bool = False, env: dict | None = None) -> dict:
         sandbox = Sandbox.built(base / side, {}, FOLDER)
         built_database(sandbox.home / ".cache" / "saw" / "advisories", datetime.now().astimezone().isoformat())
         for path, body in INSTALLED.items():
             (sandbox.folder / path).parent.mkdir(parents=True, exist_ok=True)
             (sandbox.folder / path).write_text(json.dumps(body))
-        step = Step(Run(argv, stdin, {}, "{folder}", tty), COMPARED, SET_ASIDE)
+        step = Step(Run(argv, stdin, env or {}, "{folder}", tty), COMPARED, SET_ASIDE)
         answer = normalised_answer(sandbox, run_side(sandbox, side, step.run), step)
         if isinstance(answer["output"], dict):
             for result in answer["output"]["results"]:
                 result["removed"] = sorted(result["removed"])
         return answer
 
-    def compared(self, argv: tuple, stdin: str | None = None, tty: bool = False) -> dict:
+    def compared(self, argv: tuple, stdin: str | None = None, tty: bool = False, env: dict | None = None) -> dict:
         with tempfile.TemporaryDirectory() as base:
-            answers = {side: self.answer(Path(base), side, argv, stdin, tty) for side in SIDES}
+            answers = {side: self.answer(Path(base), side, argv, stdin, tty, env) for side in SIDES}
         self.assertEqual(answers["main"], answers["rust"])
         return answers["main"]
 
@@ -94,6 +94,12 @@ class FixDependencyMatchesMain(unittest.TestCase):
     def test_a_terminal_keeps_the_package_on_enter(self):
         main = self.compared(("fix", "."), "\n", tty=True)
         self.assertIn("a known-malicious package your project declares", main["stderr"])
+
+    def test_a_terminal_in_ci_asks_nothing_names_no_paths_and_spins_over_each_step(self):
+        main = self.compared(("fix", "."), "", tty=True, env={"CI": "true"})
+        self.assertNotIn("a known-malicious package your project declares", main["stderr"])
+        self.assertIn("still in it\r\n", main["stderr"])
+        self.assertIn("\r\x1b[K\r\x1b[K", main["stderr"])
 
 
 if __name__ == "__main__":
