@@ -2,12 +2,17 @@
 //! that answer about a target of its shape, judges what they find, and adds what the target owes
 //! the operator.
 
+mod batches;
 mod commit_payloads;
+mod committed_files;
 mod concurrent;
+mod content_confirms;
 mod disclosures;
 mod git_not_run;
 mod history;
+mod payload_versions;
 mod progress;
+mod pushed_versions;
 mod remote;
 mod run;
 mod session;
@@ -26,8 +31,12 @@ use saw_git::waiting::is_git_directory;
 use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_utils::data_value::Value;
 
+pub use batches::{PATHS_PER_BATCH, batches};
+pub use content_confirms::{ContentVerdict, WrittenAs};
 pub use disclosures::{anchored_segments, notes_for, unsure_reason};
+pub use payload_versions::VersionBatch;
 pub use progress::{ScanProgress, TargetWork, Unheard};
+pub use pushed_versions::{BatchScan, PushedVersion};
 pub use remote::{CLONE_FAILED, REMOTE_SOURCE};
 pub use run::{DEADLINE_REASON, LocalRun, TargetScan, deadline_before_targets};
 pub use session::ScanSession;

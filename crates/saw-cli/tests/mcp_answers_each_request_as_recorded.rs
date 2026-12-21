@@ -29,7 +29,7 @@ fn replies_to(isolated: &Isolated, lines: &[&str], runs: &Cell<u32>) -> Vec<Stri
         runs.set(runs.get() + 1);
         0
     };
-    let needs = McpRun { scan: &counted, audit: &counted, find_saw: &|| None, environment: isolated.sandbox().env(), release: "9.9.9" };
+    let needs = McpRun { scan: &counted, audit: &counted, govern: &|_: &[std::ffi::OsString]| Vec::new(), environment: isolated.sandbox().env(), release: "9.9.9" };
     let input: String = lines.iter().map(|line| format!("{line}\n")).collect();
     let mut output = Vec::new();
     serve(&needs, &mut input.as_bytes(), &mut output).expect("the input ends");
