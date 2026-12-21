@@ -169,7 +169,7 @@ pub fn commit_tree(
     identity: (&str, &str),
 ) -> Result<String, String> {
     let env = identity_env(git, identity);
-    committed(git, repo, COMMIT_TREE_ON_A_PARENT.with(&[tree, parent, message]), &env)
+    committed(git, repo, COMMIT_TREE_ON_A_PARENT.with(&[parent, message, tree]), &env)
 }
 
 /// Commit a tree on a parent under a name and email, signed with the operator's signing settings,
@@ -184,7 +184,7 @@ pub fn signed_commit_tree(
     signing: &[String],
 ) -> Result<String, String> {
     let env = identity_env(git, identity);
-    committed(git, repo, COMMIT_TREE_SIGNED_ON_A_PARENT.with(&[tree, parent, message]).signed_with(signing), &env)
+    committed(git, repo, COMMIT_TREE_SIGNED_ON_A_PARENT.with(&[parent, message, tree]).signed_with(signing), &env)
 }
 
 /// The environment a commit is made under: the inherited one with the name and email set.

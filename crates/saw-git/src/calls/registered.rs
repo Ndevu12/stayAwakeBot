@@ -260,7 +260,7 @@ registered! {
     /// Fetch one branch of an address into its remote-tracking ref, in a copy saw owns.
     FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
     /// Write one commit to a patch `git am` takes.
-    FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("-1"), Value(ObjectId), Fixed("--stdout")]);
+    FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("-1"), Fixed("--stdout"), Value(ObjectId), Fixed("--")]);
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// Read the folder the operator's global settings name for new repositories' templates.
@@ -562,9 +562,9 @@ registered! {
     /// Make a commit of a tree on one parent.
     COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
     /// Ask whether a ref exists.
-    /// Commit a tree on a parent, signed with the operator's signing settings.
-    COMMIT_TREE_SIGNED_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-S"), Value(ObjectId), Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text)]).signing_as_the_operator();
     SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
+    /// Commit a tree on a parent, signed with the operator's signing settings.
+    COMMIT_TREE_SIGNED_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-S"), Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]).signing_as_the_operator();
     /// Point a new ref at a commit.
     UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Delete a ref while it still names the commit given.
