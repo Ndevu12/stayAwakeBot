@@ -1,27 +1,21 @@
-//! The engine's own scan as `saw fix` reads it: a folder's findings, one file's content judged, and the live checkout read.
+//! The engine's own scan as `saw fix` reads it: a folder's findings and the live checkout read.
 
-use std::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
 
-use saw_detect::matchers::git_exec_surface::{GitExecSurfaceMatcher, SawsOwnHooks};
-use saw_detect::obfuscation::analyze_file;
+use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::signatures::Signature;
-use saw_engine::examiner::registry::corroborators;
 use saw_engine::policy::Policy;
 use saw_git::Git;
-use saw_git::hook_scripts::{claims_to_be_saws, is_exactly_saws};
 use saw_platform::files::LocalDisk;
-use saw_engine::scan::LocalRun;
+use saw_engine::scan::{LocalRun, ScanSession};
 use saw_model::finding::{Confidence, Finding};
-use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::remediation::LoaderFingerprints;
 use crate::remediation::changes::GitignoreMarkers;
 use crate::remediation::git_settings::SettingsTaker;
 use crate::remediation::live::{CheckoutRead, CheckoutScan};
-use crate::remediation::oracle::{ContentJudge, MATERIALIZE_ERROR, SCAN_ERROR, payload_matchers};
+use crate::remediator::{ScanJudge, settings_matcher};
 
 /// What one scan of a folder found, and the gaps it left.
 #[derive(Debug, Clone, Default)]
@@ -48,19 +42,9 @@ impl FolderScan {
     }
 }
 
-/// Scans folders and file content through the engine's own local scan.
+/// Scans folders through the engine's own local scan.
 pub struct EngineReads<'a> {
     pub run: &'a LocalRun<'a>,
-    pub scratch: &'a Scratch,
-    payload_ids: BTreeSet<String>,
-}
-
-impl<'a> EngineReads<'a> {
-    /// Read through the run, a file's own content judged by the signatures of the matchers that read one file.
-    pub fn new(run: &'a LocalRun<'a>, scratch: &'a Scratch, policy: &Policy) -> EngineReads<'a> {
-        let payload_ids = payload_matchers(policy.signatures()).every_signature().into_iter().map(Signature::id).collect();
-        EngineReads { run, scratch, payload_ids }
-    }
 }
 
 impl EngineReads<'_> {
@@ -98,25 +82,6 @@ impl CheckoutScan for EngineReads<'_> {
     }
 }
 
-impl ContentJudge for EngineReads<'_> {
-    fn confirms(&self, content: &[u8], path: &str, is_symlink: bool) -> Option<String> {
-        if is_symlink {
-            return None;
-        }
-        let Ok(folder) = self.scratch.new_dir("a file judged on its own", None) else { return Some(MATERIALIZE_ERROR.to_string()) };
-        let name = Path::new(path).file_name().map_or_else(|| "file".into(), |name| name.to_os_string());
-        if fs::write(folder.join(&name), content).is_err() {
-            return Some(MATERIALIZE_ERROR.to_string());
-        }
-        let scanned = self.folder(&folder, path);
-        let _ = fs::remove_dir_all(&folder);
-        if scanned.error_besides_unchecked_merges() {
-            return Some(SCAN_ERROR.to_string());
-        }
-        scanned.confirmed().into_iter().find(|finding| self.payload_ids.contains(&finding.signature_id)).map(|finding| finding.signature_id)
-    }
-}
-
 /// The gitignore markers and loader fingerprints a fix reads from the policy's signatures, or why they could not be built.
 pub fn signature_parts(policy: &Policy) -> Result<(GitignoreMarkers, LoaderFingerprints), String> {
     let every: Vec<_> = policy.signatures().every_signature().into_iter().cloned().collect();
@@ -136,13 +101,29 @@ impl SettingsParts {
     /// Build the grading from the policy's signatures, the home folder read through the disk.
     pub fn new(policy: &Policy, home: &Path) -> SettingsParts {
         let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
-        let hooks = SawsOwnHooks { claims_to_be_saws: Box::new(|script| Ok(claims_to_be_saws(script).unwrap_or(true))), is_exactly_saws: Box::new(|script| Ok(is_exactly_saws(script).unwrap_or(true))) };
-        let matcher = GitExecSurfaceMatcher::new(corroborators(), every.clone(), hooks, Box::new(analyze_file));
+        let matcher = settings_matcher(&every);
         SettingsParts { matcher, every, disk: LocalDisk::new(home.to_path_buf()) }
     }
 
     /// The taker that removes payload settings with this grading.
     pub fn taker<'a>(&'a self, git: &'a Git, max_file_bytes: u64) -> SettingsTaker<'a> {
         SettingsTaker { git, pass: None, matcher: &self.matcher, every_signature: &self.every, disk: &self.disk, max_file_bytes }
+    }
+}
+
+/// The engine's parts a real fix runs on: the judge of written content, the settings grading, and the policy's markers and fingerprints.
+pub struct FixEngine<'a> {
+    pub judge: ScanJudge<'a>,
+    pub settings: SettingsParts,
+    pub markers: GitignoreMarkers,
+    pub fingerprints: LoaderFingerprints,
+}
+
+impl<'a> FixEngine<'a> {
+    /// Build the parts from the session and its policy, or say why the policy's signatures could not be read.
+    pub fn open(session: &'a ScanSession, policy: &'a Policy) -> Result<FixEngine<'a>, String> {
+        let (markers, fingerprints) = signature_parts(policy)?;
+        let settings = SettingsParts::new(policy, &session.home());
+        Ok(FixEngine { judge: ScanJudge { session, policy }, settings, markers, fingerprints })
     }
 }

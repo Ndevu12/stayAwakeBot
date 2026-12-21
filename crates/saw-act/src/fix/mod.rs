@@ -34,7 +34,7 @@ pub use dependency_chooser::DependencyChooser;
 pub use discarded::{DiscardedBranches, OriginCopies, discard_fix_branches};
 pub use origin_copies::OriginRemoteCopies;
 pub use build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped};
-pub use engine_reads::{EngineReads, FolderScan, SettingsParts, signature_parts};
+pub use engine_reads::{EngineReads, FixEngine, FolderScan, SettingsParts, signature_parts};
 pub use fix_checkout::{default_branch, ref_exists};
 pub use prepare::{Destination, ReviewText, prepared_verdict};
 pub use arrivals_for_fix::{ArrivalAnswers, confirmed_versions, delivered_holds, settled_arrivals};

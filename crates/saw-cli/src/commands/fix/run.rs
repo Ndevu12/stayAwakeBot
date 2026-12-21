@@ -6,8 +6,9 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_act::fix::arrival_questions::Asking;
-use saw_act::fix::{DependencyChooser, EngineReads, FixParts, SettingsParts, remediation_record, signature_parts};
+use saw_act::fix::{DependencyChooser, EngineReads, FixEngine, FixParts, remediation_record};
 use saw_act::remediator::{FixStatus, fix_local, fix_status, fix_tally};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
@@ -80,15 +81,14 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let Some(policy) = resolution.policy else { return Ok(REFUSED) };
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, Deadline::none(), Arc::clone(&needs.auditors))?;
     let run = session.local_run(&policy, false);
-    let (markers, fingerprints) = signature_parts(&policy).map_err(io::Error::other)?;
+    let engine = FixEngine::open(&session, &policy).map_err(io::Error::other)?;
     let options = policy.options();
-    let keep: Vec<String> = options.keep_dirs.iter().cloned().collect();
+    let keep: Vec<SurrogateText> = options.keep_dirs.iter().map(SurrogateText::from).collect();
     let exclude_dirs: BTreeSet<String> = options.exclude_dirs.clone();
-    let reads = EngineReads::new(&run, session.scratch(), &policy);
+    let reads = EngineReads { run: &run };
     let stamp = saw_utils::local_time::iso_text(&needs.now).chars().take(19).collect::<String>().replace([':', 'T'], "-");
     let max_file_bytes = u64::try_from(options.max_file_bytes).unwrap_or(0);
-    let settings_parts = SettingsParts::new(&policy, &session.home());
-    let settings = settings_parts.taker(session.git(), max_file_bytes);
+    let settings = engine.settings.taker(session.git(), max_file_bytes);
     let chooser = DependencyChooser::default();
     let questions = asking(parsed.text("ask") == Some("jsonl"), remote, needs.environment).map(RefCell::new);
     let resolver: Option<Asking<'_>> = questions.as_ref().map(|questions| questions as Asking<'_>);
@@ -96,8 +96,9 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         git: session.git(),
         scratch: session.scratch(),
         reads: &reads,
-        markers: &markers,
-        fingerprints: &fingerprints,
+        judge: &engine.judge,
+        markers: &engine.markers,
+        fingerprints: &engine.fingerprints,
         exclude_dirs: &exclude_dirs,
         keep: &keep,
         max_file_bytes,

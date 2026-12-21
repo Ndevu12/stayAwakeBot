@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use saw_act::remediation::oracle::{CARRIES, CHANGED, UNREADABLE, could_not_judge, still_condemned};
+use saw_act::fix::FixEngine;
 use saw_act::remediator::{ScanJudge, judged};
 use saw_engine::policy::{Policy, PolicyRequest, Switches, resolve};
 use saw_engine::scan::{ContentVerdict, ScanSession};
@@ -83,4 +84,17 @@ fn content_the_engine_could_not_judge_is_never_clean() {
         assert!(could_not_judge(judged(unjudged).as_deref()));
     }
     assert_eq!(judged(ContentVerdict::Clean), None);
+}
+
+#[test]
+fn the_fix_command_judges_with_the_engine_scan() {
+    let isolated = Isolated::new("remediator-engine").unwrap();
+    let (policy, session) = opened(&isolated);
+    let engine = FixEngine::open(&session, &policy).unwrap();
+    let checkout = isolated.root().join("checkout");
+    let path = SurrogateText::from("app/run.js");
+    isolated.file("checkout/app/run.js", loader_line().as_bytes()).unwrap();
+    assert_eq!(still_condemned(&checkout, &path, &engine.judge), CARRIES);
+    fs::write(checkout.join("app/run.js"), "export const two = 1 + 1;\n").unwrap();
+    assert_eq!(still_condemned(&checkout, &path, &engine.judge), CHANGED);
 }

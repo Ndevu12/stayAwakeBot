@@ -26,6 +26,7 @@ use crate::remediation::changes::{ROLLBACK_DIR, Applying, GitignoreMarkers, is_a
 use crate::remediation::git_settings::{SettingsRemoval, SettingsTaker};
 use crate::remediation::kept_copies::{ProvenCopies, remove_fixed};
 use crate::remediation::installed::{lockfile_stays, remove_lockfiles_of};
+use crate::remediation::oracle::ContentJudge;
 use crate::remediation::live::{CheckoutChoices, LiveCheckout, StoredContent, clean_checkout};
 use crate::remediation::preserve::Checkout as LiveRepo;
 use crate::remediation::{LoaderFingerprints, Manual, Suggested, apply_suggested};
@@ -36,10 +37,12 @@ pub struct FixParts<'a> {
     pub git: &'a Git,
     pub scratch: &'a Scratch,
     pub reads: &'a EngineReads<'a>,
+    /// Whether written content still confirms a payload: the engine's own scan on a real run.
+    pub judge: &'a dyn ContentJudge,
     pub markers: &'a GitignoreMarkers,
     pub fingerprints: &'a LoaderFingerprints,
     pub exclude_dirs: &'a BTreeSet<String>,
-    pub keep: &'a [String],
+    pub keep: &'a [SurrogateText],
     pub max_file_bytes: u64,
     pub environment: &'a Environment,
     pub stamp: &'a str,
@@ -70,7 +73,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let live = LiveCheckout {
         checkout: LiveRepo { git, repo, scratch: parts.scratch },
         scan: parts.reads,
-        judge: parts.reads,
+        judge: parts.judge,
         markers: parts.markers,
         exclude_dirs: parts.exclude_dirs,
         max_file_bytes: parts.max_file_bytes,
@@ -82,7 +85,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let checkout = clean_checkout(&live, &choices).unwrap_or_default();
     let chosen = parts.chooser.choose(&findings, &root, parts.resolver);
     let (state, detail) = checkout_of(&checkout);
-    let stored = StoredContent::new(git, repo, parts.reads);
+    let stored = StoredContent::new(git, repo, parts.judge);
     let mut history = history_holds(git, repo, &checkout.cleared, baseref, &stored, &wt.branch);
     if !scan.merges_left_unchecked.is_empty() {
         history.merges_left_unchecked = scan.merges_left_unchecked.clone();
@@ -110,7 +113,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     if !scan.error_besides_unchecked_merges() {
         let applying = Applying { root: &root, rollback: Some(&rollback), gitignore_markers: parts.markers, condemned: None };
         let manifests = manifest_changes(&root, &findings, &chosen);
-        applied.extend(manifests.iter().map(|path| Applied::new("update", &SurrogateText::from(path.as_str()), "removed a known-malicious dependency")));
+        applied.extend(manifests.iter().map(|path| Applied::new("update", path, "removed a known-malicious dependency")));
         let done = applying.apply(&plan(&findings), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
         applied.extend(done.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
         let (taken_out, not_taken) = take_out_arrivals(&TakingOut { git, repo, tip: wt.tip(), root: &root }, &seen.arrivals.take_out, &rollback).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
