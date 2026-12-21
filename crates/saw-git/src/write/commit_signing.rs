@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::calls::CONFIG_LIST_IN_A_REPOSITORY;
-use crate::{Git, Request};
+use crate::calls::{CONFIG_USER_EMAIL, CONFIG_USER_NAME};
+use crate::{Call, Git, Request};
 
 const SIGNING_SWITCH: &str = "commit.gpgsign";
 const LEFT_TO_THE_COMMIT: [&str; 3] = [SIGNING_SWITCH, "user.name", "user.email"];
@@ -54,16 +54,11 @@ pub fn committer_environment(git: &Git, repo: &Path, mut env: BTreeMap<OsString,
     env
 }
 
-/// Read the `user.name` and `user.email` the repository's settings give, empty where none is set.
+/// Read the `user.name` and `user.email` git gives in the repository from every scope, empty where none is set.
 fn configured_identity(git: &Git, repo: &Path) -> (String, String) {
-    let listed = git.run(&Request::new(Some(repo), CONFIG_LIST_IN_A_REPOSITORY.call())).ok().filter(|done| done.succeeded()).map(|done| done.stdout).unwrap_or_default();
-    let (mut name, mut email) = (String::new(), String::new());
-    for entry in String::from_utf8_lossy(&listed).split('\0') {
-        match entry.split_once('\n') {
-            Some(("user.name", value)) => name = value.trim().to_string(),
-            Some(("user.email", value)) => email = value.trim().to_string(),
-            _ => {}
-        }
-    }
-    (name, email)
+    (setting(git, repo, CONFIG_USER_NAME.call()), setting(git, repo, CONFIG_USER_EMAIL.call()))
+}
+
+fn setting(git: &Git, repo: &Path, call: Call) -> String {
+    git.run(&Request::new(Some(repo), call)).ok().filter(|done| done.succeeded()).map(|done| String::from_utf8_lossy(&done.stdout).trim().to_string()).unwrap_or_default()
 }

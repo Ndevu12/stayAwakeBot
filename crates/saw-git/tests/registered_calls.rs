@@ -119,7 +119,7 @@ fn every_earlier_way_past_the_option_rules_is_not_a_registered_call() {
         &["symbolic-ref", "HEAD"],
         &["merge-base", "--octopus", "HEAD", "--output=/x"],
         &["for-each-ref", "--format=%(refname)", "--sort=refname"],
-        &["config", "--get", "user.name"],
+        &["config", "--get", "user.signingkey"],
         &["config", "--add", "a.b", "c"],
         &["checkout", "x"],
         &["status"],

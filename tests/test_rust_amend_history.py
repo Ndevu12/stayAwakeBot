@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from stayawake.lib.git.write import amend
 from stayawake.lib.signing.commits import SigningStatus, signing_status
@@ -43,11 +44,12 @@ class AmendHistoryMatchesMain(GitSandbox):
                + b"\ncommitter Ada <ada@example.test> 1700000000 +0100\n" + extra + b"\n" + message)
         return self.fixture(repo, "hash-object", "--literally", "-t", "commit", "-w", "--stdin", stdin=raw)
 
-    def build(self, twin: Path, *, signed: bool = False, linked: bool = False) -> dict:
+    def build(self, twin: Path, *, signed: bool = False, linked: bool = False, globally_named: bool = False) -> dict:
         """Make a twin: linear commits, a feature branch merged into main, a tag and a remote branch."""
         repo = twin / "repo"
         self.fixture(twin.parent, "init", "-q", "-b", "main", str(repo))
-        for key, value in (("user.name", "T"), ("user.email", "t@t.test"), ("commit.gpgsign", "false")):
+        identity = () if globally_named else (("user.name", "T"), ("user.email", "t@t.test"))
+        for key, value in (*identity, ("commit.gpgsign", "false")):
             self.fixture(repo, "config", key, value)
         ids = {}
 
@@ -173,6 +175,13 @@ class AmendHistoryMatchesMain(GitSandbox):
     def test_the_repository_s_identity_commits_when_no_committer_is_given(self):
         answer = self.rewritten("C", "C^{tree}", ["B"], committer=None)
         self.assertIn("committer T <t@t.test> <date>", answer["commit"])
+
+    def test_the_operator_s_global_identity_commits_when_the_repository_names_none(self):
+        settings = self.root / "global.gitconfig"
+        settings.write_text("[user]\n\tname = Global Operator\n\temail = global@example.test\n")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(settings)}):
+            answer = self.rewritten("C", "C^{tree}", ["B"], committer=None, globally_named=True)
+        self.assertIn("committer Global Operator <global@example.test> <date>", answer["commit"])
 
     def test_a_merge_and_a_root_commit_keep_their_shape(self):
         self.assertEqual(self.rewritten("M", "B^{tree}", ["C", "D"])["commit"].count("\nparent "), 2)

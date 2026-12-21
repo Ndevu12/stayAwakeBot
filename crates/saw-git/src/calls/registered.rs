@@ -539,6 +539,10 @@ registered! {
     DIFF_NAMES_OF_A_COMMIT = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// List every path a commit records.
     LS_TREE_NAMES_OF_A_COMMIT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Value(ObjectId), Fixed("--")]);
+    /// Read the committer's name every scope of the repository's settings gives.
+    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("user.name")]).reading_settings();
+    /// Read the committer's email every scope of the repository's settings gives.
+    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("user.email")]).reading_settings();
     /// Read a commit's raw headers and message.
     CAT_FILE_COMMIT = untrusted("cat-file", &[Fixed("commit"), Value(ObjectId)]);
     /// Write a signed commit of a tree on its parents, its message read from a file.
