@@ -68,6 +68,7 @@ pub fn global_install_tree_outcome(host: &HostFacts, parts: &GlobalTreeParts<'_>
 fn target_for(root: &Path, home: &Path) -> LocalTarget<'static> {
     let options = ScanOptions {
         exclude_dirs: Default::default(),
+        exclude_dirs_named: true,
         keep_dirs: Default::default(),
         max_file_bytes: 2_000_000,
         remote_clone_depth: 50,

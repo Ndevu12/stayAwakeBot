@@ -100,6 +100,7 @@ impl FolderVerifier<'_> {
 fn verify_options() -> ScanOptions {
     ScanOptions {
         exclude_dirs: BTreeSet::from([survey::LEFT_OUT.to_string()]),
+        exclude_dirs_named: true,
         keep_dirs: BTreeSet::new(),
         max_file_bytes: 2_000_000,
         remote_clone_depth: 50,

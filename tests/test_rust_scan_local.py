@@ -13,6 +13,24 @@ from tests.support.planner_trees import build_tree, write
 from tests.support.editor_task_cases import write_task_cases
 from tests.support.rust_probe import built_example
 
+TRACKED_KIT = "node_modules/kit/"
+
+
+def uncounted(summary: dict | None, findings: list[dict]) -> dict | None:
+    """Take some findings out of a result's summary counts."""
+    if summary is None:
+        return None
+    counted = {**summary, "total": summary["total"] - len(findings)}
+    for key, field in (("by_severity", "severity"), ("by_category", "category"), ("by_confidence", "confidence")):
+        counts = dict(summary.get(key, {}))
+        for finding in findings:
+            name = finding.get(field)
+            counts[name] = counts.get(name, 0) - 1
+            if counts[name] == 0:
+                del counts[name]
+        counted[key] = counts
+    return counted
+
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
 class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
@@ -26,13 +44,30 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         self.home = self.owned(self.root / "home")
         self.home.mkdir()
 
-    def both(self, *paths, dated: bool = False) -> list[dict]:
+    def both(self, *paths, dated: bool = False, tracked_main_leaves_out: str = "") -> list[dict]:
         """Scan what some paths name with main's worker and with the engine, and require the same
-        results. Takes the paths and whether findings are dated. Returns main's results."""
+        results, apart from the engine's findings in a tracked folder main leaves out by name."""
         patterns = [str(path) for path in paths]
         main = mains_scans(patterns, str(self.home), dated=dated)
-        self.assertEqual(main, rusts_scans(self.tool, patterns, str(self.home), dated=dated))
+        rusts = rusts_scans(self.tool, patterns, str(self.home), dated=dated)
+        if tracked_main_leaves_out:
+            rusts = self.without_findings_under(main, rusts, tracked_main_leaves_out)
+        self.assertEqual(main, rusts)
         return main
+
+    def without_findings_under(self, mains: list[dict], results: list[dict], folder: str) -> list[dict]:
+        """Drop the engine's findings under a folder where main has none there, with their counts,
+        requiring at least one."""
+        kept, dropped = [], 0
+        for main, result in zip(mains, results):
+            in_folder = lambda finding: str(finding.get("path", "")).startswith(folder)
+            under = [] if any(in_folder(finding) for finding in main["findings"]) else [
+                finding for finding in result["findings"] if in_folder(finding)]
+            dropped += len(under)
+            kept.append({**result, "findings": [finding for finding in result["findings"] if finding not in under],
+                         "summary": uncounted(result.get("summary"), under)})
+        self.assertTrue(dropped, f"the engine found nothing in the tracked {folder} main leaves out")
+        return kept
 
     def infected_repository(self, name: str = "work"):
         """Make a repository holding the infected sample, a left-out folder and a hook that runs a
@@ -46,17 +81,17 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         return repository
 
     def test_a_repository_is_scanned_as_main_scans_it(self):
-        [main] = self.both(self.infected_repository())
+        [main] = self.both(self.infected_repository(), tracked_main_leaves_out=TRACKED_KIT)
         self.assertTrue(main["findings"])
 
     def test_findings_are_dated_as_main_dates_them(self):
-        [main] = self.both(self.infected_repository(), dated=True)
+        [main] = self.both(self.infected_repository(), dated=True, tracked_main_leaves_out=TRACKED_KIT)
         self.assertTrue(any(finding.get("went_in") for finding in main["findings"]))
 
     def test_a_repository_with_no_working_tree_is_read_from_head(self):
         stored = self.owned(self.root / "stored.git")
         self.git(self.root, "clone", "-q", "--bare", str(self.infected_repository()), str(stored))
-        [main] = self.both(stored)
+        [main] = self.both(stored, tracked_main_leaves_out=TRACKED_KIT)
         self.assertTrue(main["findings"])
 
     def test_a_folder_that_is_not_a_repository(self):
@@ -73,7 +108,8 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         self.commit(editor, "tasks")
         loose = write(self.root / "loose" / "run.js", samples.loader_line() + "\n")
         main = self.both(repository, editor, repository / "app" / "package.json",
-                         repository / "node_modules" / "kit" / "index.js", editor / ".vscode" / "tasks.json", loose)
+                         repository / "node_modules" / "kit" / "index.js", editor / ".vscode" / "tasks.json", loose,
+                         tracked_main_leaves_out=TRACKED_KIT)
         found = [{finding["signature_id"] for finding in result["findings"]} for result in main]
         self.assertIn("git-exec-payload", found[0])
         self.assertIn("vscode-task-runs-payload-script", found[1])

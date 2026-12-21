@@ -378,6 +378,8 @@ registered! {
     CONFIG_BARE = untrusted("config", &[Fixed("--get"), Fixed("--type=bool"), Fixed("core.bare")]).reading_settings();
     /// Read the working tree a repository's settings name.
     CONFIG_WORKTREE = untrusted("config", &[Fixed("--get"), Fixed("core.worktree")]).reading_settings();
+    /// List the untracked entries git ignores, an ignored folder named once with a trailing `/`.
+    LS_FILES_IGNORED = untrusted("ls-files", &[Fixed("-z"), Fixed("--others"), Fixed("--ignored"), Fixed("--exclude-standard"), Fixed("--directory")]);
     /// List the untracked files git does not ignore.
     LS_FILES_UNTRACKED = untrusted("ls-files", &[Fixed("-z"), Fixed("--others"), Fixed("--exclude-standard")]).given_saw_settings();
     /// Point a copy's HEAD at a branch.

@@ -44,7 +44,7 @@ pub use path_forms::{file_name_lossy, path_of_bytes, path_of_bytes_lossy};
 pub use permission_bits::permission_bits;
 pub use same_place::{same_file, same_place};
 pub use top_down::{walk_folders, walk_tree};
-pub use walk::{relative_or_whole, walk, LinkMet, Walk};
+pub use walk::{relative_or_whole, walk, walk_by_path, LinkMet, Walk};
 pub use windows::{windows, Window};
 pub use write_target::is_safe_write_target;
 #[cfg(any(unix, windows))]

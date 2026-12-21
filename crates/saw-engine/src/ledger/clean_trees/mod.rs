@@ -142,7 +142,7 @@ pub struct Remembered {
 /// under the key's policy, reading and writing the record in one step.
 pub fn remember_clean(records: &Records, stores: &Stores, which: TreesRecord, root: &Path, key: &CleanKey, judgement: &Judgement) -> Remembered {
     let coverage = judgement.coverage();
-    let since = coverage.changes_since.as_deref().filter(|_| coverage.is_complete() && coverage.narrowed_to.is_empty());
+    let since = coverage.changes_since.as_deref().filter(|_| coverage.is_complete() && coverage.narrowed_to.is_empty() && coverage.left_out.is_empty());
     let earlier = since.map(|commit| key.at_commit(commit));
     if judgement.outcome() != Outcome::Clean || !(coverage.reads_the_whole_subject() || matches!(earlier, Some(Some(_)))) {
         return Remembered { problem: None, written: Ok(false) };
