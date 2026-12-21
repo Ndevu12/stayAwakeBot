@@ -1,5 +1,6 @@
 //! Proposes a fix as one rolling pull request: the push, the pull request, its label, the fork and patch fallbacks, and the issue filed instead.
 
+mod close;
 mod git_publisher;
 mod push_refusal;
 mod repository_token;
@@ -7,6 +8,7 @@ mod sign_in_check;
 mod rolling;
 mod submit;
 
+pub use close::close_fix_pull_requests;
 pub use git_publisher::GitPublisher;
 pub use push_refusal::{PushFailure, classify_pr_refusal, classify_push_stderr};
 pub use repository_token::token_for_repository;

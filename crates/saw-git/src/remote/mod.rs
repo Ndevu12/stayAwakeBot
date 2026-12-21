@@ -2,6 +2,7 @@
 //! that last reached the repository tried first.
 
 mod fetch_default;
+mod branch_copies;
 mod https;
 mod push;
 mod ssh;
@@ -15,6 +16,7 @@ use std::time::Duration;
 
 use saw_platform::programs::Finished;
 
+pub use branch_copies::{delete_github_branch, github_branches_starting};
 pub use fetch_default::fetch_origin_branch;
 pub use https::{HTTPS_VARIABLES, clone_url, https_settings};
 pub use push::{PUSH_TIME_LIMIT, branch_patch, push_branch};

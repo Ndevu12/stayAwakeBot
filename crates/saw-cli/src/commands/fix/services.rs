@@ -156,11 +156,11 @@ impl FixServices for LocalFix<'_> {
     }
 
     fn discard_branch(&self, repo: &Path) -> Result<String, String> {
-        Ok(branch_outcome(self.parts.git, repo, &self.run.home))
+        Ok(branch_outcome(self.parts.git, self.parts.scratch, repo, &self.run.home, None))
     }
 
-    fn discard_pr(&self, repo: &Path, _token: Option<&str>) -> Result<String, String> {
-        pull_request_outcome(self.parts.git, repo, &self.run.home)
+    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String> {
+        pull_request_outcome(self.parts.git, repo, &self.run.home, token)
     }
 }
 

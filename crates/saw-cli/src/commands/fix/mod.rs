@@ -7,6 +7,7 @@ mod run;
 mod services;
 
 pub use run::{FixRun, run};
+pub(crate) use pull_request::{github_sign_in_found, github_sign_in_lines, open_fix_pull_requests_check, repository_token};
 pub(crate) use services::{ErrorLines, planned_repositories};
 
 use crate::arguments::{Command, Count, Opt, Positional};

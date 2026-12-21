@@ -64,3 +64,8 @@ pub fn create_fork(fetch: Fetch<'_>, owner: &str, repo: &str, token: Option<&str
 pub fn repository(fetch: Fetch<'_>, owner: &str, repo: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
     read(fetch, &format!("/repos/{owner}/{repo}"), token)
 }
+
+/// Close a pull request. Gives the pull request or the failure.
+pub fn close_pull(fetch: Fetch<'_>, owner: &str, repo: &str, number: i64, token: Option<&str>) -> Result<Value, ReadFailure> {
+    send_json(fetch, "PATCH", &format!("/repos/{owner}/{repo}/pulls/{number}"), token, &Value::map(vec![field("state", Value::plain_text("closed"))]))
+}

@@ -1,5 +1,6 @@
 //! Runs `saw discard` on local repositories: the policy, each repository's fix branches deleted, and the closing count.
 
+use std::cell::OnceCell;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -56,7 +57,7 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, Deadline::none(), Arc::clone(&needs.auditors))?;
     let run = session.local_run(&policy, false);
     let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
-    let services = LocalDiscard { run: &run, git: session.git(), configured, working_folder };
+    let services = LocalDiscard { run: &run, git: session.git(), scratch: session.scratch(), environment: needs.environment, configured, working_folder, sign_in: OnceCell::new() };
     eprintln!("Security discard — {}", saw_utils::local_time::iso_text(&needs.now));
     eprintln!();
     let outcomes = discard_local(&services, &ErrorLines, &positionals, branch, pr);
