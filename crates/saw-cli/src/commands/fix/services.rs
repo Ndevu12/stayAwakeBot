@@ -9,6 +9,8 @@ use saw_engine::policy::{Policy, PolicyBytes};
 use saw_engine::scan::{ScanProgress, ScanSession};
 use saw_act::remediator::{FixOnWorkers, FixServices, FixWorkers, Progress, SweepShown};
 use saw_git::Git;
+use saw_git::remote::GitRunner;
+use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
@@ -22,6 +24,7 @@ use saw_utils::local_time::Now;
 
 use super::choices_made::ChoicesMade;
 use super::kit::FixKit;
+use super::remote::RemoteFixWorkers;
 use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token, submitted};
 use super::review_text::ReportedReview;
 use crate::commands::discard::{branch_outcome, pull_request_outcome};
@@ -188,11 +191,25 @@ fn prepared<'a>(opening: &FixParts<'_>, acting: &FixParts<'_>, home: &Path, take
     prepared_verdict(&label, repo, built, &ReportedReview, destination)
 }
 
+impl WorkerSource<'_> {
+    /// Build one worker's own session and policy on its thread, or say why they could not be built.
+    pub fn worker(&self) -> Result<FixWorker, String> {
+        let policy = self.bytes.policy().ok_or("the worker could not build the run's policy again")?;
+        let session = ScanSession::open(self.environment.clone(), &policy, self.now, Deadline::none(), Arc::clone(self.auditors)).map_err(|error| error.to_string())?;
+        Ok(FixWorker { session, policy })
+    }
+
+    /// Act with a worker's own fix parts, or say why they could not be built.
+    pub fn with_parts<T>(&self, worker: &FixWorker, act: impl for<'p> FnOnce(&'p FixParts<'p>) -> T) -> Result<T, String> {
+        let kit = FixKit::open(&worker.session, &worker.policy)?;
+        Ok(kit.with_parts(self.environment, self.stamp, None::<&RefCell<ChoicesMade<'_>>>, act))
+    }
+}
+
 impl LocalWorkers<'_, '_> {
     /// Act with a worker's own fix parts, or say why they could not be built.
     fn with_parts<T>(&self, worker: &FixWorker, act: impl for<'p> FnOnce(&'p FixParts<'p>) -> T) -> Result<T, String> {
-        let kit = FixKit::open(&worker.session, &worker.policy)?;
-        Ok(kit.with_parts(self.from.environment, self.from.stamp, None::<&RefCell<ChoicesMade<'_>>>, act))
+        self.from.with_parts(worker, act)
     }
 }
 
@@ -201,9 +218,7 @@ impl FixWorkers for LocalWorkers<'_, '_> {
     type Worker = FixWorker;
 
     fn worker(&self) -> Result<FixWorker, String> {
-        let policy = self.from.bytes.policy().ok_or("the worker could not build the run's policy again")?;
-        let session = ScanSession::open(self.from.environment.clone(), &policy, self.from.now, Deadline::none(), Arc::clone(self.from.auditors)).map_err(|error| error.to_string())?;
-        Ok(FixWorker { session, policy })
+        self.from.worker()
     }
 
     fn act_token(&self, token: Option<&str>, source: Option<&str>, repo: &Path) -> (Option<String>, Option<String>) {
@@ -338,4 +353,23 @@ pub fn header(now: &Now) -> String {
 /// The first scan of a fix copy the engine could not plan: a gap the fix fails closed on.
 fn unscanned() -> FolderScan {
     FolderScan { error: Some("the fix copy could not be planned".to_string()), ..FolderScan::default() }
+}
+
+impl RemoteFixWorkers for WorkerSource<'_> {
+    type Verdict = FixVerdict;
+    type Worker = FixWorker;
+
+    fn worker(&self) -> Result<FixWorker, String> {
+        WorkerSource::worker(self)
+    }
+
+    fn cloning<'w>(&'w self, worker: &'w FixWorker) -> (&'w dyn GitRunner, &'w Scratch) {
+        (worker.session.git(), worker.session.scratch())
+    }
+
+    fn submit(&self, worker: &FixWorker, clone: &Path, slug: &str, token: Option<&str>) -> Result<FixVerdict, String> {
+        let entries = process_environment();
+        let transport = |request: &Request| network::fetch(request, &entries);
+        self.with_parts(worker, |parts| submitted(&transport, parts, clone, slug, token, None, false))
+    }
 }

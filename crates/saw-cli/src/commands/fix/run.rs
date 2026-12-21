@@ -98,6 +98,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         colour: supports_color(needs.environment, on_a_terminal),
         width: std::sync::Arc::new(move || columns(&environment)),
     };
+    let workers_build_from = WorkerSource { environment: needs.environment, bytes: policy.bytes(), now: needs.now, auditors: &needs.auditors, stamp: &stamp };
     let outcomes = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
         if remote {
             let entries = process_environment();
@@ -107,10 +108,9 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
             let named = NamedOnLine { slugs: &positionals, users: parsed.list("user"), orgs: parsed.list("org") };
             let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
             let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, parts, clone, slug, token, None, spin);
-            return fix_remote(&reach, &named, &submit, &lines, workers, attended, &mut io::stderr());
+            return fix_remote(&reach, &named, &submit, &workers_build_from, &lines, workers, attended, &mut io::stderr());
         }
         let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
-        let workers_build_from = WorkerSource { environment: needs.environment, bytes: policy.bytes(), now: needs.now, auditors: &needs.auditors, stamp: &stamp };
         let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
         Ok(fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, questions.is_some()))
     })?;

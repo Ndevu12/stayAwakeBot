@@ -73,7 +73,7 @@ where
     progress.start(items.len());
     let workers = workers.min(labels.len());
     if workers <= 1 {
-        refused.extend(run_fix_sweep(&labels, &make_outcome, progress, workers));
+        refused.extend(run_fix_sweep(&labels, &make_outcome, progress));
     } else {
         refused.extend(run_fix_sweep_on_workers(&labels, &OnWorkers { acting, workers: services.workers() }, progress, workers));
     }
