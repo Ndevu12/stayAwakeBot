@@ -263,6 +263,9 @@ registered! {
         Value(RunFolderPath),
     ])
     .given_saw_settings();
+    /// Clone a GitHub repository with its whole history, every branch and its tags, no hooks, into a folder of a saw run.
+    CLONE_GITHUB_WHOLE = operator_push("clone", &[Fixed("--quiet"), Fixed("--config"), Fixed("core.hooksPath=/dev/null"), Fixed("--"), Value(GithubRepository), Value(RunFolderPath)])
+        .given_saw_settings();
     /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
     PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
     /// Delete a branch of a GitHub repository, from an empty repository saw owns.

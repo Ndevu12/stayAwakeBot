@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_platform::network::github::sign_in::TokenSource;
 use saw_platform::network::github::slug::invalid_slugs;
 
 use super::outcome::{FixOutcome, amend_outcome};
@@ -18,8 +19,10 @@ pub trait AmendServices: FixServices {
     fn no_repository_to_amend(&self, patterns: &[String]) -> String;
     /// A repository's name: its folder with the home written `~`.
     fn display(&self, repo: &Path) -> String;
+    /// The operator's own GitHub session, for when a GitHub App's token cannot name itself.
+    fn identity_fallback(&self) -> Option<String>;
     /// Replace the repository's past commits that carry the payload and force-update its branches, asking the operator when `ask`.
-    fn amend_repository(&self, repo: &Path, display: &str, token: Option<&str>, ask: bool) -> Result<Self::Amended, String>;
+    fn amend_repository(&self, repo: &Path, display: &str, token: Option<&str>, identity_fallback: Option<&str>, ask: bool) -> Result<Self::Amended, String>;
 }
 
 /// Amend the local repositories the paths name, else the one the operator stands in, one outcome each, in order.
@@ -42,6 +45,7 @@ pub fn amend_local<S: AmendServices>(services: &S, progress: &dyn Progress, path
         return Vec::new();
     }
     progress.line(&format!("Amending {} repositor{}…", repos.len(), if repos.len() == 1 { "y" } else { "ies" }));
+    let identity_fallback = if source.as_deref() == Some(TokenSource::GithubApp.as_str()) { services.identity_fallback() } else { None };
     let asking = has_resolver && repos.len() == 1;
     let labels: Vec<String> = repos.iter().map(|repo| services.display(repo)).collect();
     progress.start(labels.len());
@@ -51,7 +55,7 @@ pub fn amend_local<S: AmendServices>(services: &S, progress: &dyn Progress, path
             let repo = &repos[index];
             let (acting, refusal) = services.act_token(token.as_deref(), source.as_deref(), repo);
             let acting = if refusal.is_some() { None } else { acting };
-            amend_outcome(|| services.amend_repository(repo, &labels[index], acting.as_deref(), asking), &labels[index])
+            amend_outcome(|| services.amend_repository(repo, &labels[index], acting.as_deref(), identity_fallback.as_deref(), asking), &labels[index])
         },
         progress,
         1,

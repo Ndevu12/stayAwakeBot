@@ -37,7 +37,7 @@ pub use ssh::{SSH_COMMAND, ssh_url, ssh_variables};
 
 use saw_utils::program_text::decoded_text;
 
-use crate::calls::{CLONE_GITHUB, LS_REMOTE_GITHUB_HEADS};
+use crate::calls::{CLONE_GITHUB, CLONE_GITHUB_WHOLE, LS_REMOTE_GITHUB_HEADS};
 use crate::saw_settings::SawSettings;
 use crate::{Git, GitError, Request};
 
@@ -153,6 +153,16 @@ impl<'a> GithubCloner<'a> {
         let depth = depth.to_string();
         let mut attempt = |reach: &Reach<'_>| {
             let call = CLONE_GITHUB.with_bytes(&[depth.as_bytes(), reach.url.as_bytes(), destination.as_os_str().as_encoded_bytes()]);
+            let request = Request { env: Some(reach.env), saw_settings: reach.settings, timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
+            self.runner.run(&request).ok()
+        };
+        self.reach(slug, &mut attempt).is_some_and(|done| done.succeeded())
+    }
+
+    /// Clone a repository's whole history into a folder of a saw run, as `clone_into` does. Tell whether a clone succeeded.
+    pub fn clone_whole_into(&self, slug: &str, destination: &Path) -> bool {
+        let mut attempt = |reach: &Reach<'_>| {
+            let call = CLONE_GITHUB_WHOLE.with_bytes(&[reach.url.as_bytes(), destination.as_os_str().as_encoded_bytes()]);
             let request = Request { env: Some(reach.env), saw_settings: reach.settings, timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
             self.runner.run(&request).ok()
         };

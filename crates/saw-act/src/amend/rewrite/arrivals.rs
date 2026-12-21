@@ -11,14 +11,16 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::past::History;
 use super::plan_state::{At, Plan};
-use crate::amend::plan::{Removals, Scheduled, Stop, foreign_history, register_blob_removal};
+use crate::amend::plan::{PlanRepo, Removals, Scheduled, Stop, foreign_history, register_blob_removal};
 use crate::fix::arrival_decisions::{DECIDED_NAME, Decision, KEEP_DECISION, TAKE_OUT_DECISION, add_decisions, read_decisions};
 use crate::fix::arrival_questions::{ASKED_PER_RUN, AddedBy, FileVersion, Settled, decisions, from_records, settle, standing, still_to_ask, with_mentions, without};
 use crate::fix::arrival_record::{Record, keep_only, read_all};
 use crate::fix::arrivals_beside::questions_from_history;
 use crate::fix::arrivals_for_fix::ArrivalAnswers;
 use crate::fix::record_files::state_dir;
+use saw_git::history::GitRepo;
 use saw_git::history::deliveries::is_ancestor;
+use saw_git::own_view::OwnView;
 use saw_git::history_tips::branches::branches_carrying;
 
 /// What became of the files added beside the payloads: those taken out with the commits holding
@@ -52,20 +54,25 @@ pub type HeldCheck<'c> = Box<dyn Fn(&[String], &SurrogateText, &str) -> bool + '
 
 /// Build the check of whether history after a delivery still holds a file: yes when git could not tell.
 pub fn held_since_delivery<'c>(at: &'c At<'_, '_, '_>) -> HeldCheck<'c> {
+    held_after(at.plan_repo, at.objects, at.view)
+}
+
+/// The same check over the repository's objects, its own view and its plan reads.
+pub fn held_after<'c>(plan_repo: &'c PlanRepo<'c>, objects: &'c GitRepo<'c>, view: &'c OwnView<'c>) -> HeldCheck<'c> {
     let holders: RefCell<BTreeMap<FileVersion, Option<Vec<String>>>> = RefCell::new(BTreeMap::new());
     let reached: RefCell<BTreeMap<String, Option<bool>>> = RefCell::new(BTreeMap::new());
     Box::new(move |forms: &[String], path: &SurrogateText, blob: &str| {
         let key = (path.clone(), blob.to_string());
-        let found = holders.borrow_mut().entry(key).or_insert_with(|| foreign_history(at.plan_repo, path, blob).ok().flatten().map(|(_, foreign)| foreign)).clone();
+        let found = holders.borrow_mut().entry(key).or_insert_with(|| foreign_history(plan_repo, path, blob).ok().flatten().map(|(_, foreign)| foreign)).clone();
         let Some(found) = found else { return true };
         if found.is_empty() {
             return false;
         }
-        let answers: Vec<Option<bool>> = found.iter().flat_map(|sha| forms.iter().map(move |commit| (commit, sha))).map(|(commit, sha)| is_ancestor(at.objects, commit, sha)).collect();
+        let answers: Vec<Option<bool>> = found.iter().flat_map(|sha| forms.iter().map(move |commit| (commit, sha))).map(|(commit, sha)| is_ancestor(objects, commit, sha)).collect();
         if answers.iter().any(|answer| *answer != Some(false)) {
             return true;
         }
-        let present: Vec<Option<bool>> = forms.iter().map(|commit| *reached.borrow_mut().entry(commit.clone()).or_insert_with(|| branches_carrying(at.view, commit).map(|found| !found.is_empty()))).collect();
+        let present: Vec<Option<bool>> = forms.iter().map(|commit| *reached.borrow_mut().entry(commit.clone()).or_insert_with(|| branches_carrying(view, commit).map(|found| !found.is_empty()))).collect();
         present.contains(&None) || !present.contains(&Some(true))
     })
 }

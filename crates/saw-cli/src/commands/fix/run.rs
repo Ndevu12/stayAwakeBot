@@ -35,7 +35,6 @@ use crate::commands::remote_targets::NamedOnLine;
 use crate::commands::scan::github_sign_in;
 
 const REFUSED: u8 = 2;
-const NOT_PORTED: u8 = 3;
 const HOST_NOTE: &str = "Host note: saw fix cleans repositories, not this machine. Before you change any password or token, run `saw audit`: changing them first can set off code that deletes your files.";
 
 /// What a `saw fix` run needs from the process: its environment, its start, and the auditors the scan may run.
@@ -115,14 +114,11 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     eprintln!();
     if amending {
         let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
-        let closed = amend_named(&services, &positionals[1..], parsed.flag("remote"), HOST_NOTE);
+        let closed = amend_named(&services, &positionals[1..], parsed.flag("remote"), HOST_NOTE, needs.now);
         for reason in session.release() {
             eprintln!("saw: left behind {reason}");
         }
-        return Ok(closed.unwrap_or_else(|| {
-            eprintln!("saw: this command is not yet available in this build");
-            NOT_PORTED
-        }));
+        return Ok(closed);
     }
     let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
     let outcomes = if remote {

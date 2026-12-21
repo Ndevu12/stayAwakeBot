@@ -8,4 +8,4 @@ pub mod rewrite;
 mod outcome;
 
 pub use gates::GithubReach;
-pub use outcome::{REWRITE_NOT_AVAILABLE, amend_operator_checkout};
+pub use outcome::{AmendReads, AmendRepository, amend_history, amend_repository};

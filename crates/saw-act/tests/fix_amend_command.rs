@@ -76,6 +76,7 @@ struct Stub {
     home: PathBuf,
     repos: Vec<PathBuf>,
     preflight: Option<String>,
+    source: String,
 }
 
 impl FixServices for Stub {
@@ -96,7 +97,7 @@ impl FixServices for Stub {
         "no repository".into()
     }
     fn resolve_token(&self) -> (Option<String>, Option<String>) {
-        (Some(TOKEN.into()), Some("env".into()))
+        (Some(TOKEN.into()), Some(self.source.clone()))
     }
     fn preflight(&self, _token: Option<&str>) -> Option<String> {
         None
@@ -135,11 +136,15 @@ impl AmendServices for Stub {
     fn display(&self, repo: &Path) -> String {
         repo.file_name().unwrap().to_string_lossy().into_owned()
     }
-    fn amend_repository(&self, _repo: &Path, display: &str, token: Option<&str>, ask: bool) -> Result<Line, String> {
+    fn identity_fallback(&self) -> Option<String> {
+        Some("operator-session".into())
+    }
+    fn amend_repository(&self, _repo: &Path, display: &str, token: Option<&str>, identity_fallback: Option<&str>, ask: bool) -> Result<Line, String> {
         if display == "broken" {
             return Err("it stopped".into());
         }
-        Ok(Line(format!("{display}: amended with {} asking {ask}", token.unwrap_or("none")), false))
+        let fallback = identity_fallback.map(|session| format!(" through {session}")).unwrap_or_default();
+        Ok(Line(format!("{display}: amended with {}{fallback} asking {ask}", token.unwrap_or("none")), false))
     }
 }
 
@@ -161,7 +166,7 @@ impl Progress for Kept {
 fn stub(isolated: &Isolated, names: &[&str], preflight: Option<&str>) -> Stub {
     let home = isolated.folder("home").unwrap();
     let repos = names.iter().map(|name| isolated.folder(&format!("home/{name}")).unwrap()).collect();
-    Stub { home, repos, preflight: preflight.map(str::to_string) }
+    Stub { home, repos, preflight: preflight.map(str::to_string), source: "env".into() }
 }
 
 #[test]
@@ -177,6 +182,15 @@ fn each_named_repository_is_amended_with_the_token_and_only_one_alone_is_asked()
     assert_eq!(kept.0.borrow()[0], "Amending 2 repositories…");
     let alone = amend_local(&services, &Kept::default(), &named[..1], true);
     assert_eq!(alone[0].summary, format!("one: amended with {TOKEN} asking true"));
+}
+
+#[test]
+fn a_github_app_sign_in_is_named_through_the_operators_own_session() {
+    let isolated = Isolated::new("fix-amend-app").unwrap();
+    let services = Stub { source: "github-app".into(), ..stub(&isolated, &["one"], None) };
+    let named = [services.repos[0].display().to_string()];
+    let outcomes = amend_local(&services, &Kept::default(), &named, false);
+    assert_eq!(outcomes[0].summary, format!("one: amended with {TOKEN} through operator-session asking false"));
 }
 
 #[test]

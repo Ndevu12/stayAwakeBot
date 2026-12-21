@@ -40,6 +40,11 @@ impl SweepReach<'_> {
     /// Resolve the repositories the line, the config or the sign-in names, checked the way main checks them.
     /// None when the sweep stops first, having said why.
     pub fn targets(&self, named: &NamedOnLine<'_>, err: &mut dyn Write) -> io::Result<Option<SweepTargets>> {
+        self.targets_checked(named, err, &|token| open_fix_pull_requests_refusal(self.fetch, token, self.environment))
+    }
+
+    /// Resolve the repositories as `targets` does, `refusal` saying why the sign-in may not do the sweep's work.
+    pub fn targets_checked(&self, named: &NamedOnLine<'_>, err: &mut dyn Write, refusal: &dyn Fn(Option<&str>) -> Option<String>) -> io::Result<Option<SweepTargets>> {
         let invalid = invalid_slugs(named.slugs);
         if !invalid.is_empty() {
             let listed = Value::List(Shared::filled(invalid.into_iter().map(Value::Text).collect())).repr_text();
@@ -51,7 +56,7 @@ impl SweepReach<'_> {
         }
         let slugs = resolved_repositories(named, self.accounts, &self.sign_in, self.fetch, err)?;
         let token = self.sign_in.token.clone();
-        if let Some(refusal) = open_fix_pull_requests_refusal(self.fetch, token.as_deref(), self.environment) {
+        if let Some(refusal) = refusal(token.as_deref()) {
             writeln!(err, "{refusal}")?;
             return Ok(None);
         }

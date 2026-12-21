@@ -14,7 +14,7 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
-- The Rust build takes `saw fix amend`: it refuses the options amend does not take, names the repositories it would change and asks for the GitHub sign-in that replacing past commits needs, in the same words as before.
+- The Rust build runs `saw fix amend`, on the repository you are in or with `--remote owner/repo`: it replaces the past commits that carry a payload, force-updates each branch they sat on, sets a protected branch's history aside on its own branch, puts your branches back when a push is refused, and names what still reaches the old commits.
 - The Rust build runs `saw fix` on your repositories: it prepares the fix on a local branch, discloses heuristic findings without touching them, and reports what it did as before.
 - The Rust build asks `saw fix`'s questions as before, on a terminal or, with `--ask=jsonl`, to a program reading one JSON line per question: keep or take out the files a payload's commit added, and keep or remove a known-malicious package. A GitHub repository's earlier answers are used again without asking.
 - The Rust build runs `saw discard` on your repositories: it deletes the fix branches `saw fix` left, locally and on the repository's origin, closes their pull requests with `--pr`, keeps a branch you have checked out, and says what it did as before.

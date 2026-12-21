@@ -5,6 +5,7 @@ mod arrivals;
 mod asked;
 mod checks;
 mod committer;
+mod delivery;
 mod git_repairs;
 mod moves;
 mod past;
@@ -33,6 +34,7 @@ use crate::fix::arrival_decisions::{put_back, saved_state};
 use crate::fix::arrival_questions::Asking;
 use crate::remediation::oracle::Survives as Oracle;
 
+pub use delivery::deliver;
 pub use moves::ReadyToDeliver;
 pub use plan_state::CleanStep;
 pub use remembering::Remembering;
