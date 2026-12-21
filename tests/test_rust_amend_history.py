@@ -524,6 +524,13 @@ class AmendHistoryMatchesMain(GitSandbox):
             self.fixture(repo, "update-ref", "refs/remotes/origin/gone", ids["A"])
         self.assertEqual(self.reached("fetch_refs", lambda ids, twin: {}, before=moved), {"ok": True, "reason": ""})
 
+    def test_the_origin_s_address_is_fetched_as_written_with_the_repository_s_rewrites_left_unapplied(self):
+        def rewritten(repo, ids, remote):
+            self.fixture(repo, "config", "url.ssh://example.invalid/nowhere/.insteadOf", "ssh://example.invalid/")
+            self.fixture(repo, "config", "url.ssh://example.invalid/nowhere/.pushInsteadOf", "ssh://example.invalid/")
+            self.fixture(remote, "branch", "fresh", ids["B"])
+        self.assertEqual(self.reached("fetch_refs", lambda ids, twin: {}, before=rewritten), {"ok": True, "reason": ""})
+
     def test_a_lease_guarded_force_update_moves_the_branch_only_while_it_is_at_the_lease(self):
         def rebuilt(repo, ids, remote):
             self.fixture(repo, "branch", "-f", "feature", ids["C"])

@@ -63,6 +63,17 @@ fn every_branch_of_the_origin_is_fetched_and_one_it_dropped_is_pruned() {
 }
 
 #[test]
+fn the_origin_s_address_is_fetched_as_written_with_the_repository_s_rewrites_left_unapplied() {
+    let isolated = Isolated::new("fetch-raw-origin").unwrap();
+    let git = git_in(&isolated);
+    let (repo, _, ids) = repos(&isolated, &git);
+    make(&git, &repo, &["config", "url.ssh://example.invalid/nowhere/.insteadOf", "ssh://example.invalid/"]);
+    let cloner = GithubCloner::new(&git, None).over(&[Transport::Ssh]);
+    fetch_refs(&git, isolated.sandbox().scratch(), &cloner, &repo, None).unwrap();
+    assert_eq!(make(&git, &repo, &["rev-parse", "refs/remotes/origin/main"]), ids[1]);
+}
+
+#[test]
 fn a_force_update_moves_the_branch_only_while_it_is_still_at_the_lease() {
     let isolated = Isolated::new("force-update").unwrap();
     let git = git_in(&isolated);

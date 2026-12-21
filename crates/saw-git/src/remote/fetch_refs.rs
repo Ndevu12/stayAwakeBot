@@ -11,7 +11,7 @@ use saw_utils::program_text::decoded_text;
 
 use super::lease_push::PUSH_TIME_LIMIT;
 use super::{GithubCloner, GithubToken, HTTPS_VARIABLES, Reach, checked_url, https_settings};
-use crate::calls::{FETCH_EVERY_BRANCH, FOR_EACH_REF_TIPS, REMOTE_ORIGIN_URL};
+use crate::calls::{CONFIG_ORIGIN_URL, FETCH_EVERY_BRANCH, FOR_EACH_REF_TIPS};
 use crate::governed::apply::after_the_index::update_refs;
 use crate::governed::{output_of, text_of};
 use crate::history::{Borrowed, GitRepo};
@@ -28,7 +28,7 @@ pub fn fetch_refs(git: &Git, scratch: &Scratch, cloner: &GithubCloner<'_>, repo:
     let fetched = match slug {
         Some(slug) => fetched_through(git, scratch, repo, &mut |run_fetch| cloner.reach(&slug, run_fetch)),
         None => {
-            let url = text_of(git, &Request::new(Some(repo), REMOTE_ORIGIN_URL.call()));
+            let url = text_of(git, &Request::new(Some(repo), CONFIG_ORIGIN_URL.call()));
             if checked_url(&url).is_none() {
                 return Err("origin has no address git may fetch from".to_string());
             }

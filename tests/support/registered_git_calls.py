@@ -123,6 +123,7 @@ REGISTERED = {
         ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/heads/"],
         ["config", "--get", "user.name"],
         ["config", "--get", "user.email"],
+        ["config", "--get", "remote.origin.url"],
         ["cat-file", "commit", "0123456789abcdef0123456789abcdef01234567"],
         ["commit-tree", "-S", "-F", "/tmp/message", "-p", "0123456789abcdef0123456789abcdef01234567", "-p", "0123456789abcdef0123456789abcdef01234567", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["commit-tree", "-F", "/tmp/message", "--", "0123456789abcdef0123456789abcdef01234567"],

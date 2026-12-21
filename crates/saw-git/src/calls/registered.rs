@@ -293,6 +293,8 @@ registered! {
     REV_PARSE_IN_GIT_DIR = untrusted("rev-parse", &[Fixed("--is-inside-git-dir")]);
     /// Read the folder a repository's settings name for its hooks.
     CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
+    /// Read the origin remote's address written in the repository's settings, unrewritten.
+    CONFIG_ORIGIN_URL = untrusted("config", &[Fixed("--get"), Fixed("remote.origin.url")]).reading_settings();
     /// Read one of the operator's settings from the global settings file alone.
     CONFIG_GLOBAL_VALUE = operator_config("config", &[Fixed("--global"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
     /// Set one of the operator's global settings.
