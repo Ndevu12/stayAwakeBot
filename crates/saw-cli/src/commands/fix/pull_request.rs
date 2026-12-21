@@ -2,6 +2,7 @@
 //! to a repository's GitHub origin through the network.
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use saw_act::fix::{FixParts, FixVerdict, SubmitWords, build_fix, default_branch, submitted_verdict};
 use saw_act::pull_request::{GitPublisher, Submission, open_fix_pull_requests_refusal, token_for_repository};
@@ -9,7 +10,7 @@ use saw_git::remote::{GithubToken, fetch_origin_branch};
 use saw_platform::clock;
 use saw_platform::env::{Environment, process_environment};
 use saw_platform::network::github::app_installation::{AppFailure, AppMinting};
-use saw_platform::network::github::repository_installation::repository_installation_token;
+use saw_platform::network::github::repository_installation::RepositoryInstallations;
 use saw_platform::network::github::sign_in::{GH_TIME_LIMIT, GITHUB_HOST, gh_token};
 use saw_platform::openssl::rs256::OpensslSigner;
 use saw_platform::programs::SystemAsker;
@@ -48,7 +49,8 @@ pub fn repository_token(token: Option<&str>, source: Option<&str>, slug: Option<
     let signer = OpensslSigner::found(environment, None);
     let now_seconds = clock::now().map_or(0, |now| i64::try_from(now.utc_microseconds / 1_000_000).unwrap_or_default());
     let app = AppMinting { env: environment, fetch: &transport, signer: &signer, now_seconds };
-    let mint_for = |slug: &str| repository_installation_token(&app, slug).map_err(|failure| match failure {
+    static INSTALLATIONS: OnceLock<RepositoryInstallations> = OnceLock::new();
+    let mint_for = |slug: &str| INSTALLATIONS.get_or_init(RepositoryInstallations::default).token_for(&app, slug).map_err(|failure| match failure {
         AppFailure::Unavailable(why) | AppFailure::Unexpected(why) => why,
     });
     let gh_fallback = || gh_token(environment, &SystemAsker { timeout: GH_TIME_LIMIT }, GITHUB_HOST);

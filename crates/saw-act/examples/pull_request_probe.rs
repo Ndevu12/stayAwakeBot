@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use saw_act::pull_request::{BranchPublisher, IssueRequest, ProposedChange, Submission, file_dedup_issue, open_fix_pull_requests_refusal, reconcile_partial_label, submit_change_pr};
 use saw_platform::env::Environment;
+use saw_platform::network::github::app_installation::{AppFailure, AppMinting, Rs256Signer};
+use saw_platform::network::github::repository_installation::RepositoryInstallations;
 use saw_model::fix_report::submit_result::{SubmitKind, SubmitResult};
 use saw_platform::network::{NetworkError, Request, Response};
 use serde_json::{Value, json};
@@ -36,6 +38,28 @@ impl BranchPublisher for ScriptedPublisher {
 
 /// One scripted answer: its status, body and headers.
 type Scripted = (u16, String, Vec<(String, String)>);
+
+/// Signs every message with the same bytes.
+struct FixedSigner;
+
+impl Rs256Signer for FixedSigner {
+    fn sign(&self, _private_key_pem: &str, _message: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(b"signature".to_vec())
+    }
+}
+
+/// Mint each repository's App token in turn through one run's installations.
+fn app_tokens(value: &Value, fetch: saw_platform::network::Fetch<'_>) -> Value {
+    let variables = [("GH_APP_ID", "12345"), ("GH_APP_PRIVATE_KEY", "fake-pem"), ("HOME", text(value, "patches_dir"))];
+    let env = Environment::from_variables(variables.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect());
+    let app = AppMinting { env: &env, fetch, signer: &FixedSigner, now_seconds: value["now"].as_i64().unwrap() };
+    let installations = RepositoryInstallations::default();
+    let minted = value["repos"].as_array().into_iter().flatten().map(|slug| match installations.token_for(&app, slug.as_str().unwrap()) {
+        Ok(token) => json!(token),
+        Err(AppFailure::Unavailable(why) | AppFailure::Unexpected(why)) => json!({"error": why}),
+    });
+    Value::Array(minted.collect())
+}
 
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value[key].as_str().unwrap_or_default()
@@ -82,7 +106,9 @@ fn answer(value: &Value) -> Value {
     let issue = value["issue"].as_object().map(|_| IssueRequest { title: text(&value["issue"], "title").into(), body: text(&value["issue"], "body").into(), label: text(&value["issue"], "label").into() });
     let slug = text(value, "slug");
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
-    let result = if text(value, "ask") == "preflight" {
+    let result = if text(value, "ask") == "app_tokens" {
+        app_tokens(value, &fetch)
+    } else if text(value, "ask") == "preflight" {
         json!(open_fix_pull_requests_refusal(&fetch, token, &Environment::from_process()))
     } else if text(value, "ask") == "issue" {
         json!(file_dedup_issue(&fetch, owner, name, issue.as_ref().unwrap(), token))

@@ -61,3 +61,33 @@ fn an_app_sign_in_acts_with_the_installation_owning_the_repository_then_the_cli_
         (None, Some("the StayAwakeBot App cannot reach your-org/your-repo: install it.".into()))
     );
 }
+
+/// Signs every message with the same bytes.
+struct FixedSigner;
+
+impl saw_platform::network::github::app_installation::Rs256Signer for FixedSigner {
+    fn sign(&self, _private_key_pem: &str, _message: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(b"signature".to_vec())
+    }
+}
+
+#[test]
+fn an_installation_on_all_of_an_accounts_repositories_is_looked_up_and_minted_once_per_run() {
+    use saw_platform::env::Environment;
+    use saw_platform::network::github::app_installation::AppMinting;
+    use saw_platform::network::github::repository_installation::RepositoryInstallations;
+    let sandbox = Isolated::new("pull-request-app-tokens").unwrap();
+    let home = sandbox.root().display().to_string();
+    let variables = [("GH_APP_ID", "12345"), ("GH_APP_PRIVATE_KEY", "fake-pem"), ("HOME", home.as_str())];
+    let env = Environment::from_variables(variables.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect());
+    let installation = (200, Vec::new(), r#"{"id": 7, "repository_selection": "all"}"#.to_string());
+    let stand_in = LoopbackGithub::start_with_headers(vec![installation, (201, Vec::new(), r#"{"token": "t-7"}"#.to_string())]).unwrap();
+    let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
+    let app = AppMinting { env: &env, fetch: &fetch, signer: &FixedSigner, now_seconds: 1_767_225_600 };
+    let installations = RepositoryInstallations::default();
+    for slug in ["your-org/one", "your-org/two"] {
+        assert_eq!(installations.token_for(&app, slug).ok().flatten().as_deref(), Some("t-7"));
+    }
+    let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
+    assert_eq!(asked, ["GET /repos/your-org/one/installation", "POST /app/installations/7/access_tokens"]);
+}

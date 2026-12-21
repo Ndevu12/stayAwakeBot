@@ -10,6 +10,7 @@ from unittest import mock
 from stayawake.bots.security import remediator
 from stayawake.bots.security.pr import fix as pr_fix
 from stayawake.core import proposal
+from stayawake.lib import github_app
 from stayawake.lib.adapters import github_api
 from stayawake.lib.git.write.push import PushResult
 from tests.support.rust_probe import ProbeCase
@@ -38,6 +39,21 @@ class _Answer:
         return False
 
 
+def _main_app_tokens(case: dict) -> list:
+    for state in (github_app._cache, github_app._owner_installation, github_app._token_perms):
+        state.clear()
+    minted = []
+    with mock.patch.object(github_app, "_app_id", lambda: "12345"), mock.patch.object(github_app, "_private_key", lambda: "fake-pem"), \
+            mock.patch.object(github_app, "_build_jwt", lambda *_: "app.jwt.signed"), mock.patch.object(github_app, "load_config", lambda: None), \
+            mock.patch.object(github_app.time, "time", lambda: case["now"]):
+        for slug in case["repos"]:
+            try:
+                minted.append(github_app.installation_token(slug))
+            except github_app.GithubAppError as error:
+                minted.append({"error": str(error)})
+    return minted
+
+
 def _main_requests(case: dict, work: Path) -> dict:
     sent, answers = [], list(case["answers"])
 
@@ -63,7 +79,9 @@ def _main_requests(case: dict, work: Path) -> dict:
             mock.patch.object(proposal.gitutil, "push_branch_result", push), \
             mock.patch.object(proposal.gitutil, "format_patch", lambda *_: case.get("patch")), \
             mock.patch.object(proposal.time, "sleep", lambda _s: None):
-        if case["ask"] == "preflight":
+        if case["ask"] == "app_tokens":
+            result = _main_app_tokens(case)
+        elif case["ask"] == "preflight":
             result = remediator._preflight(case["token"])
         elif case["ask"] == "issue":
             result = proposal.file_dedup_issue(owner, name, issue, case["token"])
@@ -103,13 +121,21 @@ def _cases(work: Path) -> list[dict]:
         {**base, "ask": "preflight", "answers": [[200, USER], [200, "{}", {"X-OAuth-Scopes": "public_repo"}], [200, "[]"]]},
         {**base, "ask": "preflight", "answers": [[200, USER], [200, "{}"], [200, USER]]},
         {**base, "ask": "preflight", "answers": [[401, "{}"], [401, "{}"], [401, "{}"], [401, "{}"]]},
+        {**base, "ask": "app_tokens", "now": 1767225600, "repos": ["your-org/one", "your-org/two", "other-org/three", "other-org/four", "gone-org/five"],
+         "answers": [[200, json.dumps({"id": 7, "repository_selection": "all"})], [201, json.dumps({"token": "t-7", "expires_at": "2026-01-01T01:00:00Z"})],
+                     [200, json.dumps({"id": 8, "repository_selection": "selected"})], [201, json.dumps({"token": "t-8"})],
+                     [200, json.dumps({"id": 8, "repository_selection": "selected"})], [404, "{}"]]},
+        {**base, "ask": "app_tokens", "now": 1767229150, "repos": ["your-org/one", "your-org/two"],
+         "answers": [[200, json.dumps({"id": 7, "repository_selection": "all"})], [201, json.dumps({"token": "t-7", "expires_at": "2026-01-01T01:00:00Z"})],
+                     [201, json.dumps({"token": "t-7b", "expires_at": "2026-01-01T02:00:00Z"})]]},
     ]
 
 
 def _comparable(answer: dict) -> dict:
     """Leave out the request's timeout and order each request's headers."""
     for request in answer["requests"]:
-        request["headers"] = sorted(request["headers"])
+        request["headers"] = sorted([name, "Bearer <app jwt>" if name == "authorization" and value.count(".") == 2 else value]
+                                    for name, value in request["headers"])
     return answer
 
 
