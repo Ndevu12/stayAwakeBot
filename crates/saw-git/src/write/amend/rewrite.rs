@@ -4,10 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
 
+use saw_platform::os_text::os_string_of_text;
 use saw_platform::sandbox::scratch::Scratch;
+use saw_utils::encodings::surrogate_escape::decoded;
 
 use crate::calls::{CAT_FILE_COMMIT, COMMIT_TREE_SIGNED, COMMIT_TREE_UNSIGNED};
 use crate::write::commit_signing::{RewriteSigning, committer_environment};
@@ -95,10 +96,11 @@ fn author_variables(headers: &[u8]) -> Option<Vec<(OsString, OsString)>> {
     let open_at = rest.windows(2).rposition(|pair| pair == b" <")?;
     let close_at = open_at + 1 + rest[open_at + 1..].iter().position(|byte| *byte == b'>')?;
     let date = trimmed(&rest[close_at + 1..]);
+    let variable = |bytes: &[u8]| os_string_of_text(&decoded(bytes));
     Some(vec![
-        ("GIT_AUTHOR_NAME".into(), OsString::from_vec(rest[..open_at].to_vec())),
-        ("GIT_AUTHOR_EMAIL".into(), OsString::from_vec(rest[open_at + 2..close_at].to_vec())),
-        ("GIT_AUTHOR_DATE".into(), OsString::from_vec(date.to_vec())),
+        ("GIT_AUTHOR_NAME".into(), variable(&rest[..open_at])?),
+        ("GIT_AUTHOR_EMAIL".into(), variable(&rest[open_at + 2..close_at])?),
+        ("GIT_AUTHOR_DATE".into(), variable(date)?),
     ])
 }
 
