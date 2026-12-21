@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use saw_domains::govern::keeping_settings::{fingerprint_of, keep};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, real_git, run_in, sandbox_path, script, variable, work_folder, Output};
+use support::{linked_as, linked_asking_a_saw_program_as, real_git, run_in, sandbox_path, script, variable, work_folder, Output};
 
 const RUNS_AS_TYPED: &str = r#"{"passthrough":true,"reason":"the command brings no files in"}"#;
 
@@ -73,22 +73,33 @@ impl Kept {
         assert!(keep(&environment, &fingerprint_of(&environment, folder).unwrap().unwrap()));
     }
 
-    fn standin(&self, args: &[&str], folder: &Path, location: &[(&str, &Path)]) -> Output {
+    /// Run git through a stand-in program with this sandbox's variables and a command's location.
+    fn standin(&self, program: &Path, args: &[&str], folder: &Path, location: &[(&str, &Path)]) -> Output {
         let mut variables = self.variables();
         variables.extend(location.iter().map(|(name, value)| variable(name, *value)));
         variables.extend([variable("SAW_REAL_GIT", &self.git), variable("SAW_BIN", self.dir.join("fake-saw")),
                           variable("SAW_GOVERN_HOLDING", self.dir.join("holding"))]);
-        run_in(&linked_as(&self.sandbox, "git"), args, folder, &variables)
+        run_in(program, args, folder, &variables)
     }
 
-    fn push(&self, folder: &Path, location: &[(&str, &Path)], branch: &str) -> Output {
+    /// Give the stand-in that runs saw's engine itself.
+    fn engine(&self) -> PathBuf {
+        linked_as(&self.sandbox, "git")
+    }
+
+    /// Give the stand-in whose scripted saw answers that the command runs as typed.
+    fn run_as_typed(&self) -> PathBuf {
+        linked_asking_a_saw_program_as(&self.sandbox, "git")
+    }
+
+    fn push(&self, through: &Path, folder: &Path, location: &[(&str, &Path)], branch: &str) -> Output {
         let target = self.dir.join("target.git").display().to_string();
-        self.standin(&["push", "-q", &target, &format!("HEAD:refs/heads/{branch}")], folder, location)
+        self.standin(through, &["push", "-q", &target, &format!("HEAD:refs/heads/{branch}")], folder, location)
     }
 
-    fn commit(&self, repo: &Path, folder: &Path, location: &[(&str, &Path)]) -> Output {
+    fn commit(&self, through: &Path, repo: &Path, folder: &Path, location: &[(&str, &Path)]) -> Output {
         std::fs::write(repo.join("notes.txt"), format!("{:?}\n", std::time::SystemTime::now())).unwrap();
-        self.standin(&["commit", "-q", "-a", "-m", "change"], folder, location)
+        self.standin(through, &["commit", "-q", "-a", "-m", "change"], folder, location)
     }
 
     /// Take what the hooks wrote since the last call.
@@ -107,7 +118,11 @@ fn a_push_from_outside_the_work_tree_runs_no_hook_from_the_folder_it_runs_in() {
     let outside = kept.dir.join("outside");
     kept.hook(&outside.join(".githooks"), "outside", "pre-push");
     let git_dir = repo.join(".git");
-    let done = kept.push(&outside, &[("GIT_DIR", &git_dir), ("GIT_WORK_TREE", &repo)], "outside");
+    let location = [("GIT_DIR", git_dir.as_path()), ("GIT_WORK_TREE", repo.as_path())];
+    let checked = kept.push(&kept.engine(), &outside, &location, "outside");
+    assert_eq!(kept.ran(), "", "a hook ran from outside the kept hooks folder: {}", checked.said());
+    assert!(!checked.success() && checked.said().contains("cannot be checked"), "{}", checked.said());
+    let done = kept.push(&kept.run_as_typed(), &outside, &location, "outside");
     assert_eq!(kept.ran(), "", "a hook ran from outside the kept hooks folder: {}", done.said());
     assert!(done.said().contains("saw govern trust"), "{}", done.said());
 }
@@ -120,7 +135,7 @@ fn a_commit_from_outside_the_work_tree_runs_without_the_kept_settings() {
     let outside = kept.dir.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
     let git_dir = repo.join(".git");
-    let done = kept.commit(&repo, &outside, &[("GIT_DIR", &git_dir), ("GIT_WORK_TREE", &repo)]);
+    let done = kept.commit(&kept.run_as_typed(), &repo, &outside, &[("GIT_DIR", &git_dir), ("GIT_WORK_TREE", &repo)]);
     assert!(done.success(), "{}", done.said());
     assert_eq!(kept.ran(), "", "a hook ran for a command from outside the working tree");
     assert!(done.said().contains("saw govern trust"), "{}", done.said());
@@ -133,9 +148,9 @@ fn a_commit_and_a_push_from_the_top_and_from_a_subfolder_run_the_kept_hooks() {
     kept.keep(&repo);
     kept.hook(&repo.join("sub/.githooks"), "subfolder", "pre-push");
     for (folder, branch) in [(repo.clone(), "top"), (repo.join("sub"), "sub")] {
-        let done = kept.commit(&repo, &folder, &[]);
+        let done = kept.commit(&kept.engine(), &repo, &folder, &[]);
         assert!(done.success() && kept.ran() == "kept pre-commit\n", "{branch}: {}", done.said());
-        let done = kept.push(&folder, &[], branch);
+        let done = kept.push(&kept.engine(), &folder, &[], branch);
         assert!(done.success() && kept.ran() == "kept pre-push\n", "{branch}: {}", done.said());
     }
 }
@@ -149,13 +164,13 @@ fn a_repository_without_a_working_tree_runs_kept_hooks_only_in_its_own_folder() 
     kept.real(&["config", "core.hooksPath", "hk"], &bare);
     kept.hook(&bare.join("hk"), "bare", "pre-push");
     kept.keep(&bare);
-    let done = kept.push(&bare, &[], "bare");
+    let done = kept.push(&kept.engine(), &bare, &[], "bare");
     assert!(done.success() && kept.ran() == "bare pre-push\n", "{}", done.said());
     kept.hook(&bare.join("refs/hk"), "subfolder", "pre-push");
-    kept.push(&bare.join("refs"), &[], "bare-sub");
+    kept.push(&kept.engine(), &bare.join("refs"), &[], "bare-sub");
     assert_eq!(kept.ran(), "", "a hook ran from a folder inside the repository");
     let outside = kept.dir.join("outside");
     kept.hook(&outside.join("hk"), "outside", "pre-push");
-    kept.push(&outside, &[("GIT_DIR", &bare)], "bare-outside");
+    kept.push(&kept.engine(), &outside, &[("GIT_DIR", &bare)], "bare-outside");
     assert_eq!(kept.ran(), "", "a hook ran from the folder a command named the repository from");
 }
