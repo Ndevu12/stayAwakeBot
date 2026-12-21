@@ -1,5 +1,6 @@
 //! The engine's own scan as `saw fix` reads it: a folder's findings, one file's content judged, and the live checkout read.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -20,7 +21,7 @@ use crate::remediation::LoaderFingerprints;
 use crate::remediation::changes::GitignoreMarkers;
 use crate::remediation::git_settings::SettingsTaker;
 use crate::remediation::live::{CheckoutRead, CheckoutScan};
-use crate::remediation::oracle::{ContentJudge, MATERIALIZE_ERROR, SCAN_ERROR};
+use crate::remediation::oracle::{ContentJudge, MATERIALIZE_ERROR, SCAN_ERROR, payload_matchers};
 
 /// What one scan of a folder found, and the gaps it left.
 #[derive(Debug, Clone, Default)]
@@ -51,6 +52,15 @@ impl FolderScan {
 pub struct EngineReads<'a> {
     pub run: &'a LocalRun<'a>,
     pub scratch: &'a Scratch,
+    payload_ids: BTreeSet<String>,
+}
+
+impl<'a> EngineReads<'a> {
+    /// Read through the run, a file's own content judged by the signatures of the matchers that read one file.
+    pub fn new(run: &'a LocalRun<'a>, scratch: &'a Scratch, policy: &Policy) -> EngineReads<'a> {
+        let payload_ids = payload_matchers(policy.signatures()).every_signature().into_iter().map(Signature::id).collect();
+        EngineReads { run, scratch, payload_ids }
+    }
 }
 
 impl EngineReads<'_> {
@@ -103,7 +113,7 @@ impl ContentJudge for EngineReads<'_> {
         if scanned.error_besides_unchecked_merges() {
             return Some(SCAN_ERROR.to_string());
         }
-        scanned.confirmed().into_iter().next().map(|finding| finding.signature_id)
+        scanned.confirmed().into_iter().find(|finding| self.payload_ids.contains(&finding.signature_id)).map(|finding| finding.signature_id)
     }
 }
 

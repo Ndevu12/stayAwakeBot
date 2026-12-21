@@ -71,7 +71,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let options = policy.options();
     let keep: Vec<String> = options.keep_dirs.iter().cloned().collect();
     let exclude_dirs: BTreeSet<String> = options.exclude_dirs.clone();
-    let reads = EngineReads { run: &run, scratch: session.scratch() };
+    let reads = EngineReads::new(&run, session.scratch(), &policy);
     let stamp = saw_utils::local_time::iso_text(&needs.now).chars().take(19).collect::<String>().replace([':', 'T'], "-");
     let max_file_bytes = u64::try_from(options.max_file_bytes).unwrap_or(0);
     let settings_parts = SettingsParts::new(&policy, &session.home());

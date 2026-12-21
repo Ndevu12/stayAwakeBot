@@ -82,20 +82,20 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     if !scan.merges_left_unchecked.is_empty() {
         history.merges_left_unchecked = scan.merges_left_unchecked.clone();
     }
-    let mut lockfiles: Vec<SurrogateText> = checkout.report.as_ref().map(|report| report.removed_lockfiles.iter().filter_map(|path| relative(&root, path)).collect()).unwrap_or_default();
+    let mut lockfiles: Vec<std::path::PathBuf> = Vec::new();
     let mut applied: Vec<Applied> = Vec::new();
     if confirmed_base && !scan.error_besides_unchecked_merges() {
+        lockfiles.extend(checkout.report.as_ref().map(|report| report.removed_lockfiles.clone()).unwrap_or_default());
         if remove_lockfiles {
-            let removed = remove_lockfiles_of(&root, parts.keep).unwrap_or_default();
-            lockfiles.extend(removed.iter().filter_map(|path| relative(&root, path)));
+            lockfiles.extend(remove_lockfiles_of(&root, parts.keep).unwrap_or_default());
         }
-        applied.extend(lockfiles.iter().map(|path| Applied::new("remove", path, "")));
+        applied.extend(lockfiles.iter().filter_map(|path| relative(&root, path)).map(|path| Applied::new("remove", &path, "")));
     }
     let arrivals = arrivals_beside(&ArrivalsAt { git, repo, baseref, fix_branch: &wt.branch }, &checkout.cleared, &findings, &stored);
     let mut removed: Vec<SurrogateText> = checkout.cleared.clone();
-    for path in &lockfiles {
-        if !removed.contains(path) {
-            removed.push(path.clone());
+    for path in lockfiles.iter().map(|path| SurrogateText::from(path.display().to_string())) {
+        if !removed.contains(&path) {
+            removed.push(path);
         }
     }
     let seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, ..CheckoutSeen::default() };
