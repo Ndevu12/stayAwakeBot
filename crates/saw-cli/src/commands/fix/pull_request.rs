@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use saw_act::fix::{FixParts, FixVerdict, SubmitWords, build_fix, default_branch, submitted_verdict};
+use saw_act::fix::{FixParts, FixVerdict, SubmitWords, act_on, default_branch, open_fix, submitted_verdict};
 use saw_act::pull_request::{GitPublisher, Submission, open_fix_pull_requests_refusal, token_for_repository};
 use saw_git::remote::{GithubToken, fetch_origin_branch};
 use saw_platform::clock;
@@ -67,5 +67,9 @@ pub fn submitted(parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&s
     let patches_dir = PathBuf::from(PATCHES_DIR);
     let submission = Submission { fetch: &transport, publisher: &publisher, token, patches_dir: &patches_dir };
     let words = SubmitWords { review: &ReportedReview, pull_request: &ReportedPullRequest };
-    submitted_verdict(slug, build_fix(parts, repo, base), &words, &submission)
+    let built = open_fix(parts, repo, base).and_then(|fix| {
+        let scan = parts.reads.folder(fix.copy(), &repo.display().to_string());
+        act_on(parts, fix, scan)
+    });
+    submitted_verdict(slug, built, &words, &submission)
 }
