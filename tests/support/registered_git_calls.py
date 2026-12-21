@@ -49,6 +49,7 @@ REGISTERED = {
         ["rev-parse", "--show-toplevel", "--show-prefix"],
         ["rev-parse", "--path-format=absolute", "--git-path", "hooks"],
         ["symbolic-ref", "--short", "-q", "HEAD"],
+        ["symbolic-ref", "-q", "HEAD"],
         ["for-each-ref", "--format=%(push:remotename)", "--", "refs/heads/needle"],
         ["for-each-ref", "--format=%(upstream:remotename)", "--", "refs/heads/needle"],
         ["remote", "get-url", "--push", "--all", "--", "needle"],
@@ -81,6 +82,7 @@ REGISTERED = {
         ["-c", "core.commitGraph=false", "show", "-s", "--format=%H %cs", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["-c", "core.commitGraph=false", "log", "--diff-merges=first-parent", "-s", "-n5", "-Sneedle", "--format=%H %cs", "HEAD", "--"],
         ["-c", "core.commitGraph=false", "log", "-n5", "--format=%H", "--first-parent", "--"],
+        ["-c", "core.commitGraph=false", "log", "-n5", "--format=%H", "--first-parent", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["-c", "core.commitGraph=false", "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
         ["-c", "core.commitGraph=false", "log", "-1", "-s", "--format=%H %cs", "-L3,3:a.js", "HEAD", "--"],
         ["-c", "core.commitGraph=false", "log", "-1", "--format=%H %cs", "HEAD", "--"],
@@ -132,6 +134,7 @@ REGISTERED = {
         ["write-tree"],
         ["diff-tree", "--name-only", "-r", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["commit-tree", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle", "--", "0123456789abcdef0123456789abcdef01234567"],
+        ["commit-tree", "-S", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["show-ref", "--verify", "--quiet", "--", "refs/heads/"],
         ["update-ref", "--", "refs/heads/", "0123456789abcdef0123456789abcdef01234567"],
         ["diff-tree", "--stdin", "-r", "-z", "--raw", "--no-renames", "--root"],
@@ -150,6 +153,7 @@ REGISTERED = {
         ["commit", "--allow-empty", "-q", "-m", "saw signing probe", "-S"],
         ["cat-file", "commit", "0123456789abcdef0123456789abcdef01234567"],
         ["init", "-q"],
+        ["format-patch", "--stdout", "-1", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
         ["index-pack", "objects/pack/copy.pack"],
         ["-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
@@ -192,6 +196,12 @@ REGISTERED = {
     "OPERATOR_PUSH": [
         ["clone", "--depth", "50", "--no-tags", "--config", "core.hooksPath=/dev/null", "--", "https://github.com/your-org/your-repo.git",
          "/saw/saw-run-abcdefgh/a-remote-scan/tmpabcdefgh/repo"],
+        ["fetch", "--quiet", "--", "https://github.com/your-org/your-repo.git", "+refs/heads/main:refs/remotes/origin/main"],
+        ["push", "--", "https://github.com/your-org/your-repo.git", "0123456789abcdef0123456789abcdef01234567:refs/heads/saw/fix-main"],
+        ["push", "--delete", "--", "git@github.com:your-org/your-repo.git", "refs/heads/security/auto-clean"],
+        ["push", "--delete", "--", "https://github.com/your-org/your-repo.git", "refs/heads/security/auto-clean"],
+        ["ls-remote", "--heads", "--", "git@github.com:your-org/your-repo.git", "security/auto-clean*"],
+        ["ls-remote", "--heads", "--", "https://github.com/your-org/your-repo.git", "security/auto-clean*"],
     ],
     "OPERATOR_CONFIG": [
         ["config", "--global", "--list", "-z"],
@@ -215,9 +225,11 @@ REGISTERED = {
 }
 REBUILD_ONLY = {
     "UNTRUSTED": [
+        ["-c", "core.commitGraph=false", "log", "-n5", "--format=%H", "--first-parent", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff-tree", "--name-only", "-r", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["commit-tree", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle", "--", "0123456789abcdef0123456789abcdef01234567"],
+        ["commit-tree", "-S", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["show-ref", "--verify", "--quiet", "--", "refs/heads/"],
         ["update-ref", "--", "refs/heads/", "0123456789abcdef0123456789abcdef01234567"],
         ["read-tree", "--", "0123456789abcdef0123456789abcdef01234567"],

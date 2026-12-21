@@ -14,7 +14,7 @@ use crate::calls::{REV_LIST_STASH, REV_PARSE_COMMON_DIR, WORKTREE_LIST};
 use crate::own_view::OwnView;
 
 pub use counted::{commit_count, refs_under};
-pub use refs::refs_containing;
+pub use refs::{refs_containing, refs_in};
 
 /// A ref or checkout that keeps history reachable: its name and the object it points at.
 pub type Tip = (String, String);

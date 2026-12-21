@@ -1,0 +1,189 @@
+# saw fix: the fix it prepares on a local branch, or refuses, for one repository. Each row compares
+# what it says, the working copy and the origin's refs; the run's start time and the fix commit's
+# object ids and dates are set aside.
+- name: a clean repository
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a confirmed infection is prepared on a local branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a pull request asked without a credential publishes nothing
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, --pr, .], env: {GH_SECURITY_TOKEN: "", GITHUB_TOKEN: "", GH_TOKEN: ""}}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: what the fix did as JSON
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, --json, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "key:generated_at"]
+
+- name: a heuristic finding is disclosed and left alone
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", src/index.js: "const p = \"aGVsbG8=\";\neval(Buffer.from(p, \"base64\").toString());\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: uncommitted work is kept on a local branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+      - edit: {notes.txt: "my unsaved notes\n"}
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]
+
+- name: a named branch is fixed in place of the default
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, branch: develop}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, --branch, develop, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a folder that is not a repository cannot be fixed
+  folder:
+    files: {notes.txt: "hello\n"}
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder]
+  normalise: ["pattern:Security fix — \\S+"]
+
+- name: an infected project gets its fix prepared on the fix branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a prepared fix keeps uncommitted work on a local branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+      - edit: {notes.txt: "my unsaved notes\n"}
+  run: {argv: [fix, --json, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]
+
+- name: a repository that asks for signatures gets a signed fix commit
+  home:
+    signer.sh: {content: "#!/bin/sh\nfor last; do :; done\nprintf -- '-----BEGIN SSH SIGNATURE-----\\nc2lnbmVk\\n-----END SSH SIGNATURE-----\\n' > \"$last.sig\"\n", mode: 0o755}
+    .gitconfig: "[gpg \"ssh\"]\n\tprogram = {home}/signer.sh\n"
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+      - git: [config, gpg.format, ssh]
+      - git: [config, user.signingkey, "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZpeHR1cmUta2V5LWZvci1zaWduaW5nLXRlc3Rz"]
+      - git: [config, commit.gpgsign, "true"]
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a repository that asks for signatures no signer can make gets an unsigned fix commit
+  home:
+    signer.sh: {content: "#!/bin/sh\necho 'no key here' >&2\nexit 1\n", mode: 0o755}
+    .gitconfig: "[gpg \"ssh\"]\n\tprogram = {home}/signer.sh\n"
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+      - git: [config, gpg.format, ssh]
+      - git: [config, user.signingkey, "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZpeHR1cmUta2V5LWZvci1zaWduaW5nLXRlc3Rz"]
+      - git: [config, commit.gpgsign, "true"]
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a payload in the hooks a repository's git settings name is taken out
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", .githooks/pre-commit: {content: "{sample:postcss.config.mjs}", mode: 0o755}}}
+      - clone: true
+      - git: [config, core.hooksPath, .githooks]
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a payload smuggled in by a merge is left for review
+  known_difference: the last scan of the fix copy reads it as a plain folder, and reading it as the repository adds the repository's own hook settings, so the merge is listed after the file left for review
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, branch: side}
+      - {in: origin, commit: {side.txt: "side\n"}}
+      - {in: origin, switch: main}
+      - {in: origin, commit: {main.txt: "main\n"}}
+      - {in: origin, git: [merge, -q, --no-ff, --no-commit, side]}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a copy an older fix kept is removed once its fix is committed
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, commit: {README.md: "hello again\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+      - edit: {.saw/rollback/README.md: "hello\n"}
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a file added beside a payload is named for review
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}", src/helper.js: "module.exports = 1;\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a terminal fixing two branches at once shows the live board and each branch's line
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - {in: origin, branch: other}
+      - {in: origin, switch: main}
+      - clone: true
+  run: {argv: [fix, -j, "2", --branch, main, --branch, other, .], tty: true, stdin: ""}
+  compare: [output, stderr, exit, folder, origin]
+  known_difference: the Rust build fixes repositories one at a time; main runs `-j` workers in parallel
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", 'pattern:[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]', 'pattern:(?<= running) · \d+s',
+              'pattern:\[[12]/2\](?= \[)', 'pattern:(?<=\]  <root>/folder@)(?:main|other)']

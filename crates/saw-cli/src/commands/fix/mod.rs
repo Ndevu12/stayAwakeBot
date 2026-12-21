@@ -1,4 +1,22 @@
-//! `saw fix`: the command line it accepts.
+//! `saw fix`: the command line it accepts, and the run that prepares each repository's fix.
+
+mod choices_made;
+mod json_question_shapes;
+pub mod json_questions;
+mod pull_request;
+mod pull_request_text;
+pub mod question_render;
+mod remote;
+mod review_text;
+mod run;
+mod services;
+mod supplied_file;
+pub mod terminal_questions;
+
+pub use remote::fix_remote;
+pub use run::{FixRun, run};
+pub(crate) use pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token};
+pub(crate) use services::{ErrorLines, planned_repositories};
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;

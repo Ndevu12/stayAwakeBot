@@ -10,12 +10,11 @@ use saw_utils::data_value::{Shared, Value};
 
 use super::local::Scanned;
 use super::progress::{RunProgress, remote_scans_told};
+use crate::commands::remote_sweep::NONE_RESOLVED;
 use crate::commands::remote_targets::{NamedOnLine, remote_scope, resolved_repositories};
 use super::run::{REFUSED, ScanRun};
 use crate::arguments::Parsed;
 
-/// What main says when a remote run resolves no repository.
-const NONE_RESOLVED: &str = "No GitHub repositories resolved. Name targets with `--user U` / `--org O` / `owner/repo`, set `targets.github` in the config, or authenticate (`gh auth login` or GH_SECURITY_TOKEN) to act on your own repos.";
 
 /// What main refuses a remote run that reads history with.
 pub(super) const NO_REMOTE_HISTORY: &str = "error: --history reads a full local repository; a remote target is fetched shallow, so its history is not there to read. Clone it and scan the clone.";

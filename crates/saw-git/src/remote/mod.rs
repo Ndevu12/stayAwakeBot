@@ -1,7 +1,12 @@
-//! Clones a GitHub repository the way main reaches one: over HTTPS, then over SSH, the transport
-//! that last reached the repository tried first.
+//! Clones a GitHub repository and lists its branches the way main reaches one: over HTTPS, then over
+//! SSH, the transport that last reached the repository tried first.
 
+mod fetch_default;
+mod github_branches;
 mod https;
+mod origin_address;
+mod origin_branches;
+mod push;
 mod ssh;
 
 use std::collections::BTreeMap;
@@ -13,10 +18,16 @@ use std::time::Duration;
 
 use saw_platform::programs::Finished;
 
+pub use fetch_default::fetch_origin_branch;
+pub use origin_address::{origin_address, origin_push_address, reachable_address};
+pub use origin_branches::{delete_origin_branch, origin_branches_starting};
 pub use https::{HTTPS_VARIABLES, clone_url, https_settings};
+pub use push::{PUSH_TIME_LIMIT, branch_patch, push_branch};
 pub use ssh::{SSH_COMMAND, ssh_url, ssh_variables};
 
-use crate::calls::CLONE_GITHUB;
+use saw_utils::program_text::decoded_text;
+
+use crate::calls::{CLONE_GITHUB, LS_REMOTE_GITHUB_HEADS};
 use crate::saw_settings::SawSettings;
 use crate::{Git, GitError, Request};
 
@@ -118,6 +129,32 @@ impl<'a> GithubCloner<'a> {
 
     /// Clone over one transport. Tell whether git ran and succeeded.
     fn attempt(&self, transport: Transport, slug: &str, depth: i64, destination: &Path) -> bool {
+        let (url, env, settings) = self.reach(transport, slug);
+        let depth = depth.to_string();
+        let call = CLONE_GITHUB.with_bytes(&[depth.as_bytes(), url.as_bytes(), destination.as_os_str().as_encoded_bytes()]);
+        let request = Request { env: Some(&env), saw_settings: settings.as_ref(), timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
+        self.runner.run(&request).is_ok_and(|done| done.succeeded())
+    }
+
+    /// List a repository's branches whose names start with the prefix, sorted, over each transport in
+    /// turn with the one that last reached it first, or none when no transport could.
+    pub fn branches_starting(&self, slug: &str, prefix: &str) -> Option<Vec<String>> {
+        for transport in self.order(slug) {
+            let (url, env, settings) = self.reach(transport, slug);
+            let call = LS_REMOTE_GITHUB_HEADS.with(&[&url, &format!("{prefix}*")]);
+            let request = Request { env: Some(&env), saw_settings: settings.as_ref(), timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
+            let Some(done) = self.runner.run(&request).ok().filter(Finished::succeeded) else { continue };
+            self.reached.lock().expect("the transports are never poisoned").insert(slug.to_string(), transport);
+            let mut names: Vec<String> = decoded_text(&done.stdout).lines().filter_map(|line| line.split_once("refs/heads/").map(|(_, name)| name.trim().to_string())).collect();
+            names.sort();
+            names.dedup();
+            return Some(names);
+        }
+        None
+    }
+
+    /// Give a repository's address over one transport, the variables git reaches it with, and the settings HTTPS carries the token in.
+    fn reach(&self, transport: Transport, slug: &str) -> (String, BTreeMap<OsString, OsString>, Option<SawSettings>) {
         let inherited = self.runner.inherited();
         let (url, added, settings): (String, Vec<(OsString, OsString)>, Option<SawSettings>) = match transport {
             Transport::Https => {
@@ -129,9 +166,6 @@ impl<'a> GithubCloner<'a> {
         };
         let mut env = inherited.clone();
         env.extend(added);
-        let depth = depth.to_string();
-        let call = CLONE_GITHUB.with_bytes(&[depth.as_bytes(), url.as_bytes(), destination.as_os_str().as_encoded_bytes()]);
-        let request = Request { env: Some(&env), saw_settings: settings.as_ref(), timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
-        self.runner.run(&request).is_ok_and(|done| done.succeeded())
+        (url, env, settings)
     }
 }

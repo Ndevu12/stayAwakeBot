@@ -81,6 +81,8 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "guard" => Some(run_guard(parsed)),
         "mcp" => Some(mcp::answer_on_standard_streams()),
         "scan" => Some(run_scan(parsed)),
+        "fix" => Some(run_with_fix_needs("fix", |needs| commands::fix::run(parsed, needs))),
+        "discard" => Some(run_with_fix_needs("discard", |needs| commands::discard::run(parsed, needs))),
         "harden" => run_harden(parsed),
         "govern" if parsed.text("govern_action") == Some("classify") => Some(run_govern_classify(parsed)),
         "govern" => commands::govern::run(parsed),
@@ -250,7 +252,20 @@ fn run_harden(parsed: &Parsed) -> Option<ExitCode> {
     harden::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()).map(ExitCode::from)
 }
 
-/// Run a `saw scan` command line with the system's environment and clock.
+/// Run a `saw fix` or `saw discard` command line with the system's environment, clock and auditors.
+fn run_with_fix_needs(command: &str, run: impl FnOnce(&commands::fix::FixRun<'_>) -> u8) -> ExitCode {
+    let environment = Environment::from_process();
+    let now = match clock::now() {
+        Ok(now) => now,
+        Err(error) => {
+            eprintln!("saw {command}: the command did not complete. OSError: {error}");
+            return ExitCode::from(DID_NOT_RUN);
+        }
+    };
+    let auditors = Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT));
+    ExitCode::from(run(&commands::fix::FixRun { environment: &environment, now, auditors }))
+}
+
 fn run_scan(parsed: &Parsed) -> ExitCode {
     ExitCode::from(scan::scanned_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
 }

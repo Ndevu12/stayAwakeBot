@@ -1,6 +1,46 @@
-//! The pieces of `saw fix` that act: the branch it commits to and the arrival record it keeps.
+//! What one `saw fix` run established for one repository and the pieces that act on it: its verdict, the lines and record it renders to, what the history still stores, the branch it commits to and the arrival record it keeps.
 
 pub mod arrival_decisions;
+pub mod arrival_questions;
 pub mod arrival_record;
+mod arrivals_asked;
+mod arrivals_beside;
+mod arrivals_taken_out;
+mod arrivals_for_fix;
+mod base_history;
 pub mod branches;
+mod build;
+mod build_parts;
+mod checkout_grade;
+mod dependency_chooser;
+mod discarded;
+mod engine_reads;
+mod evil_merge;
+mod fix_checkout;
+mod held;
+mod opened;
+mod origin_copies;
+mod prepare;
+mod recovery;
 mod record_files;
+mod remediation_record;
+mod submitted;
+mod verdict;
+mod verdict_lines;
+
+pub use build::{FixParts, act_on};
+pub use opened::{OpenedFix, open_fix};
+pub use dependency_chooser::DependencyChooser;
+pub use discarded::{DiscardedBranches, OriginCopies, discard_fix_branches};
+pub use origin_copies::OriginRemoteCopies;
+pub use build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped};
+pub use engine_reads::{EngineReads, FixEngine, FolderScan, SettingsParts, signature_parts};
+pub use fix_checkout::{default_branch, ref_exists};
+pub use prepare::{Destination, ReviewText, prepared_verdict};
+pub use arrivals_for_fix::{ArrivalAnswers, confirmed_versions, delivered_holds, settled_arrivals};
+pub use checkout_grade::checkout_of;
+pub use held::{ExactVersions, StoredJudge, history_holds, versions_held};
+pub use remediation_record::remediation_record;
+pub use submitted::{PullRequestText, ShowStep, SubmitWords, submitted_verdict};
+pub use verdict::{Arrivals, BaseFix, BaseState, Checkout, CheckoutDetail, FixVerdict, History, HistoryHold, HoldPlace, Remedy, TakenOut};
+pub use verdict_lines::{KEPT_PACKAGES_SHOWN, checkout_clauses, checkout_sentence, render_fix_verdict};
