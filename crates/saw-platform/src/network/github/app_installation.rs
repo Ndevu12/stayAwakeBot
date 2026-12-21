@@ -160,7 +160,7 @@ pub(crate) fn raw_variable(env: &Environment, name: &str) -> Option<String> {
 
 /// Read one field of the App's file. Takes the environment and the field. Returns its value, none
 /// when the file or the field is missing, or why the file could not be read as text.
-fn config_value(env: &Environment, field: &str) -> Result<Option<Value>, AppFailure> {
+pub(crate) fn config_value(env: &Environment, field: &str) -> Result<Option<Value>, AppFailure> {
     Ok(load_config(env)?.and_then(|config| config.get(field)).filter(Value::is_truthy))
 }
 
