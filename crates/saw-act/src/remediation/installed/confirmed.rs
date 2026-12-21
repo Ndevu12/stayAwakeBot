@@ -1,0 +1,173 @@
+//! Deletes what a confirmed infection leaves installed in a checkout: its trees, builds and lockfiles.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use saw_engine::examiner::folder::Folder;
+use saw_engine::policy::ScanOptions;
+use saw_platform::env::{BUILDKITE, CIRCLECI, Environment, GITHUB_ACTIONS, GITLAB_CI, RUNNER_OS};
+use saw_platform::files::presence::is_link;
+use saw_platform::files::{is_safe_write_target, path_of_text};
+use saw_platform::sandbox::paths::real_path_or_as_written;
+
+use super::Report;
+use super::kept::{holds_a_kept_path, kept_by_operator, kept_paths, unmatched_keep};
+use super::removal::{
+    build_output_dirs, derived_paths, remove_derived, remove_generated, still_there,
+};
+
+/// The lockfiles a package manager writes.
+const LOCKFILES: [&str; 7] = [
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lock",
+    "bun.lockb",
+    "deno.lock",
+];
+
+/// Tell whether this process runs on a CI runner, where the lockfile stays.
+pub fn lockfile_stays(env: &Environment) -> bool {
+    env.is_ci() || env.any_set(&[GITHUB_ACTIONS, GITLAB_CI, CIRCLECI, BUILDKITE, RUNNER_OS])
+}
+
+/// Remove the installed trees, generated outputs and lockfiles of a confirmed infection.
+pub fn remove_installed(
+    root: &Path,
+    remove_lockfiles: bool,
+    lockfile_root: Option<&Path>,
+    keep: &[String],
+) -> io::Result<Report> {
+    remove_confirmed(root, keep, remove_lockfiles, lockfile_root)
+}
+
+/// Delete what a confirmed infection leaves inside a checkout, each generated tree whole and nothing copied aside.
+pub fn remove_confirmed(
+    root: &Path,
+    keep: &[String],
+    remove_lockfiles: bool,
+    lockfile_root: Option<&Path>,
+) -> io::Result<Report> {
+    let mut report = Report::default();
+    if !root.is_dir() {
+        return Ok(report);
+    }
+    report.operator_kept = kept_paths(root, keep)
+        .iter()
+        .filter(|kept| kept.is_dir())
+        .map(|kept| shown_relative(kept, root))
+        .collect();
+    report.keep_unmatched = unmatched_keep(root, keep);
+    let mut unreadable = Vec::new();
+    for path in derived_paths(root, &mut unreadable, keep) {
+        if holds_a_kept_path(&path, root, keep) {
+            let mut left = Vec::new();
+            remove_generated(&path, root, &[], keep, None, Some(&mut left))?;
+            report.removed_trees += usize::from(left.is_empty());
+            report.not_removed.extend(left);
+        } else if remove_derived(&path, root)? {
+            report.removed_trees += 1;
+        } else if still_there(&path) {
+            report.not_removed.push(path);
+        }
+    }
+    report.unreadable.extend(unreadable);
+    for build in build_output_dirs(root, keep) {
+        if remove_generated(&build, root, &[], keep, None, None)? {
+            report.removed_builds.push(
+                build
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        } else if still_there(&build) {
+            report.not_removed.push(build);
+        }
+    }
+    if remove_lockfiles {
+        report.removed_lockfiles =
+            remove_lockfiles_from(root, lockfile_root.unwrap_or(root), keep)?;
+    }
+    Ok(report)
+}
+
+/// Delete the lockfiles a tree carries, leaving the kept folders.
+pub fn remove_lockfiles_of(tree: &Path, keep: &[String]) -> io::Result<Vec<PathBuf>> {
+    remove_lockfiles_from(tree, tree, keep)
+}
+
+/// List the lockfiles a checkout carries that a write may reach, without reading any of them.
+pub fn lockfiles_under(root: &Path) -> Vec<PathBuf> {
+    let folder = Folder::new(
+        root.to_path_buf(),
+        root.to_string_lossy().into_owned(),
+        None,
+        &ScanOptions::default(),
+    );
+    let mut found: Vec<PathBuf> = Vec::new();
+    for name in folder.files() {
+        let Some(path) = path_of_text(name.exact()).map(|relative| root.join(relative)) else {
+            continue;
+        };
+        let lockfile = path
+            .file_name()
+            .is_some_and(|file| LOCKFILES.iter().any(|known| file == *known));
+        if !lockfile
+            || is_link(&path)
+            || !path.is_file()
+            || !is_safe_write_target(&path, root)
+            || found.contains(&path)
+        {
+            continue;
+        }
+        found.push(path);
+    }
+    found
+}
+
+/// Delete each lockfile `proof` carries, there and at the same place under `root`, leaving the kept folders.
+fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[String]) -> io::Result<Vec<PathBuf>> {
+    let mut removed = Vec::new();
+    for lockfile in lockfiles_under(proof) {
+        let same_place = match relative_resolved(&lockfile, proof) {
+            Some(relative) => root.join(relative),
+            None => root.join(lockfile.file_name().unwrap_or_default()),
+        };
+        let mut places = vec![lockfile.clone()];
+        if same_place != lockfile {
+            places.push(same_place);
+        }
+        for live in places {
+            if !live.is_file() || is_link(&live) || kept_by_operator(&live, root, keep) {
+                continue;
+            }
+            if !is_safe_write_target(&live, if live != lockfile { root } else { proof }) {
+                continue;
+            }
+            fs::remove_file(&live)?;
+            removed.push(live);
+        }
+    }
+    Ok(removed)
+}
+
+/// Give a path relative to the root, both with their links followed, or None when it lies elsewhere.
+fn relative_resolved(path: &Path, root: &Path) -> Option<PathBuf> {
+    real_path_or_as_written(path)
+        .strip_prefix(real_path_or_as_written(root))
+        .ok()
+        .map(Path::to_path_buf)
+}
+
+/// Show a kept folder relative to the root, or whole when it lies elsewhere.
+fn shown_relative(path: &Path, root: &Path) -> String {
+    let relative = relative_resolved(path, root).unwrap_or_else(|| path.to_path_buf());
+    if relative.as_os_str().is_empty() {
+        ".".to_string()
+    } else {
+        relative.to_string_lossy().into_owned()
+    }
+}
