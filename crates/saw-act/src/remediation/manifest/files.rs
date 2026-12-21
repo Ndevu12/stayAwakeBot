@@ -5,7 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_detect::dependencies::installed::layout::in_kept_copies;
-use saw_platform::files::is_safe_write_target;
+use saw_platform::files::{is_safe_write_target, path_of_text, path_text};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{MANIFEST, MAX_MANIFEST_BYTES, drop_from_manifest};
 
@@ -46,8 +47,8 @@ pub fn manifests(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Give a manifest's text without the names, computed without writing, None when it cannot be rewritten exactly.
-pub fn proposed_text(root: &Path, relative: &str, names: &BTreeSet<String>) -> Option<String> {
-    let path = root.join(relative);
+pub fn proposed_text(root: &Path, relative: &SurrogateText, names: &BTreeSet<SurrogateText>) -> Option<String> {
+    let path = root.join(path_of_text(relative)?);
     if names.is_empty() || !is_safe_write_target(&path, root) {
         return None;
     }
@@ -57,20 +58,16 @@ pub fn proposed_text(root: &Path, relative: &str, names: &BTreeSet<String>) -> O
 /// Remove the names from the manifests under a checkout, limited per manifest by `within`, giving those rewritten.
 pub fn drop_dependencies(
     root: &Path,
-    names: &BTreeSet<String>,
-    within: Option<&BTreeMap<String, BTreeSet<String>>>,
-) -> Vec<String> {
+    names: &BTreeSet<SurrogateText>,
+    within: Option<&BTreeMap<SurrogateText, BTreeSet<SurrogateText>>>,
+) -> Vec<SurrogateText> {
     let mut rewritten = Vec::new();
     if names.is_empty() {
         return rewritten;
     }
     for path in manifests(root) {
-        let relative = path
-            .strip_prefix(root)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .into_owned();
-        let here: BTreeSet<String> = match within {
+        let relative = path_text(path.strip_prefix(root).unwrap_or(&path));
+        let here: BTreeSet<SurrogateText> = match within {
             None => names.clone(),
             Some(within) => within
                 .get(&relative)

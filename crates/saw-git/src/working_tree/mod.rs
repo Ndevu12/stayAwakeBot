@@ -10,6 +10,7 @@ pub(crate) mod operator_files;
 pub mod prepared_move;
 pub mod saved_branch;
 pub(crate) mod recorded;
+pub mod stored_files;
 pub mod uncommitted;
 pub mod write_files;
 

@@ -8,8 +8,10 @@ use saw_engine::examiner::folder::Folder;
 use saw_engine::policy::ScanOptions;
 use saw_platform::env::{BUILDKITE, CIRCLECI, Environment, GITHUB_ACTIONS, GITLAB_CI, RUNNER_OS};
 use saw_platform::files::presence::is_link;
-use saw_platform::files::{is_safe_write_target, path_of_text};
+use saw_platform::files::{is_safe_write_target, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path_or_as_written;
+
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::Report;
 use super::kept::{holds_a_kept_path, kept_by_operator, kept_paths, unmatched_keep};
@@ -38,7 +40,7 @@ pub fn remove_installed(
     root: &Path,
     remove_lockfiles: bool,
     lockfile_root: Option<&Path>,
-    keep: &[String],
+    keep: &[SurrogateText],
 ) -> io::Result<Report> {
     remove_confirmed(root, keep, remove_lockfiles, lockfile_root)
 }
@@ -46,7 +48,7 @@ pub fn remove_installed(
 /// Delete what a confirmed infection leaves inside a checkout, each generated tree whole and nothing copied aside.
 pub fn remove_confirmed(
     root: &Path,
-    keep: &[String],
+    keep: &[SurrogateText],
     remove_lockfiles: bool,
     lockfile_root: Option<&Path>,
 ) -> io::Result<Report> {
@@ -95,7 +97,7 @@ pub fn remove_confirmed(
 }
 
 /// Delete the lockfiles a tree carries, leaving the kept folders.
-pub fn remove_lockfiles_of(tree: &Path, keep: &[String]) -> io::Result<Vec<PathBuf>> {
+pub fn remove_lockfiles_of(tree: &Path, keep: &[SurrogateText]) -> io::Result<Vec<PathBuf>> {
     remove_lockfiles_from(tree, tree, keep)
 }
 
@@ -129,7 +131,7 @@ pub fn lockfiles_under(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Delete each lockfile `proof` carries, there and at the same place under `root`, leaving the kept folders.
-fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[String]) -> io::Result<Vec<PathBuf>> {
+fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[SurrogateText]) -> io::Result<Vec<PathBuf>> {
     let mut removed = Vec::new();
     for lockfile in lockfiles_under(proof) {
         let same_place = match relative_resolved(&lockfile, proof) {
@@ -163,11 +165,7 @@ fn relative_resolved(path: &Path, root: &Path) -> Option<PathBuf> {
 }
 
 /// Show a kept folder relative to the root, or whole when it lies elsewhere.
-fn shown_relative(path: &Path, root: &Path) -> String {
+fn shown_relative(path: &Path, root: &Path) -> SurrogateText {
     let relative = relative_resolved(path, root).unwrap_or_else(|| path.to_path_buf());
-    if relative.as_os_str().is_empty() {
-        ".".to_string()
-    } else {
-        relative.to_string_lossy().into_owned()
-    }
+    if relative.as_os_str().is_empty() { SurrogateText::from(".") } else { path_text(&relative) }
 }

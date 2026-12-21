@@ -9,12 +9,17 @@ use saw_act::remediation::manifest::{
 };
 use saw_model::finding::Finding;
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const MANIFEST: &str =
     "{\n  \"dependencies\": {\n    \"left\": \"1\",\n    \"evil\": \"^1.0.0\"\n  }\n}\n";
 
-fn names(given: &[&str]) -> BTreeSet<String> {
-    given.iter().map(|name| name.to_string()).collect()
+fn names(given: &[&str]) -> BTreeSet<SurrogateText> {
+    given.iter().map(|name| SurrogateText::from(*name)).collect()
+}
+
+fn texts(given: &[&str]) -> Vec<SurrogateText> {
+    given.iter().map(|name| SurrogateText::from(*name)).collect()
 }
 
 fn malicious(path: &str, name: &str, package: &str) -> Finding {
@@ -62,29 +67,25 @@ fn the_manifests_declaring_a_chosen_package_are_rewritten_and_cleared() {
         malicious("a/package.json", "evil", "evil@2.0.0"),
     ];
     let declared = declared_malicious(&findings);
-    assert_eq!(declared["evil"].versions, ["1.0.0", "2.0.0"]);
+    assert_eq!(declared[&SurrogateText::from("evil")].versions, ["1.0.0", "2.0.0"]);
     let within = dropping(&findings, &names(&["evil"]));
     assert_eq!(
-        within.keys().collect::<Vec<_>>(),
-        ["a/package.json", "package.json"]
+        within.keys().cloned().collect::<Vec<_>>(), texts(&["a/package.json", "package.json"])
     );
-    let only_top: BTreeMap<String, BTreeSet<String>> =
-        BTreeMap::from([("package.json".to_string(), names(&["evil"]))]);
-    assert!(proposed_text(&root, "package.json", &names(&["evil"])).is_some());
+    let only_top: BTreeMap<SurrogateText, BTreeSet<SurrogateText>> = BTreeMap::from([("package.json".into(), names(&["evil"]))]);
+    assert!(proposed_text(&root, &"package.json".into(), &names(&["evil"])).is_some());
     let rewritten = drop_dependencies(&root, &names(&["evil"]), Some(&only_top));
-    assert_eq!(rewritten, ["package.json"]);
+    assert_eq!(rewritten, texts(&["package.json"]));
     assert!(
         fs::read_to_string(root.join("a/package.json"))
             .unwrap()
             .contains("evil")
     );
     assert_eq!(
-        manifests_cleared(&root, &findings, &rewritten),
-        ["package.json"]
+        manifests_cleared(&root, &findings, &rewritten), texts(&["package.json"])
     );
     assert_eq!(
-        drop_dependencies(&root, &names(&["evil"]), None),
-        ["a/package.json"]
+        drop_dependencies(&root, &names(&["evil"]), None), texts(&["a/package.json"])
     );
     assert!(
         fs::read_to_string(root.join("node_modules/evil/package.json"))
@@ -101,7 +102,7 @@ fn a_linked_manifest_is_never_rewritten() {
     let outside = sandbox.file("outside.json", MANIFEST.as_bytes()).unwrap();
     std::os::unix::fs::symlink(&outside, root.join("package.json")).unwrap();
     assert_eq!(
-        proposed_text(&root, "package.json", &names(&["evil"])),
+        proposed_text(&root, &"package.json".into(), &names(&["evil"])),
         None
     );
     assert!(drop_dependencies(&root, &names(&["evil"]), None).is_empty());

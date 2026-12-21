@@ -4,7 +4,7 @@ use super::Slot::{
     AbsolutePath, Count, DiffFilter, GitPathName, GithubRepository, LineRange, ObjectFormat, ObjectId, Pattern, RefPattern, Revision,
     RunFolderPath, ScopeFileVariable, SettingName, Text,
 };
-use super::Word::{AsTyped, Each, Fixed, Joined, Value};
+use super::Word::{AsTyped, Each, EachAfter, Fixed, Joined, Value};
 use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
@@ -290,6 +290,8 @@ registered! {
     REV_PARSE_IN_GIT_DIR = untrusted("rev-parse", &[Fixed("--is-inside-git-dir")]);
     /// Read the folder a repository's settings name for its hooks.
     CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
+    /// Read one boolean setting from a repository's settings.
+    CONFIG_REPOSITORY_BOOLEAN = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]).reading_settings();
     /// Read one of the operator's settings from the global settings file alone.
     CONFIG_GLOBAL_VALUE = operator_config("config", &[Fixed("--global"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
     /// Set one of the operator's global settings.
@@ -545,10 +547,6 @@ registered! {
     WRITE_TREE = untrusted("write-tree", &[]);
     /// List every path that differs between two trees.
     DIFF_TREE_NAMES = untrusted("diff-tree", &[Fixed("--name-only"), Fixed("-r"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
-    /// Read the name a repository's commits are made under.
-    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("--"), Fixed("user.name")]).reading_settings();
-    /// Read the email a repository's commits are made under.
-    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("--"), Fixed("user.email")]).reading_settings();
     /// Make a commit of a tree on one parent.
     COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
     /// Ask whether a ref exists.
@@ -585,6 +583,16 @@ registered! {
     DIFF_NAMES_OF_A_COMMIT = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// List every path a commit records.
     LS_TREE_NAMES_OF_A_COMMIT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Value(ObjectId), Fixed("--")]);
+    /// Read the committer's name every scope of the repository's settings gives.
+    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("user.name")]).reading_settings();
+    /// Read the committer's email every scope of the repository's settings gives.
+    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("user.email")]).reading_settings();
+    /// Read a commit's raw headers and message.
+    CAT_FILE_COMMIT = untrusted("cat-file", &[Fixed("commit"), Value(ObjectId)]);
+    /// Write a signed commit of a tree on its parents, its message read from a file.
+    COMMIT_TREE_SIGNED = untrusted("commit-tree", &[Fixed("-S"), Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
+    /// Write an unsigned commit of a tree on its parents, its message read from a file.
+    COMMIT_TREE_UNSIGNED = untrusted("commit-tree", &[Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
     /// Name the type of each object on the input.
     CAT_FILE_OBJECT_TYPES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype)")]).fed(Feed::ObjectIds);
     /// Name where a repository keeps the state of each operation git can leave in progress.
