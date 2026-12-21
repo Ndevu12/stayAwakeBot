@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use saw_engine::judge::KeptCopy;
+use saw_git::working_tree::passes_through_a_link as linked_folder_between;
 
 use super::changes::{ROLLBACK_DIR, SAW_DIR};
 
@@ -26,18 +27,9 @@ pub fn remove_fixed(root: &Path, proven: ProvenCopies<'_>) -> (Vec<String>, Vec<
     (removed, left)
 }
 
-/// Tell whether a folder between the root and a path is a link.
+/// Tell whether a folder between the root and a path is a link, yes for a path outside the root.
 fn passes_through_a_link(root: &Path, path: &Path) -> bool {
-    let Ok(within) = path.strip_prefix(root) else { return true };
-    let mut at = root.to_path_buf();
-    let parts: Vec<_> = within.components().collect();
-    for part in parts.iter().take(parts.len().saturating_sub(1)) {
-        at.push(part);
-        if fs::symlink_metadata(&at).is_ok_and(|meta| meta.file_type().is_symlink()) {
-            return true;
-        }
-    }
-    false
+    path.strip_prefix(root).map_or(true, |within| linked_folder_between(root, within))
 }
 
 /// Remove the rollback folder's empty folders, then it and saw's own folder when empty.
