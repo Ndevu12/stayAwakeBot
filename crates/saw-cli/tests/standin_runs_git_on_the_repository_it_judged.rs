@@ -13,7 +13,7 @@ use std::thread;
 
 use saw_platform::sandbox::Isolated;
 use support::kept::Home;
-use support::{linked_as, run_in, variable, Output};
+use support::{linked_as, linked_asking_a_saw_program_as, run_in, variable, Output};
 
 const RUNS: usize = 300;
 const READS: [&[&str]; 6] = [
@@ -28,7 +28,7 @@ const READS: [&[&str]; 6] = [
 /// Require the same exit code and output from git through the stand-in and the real git in a folder.
 fn same_as_git(home: &Home, folder: &Path, args: &[&str]) {
     let real = run_in(&home.git, args, folder, &home.variables());
-    let through = home.standin(folder, args);
+    let through = home.standin_letting_it_run(folder, args);
     let shown = |out: &support::Output| String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!((through.code, shown(&through)), (real.code, shown(&real)), "git {args:?} in {}: {}", folder.display(), through.said());
 }
@@ -116,10 +116,10 @@ fn init_and_clone_make_the_repository_they_name_as_git_does() {
     let outside = home.dir.join("outside");
     fs::create_dir_all(&outside).unwrap();
     for (folder, made) in [(outside.clone(), outside.join("fresh")), (repo.clone(), repo.join("inner"))] {
-        let done = home.standin(&folder, &["init", "-q", made.file_name().unwrap().to_str().unwrap()]);
+        let done = home.standin_letting_it_run(&folder, &["init", "-q", made.file_name().unwrap().to_str().unwrap()]);
         assert!(done.success() && made.join(".git/HEAD").is_file(), "{}: {}", made.display(), done.said());
     }
-    let done = home.standin(&outside, &["clone", "-q", "../repo", "copy"]);
+    let done = home.standin_letting_it_run(&outside, &["clone", "-q", "../repo", "copy"]);
     assert!(done.success(), "{}", done.said());
     same_as_git(&home, &outside.join("copy"), &["log", "--oneline"]);
 }
@@ -156,7 +156,7 @@ fn a_command_the_standin_cannot_pin_runs_kept_settings_never_and_stripped_ones_a
         }
         symlink(".git", repo.join("-C")).unwrap();
         fs::write(repo.join("a"), "changed\n").unwrap();
-        let done = home.standin(&repo, &unpinned);
+        let done = home.standin_letting_it_run(&repo, &unpinned);
         assert_eq!(home.ran(), "", "{name}: a hook ran for a command the stand-in could not pin: {}", done.said());
         assert_eq!(done.success(), !kept, "{name}: {}", done.said());
         if kept {
@@ -234,7 +234,7 @@ fn standin_with(home: &Home, folder: &Path, args: &[&str], more: &[(&str, &str)]
     variables.extend(more.iter().map(|(name, value)| variable(name, value)));
     variables.extend([variable("SAW_REAL_GIT", real), variable("SAW_BIN", home.dir.join("fake-saw")),
                       variable("SAW_GOVERN_HOLDING", home.dir.join("holding"))]);
-    run_in(&linked_as(&home.sandbox, "git"), args, folder, &variables)
+    run_in(&linked_asking_a_saw_program_as(&home.sandbox, "git"), args, folder, &variables)
 }
 
 #[test]
@@ -276,7 +276,7 @@ fn an_alias_to_status_runs_stripped_and_an_alias_to_config_prints_what_git_print
     let repo = unkept_with_alias(&home);
     home.real(&repo, &["config", "alias.s", "status --porcelain"]);
     fs::write(repo.join("new"), "new\n").unwrap();
-    let done = home.standin(&repo, &["s"]);
+    let done = home.standin_letting_it_run(&repo, &["s"]);
     let real = run_in(&home.git, &["-c", "core.fsmonitor=", "s"], &repo, &home.variables());
     assert_eq!((done.code, &done.stdout), (real.code, &real.stdout), "{}", done.said());
     assert_eq!(home.ran(), "", "the fsmonitor of a repository not kept ran");
@@ -307,7 +307,7 @@ fn an_alias_that_gives_git_options_runs_no_program_of_a_repository_not_kept() {
     fs::write(&file, format!("[alias]\n\tx = -c core.fsmonitor={} status\n", marker.display())).unwrap();
     home.real(&included, &["config", "include.path", &file.display().to_string()]);
     for (repo, alias) in [(&direct, "x"), (&nested, "p"), (&included, "x")] {
-        let done = home.standin(repo, &[alias, "--porcelain"]);
+        let done = home.standin_letting_it_run(repo, &[alias, "--porcelain"]);
         assert_eq!(home.ran(), "", "{}: the alias's program ran: {}", repo.display(), done.said());
     }
 }
@@ -319,6 +319,6 @@ fn a_kept_repositorys_alias_that_gives_git_options_runs_as_git_does() {
     home.keep(&repo);
     let real = run_in(&home.git, &["x", "--porcelain"], &repo, &home.variables());
     let plain = home.ran();
-    let done = home.standin(&repo, &["x", "--porcelain"]);
+    let done = home.standin_letting_it_run(&repo, &["x", "--porcelain"]);
     assert_eq!((done.code, &done.stdout, home.ran()), (real.code, &real.stdout, plain), "{}", done.said());
 }
