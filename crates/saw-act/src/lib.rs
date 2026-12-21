@@ -13,6 +13,7 @@ pub mod live_code_stop;
 mod marked_name;
 mod pass_stopped;
 #[cfg(unix)]
+pub mod remediation;
 pub mod remove_kit;
 
 pub use pass_stopped::PassStopped;

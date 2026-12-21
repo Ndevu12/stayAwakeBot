@@ -1,0 +1,229 @@
+//! The git a local branch of the operator's uncommitted work is built with, through an index of saw's own.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::Path;
+
+use saw_platform::programs::Finished;
+use saw_utils::program_text::decoded_text;
+
+use crate::calls::{
+    COMMIT_TREE_ON_A_PARENT, CONFIG_USER_EMAIL, CONFIG_USER_NAME, DIFF_TREE_NAMES,
+    HASH_OBJECT_STORED, LS_FILES_AT, READ_TREE_OF_A_COMMIT, REV_PARSE_REVISION, SHOW_REF_EXISTS,
+    UPDATE_INDEX_ENTRIES, UPDATE_REF_TO, WRITE_TREE,
+};
+use crate::{Call, Git, Request};
+
+/// Run one call in a repository with paths, input and an environment, None when it could not run.
+fn finished(
+    git: &Git,
+    repo: &Path,
+    call: Call,
+    paths: Vec<Vec<u8>>,
+    stdin: Option<Vec<u8>>,
+    env: Option<&BTreeMap<OsString, OsString>>,
+) -> Option<Finished> {
+    let mut request = Request::new(Some(repo), call);
+    request.paths = paths;
+    request.stdin = stdin;
+    request.env = env;
+    git.run(&request).ok()
+}
+
+/// Read the output of a call that succeeded.
+fn succeeded(done: Option<Finished>) -> Option<Vec<u8>> {
+    done.filter(Finished::succeeded).map(|done| done.stdout)
+}
+
+/// An index file of saw's own, which a branch is staged in without touching the operator's.
+pub struct PrivateIndex<'a> {
+    git: &'a Git,
+    repo: &'a Path,
+    env: BTreeMap<OsString, OsString>,
+}
+
+impl<'a> PrivateIndex<'a> {
+    /// Name the index file a repository's branch is staged in.
+    pub fn new(git: &'a Git, repo: &'a Path, index_file: &Path) -> PrivateIndex<'a> {
+        let mut env = git.inherited.clone();
+        env.insert(
+            "GIT_INDEX_FILE".into(),
+            index_file.as_os_str().to_os_string(),
+        );
+        PrivateIndex { git, repo, env }
+    }
+
+    /// Load a commit's tree into the index, telling whether git did.
+    pub fn read_tree(&self, commit: &str) -> bool {
+        succeeded(finished(
+            self.git,
+            self.repo,
+            READ_TREE_OF_A_COMMIT.with(&[commit]),
+            Vec::new(),
+            None,
+            Some(&self.env),
+        ))
+        .is_some()
+    }
+
+    /// Set the index entries the input lists, telling whether git did.
+    pub fn set_entries(&self, entries: Vec<u8>) -> bool {
+        succeeded(finished(
+            self.git,
+            self.repo,
+            UPDATE_INDEX_ENTRIES.call(),
+            Vec::new(),
+            Some(entries),
+            Some(&self.env),
+        ))
+        .is_some()
+    }
+
+    /// List which of the paths the index holds, NUL-separated, None when git failed.
+    pub fn held(&self, paths: Vec<Vec<u8>>) -> Option<Vec<u8>> {
+        succeeded(finished(
+            self.git,
+            self.repo,
+            LS_FILES_AT.call(),
+            paths,
+            Some(Vec::new()),
+            Some(&self.env),
+        ))
+    }
+
+    /// Write the index into a tree and give its id, None when git failed.
+    pub fn write_tree(&self) -> Option<String> {
+        succeeded(finished(
+            self.git,
+            self.repo,
+            WRITE_TREE.call(),
+            Vec::new(),
+            None,
+            Some(&self.env),
+        ))
+        .map(|out| decoded_text(&out).trim().to_string())
+    }
+}
+
+/// Name the commit HEAD points at, empty when there is none.
+pub fn head_commit(git: &Git, repo: &Path) -> String {
+    succeeded(finished(
+        git,
+        repo,
+        REV_PARSE_REVISION.with(&["HEAD"]),
+        Vec::new(),
+        None,
+        None,
+    ))
+    .map(|out| decoded_text(&out).trim().to_string())
+    .unwrap_or_default()
+}
+
+/// Store bytes in a blob and give its id, None when git could not.
+pub fn store_blob(git: &Git, repo: &Path, bytes: Vec<u8>) -> Option<String> {
+    let out = succeeded(finished(
+        git,
+        repo,
+        HASH_OBJECT_STORED.call(),
+        Vec::new(),
+        Some(bytes),
+        None,
+    ))?;
+    Some(decoded_text(&out).trim().to_string()).filter(|id| !id.is_empty())
+}
+
+/// List the paths that differ between two trees, NUL-separated, empty when git failed.
+pub fn tree_differences(git: &Git, repo: &Path, from: &str, to: &str) -> Vec<u8> {
+    succeeded(finished(
+        git,
+        repo,
+        DIFF_TREE_NAMES.with(&[from, to]),
+        Vec::new(),
+        None,
+        None,
+    ))
+    .unwrap_or_default()
+}
+
+/// Read the name and email a repository's commits are made under, None when either is unset.
+pub fn committer_identity(git: &Git, repo: &Path) -> Option<(String, String)> {
+    let read = |call: Call| {
+        succeeded(finished(git, repo, call, Vec::new(), None, None))
+            .map(|out| decoded_text(&out).trim().to_string())
+            .unwrap_or_default()
+    };
+    let (name, email) = (
+        read(CONFIG_USER_NAME.call()),
+        read(CONFIG_USER_EMAIL.call()),
+    );
+    (!name.is_empty() && !email.is_empty()).then_some((name, email))
+}
+
+/// Commit a tree on a parent under a name and email, giving the commit or the first line git gave for failing.
+pub fn commit_tree(
+    git: &Git,
+    repo: &Path,
+    tree: &str,
+    parent: &str,
+    message: &str,
+    identity: (&str, &str),
+) -> Result<String, String> {
+    let mut env = git.inherited.clone();
+    for (key, value) in [
+        ("GIT_AUTHOR_NAME", identity.0),
+        ("GIT_COMMITTER_NAME", identity.0),
+        ("GIT_AUTHOR_EMAIL", identity.1),
+        ("GIT_COMMITTER_EMAIL", identity.1),
+    ] {
+        env.insert(key.into(), value.into());
+    }
+    let Some(done) = finished(
+        git,
+        repo,
+        COMMIT_TREE_ON_A_PARENT.with(&[tree, parent, message]),
+        Vec::new(),
+        None,
+        Some(&env),
+    ) else {
+        return Err("git could not run".to_string());
+    };
+    if done.succeeded() {
+        return Ok(decoded_text(&done.stdout).trim().to_string());
+    }
+    let reason = decoded_text(&done.stderr);
+    let first = reason
+        .trim()
+        .lines()
+        .next()
+        .unwrap_or("no reason given")
+        .chars()
+        .take(120)
+        .collect();
+    Err(first)
+}
+
+/// Tell whether a branch of the name exists.
+pub fn branch_exists(git: &Git, repo: &Path, name: &str) -> bool {
+    succeeded(finished(
+        git,
+        repo,
+        SHOW_REF_EXISTS.with(&[&format!("refs/heads/{name}")]),
+        Vec::new(),
+        None,
+        None,
+    ))
+    .is_some()
+}
+
+/// Make a branch point at a commit, telling whether git did.
+pub fn create_branch(git: &Git, repo: &Path, name: &str, commit: &str) -> bool {
+    succeeded(finished(
+        git,
+        repo,
+        UPDATE_REF_TO.with(&[&format!("refs/heads/{name}"), commit]),
+        Vec::new(),
+        None,
+        None,
+    ))
+    .is_some()
+}
