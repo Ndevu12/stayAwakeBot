@@ -34,6 +34,7 @@ pub mod owned_repository;
 pub mod remote;
 pub mod repository_queries;
 pub mod saw_settings;
+pub mod settings_file_edits;
 pub mod settled_paths;
 pub mod program;
 pub mod stall_record;

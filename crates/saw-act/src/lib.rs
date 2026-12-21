@@ -12,6 +12,7 @@ pub mod live_code_stop;
 #[cfg(unix)]
 mod marked_name;
 mod pass_stopped;
+pub mod remediation;
 #[cfg(unix)]
 pub mod remove_kit;
 
