@@ -162,19 +162,24 @@ registered! {
     LS_TREE_ALL = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Fixed("-r"), Value(Revision), Fixed("--")]);
     /// List a tree's entries and the folders above them at paths.
     LS_TREE_ENTRIES_AT = untrusted("ls-tree", &[Fixed("-z"), Fixed("--full-tree"), Fixed("-r"), Fixed("-t"), Value(Revision), Fixed("--")]).taking_paths();
-    /// List the paths HEAD stores.
-    LS_TREE_HEAD_NAMES = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Fixed("--full-tree"), Fixed("HEAD"), Fixed("--")]);
-    /// List what HEAD stores at paths.
-    LS_TREE_HEAD_AT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--full-tree"), Fixed("HEAD"), Fixed("--")]).taking_paths();
-    /// List every version HEAD's history stored at paths.
+    /// List the paths a revision stores.
+    LS_TREE_NAMES_AT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Fixed("--full-tree"), Value(Revision), Fixed("--")]);
+    /// List what a revision stores at paths.
+    LS_TREE_FILES_AT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--full-tree"), Value(Revision), Fixed("--")]).taking_paths();
+    /// List every version a revision's history stored at paths.
     LOG_VERSIONS = untrusted("log", &[
-        Fixed("HEAD"), Fixed("--root"), Fixed("-m"), Fixed("--no-renames"), Fixed("--format="), Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
+        Value(Revision), Fixed("--root"), Fixed("-m"), Fixed("--no-renames"), Fixed("--format="), Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
         Fixed("--"),
     ]).taking_paths();
     /// List the merges on every branch, tag and fetched branch with the paths each changed.
     LOG_MERGES = untrusted("log", &[
         Fixed("--merges"), Fixed("--branches"), Fixed("--tags"), Fixed("--remotes"), Fixed("--diff-merges=first-parent"), Fixed("--name-only"),
         Fixed("--format=%x01%H"),
+    ]);
+    /// List the merges on every branch, tag, fetched branch and a revision with the paths each changed.
+    LOG_MERGES_AND_A_REVISION = untrusted("log", &[
+        Fixed("--merges"), Fixed("--branches"), Fixed("--tags"), Fixed("--remotes"), Fixed("--diff-merges=first-parent"), Fixed("--name-only"),
+        Fixed("--format=%x01%H"), Value(Revision), Fixed("--"),
     ]);
     /// List a commit and its parents.
     REV_LIST_PARENTS = untrusted("rev-list", &[Fixed("--parents"), Fixed("-n"), Fixed("1"), Value(ObjectId), Fixed("--")]);
@@ -186,8 +191,8 @@ registered! {
     REV_LIST_COUNT_ALL = untrusted("rev-list", &[Fixed("--count"), Fixed("--all")]);
     /// List the merges a commit reaches that an earlier commit does not.
     REV_LIST_MERGES_SINCE = untrusted("rev-list", &[Fixed("--merges"), Value(ObjectId), Joined("^", ObjectId), Fixed("--")]);
-    /// Count the commits HEAD reaches.
-    REV_LIST_COUNT_HEAD = untrusted("rev-list", &[Fixed("--count"), Fixed("HEAD"), Fixed("--")]);
+    /// Count the commits a revision reaches.
+    REV_LIST_COUNT_AT = untrusted("rev-list", &[Fixed("--count"), Value(Revision), Fixed("--")]);
     /// List each commit any ref reaches with its tree.
     REV_LIST_ALL_TREES = untrusted("rev-list", &[Fixed("--all"), Fixed("--format=%T")]);
     /// List each commit the input's revisions reach with its tree.
@@ -202,6 +207,11 @@ registered! {
     LOG_WRITTEN_VERSIONS = untrusted("log", &[
         Fixed("--no-merges"), Fixed("--branches"), Fixed("--tags"), Fixed("--remotes"), Fixed("--root"), Fixed("--no-renames"), Fixed("--format=%x01%H"),
         Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
+    ]);
+    /// List the files each commit that is not a merge writes, on every branch, tag, fetched branch and a revision, against its parent.
+    LOG_WRITTEN_VERSIONS_AND_A_REVISION = untrusted("log", &[
+        Fixed("--no-merges"), Fixed("--branches"), Fixed("--tags"), Fixed("--remotes"), Fixed("--root"), Fixed("--no-renames"), Fixed("--format=%x01%H"),
+        Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"), Value(Revision), Fixed("--"),
     ]);
     /// Name the merge base of revisions.
     MERGE_BASE = untrusted("merge-base", &[Fixed("--octopus"), Each(ObjectId)]);
@@ -221,20 +231,18 @@ registered! {
     STORED_COMMIT_DATE = untrusted("show", &[Fixed("-s"), COMMIT_AND_DATE, Value(ObjectId), Fixed("--")]).after(AS_STORED);
     /// List the first-parent commits that changed how often a text occurs at paths, from the objects stored.
     STORED_COMMITS_CHANGING = untrusted("log", &[
-        Fixed("--diff-merges=first-parent"), Fixed("-s"), Joined("-n", Count), Joined("-S", Text), COMMIT_AND_DATE, Fixed("HEAD"), Fixed("--"),
+        Fixed("--diff-merges=first-parent"), Fixed("-s"), Joined("-n", Count), Joined("-S", Text), COMMIT_AND_DATE, Value(Revision), Fixed("--"),
     ])
     .after(AS_STORED)
     .taking_paths();
     /// Read the id, type and size of the objects named on the input, from the objects stored.
     STORED_OBJECT_SIZES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype) %(objectsize)")]).after(AS_STORED).fed(Feed::ObjectNames);
     /// Read the last commit that wrote one line of a file, from the objects stored.
-    STORED_LINE_WRITTEN = untrusted("log", &[Fixed("-1"), Fixed("-s"), COMMIT_AND_DATE, Joined("-L", LineRange), Fixed("HEAD"), Fixed("--")]).after(AS_STORED);
+    STORED_LINE_WRITTEN = untrusted("log", &[Fixed("-1"), Fixed("-s"), COMMIT_AND_DATE, Joined("-L", LineRange), Value(Revision), Fixed("--")]).after(AS_STORED);
     /// Read the last commit that changed paths, from the objects stored.
+    STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Value(Revision), Fixed("--")]).after(AS_STORED).taking_paths();
     /// List the first-parent commits that changed a path, newest first, from the objects stored.
     STORED_FIRST_PARENT_COMMITS_OF = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Fixed("--")]).after(AS_STORED).taking_paths();
-    /// List the first-parent commits from a commit that changed a path.
-    STORED_FIRST_PARENT_COMMITS_FROM = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Value(ObjectId), Fixed("--")]).after(AS_STORED).taking_paths();
-    STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Fixed("HEAD"), Fixed("--")]).after(AS_STORED).taking_paths();
     /// Read the objects named on the input, from the objects stored.
     STORED_OBJECTS = untrusted("cat-file", &[Fixed("--batch")]).after(AS_STORED).fed(Feed::ObjectIds);
     /// Make a repository in a folder this run owns.
@@ -255,20 +263,6 @@ registered! {
         Value(RunFolderPath),
     ])
     .given_saw_settings();
-    /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
-    PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
-    /// Delete a branch of a GitHub repository, from an empty repository saw owns.
-    PUSH_DELETE_GITHUB = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(GithubRepository), Joined("refs/heads/", Text)]).given_saw_settings();
-    /// Delete a branch on a remote's address, with the operator's own login to it.
-    PUSH_DELETE = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(Text), Joined("refs/heads/", Text)]);
-    /// List a GitHub repository's branches whose names match a pattern.
-    LS_REMOTE_GITHUB_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
-    /// List a remote's branches whose names match a pattern, with the operator's own login to it.
-    LS_REMOTE_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(Text), Value(Text)]);
-    /// Fetch one branch of an address into its remote-tracking ref, in a copy saw owns.
-    FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
-    /// Write one commit to a patch `git am` takes.
-    FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("--stdout"), Fixed("-1"), Value(ObjectId), Fixed("--")]);
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// Read the folder the operator's global settings name for new repositories' templates.
@@ -338,8 +332,6 @@ registered! {
     REV_PARSE_TREE_OF_A_COMMAND = untrusted("rev-parse", &[Fixed("--show-toplevel"), Fixed("--show-prefix")]).naming_the_commands_repository();
     /// Name the branch checked out, without failing on a detached HEAD.
     SYMBOLIC_REF_BRANCH = untrusted("symbolic-ref", &[Fixed("--short"), Fixed("-q"), Fixed("HEAD")]);
-    /// Name the full ref HEAD points at, without failing on a detached HEAD.
-    SYMBOLIC_REF_HEAD = untrusted("symbolic-ref", &[Fixed("-q"), Fixed("HEAD")]);
     /// Name the remote a branch pushes to.
     FOR_EACH_REF_PUSH_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(push:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]);
     /// Name the remote a branch fetches from.
@@ -571,8 +563,6 @@ registered! {
     SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
     /// Point a new ref at a commit.
     UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
-    /// Delete a ref while it still names the commit given.
-    UPDATE_REF_DELETE = untrusted("update-ref", &[Fixed("-d"), Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.

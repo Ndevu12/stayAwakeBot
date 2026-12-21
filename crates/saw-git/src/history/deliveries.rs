@@ -9,7 +9,7 @@ use saw_utils::program_text::decoded_text;
 
 use crate::calls::{
     DIFF_NAMES_OF_KINDS_NO_RENAMES, LOG_PATH_COMMITS, LOG_PATH_COMMITS_FROM,
-    LOG_PATH_COMMITS_ON_EVERY_BRANCH, LS_TREE_HEAD_AT, MERGE_BASE_IS_ANCESTOR, REV_PARSE_QUIETLY,
+    LOG_PATH_COMMITS_ON_EVERY_BRANCH, LS_TREE_FILES_AT, MERGE_BASE_IS_ANCESTOR, REV_PARSE_QUIETLY,
 };
 use crate::history::GitRepo;
 
@@ -98,7 +98,7 @@ pub fn changed_without_renames(
 
 /// List the files HEAD holds under a folder, None when git could not read HEAD.
 pub fn files_under(repo: &GitRepo<'_>, folder: &SurrogateText) -> Option<Vec<SurrogateText>> {
-    let listed = repo.listing(LS_TREE_HEAD_AT.call(), vec![encoded(folder)?])?;
+    let listed = repo.listing(LS_TREE_FILES_AT.with(&["HEAD"]), vec![encoded(folder)?])?;
     let records = listed
         .split(|byte| *byte == 0)
         .filter(|record| !record.is_empty());

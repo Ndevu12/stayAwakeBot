@@ -1,12 +1,11 @@
 //! The `saw` command.
 
-use std::ffi::OsString;
 use std::io;
 use std::sync::Arc;
 
 use saw_cli::arguments::{self, Outcome, Parsed};
 use saw_cli::commands;
-use saw_cli::commands::audit::{self, AuditRun};
+use saw_cli::commands::audit;
 use saw_cli::commands::auth::{self, AuthRun};
 use saw_cli::commands::doctor::{self, DoctorRun};
 use saw_cli::commands::db::{self, DbRun};
@@ -17,15 +16,13 @@ use saw_cli::commands::hook::show_status::{self, HookReportRun};
 use saw_cli::commands::hook::{install_report, repair_report, uninstall_report};
 use saw_cli::commands::scan;
 use saw_cli::in_process::{self, command_name, remind_of_the_watcher, say_refused};
-use saw_cli::mcp::{self, McpRun};
-use saw_domains::govern::classify_document::written;
+use saw_cli::mcp;
 use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
 use saw_platform::network::{self, Request};
 use saw_platform::programs::ExitCode;
-use saw_platform::watch::schedule::service_manager_runner;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::search_paths::SearchRules;
 use saw_platform::terminal::{self, StandardStream};
@@ -72,7 +69,7 @@ fn run_command(parsed: &Parsed) -> ExitCode {
             commands::completion::run(parsed, &commands::root_this_build_runs(), environment, terminal, out)
         })),
         "search" => Some(printed(parsed, |environment, terminal, out| commands::search::run(parsed, environment, terminal, out))),
-        "serve" => Some(with_session_needs(|needs| {
+        "serve" => Some(mcp::with_session_needs(|needs| {
             ExitCode::from(commands::serve::run(parsed, needs, &mut io::stdin().lock(), &mut io::stdout(), &mut io::stderr()))
         })),
         "audit" => Some(run_audit(parsed)),
@@ -80,7 +77,7 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "doctor" => Some(run_doctor(parsed)),
         "db" => Some(run_db(parsed)),
         "guard" => Some(run_guard(parsed)),
-        "mcp" => Some(run_mcp()),
+        "mcp" => Some(mcp::answer_on_standard_streams()),
         "scan" => Some(run_scan(parsed)),
         "fix" => Some(run_with_fix_needs("fix", |needs| commands::fix::run(parsed, needs))),
         "discard" => Some(run_with_fix_needs("discard", |needs| commands::discard::run(parsed, needs))),
@@ -119,36 +116,7 @@ fn printed(parsed: &Parsed, print: impl FnOnce(&Environment, bool, &mut dyn io::
 
 /// Run a `saw audit` command line with the system's environment, clock, programs and network.
 fn run_audit(parsed: &Parsed) -> ExitCode {
-    ExitCode::from(audited_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
-}
-
-/// Run a `saw audit` command line, writing what it prints to the stream given: the exit status.
-fn audited_into(parsed: &Parsed, out: &mut dyn io::Write, output_is_terminal: bool) -> u8 {
-    let environment = Environment::from_process();
-    let entries = process_environment();
-    let transport = |request: &Request| network::fetch(request, &entries);
-    let now = match clock::now() {
-        Ok(now) => now,
-        Err(error) => {
-            eprintln!("saw audit: the command did not complete. OSError: {error}");
-            return DID_NOT_RUN;
-        }
-    };
-    let sign_in = || scan::github_sign_in(&environment, &transport, now);
-    let seconds_now = || clock::now().map_or(0.0, |now| now.utc_microseconds as f64 / 1e6);
-    let own_program = std::env::current_exe().map(|program| vec![program.display().to_string()]).unwrap_or_default();
-    let needs = AuditRun {
-        environment: &environment,
-        now,
-        output_is_terminal,
-        error_is_terminal: StandardStream::Error.is_terminal(),
-        transport: &transport,
-        sign_in: &sign_in,
-        runner: &service_manager_runner(),
-        clock: &seconds_now,
-        own_program,
-    };
-    audit::run(parsed, &needs, out, &mut io::stderr())
+    ExitCode::from(audit::audited_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
 }
 
 /// Run a `saw db` command line with the system's environment, clock and the advisory host.
@@ -297,24 +265,4 @@ fn run_with_fix_needs(command: &str, run: impl FnOnce(&commands::fix::FixRun<'_>
 
 fn run_scan(parsed: &Parsed) -> ExitCode {
     ExitCode::from(scan::scanned_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
-}
-
-/// Answer through a session that scans and audits with the system's environment, clock and programs.
-fn with_session_needs(answer: impl FnOnce(&McpRun) -> ExitCode) -> ExitCode {
-    let environment = Environment::from_process();
-    let scan = |parsed: &Parsed, out: &mut dyn io::Write| scan::scanned_into(parsed, out, false);
-    let audit = |parsed: &Parsed, out: &mut dyn io::Write| audited_into(parsed, out, false);
-    let govern = |line: &[OsString]| in_process::govern_answer(line).document.map(|document| written(&document).into_bytes()).unwrap_or_default();
-    answer(&McpRun { scan: &scan, audit: &audit, govern: &govern, environment: &environment, release: RELEASE })
-}
-
-/// Answer an editor's agent on standard input and output until it closes standard input.
-fn run_mcp() -> ExitCode {
-    with_session_needs(|needs| match mcp::serve(needs, &mut io::stdin().lock(), &mut io::stdout()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => {
-            eprintln!("saw mcp could not start. The answer is not verified.");
-            ExitCode::from(REFUSED)
-        }
-    })
 }
