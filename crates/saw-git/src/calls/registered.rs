@@ -534,7 +534,7 @@ registered! {
     /// Ask whether one commit is an ancestor of another.
     MERGE_BASE_IS_ANCESTOR = untrusted("merge-base", &[Fixed("--is-ancestor"), Value(ObjectId), Value(ObjectId)]);
     /// List the paths of the filter's kinds that differ between two commits, with renames split into a deletion and an addition.
-    DIFF_NAMES_OF_KINDS_NO_RENAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Fixed("--no-renames"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId)]);
+    DIFF_NAMES_OF_KINDS_NO_RENAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Fixed("--no-renames"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Load a commit's tree into a private index.
     READ_TREE_OF_A_COMMIT = untrusted("read-tree", &[Fixed("--"), Value(ObjectId)]);
     /// Store the input's bytes in a blob and name it.
@@ -544,17 +544,17 @@ registered! {
     /// Write a private index into a tree.
     WRITE_TREE = untrusted("write-tree", &[]);
     /// List every path that differs between two trees.
-    DIFF_TREE_NAMES = untrusted("diff-tree", &[Fixed("--name-only"), Fixed("-r"), Fixed("-z"), Value(ObjectId), Value(ObjectId)]);
+    DIFF_TREE_NAMES = untrusted("diff-tree", &[Fixed("--name-only"), Fixed("-r"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// Read the name a repository's commits are made under.
-    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("user.name")]).reading_settings();
+    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("--"), Fixed("user.name")]).reading_settings();
     /// Read the email a repository's commits are made under.
-    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("user.email")]).reading_settings();
+    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("--"), Fixed("user.email")]).reading_settings();
     /// Make a commit of a tree on one parent.
-    COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Value(ObjectId), Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text)]);
+    COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
     /// Ask whether a ref exists.
-    SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Value(RefPattern)]);
+    SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
     /// Point a new ref at a commit.
-    UPDATE_REF_TO = untrusted("update-ref", &[Value(RefPattern), Value(ObjectId)]);
+    UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.
@@ -592,4 +592,16 @@ registered! {
         Fixed("--git-path"), Fixed("MERGE_HEAD"), Fixed("--git-path"), Fixed("CHERRY_PICK_HEAD"), Fixed("--git-path"), Fixed("REVERT_HEAD"),
         Fixed("--git-path"), Fixed("rebase-merge"), Fixed("--git-path"), Fixed("rebase-apply"),
     ]).reading_settings();
+    /// List what each commit on the input adds against the parent named beside it.
+    DIFF_TREE_INTRODUCED = untrusted("diff-tree", &[Fixed("--stdin"), Fixed("-r"), Fixed("-z"), Fixed("--raw"), Fixed("--no-renames"), Fixed("--root")])
+        .fed(Feed::CommitsAndParents);
+    /// List what differs between two tree-ishes, every entry with its mode and id.
+    DIFF_TREE_BETWEEN = untrusted("diff-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--raw"), Fixed("--no-renames"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// List the commits, each with its parents, that the input's commits reach and its excluded ones do not.
+    REV_LIST_PARENTS_BETWEEN = untrusted("rev-list", &[Fixed("--parents"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
+    /// List the commits, each with its parents, that the input's commits reach and neither its excluded ones nor a remote's tracking refs do.
+    REV_LIST_PARENTS_PAST_A_REMOTE = untrusted("rev-list", &[Fixed("--parents"), Fixed("--stdin"), Fixed("--not"), Joined("--remotes=", Text)])
+        .fed(Feed::ObjectIdsOrExcluded);
+    /// List each ref under a prefix with the object it names.
+    FOR_EACH_REF_NAMES_AND_IDS_UNDER = untrusted("for-each-ref", &[Fixed("--format=%(refname) %(objectname)"), Fixed("--"), Value(RefPattern)]);
 }

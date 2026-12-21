@@ -52,7 +52,8 @@ def run_side(sandbox, side: str, run) -> subprocess.CompletedProcess:
     """Run one step's command on a side. Returns the finished process, its streams as bytes."""
     argv = [*program_for(side), *[sandbox.filled(arg) if isinstance(arg, (str, bytes)) else str(arg)
                                   for arg in run.argv]]
-    stdin = run.stdin.encode() if isinstance(run.stdin, str) else run.stdin
+    stdin = sandbox.filled(run.stdin)
+    stdin = stdin.encode() if isinstance(stdin, str) else stdin
     if run.tty:
         return run_on_a_terminal(argv, sandbox.filled(run.cwd), environment_for_side(sandbox, side, run.env), stdin or b"")
     options = dict(cwd=sandbox.filled(run.cwd), env=environment_for_side(sandbox, side, run.env),

@@ -11,6 +11,7 @@ pub mod harden;
 pub mod hook_messages;
 pub mod live_output;
 pub mod progress_events;
+pub mod push_messages;
 pub mod scan_output;
 pub mod standin_messages;
 pub mod text_wrap;
