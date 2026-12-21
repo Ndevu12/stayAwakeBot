@@ -21,7 +21,7 @@ fn fingerprints() -> LoaderFingerprints {
 }
 
 fn payload() -> String {
-    format!("global['!']='{BLOB}';")
+    format!("{}bal['!']='{BLOB}';", "glo")
 }
 
 /// Confirms what holds `EVIL`.
