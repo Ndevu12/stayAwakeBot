@@ -94,6 +94,8 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
+  folder holding only a text file clean, and `saw audit` reads the global install tree.
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds
   the same repository there: a folder link changed while saw checks a command no longer makes git act
   on another repository and start its programs. Just before git starts, saw asks git again where the
