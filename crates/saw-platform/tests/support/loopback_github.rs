@@ -1,13 +1,15 @@
 //! A GitHub API stand-in on this machine's loopback, for tests: each request is sent over plain HTTP
 //! to a small server that records it and answers from a script.
 
+#![allow(dead_code)]
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use super::github::API;
-use super::{NetworkError, Request, Response};
+use saw_platform::network::github::API;
+use saw_platform::network::{NetworkError, Request, Response};
 
 /// One scripted answer: its status, its headers and its body.
 pub type ScriptedAnswer = (u16, Vec<(String, String)>, String);

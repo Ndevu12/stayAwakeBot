@@ -1,8 +1,11 @@
 //! Tests for checking the GitHub sign-in before a push, against a GitHub stand-in on the loopback,
 //! and for picking the token each repository is acted on with.
 
+#[path = "../../saw-platform/tests/support/loopback_github.rs"]
+mod loopback_github;
+
 use saw_act::pull_request::{open_fix_pull_requests_refusal, token_for_repository};
-use saw_platform::network::loopback_github::{LoopbackGithub, ScriptedAnswer};
+use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 

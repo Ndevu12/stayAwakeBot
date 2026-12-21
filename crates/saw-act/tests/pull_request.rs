@@ -1,11 +1,14 @@
 //! Tests for sending a fix as one rolling pull request, against a GitHub stand-in on the loopback.
 
+#[path = "../../saw-platform/tests/support/loopback_github.rs"]
+mod loopback_github;
+
 use std::cell::RefCell;
 use std::time::Duration;
 
 use saw_act::pull_request::{BranchPublisher, IssueRequest, ProposedChange, Submission, file_dedup_issue, reconcile_partial_label, submit_change_pr};
 use saw_model::fix_report::submit_result::SubmitKind;
-use saw_platform::network::loopback_github::{LoopbackGithub, Received};
+use loopback_github::{LoopbackGithub, Received};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 
