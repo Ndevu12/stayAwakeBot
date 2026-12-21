@@ -243,6 +243,8 @@ registered! {
     STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Value(Revision), Fixed("--")]).after(AS_STORED).taking_paths();
     /// List the first-parent commits that changed a path, newest first, from the objects stored.
     STORED_FIRST_PARENT_COMMITS_OF = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Fixed("--")]).after(AS_STORED).taking_paths();
+    /// List the first-parent commits from a commit that changed a path.
+    STORED_FIRST_PARENT_COMMITS_FROM = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Value(ObjectId), Fixed("--")]).after(AS_STORED).taking_paths();
     /// Read the objects named on the input, from the objects stored.
     STORED_OBJECTS = untrusted("cat-file", &[Fixed("--batch")]).after(AS_STORED).fed(Feed::ObjectIds);
     /// Make a repository in a folder this run owns.
@@ -263,6 +265,20 @@ registered! {
         Value(RunFolderPath),
     ])
     .given_saw_settings();
+    /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
+    PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// Delete a branch of a GitHub repository, from an empty repository saw owns.
+    PUSH_DELETE_GITHUB = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(GithubRepository), Joined("refs/heads/", Text)]).given_saw_settings();
+    /// Delete a branch on a remote's address, with the operator's own login to it.
+    PUSH_DELETE = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(Text), Joined("refs/heads/", Text)]);
+    /// List a GitHub repository's branches whose names match a pattern.
+    LS_REMOTE_GITHUB_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// List a remote's branches whose names match a pattern, with the operator's own login to it.
+    LS_REMOTE_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(Text), Value(Text)]);
+    /// Fetch one branch of an address into its remote-tracking ref, in a copy saw owns.
+    FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
+    /// Write one commit to a patch `git am` takes.
+    FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("--stdout"), Fixed("-1"), Value(ObjectId), Fixed("--")]);
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// Read the folder the operator's global settings name for new repositories' templates.
@@ -332,6 +348,8 @@ registered! {
     REV_PARSE_TREE_OF_A_COMMAND = untrusted("rev-parse", &[Fixed("--show-toplevel"), Fixed("--show-prefix")]).naming_the_commands_repository();
     /// Name the branch checked out, without failing on a detached HEAD.
     SYMBOLIC_REF_BRANCH = untrusted("symbolic-ref", &[Fixed("--short"), Fixed("-q"), Fixed("HEAD")]);
+    /// Name the full ref HEAD points at, without failing on a detached HEAD.
+    SYMBOLIC_REF_HEAD = untrusted("symbolic-ref", &[Fixed("-q"), Fixed("HEAD")]);
     /// Name the remote a branch pushes to.
     FOR_EACH_REF_PUSH_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(push:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]);
     /// Name the remote a branch fetches from.
@@ -563,6 +581,8 @@ registered! {
     SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
     /// Point a new ref at a commit.
     UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
+    /// Delete a ref while it still names the commit given.
+    UPDATE_REF_DELETE = untrusted("update-ref", &[Fixed("-d"), Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.
