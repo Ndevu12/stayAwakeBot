@@ -94,20 +94,9 @@ fn step(path: &Path, done: std::io::Result<()>) -> Result<(), String> {
 }
 
 impl<'a> Borrowed<'a> {
-    /// Give the bare repository's path.
-    pub fn repository(&self) -> &Path {
+    /// Give the folder of the bare repository saw made.
+    pub(crate) fn path(&self) -> &Path {
         &self.objects.repo
-    }
-
-    /// Name the lent repository's object files as this repository's alternates, telling whether
-    /// they could be named.
-    pub(crate) fn lend_in_place(&self) -> bool {
-        let listed = self.objects.repo.join("objects").join("info").join("alternates");
-        let mut alternates = self.scanned_objects.as_os_str().as_encoded_bytes().to_vec();
-        alternates.push(b'\n');
-        let lent = step(&listed, fs::write(&listed, alternates)).is_ok();
-        self.store.set(if lent { Store::InPlace } else { Store::Unavailable });
-        lent
     }
 
     /// Make a bare repository over another's objects in the run's scratch area, over the scan's shared copy when one is given.

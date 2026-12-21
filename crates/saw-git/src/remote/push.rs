@@ -46,7 +46,7 @@ pub fn push_branch(git: &Git, scratch: &Scratch, repo: &Path, slug: &str, branch
     let (url, env, settings) = github_https(git, slug, token);
     let refspec = format!("{commit}:refs/heads/{branch}");
     let call = PUSH_GITHUB.with(&[&url, &refspec]);
-    let request = Request { env: Some(&env), saw_settings: Some(&settings), timeout: PUSH_TIME_LIMIT, ..Request::new(Some(borrowed.repository()), call) };
+    let request = Request { env: Some(&env), saw_settings: Some(&settings), timeout: PUSH_TIME_LIMIT, ..Request::new(Some(borrowed.path()), call) };
     match git.run(&request) {
         Ok(done) if done.succeeded() => Ok(()),
         Ok(done) => {
@@ -60,7 +60,7 @@ pub fn push_branch(git: &Git, scratch: &Scratch, repo: &Path, slug: &str, branch
 /// Write a local branch's commit to a patch `git am` takes, or none when git writes nothing.
 pub fn branch_patch(git: &Git, scratch: &Scratch, repo: &Path, branch: &str) -> Option<String> {
     let (borrowed, commit) = borrowed_branch(git, scratch, repo, branch).ok()?;
-    let request = Request::new(Some(borrowed.repository()), FORMAT_PATCH_ONE.with(&[&commit]));
+    let request = Request::new(Some(borrowed.path()), FORMAT_PATCH_ONE.with(&[&commit]));
     let patch = String::from_utf8(git.output(&request).ok()?).ok()?;
     (!patch.trim().is_empty()).then_some(patch)
 }
