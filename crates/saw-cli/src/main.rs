@@ -7,6 +7,8 @@ use std::sync::Arc;
 use saw_cli::arguments::{self, Outcome, Parsed};
 use saw_cli::commands;
 use saw_cli::commands::audit::{self, AuditRun};
+use saw_cli::commands::auth::{self, AuthRun};
+use saw_cli::commands::doctor::{self, DoctorRun};
 use saw_cli::commands::db::{self, DbRun};
 use saw_cli::commands::guard::{self, GuardRun};
 use saw_cli::commands::harden::{self, HardenRun};
@@ -62,6 +64,8 @@ fn main() -> ExitCode {
 fn run_command(parsed: &Parsed) -> ExitCode {
     match command_name(parsed) {
         "audit" => Some(run_audit(parsed)),
+        "auth" => run_auth(parsed),
+        "doctor" => Some(run_doctor(parsed)),
         "db" => Some(run_db(parsed)),
         "guard" => Some(run_guard(parsed)),
         "mcp" => Some(run_mcp()),
@@ -133,6 +137,36 @@ fn run_db(parsed: &Parsed) -> ExitCode {
     let exports = OsvExports { environment: process_environment() };
     let needs = DbRun { environment: &environment, now, exports: &exports };
     ExitCode::from(db::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr().lock()))
+}
+
+/// Run a `saw auth` command line with the system's environment, clock, network and GitHub sign-in.
+fn run_auth(parsed: &Parsed) -> Option<ExitCode> {
+    let environment = Environment::from_process();
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
+    let now = match clock::now() {
+        Ok(now) => now,
+        Err(error) => {
+            eprintln!("saw auth: the command did not complete. OSError: {error}");
+            return Some(ExitCode::from(DID_NOT_RUN));
+        }
+    };
+    let sign_in = || scan::github_sign_in(&environment, &transport, now);
+    let needs = AuthRun { environment: &environment, now, output_is_terminal: StandardStream::Output.is_terminal(), transport: &transport, sign_in: &sign_in };
+    auth::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()).map(ExitCode::from)
+}
+
+/// Run a `saw doctor` command line with the system's environment, network and GitHub sign-in.
+fn run_doctor(parsed: &Parsed) -> ExitCode {
+    let environment = Environment::from_process();
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
+    let sign_in = || match clock::now() {
+        Ok(now) => scan::github_sign_in(&environment, &transport, now),
+        Err(_) => scan::signed_out(),
+    };
+    let needs = DoctorRun { environment: &environment, output_is_terminal: StandardStream::Output.is_terminal(), transport: &transport, sign_in: &sign_in };
+    ExitCode::from(doctor::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }
 
 /// Run a `saw guard` command line with the system's environment, network and GitHub sign-in.

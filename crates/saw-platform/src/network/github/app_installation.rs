@@ -114,7 +114,7 @@ fn sole_installation(with: &AppMinting<'_>, app_jwt: &str, reported: &mut Vec<St
 
 /// Sign the App's JWT, issued a minute ago and good for nine more. Takes what minting needs, the
 /// App's id and its private key. Returns the JWT, or why the key cannot sign it.
-fn signed_jwt(with: &AppMinting<'_>, app_id: &str, key: &Value) -> Result<String, AppFailure> {
+pub(crate) fn signed_jwt(with: &AppMinting<'_>, app_id: &str, key: &Value) -> Result<String, AppFailure> {
     let Some(pem) = key.as_text() else { return Err(AppFailure::Unexpected(no_attribute(key, "strip"))) };
     let header = r#"{"alg":"RS256","typ":"JWT"}"#;
     let payload = format!(
@@ -130,7 +130,7 @@ fn signed_jwt(with: &AppMinting<'_>, app_id: &str, key: &Value) -> Result<String
 
 /// Find the App's id: the variable, else the App's file. Takes the environment. Returns the id,
 /// none when neither holds one, or why the file could not be read.
-fn app_id(env: &Environment) -> Result<Option<String>, AppFailure> {
+pub(crate) fn app_id(env: &Environment) -> Result<Option<String>, AppFailure> {
     if let Some(given) = raw_variable(env, APP_ID_VARIABLE) {
         return Ok(Some(given));
     }
@@ -140,7 +140,7 @@ fn app_id(env: &Environment) -> Result<Option<String>, AppFailure> {
 /// Find the App's private key: the variable that holds it, the file a variable names, else the
 /// App's file. Takes the environment. Returns the key, none for no key or an unreadable named
 /// file, or why a file is not UTF-8 text.
-fn private_key(env: &Environment) -> Result<Option<Value>, AppFailure> {
+pub(crate) fn private_key(env: &Environment) -> Result<Option<Value>, AppFailure> {
     if let Some(pem) = raw_variable(env, PRIVATE_KEY_VARIABLE).filter(|pem| !pem.trim_matches(is_space).is_empty()) {
         return Ok(Some(Value::Text(pem)));
     }
@@ -154,7 +154,7 @@ fn private_key(env: &Environment) -> Result<Option<Value>, AppFailure> {
 
 /// Read a variable as main's `os.environ.get` does, untrimmed. Takes the environment and the name.
 /// Returns the value, or none for an unset or empty one.
-fn raw_variable(env: &Environment, name: &str) -> Option<String> {
+pub(crate) fn raw_variable(env: &Environment, name: &str) -> Option<String> {
     env.os_value(name).filter(|value| !value.is_empty()).map(|value| value.to_string_lossy().into_owned())
 }
 
