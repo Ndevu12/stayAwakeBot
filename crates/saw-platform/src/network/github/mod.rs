@@ -2,7 +2,11 @@
 //! and the same cause named when a read fails.
 
 pub mod account;
+pub mod app_callback;
+pub mod app_file;
 pub mod app_installation;
+pub mod app_manifest;
+pub mod app_register;
 pub mod app_settings;
 pub mod branch_protection;
 pub mod contents;

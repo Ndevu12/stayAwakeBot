@@ -1,7 +1,6 @@
 //! Mints a GitHub App installation token as main does, from the App's id and private key in the
 //! environment or in the file `saw auth app register` writes.
 
-use std::io::Write;
 use std::path::Path;
 
 use saw_utils::characters::is_space;
@@ -11,10 +10,10 @@ use saw_utils::encodings::utf8::decode_error_text;
 use saw_utils::json::quoting::quoted;
 use saw_utils::json::reading::loads;
 
+use super::app_file::write_owner_only;
 use super::{failure_line, send, Fetch};
 use crate::env::Environment;
 use crate::sandbox::stores::Stores;
-use crate::sandbox::write::{make_folder, write_with, AtALink, Mode};
 
 pub const APP_ID_VARIABLE: &str = "GH_APP_ID";
 pub const PRIVATE_KEY_VARIABLE: &str = "GH_APP_PRIVATE_KEY";
@@ -22,8 +21,6 @@ pub const PRIVATE_KEY_PATH_VARIABLE: &str = "GH_APP_PRIVATE_KEY_PATH";
 pub const INSTALLATION_ID_VARIABLE: &str = "GH_APP_INSTALLATION_ID";
 const CLOCK_SKEW_SECONDS: i64 = 60;
 const JWT_LIFETIME_SECONDS: i64 = 540;
-const OWNER_ONLY_FOLDER: u32 = 0o700;
-const OWNER_ONLY_FILE: u32 = 0o600;
 
 /// Signs a JWT's signing input with RS256.
 pub trait Rs256Signer {
@@ -180,11 +177,7 @@ fn move_from_earlier_place(earlier: &Path, current: &Path) {
         return;
     }
     let Ok(bytes) = std::fs::read(earlier) else { return };
-    let Some(folder) = current.parent() else { return };
-    if make_folder(folder, Some(OWNER_ONLY_FOLDER)).is_err() {
-        return;
-    }
-    if write_with(current, Mode::Set(OWNER_ONLY_FILE), AtALink::Replace, |file| file.write_all(&bytes)).is_ok() {
+    if write_owner_only(current, &bytes).is_ok() {
         let _ = std::fs::remove_file(earlier);
     }
 }

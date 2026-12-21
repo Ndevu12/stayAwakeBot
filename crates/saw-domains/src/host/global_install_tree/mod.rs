@@ -1,6 +1,5 @@
 //! Reports what the packages `npm install -g` wrote carry.
 
-#[cfg(unix)]
 mod global_tree;
 mod roots;
 
@@ -18,7 +17,6 @@ use super::host_artifacts::HostFacts;
 use super::models::{HygieneIssue, WIPER_NOTE};
 use super::outcome::{CheckOutcome, CheckStopped, run_probe};
 
-#[cfg(unix)]
 pub use global_tree::{GlobalNpmInstalledTree, global_tree_audit};
 pub use roots::global_module_roots;
 
@@ -44,9 +42,6 @@ pub struct GlobalTreeParts<'a> {
 /// Report what the globally installed packages carry.
 pub fn check_global_install_tree(host: &HostFacts, parts: &GlobalTreeParts<'_>) -> Result<Vec<HygieneIssue>, CheckStopped> {
     let roots = global_module_roots(host, parts.held_by_us).map_err(|error| stopped(&error))?;
-    if cfg!(not(unix)) && !roots.is_empty() {
-        return Err(stopped(&"the installed package audit does not run on this system yet"));
-    }
     let served = parts.signatures.for_matcher(AUDIT);
     let mut issues = Vec::new();
     for root in roots {

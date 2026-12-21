@@ -1,6 +1,7 @@
 //! `saw auth`: the command line it accepts and its run.
 
 mod app;
+mod registering;
 pub mod run;
 pub mod session;
 mod status;

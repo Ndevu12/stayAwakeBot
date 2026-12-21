@@ -3,8 +3,6 @@
 
 mod advisory_stores;
 mod checks;
-#[cfg(windows)]
-mod not_on_this_system;
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -85,15 +83,7 @@ pub fn every_matcher_with_auditors(inputs: &MatcherInputs<'_>, external: Box<dyn
 
 /// Build the audit of installed packages. Takes every signature, the advisory database and the home
 /// folder a path under it is shown from. Returns the matcher.
-#[cfg(unix)]
 fn installed_package_audit(every: Vec<Signature>, database: &AdvisoryDatabase, home: &std::path::Path) -> Box<dyn Matcher> {
     use saw_detect::matchers::installed_package_audit::InstalledPackageAuditMatcher;
     Box::new(InstalledPackageAuditMatcher::new(corroborators(), every, database.stores(), saw_platform::files::path_text(home)))
-}
-
-/// Stand where the audit of installed packages would be: this build reads installed packages on Unix
-/// only. Takes what the Unix audit is built with. Returns the matcher.
-#[cfg(windows)]
-fn installed_package_audit(_every: Vec<Signature>, _database: &AdvisoryDatabase, _home: &std::path::Path) -> Box<dyn Matcher> {
-    Box::new(not_on_this_system::NotOnThisSystem { handles: "installed-package-audit", unchecked: "installed packages" })
 }
