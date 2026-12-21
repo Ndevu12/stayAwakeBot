@@ -198,12 +198,13 @@ def _delivery(spec: dict) -> DeliveryQuestion:
 
 
 def _delivery_json(question: DeliveryQuestion) -> dict:
-    return {"commit": question.commit, "date": question.date, "subject": question.subject, "removing": list(question.removing),
-            "files": [[f.path, f.blob] for f in question.files], "recorded": question.recorded, "known_as": list(question.known_as)}
+    return {"commit": question.commit, "date": json.dumps(question.date), "subject": json.dumps(question.subject),
+            "removing": [json.dumps(p) for p in question.removing], "files": [[json.dumps(f.path), f.blob] for f in question.files],
+            "recorded": question.recorded, "known_as": list(question.known_as)}
 
 
 def _decision_json(decision: record.Decision) -> dict:
-    return {"path": decision.path, "blob": decision.blob, "forms": list(decision.forms), "decision": decision.decision}
+    return {"path": json.dumps(decision.path), "blob": decision.blob, "forms": list(decision.forms), "decision": decision.decision}
 
 
 def _main_record(request: dict, home: Path):
@@ -253,8 +254,29 @@ SEEDS = {
     f"{AMEND}/run-h/arrivals.json": "{not json",
     f"{AMEND}/run-i/arrivals.json": json.dumps([1]),
     f"{AMEND}/run-j/arrivals.json": json.dumps({"format": 1, "deliveries": {}}),
+    f"{AMEND}/run-l/arrivals.json": json.dumps({"format": 1, "deliveries": [{**GOOD, "commit": B, "date": "\ud800", "subject": "s\udfff",
+                                                                          "removing": ["r\ud83d"], "files": [["p\udc00", C]]}]}),
+    f"{AMEND}/run-m/arrivals.json": json.dumps({"format": 1, "deliveries": [{**GOOD, "commit": "a" * 39 + "\ud800"}]}),
+    f"{AMEND}/run-n/arrivals.json": '{"format": 2, "deliveries": 5, "format": 1, "deliveries": []}',
+    f"{AMEND}/run-o/arrivals.json": '{"format": 1, "deliveries": [], "format": 2}',
     f"{AMEND}/.run-k/arrivals.json": json.dumps({"format": 1, "deliveries": [{**GOOD, "files": [["z", "b" * 39]]}]}),
 }
+
+
+def _in_stored_form(text: str) -> str:
+    """Write each seeded delivery's files in the record's stored form, hand-written texts left alone."""
+    try:
+        seed = json.loads(text)
+    except ValueError:
+        return text
+    if text.count('"format"') != 1 or not isinstance(seed, dict) or not isinstance(seed.get("deliveries"), list):
+        return text
+    for delivery in seed["deliveries"]:
+        delivery["files"] = [{"path": path, "blob": blob} for path, blob in delivery.get("files", [])]
+    return json.dumps(seed)
+
+
+SEEDS = {name: _in_stored_form(text) for name, text in SEEDS.items()}
 DECISION = {"path": "x.js", "blob": B, "forms": [A, C], "decision": "keep"}
 
 
@@ -265,6 +287,7 @@ def _record_requests() -> list[dict]:
         {"op": "write", "folder": f"{AMEND}/run-new", "deliveries": [GOOD, {**GOOD, "commit": B}]},
         {"op": "write", "folder": f"{AMEND}/run-new", "deliveries": [later]},
         {"op": "write", "folder": f"{AMEND}/run-h", "deliveries": [GOOD]},
+        {"op": "write", "folder": f"{AMEND}/run-l", "deliveries": [{**GOOD, "commit": B, "files": [["q", C]]}]},
         {"op": "keep_only", "source": f"{AMEND}/run-a/arrivals.json", "deliveries": [{**GOOD, "files": []}, later]},
         {"op": "keep_only", "source": f"{AMEND}/run-c/arrivals.json", "deliveries": [{**GOOD, "files": []}]},
         {"op": "keep_only", "source": f"{AMEND}/run-gone/arrivals.json", "deliveries": []},
@@ -277,9 +300,11 @@ def _record_requests() -> list[dict]:
     ]
 
 
-DECIDED_SEEDS = [
+REPEATED_DECISION_KEY = '{"format": 1, "decisions": [{"path": "x", "blob": "%s", "forms": ["%s"], "decision": "maybe", "decision": "keep"}]}' % (B, A)
+DECIDED_SEEDS = [REPEATED_DECISION_KEY, REPEATED_DECISION_KEY.replace('"keep"', '"no"'),
     {"format": 1, "decisions": [{**DECISION, "decision": "maybe"}]}, {"format": 1, "decisions": [{**DECISION, "forms": []}]},
     {"format": True, "decisions": [DECISION]}, {"format": 1, "decisions": "no"}, [DECISION],
+    {"format": 1, "decisions": [{**DECISION, "path": "x\ud800"}]},
 ]
 
 
@@ -315,7 +340,7 @@ class ArrivalRecordAsMains(ProbeCase):
 
     def test_unreadable_decision_stores_read_as_mains(self):
         for seed in DECIDED_SEEDS:
-            self._both({**SEEDS, f"{AMEND}/decided.json": json.dumps(seed)},
+            self._both({**SEEDS, f"{AMEND}/decided.json": seed if isinstance(seed, str) else json.dumps(seed)},
                        [{"op": "read_decisions", "slug": "o/r"}, {"op": "add_decisions", "slug": "o/r", "decisions": [DECISION]}])
 
     def test_a_linked_decision_store_is_refused_as_mains(self):

@@ -1,6 +1,8 @@
 //! What amend's core asks an injected resolver about the findings and deliveries it does not act on
 //! itself, and the answers it takes back.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 /// Delete the path from history.
 pub const REMOVE: &str = "remove";
 /// Put a clean earlier version back in place of the payload.
@@ -62,7 +64,7 @@ impl Default for Resolution {
 /// One file a delivery commit added, with the blob it added.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ArrivedFile {
-    pub path: String,
+    pub path: SurrogateText,
     pub blob: String,
 }
 
@@ -71,10 +73,10 @@ pub struct ArrivedFile {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DeliveryQuestion {
     pub commit: String,
-    pub date: String,
-    pub subject: String,
+    pub date: SurrogateText,
+    pub subject: SurrogateText,
     /// The confirmed paths saw removes from this commit.
-    pub removing: Vec<String>,
+    pub removing: Vec<SurrogateText>,
     /// The files put to the operator.
     pub files: Vec<ArrivedFile>,
     /// The files only named.

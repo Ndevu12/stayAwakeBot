@@ -11,6 +11,8 @@ use saw_git::naming::ref_safe_segment;
 use saw_model::fix_branch::is_fix_branch;
 use saw_model::fix_report::questions::{ArrivedFile, DeliveryQuestion};
 use saw_platform::env::Environment;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::json::quoting::quoted_code_points;
 use serde_json::{Value, json};
 
 fn text(value: &Value, key: &str) -> String {
@@ -21,17 +23,24 @@ fn texts(value: &Value, key: &str) -> Vec<String> {
     value[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect()
 }
 
+/// Quote text for the answer, each lone surrogate escaped.
+fn as_json(text: &SurrogateText) -> String {
+    quoted_code_points(&text.code_points(), true)
+}
+
 fn delivery(value: &Value) -> DeliveryQuestion {
-    let files = value["files"].as_array().into_iter().flatten().map(|it| ArrivedFile { path: it[0].as_str().unwrap().into(), blob: it[1].as_str().unwrap().into() });
+    let files = value["files"].as_array().into_iter().flatten().map(|it| ArrivedFile { path: SurrogateText::from(it[0].as_str().unwrap()), blob: it[1].as_str().unwrap().into() });
     DeliveryQuestion {
-        commit: text(value, "commit"), date: text(value, "date"), subject: text(value, "subject"), removing: texts(value, "removing"), files: files.collect(),
+        commit: text(value, "commit"), date: text(value, "date").into(), subject: text(value, "subject").into(),
+        removing: texts(value, "removing").into_iter().map(SurrogateText::from).collect(), files: files.collect(),
         recorded: value["recorded"].as_bool().unwrap_or(false), known_as: texts(value, "known_as"), ..Default::default()
     }
 }
 
 fn delivery_json(question: &DeliveryQuestion) -> Value {
-    let files: Vec<Value> = question.files.iter().map(|it| json!([it.path, it.blob])).collect();
-    json!({"commit": question.commit, "date": question.date, "subject": question.subject, "removing": question.removing, "files": files,
+    let files: Vec<Value> = question.files.iter().map(|it| json!([as_json(&it.path), it.blob])).collect();
+    let removing: Vec<String> = question.removing.iter().map(as_json).collect();
+    json!({"commit": question.commit, "date": as_json(&question.date), "subject": as_json(&question.subject), "removing": removing, "files": files,
            "recorded": question.recorded, "known_as": question.known_as})
 }
 
@@ -40,7 +49,7 @@ fn deliveries(request: &Value) -> Vec<DeliveryQuestion> {
 }
 
 fn decisions(request: &Value) -> Vec<Decision> {
-    let decision = |it: &Value| Decision { path: text(it, "path"), blob: text(it, "blob"), forms: texts(it, "forms"), decision: text(it, "decision") };
+    let decision = |it: &Value| Decision { path: text(it, "path").into(), blob: text(it, "blob"), forms: texts(it, "forms"), decision: text(it, "decision") };
     request["decisions"].as_array().into_iter().flatten().map(decision).collect()
 }
 
@@ -60,7 +69,7 @@ fn record(request: &Value, env: &Environment, home: &Path) -> Value {
         "keep_only" => json!(keep_only(&Record { source: home.join(text(request, "source")), deliveries: Vec::new() }, &deliveries(request))),
         "read_decisions" => {
             let (found, read) = read_decisions(env, &slug);
-            let found: Vec<Value> = found.iter().map(|it| json!({"path": it.path, "blob": it.blob, "forms": it.forms, "decision": it.decision})).collect();
+            let found: Vec<Value> = found.iter().map(|it| json!({"path": as_json(&it.path), "blob": it.blob, "forms": it.forms, "decision": it.decision})).collect();
             json!({"decisions": found, "read": read})
         }
         "add_decisions" => json!(add_decisions(env, &slug, &decisions(request))),

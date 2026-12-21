@@ -5,10 +5,11 @@ use saw_act::fix::arrival_decisions::{Decision, add_decisions, read_decisions};
 use saw_act::fix::arrival_record::{keep_only, read_all, write};
 use saw_model::fix_report::questions::{ArrivedFile, DeliveryQuestion};
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn delivery(files: &[&str]) -> DeliveryQuestion {
-    let files = files.iter().map(|path| ArrivedFile { path: (*path).into(), blob: "b".repeat(40) }).collect();
-    DeliveryQuestion { commit: "a".repeat(40), date: "d".into(), subject: "s".into(), removing: vec!["evil.js".into()], files, ..Default::default() }
+    let files = files.iter().map(|path| ArrivedFile { path: SurrogateText::from(*path), blob: "b".repeat(40) }).collect();
+    DeliveryQuestion { commit: "a".repeat(40), date: "d".into(), subject: "s".into(), removing: vec![SurrogateText::from("evil.js")], files, ..Default::default() }
 }
 
 #[test]
@@ -39,7 +40,7 @@ fn a_record_in_another_format_is_unreadable() {
 fn a_later_decision_replaces_the_earlier_one_for_the_same_file() {
     let sandbox = Isolated::new("arrival-decisions").unwrap();
     let env = sandbox.sandbox().env();
-    let decision = |answer: &str| Decision { path: "x".into(), blob: "b".repeat(40), forms: vec!["a".repeat(40)], decision: answer.into() };
+    let decision = |answer: &str| Decision { path: SurrogateText::from("x"), blob: "b".repeat(40), forms: vec!["a".repeat(40)], decision: answer.into() };
     assert!(add_decisions(env, "o/r", &[decision("keep")]));
     assert!(add_decisions(env, "o/r", &[decision("take-out")]));
     assert_eq!(read_decisions(env, "o/r"), (vec![decision("take-out")], true));

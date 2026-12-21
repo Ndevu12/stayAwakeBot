@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use saw_model::fix_report::questions::{ArrivedFile, DeliveryQuestion};
 use saw_platform::env::Environment;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde::Serialize;
 
 use super::record_files::{FORMAT, in_our_format, is_object_id, object_ids, read_document, records_below, state_dir, text, texts, write_document};
@@ -36,7 +37,7 @@ fn delivery(raw: &Value) -> Option<DeliveryQuestion> {
     let mut files = Vec::new();
     for item in listed.iter() {
         item.as_map()?;
-        let path = text(item.get("path")).filter(|path| !path.is_empty())?;
+        let path = text(item.get("path")).filter(|path| !path.view().is_empty())?;
         let blob = item.get("blob").filter(is_object_id)?;
         files.push(ArrivedFile { path, blob: blob.as_text()?.to_string() });
     }
@@ -72,18 +73,18 @@ pub fn read_all(env: &Environment, slug: &str) -> (Vec<Record>, Vec<PathBuf>) {
 #[derive(Serialize)]
 struct StoredFile<'q> {
     blob: &'q str,
-    path: &'q str,
+    path: &'q SurrogateText,
 }
 
 /// The stored form of one delivery, its keys in order.
 #[derive(Serialize)]
 struct StoredDelivery<'q> {
     commit: &'q str,
-    date: &'q str,
+    date: &'q SurrogateText,
     files: Vec<StoredFile<'q>>,
     known_as: &'q [String],
-    removing: &'q [String],
-    subject: &'q str,
+    removing: &'q [SurrogateText],
+    subject: &'q SurrogateText,
 }
 
 /// The stored form of a record file, its keys in order.

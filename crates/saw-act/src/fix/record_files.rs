@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::write::{AtALink, Mode, replace};
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::writing::{Style, to_string};
 use serde::Serialize;
@@ -32,14 +33,14 @@ pub(crate) fn is_object_id(value: &Value) -> bool {
     value.as_text().is_some_and(|text| matches!(text.len(), 40 | 64) && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
 }
 
-/// Read a value as text.
-pub(crate) fn text(value: Option<Value>) -> Option<String> {
-    value.and_then(|value| value.as_text().map(str::to_string))
+/// Read a value as text, its lone surrogates kept.
+pub(crate) fn text(value: Option<Value>) -> Option<SurrogateText> {
+    value.and_then(|value| value.to_surrogate_text())
 }
 
-/// Read a list of text.
-pub(crate) fn texts(value: Option<Value>) -> Option<Vec<String>> {
-    value?.as_list()?.iter().map(|item| item.as_text().map(str::to_string)).collect()
+/// Read a list of text, its lone surrogates kept.
+pub(crate) fn texts(value: Option<Value>) -> Option<Vec<SurrogateText>> {
+    value?.as_list()?.iter().map(|item| item.to_surrogate_text()).collect()
 }
 
 /// Read a list of object ids.

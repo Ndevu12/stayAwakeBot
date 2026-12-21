@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use saw_platform::env::Environment;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde::Serialize;
 
 use super::arrival_record::RECORD_NAME;
@@ -21,9 +22,9 @@ pub const TAKE_OUT_DECISION: &str = "take-out";
 
 /// The operator's answer for one file added beside a payload, with the ids its delivery commit has
 /// had.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
-    pub path: String,
+    pub path: SurrogateText,
     pub blob: String,
     pub forms: Vec<String>,
     pub decision: String,
@@ -32,10 +33,10 @@ pub struct Decision {
 /// Read one stored decision.
 fn decision(raw: &Value) -> Option<Decision> {
     raw.as_map()?;
-    let path = text(raw.get("path")).filter(|path| !path.is_empty())?;
+    let path = text(raw.get("path")).filter(|path| !path.view().is_empty())?;
     let blob = raw.get("blob").filter(is_object_id)?.as_text()?.to_string();
     let forms = object_ids(raw.get("forms")).filter(|forms| !forms.is_empty())?;
-    let decision = text(raw.get("decision")).filter(|decision| decision == KEEP_DECISION || decision == TAKE_OUT_DECISION)?;
+    let decision = raw.get("decision").and_then(|it| it.as_text().map(str::to_string)).filter(|it| it == KEEP_DECISION || it == TAKE_OUT_DECISION)?;
     Some(Decision { path, blob, forms, decision })
 }
 
@@ -63,7 +64,7 @@ struct StoredDecision<'d> {
     blob: &'d str,
     decision: &'d str,
     forms: &'d [String],
-    path: &'d str,
+    path: &'d SurrogateText,
 }
 
 /// The stored form of the decisions file, its keys in order.
