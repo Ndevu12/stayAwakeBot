@@ -32,6 +32,11 @@ pub fn not_a_full_path(setting: &str, program: &str) -> String {
     format!("saw: {setting} is not a full path and was not used; looking for {program} on PATH instead.")
 }
 
+/// Say a setting names a git stand-in, not the program, and PATH is searched instead.
+pub fn names_a_standin(setting: &str, program: &str) -> String {
+    format!("saw: {setting} names a stand-in, not {program}, and was not used; looking for {program} on PATH instead.")
+}
+
 /// Say the command could not be checked and did not run.
 pub fn could_not_be_checked(tool: &str) -> String {
     format!("saw: this command could not be checked; the folder is unchanged; {tool} did not run.")
