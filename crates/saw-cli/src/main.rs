@@ -23,7 +23,9 @@ use saw_engine::policy::advisory_update::OsvExports;
 use saw_model::release::RELEASE;
 use saw_platform::clock;
 use saw_platform::env::{process_environment, Environment};
+use saw_platform::network::github::app_register::MAIN_TIME_LIMITS;
 use saw_platform::network::{self, Request};
+use saw_platform::programs::browser::open_in_browser;
 use saw_platform::programs::ExitCode;
 use saw_platform::watch::schedule::service_manager_runner;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
@@ -64,7 +66,7 @@ fn main() -> ExitCode {
 fn run_command(parsed: &Parsed) -> ExitCode {
     match command_name(parsed) {
         "audit" => Some(run_audit(parsed)),
-        "auth" => run_auth(parsed),
+        "auth" => Some(run_auth(parsed)),
         "doctor" => Some(run_doctor(parsed)),
         "db" => Some(run_db(parsed)),
         "guard" => Some(run_guard(parsed)),
@@ -140,7 +142,7 @@ fn run_db(parsed: &Parsed) -> ExitCode {
 }
 
 /// Run a `saw auth` command line with the system's environment, clock, network and GitHub sign-in.
-fn run_auth(parsed: &Parsed) -> Option<ExitCode> {
+fn run_auth(parsed: &Parsed) -> ExitCode {
     let environment = Environment::from_process();
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -148,12 +150,13 @@ fn run_auth(parsed: &Parsed) -> Option<ExitCode> {
         Ok(now) => now,
         Err(error) => {
             eprintln!("saw auth: the command did not complete. OSError: {error}");
-            return Some(ExitCode::from(DID_NOT_RUN));
+            return ExitCode::from(DID_NOT_RUN);
         }
     };
     let sign_in = || scan::github_sign_in(&environment, &transport, now);
-    let needs = AuthRun { environment: &environment, now, output_is_terminal: StandardStream::Output.is_terminal(), transport: &transport, sign_in: &sign_in };
-    auth::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()).map(ExitCode::from)
+    let open_browser = |url: &str| open_in_browser(url, &environment, MAIN_TIME_LIMITS.registration);
+    let needs = AuthRun { environment: &environment, now, output_is_terminal: StandardStream::Output.is_terminal(), transport: &transport, sign_in: &sign_in, open_browser: &open_browser };
+    ExitCode::from(auth::run(parsed, &needs, &mut io::stdout().lock(), &mut io::stderr()))
 }
 
 /// Run a `saw doctor` command line with the system's environment, network and GitHub sign-in.

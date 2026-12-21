@@ -1,6 +1,7 @@
 //! Makes HTTPS requests through the system's own `curl`.
 
 pub mod github;
+pub mod loopback;
 pub mod proxy;
 pub mod slack;
 pub mod system_proxy;
