@@ -15,10 +15,10 @@ from stayawake.bots.security.remediation import git_settings, live, manifest, or
 from stayawake.bots.security.targets import ScanOptions
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import built_example
-from tests.test_rust_remediation_gates import PAYLOAD, CLEAN
+from tests.test_rust_remediation_gates import BANG, CLEAN, PAYLOAD
 
 STAMP = "2026-01-02-030405"
-MARK = ("global[" + "'!'" + "]='").encode()
+MARK = (BANG + "'").encode()
 EXCLUDED = [".git", "node_modules", "dist", "build"]
 PATH_KEYS = ("left_alone", "removed", "stripped", "absent", "unread", "refused", "staged", "unstaged", "cleared", "still_in")
 UNDECODABLE = os.fsdecode(b"n\xffame.js")

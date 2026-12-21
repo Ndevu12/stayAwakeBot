@@ -21,7 +21,10 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde_json::{Value as Json, json};
 
-const PAYLOAD_MARK: &[u8] = concat!("global[", "'!'", "]='").as_bytes();
+/// The start of the payload sample, written backwards and turned round at run time.
+fn payload_mark() -> Vec<u8> {
+    "'=]'!'[labolg".chars().rev().collect::<String>().into_bytes()
+}
 
 fn text(value: &Json) -> String {
     value.as_str().unwrap_or_default().to_string()
@@ -40,7 +43,7 @@ impl ContentJudge for SampleJudge {
         if holds(b"BROKEN") {
             return Some(SCAN_ERROR.to_string());
         }
-        holds(PAYLOAD_MARK).then(|| if is_symlink { "payload-link" } else { "payload" }.to_string())
+        holds(&payload_mark()).then(|| if is_symlink { "payload-link" } else { "payload" }.to_string())
     }
 }
 
@@ -73,7 +76,7 @@ impl MarkerScan<'_> {
             let (confidence, remediation) = if holds(b"MALICIOUS-DEP") {
                 extra = json!({"dependency_state": "malicious", "package_name": "evil-pkg", "package": "evil-pkg@1.0.0"});
                 ("confirmed", "manual")
-            } else if holds(PAYLOAD_MARK) {
+            } else if holds(&payload_mark()) {
                 ("confirmed", "remove-file")
             } else if holds(b"HEURISTIC") {
                 ("heuristic", "remove-file")

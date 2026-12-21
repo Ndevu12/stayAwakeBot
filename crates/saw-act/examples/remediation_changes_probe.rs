@@ -12,6 +12,8 @@ use saw_act::remediation::oracle::{ContentJudge, still_condemned};
 use saw_act::remediation::{LoaderFingerprints, Recovery, Suggested, apply_recovery, apply_suggested};
 use saw_detect::signatures::Signature;
 use saw_model::finding::{Finding, Severity};
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde_json::{Value, json};
 
 /// Confirms content holding `EVIL`, fails to scan content holding `BROKEN`.
@@ -31,13 +33,23 @@ fn text<'r>(request: &'r Value, key: &str) -> &'r str {
     request[key].as_str().unwrap_or_default()
 }
 
-fn strings(request: &Value, key: &str) -> Vec<String> {
-    request[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect()
+/// A path given as one character per byte, read as main reads a name that is not UTF-8.
+fn exact_path(given: &str) -> SurrogateText {
+    decoded(&given.chars().map(|ch| ch as u8).collect::<Vec<u8>>())
+}
+
+/// A path written as one character per byte of its name.
+fn shown_path(path: &SurrogateText) -> String {
+    encoded(path).unwrap_or_default().into_iter().map(char::from).collect()
+}
+
+fn paths(request: &Value, key: &str) -> Vec<SurrogateText> {
+    request[key].as_array().into_iter().flatten().filter_map(Value::as_str).map(exact_path).collect()
 }
 
 fn finding(asked: &Value) -> Finding {
     Finding {
-        signature_id: "probe".into(), category: "probe".into(), severity: Severity::High, path: text(asked, "path").into(),
+        signature_id: "probe".into(), category: "probe".into(), severity: Severity::High, path: exact_path(text(asked, "path")),
         description: text(asked, "description").into(), remediation: serde_json::from_value(asked["remediation"].clone()).unwrap(), line: None,
         evidence: None, vector: None, confidence: serde_json::from_value(asked["confidence"].clone()).unwrap(), related_paths: Vec::new(),
         payload_paths: Vec::new(), commit_sha: None, refs: Vec::new(), composed_evidence: false, advisory_only: false, fix_advice: None,
@@ -47,7 +59,7 @@ fn finding(asked: &Value) -> Finding {
 }
 
 fn change_json(change: &Change) -> Value {
-    json!([change.action.name(), change.path, change.detail])
+    json!([change.action.name(), shown_path(&change.path), change.detail])
 }
 
 fn change_of(asked: &Value) -> Change {
@@ -56,7 +68,7 @@ fn change_of(asked: &Value) -> Change {
         Some("strip-gitignore") => ChangeAction::StripGitignore,
         _ => ChangeAction::StripSettings,
     };
-    Change { action, path: asked[1].as_str().unwrap_or_default().into(), detail: asked[2].as_str().unwrap_or_default().into() }
+    Change { action, path: exact_path(asked[1].as_str().unwrap_or_default()), detail: asked[2].as_str().unwrap_or_default().into() }
 }
 
 fn shown<T: Into<Value>, E: ToString>(found: Result<T, E>) -> Value {
@@ -89,17 +101,17 @@ fn texts(request: &Value, markers: &GitignoreMarkers) -> Value {
 fn applying(request: &Value, root: &Path, markers: &GitignoreMarkers) -> Value {
     let changes: Vec<Change> = request["changes"].as_array().into_iter().flatten().map(change_of).collect();
     let rollback = request["rollback"].as_bool().unwrap_or(false).then(|| rollback_path(root));
-    let condemned = |path: &str| still_condemned(root, path, &MarkedContent).to_string();
-    let judged: &dyn Fn(&str) -> String = &condemned;
+    let condemned = |path: &SurrogateText| still_condemned(root, path, &MarkedContent).to_string();
+    let judged: &dyn Fn(&SurrogateText) -> String = &condemned;
     let applier = Applying { root, rollback: rollback.as_deref(), gitignore_markers: markers, condemned: request["condemned"].as_bool().unwrap_or(false).then_some(judged) };
     let mut skipped = Vec::new();
-    let applied = applier.apply(&changes, &mut |path, reason| skipped.push(json!([path, reason])));
+    let applied = applier.apply(&changes, &mut |path, reason| skipped.push(json!([shown_path(path), reason])));
     json!({"applied": shown(applied.map(|it| json!(it.iter().map(change_json).collect::<Vec<Value>>()))), "skipped": skipped})
 }
 
 fn writing_back(request: &Value, root: &Path, fingerprints: &LoaderFingerprints) -> Value {
     let rollback = rollback_path(root);
-    let (path, clean) = (text(request, "path").to_string(), text(request, "clean").to_string());
+    let (path, clean) = (exact_path(text(request, "path")), text(request, "clean").to_string());
     let written = if text(request, "kind") == "recovery" {
         let recovery = Recovery { path, clean_rev: "c".into(), label: "l".into(), diff: String::new(), clean_text: clean, excised: request["excised"].as_bool().unwrap_or(false) };
         apply_recovery(root, &recovery, &rollback, fingerprints)
@@ -125,9 +137,9 @@ fn main() {
             "texts" => texts(&request, &markers),
             "apply" => applying(&request, &root, &markers),
             "ensure_ignored" => shown(ensure_ignored(&root)),
-            "remove_paths" => shown(remove_paths(&root, &strings(&request, "paths"), &rollback_path(&root), "gone").map(|it| json!(it.iter().map(change_json).collect::<Vec<Value>>()))),
+            "remove_paths" => shown(remove_paths(&root, &paths(&request, "paths"), &rollback_path(&root), "gone").map(|it| json!(it.iter().map(change_json).collect::<Vec<Value>>()))),
             "remove_residual" => {
-                let findings: Vec<Finding> = strings(&request, "paths").iter().map(|path| finding(&json!({"path": path, "remediation": "manual", "confidence": "confirmed"}))).collect();
+                let findings: Vec<Finding> = request["paths"].as_array().into_iter().flatten().map(|path| finding(&json!({"path": path, "remediation": "manual", "confidence": "confirmed"}))).collect();
                 shown(remove_residual(&root, &findings, &rollback_path(&root)).map(|it| json!(it.iter().map(change_json).collect::<Vec<Value>>())))
             }
             "write_back" => writing_back(&request, &root, &fingerprints),

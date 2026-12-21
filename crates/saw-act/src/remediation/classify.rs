@@ -4,8 +4,10 @@
 use std::path::Path;
 
 use saw_model::finding::Finding;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::program_text::decoded_text;
 
+use super::changes::under;
 use super::file_history::FileHistory;
 use super::loader_fingerprints::{LoaderFingerprints, carries_payload};
 use super::recovery_proof::{file_extension, recovery_diff, safe_to_recover, shortened};
@@ -18,13 +20,14 @@ const SUGGESTED_ACTION: &str = "saw applied a computed payload-only strip to the
 
 /// What the finding names: its path, signature and line.
 struct Named<'f> {
-    path: String,
+    path: SurrogateText,
+    shown: String,
     signature_id: &'f str,
     line: Option<u64>,
 }
 
 impl Named<'_> {
-    fn manual(&self, reason: &str, action: String) -> Manual {
+    fn manual(&self, reason: &str, action: SurrogateText) -> Manual {
         Manual { path: self.path.clone(), signature_id: self.signature_id.to_string(), reason: reason.into(), action, line: self.line }
     }
 
@@ -37,7 +40,7 @@ impl Named<'_> {
 
     /// Offer a seam excision for review when one is safe, else keep the deferral.
     fn try_suggest(&self, work: &str, fingerprints: &LoaderFingerprints, fallback: Manual) -> Result<Remedy, ClassifyError> {
-        match seam_strip(work, &file_extension(&self.path), fingerprints)? {
+        match seam_strip(work, &file_extension(&self.shown), fingerprints)? {
             Some(excised) => self.suggested(work, excised, &fallback.reason, fingerprints),
             None => Ok(Remedy::Manual(fallback)),
         }
@@ -58,8 +61,8 @@ impl Named<'_> {
 
 /// Decide how to remediate one confirmed code-loader finding in the repository at `root`.
 pub fn classify_recovery(root: &Path, history: &dyn FileHistory, finding: &Finding, fingerprints: &LoaderFingerprints, merge_clean: Option<&str>) -> Result<Remedy, ClassifyError> {
-    let named = Named { path: finding.path.with_surrogates_replaced(), signature_id: &finding.signature_id, line: finding.line };
-    let target = root.join(&named.path);
+    let named = Named { path: finding.path.clone(), shown: finding.path.with_surrogates_replaced(), signature_id: &finding.signature_id, line: finding.line };
+    let target = under(root, &named.path).map_err(ClassifyError::Unreadable)?;
     let work = if target.exists() { decoded_text(&std::fs::read(&target).map_err(ClassifyError::Unreadable)?) } else { String::new() };
     if !history.is_repository() {
         let action = "Not a git repository — no clean version to recover. Review and remove the payload manually, or delete the file.";
@@ -70,7 +73,7 @@ pub fn classify_recovery(root: &Path, history: &dyn FileHistory, finding: &Findi
         return named.try_suggest(&work, fingerprints, named.manual(UNTRACKED, action.into()));
     }
     Ok(from_history(&named, history, finding, &work, fingerprints, merge_clean).unwrap_or_else(|| {
-        let action = format!("Could not read this file's git history to find a clean version. Inspect it manually and recover from a known-good commit: `git log -- {}`.", named.path);
+        let action = SurrogateText::surrounded("Could not read this file's git history to find a clean version. Inspect it manually and recover from a known-good commit: `git log -- ", &named.path, "`.");
         Remedy::Manual(named.manual(INSPECT_FAILED, action))
     }))
 }
@@ -88,16 +91,17 @@ fn from_history(named: &Named<'_>, history: &dyn FileHistory, finding: &Finding,
             break;
         }
     }
-    let path = &named.path;
+    let (path, shown) = (&named.path, &named.shown);
     let Some((commit, clean_text)) = clean else {
         if let Some(merged) = named.merge_recovery(work, merge_clean, fingerprints).ok()? {
             return Some(merged);
         }
-        if analyze_file(work, &file_extension(path), false).ok()?.is_some() {
+        if analyze_file(work, &file_extension(shown), false).ok()?.is_some() {
             let action = "No clean version in git history and the content is packed/obfuscated — likely born infected. Review and, if confirmed, remove it.";
             return named.try_suggest(work, fingerprints, named.manual(BORN_INFECTED, action.into())).ok();
         }
-        let action = format!("No clean version in history, but it is a plain literal — likely intentional (test/research data). If so, allowlist `{}` for `{path}`.", named.signature_id);
+        let before = format!("No clean version in history, but it is a plain literal — likely intentional (test/research data). If so, allowlist `{}` for `", named.signature_id);
+        let action = SurrogateText::surrounded(&before, path, "`.");
         return Some(Remedy::Manual(named.manual(INTRINSIC_MATCH, action)));
     };
     let summary = history.commit_summary(&commit);
@@ -110,11 +114,13 @@ fn from_history(named: &Named<'_>, history: &dyn FileHistory, finding: &Finding,
     if safe_to_recover(work, &clean_text, fingerprints).ok()? {
         return recovery(false);
     }
-    match seam_strip(work, &file_extension(path), fingerprints).ok()? {
+    match seam_strip(work, &file_extension(shown), fingerprints).ok()? {
         Some(excised) if excised == clean_text => recovery(true),
         Some(excised) => named.suggested(work, excised, LEGIT_CHANGES, fingerprints).ok(),
         None => {
-            let action = format!("Payload shares a line with real code and the payload-stripped file doesn't match a clean commit, and no safe concealment seam was found — can't auto-separate it. Delete just the payload run from that line, keeping the rest. Note `git checkout {short} -- {path}` reverts the ENTIRE file to {short} (diff it first so you don't lose other edits made since then).");
+            let before = format!("Payload shares a line with real code and the payload-stripped file doesn't match a clean commit, and no safe concealment seam was found — can't auto-separate it. Delete just the payload run from that line, keeping the rest. Note `git checkout {short} -- ");
+            let after = format!("` reverts the ENTIRE file to {short} (diff it first so you don't lose other edits made since then).");
+            let action = SurrogateText::surrounded(&before, path, &after);
             Some(Remedy::Manual(named.manual(LEGIT_CHANGES, action)))
         }
     }
