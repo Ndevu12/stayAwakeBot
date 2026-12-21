@@ -44,7 +44,7 @@ fix as a pull request, hardens the host and gates the merge.
 pip install stayawakebot
 ```
 
-Or the latest from source:
+Or the latest from source, which builds `saw` with [Rust](https://rustup.rs) 1.99 or newer:
 ```bash
 pip install "stayawakebot @ git+https://github.com/Ndevu12/stayAwakeBot@main"
 ```

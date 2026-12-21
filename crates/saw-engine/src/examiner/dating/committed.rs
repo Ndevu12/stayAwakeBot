@@ -19,7 +19,8 @@ impl History<'_> {
         }
         let unknown: Vec<SurrogateText> = paths.iter().filter(|path| !self.committed.contains_key(*path)).cloned().collect();
         if !unknown.is_empty() {
-            let fed: String = unknown.iter().map(|path| format!("HEAD:{}\n", self.in_tree(path))).collect();
+            let revision = self.revision;
+            let fed: String = unknown.iter().map(|path| format!("{revision}:{}\n", self.in_tree(path))).collect();
             let said = self.asked.object_sizes(&fed);
             let rows: Vec<String> = said.as_deref().unwrap_or_default().lines().map(str::to_string).collect();
             for (at, path) in unknown.iter().enumerate() {
@@ -71,7 +72,7 @@ impl History<'_> {
         let data = fs::read(&place).ok()?;
         let plain = plain_line_endings(&data);
         for content in [data, plain] {
-            let id = blob_ids(self.access.git, self.access.pass, self.repo, &[&content])?;
+            let id = blob_ids(self.access.git, self.access.pass, self.git_folder, &[&content])?;
             if id.first().map(String::as_str) == Some(committed) {
                 return Some(content);
             }

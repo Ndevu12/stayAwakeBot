@@ -116,8 +116,8 @@ impl LocalScan<'_> {
         if planned.is_repo() && !planned.names_one_file() && self.options.history {
             judged.drop_notes_starting_with(CHECKED_OUT_ONLY);
             let stored = OnceCell::new();
-            let stored_rounds = || stored.get_or_init(|| self.stored_rounds(&planned.root)).as_ref();
-            let Some(reading) = finished_before_deadline(|| self.history_reading(&planned.root, stored_rounds())) else {
+            let stored_rounds = || stored.get_or_init(|| self.stored_rounds(planned.history_folder())).as_ref();
+            let Some(reading) = finished_before_deadline(|| self.history_reading(planned.history_folder(), stored_rounds())) else {
                 judged.ran_out_of_time();
                 return judged;
             };
@@ -126,7 +126,7 @@ impl LocalScan<'_> {
                 judged.keep_stored_payload(reading.text);
             }
             let mut found = CommitPayloads::default();
-            let finished = finished_before_deadline(|| self.commit_payloads(&target, &chosen, &planned.root, &stored_rounds, &mut found)).is_some();
+            let finished = finished_before_deadline(|| self.commit_payloads(&target, &chosen, planned.history_folder(), &stored_rounds, &mut found)).is_some();
             commit_payloads::add_to(&mut judged, found, &chosen, self.allowlist);
             if !finished {
                 judged.ran_out_of_time();
@@ -161,6 +161,9 @@ impl LocalScan<'_> {
         }
         if planned.cloned_by_saw {
             target = target.without_git_settings();
+        }
+        if let Some(stands_for) = &planned.stands_for {
+            target = target.reading_history_of(stands_for.repository.clone(), stands_for.revision.clone());
         }
         match (self.git, reading) {
             (Some(access), Reading::StoredTree | Reading::StoredTreeAndDisk) => {
