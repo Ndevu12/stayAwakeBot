@@ -162,7 +162,7 @@ fn enabled(rule: &Value, key: &str) -> Option<bool> {
 }
 
 /// An account object's login, None when it has none.
-fn login_of(account: &Value) -> Option<String> {
+pub(super) fn login_of(account: &Value) -> Option<String> {
     account.as_map()?;
     account.get("login")?.as_text().filter(|login| !login.is_empty()).map(str::to_string)
 }
@@ -175,7 +175,7 @@ fn split_slug(slug: &str) -> Option<(&str, &str)> {
 }
 
 /// One path segment, with `/` escaped too.
-fn segment(text: &str) -> String {
+pub(super) fn segment(text: &str) -> String {
     quoted_path(text).replace('/', "%2F")
 }
 
