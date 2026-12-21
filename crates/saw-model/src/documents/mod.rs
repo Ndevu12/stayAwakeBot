@@ -10,4 +10,5 @@ pub mod guard_drift;
 pub mod hook_status;
 pub mod mcp;
 pub mod scan;
+pub mod schema_versions;
 pub mod watch_status;
