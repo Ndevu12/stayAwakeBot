@@ -18,11 +18,6 @@ const SIGNER_PROGRAM_KEYS: [&str; 5] = ["gpg.program", "gpg.openpgp.program", "g
 const LEFT_TO_THE_COMMIT: [&str; 3] = [SIGNING_SWITCH, "user.name", "user.email"];
 const SIGNING_KEY: &str = "user.signingkey";
 
-/// Tell whether a setting is one a commit signs with: the switch or a signing setting.
-pub fn is_signing_setting(key: &str) -> bool {
-    key == SIGNING_SWITCH || SIGNING_KEYS.contains(&key)
-}
-
 /// Give the `-c` settings a commit made for `repo` signs with: whether it asks for a signature, the
 /// signing settings it sees, and the operator's own signer programs.
 pub fn commit_signing(git: &Git, repo: &Path) -> Vec<String> {

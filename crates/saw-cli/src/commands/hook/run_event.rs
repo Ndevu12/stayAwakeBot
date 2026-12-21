@@ -22,6 +22,7 @@ use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_present::hook_messages::{HookReport, Told};
+use saw_present::live_output::a_person_reads;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
 use saw_utils::safe_text::plain;
@@ -48,6 +49,7 @@ pub struct HookRun<'a> {
     pub now: Now,
     pub auditors: Arc<dyn AuditorPrograms>,
     pub colour: bool,
+    pub error_is_terminal: bool,
 }
 
 /// Run a hook event, giving 0 for nothing to report, 1 infected or 2 not verified.
@@ -140,8 +142,12 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
         }
         break 'judged 1;
     }
+    let a_person_is_reading = a_person_reads(parsed.flag("force_stream"), needs.environment, needs.error_is_terminal);
     if let Some((told, text)) = report.told(&result, &result.findings, &signature_words()) {
-        write!(err, "{text}")?;
+        let residue_unread = !a_person_is_reading && told == Told::ToReview && !result.suspicious();
+        if !residue_unread {
+            write!(err, "{text}")?;
+        }
         break 'judged if told == Told::NotVerified { 2 } else { 0 };
     }
     let Some(head) = head.as_deref() else { break 'judged 0 };
@@ -150,7 +156,7 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
         if let Some(key) = &key {
             let _ = remember_clean(&records, &stores, which, &root, key, &judged);
         }
-        if event == "post-checkout" && args.first().map(String::as_str) == Some(NO_COMMIT) {
+        if a_person_is_reading && event == "post-checkout" && args.first().map(String::as_str) == Some(NO_COMMIT) {
             write!(err, "{}", report.scanned_clean())?;
         }
     }

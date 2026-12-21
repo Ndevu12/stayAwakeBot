@@ -138,7 +138,7 @@ pub(crate) fn content_matches(borrowed: &Borrowed<'_>, worktree: &Path, entry: (
 }
 
 /// Tell whether a folder between a working tree and a path in it is a link.
-pub(crate) fn passes_through_a_link(worktree: &Path, relative: &Path) -> bool {
+pub fn passes_through_a_link(worktree: &Path, relative: &Path) -> bool {
     let mut here = worktree.to_path_buf();
     let parts: Vec<_> = relative.components().collect();
     parts.iter().take(parts.len().saturating_sub(1)).any(|part| {

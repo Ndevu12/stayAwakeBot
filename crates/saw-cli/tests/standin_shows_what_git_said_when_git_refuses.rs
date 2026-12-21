@@ -7,7 +7,7 @@ mod support;
 use std::path::PathBuf;
 
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, run_in, sandbox_variables, script, variable, work_folder, Output};
+use support::{linked_asking_a_saw_program_as, run_in, sandbox_variables, script, variable, work_folder, Output};
 
 const REFUSED: &str = r#"{"reason":"git stopped when saw ran the command: fatal: Not possible to fast-forward, aborting.","refused":{"exit":128},"output":{"stdout":"","stderr":"hint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n"},"decision":{"choices":["run-as-typed","leave-unchanged"]}}"#;
 
@@ -36,7 +36,7 @@ impl Terminal {
             variable("SAW_FAKE_PREPARE", REFUSED),
         ]);
         variables.extend(extra.iter().map(|(name, value)| variable(name, *value)));
-        run_in(&linked_as(&self.sandbox, "git"), &["fetch", "origin"], &self.dir, &variables)
+        run_in(&linked_asking_a_saw_program_as(&self.sandbox, "git"), &["fetch", "origin"], &self.dir, &variables)
     }
 
     fn real_ran(&self) -> bool {

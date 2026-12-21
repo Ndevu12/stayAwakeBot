@@ -129,7 +129,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         let every: Vec<Finding> = reads.iter().chain(&later).flat_map(|read| read.findings.clone()).collect();
         let chosen = choose(&every);
         let rewritten = drop_dependencies(repo, &chosen, Some(&dropping(&every, &chosen)));
-        removed.stripped.extend(texts(&manifests_cleared(repo, &every, &rewritten)).filter(|path| tracked_as_committed(&checkout, path)));
+        removed.stripped.extend(manifests_cleared(repo, &every, &rewritten).into_iter().filter(|path| tracked_as_committed(&checkout, path)));
     }
     removed.stripped.extend(texts(&settings.stripped));
     removed.absent.extend(texts(&settings.absent));

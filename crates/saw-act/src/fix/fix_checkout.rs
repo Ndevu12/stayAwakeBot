@@ -106,7 +106,11 @@ impl<'a> FixCheckout<'a> {
     fn signed_where_asked(&mut self, tree: &str, message: &str) -> Option<String> {
         let signing = commit_signing(self.git, &self.repo);
         if signing.iter().any(|setting| setting == "commit.gpgsign=true") {
-            if let Ok(commit) = signed_commit_tree(self.git, &self.repo, tree, &self.tip, message, FIX_AUTHOR, &signing) {
+            let message_file = self.index_file.with_file_name("message");
+            let line_ended = if message.ends_with('\n') { message.to_string() } else { format!("{message}\n") };
+            let signed = fs::write(&message_file, line_ended).ok().and_then(|_| signed_commit_tree(self.git, &self.repo, tree, &self.tip, &message_file, FIX_AUTHOR, &signing).ok());
+            let _ = fs::remove_file(&message_file);
+            if let Some(commit) = signed {
                 return Some(commit);
             }
             self.signed = false;

@@ -38,12 +38,12 @@ pub struct LiveCheckout<'a> {
 }
 
 /// Names the known-malicious packages the operator chose to drop from the manifests.
-pub type ChooseDependencies<'a> = &'a dyn Fn(&[Finding]) -> BTreeSet<String>;
+pub type ChooseDependencies<'a> = &'a dyn Fn(&[Finding]) -> BTreeSet<SurrogateText>;
 
 /// What the operator chose for this clean.
 #[derive(Default)]
 pub struct CheckoutChoices<'a> {
-    pub keep: &'a [String],
+    pub keep: &'a [SurrogateText],
     pub lockfile_root: Option<&'a Path>,
     pub base_confirmed: bool,
     pub remove_lockfiles: bool,

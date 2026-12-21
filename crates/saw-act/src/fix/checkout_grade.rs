@@ -17,7 +17,7 @@ pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
         reasons.push(format!("{} of them are staged", result.staged.len()));
     }
     let mut notes: Vec<String> = Vec::new();
-    if let Some(note) = result.report.as_ref().map(|report| report.note()).filter(|note| !note.is_empty()) {
+    if let Some(note) = result.report.as_ref().map(|report| report.note().with_surrogates_replaced()).filter(|note| !note.is_empty()) {
         notes.push(note);
     }
     let kept = result.kept.note();

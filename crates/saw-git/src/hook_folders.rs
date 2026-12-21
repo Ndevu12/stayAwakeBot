@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use saw_platform::sandbox::paths::{expand_user_path, tidy};
 use saw_utils::program_text::{decoded_text, stripped};
 
-use crate::calls::{CONFIG_REPOSITORY_HOOKS_PATH, REV_PARSE_COMMON_DIR, REV_PARSE_IN_GIT_DIR, REV_PARSE_IN_WORK_TREE};
+use crate::calls::{CONFIG_REPOSITORY_BOOLEAN, CONFIG_REPOSITORY_HOOKS_PATH, REV_PARSE_COMMON_DIR, REV_PARSE_IN_GIT_DIR, REV_PARSE_IN_WORK_TREE};
 use crate::exec_paths::hooks_folder;
 use crate::{Git, Request};
 
@@ -32,6 +32,12 @@ pub fn repository_own_hooks_folder(git: &Git, repo: &Path, home: &Path) -> Optio
 /// Tell whether a repository's settings set `core.hooksPath`, even to nothing.
 pub fn repository_redirects_hooks(git: &Git, repo: &Path) -> bool {
     git.run(&Request::new(Some(repo), CONFIG_REPOSITORY_HOOKS_PATH.call())).is_ok_and(|done| done.succeeded())
+}
+
+/// Tell whether a repository's settings turn a boolean setting off, false for no answer.
+pub fn repository_turns_off(git: &Git, repo: &Path, setting: &str) -> bool {
+    let Ok(done) = git.run(&Request::new(Some(repo), CONFIG_REPOSITORY_BOOLEAN.with(&[setting]))) else { return false };
+    done.succeeded() && stripped(&decoded_text(&done.stdout)) == "false"
 }
 
 /// Tell whether git counts a path inside a repository's git folder, false for no answer.
