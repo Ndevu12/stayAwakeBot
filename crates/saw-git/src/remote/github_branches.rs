@@ -3,7 +3,7 @@
 
 use saw_platform::sandbox::scratch::Scratch;
 
-use super::push::PUSH_TIME_LIMIT;
+use super::PUSH_TIME_LIMIT;
 use super::GithubCloner;
 use crate::calls::{INIT_BARE, PUSH_DELETE_GITHUB};
 use crate::Request;
@@ -21,7 +21,7 @@ impl GithubCloner<'_> {
         let deleted = self.runner.run(&made).is_ok_and(|done| done.succeeded()) && {
             crate::own(&empty);
             let transport = self.order(slug)[0];
-            let (url, env, settings) = self.reach(transport, slug);
+            let (url, env, settings) = self.transport_parts(transport, slug);
             let call = PUSH_DELETE_GITHUB.with(&[&url, branch]);
             let request = Request { env: Some(&env), saw_settings: settings.as_ref(), timeout: PUSH_TIME_LIMIT, ..Request::new(Some(&empty), call) };
             self.runner.run(&request).is_ok_and(|done| done.succeeded())

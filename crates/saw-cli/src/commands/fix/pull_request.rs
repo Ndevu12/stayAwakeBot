@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use saw_act::fix::{FixParts, FixVerdict, SubmitWords, act_on, build_fix, default_branch, open_fix, submitted_verdict};
+use saw_act::fix::{FixParts, FixVerdict, SubmitWords, act_on, default_branch, open_fix, submitted_verdict};
 use saw_act::pull_request::{GitPublisher, REPLACE_INFECTED_COMMITS, Submission, open_fix_pull_requests_refusal, sign_in_refusal, token_for_repository};
 use saw_git::remote::{GithubToken, fetch_origin_branch};
 use saw_platform::clock;

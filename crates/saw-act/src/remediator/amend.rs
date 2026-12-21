@@ -6,7 +6,7 @@ use saw_platform::network::github::slug::invalid_slugs;
 
 use super::outcome::{FixOutcome, amend_outcome};
 use super::services::{AmendResult, FixServices, Progress};
-use super::sweep::run_in_order;
+use super::sweep::run_fix_sweep;
 use super::targets::{local_patterns, named_but_absent};
 
 /// What an amend is given beyond a fix's services: its sign-in check, how it names a repository and the amend itself.
@@ -45,7 +45,7 @@ pub fn amend_local<S: AmendServices>(services: &S, progress: &dyn Progress, path
     let asking = has_resolver && repos.len() == 1;
     let labels: Vec<String> = repos.iter().map(|repo| services.display(repo)).collect();
     progress.start(labels.len());
-    run_in_order(
+    run_fix_sweep(
         &labels,
         &|index, _spin| {
             let repo = &repos[index];
@@ -54,6 +54,7 @@ pub fn amend_local<S: AmendServices>(services: &S, progress: &dyn Progress, path
             amend_outcome(|| services.amend_repository(repo, &labels[index], acting.as_deref(), asking), &labels[index])
         },
         progress,
+        1,
     )
 }
 

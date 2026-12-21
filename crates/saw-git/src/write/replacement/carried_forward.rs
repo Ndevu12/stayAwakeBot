@@ -9,7 +9,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::StillCarries;
 use super::corrected_tree::{not_applied, write_corrected};
-use crate::calls::{HASH_OBJECT_WRITTEN, REV_PARSE_REVISION};
+use crate::calls::{HASH_OBJECT_STORED, REV_PARSE_REVISION};
 use crate::governed::{fed, text_of};
 use crate::history::GitRepo;
 use crate::history::reads::{Entry, ObjectReads};
@@ -103,7 +103,7 @@ pub fn carried_forward(git: &Git, scratch: &Scratch, repo: &Path, commit: &str, 
         if !(is_byte_subsequence(&cleaned, &original) || repair.corrector.proves(&original, &cleaned)) {
             return Err(downstream());
         }
-        let written = text_of(git, &fed(repo, HASH_OBJECT_WRITTEN.call(), cleaned));
+        let written = text_of(git, &fed(repo, HASH_OBJECT_STORED.call(), cleaned));
         if written.is_empty() {
             return Err(downstream());
         }

@@ -284,8 +284,6 @@ registered! {
         Fixed("--quiet"), Fixed("--prune"), Fixed("--no-tags"), Fixed("--"), Value(Text), Fixed("+refs/heads/*:refs/remotes/origin/*"),
     ])
     .given_saw_settings();
-    /// List the branch a GitHub repository holds under one name.
-    LS_REMOTE_GITHUB_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
     /// List every tag a GitHub repository holds, each annotated one also by the commit it names.
     LS_REMOTE_GITHUB_TAGS = operator_push("ls-remote", &[Fixed("--tags"), Fixed("--"), Value(GithubRepository)]).given_saw_settings();
     /// List the operator's global settings.
@@ -678,8 +676,6 @@ registered! {
     REV_LIST_COUNT_BETWEEN = untrusted("rev-list", &[Fixed("--count"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
     /// Count the objects the input's commits reach and its excluded ones do not.
     REV_LIST_OBJECT_COUNT_BETWEEN = untrusted("rev-list", &[Fixed("--objects"), Fixed("--count"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
-    /// Store the input unconverted in a blob.
-    HASH_OBJECT_WRITTEN = untrusted("hash-object", &[Fixed("-w"), Fixed("--no-filters"), Fixed("--stdin")]).fed(Feed::Content);
     /// Write a bundle at a whole path of what the input's names reach and its excluded ones do not, in a copy saw owns.
     BUNDLE_CREATE_IN_A_COPY = saw_owned("bundle", &[Fixed("create"), Fixed("--"), Value(AbsolutePath), Fixed("--stdin")]).fed(Feed::ObjectNames);
     /// Read a bundle at a whole path back against a copy saw owns.
