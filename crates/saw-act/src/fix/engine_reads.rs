@@ -4,6 +4,8 @@ use std::path::Path;
 
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::signatures::Signature;
+use saw_engine::judge::Judgement;
+use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::Policy;
 use saw_git::Git;
 use saw_platform::files::LocalDisk;
@@ -52,7 +54,17 @@ impl EngineReads<'_> {
     pub fn folder(&self, root: &Path, display: &str) -> FolderScan {
         let Ok(plan) = self.run.plan(&[root.display().to_string()]) else { return FolderScan::unread("the folder could not be planned") };
         let Some(target) = plan.targets.first() else { return FolderScan::unread("the folder could not be read") };
-        let judged = self.run.judged(target, display);
+        FolderScan::from(&self.run.judged(target, display))
+    }
+
+    /// Scan a planned target, such as a fix's copy read as its repository, under the name its report shows.
+    pub fn planned(&self, target: &PlannedTarget, display: &str) -> FolderScan {
+        FolderScan::from(&self.run.judged(target, display))
+    }
+}
+
+impl From<&Judgement> for FolderScan {
+    fn from(judged: &Judgement) -> FolderScan {
         FolderScan {
             findings: judged.findings().to_vec(),
             advisories: judged.advisories().to_vec(),

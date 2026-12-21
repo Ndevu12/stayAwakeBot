@@ -79,7 +79,7 @@ impl<'a> LocalFix<'a> {
             opened.iter().position(|(key, _)| *key == item).map(|at| opened.remove(at).1)
         };
         let ready = taken.unwrap_or_else(|| open_fix(self.parts, repo, base).map(|fix| {
-            let scan = self.parts.reads.folder(fix.copy(), &repo.display().to_string());
+            let scan = self.parts.reads.planned(&fix.planned(), &repo.display().to_string());
             (fix, scan)
         }));
         let built = ready.and_then(|(fix, scan)| act_on(&parts, fix, scan));
@@ -137,11 +137,8 @@ impl FixServices for LocalFix<'_> {
         let mut scanned_for = Vec::new();
         for (index, (_, ready)) in opened.iter().enumerate() {
             let Ok((fix, _)) = ready else { continue };
-            let planned = self.run.plan(&[fix.copy().display().to_string()]).ok().and_then(|plan| plan.targets.into_iter().next());
-            if let Some(target) = planned {
-                targets.push(target);
-                scanned_for.push(index);
-            }
+            targets.push(fix.planned());
+            scanned_for.push(index);
         }
         let scans = self.session.scan_targets(self.policy, false, &targets, &mut Unheard);
         for (index, scan) in scanned_for.into_iter().zip(scans) {

@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_engine::examiner::checkout::kept_copies::proven;
+use saw_git::repository_queries::RepositoryQueries;
 use saw_act::fix::arrival_questions::Asking;
 use saw_act::fix::{DependencyChooser, EngineReads, FixEngine, FixParts, remediation_record};
 use saw_act::remediator::{FixStatus, fix_local, fix_status, fix_tally};
@@ -107,7 +109,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         settings: &settings,
         chooser: &chooser,
         resolver,
-        proven_copies: &|_| None,
+        proven_copies: &|root| proven(&RepositoryQueries::new(session.git(), None, root), root),
     };
     eprintln!("{}", header(&needs.now));
     eprintln!();

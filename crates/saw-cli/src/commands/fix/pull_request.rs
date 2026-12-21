@@ -66,7 +66,7 @@ pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: 
     let submission = Submission { fetch: transport, publisher: &publisher, token, patches_dir: &patches_dir };
     let words = SubmitWords { review: &ReportedReview, pull_request: &ReportedPullRequest };
     let built = open_fix(parts, repo, base).and_then(|fix| {
-        let scan = parts.reads.folder(fix.copy(), &repo.display().to_string());
+        let scan = parts.reads.planned(&fix.planned(), &repo.display().to_string());
         act_on(parts, fix, scan)
     });
     submitted_verdict(slug, built, &words, &submission)

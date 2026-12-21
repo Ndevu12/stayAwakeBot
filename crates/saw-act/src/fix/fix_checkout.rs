@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_engine::planner::PlannedTarget;
 use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
@@ -61,6 +62,11 @@ impl<'a> FixCheckout<'a> {
         }
         let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
         create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, branch: branch.to_string(), tip: base, index_file, signed: true })
+    }
+
+    /// The copy planned as its repository on the fix branch, its history, settings and kept copies read from the repository.
+    pub fn planned(&self) -> PlannedTarget {
+        PlannedTarget::fix_copy(self.dir.clone(), self.repo.clone(), format!("refs/heads/{}", self.branch))
     }
 
     /// The commit the fix branch points at.
