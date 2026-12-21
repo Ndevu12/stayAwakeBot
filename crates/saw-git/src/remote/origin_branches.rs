@@ -29,6 +29,6 @@ pub fn origin_branches_starting(git: &Git, repo: &Path, prefix: &str) -> Option<
 pub fn delete_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &str) -> bool {
     let Some(url) = origin_push_address(git, repo) else { return false };
     let Ok(borrowed) = borrowed(git, scratch, repo) else { return false };
-    let request = Request { timeout: PUSH_TIME_LIMIT, ..Request::new(Some(borrowed.repository()), PUSH_DELETE.with(&[&url, branch])) };
+    let request = Request { timeout: PUSH_TIME_LIMIT, ..Request::new(Some(borrowed.path()), PUSH_DELETE.with(&[&url, branch])) };
     git.run(&request).is_ok_and(|done| done.succeeded())
 }
