@@ -29,7 +29,7 @@ impl OpenedFix<'_> {
         &self.checkout.dir
     }
 
-    /// The copy planned as the repository on the fix branch, for the engine to scan.
+    /// The copy planned at the fix branch of its repository.
     pub fn planned(&self) -> PlannedTarget {
         self.checkout.planned()
     }

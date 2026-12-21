@@ -57,7 +57,7 @@ impl EngineReads<'_> {
         FolderScan::from(&self.run.judged(target, display))
     }
 
-    /// Scan a planned target, such as a fix's copy read as its repository, under the name its report shows.
+    /// Scan a planned target under the name its report shows.
     pub fn planned(&self, target: &PlannedTarget, display: &str) -> FolderScan {
         FolderScan::from(&self.run.judged(target, display))
     }
