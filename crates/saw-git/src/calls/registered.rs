@@ -4,7 +4,7 @@ use super::Slot::{
     AbsolutePath, Count, DiffFilter, GitPathName, GithubRepository, LineRange, ObjectFormat, ObjectId, Pattern, RefPattern, Revision,
     RunFolderPath, ScopeFileVariable, SettingName, Text,
 };
-use super::Word::{AsTyped, Each, Fixed, Joined, Value};
+use super::Word::{AsTyped, Each, EachAfter, Fixed, Joined, Value};
 use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
@@ -541,6 +541,16 @@ registered! {
     DIFF_NAMES_OF_A_COMMIT = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// List every path a commit records.
     LS_TREE_NAMES_OF_A_COMMIT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Value(ObjectId), Fixed("--")]);
+    /// Read the committer's name every scope of the repository's settings gives.
+    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("user.name")]).reading_settings();
+    /// Read the committer's email every scope of the repository's settings gives.
+    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("user.email")]).reading_settings();
+    /// Read a commit's raw headers and message.
+    CAT_FILE_COMMIT = untrusted("cat-file", &[Fixed("commit"), Value(ObjectId)]);
+    /// Write a signed commit of a tree on its parents, its message read from a file.
+    COMMIT_TREE_SIGNED = untrusted("commit-tree", &[Fixed("-S"), Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
+    /// Write an unsigned commit of a tree on its parents, its message read from a file.
+    COMMIT_TREE_UNSIGNED = untrusted("commit-tree", &[Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
     /// Name the type of each object on the input.
     CAT_FILE_OBJECT_TYPES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype)")]).fed(Feed::ObjectIds);
     /// Name where a repository keeps the state of each operation git can leave in progress.
