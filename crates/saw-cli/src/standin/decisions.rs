@@ -11,6 +11,7 @@ use saw_present::standin_messages::{left_unchanged_until_answered, left_unchange
 
 use super::editor_questions::{Asked, Question, RUN_AS_TYPED};
 use super::questions_folder::QuestionsFolder;
+use super::saw::Saw;
 
 const NOT_RUN: i32 = 127;
 
@@ -32,7 +33,7 @@ pub fn output_is_terminal() -> bool {
 
 /// Ask whether to run a command saw could not check, then run it as typed and scan the folder, or
 /// leave the folder unchanged. Gives the exit code.
-pub fn run_or_leave(tool: &str, args: &[String], reason: &str, checked: bool, real: &Path, saw: &Path, folder: &str) -> i32 {
+pub fn run_or_leave(tool: &str, args: &[String], reason: &str, checked: bool, real: &Path, saw: &dyn Saw, folder: &str) -> i32 {
     match decide(tool, args, reason, checked) {
         Decision::RunAsTyped => run_then_scan(real, saw, args, folder),
         Decision::LeaveUnchanged => {
@@ -44,7 +45,7 @@ pub fn run_or_leave(tool: &str, args: &[String], reason: &str, checked: bool, re
 
 /// Ask only the person at a terminal whether to run a command the folder guard refused, then run
 /// it as typed and scan the folder, or leave the folder unchanged. Gives the exit code.
-pub fn run_or_leave_in_person(tool: &str, args: &[String], reason: &str, real: &Path, saw: &Path, folder: &str) -> i32 {
+pub fn run_or_leave_in_person(tool: &str, args: &[String], reason: &str, real: &Path, saw: &dyn Saw, folder: &str) -> i32 {
     let said = why_not_brought_in(reason, false);
     if attended() {
         eprint!("{}", run_as_typed_question(&said, &typed(tool, args), false));
@@ -83,10 +84,10 @@ fn decide(tool: &str, args: &[String], reason: &str, checked: bool) -> Decision 
 
 /// Run the command as typed with the real program, then scan the folder it changed or created.
 /// Gives the real program's exit code.
-fn run_then_scan(real: &Path, saw: &Path, args: &[String], folder: &str) -> i32 {
+fn run_then_scan(real: &Path, saw: &dyn Saw, args: &[String], folder: &str) -> i32 {
     let given: Vec<OsString> = args.iter().map(OsString::from).collect();
     let code = waited(real, &given, &[]).ok().flatten().unwrap_or(NOT_RUN);
-    let _ = waited(saw, &["scan", folder, "--no-stream"].map(OsString::from), &[]);
+    saw.scan(folder);
     code
 }
 

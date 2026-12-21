@@ -10,7 +10,7 @@ use saw_git::folder_guard::Fingerprint;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::Isolated;
 
-use super::{linked_as, real_git, run_in, script, variable, work_folder, Output};
+use super::{linked_as, linked_asking_a_saw_program_as, real_git, run_in, script, variable, work_folder, Output};
 
 const RUNS_AS_TYPED: &str = r#"{"passthrough":true,"reason":"the command brings no files in"}"#;
 const ONLY_GIT: &str = "only-git";
@@ -89,6 +89,16 @@ impl Home {
         let found = self.fingerprint(folder).unwrap().expect("a repository");
         assert!(!found.is_empty(), "nothing to keep in {}", folder.display());
         assert!(keep(&Environment::from_os_variables(self.variables()), &found), "the record was not written");
+    }
+
+    /// Run git through the stand-in whose scripted saw answers that the command runs as typed, as saw
+    /// answers a command it lets through.
+    pub fn standin_letting_it_run(&self, folder: &Path, args: &[&str]) -> Output {
+        let saw = self.dir.join("saw-letting-it-run");
+        script(&saw, "#!/bin/sh\nprintf '%s\\n' '{\"passthrough\":true,\"reason\":\"lets it run\"}'\n");
+        let mut variables = self.variables();
+        variables.extend([variable("SAW_REAL_GIT", &self.git), variable("SAW_BIN", &saw), variable("SAW_GOVERN_HOLDING", self.dir.join("holding"))]);
+        run_in(&linked_asking_a_saw_program_as(&self.sandbox, "git"), args, folder, &variables)
     }
 
     /// Run git through the stand-in in a folder.
