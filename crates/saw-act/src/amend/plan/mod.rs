@@ -22,7 +22,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use crate::remediation::delivery::MAX_PATH_HISTORY;
 
 pub use super::history::Repair;
-pub use carriers::{add_version_carriers, commits_after, confirmed_deliveries, former_paths, holding_a_confirmed_version, only_the_confirmed, path_at, where_held};
+pub use carriers::{TextCheck, add_version_carriers, commits_after, confirmed_deliveries, former_paths, holding_a_confirmed_version, only_the_confirmed, path_at, where_held};
 pub use content::{ContentTarget, content_targets, foreign_targets, predates_content_targets, unhandled_confirmed};
 pub use operator_items::{path_items, uncertain_items, unhandled_items};
 pub use purges::{Purges, carrying_commits, purge_carriers, register_merge_file_removal, register_operator_removal, register_purge};

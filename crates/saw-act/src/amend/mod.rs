@@ -4,6 +4,7 @@ pub mod branch_delivery;
 mod gates;
 pub mod history;
 pub mod plan;
+pub mod rewrite;
 mod outcome;
 
 pub use gates::GithubReach;

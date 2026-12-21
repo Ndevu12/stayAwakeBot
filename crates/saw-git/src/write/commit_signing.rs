@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::calls::{CONFIG_USER_EMAIL, CONFIG_USER_NAME};
+use crate::calls::{CAT_FILE_COMMIT, CONFIG_USER_EMAIL, CONFIG_USER_NAME};
+use crate::own_view::OwnView;
 use crate::{Call, Git, Request};
 
 const SIGNING_SWITCH: &str = "commit.gpgsign";
@@ -66,4 +67,14 @@ pub(crate) fn configured_identity(git: &Git, repo: &Path) -> (String, String) {
 
 fn setting(git: &Git, repo: &Path, call: Call) -> String {
     git.run(&Request::new(Some(repo), call)).ok().filter(|done| done.succeeded()).map(|done| String::from_utf8_lossy(&done.stdout).trim().to_string()).unwrap_or_default()
+}
+
+/// Tell whether any of the commits carries a signature, yes too when git could not read one of them.
+pub fn any_signed(git: &Git, repo: &Path, commits: &[String]) -> bool {
+    let view = OwnView::new(git, None, repo);
+    commits.iter().any(|commit| {
+        let Some(done) = view.untrusted_in(None, CAT_FILE_COMMIT.with(&[commit]), None).filter(|done| done.code == Some(0)) else { return true };
+        let text = String::from_utf8_lossy(&done.stdout);
+        text.split("\n\n").next().unwrap_or_default().lines().any(|line| line.starts_with("gpgsig"))
+    })
 }

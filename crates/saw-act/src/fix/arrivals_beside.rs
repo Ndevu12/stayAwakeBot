@@ -12,7 +12,7 @@ use saw_model::fix_report::questions::{ArrivedFile, DeliveryQuestion};
 use saw_platform::env::Environment;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::arrival_questions::{AddedBy, Asking, FileVersion, from_records};
+use super::arrival_questions::{AddedBy, Asking, FileVersion, Handled, from_records};
 use super::arrivals_asked::{Asked, KeptAnswers};
 use super::arrivals_for_fix::{ArrivalAnswers, confirmed_versions, settled_arrivals};
 use super::held::StoredJudge;
@@ -60,19 +60,21 @@ pub fn arrivals_beside(at: &ArrivalsAt<'_, '_>, paths: &[SurrogateText], finding
         let commits: Vec<String> = deliveries.iter().map(|(commit, _)| commit.clone()).collect();
         let mut brought: BTreeMap<String, Option<Brought>> = BTreeMap::new();
         brought_by_each(&objects, &commits, &mut brought);
-        questions = questions_from_history(&objects, &deliveries, &brought, &excluded, &mut answers, &mut added_by, &mut seen);
+        questions = questions_from_history(&objects, &deliveries, &brought, &excluded, &|_, _| false, &mut answers, &mut added_by, &mut seen);
     }
     let slug = origin_slug(at.git, at.repo).unwrap_or_default();
     let kept = KeptAnswers::read(at.environment, &slug);
     answers.unread_records = kept.unreadable.clone();
-    questions.extend(from_records(&kept.recorded(), &excluded, &mut seen, &mut added_by));
+    questions.extend(from_records(&kept.recorded(), &excluded, &mut seen, &mut added_by, &|_, _, _| true, &|_, _| false));
     questions = kept.ask(&Asked { objects: &objects, resolver: at.resolver, environment: at.environment, slug: &slug }, questions, &added_by, &mut answers);
     answers.undecided_files = questions.iter().flat_map(|question| question.files.iter().map(|file| file.path.clone())).collect();
     settled_arrivals(at.git, at.repo, answers, at.baseref, at.fix_branch)
 }
 
 /// Build one question per delivery from the files it added that nothing else handles, noting the first commits that added any and every delivery of each file.
-fn questions_from_history(objects: &GitRepo<'_>, deliveries: &Ordered<SurrogateText>, brought: &BTreeMap<String, Option<Brought>>, excluded: &BTreeSet<SurrogateText>, answers: &mut ArrivalAnswers, added_by: &mut AddedBy, seen: &mut BTreeSet<FileVersion>) -> Vec<DeliveryQuestion> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn questions_from_history(objects: &GitRepo<'_>, deliveries: &Ordered<SurrogateText>, brought: &BTreeMap<String, Option<Brought>>, excluded: &BTreeSet<SurrogateText>, handled: Handled<'_>, answers: &mut ArrivalAnswers, added_by: &mut AddedBy, seen: &mut BTreeSet<FileVersion>) -> Vec<DeliveryQuestion> {
+    let excluded_or_handled = |path: &SurrogateText, blob: &String| excluded.contains(path) || handled(path, blob);
     let mut questions = Vec::new();
     for (commit, removing) in deliveries {
         let Some(Some(found)) = brought.get(commit) else {
@@ -80,11 +82,11 @@ fn questions_from_history(objects: &GitRepo<'_>, deliveries: &Ordered<SurrogateT
             continue;
         };
         if !found.parentless {
-            for (path, blob) in found.added.iter().filter(|(path, _)| !excluded.contains(path)) {
+            for (path, blob) in found.added.iter().filter(|(path, blob)| !excluded_or_handled(path, blob)) {
                 added_by.entry((path.clone(), blob.clone())).or_default().insert(commit.clone());
             }
         }
-        let fresh: Vec<FileVersion> = found.added.iter().filter(|(path, blob)| !excluded.contains(path) && !seen.contains(&(path.clone(), blob.clone()))).cloned().collect();
+        let fresh: Vec<FileVersion> = found.added.iter().filter(|(path, blob)| !excluded_or_handled(path, blob) && !seen.contains(&(path.clone(), blob.clone()))).cloned().collect();
         if found.parentless {
             if !fresh.is_empty() {
                 answers.first_commits.push(commit.chars().take(12).collect());

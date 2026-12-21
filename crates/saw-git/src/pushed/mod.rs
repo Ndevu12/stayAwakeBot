@@ -1,6 +1,7 @@
 //! What a `git push` sends: the ref lines git gives a pre-push hook, and the file versions their
 //! commits introduce, read from the objects the repository holds.
 
+mod adding;
 mod listing;
 mod remote;
 mod repository;
@@ -8,6 +9,7 @@ mod scope;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+pub use adding::adding_commits;
 pub use remote::remote_for_url;
 pub use repository::{PushingRepository, pushing_repository};
 pub use scope::{commits_reached, history_entries, introduced, tip_versions};

@@ -2,6 +2,7 @@
 //! carriers of each version, where a version is held and the paths it was also held at.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::is_ancestor;
@@ -66,15 +67,18 @@ pub fn where_held(objects: &GitRepo<'_>, tips: &[String], oids: &[String], origi
     out
 }
 
+/// Tells whether a file's text carries the payload.
+pub type TextCheck<'c> = Rc<dyn Fn(&str) -> bool + 'c>;
+
 /// Narrow a footprint check to the versions of a file saw confirmed, None when git could not read one of them.
-pub fn only_the_confirmed<'c>(objects: &GitRepo<'_>, path: &SurrogateText, carries: &'c dyn Fn(&str) -> bool, confirmed: &BTreeSet<Version>) -> Option<Box<dyn Fn(&str) -> bool + 'c>> {
+pub fn only_the_confirmed<'c>(objects: &GitRepo<'_>, path: &SurrogateText, carries: TextCheck<'c>, confirmed: &BTreeSet<Version>) -> Option<TextCheck<'c>> {
     let mut texts = BTreeSet::new();
     for (found, blob) in confirmed {
         if found == path {
             texts.insert(objects.blob_text(blob)?);
         }
     }
-    Some(Box::new(move |text: &str| texts.contains(text) && carries(text)))
+    Some(Rc::new(move |text: &str| texts.contains(text) && carries(text)))
 }
 
 /// Keep the commits whose version of a file saw confirmed.

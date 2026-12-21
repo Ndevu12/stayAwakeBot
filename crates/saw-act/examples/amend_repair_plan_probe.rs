@@ -122,7 +122,7 @@ fn answered(git: &Git, request: &Value) -> Value {
             json!(where_held(&objects, &strings(&request["tips"]), &strings(&request["oids"]), &original_of))
         }
         "only_the_confirmed" => {
-            let check = only_the_confirmed(&objects, &path, &carries, &versions(&request["confirmed"]));
+            let check = only_the_confirmed(&objects, &path, std::rc::Rc::new(carries), &versions(&request["confirmed"]));
             json!(check.map(|check| strings(&request["texts"]).iter().map(|text| check(text)).collect::<Vec<_>>()))
         }
         "holding_a_confirmed_version" => json!(given(holding_a_confirmed_version(&objects, &path, &strings(&request["commits"]), &versions(&request["confirmed"])))),
