@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use saw_act::fix::{FixParts, FixVerdict, SubmitWords, build_fix, default_branch, submitted_verdict};
-use saw_act::pull_request::{GitPublisher, Submission, open_fix_pull_requests_refusal, token_for_repository};
+use saw_act::pull_request::{GitPublisher, REPLACE_INFECTED_COMMITS, Submission, open_fix_pull_requests_refusal, sign_in_refusal, token_for_repository};
 use saw_git::remote::{GithubToken, fetch_origin_branch};
 use saw_platform::clock;
 use saw_platform::env::{Environment, process_environment};
@@ -40,6 +40,13 @@ pub fn open_fix_pull_requests_check(token: Option<&str>, environment: &Environme
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
     open_fix_pull_requests_refusal(&transport, token, environment)
+}
+
+/// Say why the sign-in cannot replace infected commits on GitHub, or nothing when it may.
+pub fn replace_infected_commits_check(token: Option<&str>, environment: &Environment) -> Option<String> {
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
+    sign_in_refusal(&transport, token, environment, &REPLACE_INFECTED_COMMITS)
 }
 
 /// Give the token to act on one repository with, and why none can reach it.

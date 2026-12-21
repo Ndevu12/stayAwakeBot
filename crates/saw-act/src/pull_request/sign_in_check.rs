@@ -15,11 +15,18 @@ use saw_utils::data_value::Value;
 const CONTENTS_WRITE: &str = "contents_write";
 const PULL_REQUESTS_WRITE: &str = "pull_requests_write";
 
-/// What opening fix pull requests needs, each with the words that say what it allows.
-const NEEDED: [(&str, &str); 2] = [(CONTENTS_WRITE, "push to the repository"), (PULL_REQUESTS_WRITE, "open pull requests")];
+/// What a run does with the sign-in, in plain words, and what it needs, each with the words that say what it allows.
+pub struct SignInPurpose {
+    pub does: &'static str,
+    pub needs: &'static [(&'static str, &'static str)],
+}
 
-/// The line naming every need, for a sign-in GitHub did not accept or none at all.
-const NEEDS_EVERYTHING: &str = "Sign in with an account that can push to the repository and open pull requests.";
+/// Opening fix pull requests: pushing a branch and opening its pull request.
+pub const OPEN_FIX_PULL_REQUESTS: SignInPurpose =
+    SignInPurpose { does: "opening fix pull requests", needs: &[(CONTENTS_WRITE, "push to the repository"), (PULL_REQUESTS_WRITE, "open pull requests")] };
+
+/// Replacing infected commits: force-updating the branches that reached them.
+pub const REPLACE_INFECTED_COMMITS: SignInPurpose = SignInPurpose { does: "replacing infected commits on GitHub", needs: &[(CONTENTS_WRITE, "push to the repository")] };
 
 /// What each classic scope lets a token do.
 fn scope_grants(scope: &str) -> &'static [&'static str] {
@@ -60,8 +67,15 @@ fn oauth_scopes(fetch: Fetch<'_>, token: &str) -> Option<Vec<String>> {
 
 /// Say why fix pull requests cannot be opened with this sign-in, or nothing when it may open them.
 pub fn open_fix_pull_requests_refusal(fetch: Fetch<'_>, token: Option<&str>, environment: &Environment) -> Option<String> {
+    sign_in_refusal(fetch, token, environment, &OPEN_FIX_PULL_REQUESTS)
+}
+
+/// Say why this sign-in cannot serve the purpose, or nothing when it may.
+pub fn sign_in_refusal(fetch: Fetch<'_>, token: Option<&str>, environment: &Environment, purpose: &SignInPurpose) -> Option<String> {
+    let every_need: Vec<&str> = purpose.needs.iter().map(|(_, words)| *words).collect();
+    let needs_everything = format!("Sign in with an account that can {}.", every_need.join(" and "));
     let Some(token) = token.filter(|token| !token.is_empty()) else {
-        return Some(format!("{}\n{NEEDS_EVERYTHING}", no_credential_hint("opening fix pull requests", environment)));
+        return Some(format!("{}\n{needs_everything}", no_credential_hint(purpose.does, environment)));
     };
     let live = accepted(fetch, token, environment.github_repository().as_deref());
     let scopes = oauth_scopes(fetch, token);
@@ -72,16 +86,17 @@ pub fn open_fix_pull_requests_refusal(fetch: Fetch<'_>, token: Option<&str>, env
     let login = object(authenticated_user(fetch, Some(token))).and_then(|user| user.get("login")).filter(Value::is_truthy).map(|login| login.display_text());
     if !live {
         return Some(format!(
-            "GitHub could not be reached, or it did not accept your sign-in — nothing started. Check your connection, then sign in again.\n{NEEDS_EVERYTHING}\n  → sign in again: `gh auth login   # or saw auth app register`"
+            "GitHub could not be reached, or it did not accept your sign-in — nothing started. Check your connection, then sign in again.\n{needs_everything}\n  → sign in again: `gh auth login   # or saw auth app register`"
         ));
     }
-    let missing: Vec<&str> = NEEDED.iter().filter(|(need, _)| granted.as_ref().is_some_and(|granted| !granted.contains(need))).map(|(_, words)| *words).collect();
+    let missing: Vec<&str> = purpose.needs.iter().filter(|(need, _)| granted.as_ref().is_some_and(|granted| !granted.contains(need))).map(|(_, words)| *words).collect();
     if missing.is_empty() {
         return None;
     }
     let who = login.unwrap_or_else(|| "preflight".into());
     Some(format!(
-        "{who} cannot be used for opening fix pull requests.\nSign in with an account that can {}.\n  → sign in with an account that can push and open pull requests\n  → or give saw its own sign-in with that access: `saw auth app register`",
+        "{who} cannot be used for {}.\nSign in with an account that can {}.\n  → sign in with an account that can push and open pull requests\n  → or give saw its own sign-in with that access: `saw auth app register`",
+        purpose.does,
         missing.join(" and ")
     ))
 }

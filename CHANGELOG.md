@@ -14,6 +14,7 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build takes `saw fix amend`: it refuses the options amend does not take, names the repositories it would change and asks for the GitHub sign-in that replacing past commits needs, in the same words as before.
 - The Rust build runs `saw fix` on your repositories: it prepares the fix on a local branch, discloses heuristic findings without touching them, and reports what it did as before.
 - The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
 - Governed git now reaches every repository a git command does: a submodule whose git folder sits in its

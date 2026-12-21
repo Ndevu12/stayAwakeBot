@@ -17,6 +17,7 @@ use saw_utils::json::writing::{Style, to_string};
 use saw_utils::local_time::Now;
 use serde_json::json;
 
+use super::amend::{amend_header, amend_named, amend_option_refusal};
 use super::services::{ErrorLines, LocalFix, header};
 use crate::arguments::Parsed;
 
@@ -45,7 +46,12 @@ pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
 fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let positionals: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
     let remote = parsed.flag("remote") || !parsed.list("user").is_empty() || !parsed.list("org").is_empty();
-    if positionals.first().map(String::as_str) == Some("amend") || remote {
+    let amending = positionals.first().map(String::as_str) == Some("amend");
+    if amending && let Some(refusal) = amend_option_refusal(parsed) {
+        eprintln!("{refusal}");
+        return Ok(REFUSED);
+    }
+    if remote && !amending {
         eprintln!("saw: this command is not yet available in this build");
         return Ok(NOT_PORTED);
     }
@@ -87,8 +93,18 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     };
     let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     let services = LocalFix { run: &run, parts: &parts, configured, working_folder };
-    eprintln!("{}", header(&needs.now));
+    eprintln!("{}", if amending { amend_header(&needs.now) } else { header(&needs.now) });
     eprintln!();
+    if amending {
+        let closed = amend_named(&services, &positionals[1..], parsed.flag("remote"), HOST_NOTE);
+        for reason in session.release() {
+            eprintln!("saw: left behind {reason}");
+        }
+        return Ok(closed.unwrap_or_else(|| {
+            eprintln!("saw: this command is not yet available in this build");
+            NOT_PORTED
+        }));
+    }
     let branches = parsed.list("branch").to_vec();
     let outcomes = fix_local_in_order(&services, &ErrorLines, &positionals, parsed.flag("pr"), &branches, true);
     if parsed.flag("json") {

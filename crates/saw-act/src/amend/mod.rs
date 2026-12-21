@@ -2,3 +2,6 @@
 
 pub mod history;
 pub mod plan;
+mod outcome;
+
+pub use outcome::{REWRITE_NOT_AVAILABLE, amend_operator_checkout};
