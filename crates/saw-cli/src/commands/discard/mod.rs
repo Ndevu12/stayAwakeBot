@@ -35,6 +35,7 @@ pub fn command() -> Command {
             Opt::repeated(&["--org"], "org", Some("ORG"), "act on this GitHub org's repos (repeatable; implies --remote)"),
         ],
         positionals: vec![Positional::new("paths", Count::AnyNumber).shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to act on configured targets or the current repo.")],
+        not_yet_available: true,
         ..Command::default()
     }
 }
