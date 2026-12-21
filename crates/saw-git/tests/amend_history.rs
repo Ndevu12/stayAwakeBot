@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use saw_git::calls::{CAT_FILE_COMMIT, COMMIT_TREE_UNSIGNED, REV_PARSE_REVISION};
-use saw_git::write::amend::{point_branch_at, rewrite_commit};
+use saw_git::write::amend::{KeptWork, point_branch_at, rewrite_commit};
 use saw_git::write::commit_signing::RewriteSigning;
 use saw_git::{Folders, Git, GitError, Request};
 use saw_platform::programs::{self, Invocation};
@@ -82,9 +82,9 @@ fn a_checked_out_branch_moves_with_its_files_and_refuses_while_they_hold_work() 
     let (repo, first, second) = two_commits(&isolated, &git);
     let scratch = isolated.sandbox().scratch();
     fs::write(repo.join("a.txt"), "mine\n").unwrap();
-    assert_eq!(point_branch_at(&git, scratch, &repo, "main", &first, &second), Ok(false));
+    assert_eq!(point_branch_at(&git, scratch, &repo, "main", &first, &second, KeptWork::default()), Ok(false));
     must(&git, &repo, &["checkout", "--", "a.txt"]);
-    assert_eq!(point_branch_at(&git, scratch, &repo, "main", &first, &second), Ok(true));
+    assert_eq!(point_branch_at(&git, scratch, &repo, "main", &first, &second, KeptWork::default()), Ok(true));
     assert_eq!(fs::read_to_string(repo.join("a.txt")).unwrap(), "one\n");
     assert_eq!(String::from_utf8_lossy(&git.run(&Request::new(Some(&repo), REV_PARSE_REVISION.with(&["main"]))).unwrap().stdout).trim(), first);
     assert_eq!(must(&git, &repo, &["status", "--porcelain"]), "");

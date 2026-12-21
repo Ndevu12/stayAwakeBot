@@ -20,8 +20,11 @@ use saw_platform::files::path_of_bytes;
 
 const SUBMODULE: &[u8] = b"160000";
 
-/// A checkout about to move from `old` to `new`, with the paths it leaves on disk and the conflict
-/// stages it puts at paths left in conflict.
+/// What was staged at each kept path: its mode and object, None for no entry.
+pub type StagedEntries = BTreeMap<Vec<u8>, Option<(Vec<u8>, Vec<u8>)>>;
+
+/// A checkout about to move from `old` to `new`, with the paths it leaves on disk, the entries put
+/// back at them, the conflict stages it puts at paths left in conflict, and what was staged at the kept paths.
 pub struct PreparedMove<'a> {
     git: &'a Git,
     scratch: &'a Scratch,
@@ -30,7 +33,9 @@ pub struct PreparedMove<'a> {
     old: String,
     new: String,
     pub keep: BTreeSet<Vec<u8>>,
+    pub restage: Option<StagedEntries>,
     pub conflict_stages: BTreeMap<Vec<u8>, Vec<IndexEntry>>,
+    pub kept_entries: StagedEntries,
     lock: Option<IndexLock<'a>>,
     paths: Vec<Vec<u8>>,
     target: BTreeMap<Vec<u8>, Entry>,
@@ -39,7 +44,7 @@ pub struct PreparedMove<'a> {
 impl<'a> PreparedMove<'a> {
     /// Name a move of the checkout at `worktree`, whose git directory is `git_dir`, from `old` to `new`.
     pub fn new(git: &'a Git, scratch: &'a Scratch, worktree: &Path, git_dir: &Path, old: &str, new: &str) -> PreparedMove<'a> {
-        PreparedMove { git, scratch, worktree: worktree.into(), git_dir: git_dir.into(), old: old.into(), new: new.into(), keep: BTreeSet::new(), conflict_stages: BTreeMap::new(), lock: None, paths: Vec::new(), target: BTreeMap::new() }
+        PreparedMove { git, scratch, worktree: worktree.into(), git_dir: git_dir.into(), old: old.into(), new: new.into(), keep: BTreeSet::new(), restage: None, conflict_stages: BTreeMap::new(), kept_entries: BTreeMap::new(), lock: None, paths: Vec::new(), target: BTreeMap::new() }
     }
 
     /// Rewrite a copy of the index to `new` and take the index lock. Tells whether both happened;
@@ -56,6 +61,7 @@ impl<'a> PreparedMove<'a> {
         }
         let staged = if self.keep.is_empty() { Some(BTreeMap::new()) } else { output_of(git, &Request::new(Some(&worktree), LS_FILES_STAGE.call())).and_then(|listed| entries(&listed, Listing::Index)) };
         let Some(staged) = staged else { return false };
+        self.kept_entries = self.paths.iter().filter(|path| self.keep.contains(*path)).map(|path| (path.clone(), recorded(&staged, path))).collect();
         let zero = vec![b'0'; self.new.len()];
         let mut feed = Vec::new();
         for path in &self.paths {
@@ -64,6 +70,9 @@ impl<'a> PreparedMove<'a> {
                 for (mode, oid, stage) in stages {
                     feed.extend([mode.as_slice(), b" ", oid, b" ", stage, b"\t", path, b"\0"].concat());
                 }
+            } else if let Some(entry) = self.keep.contains(path).then(|| self.restage.as_ref().and_then(|restage| restage.get(path))).flatten() {
+                let (mode, id) = entry.as_ref().map_or((b"0".as_slice(), zero.as_slice()), |(mode, id)| (mode.as_slice(), id.as_slice()));
+                feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
             } else if !self.keep.contains(path) || recorded(&staged, path) == recorded(&before, path) {
                 let (mode, id) = target.get(path).map_or((b"0".as_slice(), zero.as_slice()), |(mode, id, _)| (mode.as_slice(), id.as_slice()));
                 feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
