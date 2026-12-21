@@ -6,23 +6,32 @@ use std::path::Path;
 
 use saw_platform::programs::attached::output_read;
 
-use super::verdicts::Printed;
+use saw_utils::json::document::Document;
+
+use super::verdicts::{flag, Printed};
+
+/// What became of a governed update: the scan document prepare printed and whether apply wrote the
+/// update into the open folder.
+pub(super) struct Governed {
+    pub scan: Printed,
+    pub applied: bool,
+}
 
 /// Run `saw govern prepare` on an update, then `apply`, giving the scan document prepare printed.
-pub(super) fn governed(saw: &Path, repo: &str, tool: &str, args: &[String], holding: &Path) -> Printed {
+pub(super) fn governed(saw: &Path, repo: &str, tool: &str, args: &[String], holding: &Path) -> Governed {
     let mut prepare: Vec<OsString> = ["govern", "prepare", "--json", "--repo", repo, "--into"].map(OsString::from).to_vec();
     prepare.push(holding.into());
     prepare.extend(["--tool", tool, "--"].map(OsString::from));
     prepare.extend(args.iter().map(OsString::from));
-    let Ok((_, printed)) = output_read(saw, &prepare) else { return Printed::Document(None) };
+    let unapplied = |scan: Printed| Governed { scan, applied: false };
+    let Ok((_, printed)) = output_read(saw, &prepare) else { return unapplied(Printed::Document(None)) };
     let scanned = Printed::read_scan_in(&printed);
     if !matches!(scanned, Printed::Document(Some(_))) {
-        return scanned;
+        return unapplied(scanned);
     }
     let mut apply: Vec<OsString> = ["govern", "apply", "--json", "--repo", repo, "--into"].map(OsString::from).to_vec();
     apply.push(holding.into());
-    if output_read(saw, &apply).is_err() {
-        return Printed::Document(None);
-    }
-    scanned
+    let Ok((_, applied)) = output_read(saw, &apply) else { return unapplied(Printed::Document(None)) };
+    let applied = serde_json::from_slice::<Document>(applied.trim_ascii()).is_ok_and(|answer| flag(&answer, "applied"));
+    Governed { scan: scanned, applied }
 }

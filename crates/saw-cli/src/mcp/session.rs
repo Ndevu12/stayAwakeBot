@@ -4,29 +4,31 @@
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use serde_json::Value;
+use saw_utils::json::document::Document;
 
 use saw_platform::sandbox::Sandbox;
 
 use crate::arguments::{self, Outcome, Parsed, Value as Given};
 use crate::commands;
 
-use super::governed_update::governed;
+use super::governed_update::{governed, Governed};
 use super::tree_identity::files_identity;
 use super::verdicts::{audit_verdict, scan_verdict, Printed, NOT_VERIFIED};
 use super::{CommandRun, McpRun};
 
-/// What saw answered a question: the verdict, the document and the release that answered.
+/// What saw answered a question: the verdict, whether a governed update was applied, the document
+/// and the release that answered.
 pub(super) struct Answer {
     pub verdict: String,
-    pub document: Option<Value>,
+    pub applied: Option<bool>,
+    pub document: Option<Document>,
     pub release: Option<String>,
 }
 
 impl Answer {
     /// Answer a question whose document saw could not carry: not verified, naming no release.
-    fn missing() -> Answer {
-        Answer { verdict: NOT_VERIFIED.into(), document: None, release: None }
+    pub(super) fn missing() -> Answer {
+        Answer { verdict: NOT_VERIFIED.into(), applied: None, document: None, release: None }
     }
 }
 
@@ -34,7 +36,7 @@ impl Answer {
 #[derive(Clone)]
 struct Judged {
     verdict: String,
-    document: Option<Value>,
+    document: Option<Document>,
 }
 
 impl Judged {
@@ -92,17 +94,19 @@ impl<'a> Session<'a> {
         let Ok(holding) = self.sandbox.scratch().new_dir("an agent's governed update", None) else {
             return self.released(Judged::not_verified());
         };
-        let judged = match (self.needs.find_saw)().map(|saw| governed(&saw, repo, tool, args, &holding)) {
-            Some(Printed::Document(Some(document))) => Judged { verdict: scan_verdict(Some(&document)), document: Some(document) },
-            Some(Printed::Unrepresentable) => return self.forgotten(),
-            Some(Printed::Document(None)) | None => Judged::not_verified(),
-        };
-        self.released(judged)
+        match (self.needs.find_saw)().map(|saw| governed(&saw, repo, tool, args, &holding)) {
+            Some(Governed { scan: Printed::Document(Some(document)), applied }) => {
+                let judged = Judged { verdict: scan_verdict(Some(&document)), document: Some(document) };
+                Answer { applied: Some(applied), ..self.released(judged) }
+            }
+            Some(Governed { scan: Printed::Unrepresentable, .. }) => self.forgotten(),
+            Some(Governed { scan: Printed::Document(None), .. }) | None => self.released(Judged::not_verified()),
+        }
     }
 
     /// Run a command line into a buffer and judge the document it printed, none for a document
     /// saw could not carry.
-    fn judged(&self, run: CommandRun, line: Option<Parsed>, verdict_of: fn(Option<&Value>) -> String) -> Option<Judged> {
+    fn judged(&self, run: CommandRun, line: Option<Parsed>, verdict_of: fn(Option<&Document>) -> String) -> Option<Judged> {
         let Some(line) = line else { return Some(Judged::not_verified()) };
         let mut printed = Vec::new();
         if catch_unwind(AssertUnwindSafe(|| run(&line, &mut printed))).is_err() {
@@ -117,7 +121,7 @@ impl<'a> Session<'a> {
     /// Name the release on an answer.
     fn released(&self, judged: Judged) -> Answer {
         let release = Some(self.needs.release.to_string()).filter(|release| !release.is_empty());
-        Answer { verdict: judged.verdict, document: judged.document, release }
+        Answer { verdict: judged.verdict, applied: None, document: judged.document, release }
     }
 
     /// Forget every remembered answer and give the answer for a document saw could not carry.

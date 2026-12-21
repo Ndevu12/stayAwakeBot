@@ -45,6 +45,13 @@ pub fn root() -> Command {
     }
 }
 
+/// Return the root `saw` command with only the commands this build runs.
+pub fn root_this_build_runs() -> Command {
+    let mut root = root();
+    root.subcommands.retain(|command| !command.not_yet_available);
+    root
+}
+
 /// Find the command a command line named. Takes the root command and the command words as typed.
 /// Returns the command and its program name as its usage shows it.
 pub fn command_at(root: &Command, path: &[String]) -> (Command, String) {

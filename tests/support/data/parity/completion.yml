@@ -1,0 +1,18 @@
+# saw completion: the shell-completion script for each shell, completing the commands saw runs.
+- name: completion for bash
+  known_difference: the Rust completes every command its tree runs, so fix, discard and doctor are not yet offered and watch, hook, db, serve, mcp and capabilities are
+  run: {argv: [completion, bash]}
+
+- name: completion for zsh
+  known_difference: the Rust completes every command its tree runs, so fix, discard and doctor are not yet offered and watch, hook, db, serve, mcp and capabilities are
+  run: {argv: [completion, zsh]}
+
+- name: completion for fish
+  known_difference: the Rust completes every command its tree runs, so fix, discard and doctor are not yet offered and watch, hook, db, serve, mcp and capabilities are
+  run: {argv: [comp, fish, --no-stream]}
+
+- name: completion refuses a shell it does not know
+  run: {argv: [completion, tcsh]}
+
+- name: completion needs a shell
+  run: {argv: [completion]}

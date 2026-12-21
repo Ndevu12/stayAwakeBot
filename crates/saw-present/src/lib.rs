@@ -5,6 +5,7 @@ pub mod advisory_database;
 pub mod advisory_database_json;
 pub mod advisory_update_json;
 pub mod audit_report;
+pub mod banner;
 pub mod command_line;
 pub mod guard_output;
 pub mod harden;
