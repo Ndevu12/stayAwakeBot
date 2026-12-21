@@ -189,6 +189,7 @@ REGISTERED = {
     "OPERATOR_PUSH": [
         ["clone", "--depth", "50", "--no-tags", "--config", "core.hooksPath=/dev/null", "--", "https://github.com/your-org/your-repo.git",
          "/saw/saw-run-abcdefgh/a-remote-scan/tmpabcdefgh/repo"],
+        ["fetch", "--quiet", "--", "https://github.com/your-org/your-repo.git", "+refs/heads/main:refs/remotes/origin/main"],
         ["push", "--", "https://github.com/your-org/your-repo.git", "0123456789abcdef0123456789abcdef01234567:refs/heads/saw/fix-main"],
     ],
     "OPERATOR_CONFIG": [

@@ -257,6 +257,8 @@ registered! {
     .given_saw_settings();
     /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
     PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// Fetch one branch of an address into its remote-tracking ref, in a copy saw owns.
+    FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
     /// Write one commit to a patch `git am` takes.
     FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("-1"), Value(ObjectId), Fixed("--stdout")]);
     /// List the operator's global settings.
