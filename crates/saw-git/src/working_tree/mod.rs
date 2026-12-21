@@ -4,6 +4,7 @@ pub mod changes_in_the_way;
 pub(crate) mod checkout_copy;
 pub(crate) mod conversion;
 pub mod index_lock;
+pub mod listed_entries;
 pub(crate) mod listings;
 pub(crate) mod operator_files;
 pub mod prepared_move;

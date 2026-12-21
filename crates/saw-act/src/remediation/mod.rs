@@ -10,6 +10,8 @@ pub mod file_history;
 pub mod footprint;
 pub mod git_settings;
 pub mod installed;
+#[cfg(unix)]
+pub mod live;
 pub mod loader_fingerprints;
 pub mod manifest;
 pub mod oracle;
