@@ -4,3 +4,5 @@
 pub mod amend;
 pub mod checkouts;
 pub mod commit_signing;
+pub mod replacement;
+pub mod signing_decision;

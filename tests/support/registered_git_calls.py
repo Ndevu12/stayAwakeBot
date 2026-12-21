@@ -149,6 +149,9 @@ REGISTERED = {
         ["commit-tree", "-F", "/tmp/message", "--", "0123456789abcdef0123456789abcdef01234567"],
     ],
     "SAW_OWNED": [
+        ["init", "-q", "-b", "main", "--template=", "--", "/saw/repo.git"],
+        ["commit", "--allow-empty", "-q", "-m", "saw signing probe", "-S"],
+        ["cat-file", "commit", "0123456789abcdef0123456789abcdef01234567"],
         ["init", "-q"],
         ["format-patch", "--stdout", "-1", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],

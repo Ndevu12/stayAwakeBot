@@ -94,8 +94,8 @@ fn step(path: &Path, done: std::io::Result<()>) -> Result<(), String> {
 }
 
 impl<'a> Borrowed<'a> {
-    /// Give the bare repository's path.
-    pub fn repository(&self) -> &Path {
+    /// Give the folder of the bare repository saw made.
+    pub(crate) fn path(&self) -> &Path {
         &self.objects.repo
     }
 
