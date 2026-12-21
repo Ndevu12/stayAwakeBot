@@ -103,6 +103,11 @@ impl<'a> StoredVersions<'a> {
         StoredVersions { merge_scope: Some(Vec::new()), ..self }
     }
 
+    /// Judge only the merges named, in this reading.
+    pub fn with_merges(self, merges: Vec<String>) -> StoredVersions<'a> {
+        StoredVersions { merge_scope: Some(merges), ..self }
+    }
+
     /// Stop the reading at a deadline.
     pub fn until(self, deadline: Deadline) -> StoredVersions<'a> {
         StoredVersions { deadline, ..self }
