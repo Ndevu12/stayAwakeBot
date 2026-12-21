@@ -87,3 +87,30 @@ pub fn history_entries(git: &Git, pass: Option<&Pass>, repo: &Path, commits: &[C
 fn merges_among(commits: &[CommitWithParents]) -> Vec<String> {
     commits.iter().filter(|(_, parents)| parents.len() > 1).map(|(commit, _)| commit.clone()).collect()
 }
+
+/// List the commits the tips reach and the excluded ids do not, each with its parents. Gives None when git could not answer.
+pub fn commits_reached(git: &Git, pass: Option<&Pass>, repo: &Path, tips: &[String], exclude: &[String]) -> Option<Vec<CommitWithParents>> {
+    commits_between(&OwnView::new(git, pass, repo), tips, exclude, None)
+}
+
+/// Sort what refs point at into the commits they name and the file versions a tree or file they name holds, up to a bound. Gives None when git could not answer.
+pub fn tip_versions(git: &Git, pass: Option<&Pass>, repo: &Path, oids: &[String], limit: usize) -> Option<(Vec<String>, Collected)> {
+    let view = OwnView::new(git, pass, repo);
+    let kinds = peeled(&view, oids)?;
+    let (mut commits, mut found): (Vec<String>, Vec<(Listed, Role)>) = (Vec::new(), Vec::new());
+    let mut met = std::collections::HashSet::new();
+    for oid in oids.iter().filter(|oid| met.insert(oid.as_str())) {
+        let (target, kind) = &kinds[oid];
+        if kind == "commit" {
+            if !commits.contains(target) {
+                commits.push(target.clone());
+            }
+        } else if kind == "blob" {
+            let listed = Listed { commit: String::new(), mode: b"100644".to_vec(), oid: target.clone(), status: b'A', path: target.as_str().into() };
+            found.push((listed, Role::History));
+        } else {
+            found.extend(whole_tree(&view, target)?.into_iter().map(|entry| (entry, Role::History)));
+        }
+    }
+    Some((commits, collect(found, limit)))
+}

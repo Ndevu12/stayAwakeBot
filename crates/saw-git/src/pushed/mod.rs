@@ -10,7 +10,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use remote::remote_for_url;
 pub use repository::{PushingRepository, pushing_repository};
-pub use scope::{history_entries, introduced};
+pub use scope::{commits_reached, history_entries, introduced, tip_versions};
 
 /// The most file versions one listing collects.
 pub const MOST_VERSIONS_LISTED: usize = 200_000;

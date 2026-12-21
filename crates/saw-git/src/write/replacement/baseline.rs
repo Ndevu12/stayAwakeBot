@@ -33,7 +33,7 @@ fn replayed_merge(git: &Git, scratch: &Scratch, repo: &Path, first: &str, second
     let borrowed = Borrowed::borrow(&operator, scratch, None, None).ok()?;
     let merged = borrowed.merge_tree(first, second)?;
     let known = [first.to_string(), second.to_string()];
-    let carry = Carry { into: repo, from: borrowed.path(), tips: std::slice::from_ref(&merged.tree), staged: &[], known: &known };
+    let carry = Carry { into: repo, from: borrowed.repository(), tips: std::slice::from_ref(&merged.tree), staged: &[], known: &known };
     adopt_objects(git, scratch, &carry).ok()?;
     Some(merged)
 }

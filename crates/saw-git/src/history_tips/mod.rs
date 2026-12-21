@@ -2,6 +2,7 @@
 
 mod counted;
 mod refs;
+pub mod branches;
 
 use std::fs;
 use std::io::ErrorKind;
