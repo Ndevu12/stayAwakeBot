@@ -105,7 +105,7 @@ fn oracle(request: &Value, room: &Path) -> Value {
     let survives = Survives::new(&repo, &MarkedContent);
     let paths: Vec<&str> = request["paths"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let in_tree: Vec<Value> = paths.iter().map(|path| json!(survives.check(text(request, "treeish"), path))).collect();
-    let on_disk: Vec<&str> = paths.iter().map(|path| still_condemned(&root, path, &MarkedContent)).collect();
+    let on_disk: Vec<&str> = paths.iter().map(|path| still_condemned(&root, &(*path).into(), &MarkedContent)).collect();
     let unjudged: Vec<bool> = ["read-error", "materialize-error", "scan-error", "evil"].iter().map(|it| could_not_judge(Some(it))).collect();
     json!({"in_tree": in_tree, "on_disk": on_disk, "unjudged": unjudged, "none_unjudged": could_not_judge(None)})
 }

@@ -31,7 +31,7 @@ fn backup_write_verify(root: &Path, relative: &str, new_text: &str, rollback: &P
     if has_other_names(&target) {
         return Ok(false);
     }
-    backup(root, relative, Some(rollback))?;
+    backup(root, Path::new(relative), Some(rollback))?;
     fs::write(&target, new_text)?;
     let restored = decoded_text(&fs::read(&target)?);
     if restored != new_text || carries_payload(&restored, fingerprints)? {

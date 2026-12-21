@@ -35,7 +35,7 @@ fn a_plan_keeps_one_change_per_path_with_the_last_note() {
     ];
     let planned = plan(&findings);
     assert_eq!(planned.len(), 2);
-    assert_eq!((planned[0].action, planned[0].path.as_str(), planned[0].detail.as_str()), (ChangeAction::Remove, "a.js", "second"));
+    assert_eq!((planned[0].action, planned[0].path.as_str(), planned[0].detail.as_str()), (ChangeAction::Remove, Some("a.js"), "second"));
     assert_eq!(planned[1].action, ChangeAction::StripSettings);
 }
 
@@ -62,7 +62,7 @@ fn applying_removes_and_strips_with_the_original_kept() {
         Change { action: ChangeAction::Remove, path: ".".into(), detail: String::new() },
     ];
     let mut skipped = Vec::new();
-    let applied = applier.apply(&changes, &mut |path, reason| skipped.push((path.to_string(), reason.to_string()))).unwrap();
+    let applied = applier.apply(&changes, &mut |path, reason| skipped.push((path.with_surrogates_replaced(), reason.to_string()))).unwrap();
     assert_eq!(applied.len(), 2);
     assert_eq!(skipped, [("gone.js".into(), ABSENT.into()), (".".into(), REFUSED.into())]);
     assert!(!root.join("evil.js").exists());
@@ -96,4 +96,27 @@ fn a_recovery_is_written_back_with_the_original_kept() {
     assert_eq!(std::fs::read_to_string(rollback.join("a.js")).unwrap(), infected);
     let wrong = Recovery { clean_text: "other\n".into(), ..recovery };
     assert!(!apply_recovery(&root, &wrong, &rollback, &fingerprints).unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_payload_whose_name_is_not_utf8_is_planned_and_removed_by_its_exact_name() {
+    use std::os::unix::ffi::OsStrExt;
+    let sandbox = Isolated::new("remediation-changes-raw-name").unwrap();
+    let root = sandbox.folder("repo").unwrap();
+    let name = std::ffi::OsStr::from_bytes(b"pay\xff.js");
+    std::fs::write(root.join(name), b"EVIL\n").unwrap();
+    std::fs::write(root.join("pay\u{fffd}.js"), b"kept\n").unwrap();
+    let path = saw_utils::encodings::surrogate_escape::decoded(b"pay\xff.js");
+    let mut named = finding("x", Remediation::RemoveFile, "raw");
+    named.path = path.clone();
+    let planned = plan(&[named]);
+    assert_eq!(planned[0].path, path);
+    let markers = GitignoreMarkers::new(&signatures()).unwrap();
+    let rollback = rollback_path(&root);
+    let applier = Applying { root: &root, rollback: Some(&rollback), gitignore_markers: &markers, condemned: None };
+    assert_eq!(applier.apply(&planned, &mut |_, _| {}).unwrap(), planned);
+    assert!(!root.join(name).exists());
+    assert!(rollback.join(name).exists());
+    assert!(root.join("pay\u{fffd}.js").exists());
 }

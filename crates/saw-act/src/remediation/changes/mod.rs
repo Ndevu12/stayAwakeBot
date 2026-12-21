@@ -13,6 +13,9 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use saw_platform::os_text::os_string_of_text;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use saw_detect::obfuscation::AnalysisError;
 use saw_utils::json::reading::JsonError;
 use saw_utils::patterns::PatternError;
@@ -52,7 +55,7 @@ impl ChangeAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub action: ChangeAction,
-    pub path: String,
+    pub path: SurrogateText,
     pub detail: String,
 }
 
@@ -97,6 +100,12 @@ impl From<JsonError> for ChangeError {
     fn from(error: JsonError) -> ChangeError {
         ChangeError::Json(error)
     }
+}
+
+/// The place a repository path names under a root, an error for a name no file can carry.
+pub(crate) fn under(root: &Path, relative: &SurrogateText) -> io::Result<PathBuf> {
+    let named = os_string_of_text(relative).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "a path name no file can carry"))?;
+    Ok(root.join(named))
 }
 
 /// The rollback store of a repository.

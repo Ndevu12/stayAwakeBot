@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Component, Path};
 
 use saw_model::finding::{Confidence, Finding, Remediation};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{Change, ChangeAction};
 
@@ -24,14 +25,14 @@ pub fn repair_for(finding: &Finding) -> Option<Change> {
     if !is_auto_fixable(finding) {
         return None;
     }
-    let path = finding.path.with_surrogates_replaced();
-    if path.is_empty() || names_this_folder_or_its_parent(&path) {
+    let named = finding.path.with_surrogates_replaced();
+    if named.is_empty() || names_this_folder_or_its_parent(&named) {
         return None;
     }
-    let change = |action, detail: &str| Some(Change { action, path: path.clone(), detail: detail.into() });
+    let change = |action, detail: &str| Some(Change { action, path: finding.path.clone(), detail: detail.into() });
     match finding.remediation {
-        Remediation::RemoveForeignVscode if path.ends_with("tasks.json") => change(ChangeAction::Remove, "VS Code auto-run task harness"),
-        Remediation::RemoveForeignVscode if path.ends_with("settings.json") => change(ChangeAction::StripSettings, "remove allowAutomaticTasks/tasks"),
+        Remediation::RemoveForeignVscode if named.ends_with("tasks.json") => change(ChangeAction::Remove, "VS Code auto-run task harness"),
+        Remediation::RemoveForeignVscode if named.ends_with("settings.json") => change(ChangeAction::StripSettings, "remove allowAutomaticTasks/tasks"),
         Remediation::RemoveForeignVscode => None,
         Remediation::StripGitignoreMarkers => change(ChangeAction::StripGitignore, &finding.description.chars().take(60).collect::<String>()),
         _ => change(ChangeAction::Remove, &finding.description.chars().take(60).collect::<String>()),
@@ -41,7 +42,7 @@ pub fn repair_for(finding: &Finding) -> Option<Change> {
 /// The changes the findings call for, one per action and path, the last finding's note kept.
 pub fn plan(findings: &[Finding]) -> Vec<Change> {
     let mut changes: Vec<Change> = Vec::new();
-    let mut place_of: HashMap<(ChangeAction, String), usize> = HashMap::new();
+    let mut place_of: HashMap<(ChangeAction, SurrogateText), usize> = HashMap::new();
     for change in findings.iter().filter_map(repair_for) {
         match place_of.get(&(change.action, change.path.clone())) {
             Some(place) => changes[*place] = change,

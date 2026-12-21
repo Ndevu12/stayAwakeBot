@@ -38,9 +38,9 @@ fn place_is_ready(rollback: &Path, place: &Path) -> bool {
 }
 
 /// Copy a path's original into the rollback store, skipping a link, an absent path or an occupied place.
-pub fn backup(root: &Path, relative: &str, rollback: Option<&Path>) -> io::Result<()> {
+pub fn backup(root: &Path, relative: &Path, rollback: Option<&Path>) -> io::Result<()> {
     let Some(rollback) = rollback else { return Ok(()) };
-    let named = Path::new(relative);
+    let named = relative;
     if named.is_absolute() || named.components().any(|part| part == Component::ParentDir) {
         return Ok(());
     }

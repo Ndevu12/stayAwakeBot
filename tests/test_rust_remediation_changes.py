@@ -27,6 +27,18 @@ SETTINGS = ('{\n  // editor\n  "editor.tabSize": 2,\n  "task.allowAutomaticTasks
 ESCAPED_KEY = '{\n  "a": "\u00e9",\n  "task\\u002eallowAutomaticTasks": "on",\n  "s": "\\ud800",\n  "n": [1, 2.5, {"m": null}]\n}\n'
 
 
+RAW_NAME = os.fsdecode(b"pay\xff.js")
+
+
+def _exact(path: str) -> str:
+    """A path as one character per byte of its name, the form the probe reads and writes."""
+    return os.fsencode(path).decode("latin-1")
+
+
+def _exact_changes(done) -> list:
+    return [[c.action, _exact(c.path), c.detail] for c in done]
+
+
 def _marked(content, path, payload, allowlist, opts, is_symlink=False):
     """The probe's judge: confirms content holding EVIL and fails to scan content holding BROKEN."""
     if b"BROKEN" in content:
@@ -48,6 +60,8 @@ def _working_copy(base: Path) -> Path:
     for relative, text in files.items():
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
         (root / relative).write_text(text, encoding="utf-8")
+    (root / RAW_NAME).write_text("EVIL\n")
+    (root / "pay\ufffd.js").write_text("kept\n")
     (root / "raw").mkdir()
     (root / "raw" / "settings.json").write_bytes(b'{"a": "x\xff\xfe", "task\\u002eallowAutomaticTasks": "on"}\n')
     (root / "raw" / "edit.json").write_bytes(b'{"a": "x\xff", "task.allowAutomaticTasks": "on", "b": 1}\n')
@@ -66,7 +80,7 @@ EVERY_CHANGE = [
     ["strip-gitignore", ".gitignore", "k"], ["strip-gitignore", "keep/.gitignore", "l"], ["strip-gitignore", "gone/.gitignore", "m"],
     ["strip-settings", ".vscode/settings.json", "n"], ["strip-settings", "evil/.vscode/settings.json", "o"],
     ["strip-settings", "hard/.vscode/settings.json", "p"], ["strip-settings", "escaped/settings.json", "q"], ["strip-settings", "raw/settings.json", "r"],
-    ["strip-settings", "raw/edit.json", "s"], ["strip-settings", "keep/settings.json", "t"], ["strip-settings", "dir/sub", "u"],
+    ["strip-settings", "raw/edit.json", "s"], ["strip-settings", "keep/settings.json", "t"], ["strip-settings", "dir/sub", "u"], ["remove", RAW_NAME, "v"],
 ]
 
 
@@ -128,13 +142,14 @@ class RemediationChangesAsMainDoes(ProbeCase):
             {"path": ".gitignore", "remediation": "strip-gitignore-markers", "confidence": "confirmed", "description": "markers"},
             {"path": ".gitignore", "remediation": "remove-file", "confidence": "confirmed", "description": "whole"},
             {"path": "x.sh", "remediation": "remove-git-exec-payload", "confidence": "confirmed", "description": "d"},
+            {"path": RAW_NAME, "remediation": "remove-file", "confidence": "confirmed", "description": "raw name"},
         ] + [{"path": path, "remediation": "remove-file", "confidence": "confirmed", "description": "d"}
              for path in ("", ".", "./", "./.", "..", "../", "./..", "../x", "a/..")]
         findings = [SimpleNamespace(**finding) for finding in asked]
-        as_list = lambda change: None if change is None else [change.action, change.path, change.detail]
+        as_list = lambda change: None if change is None else [change.action, _exact(change.path), change.detail]
         mains = {"auto": [changes.is_auto_fixable(f) for f in findings], "repairs": [as_list(changes.repair_for(f)) for f in findings],
                  "plan": [as_list(c) for c in changes.plan(findings)]}
-        self.assertEqual(self.ask({"ask": "plan", "findings": asked}), mains)
+        self.assertEqual(self.ask({"ask": "plan", "findings": [{**finding, "path": _exact(finding["path"])} for finding in asked]}), mains)
 
     def test_each_text_is_stripped_as_mains(self):
         works = [
@@ -168,10 +183,10 @@ class RemediationChangesAsMainDoes(ProbeCase):
                 skipped = []
                 cond = oracle.still_condemned(root, {}, [], None) if condemned else None
                 applied = changes.apply(root, [changes.Change(*c) for c in EVERY_CHANGE], changes.rollback_path(root) if rollback else None,
-                                        condemned=cond, on_skip=lambda path, reason: skipped.append([path, reason]))
-                return {"applied": [[c.action, c.path, c.detail] for c in applied], "skipped": skipped}
+                                        condemned=cond, on_skip=lambda path, reason: skipped.append([_exact(path), reason]))
+                return {"applied": _exact_changes(applied), "skipped": skipped}
             with self.subTest(rollback=rollback, condemned=condemned, build=build.__name__), mock.patch.object(oracle, "content_confirms", _marked):
-                mine, rusts = self.both(build, mains, {"ask": "apply", "changes": EVERY_CHANGE, "rollback": rollback, "condemned": condemned})
+                mine, rusts = self.both(build, mains, {"ask": "apply", "changes": [[a, _exact(p), d] for a, p, d in EVERY_CHANGE], "rollback": rollback, "condemned": condemned})
                 self.assertEqual(rusts, mine)
 
     def test_the_rollback_store_is_ignored_and_paths_removed_as_mains(self):
@@ -191,14 +206,14 @@ class RemediationChangesAsMainDoes(ProbeCase):
             with self.subTest(ignore=text):
                 mine, rusts = self.both(with_ignore(text), changes.ensure_ignored, {"ask": "ensure_ignored"})
                 self.assertEqual(rusts, mine)
-        paths = ["evil.js", "dir", "gone.js", "link_out", "link_in", "../outside/EVIL-out", ".", "evil.js", "dir/sub/b.txt"]
-        as_lists = lambda done: [[c.action, c.path, c.detail] for c in done]
+        paths = ["evil.js", "dir", "gone.js", "link_out", "link_in", "../outside/EVIL-out", ".", "evil.js", "dir/sub/b.txt", RAW_NAME]
+        as_lists = _exact_changes
         mine, rusts = self.both(_working_copy, lambda root: as_lists(changes.remove_paths(root, paths, changes.rollback_path(root), "gone")),
-                                {"ask": "remove_paths", "paths": paths})
+                                {"ask": "remove_paths", "paths": [_exact(path) for path in paths]})
         self.assertEqual(rusts, mine)
         findings = [SimpleNamespace(path=path) for path in paths]
         mine, rusts = self.both(_working_copy, lambda root: as_lists(changes.remove_residual(root, findings, changes.rollback_path(root))),
-                                {"ask": "remove_residual", "paths": paths})
+                                {"ask": "remove_residual", "paths": [_exact(path) for path in paths]})
         self.assertEqual(rusts, mine)
 
     def test_each_recovery_is_written_back_as_mains(self):
