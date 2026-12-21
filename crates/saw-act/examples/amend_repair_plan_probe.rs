@@ -63,7 +63,7 @@ fn answered(git: &Git, request: &Value) -> Value {
         repo.most_path_commits = most as usize;
     }
     if request["ref_walk_spent"].as_bool() == Some(true) {
-        repo.ref_walk_time = std::time::Duration::ZERO;
+        repo.ref_walk_deadline = || std::time::Instant::now() - std::time::Duration::from_secs(1);
     }
     let repo = repo;
     let mark = text(request, "mark");

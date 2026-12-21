@@ -11,7 +11,7 @@ mod substitutes;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::Instant;
 
 use saw_git::{Git, LOCAL_TIMEOUT};
 use saw_git::history::GitRepo;
@@ -37,20 +37,20 @@ pub type Survives<'s> = &'s dyn Fn(&str, &SurrogateText) -> Option<String>;
 pub type Holders = BTreeMap<SurrogateText, BTreeSet<String>>;
 
 /// The repository a plan reads: the git handle, its folder, its objects and its own view of its refs,
-/// with the most commits of one path's history walked and how long the refs are walked one by one.
+/// with the most commits of one path's history walked and when walking the refs one by one stops.
 pub struct PlanRepo<'a> {
     pub git: &'a Git,
     pub repo: &'a Path,
     pub objects: &'a GitRepo<'a>,
     pub view: &'a OwnView<'a>,
     pub most_path_commits: usize,
-    pub ref_walk_time: Duration,
+    pub ref_walk_deadline: fn() -> Instant,
 }
 
 impl<'a> PlanRepo<'a> {
     /// Read a repository within main's bounds.
     pub fn new(git: &'a Git, repo: &'a Path, objects: &'a GitRepo<'a>, view: &'a OwnView<'a>) -> PlanRepo<'a> {
-        PlanRepo { git, repo, objects, view, most_path_commits: MAX_PATH_HISTORY, ref_walk_time: LOCAL_TIMEOUT }
+        PlanRepo { git, repo, objects, view, most_path_commits: MAX_PATH_HISTORY, ref_walk_deadline: local_deadline }
     }
 }
 
@@ -67,6 +67,11 @@ impl<Push, Resolve> Default for Operator<Push, Resolve> {
     fn default() -> Self {
         Operator { pusher: None, identity_fallback: None, operator_context: None, resolver: None }
     }
+}
+
+/// The time a local git walk may take from now.
+fn local_deadline() -> Instant {
+    Instant::now() + LOCAL_TIMEOUT
 }
 
 /// What scheduling one step came to.

@@ -66,10 +66,10 @@ pub fn refs_still_reaching(repo: &PlanRepo<'_>, oids: &BTreeSet<String>, clean_t
     if everything.as_ref().is_some_and(|reached| reached.is_disjoint(oids)) {
         return (Vec::new(), unsure);
     }
-    let deadline = everything.is_none().then(|| Instant::now() + repo.ref_walk_time);
+    let deadline = everything.is_none().then(repo.ref_walk_deadline);
     let mut holding = BTreeSet::new();
     for (at, (name, sha)) in candidates.iter().enumerate() {
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        if deadline.is_some_and(|deadline| Instant::now() > deadline) {
             unsure.push(format!("{} more refs", candidates.len() - at));
             break;
         }
