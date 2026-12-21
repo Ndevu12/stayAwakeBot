@@ -14,6 +14,7 @@ pub mod fix_branch;
 pub mod gate;
 pub mod judgement;
 pub mod object_id;
+pub mod push_check;
 pub mod release;
 pub mod request;
 pub mod scan_report;

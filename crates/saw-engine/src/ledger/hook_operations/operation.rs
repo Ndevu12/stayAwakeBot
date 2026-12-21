@@ -27,10 +27,10 @@ pub fn git_command() -> Option<String> {
     None
 }
 
-/// Name one hook event of a git command: the commit and policy, the event and its arguments, and the
-/// git command.
-pub fn operation_key(commit_and_policy: &str, event: &str, args: &[String], command: &str) -> String {
-    let called: Vec<&str> = std::iter::once(event).chain(args.iter().map(String::as_str)).chain(["\u{1}", ""]).collect();
+/// Name one hook event of a git command: the commit and policy, the event, its arguments and what
+/// git gave it to read, and the git command.
+pub fn operation_key(commit_and_policy: &str, event: &str, args: &[String], given: &str, command: &str) -> String {
+    let called: Vec<&str> = std::iter::once(event).chain(args.iter().map(String::as_str)).chain(["\u{1}", given]).collect();
     let digest: String = lower_hex(&Sha256::digest(called.join("\0").as_bytes())[..8]);
     format!("{commit_and_policy}:{digest}:{command}")
 }
