@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 use saw_act::pull_request::{REPLACE_INFECTED_COMMITS, sign_in_refusal};
 use saw_act::remediator::{AmendResult, AmendServices, FixServices, FixVerdict, Grade, Progress, amend_local, amend_remote_refusal};
-use saw_platform::network::loopback_github::{LoopbackGithub, ScriptedAnswer};
+#[path = "../../saw-platform/tests/support/loopback_github.rs"]
+mod loopback_github;
+
+use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 

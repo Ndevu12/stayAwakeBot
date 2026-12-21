@@ -20,7 +20,10 @@ use saw_model::fix_report::amend_outcome::{AmendOutcome, Reason};
 use saw_model::fix_report::questions::{Answer, DeliveryAnswer, Question, Resolution, Resolver};
 use saw_platform::env::Environment;
 use saw_platform::network::Request;
-use saw_platform::network::loopback_github::LoopbackGithub;
+#[path = "../../saw-platform/tests/support/loopback_github.rs"]
+mod loopback_github;
+
+use loopback_github::LoopbackGithub;
 use saw_platform::sandbox::scratch::Scratch;
 use serde_json::{Value, json};
 
