@@ -17,6 +17,7 @@ reader, not the mechanism or the weakness it closed.
 - `saw hook install` and `saw hook status` name each repository saw's hooks do not reach, with the command or setting to change.
 - A clone or pull that another program makes with no terminal is still checked, and reports only what it finds.
 - The Rust build runs `saw doctor` and `saw auth`, all but registering a new GitHub App, with the same report as before.
+- The Rust build runs `saw intro`, `saw capabilities`, `saw completion`, `saw search` and `saw serve`.
 - The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
 - Governed git now reaches every repository a git command does: a submodule whose git folder sits in its
   parent's tree, the tree `core.worktree` names, each linked worktree's own settings, and a bare repository
@@ -73,6 +74,7 @@ reader, not the mechanism or the weakness it closed.
   own signature database included.
 
 ### Changed
+- Installing saw now installs the Rust build of the `saw` command, with `saw-mcp` beside it for editors.
 - In the Rust build, `saw watch`, `saw watch stop` and `saw watch status` work as before: the
   watcher stops only code saw has identified and tells you through the system's notifications and
   its daily report. After each pass it keeps the editor and agent
