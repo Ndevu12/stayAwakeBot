@@ -32,6 +32,9 @@ pub use words::signature_words;
 
 use policy_bytes::SignatureBytes;
 
+/// The matcher groups that read a repository, its history or what is installed beside a file's own content.
+const BEYOND_A_FILES_OWN_CONTENT: [&str; 3] = ["git-history", "dependency-audit", "installed-package-audit"];
+
 /// What a run asks of the resolver.
 #[derive(Debug, Clone)]
 pub struct PolicyRequest<'a> {
@@ -90,6 +93,11 @@ impl Policy {
     /// Return the signatures.
     pub fn signatures(&self) -> &Signatures {
         &self.signatures
+    }
+
+    /// Give the signatures of the matchers that judge a file by its own content alone.
+    pub fn payload_signatures(&self) -> Signatures {
+        self.signatures.only(|name| !BEYOND_A_FILES_OWN_CONTENT.contains(&name))
     }
 
     /// Return the allowlist rules.

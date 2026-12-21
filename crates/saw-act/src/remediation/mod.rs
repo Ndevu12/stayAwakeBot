@@ -1,10 +1,12 @@
-//! Decides how a confirmed finding is remediated, proves a computed fix safe, strips a footprint
-//! from a file's text, and asks whether content still carries a payload.
+//! Decides how a confirmed finding is remediated, proves a computed fix safe, removes from a
+//! checkout what a finding names, and asks whether content still carries a payload.
 
 pub mod classify;
 pub mod file_history;
 pub mod footprint;
+pub mod installed;
 pub mod loader_fingerprints;
+pub mod manifest;
 pub mod oracle;
 mod payload_lines;
 pub mod recovery_proof;

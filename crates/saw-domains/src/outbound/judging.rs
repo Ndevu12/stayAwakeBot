@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use saw_engine::ledger::push_record::PushRecord;
-use saw_engine::scan::{LocalRun, PushedVersion};
+use saw_engine::scan::{LocalRun, PushedVersion, batches};
 use saw_git::Git;
 use saw_git::pushed::{CommitWithParents, Introduced, MOST_VERSIONS_LISTED, PushScope, PushUpdate, Role, history_entries, introduced};
 use saw_model::finding::Confidence;
@@ -13,7 +13,6 @@ use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_utils::data_value::Value;
 use std::path::Path;
 
-use super::batches::batches;
 use super::progress::{Key, Progress, Unlisted, key_of};
 
 const EARLIER_CHECK: Duration = Duration::from_secs(3);
@@ -119,7 +118,7 @@ impl Reader<'_> {
     }
 
     fn scan_batch(&mut self, progress: &mut Progress, batch: &[Introduced], merges: &[String]) -> bool {
-        let versions: Vec<PushedVersion> = batch.iter().map(|entry| PushedVersion { path: entry.path.with_surrogates_replaced(), oid: entry.oid.clone(), link: entry.link }).collect();
+        let versions: Vec<PushedVersion> = batch.iter().map(PushedVersion::of).collect();
         let Some(scanned) = finished_before_deadline(|| self.run.pushed_batch(self.git_dir, &versions, merges)) else {
             progress.stop = true;
             return false;

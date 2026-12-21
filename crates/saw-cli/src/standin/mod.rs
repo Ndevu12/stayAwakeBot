@@ -12,6 +12,7 @@ mod placing;
 mod questions_folder;
 mod run_with;
 mod running;
+pub mod saw;
 
 use std::collections::HashMap;
 use std::env;
@@ -21,13 +22,22 @@ use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::runs_directly::{decide, read_git_line, Decision};
 use saw_git::command_typing::typed_command::take_environment;
 use saw_platform::env::environment_key;
-use saw_present::standin_messages::{could_not_be_checked, real_program_not_found};
+use saw_present::standin_messages::real_program_not_found;
+
+use saw::{InThisProcess, Saw};
 
 const ADMIN_SUBCOMMANDS: [&str; 3] = ["install", "status", "uninstall"];
 const TOOLS: [&str; 2] = ["git", "gh"];
 
-/// Run the stand-in with this process's arguments and environment. Gives the exit code.
+/// Run the stand-in with this process's arguments and environment, asking saw's engine in this
+/// process. Gives the exit code.
 pub fn run() -> i32 {
+    run_with(&InThisProcess)
+}
+
+/// Run the stand-in with this process's arguments and environment, asking the saw given. Gives the
+/// exit code.
+pub fn run_with(saw: &dyn Saw) -> i32 {
     let argv: Vec<String> = env::args().collect();
     let argv0 = argv.first().map(String::as_str).unwrap_or("");
     let base = naming::invoked_name(argv0);
@@ -46,7 +56,7 @@ pub fn run() -> i32 {
         return 127;
     };
     if governing() || must_check {
-        if let Some(code) = governed(&tool, &args, &real, must_check) {
+        if let Some(code) = governed(saw, &tool, &args, &real, must_check) {
             return code;
         }
     }
@@ -55,11 +65,11 @@ pub fn run() -> i32 {
 
 /// Decide a command while saw governs: run it as typed or without the folder's settings, ask saw,
 /// or refuse it. Gives the exit code, none to run the real program as typed.
-fn governed(tool: &str, args: &[String], real: &Path, must_check: bool) -> Option<i32> {
+fn governed(saw: &dyn Saw, tool: &str, args: &[String], real: &Path, must_check: bool) -> Option<i32> {
     let decided = sent_to_saw(tool, args, real);
     let mut guarded = None;
     if decided == Decision::RunsAsTyped && tool == "git" {
-        let answer = run_with::run_with_for(real, args);
+        let answer = run_with::run_with_for(real, args, saw);
         if let Ok(run_with) = &answer {
             return Some(running::run_real_with(real, args, run_with));
         }
@@ -67,22 +77,16 @@ fn governed(tool: &str, args: &[String], real: &Path, must_check: bool) -> Optio
     }
     if decided != Decision::RunsAsTyped || guarded.is_some() {
         let refused = matches!(guarded, Some(Err(_)));
-        if let Some(code) = govern::govern(tool, args, real, decided != Decision::Checked, must_check || refused) {
+        if let Some(code) = govern::govern(saw, tool, args, real, decided != Decision::Checked, must_check || refused) {
             return Some(code);
         }
     }
     if tool != "git" {
         return None;
     }
-    Some(match guarded.unwrap_or_else(|| run_with::run_with_for(real, args)) {
+    Some(match guarded.unwrap_or_else(|| run_with::run_with_for(real, args, saw)) {
         Ok(run_with) => running::run_real_with(real, args, &run_with),
-        Err(why) => match found_programs::real_saw() {
-            Some(saw) => decisions::run_or_leave_in_person(tool, args, &why, real, &saw, &target_repo(args)),
-            None => {
-                eprintln!("{}", could_not_be_checked(tool));
-                2
-            }
-        },
+        Err(why) => decisions::run_or_leave_in_person(tool, args, &why, real, saw, &target_repo(args)),
     })
 }
 
