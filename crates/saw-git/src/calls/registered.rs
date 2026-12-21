@@ -264,6 +264,12 @@ registered! {
     FILE_SETTINGS_WITH_ORIGIN = operator_config("config", &[Fixed("-z"), Fixed("--show-origin"), Fixed("--get-regexp"), Fixed("--"), Value(Pattern)]).reading_a_settings_file();
     /// Read one boolean setting of one file.
     FILE_BOOLEAN = operator_config("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]).reading_a_settings_file();
+    /// Take one value of a setting out of one settings file.
+    SETTINGS_FILE_UNSET_VALUE = operator_config("config", &[Fixed("--fixed-value"), Fixed("--unset-all"), Fixed("--"), Value(SettingName), Value(Text)]).reading_a_settings_file();
+    /// Take every value of a setting out of one settings file.
+    SETTINGS_FILE_UNSET_KEY = operator_config("config", &[Fixed("--unset-all"), Fixed("--"), Value(SettingName)]).reading_a_settings_file();
+    /// List the files the operator's own settings are read from.
+    OPERATOR_SETTINGS_FILES = operator_config("config", &[Fixed("--list"), Fixed("--show-origin"), Fixed("--null"), Fixed("--name-only")]);
     /// Name the files git reads a scope's settings from.
     VAR_SCOPE_FILE = operator_config("var", &[Value(ScopeFileVariable)]);
     /// Read the version of the operator's git.
@@ -507,6 +513,8 @@ registered! {
     CONFIG_MAINTENANCE_PREFETCH = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("maintenance.prefetch.enabled")]).reading_settings();
     /// Read whether a repository's commands also update its submodules.
     CONFIG_SUBMODULE_RECURSE = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("submodule.recurse")]).reading_settings();
+    /// Read whether a filter driver is required.
+    CONFIG_FILTER_REQUIRED = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Joined("filter.", SettingName)]).reading_settings();
     /// Load a commit's tree into the index a copy is named.
     READ_TREE_IN_A_COPY = saw_owned("read-tree", &[Fixed("--"), Value(ObjectId)]);
     /// Write the files on the input from a copy's index into its working tree, converted as checked out.

@@ -43,3 +43,13 @@ impl<'a> RepositoryQueries<'a> {
         blob_ids(self.git, self.pass, self.repo, contents)
     }
 }
+
+/// Tell whether a filter driver is required where git runs at a place, yes when git could not say.
+pub fn filter_may_be_required(git: &Git, place: &Path, driver: &str) -> bool {
+    let setting = format!("{driver}.required");
+    let call = crate::calls::CONFIG_FILTER_REQUIRED.with(&[setting.as_str()]);
+    match git.run(&Request::new(Some(place), call)) {
+        Ok(done) => !matches!(done.code, Some(0 | 1)) || String::from_utf8_lossy(&done.stdout).trim() == "true",
+        Err(_) => true,
+    }
+}
