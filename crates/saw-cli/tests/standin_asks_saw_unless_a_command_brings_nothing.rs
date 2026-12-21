@@ -7,7 +7,7 @@ mod support;
 use std::path::PathBuf;
 
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, run_in, sandbox_variables, script, took, variable, work_folder, Output};
+use support::{linked_asking_a_saw_program_as, run_in, sandbox_variables, script, took, variable, work_folder, Output};
 
 const HELD_INFECTED: &str = r#"{"scan":{"results":[{"verdict":"infected"}]},"next_steps":["Tell whoever pushed it."]}"#;
 
@@ -37,7 +37,7 @@ impl Terminal {
             variable("PATH", &self.dir),
             variable("SAW_GOVERN_HOLDING", self.dir.join("holding")),
         ]);
-        run_in(&linked_as(&self.sandbox, tool), args, &self.dir, &variables)
+        run_in(&linked_asking_a_saw_program_as(&self.sandbox, tool), args, &self.dir, &variables)
     }
 }
 
