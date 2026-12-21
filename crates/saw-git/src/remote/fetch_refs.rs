@@ -53,7 +53,7 @@ fn fetched_through(git: &Git, scratch: &Scratch, repo: &Path, reaching: &mut Rea
     let before = refs_under(git, repo);
     let operator = GitRepo::new(repo, git, None);
     let borrowed = Borrowed::borrow(&operator, scratch, None, None).ok().filter(Borrowed::lend_in_place).ok_or_else(|| "the repository's objects could not be borrowed to fetch with".to_string())?;
-    let copy = borrowed.path();
+    let copy = borrowed.repository();
     let created: Vec<(String, String, String)> = before.iter().map(|(name, id)| (name.clone(), id.clone(), String::new())).collect();
     if !update_refs(git, copy, &created) {
         return Err("the repository's refs could not be copied to fetch with".to_string());

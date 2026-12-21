@@ -43,7 +43,7 @@ fn pushed(git: &Git, scratch: &Scratch, cloner: &GithubCloner<'_>, repo: &Path, 
     let borrowed = Borrowed::borrow(&operator, scratch, None, None).ok().filter(Borrowed::lend_in_place).ok_or_else(|| "git push could not run".to_string())?;
     let refspec = format!("{commit}:refs/heads/{target}");
     let mut attempt = |reach: &Reach<'_>| {
-        let request = Request { env: Some(reach.env), saw_settings: reach.settings, timeout: PUSH_TIME_LIMIT, ..Request::new(Some(borrowed.path()), push_call(&reach.url, &refspec)) };
+        let request = Request { env: Some(reach.env), saw_settings: reach.settings, timeout: PUSH_TIME_LIMIT, ..Request::new(Some(borrowed.repository()), push_call(&reach.url, &refspec)) };
         cloner.runner().run(&request).ok()
     };
     match cloner.reach(slug, &mut attempt) {

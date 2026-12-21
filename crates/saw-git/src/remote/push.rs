@@ -3,18 +3,14 @@
 
 use std::ffi::OsString;
 use std::path::Path;
-use std::time::Duration;
 
 use saw_platform::sandbox::scratch::Scratch;
 
-use super::{GithubToken, HTTPS_VARIABLES, clone_url, https_settings};
+use super::{GithubToken, HTTPS_VARIABLES, PUSH_TIME_LIMIT, clone_url, https_settings};
 use crate::calls::{FORMAT_PATCH_ONE, PUSH_GITHUB};
 use crate::history::deliveries::commit_named;
 use crate::history::{Borrowed, GitRepo};
 use crate::{Git, Request};
-
-/// How long one push may take.
-pub const PUSH_TIME_LIMIT: Duration = Duration::from_secs(180);
 
 /// Find a local branch's commit and lend the repository's objects to a bare repository of saw's.
 fn borrowed_branch<'a>(git: &'a Git, scratch: &'a Scratch, repo: &Path, branch: &str) -> Result<(Borrowed<'a>, String), String> {
