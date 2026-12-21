@@ -4,9 +4,12 @@
 mod address;
 mod fetch_default;
 mod fetch_refs;
+mod github_branches;
 mod https;
 mod lease_push;
 mod listing;
+mod origin_address;
+mod origin_branches;
 mod push;
 mod refusal_words;
 mod ssh;
@@ -23,6 +26,8 @@ use saw_platform::programs::Finished;
 pub use address::{checked_url, transport_of};
 pub use fetch_default::fetch_origin_branch;
 pub use fetch_refs::fetch_refs;
+pub use origin_address::{origin_address, origin_push_address, reachable_address};
+pub use origin_branches::{delete_origin_branch, origin_branches_starting};
 pub use https::{HTTPS_VARIABLES, clone_url, https_settings};
 pub use lease_push::{PUSH_TIME_LIMIT, force_update_head, publish_head};
 pub use push::{branch_patch, push_branch};
@@ -30,7 +35,9 @@ pub use listing::{remote_head, remote_tags_at};
 pub use refusal_words::what_the_remote_said;
 pub use ssh::{SSH_COMMAND, ssh_url, ssh_variables};
 
-use crate::calls::CLONE_GITHUB;
+use saw_utils::program_text::decoded_text;
+
+use crate::calls::{CLONE_GITHUB, LS_REMOTE_GITHUB_HEADS};
 use crate::saw_settings::SawSettings;
 use crate::{Git, GitError, Request};
 
@@ -162,6 +169,23 @@ impl<'a> GithubCloner<'a> {
             order.insert(0, last);
         }
         order
+    }
+
+    /// List a repository's branches whose names start with the prefix, sorted, over each transport in
+    /// turn with the one that last reached it first, or none when no transport could.
+    pub fn branches_starting(&self, slug: &str, prefix: &str) -> Option<Vec<String>> {
+        for transport in self.order(slug) {
+            let (url, env, settings) = self.transport_parts(transport, slug);
+            let call = LS_REMOTE_GITHUB_HEADS.with(&[&url, &format!("{prefix}*")]);
+            let request = Request { env: Some(&env), saw_settings: settings.as_ref(), timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
+            let Some(done) = self.runner.run(&request).ok().filter(Finished::succeeded) else { continue };
+            self.reached.lock().expect("the transports are never poisoned").insert(slug.to_string(), transport);
+            let mut names: Vec<String> = decoded_text(&done.stdout).lines().filter_map(|line| line.split_once("refs/heads/").map(|(_, name)| name.trim().to_string())).collect();
+            names.sort();
+            names.dedup();
+            return Some(names);
+        }
+        None
     }
 
     /// Give the address, environment and settings one transport reaches a repository with.

@@ -19,7 +19,8 @@ rows in the format below."""
 # `!bytes "caf\xe9"` gives the bytes of each character's code point, and `!!binary` reads base64.
 # Placeholders: {folder}, {home}, {origin}, {root}, {program:<name>}, a program the Rust build made,
 # {sample:<path>}, the text of that file in the infected sample project, and {rev:<revision>}, the
-# object the folder's repository names by it. Placeholders are filled in stdin too.
+# object the folder's repository names by it. Placeholders are filled in stdin too. A stdin naming
+# {question_id} answers `--ask=jsonl`: each line goes out after the next question, that question's id in its place.
 import re
 from dataclasses import dataclass, field
 from pathlib import Path

@@ -265,6 +265,14 @@ registered! {
     .given_saw_settings();
     /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
     PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// Delete a branch of a GitHub repository, from an empty repository saw owns.
+    PUSH_DELETE_GITHUB = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(GithubRepository), Joined("refs/heads/", Text)]).given_saw_settings();
+    /// Delete a branch on a remote's address, with the operator's own login to it.
+    PUSH_DELETE = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(Text), Joined("refs/heads/", Text)]);
+    /// List a GitHub repository's branches whose names match a pattern.
+    LS_REMOTE_GITHUB_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// List a remote's branches whose names match a pattern, with the operator's own login to it.
+    LS_REMOTE_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(Text), Value(Text)]);
     /// Fetch one branch of an address into its remote-tracking ref, in a copy saw owns.
     FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
     /// Write one commit to a patch `git am` takes.
@@ -597,8 +605,12 @@ registered! {
     COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
     /// Ask whether a ref exists.
     SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
+    /// Commit a tree on a parent, signed with the operator's signing settings.
+    COMMIT_TREE_SIGNED_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-S"), Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]).signing_as_the_operator();
     /// Point a new ref at a commit.
     UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
+    /// Delete a ref while it still names the commit given.
+    UPDATE_REF_DELETE = untrusted("update-ref", &[Fixed("-d"), Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.

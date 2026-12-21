@@ -20,10 +20,15 @@ pub fn slug_from_url(url: &str) -> Option<String> {
     found.group(1).map(String::from)
 }
 
+/// Read the address of a checkout's `origin` remote, none when it has none or git could not say.
+pub fn origin_url(git: &Git, repo: &Path) -> Option<String> {
+    let request = Request::new(Some(repo), REMOTE_ORIGIN_URL.call());
+    let done = git.run(&request).ok().filter(Finished::succeeded)?;
+    Some(decoded_text(&done.stdout).trim_matches(is_space).to_string()).filter(|url| !url.is_empty())
+}
+
 /// Name the GitHub repository the `origin` remote of a checkout points at, none when it has no
 /// such remote or git could not say.
 pub fn origin_slug(git: &Git, repo: &Path) -> Option<String> {
-    let request = Request::new(Some(repo), REMOTE_ORIGIN_URL.call());
-    let done = git.run(&request).ok().filter(Finished::succeeded)?;
-    slug_from_url(&decoded_text(&done.stdout))
+    slug_from_url(&origin_url(git, repo)?)
 }

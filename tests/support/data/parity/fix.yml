@@ -74,23 +74,91 @@
   compare: [output, stderr, exit, folder]
   normalise: ["pattern:Security fix — \\S+"]
 
-- name: an infected file with a clean version is recovered on the fix branch
+- name: an infected project gets its fix prepared on the fix branch
   folder:
     repository:
       - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a prepared fix keeps uncommitted work on a local branch
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+      - edit: {notes.txt: "my unsaved notes\n"}
+  run: {argv: [fix, --json, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]
+
+- name: a repository that asks for signatures gets a signed fix commit
+  home:
+    signer.sh: {content: "#!/bin/sh\nfor last; do :; done\nprintf -- '-----BEGIN SSH SIGNATURE-----\\nc2lnbmVk\\n-----END SSH SIGNATURE-----\\n' > \"$last.sig\"\n", mode: 0o755}
+    .gitconfig: "[gpg \"ssh\"]\n\tprogram = {home}/signer.sh\n"
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+      - git: [config, gpg.format, ssh]
+      - git: [config, user.signingkey, "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZpeHR1cmUta2V5LWZvci1zaWduaW5nLXRlc3Rz"]
+      - git: [config, commit.gpgsign, "true"]
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a repository that asks for signatures no signer can make gets an unsigned fix commit
+  home:
+    signer.sh: {content: "#!/bin/sh\necho 'no key here' >&2\nexit 1\n", mode: 0o755}
+    .gitconfig: "[gpg \"ssh\"]\n\tprogram = {home}/signer.sh\n"
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+      - git: [config, gpg.format, ssh]
+      - git: [config, user.signingkey, "key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGZpeHR1cmUta2V5LWZvci1zaWduaW5nLXRlc3Rz"]
+      - git: [config, commit.gpgsign, "true"]
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a payload in the hooks a repository's git settings name is taken out
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", .githooks/pre-commit: {content: "{sample:postcss.config.mjs}", mode: 0o755}}}
+      - clone: true
+      - git: [config, core.hooksPath, .githooks]
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a payload smuggled in by a merge is left for review
+  known_difference: the fix copy is scanned as a plain folder until the engine scans a copy as the repository it stands for at its revision, so the merge is not seen
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, branch: side}
+      - {in: origin, commit: {side.txt: "side\n"}}
+      - {in: origin, switch: main}
+      - {in: origin, commit: {main.txt: "main\n"}}
+      - {in: origin, git: [merge, -q, --no-ff, --no-commit, side]}
       - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
       - clone: true
   run: {argv: [fix, .]}
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
-- name: a recovered fix keeps uncommitted work on a local branch
+- name: a file added beside a payload is named for review
   folder:
     repository:
-      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
-      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}", src/helper.js: "module.exports = 1;\n"}}
       - clone: true
-      - edit: {notes.txt: "my unsaved notes\n"}
-  run: {argv: [fix, --json, .]}
+  run: {argv: [fix, .]}
   compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]

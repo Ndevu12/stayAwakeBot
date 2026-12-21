@@ -1,9 +1,17 @@
 //! The engine's own scan as `saw fix` reads it: a folder's findings, one file's content judged, and the live checkout read.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+use saw_detect::matchers::git_exec_surface::{GitExecSurfaceMatcher, SawsOwnHooks};
+use saw_detect::obfuscation::analyze_file;
+use saw_detect::signatures::Signature;
+use saw_engine::examiner::registry::corroborators;
 use saw_engine::policy::Policy;
+use saw_git::Git;
+use saw_git::hook_scripts::{claims_to_be_saws, is_exactly_saws};
+use saw_platform::files::LocalDisk;
 use saw_engine::scan::LocalRun;
 use saw_model::finding::{Confidence, Finding};
 use saw_platform::sandbox::scratch::Scratch;
@@ -11,8 +19,9 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::remediation::LoaderFingerprints;
 use crate::remediation::changes::GitignoreMarkers;
+use crate::remediation::git_settings::SettingsTaker;
 use crate::remediation::live::{CheckoutRead, CheckoutScan};
-use crate::remediation::oracle::{ContentJudge, MATERIALIZE_ERROR, SCAN_ERROR};
+use crate::remediation::oracle::{ContentJudge, MATERIALIZE_ERROR, SCAN_ERROR, payload_matchers};
 
 /// What one scan of a folder found, and the gaps it left.
 #[derive(Debug, Clone, Default)]
@@ -43,6 +52,15 @@ impl FolderScan {
 pub struct EngineReads<'a> {
     pub run: &'a LocalRun<'a>,
     pub scratch: &'a Scratch,
+    payload_ids: BTreeSet<String>,
+}
+
+impl<'a> EngineReads<'a> {
+    /// Read through the run, a file's own content judged by the signatures of the matchers that read one file.
+    pub fn new(run: &'a LocalRun<'a>, scratch: &'a Scratch, policy: &Policy) -> EngineReads<'a> {
+        let payload_ids = payload_matchers(policy.signatures()).every_signature().into_iter().map(Signature::id).collect();
+        EngineReads { run, scratch, payload_ids }
+    }
 }
 
 impl EngineReads<'_> {
@@ -95,7 +113,7 @@ impl ContentJudge for EngineReads<'_> {
         if scanned.error_besides_unchecked_merges() {
             return Some(SCAN_ERROR.to_string());
         }
-        scanned.confirmed().into_iter().next().map(|finding| finding.signature_id)
+        scanned.confirmed().into_iter().find(|finding| self.payload_ids.contains(&finding.signature_id)).map(|finding| finding.signature_id)
     }
 }
 
@@ -105,4 +123,26 @@ pub fn signature_parts(policy: &Policy) -> Result<(GitignoreMarkers, LoaderFinge
     let markers = GitignoreMarkers::new(&every).map_err(|error| format!("{error:?}"))?;
     let fingerprints = LoaderFingerprints::new(&every).map_err(|error| format!("{error:?}"))?;
     Ok((markers, fingerprints))
+}
+
+/// What taking payload settings out of a checkout grades with: the matcher of what git runs, every signature, and the disk.
+pub struct SettingsParts {
+    matcher: GitExecSurfaceMatcher,
+    every: Vec<Signature>,
+    disk: LocalDisk,
+}
+
+impl SettingsParts {
+    /// Build the grading from the policy's signatures, the home folder read through the disk.
+    pub fn new(policy: &Policy, home: &Path) -> SettingsParts {
+        let every: Vec<Signature> = policy.signatures().every_signature().into_iter().cloned().collect();
+        let hooks = SawsOwnHooks { claims_to_be_saws: Box::new(|script| Ok(claims_to_be_saws(script).unwrap_or(true))), is_exactly_saws: Box::new(|script| Ok(is_exactly_saws(script).unwrap_or(true))) };
+        let matcher = GitExecSurfaceMatcher::new(corroborators(), every.clone(), hooks, Box::new(analyze_file));
+        SettingsParts { matcher, every, disk: LocalDisk::new(home.to_path_buf()) }
+    }
+
+    /// The taker that removes payload settings with this grading.
+    pub fn taker<'a>(&'a self, git: &'a Git, max_file_bytes: u64) -> SettingsTaker<'a> {
+        SettingsTaker { git, pass: None, matcher: &self.matcher, every_signature: &self.every, disk: &self.disk, max_file_bytes }
+    }
 }

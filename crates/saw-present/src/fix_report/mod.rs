@@ -3,6 +3,7 @@
 
 pub mod amend_line;
 pub mod cause_phrases;
+pub mod discard_line;
 pub mod issue_body;
 pub mod pr_body;
 pub mod refusal_messages;

@@ -11,7 +11,7 @@ use saw_platform::network::github::repositories::{Account, Included, Listing, ac
 use saw_platform::network::github::sign_in::{SignIn, TokenSource};
 
 /// The repositories, users and organizations a command line names.
-pub(crate) struct NamedOnLine<'a> {
+pub struct NamedOnLine<'a> {
     pub slugs: &'a [String],
     pub users: &'a [String],
     pub orgs: &'a [String],

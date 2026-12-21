@@ -25,7 +25,7 @@ pub struct RollingPull {
 }
 
 /// Write a failed call's line to the error stream, then give the failure back.
-fn reported<T>(answer: Result<T, ReadFailure>) -> Result<T, ReadFailure> {
+pub(crate) fn reported<T>(answer: Result<T, ReadFailure>) -> Result<T, ReadFailure> {
     if let Err(failure) = &answer {
         eprintln!("{}", failure_line(failure));
     }
@@ -33,7 +33,7 @@ fn reported<T>(answer: Result<T, ReadFailure>) -> Result<T, ReadFailure> {
 }
 
 /// Read a field holding a whole number.
-fn number_in(value: &Value, key: &str) -> Option<i64> {
+pub(crate) fn number_in(value: &Value, key: &str) -> Option<i64> {
     match value.get(key)? {
         Value::Integer(number) if number != 0 => Some(number),
         _ => None,
