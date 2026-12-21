@@ -10,7 +10,9 @@ pub mod pulls;
 pub mod releases;
 pub mod repositories;
 pub mod repository_installation;
+pub mod rewrite_authority;
 pub mod sign_in;
+pub mod signing_keys;
 pub mod slug;
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
