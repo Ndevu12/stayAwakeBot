@@ -46,9 +46,9 @@ fn finding(request: &Value) -> Finding {
 
 fn remedy(found: &Remedy) -> Value {
     match found {
-        Remedy::Recovery(it) => json!({"kind": "Recovery", "path": it.path, "clean_rev": it.clean_rev, "label": it.label, "diff": it.diff, "clean_text": it.clean_text, "excised": it.excised}),
-        Remedy::Manual(it) => json!({"kind": "Manual", "path": it.path, "signature_id": it.signature_id, "reason": it.reason, "action": it.action, "line": it.line}),
-        Remedy::Suggested(it) => json!({"kind": "Suggested", "path": it.path, "signature_id": it.signature_id, "reason": it.reason, "action": it.action, "diff": it.diff,
+        Remedy::Recovery(it) => json!({"kind": "Recovery", "path": it.path.with_surrogates_replaced(), "clean_rev": it.clean_rev, "label": it.label, "diff": it.diff, "clean_text": it.clean_text, "excised": it.excised}),
+        Remedy::Manual(it) => json!({"kind": "Manual", "path": it.path.with_surrogates_replaced(), "signature_id": it.signature_id, "reason": it.reason, "action": it.action, "line": it.line}),
+        Remedy::Suggested(it) => json!({"kind": "Suggested", "path": it.path.with_surrogates_replaced(), "signature_id": it.signature_id, "reason": it.reason, "action": it.action, "diff": it.diff,
                                          "excised_text": it.excised_text, "line": it.line, "apply_mode": it.apply_mode}),
     }
 }

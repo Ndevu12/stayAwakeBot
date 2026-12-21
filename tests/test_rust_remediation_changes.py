@@ -227,29 +227,34 @@ class RemediationChangesAsMainDoes(ProbeCase):
             ("suggested", False, "seam", "x" + " " * 20 + PAYLOAD + "\r\n", crlf_excised), ("suggested", False, "seam", None, excised),
             ("suggested", False, "seam", "hard", excised), ("suggested", False, "restore", "link", CLEAN),
         ]
-        for kind, is_excised, mode, work, clean in cases:
-            def build(base, work=work):
+        raw_name = os.fsdecode(b"sub/r\xff.js")
+        cases = [(*case, "sub/a.js") for case in cases] + [
+            ("recovery", False, "", CLEAN + PAYLOAD + "\n", CLEAN, raw_name), ("recovery", True, "", SHIM + SEAMED + "\n", excised, raw_name),
+            ("suggested", False, "seam", SHIM + SEAMED + "\n", excised, raw_name), ("suggested", False, "restore", CLEAN + PAYLOAD + "\n", CLEAN, raw_name),
+        ]
+        for kind, is_excised, mode, work, clean, path in cases:
+            def build(base, work=work, path=path):
                 root = base / "repo"
                 (root / "sub").mkdir(parents=True)
                 if work == "hard":
-                    (root / "sub" / "a.js").write_text(SHIM + SEAMED + "\n")
-                    os.link(root / "sub" / "a.js", root / "b.js")
+                    (root / path).write_text(SHIM + SEAMED + "\n")
+                    os.link(root / path, root / "b.js")
                 elif work == "link":
                     (root / "c.js").write_text(CLEAN + PAYLOAD + "\n")
-                    os.symlink("../c.js", root / "sub" / "a.js")
+                    os.symlink("../c.js", root / path)
                 elif work is not None:
-                    (root / "sub" / "a.js").write_bytes(work.encode("utf-8"))
+                    (root / path).write_bytes(work.encode("utf-8"))
                 return root
             def mains(root):
                 if kind == "recovery":
-                    found = classify.Recovery(path="sub/a.js", clean_rev="c", label="l", diff="", clean_text=clean, excised=is_excised)
+                    found = classify.Recovery(path=path, clean_rev="c", label="l", diff="", clean_text=clean, excised=is_excised)
                     return writeback.apply_recovery(str(root), found, changes.rollback_path(root), CONTENT_SIG)
-                found = classify.Suggested(path="sub/a.js", signature_id="s", reason="r", action="a", diff="", excised_text=clean, line=None,
+                found = classify.Suggested(path=path, signature_id="s", reason="r", action="a", diff="", excised_text=clean, line=None,
                                            apply_mode=mode)
                 return writeback.apply_suggested(str(root), found, changes.rollback_path(root), CONTENT_SIG)
-            with self.subTest(kind=kind, mode=mode, work=(work or "")[:30], clean=(clean or "")[:30]):
+            with self.subTest(kind=kind, mode=mode, path=_exact(path), work=(work or "")[:30], clean=(clean or "")[:30]):
                 mine, rusts = self.both(build, mains, {"ask": "write_back", "kind": kind, "excised": is_excised, "apply_mode": mode,
-                                                       "path": "sub/a.js", "clean": clean})
+                                                       "path": _exact(path), "clean": clean})
                 self.assertEqual(rusts, mine)
 
 

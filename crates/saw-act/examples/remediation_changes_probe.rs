@@ -111,7 +111,7 @@ fn applying(request: &Value, root: &Path, markers: &GitignoreMarkers) -> Value {
 
 fn writing_back(request: &Value, root: &Path, fingerprints: &LoaderFingerprints) -> Value {
     let rollback = rollback_path(root);
-    let (path, clean) = (text(request, "path").to_string(), text(request, "clean").to_string());
+    let (path, clean) = (exact_path(text(request, "path")), text(request, "clean").to_string());
     let written = if text(request, "kind") == "recovery" {
         let recovery = Recovery { path, clean_rev: "c".into(), label: "l".into(), diff: String::new(), clean_text: clean, excised: request["excised"].as_bool().unwrap_or(false) };
         apply_recovery(root, &recovery, &rollback, fingerprints)
