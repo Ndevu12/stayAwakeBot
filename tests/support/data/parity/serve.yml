@@ -1,0 +1,34 @@
+# saw serve: answers scan questions one JSON object a line while it stays running. The release each
+# side names is set aside: a source tree and an unstamped build name different ones.
+- name: serve without stdio is not answered
+  run: {argv: [serve]}
+
+- name: serve with no questions ends cleanly
+  run: {argv: [serve, --stdio], stdin: ""}
+
+- name: questions saw cannot answer
+  run:
+    argv: [serve, --stdio]
+    stdin: |
+      not json
+      [1, 2]
+
+      {"id": 1, "method": "nope"}
+      {"id": "a", "method": "scan", "params": {}}
+      {"id": 2.5, "method": "scan_files", "params": {"paths": ["", "x"]}}
+      {"id": [1, {"b": 2}], "method": "govern", "params": {"repo": "r", "tool": "svn", "args": []}}
+      {"method": "verdict", "params": [1]}
+      {"id": 9, "method": "scan", "params": {"path": "é"}}
+  normalise: ["pattern:\"release\":\"[^\"]*\""]
+
+- name: a clean folder is scanned once and its answer given again
+  folder:
+    files:
+      package.json: '{"name": "clean", "version": "1.0.0"}'
+  run:
+    argv: [serve, --stdio]
+    stdin: |
+      {"id": 1, "method": "scan", "params": {"path": "{folder}"}}
+      {"id": 2, "method": "verdict", "params": {"path": "{folder}"}}
+      {"id": 3, "method": "scan_files", "params": {"paths": ["{folder}/package.json"]}}
+  normalise: ["pattern:\"release\":\"[^\"]*\""]

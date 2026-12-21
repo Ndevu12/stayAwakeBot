@@ -25,7 +25,7 @@ pub(crate) fn stat_fields(raw: &str) -> Option<Vec<&str>> {
 }
 
 /// Return this platform's name, as saw writes it.
-pub(crate) fn platform_name() -> &'static str {
+pub fn platform_name() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
         "windows" => "win32",
