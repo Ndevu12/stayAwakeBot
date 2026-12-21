@@ -17,9 +17,18 @@ const FIXTURE_ENVIRONMENT: [(&str, &str); 5] = [
 const FIXTURE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Run git in a folder to build a fixture, paths after the arguments, and read its trimmed output.
-pub fn fixture_git(inherited: &BTreeMap<OsString, OsString>, folder: &Path, args: &[&str], paths: &[&OsStr]) -> String {
+pub fn fixture_git(
+    inherited: &BTreeMap<OsString, OsString>,
+    folder: &Path,
+    args: &[&str],
+    paths: &[&OsStr],
+) -> String {
     let mut env = inherited.clone();
-    env.extend(FIXTURE_ENVIRONMENT.iter().map(|(key, value)| (OsString::from(key), OsString::from(value))));
+    env.extend(
+        FIXTURE_ENVIRONMENT
+            .iter()
+            .map(|(key, value)| (OsString::from(key), OsString::from(value))),
+    );
     let invocation = Invocation {
         program: saw_git::real_git(&env).expect("git is on PATH"),
         args: args.iter().map(|arg| arg.to_string()).collect(),
@@ -30,6 +39,10 @@ pub fn fixture_git(inherited: &BTreeMap<OsString, OsString>, folder: &Path, args
         ..Invocation::default()
     };
     let done = programs::run(&invocation).expect("git ran");
-    assert!(done.succeeded(), "git {args:?}: {}", String::from_utf8_lossy(&done.stderr));
+    assert!(
+        done.succeeded(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
     String::from_utf8_lossy(&done.stdout).trim().to_string()
 }

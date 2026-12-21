@@ -13,7 +13,7 @@ use saw_utils::patterns::{Pattern, PatternError};
 
 use super::SawsOwnHooks;
 use super::places::{INSIDE_A_GIT_DIRECTORY, in_git_dir_outside_hooks, joined, own_git_dirs, pointed_files, program_paths, unsafe_location};
-use super::surface::{ConfiguredCommand, ExecSurface, Runs};
+use super::surface::{ConfiguredCommand, ExecSurface, Hook, Runs};
 use crate::lines::split_lines;
 use crate::matchers::base::ContentCheck;
 use crate::matchers::command_shape::{fetches_or_decodes_then_runs, not_plain, runs_downloaded_or_decoded_code, split_quotes_joined};
@@ -48,13 +48,15 @@ pub struct Judgement {
     pub reason: String,
     pub value: Option<SurrogateText>,
     pub payload_files: Vec<PathBuf>,
+    pub command: Option<ConfiguredCommand>,
+    pub hook: Option<Hook>,
 }
 
 impl Judgement {
     /// Build a judgement. Takes the tier, where it was found, what it is and why. Returns it, with no
     /// value and no payload files.
     pub fn new(tier: Tier, place: &Path, subject: &str, reason: String) -> Judgement {
-        Judgement { tier, place: place.to_path_buf(), subject: subject.to_string(), reason, value: None, payload_files: Vec::new() }
+        Judgement { tier, place: place.to_path_buf(), subject: subject.to_string(), reason, value: None, payload_files: Vec::new(), command: None, hook: None }
     }
 
     /// Set the value the judgement names. Takes it. Returns the judgement.

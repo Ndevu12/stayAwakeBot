@@ -1,6 +1,6 @@
 //! Tests for splitting the versions a push check reads into scan batches that hold each path once.
 
-use saw_domains::outbound::{PATHS_PER_BATCH, batches};
+use saw_engine::scan::{PATHS_PER_BATCH, batches};
 use saw_git::pushed::{Introduced, Role};
 
 fn version(path: &str, oid: &str) -> Introduced {

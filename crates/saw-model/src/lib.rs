@@ -12,6 +12,7 @@ pub mod harden;
 pub mod identity;
 pub mod host_denials;
 pub mod fix_branch;
+pub mod fix_report;
 pub mod gate;
 pub mod judgement;
 pub mod object_id;

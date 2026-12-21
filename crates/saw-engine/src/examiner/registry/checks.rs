@@ -24,8 +24,8 @@ fn runs_code_beyond_decoding(text: SurrogateStr<'_>) -> Result<bool, PatternErro
     }
 }
 
-/// Build the checks that tell saw's own hook scripts. Returns them.
-pub(super) fn saws_own_hooks() -> SawsOwnHooks {
+/// Build the checks that tell a hook script saw installs, and one that is exactly saw's, unaltered.
+pub fn saws_own_hooks() -> SawsOwnHooks {
     SawsOwnHooks { claims_to_be_saws: Box::new(claims_to_be_saws), is_exactly_saws: Box::new(is_exactly_saws) }
 }
 

@@ -4,22 +4,21 @@
 mod grading;
 mod hooks;
 mod places;
+mod removal;
 mod surface;
 
 use std::path::Path;
 
 use saw_platform::files::exact_paths::normalised;
-use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::patterns::PatternError;
 
 pub use grading::{Grader, Judgement, Tier};
 pub use places::{relative_to, shown, shown_text};
+pub use removal::{RemovablePayloadCheck, payload_check_for, removable_payload_check};
 pub use surface::{ConfiguredCommand, ExecSurface, GitExecView, Hook, Include, Runs};
 
-use crate::matchers::base::build_any_payload_check;
 use crate::matchers::content::Corroborators;
-use crate::matchers::payload_command::font_tools_of;
 use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::obfuscation::AnalyzeFile;
 use crate::signatures::Signature;
@@ -75,7 +74,7 @@ fn first_replaced(text: &[u32], run: &[u32], with: char) -> SurrogateText {
 }
 
 /// Write the evidence a finding carries for one judgement. Takes the judgement. Returns it.
-fn evidence_of(judgement: &Judgement) -> SurrogateText {
+pub fn evidence_of(judgement: &Judgement) -> SurrogateText {
     let mut evidence = SurrogateTextBuilder::default();
     evidence.push_str(&judgement.subject);
     if let Some(value) = &judgement.value {
@@ -103,30 +102,7 @@ impl Matcher for GitExecSurfaceMatcher {
             target.record_unread(format!("git configuration {why}"));
         }
         let every = if self.all_signatures.is_empty() { signatures } else { &self.all_signatures };
-        let content: Vec<Signature> = every
-            .iter()
-            .filter(|signature| signature.text("matcher") == Some("content") && !signature.get("only_in_its_own_files").is_some_and(Value::is_truthy))
-            .cloned()
-            .collect();
-        let payload_check = build_any_payload_check(&content, false)?;
-        let font_tools = font_tools_of(every);
-        let grader = Grader {
-            surface: &view.surface,
-            disk: view.disk,
-            payload_check: (&payload_check, &self.corroborators),
-            max_bytes: view.max_file_bytes,
-            font_tools: &font_tools,
-            saws_own_hooks: &self.saws_own_hooks,
-            analyze: &self.analyze,
-        };
-        let mut judgements = Vec::new();
-        for command in &view.surface.commands {
-            judgements.extend(grader.command(command)?);
-        }
-        for hook in &view.surface.hooks {
-            judgements.extend(grader.hook(hook)?);
-        }
-        judgements.extend(grader.includes());
+        let judgements = self.judge(&view, every)?;
         let home = view.disk.home();
         let mut findings = Vec::new();
         for judgement in judgements {

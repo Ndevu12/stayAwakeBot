@@ -1,9 +1,11 @@
 //! Reads a repository's history by running git, only through saw's git runner.
 
 pub(crate) mod borrowed;
+pub mod deliveries;
 mod commits;
 pub mod copied_store;
 mod duplicated_copies;
+pub mod file_versions;
 pub(crate) mod objects;
 pub mod object_hash;
 pub mod reads;

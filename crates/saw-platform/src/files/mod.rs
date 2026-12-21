@@ -24,6 +24,7 @@ mod same_place;
 mod top_down;
 mod walk;
 mod windows;
+mod write_target;
 #[cfg(any(unix, windows))]
 mod path_text;
 #[cfg(any(unix, windows))]
@@ -45,6 +46,7 @@ pub use same_place::{same_file, same_place};
 pub use top_down::{walk_folders, walk_tree};
 pub use walk::{relative_or_whole, walk, LinkMet, Walk};
 pub use windows::{windows, Window};
+pub use write_target::is_safe_write_target;
 #[cfg(any(unix, windows))]
 pub use path_text::{path_of_text, path_text};
 

@@ -1,7 +1,6 @@
 //! Judges what a `git push` sends before it leaves the machine: its new work, what its refs will
 //! serve, the history it carries and what an earlier check left, kept in the push record.
 
-mod batches;
 mod facts;
 mod judging;
 mod keeping;
@@ -18,8 +17,6 @@ use saw_git::Git;
 use saw_git::pushed::PushUpdate;
 use saw_model::push_check::PushCheckFacts;
 use saw_platform::deadline::Deadline;
-
-pub use batches::{PATHS_PER_BATCH, batches};
 
 /// The hook event whose push saw checks.
 pub const EVENT: &str = "pre-push";

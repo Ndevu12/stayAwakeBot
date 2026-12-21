@@ -199,6 +199,7 @@ fn run_hook(parsed: &Parsed) -> Option<ExitCode> {
         now,
         auditors: Arc::new(SystemAuditors::new(&environment, &SearchRules::for_this_process(&environment), AUDITOR_TIME_LIMIT)),
         colour: terminal::supports_color(&environment, StandardStream::Error.is_terminal()),
+        error_is_terminal: StandardStream::Error.is_terminal(),
     };
     run_event::run(parsed, &needs, &mut io::stderr()).map(ExitCode::from)
 }

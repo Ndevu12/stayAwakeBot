@@ -13,6 +13,11 @@ pub fn environment_asked(environment: &Environment) -> LiveOutputAsked {
     LiveOutputAsked { on: environment.stream_forced(), off: environment.stream_disabled() }
 }
 
+/// Tell whether a person reads a stream: live output was asked on, or the stream is a terminal.
+pub fn a_person_reads(asked_on: bool, environment: &Environment, on_a_terminal: bool) -> bool {
+    asked_on || environment.stream_forced() || on_a_terminal
+}
+
 /// Cover a silent step while its work runs: write a progress event for the step when events are on,
 /// else turn a spinner beside the label on `out` while live output is on. Gives what the work gives.
 pub fn show_status_while<W: Write + Send + ?Sized, T>(
