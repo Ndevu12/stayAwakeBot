@@ -2,25 +2,23 @@
 //! questions folder, then runs the command saw names and says what became of the update.
 
 use std::ffi::OsString;
-use std::path::Path;
 
 use saw_git::command_typing::tables::table;
-use saw_platform::programs::attached::output_read;
 use saw_present::standin_messages::{held_for_review, left_the_folder_unchanged, let_in_after_review, let_in_question, let_in_result, shell_word, type_the_folder_name};
 use saw_utils::data_value::Value;
-use saw_utils::json::reading::loads;
 
 use super::decisions::{attended, read_answer};
 use super::editor_questions::{Asked, Question, LET_IN};
 use super::govern::say_why_held;
 use super::questions_folder::QuestionsFolder;
+use super::saw::Saw;
 
 const HELD_FINDING_FIELDS: &str = "held_finding_fields";
 const CONFIRM: &str = "--confirm";
 
 /// Say why saw held the update, then ask whether to let it in. Gives the let-in command's exit
 /// code, or the held code when the folder is left unchanged.
-pub fn let_in_or_leave(saw: &Path, tool: &str, args: &[String], answer: &Value, held: i32, holding_is_temporary: bool) -> i32 {
+pub fn let_in_or_leave(saw: &dyn Saw, tool: &str, args: &[String], answer: &Value, held: i32, holding_is_temporary: bool) -> i32 {
     say_why_held(answer);
     let command = command_at(answer, "let_in");
     if command.len() < 2 {
@@ -57,10 +55,9 @@ pub fn let_in_or_leave(saw: &Path, tool: &str, args: &[String], answer: &Value, 
 
 /// Run the command saw names to let a held update in, reading its answer and saying in one line
 /// what became of the update. Gives the command's exit code, or the held code when it did not run.
-fn let_in(saw: &Path, command: &[String], confirmation: &[String], held: i32) -> i32 {
+fn let_in(saw: &dyn Saw, command: &[String], confirmation: &[String], held: i32) -> i32 {
     let given: Vec<OsString> = command[1..].iter().chain(confirmation).map(OsString::from).collect();
-    let Ok((code, stdout)) = output_read(saw, &given) else { return held };
-    let answer = loads(String::from_utf8_lossy(&stdout).trim()).unwrap_or(Value::Null);
+    let Some((code, answer)) = saw.govern(&given) else { return held };
     let applied = match answer.get("applied") {
         Some(Value::Bool(applied)) => Some(applied),
         _ => None,

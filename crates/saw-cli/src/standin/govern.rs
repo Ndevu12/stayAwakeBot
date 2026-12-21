@@ -7,14 +7,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use saw_platform::programs::attached::output_read;
 use saw_platform::programs::process_id;
 use saw_present::standin_messages::{could_not_be_checked, held, left_unchanged, next_step, not_written, update_cannot_be_checked, why_not_brought_in};
 use saw_utils::data_value::Value;
-use saw_utils::json::reading::loads;
 
 use super::decisions::{attended, run_or_leave};
 use super::let_in::let_in_or_leave;
+use super::saw::Saw;
 use super::target_repo;
 
 /// What became of a command sent to saw.
@@ -29,10 +28,10 @@ enum Checked {
 
 /// Ask saw about a command. Gives the exit code of a command saw governed, or none to run the real
 /// program: saw said it runs as typed, or could not answer one it need not check.
-pub fn govern(tool: &str, args: &[String], real: &Path, for_what_it_names: bool, must_check: bool) -> Option<i32> {
-    let checked = match super::found_programs::real_saw().and_then(|saw| holding_dir(must_check).map(|holding| (saw, holding))) {
-        Some((saw, (holding, temporary))) => {
-            let checked = govern_with(&saw, tool, args, &holding, temporary, real, for_what_it_names);
+pub fn govern(saw: &dyn Saw, tool: &str, args: &[String], real: &Path, for_what_it_names: bool, must_check: bool) -> Option<i32> {
+    let checked = match holding_dir(must_check) {
+        Some((holding, temporary)) => {
+            let checked = govern_with(saw, tool, args, &holding, temporary, real, for_what_it_names);
             if temporary {
                 let _ = fs::remove_dir_all(&holding);
             }
@@ -69,7 +68,7 @@ fn holding_dir(must_check: bool) -> Option<(PathBuf, bool)> {
 }
 
 /// Run `saw govern prepare`, then `apply` when it comes back clean.
-fn govern_with(saw: &Path, tool: &str, args: &[String], holding: &Path, holding_is_temporary: bool, real: &Path, for_what_it_names: bool) -> Checked {
+fn govern_with(saw: &dyn Saw, tool: &str, args: &[String], holding: &Path, holding_is_temporary: bool, real: &Path, for_what_it_names: bool) -> Checked {
     let repo = target_repo(args);
     let mut asked: Vec<OsString> = ["govern", "prepare", "--json", "--repo", &repo, "--into"].map(OsString::from).to_vec();
     asked.push(holding.into());
@@ -81,8 +80,7 @@ fn govern_with(saw: &Path, tool: &str, args: &[String], holding: &Path, holding_
     }
     asked.extend(["--tool", tool, "--"].map(OsString::from));
     asked.extend(args.iter().map(OsString::from));
-    let Ok((code, stdout)) = output_read(saw, &asked) else { return Checked::Unanswered };
-    let answer = parsed(&stdout);
+    let Some((code, answer)) = saw.govern(&asked) else { return Checked::Unanswered };
     if answer.get("passthrough").is_some_and(|value| matches!(value, Value::Bool(true))) {
         return Checked::RunsAsTyped;
     }
@@ -116,15 +114,14 @@ fn govern_with(saw: &Path, tool: &str, args: &[String], holding: &Path, holding_
 
 /// Write the update saw checked into the folder without fetching again, and say what git said.
 /// Gives the exit code, never a success when saw did not write it, or none when apply did not start.
-fn apply_checked(saw: &Path, tool: &str, repo: &str, holding: &Path, answer: &Value) -> Option<i32> {
+fn apply_checked(saw: &dyn Saw, tool: &str, repo: &str, holding: &Path, answer: &Value) -> Option<i32> {
     let mut asked: Vec<OsString> = ["govern", "apply", "--json", "--repo", repo, "--into"].map(OsString::from).to_vec();
     asked.push(holding.into());
-    let (code, stdout) = output_read(saw, &asked).ok()?;
+    let (code, written) = saw.govern(&asked)?;
     if code == Some(0) {
         relay_output(answer);
         return Some(0);
     }
-    let written = parsed(&stdout);
     if !written.get("applied").is_some_and(|value| matches!(value, Value::Bool(true))) {
         let reason = written.get("reason");
         eprintln!("{}", not_written(reason.as_ref().and_then(Value::as_text), tool));
@@ -135,11 +132,6 @@ fn apply_checked(saw: &Path, tool: &str, repo: &str, holding: &Path, answer: &Va
 /// Pick the exit code of a saw step that did not succeed: its own, never 0.
 fn failed(code: Option<i32>) -> i32 {
     code.filter(|code| *code != 0).unwrap_or(2)
-}
-
-/// Read saw's answer, null for one that is not JSON.
-fn parsed(stdout: &[u8]) -> Value {
-    loads(String::from_utf8_lossy(stdout).trim()).unwrap_or(Value::Null)
 }
 
 /// Write what git wrote when saw ran the command, to the same streams.

@@ -7,7 +7,7 @@ mod support;
 use std::path::PathBuf;
 
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, real_git, run_in, sandbox_path, sandbox_variables, script, variable, work_folder, Output};
+use support::{linked_asking_a_saw_program_as, real_git, run_in, sandbox_path, sandbox_variables, script, variable, work_folder, Output};
 
 const RUNS_AS_TYPED: &str = r#"{"passthrough":true,"reason":"the command brings no files in"}"#;
 
@@ -43,7 +43,7 @@ impl Folder {
             variable("GIT_CONFIG_NOSYSTEM", "1"),
         ]);
         variables.extend(decision.map(|choice| variable("SAW_GOVERN_DECISION", choice)));
-        run_in(&linked_as(&self.sandbox, "git"), &["status"], &self.repo, &variables)
+        run_in(&linked_asking_a_saw_program_as(&self.sandbox, "git"), &["status"], &self.repo, &variables)
     }
 
     fn asked_saw(&self) -> bool {
