@@ -17,7 +17,8 @@ impl<'a> LocalTarget<'a> {
     /// for a target naming one file.
     pub fn checkout_evidence(&self) -> Option<CheckoutEvidence> {
         let git = self.git.filter(|_| self.is_repo);
-        (!self.names_one_file).then(|| checkout_evidence(&self.folder.scan_root(), git))
+        let stands_for = self.history_at.as_ref().map(|at| (at.repository.as_path(), at.revision.as_str()));
+        (!self.names_one_file).then(|| checkout_evidence(&self.folder.scan_root(), git, stands_for))
     }
 
     /// Date the findings of the target's judgement from its repository's history. Takes the
@@ -25,7 +26,8 @@ impl<'a> LocalTarget<'a> {
     /// without git, undated.
     pub fn date(&self, judgement: &mut Judgement) {
         if let (false, true, Some(access)) = (self.names_one_file, self.is_repo, self.git) {
-            judgement.date_findings(|findings| date_findings(findings, &self.folder.scan_root(), access));
+            let stands_for = self.history_at.as_ref().map(|at| (at.repository.as_path(), at.revision.as_str()));
+            judgement.date_findings(|findings| date_findings(findings, &self.folder.scan_root(), access, stands_for));
         }
     }
 }

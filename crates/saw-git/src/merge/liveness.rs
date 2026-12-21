@@ -24,12 +24,13 @@ impl Liveness {
     }
 }
 
-/// Tell whether the blob a merge recorded at a path is still the blob at `HEAD`. Takes the history,
-/// the merge and the path. Returns the state; an unreadable `HEAD` is never reported as gone.
+/// Tell whether the blob a merge recorded at a path is still the blob at the revision the history
+/// stands at, `HEAD` or a copy's. An unreadable revision is never reported as gone.
 pub fn introduced_liveness(history: &dyn HistoryReads, merge: &str, path: &str) -> Liveness {
     let Some(at_merge) = history.blob_id_at(merge, path) else { return Liveness::Unknown };
-    match history.blob_id_at("HEAD", path) {
-        None if history.tree_asked("HEAD") => Liveness::Gone,
+    let head = history.head_revision();
+    match history.blob_id_at(head, path) {
+        None if history.tree_asked(head) => Liveness::Gone,
         None => Liveness::Unknown,
         Some(at_head) if at_head == at_merge => Liveness::Present,
         Some(_) => Liveness::Changed,

@@ -115,7 +115,7 @@ fn a_git_folder_is_named_whole_inside_a_repository() {
 #[test]
 fn a_followed_line_names_its_path_byte_for_byte() {
     use std::os::unix::ffi::OsStrExt;
-    let request = Request::new(Some(Path::new("/nonexistent/repo")), STORED_LINE_WRITTEN.with_bytes(&[b"7,7:c\xff.js"]));
+    let request = Request::new(Some(Path::new("/nonexistent/repo")), STORED_LINE_WRITTEN.with_bytes(&[b"7,7:c\xff.js", b"HEAD"]));
     let prepared = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new()).expect("a followed line is allowed");
     let written: Vec<&[u8]> = prepared.arguments().map(OsStrExt::as_bytes).collect();
     assert!(written.contains(&&b"-L7,7:c\xff.js"[..]), "{written:?}");
@@ -126,7 +126,7 @@ fn a_followed_line_names_its_path_byte_for_byte() {
 fn a_followed_line_is_one_line_of_a_named_file() {
     let unfit: [&[u8]; 6] = [b"7,8:a.js", b"7,7:", b"0,0:a.js", b"7:a.js", b"7,7:a\0.js", b"x,x:a.js"];
     for value in unfit {
-        let request = Request::new(Some(Path::new("/nonexistent/repo")), STORED_LINE_WRITTEN.with_bytes(&[value]));
+        let request = Request::new(Some(Path::new("/nonexistent/repo")), STORED_LINE_WRITTEN.with_bytes(&[value, b"HEAD"]));
         let refused = prepare(&request, Some(Path::new("/usr/bin/git")), &folders(), &BTreeMap::new());
         assert!(matches!(refused, Err(GitError::Refused(_))), "{value:?}");
     }

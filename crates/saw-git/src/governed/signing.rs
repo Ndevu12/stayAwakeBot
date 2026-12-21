@@ -33,7 +33,7 @@ pub fn commit_signing(git: &Git, repo: &Path) -> Vec<String> {
 
 /// Read the signing settings a commit in `repo` is made with, by key: each program from the
 /// operator's own settings only, every other setting from the repository's or the operator's.
-fn signing_settings(git: &Git, repo: &Path) -> BTreeMap<String, String> {
+pub(crate) fn signing_settings(git: &Git, repo: &Path) -> BTreeMap<String, String> {
     let operator = global_settings(git, repo);
     let seen = listed_signing_settings(git, repo);
     let mut resolved = BTreeMap::new();
