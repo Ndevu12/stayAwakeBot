@@ -148,6 +148,8 @@ registered! {
     REMOTE_ORIGIN_URL = untrusted("remote", &[Fixed("get-url"), Fixed("origin")]);
     /// List the paths the index names.
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
+    /// Fail unless the index tracks the paths given.
+    LS_FILES_TRACKS = untrusted("ls-files", &[Fixed("--error-unmatch"), Fixed("--")]).taking_paths();
     /// List the index's entries with their modes.
     LS_FILES_STAGE = untrusted("ls-files", &[Fixed("--stage"), Fixed("-z")]);
     /// List the index's entries with the file details git recorded for each.
@@ -228,6 +230,8 @@ registered! {
     /// Read the last commit that wrote one line of a file, from the objects stored.
     STORED_LINE_WRITTEN = untrusted("log", &[Fixed("-1"), Fixed("-s"), COMMIT_AND_DATE, Joined("-L", LineRange), Fixed("HEAD"), Fixed("--")]).after(AS_STORED);
     /// Read the last commit that changed paths, from the objects stored.
+    /// List the first-parent commits that changed a path, newest first, from the objects stored.
+    STORED_FIRST_PARENT_COMMITS_OF = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Fixed("--")]).after(AS_STORED).taking_paths();
     STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Fixed("HEAD"), Fixed("--")]).after(AS_STORED).taking_paths();
     /// Read the objects named on the input, from the objects stored.
     STORED_OBJECTS = untrusted("cat-file", &[Fixed("--batch")]).after(AS_STORED).fed(Feed::ObjectIds);
@@ -511,6 +515,36 @@ registered! {
     CHECKOUT_INDEX_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
     /// Set the index entries on the input in the index a repository is named.
     UPDATE_INDEX_ENTRIES = untrusted("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries);
+    /// List the commits that changed the paths, newest first, from HEAD.
+    LOG_PATH_COMMITS = untrusted("log", &[Fixed("-n100000"), Fixed("--format=%H"), Fixed("--")]).taking_paths();
+    /// List the commits that changed the paths, newest first, from a commit.
+    LOG_PATH_COMMITS_FROM = untrusted("log", &[Fixed("-n100000"), Fixed("--format=%H"), Value(ObjectId), Fixed("--")]).taking_paths();
+    /// List the commits that changed the paths on every local and fetched origin branch, full history.
+    LOG_PATH_COMMITS_ON_EVERY_BRANCH = untrusted("log", &[
+        Fixed("-n100000"), Fixed("--format=%H"), Fixed("--exclude=refs/remotes/origin/HEAD"), Fixed("--exclude=refs/remotes/origin/notes"),
+        Fixed("--exclude=refs/remotes/origin/notes/*"), Fixed("--exclude=refs/remotes/origin/replace/*"), Fixed("--glob=refs/remotes/origin/*"),
+        Fixed("--branches"), Fixed("--full-history"), Fixed("--"),
+    ]).taking_paths();
+    /// Ask whether one commit is an ancestor of another.
+    MERGE_BASE_IS_ANCESTOR = untrusted("merge-base", &[Fixed("--is-ancestor"), Value(ObjectId), Value(ObjectId)]);
+    /// List the paths of the filter's kinds that differ between two commits, with renames split into a deletion and an addition.
+    DIFF_NAMES_OF_KINDS_NO_RENAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Fixed("--no-renames"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// Load a commit's tree into a private index.
+    READ_TREE_OF_A_COMMIT = untrusted("read-tree", &[Fixed("--"), Value(ObjectId)]);
+    /// Store the input's bytes in a blob and name it.
+    HASH_OBJECT_STORED = untrusted("hash-object", &[Fixed("-w"), Fixed("--no-filters"), Fixed("--stdin")]).fed(Feed::Content);
+    /// List the paths a private index holds among the paths given.
+    LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths();
+    /// Write a private index into a tree.
+    WRITE_TREE = untrusted("write-tree", &[]);
+    /// List every path that differs between two trees.
+    DIFF_TREE_NAMES = untrusted("diff-tree", &[Fixed("--name-only"), Fixed("-r"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// Make a commit of a tree on one parent.
+    COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
+    /// Ask whether a ref exists.
+    SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
+    /// Point a new ref at a commit.
+    UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.

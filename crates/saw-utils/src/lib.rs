@@ -15,6 +15,7 @@ pub mod html_text;
 pub mod invocation;
 pub mod json;
 pub mod jsonc;
+pub mod line_matching;
 pub mod local_time;
 pub mod numbers;
 pub mod path_variables;
