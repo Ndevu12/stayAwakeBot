@@ -60,6 +60,18 @@ fn main() -> ExitCode {
 /// Run a parsed command line, or say this build does not run that command yet.
 fn run_command(parsed: &Parsed) -> ExitCode {
     match command_name(parsed) {
+        "" => Some(printed(parsed, commands::intro::welcome)),
+        "intro" => Some(printed(parsed, |environment, terminal, out| commands::intro::run(parsed, environment, terminal, out))),
+        "capabilities" => Some(printed(parsed, |environment, terminal, out| {
+            commands::capabilities::run(parsed, &commands::root_this_build_runs(), environment, terminal, out)
+        })),
+        "completion" => Some(printed(parsed, |environment, terminal, out| {
+            commands::completion::run(parsed, &commands::root_this_build_runs(), environment, terminal, out)
+        })),
+        "search" => Some(printed(parsed, |environment, terminal, out| commands::search::run(parsed, environment, terminal, out))),
+        "serve" => Some(with_session_needs(|needs| {
+            ExitCode::from(commands::serve::run(parsed, needs, &mut io::stdin().lock(), &mut io::stdout(), &mut io::stderr()))
+        })),
         "audit" => Some(run_audit(parsed)),
         "auth" => run_auth(parsed),
         "doctor" => Some(run_doctor(parsed)),
@@ -85,6 +97,19 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         _ => None,
     }
     .unwrap_or_else(in_process::not_yet_available)
+}
+
+/// Run a command that prints on standard output with the system's environment, saying when the
+/// output could not be written.
+fn printed(parsed: &Parsed, print: impl FnOnce(&Environment, bool, &mut dyn io::Write) -> io::Result<u8>) -> ExitCode {
+    match print(&Environment::from_process(), StandardStream::Output.is_terminal(), &mut io::stdout().lock()) {
+        Ok(status) => ExitCode::from(status),
+        Err(error) => {
+            let named = std::iter::once("saw").chain(parsed.command.first().map(String::as_str)).collect::<Vec<_>>().join(" ");
+            eprintln!("{named}: the command did not complete. OSError: {error}");
+            ExitCode::from(DID_NOT_RUN)
+        }
+    }
 }
 
 /// Run a `saw audit` command line with the system's environment, clock, programs and network.

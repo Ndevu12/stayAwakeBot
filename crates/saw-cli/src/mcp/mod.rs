@@ -1,9 +1,11 @@
 //! `saw mcp`: the Model Context Protocol server an editor's agent starts, answering on standard
-//! input and output with the same documents `saw scan --json` and `saw audit --json` print.
+//! input and output with the same documents `saw scan --json` and `saw audit --json` print. `saw
+//! serve --stdio` answers the same questions one JSON object a line.
 
 mod governed_update;
 mod jsonrpc;
 mod on_standard_streams;
+mod questions;
 mod requests;
 mod session;
 mod tool_calls;
@@ -18,6 +20,7 @@ use saw_platform::env::Environment;
 use crate::arguments::Parsed;
 
 pub use on_standard_streams::answer_on_standard_streams;
+pub use questions::answer_questions;
 pub use requests::serve;
 
 /// Run a parsed `saw` command line, writing what it prints to the stream given: the exit status.
