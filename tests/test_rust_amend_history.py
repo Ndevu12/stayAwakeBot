@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.lib.git.write import amend
-from stayawake.lib.signing.commits import SigningStatus, signing_status
+from stayawake.lib.git.write import amend, replace
+from stayawake.lib.signing.commits import SigningStatus, signing_args, signing_status
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import built_example
 
@@ -77,12 +77,26 @@ class AmendHistoryMatchesMain(GitSandbox):
         ids["latin"] = self.literal_commit(repo, tree, parent, b"Ada <ada@example.test> " + WHEN.encode(), b"", b"caf\xe9\n")
         ids["authorless"] = self.literal_commit(repo, tree, parent, b"nobody at all", b"", b"who\n")
         ids["unknown zone"] = self.literal_commit(repo, tree, parent, b"Ada <> 1700000000 -0000", b"", b"no trailing newline")
+        self.fixture(repo, "checkout", "-q", "--detach", ids["B"])
+        commit("E", {"e.txt": "e\n"})
+        self.fixture(repo, "checkout", "-q", "main")
+        ids["X"] = self.edited_merge(repo, ids)
         if linked:
             self.fixture(repo, "worktree", "add", "-q", str(twin / "linked"), "feature")
         if signed:
             for key, value in (("gpg.format", "ssh"), ("user.signingkey", str(self.root / "key")), ("commit.gpgsign", "true")):
                 self.fixture(repo, "config", key, value)
         return ids
+
+    def edited_merge(self, repo: Path, ids: dict) -> str:
+        """Store a merge of C and E edited by hand, writing no tree of the clean merge itself."""
+        self.fixture(repo, "read-tree", ids["C"])
+        blob = lambda text: self.fixture(repo, "hash-object", "-w", "--stdin", stdin=text)
+        for name, oid in (("e.txt", self.fixture(repo, "rev-parse", ids["E"] + ":e.txt")), ("a.txt", blob(b"edited\n")), ("extra.txt", blob(b"kept\n"))):
+            self.fixture(repo, "update-index", "--add", "--cacheinfo", "100644", oid, name)
+        tree = self.fixture(repo, "write-tree")
+        self.fixture(repo, "reset", "-q", "--hard")
+        return self.fixture(repo, "commit-tree", tree, "-p", ids["C"], "-p", ids["E"], "-m", "edited merge")
 
     def twins(self, **shape) -> tuple[list[Path], dict]:
         if shape.get("signed") and not (self.root / "key").exists():
@@ -113,9 +127,38 @@ class AmendHistoryMatchesMain(GitSandbox):
                 holder = amend.checkout_holding(repo, request["branch"])
                 return {"worktree": None if holder is None else str(holder)}
             if op == "point_branch_at":
-                return amend.point_branch_at(repo, request["branch"], request["new"], request["old"])
+                keep = None if request.get("keep") is None else frozenset(request["keep"])
+                restage = None if request.get("restage") is None else {
+                    path.encode(): entry and (entry[0].encode(), entry[1].encode(), b"0") for path, entry in request["restage"].items()}
+                staging = {}
+                moved = amend.point_branch_at(repo, request["branch"], request["new"], request["old"], keep=keep,
+                                              staging=staging, restage=restage)
+                return {"moved": moved, "staging": staged(staging)} if request.get("record_staging") else moved
             if op == "point_branches":
-                return amend.point_branches(repo, heads, request["new_tips"])
+                staging = {}
+                keep = {name: frozenset(paths) for name, paths in request.get("keep", {}).items()}
+                moved = amend.point_branches(repo, heads, request["new_tips"], keep=keep, staging=staging)
+                if request.get("record_staging"):
+                    return {"moved": moved, "staging": {name: staged(kept) for name, kept in staging.items()}}
+                return moved
+            if op in ("replacement_tree", "replacement_commit"):
+                carrying = request.get("carrying")
+                still_carries = None if carrying is None else (lambda source, path: path in carrying)
+                if op == "replacement_tree":
+                    found = replace.replacement_tree(repo, request["commit"], request["flagged"], still_carries)
+                else:
+                    committer = tuple(request["committer"]) if request.get("committer") else None
+                    found = amend.replacement_commit(repo, request["commit"], request["flagged"], request.get("status", UNSIGNED),
+                                                     still_carries, committer=committer)
+                return {"tree": found.tree, "commit": found.sha, "plan": [[path, entry and list(entry)] for path, entry in found.plan],
+                        "reverted": list(found.reverted), "removed": list(found.removed), "recovered": list(found.recovered),
+                        "kind": found.kind, "refusal": found.refusal}
+            if op == "signing_status":
+                registered = request.get("registered")
+                status = signing_status(repo, history_is_signed=request.get("history_is_signed", False),
+                                        registered_signing_keys=None if registered is None else (lambda: registered))
+                return {"required": status.required, "available": status.available, "reason": status.reason,
+                        "signature_format": status.signature_format, "args": list(signing_args(status))}
             return amend.restore_branches(repo, heads, request["moved"], request["failed"])
         except amend.AmendUnwindFailed as failed:
             return {"unwind_failed": {"unrestored": failed.unrestored, "moved": failed.moved}}
@@ -238,6 +281,96 @@ class AmendHistoryMatchesMain(GitSandbox):
         self.assertEqual(self.same("restore_branches", lambda ids, twin: {
             "heads": [{"name": "feature", "tip": ids["D"], "old": ids["D"]}, {"name": "fresh", "tip": ids["C"], "old": ZERO}],
             "moved": {"feature": ids["B"], "fresh": ids["C"]}, "failed": ["feature", "fresh", "ghost"]}, before=moved), [])
+
+    def staged_change(self, repo: Path, ids: dict) -> None:
+        (repo / "a.txt").write_text("mine\n")
+        self.fixture(repo, "add", "a.txt")
+
+    def test_a_kept_path_stays_staged_across_the_move_and_is_recorded(self):
+        answer = self.same("point_branch_at", lambda ids, twin: {"branch": "main", "new": ids["A"], "old": ids["M"], "keep": ["a.txt"],
+                                                                  "record_staging": True}, before=self.staged_change)
+        self.assertTrue(answer["moved"])
+        self.assertEqual(list(answer["staging"]), ["a.txt"])
+
+    def test_work_in_the_way_that_is_not_kept_refuses_the_move(self):
+        self.assertFalse(self.same("point_branch_at", lambda ids, twin: {"branch": "main", "new": ids["A"], "old": ids["M"], "keep": []},
+                                   before=self.staged_change))
+
+    def test_a_kept_move_is_put_back_with_its_staging_when_a_later_branch_fails(self):
+        answer = self.same("point_branches", lambda ids, twin: {
+            "heads": [{"name": "main", "tip": ids["M"], "old": ids["M"]}, {"name": "feature", "tip": ids["D"], "old": ids["A"]}],
+            "new_tips": {ids["M"]: ids["A"], ids["D"]: ids["B"]}, "keep": {"main": ["a.txt"]}, "record_staging": True}, before=self.staged_change)
+        self.assertIsNone(answer["moved"])
+        self.assertEqual(list(answer["staging"]["main"]), ["a.txt"])
+
+    def replaced(self, op: str, commit: str, flagged: list, **request):
+        return self.same(op, lambda ids, twin: {"commit": ids.get(commit, commit), "flagged": flagged, **request})
+
+    def test_a_merge_edited_by_hand_gets_the_clean_merge_back_at_the_flagged_path(self):
+        answer = self.replaced("replacement_tree", "X", ["a.txt"])
+        self.assertEqual((answer["reverted"], answer["removed"], answer["kind"]), (["a.txt"], [], ""))
+        roots = [self.root / f"main-{self.made}", self.root / f"rust-{self.made}"]
+        _, ids = self.twins()
+        merged = self.git(roots[0] / "repo", "merge-tree", "--write-tree", ids["C"], ids["E"]).strip()
+        self.assertEqual(self.git(roots[1] / "repo", "cat-file", "-t", merged).strip(), "tree")
+
+    def test_the_replacement_commit_of_an_edited_merge_keeps_its_parents_and_message(self):
+        answer = self.replaced("replacement_commit", "X", ["a.txt"], committer=list(OPERATOR))
+        self.assertEqual(answer["commit"].count("\nparent "), 2)
+        self.assertIn("edited merge", answer["commit"])
+
+    def test_a_path_no_parent_held_is_removed_and_one_a_parent_held_is_reverted(self):
+        self.assertEqual(self.replaced("replacement_tree", "C", ["c.txt"])["removed"], ["c.txt"])
+        self.assertEqual(self.replaced("replacement_tree", "B", ["a.txt", ""])["reverted"], ["a.txt"])
+
+    def test_what_has_no_clean_version_is_refused(self):
+        self.assertEqual(self.replaced("replacement_tree", "B", [])["kind"], "unnamed")
+        self.assertEqual(self.replaced("replacement_tree", "1" * 40, ["a.txt"])["refusal"], "its parents could not be read at 111111111111")
+        self.assertEqual(self.replaced("replacement_tree", "X", ["a.txt"], carrying=["a.txt"])["kind"], "baseline-carries-payload")
+        self.assertEqual(self.replaced("replacement_commit", "B", ["a.txt"], committer=None, carrying=["a.txt"])["refusal"], "a.txt")
+
+    def decided(self, before=None, settings: str = "", **request):
+        operator = self.root / f"operator-{getattr(self, 'made', 0)}.gitconfig"
+        operator.write_text(settings)
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(operator), "HOME": str(self.root / "home")}):
+            os.environ.pop("SSH_AUTH_SOCK", None)
+            return self.same("signing_status", lambda ids, twin: request, before=before, signed=bool(request.pop("signed", False)))
+
+    def test_nothing_asks_for_a_signature(self):
+        self.assertFalse(self.decided()["required"])
+        self.assertTrue(self.decided(settings="[gpg]\n\tprogram = /nonexistent/signer\n", history_is_signed=True)["required"])
+
+    def test_an_ssh_key_that_signs_makes_signing_available(self):
+        answer = self.decided(signed=True)
+        self.assertEqual((answer["available"], answer["signature_format"]), (True, "ssh"), answer["reason"])
+
+    def test_an_openpgp_signer_that_signs_makes_signing_available(self):
+        signer = self.root / "signer"
+        signer.write_text("#!/bin/sh\ncat >/dev/null\nprintf '\\n[GNUPG:] SIG_CREATED D 22 8 00 1700000000 X\\n' >&2\n"
+                          "printf -- '-----BEGIN PGP %s-----\\n\\nsig\\n-----END PGP %s-----\\n' SIGNATURE SIGNATURE\n")
+        signer.chmod(0o755)
+        answer = self.decided(lambda repo, ids: self.fixture(repo, "config", "commit.gpgsign", "true"), f"[gpg]\n\tprogram = {signer}\n")
+        self.assertEqual((answer["available"], answer["signature_format"]), (True, "openpgp"), answer["reason"])
+
+    def test_a_signer_that_cannot_run_leaves_the_signature_owed(self):
+        answer = self.decided(lambda repo, ids: self.fixture(repo, "config", "commit.gpgsign", "true"), "[gpg]\n\tprogram = /nonexistent/signer\n")
+        self.assertEqual((answer["required"], answer["available"]), (True, False))
+
+    def missing_key(self, repo: Path, ids: dict) -> None:
+        self.fixture(repo, "config", "user.signingkey", str(self.root / "absent"))
+
+    def test_a_missing_key_leaves_the_signature_owed_unless_a_registered_key_is_found(self):
+        self.assertFalse(self.decided(self.missing_key, signed=True)["available"])
+        folder = self.root / "home" / ".ssh"
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy(self.root / "key", folder / "id_ed25519")
+        registered = [(self.root / "key.pub").read_text()]
+        answer = self.decided(self.missing_key, signed=True, registered=registered)
+        self.assertEqual(answer["reason"], "a test ssh signature was produced with the key in ~/.ssh/id_ed25519")
+
+
+def staged(kept: dict) -> dict:
+    return {os.fsdecode(path): entry and [entry[0].decode(), entry[1].decode()] for path, entry in kept.items()}
 
 
 if __name__ == "__main__":

@@ -126,8 +126,13 @@ REGISTERED = {
         ["cat-file", "commit", "0123456789abcdef0123456789abcdef01234567"],
         ["commit-tree", "-S", "-F", "/tmp/message", "-p", "0123456789abcdef0123456789abcdef01234567", "-p", "0123456789abcdef0123456789abcdef01234567", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["commit-tree", "-F", "/tmp/message", "--", "0123456789abcdef0123456789abcdef01234567"],
+        ["read-tree", "--", "0123456789abcdef0123456789abcdef01234567"],
+        ["write-tree"],
     ],
     "SAW_OWNED": [
+        ["init", "-q", "-b", "main", "--template=", "--", "/saw/repo.git"],
+        ["commit", "--allow-empty", "-q", "-m", "saw signing probe", "-S"],
+        ["cat-file", "commit", "0123456789abcdef0123456789abcdef01234567"],
         ["init", "-q"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
         ["index-pack", "objects/pack/copy.pack"],
