@@ -138,7 +138,7 @@
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
 - name: a payload smuggled in by a merge is left for review
-  known_difference: the fix copy is scanned as a plain folder until the engine scans a copy as the repository it stands for at its revision, so the merge is not seen
+  known_difference: the last scan of the fix copy reads it as a plain folder, and reading it as the repository adds the repository's own hook settings, so the merge is listed after the file left for review
   folder:
     repository:
       - {in: origin, commit: {README.md: "hello\n"}}
@@ -149,6 +149,18 @@
       - {in: origin, git: [merge, -q, --no-ff, --no-commit, side]}
       - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
       - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a copy an older fix kept is removed once its fix is committed
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, commit: {README.md: "hello again\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
+      - clone: true
+      - edit: {.saw/rollback/README.md: "hello\n"}
   run: {argv: [fix, .]}
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]

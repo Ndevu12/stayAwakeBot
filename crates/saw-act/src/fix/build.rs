@@ -120,7 +120,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         applied.extend(taken_out);
         seen.arrivals.unread.extend(not_taken);
         let suggested = recover(parts, &Recovering { repo, baseref, root: &root, rollback: &rollback }, &findings, &mut applied, &mut manual_reviews);
-        let rescan = parts.reads.folder(&root, &display);
+        let rescan = parts.reads.planned(&wt.planned(), &display);
         if !rescan.error_besides_unchecked_merges() {
             let auto: Vec<Finding> = rescan.confirmed().into_iter().filter(is_auto_fixable).collect();
             if !auto.is_empty() {

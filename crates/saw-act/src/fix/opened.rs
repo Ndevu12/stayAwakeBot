@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_engine::planner::PlannedTarget;
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::{commit_named, is_ancestor};
 use saw_git::naming::SIBLING_LIMIT;
@@ -26,6 +27,11 @@ impl OpenedFix<'_> {
     /// The folder the engine scans for this fix.
     pub fn copy(&self) -> &Path {
         &self.checkout.dir
+    }
+
+    /// The copy planned at the fix branch of its repository.
+    pub fn planned(&self) -> PlannedTarget {
+        self.checkout.planned()
     }
 }
 

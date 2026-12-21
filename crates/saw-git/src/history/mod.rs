@@ -173,6 +173,7 @@ pub struct GitHistory<'a> {
     scratch: &'a Scratch,
     copy_limits: Option<copied_store::CopyLimits>,
     copies: Option<&'a shared_copies::SharedCopies<'a>>,
+    revision: Option<String>,
 }
 
 impl<'a> GitHistory<'a> {
@@ -180,7 +181,13 @@ impl<'a> GitHistory<'a> {
     /// scan runs in (None for none) and the run's scratch area, where replay repositories are made.
     /// Returns the history.
     pub fn new(repo: &Path, git: &'a Git, pass: Option<&'a Pass>, scratch: &'a Scratch) -> GitHistory<'a> {
-        GitHistory { objects: GitRepo::new(repo, git, pass), scratch, copy_limits: None, copies: None }
+        GitHistory { objects: GitRepo::new(repo, git, pass), scratch, copy_limits: None, copies: None, revision: None }
+    }
+
+    /// Read the history as of a revision a copy holds: the repository counts as one to read when it
+    /// holds that commit, and its merges and written versions take in what the revision reaches.
+    pub fn at_revision(self, revision: String) -> GitHistory<'a> {
+        GitHistory { revision: Some(revision), ..self }
     }
 
     /// Hold the copy of the scanned repository's objects within limits other than the scratch area's free space.
@@ -200,15 +207,22 @@ impl HistoryReads for GitHistory<'_> {
     }
 
     fn is_git_repo(&self) -> bool {
-        self.objects.trimmed(REV_PARSE_IN_WORK_TREE.call()) == "true"
+        match &self.revision {
+            Some(revision) => self.objects.answer(REV_PARSE_REVISION.with(&[&format!("{revision}^{{commit}}")])).is_some(),
+            None => self.objects.trimmed(REV_PARSE_IN_WORK_TREE.call()) == "true",
+        }
+    }
+
+    fn head_revision(&self) -> &str {
+        self.revision.as_deref().unwrap_or("HEAD")
     }
 
     fn merge_commits(&self) -> Option<Vec<String>> {
-        commits::merge_commits(&self.objects)
+        commits::merge_commits(&self.objects, self.revision.as_deref())
     }
 
     fn written_versions(&self) -> Option<Vec<WrittenVersion>> {
-        commits::written_versions(&self.objects)
+        commits::written_versions(&self.objects, self.revision.as_deref())
     }
 
     fn object_store(&self) -> Option<String> {

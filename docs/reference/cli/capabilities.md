@@ -55,7 +55,7 @@ $ saw capabilities --json
     "supported": true
   },
   "programs": {
-    "git_standin": "/home/you/.local/pipx/venvs/stayawakebot/lib/python3.12/site-packages/stayawake/bots/mcp/bin/saw-git-standin"
+    "git_standin": "/home/you/.local/pipx/venvs/stayawakebot/bin/saw-git-standin"
   }
 }
 ```
