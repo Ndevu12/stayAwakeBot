@@ -37,6 +37,29 @@ pub fn split_lines(text: &str) -> Vec<&str> {
     lines
 }
 
+/// Split text into lines at the boundaries `split_lines` uses, each line keeping its ending.
+pub fn split_lines_keeping_ends(text: &str) -> Vec<&str> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, ch)) = chars.next() {
+        if !is_line_boundary(ch) {
+            continue;
+        }
+        let mut end = at + ch.len_utf8();
+        if ch == '\r' && chars.peek().map(|(_, next)| *next) == Some('\n') {
+            chars.next();
+            end += 1;
+        }
+        lines.push(&text[start..end]);
+        start = end;
+    }
+    if start < text.len() {
+        lines.push(&text[start..]);
+    }
+    lines
+}
+
 /// Split text at runs of white space, as `str.split()` does. Takes the text. Returns the words.
 pub fn words(text: &str) -> Vec<&str> {
     text.split(is_space).filter(|word| !word.is_empty()).collect()

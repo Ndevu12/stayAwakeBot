@@ -4,6 +4,7 @@ pub mod agent_approvals;
 pub mod change_record;
 pub mod config_file;
 pub mod editor_controls;
+pub mod fix;
 #[cfg(unix)]
 pub mod hold_aside;
 #[cfg(unix)]
@@ -12,6 +13,7 @@ pub mod live_code_stop;
 #[cfg(unix)]
 mod marked_name;
 mod pass_stopped;
+pub mod remediation;
 #[cfg(unix)]
 pub mod remove_kit;
 
