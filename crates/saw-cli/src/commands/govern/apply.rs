@@ -1,16 +1,20 @@
 //! `saw govern apply`: the command line it accepts, and the apply it runs for one checked update.
 
 use saw_domains::govern::apply::{ApplyRequest, apply};
-use saw_domains::govern::classify_document::{GOVERN_SCHEMA_VERSION, written};
-use saw_model::documents::govern::{GovernDocument, GovernField};
 use saw_platform::env::Environment;
 use saw_platform::programs::ExitCode;
 
+use super::Answered;
 use crate::arguments::{Command, Opt, Parsed};
 use crate::commands::shared_options;
 
 /// Write one checked update into the open folder and print the `govern` document. Gives apply's exit.
 pub fn run(parsed: &Parsed) -> ExitCode {
+    answered(parsed).printed()
+}
+
+/// Write one checked update into the open folder. Gives the `govern` document and apply's exit.
+pub fn answered(parsed: &Parsed) -> Answered {
     let request = ApplyRequest {
         repo: parsed.text("repo").unwrap_or("."),
         into: parsed.text("into").unwrap_or_default(),
@@ -19,10 +23,7 @@ pub fn run(parsed: &Parsed) -> ExitCode {
         expect: parsed.text("expect"),
     };
     let (fields, code) = apply(&request, &Environment::from_process());
-    let mut document = vec![GovernField::SchemaVersion(GOVERN_SCHEMA_VERSION)];
-    document.extend(fields);
-    println!("{}", written(&GovernDocument(document)));
-    ExitCode::from(code)
+    Answered::of(fields, code)
 }
 
 /// Return the `govern apply` command.

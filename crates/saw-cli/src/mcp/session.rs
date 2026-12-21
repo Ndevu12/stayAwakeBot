@@ -92,10 +92,10 @@ impl<'a> Session<'a> {
         let Ok(holding) = self.sandbox.scratch().new_dir("an agent's governed update", None) else {
             return self.released(Judged::not_verified());
         };
-        let judged = match (self.needs.find_saw)().map(|saw| governed(&saw, repo, tool, args, &holding)) {
-            Some(Printed::Document(Some(document))) => Judged { verdict: scan_verdict(Some(&document)), document: Some(document) },
-            Some(Printed::Unrepresentable) => return self.forgotten(),
-            Some(Printed::Document(None)) | None => Judged::not_verified(),
+        let judged = match governed(self.needs.govern, repo, tool, args, &holding) {
+            Printed::Document(Some(document)) => Judged { verdict: scan_verdict(Some(&document)), document: Some(document) },
+            Printed::Unrepresentable => return self.forgotten(),
+            Printed::Document(None) => Judged::not_verified(),
         };
         self.released(judged)
     }

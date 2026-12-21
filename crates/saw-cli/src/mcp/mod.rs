@@ -9,8 +9,8 @@ mod tool_calls;
 mod tree_identity;
 mod verdicts;
 
+use std::ffi::OsString;
 use std::io::Write;
-use std::path::PathBuf;
 
 use saw_platform::env::Environment;
 
@@ -21,14 +21,17 @@ pub use requests::serve;
 /// Run a parsed `saw` command line, writing what it prints to the stream given: the exit status.
 pub type CommandRun<'a> = &'a dyn Fn(&Parsed, &mut dyn Write) -> u8;
 
+/// Answer a `saw govern` line with the document it gives, empty for none.
+pub type GovernRun<'a> = &'a dyn Fn(&[OsString]) -> Vec<u8>;
+
 /// What `saw mcp` needs from the program that starts it.
 pub struct McpRun<'a> {
     /// Runs a `saw scan` line.
     pub scan: CommandRun<'a>,
     /// Runs a `saw audit` line.
     pub audit: CommandRun<'a>,
-    /// Finds the saw that checks a governed update in a holding folder.
-    pub find_saw: &'a dyn Fn() -> Option<PathBuf>,
+    /// Answers the `saw govern` lines that check a governed update in a holding folder.
+    pub govern: GovernRun<'a>,
     /// The environment the home folder and saw's temporary folders are read from.
     pub environment: &'a Environment,
     /// The release saw is, named in every answer.
