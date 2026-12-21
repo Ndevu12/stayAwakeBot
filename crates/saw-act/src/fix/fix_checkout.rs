@@ -9,7 +9,7 @@ use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
 use saw_git::working_tree::listed_entries::{blob, git_dir, tree_entries};
 use saw_git::governed::signing::commit_signing;
-use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, signed_commit_tree, store_blob};
+use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, signed_commit_tree, store_blob};
 use saw_platform::sandbox::scratch::Scratch;
 
 use crate::remediation::changes::ROLLBACK_DIR;
@@ -123,7 +123,7 @@ impl<'a> FixCheckout<'a> {
         if branch_checked_out(self.git, &self.repo, &self.branch) != Some(false) {
             return false;
         }
-        if !create_branch(self.git, &self.repo, &self.branch, &commit) {
+        if !move_branch(self.git, &self.repo, &self.branch, &commit, &self.tip) {
             return false;
         }
         self.tip = commit;
