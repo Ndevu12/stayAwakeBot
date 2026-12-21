@@ -1,9 +1,11 @@
 //! Decides how a confirmed finding is remediated, proves a computed fix safe, strips a footprint
 //! from a file's text, asks whether content still carries a payload, and removes from a checkout
-//! what a confirmed finding names, including a git setting that runs a program.
+//! what a confirmed finding names, including a git setting that runs a program, and keeps the
+//! operator's uncommitted work and the history that brought a payload in view.
 
 pub mod changes;
 pub mod classify;
+pub mod delivery;
 pub mod file_history;
 pub mod footprint;
 pub mod git_settings;
@@ -12,6 +14,7 @@ pub mod loader_fingerprints;
 pub mod manifest;
 pub mod oracle;
 mod payload_lines;
+pub mod preserve;
 pub mod recovery_proof;
 pub mod remedies;
 pub mod seam;

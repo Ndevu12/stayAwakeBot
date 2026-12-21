@@ -14,6 +14,7 @@ mod marked_name;
 mod pass_stopped;
 pub mod remediation;
 #[cfg(unix)]
+pub mod remediation;
 pub mod remove_kit;
 
 pub use pass_stopped::PassStopped;
