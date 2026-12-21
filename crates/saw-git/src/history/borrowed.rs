@@ -99,6 +99,11 @@ impl<'a> Borrowed<'a> {
         &self.objects.repo
     }
 
+    /// Give the folder of the bare repository saw made.
+    pub(crate) fn path(&self) -> &Path {
+        &self.objects.repo
+    }
+
     /// Make a bare repository over another's objects in the run's scratch area, over the scan's shared copy when one is given.
     pub fn borrow(operator: &GitRepo<'a>, scratch: &'a Scratch, copy_limits: Option<CopyLimits>, copies: Option<&'a SharedCopies<'a>>) -> Result<Borrowed<'a>, ReplayError> {
         let unavailable = |why: String| ReplayError::Unavailable(format!("saw: the clean merge could not be replayed for {}: {why}", operator.repo.display()));
