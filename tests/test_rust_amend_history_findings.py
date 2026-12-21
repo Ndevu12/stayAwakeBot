@@ -2,7 +2,9 @@
 findings, carrying branches, versions and boundaries. Both sides judge a version by one sample marker."""
 import json
 import os
+import random
 import shutil
+import string
 import subprocess
 import unittest
 from pathlib import Path
@@ -14,6 +16,7 @@ from stayawake.bots.security.models import CONFIRMED, Finding, Severity
 from stayawake.bots.security.pr import amend
 from stayawake.bots.security.remediation import oracle
 from stayawake.bots.security.remediation.footprint import REMOVE_FILE
+from stayawake.bots.security.signatures import load_signatures
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import built_example
 
@@ -22,6 +25,15 @@ FIXED = {"GIT_AUTHOR_NAME": "Ada", "GIT_AUTHOR_EMAIL": "ada@example.test", "GIT_
          "GIT_COMMITTER_NAME": "Ada", "GIT_COMMITTER_EMAIL": "ada@example.test", "GIT_COMMITTER_DATE": WHEN}
 MARK = "".join(reversed("'=]'!'[labolg"))
 PARTLY = "PARTLY" + "-READ"
+
+
+BANG = "{}bal['!']=".format("glo")
+_PICK = random.Random(7)
+LOADER = BANG + "'" + "".join(_PICK.choice(string.ascii_letters + string.digits + "+/") for _ in range(220)) + "';"
+SHIM = "import { createRequire } from 'module';\nconst require = createRequire(import.meta.url);\n\n"
+SEAMED = SHIM + "export default config;" + " " * 20 + LOADER + "\n"
+CLEAN = "const config = {a: 1};\nexport default config;\n"
+MARKERS = "node_modules\nconfig.bat\n/.gitignore\ntemp_auto" + "_push.bat\n"
 
 
 def payload(name: str) -> str:
@@ -99,15 +111,22 @@ class AmendHistoryFindingsMatchMain(GitSandbox):
         done = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", oid], capture_output=True)
         return done.stdout if done.returncode == 0 else None
 
+    triggers = (MARK,)
+    categories: dict = {}
+
+    def carries_a_trigger(self, content: bytes) -> bool:
+        return any(trigger.encode() in content for trigger in self.triggers)
+
     def mark_scan(self, repo, _display, batch, _merges, *_rest):
         scanned = version_scan.BatchScan()
         for entry in batch:
             content = self.blob(Path(repo), entry.oid)
             if content is None:
                 scanned.unread.add(entry.path)
-            elif MARK.encode() in content:
-                remediation = "manual" if entry.path.endswith(".js") else REMOVE_FILE
-                scanned.findings.append((Finding("payload", "worm", Severity.CRITICAL, entry.path, "payload",
+            elif self.carries_a_trigger(content):
+                category = self.categories.get(entry.path, "worm")
+                remediation = "manual" if entry.path.endswith(".js") or category != "worm" else REMOVE_FILE
+                scanned.findings.append((Finding("payload", category, Severity.CRITICAL, entry.path, "payload",
                                                  remediation=remediation, confidence=CONFIRMED), entry))
             elif PARTLY.encode() in content:
                 scanned.in_part.add(entry.path)
@@ -115,13 +134,15 @@ class AmendHistoryFindingsMatchMain(GitSandbox):
                     scanned.runnable.add(entry.path)
         return scanned
 
-    def main_past(self, repo: Path, skip=(), owned=()) -> dict:
+    def main_past(self, repo: Path, skip=(), owned=(), real=False) -> dict:
         out = amend._HistoryPayloads()
+        signatures = load_signatures() if real else []
+        flat = amend.every_signature if real else (lambda _s: [])
         with mock.patch.object(version_scan, "scan_batch", self.mark_scan), \
-                mock.patch.object(amend, "every_signature", lambda _s: []), \
+                mock.patch.object(amend, "every_signature", flat), \
                 mock.patch.object(oracle, "payload_matchers", lambda s: s), \
-                mock.patch.object(oracle, "content_confirms", lambda content, *_a: MARK.encode() in content):
-            amend._read_past_commits(repo, "repo", [], None, None, lambda p, o: (p, o) in set(map(tuple, skip)),
+                mock.patch.object(oracle, "content_confirms", lambda content, *_a: self.carries_a_trigger(content)):
+            amend._read_past_commits(repo, "repo", signatures, None, None, lambda p, o: (p, o) in set(map(tuple, skip)),
                                      set(owned), out)
         listed = lambda versions: sorted(f"{p} {o}" for p, o in versions)
         return {"take_out": {f"{p} {o}": sorted(c) for (p, o), c in out.take_out.items()},
@@ -215,6 +236,44 @@ class AmendHistoryFindingsMatchMain(GitSandbox):
             main = [[r.cause.value, r.detail, r.subjects] for r in amend._partly_read_reasons(set(partly), set(runnable), set(found_at), submodules)]
             self.assertEqual(self.by_rust({"op": "partly_read_reasons", "repo": str(repo), "partly": partly, "runnable": runnable,
                                            "found_at": found_at, "submodules": submodules}), main)
+
+    def test_a_version_a_footprint_repair_cleans_is_repaired_in_place(self):
+        """Code-loader seams and git markers in past versions, with the packaged signatures' footprints."""
+        self.triggers = (BANG, "temp_auto" + "_push")
+        self.categories = {"a.config.mjs": "code-loader", "b.config.mjs": "code-loader", ".gitignore": "git-marker",
+                           "c.config.mjs": "code-loader"}
+        repo = self.root / "repo"
+        self.git(self.root, "init", "-q", "-b", "main", str(repo))
+        for key, value in (("user.name", "T"), ("user.email", "t@t.test"), ("commit.gpgsign", "false")):
+            self.git(repo, "config", key, value)
+        self.commit(repo, "A", {"a.config.mjs": CLEAN, "b.config.mjs": CLEAN, "c.config.mjs": CLEAN, ".gitignore": "keep\n"})
+        self.commit(repo, "B", {"a.config.mjs": SHIM + CLEAN + " " * 20 + LOADER + "\n", ".gitignore": MARKERS, "b.config.mjs": LOADER + "\n",
+                                "c.config.mjs": SEAMED})
+        self.commit(repo, "C", {".gitignore": "keep\n" + MARKERS, "a.config.mjs": SEAMED})
+        self.commit(repo, "D", {"a.config.mjs": CLEAN, "b.config.mjs": CLEAN, "c.config.mjs": CLEAN, ".gitignore": "keep\n"})
+        request = {"op": "read_past_commits", "repo": str(repo), "real": True, "triggers": list(self.triggers),
+                   "categories": self.categories}
+        for owned in ((), ("c.config.mjs",)):
+            with self.subTest(owned=owned):
+                main = self.main_past(repo, owned=owned, real=True)
+                self.assertIn("a.config.mjs", main["excise"])
+                self.assertIn(".gitignore", main["excise"])
+                self.assertEqual(sorted({key.split(" ")[0] for key in main["take_out"]}), ["b.config.mjs"])
+                self.assertEqual("c.config.mjs" in main["excise"], not owned)
+                self.assertEqual(sorted(entry.split(" ")[0] for entry in main["manual"]), ["a.config.mjs", *owned])
+                self.assertEqual(self.by_rust({**request, "owned": list(owned)}), main)
+
+    def test_rebuilt_commits_still_carrying_a_checked_path(self):
+        repo, ids = self.build()
+        carries = lambda text: MARK in text
+        for rebuilt, checked in (([ids["N"]], ["held.txt", "readme.md"]), ([ids["N"], ids["B"]], ["evil.txt"]),
+                                 (["f" * 40], ["held.txt"])):
+            checks = {path: (lambda sha, p: amend._carries_in(repo, sha, p, carries)) for path in checked}
+            main = amend._payload_left(repo, {ids["B"]}, SimpleNamespace(mapping=dict(enumerate(rebuilt))),
+                                       [("main", ids["N"])], checks, {})
+            self.assertEqual(self.by_rust({"op": "payload_left", "repo": str(repo), "olds": [ids["B"]], "rebuilt": rebuilt,
+                                           "rewritten": [["main", ids["N"]]], "checked": checked, "remove": {}}),
+                             {"left": main[0], "unsure": main[1]})
 
 
 if __name__ == "__main__":

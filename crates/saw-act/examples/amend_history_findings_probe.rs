@@ -6,11 +6,13 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use saw_act::amend::history::{
-    HistoryPayloads, Placing, Reading, VersionScan, VersionsScanned, arrived_versions, branches_carrying_any, committed_anywhere, merge_payload, note_decided,
+    HistoryPayloads, PathCheck, Placing, Reading, carries_in, VersionScan, VersionsScanned, arrived_versions, branches_carrying_any, committed_anywhere, merge_payload, note_decided,
     partly_read_reasons, payload_blobs, payload_left, read_past_commits, reached_from, rewrite_boundary, same_checkout,
 };
 use saw_act::remediation::changes::GitignoreMarkers;
 use saw_act::remediation::oracle::ContentJudge;
+use saw_detect::signatures::Signature;
+use saw_engine::policy::packaged_signatures;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::ObjectReads;
 use saw_git::pushed::Introduced;
@@ -22,7 +24,8 @@ use serde_json::{Value, json};
 
 struct MarkScan<'a> {
     objects: &'a GitRepo<'a>,
-    mark: String,
+    triggers: Vec<String>,
+    categories: BTreeMap<String, String>,
     partly: String,
 }
 
@@ -36,9 +39,10 @@ impl VersionScan for MarkScan<'_> {
                 continue;
             };
             let content = String::from_utf8_lossy(&bytes);
-            if content.contains(&self.mark) {
-                let remediation = if path.ends_with(".js") { "manual" } else { "remove-file" };
-                scanned.findings.push((finding(&path, remediation), Some(at)));
+            if self.triggers.iter().any(|trigger| content.contains(trigger.as_str())) {
+                let category = self.categories.get(&path).map_or("worm", String::as_str);
+                let remediation = if path.ends_with(".js") || category != "worm" { "manual" } else { "remove-file" };
+                scanned.findings.push((finding(&path, category, remediation), Some(at)));
             } else if content.contains(&self.partly) {
                 scanned.in_part.insert(path.clone());
                 if path.ends_with(".sh") {
@@ -50,16 +54,17 @@ impl VersionScan for MarkScan<'_> {
     }
 }
 
-struct MarkJudge(String);
+struct MarkJudge(Vec<String>);
 
 impl ContentJudge for MarkJudge {
     fn confirms(&self, content: &[u8], _path: &str, _is_symlink: bool) -> Option<String> {
-        String::from_utf8_lossy(content).contains(&self.0).then(|| "payload".to_string())
+        let content = String::from_utf8_lossy(content);
+        self.0.iter().any(|trigger| content.contains(trigger.as_str())).then(|| "payload".to_string())
     }
 }
 
-fn finding(path: &str, remediation: &str) -> Finding {
-    serde_json::from_value(json!({"signature_id": "payload", "category": "worm", "severity": "critical", "path": path,
+fn finding(path: &str, category: &str, remediation: &str) -> Finding {
+    serde_json::from_value(json!({"signature_id": "payload", "category": category, "severity": "critical", "path": path,
         "description": "payload", "remediation": remediation, "confidence": "confirmed", "related_paths": [], "payload_paths": [],
         "refs": [], "composed_evidence": false, "advisory_only": false, "line": null, "evidence": null, "vector": null,
         "commit_sha": null, "fix_advice": null, "fixed_version": null, "dependency_state": null, "fix_command": null, "package": null,
@@ -86,14 +91,22 @@ fn answered(git: &Git, request: &Value) -> Value {
     let repo = PathBuf::from(text(request, "repo"));
     let objects = GitRepo::new(&repo, git, None);
     let mark = text(request, "mark");
-    let scan = MarkScan { objects: &objects, mark: mark.clone(), partly: text(request, "partly") };
+    let mut triggers = strings(&request["triggers"]);
+    triggers.push(mark.clone());
+    let categories: BTreeMap<String, String> = request["categories"].as_object().into_iter().flatten().map(|(path, category)| (path.clone(), category.as_str().unwrap_or_default().to_string())).collect();
+    let scan = MarkScan { objects: &objects, triggers: triggers.clone(), categories, partly: text(request, "partly") };
     let reading = Reading { git, repo: &repo, objects: &objects, display: "repo", scan: &scan };
     let carries = |content: &str| content.contains(&mark);
     let survives = |commit: &str, path: &SurrogateText| objects.entry_at(commit, path).flatten().and_then(|entry| objects.blob_text(&entry.oid)).is_some_and(|content| carries(&content));
     match text(request, "op").as_str() {
         "read_past_commits" => {
-            let (markers, judge) = (GitignoreMarkers::new(&[]).expect("no markers"), MarkJudge(mark.clone()));
-            let placing = Placing { signatures: &[], gitignore_markers: &markers, judge: &judge };
+            let signatures: Vec<Signature> = if request["real"].as_bool() == Some(true) {
+                packaged_signatures().expect("the packaged signatures").every_signature().into_iter().cloned().collect()
+            } else {
+                Vec::new()
+            };
+            let (markers, judge) = (GitignoreMarkers::new(&signatures).expect("the markers"), MarkJudge(triggers.clone()));
+            let placing = Placing { signatures: &signatures, gitignore_markers: &markers, judge: &judge };
             let skipped = versions(&request["skip"]);
             let skip = |path: &SurrogateText, oid: &str| skipped.contains(&(path.with_surrogates_replaced(), oid.to_string()));
             let owned: BTreeSet<SurrogateText> = strings(&request["owned"]).iter().map(SurrogateText::from).collect();
@@ -103,7 +116,9 @@ fn answered(git: &Git, request: &Value) -> Value {
         }
         "payload_left" => {
             let rewritten: Vec<(String, String)> = pairs(&request["rewritten"]);
-            let (left, unsure) = payload_left(&objects, &set(&request["olds"]), &set(&request["rebuilt"]), &rewritten, &BTreeMap::new(), &paths_to(&request["remove"]));
+            let check = |sha: &str, path: &SurrogateText| carries_in(&objects, sha, path, &carries);
+            let checks: BTreeMap<SurrogateText, PathCheck<'_>> = strings(&request["checked"]).iter().map(|path| (SurrogateText::from(path), &check as PathCheck<'_>)).collect();
+            let (left, unsure) = payload_left(&objects, &set(&request["olds"]), &set(&request["rebuilt"]), &rewritten, &checks, &paths_to(&request["remove"]));
             json!({"left": left, "unsure": unsure})
         }
         "merge_payload" => {
