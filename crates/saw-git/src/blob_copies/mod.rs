@@ -9,7 +9,7 @@ use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::Call;
-use crate::calls::{CONFIG_IGNORE_CASE, LS_FILES, LS_TREE_HEAD_NAMES, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
+use crate::calls::{CONFIG_IGNORE_CASE, LS_FILES, LS_TREE_NAMES_AT, REV_PARSE_OBJECT_FORMAT, REV_PARSE_TOP_LEVEL};
 use crate::repository_queries::RepositoryQueries;
 
 pub use versions::{committed_versions, versions_at_head};
@@ -22,12 +22,15 @@ pub fn top_level(queries: &RepositoryQueries<'_>) -> Option<Vec<u8>> {
 
 /// List the paths the index names, each byte that is not UTF-8 kept in a lone surrogate, None when git could not say.
 pub fn index_paths(queries: &RepositoryQueries<'_>) -> Option<BTreeSet<SurrogateText>> {
+    if queries.revision().is_some() {
+        return head_paths(queries);
+    }
     listed(queries, LS_FILES.call())
 }
 
 /// List the paths HEAD stores, None when git could not say.
 pub fn head_paths(queries: &RepositoryQueries<'_>) -> Option<BTreeSet<SurrogateText>> {
-    listed(queries, LS_TREE_HEAD_NAMES.call())
+    listed(queries, LS_TREE_NAMES_AT.with(&[queries.read_at()]))
 }
 
 /// Ask the repository's object format. Takes the queries. Returns git's answer, or None.

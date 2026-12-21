@@ -16,9 +16,10 @@ use history::History;
 
 const NAMED_AT_MOST: usize = 5;
 
-/// Date each finding from the repository's history and note each reason findings were left undated.
-pub fn date_findings(findings: &mut [Finding], repo: &Path, access: GitAccess<'_>) -> Vec<SurrogateText> {
-    let mut history = History::new(access, repo);
+/// Date each finding from the history of the repository in a folder, or of the repository and
+/// revision a copy in it stands for, and note each reason findings were left undated.
+pub fn date_findings(findings: &mut [Finding], repo: &Path, access: GitAccess<'_>, stands_for: Option<(&Path, &str)>) -> Vec<SurrogateText> {
+    let mut history = History::new(access, repo, stands_for);
     for finding in findings.iter_mut() {
         finding.went_in = Some(went_in(&mut history, finding));
     }

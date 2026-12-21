@@ -160,9 +160,10 @@ fn a_value_that_does_not_fit_its_slot_is_refused_before_git_runs() {
         REV_LIST_PARENTS.with(&["HEAD"]),
         MERGE_TREE.with(&["HEAD", "HEAD~"]),
         MERGE_BASE.with(&["HEAD", "--all"]),
-        STORED_COMMITS_CHANGING.with(&["5x", "needle"]),
-        STORED_COMMITS_CHANGING.with(&["5", ""]),
-        STORED_LINE_WRITTEN.with(&["--output=/x"]),
+        STORED_COMMITS_CHANGING.with(&["5x", "needle", "HEAD"]),
+        STORED_COMMITS_CHANGING.with(&["5", "", "HEAD"]),
+        STORED_COMMITS_CHANGING.with(&["5", "needle", "--output=/x"]),
+        STORED_LINE_WRITTEN.with(&["--output=/x", "HEAD"]),
     ];
     for call in calls {
         let shown = call.shown();
@@ -204,7 +205,7 @@ fn a_replay_takes_only_the_options_a_replay_keeps() {
 
 #[test]
 fn a_joined_value_may_start_with_a_dash_inside_its_one_argument() {
-    let written = STORED_COMMITS_CHANGING.with(&["5", "--needle"]).arguments().unwrap().all();
+    let written = STORED_COMMITS_CHANGING.with(&["5", "--needle", "HEAD"]).arguments().unwrap().all();
     assert!(written.contains(&"-S--needle".to_string()), "{written:?}");
     assert!(written.contains(&"-n5".to_string()), "{written:?}");
 }
