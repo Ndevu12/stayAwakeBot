@@ -8,6 +8,7 @@ mod disclosures;
 mod git_not_run;
 mod history;
 mod progress;
+mod pushed_versions;
 mod remote;
 mod run;
 mod session;
@@ -28,6 +29,7 @@ use saw_utils::data_value::Value;
 
 pub use disclosures::{anchored_segments, notes_for, unsure_reason};
 pub use progress::{ScanProgress, TargetWork, Unheard};
+pub use pushed_versions::{BatchScan, PushedVersion};
 pub use remote::{CLONE_FAILED, REMOTE_SOURCE};
 pub use run::{DEADLINE_REASON, LocalRun, TargetScan, deadline_before_targets};
 pub use session::ScanSession;
