@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -368,6 +369,15 @@ class AmendHistoryMatchesMain(GitSandbox):
     def test_a_signer_that_cannot_run_leaves_the_signature_owed(self):
         answer = self.decided(lambda repo, ids: self.fixture(repo, "config", "commit.gpgsign", "true"), "[gpg]\n\tprogram = /nonexistent/signer\n")
         self.assertEqual((answer["required"], answer["available"]), (True, False))
+
+    def test_a_signer_that_hangs_is_given_up_on_within_the_limit(self):
+        signer = self.root / "hanging-signer"
+        signer.write_text("#!/bin/sh\ncat >/dev/null\nsleep 20\n")
+        signer.chmod(0o755)
+        started = time.monotonic()
+        answer = self.decided(lambda repo, ids: self.fixture(repo, "config", "commit.gpgsign", "true"), f"[gpg]\n\tprogram = {signer}\n")
+        self.assertTrue(answer["reason"].endswith(": the signing attempt did not finish within 10s"), answer["reason"])
+        self.assertLess(time.monotonic() - started, 35)
 
     def missing_key(self, repo: Path, ids: dict) -> None:
         self.fixture(repo, "config", "user.signingkey", str(self.root / "absent"))
