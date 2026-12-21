@@ -19,15 +19,22 @@ use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-const MARK: &str = concat!("global[", "'!'", "]='");
-const PAYLOAD: &str = concat!("global[", "'!'", "]='", "aGVsbG8gd29ybGQgaGVsbG8gd29ybGQgaGVsbG8gd29ybGQ';\n");
+/// The start of the payload sample, written backwards and turned round at run time.
+fn mark() -> String {
+    "'=]'!'[labolg".chars().rev().collect::<String>()
+}
+
+/// The payload sample, put together at run time.
+fn payload() -> String {
+    format!("{}aGVsbG8gd29ybGQgaGVsbG8gd29ybGQgaGVsbG8gd29ybGQ';\n", mark())
+}
 
 /// Confirms content carrying the payload sample.
 struct SampleJudge;
 
 impl ContentJudge for SampleJudge {
     fn confirms(&self, content: &[u8], _path: &str, _is_symlink: bool) -> Option<String> {
-        String::from_utf8_lossy(content).contains(MARK).then(|| "payload".to_string())
+        String::from_utf8_lossy(content).contains(&mark()).then(|| "payload".to_string())
     }
 }
 
@@ -99,7 +106,7 @@ fn a_committed_payload_is_removed_and_the_uncommitted_work_kept_on_a_branch() {
     let git = git_in(&isolated);
     let repo = new_repo(&isolated, &git);
     isolated.file("repo/a.js", b"clean\n").unwrap();
-    isolated.file("repo/evil.js", PAYLOAD.as_bytes()).unwrap();
+    isolated.file("repo/evil.js", payload().as_bytes()).unwrap();
     run(&git, &repo, &["add", "-A"]);
     run(&git, &repo, &["commit", "-qm", "init"]);
     isolated.file("repo/a.js", b"clean\nedited\n").unwrap();
@@ -119,7 +126,7 @@ fn a_payload_only_the_index_holds_is_taken_out_of_the_staged_changes() {
     isolated.file("repo/s.js", b"clean\n").unwrap();
     run(&git, &repo, &["add", "-A"]);
     run(&git, &repo, &["commit", "-qm", "init"]);
-    isolated.file("repo/s.js", PAYLOAD.as_bytes()).unwrap();
+    isolated.file("repo/s.js", payload().as_bytes()).unwrap();
     run(&git, &repo, &["add", "s.js"]);
     isolated.file("repo/s.js", b"clean\n").unwrap();
     let done = cleared(&isolated, &git, &repo, Vec::new());
@@ -132,7 +139,7 @@ fn a_checkout_with_no_commit_keeps_its_installed_tree_and_says_why() {
     let isolated = Isolated::new("live-unborn").unwrap();
     let git = git_in(&isolated);
     let repo = new_repo(&isolated, &git);
-    isolated.file("repo/evil.js", PAYLOAD.as_bytes()).unwrap();
+    isolated.file("repo/evil.js", payload().as_bytes()).unwrap();
     let done = cleared(&isolated, &git, &repo, vec!["evil.js"]);
     assert_eq!(done.failure, "the installed tree was left, because your uncommitted work could not be held: this repository has no commit to branch from");
     assert_eq!(done.removed.removed, [text("evil.js")]);
