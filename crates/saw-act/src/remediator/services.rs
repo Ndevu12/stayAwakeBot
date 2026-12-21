@@ -91,3 +91,28 @@ pub trait FixServices {
     /// Close the fix PR.
     fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String>;
 }
+
+/// The parts of a local fix whose items several workers act on at once.
+pub trait FixOnWorkers: FixServices {
+    /// What acts on the items of a sweep on several workers.
+    type Workers<'w>: FixWorkers<Verdict = Self::Verdict>
+    where
+        Self: 'w;
+    /// What acts on the items of a sweep on several workers, the fixes `open_all` opened handed to them.
+    fn workers(&self) -> Self::Workers<'_>;
+}
+
+/// Acts on the items of a sweep on several workers, each worker building its own parts on its own thread.
+pub trait FixWorkers: Sync {
+    type Verdict: FixVerdict + Send;
+    /// What one worker builds before its first item.
+    type Worker;
+    /// Build one worker's parts, or say why they could not be built.
+    fn worker(&self) -> Result<Self::Worker, String>;
+    /// The token that acts on one repository, or why none does.
+    fn act_token(&self, token: Option<&str>, source: Option<&str>, repo: &Path) -> (Option<String>, Option<String>);
+    /// Prepare a fix branch for one repository and base with a worker's parts.
+    fn prepare_fix(&self, worker: &mut Self::Worker, repo: &Path, base: Option<&str>) -> Result<Option<Self::Verdict>, String>;
+    /// Prepare, push and open or update the fix PR for one repository and base with a worker's parts.
+    fn submit_fix_pr(&self, worker: &mut Self::Worker, repo: &Path, token: Option<&str>, base: Option<&str>) -> Result<Option<Self::Verdict>, String>;
+}

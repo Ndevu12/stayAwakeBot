@@ -2,6 +2,7 @@
 
 mod choices_made;
 mod json_question_shapes;
+mod kit;
 pub mod json_questions;
 mod pull_request;
 mod pull_request_text;
