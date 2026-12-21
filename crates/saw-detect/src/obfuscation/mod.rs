@@ -37,7 +37,7 @@ pub fn is_generated_context(path: &str) -> Result<bool, PatternError> {
     GENERATED_PATH.as_ref().map_err(Clone::clone)?.is_match(path)
 }
 
-pub use analysis::{analyze_delta, analyze_file};
+pub use analysis::{ENTROPY_ABS, MAX_PROSE_SPACE_FRAC, analyze_delta, analyze_file};
 pub use analysis_error::AnalysisError;
 pub use escape_run::has_escape_run;
 

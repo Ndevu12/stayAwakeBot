@@ -148,6 +148,8 @@ registered! {
     REMOTE_ORIGIN_URL = untrusted("remote", &[Fixed("get-url"), Fixed("origin")]);
     /// List the paths the index names.
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
+    /// Fail unless the index tracks the paths given.
+    LS_FILES_TRACKS = untrusted("ls-files", &[Fixed("--error-unmatch"), Fixed("--")]).taking_paths();
     /// List the index's entries with their modes.
     LS_FILES_STAGE = untrusted("ls-files", &[Fixed("--stage"), Fixed("-z")]);
     /// List the index's entries with the file details git recorded for each.
@@ -228,6 +230,8 @@ registered! {
     /// Read the last commit that wrote one line of a file, from the objects stored.
     STORED_LINE_WRITTEN = untrusted("log", &[Fixed("-1"), Fixed("-s"), COMMIT_AND_DATE, Joined("-L", LineRange), Fixed("HEAD"), Fixed("--")]).after(AS_STORED);
     /// Read the last commit that changed paths, from the objects stored.
+    /// List the first-parent commits that changed a path, newest first, from the objects stored.
+    STORED_FIRST_PARENT_COMMITS_OF = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Fixed("--")]).after(AS_STORED).taking_paths();
     STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Fixed("HEAD"), Fixed("--")]).after(AS_STORED).taking_paths();
     /// Read the objects named on the input, from the objects stored.
     STORED_OBJECTS = untrusted("cat-file", &[Fixed("--batch")]).after(AS_STORED).fed(Feed::ObjectIds);

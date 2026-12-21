@@ -21,9 +21,10 @@ const OUTLIER_LINE: usize = 400;
 const DENSE_LINE: usize = 220;
 /// The share of a file's non-blank characters its dense lines must hold.
 const DENSE_CHARS_FRAC: f64 = 0.5;
-const ENTROPY_ABS: f64 = 4.3;
+/// The entropy, in bits per character, at which text reads as random.
+pub const ENTROPY_ABS: f64 = 4.3;
 /// The most a packed file's characters may be spaces and tabs.
-const MAX_PROSE_SPACE_FRAC: f64 = 0.07;
+pub const MAX_PROSE_SPACE_FRAC: f64 = 0.07;
 const MIN_UNBROKEN_RUN: usize = 200;
 /// A changed line at least this long is minified.
 const MINIFIED_LINE: usize = 400;
