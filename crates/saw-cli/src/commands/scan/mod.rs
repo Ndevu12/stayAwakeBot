@@ -10,12 +10,14 @@ mod progress;
 mod remote;
 mod run;
 mod targets;
+mod this_system;
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;
 
-pub use github_sign_in::{github_sign_in, signed_out};
+pub use github_sign_in::{github_sign_in, signed_out, with_app_minting};
 pub use run::{ScanRun, run};
+pub use this_system::scanned_into;
 
 /// Return the `scan` command.
 pub fn command() -> Command {

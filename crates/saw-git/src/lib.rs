@@ -24,6 +24,7 @@ pub mod hook_settings;
 pub mod inside_a_repository;
 pub mod lfs;
 pub mod merge;
+pub mod naming;
 pub mod notice;
 pub mod object_batch;
 pub mod operator_scopes;
@@ -34,6 +35,7 @@ pub mod owned_repository;
 pub mod remote;
 pub mod repository_queries;
 pub mod saw_settings;
+pub mod settings_file_edits;
 pub mod settled_paths;
 pub mod program;
 pub mod pushed;
@@ -45,6 +47,7 @@ pub mod waiting;
 pub mod went_in;
 pub mod working_tree;
 pub mod working_tree_top;
+pub mod write;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
@@ -149,6 +152,8 @@ pub struct Request<'a> {
     pub saw_settings: Option<&'a saw_settings::SawSettings>,
     /// The options before the subcommand of a command the operator typed, which a replay gives git.
     pub typed_options: Vec<String>,
+    /// The `-c` signing settings a call that makes a commit gives before its subcommand.
+    pub commit_signing: Vec<String>,
     pub stdin: Option<Vec<u8>>,
     pub timeout: Duration,
 }
@@ -156,7 +161,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request to make a registered call in a repository or none.
     pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
-        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), commit_signing: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -234,6 +239,12 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if let Some(why) = calls::typed_options::refusal(&request.typed_options) {
         return refuse(&why);
     }
+    if !request.commit_signing.is_empty() && !shape.signs_its_commit() {
+        return refuse("the call signs no commit");
+    }
+    if let Some(why) = calls::signing_options::refusal(&request.commit_signing) {
+        return refuse(why);
+    }
     if request.git_dir.is_some() && !shape.takes_a_git_dir() {
         return refuse("the call names no other git folder");
     }
@@ -250,6 +261,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     }
     leading_args.extend(request.command_location_options.iter().map(OsString::from));
     leading_args.extend(request.typed_options.iter().map(OsString::from));
+    leading_args.extend(request.commit_signing.iter().map(OsString::from));
     if let Some(folder) = request.git_dir {
         let mut option = OsString::from("--git-dir=");
         option.push(folder.as_os_str());

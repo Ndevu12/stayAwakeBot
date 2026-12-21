@@ -5,27 +5,40 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use saw_git::own_view::OwnView;
+use saw_git::pushed::Introduced;
 use saw_git::stored::link_targets;
 use saw_model::finding::Finding;
+use saw_utils::posix_paths::{code_points, has_extension};
 
 use super::{LocalRun, LocalScan};
 use crate::examiner::stored_versions::StoredVersions;
 
-/// One version a batch reads: its path, its object id and whether git stores a link.
+/// One version a batch reads: its path, its object id, whether git stores a link and whether git
+/// stores a program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushedVersion {
     pub path: String,
     pub oid: String,
     pub link: bool,
+    pub executable: bool,
+}
+
+impl PushedVersion {
+    /// Build the version a batch reads from one a commit introduces.
+    pub fn of(entry: &Introduced) -> PushedVersion {
+        PushedVersion { path: entry.path.with_surrogates_replaced(), oid: entry.oid.clone(), link: entry.link, executable: entry.executable }
+    }
 }
 
 /// What one batch's scan found: each finding with the place in the batch of the version it came
-/// from, the paths not read, and the paths whose Git LFS object this repository does not keep.
+/// from, the paths not read, the paths whose Git LFS object this repository does not keep, and
+/// those of them that run as programs.
 #[derive(Debug, Clone, Default)]
 pub struct BatchScan {
     pub findings: Vec<(Finding, Option<usize>)>,
     pub unread: BTreeSet<String>,
     pub outside_git: BTreeSet<String>,
+    pub runnable: BTreeSet<String>,
 }
 
 impl LocalRun<'_> {
@@ -58,6 +71,13 @@ impl LocalScan<'_> {
         }
         let place_of: BTreeMap<&str, usize> = batch.iter().enumerate().map(|(place, version)| (version.path.as_str(), place)).collect();
         let findings = judged.findings.iter().map(|finding| (finding.clone(), place_of.get(finding.shown_path().as_ref()).copied())).collect();
-        BatchScan { findings, unread, outside_git: judged.elsewhere.clone() }
+        let outside_git = judged.elsewhere.clone();
+        let runnable = outside_git.iter().filter(|path| names_a_program(path, place_of.get(path.as_str()).map(|place| &batch[*place]))).cloned().collect();
+        BatchScan { findings, unread, outside_git, runnable }
     }
+}
+
+/// Tell whether a path names a program: git stores its version executable, or its name has no extension.
+fn names_a_program(path: &str, version: Option<&PushedVersion>) -> bool {
+    version.is_some_and(|version| version.executable) || !has_extension(&code_points(path))
 }

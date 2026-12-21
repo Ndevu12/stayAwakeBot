@@ -14,7 +14,7 @@ use saw_platform::programs::attached::waited_in;
 use saw_present::standin_messages::let_in_command::{checking_again, could_not_run_in, held_command_dropped, needs_a_terminal, nothing_held};
 use saw_present::standin_messages::placing::standin_not_available;
 
-use super::standin_program::{standin_beside_this_saw, this_saw};
+use super::standin_program::standin_beside_this_saw;
 use crate::arguments::{Command, Opt, Parsed};
 use crate::commands::hook::show_status::account_git;
 
@@ -69,9 +69,8 @@ pub fn run(parsed: &Parsed) -> ExitCode {
         return ExitCode::from(DID_NOT_RUN);
     };
     eprintln!("{}", checking_again(&held.command));
-    let set: Vec<(String, OsString)> = this_saw().map(|own| ("SAW_BIN".to_string(), own.into_os_string())).into_iter().collect();
     let given: Vec<OsString> = held.command.iter().map(OsString::from).collect();
-    let ran = waited_in(&standin, &given, &held.ran_in, &NOT_HANDED_ON, &set);
+    let ran = waited_in(&standin, &given, &held.ran_in, &NOT_HANDED_ON, &[]);
     let code = match ran {
         Ok(code) => code,
         Err(error) => {

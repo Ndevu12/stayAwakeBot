@@ -4,7 +4,7 @@ use super::Slot::{
     AbsolutePath, Count, DiffFilter, GitPathName, GithubRepository, LineRange, ObjectFormat, ObjectId, Pattern, RefPattern, Revision,
     RunFolderPath, ScopeFileVariable, SettingName, Text,
 };
-use super::Word::{AsTyped, Each, Fixed, Joined, Value};
+use super::Word::{AsTyped, Each, EachAfter, Fixed, Joined, Value};
 use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
@@ -148,6 +148,8 @@ registered! {
     REMOTE_ORIGIN_URL = untrusted("remote", &[Fixed("get-url"), Fixed("origin")]);
     /// List the paths the index names.
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
+    /// Fail unless the index tracks the paths given.
+    LS_FILES_TRACKS = untrusted("ls-files", &[Fixed("--error-unmatch"), Fixed("--")]).taking_paths();
     /// List the index's entries with their modes.
     LS_FILES_STAGE = untrusted("ls-files", &[Fixed("--stage"), Fixed("-z")]);
     /// List the index's entries with the file details git recorded for each.
@@ -239,6 +241,8 @@ registered! {
     STORED_LINE_WRITTEN = untrusted("log", &[Fixed("-1"), Fixed("-s"), COMMIT_AND_DATE, Joined("-L", LineRange), Value(Revision), Fixed("--")]).after(AS_STORED);
     /// Read the last commit that changed paths, from the objects stored.
     STORED_LAST_CHANGE = untrusted("log", &[Fixed("-1"), COMMIT_AND_DATE, Value(Revision), Fixed("--")]).after(AS_STORED).taking_paths();
+    /// List the first-parent commits that changed a path, newest first, from the objects stored.
+    STORED_FIRST_PARENT_COMMITS_OF = untrusted("log", &[Joined("-n", Count), Fixed("--format=%H"), Fixed("--first-parent"), Fixed("--")]).after(AS_STORED).taking_paths();
     /// Read the objects named on the input, from the objects stored.
     STORED_OBJECTS = untrusted("cat-file", &[Fixed("--batch")]).after(AS_STORED).fed(Feed::ObjectIds);
     /// Make a repository in a folder this run owns.
@@ -270,6 +274,12 @@ registered! {
     FILE_SETTINGS_WITH_ORIGIN = operator_config("config", &[Fixed("-z"), Fixed("--show-origin"), Fixed("--get-regexp"), Fixed("--"), Value(Pattern)]).reading_a_settings_file();
     /// Read one boolean setting of one file.
     FILE_BOOLEAN = operator_config("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]).reading_a_settings_file();
+    /// Take one value of a setting out of one settings file.
+    SETTINGS_FILE_UNSET_VALUE = operator_config("config", &[Fixed("--fixed-value"), Fixed("--unset-all"), Fixed("--"), Value(SettingName), Value(Text)]).reading_a_settings_file();
+    /// Take every value of a setting out of one settings file.
+    SETTINGS_FILE_UNSET_KEY = operator_config("config", &[Fixed("--unset-all"), Fixed("--"), Value(SettingName)]).reading_a_settings_file();
+    /// List the files the operator's own settings are read from.
+    OPERATOR_SETTINGS_FILES = operator_config("config", &[Fixed("--list"), Fixed("--show-origin"), Fixed("--null"), Fixed("--name-only")]);
     /// Name the files git reads a scope's settings from.
     VAR_SCOPE_FILE = operator_config("var", &[Value(ScopeFileVariable)]);
     /// Read the version of the operator's git.
@@ -290,6 +300,8 @@ registered! {
     REV_PARSE_IN_GIT_DIR = untrusted("rev-parse", &[Fixed("--is-inside-git-dir")]);
     /// Read the folder a repository's settings name for its hooks.
     CONFIG_REPOSITORY_HOOKS_PATH = untrusted("config", &[Fixed("--get"), Fixed("core.hooksPath")]).reading_settings();
+    /// Read one boolean setting from a repository's settings.
+    CONFIG_REPOSITORY_BOOLEAN = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("--"), Value(SettingName)]).reading_settings();
     /// Read one of the operator's settings from the global settings file alone.
     CONFIG_GLOBAL_VALUE = operator_config("config", &[Fixed("--global"), Fixed("--get"), Fixed("--"), Value(SettingName)]);
     /// Set one of the operator's global settings.
@@ -513,12 +525,44 @@ registered! {
     CONFIG_MAINTENANCE_PREFETCH = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("maintenance.prefetch.enabled")]).reading_settings();
     /// Read whether a repository's commands also update its submodules.
     CONFIG_SUBMODULE_RECURSE = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("submodule.recurse")]).reading_settings();
+    /// Read whether a filter driver is required.
+    CONFIG_FILTER_REQUIRED = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Joined("filter.", SettingName)]).reading_settings();
     /// Load a commit's tree into the index a copy is named.
     READ_TREE_IN_A_COPY = saw_owned("read-tree", &[Fixed("--"), Value(ObjectId)]);
     /// Write the files on the input from a copy's index into its working tree, converted as checked out.
     CHECKOUT_INDEX_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
     /// Set the index entries on the input in the index a repository is named.
     UPDATE_INDEX_ENTRIES = untrusted("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries);
+    /// List the commits that changed the paths, newest first, from HEAD.
+    LOG_PATH_COMMITS = untrusted("log", &[Fixed("-n100000"), Fixed("--format=%H"), Fixed("--")]).taking_paths();
+    /// List the commits that changed the paths, newest first, from a commit.
+    LOG_PATH_COMMITS_FROM = untrusted("log", &[Fixed("-n100000"), Fixed("--format=%H"), Value(ObjectId), Fixed("--")]).taking_paths();
+    /// List the commits that changed the paths on every local and fetched origin branch, full history.
+    LOG_PATH_COMMITS_ON_EVERY_BRANCH = untrusted("log", &[
+        Fixed("-n100000"), Fixed("--format=%H"), Fixed("--exclude=refs/remotes/origin/HEAD"), Fixed("--exclude=refs/remotes/origin/notes"),
+        Fixed("--exclude=refs/remotes/origin/notes/*"), Fixed("--exclude=refs/remotes/origin/replace/*"), Fixed("--glob=refs/remotes/origin/*"),
+        Fixed("--branches"), Fixed("--full-history"), Fixed("--"),
+    ]).taking_paths();
+    /// Ask whether one commit is an ancestor of another.
+    MERGE_BASE_IS_ANCESTOR = untrusted("merge-base", &[Fixed("--is-ancestor"), Value(ObjectId), Value(ObjectId)]);
+    /// List the paths of the filter's kinds that differ between two commits, with renames split into a deletion and an addition.
+    DIFF_NAMES_OF_KINDS_NO_RENAMES = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Fixed("--no-renames"), Joined("--diff-filter=", DiffFilter), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// Load a commit's tree into a private index.
+    READ_TREE_OF_A_COMMIT = untrusted("read-tree", &[Fixed("--"), Value(ObjectId)]);
+    /// Store the input's bytes in a blob and name it.
+    HASH_OBJECT_STORED = untrusted("hash-object", &[Fixed("-w"), Fixed("--no-filters"), Fixed("--stdin")]).fed(Feed::Content);
+    /// List the paths a private index holds among the paths given.
+    LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths();
+    /// Write a private index into a tree.
+    WRITE_TREE = untrusted("write-tree", &[]);
+    /// List every path that differs between two trees.
+    DIFF_TREE_NAMES = untrusted("diff-tree", &[Fixed("--name-only"), Fixed("-r"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    /// Make a commit of a tree on one parent.
+    COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
+    /// Ask whether a ref exists.
+    SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
+    /// Point a new ref at a commit.
+    UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.
@@ -549,6 +593,16 @@ registered! {
     DIFF_NAMES_OF_A_COMMIT = untrusted("diff", &[Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
     /// List every path a commit records.
     LS_TREE_NAMES_OF_A_COMMIT = untrusted("ls-tree", &[Fixed("-r"), Fixed("-z"), Fixed("--name-only"), Value(ObjectId), Fixed("--")]);
+    /// Read the committer's name every scope of the repository's settings gives.
+    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("user.name")]).reading_settings();
+    /// Read the committer's email every scope of the repository's settings gives.
+    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("user.email")]).reading_settings();
+    /// Read a commit's raw headers and message.
+    CAT_FILE_COMMIT = untrusted("cat-file", &[Fixed("commit"), Value(ObjectId)]);
+    /// Write a signed commit of a tree on its parents, its message read from a file.
+    COMMIT_TREE_SIGNED = untrusted("commit-tree", &[Fixed("-S"), Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
+    /// Write an unsigned commit of a tree on its parents, its message read from a file.
+    COMMIT_TREE_UNSIGNED = untrusted("commit-tree", &[Fixed("-F"), Value(AbsolutePath), EachAfter("-p", ObjectId), Fixed("--"), Value(ObjectId)]).signing_its_commit();
     /// Name the type of each object on the input.
     CAT_FILE_OBJECT_TYPES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype)")]).fed(Feed::ObjectIds);
     /// Name where a repository keeps the state of each operation git can leave in progress.
