@@ -17,7 +17,7 @@ reader, not the mechanism or the weakness it closed.
 - When `SAW_REAL_GIT` or `SAW_REAL_GH` names saw's own stand-in, saw says so and runs the git or gh on PATH instead.
 - `saw hook install` and `saw hook status` name each repository saw's hooks do not reach, with the command or setting to change.
 - A clone or pull that another program makes with no terminal is still checked, and reports only what it finds.
-- The Rust build runs `saw doctor` and `saw auth`, all but registering a new GitHub App, with the same report as before.
+- The Rust build runs `saw doctor` and all of `saw auth`, registering a new GitHub App included, with the same report as before.
 - The Rust build runs `saw intro`, `saw capabilities`, `saw completion`, `saw search` and `saw serve`.
 - The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
 - Governed git now reaches every repository a git command does: a submodule whose git folder sits in its
