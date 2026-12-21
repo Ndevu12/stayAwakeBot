@@ -130,8 +130,6 @@ REGISTERED = {
         ["ls-files", "-z", "--"],
         ["write-tree"],
         ["diff-tree", "--name-only", "-r", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
-        ["config", "--get", "--", "user.name"],
-        ["config", "--get", "--", "user.email"],
         ["commit-tree", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["show-ref", "--verify", "--quiet", "--", "refs/heads/"],
         ["update-ref", "--", "refs/heads/", "0123456789abcdef0123456789abcdef01234567"],
@@ -214,8 +212,6 @@ REBUILD_ONLY = {
     "UNTRUSTED": [
         ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff-tree", "--name-only", "-r", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
-        ["config", "--get", "--", "user.name"],
-        ["config", "--get", "--", "user.email"],
         ["commit-tree", "-p", "0123456789abcdef0123456789abcdef01234567", "-m", "needle", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["show-ref", "--verify", "--quiet", "--", "refs/heads/"],
         ["update-ref", "--", "refs/heads/", "0123456789abcdef0123456789abcdef01234567"],

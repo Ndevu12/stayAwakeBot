@@ -539,10 +539,6 @@ registered! {
     WRITE_TREE = untrusted("write-tree", &[]);
     /// List every path that differs between two trees.
     DIFF_TREE_NAMES = untrusted("diff-tree", &[Fixed("--name-only"), Fixed("-r"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
-    /// Read the name a repository's commits are made under.
-    CONFIG_USER_NAME = untrusted("config", &[Fixed("--get"), Fixed("--"), Fixed("user.name")]).reading_settings();
-    /// Read the email a repository's commits are made under.
-    CONFIG_USER_EMAIL = untrusted("config", &[Fixed("--get"), Fixed("--"), Fixed("user.email")]).reading_settings();
     /// Make a commit of a tree on one parent.
     COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
     /// Ask whether a ref exists.
