@@ -6,8 +6,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use saw_detect::dependencies::installed::layout::installed_trees;
-use saw_platform::files::is_safe_write_target;
+use saw_platform::files::{is_safe_write_target, path_of_text};
 use saw_platform::files::presence::is_link;
+
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::kept::{holds_a_kept_path, kept_by_operator};
 
@@ -19,7 +21,7 @@ const ONLY_THESE_INSIDE: (&str, [&str; 3]) = (".yarn", ["cache", "install-state.
 const BUILD_OUTPUTS: [&str; 4] = [".next", "build", "dist", "out"];
 
 /// List the generated trees at the top of a checkout a run clears, leaving the kept ones.
-pub fn build_output_dirs(root: &Path, keep: &[String]) -> Vec<PathBuf> {
+pub fn build_output_dirs(root: &Path, keep: &[SurrogateText]) -> Vec<PathBuf> {
     BUILD_OUTPUTS
         .iter()
         .map(|name| root.join(name))
@@ -32,13 +34,13 @@ pub fn build_output_dirs(root: &Path, keep: &[String]) -> Vec<PathBuf> {
 pub fn remove_generated(
     tree: &Path,
     root: &Path,
-    tracked: &[String],
-    keep: &[String],
+    tracked: &[SurrogateText],
+    keep: &[SurrogateText],
     confirms: Option<&dyn Fn(&Path) -> bool>,
     mut left: Option<&mut Vec<PathBuf>>,
 ) -> io::Result<bool> {
     let kept: Vec<PathBuf> = if confirms.is_some() {
-        tracked.iter().map(|path| root.join(path)).collect()
+        tracked.iter().filter_map(path_of_text).map(|path| root.join(path)).collect()
     } else {
         Vec::new()
     };
@@ -72,7 +74,7 @@ pub fn remove_generated(
 }
 
 /// List the installed trees, caches and resolver files under a checkout, deepest first, leaving the kept ones.
-pub fn derived_paths(root: &Path, unreadable: &mut Vec<PathBuf>, keep: &[String]) -> Vec<PathBuf> {
+pub fn derived_paths(root: &Path, unreadable: &mut Vec<PathBuf>, keep: &[SurrogateText]) -> Vec<PathBuf> {
     let trees = installed_trees(root, Some(unreadable));
     let holders: BTreeSet<PathBuf> = std::iter::once(root.to_path_buf())
         .chain(
