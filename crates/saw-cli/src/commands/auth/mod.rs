@@ -31,6 +31,7 @@ pub fn command() -> Command {
         subcommands: vec![status::command(), app::command()],
         subcommand_dest: "auth_cmd",
         subcommand_metavar: "<auth-command>",
+        not_yet_available: false,
         ..Command::default()
     }
 }

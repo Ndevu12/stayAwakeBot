@@ -19,6 +19,15 @@ KEPT_FROM_THE_CALLER = ("SAW_ADVISORY_CACHE_DIR",)
 GIT_SETTINGS_VARIABLES = ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
                           "GIT_CONFIG", "GIT_CONFIG_NOSYSTEM")
 TEST_IDENTITY = "[user]\n\tname = saw test\n\temail = saw-test@example.invalid\n"
+HARMLESS_VARIABLES = ("LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "TZ", "USER", "LOGNAME",
+                      "USERNAME", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT", "PYTHONPATH",
+                      "PYTHONHASHSEED", "PYTHONIOENCODING", "PYTHONUTF8", "RUST_BACKTRACE")
+NO_SESSION_BUS = {"DBUS_SESSION_BUS_ADDRESS": "disabled:"}
+
+
+def harmless_environment() -> dict[str, str]:
+    """Return the caller's variables a test may pass on: names a locale or the platform, never a sign-in."""
+    return {name: value for name, value in os.environ.items() if name in HARMLESS_VARIABLES} | NO_SESSION_BUS
 
 
 def environment_for(home: Path) -> dict[str, str]:

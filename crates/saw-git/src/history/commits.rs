@@ -8,7 +8,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use saw_utils::program_text::split_lines;
 
-use crate::calls::{DIFF_LINES_AT, DIFF_NAMES, LOG_MERGES, LOG_WRITTEN_VERSIONS, MERGE_FILE_WITH_BASE, MERGE_BASE, REV_LIST_ANY_COMMIT, REV_LIST_COUNT_ALL, REV_LIST_PARENTS};
+use crate::calls::{DIFF_LINES_AT, DIFF_NAMES, LOG_MERGES, LOG_MERGES_AND_A_REVISION, LOG_WRITTEN_VERSIONS, LOG_WRITTEN_VERSIONS_AND_A_REVISION, MERGE_FILE_WITH_BASE, MERGE_BASE, REV_LIST_ANY_COMMIT, REV_LIST_COUNT_ALL, REV_LIST_PARENTS};
 use crate::history::GitRepo;
 use crate::history::reads::{AddedHunk, WrittenVersion};
 use saw_utils::program_text::decoded_text;
@@ -60,9 +60,11 @@ pub fn merged_with_base(repo: &GitRepo<'_>, ours: &str, base: &str, theirs: &str
     matches!(done.code, Some(0..=127)).then(|| decoded_text(&done.stdout))
 }
 
-/// List each file version the commits that are not merges wrote.
-pub fn written_versions(repo: &GitRepo<'_>) -> Option<Vec<WrittenVersion>> {
-    let listed = repo.listing(LOG_WRITTEN_VERSIONS.call(), Vec::new())?;
+/// List each file version the commits that are not merges wrote, on every branch, tag, fetched
+/// branch and the revision a copy holds.
+pub fn written_versions(repo: &GitRepo<'_>, revision: Option<&str>) -> Option<Vec<WrittenVersion>> {
+    let call = revision.map_or_else(|| LOG_WRITTEN_VERSIONS.call(), |revision| LOG_WRITTEN_VERSIONS_AND_A_REVISION.with(&[revision]));
+    let listed = repo.listing(call, Vec::new())?;
     let mut versions = Vec::new();
     let mut commit = String::new();
     let mut fields = listed.split(|byte| *byte == 0);
@@ -84,10 +86,10 @@ pub fn written_versions(repo: &GitRepo<'_>) -> Option<Vec<WrittenVersion>> {
     Some(versions)
 }
 
-/// List the merges whose first-parent diff is not empty, on every branch, tag and fetched branch.
-/// Takes the repository. Returns their ids, newest first, or None.
-pub fn merge_commits(repo: &GitRepo<'_>) -> Option<Vec<String>> {
-    let log = repo.answer(LOG_MERGES.call())?;
+/// List the merges whose first-parent diff is not empty, on every branch, tag, fetched branch and
+/// the revision a copy holds, newest first.
+pub fn merge_commits(repo: &GitRepo<'_>, revision: Option<&str>) -> Option<Vec<String>> {
+    let log = repo.answer(revision.map_or_else(|| LOG_MERGES.call(), |revision| LOG_MERGES_AND_A_REVISION.with(&[revision])))?;
     let mut candidates = Vec::new();
     let mut current: Option<String> = None;
     let mut changed = false;

@@ -1,7 +1,11 @@
 //! The options several commands carry, declared once.
 
+use saw_platform::env::Environment;
+use saw_present::live_output::environment_asked;
+use saw_ui::live_output::{live_output_on, LiveOutputAsked};
+
 use crate::arguments::value_types::{jobs, seconds};
-use crate::arguments::Opt;
+use crate::arguments::{Opt, Parsed};
 
 /// Return `--stream`.
 pub fn stream() -> Opt {
@@ -33,4 +37,11 @@ pub fn deadline(help: &'static str) -> Opt {
 /// Return `-j/--jobs`. Takes its help.
 pub fn jobs_option(help: &'static str) -> Opt {
     Opt::value(&["-j", "--jobs"], "jobs", Some("N"), help).converting(jobs)
+}
+
+/// Decide whether a command line's report is typed out on a stream, from `--stream`, `--no-stream`,
+/// saw's environment and whether the stream is a terminal.
+pub fn live_output_for(parsed: &Parsed, environment: &Environment, on_a_terminal: bool) -> bool {
+    let asked = LiveOutputAsked { on: parsed.flag("force_stream"), off: parsed.flag("no_stream") };
+    live_output_on(asked, environment_asked(environment), on_a_terminal)
 }

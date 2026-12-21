@@ -51,6 +51,14 @@ pub struct PlannedTarget {
     pub rooted_at_a_repository: bool,
     pub cloned_by_saw: bool,
     pub changes_since: Option<ChangesSince>,
+    pub stands_for: Option<RepositoryRevision>,
+}
+
+/// The repository a copy of its files stands for, and the revision the copy holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepositoryRevision {
+    pub repository: PathBuf,
+    pub revision: String,
 }
 
 /// The commit a reading of only the later changes starts from, and the merges made after it.
@@ -64,7 +72,14 @@ impl PlannedTarget {
     /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
     /// target.
     pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
-        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false, changes_since: None }
+        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false, changes_since: None, stands_for: None }
+    }
+
+    /// Plan a copy of a repository's files as that repository at a revision, its history read from
+    /// the repository.
+    pub fn fix_copy(copy: PathBuf, repository: PathBuf, revision: String) -> PlannedTarget {
+        let stands_for = Some(RepositoryRevision { repository, revision });
+        PlannedTarget { rooted_at_a_repository: true, stands_for, ..PlannedTarget::whole(copy, TargetKind::Repository) }
     }
 
     /// Plan only the files changed and the merges made after a commit of this repository.
@@ -75,6 +90,12 @@ impl PlannedTarget {
     /// Plan a whole repository saw cloned.
     pub fn cloned_by_saw(root: PathBuf) -> PlannedTarget {
         PlannedTarget { cloned_by_saw: true, ..PlannedTarget::whole(root, TargetKind::Repository) }
+    }
+
+    /// Give the folder whose history the examination reads: the repository a copy stands for, else
+    /// the root.
+    pub fn history_folder(&self) -> &Path {
+        self.stands_for.as_ref().map_or(self.root.as_path(), |stands_for| stands_for.repository.as_path())
     }
 
     /// Tell whether the target is a repository. Returns the answer.

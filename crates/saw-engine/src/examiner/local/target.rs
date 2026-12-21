@@ -95,7 +95,7 @@ impl Target for LocalTarget<'_> {
             max_file_bytes: u64::try_from(self.options.max_file_bytes).unwrap_or(0),
             surface: self
                 .exec_surface
-                .get_or_init(|| self.git.and_then(|access| read_exec_surface(access.git, access.pass, self.folder.root())))
+                .get_or_init(|| self.git.and_then(|access| read_exec_surface(access.git, access.pass, self.git_folder())))
                 .clone()?,
             disk: &self.disk,
         })

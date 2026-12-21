@@ -1,6 +1,12 @@
-//! `saw serve`: the command line it accepts.
+//! `saw serve`: the command line it accepts, and the scan and audit questions it answers on standard
+//! input and output while it stays running.
 
-use crate::arguments::{Command, Opt};
+use std::io::{BufRead, Write};
+
+use crate::arguments::{Command, Opt, Parsed};
+use crate::mcp::{answer_questions, McpRun};
+
+const NOT_ASKED: u8 = 2;
 
 /// Return the `serve` command.
 pub fn command() -> Command {
@@ -16,4 +22,14 @@ pub fn command() -> Command {
         ],
         ..Command::default()
     }
+}
+
+/// Answer each question on the input until it closes, or say a command line without `--stdio` is
+/// not answered.
+pub fn run(parsed: &Parsed, needs: &McpRun, input: &mut dyn BufRead, output: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if !parsed.flag("stdio") {
+        let _ = writeln!(err, "saw serve answers on its standard input. Pass --stdio. The answer is not verified.");
+        return NOT_ASKED;
+    }
+    answer_questions(needs, input, output)
 }

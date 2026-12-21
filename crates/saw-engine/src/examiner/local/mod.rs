@@ -56,6 +56,14 @@ pub struct LocalTarget<'a> {
     set_aside: Rc<RefCell<BTreeSet<FilePath>>>,
     deadline: Deadline,
     merge_scope: Option<Vec<String>>,
+    history_at: Option<RepositoryAt>,
+}
+
+/// The repository whose history a target's examination reads, and the revision it is read at.
+#[derive(Clone)]
+struct RepositoryAt {
+    repository: PathBuf,
+    revision: String,
 }
 
 /// How much a target's records held at one moment.
@@ -98,6 +106,7 @@ impl<'a> LocalTarget<'a> {
             set_aside,
             deadline: Deadline::none(),
             merge_scope: None,
+            history_at: None,
         }
     }
 
@@ -106,7 +115,23 @@ impl<'a> LocalTarget<'a> {
     pub fn unnarrowed(&self) -> LocalTarget<'a> {
         let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
-        LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), ..whole }
+        let whole = LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), ..whole };
+        match &self.history_at {
+            Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone()),
+            None => whole,
+        }
+    }
+
+    /// Give the folder git is asked about for the target's repository: the repository a copy stands
+    /// for, else the folder.
+    pub fn git_folder(&self) -> &std::path::Path {
+        self.history_at.as_ref().map_or(self.folder.root(), |at| at.repository.as_path())
+    }
+
+    /// Read the history of another repository at a revision in place of the folder's own.
+    pub fn reading_history_of(self, repository: PathBuf, revision: String) -> LocalTarget<'a> {
+        let history = self.git.map(|access| GitHistory::new(&repository, access.git, access.pass, access.scratch).sharing(access.copies).at_revision(revision.clone()));
+        LocalTarget { history, history_at: Some(RepositoryAt { repository, revision }), ..self }
     }
 
     /// Leave a file out of every reading of the target. Takes its name.

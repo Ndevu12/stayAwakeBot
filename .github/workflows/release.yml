@@ -61,6 +61,9 @@ jobs:
           pip install dist/*.tar.gz
           saw --help
           saw scan --help
+          saw --version
+          stayawake --version
+          saw-mcp < /dev/null
           stayawake-health-check --help
 
       - name: Resolve app dependencies in a clean venv (for audit + SBOM)
@@ -161,9 +164,10 @@ jobs:
         run: |
           import glob, sys, zipfile
           names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
-          bins = [n for n in names if "/bots/mcp/bin/" in n]
-          print("bundled:", bins)
-          sys.exit(0 if bins else "the Rust toolchain was missing on this runner")
+          scripts = {n.rsplit("/", 1)[-1].removesuffix(".exe") for n in names if ".data/scripts/" in n}
+          missing = {"saw", "saw-git-standin", "saw-mcp"} - scripts
+          print("bundled:", sorted(scripts))
+          sys.exit(f"the wheel is missing {sorted(missing)}" if missing else 0)
       - name: Fail if the wheel is not tagged for its platform
         if: matrix.wheel_plat != ''
         shell: python
@@ -211,7 +215,9 @@ jobs:
               "$PY" -m build --wheel
               "$PY" -m wheel tags --platform-tag manylinux_2_28_${{ matrix.arch }} --remove dist/*.whl
               "$PY" -m twine check --strict dist/*.whl
-              test -n "$(unzip -l dist/*.whl | grep bots/mcp/bin/ || true)"
+              for program in saw saw-git-standin saw-mcp; do
+                unzip -l dist/*.whl | grep "\.data/scripts/$program\$" > /dev/null
+              done
             '
       - name: Upload the wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
