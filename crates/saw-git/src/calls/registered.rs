@@ -260,7 +260,7 @@ registered! {
     /// Fetch one branch of an address into its remote-tracking ref, in a copy saw owns.
     FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
     /// Write one commit to a patch `git am` takes.
-    FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("-1"), Value(ObjectId), Fixed("--stdout")]);
+    FORMAT_PATCH_ONE = saw_owned("format-patch", &[Fixed("--stdout"), Fixed("-1"), Value(ObjectId), Fixed("--")]);
     /// List the operator's global settings.
     CONFIG_GLOBAL_LIST = operator_config("config", &[Fixed("--global"), Fixed("--list"), Fixed("-z")]);
     /// Read the folder the operator's global settings name for new repositories' templates.
