@@ -5,11 +5,11 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use saw_git::real_program;
+use saw_git::{is_standin, real_program};
 use saw_platform::env::Environment;
 use saw_platform::files::{identity, FileId, Follow};
 use saw_platform::programs::on_path::file_names;
-use saw_present::standin_messages::not_a_full_path;
+use saw_present::standin_messages::{names_a_standin, not_a_full_path};
 
 #[cfg(windows)]
 use saw_platform::programs::on_path::DEFAULT_PATHEXT;
@@ -23,7 +23,19 @@ pub fn real_saw() -> Option<PathBuf> {
 /// stand-in under any name.
 pub fn real_tool(tool: &str) -> Option<PathBuf> {
     let setting = if tool == "git" { "SAW_REAL_GIT" } else { "SAW_REAL_GH" };
-    placed_program(setting, tool).or_else(|| real_program(tool, Environment::from_process().os_variables()))
+    placed_program(setting, tool)
+        .filter(|placed| !naming_a_standin(setting, tool, placed))
+        .or_else(|| real_program(tool, Environment::from_process().os_variables()))
+}
+
+/// Tell whether a placed program is a git stand-in, named once on stderr when it is.
+fn naming_a_standin(setting: &'static str, program: &str, placed: &Path) -> bool {
+    if !is_standin(placed) {
+        return false;
+    }
+    static SAID: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    say_once(&SAID, setting, || names_a_standin(setting, program));
+    true
 }
 
 /// Read the full path to a program a placer set in a variable, when it names a file. A path that
@@ -39,10 +51,15 @@ fn placed_program(setting: &'static str, program: &str) -> Option<PathBuf> {
 
 fn say_once_not_a_full_path(setting: &'static str, program: &str) {
     static SAID: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
-    let mut said = SAID.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    say_once(&SAID, setting, || not_a_full_path(setting, program));
+}
+
+/// Print a message about a setting on stderr the first time it is said in this process.
+fn say_once(said: &Mutex<Vec<&'static str>>, setting: &'static str, message: impl FnOnce() -> String) {
+    let mut said = said.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if !said.contains(&setting) {
         said.push(setting);
-        eprintln!("{}", not_a_full_path(setting, program));
+        eprintln!("{}", message());
     }
 }
 
