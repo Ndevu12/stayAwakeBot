@@ -105,3 +105,51 @@ pub fn with_mentions(repo: &GitRepo<'_>, questions: &[DeliveryQuestion]) -> Vec<
         })
         .collect()
 }
+
+/// Each added file mapped to the ids of every delivery that added it.
+pub type AddedBy = BTreeMap<FileVersion, BTreeSet<String>>;
+
+fn version_of(file: &ArrivedFile) -> FileVersion {
+    (file.path.clone(), file.blob.clone())
+}
+
+/// Build the questions earlier runs recorded and nobody answered, noting every delivery of each file and the files already put.
+pub fn from_records(recorded: &[DeliveryQuestion], excluded: &BTreeSet<SurrogateText>, seen: &mut BTreeSet<FileVersion>, added_by: &mut AddedBy) -> Vec<DeliveryQuestion> {
+    let mut out = Vec::new();
+    for question in recorded {
+        for file in question.files.iter().filter(|file| !excluded.contains(&file.path)) {
+            added_by.entry(version_of(file)).or_default().extend(question.forms());
+        }
+        let fresh: Vec<ArrivedFile> = question.files.iter().filter(|file| !excluded.contains(&file.path) && !seen.contains(&version_of(file))).cloned().collect();
+        if !fresh.is_empty() {
+            seen.extend(fresh.iter().map(version_of));
+            out.push(DeliveryQuestion { files: fresh, ..question.clone() });
+        }
+    }
+    out
+}
+
+/// Select the earlier decisions that answer a file of a delivery this run knows.
+pub fn standing(decided: &[Decision], added_by: &AddedBy) -> BTreeMap<FileVersion, Decision> {
+    decided
+        .iter()
+        .filter(|decision| added_by.get(&(decision.path.clone(), decision.blob.clone())).is_some_and(|known| decision.forms.iter().any(|form| known.contains(form))))
+        .map(|decision| ((decision.path.clone(), decision.blob.clone()), decision.clone()))
+        .collect()
+}
+
+/// Leave the decided files out of the questions, dropping a question left with none.
+pub fn without(questions: Vec<DeliveryQuestion>, decided: &BTreeMap<FileVersion, Decision>) -> Vec<DeliveryQuestion> {
+    questions
+        .into_iter()
+        .filter_map(|question| {
+            let files: Vec<ArrivedFile> = question.files.iter().filter(|file| !decided.contains_key(&version_of(file))).cloned().collect();
+            (!files.is_empty()).then(|| DeliveryQuestion { files, ..question })
+        })
+        .collect()
+}
+
+/// Keep in each recorded question only the files the operator has not kept.
+pub fn still_to_ask(recorded: &[DeliveryQuestion], kept: &BTreeSet<FileVersion>) -> Vec<DeliveryQuestion> {
+    recorded.iter().map(|question| DeliveryQuestion { files: question.files.iter().filter(|file| !kept.contains(&version_of(file))).cloned().collect(), ..question.clone() }).collect()
+}

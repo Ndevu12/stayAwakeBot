@@ -3,6 +3,7 @@
 pub mod arrival_decisions;
 pub mod arrival_questions;
 pub mod arrival_record;
+mod arrivals_asked;
 mod arrivals_beside;
 mod arrivals_taken_out;
 mod arrivals_for_fix;
