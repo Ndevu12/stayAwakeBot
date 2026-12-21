@@ -3,16 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use saw_git::calls::{LS_TREE_ALL, REV_LIST_STASH, REV_PARSE_QUIETLY, SYMBOLIC_REF_BRANCH};
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::{commit_named, is_ancestor};
 use saw_git::history_tips::refs_in;
 use saw_git::own_view::OwnView;
-use saw_git::working_tree::listed_entries::{Entries, Entry, entries_of, path_key};
-use saw_git::{Call, Git, Request};
-use saw_platform::programs::Finished;
+use saw_git::Git;
+use saw_git::working_tree::checkout_refs::{current_branch as branch_checked_out, stash_entries};
+use saw_git::working_tree::listed_entries::{Entries, Entry, path_key, tree_entries};
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::program_text::{decoded_text, split_lines};
 
 use super::verdict::{History, HistoryHold, HoldPlace, Remedy};
 use crate::remediation::live::StoredContent;
@@ -50,10 +48,6 @@ struct Place<'a> {
 }
 
 impl Place<'_> {
-    fn run(&self, call: Call) -> Result<Finished, Unanswered> {
-        self.git.run(&Request::new(Some(self.repo), call)).map_err(|_| Unanswered("git could not run".to_string()))
-    }
-
     fn history(&self) -> GitRepo<'_> {
         GitRepo::new(self.repo, self.git, None)
     }
@@ -92,12 +86,11 @@ fn holds(place: &Place<'_>, paths: &[SurrogateText], baseref: &str, judge: &dyn 
 /// Name the paths whose entries in a stored version the judge confirms.
 fn held_at(place: &Place<'_>, treeish: &str, paths: &[SurrogateText], judge: &dyn StoredJudge) -> Result<Vec<SurrogateText>, Unanswered> {
     let key = path_key(place.git, place.repo);
-    let listed = place.run(LS_TREE_ALL.with(&[treeish])).ok().filter(Finished::succeeded);
-    let Some(listed) = listed else {
+    let Some(listed) = tree_entries(place.git, place.repo, treeish) else {
         return Err(Unanswered("git could not list the files of a stored version".to_string()));
     };
     let mut found = Entries::new();
-    for (path, entries) in entries_of(&listed.stdout, false) {
+    for (path, entries) in listed {
         found.entry(key(&path)).or_default().extend(entries);
     }
     let mut held = Vec::new();
@@ -115,8 +108,8 @@ fn held_at(place: &Place<'_>, treeish: &str, paths: &[SurrogateText], judge: &dy
 
 /// Tell whether a revision names a commit, giving its id.
 fn commit_of(place: &Place<'_>, revision: &str) -> Result<Option<String>, Unanswered> {
-    let done = place.run(REV_PARSE_QUIETLY.with(&[&format!("{revision}^{{commit}}")]))?;
-    Ok(done.succeeded().then(|| decoded_text(&done.stdout).trim().to_string()))
+    let commit = commit_named(&place.history(), revision);
+    Ok((!commit.is_empty()).then_some(commit))
 }
 
 /// Choose the pull request when the base reaches a commit, an amend when it does not, naming the commit as given when git cannot tell.
@@ -138,8 +131,7 @@ fn on_a_remote(place: &Place<'_>, commit: &str) -> bool {
 }
 
 fn current_branch(place: &Place<'_>) -> Result<String, Unanswered> {
-    let done = place.run(SYMBOLIC_REF_BRANCH.call())?;
-    Ok(if done.succeeded() { decoded_text(&done.stdout).trim().to_string() } else { String::new() })
+    branch_checked_out(place.git, place.repo).ok_or_else(|| Unanswered("git could not run".to_string()))
 }
 
 fn at_head(place: &Place<'_>, paths: &[SurrogateText], baseref: &str, judge: &dyn StoredJudge) -> Result<Vec<HistoryHold>, Unanswered> {
@@ -203,15 +195,9 @@ fn on_branches(place: &Place<'_>, paths: &[SurrogateText], baseref: &str, judge:
 }
 
 fn in_stash(place: &Place<'_>, paths: &[SurrogateText], judge: &dyn StoredJudge) -> Result<Vec<HistoryHold>, Unanswered> {
-    if !place.run(REV_PARSE_QUIETLY.with(&["refs/stash"]))?.succeeded() {
-        return Ok(Vec::new());
-    }
-    let listing = place.run(REV_LIST_STASH.call())?;
-    if !listing.succeeded() {
-        return Err(Unanswered("could not list the stash".to_string()));
-    }
+    let listed = stash_entries(place.git, place.repo).ok_or_else(|| Unanswered("could not list the stash".to_string()))?;
     let mut holds = Vec::new();
-    for (index, commit) in split_lines(&decoded_text(&listing.stdout)).into_iter().map(str::trim).filter(|line| !line.is_empty()).enumerate() {
+    for (index, commit) in listed.iter().map(String::as_str).enumerate() {
         let mut held: BTreeSet<SurrogateText> = BTreeSet::new();
         for part in [commit.to_string(), format!("{commit}^2"), format!("{commit}^3")] {
             if part != commit && commit_of(place, &part)?.is_none() {

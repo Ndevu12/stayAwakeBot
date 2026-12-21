@@ -86,7 +86,12 @@ pub fn index_entries(git: &Git, repo: &Path) -> Option<Entries> {
 
 /// List the current commit's entries, None when git failed.
 pub fn head_entries(git: &Git, repo: &Path) -> Option<Entries> {
-    output(git, repo, LS_TREE_ALL.with(&["HEAD"]), None).map(|out| entries_of(&out, false))
+    tree_entries(git, repo, "HEAD")
+}
+
+/// List every entry a commit or tree stores, None when git failed.
+pub fn tree_entries(git: &Git, repo: &Path, treeish: &str) -> Option<Entries> {
+    output(git, repo, LS_TREE_ALL.with(&[treeish]), None).map(|out| entries_of(&out, false))
 }
 
 /// List the index's raw listing, None when git failed.
