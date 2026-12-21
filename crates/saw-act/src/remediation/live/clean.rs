@@ -16,10 +16,10 @@ pub fn clean(root: &Path, findings: &[Finding], markers: &GitignoreMarkers, judg
     if changes.is_empty() {
         return Ok(result);
     }
-    let condemned = |path: &str| still_condemned(root, path, judge).to_string();
+    let condemned = |path: &SurrogateText| still_condemned(root, path, judge).to_string();
     let applying = Applying { root, rollback: None, gitignore_markers: markers, condemned: Some(&condemned) };
     let mut skipped = Vec::new();
-    let applied = applying.apply(&changes, &mut |path, reason| skipped.push((SurrogateText::from(path), reason.to_string())))?;
+    let applied = applying.apply(&changes, &mut |path, reason| skipped.push((path.clone(), reason.to_string())))?;
     for (path, reason) in skipped {
         match reason.as_str() {
             ABSENT => result.absent.push(path),
@@ -29,9 +29,9 @@ pub fn clean(root: &Path, findings: &[Finding], markers: &GitignoreMarkers, judg
     }
     for change in applied {
         if change.action == ChangeAction::Remove {
-            result.removed.push(SurrogateText::from(change.path));
+            result.removed.push(change.path);
         } else {
-            result.stripped.push(SurrogateText::from(change.path));
+            result.stripped.push(change.path);
         }
     }
     Ok(result)
