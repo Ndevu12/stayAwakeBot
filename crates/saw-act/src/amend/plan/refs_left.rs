@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
-use saw_git::LOCAL_TIMEOUT;
 use saw_git::history_tips::branches::listed_branch_refs;
 use saw_git::history_tips::history_tips;
 use saw_git::write::amend::{checkout_holding, is_dirty};
@@ -67,10 +66,10 @@ pub fn refs_still_reaching(repo: &PlanRepo<'_>, oids: &BTreeSet<String>, clean_t
     if everything.as_ref().is_some_and(|reached| reached.is_disjoint(oids)) {
         return (Vec::new(), unsure);
     }
-    let deadline = everything.is_none().then(|| Instant::now() + LOCAL_TIMEOUT);
+    let deadline = everything.is_none().then(|| Instant::now() + repo.ref_walk_time);
     let mut holding = BTreeSet::new();
     for (at, (name, sha)) in candidates.iter().enumerate() {
-        if deadline.is_some_and(|deadline| Instant::now() > deadline) {
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             unsure.push(format!("{} more refs", candidates.len() - at));
             break;
         }

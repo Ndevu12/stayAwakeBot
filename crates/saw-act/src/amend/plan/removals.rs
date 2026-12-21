@@ -10,8 +10,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{Holders, PlanRepo, Scheduled, Stop};
 use crate::amend::history::stored_entry;
-use crate::remediation::delivery::history_of;
-use saw_git::history::GitRepo;
+use crate::remediation::delivery::history_within;
 
 /// The whole-file versions to take out: each path's blob, the commits that hold it, and those commits by path.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,7 +45,7 @@ pub fn register_removal(repo: &PlanRepo<'_>, path: &SurrogateText, removals: &mu
 /// Schedule a path to be dropped wherever history holds it at one blob, only from the commit that
 /// delivered it and the commits after it when its ids are given.
 pub fn register_blob_removal(repo: &PlanRepo<'_>, path: &SurrogateText, oid: &str, removals: &mut Removals, delivered_in: &[String]) -> Result<Scheduled, Stop> {
-    let Some((_holders, mut foreign)) = foreign_history(repo.objects, path, oid)? else { return Ok(Scheduled::TooLarge) };
+    let Some((_holders, mut foreign)) = foreign_history(repo, path, oid)? else { return Ok(Scheduled::TooLarge) };
     if !delivered_in.is_empty() {
         foreign = after_delivery(repo, path, foreign, delivered_in)?;
     }
@@ -85,8 +84,9 @@ pub fn after_delivery(repo: &PlanRepo<'_>, path: &SurrogateText, holders: Vec<St
 
 /// Walk a path's history on every branch into the commits that hold it and those holding exactly
 /// one blob, None when the history is too long to walk.
-pub fn foreign_history(objects: &GitRepo<'_>, path: &SurrogateText, oid: &str) -> Result<Option<(Vec<String>, Vec<String>)>, Unread> {
-    let Some(changed) = history_of(objects, path, Walk::EveryBranch)? else { return Ok(None) };
+pub fn foreign_history(repo: &PlanRepo<'_>, path: &SurrogateText, oid: &str) -> Result<Option<(Vec<String>, Vec<String>)>, Unread> {
+    let objects = repo.objects;
+    let Some(changed) = history_within(objects, path, Walk::EveryBranch, repo.most_path_commits)? else { return Ok(None) };
     let (mut holders, mut foreign) = (Vec::new(), Vec::new());
     for sha in changed {
         let Some(entry) = stored_entry(objects, &sha, path)? else { continue };

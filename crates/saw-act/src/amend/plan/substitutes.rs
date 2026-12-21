@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use saw_git::history::GitRepo;
 use saw_git::history::reads::{Entry, ObjectReads};
 use saw_git::merge::Unread;
 use saw_git::working_tree::saved_branch::store_blob;
@@ -10,7 +9,6 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{Holders, PlanRepo, Scheduled, Survives, foreign_history, short};
 use crate::amend::history::stored_entry;
-use crate::remediation::delivery::MAX_PATH_HISTORY;
 use crate::remediation::oracle::ContentJudge;
 
 /// The versions put back: each path's carrying blob with the entry that replaces it, and the commits that hold it.
@@ -29,12 +27,13 @@ pub struct CleanAncestor {
 }
 
 /// Search a path's first-parent history, newest first, for the closest version that differs from HEAD and carries no payload.
-pub fn clean_ancestor(objects: &GitRepo<'_>, path: &SurrogateText, survives: Survives<'_>) -> Result<Option<CleanAncestor>, Unread> {
+pub fn clean_ancestor(repo: &PlanRepo<'_>, path: &SurrogateText, survives: Survives<'_>) -> Result<Option<CleanAncestor>, Unread> {
+    let objects = repo.objects;
     let head = stored_entry(objects, "HEAD", path)?.map(|entry| entry.oid);
     let changed = objects
-        .first_parent_commits_of(path, MAX_PATH_HISTORY)
+        .first_parent_commits_of(path, repo.most_path_commits)
         .ok_or_else(|| Unread(format!("every copy of {}", path.with_surrogates_replaced())))?;
-    if changed.len() >= MAX_PATH_HISTORY {
+    if changed.len() >= repo.most_path_commits {
         return Ok(None);
     }
     for sha in changed {
@@ -50,9 +49,9 @@ pub fn clean_ancestor(objects: &GitRepo<'_>, path: &SurrogateText, survives: Sur
 }
 
 /// Schedule an entry to be put back wherever history holds a path at the blob it has at `treeish`, recording those commits in `holders` when given.
-pub fn register_substitute(objects: &GitRepo<'_>, path: &SurrogateText, entry: Entry, substitutes: &mut Substitutes, treeish: &str, holders: Option<&mut Holders>) -> Result<Scheduled, Unread> {
-    let Some(current) = stored_entry(objects, treeish, path)? else { return Ok(Scheduled::Done) };
-    let Some((_holders, foreign)) = foreign_history(objects, path, &current.oid)? else { return Ok(Scheduled::TooLarge) };
+pub fn register_substitute(repo: &PlanRepo<'_>, path: &SurrogateText, entry: Entry, substitutes: &mut Substitutes, treeish: &str, holders: Option<&mut Holders>) -> Result<Scheduled, Unread> {
+    let Some(current) = stored_entry(repo.objects, treeish, path)? else { return Ok(Scheduled::Done) };
+    let Some((_holders, foreign)) = foreign_history(repo, path, &current.oid)? else { return Ok(Scheduled::TooLarge) };
     if foreign.is_empty() {
         return Ok(Scheduled::Done);
     }
@@ -71,5 +70,5 @@ pub fn register_supply(repo: &PlanRepo<'_>, path: &SurrogateText, content: &[u8]
     }
     let Some(current) = stored_entry(repo.objects, "HEAD", path)? else { return Ok(Scheduled::Done) };
     let Some(blob) = store_blob(repo.git, repo.repo, content.to_vec()) else { return Ok(Scheduled::Unwritable) };
-    register_substitute(repo.objects, path, Entry { mode: current.mode, oid: blob }, substitutes, "HEAD", holders)
+    register_substitute(repo, path, Entry { mode: current.mode, oid: blob }, substitutes, "HEAD", holders)
 }

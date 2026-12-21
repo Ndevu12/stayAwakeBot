@@ -393,6 +393,72 @@ class AmendRepairPlanMatchesMain(GitSandbox):
             self.same({"op": "refs_still_reaching", "repo": str(repo), "oids": oids, "clean_tips": clean},
                       {"holding": holding, "unsure": unsure})
 
+    def test_a_history_past_the_walk_bound_is_too_large(self):
+        repo, ids = self.build()
+        bound = {"most_path_commits": 2}
+        with mock.patch.object(delivery, "MAX_PATH_HISTORY", 2):
+            for path in ("keep.js", "evil.txt"):
+                remove, shas, holders = {}, set(), {}
+                outcome = scheduled(lambda: amend._register_removal(repo, path, remove, shas, holders, "HEAD"))
+                self.same({"op": "register_removal", "repo": str(repo), "path": path, "treeish": "HEAD", **bound},
+                          {"outcome": outcome, "removals": {"blobs": remove, "commits": sorted(shas),
+                                                            "holders": {p: sorted(h) for p, h in holders.items()}}})
+                purge, purge_shas, purge_holders = set(), set(), {}
+                outcome = scheduled(lambda: amend._register_purge(repo, path, purge, purge_shas, self.survives(repo), purge_holders))
+                self.same({"op": "register_purge", "repo": str(repo), "path": path, **bound},
+                          {"outcome": outcome, "purges": {"paths": sorted(purge), "commits": sorted(purge_shas)},
+                           "holders": {p: sorted(h) for p, h in purge_holders.items()}})
+                substitute, sub_shas, sub_holders = {}, set(), {}
+                outcome = scheduled(lambda: amend._register_substitute(repo, path, ("100644", ids["clean2"]), substitute, sub_shas,
+                                                                       "HEAD", sub_holders))
+                self.same({"op": "register_substitute", "repo": str(repo), "path": path, "treeish": "HEAD", "oid": ids["clean2"], **bound},
+                          {"outcome": outcome, "substitutes": {"by_path": {p: [o, list(e)] for p, (o, e) in substitute.items()},
+                                                               "commits": sorted(sub_shas)},
+                           "holders": {p: sorted(h) for p, h in sub_holders.items()}})
+                found = scheduled(lambda: amend._clean_ancestor(repo, path, self.survives(repo)))
+                self.same({"op": "clean_ancestor", "repo": str(repo), "path": path, **bound},
+                          [list(found[0]), found[1], found[2]] if isinstance(found, tuple) else found)
+                self.same({"op": "carrying_commits", "repo": str(repo), "path": path, **bound},
+                          scheduled(lambda: amend._carrying_commits(repo, path, lambda text: MARK in text)))
+            remove, shas, holders, purge, purge_shas = {}, set(), {}, set(), set()
+            outcome = scheduled(lambda: amend._register_blob_removal(repo, "keep.js", ids["keep2"], remove, shas, holders, (ids["D"],)))
+            self.assertEqual(outcome, "too-large")
+            self.same({"op": "register_blob_removal", "repo": str(repo), "path": "keep.js", "oid": ids["keep2"],
+                       "delivered_in": [ids["D"]], **bound},
+                      {"outcome": outcome, "removals": {"blobs": remove, "commits": sorted(shas), "holders": {}}})
+            unread, deliveries = [], {}
+            amend._add_version_carriers(repo, {"keep.js": {ids["keep2"]}, "evil.txt": {ids["evil"]}}, deliveries, unread)
+            self.assertIn("every copy of keep.js", unread)
+            self.same({"op": "add_version_carriers", "repo": str(repo), "proven": {"keep.js": [ids["keep2"]], "evil.txt": [ids["evil"]]},
+                       **bound}, [[c, list(ps)] for c, ps in deliveries.items()], unread)
+
+    def test_supplied_content_git_cannot_store_is_unwritable(self):
+        repo, _ids = self.build()
+        folders = [Path(at) for at, _dirs, _files in os.walk(repo / ".git" / "objects")]
+        for folder in folders:
+            folder.chmod(0o555)
+        self.addCleanup(lambda: [folder.chmod(0o755) for folder in folders])
+        confirms, matchers = self.patched()
+        substitute, shas, holders = {}, set(), {}
+        with confirms, matchers:
+            outcome = scheduled(lambda: amend._register_supply(repo, "keep.js", b"const a = 4;\n", substitute, shas, None, None, None, holders))
+        self.assertEqual(outcome, "unwritable")
+        self.same({"op": "register_supply", "repo": str(repo), "path": "keep.js", "content": "const a = 4;\n"},
+                  {"outcome": outcome, "substitutes": {"by_path": {}, "commits": []}, "holders": {}})
+
+    def test_a_spent_ref_walk_names_the_refs_left_unread(self):
+        repo, ids = self.build()
+        tree = self.git(repo, "rev-parse", "HEAD^{tree}")
+        lost = self.git(repo, "commit-tree", "-p", ids["N"], "-m", "lost", tree)
+        self.git(repo, "update-ref", "refs/heads/lost", lost)
+        (repo / ".git" / "objects" / lost[:2] / lost[2:]).unlink()
+        for spent in (False, True):
+            with mock.patch.object(amend, "LOCAL_TIMEOUT", -1 if spent else amend.LOCAL_TIMEOUT):
+                holding, unsure = amend._refs_still_reaching(repo, {ids["tagged"]}, [ids["N"]])
+            self.assertTrue(any("more refs" in subject for subject in unsure) == spent and unsure)
+            self.same({"op": "refs_still_reaching", "repo": str(repo), "oids": [ids["tagged"]], "clean_tips": [ids["N"]],
+                       "ref_walk_spent": spent}, {"holding": holding, "unsure": unsure})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -68,7 +68,7 @@ fn commit(git: &Git, repo: &Path, name: &str, files: &[(&str, &str)]) -> String 
 fn with_plan<T>(git: &Git, repo: &Path, check: impl FnOnce(&PlanRepo<'_>, &dyn Fn(&str, &SurrogateText) -> Option<String>) -> T) -> T {
     let objects = GitRepo::new(repo, git, None);
     let view = OwnView::new(git, None, repo);
-    let plan = PlanRepo { git, repo, objects: &objects, view: &view };
+    let plan = PlanRepo::new(git, repo, &objects, &view);
     let survives = |commit: &str, path: &SurrogateText| -> Option<String> {
         let text = objects.entry_at(commit, path).flatten().and_then(|entry| objects.blob_text(&entry.oid));
         text.is_some_and(|text| text.contains(&mark())).then(|| "carries".to_string())
@@ -127,10 +127,10 @@ fn a_carrying_file_is_purged_and_its_clean_ancestor_put_back() {
     let mut purges = Purges::default();
     let mut substitutes = Substitutes::default();
     with_plan(&git, &repo, |plan, survives| {
-        assert_eq!(register_purge(plan.objects, &path("keep.js"), &mut purges, survives, None), Ok(Scheduled::Done));
-        let ancestor = clean_ancestor(plan.objects, &path("keep.js"), survives).unwrap().unwrap();
+        assert_eq!(register_purge(plan, &path("keep.js"), &mut purges, survives, None), Ok(Scheduled::Done));
+        let ancestor = clean_ancestor(plan, &path("keep.js"), survives).unwrap().unwrap();
         assert_eq!(ancestor.commit, clean);
-        assert_eq!(register_substitute(plan.objects, &path("keep.js"), ancestor.entry, &mut substitutes, "HEAD", None), Ok(Scheduled::Done));
+        assert_eq!(register_substitute(plan, &path("keep.js"), ancestor.entry, &mut substitutes, "HEAD", None), Ok(Scheduled::Done));
     });
     assert_eq!(purges.commits, BTreeSet::from([carrying.clone()]));
     assert_eq!(substitutes.commits, BTreeSet::from([carrying]));
@@ -188,4 +188,21 @@ fn a_checkout_of_the_branch_with_changes_is_in_the_way() {
     let found = with_plan(&git, &repo, |plan, _| (checkout_in_the_way(plan, &scratch, "feature"), checkout_in_the_way(plan, &scratch, "main")));
     assert_eq!(found.0.get("feature").map(|reason| (reason.cause, reason.detail.clone())), Some((Cause::WorkingTreeNotClean, "feature".to_string())));
     assert!(found.1.is_empty());
+}
+
+#[test]
+fn a_history_past_the_walk_bound_is_too_large_to_purge() {
+    let isolated = Isolated::new("plan-too-large").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git);
+    commit(&git, &repo, "A", &[("keep.js", "const a = 1;\n")]);
+    commit(&git, &repo, "B", &[("keep.js", &payload("keep"))]);
+    let objects = GitRepo::new(&repo, &git, None);
+    let view = OwnView::new(&git, None, &repo);
+    let mut plan = PlanRepo::new(&git, &repo, &objects, &view);
+    plan.most_path_commits = 2;
+    let survives = |_: &str, _: &SurrogateText| Some("carries".to_string());
+    let mut purges = Purges::default();
+    assert_eq!(register_purge(&plan, &path("keep.js"), &mut purges, &survives, None), Ok(Scheduled::TooLarge));
+    assert!(purges.paths.is_empty() && clean_ancestor(&plan, &path("keep.js"), &survives).unwrap().is_none());
 }

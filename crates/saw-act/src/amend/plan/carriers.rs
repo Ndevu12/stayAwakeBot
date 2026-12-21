@@ -10,7 +10,7 @@ use saw_git::merge::Unread;
 use saw_git::pushed::CommitWithParents;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::{Survives, foreign_history, short};
+use super::{PlanRepo, Survives, foreign_history, short};
 use crate::amend::history::{Version, naming_unread, stored_entry};
 use crate::remediation::delivery::{Ordered, add_first_carriers, first_carriers};
 use crate::remediation::oracle::could_not_judge;
@@ -112,14 +112,14 @@ pub fn confirmed_deliveries(objects: &GitRepo<'_>, infected: &Ordered<SurrogateT
 
 /// Add the commits that first bring in each confirmed version to the deliveries, naming in `unread` a
 /// path whose history is too long to walk or that git could not read.
-pub fn add_version_carriers(objects: &GitRepo<'_>, proven: &BTreeMap<SurrogateText, BTreeSet<String>>, deliveries: &mut Ordered<SurrogateText>, unread: &mut Vec<String>) {
+pub fn add_version_carriers(repo: &PlanRepo<'_>, proven: &BTreeMap<SurrogateText, BTreeSet<String>>, deliveries: &mut Ordered<SurrogateText>, unread: &mut Vec<String>) {
     for (path, oids) in proven {
         for oid in oids {
             let walked = naming_unread(unread, || {
-                foreign_history(objects, path, oid)?.ok_or_else(|| Unread(format!("every copy of {}", path.with_surrogates_replaced())))
+                foreign_history(repo, path, oid)?.ok_or_else(|| Unread(format!("every copy of {}", path.with_surrogates_replaced())))
             });
             if let Some((_holders, foreign)) = walked {
-                add_first_carriers(objects, &BTreeMap::from([(path.clone(), foreign)]), deliveries, unread);
+                add_first_carriers(repo.objects, &BTreeMap::from([(path.clone(), foreign)]), deliveries, unread);
             }
         }
     }

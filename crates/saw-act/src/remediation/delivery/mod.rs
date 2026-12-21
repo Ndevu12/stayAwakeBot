@@ -15,5 +15,5 @@ pub use merge_sweeps::{
     MergeSweeps, UNREAD, UNRESOLVED, confirmed_commits, confirmed_for_removal, delivery_subtree, sweep_merges, swept_by,
 };
 pub use ordered::Ordered;
-pub use path_history::{MAX_PATH_HISTORY, came_after, commits_carrying, history_of};
+pub use path_history::{MAX_PATH_HISTORY, came_after, commits_carrying, commits_carrying_within, history_of, history_within};
 pub use saw_git::merge::Unread;

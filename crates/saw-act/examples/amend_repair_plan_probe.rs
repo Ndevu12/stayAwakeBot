@@ -58,7 +58,14 @@ fn answered(git: &Git, request: &Value) -> Value {
     let repo_path = PathBuf::from(text(request, "repo"));
     let objects = GitRepo::new(&repo_path, git, None);
     let view = OwnView::new(git, None, &repo_path);
-    let repo = PlanRepo { git, repo: &repo_path, objects: &objects, view: &view };
+    let mut repo = PlanRepo::new(git, &repo_path, &objects, &view);
+    if let Some(most) = request["most_path_commits"].as_u64() {
+        repo.most_path_commits = most as usize;
+    }
+    if request["ref_walk_spent"].as_bool() == Some(true) {
+        repo.ref_walk_time = std::time::Duration::ZERO;
+    }
+    let repo = repo;
     let mark = text(request, "mark");
     let mut triggers = strings(&request["triggers"]);
     triggers.push(mark.clone());
@@ -124,10 +131,10 @@ fn answered(git: &Git, request: &Value) -> Value {
             let found = checkout_in_the_way(&repo, &scratch, &text(request, "name"));
             json!(found.iter().map(|(name, reason)| (name.clone(), json!([reason.cause.name(), reason.detail]))).collect::<BTreeMap<_, _>>())
         }
-        "purge_carriers" => json!(given(purge_carriers(&objects, &path, &survives))),
+        "purge_carriers" => json!(given(purge_carriers(&repo, &path, &survives))),
         "register_purge" => {
             let (mut purges, mut held) = (Purges::default(), BTreeMap::new());
-            let outcome = register_purge(&objects, &path, &mut purges, &survives, Some(&mut held)).map_err(Stop::from);
+            let outcome = register_purge(&repo, &path, &mut purges, &survives, Some(&mut held)).map_err(Stop::from);
             json!({"outcome": scheduled(outcome), "purges": purges_shown(&purges), "holders": holders_shown(&held)})
         }
         "register_merge_file_removal" => {
@@ -144,11 +151,11 @@ fn answered(git: &Git, request: &Value) -> Value {
             let outcome = register_operator_removal(&repo, &path, &mut removals, &mut purges, &survives, &treeish, Some(&mut held));
             json!({"outcome": scheduled(outcome), "removals": removals_shown(&removals), "purges": purges_shown(&purges), "holders": holders_shown(&held)})
         }
-        "clean_ancestor" => json!(given(clean_ancestor(&objects, &path, &survives).map(|found| found.map(|found| json!([[found.entry.mode, found.entry.oid], found.short, found.commit]))))),
+        "clean_ancestor" => json!(given(clean_ancestor(&repo, &path, &survives).map(|found| found.map(|found| json!([[found.entry.mode, found.entry.oid], found.short, found.commit]))))),
         "register_substitute" => {
             let (mut substitutes, mut held) = (Substitutes::default(), BTreeMap::new());
             let entry = Entry { mode: "100644".into(), oid: text(request, "oid") };
-            let outcome = register_substitute(&objects, &path, entry, &mut substitutes, &treeish, Some(&mut held)).map_err(Stop::from);
+            let outcome = register_substitute(&repo, &path, entry, &mut substitutes, &treeish, Some(&mut held)).map_err(Stop::from);
             json!({"outcome": scheduled(outcome), "substitutes": substitutes_shown(&substitutes), "holders": holders_shown(&held)})
         }
         "register_supply" => {
@@ -158,24 +165,24 @@ fn answered(git: &Git, request: &Value) -> Value {
         }
         "unhandled_items" => {
             let survives: Option<&dyn Fn(&str, &SurrogateText) -> Option<String>> = request["survives"].as_bool().unwrap_or(false).then_some(&survives);
-            items(&unhandled_items(&objects, &findings, &paths(&request["unhandled"]).into_iter().collect(), survives, &mut unread))
+            items(&unhandled_items(&repo, &findings, &paths(&request["unhandled"]).into_iter().collect(), survives, &mut unread))
         }
         "path_items" => items(&path_items(&objects, &paths(&request["paths"]), &treeish, &text(request, "introduced_by"), &mut unread, &text(request, "commit"))),
         "uncertain_items" => {
             let origin = Origin { commit: text(request, "origin_commit"), payloads: paths(&request["origin_payloads"]), unread: request["origin_unread"].as_bool().unwrap_or(false) };
             items(&uncertain_items(&objects, &findings, &paths(&request["taken"]).into_iter().collect(), &|_path| origin.clone(), &mut unread))
         }
-        "carrying_commits" => json!(given(carrying_commits(&objects, &path, &carries))),
+        "carrying_commits" => json!(given(carrying_commits(&repo, &path, &carries))),
         "confirmed_deliveries" => {
             let infected: Ordered<SurrogateText> = graph(&request["infected"]).into_iter().map(|(sha, listed)| (sha, listed.iter().map(SurrogateText::from).collect())).collect();
             holders_shown(&confirmed_deliveries(&objects, &infected, &survives, &mut unread))
         }
         "add_version_carriers" => {
             let mut deliveries: Ordered<SurrogateText> = Vec::new();
-            add_version_carriers(&objects, &holders(&request["proven"]), &mut deliveries, &mut unread);
+            add_version_carriers(&repo, &holders(&request["proven"]), &mut deliveries, &mut unread);
             json!(deliveries.iter().map(|(sha, listed)| json!([sha, shown(listed)])).collect::<Vec<_>>())
         }
-        "foreign_history" => json!(given(foreign_history(&objects, &path, &text(request, "oid")))),
+        "foreign_history" => json!(given(foreign_history(&repo, &path, &text(request, "oid")))),
         "path_at" => json!(path_at(&objects, &treeish, &path)),
         "branches_left" => {
             let check = |reference: &str, path: &SurrogateText| carries_in(&objects, reference, path, &carries);

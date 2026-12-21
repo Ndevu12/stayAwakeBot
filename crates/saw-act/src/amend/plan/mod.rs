@@ -11,12 +11,15 @@ mod substitutes;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use saw_git::Git;
+use saw_git::{Git, LOCAL_TIMEOUT};
 use saw_git::history::GitRepo;
 use saw_git::merge::Unread;
 use saw_git::own_view::OwnView;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+
+use crate::remediation::delivery::MAX_PATH_HISTORY;
 
 pub use super::history::Repair;
 pub use carriers::{add_version_carriers, commits_after, confirmed_deliveries, former_paths, holding_a_confirmed_version, only_the_confirmed, path_at, where_held};
@@ -33,12 +36,22 @@ pub type Survives<'s> = &'s dyn Fn(&str, &SurrogateText) -> Option<String>;
 /// Each path with the commits that hold it.
 pub type Holders = BTreeMap<SurrogateText, BTreeSet<String>>;
 
-/// The repository a plan reads: the git handle, its folder, its objects and its own view of its refs.
+/// The repository a plan reads: the git handle, its folder, its objects and its own view of its refs,
+/// with the most commits of one path's history walked and how long the refs are walked one by one.
 pub struct PlanRepo<'a> {
     pub git: &'a Git,
     pub repo: &'a Path,
     pub objects: &'a GitRepo<'a>,
     pub view: &'a OwnView<'a>,
+    pub most_path_commits: usize,
+    pub ref_walk_time: Duration,
+}
+
+impl<'a> PlanRepo<'a> {
+    /// Read a repository within main's bounds.
+    pub fn new(git: &'a Git, repo: &'a Path, objects: &'a GitRepo<'a>, view: &'a OwnView<'a>) -> PlanRepo<'a> {
+        PlanRepo { git, repo, objects, view, most_path_commits: MAX_PATH_HISTORY, ref_walk_time: LOCAL_TIMEOUT }
+    }
 }
 
 /// How an amend reaches the operator and the remote: the push callback, the session credential for

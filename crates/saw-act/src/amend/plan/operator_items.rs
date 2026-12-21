@@ -8,13 +8,14 @@ use saw_model::finding::{Confidence, Finding};
 use saw_model::fix_report::questions::UncertainItem;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::{Survives, clean_ancestor, short};
+use super::{PlanRepo, Survives, clean_ancestor, short};
 use crate::amend::history::{naming_unread, stored_entry};
 use crate::remediation::delivery::Origin;
 
 /// One item per confirmed payload saw could not repair on its own that HEAD holds, offered for removal,
 /// restore of the nearest clean version when `survives` is given and finds one, or replacement.
-pub fn unhandled_items(objects: &GitRepo<'_>, findings: &[Finding], unhandled: &BTreeSet<SurrogateText>, survives: Option<Survives<'_>>, unread: &mut Vec<String>) -> Vec<UncertainItem> {
+pub fn unhandled_items(repo: &PlanRepo<'_>, findings: &[Finding], unhandled: &BTreeSet<SurrogateText>, survives: Option<Survives<'_>>, unread: &mut Vec<String>) -> Vec<UncertainItem> {
+    let objects = repo.objects;
     let mut out = Vec::new();
     let mut seen: BTreeSet<SurrogateText> = BTreeSet::new();
     for finding in findings {
@@ -26,7 +27,7 @@ pub fn unhandled_items(objects: &GitRepo<'_>, findings: &[Finding], unhandled: &
             let Some(entry) = stored_entry(objects, "HEAD", path)? else { return Ok(None) };
             seen.insert(path.clone());
             let restorable = match survives {
-                Some(survives) => clean_ancestor(objects, path, survives)?,
+                Some(survives) => clean_ancestor(repo, path, survives)?,
                 None => None,
             };
             Ok(Some(UncertainItem {
