@@ -6,7 +6,8 @@ mod services;
 
 pub use remote::discard_remote;
 pub use run::run;
-pub(crate) use services::{branch_outcome, pull_request_outcome};
+pub use services::pull_request_outcome;
+pub(crate) use services::branch_outcome;
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;

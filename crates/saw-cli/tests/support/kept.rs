@@ -31,15 +31,18 @@ impl Home {
         let (git, dir) = (real_git(&sandbox), work_folder(&sandbox));
         let log = dir.join("programs.log");
         fs::create_dir_all(dir.join(ONLY_GIT)).unwrap();
+        fs::create_dir_all(dir.join("config").join("gh")).unwrap();
         std::os::unix::fs::symlink(&git, dir.join(ONLY_GIT).join("git")).unwrap();
         fs::write(dir.join(".gitconfig"), "[user]\n\tname = Operator\n\temail = operator@example.invalid\n[init]\n\tdefaultBranch = main\n").unwrap();
         script(&dir.join("fake-saw"), &format!("#!/bin/sh\nprintf '%s\\n' '{RUNS_AS_TYPED}'\n"));
         Home { sandbox, dir, log, git }
     }
 
-    /// Give the variables every git here runs with, the one git first on PATH.
+    /// Give the variables every git here runs with, the one git first on PATH and no sign-in of this machine in reach.
     pub fn variables(&self) -> Vec<(OsString, OsString)> {
         vec![
+            variable("DBUS_SESSION_BUS_ADDRESS", "disabled:"),
+            variable("GH_CONFIG_DIR", self.dir.join("config").join("gh")),
             variable("HOME", &self.dir),
             variable("PATH", format!("{}:{SYSTEM_FOLDERS}", self.dir.join(ONLY_GIT).display())),
             variable("GIT_CONFIG_NOSYSTEM", "1"),

@@ -4,8 +4,16 @@
 
 mod support;
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use saw_act::pull_request::open_fix_pull_requests_refusal;
+use saw_act::remediator::{FixServices, FixVerdict, Grade, Progress, discard_local};
+use saw_cli::commands::discard::pull_request_outcome;
+use saw_git::{Folders, Git};
+use saw_platform::env::Environment;
+use saw_platform::network::loopback_github::{LoopbackGithub, ScriptedAnswer};
+use saw_platform::network::{Fetch, NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 use support::kept::Home;
 use support::{run_in, Output};
@@ -64,10 +72,123 @@ fn a_discard_that_names_neither_the_branch_nor_the_pull_request_touches_nothing(
 }
 
 #[test]
-fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
-    let (home, repo) = repository_with_fix_branches("discard-no-origin");
+fn closing_a_pull_request_with_no_sign_in_touches_nothing() {
+    let (home, repo) = repository_with_fix_branches("discard-no-sign-in");
     let done = discard(&home, &repo, &["--pr"]);
     assert!(done.success(), "{}", done.said());
-    assert!(done.said().contains(": no GitHub origin — no PR to discard\n"), "{}", done.said());
+    assert!(done.said().contains("Opening fix pull requests needs you signed in to GitHub: run `saw auth app register`"), "{}", done.said());
+    assert!(done.said().ends_with("\nNo repositories to discard.\n"), "{}", done.said());
     assert_eq!(branches(&home, &repo).len(), 4);
+}
+
+#[test]
+fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
+    let (home, repo) = repository_with_fix_branches("discard-no-origin");
+    let stand_in = LoopbackGithub::start_with_headers(sign_in_accepted()).unwrap();
+    let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
+    let services = SignedIn { home: &home, repo: &repo, fetch: &fetch, git: home_git(&home) };
+    let said = Said::default();
+    let outcomes = discard_local(&services, &said, &[repo.display().to_string()], false, true);
+    assert_eq!(outcomes, ["~/project: no GitHub origin — no PR to discard"], "{}", said.0.borrow());
+    let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
+    assert_eq!(asked, ["GET /user", "GET /rate_limit", "GET /user"]);
+    assert_eq!(branches(&home, &repo).len(), 4);
+}
+
+const TOKEN: &str = "fake-token-for-tests";
+
+/// GitHub's answers to the sign-in check before pull requests are closed.
+fn sign_in_accepted() -> Vec<ScriptedAnswer> {
+    let user = r#"{"login": "your-user"}"#.to_string();
+    vec![(200, Vec::new(), user.clone()), (200, vec![("X-OAuth-Scopes".to_string(), "repo, workflow".to_string())], "{}".into()), (200, Vec::new(), user)]
+}
+
+fn home_git(home: &Home) -> Git {
+    let folders = Folders { empty_hooks: home.sandbox.folder("saw/hooks").unwrap(), neutral: home.sandbox.folder("saw/neutral/dir").unwrap() };
+    Git::new(folders, home.variables().into_iter().collect())
+}
+
+/// What a local discard is told, kept as text.
+#[derive(Default)]
+struct Said(RefCell<String>);
+
+impl Progress for Said {
+    fn enabled(&self) -> bool {
+        false
+    }
+    fn line(&self, text: &str) {
+        self.0.borrow_mut().push_str(&format!("{text}\n"));
+    }
+    fn target(&self, _label: &str, _index: usize, _of: usize) {}
+    fn start(&self, _steps: usize) {}
+}
+
+/// A local discard of one repository, signed in with a token GitHub's stand-in accepts.
+struct SignedIn<'a> {
+    home: &'a Home,
+    repo: &'a Path,
+    fetch: Fetch<'a>,
+    git: Git,
+}
+
+impl FixServices for SignedIn<'_> {
+    type Verdict = Unused;
+
+    fn home(&self) -> PathBuf {
+        self.home.dir.clone()
+    }
+    fn bare_run_targets(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn enclosing_repo_root(&self) -> PathBuf {
+        self.repo.to_path_buf()
+    }
+    fn local_repos(&self, _patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
+        vec![self.repo.to_path_buf()]
+    }
+    fn no_repository_in(&self, _patterns: &[String]) -> String {
+        String::new()
+    }
+    fn resolve_token(&self) -> (Option<String>, Option<String>) {
+        (Some(TOKEN.to_string()), Some("GH_SECURITY_TOKEN".to_string()))
+    }
+    fn preflight(&self, token: Option<&str>) -> Option<String> {
+        open_fix_pull_requests_refusal(self.fetch, token, &Environment::from_os_variables(self.home.variables()))
+    }
+    fn act_token(&self, token: Option<&str>, _source: Option<&str>, _repo: &Path) -> (Option<String>, Option<String>) {
+        (token.map(str::to_string), None)
+    }
+    fn ref_exists(&self, _repo: &Path, _name: &str) -> bool {
+        false
+    }
+    fn attended(&self) -> bool {
+        false
+    }
+    fn prepare_fix(&self, _repo: &Path, _base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<Unused>, String> {
+        Err("a discard prepares no fix".to_string())
+    }
+    fn submit_fix_pr(&self, _repo: &Path, _token: Option<&str>, _base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<Unused>, String> {
+        Err("a discard opens no pull request".to_string())
+    }
+    fn discard_branch(&self, _repo: &Path) -> Result<String, String> {
+        Err("this discard keeps the branches".to_string())
+    }
+    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String> {
+        pull_request_outcome(&self.git, repo, &self.home.dir, token)
+    }
+}
+
+/// The verdict a discard never gives.
+struct Unused;
+
+impl FixVerdict for Unused {
+    fn grade(&self) -> Grade {
+        unreachable!("a discard gives no verdict")
+    }
+    fn acted(&self) -> bool {
+        false
+    }
+    fn render(&self, _attended: bool) -> String {
+        String::new()
+    }
 }
