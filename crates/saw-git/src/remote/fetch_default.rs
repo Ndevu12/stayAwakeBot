@@ -4,36 +4,16 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use saw_platform::programs::Finished;
 use saw_platform::sandbox::scratch::Scratch;
-use saw_utils::program_text::decoded_text;
 
 use super::{HTTPS_VARIABLES, PUSH_TIME_LIMIT, https_settings};
-use crate::calls::{FETCH_ONE_BRANCH, REMOTE_ORIGIN_URL, UPDATE_REFS_IN_A_COPY};
+use super::origin_address::origin_address;
+use crate::calls::{FETCH_ONE_BRANCH, UPDATE_REFS_IN_A_COPY};
 use crate::governed::apply::after_the_index::update_refs;
 use crate::history::deliveries::commit_named;
 use crate::history::{Borrowed, GitRepo};
 use crate::transfer::{Carry, adopt_objects};
 use crate::{Git, Request};
-
-/// Tell whether git may be pointed at an address: HTTPS or SSH, in its URL or its `user@host:path` form.
-fn reachable_address(url: &str) -> bool {
-    if url.starts_with('-') || url.contains('\n') {
-        return false;
-    }
-    if let Some((scheme, _)) = url.split_once("://") {
-        return matches!(scheme.to_ascii_lowercase().as_str(), "https" | "ssh");
-    }
-    let (before, _) = url.split_once(':').unwrap_or_default();
-    !before.is_empty() && before.contains('@') && !before.contains('/')
-}
-
-/// Read the address the `origin` remote names, none when git may not be pointed at it.
-fn origin_address(git: &Git, repo: &Path) -> Option<String> {
-    let done = git.run(&Request::new(Some(repo), REMOTE_ORIGIN_URL.call())).ok().filter(Finished::succeeded)?;
-    let url = decoded_text(&done.stdout).trim().to_string();
-    reachable_address(&url).then_some(url)
-}
 
 /// Refresh `refs/remotes/origin/<branch>` from the origin's address. Tells whether it was refreshed.
 pub fn fetch_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &str) -> bool {

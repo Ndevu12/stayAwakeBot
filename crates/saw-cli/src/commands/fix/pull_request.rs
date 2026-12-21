@@ -25,16 +25,11 @@ const PATCHES_DIR: &str = "sab-patches";
 
 /// Find the GitHub sign-in, writing the lines main reports while looking. Gives the token and where it came from.
 pub fn github_sign_in_lines(environment: &Environment) -> (Option<String>, Option<String>) {
-    github_sign_in_found(environment, true)
-}
-
-/// Find the GitHub sign-in, writing the lines main reports while looking when `reporting`. Gives the token and where it came from.
-pub fn github_sign_in_found(environment: &Environment, reporting: bool) -> (Option<String>, Option<String>) {
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
     let Ok(now) = clock::now() else { return (None, None) };
     let sign_in = github_sign_in(environment, &transport, now);
-    for line in sign_in.reported.iter().filter(|_| reporting) {
+    for line in &sign_in.reported {
         eprintln!("{line}");
     }
     (sign_in.token, sign_in.source.map(|source| source.as_str().to_string()))

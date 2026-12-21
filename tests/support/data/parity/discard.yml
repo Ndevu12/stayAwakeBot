@@ -123,3 +123,32 @@
   run: {argv: [discard, --branch, --config, missing.yml, .]}
   compare: [output, stderr, exit, folder]
   normalise: ["pattern:Security discard — \\S+"]
+
+- name: the fix branches on an origin reached over ssh are discarded
+  home:
+    local-ssh: {content: "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n", mode: 493}
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, branch: security/auto-clean}
+      - {in: origin, branch: security/auto-clean-main}
+      - {in: origin, switch: main}
+      - clone: true
+      - git: [branch, security/auto-clean]
+      - git: [remote, set-url, origin, "ssh://example.invalid{origin}"]
+  run: {argv: [discard, --branch, .], env: {GIT_SSH_COMMAND: "{home}/local-ssh"}}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, "pattern:Security discard — \\S+"]
+
+- name: an origin reached over ssh that holds no fix branch
+  home:
+    local-ssh: {content: "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n", mode: 493}
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - clone: true
+      - git: [branch, security/auto-clean]
+      - git: [remote, set-url, origin, "ssh://example.invalid{origin}"]
+  run: {argv: [discard, --branch, .], env: {GIT_SSH_COMMAND: "{home}/local-ssh"}}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, "pattern:Security discard — \\S+"]

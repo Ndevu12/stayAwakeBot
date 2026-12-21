@@ -1,0 +1,82 @@
+//! Tests for listing and deleting branches on a checkout's origin over git's own SSH transport, with a
+//! stand-in `ssh` that runs the far side on this machine.
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use saw_git::remote::{delete_origin_branch, origin_branches_starting};
+use saw_git::{Folders, Git};
+use saw_platform::sandbox::Isolated;
+
+mod support;
+
+fn git_in(isolated: &Isolated) -> Git {
+    let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
+    Git::new(folders, isolated.sandbox().env().os_variables().clone())
+}
+
+fn make(git: &Git, repo: &Path, args: &[&str]) -> String {
+    support::fixture_git(&git.inherited, repo, args, &[]).trim().to_string()
+}
+
+fn repo_with_branches(isolated: &Isolated, git: &Git, name: &str, branches: &[&str]) -> PathBuf {
+    let repo = isolated.folder(name).unwrap();
+    make(git, &repo, &["init", "-q", "-b", "main"]);
+    make(git, &repo, &["config", "user.email", "t@example.invalid"]);
+    make(git, &repo, &["config", "user.name", "t"]);
+    make(git, &repo, &["commit", "-q", "--allow-empty", "-m", "work"]);
+    for branch in branches {
+        make(git, &repo, &["branch", branch]);
+    }
+    repo
+}
+
+/// An operator checkout whose origin is reached over SSH by a stand-in that runs the far side here.
+fn checkout_with_ssh_origin(isolated: &Isolated, git: &Git, origin: &Path) -> PathBuf {
+    let ssh = isolated.folder("bin").unwrap().join("local-ssh");
+    fs::write(&ssh, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n").unwrap();
+    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    let repo = repo_with_branches(isolated, git, "operator", &[]);
+    make(git, &repo, &["remote", "add", "origin", &format!("ssh://example.invalid{}", origin.display())]);
+    make(git, &repo, &["config", "--global", "core.sshCommand", &ssh.display().to_string()]);
+    repo
+}
+
+#[test]
+fn the_origins_fix_branches_are_listed_and_one_is_deleted_over_ssh() {
+    let isolated = Isolated::new("origin-branches-ssh").unwrap();
+    let git = git_in(&isolated);
+    let origin = repo_with_branches(&isolated, &git, "origin", &["security/auto-clean", "security/auto-clean-main", "feature"]);
+    let repo = checkout_with_ssh_origin(&isolated, &git, &origin);
+    let listed = origin_branches_starting(&git, &repo, "security/auto-clean");
+    assert_eq!(listed, Some(vec!["security/auto-clean".to_string(), "security/auto-clean-main".to_string()]));
+    assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, "security/auto-clean"));
+    assert_eq!(make(&git, &origin, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "feature\nmain\nsecurity/auto-clean-main");
+}
+
+#[test]
+fn a_deletion_goes_to_the_address_the_origin_pushes_to() {
+    let isolated = Isolated::new("origin-branches-push-address").unwrap();
+    let git = git_in(&isolated);
+    let origin = repo_with_branches(&isolated, &git, "origin", &["security/auto-clean"]);
+    let pushed = repo_with_branches(&isolated, &git, "pushed", &["security/auto-clean"]);
+    let repo = checkout_with_ssh_origin(&isolated, &git, &origin);
+    make(&git, &repo, &["config", "remote.origin.pushurl", &format!("ssh://example.invalid{}", pushed.display())]);
+    assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, "security/auto-clean"));
+    assert_eq!(make(&git, &pushed, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main");
+    assert_eq!(make(&git, &origin, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main\nsecurity/auto-clean");
+}
+
+#[test]
+fn an_origin_git_may_not_be_pointed_at_is_neither_listed_nor_pushed_to() {
+    let isolated = Isolated::new("origin-branches-refused").unwrap();
+    let git = git_in(&isolated);
+    let origin = repo_with_branches(&isolated, &git, "origin", &["security/auto-clean"]);
+    let repo = repo_with_branches(&isolated, &git, "operator", &[]);
+    make(&git, &repo, &["remote", "add", "origin", &origin.display().to_string()]);
+    assert_eq!(origin_branches_starting(&git, &repo, "security/auto-clean"), None);
+    assert!(!delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, "security/auto-clean"));
+    assert_eq!(make(&git, &origin, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main\nsecurity/auto-clean");
+}

@@ -29,7 +29,7 @@ pub use build::{FixParts, act_on};
 pub use opened::{OpenedFix, open_fix};
 pub use dependency_chooser::{AskToTakeOut, DependencyChooser};
 pub use discarded::{DiscardedBranches, OriginCopies, discard_fix_branches};
-pub use origin_copies::GithubOriginCopies;
+pub use origin_copies::OriginRemoteCopies;
 pub use build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped};
 pub use engine_reads::{EngineReads, FolderScan, SettingsParts, signature_parts};
 pub use fix_checkout::{default_branch, ref_exists};
