@@ -230,7 +230,7 @@ fn each_open_value_or_named_revision_ends_the_options_or_comes_before_the_paths(
                 Word::Value(Slot::ObjectId) | Word::Each(Slot::ObjectId) => !reading_no_paths.contains(&shape.subcommand()),
                 Word::Value(kind) | Word::Each(kind) => !closed_sets.contains(kind),
                 Word::Fixed(fixed) => (*fixed == "HEAD" || fixed.starts_with("refs/")) && !reading_no_paths.contains(&shape.subcommand()),
-                Word::Joined(..) | Word::AsTyped => false,
+                Word::Joined(..) | Word::EachAfter(..) | Word::AsTyped => false,
             };
             if !open {
                 continue;
