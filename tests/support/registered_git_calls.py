@@ -156,6 +156,8 @@ REGISTERED = {
         ["commit-tree", "-S", "-F", "/tmp/message", "-p", "0123456789abcdef0123456789abcdef01234567", "-p", "0123456789abcdef0123456789abcdef01234567", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["commit-tree", "-F", "/tmp/message", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["config", "--get", "remote.origin.url"],
+        ["rev-parse", "--is-shallow-repository"],
+        ["for-each-ref", "--points-at=0123456789abcdef0123456789abcdef01234567", "--format=%(refname:short)", "--", "refs/tags"],
         ["read-tree", "--", "0123456789abcdef0123456789abcdef01234567"],
         ["write-tree"],
         ["rev-list", "--reverse", "--topo-order", "--parents", "--stdin"],

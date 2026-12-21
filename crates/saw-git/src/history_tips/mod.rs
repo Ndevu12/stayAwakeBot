@@ -3,6 +3,7 @@
 mod counted;
 mod refs;
 pub mod branches;
+pub mod whole_history;
 
 use std::fs;
 use std::io::ErrorKind;

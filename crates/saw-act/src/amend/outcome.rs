@@ -4,10 +4,10 @@ use std::path::Path;
 
 use saw_git::history::GitHistory;
 use saw_git::history::reads::HistoryReads;
-use saw_git::origin::origin_slug;
 use saw_model::fix_report::amend_outcome::{AmendOutcome, Reason, refused};
 use saw_model::fix_report::cause::Cause;
 
+use super::gates::{GithubReach, first_failed_gate};
 use crate::fix::{Checkout, FixParts, checkout_clauses, checkout_of};
 use crate::remediation::git_settings::SettingsRemoval;
 use crate::remediation::installed::lockfile_stays;
@@ -18,9 +18,9 @@ use crate::remediation::preserve::Checkout as LiveRepo;
 pub const REWRITE_NOT_AVAILABLE: &str = "replacing past commits is not yet available in this build";
 
 /// Amend the operator's checkout up to its history rewrite, cleaning the checkout after a refusal.
-pub fn amend_operator_checkout(parts: &FixParts<'_>, repo: &Path, display: &str, token: Option<&str>) -> Result<AmendOutcome, String> {
+pub fn amend_operator_checkout(parts: &FixParts<'_>, repo: &Path, display: &str, token: Option<&str>, github: &GithubReach<'_>) -> Result<AmendOutcome, String> {
     let is_repository = GitHistory::new(repo, parts.git, None, parts.scratch).is_git_repo();
-    let outcome = first_refusal(parts, repo, display, token, is_repository).ok_or_else(|| REWRITE_NOT_AVAILABLE.to_string())?;
+    let outcome = first_refusal(parts, repo, display, token, github, is_repository).ok_or_else(|| REWRITE_NOT_AVAILABLE.to_string())?;
     if !is_repository {
         return Ok(outcome);
     }
@@ -28,19 +28,13 @@ pub fn amend_operator_checkout(parts: &FixParts<'_>, repo: &Path, display: &str,
     Ok(outcome.with_checkout(clauses, settled))
 }
 
-/// Give the first check an amend of the operator's checkout fails: not a repository, no GitHub origin or no sign-in.
-fn first_refusal(parts: &FixParts<'_>, repo: &Path, display: &str, token: Option<&str>, is_repository: bool) -> Option<AmendOutcome> {
-    let refuse = |cause: Cause| Some(refused(display, Reason::bare(cause), "", Vec::new()));
+/// Give the first check an amend of the operator's checkout fails, None when it passes them all.
+fn first_refusal(parts: &FixParts<'_>, repo: &Path, display: &str, token: Option<&str>, github: &GithubReach<'_>, is_repository: bool) -> Option<AmendOutcome> {
     if !is_repository {
-        return refuse(Cause::NotAGitRepository);
+        return Some(refused(display, Reason::bare(Cause::NotAGitRepository), "", Vec::new()));
     }
-    if origin_slug(parts.git, repo).is_none() {
-        return refuse(Cause::NoRemote);
-    }
-    if token.is_none_or(|token| token.trim().is_empty()) {
-        return refuse(Cause::NoCredential);
-    }
-    None
+    let (cause, detail) = first_failed_gate(parts.git, parts.scratch, repo, token, github).err()?;
+    Some(refused(display, Reason::with(cause, &detail, ""), "", Vec::new()))
 }
 
 /// Clean the operator's checkout as `saw fix` does, giving the clauses that say what it did and whether it ended clean.

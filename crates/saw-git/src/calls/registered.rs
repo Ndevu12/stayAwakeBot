@@ -651,6 +651,10 @@ registered! {
     COMMIT_SIGNING_PROBE = saw_owned("commit", &[Fixed("--allow-empty"), Fixed("-q"), Fixed("-m"), Fixed("saw signing probe"), Fixed("-S")]).signing_its_commit();
     /// Read a commit saw made in a repository it owns.
     CAT_FILE_COMMIT_IN_A_COPY = saw_owned("cat-file", &[Fixed("commit"), Value(ObjectId)]);
+    /// Ask whether the history is cut short.
+    REV_PARSE_IS_SHALLOW = untrusted("rev-parse", &[Fixed("--is-shallow-repository")]);
+    /// List the local tags that point at a commit, by short name.
+    FOR_EACH_REF_TAGS_AT = untrusted("for-each-ref", &[Joined("--points-at=", ObjectId), Fixed("--format=%(refname:short)"), Fixed("--"), Fixed("refs/tags")]);
     /// Name the type of each object on the input.
     CAT_FILE_OBJECT_TYPES = untrusted("cat-file", &[Fixed("--batch-check=%(objectname) %(objecttype)")]).fed(Feed::ObjectIds);
     /// Name where a repository keeps the state of each operation git can leave in progress.

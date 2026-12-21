@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use saw_act::amend::amend_operator_checkout;
+use saw_act::amend::{GithubReach, amend_operator_checkout};
+use saw_platform::env::process_environment;
+use saw_platform::network::{self, Request};
 use saw_act::remediator::{AmendResult, AmendServices, FixStatus, amend_local, amend_remote_refusal, fix_status, fix_tally, shown_from_home};
 use saw_engine::planner::no_repository_in;
 use saw_model::fix_report::amend_outcome::AmendOutcome;
@@ -85,6 +87,9 @@ impl AmendServices for LocalFix<'_> {
     }
 
     fn amend_repository(&self, repo: &Path, display: &str, token: Option<&str>, _ask: bool) -> Result<AmendLine, String> {
-        amend_operator_checkout(self.parts, repo, display, token).map(AmendLine)
+        let entries = process_environment();
+        let transport = |request: &Request| network::fetch(request, &entries);
+        let github = GithubReach { fetch: &transport, identity_fallback: None };
+        amend_operator_checkout(self.parts, repo, display, token, &github).map(AmendLine)
     }
 }
