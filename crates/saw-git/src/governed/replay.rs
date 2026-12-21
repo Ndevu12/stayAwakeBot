@@ -4,7 +4,7 @@
 use saw_platform::programs::Finished;
 use saw_platform::sandbox::paths::real_path;
 
-use super::checkouts::checkouts;
+use crate::write::checkouts::checkouts;
 use super::command::ReplayedCommand;
 use super::fetches::replay_what_fetches;
 use super::listings::{SettingsSeen, listed_settings};
@@ -131,7 +131,11 @@ pub(super) fn leaving_other_checkouts(git: &Git, holding: &Holding, command: &Re
     if !result.refs.iter().any(|change| change.name.starts_with(b"refs/heads/")) {
         return Ok(result);
     }
-    let listed = checkouts(git, &holding.location.folder).map_err(|_| CHECKOUTS_UNREAD.to_string())?;
+    let listed: Vec<(std::path::PathBuf, String)> = checkouts(git, &holding.location.folder)
+        .map_err(|_| CHECKOUTS_UNREAD.to_string())?
+        .into_iter()
+        .map(|(checkout, head)| (checkout.git_dir, head))
+        .collect();
     let own = real_path(&holding.location.git_dir);
     let branch = |head: &String| head.strip_prefix("ref: ").map(String::from);
     let held_here: Vec<String> = listed.iter().filter(|(git_dir, _)| real_path(git_dir) == own).filter_map(|(_, head)| branch(head)).collect();
