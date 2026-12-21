@@ -1,0 +1,114 @@
+"""The Rust `saw fix --pr` sends GitHub the same requests main does, for the same repository, push
+outcome, GitHub answers and token: method, address, the headers that matter and the exact body."""
+import io
+import json
+import urllib.error
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+from stayawake.bots.security.pr import fix as pr_fix
+from stayawake.core import proposal
+from stayawake.lib.adapters import github_api
+from stayawake.lib.git.write.push import PushResult
+from tests.support.rust_probe import ProbeCase
+
+SLUG, BRANCH, TOKEN = "your-org/your-repo", "security/auto-clean", "fake-token-for-tests"
+ISSUE = {"title": "security: manual review — your-repo", "body": "Findings ✓ need a person", "label": "stayawake-security"}
+OPENED = [201, json.dumps({"number": 7, "html_url": "https://github.com/your-org/your-repo/pull/7"})]
+REFUSED = "! [rejected] security/auto-clean -> security/auto-clean (non-fast-forward)"
+
+
+class _Answer:
+    """One scripted answer, read as urllib's response is."""
+
+    def __init__(self, body: str):
+        self._body = body.encode()
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _main_requests(case: dict, work: Path) -> dict:
+    sent, answers = [], list(case["answers"])
+
+    def urlopen(request, timeout=None, context=None):
+        sent.append({"method": request.get_method(), "url": request.full_url,
+                     "headers": sorted([name.lower(), value] for name, value in request.header_items()),
+                     "body": request.data.decode() if request.data is not None else None})
+        status, body = answers.pop(0) if answers else (404, "{}")
+        if status >= 300:
+            raise urllib.error.HTTPError(request.full_url, status, "refused", {}, io.BytesIO(body.encode()))
+        return _Answer(body)
+
+    pushes, pushed_to = list(case.get("pushes", [])), []
+
+    def push(_repo, slug, _branch, _token):
+        pushed_to.append(slug)
+        said = pushes.pop(0) if pushes else None
+        return PushResult(said is None, said or "")
+
+    issue = proposal.IssueSpec(**case["issue"]) if case.get("issue") else None
+    owner, name = case["slug"].split("/", 1)
+    with mock.patch.object(github_api.urllib.request, "urlopen", urlopen), \
+            mock.patch.object(proposal.gitutil, "push_branch_result", push), \
+            mock.patch.object(proposal.gitutil, "format_patch", lambda *_: case.get("patch")), \
+            mock.patch.object(proposal.time, "sleep", lambda _s: None):
+        if case["ask"] == "issue":
+            result = proposal.file_dedup_issue(owner, name, issue, case["token"])
+        else:
+            res = proposal.submit_change_pr(work, case["slug"], case["base"], branch=case["branch"], title=case["title"], body=case["body"],
+                                            token=case["token"], issue=issue, patches_dir=Path(case["patches_dir"]))
+            if res.number is not None and res.kind in ("pr", "fork-pr"):
+                pr_fix._reconcile_partial_label(owner, name, res.number, case.get("partial", False), case["token"])
+            result = {"kind": res.kind, "number": res.number, "url": res.url, "fork_slug": res.fork_slug, "issue_note": res.issue_note,
+                      "push_reason": res.push_reason, "pr_reason": res.pr_reason, "patch_saved": res.patch_path is not None}
+    return {"requests": sent, "pushed_to": pushed_to, "result": result}
+
+
+def _cases(work: Path) -> list[dict]:
+    base = {"ask": "submit", "slug": SLUG, "base": "main", "branch": BRANCH, "token": TOKEN, "issue": ISSUE,
+            "title": "security: PARTIAL auto-remediation — manual review required", "body": "**⚠ PARTIAL** — “quoted” body\nline two",
+            "patch": "From 0123 Mon Sep 17 00:00:00 2001\n", "patches_dir": str(work / "patches")}
+    return [
+        {**base, "answers": [[200, "[]"], OPENED, [200, "[]"]], "partial": True},
+        {**base, "answers": [[200, "[]"], OPENED, [200, "[]"]], "partial": False},
+        {**base, "answers": [[200, json.dumps([{"number": 3, "html_url": "u"}])], [200, "{}"], [200, "[]"]]},
+        {**base, "answers": [[200, "[]"], [403, json.dumps({"message": "GitHub Actions is not permitted to create or approve pull requests."})]]},
+        {**base, "answers": [[200, "[]"], [422, json.dumps({"message": "Validation Failed"})]]},
+        {**base, "pushes": [REFUSED], "answers": [[200, "[]"], [201, json.dumps({"number": 9, "html_url": "i"})]]},
+        {**base, "pushes": ["remote: Permission to your-org/your-repo.git denied to someone."],
+         "answers": [[200, json.dumps({"login": "someone"})], [202, json.dumps({"full_name": "someone/your-repo"})],
+                     [404, "{}"], [200, json.dumps({"full_name": "someone/your-repo"})], [200, "[]"], OPENED, [200, "[]"]]},
+        {**base, "pushes": ["remote: Permission denied", "fatal: unable to access: Could not resolve host: github.com"],
+         "answers": [[200, json.dumps({"login": "someone"})], [202, json.dumps({"full_name": "someone/your-repo"})],
+                     [200, "{}"], [200, json.dumps([{"number": 2}])]], "patch": None},
+        {**base, "pushes": ["remote: Permission denied"], "answers": [[200, json.dumps({"login": "Your-Org"})], [200, "[]"], [403, "{}"]]},
+        {**base, "ask": "issue", "answers": [[200, json.dumps([{"number": 4, "pull_request": {}}, {"number": 5}])]]},
+        {**base, "ask": "issue", "answers": [[200, "[]"], [201, json.dumps({"number": 6, "html_url": "https://github.com/your-org/your-repo/issues/6"})]]},
+        {**base, "ask": "issue", "token": None, "answers": [[401, "{}"], [401, "{}"]]},
+    ]
+
+
+def _comparable(answer: dict) -> dict:
+    """Leave out the request's timeout and order each request's headers."""
+    for request in answer["requests"]:
+        request["headers"] = sorted(request["headers"])
+    return answer
+
+
+class FixPullRequestAsMains(ProbeCase):
+    package = "saw-act"
+    example = "pull_request_probe"
+
+    def test_each_request_sent_matches_mains(self):
+        cases = _cases(self.work)
+        for case, rust in zip(cases, self.probe(cases)):
+            with self.subTest(answers=case["answers"], pushes=case.get("pushes")):
+                self.assertEqual(_comparable(rust), _comparable(_main_requests(case, self.work)))

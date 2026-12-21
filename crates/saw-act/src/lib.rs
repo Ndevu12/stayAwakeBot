@@ -10,6 +10,7 @@ pub mod hold_aside;
 #[cfg(unix)]
 pub mod host_denial;
 pub mod live_code_stop;
+pub mod pull_request;
 #[cfg(unix)]
 mod marked_name;
 mod pass_stopped;

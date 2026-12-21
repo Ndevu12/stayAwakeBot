@@ -146,6 +146,7 @@ REGISTERED = {
     ],
     "SAW_OWNED": [
         ["init", "-q"],
+        ["format-patch", "-1", "0123456789abcdef0123456789abcdef01234567", "--stdout"],
         ["init", "--bare", "--quiet", "--object-format=sha1", "--template=", "--", "/saw/repo.git"],
         ["index-pack", "objects/pack/copy.pack"],
         ["-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
@@ -188,6 +189,7 @@ REGISTERED = {
     "OPERATOR_PUSH": [
         ["clone", "--depth", "50", "--no-tags", "--config", "core.hooksPath=/dev/null", "--", "https://github.com/your-org/your-repo.git",
          "/saw/saw-run-abcdefgh/a-remote-scan/tmpabcdefgh/repo"],
+        ["push", "--", "https://github.com/your-org/your-repo.git", "0123456789abcdef0123456789abcdef01234567:refs/heads/saw/fix-main"],
     ],
     "OPERATOR_CONFIG": [
         ["config", "--global", "--list", "-z"],

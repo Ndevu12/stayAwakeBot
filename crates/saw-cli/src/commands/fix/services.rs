@@ -9,6 +9,7 @@ use saw_engine::scan::LocalRun;
 use saw_git::origin::origin_slug;
 use saw_utils::local_time::Now;
 
+use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_refusal, submitted};
 use super::review_text::ReportedReview;
 
 /// The engine's run, the policy's parts and the targets the config names.
@@ -83,11 +84,11 @@ impl FixServices for LocalFix<'_> {
     }
 
     fn resolve_token(&self) -> (Option<String>, Option<String>) {
-        (None, None)
+        github_sign_in_lines(self.parts.environment)
     }
 
-    fn preflight(&self, _token: Option<&str>) -> Option<String> {
-        None
+    fn preflight(&self, token: Option<&str>) -> Option<String> {
+        open_fix_pull_requests_refusal(token, self.parts.environment)
     }
 
     fn act_token(&self, token: Option<&str>, _source: Option<&str>, _repo: &Path) -> (Option<String>, Option<String>) {
@@ -107,9 +108,9 @@ impl FixServices for LocalFix<'_> {
         Ok(Some(self.prepared(repo, base, Destination::Local)))
     }
 
-    fn submit_fix_pr(&self, repo: &Path, _token: Option<&str>, base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<FixVerdict>, String> {
-        if origin_slug(self.parts.git, repo).is_some() {
-            return Err("opening a pull request is not yet available in this build".to_string());
+    fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<FixVerdict>, String> {
+        if let Some(slug) = origin_slug(self.parts.git, repo) {
+            return Ok(Some(submitted(self.parts, repo, &slug, token, base)));
         }
         Ok(Some(self.prepared(repo, base, Destination::NoOrigin)))
     }

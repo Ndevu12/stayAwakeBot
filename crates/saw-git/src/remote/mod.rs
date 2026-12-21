@@ -2,6 +2,7 @@
 //! that last reached the repository tried first.
 
 mod https;
+mod push;
 mod ssh;
 
 use std::collections::BTreeMap;
@@ -14,6 +15,7 @@ use std::time::Duration;
 use saw_platform::programs::Finished;
 
 pub use https::{HTTPS_VARIABLES, clone_url, https_settings};
+pub use push::{PUSH_TIME_LIMIT, branch_patch, push_branch};
 pub use ssh::{SSH_COMMAND, ssh_url, ssh_variables};
 
 use crate::calls::CLONE_GITHUB;

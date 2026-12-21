@@ -97,7 +97,7 @@ pub fn prepared_verdict(label: &str, repo: &Path, built: Result<BuiltFix, Stoppe
     verdict(label, base_fix, &fix.checkout, left)
 }
 
-fn verdict(label: &str, base_fix: BaseFix, seen: &CheckoutSeen, review: Vec<String>) -> FixVerdict {
+pub(super) fn verdict(label: &str, base_fix: BaseFix, seen: &CheckoutSeen, review: Vec<String>) -> FixVerdict {
     let mut verdict = FixVerdict::new(label, base_fix, seen.state);
     verdict.history = seen.history.clone();
     verdict.checkout_detail = seen.detail.clone();
@@ -109,7 +109,7 @@ fn verdict(label: &str, base_fix: BaseFix, seen: &CheckoutSeen, review: Vec<Stri
     verdict
 }
 
-fn suspicious_only(label: &str, fix: &BuiltFix, text: &dyn ReviewText) -> String {
+pub(super) fn suspicious_only(label: &str, fix: &BuiltFix, text: &dyn ReviewText) -> String {
     let count = fix.suspicious.len();
     let plural = if count == 1 { "" } else { "s" };
     format!(
@@ -119,19 +119,19 @@ fn suspicious_only(label: &str, fix: &BuiltFix, text: &dyn ReviewText) -> String
 }
 
 /// The review lines a prepared fix already shows, each non-empty line trimmed.
-fn left(fix: &BuiltFix, text: &dyn ReviewText) -> Vec<String> {
+pub(super) fn left(fix: &BuiltFix, text: &dyn ReviewText) -> Vec<String> {
     let parts = [text.computed(&fix.computed), text.manual(&fix.manual), text.suspicious(&fix.suspicious)];
     let joined: Vec<String> = parts.into_iter().filter(|part| !part.is_empty()).collect();
     joined.join("\n").lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_string).collect()
 }
 
 /// Name the kinds of confirmed finding left for a person: `file`, and `history` for a forged merge.
-fn blocked_by(manual: &[Manual]) -> Vec<String> {
+pub(super) fn blocked_by(manual: &[Manual]) -> Vec<String> {
     let kinds: BTreeSet<&str> = manual.iter().map(|item| if item.reason == "evil-merge" { "history" } else { "file" }).collect();
     kinds.into_iter().map(str::to_string).collect()
 }
 
-fn signing_note(fix: &BuiltFix) -> String {
+pub(super) fn signing_note(fix: &BuiltFix) -> String {
     if fix.signed {
         return String::new();
     }
