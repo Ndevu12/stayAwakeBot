@@ -73,6 +73,7 @@ reader, not the mechanism or the weakness it closed.
   own signature database included.
 
 ### Changed
+- Installing saw now installs the Rust build of the `saw` command, with `saw-mcp` beside it for editors.
 - In the Rust build, `saw watch`, `saw watch stop` and `saw watch status` work as before: the
   watcher stops only code saw has identified and tells you through the system's notifications and
   its daily report. After each pass it keeps the editor and agent

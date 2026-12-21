@@ -22,7 +22,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from stayawake import cli
+from stayawake import cli, native_saw
 from tests.support.real_host import READS_THE_REAL_HOST, probes_that_find_nothing
 from stayawake.utils import exitcodes
 
@@ -511,13 +511,48 @@ class TestPyprojectScripts(unittest.TestCase):
         self.assertIn("stayawake-health-check", scripts, "health checker script must stay registered")
         for gone in ("stayawake-health-report", "stayawake-health-alert"):
             self.assertNotIn(gone, scripts, f"{gone} was removed with file-based reporting")
-        self.assertEqual(scripts.get("saw"), "stayawake.cli:main")
-        self.assertEqual(scripts.get("stayawake"), "stayawake.cli:main")
+        # `saw` is the Rust program in the wheel's scripts. `stayawake` runs it.
+        self.assertNotIn("saw", scripts)
+        self.assertEqual(scripts.get("stayawake"), "stayawake.native_saw:main")
         # The legacy security scripts are REMOVED — `saw` is the only security entry point.
         for legacy in ("stayawake-security-scan", "stayawake-security-report",
                        "stayawake-security-alert", "stayawake-security-remediate",
                        "stayawake-security-audit"):
             self.assertNotIn(legacy, scripts, f"legacy security script {legacy} must be gone")
+
+
+class TestStayawakeRunsTheSawBesideIt(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.bin = pathlib.Path(scratch.name, "bin")
+        self.bin.mkdir()
+        self.command = self.bin / "stayawake"
+        self.command.write_text("")
+
+    def test_the_saw_in_the_commands_folder_is_found(self):
+        (self.bin / "saw").write_text("")
+        self.assertEqual(native_saw.saw_beside(str(self.command), "darwin"), os.path.join(os.path.realpath(self.bin), "saw"))
+
+    def test_windows_finds_saw_exe(self):
+        (self.bin / "saw.exe").write_text("")
+        self.assertEqual(native_saw.saw_beside(str(self.command), "win32"), os.path.join(os.path.realpath(self.bin), "saw.exe"))
+
+    @unittest.skipIf(os.name == "nt", "links need privileges on Windows")
+    def test_a_linked_command_finds_the_saw_beside_its_real_file(self):
+        (self.bin / "saw").write_text("")
+        linked = self.bin.parent / "links"
+        linked.mkdir()
+        (linked / "stayawake").symlink_to(self.command)
+        self.assertEqual(native_saw.saw_beside(str(linked / "stayawake"), "darwin"), os.path.join(os.path.realpath(self.bin), "saw"))
+
+    def test_a_folder_without_saw_finds_none(self):
+        self.assertIsNone(native_saw.saw_beside(str(self.command), "linux"))
+
+    def test_missing_saw_exits_with_a_message(self):
+        with mock.patch("sys.argv", [str(self.command), "--version"]), self.assertRaises(SystemExit) as stopped:
+            native_saw.main()
+        self.assertEqual(stopped.exception.code, native_saw.MISSING)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 
 mod governed_update;
 mod jsonrpc;
+mod on_standard_streams;
 mod requests;
 mod session;
 mod tool_calls;
@@ -16,6 +17,7 @@ use saw_platform::env::Environment;
 
 use crate::arguments::Parsed;
 
+pub use on_standard_streams::answer_on_standard_streams;
 pub use requests::serve;
 
 /// Run a parsed `saw` command line, writing what it prints to the stream given: the exit status.
