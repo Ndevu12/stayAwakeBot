@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::judge::Judgement;
+use super::arrival::head_holds_what_arrived;
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
 use saw_engine::ledger::hook_operations::{digest_of, findings_shown, git_command, operation_key, outcome_already_found, record_outcome, remember_shown, seconds_now};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyRequest, Switches, resolve, signature_words};
@@ -88,13 +89,13 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let queries = RepositoryQueries::new(git, None, &root);
     let head = head_commit(&queries);
     let args = parsed.list("args");
-    let file_checkout = event == "post-checkout" && args.get(2).map(String::as_str) != Some("1");
+    let head_holds_the_arrival = head_holds_what_arrived(event, args);
     let from_settings = parsed.flag("from_settings");
     let stores = session.stores();
     let records_folder = stores.records_folder();
     let records = Records::new(&records_folder, git);
     let fingerprint = BuildIdentity::of_this_build().and_then(|build| policy.fingerprint(&build, &AdvisoryDatabase::in_folder(&stores.advisories())));
-    let key = head.as_deref().filter(|_| !file_checkout).and_then(|head| CleanKey::of(head, fingerprint.as_ref()));
+    let key = head.as_deref().filter(|_| head_holds_the_arrival).and_then(|head| CleanKey::of(head, fingerprint.as_ref()));
     if key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key)) {
         return Ok(0);
     }

@@ -1,10 +1,9 @@
 //! Answers questions about the global install trees the check reads, to compare with `main`.
 
-#[cfg(unix)]
-use std::rc::Rc;
 use std::ffi::OsString;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use saw_domains::host::global_install_tree::global_module_roots;
 use saw_domains::host::host_artifacts::HostFacts;
@@ -16,7 +15,6 @@ use serde_json::Value;
 
 /// Give the check's audit document in JSON. Takes the host's facts, whether a location is held by a
 /// saw control and the folder the run works in. Returns the text, or why it could not be written.
-#[cfg(unix)]
 fn audit_document(host: &HostFacts, held_by_us: &dyn Fn(&Path) -> bool, working_folder: &Path) -> Result<String, String> {
     use saw_detect::dependencies::advisories::store::AdvisoryStore;
     use saw_detect::dependencies::advisories::{CacheStatus, load_corpus};
@@ -36,12 +34,6 @@ fn audit_document(host: &HostFacts, held_by_us: &dyn Fn(&Path) -> bool, working_
     let audit = global_tree_audit(Corroborators::new(Box::new(|_| Ok(false))), policy.signatures(), stores, path_text(&host.home));
     let parts = GlobalTreeParts { audit: &audit, signatures: policy.signatures(), held_by_us };
     to_string(&as_document(&[global_install_tree_outcome(host, &parts)], ""), Style::INDENTED).map_err(|error| error.to_string())
-}
-
-/// Give the audit document of the check. The package audit does not run on this system yet.
-#[cfg(not(unix))]
-fn audit_document(_host: &HostFacts, _held_by_us: &dyn Fn(&Path) -> bool, _working_folder: &Path) -> Result<String, String> {
-    Err("the installed package audit does not run on this system yet".to_string())
 }
 
 fn main() -> Result<(), String> {
