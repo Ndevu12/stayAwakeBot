@@ -569,8 +569,6 @@ registered! {
     COMMIT_TREE_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]);
     /// Ask whether a ref exists.
     SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Fixed("--"), Value(RefPattern)]);
-    /// Commit a tree on a parent, signed with the operator's signing settings.
-    COMMIT_TREE_SIGNED_ON_A_PARENT = untrusted("commit-tree", &[Fixed("-S"), Fixed("-p"), Value(ObjectId), Fixed("-m"), Value(Text), Fixed("--"), Value(ObjectId)]).signing_as_the_operator();
     /// Point a new ref at a commit.
     UPDATE_REF_TO = untrusted("update-ref", &[Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Delete a ref while it still names the commit given.

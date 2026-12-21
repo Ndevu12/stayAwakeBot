@@ -8,7 +8,7 @@ use saw_platform::programs::Finished;
 use saw_utils::program_text::decoded_text;
 
 use crate::calls::{
-    COMMIT_TREE_ON_A_PARENT, COMMIT_TREE_SIGNED_ON_A_PARENT, CONFIG_USER_EMAIL, CONFIG_USER_NAME, DIFF_TREE_NAMES,
+    COMMIT_TREE_ON_A_PARENT, COMMIT_TREE_SIGNED, CONFIG_USER_EMAIL, CONFIG_USER_NAME, DIFF_TREE_NAMES,
     HASH_OBJECT_STORED, LS_FILES_AT, READ_TREE_OF_A_COMMIT, REV_PARSE_REVISION, SHOW_REF_EXISTS,
     UPDATE_INDEX_ENTRIES, UPDATE_REF_TO, WRITE_TREE,
 };
@@ -169,22 +169,26 @@ pub fn commit_tree(
     identity: (&str, &str),
 ) -> Result<String, String> {
     let env = identity_env(git, identity);
-    committed(git, repo, COMMIT_TREE_ON_A_PARENT.with(&[parent, message, tree]), &env)
+    committed(finished(git, repo, COMMIT_TREE_ON_A_PARENT.with(&[parent, message, tree]), Vec::new(), None, Some(&env)))
 }
 
-/// Commit a tree on a parent under a name and email, signed with the operator's signing settings,
-/// giving the commit or the first line git gave for failing.
+/// Commit a tree on a parent under a name and email with the message in a file, signed with the
+/// operator's signing settings, giving the commit or the first line git gave for failing.
 pub fn signed_commit_tree(
     git: &Git,
     repo: &Path,
     tree: &str,
     parent: &str,
-    message: &str,
+    message_file: &Path,
     identity: (&str, &str),
     signing: &[String],
 ) -> Result<String, String> {
     let env = identity_env(git, identity);
-    committed(git, repo, COMMIT_TREE_SIGNED_ON_A_PARENT.with(&[parent, message, tree]).signed_with(signing), &env)
+    let Some(message_path) = message_file.to_str() else { return Err("the message file's path is not text".to_string()) };
+    let mut request = Request::new(Some(repo), COMMIT_TREE_SIGNED.with(&[message_path, parent, tree]));
+    request.env = Some(&env);
+    request.commit_signing = signing.to_vec();
+    committed(git.run(&request).ok())
 }
 
 /// The environment a commit is made under: the inherited one with the name and email set.
@@ -201,9 +205,9 @@ fn identity_env(git: &Git, identity: (&str, &str)) -> BTreeMap<OsString, OsStrin
     env
 }
 
-/// Run a commit call, giving the commit or the first line git gave for failing.
-fn committed(git: &Git, repo: &Path, call: Call, env: &BTreeMap<OsString, OsString>) -> Result<String, String> {
-    let Some(done) = finished(git, repo, call, Vec::new(), None, Some(env)) else {
+/// Read a commit call's outcome, giving the commit or the first line git gave for failing.
+fn committed(done: Option<Finished>) -> Result<String, String> {
+    let Some(done) = done else {
         return Err("git could not run".to_string());
     };
     if done.succeeded() {
