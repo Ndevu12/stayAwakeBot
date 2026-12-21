@@ -15,10 +15,15 @@ const MICROSECONDS_PER_SECOND: i128 = 1_000_000;
 /// Find the GitHub sign-in on this machine from the environment, the sender of the App's requests
 /// and the moment an App token is minted at.
 pub fn github_sign_in(environment: &Environment, fetch: Fetch<'_>, now: Now) -> SignIn {
+    with_app_minting(environment, fetch, now, |app| resolve_token(environment, &SystemAsker { timeout: GH_TIME_LIMIT }, app, GITHUB_HOST))
+}
+
+/// Run work with what minting a GitHub App token needs: the environment, the sender of the App's
+/// requests, the system's signer and the moment given.
+pub fn with_app_minting<T>(environment: &Environment, fetch: Fetch<'_>, now: Now, work: impl FnOnce(&AppMinting<'_>) -> T) -> T {
     let signer = OpensslSigner::found(environment, None);
     let now_seconds = i64::try_from(now.utc_microseconds / MICROSECONDS_PER_SECOND).unwrap_or_default();
-    let app = AppMinting { env: environment, fetch, signer: &signer, now_seconds };
-    resolve_token(environment, &SystemAsker { timeout: GH_TIME_LIMIT }, &app, GITHUB_HOST)
+    work(&AppMinting { env: environment, fetch, signer: &signer, now_seconds })
 }
 
 /// Give no sign-in, for a run that finds none.

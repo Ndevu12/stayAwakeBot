@@ -9,6 +9,7 @@ pub mod editor_controls;
 pub mod events;
 pub mod finding;
 pub mod harden;
+pub mod identity;
 pub mod host_denials;
 pub mod fix_branch;
 pub mod fix_report;
