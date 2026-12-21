@@ -5,6 +5,7 @@ mod run;
 mod services;
 
 pub use run::{FixRun, run};
+pub(crate) use services::{ErrorLines, planned_repositories};
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;

@@ -1,4 +1,10 @@
-//! `saw discard`: the command line it accepts.
+//! `saw discard`: the command line it accepts, and the run that deletes each local repository's fix branches.
+
+mod run;
+mod services;
+
+pub use run::run;
+pub(crate) use services::{branch_outcome, pull_request_outcome};
 
 use crate::arguments::{Command, Count, Opt, Positional};
 use crate::commands::shared_options;

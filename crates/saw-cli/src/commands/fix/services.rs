@@ -14,6 +14,7 @@ use saw_git::origin::origin_slug;
 use saw_utils::local_time::Now;
 
 use super::review_text::ReportedReview;
+use crate::commands::discard::{branch_outcome, pull_request_outcome};
 
 /// The engine's run, the policy's parts and the targets the config names.
 pub struct LocalFix<'a> {
@@ -93,14 +94,7 @@ impl FixServices for LocalFix<'_> {
     }
 
     fn local_repos(&self, patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
-        let Ok(plan) = self.run.plan(patterns) else { return Vec::new() };
-        let mut repos: Vec<PathBuf> = Vec::new();
-        for target in plan.targets.iter().filter(|target| target.kind == TargetKind::Repository) {
-            if !repos.contains(&target.root) {
-                repos.push(target.root.clone());
-            }
-        }
-        repos
+        planned_repositories(self.run, patterns)
     }
 
     fn no_repository_in(&self, patterns: &[String]) -> String {
@@ -160,13 +154,25 @@ impl FixServices for LocalFix<'_> {
         Ok(Some(self.prepared(repo, base, Destination::NoOrigin)))
     }
 
-    fn discard_branch(&self, _repo: &Path) -> Result<String, String> {
-        Err("saw discard is not yet available in this build".to_string())
+    fn discard_branch(&self, repo: &Path) -> Result<String, String> {
+        Ok(branch_outcome(self.parts.git, repo, &self.run.home))
     }
 
-    fn discard_pr(&self, _repo: &Path, _token: Option<&str>) -> Result<String, String> {
-        Err("saw discard is not yet available in this build".to_string())
+    fn discard_pr(&self, repo: &Path, _token: Option<&str>) -> Result<String, String> {
+        pull_request_outcome(self.parts.git, repo, &self.run.home)
     }
+}
+
+/// The repositories the engine plans for the patterns, each once, in the plan's order.
+pub fn planned_repositories(run: &LocalRun<'_>, patterns: &[String]) -> Vec<PathBuf> {
+    let Ok(plan) = run.plan(patterns) else { return Vec::new() };
+    let mut repos: Vec<PathBuf> = Vec::new();
+    for target in plan.targets.iter().filter(|target| target.kind == TargetKind::Repository) {
+        if !repos.contains(&target.root) {
+            repos.push(target.root.clone());
+        }
+    }
+    repos
 }
 
 /// The run's start written as its header shows it.

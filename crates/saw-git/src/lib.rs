@@ -4,6 +4,7 @@
 pub mod attributes;
 pub mod blob_copies;
 pub mod blob_ids;
+pub mod branch_deletion;
 pub mod calls;
 pub mod changes_since;
 pub mod command_typing;

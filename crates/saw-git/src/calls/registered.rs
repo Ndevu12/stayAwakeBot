@@ -561,6 +561,8 @@ registered! {
     SHOW_REF_EXISTS = untrusted("show-ref", &[Fixed("--verify"), Fixed("--quiet"), Value(RefPattern)]);
     /// Point a new ref at a commit.
     UPDATE_REF_TO = untrusted("update-ref", &[Value(RefPattern), Value(ObjectId)]);
+    /// Delete a ref while it still names the commit given.
+    UPDATE_REF_DELETE = untrusted("update-ref", &[Fixed("-d"), Fixed("--"), Value(RefPattern), Value(ObjectId)]);
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.
