@@ -33,6 +33,28 @@ pub trait Progress {
     fn target(&self, label: &str, index: usize, of: usize);
     /// Say how many steps the run takes.
     fn start(&self, steps: usize);
+    /// Run a sweep of `total` targets on several workers, `work` telling what each target shows;
+    /// shows nothing unless implemented.
+    fn swept(&self, _total: usize, work: &mut dyn FnMut(&dyn SweepShown)) {
+        work(&ShownNothing);
+    }
+}
+
+/// Shows each target of a sweep on several workers when it starts and when it finishes.
+pub trait SweepShown {
+    /// Show a target as underway.
+    fn started(&self, label: &str);
+    /// Show a target as finished, with its tag, its detail and the block left under its line.
+    fn finished(&self, label: &str, tag: &str, detail: &str, block: &str);
+}
+
+/// Shows no target of a sweep.
+struct ShownNothing;
+
+impl SweepShown for ShownNothing {
+    fn started(&self, _label: &str) {}
+
+    fn finished(&self, _label: &str, _tag: &str, _detail: &str, _block: &str) {}
 }
 
 /// The parts of a local fix or discard that come from configuration, credentials, git and the PR flow.

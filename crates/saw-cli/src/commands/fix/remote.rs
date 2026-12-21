@@ -4,6 +4,8 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use saw_ui::live_output::show_spinner_while;
+
 use saw_act::remediator::{FixOutcome, FixVerdict, Progress, graded_fix, review, run_fix_sweep};
 
 use crate::commands::remote_sweep::{SweepReach, repositories_word};
@@ -17,7 +19,7 @@ const CLONE_DEPTH: i64 = 50;
 pub fn fix_remote<V: FixVerdict>(
     reach: &SweepReach<'_>,
     named: &NamedOnLine<'_>,
-    submit: &dyn Fn(&Path, &str, Option<&str>) -> V,
+    submit: &dyn Fn(&Path, &str, Option<&str>, bool) -> V,
     progress: &dyn Progress,
     workers: usize,
     attended: bool,
@@ -27,7 +29,7 @@ pub fn fix_remote<V: FixVerdict>(
     let count = targets.slugs.len();
     let scope = remote_scope(&NamedOnLine { slugs: named.slugs, users: &[], orgs: &[] }, reach.accounts);
     writeln!(err, "Sweeping {count} GitHub {} ({scope})…", repositories_word(count))?;
-    let make_outcome = |index: usize, _spin: bool| {
+    let make_outcome = |index: usize, spin: bool| {
         let slug = &targets.slugs[index];
         let (token, refusal) = reach.acting_token(&targets, slug);
         if let Some(refusal) = refusal {
@@ -35,8 +37,9 @@ pub fn fix_remote<V: FixVerdict>(
         }
         let Ok(folder) = reach.scratch.new_dir("a clone", None) else { return review(format!("{slug}: clone failed (check token access)"), slug) };
         let clone = folder.join("repo");
-        let outcome = if reach.cloner(token.as_deref()).clone_into(slug, CLONE_DEPTH, &clone) {
-            graded_fix(|| Ok(Some(submit(&clone, slug, token.as_deref()))), slug, attended)
+        let cloned = show_spinner_while(&format!("cloning {slug}…"), &mut std::io::stderr(), spin, || reach.cloner(token.as_deref()).clone_into(slug, CLONE_DEPTH, &clone));
+        let outcome = if cloned {
+            graded_fix(|| Ok(Some(submit(&clone, slug, token.as_deref(), spin))), slug, attended)
         } else {
             review(format!("{slug}: clone failed (check token access)"), slug)
         };

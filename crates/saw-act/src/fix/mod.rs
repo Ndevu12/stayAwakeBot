@@ -41,6 +41,6 @@ pub use arrivals_for_fix::{ArrivalAnswers, confirmed_versions, delivered_holds, 
 pub use checkout_grade::checkout_of;
 pub use held::{ExactVersions, StoredJudge, history_holds, versions_held};
 pub use remediation_record::remediation_record;
-pub use submitted::{PullRequestText, SubmitWords, submitted_verdict};
+pub use submitted::{PullRequestText, ShowStep, SubmitWords, submitted_verdict};
 pub use verdict::{Arrivals, BaseFix, BaseState, Checkout, CheckoutDetail, FixVerdict, History, HistoryHold, HoldPlace, Remedy, TakenOut};
 pub use verdict_lines::{KEPT_PACKAGES_SHOWN, checkout_clauses, checkout_sentence, render_fix_verdict};

@@ -209,7 +209,7 @@ fn a_fix_sweep_opens_each_clone_it_could_make_and_sends_the_rest_for_review() {
     served.serve(SLUG, &[]);
     let slugs = [SLUG.to_string(), "your-org/not-served".to_string()];
     let handed: RefCell<Vec<(PathBuf, String, Option<String>, bool)>> = RefCell::default();
-    let submit = |clone: &Path, slug: &str, token: Option<&str>| {
+    let submit = |clone: &Path, slug: &str, token: Option<&str>, _spin: bool| {
         handed.borrow_mut().push((clone.to_path_buf(), slug.to_string(), token.map(str::to_string), clone.join("index.js").is_file()));
         Opened(format!("{slug}: opened PR #7"))
     };

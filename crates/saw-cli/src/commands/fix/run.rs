@@ -25,6 +25,7 @@ use serde_json::json;
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
 use saw_present::live_output::environment_asked;
+use saw_platform::terminal::{columns, supports_color};
 use saw_ui::live_output::{LiveOutputAsked, live_output_on};
 
 use super::choices_made::ChoicesMade;
@@ -117,7 +118,13 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     eprintln!();
     let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
     let asked = LiveOutputAsked { on: false, off: parsed.flag("no_stream") };
-    let lines = ErrorLines { live: live_output_on(asked, environment_asked(needs.environment), io::stderr().is_terminal()) };
+    let on_a_terminal = io::stderr().is_terminal();
+    let environment = needs.environment.clone();
+    let lines = ErrorLines {
+        live: live_output_on(asked, environment_asked(needs.environment), on_a_terminal),
+        colour: supports_color(needs.environment, on_a_terminal),
+        width: std::sync::Arc::new(move || columns(&environment)),
+    };
     let outcomes = if remote {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);
@@ -125,7 +132,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
         let named = NamedOnLine { slugs: &positionals, users: parsed.list("user"), orgs: parsed.list("org") };
         let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
-        let submit = |clone: &Path, slug: &str, token: Option<&str>| submitted(&transport, &parts, clone, slug, token, None);
+        let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, &parts, clone, slug, token, None, spin);
         fix_remote(&reach, &named, &submit, &lines, workers, attended, &mut io::stderr())?
     } else {
         let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();

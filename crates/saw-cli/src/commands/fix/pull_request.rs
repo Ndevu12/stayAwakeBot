@@ -15,6 +15,7 @@ use saw_platform::network::github::sign_in::{GH_TIME_LIMIT, GITHUB_HOST, gh_toke
 use saw_platform::openssl::rs256::OpensslSigner;
 use saw_platform::programs::SystemAsker;
 use saw_platform::network::{self, Fetch, Request};
+use saw_ui::live_output::show_spinner_while;
 
 use super::pull_request_text::ReportedPullRequest;
 use super::review_text::ReportedReview;
@@ -57,17 +58,22 @@ pub fn repository_token(token: Option<&str>, source: Option<&str>, slug: Option<
     token_for_repository(token, source, slug, &mint_for, &gh_fallback)
 }
 
-/// Refresh the origin's default branch, build one repository's fix on it and send it to its GitHub origin. Gives the verdict.
-pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>) -> FixVerdict {
+/// Refresh the origin's default branch, build one repository's fix on it and send it to its GitHub origin, a spinner over
+/// each step when `spin`. Gives the verdict.
+pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>, spin: bool) -> FixVerdict {
     fetch_origin_branch(parts.git, parts.scratch, repo, &default_branch(parts.git, repo));
     let github_token = token.map(|token| GithubToken::new(token.to_string()));
     let publisher = GitPublisher { git: parts.git, scratch: parts.scratch, repo, token: github_token.as_ref() };
     let patches_dir = PathBuf::from(PATCHES_DIR);
     let submission = Submission { fetch: transport, publisher: &publisher, token, patches_dir: &patches_dir };
     let words = SubmitWords { review: &ReportedReview, pull_request: &ReportedPullRequest };
-    let built = open_fix(parts, repo, base).and_then(|fix| {
-        let scan = parts.reads.planned(&fix.planned(), &repo.display().to_string());
-        act_on(parts, fix, scan)
+    let ready = show_spinner_while(&format!("scanning {slug}…"), &mut std::io::stderr(), spin, || {
+        open_fix(parts, repo, base).map(|fix| {
+            let scan = parts.reads.planned(&fix.planned(), &repo.display().to_string());
+            (fix, scan)
+        })
     });
-    submitted_verdict(slug, built, &words, &submission)
+    let built = show_spinner_while(&format!("fixing {slug}…"), &mut std::io::stderr(), spin, || ready.and_then(|(fix, scan)| act_on(parts, fix, scan)));
+    let show = |label: &str, work: &mut dyn FnMut()| show_spinner_while(label, &mut std::io::stderr(), spin, work);
+    submitted_verdict(slug, built, &words, &submission, &show)
 }

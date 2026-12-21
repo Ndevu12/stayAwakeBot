@@ -174,3 +174,17 @@
   run: {argv: [fix, .]}
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a terminal fixing two branches at once shows the live board and each branch's line
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - {in: origin, branch: other}
+      - {in: origin, switch: main}
+      - clone: true
+  run: {argv: [fix, -j, "2", --branch, main, --branch, other, .], tty: true, stdin: ""}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+",
+              'pattern:\r?(?:\x1b\[\d+A)?(?:\x1b\[J)?(?:\x1b\[[0-9;]*m)?[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Fixing [^\r\n]*(?:\r\n  [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] [^\r\n]*)*',
+              'pattern:\r?(?:\x1b\[\d+A)?\x1b\[J', 'pattern:(?:<set aside>)+',
+              'pattern:\[[12]/2\](?= \[)', 'pattern:(?:<set aside>)?  <set aside>(?= \[)', 'pattern:(?<=\]  <root>/folder@)(?:main|other)']
