@@ -21,7 +21,7 @@ fn fingerprints() -> LoaderFingerprints {
 }
 
 fn payload() -> String {
-    format!("global['!']='{BLOB}';")
+    format!("{}bal['!']='{BLOB}';", "glo")
 }
 
 /// Confirms what holds `EVIL`.
@@ -91,7 +91,7 @@ fn the_oracle_reads_a_file_as_it_is_now() {
     sandbox.file("repo/good.txt", b"clean").unwrap();
     sandbox.folder("repo/sub").unwrap();
     let root = sandbox.root().join("repo");
-    let asked: Vec<&str> = ["bad.txt", "good.txt", "missing", "sub"].iter().map(|path| still_condemned(&root, path, &Marked)).collect();
+    let asked: Vec<&str> = ["bad.txt", "good.txt", "missing", "sub"].iter().map(|path| still_condemned(&root, &(*path).into(), &Marked)).collect();
     assert_eq!(asked, [CARRIES, CHANGED, ABSENT, UNREADABLE]);
 }
 

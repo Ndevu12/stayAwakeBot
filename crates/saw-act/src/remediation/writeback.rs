@@ -7,7 +7,9 @@ use std::path::Path;
 use saw_platform::files::is_safe_write_target;
 use saw_utils::program_text::decoded_text;
 
-use super::changes::{ChangeError, backup};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
+use super::changes::{ChangeError, backup, under};
 use super::loader_fingerprints::{LoaderFingerprints, carries_payload};
 use super::recovery_proof::{file_extension, safe_to_recover};
 use super::remedies::{Recovery, Suggested};
@@ -26,16 +28,17 @@ fn has_other_names(target: &Path) -> bool {
 }
 
 /// Write new text after keeping the original, putting it back when the write does not verify.
-fn backup_write_verify(root: &Path, relative: &str, new_text: &str, rollback: &Path, fingerprints: &LoaderFingerprints) -> Result<bool, ChangeError> {
-    let target = root.join(relative);
+fn backup_write_verify(root: &Path, relative: &SurrogateText, new_text: &str, rollback: &Path, fingerprints: &LoaderFingerprints) -> Result<bool, ChangeError> {
+    let target = under(root, relative)?;
     if has_other_names(&target) {
         return Ok(false);
     }
-    backup(root, relative, Some(rollback))?;
+    let named = target.strip_prefix(root).unwrap_or(&target);
+    backup(root, named, Some(rollback))?;
     fs::write(&target, new_text)?;
     let restored = decoded_text(&fs::read(&target)?);
     if restored != new_text || carries_payload(&restored, fingerprints)? {
-        let kept = rollback.join(relative);
+        let kept = rollback.join(named);
         if kept.exists() {
             super::changes::copy_file(&kept, &target)?;
         }
@@ -45,8 +48,8 @@ fn backup_write_verify(root: &Path, relative: &str, new_text: &str, rollback: &P
 }
 
 /// The live text of a file the expected text may be written over, None when it may not.
-fn writable_text(root: &Path, relative: &str, expected: &str, fingerprints: &LoaderFingerprints) -> Result<Option<String>, ChangeError> {
-    let target = root.join(relative);
+fn writable_text(root: &Path, relative: &SurrogateText, expected: &str, fingerprints: &LoaderFingerprints) -> Result<Option<String>, ChangeError> {
+    let target = under(root, relative)?;
     if expected.is_empty() || !is_safe_write_target(&target, root) || !target.exists() || carries_payload(expected, fingerprints)? {
         return Ok(None);
     }
@@ -54,16 +57,16 @@ fn writable_text(root: &Path, relative: &str, expected: &str, fingerprints: &Loa
 }
 
 /// Write a seam excision when the live file still excises to the expected text.
-fn apply_seam_excision(root: &Path, relative: &str, expected: &str, rollback: &Path, fingerprints: &LoaderFingerprints) -> Result<bool, ChangeError> {
+fn apply_seam_excision(root: &Path, relative: &SurrogateText, expected: &str, rollback: &Path, fingerprints: &LoaderFingerprints) -> Result<bool, ChangeError> {
     let Some(current) = writable_text(root, relative, expected, fingerprints)? else { return Ok(false) };
-    if seam_strip(&current, &file_extension(relative), fingerprints)?.as_deref() != Some(expected) {
+    if seam_strip(&current, &file_extension(&relative.with_surrogates_replaced()), fingerprints)?.as_deref() != Some(expected) {
         return Ok(false);
     }
     backup_write_verify(root, relative, expected, rollback, fingerprints)
 }
 
 /// Write a whole-file restore when the expected text is a safe reduction of the live file.
-fn apply_whole_file_restore(root: &Path, relative: &str, expected: &str, rollback: &Path, fingerprints: &LoaderFingerprints) -> Result<bool, ChangeError> {
+fn apply_whole_file_restore(root: &Path, relative: &SurrogateText, expected: &str, rollback: &Path, fingerprints: &LoaderFingerprints) -> Result<bool, ChangeError> {
     let Some(current) = writable_text(root, relative, expected, fingerprints)? else { return Ok(false) };
     if !safe_to_recover(&current, expected, fingerprints)? || !is_subsequence(expected, &current) {
         return Ok(false);

@@ -14,6 +14,9 @@ use saw_detect::signatures::Signature;
 use saw_git::history::GitRepo;
 use saw_git::{Folders, Git};
 use saw_model::finding::{Confidence, Finding, Remediation, Severity};
+use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::json::writing::{Style, to_string};
 use serde_json::{Value, json};
 
 /// Confirms content holding `EVIL`, fails to scan content holding `BROKEN`.
@@ -37,18 +40,23 @@ fn finding(request: &Value) -> Finding {
     let remediation = if text(request, "remediation") == "remove-file" { Remediation::RemoveFile } else { Remediation::Manual };
     Finding {
         signature_id: text(request, "signature_id").into(), category: text(request, "category").into(), severity: Severity::High,
-        path: text(request, "path").into(), description: String::new(), remediation, line: request["line"].as_u64(), evidence: None, vector: None,
+        path: decoded(&text(request, "path").chars().map(|ch| ch as u8).collect::<Vec<u8>>()), description: String::new(), remediation, line: request["line"].as_u64(), evidence: None, vector: None,
         confidence: Confidence::Confirmed, related_paths: Vec::new(), payload_paths: Vec::new(), commit_sha: None, refs: Vec::new(), composed_evidence: false,
         advisory_only: false, fix_advice: None, fixed_version: None, dependency_state: None, fix_command: None, package: None, package_name: None,
         reference: None, also_reads: Vec::new(), went_in: None, pre_existing: None, matched_text: None,
     }
 }
 
+/// Text written as one JSON string, lone surrogates escaped.
+fn dumped(text: &SurrogateText) -> String {
+    to_string(text, Style::LINE).unwrap_or_default()
+}
+
 fn remedy(found: &Remedy) -> Value {
     match found {
-        Remedy::Recovery(it) => json!({"kind": "Recovery", "path": it.path, "clean_rev": it.clean_rev, "label": it.label, "diff": it.diff, "clean_text": it.clean_text, "excised": it.excised}),
-        Remedy::Manual(it) => json!({"kind": "Manual", "path": it.path, "signature_id": it.signature_id, "reason": it.reason, "action": it.action, "line": it.line}),
-        Remedy::Suggested(it) => json!({"kind": "Suggested", "path": it.path, "signature_id": it.signature_id, "reason": it.reason, "action": it.action, "diff": it.diff,
+        Remedy::Recovery(it) => json!({"kind": "Recovery", "path": dumped(&it.path), "clean_rev": it.clean_rev, "label": it.label, "diff": it.diff, "clean_text": it.clean_text, "excised": it.excised}),
+        Remedy::Manual(it) => json!({"kind": "Manual", "path": dumped(&it.path), "signature_id": it.signature_id, "reason": it.reason, "action": dumped(&it.action), "line": it.line}),
+        Remedy::Suggested(it) => json!({"kind": "Suggested", "path": dumped(&it.path), "signature_id": it.signature_id, "reason": it.reason, "action": dumped(&it.action), "diff": it.diff,
                                          "excised_text": it.excised_text, "line": it.line, "apply_mode": it.apply_mode}),
     }
 }
@@ -105,7 +113,7 @@ fn oracle(request: &Value, room: &Path) -> Value {
     let survives = Survives::new(&repo, &MarkedContent);
     let paths: Vec<&str> = request["paths"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let in_tree: Vec<Value> = paths.iter().map(|path| json!(survives.check(text(request, "treeish"), path))).collect();
-    let on_disk: Vec<&str> = paths.iter().map(|path| still_condemned(&root, path, &MarkedContent)).collect();
+    let on_disk: Vec<&str> = paths.iter().map(|path| still_condemned(&root, &(*path).into(), &MarkedContent)).collect();
     let unjudged: Vec<bool> = ["read-error", "materialize-error", "scan-error", "evil"].iter().map(|it| could_not_judge(Some(it))).collect();
     json!({"in_tree": in_tree, "on_disk": on_disk, "unjudged": unjudged, "none_unjudged": could_not_judge(None)})
 }

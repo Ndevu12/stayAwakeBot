@@ -7,17 +7,19 @@ use std::path::Path;
 
 use saw_model::finding::Finding;
 use saw_platform::files::is_safe_write_target;
+use saw_platform::os_text::os_text;
 use saw_platform::sandbox::paths::real_path;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::backup::backup;
 use super::ignore_file::GitignoreMarkers;
 use super::raw_bytes::StandInText;
 use super::settings_repair::strip_settings_autorun;
-use super::{Change, ChangeAction, ChangeError};
+use super::{Change, ChangeAction, ChangeError, under};
 use crate::remediation::oracle::{ABSENT, CARRIES, CHANGED, REFUSED, UNREADABLE};
 
 /// What a path's content is now: one of the oracle's answers.
-pub type Condemned<'a> = &'a dyn Fn(&str) -> String;
+pub type Condemned<'a> = &'a dyn Fn(&SurrogateText) -> String;
 
 /// Applies changes under a root, keeping originals in a rollback store when one is given.
 pub struct Applying<'a> {
@@ -29,7 +31,7 @@ pub struct Applying<'a> {
 
 impl Applying<'_> {
     /// Apply each change whose target still needs it, telling `on_skip` the path and reason of each skipped one.
-    pub fn apply(&self, changes: &[Change], on_skip: &mut dyn FnMut(&str, &str)) -> Result<Vec<Change>, ChangeError> {
+    pub fn apply(&self, changes: &[Change], on_skip: &mut dyn FnMut(&SurrogateText, &str)) -> Result<Vec<Change>, ChangeError> {
         let mut applied = Vec::new();
         for change in changes {
             let skipped = match change.action {
@@ -46,7 +48,8 @@ impl Applying<'_> {
 
     /// Remove a condemned path, None when it is gone, else why it stays.
     fn remove(&self, change: &Change) -> io::Result<Option<String>> {
-        let target = self.root.join(&change.path);
+        let target = under(self.root, &change.path)?;
+        let relative = target.strip_prefix(self.root).unwrap_or(&target).to_path_buf();
         let verdict = self.condemned.map_or_else(|| CARRIES.to_string(), |condemned| condemned(&change.path));
         if verdict != CARRIES && verdict != CHANGED {
             return Ok(Some(verdict));
@@ -57,7 +60,7 @@ impl Applying<'_> {
         if !delete_stays_in(self.root, &target) {
             return Ok(Some(REFUSED.into()));
         }
-        backup(self.root, &change.path, self.rollback)?;
+        backup(self.root, &relative, self.rollback)?;
         let removed = if target.is_dir() && !target.is_symlink() {
             fs::remove_dir_all(&target)
         } else if target.is_symlink() {
@@ -70,7 +73,8 @@ impl Applying<'_> {
 
     /// Strip a file's text in place, None when it changed, else why it was left.
     fn strip(&self, change: &Change) -> Result<Option<String>, ChangeError> {
-        let target = self.root.join(&change.path);
+        let target = under(self.root, &change.path)?;
+        let relative = target.strip_prefix(self.root).unwrap_or(&target).to_path_buf();
         if !target.exists() {
             return Ok(Some(ABSENT.into()));
         }
@@ -90,7 +94,7 @@ impl Applying<'_> {
         if stripped == original.text {
             return Ok(Some(REFUSED.into()));
         }
-        backup(self.root, &change.path, self.rollback)?;
+        backup(self.root, &relative, self.rollback)?;
         if fs::write(&target, original.bytes_of(&stripped)).is_err() {
             return Ok(Some(REFUSED.into()));
         }
@@ -145,7 +149,7 @@ fn erase_through(root: &Path, link: &Path, condemned: Option<Condemned<'_>>) -> 
         && pointed.is_file()
         && is_safe_write_target(&pointed, root)
         && let Ok(own_path) = pointed.strip_prefix(real_path(root))
-        && condemned(&own_path.to_string_lossy()) == CARRIES
+        && condemned(&os_text(own_path.as_os_str())) == CARRIES
     {
         erase(&pointed)?;
     }
@@ -162,17 +166,17 @@ fn delete_stays_in(root: &Path, target: &Path) -> bool {
 }
 
 /// Back up and remove each path inside a tree that is still there, noting `detail` on each change.
-pub fn remove_paths(root: &Path, paths: &[String], rollback: &Path, detail: &str) -> io::Result<Vec<Change>> {
+pub fn remove_paths(root: &Path, paths: &[SurrogateText], rollback: &Path, detail: &str) -> io::Result<Vec<Change>> {
     let mut paths = paths.to_vec();
     paths.sort();
     paths.dedup();
     let mut done = Vec::new();
     for relative in paths {
-        let target = root.join(&relative);
+        let target = under(root, &relative)?;
         if !target.exists() || !delete_stays_in(root, &target) {
             continue;
         }
-        backup(root, &relative, Some(rollback))?;
+        backup(root, target.strip_prefix(root).unwrap_or(&target), Some(rollback))?;
         if target.is_dir() && !target.is_symlink() { fs::remove_dir_all(&target)? } else { fs::remove_file(&target)? }
         done.push(Change { action: ChangeAction::Remove, path: relative, detail: detail.into() });
     }
@@ -181,6 +185,6 @@ pub fn remove_paths(root: &Path, paths: &[String], rollback: &Path, detail: &str
 
 /// Back up and remove each path the findings still name after remediation.
 pub fn remove_residual(root: &Path, findings: &[Finding], rollback: &Path) -> io::Result<Vec<Change>> {
-    let paths: Vec<String> = findings.iter().map(|finding| finding.path.with_surrogates_replaced()).collect();
+    let paths: Vec<SurrogateText> = findings.iter().map(|finding| finding.path.clone()).collect();
     remove_paths(root, &paths, rollback, "residual after remediation")
 }

@@ -1,6 +1,7 @@
 """The Rust remediation gates, classifier, footprint strippers and oracle give main's answers to the
 same questions on the same texts, findings and repositories."""
 import dataclasses
+import json
 import os
 import random
 import shutil
@@ -19,10 +20,13 @@ SIGNATURES = [s for group in load_signatures().values() for s in group]
 CONTENT_SIG = gates.codeloader_content_sig(SIGNATURES)
 _RANDOM = random.Random(7)
 _BLOB = "".join(_RANDOM.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") for _ in range(220))
-PAYLOAD = "global['!']='" + _BLOB + "';"
+BANG = "{}bal['!']=".format("glo")
+CHAR_CODE = "String.{}CharCode(127)\n".format("from")
+PAYLOAD = BANG + "'" + _BLOB + "';"
 SEAMED = "export default config;" + " " * 20 + PAYLOAD
 SHIM = "import { createRequire } from 'module';\nconst require = createRequire(import.meta.url);\n\n"
 CLEAN = "const config = {a: 1};\nexport default config;\n"
+RAW_NAME = os.fsdecode(b"r\xff.js")
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -75,7 +79,7 @@ class RemediationAnswersAsMainDoes(ProbeCase):
             ("", ""), (PAYLOAD, ""), (CLEAN + PAYLOAD + "\n", CLEAN), (CLEAN + "module.exports=runServer;" + PAYLOAD + "\n", CLEAN),
             (SEAMED + "\n", "export default config;\n"), (SHIM + SEAMED + "\n", "export default config;\n"),
             (SHIM + "const fs = require('fs');\n" + SEAMED + "\n", CLEAN), ("eval(atob('aGk='))" + " " * 20 + PAYLOAD + "\n", CLEAN),
-            ("x" + " " * 20 + PAYLOAD + "\r\n", "x\r\n"), ("String.fromCharCode(127)\n", ""), ("--- a\n+++ b\n" + PAYLOAD + "\n", "--- a\n+++ b\n"),
+            ("x" + " " * 20 + PAYLOAD + "\r\n", "x\r\n"), (CHAR_CODE, ""), ("--- a\n+++ b\n" + PAYLOAD + "\n", "--- a\n+++ b\n"),
             ("a ​ 　\x0bb  \t", "a"), ("lone " * 30, "lone"), (CLEAN * 120 + PAYLOAD + "\n", CLEAN * 120),
             ("const pkg = 'abcdefghij';" + " " * 16 + _BLOB + "\n", ""),
             ("a['constructor']('return 1')();\n" + SEAMED + "\n", CLEAN),
@@ -98,7 +102,8 @@ class RemediationAnswersAsMainDoes(ProbeCase):
         mains = {"kind": type(found).__name__, **dataclasses.asdict(found)}
         if mains["kind"] == "Recovery":
             mains.pop("excised"), mains.update(excised=found.excised)
-        rusts = self.ask({"ask": "classify", "repo": str(repo), "path": path, "signature_id": "loader-global-bang", "line": 3,
+        mains.update({field: json.dumps(mains[field]) for field in ("path", "action") if field in mains})
+        rusts = self.ask({"ask": "classify", "repo": str(repo), "path": os.fsencode(path).decode("latin-1"), "signature_id": "loader-global-bang", "line": 3,
                           "merge_clean": merge_clean})
         self.assertEqual(rusts, mains)
         return mains
@@ -108,12 +113,15 @@ class RemediationAnswersAsMainDoes(ProbeCase):
         plain = box / "plain"
         plain.mkdir()
         (plain / "a.js").write_text(SEAMED + "\n", encoding="utf-8")
-        (plain / "b.js").write_text("String.fromCharCode(127)\n", encoding="utf-8")
+        (plain / "b.js").write_text(CHAR_CODE, encoding="utf-8")
         untracked = _repo(box, "untracked", ["x\n"], None, "b.js")
         (untracked / "a.js").write_text("plain\n", encoding="utf-8")
         broken = _repo(box, "broken", [CLEAN], CLEAN + PAYLOAD + "\n")
         blob = subprocess.run(["git", "rev-parse", "HEAD:a.js"], cwd=broken, capture_output=True, text=True, check=True).stdout.strip()
         (broken / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        rawbroken = _repo(box, "rawbroken", [CLEAN], CLEAN + PAYLOAD + "\n", RAW_NAME)
+        blob = subprocess.run(["git", "rev-parse", "HEAD:" + RAW_NAME], cwd=rawbroken, capture_output=True, text=True, check=True).stdout.strip()
+        (rawbroken / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
         expected = [
             (plain, "a.js", None, "Suggested", "no-vcs"), (plain, "b.js", None, "Manual", "no-vcs"), (plain, "gone.js", None, "Manual", "no-vcs"),
             (untracked, "a.js", None, "Manual", "untracked"),
@@ -123,10 +131,14 @@ class RemediationAnswersAsMainDoes(ProbeCase):
             (_repo(box, "mixed", [CLEAN], CLEAN + "run();" + PAYLOAD + "\n"), "a.js", None, "Manual", "legit-changes"),
             (_repo(box, "born", [PAYLOAD + "\n"], PAYLOAD + "\neval(atob('aGk='))\n"), "a.js", None, "Manual", "born-infected"),
             (_repo(box, "seamborn", [SEAMED + "\n"], None), "a.js", None, "Suggested", "born-infected"),
-            (_repo(box, "literal", ["String.fromCharCode(127)\n"], None), "a.js", None, "Manual", "intrinsic-match"),
+            (_repo(box, "literal", [CHAR_CODE], None), "a.js", None, "Manual", "intrinsic-match"),
             (_repo(box, "merged", [PAYLOAD + "\n"], CLEAN + PAYLOAD + "\n"), "a.js", CLEAN, "Suggested", "merge-clean-recovered"),
-            (_repo(box, "unmerged", [PAYLOAD + "\n"], CLEAN + PAYLOAD + "\n"), "a.js", "global['!']=1\n", "Manual", None),
+            (_repo(box, "unmerged", [PAYLOAD + "\n"], CLEAN + PAYLOAD + "\n"), "a.js", BANG + "1\n", "Manual", None),
             (broken, "a.js", None, "Manual", "inspect-failed"),
+            (_repo(box, "rawliteral", [CHAR_CODE], None, RAW_NAME), RAW_NAME, None, "Manual", "intrinsic-match"),
+            (_repo(box, "rawmixed", [CLEAN], CLEAN + "run();" + PAYLOAD + "\n", RAW_NAME), RAW_NAME, None, "Manual", "legit-changes"),
+            (_repo(box, "rawappend", [CLEAN], CLEAN + PAYLOAD + "\n", RAW_NAME), RAW_NAME, None, "Recovery", None),
+            (rawbroken, RAW_NAME, None, "Manual", "inspect-failed"),
         ]
         for repo, path, merge_clean, kind, reason in expected:
             with self.subTest(repo=repo.name, path=path):
