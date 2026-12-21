@@ -69,7 +69,7 @@ fn run_command(parsed: &Parsed) -> ExitCode {
             commands::completion::run(parsed, &commands::root_this_build_runs(), environment, terminal, out)
         })),
         "search" => Some(printed(parsed, |environment, terminal, out| commands::search::run(parsed, environment, terminal, out))),
-        "serve" => Some(with_session_needs(|needs| {
+        "serve" => Some(mcp::with_session_needs(|needs| {
             ExitCode::from(commands::serve::run(parsed, needs, &mut io::stdin().lock(), &mut io::stdout(), &mut io::stderr()))
         })),
         "audit" => Some(run_audit(parsed)),

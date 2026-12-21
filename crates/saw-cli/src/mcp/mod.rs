@@ -19,7 +19,7 @@ use saw_platform::env::Environment;
 
 use crate::arguments::Parsed;
 
-pub use on_standard_streams::answer_on_standard_streams;
+pub use on_standard_streams::{answer_on_standard_streams, with_session_needs};
 pub use questions::answer_questions;
 pub use requests::serve;
 
