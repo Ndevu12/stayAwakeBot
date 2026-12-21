@@ -180,7 +180,7 @@ pub fn commit_tree(
     let Some(done) = finished(
         git,
         repo,
-        COMMIT_TREE_ON_A_PARENT.with(&[tree, parent, message]),
+        COMMIT_TREE_ON_A_PARENT.with(&[parent, message, tree]),
         Vec::new(),
         None,
         Some(&env),
