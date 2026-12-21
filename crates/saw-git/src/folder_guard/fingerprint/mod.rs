@@ -16,10 +16,12 @@ use sha2::{Digest, Sha256};
 use super::exec_keys::{subsection, ExecKey, Runs};
 use super::paths;
 use super::Environment;
+use crate::command_typing::command_line::shell_words;
 use crate::command_typing::tables::table;
 
 pub(super) use reached::read;
 
+const ALIAS_SECTION: &str = "alias.";
 const BOOLEAN_WORDS: [&str; 9] = ["true", "false", "yes", "no", "on", "off", "1", "0", ""];
 const EXT_PREFIX: &str = "ext::";
 const SETTING: &str = "setting";
@@ -92,12 +94,18 @@ pub(super) fn runs_a_program(rule: &ExecKey, key: &str, value: &str, environ: &E
         Runs::HooksDirectory => !text.is_empty(),
         Runs::EnablesTransport => !text.is_empty() && lowered != "never",
         Runs::UnlessBoolean => !BOOLEAN_WORDS.contains(&lowered.as_str()),
+        Runs::AfterBang if key.to_lowercase().starts_with(ALIAS_SECTION) => alias_starts_a_program(text),
         Runs::AfterBang => text.starts_with('!'),
         Runs::ExtTransport => subsection(key).is_some_and(|sub| sub.to_lowercase().starts_with(EXT_PREFIX)),
         Runs::ExtAddress => lowered.starts_with(EXT_PREFIX),
         Runs::AbsolutePath => !text.is_empty() && Path::new(&paths::expand_user(text, environ)).is_absolute(),
         Runs::Command => !text.is_empty(),
     }
+}
+
+/// Tell whether an alias may start a program: a shell command, git options before its subcommand, or a value not read for certain.
+fn alias_starts_a_program(text: &str) -> bool {
+    text.starts_with('!') || shell_words(text).is_none_or(|words| words.first().is_none_or(|first| first.starts_with('-')))
 }
 
 /// Read the bytes of the hook saw installs at a path in its own template, none without one.

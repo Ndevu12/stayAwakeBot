@@ -4,6 +4,7 @@
 
 mod commit_payloads;
 mod concurrent;
+mod content_confirms;
 mod disclosures;
 mod git_not_run;
 mod history;
@@ -27,6 +28,7 @@ use saw_git::waiting::is_git_directory;
 use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_utils::data_value::Value;
 
+pub use content_confirms::{ContentVerdict, WrittenAs};
 pub use disclosures::{anchored_segments, notes_for, unsure_reason};
 pub use progress::{ScanProgress, TargetWork, Unheard};
 pub use pushed_versions::{BatchScan, PushedVersion};
