@@ -1,6 +1,7 @@
 //! `saw audit`: the command line it accepts, and its run.
 
 mod run;
+mod this_system;
 
 pub(crate) use run::host_policy;
 
@@ -8,6 +9,7 @@ use crate::arguments::{Command, Opt};
 use crate::commands::shared_options;
 
 pub use run::{run, AuditRun};
+pub use this_system::audited_into;
 
 /// Return the `audit` command.
 pub fn command() -> Command {
