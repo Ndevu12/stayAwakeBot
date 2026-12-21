@@ -1,12 +1,16 @@
-"""The Rust `saw discard --pr` sends GitHub the same requests main does to close the pull requests a
-repository's fix branches head, for the same branches, GitHub answers and token: method, address, the
-headers that matter and the exact body, and it says the same line."""
+"""The Rust `saw discard --pr` lists a repository's fix branches over the same transports, in the same
+order, as main does, and sends GitHub the same requests main does to close the pull requests they
+head, for the same branches, GitHub answers and token: method, address, the headers that matter and
+the exact body, and it says the same line."""
 import io
+import subprocess
 import urllib.error
 from unittest import mock
 
 from stayawake.bots.security.pr import discard as pr_discard
 from stayawake.lib.adapters import github_api
+from stayawake.lib.git import auth as git_auth
+from stayawake.lib.git import remote as git_remote
 from tests.support.rust_probe import ProbeCase
 from tests.test_rust_fix_pull_request import _Answer, _comparable
 
@@ -32,6 +36,24 @@ def _main_requests(case: dict) -> dict:
     return {"requests": sent, "result": result}
 
 
+def _main_listing(case: dict) -> dict:
+    tried = []
+
+    def ls_remote(url, args, env=None):
+        transport = "ssh" if url.startswith("git@github.com:") else "https"
+        tried.append(transport)
+        reached = transport in case["reaching"]
+        return subprocess.CompletedProcess([], 0 if reached else 128, case["listed"] if reached else "", "")
+
+    git_auth._transport.clear()
+    with mock.patch.object(git_remote, "ls_remote", ls_remote):
+        listed = [pr_discard._listed_on_github(case["slug"], case["token"]) for _ in range(case.get("times", 1))]
+    return {"tried": tried, "listed": listed}
+
+
+LISTED = "1111111111111111111111111111111111111111\trefs/heads/security/auto-clean-main\n2222222222222222222222222222222222222222\trefs/heads/security/auto-clean\n"
+
+
 def _cases() -> list:
     base = {"slug": SLUG, "token": TOKEN, "heads": HEADS}
     return [
@@ -44,6 +66,30 @@ def _cases() -> list:
         {**base, "heads": None, "answers": []},
         {**base, "token": None, "heads": HEADS[:1], "answers": [[200, '[{"number": 8}]'], [200, '{"number": 8}']]},
     ]
+
+
+def _listings() -> list:
+    base = {"slug": SLUG, "token": TOKEN, "listed": LISTED}
+    return [
+        {**base, "reaching": ["https", "ssh"]},
+        {**base, "reaching": ["ssh"], "times": 2},
+        {**base, "reaching": ["ssh"], "token": None},
+        {**base, "reaching": []},
+        {**base, "reaching": ["https"], "listed": ""},
+    ]
+
+
+class DiscardListingAsMains(ProbeCase):
+    package = "saw-git"
+    example = "github_branches_probe"
+
+    def test_each_transport_tried_and_branch_listed_matches_mains(self):
+        cases = _listings()
+        answers = self.probe(cases)
+        self.assertEqual(len(answers), len(cases))
+        for case, rust in zip(cases, answers):
+            with self.subTest(reaching=case["reaching"], times=case.get("times", 1)):
+                self.assertEqual(rust, _main_listing(case))
 
 
 class DiscardPullRequestAsMains(ProbeCase):

@@ -259,6 +259,8 @@ registered! {
     PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
     /// Delete a branch on a remote's address, with the operator's own login to it.
     PUSH_DELETE = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(Text), Joined("refs/heads/", Text)]);
+    /// List a GitHub repository's branches whose names match a pattern.
+    LS_REMOTE_GITHUB_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
     /// List a remote's branches whose names match a pattern, with the operator's own login to it.
     LS_REMOTE_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(Text), Value(Text)]);
     /// Fetch one branch of an address into its remote-tracking ref, in a copy saw owns.

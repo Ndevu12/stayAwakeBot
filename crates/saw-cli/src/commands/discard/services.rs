@@ -9,7 +9,7 @@ use saw_engine::planner::{bare_run_targets, no_repository_in};
 use saw_engine::scan::LocalRun;
 use saw_git::Git;
 use saw_git::origin::origin_slug;
-use saw_git::remote::origin_branches_starting;
+use saw_git::remote::{GithubCloner, GithubToken};
 use saw_model::fix_branch::FIX_BRANCH;
 use saw_platform::env::{Environment, process_environment};
 use saw_platform::network::{self, Request};
@@ -41,7 +41,7 @@ pub fn branch_outcome(git: &Git, scratch: &Scratch, repo: &Path, home: &Path) ->
 /// Close the open pull requests a repository's fix branches head on its GitHub origin, and say what became of them.
 pub fn pull_request_outcome(git: &Git, repo: &Path, home: &Path, token: Option<&str>) -> Result<String, String> {
     let Some(slug) = origin_slug(git, repo) else { return Ok(no_pull_request_line(&shown_from(repo, home))) };
-    let heads = origin_branches_starting(git, repo, FIX_BRANCH);
+    let heads = GithubCloner::new(git, token.map(|token| GithubToken::new(token.to_string()))).branches_starting(&slug, FIX_BRANCH);
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
     Ok(close_fix_pull_requests(&transport, &slug, heads.as_deref(), token))
