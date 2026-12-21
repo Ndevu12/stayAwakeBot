@@ -118,15 +118,6 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     eprintln!("{}", if amending { amend_header(&needs.now) } else { header(&needs.now) });
     eprintln!();
-    if amending {
-        let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
-        let closed = amend_named(&services, &positionals[1..], parsed.flag("remote"), HOST_NOTE, needs.now);
-        for reason in session.release() {
-            eprintln!("saw: left behind {reason}");
-        }
-        return Ok(closed);
-    }
-    let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
     let asked = LiveOutputAsked { on: false, off: parsed.flag("no_stream") };
     let on_a_terminal = io::stderr().is_terminal();
     let environment = needs.environment.clone();
@@ -135,6 +126,15 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         colour: supports_color(needs.environment, on_a_terminal),
         width: std::sync::Arc::new(move || columns(&environment)),
     };
+    if amending {
+        let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
+        let closed = amend_named(&services, &lines, &positionals[1..], parsed.flag("remote"), HOST_NOTE, needs.now);
+        for reason in session.release() {
+            eprintln!("saw: left behind {reason}");
+        }
+        return Ok(closed);
+    }
+    let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
     let outcomes = if remote {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);

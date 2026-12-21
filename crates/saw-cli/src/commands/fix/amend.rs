@@ -49,15 +49,15 @@ pub fn amend_header(now: &Now) -> String {
 }
 
 /// Amend the named local or GitHub repositories, else the one the operator stands in, giving the run's status.
-pub fn amend_named(services: &LocalFix<'_>, named: &[String], remote: bool, host_note: &str, now: Now) -> u8 {
+pub fn amend_named(services: &LocalFix<'_>, lines: &ErrorLines, named: &[String], remote: bool, host_note: &str, now: Now) -> u8 {
     let outcomes = if remote {
         if let Some(refusal) = amend_remote_refusal(named) {
             eprintln!("{refusal}");
             return REFUSED;
         }
-        amend_remote(services, named, now)
+        amend_remote(services, lines, named, now)
     } else {
-        amend_local(services, &ErrorLines, named, true)
+        amend_local(services, lines, named, true)
     };
     if outcomes.is_empty() {
         return REFUSED;
@@ -68,7 +68,7 @@ pub fn amend_named(services: &LocalFix<'_>, named: &[String], remote: bool, host
 }
 
 /// Clone each named GitHub repository whole and amend the clone, one outcome each, in order.
-fn amend_remote(services: &LocalFix<'_>, slugs: &[String], now: Now) -> Vec<FixOutcome<FixVerdict>> {
+fn amend_remote(services: &LocalFix<'_>, lines: &ErrorLines, slugs: &[String], now: Now) -> Vec<FixOutcome<FixVerdict>> {
     let environment = services.parts.environment;
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -101,8 +101,8 @@ fn amend_remote(services: &LocalFix<'_>, slugs: &[String], now: Now) -> Vec<FixO
         }
         outcome
     };
-    ErrorLines.start(count);
-    run_fix_sweep(&targets.slugs, &make_outcome, &ErrorLines, 1)
+    lines.start(count);
+    run_fix_sweep(&targets.slugs, &make_outcome, lines, 1)
 }
 
 /// One repository's amend, reading stored versions and committed files through the engine's scans.
