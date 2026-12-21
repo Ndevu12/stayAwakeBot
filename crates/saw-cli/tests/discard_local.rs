@@ -4,6 +4,9 @@
 
 mod support;
 
+#[path = "../../saw-platform/tests/support/loopback_github.rs"]
+mod loopback_github;
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
@@ -12,7 +15,7 @@ use saw_act::remediator::{FixServices, FixVerdict, Grade, Progress, discard_loca
 use saw_cli::commands::discard::pull_request_outcome;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
-use saw_platform::network::loopback_github::{LoopbackGithub, ScriptedAnswer};
+use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{Fetch, NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 use support::kept::Home;

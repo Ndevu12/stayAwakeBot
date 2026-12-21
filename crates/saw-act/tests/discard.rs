@@ -4,13 +4,16 @@
 #[path = "../../saw-git/tests/support/mod.rs"]
 mod support;
 
+#[path = "../../saw-platform/tests/support/loopback_github.rs"]
+mod loopback_github;
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use saw_act::fix::{DiscardedBranches, OriginCopies, discard_fix_branches};
 use saw_act::pull_request::close_fix_pull_requests;
 use saw_git::{Folders, Git};
-use saw_platform::network::loopback_github::{LoopbackGithub, Received};
+use loopback_github::{LoopbackGithub, Received};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 

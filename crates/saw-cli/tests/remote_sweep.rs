@@ -5,6 +5,9 @@
 #[path = "../../saw-git/tests/support/mod.rs"]
 mod git_support;
 
+#[path = "../../saw-platform/tests/support/loopback_github.rs"]
+mod loopback_github;
+
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
@@ -18,7 +21,7 @@ use saw_cli::commands::remote_targets::NamedOnLine;
 use saw_engine::policy::GithubAccounts;
 use saw_git::{Folders, Git};
 use saw_platform::network::github::sign_in::{SignIn, TokenSource};
-use saw_platform::network::loopback_github::{LoopbackGithub, ScriptedAnswer};
+use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 
