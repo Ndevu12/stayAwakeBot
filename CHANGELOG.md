@@ -14,6 +14,7 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- After a squash merge, the post-merge hook checks the working tree, so a payload the merge brings in is reported even when the commit it sits on was already checked clean.
 - `saw hook install` and `saw hook status` name each repository saw's hooks do not reach, with the command or setting to change.
 - A clone or pull that another program makes with no terminal is still checked, and reports only what it finds.
 - The Rust build runs `saw doctor` and `saw auth`, all but registering a new GitHub App, with the same report as before.
