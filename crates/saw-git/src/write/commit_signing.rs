@@ -47,6 +47,11 @@ pub fn committer_environment(git: &Git, repo: &Path, mut env: BTreeMap<OsString,
             env.insert(variable.into(), value.into());
         }
     }
+    refusing_to_prompt(env)
+}
+
+/// Give the environment with every passphrase prompt turned off.
+pub fn refusing_to_prompt(mut env: BTreeMap<OsString, OsString>) -> BTreeMap<OsString, OsString> {
     env.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
     env.insert("SSH_ASKPASS_REQUIRE".into(), "force".into());
     env.insert("SSH_ASKPASS".into(), NO_PASSPHRASE_PROGRAM.into());

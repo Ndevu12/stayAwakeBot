@@ -22,7 +22,7 @@ pub fn fetch_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &s
     let operator = GitRepo::new(repo, git, None);
     let before = commit_named(&operator, &tracking);
     let Ok(borrowed) = Borrowed::borrow(&operator, scratch, None, None) else { return false };
-    let copy = borrowed.repository();
+    let copy = borrowed.path();
     if !before.is_empty() {
         let mut request = Request::new(Some(copy), UPDATE_REFS_IN_A_COPY.call());
         request.stdin = Some(format!("create {tracking} {before}\n").into_bytes());
