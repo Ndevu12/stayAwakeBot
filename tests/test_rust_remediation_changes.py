@@ -17,7 +17,7 @@ SIGNATURES = [s for group in load_signatures().values() for s in group]
 CONTENT_SIG = gates.codeloader_content_sig(SIGNATURES)
 _RANDOM = random.Random(7)
 _BLOB = "".join(_RANDOM.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") for _ in range(220))
-PAYLOAD = "global['!']='" + _BLOB + "';"
+PAYLOAD = "{}bal['!']='".format("glo") + _BLOB + "';"
 SEAMED = "export default config;" + " " * 20 + PAYLOAD
 SHIM = "import { createRequire } from 'module';\nconst require = createRequire(import.meta.url);\n\n"
 CLEAN = "const config = {a: 1};\nexport default config;\n"

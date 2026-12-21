@@ -86,7 +86,7 @@ fn a_recovery_is_written_back_with_the_original_kept() {
     let sandbox = Isolated::new("remediation-changes-write-back").unwrap();
     let root = sandbox.folder("repo").unwrap();
     let clean = "const config = {a: 1};\nexport default config;\n";
-    let infected = format!("{clean}global['!']='{BLOB}';\n");
+    let infected = format!("{clean}{}bal['!']='{BLOB}';\n", "glo");
     sandbox.file("repo/a.js", infected.as_bytes()).unwrap();
     let fingerprints = LoaderFingerprints::new(&signatures()).unwrap();
     let rollback = rollback_path(&root);

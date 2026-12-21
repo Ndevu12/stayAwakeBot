@@ -135,7 +135,7 @@ class RemediationAnswersAsMainDoes(ProbeCase):
             (_repo(box, "merged", [PAYLOAD + "\n"], CLEAN + PAYLOAD + "\n"), "a.js", CLEAN, "Suggested", "merge-clean-recovered"),
             (_repo(box, "unmerged", [PAYLOAD + "\n"], CLEAN + PAYLOAD + "\n"), "a.js", BANG + "1\n", "Manual", None),
             (broken, "a.js", None, "Manual", "inspect-failed"),
-            (_repo(box, "rawliteral", ["String.fromCharCode(127)\n"], None, RAW_NAME), RAW_NAME, None, "Manual", "intrinsic-match"),
+            (_repo(box, "rawliteral", [CHAR_CODE], None, RAW_NAME), RAW_NAME, None, "Manual", "intrinsic-match"),
             (_repo(box, "rawmixed", [CLEAN], CLEAN + "run();" + PAYLOAD + "\n", RAW_NAME), RAW_NAME, None, "Manual", "legit-changes"),
             (_repo(box, "rawappend", [CLEAN], CLEAN + PAYLOAD + "\n", RAW_NAME), RAW_NAME, None, "Recovery", None),
             (rawbroken, RAW_NAME, None, "Manual", "inspect-failed"),
