@@ -1,0 +1,101 @@
+//! Tests the replacement half of amending history: a corrected tree, a move that keeps staged work,
+//! and the decision whether a rewrite signs.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use saw_git::working_tree::prepared_move::StagedEntries;
+use saw_git::write::amend::{KeptWork, point_branch_at};
+use saw_git::write::replacement::replacement_tree;
+use saw_git::write::signing_decision::signing_status;
+use saw_git::{Folders, Git};
+use saw_platform::programs::{self, Invocation};
+use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
+fn sandboxed_git(isolated: &Isolated) -> Git {
+    let mut env = isolated.sandbox().env().os_variables().clone();
+    env.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
+    Git::new(Folders { empty_hooks: isolated.folder("hooks").unwrap(), neutral: isolated.folder("neutral/dir").unwrap() }, env)
+}
+
+fn must(git: &Git, folder: &Path, args: &[&str]) -> String {
+    let invocation = Invocation {
+        program: saw_git::real_git(&git.inherited).expect("git is on PATH"),
+        args: args.iter().map(|arg| arg.to_string()).collect(),
+        env: git.inherited.clone(),
+        cwd: Some(folder.to_path_buf()),
+        timeout: Duration::from_secs(60),
+        ..Invocation::default()
+    };
+    let done = programs::run(&invocation).expect("git ran");
+    assert!(done.succeeded(), "git {args:?}: {}", String::from_utf8_lossy(&done.stderr));
+    String::from_utf8_lossy(&done.stdout).trim().to_string()
+}
+
+/// Make a repository whose first commit holds `a.txt` and whose second adds `b.txt`, giving it and the two ids.
+fn two_commits(isolated: &Isolated, git: &Git) -> (PathBuf, String, String) {
+    let repo = isolated.folder("repo").unwrap();
+    must(git, &repo, &["init", "-q", "-b", "main"]);
+    for (key, value) in [("user.name", "Ada"), ("user.email", "ada@example.test"), ("commit.gpgsign", "false")] {
+        must(git, &repo, &["config", key, value]);
+    }
+    fs::write(repo.join("a.txt"), "one\n").unwrap();
+    must(git, &repo, &["add", "a.txt"]);
+    must(git, &repo, &["commit", "-qm", "first"]);
+    let first = must(git, &repo, &["rev-parse", "HEAD"]);
+    fs::write(repo.join("a.txt"), "two\n").unwrap();
+    fs::write(repo.join("b.txt"), "bee\n").unwrap();
+    must(git, &repo, &["add", "-A"]);
+    must(git, &repo, &["commit", "-qm", "second"]);
+    (repo.clone(), first, must(git, &repo, &["rev-parse", "HEAD"]))
+}
+
+#[test]
+fn a_flagged_path_is_reverted_to_its_parent_or_removed_when_no_parent_held_it() {
+    let isolated = Isolated::new("amend-replacement-tree").unwrap();
+    let git = sandboxed_git(&isolated);
+    let (repo, first, second) = two_commits(&isolated, &git);
+    let flagged = [SurrogateText::from("a.txt"), SurrogateText::from("b.txt")];
+    let replaced = replacement_tree(&git, isolated.sandbox().scratch(), &repo, &second, &flagged, None).unwrap();
+    assert_eq!((replaced.reverted, replaced.removed), (vec![flagged[0].clone()], vec![flagged[1].clone()]));
+    assert_eq!(replaced.tree, must(&git, &repo, &["rev-parse", &format!("{first}^{{tree}}")]));
+    let unnamed = replacement_tree(&git, isolated.sandbox().scratch(), &repo, &second, &[], None).unwrap_err();
+    assert_eq!((unnamed.kind, unnamed.reason.as_str()), ("unnamed", "no path was named to replace"));
+}
+
+#[test]
+fn a_kept_path_stays_staged_across_the_move_and_its_entry_is_recorded() {
+    let isolated = Isolated::new("amend-kept-move").unwrap();
+    let git = sandboxed_git(&isolated);
+    let (repo, first, second) = two_commits(&isolated, &git);
+    fs::write(repo.join("a.txt"), "mine\n").unwrap();
+    must(&git, &repo, &["add", "a.txt"]);
+    let keep = BTreeSet::from([b"a.txt".to_vec()]);
+    let mut staging = StagedEntries::new();
+    let kept = KeptWork { keep: Some(&keep), staging: Some(&mut staging), restage: None };
+    assert_eq!(point_branch_at(&git, isolated.sandbox().scratch(), &repo, "main", &first, &second, kept), Ok(true));
+    let mine = must(&git, &repo, &["rev-parse", ":a.txt"]);
+    assert_eq!(staging.get(b"a.txt".as_slice()), Some(&Some((b"100644".to_vec(), mine.into_bytes()))));
+    assert_eq!(must(&git, &repo, &["status", "--porcelain"]), "M  a.txt");
+}
+
+#[test]
+fn a_rewrite_signs_only_when_asked_and_a_signer_proves_it_can() {
+    let isolated = Isolated::new("amend-signing-decision").unwrap();
+    let git = sandboxed_git(&isolated);
+    let (repo, _, _) = two_commits(&isolated, &git);
+    let scratch = isolated.sandbox().scratch();
+    let unasked = signing_status(&git, scratch, &repo, false, None);
+    assert_eq!((unasked.required, unasked.available), (false, false));
+    let absent = isolated.folder("keys").unwrap().join("absent");
+    for (key, value) in [("gpg.format", "ssh"), ("user.signingkey", absent.to_str().unwrap()), ("commit.gpgsign", "true")] {
+        must(&git, &repo, &["config", key, value]);
+    }
+    let owed = signing_status(&git, scratch, &repo, false, None);
+    assert!(owed.signature_owed_but_unavailable(), "{owed:?}");
+    assert!(owed.reason.starts_with("commit.gpgsign is true but no ssh signature could be produced: "), "{}", owed.reason);
+    assert!(!owed.rewrite_signing().signs);
+}
