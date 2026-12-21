@@ -45,6 +45,7 @@
   folder: *beside
   run: {argv: [fix, --ask=xml, .]}
   compare: [output, stderr, exit, folder, origin]
+  normalise: ['pattern:\(choose from [^)]*\)']
 
 - name: a terminal shows the delivery and takes out the files chosen by number
   folder: *beside
