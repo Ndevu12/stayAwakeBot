@@ -13,6 +13,7 @@
 
 - name: completion refuses a shell it does not know
   run: {argv: [completion, tcsh]}
+  normalise: ['pattern:\(choose from [^)]*\)']
 
 - name: completion needs a shell
   run: {argv: [completion]}
