@@ -1,7 +1,7 @@
-//! Runs `saw fix` on local repositories: the policy, each repository's fix prepared and judged through the engine's own scan, the closing tally and the document `--json` asks for.
+//! Runs `saw fix` on local repositories or across GitHub ones: the policy, each repository's fix prepared and judged through the engine's own scan, the closing tally and the document `--json` asks for.
 
 use std::collections::BTreeSet;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,8 +17,16 @@ use saw_utils::json::writing::{Style, to_string};
 use saw_utils::local_time::Now;
 use serde_json::json;
 
+use saw_platform::env::process_environment;
+use saw_platform::network::{self, Request};
+
+use super::pull_request::submitted;
+use super::remote::fix_remote;
 use super::services::{ErrorLines, LocalFix, header};
 use crate::arguments::Parsed;
+use crate::commands::remote_sweep::SweepReach;
+use crate::commands::remote_targets::NamedOnLine;
+use crate::commands::scan::github_sign_in;
 
 const REFUSED: u8 = 2;
 const NOT_PORTED: u8 = 3;
@@ -45,7 +53,7 @@ pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
 fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let positionals: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
     let remote = parsed.flag("remote") || !parsed.list("user").is_empty() || !parsed.list("org").is_empty();
-    if positionals.first().map(String::as_str) == Some("amend") || remote {
+    if positionals.first().map(String::as_str) == Some("amend") {
         eprintln!("saw: this command is not yet available in this build");
         return Ok(NOT_PORTED);
     }
@@ -92,12 +100,23 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         chooser: &chooser,
         proven_copies: &|_| None,
     };
-    let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
-    let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
     eprintln!("{}", header(&needs.now));
     eprintln!();
-    let branches = parsed.list("branch").to_vec();
-    let outcomes = fix_local(&services, &ErrorLines, &positionals, parsed.flag("pr"), &branches, jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1)), true);
+    let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
+    let outcomes = if remote {
+        let entries = process_environment();
+        let transport = |request: &Request| network::fetch(request, &entries);
+        let sign_in = github_sign_in(needs.environment, &transport, needs.now);
+        let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
+        let named = NamedOnLine { slugs: &positionals, users: parsed.list("user"), orgs: parsed.list("org") };
+        let attended = io::stdin().is_terminal() && io::stderr().is_terminal();
+        let submit = |clone: &Path, slug: &str, token: Option<&str>| submitted(&transport, &parts, clone, slug, token, None);
+        fix_remote(&reach, &named, &submit, &ErrorLines, workers, attended, &mut io::stderr())?
+    } else {
+        let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
+        let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
+        fix_local(&services, &ErrorLines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, true)
+    };
     if parsed.flag("json") {
         let results: Vec<serde_json::Value> = outcomes.iter().map(|outcome| remediation_record(&outcome.repository, outcome.verdict.as_ref(), &[])).collect();
         let document = json!({"results": results, "schema_version": 1});

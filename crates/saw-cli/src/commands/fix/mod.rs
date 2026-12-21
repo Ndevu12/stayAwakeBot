@@ -2,10 +2,12 @@
 
 mod pull_request;
 mod pull_request_text;
+mod remote;
 mod review_text;
 mod run;
 mod services;
 
+pub use remote::fix_remote;
 pub use run::{FixRun, run};
 pub(crate) use pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token};
 pub(crate) use services::{ErrorLines, planned_repositories};

@@ -14,7 +14,7 @@ use saw_platform::network::github::repository_installation::RepositoryInstallati
 use saw_platform::network::github::sign_in::{GH_TIME_LIMIT, GITHUB_HOST, gh_token};
 use saw_platform::openssl::rs256::OpensslSigner;
 use saw_platform::programs::SystemAsker;
-use saw_platform::network::{self, Request};
+use saw_platform::network::{self, Fetch, Request};
 
 use super::pull_request_text::ReportedPullRequest;
 use super::review_text::ReportedReview;
@@ -58,14 +58,12 @@ pub fn repository_token(token: Option<&str>, source: Option<&str>, slug: Option<
 }
 
 /// Refresh the origin's default branch, build one repository's fix on it and send it to its GitHub origin. Gives the verdict.
-pub fn submitted(parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>) -> FixVerdict {
+pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>) -> FixVerdict {
     fetch_origin_branch(parts.git, parts.scratch, repo, &default_branch(parts.git, repo));
-    let entries = process_environment();
-    let transport = |request: &Request| network::fetch(request, &entries);
     let github_token = token.map(|token| GithubToken::new(token.to_string()));
     let publisher = GitPublisher { git: parts.git, scratch: parts.scratch, repo, token: github_token.as_ref() };
     let patches_dir = PathBuf::from(PATCHES_DIR);
-    let submission = Submission { fetch: &transport, publisher: &publisher, token, patches_dir: &patches_dir };
+    let submission = Submission { fetch: transport, publisher: &publisher, token, patches_dir: &patches_dir };
     let words = SubmitWords { review: &ReportedReview, pull_request: &ReportedPullRequest };
     let built = open_fix(parts, repo, base).and_then(|fix| {
         let scan = parts.reads.folder(fix.copy(), &repo.display().to_string());

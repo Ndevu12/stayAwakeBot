@@ -11,6 +11,8 @@ use saw_act::remediator::{FixServices, Progress};
 use saw_engine::planner::{TargetKind, bare_run_targets, no_repository_in};
 use saw_engine::scan::LocalRun;
 use saw_git::origin::origin_slug;
+use saw_platform::env::process_environment;
+use saw_platform::network::{self, Request};
 use saw_utils::local_time::Now;
 
 use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token, submitted};
@@ -150,7 +152,9 @@ impl FixServices for LocalFix<'_> {
 
     fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<FixVerdict>, String> {
         if let Some(slug) = origin_slug(self.parts.git, repo) {
-            return Ok(Some(submitted(self.parts, repo, &slug, token, base)));
+            let entries = process_environment();
+            let transport = |request: &Request| network::fetch(request, &entries);
+            return Ok(Some(submitted(&transport, self.parts, repo, &slug, token, base)));
         }
         Ok(Some(self.prepared(repo, base, Destination::NoOrigin)))
     }

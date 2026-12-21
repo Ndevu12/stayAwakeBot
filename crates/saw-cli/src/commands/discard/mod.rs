@@ -1,8 +1,10 @@
-//! `saw discard`: the command line it accepts, and the run that deletes each local repository's fix branches.
+//! `saw discard`: the command line it accepts, and the run that deletes each repository's fix branches, local or on GitHub.
 
+mod remote;
 mod run;
 mod services;
 
+pub use remote::discard_remote;
 pub use run::run;
 pub(crate) use services::{branch_outcome, pull_request_outcome};
 

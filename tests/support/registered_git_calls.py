@@ -193,6 +193,7 @@ REGISTERED = {
         ["fetch", "--quiet", "--", "https://github.com/your-org/your-repo.git", "+refs/heads/main:refs/remotes/origin/main"],
         ["push", "--", "https://github.com/your-org/your-repo.git", "0123456789abcdef0123456789abcdef01234567:refs/heads/saw/fix-main"],
         ["push", "--delete", "--", "git@github.com:your-org/your-repo.git", "refs/heads/security/auto-clean"],
+        ["push", "--delete", "--", "https://github.com/your-org/your-repo.git", "refs/heads/security/auto-clean"],
         ["ls-remote", "--heads", "--", "git@github.com:your-org/your-repo.git", "security/auto-clean*"],
         ["ls-remote", "--heads", "--", "https://github.com/your-org/your-repo.git", "security/auto-clean*"],
     ],

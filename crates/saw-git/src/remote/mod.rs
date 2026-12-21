@@ -2,6 +2,7 @@
 //! SSH, the transport that last reached the repository tried first.
 
 mod fetch_default;
+mod github_branches;
 mod https;
 mod origin_address;
 mod origin_branches;

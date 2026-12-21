@@ -257,6 +257,8 @@ registered! {
     .given_saw_settings();
     /// Push one commit to a branch of a GitHub repository, never overwriting the branch.
     PUSH_GITHUB = operator_push("push", &[Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
+    /// Delete a branch of a GitHub repository, from an empty repository saw owns.
+    PUSH_DELETE_GITHUB = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(GithubRepository), Joined("refs/heads/", Text)]).given_saw_settings();
     /// Delete a branch on a remote's address, with the operator's own login to it.
     PUSH_DELETE = operator_push("push", &[Fixed("--delete"), Fixed("--"), Value(Text), Joined("refs/heads/", Text)]);
     /// List a GitHub repository's branches whose names match a pattern.

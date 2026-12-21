@@ -27,5 +27,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
 
+[dev-dependencies]
+saw-platform = { path = "../saw-platform", features = ["test-support"] }
+
 [lints]
 workspace = true
