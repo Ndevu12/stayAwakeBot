@@ -1,5 +1,4 @@
-//! Runs `saw auth`: the sign-in's status, the App set up here, and registering an App when one is
-//! already registered.
+//! Runs `saw auth`: the sign-in's status, the App set up here, and registering an App.
 
 use std::io::Write;
 
@@ -17,6 +16,7 @@ use saw_present::live_output::environment_asked;
 use saw_ui::live_output::{live_output_on, show_spinner_while, LiveOutputAsked, Typewriter};
 use saw_utils::local_time::Now;
 
+use super::registering::register_new_app;
 use super::session::{app_view, decisions, resolve_session};
 use crate::arguments::Parsed;
 use crate::commands::scan::with_app_minting;
@@ -31,10 +31,11 @@ pub struct AuthRun<'a> {
     pub output_is_terminal: bool,
     pub transport: Fetch<'a>,
     pub sign_in: &'a dyn Fn() -> SignIn,
+    pub open_browser: &'a dyn Fn(&str) -> bool,
 }
 
 /// Run a `saw auth` command line.
-pub fn run(parsed: &Parsed, needs: &AuthRun<'_>, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> Option<u8> {
+pub fn run(parsed: &Parsed, needs: &AuthRun<'_>, out: &mut dyn Write, err: &mut (dyn Write + Send)) -> u8 {
     let asked = LiveOutputAsked { on: parsed.flag("force_stream"), off: parsed.flag("no_stream") };
     let live = live_output_on(asked, environment_asked(needs.environment), needs.output_is_terminal);
     let drawing = Drawing { colour: supports_color(needs.environment, needs.output_is_terminal), width: columns(needs.environment) };
@@ -44,11 +45,11 @@ pub fn run(parsed: &Parsed, needs: &AuthRun<'_>, out: &mut dyn Write, err: &mut 
             let (text, configured) = app_show(&app_view(needs.environment), drawing);
             (text, u8::from(!configured))
         }
-        (Some("app"), Some("register")) => register(parsed, needs, drawing, live, (&mut *out, err))?,
+        (Some("app"), Some("register")) => register(parsed, needs, drawing, live, (&mut *out, err)),
         _ => ("usage: saw auth status | saw auth app register | saw auth app show".to_string(), INCOMPLETE),
     };
     let _ = Typewriter::new(out, live && !parsed.flag("json")).line(&report);
-    Some(code)
+    code
 }
 
 /// Report the sign-in, what it may do and the App set up here, with the exit status.
@@ -73,19 +74,18 @@ fn status(json: bool, needs: &AuthRun<'_>, drawing: Drawing, live: bool, err: &m
     (signed_in_status(&session, &gates, &app, drawing), u8::from(session.live && !guard_allowed))
 }
 
-/// Point at installing the App already registered, with the exit status.
-fn register(parsed: &Parsed, needs: &AuthRun<'_>, drawing: Drawing, live: bool, streams: (&mut dyn Write, &mut (dyn Write + Send))) -> Option<(String, u8)> {
+/// Point at installing the App already registered, else register a new one, with the exit status.
+fn register(parsed: &Parsed, needs: &AuthRun<'_>, drawing: Drawing, live: bool, streams: (&mut dyn Write, &mut (dyn Write + Send))) -> (String, u8) {
     let (out, err) = streams;
     let app = app_view(needs.environment);
-    if parsed.flag("replace") || !app.configured {
-        return None;
+    if !parsed.flag("replace") && app.configured {
+        let exists = show_spinner_while("checking your existing StayAwakeBot App on GitHub…", err, live, || {
+            with_app_minting(needs.environment, needs.transport, needs.now, app_exists)
+        });
+        if exists != Some(false) {
+            return (already_registered(&app, exists.is_some(), drawing), 0);
+        }
+        let _ = Typewriter::new(&mut *out, live).line(&app_gone(drawing));
     }
-    let exists = show_spinner_while("checking your existing StayAwakeBot App on GitHub…", err, live, || {
-        with_app_minting(needs.environment, needs.transport, needs.now, app_exists)
-    });
-    if exists == Some(false) {
-        let _ = Typewriter::new(out, live).line(&app_gone(drawing));
-        return None;
-    }
-    Some((already_registered(&app, exists.is_some(), drawing), 0))
+    register_new_app(parsed, needs, drawing, live, (out, err))
 }

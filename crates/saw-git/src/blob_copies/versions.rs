@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::calls::{LOG_VERSIONS, LS_TREE_HEAD_AT};
+use crate::calls::{LOG_VERSIONS, LS_TREE_FILES_AT};
 use crate::repository_queries::RepositoryQueries;
 
 const PATHS_PER_CALL: usize = 256;
@@ -14,7 +14,7 @@ const PATHS_PER_CALL: usize = 256;
 pub fn committed_versions(queries: &RepositoryQueries<'_>, originals: &[SurrogateText]) -> Option<BTreeSet<(SurrogateText, String)>> {
     let mut versions = BTreeSet::new();
     for chunk in originals.chunks(PATHS_PER_CALL) {
-        let listed = queries.output(LOG_VERSIONS.call(), as_paths(chunk), Vec::new())?;
+        let listed = queries.output(LOG_VERSIONS.with(&[queries.read_at()]), as_paths(chunk), Vec::new())?;
         let mut fields = listed.split(|byte| *byte == 0);
         while let Some(meta) = fields.next() {
             let start = meta.iter().position(|byte| *byte != b'\n').unwrap_or(meta.len());
@@ -37,7 +37,7 @@ pub fn committed_versions(queries: &RepositoryQueries<'_>, originals: &[Surrogat
 pub fn versions_at_head(queries: &RepositoryQueries<'_>, originals: &[SurrogateText]) -> Option<BTreeMap<SurrogateText, String>> {
     let mut at_head = BTreeMap::new();
     for chunk in originals.chunks(PATHS_PER_CALL) {
-        let listed = queries.output(LS_TREE_HEAD_AT.call(), as_paths(chunk), Vec::new())?;
+        let listed = queries.output(LS_TREE_FILES_AT.with(&[queries.read_at()]), as_paths(chunk), Vec::new())?;
         for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
             let tab = entry.iter().position(|byte| *byte == b'\t').unwrap_or(entry.len());
             let parts: Vec<&[u8]> = entry[..tab].split(u8::is_ascii_whitespace).filter(|part| !part.is_empty()).collect();

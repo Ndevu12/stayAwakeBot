@@ -7,12 +7,11 @@ import subprocess
 from pathlib import Path
 
 from stayawake.lib.git.run import is_standin
-from tests.support.isolation import REAL_HOME, TEST_IDENTITY, environment_for
+from tests.support.isolation import REAL_HOME, TEST_IDENTITY, environment_for, harmless_environment
 from tests.support.parity.repository import build_repository
 from tests.support.samples import INFECTED_PROJECT
 from tests.support.rust_probe import TARGET_DIR
 
-LEFT_OUT = ("GIT_", "SAW_", "XDG_", "SSH_")
 IDENTITY = {"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@example.invalid", "GIT_COMMITTER_NAME": "a",
             "GIT_COMMITTER_EMAIL": "a@example.invalid", "GIT_AUTHOR_DATE": "1700000000 +0000",
             "GIT_COMMITTER_DATE": "1700000000 +0000"}
@@ -54,8 +53,7 @@ class Sandbox:
         self.seed, self.temporary = root / "seed", root / "tmp"
         for made in (self.home, self.folder, self.temporary):
             made.mkdir(parents=True)
-        inherited = {name: value for name, value in os.environ.items() if not name.startswith(LEFT_OUT)}
-        self.environment = {**inherited, **environment_for(self.home), "GIT_CONFIG_NOSYSTEM": "1",
+        self.environment = {**harmless_environment(), **environment_for(self.home), "GIT_CONFIG_NOSYSTEM": "1",
                             "TMPDIR": str(self.temporary), "PATH": sandbox_path()}
         self.git_program = shutil.which("git", path=self.environment["PATH"]) or "git"
 

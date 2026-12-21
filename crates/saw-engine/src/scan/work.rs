@@ -26,7 +26,7 @@ impl LocalScan<'_> {
             .map(|found| found.len())
             .sum();
         let commits = match self.git {
-            Some(access) if planned.is_repo() => GitRepo::new(&planned.root, access.git, access.pass).commits_every_reference_reaches(),
+            Some(access) if planned.is_repo() => GitRepo::new(planned.history_folder(), access.git, access.pass).commits_every_reference_reaches(),
             _ => 0,
         };
         TargetWork { files: files.len() as u64, bytes, commits, workers: ONE_WORKER }
