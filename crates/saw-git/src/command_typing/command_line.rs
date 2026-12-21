@@ -19,6 +19,8 @@ pub struct Reading {
     pub rest: Vec<String>,
     pub folder: Option<PathBuf>,
     pub reason: String,
+    /// The command line with its aliases expanded.
+    pub line: Vec<String>,
 }
 
 fn unreadable(reason: String) -> Reading {
@@ -26,12 +28,21 @@ fn unreadable(reason: String) -> Reading {
 }
 
 fn read_as(subcommand: Option<String>, rest: &[String], folder: PathBuf) -> Reading {
-    Reading { readable: true, subcommand, rest: rest.to_vec(), folder: Some(folder), reason: String::new() }
+    Reading { readable: true, subcommand, rest: rest.to_vec(), folder: Some(folder), reason: String::new(), line: Vec::new() }
 }
 
 /// Read a git command line run in a folder, with a reader of the folder's aliases, into its
 /// subcommand after aliases, its arguments and the folder it acts on.
 pub fn read(args: &[String], folder: &Path, alias_of: &dyn Fn(&Path, &str) -> Option<String>) -> Reading {
+    let mut reading = read_expanding(args, folder, alias_of);
+    if reading.readable && reading.line.is_empty() {
+        reading.line = args.to_vec();
+    }
+    reading
+}
+
+/// Read a git command line, the line with its aliases expanded set once one is.
+fn read_expanding(args: &[String], folder: &Path, alias_of: &dyn Fn(&Path, &str) -> Option<String>) -> Reading {
     let mut folder = as_written_by_saw(folder);
     let mut inline: HashMap<String, String> = HashMap::new();
     let mut index = 0;
@@ -74,6 +85,7 @@ pub fn read(args: &[String], folder: &Path, alias_of: &dyn Fn(&Path, &str) -> Op
         return read_as(None, &[], folder);
     }
     let (mut sub, mut rest) = (args[index].clone(), args[index + 1..].to_vec());
+    let typed_sub = sub.clone();
     let mut seen: HashSet<String> = HashSet::new();
     while !is_own_subcommand(&sub) {
         let lowered = sub.to_lowercase();
@@ -96,7 +108,11 @@ pub fn read(args: &[String], folder: &Path, alias_of: &dyn Fn(&Path, &str) -> Op
         rest = words[1..].iter().cloned().chain(rest).collect();
         sub = words[0].clone();
     }
-    read_as(Some(sub), &rest, folder)
+    let mut reading = read_as(Some(sub.clone()), &rest, folder);
+    if sub != typed_sub || !seen.is_empty() {
+        reading.line = args[..index].iter().cloned().chain(std::iter::once(sub)).chain(rest).collect();
+    }
+    reading
 }
 
 fn alias_set_inline(pair: &str) -> Option<(String, String)> {

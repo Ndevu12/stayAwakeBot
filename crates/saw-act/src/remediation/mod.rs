@@ -1,4 +1,4 @@
-//! Taking a confirmed payload out of a repository's files and history.
+//! Removes from a checkout what a confirmed finding names, and plans what stays.
 
-pub mod delivery;
-pub mod preserve;
+pub mod installed;
+pub mod manifest;
