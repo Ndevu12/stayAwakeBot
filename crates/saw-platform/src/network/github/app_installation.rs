@@ -80,6 +80,7 @@ pub fn installation_token(with: &AppMinting<'_>, reported: &mut Vec<String>) -> 
     let Some(token) = token.filter(Value::is_truthy) else {
         return Err(AppFailure::Unavailable("could not mint an installation token (check the App ID, private key, and installation).".into()));
     };
+    super::minted_permissions::record(&token.display_text(), answer.as_ref().and_then(|answer| answer.get("permissions")).as_ref());
     let expires_at = answer.and_then(|answer| answer.get("expires_at")).filter(Value::is_truthy);
     if let Some(expires_at) = expires_at.filter(|value| value.to_surrogate_text().is_none()) {
         return Err(AppFailure::Unexpected(no_attribute(&expires_at, "replace")));
@@ -114,7 +115,7 @@ fn sole_installation(with: &AppMinting<'_>, app_jwt: &str, reported: &mut Vec<St
 
 /// Sign the App's JWT, issued a minute ago and good for nine more. Takes what minting needs, the
 /// App's id and its private key. Returns the JWT, or why the key cannot sign it.
-fn signed_jwt(with: &AppMinting<'_>, app_id: &str, key: &Value) -> Result<String, AppFailure> {
+pub(super) fn signed_jwt(with: &AppMinting<'_>, app_id: &str, key: &Value) -> Result<String, AppFailure> {
     let Some(pem) = key.as_text() else { return Err(AppFailure::Unexpected(no_attribute(key, "strip"))) };
     let header = r#"{"alg":"RS256","typ":"JWT"}"#;
     let payload = format!(
@@ -130,7 +131,7 @@ fn signed_jwt(with: &AppMinting<'_>, app_id: &str, key: &Value) -> Result<String
 
 /// Find the App's id: the variable, else the App's file. Takes the environment. Returns the id,
 /// none when neither holds one, or why the file could not be read.
-fn app_id(env: &Environment) -> Result<Option<String>, AppFailure> {
+pub(super) fn app_id(env: &Environment) -> Result<Option<String>, AppFailure> {
     if let Some(given) = raw_variable(env, APP_ID_VARIABLE) {
         return Ok(Some(given));
     }
@@ -140,7 +141,7 @@ fn app_id(env: &Environment) -> Result<Option<String>, AppFailure> {
 /// Find the App's private key: the variable that holds it, the file a variable names, else the
 /// App's file. Takes the environment. Returns the key, none for no key or an unreadable named
 /// file, or why a file is not UTF-8 text.
-fn private_key(env: &Environment) -> Result<Option<Value>, AppFailure> {
+pub(super) fn private_key(env: &Environment) -> Result<Option<Value>, AppFailure> {
     if let Some(pem) = raw_variable(env, PRIVATE_KEY_VARIABLE).filter(|pem| !pem.trim_matches(is_space).is_empty()) {
         return Ok(Some(Value::Text(pem)));
     }
@@ -160,7 +161,7 @@ fn raw_variable(env: &Environment, name: &str) -> Option<String> {
 
 /// Read one field of the App's file. Takes the environment and the field. Returns its value, none
 /// when the file or the field is missing, or why the file could not be read as text.
-fn config_value(env: &Environment, field: &str) -> Result<Option<Value>, AppFailure> {
+pub(super) fn config_value(env: &Environment, field: &str) -> Result<Option<Value>, AppFailure> {
     Ok(load_config(env)?.and_then(|config| config.get(field)).filter(Value::is_truthy))
 }
 
