@@ -2,6 +2,7 @@
 
 pub mod attached;
 pub mod auditors;
+pub mod browser;
 pub mod folder_asker;
 pub mod in_place;
 pub mod invocation_shown;

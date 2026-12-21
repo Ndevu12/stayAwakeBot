@@ -24,6 +24,9 @@ use serde_json::json;
 
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
+use saw_present::live_output::environment_asked;
+use saw_platform::terminal::{columns, supports_color};
+use saw_ui::live_output::{LiveOutputAsked, live_output_on};
 
 use super::amend::{amend_header, amend_named, amend_option_refusal};
 use super::choices_made::ChoicesMade;
@@ -124,18 +127,26 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         return Ok(closed);
     }
     let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
+    let asked = LiveOutputAsked { on: false, off: parsed.flag("no_stream") };
+    let on_a_terminal = io::stderr().is_terminal();
+    let environment = needs.environment.clone();
+    let lines = ErrorLines {
+        live: live_output_on(asked, environment_asked(needs.environment), on_a_terminal),
+        colour: supports_color(needs.environment, on_a_terminal),
+        width: std::sync::Arc::new(move || columns(&environment)),
+    };
     let outcomes = if remote {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);
         let sign_in = github_sign_in(needs.environment, &transport, needs.now);
         let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
         let named = NamedOnLine { slugs: &positionals, users: parsed.list("user"), orgs: parsed.list("org") };
-        let attended = io::stdin().is_terminal() && io::stderr().is_terminal();
-        let submit = |clone: &Path, slug: &str, token: Option<&str>| submitted(&transport, &parts, clone, slug, token, None);
-        fix_remote(&reach, &named, &submit, &ErrorLines, workers, attended, &mut io::stderr())?
+        let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
+        let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, &parts, clone, slug, token, None, spin);
+        fix_remote(&reach, &named, &submit, &lines, workers, attended, &mut io::stderr())?
     } else {
         let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
-        fix_local(&services, &ErrorLines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, resolver.is_some())
+        fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, resolver.is_some())
     };
     if parsed.flag("json") {
         let made: Vec<serde_json::Value> = questions.as_ref().filter(|_| outcomes.len() == 1).map(|questions| questions.borrow().made().to_vec()).unwrap_or_default();

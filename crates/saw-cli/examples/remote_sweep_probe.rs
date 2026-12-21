@@ -96,7 +96,7 @@ fn swept(value: &Value) -> Value {
     let named = NamedOnLine { slugs: &slugs, users: &users, orgs: &orgs };
     let said = Said::default();
     let outcomes: Vec<String> = if value["command"] == "fix" {
-        let submit = |_clone: &Path, slug: &str, _token: Option<&str>| Submitted(format!("{slug}: submitted"));
+        let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| Submitted(format!("{slug}: submitted"));
         fix_remote(&reach, &named, &submit, &said, 1, false, &mut &said).unwrap().into_iter().map(|outcome| outcome.summary).collect()
     } else {
         discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), &mut &said).unwrap()

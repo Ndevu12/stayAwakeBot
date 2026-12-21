@@ -58,6 +58,12 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
+- name: a terminal in CI asks nothing, names no paths and turns a spinner over each step
+  folder: *beside
+  run: {argv: [fix, .], tty: true, stdin: "", env: {CI: "true"}}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
 - name: a later run reuses the answer an earlier run kept for a GitHub repository without asking
   folder:
     repository:

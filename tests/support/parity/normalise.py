@@ -1,7 +1,8 @@
 """Sets aside the values that differ between the two sandboxes on every run, and the volatile values
 a row names."""
 # Always: the sandbox root, random temporary names (`tmp` and 8 characters, and the first name in the
-# sandbox's temporary folder), and dates (ISO-8601 text, and the value of any `at` or `*_at` key).
+# sandbox's temporary folder), dates (ISO-8601 text, and the value of any `at` or `*_at` key), and
+# a spinner's frames, keeping the line wipe each spinner ends with.
 # When a row asks: object ids, git's commit dates, a key's value, a pattern.
 import re
 
@@ -10,6 +11,7 @@ OBJECT_ID = re.compile(r"\b(?:[0-9a-f]{64}|[0-9a-f]{40})\b")
 COMMIT_DATE = re.compile(r"\b\d{9,10} [+-]\d{4}\b")
 TEMPORARY_NAME = re.compile(r"(<root>/tmp/)[^/\s\"']+")
 RANDOM_NAME = re.compile(r"\btmp[a-z0-9_]{8}\b")
+SPINNER_FRAME = re.compile("\r\x1b\\[K[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] [^\r\n]*")
 SET_ASIDE = "<set aside>"
 
 
@@ -41,6 +43,7 @@ class Normaliser:
             value = value.replace(root, "<root>")
         value = RANDOM_NAME.sub("tmp<random>", TEMPORARY_NAME.sub(r"\1<temporary>", value))
         value = ISO_DATE.sub("<date>", value)
+        value = SPINNER_FRAME.sub("", value)
         if self.object_ids:
             value = OBJECT_ID.sub("<id>", value)
         if self.commit_dates:

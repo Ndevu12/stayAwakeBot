@@ -70,7 +70,7 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     } else {
         let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
         let services = LocalDiscard { run: &run, git: session.git(), scratch: session.scratch(), environment: needs.environment, configured, working_folder };
-        discard_local(&services, &ErrorLines, &positionals, branch, pr)
+        discard_local(&services, &ErrorLines::plain(), &positionals, branch, pr)
     };
     for reason in session.release() {
         eprintln!("saw: left behind {reason}");

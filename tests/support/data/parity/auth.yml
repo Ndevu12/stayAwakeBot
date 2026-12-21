@@ -41,3 +41,55 @@
 - name: register with an app already registered that cannot be confirmed
   home: *app_file
   run: {argv: [auth, app, register], env: *no_sign_in}
+
+# Registering a new App: the browser is a stand-in that records the address it is given, reads the
+# run's state from the start page and sends GitHub's callback with the CALLBACK fields, its STATE
+# replaced by that state, so no run reaches GitHub.
+- name: register with no app when github refuses the app
+  platforms: [linux, macos]
+  home: &stand_in_browser
+    browser:
+      mode: "0755"
+      content: |
+        #!/bin/sh
+        printf '%s\n' "$1" >> "$HOME/browser-opened"
+        state=$(curl -s --noproxy '*' "$1" | sed -n 's/.*apps\/new?state=\([^"&]*\).*/\1/p' | head -n 1)
+        curl -s --noproxy '*' -o /dev/null "${1%/start}/callback?$(printf '%s' "$CALLBACK" | sed "s/STATE/$state/")"
+  run: {argv: [auth, app, register], env: &refused {<<: *no_sign_in, BROWSER: "{home}/browser", CALLBACK: "state=STATE&error=access_denied"}}
+  compare: &with_the_address [output, stderr, exit, home]
+  normalise: &any_port ['pattern:127\.0\.0\.1:\d+']
+
+- name: register replacing an app when github refuses the app
+  platforms: [linux, macos]
+  home: {<<: [*app_file, *stand_in_browser]}
+  run: {argv: [auth, app, register, --replace, --name, Sandbox App], env: *refused}
+  compare: *with_the_address
+  normalise: *any_port
+
+- name: register when the callback state is not the run's
+  platforms: [linux, macos]
+  home: *stand_in_browser
+  run: {argv: [auth, app, register], env: {<<: *refused, CALLBACK: "state=not-the-run-state&code=a-code"}}
+  compare: *with_the_address
+  normalise: *any_port
+
+- name: register when the callback has no state
+  platforms: [linux, macos]
+  home: *stand_in_browser
+  run: {argv: [auth, app, register], env: {<<: *refused, CALLBACK: "code=a-code"}}
+
+- name: register when the callback brings neither a code nor an error
+  platforms: [linux, macos]
+  home: *stand_in_browser
+  run: {argv: [auth, app, register], env: {<<: *refused, CALLBACK: "state=STATE&code="}}
+
+- name: register when github describes why it refused
+  platforms: [linux, macos]
+  home: *stand_in_browser
+  run: {argv: [auth, app, register], env: {<<: *refused, CALLBACK: "state=STATE&error=e&error_description=The+user+said+no%21"}}
+
+- name: register with an option it does not know
+  run: {argv: [auth, app, register, --no-such-option], env: *no_sign_in}
+
+- name: register with a name option and no name
+  run: {argv: [auth, app, register, --name], env: *no_sign_in}

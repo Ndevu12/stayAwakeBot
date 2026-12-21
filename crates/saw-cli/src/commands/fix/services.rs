@@ -7,12 +7,13 @@ use std::cell::RefCell;
 use saw_act::fix::{Destination, FixParts, FixVerdict, FolderScan, OpenedFix, Stopped, act_on, open_fix, prepared_verdict, ref_exists};
 use saw_engine::policy::Policy;
 use saw_engine::scan::{ScanProgress, ScanSession};
-use saw_act::remediator::{FixServices, Progress};
+use saw_act::remediator::{FixServices, Progress, SweepShown};
 use saw_engine::planner::{TargetKind, bare_run_targets, no_repository_in};
 use saw_engine::scan::LocalRun;
 use saw_git::origin::origin_slug;
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
+use saw_ui::live_output::{SweepBoard, finished_line, show_spinner_while};
 use saw_utils::local_time::Now;
 
 use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token, submitted};
@@ -38,12 +39,64 @@ struct Unheard;
 
 impl ScanProgress for Unheard {}
 
-/// Writes each line of a fix run to the error stream.
-pub struct ErrorLines;
+/// Writes each line of a fix run to the error stream: a spinner over each step and a board over a
+/// sweep on several workers when `live`, the board in colour when `colour` and cut to what `width` reads.
+pub struct ErrorLines {
+    pub live: bool,
+    pub colour: bool,
+    pub width: std::sync::Arc<dyn Fn() -> usize + Send + Sync>,
+}
+
+impl ErrorLines {
+    /// Lines with no live output.
+    pub fn plain() -> ErrorLines {
+        ErrorLines { live: false, colour: false, width: std::sync::Arc::new(|| 80) }
+    }
+}
+
+/// Shows a sweep's targets on its live board.
+struct OnTheBoard<'b>(&'b SweepBoard);
+
+impl SweepShown for OnTheBoard<'_> {
+    fn started(&self, label: &str) {
+        self.0.started(label);
+    }
+
+    fn finished(&self, label: &str, tag: &str, detail: &str, block: &str) {
+        self.0.finished_with_block(label, tag, detail, block.as_bytes());
+    }
+}
+
+/// Writes a line on the error stream as each target of a sweep finishes.
+struct FinishedLines {
+    total: usize,
+    done: std::cell::Cell<usize>,
+}
+
+impl SweepShown for FinishedLines {
+    fn started(&self, _label: &str) {}
+
+    fn finished(&self, label: &str, tag: &str, detail: &str, block: &str) {
+        self.done.set(self.done.get() + 1);
+        eprintln!("{}", finished_line(self.done.get(), self.total, tag, label, detail));
+        if !block.is_empty() {
+            eprintln!("{}", block.trim_end_matches('\n'));
+        }
+    }
+}
 
 impl Progress for ErrorLines {
     fn enabled(&self) -> bool {
-        false
+        self.live
+    }
+
+    fn swept(&self, total: usize, work: &mut dyn FnMut(&dyn SweepShown)) {
+        if !self.live {
+            return work(&FinishedLines { total, done: std::cell::Cell::new(0) });
+        }
+        let width = std::sync::Arc::clone(&self.width);
+        let board = SweepBoard::new("Fixing", total, Box::new(move || width()), self.colour);
+        board.drawn_while(&mut std::io::stderr(), || work(&OnTheBoard(&board)));
     }
 
     fn line(&self, text: &str) {
@@ -70,7 +123,7 @@ impl<'a> LocalFix<'a> {
         FixParts { resolver: self.parts.resolver.filter(|_| ask), ..*self.parts }
     }
 
-    fn prepared(&self, repo: &Path, base: Option<&str>, destination: Destination, ask: bool) -> FixVerdict {
+    fn prepared(&self, repo: &Path, base: Option<&str>, destination: Destination, ask: bool, spin: bool) -> FixVerdict {
         let parts = self.parts_asking(ask);
         let label = if destination == Destination::NoOrigin { repo.display().to_string().replace(&self.run.home.display().to_string(), "~") } else { self.label(repo) };
         let item = (repo.to_path_buf(), base.map(str::to_string));
@@ -78,11 +131,13 @@ impl<'a> LocalFix<'a> {
             let mut opened = self.opened.borrow_mut();
             opened.iter().position(|(key, _)| *key == item).map(|at| opened.remove(at).1)
         };
-        let ready = taken.unwrap_or_else(|| open_fix(self.parts, repo, base).map(|fix| {
-            let scan = self.parts.reads.planned(&fix.planned(), &repo.display().to_string());
-            (fix, scan)
-        }));
-        let built = ready.and_then(|(fix, scan)| act_on(&parts, fix, scan));
+        let ready = show_spinner_while(&format!("scanning {label}…"), &mut std::io::stderr(), spin, || {
+            taken.unwrap_or_else(|| open_fix(self.parts, repo, base).map(|fix| {
+                let scan = self.parts.reads.planned(&fix.planned(), &repo.display().to_string());
+                (fix, scan)
+            }))
+        });
+        let built = show_spinner_while(&format!("fixing {label}…"), &mut std::io::stderr(), spin, || ready.and_then(|(fix, scan)| act_on(&parts, fix, scan)));
         prepared_verdict(&label, repo, built, &ReportedReview, destination)
     }
 }
@@ -128,7 +183,7 @@ impl FixServices for LocalFix<'_> {
 
     fn attended(&self) -> bool {
         use std::io::IsTerminal;
-        std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
+        std::io::stdin().is_terminal() && std::io::stderr().is_terminal() && !self.parts.environment.is_ci()
     }
 
     fn open_all(&self, items: &[(PathBuf, Option<String>)]) {
@@ -149,17 +204,17 @@ impl FixServices for LocalFix<'_> {
         *self.opened.borrow_mut() = opened;
     }
 
-    fn prepare_fix(&self, repo: &Path, base: Option<&str>, _spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
-        Ok(Some(self.prepared(repo, base, Destination::Local, ask)))
+    fn prepare_fix(&self, repo: &Path, base: Option<&str>, spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
+        Ok(Some(self.prepared(repo, base, Destination::Local, ask, spin)))
     }
 
-    fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, _spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
+    fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
         if let Some(slug) = origin_slug(self.parts.git, repo) {
             let entries = process_environment();
             let transport = |request: &Request| network::fetch(request, &entries);
-            return Ok(Some(submitted(&transport, &self.parts_asking(ask), repo, &slug, token, base)));
+            return Ok(Some(submitted(&transport, &self.parts_asking(ask), repo, &slug, token, base, spin)));
         }
-        Ok(Some(self.prepared(repo, base, Destination::NoOrigin, ask)))
+        Ok(Some(self.prepared(repo, base, Destination::NoOrigin, ask, spin)))
     }
 
     fn discard_branch(&self, repo: &Path) -> Result<String, String> {

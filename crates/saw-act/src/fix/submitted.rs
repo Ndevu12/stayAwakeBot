@@ -25,8 +25,11 @@ pub struct SubmitWords<'a> {
     pub pull_request: &'a dyn PullRequestText,
 }
 
-/// The verdict on one repository's fix sent to its GitHub origin for a pull request.
-pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &SubmitWords<'_>, submission: &Submission<'_>) -> FixVerdict {
+/// Runs one step of a submission while the operator is shown its label.
+pub type ShowStep<'a> = &'a dyn Fn(&str, &mut dyn FnMut());
+
+/// The verdict on one repository's fix sent to its GitHub origin for a pull request, each step to GitHub shown.
+pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &SubmitWords<'_>, submission: &Submission<'_>, show: ShowStep<'_>) -> FixVerdict {
     let fix = match built {
         Ok(fix) => fix,
         Err(stop) => return verdict(slug, BaseFix { base: stop.base.clone(), ..BaseFix::new(stop.state, &format!("{slug}: {}", stop.text)) }, &stop.checkout, Vec::new()),
@@ -34,18 +37,24 @@ pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &S
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
     let review = left(&fix, words.review);
     if fix.changed_nothing() {
-        return nothing_fixable(slug, &fix, words, submission, review);
+        return nothing_fixable(slug, &fix, words, submission, review, show);
     }
     let partial = fix.partial();
     let title = if partial { "security: PARTIAL auto-remediation — manual review required" } else { "security: auto-remediate worm indicators" };
     let body = words.pull_request.body(slug, &fix);
     let issue = words.pull_request.issue(owner, name, &fix.findings);
     let change = ProposedChange { slug, base: &fix.base, branch: &fix.branch, title, body: &body, issue: Some(&issue) };
-    let result = submit_change_pr(submission, &change);
-    let number = result.number.filter(|_| matches!(result.kind, SubmitKind::PullRequest | SubmitKind::ForkPullRequest)).and_then(|number| i64::try_from(number).ok());
-    if let Some(number) = number {
-        reconcile_partial_label(submission.fetch, owner, name, number, partial, submission.token);
-    }
+    let send = || {
+        let result = submit_change_pr(submission, &change);
+        let number = result.number.filter(|_| matches!(result.kind, SubmitKind::PullRequest | SubmitKind::ForkPullRequest)).and_then(|number| i64::try_from(number).ok());
+        if let Some(number) = number {
+            reconcile_partial_label(submission.fetch, owner, name, number, partial, submission.token);
+        }
+        (result, number)
+    };
+    let mut sent = None;
+    show(&format!("opening PR for {slug}…"), &mut || sent = Some(send()));
+    let (result, number) = sent.unwrap_or_else(send);
     let state = match number {
         None => BaseState::PrFailed,
         Some(_) if partial => BaseState::Partial,
@@ -70,14 +79,17 @@ pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &S
 }
 
 /// The verdict when nothing was fixable: heuristic findings only, or confirmed ones filed in an issue.
-fn nothing_fixable(slug: &str, fix: &BuiltFix, words: &SubmitWords<'_>, submission: &Submission<'_>, review: Vec<String>) -> FixVerdict {
+fn nothing_fixable(slug: &str, fix: &BuiltFix, words: &SubmitWords<'_>, submission: &Submission<'_>, review: Vec<String>, show: ShowStep<'_>) -> FixVerdict {
     let blocked = blocked_by(&fix.manual);
     if fix.manual.is_empty() {
         let base_fix = BaseFix { base: fix.base.clone(), published: true, blocked_by: blocked, ..BaseFix::new(BaseState::SuspiciousOnly, &suspicious_only(slug, fix, words.review)) };
         return verdict(slug, base_fix, &fix.checkout, review);
     }
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
-    let issue = file_dedup_issue(submission.fetch, owner, name, &words.pull_request.issue(owner, name, &fix.findings), submission.token);
+    let file = || file_dedup_issue(submission.fetch, owner, name, &words.pull_request.issue(owner, name, &fix.findings), submission.token);
+    let mut filed = None;
+    show(&format!("filing manual-review issue for {slug}…"), &mut || filed = Some(file()));
+    let issue = filed.unwrap_or_else(file);
     let note = issue.as_deref().map(|issue| format!("; {issue}")).unwrap_or_default();
     let summary = format!(
         "{slug}: ABORTED — nothing auto-fixable; {} confirmed finding(s) need manual review{note}{}{}",
