@@ -12,7 +12,7 @@ sha2 = "0.11"
 
 # Helpers only tests build: the GitHub stand-in on the loopback.
 [features]
-test-support = []
+github-stand-in = []
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

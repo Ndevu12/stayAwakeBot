@@ -1,7 +1,7 @@
 //! Makes HTTPS requests through the system's own `curl`.
 
 pub mod github;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "github-stand-in")]
 pub mod loopback_github;
 pub mod proxy;
 pub mod slack;
