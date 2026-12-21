@@ -96,14 +96,3 @@ impl Stopped {
 pub fn removable(finding: &Finding) -> bool {
     finding.confidence == Confidence::Confirmed && !finding.advisory_only
 }
-
-/// The manual-review entry for a confirmed finding still present after the fix.
-pub fn manual_for(finding: &Finding) -> Manual {
-    Manual {
-        path: finding.path.clone(),
-        signature_id: finding.signature_id.clone(),
-        reason: "residual".to_string(),
-        action: SurrogateText::from("Confirmed indicator still present after remediation — review and remove/recover manually."),
-        line: finding.line,
-    }
-}

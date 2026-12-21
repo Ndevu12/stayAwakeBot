@@ -2,6 +2,7 @@
 
 pub mod arrival_decisions;
 pub mod arrival_record;
+mod arrivals_beside;
 mod arrivals_for_fix;
 mod base_history;
 pub mod branches;
@@ -10,10 +11,12 @@ mod build_parts;
 mod checkout_grade;
 mod dependency_chooser;
 mod engine_reads;
+mod evil_merge;
 mod fix_checkout;
 mod held;
 mod opened;
 mod prepare;
+mod recovery;
 mod record_files;
 mod remediation_record;
 mod verdict;

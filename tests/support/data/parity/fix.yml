@@ -136,3 +136,29 @@
   run: {argv: [fix, .]}
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a payload smuggled in by a merge is left for review
+  known_difference: the fix copy is scanned as a plain folder until the engine scans a copy as the repository it stands for at its revision, so the merge is not seen
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, branch: side}
+      - {in: origin, commit: {side.txt: "side\n"}}
+      - {in: origin, switch: main}
+      - {in: origin, commit: {main.txt: "main\n"}}
+      - {in: origin, git: [merge, -q, --no-ff, --no-commit, side]}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a file added beside a payload is named for review
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}", src/helper.js: "module.exports = 1;\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]

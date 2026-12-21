@@ -5,15 +5,14 @@ use std::fs;
 use std::path::Path;
 
 use saw_git::Git;
-use saw_git::history::GitRepo;
-use saw_git::history::deliveries::commit_named;
 use saw_model::finding::{Confidence, Finding};
 use saw_platform::env::Environment;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::base_history::BaseHistory;
-use super::build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped, manual_for, removable};
+use super::recovery::{Recovering, left_for_review, recover};
+use super::arrivals_beside::{ArrivalsAt, arrivals_beside};
+use super::build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped, removable};
 use super::checkout_grade::checkout_of;
 use super::dependency_chooser::{DependencyChooser, manifest_changes};
 use super::engine_reads::{EngineReads, FolderScan};
@@ -26,7 +25,7 @@ use crate::remediation::git_settings::{SettingsRemoval, SettingsTaker};
 use crate::remediation::installed::{lockfile_stays, remove_lockfiles_of};
 use crate::remediation::live::{CheckoutChoices, LiveCheckout, StoredContent, clean_checkout};
 use crate::remediation::preserve::Checkout as LiveRepo;
-use crate::remediation::{LoaderFingerprints, Manual, Remedy, Suggested, apply_recovery, apply_suggested, classify_recovery, has_concealment_seam};
+use crate::remediation::{LoaderFingerprints, Manual, Suggested, apply_suggested};
 
 /// What a fix is built with: git, scratch folders, the engine's scan and the policy's parts.
 pub struct FixParts<'a> {
@@ -90,13 +89,14 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         }
         applied.extend(lockfiles.iter().map(|path| Applied::new("remove", path, "")));
     }
+    let arrivals = arrivals_beside(&ArrivalsAt { git, repo, baseref, fix_branch: &wt.branch }, &checkout.cleared, &findings, &stored);
     let mut removed: Vec<SurrogateText> = checkout.cleared.clone();
     for path in &lockfiles {
         if !removed.contains(path) {
             removed.push(path.clone());
         }
     }
-    let seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), ..CheckoutSeen::default() };
+    let seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, ..CheckoutSeen::default() };
     let stopped = |text: &str| Stopped { state: BaseState::Aborted, text: text.to_string(), base: base.to_string(), checkout: seen.clone() };
     let mut manual_reviews: BTreeMap<SurrogateText, Manual> = BTreeMap::new();
     let mut computed = Vec::new();
@@ -106,7 +106,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         applied.extend(manifests.iter().map(|path| Applied::new("update", &SurrogateText::from(path.as_str()), "removed a known-malicious dependency")));
         let done = applying.apply(&plan(&findings), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix"))?;
         applied.extend(done.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
-        let suggested = recover(parts, repo, baseref, &root, &rollback, &findings, &mut applied, &mut manual_reviews);
+        let suggested = recover(parts, &Recovering { repo, baseref, root: &root, rollback: &rollback }, &findings, &mut applied, &mut manual_reviews);
         let rescan = parts.reads.folder(&root, &display);
         if !rescan.error_besides_unchecked_merges() {
             let auto: Vec<Finding> = rescan.confirmed().into_iter().filter(is_auto_fixable).collect();
@@ -140,12 +140,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let done = parts.reads.folder(&root, &display);
     let residual = done.confirmed();
     let suspicious: Vec<Finding> = done.findings.iter().filter(|finding| finding.confidence != Confidence::Confirmed).cloned().collect();
-    let mut manual: Vec<Manual> = Vec::new();
-    let places: BTreeSet<SurrogateText> = residual.iter().map(|finding| finding.path.clone()).collect();
-    for place in places {
-        let Some(first) = residual.iter().find(|finding| finding.path == place) else { continue };
-        manual.push(manual_reviews.remove(&place).unwrap_or_else(|| manual_for(first)));
-    }
+    let manual = left_for_review(parts, repo, baseref, &residual, &findings, &mut manual_reviews);
     if applied.is_empty() && computed.is_empty() && residual.is_empty() && suspicious.is_empty() {
         if scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges() {
             return Err(stopped("ABORTED — scan did not finish"));
@@ -160,48 +155,6 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         return Err(Stopped { state: BaseState::NothingToFix, text, base: base.to_string(), checkout: seen });
     }
     Ok(BuiltFix { base: base.to_string(), branch: wt.branch.clone(), applied, computed, suspicious, findings, advisories: scan.advisories.clone(), manual, signed: wt.signed, checkout: seen })
-}
-
-/// Recover each code-loader file a clean version in history proves, giving the computed strips left to try.
-fn recover(parts: &FixParts<'_>, repo: &Path, baseref: &str, root: &Path, rollback: &Path, findings: &[Finding], applied: &mut Vec<Applied>, manual: &mut BTreeMap<SurrogateText, Manual>) -> Vec<Suggested> {
-    let objects = GitRepo::new(repo, parts.git, None);
-    let base = commit_named(&objects, baseref);
-    let history = BaseHistory { repo: &objects, base: &base };
-    let corroborated = |finding: &Finding| finding.category == "code-loader" && finding.confidence == Confidence::Confirmed;
-    let mut ordered: Vec<&Finding> = findings.iter().collect();
-    ordered.sort_by_key(|finding| if corroborated(finding) { 0 } else { 1 });
-    let (mut seen, mut suggested) = (BTreeSet::new(), Vec::new());
-    for finding in ordered {
-        if seen.contains(&finding.path) {
-            continue;
-        }
-        let strong = corroborated(finding);
-        if !strong {
-            if finding.confidence != Confidence::Heuristic {
-                continue;
-            }
-            let text = fs::read(root.join(finding.path.with_surrogates_replaced())).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-            let Ok(text) = text else { continue };
-            if !has_concealment_seam(&text, &finding.path.with_surrogates_replaced(), parts.fingerprints).unwrap_or(false) {
-                continue;
-            }
-        }
-        match classify_recovery(root, &history, finding, parts.fingerprints, None) {
-            Ok(Remedy::Recovery(recovery)) if apply_recovery(root, &recovery, rollback, parts.fingerprints).unwrap_or(false) => {
-                seen.insert(finding.path.clone());
-                applied.push(Applied::new("recover", &recovery.path, &recovery.label));
-            }
-            Ok(Remedy::Suggested(disp)) if strong => {
-                seen.insert(finding.path.clone());
-                suggested.push(disp);
-            }
-            Ok(Remedy::Manual(disp)) if strong => {
-                manual.insert(disp.path.clone(), disp);
-            }
-            _ => {}
-        }
-    }
-    suggested
 }
 
 fn relative(root: &Path, path: &Path) -> Option<SurrogateText> {
