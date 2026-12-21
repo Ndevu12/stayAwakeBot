@@ -7,7 +7,7 @@ mod support;
 use std::path::PathBuf;
 
 use saw_platform::sandbox::Isolated;
-use support::{linked_as, run_in, sandbox_variables, script, variable, work_folder, Output};
+use support::{linked_asking_a_saw_program_as, run_in, sandbox_variables, script, variable, work_folder, Output};
 
 const CLEAN: &str = r#"{"scan":{"any_error":false,"results":[{"verdict":"clean"}]}}"#;
 const NOT_WRITTEN: &str = r#"{"applied":false,"reason":"the open folder changed while the update was checked"}"#;
@@ -43,7 +43,7 @@ impl Terminal {
             variable("SAW_FAKE_APPLY_EXIT", apply.1.to_string()),
         ]);
         variables.extend(extra.iter().map(|(name, value)| variable(name, *value)));
-        run_in(&linked_as(&self.sandbox, "git"), &["fetch", "origin"], &self.dir, &variables)
+        run_in(&linked_asking_a_saw_program_as(&self.sandbox, "git"), &["fetch", "origin"], &self.dir, &variables)
     }
 
     fn real_ran(&self) -> bool {

@@ -88,10 +88,13 @@ fn settings_the_operators_file_takes_from_a_repository_are_kept_like_the_reposit
     fs::write(&global, operator).unwrap();
     let repo = home.repository("repo");
     home.ran();
-    let done = home.standin(&repo, &["status", "--short"]);
+    let checked = home.standin(&repo, &["status", "--short"]);
+    assert_eq!(home.ran(), "", "a program a repository's file gave the operator's settings started");
+    assert!(!checked.success() && checked.said().contains("makes git run files from this folder"), "{}", checked.said());
+    let done = home.standin_letting_it_run(&repo, &["status", "--short"]);
     assert_eq!(home.ran(), "", "a program a repository's file gave the operator's settings started");
     assert!(done.said().contains(TOLD_HOW_TO_KEEP) && done.said().contains("core.fsmonitor"), "{}", done.said());
     home.keep(&repo);
-    assert!(home.standin(&repo, &["status", "--short"]).success());
+    assert!(home.standin_letting_it_run(&repo, &["status", "--short"]).success());
     assert!(home.ran().contains("included-fsmonitor"), "the kept program did not start");
 }

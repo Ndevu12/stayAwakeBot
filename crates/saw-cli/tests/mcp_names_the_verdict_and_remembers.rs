@@ -35,7 +35,7 @@ fn answers(isolated: &Isolated, printed: &RefCell<String>, runs: &Cell<u32>, cal
         out.write_all(text.as_bytes()).unwrap();
         0
     };
-    let needs = McpRun { scan: &command, audit: &command, find_saw: &|| None, environment: isolated.sandbox().env(), release: "1.2.3" };
+    let needs = McpRun { scan: &command, audit: &command, govern: &|_: &[std::ffi::OsString]| Vec::new(), environment: isolated.sandbox().env(), release: "1.2.3" };
     let input: String = calls.iter().map(|line| format!("{line}\n")).collect();
     let mut output = Vec::new();
     serve(&needs, &mut input.as_bytes(), &mut output).unwrap();
