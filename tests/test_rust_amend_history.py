@@ -329,6 +329,19 @@ class AmendHistoryMatchesMain(GitSandbox):
         self.assertEqual(self.replaced("replacement_tree", "X", ["a.txt"], carrying=["a.txt"])["kind"], "baseline-carries-payload")
         self.assertEqual(self.replaced("replacement_commit", "B", ["a.txt"], committer=None, carrying=["a.txt"])["refusal"], "a.txt")
 
+    def folder_over_a_file(self, repo: Path, ids: dict) -> None:
+        """Store a commit whose parent holds the file `dir` and which holds `dir/inner.txt` in its place."""
+        blob = self.fixture(repo, "hash-object", "-w", "--stdin", stdin=b"file\n")
+        tree = lambda line: self.fixture(repo, "mktree", stdin=line.encode())
+        parent = self.fixture(repo, "commit-tree", tree(f"100644 blob {blob}\tdir\n"), "-m", "file")
+        inner = tree(f"100644 blob {blob}\tinner.txt\n")
+        folder = tree(f"040000 tree {inner}\tdir\n")
+        ids["over a file"] = self.fixture(repo, "commit-tree", folder, "-p", parent, "-m", "folder")
+
+    def test_a_clean_file_that_would_replace_a_folder_is_not_written(self):
+        answer = self.same("replacement_tree", lambda ids, twin: {"commit": ids["over a file"], "flagged": ["dir"]}, before=self.folder_over_a_file)
+        self.assertEqual(answer["kind"], "write")
+
     def decided(self, before=None, settings: str = "", **request):
         operator = self.root / f"operator-{getattr(self, 'made', 0)}.gitconfig"
         operator.write_text(settings)
