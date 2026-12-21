@@ -6,6 +6,7 @@ pub mod advisory_database_json;
 pub mod advisory_update_json;
 pub mod audit_report;
 pub mod auth_output;
+pub mod banner;
 pub mod command_line;
 pub mod doctor_report;
 pub mod fix_report;
