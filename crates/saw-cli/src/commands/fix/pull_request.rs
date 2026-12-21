@@ -3,12 +3,16 @@
 
 use std::path::{Path, PathBuf};
 
-use saw_act::fix::{FixParts, FixVerdict, SubmitWords, build_fix, submitted_verdict};
-use saw_act::pull_request::{GitPublisher, Submission};
-use saw_git::remote::GithubToken;
+use saw_act::fix::{FixParts, FixVerdict, SubmitWords, build_fix, default_branch, submitted_verdict};
+use saw_act::pull_request::{GitPublisher, Submission, open_fix_pull_requests_refusal, token_for_repository};
+use saw_git::remote::{GithubToken, fetch_origin_branch};
 use saw_platform::clock;
 use saw_platform::env::{Environment, process_environment};
-use saw_platform::network::github::sign_in::no_credential_hint;
+use saw_platform::network::github::app_installation::{AppFailure, AppMinting};
+use saw_platform::network::github::repository_installation::repository_installation_token;
+use saw_platform::network::github::sign_in::{GH_TIME_LIMIT, GITHUB_HOST, gh_token};
+use saw_platform::openssl::rs256::OpensslSigner;
+use saw_platform::programs::SystemAsker;
 use saw_platform::network::{self, Request};
 
 use super::pull_request_text::ReportedPullRequest;
@@ -30,16 +34,30 @@ pub fn github_sign_in_lines(environment: &Environment) -> (Option<String>, Optio
     (sign_in.token, sign_in.source.map(|source| source.as_str().to_string()))
 }
 
-/// Say why fix pull requests cannot be opened with no sign-in, or nothing when there is a token.
-pub fn open_fix_pull_requests_refusal(token: Option<&str>, environment: &Environment) -> Option<String> {
-    if token.is_some_and(|token| !token.is_empty()) {
-        return None;
-    }
-    Some(format!("{}\nSign in with an account that can push to the repository and open pull requests.", no_credential_hint("opening fix pull requests", environment)))
+/// Say why fix pull requests cannot be opened with the sign-in, or nothing when it may open them.
+pub fn open_fix_pull_requests_check(token: Option<&str>, environment: &Environment) -> Option<String> {
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
+    open_fix_pull_requests_refusal(&transport, token, environment)
 }
 
-/// Build one repository's fix and send it to its GitHub origin. Gives the verdict.
+/// Give the token to act on one repository with, and why none can reach it.
+pub fn repository_token(token: Option<&str>, source: Option<&str>, slug: Option<&str>, environment: &Environment) -> (Option<String>, Option<String>) {
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
+    let signer = OpensslSigner::found(environment, None);
+    let now_seconds = clock::now().map_or(0, |now| i64::try_from(now.utc_microseconds / 1_000_000).unwrap_or_default());
+    let app = AppMinting { env: environment, fetch: &transport, signer: &signer, now_seconds };
+    let mint_for = |slug: &str| repository_installation_token(&app, slug).map_err(|failure| match failure {
+        AppFailure::Unavailable(why) | AppFailure::Unexpected(why) => why,
+    });
+    let gh_fallback = || gh_token(environment, &SystemAsker { timeout: GH_TIME_LIMIT }, GITHUB_HOST);
+    token_for_repository(token, source, slug, &mint_for, &gh_fallback)
+}
+
+/// Refresh the origin's default branch, build one repository's fix on it and send it to its GitHub origin. Gives the verdict.
 pub fn submitted(parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>) -> FixVerdict {
+    fetch_origin_branch(parts.git, parts.scratch, repo, &default_branch(parts.git, repo));
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
     let github_token = token.map(|token| GithubToken::new(token.to_string()));

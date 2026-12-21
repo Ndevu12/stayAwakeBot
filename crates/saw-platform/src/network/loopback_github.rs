@@ -9,6 +9,9 @@ use std::thread::JoinHandle;
 use super::github::API;
 use super::{NetworkError, Request, Response};
 
+/// One scripted answer: its status, its headers and its body.
+pub type ScriptedAnswer = (u16, Vec<(String, String)>, String);
+
 /// One request the stand-in received: its method, path, headers and body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Received {
@@ -28,17 +31,23 @@ pub struct LoopbackGithub {
 impl LoopbackGithub {
     /// Start a stand-in that answers each request with the next status and body, then closes.
     pub fn start(answers: Vec<(u16, String)>) -> std::io::Result<LoopbackGithub> {
+        LoopbackGithub::start_with_headers(answers.into_iter().map(|(status, body)| (status, Vec::new(), body)).collect())
+    }
+
+    /// Start a stand-in whose answers also carry headers.
+    pub fn start_with_headers(answers: Vec<ScriptedAnswer>) -> std::io::Result<LoopbackGithub> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let address = listener.local_addr()?.to_string();
         let received = Arc::new(Mutex::new(Vec::new()));
         let kept = Arc::clone(&received);
         let server = std::thread::spawn(move || {
-            for (status, body) in answers {
+            for (status, headers, body) in answers {
                 let Ok((stream, _)) = listener.accept() else { return };
                 let Some(request) = read_request(&stream) else { return };
                 kept.lock().expect("the record is never poisoned").push(request);
                 let mut stream = stream;
-                let _ = write!(stream, "HTTP/1.1 {status} Stand-in\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let extra: String = headers.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
+                let _ = write!(stream, "HTTP/1.1 {status} Stand-in\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             }
         });
         Ok(LoopbackGithub { address, received, server: Some(server) })
@@ -59,8 +68,10 @@ impl LoopbackGithub {
         stream.read_to_end(&mut answer).map_err(failed)?;
         let text = String::from_utf8_lossy(&answer);
         let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
-        let status = head.split(' ').nth(1).and_then(|code| code.parse().ok()).unwrap_or(0);
-        Ok(Response { status, headers: Vec::new(), body: body.as_bytes().to_vec() })
+        let mut lines = head.split("\r\n");
+        let status = lines.next().and_then(|line| line.split(' ').nth(1)).and_then(|code| code.parse().ok()).unwrap_or(0);
+        let headers = lines.filter_map(|line| line.split_once(": ")).map(|(name, value)| (name.to_string(), value.to_string())).collect();
+        Ok(Response { status, headers, body: body.as_bytes().to_vec() })
     }
 
     /// Give the requests received until now, in order.

@@ -7,6 +7,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from stayawake.bots.security import remediator
 from stayawake.bots.security.pr import fix as pr_fix
 from stayawake.core import proposal
 from stayawake.lib.adapters import github_api
@@ -16,14 +17,16 @@ from tests.support.rust_probe import ProbeCase
 SLUG, BRANCH, TOKEN = "your-org/your-repo", "security/auto-clean", "fake-token-for-tests"
 ISSUE = {"title": "security: manual review — your-repo", "body": "Findings ✓ need a person", "label": "stayawake-security"}
 OPENED = [201, json.dumps({"number": 7, "html_url": "https://github.com/your-org/your-repo/pull/7"})]
+USER = json.dumps({"login": "your-user"})
 REFUSED = "! [rejected] security/auto-clean -> security/auto-clean (non-fast-forward)"
 
 
 class _Answer:
     """One scripted answer, read as urllib's response is."""
 
-    def __init__(self, body: str):
+    def __init__(self, body: str, headers: dict):
         self._body = body.encode()
+        self.headers = headers
 
     def read(self):
         return self._body
@@ -42,10 +45,10 @@ def _main_requests(case: dict, work: Path) -> dict:
         sent.append({"method": request.get_method(), "url": request.full_url,
                      "headers": sorted([name.lower(), value] for name, value in request.header_items()),
                      "body": request.data.decode() if request.data is not None else None})
-        status, body = answers.pop(0) if answers else (404, "{}")
+        status, body, *headers = answers.pop(0) if answers else (404, "{}")
         if status >= 300:
             raise urllib.error.HTTPError(request.full_url, status, "refused", {}, io.BytesIO(body.encode()))
-        return _Answer(body)
+        return _Answer(body, headers[0] if headers else {})
 
     pushes, pushed_to = list(case.get("pushes", [])), []
 
@@ -60,7 +63,9 @@ def _main_requests(case: dict, work: Path) -> dict:
             mock.patch.object(proposal.gitutil, "push_branch_result", push), \
             mock.patch.object(proposal.gitutil, "format_patch", lambda *_: case.get("patch")), \
             mock.patch.object(proposal.time, "sleep", lambda _s: None):
-        if case["ask"] == "issue":
+        if case["ask"] == "preflight":
+            result = remediator._preflight(case["token"])
+        elif case["ask"] == "issue":
             result = proposal.file_dedup_issue(owner, name, issue, case["token"])
         else:
             res = proposal.submit_change_pr(work, case["slug"], case["base"], branch=case["branch"], title=case["title"], body=case["body"],
@@ -93,6 +98,11 @@ def _cases(work: Path) -> list[dict]:
         {**base, "ask": "issue", "answers": [[200, json.dumps([{"number": 4, "pull_request": {}}, {"number": 5}])]]},
         {**base, "ask": "issue", "answers": [[200, "[]"], [201, json.dumps({"number": 6, "html_url": "https://github.com/your-org/your-repo/issues/6"})]]},
         {**base, "ask": "issue", "token": None, "answers": [[401, "{}"], [401, "{}"]]},
+        {**base, "ask": "preflight", "answers": [[200, USER], [200, "{}", {"X-OAuth-Scopes": "repo, workflow"}], [200, USER]]},
+        {**base, "ask": "preflight", "answers": [[200, USER], [200, "{}", {"X-OAuth-Scopes": "read:org"}], [200, USER]]},
+        {**base, "ask": "preflight", "answers": [[200, USER], [200, "{}", {"X-OAuth-Scopes": "public_repo"}], [200, "[]"]]},
+        {**base, "ask": "preflight", "answers": [[200, USER], [200, "{}"], [200, USER]]},
+        {**base, "ask": "preflight", "answers": [[401, "{}"], [401, "{}"], [401, "{}"], [401, "{}"]]},
     ]
 
 

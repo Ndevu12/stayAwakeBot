@@ -9,7 +9,7 @@ use saw_engine::scan::LocalRun;
 use saw_git::origin::origin_slug;
 use saw_utils::local_time::Now;
 
-use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_refusal, submitted};
+use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token, submitted};
 use super::review_text::ReportedReview;
 
 /// The engine's run, the policy's parts and the targets the config names.
@@ -88,11 +88,11 @@ impl FixServices for LocalFix<'_> {
     }
 
     fn preflight(&self, token: Option<&str>) -> Option<String> {
-        open_fix_pull_requests_refusal(token, self.parts.environment)
+        open_fix_pull_requests_check(token, self.parts.environment)
     }
 
-    fn act_token(&self, token: Option<&str>, _source: Option<&str>, _repo: &Path) -> (Option<String>, Option<String>) {
-        (token.map(str::to_string), None)
+    fn act_token(&self, token: Option<&str>, source: Option<&str>, repo: &Path) -> (Option<String>, Option<String>) {
+        repository_token(token, source, origin_slug(self.parts.git, repo).as_deref(), self.parts.environment)
     }
 
     fn ref_exists(&self, repo: &Path, name: &str) -> bool {

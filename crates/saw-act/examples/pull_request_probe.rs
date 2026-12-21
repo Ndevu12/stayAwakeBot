@@ -6,7 +6,8 @@ use std::io::{self, BufRead};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use saw_act::pull_request::{BranchPublisher, IssueRequest, ProposedChange, Submission, file_dedup_issue, reconcile_partial_label, submit_change_pr};
+use saw_act::pull_request::{BranchPublisher, IssueRequest, ProposedChange, Submission, file_dedup_issue, open_fix_pull_requests_refusal, reconcile_partial_label, submit_change_pr};
+use saw_platform::env::Environment;
 use saw_model::fix_report::submit_result::{SubmitKind, SubmitResult};
 use saw_platform::network::{NetworkError, Request, Response};
 use serde_json::{Value, json};
@@ -33,6 +34,9 @@ impl BranchPublisher for ScriptedPublisher {
     fn pause(&self, _wait: Duration) {}
 }
 
+/// One scripted answer: its status, body and headers.
+type Scripted = (u16, String, Vec<(String, String)>);
+
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value[key].as_str().unwrap_or_default()
 }
@@ -57,15 +61,18 @@ fn result_json(result: &SubmitResult) -> Value {
 }
 
 fn answer(value: &Value) -> Value {
-    let answers: Vec<(u16, String)> = value["answers"].as_array().into_iter().flatten().map(|it| (it[0].as_u64().unwrap() as u16, it[1].as_str().unwrap().to_string())).collect();
+    let answers: Vec<Scripted> = value["answers"].as_array().into_iter().flatten().map(|it| {
+        let headers = it[2].as_object().into_iter().flatten().map(|(name, value)| (name.clone(), value.as_str().unwrap().to_string())).collect();
+        (it[0].as_u64().unwrap() as u16, it[1].as_str().unwrap().to_string(), headers)
+    }).collect();
     let sent = RefCell::new(Vec::new());
     let fetch = |request: &Request| -> Result<Response, NetworkError> {
         let mut sent = sent.borrow_mut();
-        let (status, body) = answers.get(sent.len()).cloned().unwrap_or((404, "{}".into()));
+        let (status, body, answered_headers) = answers.get(sent.len()).cloned().unwrap_or((404, "{}".into(), Vec::new()));
         let headers: Vec<Value> = request.headers.iter().map(|(name, value)| json!([name.to_lowercase(), value])).collect();
         let body_sent = request.body.as_ref().map(|bytes| String::from_utf8_lossy(bytes).into_owned());
         sent.push(json!({"method": request.method, "url": request.url, "headers": headers, "body": body_sent}));
-        Ok(Response { status, headers: Vec::new(), body: body.into_bytes() })
+        Ok(Response { status, headers: answered_headers, body: body.into_bytes() })
     };
     let pushes = value["pushes"].as_array().cloned().unwrap_or_default();
     let publisher = ScriptedPublisher { pushes: RefCell::new(pushes), pushed_to: RefCell::new(Vec::new()), patch: value["patch"].as_str().map(str::to_string) };
@@ -75,7 +82,9 @@ fn answer(value: &Value) -> Value {
     let issue = value["issue"].as_object().map(|_| IssueRequest { title: text(&value["issue"], "title").into(), body: text(&value["issue"], "body").into(), label: text(&value["issue"], "label").into() });
     let slug = text(value, "slug");
     let (owner, name) = slug.split_once('/').unwrap_or((slug, ""));
-    let result = if text(value, "ask") == "issue" {
+    let result = if text(value, "ask") == "preflight" {
+        json!(open_fix_pull_requests_refusal(&fetch, token, &Environment::from_process()))
+    } else if text(value, "ask") == "issue" {
         json!(file_dedup_issue(&fetch, owner, name, issue.as_ref().unwrap(), token))
     } else {
         let change = ProposedChange { slug, base: text(value, "base"), branch: text(value, "branch"), title: text(value, "title"), body: text(value, "body"), issue: issue.as_ref() };
