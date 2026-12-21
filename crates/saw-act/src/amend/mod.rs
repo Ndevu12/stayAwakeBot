@@ -1,5 +1,6 @@
 //! `saw fix amend`: replacing the past commits that still carry a payload.
 
+pub mod branch_delivery;
 mod gates;
 pub mod history;
 pub mod plan;
