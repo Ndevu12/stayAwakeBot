@@ -174,10 +174,10 @@ class AmendRewriteMatchesMain(GitSandbox):
         return answer
 
     def state(self, repo: Path, side: Path) -> dict:
-        """The refs as chains of trees and subjects, the checkouts' files and the records kept before delivery, ids masked."""
+        """The refs as chains of trees and subjects in graph order, the checkouts' files and the records kept before delivery, ids masked."""
         refs = {}
         for ref in self.git(repo, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags").split():
-            refs[ref] = self.git(repo, "log", "--format=%T %s %an %ae", ref).splitlines()
+            refs[ref] = self.git(repo, "log", "--topo-order", "--format=%T %s %an %ae", ref).splitlines()
         checkouts = {}
         for checkout in (repo, side / "held"):
             if checkout.exists():

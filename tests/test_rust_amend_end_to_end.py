@@ -148,10 +148,10 @@ class AmendEndToEndMatchesMain(GitSandbox):
         return answer
 
     def refs(self, repo: Path) -> dict:
-        """Each branch and tag as its chain of trees, subjects and authors: ids and dates left out."""
+        """Each branch and tag as its chain of trees, subjects and authors in graph order: ids and dates left out."""
         refs = {}
         for ref in self.git(repo, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags").split():
-            refs[ref] = self.git(repo, "log", "--format=%T %s %an %ae", ref).splitlines()
+            refs[ref] = self.git(repo, "log", "--topo-order", "--format=%T %s %an %ae", ref).splitlines()
         return refs
 
     @staticmethod
