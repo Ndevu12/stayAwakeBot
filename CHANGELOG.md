@@ -14,6 +14,7 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build runs `saw fix` and `saw discard` as before. `saw fix` prepares the fix on a local branch, or opens a pull request with `--pr`, on your repositories or across GitHub ones, and asks its questions on a terminal or, with `--ask=jsonl`, to a program reading one JSON line per question. `saw discard` deletes the fix branches `saw fix` left, locally and on the origin, closes their pull requests with `--pr`, and keeps a branch you have checked out.
 - `saw hook install` and `saw hook status` name each repository saw's hooks do not reach, with the command or setting to change.
 - A clone or pull that another program makes with no terminal is still checked, and reports only what it finds.
 - The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
