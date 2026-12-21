@@ -1,7 +1,11 @@
-//! `saw auth`: the command line it accepts.
+//! `saw auth`: the command line it accepts and its run.
 
 mod app;
+pub mod run;
+pub mod session;
 mod status;
+
+pub use run::{run, AuthRun};
 
 use crate::arguments::{Command};
 use crate::commands::shared_options;
