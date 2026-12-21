@@ -90,6 +90,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         stamp: &stamp,
         settings: &settings,
         chooser: &chooser,
+        proven_copies: &|_| None,
     };
     let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };

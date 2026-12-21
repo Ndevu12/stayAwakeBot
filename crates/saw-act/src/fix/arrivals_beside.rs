@@ -1,4 +1,4 @@
-//! The files added in the same commit as a confirmed payload, named for the operator when nobody is asked.
+//! The files a commit added next to a confirmed payload, left undecided for the operator.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -22,7 +22,7 @@ pub struct ArrivalsAt<'a> {
     pub fix_branch: &'a str,
 }
 
-/// Name the files added in the same commit as a confirmed payload at the paths, each left undecided as no one is asked.
+/// Name the files each commit bringing a confirmed payload at the paths also added, each left undecided.
 pub fn arrivals_beside(at: &ArrivalsAt<'_>, paths: &[SurrogateText], findings: &[Finding], stored: &dyn StoredJudge) -> Arrivals {
     let paths: BTreeSet<SurrogateText> = paths.iter().cloned().collect();
     let mut answers = ArrivalAnswers { holds_its_history: holds_its_history(at.git, at.repo), ..ArrivalAnswers::default() };

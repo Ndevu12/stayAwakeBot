@@ -174,7 +174,7 @@ pub fn header(now: &Now) -> String {
     format!("Security fix — {}", saw_utils::local_time::iso_text(now))
 }
 
-/// The first scan of a fix copy the engine could not plan: a gap, so the fix fails closed.
+/// The first scan of a fix copy the engine could not plan: a gap the fix fails closed on.
 fn unscanned() -> FolderScan {
     FolderScan { error: Some("the fix copy could not be planned".to_string()), ..FolderScan::default() }
 }

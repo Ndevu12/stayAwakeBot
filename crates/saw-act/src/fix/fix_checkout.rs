@@ -11,10 +11,10 @@ use saw_git::governed::signing::commit_signing;
 use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, signed_commit_tree, store_blob};
 use saw_platform::sandbox::scratch::Scratch;
 
+use crate::remediation::changes::ROLLBACK_DIR;
+
 /// The name and email the fix commits carry.
 pub const FIX_AUTHOR: (&str, &str) = ("StayAwakeBot Security", "security-bot@stayawake.local");
-/// The folder of the fix checkout the rollback copies sit in, never committed.
-pub const ROLLBACK_DIR: &str = ".stayawake/rollback";
 const SUBMODULE: &str = "160000";
 const LINK: &str = "120000";
 const NO_OBJECT: &str = "0000000000000000000000000000000000000000";

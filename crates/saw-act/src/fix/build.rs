@@ -17,11 +17,12 @@ use super::checkout_grade::checkout_of;
 use super::dependency_chooser::{DependencyChooser, manifest_changes};
 use super::engine_reads::{EngineReads, FolderScan};
 use super::opened::OpenedFix;
-use super::fix_checkout::{FixCheckout, ROLLBACK_DIR};
+use super::fix_checkout::FixCheckout;
 use super::held::history_holds;
 use super::verdict::BaseState;
-use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
+use crate::remediation::changes::{ROLLBACK_DIR, Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
 use crate::remediation::git_settings::{SettingsRemoval, SettingsTaker};
+use crate::remediation::kept_copies::{ProvenCopies, remove_fixed};
 use crate::remediation::installed::{lockfile_stays, remove_lockfiles_of};
 use crate::remediation::live::{CheckoutChoices, LiveCheckout, StoredContent, clean_checkout};
 use crate::remediation::preserve::Checkout as LiveRepo;
@@ -41,6 +42,7 @@ pub struct FixParts<'a> {
     pub stamp: &'a str,
     pub settings: &'a SettingsTaker<'a>,
     pub chooser: &'a DependencyChooser<'a>,
+    pub proven_copies: ProvenCopies<'a>,
 }
 
 /// Act on an opened fix from the engine's first scan of its copy: clear the checkout, remove or recover what is confirmed, and commit to the fix branch.
@@ -68,7 +70,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         exclude_dirs: parts.exclude_dirs,
         max_file_bytes: parts.max_file_bytes,
         take_settings: &take_settings,
-        remove_kept_copies: &|| (Vec::new(), Vec::new()),
+        remove_kept_copies: &|| remove_fixed(repo, parts.proven_copies),
         stamp: parts.stamp,
     };
     let choices = CheckoutChoices { keep: parts.keep, lockfile_root: Some(&root), base_confirmed: confirmed_base, remove_lockfiles, choose_dependencies: Some(&choose) };

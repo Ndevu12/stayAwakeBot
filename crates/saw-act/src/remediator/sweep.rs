@@ -5,9 +5,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use super::outcome::{FixOutcome, review};
 use super::services::Progress;
 
-/// Run `make_outcome(index, spin)` over each item in submission order: with the per-repository lines
-/// on one worker, and with them and the spinners off for more, a failed item graded for review. The
-/// work the items share runs on the engine's own workers before this.
+/// Run `make_outcome(index, spin)` over each item in submission order, the per-repository lines shown
+/// on one worker and left out for more, a failed item graded for review.
 pub fn run_fix_sweep<V>(labels: &[String], make_outcome: &dyn Fn(usize, bool) -> FixOutcome<V>, progress: &dyn Progress, workers: usize) -> Vec<FixOutcome<V>> {
     let count = labels.len();
     let mut outcomes = Vec::new();
