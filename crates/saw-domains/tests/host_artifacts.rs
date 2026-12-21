@@ -3,7 +3,7 @@
 //! grade, and an unreadable place is reported.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 
 use saw_domains::host::models::HygieneIssue;
 use saw_domains::host::host_artifacts::{ArtifactJudges, FolderScan, HostFacts, check_host_artifacts, global_folders, host_drop_files_outcome};
@@ -43,6 +43,8 @@ fn host_in(isolated: &Isolated) -> HostFacts {
         home: isolated.root().join("home"),
         environment: Environment::from_variables(Default::default()),
         temp_folder: isolated.root().join("tmp"),
+        shared_temp_folder: isolated.root().join("shared-tmp"),
+        posix_install_prefixes: vec![isolated.root().join("usr-local")],
         working_folder: isolated.root().to_path_buf(),
         host_name: Some(SurrogateText::Text("box.example".into())),
         user_name: Some(SurrogateText::from("dev")),
@@ -173,4 +175,13 @@ fn the_facts_of_this_host_come_from_its_environment() {
     assert_eq!(facts.home, isolated.root().join("home"));
     assert_eq!(facts.temp_folder, isolated.root().join("tmp"));
     assert_eq!(facts.windows, cfg!(windows));
+}
+
+#[test]
+fn a_real_host_shares_slash_tmp_and_installs_node_under_the_usual_prefixes() {
+    let isolated = Isolated::new("host-artifacts-real-places").expect("sandbox");
+    let facts = HostFacts::of_this_host(isolated.sandbox().env().clone(), isolated.root().to_path_buf());
+    assert_eq!(facts.shared_temp_folder, PathBuf::from(format!("{MAIN_SEPARATOR_STR}tmp")));
+    let prefixes: Vec<PathBuf> = ["/usr/local", "/usr", "/opt/homebrew", "/opt/local"].iter().map(PathBuf::from).collect();
+    assert_eq!(facts.posix_install_prefixes, prefixes);
 }
