@@ -63,6 +63,11 @@ impl<'a> FixCheckout<'a> {
         create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, branch: branch.to_string(), tip: base, index_file, signed: true })
     }
 
+    /// The commit the fix branch points at.
+    pub fn tip(&self) -> &str {
+        &self.tip
+    }
+
     /// Commit the folder onto the branch, telling whether the commit landed.
     pub fn commit(&mut self, message: &str) -> bool {
         let index = PrivateIndex::new(self.git, &self.repo, &self.index_file);

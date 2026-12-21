@@ -55,7 +55,7 @@ impl Progress for ErrorLines {
     fn start(&self, _steps: usize) {}
 }
 
-impl LocalFix<'_> {
+impl<'a> LocalFix<'a> {
     /// Name a repository by its GitHub slug, else by its folder with the home written `~`.
     fn label(&self, repo: &Path) -> String {
         if let Some(slug) = origin_slug(self.parts.git, repo) {
@@ -65,7 +65,13 @@ impl LocalFix<'_> {
         repo.display().to_string().replace(&home, "~")
     }
 
-    fn prepared(&self, repo: &Path, base: Option<&str>, destination: Destination) -> FixVerdict {
+    /// The fix parts, with the operator's answers for an asking run.
+    fn parts_asking(&self, ask: bool) -> FixParts<'a> {
+        FixParts { resolver: self.parts.resolver.filter(|_| ask), ..*self.parts }
+    }
+
+    fn prepared(&self, repo: &Path, base: Option<&str>, destination: Destination, ask: bool) -> FixVerdict {
+        let parts = self.parts_asking(ask);
         let label = if destination == Destination::NoOrigin { repo.display().to_string().replace(&self.run.home.display().to_string(), "~") } else { self.label(repo) };
         let item = (repo.to_path_buf(), base.map(str::to_string));
         let taken = {
@@ -76,7 +82,7 @@ impl LocalFix<'_> {
             let scan = self.parts.reads.folder(fix.copy(), &repo.display().to_string());
             (fix, scan)
         }));
-        let built = ready.and_then(|(fix, scan)| act_on(self.parts, fix, scan));
+        let built = ready.and_then(|(fix, scan)| act_on(&parts, fix, scan));
         prepared_verdict(&label, repo, built, &ReportedReview, destination)
     }
 }
@@ -146,17 +152,17 @@ impl FixServices for LocalFix<'_> {
         *self.opened.borrow_mut() = opened;
     }
 
-    fn prepare_fix(&self, repo: &Path, base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<FixVerdict>, String> {
-        Ok(Some(self.prepared(repo, base, Destination::Local)))
+    fn prepare_fix(&self, repo: &Path, base: Option<&str>, _spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
+        Ok(Some(self.prepared(repo, base, Destination::Local, ask)))
     }
 
-    fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<FixVerdict>, String> {
+    fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, _spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
         if let Some(slug) = origin_slug(self.parts.git, repo) {
             let entries = process_environment();
             let transport = |request: &Request| network::fetch(request, &entries);
-            return Ok(Some(submitted(&transport, self.parts, repo, &slug, token, base)));
+            return Ok(Some(submitted(&transport, &self.parts_asking(ask), repo, &slug, token, base)));
         }
-        Ok(Some(self.prepared(repo, base, Destination::NoOrigin)))
+        Ok(Some(self.prepared(repo, base, Destination::NoOrigin, ask)))
     }
 
     fn discard_branch(&self, repo: &Path) -> Result<String, String> {

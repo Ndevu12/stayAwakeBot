@@ -1,8 +1,10 @@
 //! What one `saw fix` run established for one repository and the pieces that act on it: its verdict, the lines and record it renders to, what the history still stores, the branch it commits to and the arrival record it keeps.
 
 pub mod arrival_decisions;
+pub mod arrival_questions;
 pub mod arrival_record;
 mod arrivals_beside;
+mod arrivals_taken_out;
 mod arrivals_for_fix;
 mod base_history;
 pub mod branches;
@@ -27,7 +29,7 @@ mod verdict_lines;
 
 pub use build::{FixParts, act_on};
 pub use opened::{OpenedFix, open_fix};
-pub use dependency_chooser::{AskToTakeOut, DependencyChooser};
+pub use dependency_chooser::DependencyChooser;
 pub use discarded::{DiscardedBranches, OriginCopies, discard_fix_branches};
 pub use origin_copies::OriginRemoteCopies;
 pub use build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped};

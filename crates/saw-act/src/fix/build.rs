@@ -11,7 +11,9 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::recovery::{Recovering, left_for_review, recover};
+use super::arrival_questions::Asking;
 use super::arrivals_beside::{ArrivalsAt, arrivals_beside};
+use super::arrivals_taken_out::{TakingOut, take_out_arrivals};
 use super::build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped, removable};
 use super::checkout_grade::checkout_of;
 use super::dependency_chooser::{DependencyChooser, manifest_changes};
@@ -28,7 +30,8 @@ use crate::remediation::live::{CheckoutChoices, LiveCheckout, StoredContent, cle
 use crate::remediation::preserve::Checkout as LiveRepo;
 use crate::remediation::{LoaderFingerprints, Manual, Suggested, apply_suggested};
 
-/// What a fix is built with: git, scratch folders, the engine's scan and the policy's parts.
+/// What a fix is built with: git, scratch folders, the engine's scan, the policy's parts and the operator's answers.
+#[derive(Clone, Copy)]
 pub struct FixParts<'a> {
     pub git: &'a Git,
     pub scratch: &'a Scratch,
@@ -41,7 +44,9 @@ pub struct FixParts<'a> {
     pub environment: &'a Environment,
     pub stamp: &'a str,
     pub settings: &'a SettingsTaker<'a>,
-    pub chooser: &'a DependencyChooser<'a>,
+    pub chooser: &'a DependencyChooser,
+    /// The operator's answers, none when nobody is asked.
+    pub resolver: Option<Asking<'a>>,
     pub proven_copies: ProvenCopies<'a>,
 }
 
@@ -61,7 +66,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let confirmed_base = findings.iter().any(removable);
     let remove_lockfiles = !lockfile_stays(parts.environment);
     let take_settings = |found: &[Finding]| parts.settings.take_out_payload_settings(repo, found).unwrap_or_else(|_| SettingsRemoval::default());
-    let choose = |found: &[Finding]| parts.chooser.choose(found);
+    let choose = |found: &[Finding]| parts.chooser.choose(found, &root, parts.resolver);
     let live = LiveCheckout {
         checkout: LiveRepo { git, repo, scratch: parts.scratch },
         scan: parts.reads,
@@ -75,7 +80,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     };
     let choices = CheckoutChoices { keep: parts.keep, lockfile_root: Some(&root), base_confirmed: confirmed_base, remove_lockfiles, choose_dependencies: Some(&choose) };
     let checkout = clean_checkout(&live, &choices).unwrap_or_default();
-    let chosen = parts.chooser.choose(&findings);
+    let chosen = parts.chooser.choose(&findings, &root, parts.resolver);
     let (state, detail) = checkout_of(&checkout);
     let stored = StoredContent::new(git, repo, parts.reads);
     let mut history = history_holds(git, repo, &checkout.cleared, baseref, &stored, &wt.branch);
@@ -91,23 +96,26 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         }
         applied.extend(lockfiles.iter().filter_map(|path| relative(&root, path)).map(|path| Applied::new("remove", &path, "")));
     }
-    let arrivals = arrivals_beside(&ArrivalsAt { git, repo, baseref, fix_branch: &wt.branch }, &checkout.cleared, &findings, &stored);
+    let arrivals = arrivals_beside(&ArrivalsAt { git, repo, baseref, fix_branch: &wt.branch, environment: parts.environment, resolver: parts.resolver }, &checkout.cleared, &findings, &stored);
     let mut removed: Vec<SurrogateText> = checkout.cleared.clone();
     for path in lockfiles.iter().map(|path| SurrogateText::from(path.display().to_string())) {
         if !removed.contains(&path) {
             removed.push(path);
         }
     }
-    let seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, ..CheckoutSeen::default() };
-    let stopped = |text: &str| Stopped { state: BaseState::Aborted, text: text.to_string(), base: base.to_string(), checkout: seen.clone() };
+    let mut seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, ..CheckoutSeen::default() };
+    let stopped = |text: &str, seen: &CheckoutSeen| Stopped { state: BaseState::Aborted, text: text.to_string(), base: base.to_string(), checkout: seen.clone() };
     let mut manual_reviews: BTreeMap<SurrogateText, Manual> = BTreeMap::new();
     let mut computed = Vec::new();
     if !scan.error_besides_unchecked_merges() {
         let applying = Applying { root: &root, rollback: Some(&rollback), gitignore_markers: parts.markers, condemned: None };
         let manifests = manifest_changes(&root, &findings, &chosen);
         applied.extend(manifests.iter().map(|path| Applied::new("update", &SurrogateText::from(path.as_str()), "removed a known-malicious dependency")));
-        let done = applying.apply(&plan(&findings), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix"))?;
+        let done = applying.apply(&plan(&findings), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
         applied.extend(done.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
+        let (taken_out, not_taken) = take_out_arrivals(&TakingOut { git, repo, tip: wt.tip(), root: &root }, &seen.arrivals.take_out, &rollback).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
+        applied.extend(taken_out);
+        seen.arrivals.unread.extend(not_taken);
         let suggested = recover(parts, &Recovering { repo, baseref, root: &root, rollback: &rollback }, &findings, &mut applied, &mut manual_reviews);
         let rescan = parts.reads.folder(&root, &display);
         if !rescan.error_besides_unchecked_merges() {
@@ -121,7 +129,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         if !applied.is_empty() {
             let lines: Vec<String> = applied.iter().map(|change| format!("- {}: {}", change.action, change.path.with_surrogates_replaced())).collect();
             if !wt.commit(&format!("security: auto-remediate worm indicators\n\n{}", lines.join("\n"))) {
-                return Err(stopped("ABORTED — could not commit the fix (git commit failed)"));
+                return Err(stopped("ABORTED — could not commit the fix (git commit failed)", &seen));
             }
         }
         for disp in suggested {
@@ -135,7 +143,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         if !computed.is_empty() {
             let lines: Vec<String> = computed.iter().map(|disp: &Suggested| format!("- strip-computed: {}", disp.path.with_surrogates_replaced())).collect();
             if !wt.commit(&format!("security: computed payload strip — REVIEW REQUIRED (not git-corroborated)\n\n{}", lines.join("\n"))) {
-                return Err(stopped("ABORTED — could not commit the computed strip (git commit failed)"));
+                return Err(stopped("ABORTED — could not commit the computed strip (git commit failed)", &seen));
             }
         }
     }
@@ -145,7 +153,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let manual = left_for_review(parts, repo, baseref, &residual, &findings, &mut manual_reviews);
     if applied.is_empty() && computed.is_empty() && residual.is_empty() && suspicious.is_empty() {
         if scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges() {
-            return Err(stopped("ABORTED — scan did not finish"));
+            return Err(stopped("ABORTED — scan did not finish", &seen));
         }
         let text = if seen.arrivals.undecided() {
             format!("'{base}' has no confirmed finding left")

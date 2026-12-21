@@ -1,10 +1,12 @@
 //! Runs `saw fix` on local repositories or across GitHub ones: the policy, each repository's fix prepared and judged through the engine's own scan, the closing tally and the document `--json` asks for.
 
 use std::collections::BTreeSet;
+use std::cell::RefCell;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use saw_act::fix::arrival_questions::Asking;
 use saw_act::fix::{DependencyChooser, EngineReads, FixParts, SettingsParts, remediation_record, signature_parts};
 use saw_act::remediator::{FixStatus, fix_local, fix_status, fix_tally};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
@@ -20,6 +22,7 @@ use serde_json::json;
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
 
+use super::json_questions::JsonQuestions;
 use super::pull_request::submitted;
 use super::remote::fix_remote;
 use super::services::{ErrorLines, LocalFix, header};
@@ -84,7 +87,9 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let max_file_bytes = u64::try_from(options.max_file_bytes).unwrap_or(0);
     let settings_parts = SettingsParts::new(&policy, &session.home());
     let settings = settings_parts.taker(session.git(), max_file_bytes);
-    let chooser = DependencyChooser::new(None);
+    let chooser = DependencyChooser::default();
+    let questions = (parsed.text("ask") == Some("jsonl") && !remote).then(|| RefCell::new(JsonQuestions::new(io::stdin().lock(), io::stderr())));
+    let resolver: Option<Asking<'_>> = questions.as_ref().map(|questions| questions as Asking<'_>);
     let parts = FixParts {
         git: session.git(),
         scratch: session.scratch(),
@@ -98,6 +103,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         stamp: &stamp,
         settings: &settings,
         chooser: &chooser,
+        resolver,
         proven_copies: &|_| None,
     };
     eprintln!("{}", header(&needs.now));
@@ -115,10 +121,11 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     } else {
         let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
         let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
-        fix_local(&services, &ErrorLines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, true)
+        fix_local(&services, &ErrorLines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, resolver.is_some())
     };
     if parsed.flag("json") {
-        let results: Vec<serde_json::Value> = outcomes.iter().map(|outcome| remediation_record(&outcome.repository, outcome.verdict.as_ref(), &[])).collect();
+        let made: Vec<serde_json::Value> = questions.as_ref().filter(|_| outcomes.len() == 1).map(|questions| questions.borrow().made().to_vec()).unwrap_or_default();
+        let results: Vec<serde_json::Value> = outcomes.iter().map(|outcome| remediation_record(&outcome.repository, outcome.verdict.as_ref(), &made)).collect();
         let document = json!({"results": results, "schema_version": 1});
         let mut out = io::stdout().lock();
         writeln!(out, "{}", to_string(&document, Style::INDENTED).map_err(io::Error::other)?)?;

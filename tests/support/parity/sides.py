@@ -18,6 +18,7 @@ RUN_TIMEOUT = 300
 MID_WRITE_ERRORS = frozenset({errno.ENOEXEC, errno.ETXTBSY, errno.EACCES, errno.ENOENT})
 MID_WRITE_WAIT = 3
 END_OF_INPUT = b"\x04"
+ASKED_ID = b"{question_id}"
 READ_SIZE = 4096
 
 
@@ -60,18 +61,59 @@ def run_side(sandbox, side: str, run) -> subprocess.CompletedProcess:
                    capture_output=True, timeout=RUN_TIMEOUT)
     if stdin is None:
         options["stdin"] = subprocess.DEVNULL
-    else:
+    elif ASKED_ID not in stdin:
         options["input"] = stdin
+    started = functools.partial(run_answering, stdin) if stdin and ASKED_ID in stdin else subprocess.run
     if side == "rust":
         try:
-            done = subprocess.run(argv, **options)
+            done = started(argv, **options)
             if done.returncode != -signal.SIGKILL:
                 return done
         except OSError as error:
             if error.errno not in MID_WRITE_ERRORS:
                 raise
         time.sleep(MID_WRITE_WAIT)
-    return subprocess.run(argv, **options)
+    return started(argv, **options)
+
+
+def run_answering(answers: bytes, argv: list, *, timeout: int, capture_output: bool, **options) -> subprocess.CompletedProcess:
+    """Run a command that writes JSON questions on its error stream, answering each with the next line of `answers`
+    with the question's id at `{question_id}`, and ending the input after the last line."""
+    import json
+    import threading
+    lines = answers.splitlines(keepends=True)
+    process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
+    timer = threading.Timer(timeout, process.kill)
+    timer.start()
+    output: list = []
+    reader = threading.Thread(target=lambda: output.append(process.stdout.read()))
+    reader.start()
+    written = bytearray()
+    try:
+        if not lines:
+            process.stdin.close()
+        for line in iter(process.stderr.readline, b""):
+            written += line
+            try:
+                asked = json.loads(line)
+            except ValueError:
+                continue
+            if not (isinstance(asked, dict) and asked.get("event") == "ask") or process.stdin.closed:
+                continue
+            try:
+                process.stdin.write(lines.pop(0).replace(ASKED_ID, str(asked.get("id")).encode()))
+                process.stdin.flush()
+                if not lines:
+                    process.stdin.close()
+            except BrokenPipeError:
+                pass
+    finally:
+        reader.join()
+        process.wait()
+        timer.cancel()
+        if not process.stdin.closed:
+            process.stdin.close()
+    return subprocess.CompletedProcess(argv, process.returncode, output[0] if output else b"", bytes(written))
 
 
 def run_on_a_terminal(argv: list, cwd: str, environment: dict, typed: bytes) -> subprocess.CompletedProcess:

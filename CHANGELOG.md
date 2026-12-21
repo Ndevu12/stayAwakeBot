@@ -15,6 +15,7 @@ reader, not the mechanism or the weakness it closed.
 
 ### Added
 - The Rust build runs `saw fix` on your repositories: it prepares the fix on a local branch, discloses heuristic findings without touching them, and reports what it did as before.
+- The Rust build answers `saw fix --ask=jsonl` as before: a program reads each question as one JSON line and answers on the input, keeping or taking out the files a payload's commit added and keeping or removing a known-malicious package.
 - The Rust build runs `saw discard` on your repositories: it deletes the fix branches `saw fix` left, locally and on the repository's origin, closes their pull requests with `--pr`, keeps a branch you have checked out, and says what it did as before.
 - The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
 - Governed git now reaches every repository a git command does: a submodule whose git folder sits in its

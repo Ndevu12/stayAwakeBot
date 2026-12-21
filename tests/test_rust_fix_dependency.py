@@ -27,7 +27,11 @@ FOLDER = {"repository": [
 INSTALLED = {"node_modules/evil/package.json": {"name": "evil", "version": "1.0.0"},
              "node_modules/clean/package.json": {"name": "clean", "version": "1.0.0"}}
 COMPARED = ("output", "stderr", "exit", "folder", "origin")
-SET_ASIDE = ("object_ids", "commit_dates", "pattern:Security fix — \\S+")
+SET_ASIDE = ("object_ids", "commit_dates", "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}")
+TAKE_OUT = '{"id": "{question_id}", "action": "take-out"}\n'
+KEEP = '{"id": "{question_id}", "action": "keep"}\n'
+NOT_AN_ANSWER = '{"id": "{question_id}", "action": "remove"}\n'
+ASKED = ("fix", "--ask=jsonl", ".")
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
@@ -36,22 +40,22 @@ class FixDependencyMatchesMain(unittest.TestCase):
 
     maxDiff = None
 
-    def answer(self, base: Path, side: str, argv: tuple) -> dict:
+    def answer(self, base: Path, side: str, argv: tuple, stdin: str | None) -> dict:
         sandbox = Sandbox.built(base / side, {}, FOLDER)
         built_database(sandbox.home / ".cache" / "saw" / "advisories", datetime.now().astimezone().isoformat())
         for path, body in INSTALLED.items():
             (sandbox.folder / path).parent.mkdir(parents=True, exist_ok=True)
             (sandbox.folder / path).write_text(json.dumps(body))
-        step = Step(Run(argv), COMPARED, SET_ASIDE)
+        step = Step(Run(argv, stdin), COMPARED, SET_ASIDE)
         answer = normalised_answer(sandbox, run_side(sandbox, side, step.run), step)
         if isinstance(answer["output"], dict):
             for result in answer["output"]["results"]:
                 result["removed"] = sorted(result["removed"])
         return answer
 
-    def compared(self, argv: tuple) -> dict:
+    def compared(self, argv: tuple, stdin: str | None = None) -> dict:
         with tempfile.TemporaryDirectory() as base:
-            answers = {side: self.answer(Path(base), side, argv) for side in SIDES}
+            answers = {side: self.answer(Path(base), side, argv, stdin) for side in SIDES}
         self.assertEqual(answers["main"], answers["rust"])
         return answers["main"]
 
@@ -62,6 +66,25 @@ class FixDependencyMatchesMain(unittest.TestCase):
     def test_the_document_names_the_package_kept_as_main_does(self):
         main = self.compared(("fix", "--json", "."))
         self.assertIn("evil", json.dumps(main["output"]))
+
+
+    def test_a_package_the_answer_takes_out_is_removed_from_the_manifest(self):
+        main = self.compared(ASKED, TAKE_OUT)
+        self.assertIn('"kind": "package"', main["stderr"])
+
+    def test_a_package_the_answer_keeps_is_left_in_the_manifest(self):
+        self.compared(ASKED, KEEP)
+
+    def test_an_action_a_package_question_does_not_offer_is_asked_again_then_given_up(self):
+        main = self.compared(ASKED, NOT_AN_ANSWER * 3)
+        self.assertEqual(main["stderr"].count('"kind": "package"'), 3)
+
+    def test_answers_that_end_before_the_package_question_keep_it(self):
+        self.compared(ASKED, "")
+
+    def test_the_package_choice_is_in_the_document_json_prints(self):
+        main = self.compared(("fix", "--ask=jsonl", "--json", "."), TAKE_OUT)
+        self.assertIn("take-out", json.dumps(main["output"]))
 
 
 if __name__ == "__main__":
