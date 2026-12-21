@@ -1,10 +1,11 @@
 //! Decides how a confirmed finding is remediated and proves the fix safe, takes the payload out of
-//! a checkout and its history, and keeps the work it would have overwritten.
+//! a checkout, its history and its git settings, and keeps the work it would have overwritten.
 
 pub mod classify;
 pub mod delivery;
 pub mod file_history;
 pub mod footprint;
+pub mod git_settings;
 pub mod installed;
 pub mod loader_fingerprints;
 pub mod manifest;

@@ -10,6 +10,7 @@ mod parsing;
 pub mod places;
 mod reading;
 mod surface;
+mod views;
 mod with_git;
 
 use std::path::Path;
@@ -18,7 +19,9 @@ use saw_platform::sandbox::paths::tidy;
 
 pub use config::list_config_file;
 pub use keys::{ExecKey, exec_keys, rule_for};
+pub use asking::RepositorySettings;
 pub use surface::{ConfiguredCommand, ExecSurface, Hook, Include, Runs};
+pub use views::{repository_settings, repository_views};
 
 use crate::waiting::is_git_directory;
 use crate::{Git, Pass};
