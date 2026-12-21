@@ -74,7 +74,7 @@ fn write_bundle(git: &Git, scratch: &Scratch, repo: &Path, old_tips: &[String], 
     let Some(borrowed) = Borrowed::borrow(&operator, scratch, None, None).ok().filter(Borrowed::lend_in_place) else {
         return (false, "the captured objects could not be reached".to_string());
     };
-    let stage = borrowed.repository();
+    let stage = borrowed.path();
     let mut capture_refs = Vec::new();
     for tip in old_tips {
         let name = format!("{CAPTURE_REF_PREFIX}{tip}");
