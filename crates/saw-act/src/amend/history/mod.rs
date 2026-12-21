@@ -22,7 +22,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 pub use committed_scan::{CommittedFiles, add_file_findings, committed_scan};
 pub use past_commits::{past_versions, read_other_refs, read_past_commits};
 pub use payload_versions::{arrived_versions, merge_payload, payload_blobs};
-pub use placement::{Placing, place_history_finding, repair_checks};
+pub use placement::{Placing, code_loader_repair, place_history_finding, repair_checks};
 pub use reach::{branches_carrying_any, committed_anywhere, reached_from, same_checkout};
 pub use stored::{PathCheck, carries_in, holds, judged, naming_unread, payload_left, stored_entry, stored_text};
 pub use versions_read::{PAST_VERSIONS, PAST_VERSIONS_READ, REWRITTEN_VERSIONS, confirmed_versions, note_decided, partly_read_reasons, rewrite_boundary, scan_versions};

@@ -9,6 +9,7 @@ use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
+const SHOW_ROOT: &[&str] = &["-c", "log.showRoot=true"];
 /// Where a replay repository's copy writes its pack, from the repository's own folder.
 pub const COPY_PACK: &str = "objects/pack/copy.pack";
 const MERGE_STYLE_CONFLICTS: &[&str] = &["-c", "merge.conflictStyle=merge"];
@@ -548,6 +549,19 @@ registered! {
         Fixed("--exclude=refs/remotes/origin/notes/*"), Fixed("--exclude=refs/remotes/origin/replace/*"), Fixed("--glob=refs/remotes/origin/*"),
         Fixed("--branches"), Fixed("--full-history"), Fixed("--"),
     ]).taking_paths();
+    /// List the commits on every local and fetched origin branch that write or remove a blob, with their raw changes.
+    LOG_BLOB_CHANGES_ON_EVERY_BRANCH = untrusted("log", &[
+        Fixed("-n100000"), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
+        Joined("--find-object=", ObjectId), Fixed("--exclude=refs/remotes/origin/HEAD"), Fixed("--exclude=refs/remotes/origin/notes"),
+        Fixed("--exclude=refs/remotes/origin/notes/*"), Fixed("--exclude=refs/remotes/origin/replace/*"), Fixed("--glob=refs/remotes/origin/*"),
+        Fixed("--branches"), Fixed("--full-history"), Fixed("--"),
+    ]).after(SHOW_ROOT);
+    /// Name the latest commit the commits on the input reach that writes or removes a blob.
+    LOG_LATEST_BLOB_CHANGE = untrusted("log", &[Fixed("-n1"), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Joined("--find-object=", ObjectId), Fixed("--stdin")])
+        .fed(Feed::ObjectIds)
+        .after(SHOW_ROOT);
+    /// List every object the commits on the input reach that the excluded ones do not.
+    REV_LIST_OBJECTS_REACHED = untrusted("rev-list", &[Fixed("--objects"), Fixed("--no-object-names"), Fixed("--stdin")]).fed(Feed::ObjectIdsOrExcluded);
     /// Ask whether one commit is an ancestor of another.
     MERGE_BASE_IS_ANCESTOR = untrusted("merge-base", &[Fixed("--is-ancestor"), Value(ObjectId), Value(ObjectId)]);
     /// List the paths of the filter's kinds that differ between two commits, with renames split into a deletion and an addition.

@@ -41,7 +41,8 @@ pub fn repair_checks<'a>(finding: &Finding, placing: &Placing<'a>) -> Repair<'a>
     }
 }
 
-fn code_loader_repair<'a>(path: &str, signatures: &[Signature]) -> Repair<'a> {
+/// The code-loader seam's repair for a path, whatever the finding's category.
+pub fn code_loader_repair<'a>(path: &str, signatures: &[Signature]) -> Repair<'a> {
     let carries = carries_code_loader(signatures).ok();
     let corrector = code_loader_corrector(path, signatures).ok();
     Repair {

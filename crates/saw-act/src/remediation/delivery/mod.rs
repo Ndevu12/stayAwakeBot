@@ -12,7 +12,7 @@ pub use brought::{Brought, Origin, born_at_merge, brought_by, brought_by_each, o
 pub use carriers::{add_first_carriers, first_carriers};
 pub use mentions::{MENTIONS_COUNTED, files_naming};
 pub use merge_sweeps::{
-    MergeSweeps, UNREAD, UNRESOLVED, confirmed_commits, delivery_subtree, sweep_merges, swept_by,
+    MergeSweeps, UNREAD, UNRESOLVED, confirmed_commits, confirmed_for_removal, delivery_subtree, sweep_merges, swept_by,
 };
 pub use ordered::Ordered;
 pub use path_history::{MAX_PATH_HISTORY, came_after, commits_carrying, history_of};
