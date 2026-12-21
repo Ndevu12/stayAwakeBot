@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use saw_detect::dependencies::installed::layout::INSTALLED_DIR;
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_platform::files::path_of_bytes_lossy;
-use saw_platform::os_text::{bytes_of_text, text_of_bytes};
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use sha2::{Digest, Sha256};
 
@@ -135,7 +135,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     removed.absent.extend(texts(&settings.absent));
     removed.unread.extend(texts(&settings.unread));
     let left_paths: Vec<SurrogateText> = texts(&settings.left_paths).collect();
-    let theirs_text: Vec<SurrogateText> = theirs.iter().map(|path| text_of_bytes(path)).collect();
+    let theirs_text: Vec<SurrogateText> = theirs.iter().map(|path| decoded(path)).collect();
     let accounted: BTreeSet<SurrogateText> = theirs_text.iter().chain(&committed_payloads).cloned().collect();
     committed_payloads.extend(removed_committed_payloads(&checkout, &stored, &accounted));
     let read_whole: Vec<SurrogateText> = kept_dirs.iter().chain(&first).chain(&skipped).cloned().collect();
@@ -155,7 +155,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     if settings.confirmed_hook_left {
         failure = joined(&failure, HELD_BACK_FOR_A_CONFIRMED_HOOK);
     } else if acted && blocker.is_empty() {
-        let bytes = |paths: &[SurrogateText]| paths.iter().map(bytes_of_text).collect::<Vec<_>>();
+        let bytes = |paths: &[SurrogateText]| paths.iter().filter_map(encoded).collect::<Vec<_>>();
         let named_paths = Named {
             condemned: bytes(&named.iter().chain(&committed_payloads).cloned().collect::<Vec<_>>()),
             removed: taken,
@@ -164,7 +164,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         };
         let confirms = |data: &[u8], path: &[u8], is_symlink: bool| {
             payload_digests.contains(&Sha256::digest(data).to_vec())
-                || live.judge.confirms(data, &text_of_bytes(path).with_surrogates_replaced(), is_symlink).is_some_and(|said| !said.is_empty())
+                || live.judge.confirms(data, &decoded(path).with_surrogates_replaced(), is_symlink).is_some_and(|said| !said.is_empty())
         };
         kept = preserve(checkout, Some(&theirs), &named_paths, Some(&confirms), limit, live.stamp).unwrap_or_else(|error| Preserved {
             reason: format!("git could not list your uncommitted work ({error})"),

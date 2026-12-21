@@ -7,8 +7,8 @@ use std::path::Path;
 use saw_git::working_tree::index_lock::rewrite_index;
 use saw_git::working_tree::saved_branch::head_commit;
 use saw_git::working_tree::listed_entries::{Entries, git_dir, has_head, head_entries, index_entries, index_listing, is_repository, path_key, records};
-use saw_platform::files::path_of_bytes_lossy;
-use saw_platform::os_text::{bytes_of_text, text_of_bytes};
+use saw_platform::files::path_of_text;
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::stored_content::StoredContent;
@@ -19,7 +19,7 @@ type StagedRecord = (String, String, String);
 
 /// Tell whether the path exists on disk, a dangling link included.
 pub(super) fn lexists(repo: &Path, path: &SurrogateText) -> bool {
-    std::fs::symlink_metadata(repo.join(path_of_bytes_lossy(&bytes_of_text(path)))).is_ok()
+    path_of_text(path).is_some_and(|relative| std::fs::symlink_metadata(repo.join(relative)).is_ok())
 }
 
 /// The current commit's entries when it has one, empty when it has none, None when git failed.
@@ -50,7 +50,7 @@ pub fn index_payloads(checkout: &Checkout<'_>, stored: &StoredContent<'_>) -> (V
     let (Some(index), Some(tree), Some(differs)) = (index, tree, differs) else {
         return (Vec::new(), Vec::new(), "the index or the current commit could not be read".to_string());
     };
-    let changed: BTreeSet<SurrogateText> = differs.iter().map(|path| text_of_bytes(path)).collect();
+    let changed: BTreeSet<SurrogateText> = differs.iter().map(|path| decoded(path)).collect();
     let (mut found, mut committed, mut unreadable) = (Vec::new(), Vec::new(), false);
     for path in changed.iter().filter(|path| tree.contains_key(*path)) {
         let held: Vec<Option<bool>> = tree[path].iter().map(|entry| stored.confirms(path, entry)).collect();
@@ -122,7 +122,7 @@ pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[SurrogateText], store
         if confirmed.is_empty() || (!committed.is_empty() && staged_once && committed.contains(&first)) {
             continue;
         }
-        let stored_path = bytes_of_text(path);
+        let Some(stored_path) = encoded(path) else { continue };
         let line = |meta: String| [meta.into_bytes(), b"\t".to_vec(), stored_path.clone()].concat();
         lines.push(line(format!("0 {zero}")));
         if staged_once {

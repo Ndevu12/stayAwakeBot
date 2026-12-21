@@ -52,13 +52,3 @@ pub fn os_string_of_text(text: &SurrogateText) -> Option<OsString> {
 pub(crate) fn wide_nul_ended(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
-
-/// Read a path's stored bytes as path text, lone surrogates kept.
-pub fn text_of_bytes(bytes: &[u8]) -> SurrogateText {
-    os_text(crate::files::path_of_bytes_lossy(bytes).as_os_str())
-}
-
-/// Write path text back into its stored bytes.
-pub fn bytes_of_text(text: &SurrogateText) -> Vec<u8> {
-    os_string_of_text(text).map_or_else(|| text.with_surrogates_replaced().into_bytes(), |found| found.as_encoded_bytes().to_vec())
-}

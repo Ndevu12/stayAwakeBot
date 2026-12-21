@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::calls::{CAT_FILE_BLOB, CONFIG_IGNORE_CASE, LS_FILES_STAGE, LS_TREE_ALL, REV_PARSE_ABSOLUTE_GIT_DIR, REV_PARSE_REVISION};
 use crate::{Call, Git, Request};
 use saw_platform::programs::Finished;
-use saw_platform::os_text::text_of_bytes;
+use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
 
@@ -59,7 +59,7 @@ pub fn records(listed: &[u8]) -> Vec<(String, SurrogateText)> {
     listed
         .split(|byte| *byte == 0)
         .map(|record| match record.iter().position(|byte| *byte == b'\t') {
-            Some(tab) => (String::from_utf8_lossy(&record[..tab]).into_owned(), text_of_bytes(&record[tab + 1..])),
+            Some(tab) => (String::from_utf8_lossy(&record[..tab]).into_owned(), decoded(&record[tab + 1..])),
             None => (String::from_utf8_lossy(record).into_owned(), SurrogateText::from("")),
         })
         .collect()
