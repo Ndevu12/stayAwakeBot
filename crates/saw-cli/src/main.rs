@@ -63,6 +63,18 @@ fn main() -> ExitCode {
 /// Run a parsed command line, or say this build does not run that command yet.
 fn run_command(parsed: &Parsed) -> ExitCode {
     match command_name(parsed) {
+        "" => Some(printed(parsed, commands::intro::welcome)),
+        "intro" => Some(printed(parsed, |environment, terminal, out| commands::intro::run(parsed, environment, terminal, out))),
+        "capabilities" => Some(printed(parsed, |environment, terminal, out| {
+            commands::capabilities::run(parsed, &commands::root_this_build_runs(), environment, terminal, out)
+        })),
+        "completion" => Some(printed(parsed, |environment, terminal, out| {
+            commands::completion::run(parsed, &commands::root_this_build_runs(), environment, terminal, out)
+        })),
+        "search" => Some(printed(parsed, |environment, terminal, out| commands::search::run(parsed, environment, terminal, out))),
+        "serve" => Some(with_session_needs(|needs| {
+            ExitCode::from(commands::serve::run(parsed, needs, &mut io::stdin().lock(), &mut io::stdout(), &mut io::stderr()))
+        })),
         "audit" => Some(run_audit(parsed)),
         "auth" => run_auth(parsed),
         "doctor" => Some(run_doctor(parsed)),
@@ -88,6 +100,19 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         _ => None,
     }
     .unwrap_or_else(in_process::not_yet_available)
+}
+
+/// Run a command that prints on standard output with the system's environment, saying when the
+/// output could not be written.
+fn printed(parsed: &Parsed, print: impl FnOnce(&Environment, bool, &mut dyn io::Write) -> io::Result<u8>) -> ExitCode {
+    match print(&Environment::from_process(), StandardStream::Output.is_terminal(), &mut io::stdout().lock()) {
+        Ok(status) => ExitCode::from(status),
+        Err(error) => {
+            let named = std::iter::once("saw").chain(parsed.command.first().map(String::as_str)).collect::<Vec<_>>().join(" ");
+            eprintln!("{named}: the command did not complete. OSError: {error}");
+            ExitCode::from(DID_NOT_RUN)
+        }
+    }
 }
 
 /// Run a `saw audit` command line with the system's environment, clock, programs and network.
@@ -259,18 +284,22 @@ fn run_scan(parsed: &Parsed) -> ExitCode {
     ExitCode::from(scan::scanned_into(parsed, &mut io::stdout().lock(), StandardStream::Output.is_terminal()))
 }
 
-/// Answer an editor's agent on standard input and output until it closes standard input.
-fn run_mcp() -> ExitCode {
+/// Answer through a session that scans and audits with the system's environment, clock and programs.
+fn with_session_needs(answer: impl FnOnce(&McpRun) -> ExitCode) -> ExitCode {
     let environment = Environment::from_process();
     let scan = |parsed: &Parsed, out: &mut dyn io::Write| scan::scanned_into(parsed, out, false);
     let audit = |parsed: &Parsed, out: &mut dyn io::Write| audited_into(parsed, out, false);
     let govern = |line: &[OsString]| in_process::govern_answer(line).document.map(|document| written(&document).into_bytes()).unwrap_or_default();
-    let needs = McpRun { scan: &scan, audit: &audit, govern: &govern, environment: &environment, release: RELEASE };
-    match mcp::serve(&needs, &mut io::stdin().lock(), &mut io::stdout()) {
+    answer(&McpRun { scan: &scan, audit: &audit, govern: &govern, environment: &environment, release: RELEASE })
+}
+
+/// Answer an editor's agent on standard input and output until it closes standard input.
+fn run_mcp() -> ExitCode {
+    with_session_needs(|needs| match mcp::serve(needs, &mut io::stdin().lock(), &mut io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => {
             eprintln!("saw mcp could not start. The answer is not verified.");
             ExitCode::from(REFUSED)
         }
-    }
+    })
 }

@@ -7,7 +7,7 @@ pub mod let_in;
 pub mod placement;
 pub mod prepare;
 pub mod restore;
-mod standin_program;
+pub mod standin_program;
 mod status;
 pub mod trust;
 mod uninstall;
