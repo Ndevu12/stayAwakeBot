@@ -12,24 +12,10 @@ from tests.support.local_scans import mains_scans, rusts_scans
 from tests.support.planner_trees import build_tree, write
 from tests.support.editor_task_cases import write_task_cases
 from tests.support.rust_probe import built_example
+from tests.support.tracked_left_out import without_tracked_left_out
 
 TRACKED_KIT = "node_modules/kit/"
 
-
-def uncounted(summary: dict | None, findings: list[dict]) -> dict | None:
-    """Take some findings out of a result's summary counts."""
-    if summary is None:
-        return None
-    counted = {**summary, "total": summary["total"] - len(findings)}
-    for key, field in (("by_severity", "severity"), ("by_category", "category"), ("by_confidence", "confidence")):
-        counts = dict(summary.get(key, {}))
-        for finding in findings:
-            name = finding.get(field)
-            counts[name] = counts.get(name, 0) - 1
-            if counts[name] == 0:
-                del counts[name]
-        counted[key] = counts
-    return counted
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "cargo is not installed")
@@ -56,18 +42,10 @@ class LocalTargetsAreScannedAsMainScansThem(GitSandbox):
         return main
 
     def without_findings_under(self, mains: list[dict], results: list[dict], folder: str) -> list[dict]:
-        """Drop the engine's findings under a folder where main has none there, with their counts,
-        requiring at least one."""
-        kept, dropped = [], 0
-        for main, result in zip(mains, results):
-            in_folder = lambda finding: str(finding.get("path", "")).startswith(folder)
-            under = [] if any(in_folder(finding) for finding in main["findings"]) else [
-                finding for finding in result["findings"] if in_folder(finding)]
-            dropped += len(under)
-            kept.append({**result, "findings": [finding for finding in result["findings"] if finding not in under],
-                         "summary": uncounted(result.get("summary"), under)})
-        self.assertTrue(dropped, f"the engine found nothing in the tracked {folder} main leaves out")
-        return kept
+        """Drop the engine's findings under a folder where main has none there, requiring at least one."""
+        pairs = [without_tracked_left_out(main, result, folder) for main, result in zip(mains, results)]
+        self.assertTrue(sum(dropped for _, dropped in pairs), f"the engine found nothing in the tracked {folder} main leaves out")
+        return [kept for kept, _ in pairs]
 
     def infected_repository(self, name: str = "work"):
         """Make a repository holding the infected sample, a left-out folder and a hook that runs a

@@ -16,8 +16,11 @@ pub struct TrackedContent {
 }
 
 /// List the files git tracks under a folder and the untracked entries it ignores there, None when
-/// git could not say.
+/// git could not say or every git command there would wait.
 pub fn tracked_content(git: &Git, pass: Option<&Pass>, folder: &Path) -> Option<TrackedContent> {
+    if pass.is_some_and(|pass| pass.would_wait(git, folder)) {
+        return None;
+    }
     let queries = RepositoryQueries::new(git, pass, folder);
     let tracked = queries.output(LS_FILES.call(), Vec::new(), Vec::new())?;
     let ignored = queries.output(LS_FILES_IGNORED.call(), Vec::new(), Vec::new())?;
