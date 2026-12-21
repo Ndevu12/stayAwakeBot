@@ -5,6 +5,7 @@ use std::fmt;
 use std::io;
 
 use saw_detect::obfuscation::AnalysisError;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// Why the finding was deferred: no repository, not tracked, born infected, a plain literal, legitimate edits, or unread history.
 pub const NO_VCS: &str = "no-vcs";
@@ -18,7 +19,7 @@ pub const MERGE_CLEAN_RECOVERED: &str = "merge-clean-recovered";
 /// A fix to a clean committed version, or a concealment-seam excision that reproduces it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recovery {
-    pub path: String,
+    pub path: SurrogateText,
     pub clean_rev: String,
     pub label: String,
     pub diff: String,
@@ -29,20 +30,20 @@ pub struct Recovery {
 /// A finding no fix can safely act on, with why and the recommended action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manual {
-    pub path: String,
+    pub path: SurrogateText,
     pub signature_id: String,
     pub reason: String,
-    pub action: String,
+    pub action: SurrogateText,
     pub line: Option<u64>,
 }
 
 /// A computed fix proved structurally safe but not corroborated by history, written only for review.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Suggested {
-    pub path: String,
+    pub path: SurrogateText,
     pub signature_id: String,
     pub reason: String,
-    pub action: String,
+    pub action: SurrogateText,
     pub diff: String,
     pub excised_text: String,
     pub line: Option<u64>,

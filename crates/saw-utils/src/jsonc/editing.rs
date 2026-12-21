@@ -22,7 +22,7 @@ impl Edit {
     }
 }
 
-fn literal_at(key: &str) -> Result<Pattern, PatternError> {
+pub(crate) fn literal_at(key: &str) -> Result<Pattern, PatternError> {
     Pattern::new(&format!(r#"("{}"\s*:\s*)({STRING}|true|false|null|{NUMBER})"#, escape(key)))
 }
 
