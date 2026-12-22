@@ -3,12 +3,12 @@
 use std::path::Path;
 
 use saw_domains::host::watch_alerts::{fields, what_happened};
-use saw_domains::host::watch_on_this_machine::{settled, still_open};
+use saw_domains::host::watch_on_this_machine::{open_in_record, settled, RECORD_UNREAD};
 use saw_domains::host::watching::OpenMatter;
 use saw_model::documents::watch_status::{Matter, Schedule, Since, WatchStatusDocument};
 use saw_platform::programs::notifications::{Delivery, Notifier};
 use saw_platform::watch::acknowledgement::load_acknowledgement;
-use saw_platform::watch::record::load;
+use saw_platform::watch::record::{read_record, RecordRead};
 use saw_platform::watch::schedule::{placed_since, supported, Placing, ScheduleState, Settled, TakenBack};
 
 const CLEAN: u8 = 0;
@@ -83,6 +83,7 @@ pub fn matter_of(open: OpenMatter) -> Matter {
         OpenMatter::NotStopped => ("not-stopped", "Code was running here that could not be stopped. Run `saw harden`.".to_string(), true),
         OpenMatter::NotChecking => ("not-checking", "`saw watch` has not run recently. Run `saw watch status`.".to_string(), true),
         OpenMatter::NotShown => ("not-shown", "Notifications could not be shown on this machine; saw tells you here instead.".to_string(), false),
+        OpenMatter::RecordUnread => ("record-unread", format!("{RECORD_UNREAD} Run `saw watch stop`, then `saw watch`."), true),
     };
     Matter { kind: kind.into(), line, urgent }
 }
@@ -100,8 +101,12 @@ pub fn status_document(placing: &Placing<'_>, files: &WatchFiles<'_>) -> (u8, Wa
             _ => (Schedule::Changed, FINDINGS),
         }
     };
-    let kept = settled(&load(files.record), load_acknowledgement(files.acknowledgement).as_ref());
-    let matters: Vec<Matter> = still_open(&kept, files.now, status == CLEAN, placed_since(placing.install_record)).into_iter().map(matter_of).collect();
+    let kept = match read_record(files.record) {
+        RecordRead::Kept(kept) => settled(&kept, load_acknowledgement(files.acknowledgement).as_ref()),
+        RecordRead::Unreadable => saw_utils::data_value::Value::map(Vec::new()),
+    };
+    let open = open_in_record(files.record, files.acknowledgement, files.now, status == CLEAN, placed_since(placing.install_record));
+    let matters: Vec<Matter> = open.into_iter().map(matter_of).collect();
     if matters.iter().any(|matter| matter.urgent) {
         status = status.max(FINDINGS);
     }
