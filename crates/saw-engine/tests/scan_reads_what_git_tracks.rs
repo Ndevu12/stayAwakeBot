@@ -15,8 +15,9 @@ use std::sync::Arc;
 
 use saw_engine::judge::Judgement;
 use saw_engine::ledger::clean_trees::TreesRecord;
+use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
-use saw_engine::scan::ScanSession;
+use saw_engine::scan::{LocalRun, ScanSession};
 use saw_model::judgement::Outcome;
 use saw_platform::deadline::Deadline;
 use saw_platform::programs::auditors::AuditorPrograms;
@@ -53,20 +54,36 @@ fn loader_line() -> String {
         .concat()
 }
 
-/// Scan a folder under a config, or its changes after a commit, giving the judgement.
-fn scanned_with(isolated: &Isolated, folder: &Path, config: &str, switches: Switches, since: Option<(&str, &[&str])>) -> Judgement {
+/// Scan the target planned for a session's run under a config, giving the judgement.
+fn judged_under(isolated: &Isolated, config: &str, switches: Switches, planned: &dyn Fn(&LocalRun<'_>) -> PlannedTarget) -> Judgement {
     let config = isolated.file("saw.yml", config.as_bytes()).unwrap();
     let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches };
     let policy = resolve(&request).policy.unwrap();
     let session = ScanSession::open(isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
     let run = session.local_run(&policy, false);
-    let plan = run.plan(&[folder.display().to_string()]).unwrap();
-    let whole = plan.targets.first().expect("one target").clone();
-    let target = match since {
-        Some((commit, files)) => whole.changes_since(commit.to_string(), files.iter().map(Into::into).collect(), Vec::new()),
-        None => whole,
-    };
-    run.judged(&target, "target")
+    run.judged(&planned(&run), "target")
+}
+
+/// Scan a folder under a config, or its changes after a commit, giving the judgement.
+fn scanned_with(isolated: &Isolated, folder: &Path, config: &str, switches: Switches, since: Option<(&str, &[&str])>) -> Judgement {
+    judged_under(isolated, config, switches, &|run| {
+        let plan = run.plan(&[folder.display().to_string()]).unwrap();
+        let whole = plan.targets.first().expect("one target").clone();
+        match since {
+            Some((commit, files)) => whole.changes_since(commit.to_string(), files.iter().map(Into::into).collect(), Vec::new()),
+            None => whole,
+        }
+    })
+}
+
+/// Scan a fix's copy of a repository with a payload in this folder.
+fn copy_scanned(name: &str, folder: &str, config: &str) -> Judgement {
+    let isolated = Isolated::new(name).unwrap();
+    let repo = repository(&isolated);
+    let copy = isolated.folder("copy").unwrap();
+    fs::create_dir_all(copy.join(folder)).unwrap();
+    fs::write(copy.join(folder).join("index.js"), loader_line()).unwrap();
+    judged_under(&isolated, config, Switches::default(), &|_| PlannedTarget::fix_copy(copy.clone(), repo.clone(), "main".into()))
 }
 
 fn scanned(isolated: &Isolated, folder: &Path) -> Judgement {
@@ -154,6 +171,21 @@ fn a_folder_git_gives_no_answer_about_leaves_dist_out_and_says_so() {
     assert_eq!(judged.outcome(), Outcome::Clean);
     assert!(notes(&judged).iter().any(|note| note == LEFT_OUT_NOTE), "{:?}", notes(&judged));
     assert_eq!(judged.coverage().left_out, vec!["dist".to_string()]);
+}
+
+#[test]
+fn a_payload_in_a_copy_of_a_commit_is_found_wherever_it_sits() {
+    for (count, folder) in ["dist", "build/js", "node_modules/kit", "web/dist"].iter().enumerate() {
+        let judged = copy_scanned(&format!("copy-of-a-commit-{count}"), folder, "{}\n");
+        assert_eq!(judged.outcome(), Outcome::Infected, "{folder}");
+    }
+}
+
+#[test]
+fn a_config_that_leaves_a_folder_out_of_a_copy_of_a_commit_says_so() {
+    let judged = copy_scanned("copy-config-dist", "dist", "settings:\n  exclude_dirs: [dist]\n");
+    assert_eq!(judged.outcome(), Outcome::Clean);
+    assert!(notes(&judged).iter().any(|note| note == LEFT_OUT_NOTE), "{:?}", notes(&judged));
 }
 
 #[test]
