@@ -1,10 +1,9 @@
 //! The facts about a staging kit worth keeping once it is gone: when it was made and changed, the
 //! digests of its manifests, and the packages its lockfile records.
 
-use std::fs::{self, Metadata};
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+use saw_platform::files::sighting::sighted;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -44,19 +43,10 @@ fn utc_text(utc_microseconds: i128) -> String {
     iso_text(&Now { utc_microseconds, local_offset_seconds: 0 })
 }
 
-fn stamp(seconds: i64, nanoseconds: i64) -> String {
+/// Write a time in nanoseconds after 1970, through the floating-point seconds main reads it as.
+fn stamp(at: i128) -> String {
+    let (seconds, nanoseconds) = (at.div_euclid(1_000_000_000), at.rem_euclid(1_000_000_000));
     utc_text(microseconds_of_float_seconds(seconds as f64 + nanoseconds as f64 * 1e-9))
-}
-
-#[cfg(target_os = "macos")]
-fn created(found: &Metadata) -> Option<String> {
-    use std::os::macos::fs::MetadataExt as MacMetadata;
-    Some(stamp(found.st_birthtime(), found.st_birthtime_nsec()))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn created(_found: &Metadata) -> Option<String> {
-    None
 }
 
 fn digest(bytes: Option<&Vec<u8>>) -> Option<String> {
@@ -89,14 +79,14 @@ fn packages(lock: Option<&Vec<u8>>) -> Vec<Package> {
 /// Gather the facts about a kit, its manifests read by `read`.
 pub(super) fn kept(folder: &Path, now: &Now, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Kept {
     let found_at = utc_text(now.utc_microseconds);
-    let Ok(found) = fs::symlink_metadata(folder) else { return Kept::FoundAt { found_at } };
+    let Ok(found) = sighted(folder) else { return Kept::FoundAt { found_at } };
     let manifest = read("package.json");
     let lock = read("package-lock.json");
     Kept::Facts {
         found_at,
-        created: created(&found),
-        changed: stamp(found.ctime(), found.ctime_nsec()),
-        modified: stamp(found.mtime(), found.mtime_nsec()),
+        created: found.created.map(stamp),
+        changed: stamp(found.changed),
+        modified: stamp(found.modified),
         package_json_sha256: digest(manifest.as_ref()),
         package_lock_sha256: digest(lock.as_ref()),
         packages: packages(lock.as_ref()),

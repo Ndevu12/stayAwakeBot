@@ -101,6 +101,9 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix` on the Rust build cleans a payload your repository commits under `dist/`, `build/` or `node_modules/`, and no
   longer calls a branch that holds one clean.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
+- `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
+  of your checkout, and checks the finished fix as it will be once pushed.
+- `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
   GitHub, and writes or deletes nothing outside the folder it prepares
   the fix in.
