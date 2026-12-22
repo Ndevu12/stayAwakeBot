@@ -153,6 +153,16 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
+- name: a link committed at .saw leads a fix to nothing outside its own copy
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", .saw: {link: "{root}/folder/work"}, public/fonts/README.md: "{sample:public/fonts/README.md}"}}
+      - clone: true
+      - edit: {work/rollback/mine.txt: "mine\n"}
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]
+
 - name: a copy an older fix kept is removed once its fix is committed
   folder:
     repository:
