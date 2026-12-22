@@ -8,9 +8,13 @@ use super::surface;
 use super::typed_command::TypedCommand;
 use super::Environment;
 use crate::git_dir_pointers::may_be_a_git_directory;
+use crate::governed::locate::{lines_of, place as place_named_by};
 
 const PATH_LIST_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 const NOT_A_REPOSITORY: &str = "the folder is not in a git repository saw can read";
+/// The lines git answers for where a repository lies, and for where its working tree lies.
+const FOUND_LINES: usize = 6;
+const PLACED_LINES: usize = 2;
 
 /// Where the repository a command acts on lies: its git directory, its common directory and the top
 /// of the working tree git names for it, also from outside that tree, none without one.
@@ -65,30 +69,33 @@ fn asking(command: &TypedCommand, place: &Path, args: &[&str]) -> Call {
 /// cannot find one.
 fn locate(git: &Git, place: &Path, command: &TypedCommand) -> Result<Found, &'static str> {
     let [inside_a_tree, found, placed] = reads(place, command);
-    let together = git.answer(&inside_a_tree);
-    let together_lines = split_lines(&together.text());
-    let (lines, top) = if together.succeeded().is_some() && together_lines.len() >= 7 {
-        (together_lines[..6].to_vec(), together_lines[6].clone())
+    let together_lines = git.answer(&inside_a_tree).succeeded().map(lines_of);
+    let (lines, top) = if let Some(together_lines) = together_lines.filter(|lines| lines.len() == FOUND_LINES + PLACED_LINES) {
+        (together_lines[..FOUND_LINES].to_vec(), together_lines[FOUND_LINES].clone())
     } else {
         git.run_all(&[found.clone(), placed.clone()]);
-        let found = git.answer(&found);
-        let lines = split_lines(&found.text());
-        if found.succeeded().is_none() || lines.len() != 6 {
+        let lines = git.answer(&found).succeeded().map(lines_of).unwrap_or_default();
+        if lines.len() != FOUND_LINES {
             return Err(NOT_A_REPOSITORY);
         }
-        let placed = git.answer(&placed);
-        (lines, if placed.succeeded().is_some() { split_lines(&placed.text()).into_iter().next().unwrap_or_default() } else { String::new() })
+        let top = match git.answer(&placed).succeeded().map(lines_of) {
+            Some(placed) if placed.len() == PLACED_LINES => placed[0].clone(),
+            Some(_) => return Err(NOT_A_REPOSITORY),
+            None => Vec::new(),
+        };
+        (lines, top)
     };
-    if lines[2] == "true" && top.is_empty() {
+    let inside_the_work_tree = lines[2] == b"true";
+    if inside_the_work_tree && top.is_empty() {
         return Err(NOT_A_REPOSITORY);
     }
     let alternates = command.locations.iter().find(|(name, _)| name == "GIT_ALTERNATE_OBJECT_DIRECTORIES").map(|(_, value)| value.as_str()).unwrap_or("");
     if alternates.split(PATH_LIST_SEPARATOR).filter(|entry| !entry.is_empty()).any(|entry| !Path::new(entry).is_absolute()) {
         return Err("the object directories the command names cannot be read");
     }
-    let top = (!top.is_empty()).then(|| PathBuf::from(&top));
-    let inside_the_work_tree = lines[2] == "true";
-    Ok(Found { git_dir: PathBuf::from(&lines[0]), common_dir: PathBuf::from(&lines[1]), top, inside_the_work_tree, place: place.to_path_buf() })
+    let named = |line: &[u8]| place_named_by(line).ok_or(NOT_A_REPOSITORY);
+    let top = if top.is_empty() { None } else { Some(named(&top)?) };
+    Ok(Found { git_dir: named(&lines[0])?, common_dir: named(&lines[1])?, top, inside_the_work_tree, place: place.to_path_buf() })
 }
 
 /// List the reads that find the command's repository: one that answers all at once inside a working
@@ -98,11 +105,6 @@ pub fn reads(place: &Path, command: &TypedCommand) -> [Call; 3] {
         "--is-inside-work-tree", "--show-object-format", "--git-path", "index", "--git-path", "objects"];
     let together: Vec<&str> = FOUND.iter().copied().chain(["--show-toplevel", "--show-prefix"]).collect();
     [asking(command, place, &together), asking(command, place, &FOUND), asking(command, place, &["rev-parse", "--show-toplevel", "--show-prefix"])]
-}
-
-/// Split text into lines at each `\n`, `\r\n` and `\r`.
-pub fn split_lines(text: &str) -> Vec<String> {
-    text.replace("\r\n", "\n").replace('\r', "\n").split_terminator('\n').map(str::to_string).collect()
 }
 
 /// Whether git could find a repository at or above a folder.

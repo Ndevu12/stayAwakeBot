@@ -102,3 +102,30 @@ fn an_index_lock_someone_holds_stops_the_write_with_nothing_changed() {
     assert_eq!(make(&git, &repo, &["rev-parse", "refs/heads/main"]), first);
     assert!(repo.join(".git").join("index.lock").exists());
 }
+
+/// Set a filter on a.txt that runs a program noting it ran, under the setting key given, and make
+/// a.txt's index entry one git checks again when it writes the index. Gives the note's path.
+fn a_filter_git_checks_again(isolated: &Isolated, git: &Git, repo: &Path, key: &str) -> PathBuf {
+    let marker = isolated.folder("ran").unwrap().join("filter");
+    let program = isolated.folder("programs").unwrap().join("filter.sh");
+    fs::write(&program, format!("#!/bin/sh\necho ran >> '{}'\ncat\n", marker.display())).unwrap();
+    fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    make(git, repo, &["config", &format!("filter.kept-out.{key}"), &program.display().to_string()]);
+    fs::write(repo.join(".gitattributes"), "a.txt filter=kept-out\n").unwrap();
+    let a_time = fs::metadata(repo.join("a.txt")).unwrap().modified().unwrap();
+    fs::File::options().write(true).open(repo.join(".git/index")).unwrap().set_modified(a_time).unwrap();
+    marker
+}
+
+#[test]
+fn writing_the_index_starts_no_filter_the_folders_settings_name() {
+    for key in ["clean", "process"] {
+        let isolated = Isolated::new("governed-apply-no-filter").unwrap();
+        let git = git_in(&isolated);
+        let (repo, first, second) = folder_and_update(&isolated, &git);
+        let marker = a_filter_git_checks_again(&isolated, &git, &repo, key);
+        let written = update(&repo, &git, &first, &second);
+        assert_eq!(write(&git, isolated.sandbox().scratch(), &written), Ok(()), "{key}");
+        assert!(!marker.exists(), "writing the index started the folder's {key} filter");
+    }
+}

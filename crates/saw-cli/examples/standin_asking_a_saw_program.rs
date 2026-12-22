@@ -20,9 +20,9 @@ impl Saw for ScriptedSaw {
         Some((code, loads(String::from_utf8_lossy(&stdout).trim()).unwrap_or(Value::Null)))
     }
 
-    fn scan(&self, folder: &str) {
+    fn scan(&self, folder: &Path) {
         if let Some(saw) = real_saw() {
-            let _ = waited(&saw, &["scan", folder, "--no-stream"].map(OsString::from), &[]);
+            let _ = waited(&saw, &[OsString::from("scan"), folder.into(), OsString::from("--no-stream")], &[]);
         }
     }
 

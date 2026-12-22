@@ -18,7 +18,7 @@ pub trait Saw {
     fn govern(&self, line: &[OsString]) -> Option<(Option<i32>, Value)>;
 
     /// Scan a folder, writing what the scan says to this process's streams.
-    fn scan(&self, folder: &str);
+    fn scan(&self, folder: &Path);
 
     /// Ask the person at the terminal through `saw govern trust` whether to keep a repository's
     /// settings. Tell whether it ended with success.
@@ -35,8 +35,8 @@ impl Saw for InThisProcess {
         Some((Some(i32::from(answered.code)), document))
     }
 
-    fn scan(&self, folder: &str) {
-        let _ = catch_unwind(|| scan_on_streams(&["scan", folder, "--no-stream"].map(OsString::from)));
+    fn scan(&self, folder: &Path) {
+        let _ = catch_unwind(|| scan_on_streams(&[OsString::from("scan"), folder.into(), OsString::from("--no-stream")]));
     }
 
     fn ask_to_keep_settings(&self, folder: &Path) -> bool {
