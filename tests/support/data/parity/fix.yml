@@ -200,6 +200,17 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
+- name: a payload in a kept folder of git's own is taken out of the checkout
+  home: {rules.yml: "settings:\n  keep_dirs: [\".git/x\", \"dist/.git\"]\n"}
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - clone: true
+      - edit: {.git/x/public/fonts/README.md: "{sample:public/fonts/README.md}", dist/.git/public/fonts/README.md: "{sample:public/fonts/README.md}"}
+  run: {argv: [fix, --config, "{home}/rules.yml", .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
 - name: an empty build folder leaves the rest of the checkout cleaned
   folder:
     repository:
