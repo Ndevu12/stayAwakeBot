@@ -1,0 +1,53 @@
+//! Tests that a fix says which payloads its branch leaves and which folders it did not scan.
+
+#![cfg(unix)]
+
+mod support;
+
+use std::fs;
+use std::path::Path;
+
+use saw_platform::sandbox::Isolated;
+use support::kept::Home;
+use support::loader_sample::{CLEAN_CONFIG, payload};
+use support::run_in;
+
+const SAW: &str = env!("CARGO_BIN_EXE_saw");
+
+/// Commit these files, all under `dist/`.
+fn commit(home: &Home, repo: &Path, files: &[(&str, &str)]) {
+    fs::create_dir_all(repo.join("dist")).unwrap();
+    for (name, content) in files {
+        fs::write(repo.join("dist").join(name), content).unwrap();
+    }
+    home.real(repo, &["add", "-A", "-f"]);
+    home.real(repo, &["commit", "-q", "-m", "files"]);
+}
+
+/// Give what `saw fix` says in a repository.
+fn fixed(home: &Home, repo: &Path, options: &[&str]) -> String {
+    let done = run_in(Path::new(SAW), &[&["fix"], options, &["."]].concat(), repo, &home.variables());
+    String::from_utf8_lossy(&done.stdout).into_owned() + &done.said()
+}
+
+#[test]
+fn a_payload_the_branch_keeps_is_not_said_to_be_removed() {
+    let home = Home::new(Isolated::new("fix-left-one").unwrap());
+    let repo = home.repository("project");
+    commit(&home, &repo, &[("postcss.config.mjs", CLEAN_CONFIG)]);
+    commit(&home, &repo, &[("postcss.config.mjs", &payload()), ("born.js", &payload())]);
+    let said = fixed(&home, &repo, &[]);
+    assert!(said.contains("PARTIAL") && said.contains("removes only some of the files with it from 'main' once merged"), "{said}");
+}
+
+#[test]
+fn a_folder_the_configuration_leaves_out_is_named_and_its_branch_not_called_clean() {
+    let home = Home::new(Isolated::new("fix-left-out").unwrap());
+    let repo = home.repository("project");
+    commit(&home, &repo, &[("born.js", &payload())]);
+    let config = home.dir.join("rules.yml");
+    fs::write(&config, "settings:\n  exclude_dirs: [dist]\n").unwrap();
+    let said = fixed(&home, &repo, &["--config", config.to_str().unwrap()]);
+    assert!(said.contains("so they were not scanned and 'main' is not called clean: dist"), "{said}");
+    assert!(!said.contains("'main' is clean") && !said.contains("already clean") && !said.contains("no longer carries"), "{said}");
+}

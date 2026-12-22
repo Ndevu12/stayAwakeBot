@@ -92,17 +92,28 @@ fn carries(it: &str) -> String {
     if it == "it" { "carries it".to_string() } else { format!("holds {it}") }
 }
 
+/// Say what a fix does with the files a place holds: removes all, only some or none of them.
+fn removes(fix: &BaseFix, held: &[SurrogateText], it: &str) -> String {
+    let cleared = held.iter().filter(|path| fix.clears(path)).count();
+    match cleared {
+        _ if cleared == held.len() => format!("removes {it}"),
+        0 => format!("does not remove {it}"),
+        _ => format!("removes only some of {}", if it == "it" { "the files with it" } else { it }),
+    }
+}
+
 /// Say what the base fix does about a commit the base branch holds, empty when nothing.
-fn fix_pr_tail(fix: &BaseFix, it: &str) -> String {
+fn fix_pr_tail(fix: &BaseFix, held: &[SurrogateText], it: &str) -> String {
     let base = format!("'{}'", shown(&fix.base, 120));
+    let removes = removes(fix, held, it);
     if let Some(number) = fix.pull_request {
-        return format!(" — pull request #{number} removes {it} from {base}");
+        return format!(" — pull request #{number} {removes} from {base}");
     }
     if fix.state.made_a_branch() && !fix.branch.is_empty() {
-        let tail = format!(" — '{}' removes {it} from {base} once merged", shown(&fix.branch, 120));
+        let tail = format!(" — '{}' {removes} from {base} once merged", shown(&fix.branch, 120));
         return if fix.published { tail } else { tail + "; saw fix --pr opens the pull request" };
     }
-    if matches!(fix.state, BaseState::NothingToFix | BaseState::SuspiciousOnly) {
+    if matches!(fix.state, BaseState::NothingToFix | BaseState::SuspiciousOnly) && held.iter().all(|path| fix.clears(path)) {
         return format!(" — {base} no longer {}; update from {base}", carries(it));
     }
     String::new()
@@ -116,7 +127,7 @@ pub(super) fn hold_line(hold: &HistoryHold, fix: &BaseFix, it: &str) -> String {
         Remedy::NamedOnly => format!("stash entry {name} {}", carries(it)),
         Remedy::FixPr => {
             let subject = if hold.place == HoldPlace::Head { "the commit you are on".to_string() } else { format!("branch '{name}'") };
-            format!("{subject} is also on '{base}'{}", fix_pr_tail(fix, it))
+            format!("{subject} is also on '{base}'{}", fix_pr_tail(fix, &hold.paths, it))
         }
         Remedy::Amend if hold.place == HoldPlace::Head => {
             let place = if hold.on_remote { format!("is not on '{base}'") } else { "is only on this machine".to_string() };
@@ -171,10 +182,19 @@ pub(super) fn unchecked_merges_line(history: &History) -> String {
     format!("{}, so your history is not called clean", shown(&history.merges_left_unchecked, 200))
 }
 
+/// Say which folders the base's scan left out.
+fn left_out_line(fix: &BaseFix) -> String {
+    let base = shown(&fix.base, 120);
+    format!("`exclude_dirs` leaves out these folders, so they were not scanned and '{base}' is not called clean: {}", shown(&fix.left_out.join(", "), 200))
+}
+
 /// Render the operator's account of one repository's run, naming paths when asked.
 pub fn render_fix_verdict(verdict: &FixVerdict, detail: bool) -> String {
     let mut lines = vec![verdict.base_fix.summary.clone(), format!("{INDENT}{}", checkout_line(verdict, detail))];
     lines.extend(verdict.checkout_detail.notes.iter().map(|note| format!("{INDENT}{}", shown(note, 300))));
+    if !verdict.base_fix.left_out.is_empty() {
+        lines.push(format!("{INDENT}{}", left_out_line(&verdict.base_fix)));
+    }
     if !verdict.history.holds.is_empty() {
         if verdict.checkout != Checkout::Cleaned {
             lines.push(format!("{INDENT}your history still carries it:"));

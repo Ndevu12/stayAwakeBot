@@ -55,6 +55,8 @@ pub struct PrBodyParts<'p> {
     pub findings: &'p [Finding],
     pub advisories: &'p [Finding],
     pub base: &'p str,
+    /// The names of the folders the scan left out.
+    pub left_out: &'p [String],
 }
 
 /// Render the pull request's body, a fix with computed strips or confirmed findings left is called
@@ -102,9 +104,14 @@ pub fn pr_body(slug: &str, changes: &[AppliedChange], parts: &PrBodyParts<'_>) -
         }
     }
     let target = if parts.base.is_empty() { "the base branch".to_string() } else { code(parts.base, PLAIN_LIMIT) };
+    if !parts.left_out.is_empty() {
+        let named: Vec<String> = parts.left_out.iter().map(|name| code(name, PLAIN_LIMIT)).collect();
+        lines.extend([String::new(), format!("**Not scanned:** `exclude_dirs` leaves out these folders, so {target} is not called clean: {}.", named.join(", "))]);
+    }
+    let removes = if parts.manual.is_empty() { "removes it" } else { "removes only some of the files with it" };
     lines.extend([
         String::new(),
-        format!("This removes it from {target}. Earlier commits still store it; `saw scan --history` lists them."),
+        format!("This {removes} from {target}. Earlier commits still store it; `saw scan --history` lists them."),
         String::new(),
         "Evil-merge findings (if any) are reported separately and need a manual history rewrite.".into(),
         String::new(),

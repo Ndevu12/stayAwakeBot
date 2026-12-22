@@ -146,6 +146,11 @@ pub fn joined(mut first: ScanResult, second: ScanResult) -> ScanResult {
             first.notes.push(note);
         }
     }
+    for name in second.left_out {
+        if !first.left_out.contains(&name) {
+            first.left_out.push(name);
+        }
+    }
     first.keep_first_error(second.error.as_deref());
     if first.stored_payload.is_none() {
         first.stored_payload = second.stored_payload;
@@ -165,5 +170,6 @@ fn nothing_found(folder: &Path) -> ScanResult {
         informational: Vec::new(),
         stored_payload: None,
         merges_left_unchecked: None,
+        left_out: Vec::new(),
     }
 }
