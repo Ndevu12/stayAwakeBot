@@ -2,6 +2,7 @@
 //! over SSH, the transport that last reached the repository tried first.
 
 mod address;
+mod branch_patch;
 mod fetch_default;
 mod fetch_refs;
 mod github_branches;
@@ -10,7 +11,6 @@ mod lease_push;
 mod listing;
 mod origin_address;
 mod origin_branches;
-mod push;
 mod refusal_words;
 mod ssh;
 
@@ -30,7 +30,7 @@ pub use origin_address::{origin_address, origin_push_address, reachable_address}
 pub use origin_branches::{delete_origin_branch, origin_branches_starting};
 pub use https::{HTTPS_VARIABLES, clone_url, https_settings};
 pub use lease_push::{PUSH_TIME_LIMIT, force_update_head, publish_head};
-pub use push::{branch_patch, push_branch};
+pub use branch_patch::branch_patch;
 pub use listing::{remote_head, remote_tags_at};
 pub use refusal_words::what_the_remote_said;
 pub use ssh::{SSH_COMMAND, ssh_url, ssh_variables};

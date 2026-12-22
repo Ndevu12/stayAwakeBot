@@ -8,7 +8,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use saw_git::remote::{GithubCloner, Transport, branch_patch, fetch_refs, force_update_head, publish_head, push_branch, remote_head, remote_tags_at};
+use saw_git::remote::{GithubCloner, Transport, branch_patch, fetch_refs, force_update_head, publish_head, remote_head, remote_tags_at};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -117,22 +117,26 @@ fn the_remote_s_branch_and_tags_are_read_from_the_remote() {
 }
 
 #[test]
-fn a_branch_made_here_is_pushed_over_https_and_written_to_a_patch() {
-    let isolated = Isolated::new("push-new-commit").unwrap();
-    let mut git = git_in(&isolated);
-    let (repo, bare, _) = repos(&isolated, &git);
-    let served = isolated.folder("remotes").unwrap();
-    let settings = isolated.folder("operator").unwrap().join("gitconfig");
-    fs::write(&settings, format!("[url \"ssh://example.invalid{}/\"]\n\tinsteadOf = https://github.com/\n\tinsteadOf = https://x-access-token@github.com/\n", served.display())).unwrap();
-    git.inherited.insert("GIT_CONFIG_GLOBAL".into(), settings.into_os_string());
-    make(&git, &repo, &["checkout", "-q", "-b", "fix"]);
-    make(&git, &repo, &["commit", "-q", "--allow-empty", "-m", "the fix"]);
-    fs::write(repo.join("fixed.txt"), "fixed\n").unwrap();
-    make(&git, &repo, &["add", "-A"]);
-    make(&git, &repo, &["commit", "-q", "--amend", "-m", "the fix"]);
-    let scratch = isolated.sandbox().scratch();
-    let patch = branch_patch(&git, scratch, &repo, "fix").expect("a patch");
-    assert!(patch.contains("Subject: [PATCH] the fix") && patch.contains("+fixed"), "{patch}");
-    assert_eq!(push_branch(&git, scratch, &repo, "owner/name", "fix", None), Ok(()));
-    assert_eq!(make(&git, &bare, &["rev-parse", "fix"]), make(&git, &repo, &["rev-parse", "fix"]));
+fn a_branch_made_here_is_written_to_a_patch_and_pushed_over_ssh_where_https_is_refused() {
+    for (https_reaches, name) in [("", "push-over-https"), ("nowhere/", "push-over-ssh")] {
+        let isolated = Isolated::new(name).unwrap();
+        let mut git = git_in(&isolated);
+        let (repo, bare, _) = repos(&isolated, &git);
+        let over_https = format!("ssh://example.invalid{}/{https_reaches}", isolated.folder("remotes").unwrap().display());
+        let settings = isolated.folder("operator").unwrap().join("gitconfig");
+        fs::write(&settings, format!("[url \"{over_https}\"]\n\tinsteadOf = https://github.com/\n\tinsteadOf = https://x-access-token@github.com/\n")).unwrap();
+        git.inherited.insert("GIT_CONFIG_GLOBAL".into(), settings.into_os_string());
+        make(&git, &repo, &["checkout", "-q", "-b", "fix"]);
+        fs::write(repo.join("fixed.txt"), "fixed\n").unwrap();
+        make(&git, &repo, &["add", "-A"]);
+        make(&git, &repo, &["commit", "-q", "-m", "the fix"]);
+        let scratch = isolated.sandbox().scratch();
+        let patch = branch_patch(&git, scratch, &repo, "fix").expect("a patch");
+        assert!(patch.contains("Subject: [PATCH] the fix") && patch.contains("+fixed"), "{patch}");
+        let github = GithubCloner::new(&git, None);
+        assert_eq!(publish_head(&git, scratch, &github, &repo, "owner/name", "fix", None), Ok(()), "{name}");
+        assert_eq!(make(&git, &bare, &["rev-parse", "fix"]), make(&git, &repo, &["rev-parse", "fix"]), "{name}");
+        let expected = if https_reaches.is_empty() { Transport::Https } else { Transport::Ssh };
+        assert_eq!(github.order("owner/name").first(), Some(&expected), "{name}");
+    }
 }
