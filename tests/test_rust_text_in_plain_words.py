@@ -24,7 +24,6 @@ ALLOWED = {
         ABOUT_A_FILE_OR_GIT,
     "A running process was not examined that process": A_CONDITION_TO_ACT_ON,
     "{} running processes were not examined those processes": A_CONDITION_TO_ACT_ON,
-    "saw: this folder's git settings start programs saw cannot check. git ran without them.": A_CONDITION_TO_ACT_ON,
     "saw: asked the editor; waiting up to {seconds} seconds for its answer.": A_WAIT_THE_OPERATOR_SITS_THROUGH,
     "{said}\\nRun `{command}` as typed anyway?{unchecked} [y/N]": A_PLACEHOLDER_S_NAME,
 }
