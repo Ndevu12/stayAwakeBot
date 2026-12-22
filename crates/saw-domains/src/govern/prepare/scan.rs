@@ -121,9 +121,7 @@ impl Scanning<'_> {
     fn files(&self, folder: &Path, names: &[Vec<u8>]) -> Result<ScanResult, OutOfTime> {
         let run = self.session.local_run(self.policy, false);
         let shown = folder.to_string_lossy().into_owned();
-        let plan = run.plan(&[shown.clone()]).map_err(|_| OutOfTime)?;
-        let Some(whole) = plan.targets.first() else { return Err(OutOfTime) };
-        let mut target = whole.clone();
+        let mut target = run.planned_folder(folder);
         target.include_only = Some(names.iter().filter_map(|name| native(name)).collect());
         let judged = finished_before_deadline(|| run.judged(&target, &shown)).ok_or(OutOfTime)?;
         let mut result = ScanResult::from(&judged);
