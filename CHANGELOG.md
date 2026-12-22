@@ -113,6 +113,8 @@ reader, not the mechanism or the weakness it closed.
   commits there on the fix branch.
 - On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
   folder holding only a text file clean, and `saw audit` reads the global install tree.
+- `saw fix --pr` on the Rust build pushes over SSH when GitHub refuses it over HTTPS. When neither works it gives
+  GitHub's own reason, and asks you to sign in again when your sign-in was refused.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds
   the same repository there: a folder link changed while saw checks a command no longer makes git act
