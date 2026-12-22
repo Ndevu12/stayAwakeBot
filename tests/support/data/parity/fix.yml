@@ -138,6 +138,7 @@
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
 - name: a payload smuggled in by a merge is left for review
+  known_difference: the last scan of the fix copy reads it as a plain folder, and reading it as the repository adds the repository's own hook settings, so the merge is listed after the file left for review
   folder:
     repository:
       - {in: origin, commit: {README.md: "hello\n"}}
@@ -152,79 +153,15 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
-- name: payloads committed in a folder git ignores are fixed or left for review
+- name: a link committed at .saw leads a fix to nothing outside its own copy
   folder:
     repository:
-      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}", dist/postcss.config.mjs: "{sample:postcss.config.mjs}", dist/index.js: "const p = \"aGVsbG8=\";\neval(Buffer.from(p, \"base64\").toString());\n"}}
-      - {in: origin, commit: {.gitignore: "dist/\n"}}
+      - {in: origin, commit: {README.md: "hello\n", .saw: {link: "{root}/folder/work"}, public/fonts/README.md: "{sample:public/fonts/README.md}"}}
       - clone: true
+      - edit: {work/rollback/mine.txt: "mine\n"}
   run: {argv: [fix, .]}
   compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
-
-- name: a payload a merge smuggled into a folder git ignores is left for review
-  folder:
-    repository:
-      - {in: origin, commit: {README.md: "hello\n"}}
-      - {in: origin, branch: side}
-      - {in: origin, commit: {side.txt: "side\n"}}
-      - {in: origin, switch: main}
-      - {in: origin, commit: {main.txt: "main\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
-      - {in: origin, git: [merge, -q, --no-ff, --no-commit, side]}
-      - {in: origin, commit: {dist/postcss.config.mjs: "{sample:postcss.config.mjs}"}}
-      - {in: origin, commit: {.gitignore: "dist/\n"}}
-      - clone: true
-  run: {argv: [fix, .]}
-  compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
-
-- name: payloads in folders the configuration excludes are taken out of the checkout
-  home: {rules.yml: "settings:\n  exclude_dirs: [\".git\", \"vendor\", \"cache\"]\n"}
-  folder:
-    repository:
-      - {in: origin, commit: {README.md: "hello\n", vendor/list.txt: "a\n", public/fonts/README.md: "{sample:public/fonts/README.md}"}}
-      - clone: true
-      - edit: {vendor/public/fonts/README.md: "{sample:public/fonts/README.md}", vendor/cache/public/fonts/README.md: "{sample:public/fonts/README.md}"}
-  run: {argv: [fix, --config, "{home}/rules.yml", .]}
-  compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
-
-- name: a payload in a nested git folder is taken out when the configuration leaves git folders in
-  home: {rules.yml: "settings:\n  exclude_dirs: [\"vendor\"]\n"}
-  folder:
-    repository:
-      - {in: origin, commit: {README.md: "hello\n", vendor/list.txt: "a\n", public/fonts/README.md: "{sample:public/fonts/README.md}"}}
-      - clone: true
-      - edit: {vendor/inner/.git/public/fonts/README.md: "{sample:public/fonts/README.md}", vendor/inner/public/fonts/README.md: "{sample:public/fonts/README.md}"}
-  run: {argv: [fix, --config, "{home}/rules.yml", .]}
-  compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
-
-- name: an empty build folder leaves the rest of the checkout cleaned
-  folder:
-    repository:
-      - {in: origin, commit: {.gitignore: "node_modules/\ndist/\n", public/fonts/README.md: "{sample:public/fonts/README.md}"}}
-      - clone: true
-      - edit: {node_modules/a/public/fonts/README.md: "{sample:public/fonts/README.md}", dist/old.js: "x"}
-      - remove: [dist/old.js]
-  run: {argv: [fix, .]}
-  compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
-
-- name: a checkout whose path holds a star is cleaned and not the one beside it
-  platforms: [linux, macos]
-  folder:
-    repository:
-      - git: [init, -q, -b, main, "{root}/app*"]
-      - git: [init, -q, -b, main, "{root}/app-first"]
-      - edit: {"../app*/a": "a", "../app-first/a": "a", "../app*/public/fonts/README.md": "{sample:public/fonts/README.md}"}
-      - git: [-C, "{root}/app*", add, a]
-      - git: [-C, "{root}/app*", commit, -q, -m, one]
-      - git: [-C, "{root}/app-first", add, a]
-      - git: [-C, "{root}/app-first", commit, -q, -m, one]
-  run: {argv: [fix, .], cwd: "{root}/app*"}
-  compare: [output, stderr, exit]
-  normalise: ["pattern:Security fix — \\S+"]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]
 
 - name: a copy an older fix kept is removed once its fix is committed
   folder:

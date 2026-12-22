@@ -9,6 +9,7 @@ use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
 use saw_git::working_tree::listed_entries::{blob, git_dir, tree_entries};
 use saw_git::governed::signing::commit_signing;
+use saw_git::governed::written::windows_can_hold;
 use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, signed_commit_tree, store_blob};
 use saw_platform::sandbox::scratch::Scratch;
 
@@ -69,15 +70,15 @@ impl<'a> FixCheckout<'a> {
         let base = commit_named(&GitRepo::new(repo, git, None), baseref);
         let entries = tree_entries(git, repo, &base)?;
         let dir = scratch.new_dir("the fix worktree", None).ok()?;
-        for (path, listed) in &entries {
-            let Some((mode, oid)) = listed.first() else { continue };
-            if mode == SUBMODULE {
-                continue;
+        let files = || entries.iter().filter_map(|(path, listed)| Some((path.with_surrogates_replaced(), listed.first().filter(|(mode, _)| mode != SUBMODULE)?)));
+        for (path, _) in files() {
+            if !stays_in_a_checkout(&path) {
+                return None;
             }
-            let at = dir.join(path.with_surrogates_replaced());
-            let bytes = blob(git, repo, oid)?;
-            fs::create_dir_all(at.parent()?).ok()?;
-            write_entry(&at, &bytes, mode).ok()?;
+            fs::create_dir_all(dir.join(path).parent()?).ok()?;
+        }
+        for (path, (mode, oid)) in files() {
+            write_entry(&dir.join(path), &blob(git, repo, oid)?, mode).ok()?;
         }
         let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
         create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, branch: branch.to_string(), tip: base, index_file, signed: true })
@@ -161,11 +162,21 @@ impl<'a> FixCheckout<'a> {
     }
 }
 
+/// Tell whether a stored path stays below a checkout and outside its git folder, under a name the system can hold.
+fn stays_in_a_checkout(path: &str) -> bool {
+    let holds = |part: &str| !matches!(part.to_lowercase().as_str(), "" | "." | ".." | ".git" | "git~1");
+    path.split('/').all(holds) && (!cfg!(windows) || windows_can_hold(path.as_bytes()))
+}
+
+/// Write one stored entry in its place, refusing a file whose name a link holds.
 #[cfg(unix)]
 fn write_entry(at: &Path, bytes: &[u8], mode: &str) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     if mode == LINK {
         return std::os::unix::fs::symlink(String::from_utf8_lossy(bytes).as_ref(), at);
+    }
+    if at.is_symlink() {
+        return Err(std::io::ErrorKind::AlreadyExists.into());
     }
     fs::write(at, bytes)?;
     if mode == "100755" {
