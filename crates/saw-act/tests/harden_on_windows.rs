@@ -2,20 +2,23 @@
 //! and deletes a known staging kit, refusing a link or junction on the way or at the name.
 #![cfg(windows)]
 
+#[path = "../../saw-platform/tests/support/junction.rs"]
+mod junction;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use saw_act::hold_aside::{hold, move_aside, put_back_this, seen_at};
 use saw_act::host_denial::{DenialActs, apply_one, remove_one};
 use saw_act::remove_kit::{StagingKitTest, remove};
 use saw_model::host_denials::DenialState;
 use saw_platform::host_denial::{HostRights, clear_immutable};
-use saw_platform::programs::{Runner, SystemRunner};
 use saw_platform::sandbox::Isolated;
 use saw_utils::data_value::Value;
 use saw_utils::local_time::Now;
+
+use junction::junction;
 
 const NOW: Now = Now { utc_microseconds: 1_797_416_430_123_456, local_offset_seconds: 0 };
 const KIT: &[u8] = br#"{"dependencies": {"axios": "1"}}"#;
@@ -33,14 +36,6 @@ impl StagingKitTest for OnlyDependencies {
     fn holds_a_kit(&self, folder: &Path) -> Result<bool, String> {
         Ok(fs::read_to_string(folder.join("package.json")).is_ok_and(|text| text.contains("dependencies")))
     }
-}
-
-fn junction(link: &Path, target: &Path) {
-    let shell = format!("{}\\System32\\cmd.exe", saw_platform::system_programs::windows_system_root());
-    let mut argv = [shell.as_str(), "/c", "mklink", "/J"].map(String::from).to_vec();
-    argv.extend([link.display().to_string(), target.display().to_string()]);
-    let made = SystemRunner { timeout: Duration::from_secs(20) }.run(&argv, None).expect("mklink ran");
-    assert_eq!(made, Some(0), "the junction was made");
 }
 
 fn moved_aside(sandbox: &Isolated, place: &Path) -> PathBuf {
