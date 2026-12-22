@@ -18,6 +18,7 @@ pub enum OpenMatter {
     NotStopped,
     NotChecking,
     NotShown,
+    RecordUnread,
 }
 
 /// What the self-check reads: the schedule, and the watcher's record with any acknowledgement

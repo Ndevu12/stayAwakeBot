@@ -67,6 +67,26 @@ pub fn load(path: &Path) -> Value {
     well_formed(read_state(path).as_ref())
 }
 
+/// What reading the watcher's record gave.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RecordRead {
+    /// The record, empty when there is none yet.
+    Kept(Value),
+    /// A record is there and could not be read or is not a record.
+    Unreadable,
+}
+
+/// Read the watcher's record, telling a record that is not there from one that could not be read.
+pub fn read_record(path: &Path) -> RecordRead {
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => RecordRead::Kept(well_formed(None)),
+        _ => match read_state(path) {
+            Some(read) if read.as_map().is_some() => RecordRead::Kept(well_formed(Some(&read))),
+            _ => RecordRead::Unreadable,
+        },
+    }
+}
+
 /// Keep the fields of a record that have the expected type, in main's order. Takes what was read.
 /// Returns the kept fields in a mapping.
 pub fn well_formed(data: Option<&Value>) -> Value {
