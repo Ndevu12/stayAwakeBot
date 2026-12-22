@@ -21,6 +21,8 @@ mod permission_bits;
 pub mod presence;
 pub mod storage_reads;
 mod same_place;
+#[cfg(any(unix, windows))]
+pub mod sighting;
 mod top_down;
 mod walk;
 mod windows;
@@ -103,10 +105,9 @@ pub fn identity(path: &Path, follow: Follow) -> io::Result<FileId> {
     Ok(FileId { device: found.dev(), inode: found.ino() })
 }
 
-/// Return the identity of the file at a path. Takes the path and whether to follow a link there.
-/// Returns the identity, or why it could not be read.
+/// Open a file or folder only to look at it, a link itself when links are not followed.
 #[cfg(windows)]
-pub fn identity(path: &Path, follow: Follow) -> io::Result<FileId> {
+fn opened_to_look_at(path: &Path, follow: Follow) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
@@ -114,8 +115,13 @@ pub fn identity(path: &Path, follow: Follow) -> io::Result<FileId> {
     if follow == Follow::NoLinks {
         flags |= FILE_FLAG_OPEN_REPARSE_POINT;
     }
-    let file = OpenOptions::new().access_mode(0).custom_flags(flags).open(path)?;
-    id_of_file(&file)
+    OpenOptions::new().access_mode(0).custom_flags(flags).open(path)
+}
+
+/// Return the identity of the file at a path, or why it could not be read.
+#[cfg(windows)]
+pub fn identity(path: &Path, follow: Follow) -> io::Result<FileId> {
+    id_of_file(&opened_to_look_at(path, follow)?)
 }
 
 /// Name the directory entry at a path. Takes the path. Returns its identity, or None when it cannot
