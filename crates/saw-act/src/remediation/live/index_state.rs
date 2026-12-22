@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-use saw_engine::examiner::content::SOURCE_WINDOW_OVERLAP;
+use saw_engine::examiner::content::{BINARY_SNIFF_BYTES, SOURCE_WINDOW_OVERLAP, TRUNCATION_MARKER};
 use saw_git::working_tree::index_lock::rewrite_index;
 use saw_git::working_tree::saved_branch::head_commit;
 use saw_git::working_tree::listed_entries::{Entries, git_dir, has_head, head_entries, index_entries, index_listing, is_repository, path_key, records};
@@ -18,7 +18,7 @@ use super::stored_content::StoredContent;
 use crate::remediation::oracle::{ContentJudge, could_not_judge};
 use crate::remediation::preserve::{Checkout, uncommitted};
 
-/// The most bytes of a file behind a link judged at once, a larger file in parts that overlap.
+/// The most bytes of a file behind a link judged at once, a larger file in overlapping parts, each after the file's first bytes.
 const LARGEST_JUDGED_AT_ONCE: usize = 8 * 1024 * 1024;
 
 /// A staged `(mode, object, stage)` record.
@@ -141,9 +141,14 @@ fn carries_where_it_leads(place: &Path, path: &str, judge: &dyn ContentJudge) ->
         Ok(opened) => opened,
         Err(error) => return error.leads_to_no_file().then_some(false),
     };
-    let mut carries = Some(false);
+    let (mut carries, mut first_bytes) = (Some(false), Vec::new());
     let read = each_window(&mut file, size, LARGEST_JUDGED_AT_ONCE, SOURCE_WINDOW_OVERLAP, &mut |part| {
-        carries = confirms(&part.bytes, false);
+        if first_bytes.is_empty() {
+            first_bytes = part.bytes[..part.bytes.len().min(BINARY_SNIFF_BYTES)].to_vec();
+            carries = confirms(&part.bytes, false);
+        } else {
+            carries = confirms(&[&first_bytes, TRUNCATION_MARKER, &part.bytes].concat(), false);
+        }
         if carries == Some(false) { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
     });
     if read.is_ok() || carries == Some(true) { carries } else { None }

@@ -145,6 +145,20 @@ fn a_payload_anywhere_in_a_large_file_behind_a_link_is_named() {
 }
 
 #[test]
+fn a_large_picture_behind_a_link_is_not_called_a_payload() {
+    let (home, repo, outside) = infected("fix-link-picture");
+    let picture = [b"\x89PNG\r\n\x1a\n".to_vec(), vec![0; 6 * 1024 * 1024], "const next = () => 1;\n".repeat(400 * 1024).into_bytes()].concat();
+    fs::remove_file(repo.join(PAYLOAD)).unwrap();
+    fs::write(repo.join("lib/photo.png"), &picture).unwrap();
+    commit(&home, &repo);
+    assert!(fixed(&home, &repo).contains("your checkout is clean"));
+    fs::rename(repo.join("lib"), outside.join("lib")).unwrap();
+    link("../outside/lib", repo.join("lib"));
+    let said = fixed(&home, &repo);
+    assert!(said.contains("your checkout is clean") && !said.contains("photo.png"), "{said}");
+}
+
+#[test]
 fn a_lockfile_in_the_repository_is_not_named_again_by_a_link_beside_it() {
     let (home, repo, _) = infected("fix-link-alias");
     write(repo.join("app/index.js"), "module.exports = 1;\n");
