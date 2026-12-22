@@ -16,7 +16,6 @@ use super::index_state::{index_payloads, lexists, removed_committed_payloads, st
 use super::result::CheckoutResult;
 use super::scope::{digests, kept_within, skipped_within, unread};
 use super::stored_content::StoredContent;
-use crate::remediation::changes::ChangeError;
 use crate::remediation::installed::{Report, remove_installed};
 use crate::remediation::manifest::{drop_dependencies, dropping, manifests_cleared};
 use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
@@ -69,7 +68,7 @@ fn texts(names: &[String]) -> impl Iterator<Item = SurrogateText> + '_ {
 }
 
 /// Scan the checkout, clear what it confirms, and put what the operator had not committed on a branch of its own.
-pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) -> Result<CheckoutResult, ChangeError> {
+pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) -> CheckoutResult {
     let (checkout, repo) = (live.checkout, live.checkout.repo);
     let kept_dirs = kept_within(repo, choices.keep);
     let first = skipped_within(repo, live.exclude_dirs, &kept_dirs, &[INSTALLED_DIR]);
@@ -85,7 +84,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let on_disk: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
     let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
-        return Ok(CheckoutResult { scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, ..CheckoutResult::default() });
+        return CheckoutResult { scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, ..CheckoutResult::default() };
     }
     let limit = live.max_file_bytes;
     let mut payload_digests: HashSet<Vec<u8>> = digests(repo, &findings, limit);
@@ -124,7 +123,10 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let known: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
     findings.extend(confirmed_once(&later).into_iter().filter(|finding| !known.contains(&path_of(finding))));
     payload_digests.extend(digests(repo, &findings, limit));
-    let mut removed = clean(repo, &findings, live.markers, live.judge)?;
+    let (mut removed, not_cleaned) = clean(repo, &findings, live.markers, live.judge);
+    for reason in &not_cleaned {
+        failure = joined(&failure, reason);
+    }
     if let Some(choose) = choices.choose_dependencies {
         let every: Vec<Finding> = reads.iter().chain(&later).flat_map(|read| read.findings.clone()).collect();
         let chosen = choose(&every);
@@ -184,7 +186,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     }
     let fresh = StoredContent::new(checkout.git, repo, live.judge);
     let (staged, unasked) = still_staged(&checkout, &gone, &fresh);
-    Ok(CheckoutResult {
+    CheckoutResult {
         confirmed: findings.len() + staged_only.len(),
         left_alone: named.iter().filter(|path| !dealt.contains(*path)).cloned().collect(),
         report,
@@ -199,5 +201,5 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         settings_left: settings.left_reasons.clone(),
         copies_removed,
         copies_left,
-    })
+    }
 }

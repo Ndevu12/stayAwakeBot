@@ -6,13 +6,14 @@ mod support;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use saw_act::fix::{Checkout, checkout_of};
 use saw_act::remediation::changes::GitignoreMarkers;
 use saw_act::remediation::git_settings::SettingsRemoval;
 use saw_act::remediation::live::{
     CheckoutChoices, CheckoutRead, CheckoutResult, CheckoutScan, LiveCheckout, LiveResult, clean_checkout, skipped_within, unread,
 };
 use saw_act::remediation::oracle::ContentJudge;
-use saw_act::remediation::preserve::Checkout;
+use saw_act::remediation::preserve::Checkout as LiveRepo;
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::sandbox::Isolated;
@@ -38,23 +39,24 @@ impl ContentJudge for SampleJudge {
     }
 }
 
-/// Names each top-level file the isolated sandbox wrote with the payload sample.
-struct NamedScan(Vec<&'static str>);
+/// Names each given path as confirmed.
+struct NamedScan(Vec<SurrogateText>);
 
 impl CheckoutScan for NamedScan {
     fn read(&self, _repo: &Path, within: Option<&SurrogateText>) -> CheckoutRead {
-        let findings = if within.is_some() { Vec::new() } else { self.0.iter().map(|path| confirmed(path)).collect() };
+        let findings = if within.is_some() { Vec::new() } else { self.0.iter().map(confirmed).collect() };
         CheckoutRead { findings, unread: false }
     }
 }
 
-fn confirmed(path: &str) -> Finding {
-    serde_json::from_value(serde_json::json!({"signature_id": "payload", "category": "worm", "severity": "critical", "path": path,
+fn confirmed(path: &SurrogateText) -> Finding {
+    let finding: Finding = serde_json::from_value(serde_json::json!({"signature_id": "payload", "category": "worm", "severity": "critical", "path": "",
         "description": "payload", "remediation": "remove-file", "confidence": "confirmed", "related_paths": [], "payload_paths": [],
         "refs": [], "composed_evidence": false, "advisory_only": false, "line": null, "evidence": null, "vector": null,
         "commit_sha": null, "fix_advice": null, "fixed_version": null, "dependency_state": null, "fix_command": null, "package": null,
         "package_name": null, "reference": null, "also_reads": []}))
-    .unwrap()
+    .unwrap();
+    Finding { path: path.clone(), ..finding }
 }
 
 fn text(path: &str) -> SurrogateText {
@@ -80,22 +82,29 @@ fn new_repo(isolated: &Isolated, git: &Git) -> PathBuf {
 }
 
 /// Clear the sandbox's checkout with the named payload files, nothing else taken out.
-fn cleared(isolated: &Isolated, git: &Git, repo: &Path, scanned: Vec<&'static str>) -> CheckoutResult {
+fn cleared(isolated: &Isolated, git: &Git, repo: &Path, scanned: Vec<&str>) -> CheckoutResult {
+    cleared_paths(isolated, git, repo, scanned.into_iter().map(text).collect(), &|_| SettingsRemoval::default())
+}
+
+/// Clear the sandbox's checkout with the paths confirmed and the git settings taken out as given.
+fn cleared_paths(
+    isolated: &Isolated, git: &Git, repo: &Path, scanned: Vec<SurrogateText>, take_settings: &dyn Fn(&[Finding]) -> SettingsRemoval,
+) -> CheckoutResult {
     let scratch = Scratch::new(isolated.folder("scratch").unwrap(), isolated.folder("scratch/kept").unwrap());
     let markers = GitignoreMarkers::new(&[]).unwrap();
     let exclude_dirs: BTreeSet<String> = ["node_modules".to_string()].into();
     let live = LiveCheckout {
-        checkout: Checkout { git, repo, scratch: &scratch },
+        checkout: LiveRepo { git, repo, scratch: &scratch },
         scan: &NamedScan(scanned),
         judge: &SampleJudge,
         markers: &markers,
         exclude_dirs: &exclude_dirs,
         max_file_bytes: 1_000_000,
-        take_settings: &|_: &[Finding]| SettingsRemoval::default(),
+        take_settings,
         remove_kept_copies: &|| (Vec::new(), Vec::new()),
         stamp: "2026-01-02-030405",
     };
-    let done = clean_checkout(&live, &CheckoutChoices { remove_lockfiles: true, ..CheckoutChoices::default() }).unwrap();
+    let done = clean_checkout(&live, &CheckoutChoices { remove_lockfiles: true, ..CheckoutChoices::default() });
     scratch.release();
     done
 }
@@ -144,6 +153,24 @@ fn a_checkout_with_no_commit_keeps_its_installed_tree_and_says_why() {
     assert_eq!(done.failure, "the installed tree was left, because your uncommitted work could not be held: this repository has no commit to branch from");
     assert_eq!(done.removed.removed, [text("evil.js")]);
     assert!(!done.complete());
+}
+
+#[test]
+fn a_path_that_cannot_be_acted_on_is_named_and_the_rest_is_still_cleaned() {
+    let isolated = Isolated::new("live-cannot-act").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git);
+    isolated.file("repo/a.js", b"clean\n").unwrap();
+    isolated.file("repo/evil.js", payload().as_bytes()).unwrap();
+    run(&git, &repo, &["add", "-A"]);
+    run(&git, &repo, &["commit", "-qm", "init"]);
+    isolated.file("repo/a.js", b"clean\nedited\n").unwrap();
+    let unreachable = SurrogateText::from_code_points(vec![0xD800, u32::from('.'), u32::from('j'), u32::from('s')]);
+    let done = cleared_paths(&isolated, &git, &repo, vec![unreachable.clone(), text("evil.js")], &|_| SettingsRemoval::default());
+    assert_eq!((done.removed.removed.clone(), done.removed.refused.clone()), (vec![text("evil.js")], vec![unreachable]));
+    assert!(done.failure.contains("could not be cleaned"), "{}", done.failure);
+    assert_eq!(done.kept.branch, "saw/uncommitted-2026-01-02-030405");
+    assert_eq!(checkout_of(&done).0, Checkout::NotClean);
 }
 
 #[test]
