@@ -96,10 +96,10 @@ pub fn with_mentions(repo: &GitRepo<'_>, questions: &[DeliveryQuestion]) -> Vec<
         .iter()
         .map(|question| {
             let own: BTreeSet<SurrogateText> = question.files.iter().map(|file| file.path.clone()).chain(question.removing.iter().cloned()).chain(question.changed.iter().map(SurrogateText::from)).collect();
-            let counts: BTreeMap<String, usize> = question
+            let counts: BTreeMap<SurrogateText, usize> = question
                 .files
                 .iter()
-                .filter_map(|file| naming.get(&file.path).map(|named| (file.path.with_surrogates_replaced(), named.difference(&own).count())))
+                .filter_map(|file| naming.get(&file.path).map(|named| (file.path.clone(), named.difference(&own).count())))
                 .collect();
             DeliveryQuestion { named_by: counts.into_iter().collect(), ..question.clone() }
         })

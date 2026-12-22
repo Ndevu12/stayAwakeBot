@@ -86,7 +86,7 @@ pub struct DeliveryQuestion {
     /// The ids the commit has had after each history rewrite.
     pub known_as: Vec<String>,
     /// Each counted file with how many other files of the project mention it.
-    pub named_by: Vec<(String, usize)>,
+    pub named_by: Vec<(SurrogateText, usize)>,
 }
 
 impl DeliveryQuestion {

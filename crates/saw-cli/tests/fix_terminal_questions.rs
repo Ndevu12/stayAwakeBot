@@ -47,6 +47,17 @@ fn two_files_shown_alike_are_chosen_one_at_a_time() {
 }
 
 #[test]
+fn two_files_shown_alike_carry_their_own_mark_and_count() {
+    let (first, second) = (decoded(b"a\xe8.js"), decoded(b"a\xe9.js"));
+    let files = [(&first, "1"), (&second, "2")].map(|(path, blob)| ArrivedFile { path: path.clone(), blob: blob.repeat(40) });
+    let named_by = vec![(first, 2), (second, 0)];
+    let mut terminal = asking("");
+    terminal.delivery(&DeliveryQuestion { commit: "a".repeat(40), files: files.to_vec(), named_by, ..DeliveryQuestion::default() });
+    let said = String::from_utf8(terminal.into_prompts()).unwrap();
+    assert!(said.contains("1.1 a\u{fffd}.js [111111111111] (named by 2)   1.2 a\u{fffd}.js [222222222222] (named by none)"), "{said}");
+}
+
+#[test]
 fn a_habitual_yes_is_re_asked_with_a_hint() {
     let mut terminal = asking("y\n");
     assert_eq!(terminal.delivery(&delivery()).action, UNANSWERED);

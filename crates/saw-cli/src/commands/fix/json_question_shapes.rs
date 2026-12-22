@@ -2,6 +2,7 @@
 
 use saw_model::fix_report::questions::{DeliveryQuestion, DependencyQuestion, UncertainItem};
 use saw_utils::encodings::hex::lower_hex;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -68,13 +69,12 @@ pub struct PackageAsked {
 
 /// Shape a delivery question.
 pub fn delivery_asked(question: &DeliveryQuestion) -> DeliveryAsked {
-    let named_by = |path: &str| question.named_by.iter().find(|(named, _)| named == path).map(|(_, count)| *count);
+    let named_by = |path: &SurrogateText| question.named_by.iter().find(|(named, _)| named == path).map(|(_, count)| *count);
     let files = question
         .files
         .iter()
         .map(|file| {
-            let path = file.path.with_surrogates_replaced();
-            DeliveredFile { named_by: named_by(&path), path, blob: file.blob.clone() }
+            DeliveredFile { named_by: named_by(&file.path), path: file.path.with_surrogates_replaced(), blob: file.blob.clone() }
         })
         .collect();
     DeliveryAsked {

@@ -142,7 +142,7 @@ fn named_in_group(path: &SurrogateText, folder: &str, blobs: &BTreeMap<&Surrogat
     if clashes.contains(&shown(&whole)) { format!("{name} [{}]", blobs[path].chars().take(12).collect::<String>()) } else { name }
 }
 
-fn named_by_note(path: &str, question: &DeliveryQuestion) -> String {
+fn named_by_note(path: &SurrogateText, question: &DeliveryQuestion) -> String {
     match question.named_by.iter().rev().find(|(named, _)| named == path) {
         None => String::new(),
         Some((_, 0)) => " (named by none)".to_string(),
@@ -153,7 +153,7 @@ fn named_by_note(path: &str, question: &DeliveryQuestion) -> String {
 /// Show one delivery commit and the files it added, numbered for the operator to choose from.
 pub fn render_delivery(question: &DeliveryQuestion) -> String {
     let blobs: BTreeMap<&SurrogateText, &str> = question.files.iter().map(|file| (&file.path, file.blob.as_str())).collect();
-    let names: Vec<String> = question.files.iter().map(|file| plain(&file.path, PLAIN_LIMIT)).collect();
+    let names: Vec<String> = question.files.iter().map(|file| shown(&file.path.with_surrogates_replaced())).collect();
     let clashes: Vec<String> = names.iter().filter(|name| names.iter().filter(|other| other == name).count() > 1).cloned().collect();
     let date = plain(&question.date, PLAIN_LIMIT);
     let mut lines = vec![
@@ -170,7 +170,7 @@ pub fn render_delivery(question: &DeliveryQuestion) -> String {
     for (number, (folder, paths)) in groups.iter().take(FOLDERS_LISTED).enumerate().map(|(at, group)| (at + 1, group)) {
         let label = if folder.is_empty() { TOP_LEVEL.to_string() } else { shown(&format!("{folder}/")) };
         lines.push(format!("    {number}  {label}  ({} file(s))", paths.len()));
-        let entries: Vec<String> = paths.iter().take(NAMES_LISTED_PER_FOLDER).enumerate().map(|(at, path)| format!("{number}.{} {}{}", at + 1, named_in_group(path, folder, &blobs, &clashes), named_by_note(&path.with_surrogates_replaced(), question))).collect();
+        let entries: Vec<String> = paths.iter().take(NAMES_LISTED_PER_FOLDER).enumerate().map(|(at, path)| format!("{number}.{} {}{}", at + 1, named_in_group(path, folder, &blobs, &clashes), named_by_note(path, question))).collect();
         lines.push(format!("         {}", entries.join("   ")));
         if paths.len() > NAMES_LISTED_PER_FOLDER {
             lines.push(format!("         … and {} more — choosing {number} takes all of them", paths.len() - NAMES_LISTED_PER_FOLDER));
