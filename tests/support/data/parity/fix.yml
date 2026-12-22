@@ -153,6 +153,7 @@
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
 - name: payloads committed in a folder git ignores are fixed or left for review
+  known_difference: main leaves out a payload committed in `dist/`, where the Rust names it for review
   folder:
     repository:
       - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}", dist/postcss.config.mjs: "{sample:postcss.config.mjs}", dist/index.js: "const p = \"aGVsbG8=\";\neval(Buffer.from(p, \"base64\").toString());\n"}}
@@ -163,6 +164,7 @@
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
 - name: a payload a merge smuggled into a folder git ignores is left for review
+  known_difference: main leaves out a payload committed in `dist/`, where the Rust names it for review
   folder:
     repository:
       - {in: origin, commit: {README.md: "hello\n"}}
