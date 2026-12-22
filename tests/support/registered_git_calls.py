@@ -304,6 +304,7 @@ HARDENED_CONTEXTS = ("UNTRUSTED", "SAW_OWNED")
 LAST_SHARED_SETTING = "fetch.recurseSubmodules=false"
 MORE_SETTINGS = ("diff.submodule=short", "diff.ignoreSubmodules=dirty", "status.submoduleSummary=false",
                  "core.alternateRefsCommand=", "core.alternateRefsPrefixes=")
+HISTORY_FORM = ("i18n.logOutputEncoding=UTF-8", "diff.orderFile=/dev/null")
 LAST_SHARED_DIFF_OPTION = "--no-ext-diff"
 MORE_DIFF_OPTIONS = ("--submodule=short",)
 
@@ -317,11 +318,12 @@ def hardened_in_the_rebuild(context: str, argv: list[str]) -> list[str]:
     """Return main's arguments with the settings and diff options the rebuild adds for a call that reads a repository."""
     if context not in HARDENED_CONTEXTS:
         return list(argv)
+    more_settings = MORE_SETTINGS + (HISTORY_FORM if context == "UNTRUSTED" else ())
     written = []
     for arg in argv:
         written.append(arg)
         if arg == LAST_SHARED_SETTING:
-            written += [word for setting in MORE_SETTINGS for word in ("-c", setting)]
+            written += [word for setting in more_settings for word in ("-c", setting)]
         elif arg == LAST_SHARED_DIFF_OPTION:
             written += MORE_DIFF_OPTIONS
     return written
