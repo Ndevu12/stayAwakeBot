@@ -3,13 +3,13 @@
 
 mod hold_record;
 
-use std::fs::{self, File, Metadata};
+use std::fs::{self, File};
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use saw_model::host_denials::{HELD_ASIDE_MARK, PutBack};
 use saw_platform::files::marked_beside;
+use saw_platform::files::sighting::{FOLDER, REGULAR_FILE, Sighting, sighted, sighted_open};
 use saw_platform::host_denial::{HostRights, clear_immutable_with, held_by_with, immutable_with};
 use saw_platform::sandbox::write::{hold_entry, rename_beside};
 use saw_utils::local_time::Now;
@@ -17,10 +17,6 @@ use saw_utils::local_time::Now;
 use crate::marked_name::free_name;
 
 const NOT_RECORDED: &str = "the record of what saw moved aside could not be written";
-
-const KIND_BITS: u32 = 0o170_000;
-const FOLDER: u32 = 0o040_000;
-const REGULAR_FILE: u32 = 0o100_000;
 
 /// What was at a location when it was looked at: its device, inode, kind and when it last changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,14 +34,13 @@ impl Seen {
     }
 }
 
-fn seen(found: &Metadata) -> Seen {
-    let changed = i128::from(found.ctime()) * 1_000_000_000 + i128::from(found.ctime_nsec());
-    Seen { device: found.dev(), inode: found.ino(), kind: found.mode() & KIND_BITS, changed }
+fn seen(found: Sighting) -> Seen {
+    Seen { device: found.id.device, inode: found.id.inode, kind: found.kind, changed: found.changed }
 }
 
 /// Return what is at a path itself, never a link's target, or none for nothing there.
 pub fn seen_at(path: &Path) -> Option<Seen> {
-    fs::symlink_metadata(path).ok().map(|found| seen(&found))
+    sighted(path).ok().map(seen)
 }
 
 /// What is at a location, looked at once, and held open for a folder or a regular file.
@@ -62,7 +57,7 @@ pub fn hold(path: &Path) -> Option<Held> {
         return Some(Held { seen: first, opened: None });
     }
     let opened = File::from(hold_entry(path, first.kind == FOLDER).ok()?);
-    let found = seen(&opened.metadata().ok()?);
+    let found = seen(sighted_open(&opened).ok()?);
     found.is_the_same_object(seen_at(path).as_ref()).then_some(Held { seen: found, opened: Some(opened) })
 }
 
@@ -71,7 +66,7 @@ fn still(path: &Path, held: &Held) -> bool {
     let here = seen_at(path);
     match &held.opened {
         None => here == Some(held.seen),
-        Some(opened) => opened.metadata().is_ok_and(|found| seen(&found).is_the_same_object(here.as_ref())),
+        Some(opened) => sighted_open(opened).is_ok_and(|found| seen(found).is_the_same_object(here.as_ref())),
     }
 }
 
