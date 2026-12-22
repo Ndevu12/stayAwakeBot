@@ -1,5 +1,5 @@
-//! Tests for a scan of one file of a folder and of the whole folder: the parts the judgement names
-//! and its verdict.
+//! Tests for a scan of one file of a folder and of the whole folder: the parts the judgement names,
+//! its verdict, and whether the folder held nothing to read.
 
 #![cfg(unix)]
 
@@ -97,4 +97,21 @@ fn a_scan_of_the_changes_since_a_commit_names_the_commit_and_no_narrowing() {
     assert_eq!(judged.coverage().changes_since.as_deref(), Some(since.as_str()));
     assert!(judged.coverage().narrowed_to.is_empty());
     assert!(!judged.coverage().reads_the_whole_subject());
+}
+
+#[test]
+fn an_empty_folder_held_nothing_to_read_and_one_that_cannot_be_opened_is_unread() {
+    use std::os::unix::fs::PermissionsExt;
+    let isolated = Isolated::new("narrowed-empty").unwrap();
+    let folder = isolated.folder("tree").unwrap();
+    let judged = scanned(&isolated, &pattern(&folder));
+    assert!(judged.held_nothing_to_read(), "{:?}", judged.error());
+    let locked = isolated.folder("tree/locked").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let opened = fs::read_dir(&locked).is_ok();
+    let judged = scanned(&isolated, &pattern(&folder));
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(opened || !judged.held_nothing_to_read());
+    fs::write(folder.join("a.js"), "module.exports = 1;\n").unwrap();
+    assert!(!scanned(&isolated, &pattern(&folder)).held_nothing_to_read());
 }

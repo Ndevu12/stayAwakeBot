@@ -3,13 +3,10 @@
 pub mod agent_rules;
 pub mod editor_rules;
 pub mod git_hooks;
-#[cfg(unix)]
 pub mod kit_rules;
-#[cfg(unix)]
 pub mod live_code;
 pub mod own_command;
 pub mod steps;
-#[cfg(unix)]
 pub mod this_machine;
 pub mod watch_schedule;
 pub mod watcher_acknowledgement;
@@ -29,7 +26,6 @@ use crate::arguments::{Command, Opt, Parsed};
 use crate::commands::shared_options;
 
 const IDE_ALONE: u8 = 2;
-#[cfg(unix)]
 const DID_NOT_COMPLETE: u8 = 4;
 
 /// What a `saw harden` run needs from the program that starts it.
@@ -83,7 +79,6 @@ pub fn run(parsed: &Parsed, needs: &HardenRun, out: &mut dyn Write, err: &mut (d
 }
 
 /// Put the controls in place on this machine, or take them back, and report it.
-#[cfg(unix)]
 fn run_on_this_machine(take_back: bool, needs: &HardenRun, out: &mut dyn Write, err: &mut (dyn Write + Send), live: &dyn Fn(bool) -> bool) -> Option<u8> {
     use saw_model::harden::{CONTROLS_INCOMPLETE, IN_PLACE};
     use saw_platform::host_denial::HostRights;
@@ -112,10 +107,4 @@ fn run_on_this_machine(take_back: bool, needs: &HardenRun, out: &mut dyn Write, 
             Some(DID_NOT_COMPLETE)
         }
     }
-}
-
-/// Leave the host controls to a later build where saw cannot hold folders yet.
-#[cfg(not(unix))]
-fn run_on_this_machine(_take_back: bool, _needs: &HardenRun, _out: &mut dyn Write, _err: &mut (dyn Write + Send), _live: &dyn Fn(bool) -> bool) -> Option<u8> {
-    None
 }

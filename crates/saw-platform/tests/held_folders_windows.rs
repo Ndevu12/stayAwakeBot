@@ -3,23 +3,18 @@
 
 #![cfg(windows)]
 
+#[path = "support/junction.rs"]
+mod junction;
+
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::path::Path;
-use std::time::Duration;
 
 use saw_platform::host_denial::Holder;
-use saw_platform::programs::{Runner, SystemRunner};
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::write::{AtALink, Mode, WriteError, give_to, give_to_root, hold, hold_entry, owner_of, reachable_by, replace};
 use saw_platform::windows_security::{ADMINISTRATORS, administrator};
 
-fn junction(link: &Path, target: &Path) {
-    let shell = format!("{}\\System32\\cmd.exe", saw_platform::system_programs::windows_system_root());
-    let argv = [shell.as_str(), "/c", "mklink", "/J"].map(String::from).into_iter().chain([link.display().to_string(), target.display().to_string()]).collect::<Vec<_>>();
-    let made = SystemRunner { timeout: Duration::from_secs(20) }.run(&argv, None).expect("mklink ran");
-    assert_eq!(made, Some(0), "the junction was made");
-}
+use junction::junction;
 
 #[test]
 fn a_held_folder_is_its_own_and_is_settled_and_deleted_where_it_was_renamed_to() {
