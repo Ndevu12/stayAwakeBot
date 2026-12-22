@@ -9,6 +9,7 @@ pub mod named_by_options;
 pub mod runs_directly;
 pub mod subcommand_options;
 pub mod tables;
+pub mod text_environment;
 pub mod typed_command;
 
 use std::collections::HashMap;

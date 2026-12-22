@@ -21,7 +21,7 @@ const WRITES_AN_INDEX: [&str; 3] = ["read-tree", "write-tree", "update-index"];
 
 const fn untrusted(subcommand: &'static str, words: &'static [Word]) -> Shape {
     let shape = Shape::new(Context::Untrusted, subcommand, words);
-    if names_one_of(subcommand, &WRITES_AN_INDEX) { shape.on_a_private_index() } else { shape }
+    if names_one_of(subcommand, &WRITES_AN_INDEX) { shape.on_a_private_index().given_saw_settings() } else { shape }
 }
 
 /// Tell whether a subcommand is one of the names given.
@@ -567,6 +567,8 @@ registered! {
     CONFIG_MAINTENANCE_PREFETCH = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("maintenance.prefetch.enabled")]).reading_settings();
     /// Read whether a repository's commands also update its submodules.
     CONFIG_SUBMODULE_RECURSE = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("submodule.recurse")]).reading_settings();
+    /// List the name of each filter setting the repository's settings hold.
+    CONFIG_FILTER_SETTING_NAMES = untrusted("config", &[Fixed("--name-only"), Fixed("-z"), Fixed("--get-regexp"), Fixed("^filter\\.")]).reading_settings();
     /// Read whether a filter driver is required.
     CONFIG_FILTER_REQUIRED = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Joined("filter.", SettingName)]).reading_settings();
     /// Load a commit's tree into the index a copy is named.

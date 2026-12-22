@@ -15,8 +15,10 @@ use crate::command_typing::subcommand_options::{resolve, Resolved};
 use crate::command_typing::tables::table;
 use crate::command_typing::typed_command;
 use crate::git_dir_pointers::{finds_nothing, gitfile_target_as_git_reads, is_git_directory, may_be_a_git_directory};
+use saw_platform::files::path_of_bytes;
 
 const ENTERED_AS: [&str; 4] = ["/.git", "", ".git/.git", ".git"];
+const NAME_NOT_READ: &str = "the folder's name cannot be read";
 const ENTERED_BELOW_A_FOLDER: [&str; 2] = ["/.git", ".git/.git"];
 const GITFILE_START: &[u8] = b"gitdir:";
 const PUSH_RECURSION: &str = r"^(push\.recursesubmodules|submodule\.recurse)$";
@@ -127,10 +129,12 @@ fn place_named(target: &Path, path: &str, environ: &Environment) -> PathBuf {
 /// Find the repository git enters at a place: the first of `<place>/.git`, `<place>`,
 /// `<place>.git/.git` and `<place>.git` that is a file or a git directory. None when git enters none.
 fn entered(place: &Path, environ: &Environment) -> Result<Option<RepositoryHere>, String> {
-    let written = place.to_string_lossy();
-    let written = written.trim_end_matches(['/', std::path::MAIN_SEPARATOR]);
+    let mut written = place.as_os_str().as_encoded_bytes();
+    while let [rest @ .., last] = written && (*last == b'/' || *last == std::path::MAIN_SEPARATOR as u8) {
+        written = rest;
+    }
     for suffix in ENTERED_AS {
-        let candidate = PathBuf::from(format!("{written}{suffix}"));
+        let candidate = path_of_bytes(&[written, suffix.as_bytes()].concat()).ok_or_else(|| format!("{}: {NAME_NOT_READ}", place.display()))?;
         let below_a_folder = ENTERED_BELOW_A_FOLDER.contains(&suffix);
         match fs::metadata(&candidate) {
             Err(error) if finds_nothing(&error) => continue,
