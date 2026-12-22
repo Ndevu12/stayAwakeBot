@@ -148,6 +148,33 @@ fn a_cache_behind_a_link_that_a_run_removes_is_named_where_it_lies() {
 
 #[cfg(unix)]
 #[test]
+fn a_kept_folder_behind_a_link_is_not_named_as_left() {
+    for (tool, kept, named) in [
+        ("lib/y", "lib/y/cache/mine", None),
+        ("lib/y", "lib/y", None),
+        ("build/y", "lib/y/cache", None),
+        ("lib/y", "lib/y/cache/other", Some(".yarn/cache")),
+        ("build/y", "lib/y/cache/other", Some("lib/y/cache")),
+    ] {
+        let sandbox = Isolated::new("installed-kept-behind-a-link").unwrap();
+        let root = sandbox.folder("repo").unwrap();
+        let mine = sandbox.file("repo/lib/y/cache/mine/x.zip", b"{}").unwrap();
+        if kept.ends_with("other") {
+            sandbox.file("repo/lib/y/cache/other/x.zip", b"{}").unwrap();
+        }
+        std::os::unix::fs::symlink("lib", root.join("build")).unwrap();
+        std::os::unix::fs::symlink(tool, root.join(".yarn")).unwrap();
+        std::fs::create_dir_all(root.join("app/node_modules")).unwrap();
+        std::os::unix::fs::symlink(format!("../{tool}"), root.join("app/.yarn")).unwrap();
+        let report = remove_confirmed(&root, &keep(&[kept]), false, None).unwrap();
+        assert!(mine.exists() && !root.join("app/node_modules").exists(), "{tool} {kept}");
+        let names: Vec<SurrogateText> = report.behind_a_link.iter().filter(|name| !name.with_surrogates_replaced().starts_with("app/")).cloned().collect();
+        assert_eq!(names, named.map(SurrogateText::from).into_iter().collect::<Vec<_>>(), "{tool} {kept}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn a_cache_reached_through_a_link_goes_once_from_its_own_place() {
     let sandbox = Isolated::new("installed-shared-tool-folder").unwrap();
     let root = sandbox.folder("repo").unwrap();

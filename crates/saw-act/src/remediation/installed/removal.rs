@@ -122,6 +122,15 @@ pub fn remove_derived(path: &Path, root: &Path) -> io::Result<bool> {
     Ok(!path.exists())
 }
 
+/// Tell whether all a tree holds is what the operator asked to keep.
+pub(super) fn only_kept_is_left(tree: &Path, root: &Path, keep: &[SurrogateText]) -> bool {
+    let kept = |path: &Path| kept_by_operator(path, root, keep);
+    let holds_kept = |path: &Path| holds_a_kept_path(path, root, keep);
+    let mut inside = Vec::new();
+    descendants(tree, &mut inside);
+    kept(tree) || (holds_kept(tree) && inside.iter().all(|path| kept(path) || holds_kept(path)))
+}
+
 /// Tell whether anything, a broken link included, is still at a path after a removal.
 pub(super) fn still_there(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
