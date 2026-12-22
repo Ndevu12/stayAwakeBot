@@ -56,11 +56,11 @@ pub fn settle(questions: &[DeliveryQuestion], resolver: Asking<'_>, added_by: &B
             settled.undecided.push(question.clone());
             continue;
         };
-        let chosen: BTreeSet<&String> = if answer.action == TAKE_OUT { answer.chosen.iter().collect() } else { BTreeSet::new() };
+        let chosen: BTreeSet<&SurrogateText> = if answer.action == TAKE_OUT { answer.chosen.iter().collect() } else { BTreeSet::new() };
         let mut clashing = Vec::new();
         for file in &question.files {
             let version = (file.path.clone(), file.blob.clone());
-            if !chosen.contains(&file.path.with_surrogates_replaced()) {
+            if !chosen.contains(&file.path) {
                 settled.kept.push(file.clone());
             } else if taken.entry(file.path.clone()).or_insert_with(|| file.blob.clone()) != &file.blob {
                 clashing.push(file.clone());
@@ -96,10 +96,10 @@ pub fn with_mentions(repo: &GitRepo<'_>, questions: &[DeliveryQuestion]) -> Vec<
         .iter()
         .map(|question| {
             let own: BTreeSet<SurrogateText> = question.files.iter().map(|file| file.path.clone()).chain(question.removing.iter().cloned()).chain(question.changed.iter().map(SurrogateText::from)).collect();
-            let counts: BTreeMap<String, usize> = question
+            let counts: BTreeMap<SurrogateText, usize> = question
                 .files
                 .iter()
-                .filter_map(|file| naming.get(&file.path).map(|named| (file.path.with_surrogates_replaced(), named.difference(&own).count())))
+                .filter_map(|file| naming.get(&file.path).map(|named| (file.path.clone(), named.difference(&own).count())))
                 .collect();
             DeliveryQuestion { named_by: counts.into_iter().collect(), ..question.clone() }
         })

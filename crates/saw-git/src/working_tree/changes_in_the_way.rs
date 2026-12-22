@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use super::conversion::{Borrowed, NO_FILTER, content_matches, conversion_settings, converted_as_in, passes_through_a_link};
+use super::conversion::{Borrowed, NO_FILTER, content_matches, conversion_settings, converted_as_in};
 use super::listings::{Listing, entries};
 use super::uncommitted::uncommitted_paths;
 use super::write_files::landing_entries;
@@ -13,7 +13,7 @@ use crate::governed::{output_of, text_of};
 use saw_platform::files::presence::anything_at;
 use crate::repository_queries::RepositoryQueries;
 use crate::{Git, Request};
-use saw_platform::files::path_of_bytes;
+use saw_platform::files::{passes_through_a_link, path_of_bytes};
 
 const SUBMODULE: &[u8] = b"160000";
 const OPERATIONS: [&str; 5] = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"];
