@@ -27,6 +27,11 @@ pub fn iso_text(now: &Now) -> String {
     )
 }
 
+/// Write a local time to the second for a branch name: the date, a dash and the time in digits.
+pub fn branch_stamp(now: &Now) -> String {
+    iso_text(now).chars().take(19).filter(|part| *part != ':').map(|part| if part == 'T' { '-' } else { part }).collect()
+}
+
 /// Write a moment in UTC as `strftime("%Y%m%dT%H%M%SZ")` writes it, its microseconds dropped.
 pub fn utc_stamp(utc_microseconds: i128) -> String {
     let (year, month, day) = civil_date(utc_microseconds.div_euclid(MICROSECONDS_PER_DAY) as i64);
