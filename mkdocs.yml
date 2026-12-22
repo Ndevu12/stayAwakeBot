@@ -160,3 +160,4 @@ nav:
       - explanation/verdicts.md
       - explanation/fail-closed.md
       - explanation/credential-hygiene.md
+      - explanation/rust-build.md
