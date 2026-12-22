@@ -24,6 +24,7 @@ use saw_platform::sandbox::scratch::Scratch;
 use crate::examiner::folder::{Folder, GapsMark};
 use crate::examiner::history_notes::HistoryNotes;
 use crate::examiner::stored_tree::StoredTree;
+use crate::planner::SettingsOf;
 use crate::policy::ScanOptions;
 
 /// The git a local target asks about its repository.
@@ -64,6 +65,7 @@ pub struct LocalTarget<'a> {
 struct RepositoryAt {
     repository: PathBuf,
     revision: String,
+    settings_of: SettingsOf,
 }
 
 /// How much a target's records held at one moment.
@@ -117,21 +119,25 @@ impl<'a> LocalTarget<'a> {
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
         let whole = LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), ..whole };
         match &self.history_at {
-            Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone()),
+            Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of),
             None => whole,
         }
     }
 
-    /// Give the folder git is asked about for the target's repository: the repository a copy stands
-    /// for, else the folder.
+    /// Give the folder whose git settings and hooks apply: the repository a copy stands for when its
+    /// settings are the repository's, else the folder.
     pub fn git_folder(&self) -> &std::path::Path {
-        self.history_at.as_ref().map_or(self.folder.root(), |at| at.repository.as_path())
+        match &self.history_at {
+            Some(at) if at.settings_of == SettingsOf::TheRepository => at.repository.as_path(),
+            _ => self.folder.root(),
+        }
     }
 
-    /// Read the history of another repository at a revision in place of the folder's own.
-    pub fn reading_history_of(self, repository: PathBuf, revision: String) -> LocalTarget<'a> {
+    /// Read the history of another repository at a revision in place of the folder's own, with the
+    /// git settings and hooks of the one named.
+    pub fn reading_history_of(self, repository: PathBuf, revision: String, settings_of: SettingsOf) -> LocalTarget<'a> {
         let history = self.git.map(|access| GitHistory::new(&repository, access.git, access.pass, access.scratch).sharing(access.copies).at_revision(revision.clone()));
-        LocalTarget { history, history_at: Some(RepositoryAt { repository, revision }), ..self }
+        LocalTarget { history, history_at: Some(RepositoryAt { repository, revision, settings_of }), ..self }
     }
 
     /// Leave a file out of every reading of the target. Takes its name.

@@ -18,7 +18,7 @@ use saw_detect::matchers::git_history::{GitHistoryMatcher, Limits};
 use saw_detect::obfuscation::analyze_delta;
 use saw_engine::examiner::local::GitAccess;
 use saw_engine::examiner::matchers::MatcherSet;
-use saw_engine::planner::{LocalPlanner, PlannedTarget, RepositoryRevision, TargetKind};
+use saw_engine::planner::{LocalPlanner, PlannedTarget, RepositoryRevision, SettingsOf, TargetKind};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::LocalScan;
 use saw_git::Pass;
@@ -112,7 +112,16 @@ fn a_copy_planned_as_its_repository_at_a_revision_finds_the_evil_merge_a_plain_f
 fn a_fix_copy_is_a_whole_repository_read_from_the_copy_with_its_history_read_from_the_repository() {
     let planned = PlannedTarget::fix_copy("/copy".into(), "/repository".into(), "origin/main".into());
     assert_eq!((planned.root.as_path(), planned.kind, planned.include_only.as_ref(), planned.within.as_ref()), (Path::new("/copy"), TargetKind::Repository, None, None));
-    assert_eq!(planned.stands_for, Some(RepositoryRevision { repository: "/repository".into(), revision: "origin/main".into() }));
+    assert_eq!(planned.stands_for, Some(RepositoryRevision { repository: "/repository".into(), revision: "origin/main".into(), settings_of: SettingsOf::TheRepository }));
     assert_eq!(planned.history_folder(), Path::new("/repository"));
     assert_eq!(PlannedTarget::whole("/copy".into(), TargetKind::Repository).history_folder(), Path::new("/copy"));
+}
+
+#[test]
+fn a_branch_copy_is_judged_with_the_copy_s_own_git_settings() {
+    let planned = PlannedTarget::branch_copy("/copy".into(), "/repository".into(), "main".into());
+    assert_eq!(planned.stands_for.as_ref().map(|stands_for| stands_for.settings_of), Some(SettingsOf::TheCopy));
+    assert_eq!(planned.history_folder(), Path::new("/repository"));
+    let fix = PlannedTarget::fix_copy("/copy".into(), "/repository".into(), "main".into());
+    assert_eq!(fix.stands_for.map(|stands_for| stands_for.settings_of), Some(SettingsOf::TheRepository));
 }
