@@ -51,6 +51,11 @@ impl Coverage {
         Coverage { answer, repository: true, ..by_name }
     }
 
+    /// Decide for a folder written out from a commit, each of its files one git tracks.
+    pub fn of_a_commit(options: &ScanOptions) -> Coverage {
+        Coverage { answer: Some(Rc::new(GitAnswer::all_committed())), repository: true, ..Coverage::by_name(options) }
+    }
+
     /// Tell how a folder is read, by its path relative to the root and its name.
     pub fn folder(&self, relative: &Path, name: &str) -> FolderReading {
         let Some(listed) = self.first_listed(relative.components()) else { return FolderReading::Read };

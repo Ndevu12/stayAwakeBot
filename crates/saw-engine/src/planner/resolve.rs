@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::glob;
-use saw_platform::sandbox::paths::{expand_user, tidy};
+use saw_platform::sandbox::paths::{expand_user, real_path, tidy};
 use saw_utils::patterns::PatternError;
 
 use super::LocalPlanner;
@@ -95,6 +95,11 @@ impl LocalPlanner<'_> {
             candidates.push(self.one_file(&named));
         }
         Ok(candidates)
+    }
+
+    /// Plan a folder by its path, rooted at that folder whatever repository holds it.
+    pub fn folder_itself(&self, folder: &Path) -> PlannedTarget {
+        self.discovered_target(real_path(folder))
     }
 
     /// Plan a folder discovery found. Takes the folder. Returns a repository target, or a directory

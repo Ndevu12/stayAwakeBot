@@ -97,3 +97,18 @@ fn a_file_whose_name_holds_a_wildcard_is_planned_as_that_file() {
     let targets = planner.resolve_local_targets(&[pattern(&named)]).unwrap().targets;
     assert_eq!(targets.iter().map(|target| target.label()).collect::<Vec<_>>(), [named]);
 }
+
+#[test]
+fn a_folder_planned_by_its_path_is_rooted_there() {
+    let isolated = Isolated::new("planner-itself").unwrap();
+    let git = git_for(&isolated);
+    let around = isolated.folder("around").unwrap();
+    work_tree(&around);
+    let copies = around.join("tmp/copies*");
+    std::fs::create_dir_all(&copies).unwrap();
+    let planner = LocalPlanner::new(&git, None, isolated.root().join("home"), &options(&[]));
+    let copied = planner.folder_itself(&copies);
+    assert_eq!((copied.root, copied.kind, copied.within), (copies, TargetKind::Directory, None));
+    let whole = planner.folder_itself(&around);
+    assert_eq!((whole.root, whole.kind, whole.within), (around, TargetKind::Repository, None));
+}
