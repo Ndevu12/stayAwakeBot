@@ -56,7 +56,6 @@ pub fn command() -> Command {
             Opt::flag(&["--remove-foreign"], "remove_foreign", "deprecated and ignored: `amend` removes a confirmed wholly-foreign file from history by default"),
         ],
         positionals: vec![Positional::new("paths", Count::AnyNumber).shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to fix configured targets, else every repository under your home folder; `.` is the folder you are in.")],
-        not_yet_available: true,
         ..Command::default()
     }
 }
