@@ -111,6 +111,18 @@ fn nothing_is_cleared_through_a_link_and_what_stays_there_is_named() {
 
 #[cfg(unix)]
 #[test]
+fn a_cache_behind_a_link_that_goes_with_a_build_folder_is_not_named() {
+    let sandbox = Isolated::new("installed-tool-folder-in-a-build").unwrap();
+    let root = sandbox.folder("repo").unwrap();
+    sandbox.file("repo/build/yarn/cache/x.zip", b"{}").unwrap();
+    std::os::unix::fs::symlink("build/yarn", root.join(".yarn")).unwrap();
+    let report = remove_confirmed(&root, &[], false, None).unwrap();
+    assert!(!root.join("build").exists());
+    assert_eq!((report.removed_builds, report.not_removed, report.behind_a_link), (vec!["build".to_string()], Vec::new(), Vec::new()));
+}
+
+#[cfg(unix)]
+#[test]
 fn a_cache_reached_through_a_link_goes_once_from_its_own_place() {
     let sandbox = Isolated::new("installed-shared-tool-folder").unwrap();
     let root = sandbox.folder("repo").unwrap();

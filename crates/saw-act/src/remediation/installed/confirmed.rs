@@ -75,10 +75,6 @@ pub fn remove_confirmed(
             report.not_removed.push(path);
         }
     }
-    let left: Vec<PathBuf> = report.not_removed.drain(..).filter(|path| still_there(path)).collect();
-    let (stuck, linked): (Vec<PathBuf>, Vec<PathBuf>) = left.into_iter().partition(|path| is_reached_directly(path, root));
-    report.not_removed = stuck;
-    report.behind_a_link = linked.iter().map(|path| path_text(path.strip_prefix(root).unwrap_or(path))).collect();
     report.unreadable.extend(unreadable);
     for build in build_output_dirs(root, keep) {
         if remove_generated(&build, root, &[], keep, None, None)? {
@@ -93,6 +89,10 @@ pub fn remove_confirmed(
             report.not_removed.push(build);
         }
     }
+    let left: Vec<PathBuf> = report.not_removed.drain(..).filter(|path| still_there(path)).collect();
+    let (stuck, linked): (Vec<PathBuf>, Vec<PathBuf>) = left.into_iter().partition(|path| is_reached_directly(path, root));
+    report.not_removed = stuck;
+    report.behind_a_link = linked.iter().map(|path| path_text(path.strip_prefix(root).unwrap_or(path))).collect();
     if remove_lockfiles {
         report.removed_lockfiles =
             remove_lockfiles_from(root, lockfile_root.unwrap_or(root), keep)?;

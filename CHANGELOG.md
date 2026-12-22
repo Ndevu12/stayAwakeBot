@@ -98,8 +98,8 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
-- `saw fix` on the Rust build deletes and writes nothing through a link in your repository, and names a package cache it
-  left because it is reached through a link.
+- `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
+  place. What a link in your repository leads to stays, and a package cache left for that reason is named.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
   GitHub, and writes or deletes nothing outside the folder it prepares
