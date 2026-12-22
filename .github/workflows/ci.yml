@@ -22,7 +22,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether the Python suite runs. It tests main's Python implementation, so a pull request
+  # into the rebuild branch that changes only Rust, the comparison tests (run by the session job),
+  # their rows or documentation skips it. Every push, and every pull request into main, runs it.
+  python-scope:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          # Rust, the comparison tests and the support only they import, their rows, and documentation.
+          ONLY_RUST_COMPARISON_OR_DOCS: '^(crates/|Cargo\.(toml|lock)$|\.cargo/|tests/test_rust_[^/]*\.py$|tests/test_parity_[^/]*\.py$|tests/support/parity/|tests/support/data/parity/|tests/support/(registered_git_calls|local_scans|tracked_left_out|examination)\.py$|docs/|mkdocs\.yml$|\.claude/|[^/]*\.md$)'
+        run: |
+          if [ "$EVENT" != pull_request ] || [ "$BASE" != rebuild/one-engine ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "origin/$BASE...HEAD")
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -vqE "$ONLY_RUST_COMPARISON_OR_DOCS"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: python-scope
+    if: needs.python-scope.outputs.run == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false   # report every minor's result, not just the first to fail
@@ -89,8 +124,8 @@ jobs:
           done
 
   every-test-ran-once:
-    needs: test
-    if: always()
+    needs: [python-scope, test]
+    if: always() && needs.python-scope.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -229,3 +264,4 @@ jobs:
           cargo fetch --locked --manifest-path src/stayawake/bots/mcp/session/Cargo.toml
           saw db update -e cargo --no-stream
           python -m unittest discover -s tests -p "test_rust_*.py"
+          python -m unittest discover -s tests -p "test_parity_*.py"
