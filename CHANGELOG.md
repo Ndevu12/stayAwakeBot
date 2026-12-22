@@ -128,6 +128,7 @@ reader, not the mechanism or the weakness it closed.
   and the next scan removes a copy that a stopped scan left there.
 - The Rust build's `saw scan --history` no longer changes the timestamps of a repository's object files when
   it stores some objects more than once: it checks that every copy holds the same object and copies the store.
+- On the Rust build, git run through saw starts no program from a settings file whose name is not UTF-8. It could before, when a repository's own settings included one.
 - The Rust build's history scan now catches a worm payload a merge writes into a file it renames, or
   into a file that one side held as a submodule or a symbolic link, which `saw scan --history` on main
   reports clean.
