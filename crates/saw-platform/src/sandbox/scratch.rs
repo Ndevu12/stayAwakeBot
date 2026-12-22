@@ -278,11 +278,13 @@ fn remove_area(area: &Area) -> String {
     fs::remove_file(&area.path).err().map(|error| error.to_string()).unwrap_or_default()
 }
 
+/// Remove a run's folder, its record and lock file after everything else in it.
 fn drop_root(root: &Path) -> Vec<String> {
-    let record = root.join(RECORD);
-    if record.exists() {
-        if let Err(error) = fs::remove_file(&record) {
-            return vec![format!("the run record at {}: {error}", record.display())];
+    #[cfg(unix)]
+    for entry in fs::read_dir(root).into_iter().flatten().flatten().filter(|entry| !disk_runs::is_a_marker(&entry.file_name())) {
+        let why = remove_tree(&entry.path());
+        if !why.is_empty() {
+            return vec![format!("the run directory at {}: {why}", root.display())];
         }
     }
     let why = remove_tree(root);

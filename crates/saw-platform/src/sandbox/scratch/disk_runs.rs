@@ -1,10 +1,12 @@
-//! Makes run folders, each locked for its run's life, and removes those whose run is gone.
+//! Makes run folders, each locked while its run or a program it started lives, and removes those whose run is gone.
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Write};
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use saw_utils::data_value::Value;
 use saw_utils::json::document::Document;
@@ -15,8 +17,10 @@ use saw_utils::json::writing::{Style, to_string};
 use super::{RECORD, ROOT_PREFIX};
 use crate::sandbox::write::Folder;
 
-/// The file in a run folder its run holds locked while it lives.
+/// The file in a run folder that stays locked while its run, or a program the run started, lives.
 pub const LOCK_FILE: &str = "run.lock";
+/// How old an unmarked run folder is before a sweep removes it.
+const REMNANT_IS_LEFT: Duration = Duration::from_secs(60 * 60);
 const MOST_RECORD_BYTES: u64 = 4096;
 /// The local file systems whose locks every process on the machine sees: ext2/3/4, xfs, btrfs, f2fs, zfs and tmpfs.
 pub const FILE_SYSTEMS_WITH_SEEN_LOCKS: [u32; 6] = [0xEF53, 0x5846_5342, 0x9123_683E, 0xF2F5_2010, 0x2FC1_2FC1, 0x0102_1994];
@@ -49,6 +53,18 @@ fn run_record() -> String {
     to_string(&Document::Object(Ordered(fields)), Style::INDENTED).map(|text| text + "\n").unwrap_or_default()
 }
 
+/// Let every program this run starts hold an open file too, and with it the file's lock.
+#[allow(unsafe_code)]
+fn share_with_programs(file: &File) -> io::Result<()> {
+    // SAFETY: the descriptor is open for this call.
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFD, 0) } < 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+}
+
+/// Tell whether every process on this machine sees a lock on a file system, None where its type is not known.
+fn locks_are_seen(file_system_type: Option<u32>) -> Option<bool> {
+    file_system_type.map(|kind| FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind))
+}
+
 /// Make a run folder in a held folder, locked for this run and recording who made it, and leave none when its path leads elsewhere.
 pub fn make_run_folder(disk: &Folder, disk_path: &Path, prefix: &str) -> io::Result<RunFolder> {
     let device = disk.device()?;
@@ -63,6 +79,7 @@ pub fn make_run_folder(disk: &Folder, disk_path: &Path, prefix: &str) -> io::Res
             let run = disk.hold_child(&name)?;
             let lock = run.create_file(OsStr::new(LOCK_FILE), 0o600)?;
             lock.lock()?;
+            share_with_programs(&lock)?;
             run.create_file(OsStr::new(RECORD), 0o600)?.write_all(run_record().as_bytes())?;
             if !run.is_at(&path) {
                 return Err(io::Error::other(format!("{} no longer leads to the folder made", path.display())));
@@ -81,6 +98,9 @@ pub fn make_run_folder(disk: &Folder, disk_path: &Path, prefix: &str) -> io::Res
 pub fn make_in_temporary_folder(temp: &Path) -> Option<RunFolder> {
     let real = fs::canonicalize(temp).ok()?;
     let held = crate::sandbox::write::hold(&real).ok()?;
+    if locks_are_seen(held.file_system_type()) == Some(false) {
+        return None;
+    }
     clear_gone_runs(&held, &real);
     make_run_folder(&held, temp, ROOT_PREFIX).ok()
 }
@@ -97,6 +117,17 @@ pub fn clear_gone_runs(folder: &Folder, path: &Path) {
 /// Tell whether a name is one saw gives a run folder.
 fn is_a_run_folder(name: &OsStr) -> bool {
     name.to_str().is_some_and(|text| text.starts_with(ROOT_PREFIX))
+}
+
+/// Tell whether an entry of a run folder is its record or its lock file.
+pub(super) fn is_a_marker(name: &OsStr) -> bool {
+    name == RECORD || name == LOCK_FILE
+}
+
+/// Tell whether an old run folder holds nothing but a lock file and a record made here.
+fn is_an_old_remnant(run: &Folder, recorded_here: bool) -> bool {
+    let only_markers = run.names().is_ok_and(|names| names.iter().all(|name| name == LOCK_FILE || recorded_here && name == RECORD));
+    only_markers && run.unchanged_for().is_some_and(|age| age > REMNANT_IS_LEFT)
 }
 
 /// Read the account and machine a run record names.
@@ -125,7 +156,7 @@ impl GoneRunSweep {
 
     /// Remove the run folders this machine and account made whose lock no run holds, in a local folder where no other account can move them, and give their names.
     pub fn remove_gone_runs(&self, disk: &Folder, disk_path: &Path) -> Vec<OsString> {
-        let seen_locks = self.file_system_type.is_some_and(|kind| FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind));
+        let seen_locks = locks_are_seen(self.file_system_type).unwrap_or(false);
         let out_of_reach = disk.owned_alone_by(self.uid).unwrap_or(false) || disk.keeps_entries_to_their_owners(self.uid).unwrap_or(false);
         if !seen_locks || !out_of_reach {
             return Vec::new();
@@ -138,18 +169,25 @@ impl GoneRunSweep {
                 continue;
             }
             let record = run.read_regular_entry(OsStr::new(RECORD), MOST_RECORD_BYTES).ok().flatten().filter(|bytes| bytes.len() as u64 <= MOST_RECORD_BYTES);
-            if record.and_then(|bytes| recorded_owner(&bytes)) != Some((self.uid, self.machine.clone())) {
+            let recorded_here = record.and_then(|bytes| recorded_owner(&bytes)) == Some((self.uid, self.machine.clone()));
+            let lock = match run.open_regular_file(OsStr::new(LOCK_FILE)) {
+                Ok(lock) if lock.try_lock().is_ok() => Some(lock),
+                Ok(_) => continue,
+                Err(_) => None,
+            };
+            if !(recorded_here && lock.is_some() || is_an_old_remnant(&run, recorded_here)) {
                 continue;
             }
-            let Ok(lock) = run.open_regular_file(OsStr::new(LOCK_FILE)) else { continue };
-            if lock.try_lock().is_err() {
-                continue;
-            }
-            drop(run);
-            if disk.remove_on_one_device(&name, device, &self.mounts, disk_path) {
+            if self.remove_all_but_markers(&run, device, &disk_path.join(&name)) && disk.remove_on_one_device(&name, device, &self.mounts, disk_path) {
                 removed.push(name);
             }
         }
         removed
+    }
+
+    /// Remove what a run folder holds besides its record and lock file, telling whether nothing else is left.
+    fn remove_all_but_markers(&self, run: &Folder, device: u64, path: &Path) -> bool {
+        let Ok(names) = run.names() else { return false };
+        names.iter().filter(|name| !is_a_marker(name)).fold(true, |all, name| run.remove_on_one_device(name, device, &self.mounts, path) && all)
     }
 }

@@ -310,8 +310,36 @@ fn a_gone_runs_folder_holding_a_mount_point_is_kept() {
     let disk = sandbox.folder("cache/saw/scratch").unwrap();
     let uid = saw_platform::account::user_id();
     let dead = run_folder(&disk, "dead", &record(100, uid, "machine-a"), true);
+    fs::create_dir(dead.join("another area")).unwrap();
     assert_eq!(swept_on(&disk, uid, EXT4, &[dead.join("objects.git")]), Vec::<String>::new());
-    assert!(dead.join("objects.git").exists());
+    assert!(dead.join("objects.git").exists() && !dead.join("another area").exists());
+    assert_eq!(swept(&disk, uid), vec!["dead"], "a folder removed in part is removed whole by a later run");
+}
+
+#[test]
+fn what_an_interrupted_removal_leaves_of_a_run_folder_is_removed_once_it_is_old() {
+    let sandbox = Isolated::new("gone-runs-remnants").unwrap();
+    let disk = sandbox.folder("cache/saw/scratch").unwrap();
+    let uid = saw_platform::account::user_id();
+    let here = record(100, uid, "machine-a");
+    let elsewhere = record(100, uid, "machine-b");
+    let names: [(&str, &[(&str, &str)]); 5] = [
+        ("empty", &[]),
+        ("lock", &[(disk_runs::LOCK_FILE, "")]),
+        ("record", &[(RECORD, &here)]),
+        ("another-machine", &[(RECORD, &elsewhere)]),
+        ("holds-more", &[("notes.txt", "x")]),
+    ];
+    let folders: Vec<_> = names.iter().map(|(name, _)| disk.join(format!("{ROOT_PREFIX}{name}"))).collect();
+    for (folder, (_, files)) in folders.iter().zip(names) {
+        fs::create_dir(folder).unwrap();
+        files.iter().for_each(|(name, text)| fs::write(folder.join(name), text).unwrap());
+    }
+    assert_eq!(swept(&disk, uid), Vec::<String>::new(), "a new one may belong to a run that has just begun");
+    for folder in &folders {
+        fs::File::open(folder).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 60 * 60)).unwrap();
+    }
+    assert_eq!(swept(&disk, uid), vec!["empty", "lock", "record"]);
 }
 
 #[test]

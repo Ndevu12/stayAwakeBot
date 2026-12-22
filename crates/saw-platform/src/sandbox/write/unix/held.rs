@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
 use std::path::Path;
+use std::time::Duration;
 
 use super::{Folder, c_name, entries_of, is_kind, open_at, stat_at, stat_of};
 use crate::env::Environment;
@@ -87,6 +88,11 @@ impl Folder {
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
     pub fn file_system_type(&self) -> Option<u32> {
         None
+    }
+
+    /// Tell how long ago an entry was last added to or removed from this folder, None when that lies ahead or cannot be read.
+    pub fn unchanged_for(&self) -> Option<Duration> {
+        File::from(self.0.try_clone().ok()?).metadata().ok()?.modified().ok()?.elapsed().ok()
     }
 
     /// Name the device this folder is on.
