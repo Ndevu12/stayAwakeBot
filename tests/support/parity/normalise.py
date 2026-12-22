@@ -4,7 +4,8 @@ a row names."""
 # sandbox's temporary folder), dates (ISO-8601 text, and the value of any `at` or `*_at` key), and
 # a spinner's frames, keeping the line wipe each spinner ends with.
 # When a row asks: object ids, git's commit dates, a live board's frames that only its ticks draw (a
-# redraw that changes nothing, the all-done frame its close erases), a key's value, a pattern.
+# redraw that changes nothing, one erased while targets were still starting, the all-done frame its close
+# erases), a key's value, a pattern.
 import re
 
 ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?")
@@ -14,6 +15,8 @@ TEMPORARY_NAME = re.compile(r"(<root>/tmp/)[^/\s\"']+")
 RANDOM_NAME = re.compile(r"\btmp[a-z0-9_]{8}\b")
 SPINNER_FRAME = re.compile("\r\x1b\\[K[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] [^\r\n]*")
 UNCHANGED_REDRAWS = re.compile(r"(\x1b\[J[^\r\n]*(?:\r\n[^\r\n\x1b][^\r\n]*)*\r)(?:\x1b\[\d+A\1)+")
+ERASED_STARTING_FRAMES = re.compile(r"(?:[^\r\n]* repos — 0 done · \d+ running[^\r\n]*(?:\r\n  [^\r\n]*)*\r(?:\x1b\[\d+A)?\x1b\[J)+"
+                                    r"(?=[^\r\n]* repos — 0 done · \d+ running)")
 ERASED_ALL_DONE_FRAMES = re.compile(r"(?:[^\r\n]*?(\d+) repos — \1 done · 0 running[^\r\n]*\r\x1b\[J)+")
 SET_ASIDE = "<set aside>"
 
@@ -55,5 +58,6 @@ class Normaliser:
         for pattern in self.patterns:
             value = pattern.sub(SET_ASIDE, value)
         if self.board_ticks:
-            value = ERASED_ALL_DONE_FRAMES.sub("", UNCHANGED_REDRAWS.sub(r"\1", value))
+            value = ERASED_STARTING_FRAMES.sub("", UNCHANGED_REDRAWS.sub(r"\1", value))
+            value = ERASED_ALL_DONE_FRAMES.sub("", value)
         return value
