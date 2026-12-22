@@ -20,6 +20,7 @@ mod evil_merge;
 mod fix_checkout;
 mod held;
 mod opened;
+mod operator_checkout;
 mod origin_copies;
 mod prepare;
 mod recovery;
@@ -31,6 +32,7 @@ mod verdict_lines;
 
 pub use build::{FixParts, act_on};
 pub use opened::{OpenedFix, open_fix};
+pub use operator_checkout::clean_operator_checkout;
 pub use dependency_chooser::DependencyChooser;
 pub use discarded::{DiscardedBranches, OriginCopies, discard_fix_branches};
 pub use origin_copies::OriginRemoteCopies;

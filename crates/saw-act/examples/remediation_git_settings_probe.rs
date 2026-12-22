@@ -28,13 +28,11 @@ fn answer(request: &Json, every: &[Signature], matcher: &GitExecSurfaceMatcher) 
     let disk = LocalDisk::new(PathBuf::from(text(request, "home")));
     let findings: Vec<Finding> = request["findings"].as_array().map(|items| items.iter().map(|item| serde_json::from_value(item.clone()).unwrap()).collect()).unwrap_or_default();
     let taker = SettingsTaker { git: &git, pass: None, matcher, every_signature: every, disk: &disk, max_file_bytes: 2_000_000 };
-    match taker.take_out_payload_settings(Path::new(&text(request, "root")), &findings) {
-        Ok(removal) => json!({
-            "stripped": removal.stripped, "absent": removal.absent, "unread": removal.unread,
-            "left_reasons": removal.left_reasons, "left_paths": removal.left_paths, "confirmed_hook_left": removal.confirmed_hook_left,
-        }),
-        Err(error) => json!({"error": format!("{error:?}")}),
-    }
+    let removal = taker.take_out_payload_settings(Path::new(&text(request, "root")), &findings);
+    json!({
+        "stripped": removal.stripped, "absent": removal.absent, "unread": removal.unread,
+        "left_reasons": removal.left_reasons, "left_paths": removal.left_paths, "confirmed_hook_left": removal.confirmed_hook_left,
+    })
 }
 
 fn main() {
