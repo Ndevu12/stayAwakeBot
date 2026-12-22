@@ -7,7 +7,7 @@ use std::path::Path;
 
 use saw_model::finding::Finding;
 use saw_platform::os_text::os_text;
-use saw_platform::files::is_safe_write_target;
+use saw_platform::files::{is_reached_directly, is_safe_write_target};
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -160,7 +160,7 @@ fn erase_through(root: &Path, link: &Path, condemned: Option<Condemned<'_>>) -> 
 fn delete_stays_in(root: &Path, target: &Path) -> bool {
     let base = real_path(root);
     if target.is_symlink() {
-        return target.parent().is_some_and(|parent| real_path(parent).starts_with(&base));
+        return is_reached_directly(target, root);
     }
     is_safe_write_target(target, root) && real_path(target) != base
 }

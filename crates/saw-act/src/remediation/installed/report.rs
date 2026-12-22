@@ -18,6 +18,7 @@ pub struct Report {
     pub removed_strays: usize,
     pub removed_trees: usize,
     pub not_removed: Vec<PathBuf>,
+    pub behind_a_link: Vec<SurrogateText>,
     pub unreadable: Vec<PathBuf>,
     pub installed_tree_kept: Option<String>,
     pub installed_entries_kept: usize,
@@ -56,7 +57,7 @@ impl Report {
         if !self.removed_builds.is_empty() {
             bits.push(format!("removed {}", self.removed_builds.join(", ")));
         }
-        let left = [SurrogateText::from(self.kept_note()), self.asked_note(), self.builds_note(), self.survived_note()];
+        let left = [SurrogateText::from(self.kept_note()), self.asked_note(), self.builds_note(), self.survived_note(), self.linked_note()];
         let kept: Vec<SurrogateText> = left.into_iter().filter(|note| !note.view().is_empty()).collect();
         if bits.is_empty() {
             return joined(kept.iter().map(SurrogateText::view), "; ");
@@ -80,6 +81,11 @@ impl Report {
         let names: BTreeSet<SurrogateText> =
             self.not_removed.iter().chain(&self.unreadable).map(|path| path_text(path.file_name().unwrap_or_default().as_ref())).collect();
         prefixed("still there: ", &names.into_iter().collect::<Vec<_>>())
+    }
+
+    /// Name what a removal left behind a link, or nothing when there was none.
+    pub fn linked_note(&self) -> SurrogateText {
+        prefixed("left for you to check, because it is reached through a link: ", &sorted(&self.behind_a_link))
     }
 
     /// Name the keep entries that named nothing here, or nothing when every entry named something.
