@@ -166,10 +166,7 @@ fn checkout_answer(case: &Json, markers: &GitignoreMarkers) -> Json {
         remove_lockfiles: case["remove_lockfiles"].as_bool().unwrap_or(true),
         choose_dependencies: if case["choose"].is_null() { None } else { Some(&choose) },
     };
-    let answer = match clean_checkout(&live, &choices) {
-        Ok(done) => result_json(&done),
-        Err(error) => json!({"raised": error.to_string()}),
-    };
+    let answer = result_json(&clean_checkout(&live, &choices));
     scratch.release();
     answer
 }
