@@ -32,7 +32,7 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     let account = HookAccount::new(&git, needs.environment);
     let here = here(&git);
     let working_folder = std::env::current_dir()?;
-    let named_config = parsed.text("config").map(PathBuf::from);
+    let named_config = parsed.path("config").map(Path::to_path_buf);
     let mut configured = Vec::new();
     if let Some(policy) = named_config.as_deref().and_then(|config| named_policy(config, &working_folder, err)) {
         configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
@@ -46,7 +46,7 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
         here.iter().map(|root| path_text(root)).collect()
     };
     let named = repositories_named_by(&account, &patterns);
-    let config = named_config.as_ref().map(|config| tidy(working_folder.join(config)).display().to_string());
+    let config = named_config.as_ref().map(|config| tidy(working_folder.join(config)));
     let mut usable = || named_config.as_deref().is_some_and(|config| named_policy(config, &working_folder, err).is_some());
     let done = settle_hooks(&account, saw_executable(&account), config.clone(), &mut usable, &named.roots);
     let installed = HookAccount::new(&git, needs.environment);
@@ -79,7 +79,7 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
         writeln!(report, "{}", painted(headline, WARN))?;
     }
     if let Some(config) = &config {
-        writeln!(report, "  scanning with your config: {}", plain(&config.as_str().into(), 4096))?;
+        writeln!(report, "  scanning with your config: {}", plain(&path_text(config), 4096))?;
     }
     for line in missing.iter().chain(unnamed.iter()) {
         writeln!(report, "{}", painted(&format!("  {line}"), WARN))?;

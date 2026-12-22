@@ -8,12 +8,12 @@ pub fn command() -> Command {
     Command {
         name: "run",
         options: vec![
-            Opt::value(&["-c", "--config"], "config", None, ""),
+            Opt::value(&["-c", "--config"], "config", None, "").naming_a_path(),
             shared_options::stream(),
             shared_options::no_stream(),
             Opt::flag(&["--from-settings"], "from_settings", "").hidden(),
         ],
-        positionals: vec![Positional::new("event", Count::One), Positional::new("args", Count::Rest)],
+        positionals: vec![Positional::new("event", Count::One), Positional::new("args", Count::Rest).naming_paths()],
         ..Command::default()
     }
 }
