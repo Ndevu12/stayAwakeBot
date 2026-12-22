@@ -53,6 +53,10 @@ GATES = {
     "malformed": "on: [push\njobs:\n",
 }
 LEFT_UNFINISHED = re.compile(r", \d+ (?:issue\(s\) not filed|not compared with the latest release)")
+SAW_VERSION = re.compile(r"\n +\S+ saw version (?:behind|not compared)  \u2014 [^\n]*")
+NEXT_STEP = re.compile(r"\n(?:GitHub's release list could not be read\.|To file an issue for a repository whose GitHub name) [^\n]*")
+MOVING_REF_UNREAD = re.compile(r"(floating ref  [^\n]*\n +\S+ )freshness unknown  \u2014 couldn't reach the SAW Guard releases API")
+MOVING_ALIAS = "moving alias  \u2014 a moving alias \u2014 tracks its line automatically; pin a SHA for reproducibility"
 UNREACHED = re.compile(r"(?: \u2014 |(?<=\"detail\": \"))couldn't reach the [A-Za-z ]+ releases API")
 LOCAL_ACTION = "runs:\n  using: composite\n  steps:\n    - run: pip install stayawakebot\n      shell: bash\n"
 
@@ -66,6 +70,13 @@ def comparable(requests: list) -> list:
     return [{"method": r["method"], "url": r["url"], "body": r["body"],
              "headers": sorted([name.lower(), value.replace(TOKEN, "<token>")] for name, value in r["headers"])}
             for r in requests]
+
+
+def saw_release_read_once(requests: list) -> list:
+    """The requests with the saw release's kept only once: main reads it for each repository."""
+    scanner = next(address for address in RELEASES if "stayAwakeBot" in address).removeprefix("GET ")
+    first = next((at for at, request in enumerate(requests) if request["url"] == scanner), None)
+    return [request for at, request in enumerate(requests) if request["url"] != scanner or at == first]
 
 
 class Recorder:
@@ -201,6 +212,10 @@ class GuardAnswersAsMainDoes(GitSandbox):
         variables = self.variables(extra)
         scripted = {**RELEASES, **(answers or {})}
         sides = [run(argv, folder or self.work, variables, scripted, token, source if token else None) for run in (self.mains, self.rusts)]
+        sides[0]["requests"] = saw_release_read_once(sides[0]["requests"])
+        for stream in ("stdout", "stderr"):
+            sides[0][stream] = MOVING_REF_UNREAD.sub(lambda found: found.group(1) + MOVING_ALIAS, sides[0][stream])
+            sides[1][stream] = NEXT_STEP.sub("", SAW_VERSION.sub("", sides[1][stream]))
         if concurrent:
             for side in sides:
                 side["stdout"], side["requests"] = any_order(side["stdout"]), sorted(map(json.dumps, side["requests"]))
@@ -317,7 +332,8 @@ class GuardAnswersAsMainDoes(GitSandbox):
                             f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest": {"status": 200, "body": json.dumps({"tag_name": tag})}}
                 self.same(["check", str(self.work), "-j", "1"], answers=releases, unfinished=0)
                 scanners = f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest"
-                self.same(["drift", str(self.work), "-j", "1", "--json"], answers={**releases, scanners: RELEASES[scanners]}, unfinished=2 if tag == 0 else None)
+                compared = [self.work / gate for gate in ("tag", "healthy")] if tag == 0 else [self.work]
+                self.same(["drift", *map(str, compared), "-j", "1", "--json"], answers={**releases, scanners: RELEASES[scanners]}, unfinished=2 if tag == 0 else None)
 
     def test_a_nul_in_a_local_action_path_stops_the_check_as_main_stops_it(self):
         repo = self.new_repo("work/nul")

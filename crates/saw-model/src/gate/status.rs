@@ -122,24 +122,16 @@ impl GuardStatus {
         [&self.fresh, &self.scanner].into_iter().flatten().any(|grade| grade.state == FreshnessState::Unknown)
     }
 
-    /// Tell whether the gate passes verification: present, SHA-pinned, found current, delivering its
-    /// findings, and required wherever that could be read.
-    pub fn healthy(&self) -> bool {
-        if !self.present || !self.gate.as_ref().is_some_and(|gate| gate.pin == Pin::Sha) {
-            return false;
-        }
+    /// Tell whether something known is wrong with the gate: not SHA-pinned, outdated, losing its findings or not required.
+    pub fn needs_attention(&self) -> bool {
         let behind = |grade: &Option<Freshness>| grade.as_ref().is_some_and(|grade| grade.state == FreshnessState::Behind);
-        if behind(&self.fresh) || behind(&self.scanner) || self.not_compared() {
-            return false;
-        }
-        if let Some(config) = &self.config {
-            if !config.ignored_inputs.is_empty() || config.standing_write {
-                return false;
-            }
-            if config.reports_nothing && (config.report_only || self.required == Some(false)) {
-                return false;
-            }
-        }
-        self.required != Some(false)
+        let weakened = self.config.as_ref().is_some_and(|config| !config.ignored_inputs.is_empty() || config.standing_write || config.reports_nothing && config.report_only);
+        let pinned = self.gate.as_ref().is_some_and(|gate| gate.pin == Pin::Sha);
+        !pinned || behind(&self.fresh) || behind(&self.scanner) || weakened || self.required == Some(false)
+    }
+
+    /// Tell whether the gate passes verification: present, compared with the latest releases, and nothing known wrong with it.
+    pub fn healthy(&self) -> bool {
+        self.present && !self.needs_attention() && !self.not_compared()
     }
 }

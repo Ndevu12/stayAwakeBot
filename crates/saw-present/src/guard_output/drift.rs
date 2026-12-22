@@ -74,7 +74,10 @@ pub fn drift_board_tag(outcome: &DriftOutcome) -> (&'static str, &'static str) {
     (tag, if outcome.action == IssueAction::None { outcome.state.as_str() } else { outcome.action.as_str() })
 }
 
-/// Write the line that closes a drift run, counting what it found and did.
+/// What to do about an issue that has no GitHub repository to be filed in.
+const FILE_IT_BY_NAME: &str = "To file an issue for a repository whose GitHub name is not known, run `saw guard drift --repo OWNER/NAME`.";
+
+/// Write the lines that close a drift run, counting what it found and did.
 pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
     let count = |held: &dyn Fn(&DriftOutcome) -> bool| outcomes.iter().filter(|outcome| held(outcome)).count();
     let unprotected = count(&|outcome| matches!(outcome.state, DriftState::NoGate | DriftState::NoCi));
@@ -87,7 +90,8 @@ pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
         (count(&|outcome| outcome.state == DriftState::Error), ", {} errored"),
     ];
     let tail: String = parts.iter().filter(|(counted, _)| *counted > 0).map(|(counted, words)| words.replace("{}", &counted.to_string())).collect();
-    format!("\nChecked {} {}: {unprotected} UNPROTECTED{tail}.", outcomes.len(), plural(outcomes.len()))
+    let next = if outcomes.iter().any(DriftOutcome::has_nowhere_to_file) { format!("\n{FILE_IT_BY_NAME}") } else { String::new() };
+    format!("\nChecked {} {}: {unprotected} UNPROTECTED{tail}.{next}", outcomes.len(), plural(outcomes.len()))
 }
 
 /// Write the `guard-drift` JSON document of every repository's outcome, indented, with its newline.

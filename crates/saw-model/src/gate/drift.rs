@@ -111,9 +111,14 @@ impl DriftOutcome {
         }
     }
 
+    /// Tell whether the repository needs an issue and names no GitHub repository to file it in.
+    pub fn has_nowhere_to_file(&self) -> bool {
+        self.state.deficient() && self.action == IssueAction::None
+    }
+
     /// Tell whether the issue the repository needs changed was not.
     pub fn issue_left_undone(&self) -> bool {
-        self.action == IssueAction::Failed || (self.state.deficient() && self.action == IssueAction::None)
+        self.action == IssueAction::Failed || self.has_nowhere_to_file()
     }
 
     /// Tell whether the repository could not be checked or its issue could not be changed.

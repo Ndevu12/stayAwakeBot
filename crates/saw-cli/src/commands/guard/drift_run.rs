@@ -10,7 +10,7 @@ use saw_git::Git;
 use saw_model::gate::{DriftOutcome, DriftState, GuardStatus};
 use saw_platform::env::Environment;
 use saw_platform::network::github::sign_in::no_credential_hint;
-use saw_present::guard_output::{drift_board_tag, drift_document, drift_summary, plural, render_drift};
+use saw_present::guard_output::{drift_board_tag, drift_document, drift_summary, plural, render_drift, RELEASE_UNREAD};
 use saw_ui::live_output::Typewriter;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -70,7 +70,7 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
     let render = |outcome: &DriftOutcome| SurrogateText::from(render_drift(outcome, colour));
     let tag = |outcome: &DriftOutcome| drift_board_tag(outcome).0;
     let dead = |label: &str, why: String| DriftOutcome::untouched(label, DriftState::Error, &format!("drift check failed \u{2014} {why}"));
-    let outcomes = if remote_asked(parsed) {
+    let (outcomes, latest) = if remote_asked(parsed) {
         if !slugs_valid(parsed, streams.report)? {
             return Ok(REFUSED);
         }
@@ -95,7 +95,7 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
             drifting.drifted(|reading| check_remote(slug, "main", reading), slug, slug, repository)
         };
         let operation = Operation { items: &slugs, labels: &slugs, work: &work, dead: &dead, render: &render, tag: &tag };
-        swept(&operation, shape, &mut streams)?
+        (swept(&operation, shape, &mut streams)?, latest)
     } else {
         let asked = asking(needs)?;
         let (repos, labels): (Vec<PathBuf>, Vec<String>) = match local_targets(parsed, needs, &policy, &asked.git, "drift", &mut streams)? {
@@ -121,8 +121,12 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
             drifting.drifted(|reading| check_local(repo, reading), &repo.to_string_lossy(), &target, repository)
         };
         let operation = Operation { items: &repos, labels: &labels, work: &work, dead: &dead, render: &render, tag: &tag };
-        swept(&operation, shape, &mut streams)?
+        (swept(&operation, shape, &mut streams)?, latest)
     };
-    Typewriter::new(&mut *streams.report, live).line(&drift_summary(&outcomes))?;
+    let mut closing = Typewriter::new(&mut *streams.report, live);
+    closing.line(&drift_summary(&outcomes))?;
+    if latest.unread() && outcomes.iter().any(|outcome| outcome.state == DriftState::Unknown) {
+        closing.line(RELEASE_UNREAD)?;
+    }
     finished(&outcomes, json, out)
 }
