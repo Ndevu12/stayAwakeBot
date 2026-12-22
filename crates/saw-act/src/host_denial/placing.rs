@@ -1,9 +1,8 @@
 //! Places the denial at a location: creates and locks an empty folder, or moves what is there aside
 //! first, and deletes a known worm's staging kit met there.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io;
-use std::os::fd::OwnedFd;
 use std::path::Path;
 
 use saw_model::host_denials::{DenialOutcome, DenialState, HELD_ASIDE_MARK, KitRemoval, REMOVING_MARK};
@@ -111,13 +110,13 @@ impl DenialActs<'_> {
             }
             None => {}
         }
-        let made = if found.is_none() { hold_entry(path, true).ok().map(std::os::fd::OwnedFd::from) } else { None };
+        let made = if found.is_none() { hold_entry(path, true).ok().map(File::from) } else { None };
         self.seal(path, made.as_ref(), may_move)
     }
 
     /// Make the empty folder read-only and lock it, handing back what this run changed when either
     /// fails.
-    fn seal(&self, path: &Path, made: Option<&OwnedFd>, may_move: bool) -> Result<DenialOutcome, PassStopped> {
+    fn seal(&self, path: &Path, made: Option<&File>, may_move: bool) -> Result<DenialOutcome, PassStopped> {
         let owner_before = owner_of(path).ok();
         if close_to_writes(path).is_err() || (self.privileged() && give_to_root(path).is_err()) {
             return Ok(self.hand_back_what_was_made(path, owner_before, "could not be written", made).0);

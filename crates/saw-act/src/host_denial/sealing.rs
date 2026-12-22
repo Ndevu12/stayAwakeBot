@@ -1,13 +1,12 @@
 //! Locks an empty folder and hands back what a failed lock changed, each step read back.
 
-use std::fs;
-use std::os::fd::OwnedFd;
-use std::os::unix::fs::MetadataExt;
+use std::fs::{self, File};
 use std::path::Path;
 
 use saw_model::host_denials::{DenialOutcome, DenialState};
+use saw_platform::files::sighting::{FOLDER, sighted, sighted_open};
 use saw_platform::host_denial::{Holder, clear_immutable_with, empty_folder, held_by_with, immutable_with, set_immutable_with};
-use saw_platform::sandbox::write::{give_to, give_to_root, open_to_its_owner, owner_of, reachable_by};
+use saw_platform::sandbox::write::{Account, give_to, give_to_root, open_to_its_owner, owner_of, reachable_by};
 
 use super::DenialActs;
 
@@ -66,7 +65,7 @@ impl DenialActs<'_> {
         DenialOutcome::new(path, DenialState::Enforcing, ROOT_DETAIL)
     }
 
-    fn lock_back_over_nothing(&self, path: &Path, owner: Option<u32>, failure: &str) -> DenialOutcome {
+    fn lock_back_over_nothing(&self, path: &Path, owner: Option<Account>, failure: &str) -> DenialOutcome {
         if self.sealed_over_nothing(path) { unknown(path, failure) } else { self.hand_back(path, owner, None) }
     }
 
@@ -83,11 +82,11 @@ impl DenialActs<'_> {
     }
 
     /// Undo what this run changed at a path and report the state read back afterwards.
-    pub(super) fn hand_back(&self, path: &Path, owner: Option<u32>, failure: Option<&str>) -> DenialOutcome {
+    pub(super) fn hand_back(&self, path: &Path, owner: Option<Account>, failure: Option<&str>) -> DenialOutcome {
         if open_to_its_owner(path).is_ok()
-            && let Some(owner) = owner
+            && let Some(owner) = &owner
         {
-            let _ = give_to(path, &owner);
+            let _ = give_to(path, owner);
         }
         let (locked, empty) = (self.immutable(path), empty_folder(path));
         if let Some(failure) = failure
@@ -109,7 +108,7 @@ impl DenialActs<'_> {
 
     /// Hand back as `hand_back` does, then remove the folder this run created while it is still that
     /// folder and empty, telling whether it was removed.
-    pub(super) fn hand_back_what_was_made(&self, path: &Path, owner: Option<u32>, failure: &str, made: Option<&OwnedFd>) -> (DenialOutcome, bool) {
+    pub(super) fn hand_back_what_was_made(&self, path: &Path, owner: Option<Account>, failure: &str, made: Option<&File>) -> (DenialOutcome, bool) {
         let handed = self.hand_back(path, owner, Some(failure));
         match made {
             Some(made) if handed.state == DenialState::Unknown && self.remove_what_was_made(path, made) => {
@@ -121,10 +120,9 @@ impl DenialActs<'_> {
 
     /// Remove the folder this run created, held open by `made`, when it is that folder, unlocked and
     /// empty, telling whether it is gone.
-    fn remove_what_was_made(&self, path: &Path, made: &OwnedFd) -> bool {
-        let Ok(here) = fs::symlink_metadata(path) else { return false };
-        let Ok(held) = made.try_clone().map(fs::File::from).and_then(|file| file.metadata()) else { return false };
-        if here.file_type().is_symlink() || !here.is_dir() || (here.dev(), here.ino()) != (held.dev(), held.ino()) {
+    fn remove_what_was_made(&self, path: &Path, made: &File) -> bool {
+        let (Ok(here), Ok(held)) = (sighted(path), sighted_open(made)) else { return false };
+        if here.kind != FOLDER || here.id != held.id {
             return false;
         }
         if self.immutable(path) || !empty_folder(path) {
