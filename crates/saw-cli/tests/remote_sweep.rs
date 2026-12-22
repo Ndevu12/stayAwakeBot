@@ -12,14 +12,18 @@ use std::cell::RefCell;
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use saw_act::remediator::{FixVerdict, Grade, Progress};
 use saw_cli::commands::discard::discard_remote;
-use saw_cli::commands::fix::fix_remote;
+use saw_cli::commands::fix::{RemoteFixWorkers, fix_remote};
 use saw_cli::commands::remote_sweep::SweepReach;
 use saw_cli::commands::remote_targets::NamedOnLine;
 use saw_engine::policy::GithubAccounts;
+use saw_git::remote::GitRunner;
 use saw_git::{Folders, Git};
+use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::network::github::sign_in::{SignIn, TokenSource};
 use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{NetworkError, Request, Response};
@@ -52,6 +56,12 @@ impl Served {
         env.insert(OsString::from("HTTPS_PROXY"), OsString::from("http://127.0.0.1:9"));
         let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
         Served { isolated, git: Git::new(folders, env), served }
+    }
+
+    /// A git of its own for one worker, reaching GitHub the same way.
+    fn worker_git(&self) -> Git {
+        let folders = Folders { empty_hooks: self.isolated.folder("saw/hooks").unwrap(), neutral: self.isolated.folder("saw/neutral/dir").unwrap() };
+        Git::new(folders, self.git.inherited.clone())
     }
 
     fn git(&self, repo: &Path, args: &[&str]) -> String {
@@ -214,7 +224,7 @@ fn a_fix_sweep_opens_each_clone_it_could_make_and_sends_the_rest_for_review() {
         Opened(format!("{slug}: opened PR #7"))
     };
     let lines = Lines::default();
-    let done = swept(&served, sign_in_accepted(), &accounts(&[]), |reach, err| fix_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, &submit, &lines, 1, false, err).unwrap());
+    let done = swept(&served, sign_in_accepted(), &accounts(&[]), |reach, err| fix_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, &submit, &Meeting::waiting(&served, Duration::ZERO), &lines, 1, false, err).unwrap());
     let summaries: Vec<&str> = done.outcomes.iter().map(|outcome| outcome.summary.as_str()).collect();
     assert_eq!(summaries, ["your-org/not-served: clone failed (check token access)", "your-org/your-repo: opened PR #7"]);
     assert_eq!(done.outcomes.iter().map(|outcome| outcome.grade).collect::<Vec<_>>(), [Grade::NeedsReview, Grade::Done]);
@@ -229,4 +239,78 @@ fn a_fix_sweep_opens_each_clone_it_could_make_and_sends_the_rest_for_review() {
     assert_eq!(handed.len(), 1);
     assert_eq!((handed[0].1.as_str(), handed[0].2.as_deref(), handed[0].3), (SLUG, Some(TOKEN), true));
     assert!(!handed[0].0.exists(), "the clone is released once its fix is done");
+}
+
+/// Opens each fix once another repository is in progress too, up to `wait`, each worker cloning with a git of its own.
+struct Meeting<'a> {
+    served: &'a Served,
+    in_progress: AtomicUsize,
+    most_at_once: AtomicUsize,
+    wait: Duration,
+}
+
+impl<'a> Meeting<'a> {
+    fn waiting(served: &'a Served, wait: Duration) -> Meeting<'a> {
+        Meeting { served, in_progress: AtomicUsize::new(0), most_at_once: AtomicUsize::new(0), wait }
+    }
+
+    fn open(&self, slug: &str) -> Opened {
+        let now = self.in_progress.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most_at_once.fetch_max(now, Ordering::SeqCst);
+        let until = Instant::now() + self.wait;
+        while self.most_at_once.load(Ordering::SeqCst) < 2 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        if slug != SLUG {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.in_progress.fetch_sub(1, Ordering::SeqCst);
+        Opened(format!("{slug}: opened PR #7"))
+    }
+}
+
+impl RemoteFixWorkers for Meeting<'_> {
+    type Verdict = Opened;
+    type Worker = Git;
+
+    fn worker(&self) -> Result<Git, String> {
+        Ok(self.served.worker_git())
+    }
+
+    fn cloning<'w>(&'w self, git: &'w Git) -> (&'w dyn GitRunner, &'w Scratch) {
+        (git, self.served.isolated.sandbox().scratch())
+    }
+
+    fn submit(&self, _git: &Git, clone: &Path, slug: &str, _token: Option<&str>) -> Result<Opened, String> {
+        assert!(clone.join("index.js").is_file());
+        Ok(self.open(slug))
+    }
+}
+
+/// Sweep two served repositories on `workers`, giving how many were in progress at once and the outcomes' summaries.
+fn met(name: &str, workers: usize, wait: Duration) -> (usize, Vec<String>) {
+    let served = Served::new(name);
+    served.serve(SLUG, &[]);
+    served.serve("your-org/other-repo", &[]);
+    let slugs = [SLUG.to_string(), "your-org/other-repo".to_string()];
+    let meeting = Meeting::waiting(&served, wait);
+    let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| meeting.open(slug);
+    let done = swept(&served, sign_in_accepted(), &accounts(&[]), |reach, err| {
+        fix_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, &submit, &meeting, &Lines::default(), workers, false, err).unwrap()
+    });
+    (meeting.most_at_once.load(Ordering::SeqCst), done.outcomes.iter().map(|outcome| outcome.summary.clone()).collect())
+}
+
+#[test]
+fn two_workers_clone_and_open_two_repositories_at_once_reported_in_the_sweeps_order() {
+    let (most_at_once, summaries) = met("sweep-two-workers", 2, Duration::from_secs(10));
+    assert_eq!(most_at_once, 2);
+    assert_eq!(summaries, ["your-org/other-repo: opened PR #7", "your-org/your-repo: opened PR #7"]);
+}
+
+#[test]
+fn one_worker_clones_and_opens_one_repository_at_a_time() {
+    let (most_at_once, summaries) = met("sweep-one-worker", 1, Duration::from_millis(20));
+    assert_eq!(most_at_once, 1);
+    assert_eq!(summaries, ["your-org/other-repo: opened PR #7", "your-org/your-repo: opened PR #7"]);
 }

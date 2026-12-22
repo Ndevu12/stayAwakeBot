@@ -12,7 +12,7 @@ use saw_act::remediation::git_settings::SettingsRemoval;
 use saw_act::remediation::live::{CheckoutChoices, CheckoutRead, CheckoutResult, CheckoutScan, LiveCheckout, clean_checkout};
 use saw_act::remediation::oracle::{ContentJudge, SCAN_ERROR};
 use saw_act::remediation::preserve::Checkout;
-use saw_act::remediator::{FixOutcome, FixServices, FixVerdict, Grade, Progress, discard_local, fix_local, fix_status, fix_tag, fix_tally};
+use saw_act::remediator::{FixOnWorkers, FixOutcome, FixServices, FixVerdict, FixWorkers, Grade, Progress, discard_local, fix_local, fix_status, fix_tag, fix_tally};
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::files::path_of_text;
@@ -213,6 +213,13 @@ impl ScriptedServices<'_> {
     }
 }
 
+impl<'j> FixOnWorkers for ScriptedServices<'j> {
+    type Workers<'w> = &'w ScriptedServices<'j> where Self: 'w;
+    fn workers(&self) -> &ScriptedServices<'j> {
+        self
+    }
+}
+
 impl FixServices for ScriptedServices<'_> {
     type Verdict = Scripted;
     fn home(&self) -> PathBuf {
@@ -260,6 +267,23 @@ impl FixServices for ScriptedServices<'_> {
     }
     fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String> {
         self.said("pr_discards", repo).map(|said| format!("{said} with {}", token.unwrap_or("none")))
+    }
+}
+
+impl FixWorkers for &ScriptedServices<'_> {
+    type Verdict = Scripted;
+    type Worker = ();
+    fn worker(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn act_token(&self, token: Option<&str>, source: Option<&str>, repo: &Path) -> (Option<String>, Option<String>) {
+        FixServices::act_token(*self, token, source, repo)
+    }
+    fn prepare_fix(&self, _worker: &mut (), repo: &Path, base: Option<&str>) -> Result<Option<Scripted>, String> {
+        FixServices::prepare_fix(*self, repo, base, false, false)
+    }
+    fn submit_fix_pr(&self, _worker: &mut (), repo: &Path, token: Option<&str>, base: Option<&str>) -> Result<Option<Scripted>, String> {
+        FixServices::submit_fix_pr(*self, repo, token, base, false, false)
     }
 }
 

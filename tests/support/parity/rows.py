@@ -13,7 +13,7 @@ rows in the format below."""
 #   compare: [output, stderr, exit, folder, home, origin, "records:<glob>", "no-records:<glob>"]   # default: output, stderr, exit
 #   # records:<glob>: the records main writes, compared.
 #   # no-records:<glob>: neither side writes one.
-#   normalise: [object_ids, commit_dates, "key:<name>", "pattern:<regex>"]
+#   normalise: [object_ids, commit_dates, board_ticks, "key:<name>", "pattern:<regex>"]
 #
 # A file maps a name to text, to bytes or to {content, mode} or {link}. In names, contents and argv,
 # `!bytes "caf\xe9"` gives the bytes of each character's code point, and `!!binary` reads base64.
@@ -36,7 +36,7 @@ FOLDER_KEYS = frozenset({"files", "repository"})
 FILE_KEYS = frozenset({"content", "mode", "link"})
 COMPARED = frozenset({"output", "stderr", "exit", "folder", "home", "origin"})
 COMPARED_BY_PREFIX = ("records:", "no-records:")
-SET_ASIDE = frozenset({"object_ids", "commit_dates"})
+SET_ASIDE = frozenset({"object_ids", "commit_dates", "board_ticks"})
 SET_ASIDE_BY_PREFIX = ("key:", "pattern:")
 PLATFORMS = frozenset({"linux", "macos", "windows"})
 DEFAULT_COMPARE = ("output", "stderr", "exit")

@@ -3,7 +3,8 @@ a row names."""
 # Always: the sandbox root, random temporary names (`tmp` and 8 characters, and the first name in the
 # sandbox's temporary folder), dates (ISO-8601 text, and the value of any `at` or `*_at` key), and
 # a spinner's frames, keeping the line wipe each spinner ends with.
-# When a row asks: object ids, git's commit dates, a key's value, a pattern.
+# When a row asks: object ids, git's commit dates, a live board's frames that only its ticks draw (a
+# redraw that changes nothing, the all-done frame its close erases), a key's value, a pattern.
 import re
 
 ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?")
@@ -12,6 +13,8 @@ COMMIT_DATE = re.compile(r"\b\d{9,10} [+-]\d{4}\b")
 TEMPORARY_NAME = re.compile(r"(<root>/tmp/)[^/\s\"']+")
 RANDOM_NAME = re.compile(r"\btmp[a-z0-9_]{8}\b")
 SPINNER_FRAME = re.compile("\r\x1b\\[K[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] [^\r\n]*")
+UNCHANGED_REDRAWS = re.compile(r"(\x1b\[J[^\r\n]*(?:\r\n[^\r\n\x1b][^\r\n]*)*\r)(?:\x1b\[\d+A\1)+")
+ERASED_ALL_DONE_FRAMES = re.compile(r"(?:[^\r\n]*?(\d+) repos — \1 done · 0 running[^\r\n]*\r\x1b\[J)+")
 SET_ASIDE = "<set aside>"
 
 
@@ -22,6 +25,7 @@ class Normaliser:
         self.roots = sorted({str(root), str(root.resolve())}, key=len, reverse=True)
         self.object_ids = "object_ids" in names
         self.commit_dates = "commit_dates" in names
+        self.board_ticks = "board_ticks" in names
         self.keys = {name.split(":", 1)[1] for name in names if name.startswith("key:")}
         self.patterns = [re.compile(name.split(":", 1)[1]) for name in names if name.startswith("pattern:")]
 
@@ -50,4 +54,6 @@ class Normaliser:
             value = COMMIT_DATE.sub("<when>", value)
         for pattern in self.patterns:
             value = pattern.sub(SET_ASIDE, value)
+        if self.board_ticks:
+            value = ERASED_ALL_DONE_FRAMES.sub("", UNCHANGED_REDRAWS.sub(r"\1", value))
         return value

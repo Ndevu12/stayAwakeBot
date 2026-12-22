@@ -1,16 +1,13 @@
 //! Runs `saw fix` on local repositories or across GitHub ones: the policy, each repository's fix prepared and judged through the engine's own scan, the closing tally and the document `--json` asks for.
 
-use std::collections::BTreeSet;
 use std::cell::RefCell;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_engine::examiner::checkout::kept_copies::proven;
-use saw_git::repository_queries::RepositoryQueries;
-use saw_act::fix::arrival_questions::Asking;
-use saw_act::fix::{DependencyChooser, EngineReads, FixEngine, FixParts, remediation_record};
+use std::sync::Mutex;
+
+use saw_act::fix::remediation_record;
 use saw_act::remediator::{FixStatus, fix_local, fix_status, fix_tally};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
@@ -18,6 +15,7 @@ use saw_engine::scan::ScanSession;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
+use saw_platform::workers::resolve_jobs;
 use saw_utils::json::writing::{Style, to_string};
 use saw_utils::local_time::Now;
 use serde_json::json;
@@ -34,7 +32,8 @@ use super::json_questions::JsonQuestions;
 use super::terminal_questions::TerminalQuestions;
 use super::pull_request::submitted;
 use super::remote::fix_remote;
-use super::services::{ErrorLines, LocalFix, header};
+use super::kit::FixKit;
+use super::services::{ErrorLines, LocalFix, WorkerSource, header};
 use crate::arguments::Parsed;
 use crate::commands::remote_sweep::SweepReach;
 use crate::commands::remote_targets::NamedOnLine;
@@ -86,38 +85,12 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     }
     let Some(policy) = resolution.policy else { return Ok(REFUSED) };
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, Deadline::none(), Arc::clone(&needs.auditors))?;
-    let run = session.local_run(&policy, false);
-    let engine = FixEngine::open(&session, &policy).map_err(io::Error::other)?;
-    let options = policy.options();
-    let keep: Vec<SurrogateText> = options.keep_dirs.iter().map(SurrogateText::from).collect();
-    let exclude_dirs: BTreeSet<String> = options.exclude_dirs.clone();
-    let reads = EngineReads { run: &run };
+    let kit = FixKit::open(&session, &policy).map_err(io::Error::other)?;
     let stamp = saw_utils::local_time::iso_text(&needs.now).chars().take(19).collect::<String>().replace([':', 'T'], "-");
-    let max_file_bytes = u64::try_from(options.max_file_bytes).unwrap_or(0);
-    let settings = engine.settings.taker(session.git(), max_file_bytes);
-    let chooser = DependencyChooser::default();
     let questions = asking(parsed.text("ask") == Some("jsonl"), remote, needs.environment).map(RefCell::new);
-    let resolver: Option<Asking<'_>> = questions.as_ref().map(|questions| questions as Asking<'_>);
-    let parts = FixParts {
-        git: session.git(),
-        scratch: session.scratch(),
-        reads: &reads,
-        judge: &engine.judge,
-        markers: &engine.markers,
-        fingerprints: &engine.fingerprints,
-        exclude_dirs: &exclude_dirs,
-        keep: &keep,
-        max_file_bytes,
-        environment: needs.environment,
-        stamp: &stamp,
-        settings: &settings,
-        chooser: &chooser,
-        resolver,
-        proven_copies: &|root| proven(&RepositoryQueries::new(session.git(), None, root), root),
-    };
-    let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     eprintln!("{}", if amending { amend_header(&needs.now) } else { header(&needs.now) });
     eprintln!();
+    let workers = resolve_jobs(jobs_asked(parsed).map(|count| i64::try_from(count).unwrap_or(i64::MAX)), usize::MAX);
     let asked = LiveOutputAsked { on: false, off: parsed.flag("no_stream") };
     let on_a_terminal = io::stderr().is_terminal();
     let environment = needs.environment.clone();
@@ -126,28 +99,32 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         colour: supports_color(needs.environment, on_a_terminal),
         width: std::sync::Arc::new(move || columns(&environment)),
     };
+    let workers_build_from = WorkerSource { environment: needs.environment, bytes: policy.bytes(), now: needs.now, auditors: &needs.auditors, stamp: &stamp };
+    let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     if amending {
-        let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
-        let closed = amend_named(&services, &lines, &positionals[1..], parsed.flag("remote"), HOST_NOTE, needs.now);
+        let closed = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
+            let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
+            amend_named(&services, &lines, &positionals[1..], parsed.flag("remote"), HOST_NOTE, needs.now)
+        });
         for reason in session.release() {
             eprintln!("saw: left behind {reason}");
         }
         return Ok(closed);
     }
-    let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
-    let outcomes = if remote {
-        let entries = process_environment();
-        let transport = |request: &Request| network::fetch(request, &entries);
-        let sign_in = github_sign_in(needs.environment, &transport, needs.now);
-        let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
-        let named = NamedOnLine { slugs: &positionals, users: parsed.list("user"), orgs: parsed.list("org") };
-        let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
-        let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, &parts, clone, slug, token, None, spin);
-        fix_remote(&reach, &named, &submit, &lines, workers, attended, &mut io::stderr())?
-    } else {
-        let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
-        fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, resolver.is_some())
-    };
+    let outcomes = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
+        if remote {
+            let entries = process_environment();
+            let transport = |request: &Request| network::fetch(request, &entries);
+            let sign_in = github_sign_in(needs.environment, &transport, needs.now);
+            let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
+            let named = NamedOnLine { slugs: &positionals, users: parsed.list("user"), orgs: parsed.list("org") };
+            let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
+            let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, parts, clone, slug, token, None, spin);
+            return fix_remote(&reach, &named, &submit, &workers_build_from, &lines, workers, attended, &mut io::stderr());
+        }
+        let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
+        Ok(fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, questions.is_some()))
+    })?;
     if parsed.flag("json") {
         let made: Vec<serde_json::Value> = questions.as_ref().filter(|_| outcomes.len() == 1).map(|questions| questions.borrow().made().to_vec()).unwrap_or_default();
         let results: Vec<serde_json::Value> = outcomes.iter().map(|outcome| remediation_record(&outcome.repository, outcome.verdict.as_ref(), &made)).collect();

@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 
 use saw_act::remediator::{FixVerdict, Grade, Progress};
 use saw_cli::commands::discard::discard_remote;
-use saw_cli::commands::fix::fix_remote;
+use saw_cli::commands::fix::{RemoteFixWorkers, fix_remote};
 use saw_cli::commands::remote_sweep::SweepReach;
 use saw_cli::commands::remote_targets::NamedOnLine;
 use saw_engine::policy::GithubAccounts;
+use saw_git::remote::GitRunner;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
 use saw_platform::network::github::API;
@@ -22,6 +23,26 @@ use saw_platform::sandbox::scratch::Scratch;
 use serde_json::{Value, json};
 
 /// The verdict the probe gives for each clone it is handed.
+/// What a sweep on several workers clones with and opens: the probe's git and folder, each fix answered as submitted.
+struct ProbeWorkers<'a> {
+    git: &'a Git,
+    scratch: &'a Scratch,
+}
+
+impl RemoteFixWorkers for ProbeWorkers<'_> {
+    type Verdict = Submitted;
+    type Worker = ();
+    fn worker(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn cloning<'w>(&'w self, _worker: &'w ()) -> (&'w dyn GitRunner, &'w Scratch) {
+        (self.git, self.scratch)
+    }
+    fn submit(&self, _worker: &(), _clone: &Path, slug: &str, _token: Option<&str>) -> Result<Submitted, String> {
+        Ok(Submitted(format!("{slug}: submitted")))
+    }
+}
+
 struct Submitted(String);
 
 impl FixVerdict for Submitted {
@@ -97,7 +118,7 @@ fn swept(value: &Value) -> Value {
     let said = Said::default();
     let outcomes: Vec<String> = if value["command"] == "fix" {
         let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| Submitted(format!("{slug}: submitted"));
-        fix_remote(&reach, &named, &submit, &said, 1, false, &mut &said).unwrap().into_iter().map(|outcome| outcome.summary).collect()
+        fix_remote(&reach, &named, &submit, &ProbeWorkers { git: &git, scratch: &scratch }, &said, 1, false, &mut &said).unwrap().into_iter().map(|outcome| outcome.summary).collect()
     } else {
         discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), &mut &said).unwrap()
     };

@@ -58,7 +58,6 @@ pub fn amend_local<S: AmendServices>(services: &S, progress: &dyn Progress, path
             amend_outcome(|| services.amend_repository(repo, &labels[index], acting.as_deref(), identity_fallback.as_deref(), asking), &labels[index])
         },
         progress,
-        1,
     )
 }
 
