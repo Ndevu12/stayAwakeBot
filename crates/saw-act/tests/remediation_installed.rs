@@ -104,7 +104,9 @@ fn nothing_is_cleared_through_a_link_and_what_stays_there_is_named() {
     assert!(root.join(".git/refs/heads/cache").exists() && root.join("server/lib/cache/new.py").exists());
     assert!(root.join("server/lib/unplugged").is_symlink());
     assert!(!root.join("node_modules").exists() && !root.join("server/node_modules").exists());
-    assert_eq!((report.removed_trees, report.not_removed), (2, vec![root.join("server/.yarn/cache"), root.join("server/.yarn/unplugged"), root.join(".yarn/cache")]));
+    let left: Vec<SurrogateText> = keep(&["server/.yarn/cache", "server/.yarn/unplugged", ".yarn/cache"]);
+    assert_eq!((report.removed_trees, &report.not_removed, &report.behind_a_link), (2, &Vec::new(), &left));
+    assert!(report.note().with_surrogates_replaced().ends_with("left for you to check, because it is reached through a link: .yarn/cache, server/.yarn/cache, server/.yarn/unplugged"));
 }
 
 #[cfg(unix)]
@@ -118,5 +120,5 @@ fn a_cache_reached_through_a_link_goes_once_from_its_own_place() {
     std::os::unix::fs::symlink("../.yarn", root.join("app/.yarn")).unwrap();
     let report = remove_confirmed(&root, &[], false, None).unwrap();
     assert!(!root.join(".yarn/cache").exists());
-    assert_eq!((report.removed_trees, report.not_removed), (2, Vec::new()));
+    assert_eq!((report.removed_trees, report.not_removed, report.behind_a_link), (2, Vec::new(), Vec::new()));
 }

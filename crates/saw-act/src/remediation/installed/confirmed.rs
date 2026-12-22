@@ -8,7 +8,7 @@ use saw_engine::examiner::folder::Folder;
 use saw_engine::policy::ScanOptions;
 use saw_platform::env::{BUILDKITE, CIRCLECI, Environment, GITHUB_ACTIONS, GITLAB_CI, RUNNER_OS};
 use saw_platform::files::presence::is_link;
-use saw_platform::files::{is_safe_write_target, path_of_text, path_text};
+use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path_or_as_written;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -75,7 +75,10 @@ pub fn remove_confirmed(
             report.not_removed.push(path);
         }
     }
-    report.not_removed.retain(|path| still_there(path));
+    let left: Vec<PathBuf> = report.not_removed.drain(..).filter(|path| still_there(path)).collect();
+    let (stuck, linked): (Vec<PathBuf>, Vec<PathBuf>) = left.into_iter().partition(|path| is_reached_directly(path, root));
+    report.not_removed = stuck;
+    report.behind_a_link = linked.iter().map(|path| path_text(path.strip_prefix(root).unwrap_or(path))).collect();
     report.unreadable.extend(unreadable);
     for build in build_output_dirs(root, keep) {
         if remove_generated(&build, root, &[], keep, None, None)? {
