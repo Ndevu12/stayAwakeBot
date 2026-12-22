@@ -86,7 +86,16 @@ impl<'a> FixCheckout<'a> {
 
     /// The copy planned as its repository on the fix branch, its history, settings and kept copies read from the repository.
     pub fn planned(&self) -> PlannedTarget {
-        PlannedTarget::fix_copy(self.dir.clone(), self.repo.clone(), format!("refs/heads/{}", self.branch))
+        PlannedTarget::fix_copy(self.dir.clone(), self.repo.clone(), self.fix_branch())
+    }
+
+    /// Plan the copy to stand for the pushed fix branch, judged by the copy's own git settings and hooks.
+    pub fn planned_as_pushed(&self) -> PlannedTarget {
+        PlannedTarget::branch_copy(self.dir.clone(), self.repo.clone(), self.fix_branch())
+    }
+
+    fn fix_branch(&self) -> String {
+        format!("refs/heads/{}", self.branch)
     }
 
     /// The commit the fix branch points at.
