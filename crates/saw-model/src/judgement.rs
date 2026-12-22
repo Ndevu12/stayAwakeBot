@@ -43,6 +43,8 @@ pub struct Coverage {
     pub narrowed_to: Vec<String>,
     /// The commit a reading of only the later changes starts from, none for any other reading.
     pub changes_since: Option<String>,
+    /// The folders the reading left out by their names alone, each declared in a note.
+    pub left_out: Vec<String>,
 }
 
 impl Coverage {
@@ -51,10 +53,10 @@ impl Coverage {
         self.gaps.is_empty()
     }
 
-    /// Return whether the whole subject was read: nothing unread, nothing narrowed, and not only the
-    /// later changes.
+    /// Return whether the whole subject was read: nothing unread, nothing narrowed or left out by
+    /// name, and not only the later changes.
     pub fn reads_the_whole_subject(&self) -> bool {
-        self.is_complete() && self.narrowed_to.is_empty() && self.changes_since.is_none()
+        self.is_complete() && self.narrowed_to.is_empty() && self.left_out.is_empty() && self.changes_since.is_none()
     }
 }
 

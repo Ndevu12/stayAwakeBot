@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::advisory_database::AdvisoryDatabase;
 use super::build_identity::BuildIdentity;
-use super::{Policy, ScanOptions};
+use super::{COVERAGE_RULE, Policy, ScanOptions};
 use saw_utils::encodings::hex::lower_hex;
 
 /// The name of one policy under one build and one advisory database. Only
@@ -29,6 +29,7 @@ impl Policy {
         let Policy { config: _, options, jobs: _, requires_advisory_db, signatures, allowlist, configured_local_targets: _, github_accounts: _, reports_dir: _, bytes: _ } = self;
         let ScanOptions {
             exclude_dirs,
+            exclude_dirs_named,
             keep_dirs,
             max_file_bytes,
             remote_clone_depth,
@@ -56,6 +57,7 @@ impl Policy {
             ("build", Value::list(vec![Value::plain_text(build.commit()), Value::plain_text(build.target())])),
             ("advisory database", database),
             ("exclude_dirs", folders(exclude_dirs)),
+            ("coverage", Value::list(vec![Value::plain_text(COVERAGE_RULE), Value::Bool(*exclude_dirs_named)])),
             ("keep_dirs", folders(keep_dirs)),
             ("max_file_bytes", Value::Integer(*max_file_bytes)),
             ("remote_clone_depth", Value::Integer(*remote_clone_depth)),

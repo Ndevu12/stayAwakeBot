@@ -15,6 +15,8 @@ const BUILD_OUTPUT_FOLDERS: [&str; 4] = ["dist", "build", "out", ".next"];
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanOptions {
     pub exclude_dirs: BTreeSet<String>,
+    /// Whether `exclude_dirs` was named in place of the default list, by the config or a caller.
+    pub exclude_dirs_named: bool,
     pub keep_dirs: BTreeSet<String>,
     pub max_file_bytes: i64,
     pub remote_clone_depth: i64,
@@ -67,6 +69,7 @@ pub(super) fn scan_options(settings: Option<&Value>, switches: Switches) -> Resu
     exclude_dirs.remove(SAW_FOLDER);
     Ok(ScanOptions {
         exclude_dirs,
+        exclude_dirs_named: setting("exclude_dirs").is_some(),
         keep_dirs: folders("keep_dirs", &[])?,
         max_file_bytes: number("max_file_bytes", 2_000_000)?,
         remote_clone_depth: number("remote_clone_depth", 50)?,

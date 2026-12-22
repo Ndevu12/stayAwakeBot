@@ -36,7 +36,7 @@ impl Gaps {
         self.coverage_notes.borrow().clone()
     }
 
-    /// Return the names of the folders left out of the walk. Returns them sorted.
+    /// Return the names of the folders the walk left out by the folder names alone, sorted.
     pub fn left_out(&self) -> BTreeSet<String> {
         self.left_out.borrow().clone()
     }
@@ -85,7 +85,7 @@ impl Gaps {
         }
     }
 
-    /// Record the names of folders left out of the walk. Takes them.
+    /// Record the names of folders the walk left out by the folder names alone.
     pub(super) fn leave_out(&self, names: impl IntoIterator<Item = String>) {
         self.left_out.borrow_mut().extend(names);
     }

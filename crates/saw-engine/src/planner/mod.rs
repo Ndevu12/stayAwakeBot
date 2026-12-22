@@ -2,13 +2,13 @@
 //! globs of a request reach, and the scope each one answers about.
 
 mod bare_run;
+mod coverage;
 mod discovery;
 mod named;
 mod repository;
 mod resolve;
 mod target;
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use saw_git::{Git, Pass};
@@ -22,12 +22,12 @@ pub use resolve::LocalPlan;
 pub use target::{ChangesSince, PlannedTarget, RepositoryRevision, TargetKey, TargetKind};
 
 /// Plans the local targets of a request: asks git about folders, expands `~` to the home folder
-/// and leaves out the folder names a scan leaves out.
+/// and decides what the reading of each target covers.
 pub struct LocalPlanner<'a> {
     git: &'a Git,
     pass: Option<&'a Pass>,
     home: PathBuf,
-    left_out: BTreeSet<String>,
+    options: ScanOptions,
     deadline: Deadline,
 }
 
@@ -35,7 +35,7 @@ impl<'a> LocalPlanner<'a> {
     /// Build the planner. Takes the git to ask, the pass it asks within or none, the home folder `~`
     /// names and the scan's options. Returns the planner.
     pub fn new(git: &'a Git, pass: Option<&'a Pass>, home: PathBuf, options: &ScanOptions) -> LocalPlanner<'a> {
-        LocalPlanner { git, pass, home, left_out: options.exclude_dirs.clone(), deadline: Deadline::none() }
+        LocalPlanner { git, pass, home, options: options.clone(), deadline: Deadline::none() }
     }
 
     /// Stop the planner's folder walks at a deadline.
