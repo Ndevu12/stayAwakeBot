@@ -124,9 +124,20 @@ pub(super) fn is_a_marker(name: &OsStr) -> bool {
     name == RECORD || name == LOCK_FILE
 }
 
-/// Tell whether an old run folder holds nothing but a lock file and a record made here.
-fn is_an_old_remnant(run: &Folder, recorded_here: bool) -> bool {
-    let only_markers = run.names().is_ok_and(|names| names.iter().all(|name| name == LOCK_FILE || recorded_here && name == RECORD));
+/// Tell whether a name ends in the letters saw makes up for a run folder.
+fn ends_in_made_up_letters(name: &OsStr) -> bool {
+    let made_up = name.to_str().and_then(|text| text.rsplit_once('-')).map_or("", |(_, last)| last);
+    made_up.len() == super::NAME_LENGTH && made_up.bytes().all(|letter| super::NAME_LETTERS.contains(&letter))
+}
+
+/// Tell whether a record is whole, one a stopped run left half written being no JSON text.
+fn is_whole(record: &[u8]) -> bool {
+    std::str::from_utf8(record).is_ok_and(|text| loads(text).is_ok())
+}
+
+/// Tell whether an old run folder holds nothing but a lock file and a record that names no other run.
+fn is_an_old_remnant(run: &Folder, record_is_no_others: bool) -> bool {
+    let only_markers = run.names().is_ok_and(|names| names.iter().all(|name| name == LOCK_FILE || record_is_no_others && name == RECORD));
     only_markers && run.unchanged_for().is_some_and(|age| age > REMNANT_IS_LEFT)
 }
 
@@ -169,13 +180,14 @@ impl GoneRunSweep {
                 continue;
             }
             let record = run.read_regular_entry(OsStr::new(RECORD), MOST_RECORD_BYTES).ok().flatten().filter(|bytes| bytes.len() as u64 <= MOST_RECORD_BYTES);
-            let recorded_here = record.and_then(|bytes| recorded_owner(&bytes)) == Some((self.uid, self.machine.clone()));
+            let recorded_here = record.as_deref().and_then(recorded_owner) == Some((self.uid, self.machine.clone()));
+            let unfinished = record.is_some_and(|bytes| !is_whole(&bytes));
             let lock = match run.open_regular_file(OsStr::new(LOCK_FILE)) {
                 Ok(lock) if lock.try_lock().is_ok() => Some(lock),
                 Ok(_) => continue,
                 Err(_) => None,
             };
-            if !(recorded_here && lock.is_some() || is_an_old_remnant(&run, recorded_here)) {
+            if !(recorded_here && lock.is_some() || ends_in_made_up_letters(&name) && is_an_old_remnant(&run, recorded_here || unfinished)) {
                 continue;
             }
             if self.remove_all_but_markers(&run, device, &disk_path.join(&name)) && disk.remove_on_one_device(&name, device, &self.mounts, disk_path) {

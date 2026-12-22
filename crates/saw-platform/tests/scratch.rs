@@ -323,12 +323,16 @@ fn what_an_interrupted_removal_leaves_of_a_run_folder_is_removed_once_it_is_old(
     let uid = saw_platform::account::user_id();
     let here = record(100, uid, "machine-a");
     let elsewhere = record(100, uid, "machine-b");
-    let names: [(&str, &[(&str, &str)]); 5] = [
-        ("empty", &[]),
-        ("lock", &[(disk_runs::LOCK_FILE, "")]),
-        ("record", &[(RECORD, &here)]),
-        ("another-machine", &[(RECORD, &elsewhere)]),
-        ("holds-more", &[("notes.txt", "x")]),
+    let names: [(&str, &[(&str, &str)]); 9] = [
+        ("aaa_only_lock", &[(disk_runs::LOCK_FILE, "")]),
+        ("a-copy-record_1", &[(RECORD, &here)]),
+        ("empty_01", &[]),
+        ("unmarked", &[(disk_runs::LOCK_FILE, ""), (RECORD, "")]),
+        ("unwritte", &[(disk_runs::LOCK_FILE, ""), (RECORD, &here[..here.len() / 2])]),
+        ("another_", &[(RECORD, &elsewhere)]),
+        ("mains_01", &[(RECORD, r#"{"version": 1, "pid": 1, "uid": 1, "tmp_root": "/tmp"}"#)]),
+        ("holds_01", &[("notes.txt", "x")]),
+        ("my-own-notes", &[]),
     ];
     let folders: Vec<_> = names.iter().map(|(name, _)| disk.join(format!("{ROOT_PREFIX}{name}"))).collect();
     for (folder, (_, files)) in folders.iter().zip(names) {
@@ -339,7 +343,7 @@ fn what_an_interrupted_removal_leaves_of_a_run_folder_is_removed_once_it_is_old(
     for folder in &folders {
         fs::File::open(folder).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 60 * 60)).unwrap();
     }
-    assert_eq!(swept(&disk, uid), vec!["empty", "lock", "record"]);
+    assert_eq!(swept(&disk, uid), vec!["a-copy-record_1", "empty_01", "unmarked", "unwritte"]);
 }
 
 #[test]

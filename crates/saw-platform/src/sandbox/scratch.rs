@@ -66,15 +66,17 @@ pub fn temp_folder(env: &Environment) -> PathBuf {
         .unwrap_or_else(std::env::temp_dir)
 }
 
+const NAME_LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
+const NAME_LENGTH: usize = 8;
+
 fn random_name() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let mut hasher = RandomState::new().build_hasher();
     hasher.write_u64(COUNTER.fetch_add(1, Ordering::Relaxed));
     let mut bits = hasher.finish();
-    let letters = b"abcdefghijklmnopqrstuvwxyz0123456789_";
-    (0..8).map(|_| {
-        let c = letters[(bits % letters.len() as u64) as usize] as char;
-        bits /= letters.len() as u64;
+    (0..NAME_LENGTH).map(|_| {
+        let c = NAME_LETTERS[(bits % NAME_LETTERS.len() as u64) as usize] as char;
+        bits /= NAME_LETTERS.len() as u64;
         c
     }).collect()
 }
@@ -273,21 +275,25 @@ fn remove_area(area: &Area) -> String {
     }
     let Ok(found) = fs::symlink_metadata(&area.path) else { return String::new() };
     if found.is_dir() {
-        return remove_tree(&area.path);
+        return remove_with_markers_last(&area.path);
     }
     fs::remove_file(&area.path).err().map(|error| error.to_string()).unwrap_or_default()
 }
 
-/// Remove a run's folder, its record and lock file after everything else in it.
-fn drop_root(root: &Path) -> Vec<String> {
+/// Remove a folder, a run's record and lock file in it after everything else, giving an empty string or why it is not gone.
+fn remove_with_markers_last(folder: &Path) -> String {
     #[cfg(unix)]
-    for entry in fs::read_dir(root).into_iter().flatten().flatten().filter(|entry| !disk_runs::is_a_marker(&entry.file_name())) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten().filter(|entry| !disk_runs::is_a_marker(&entry.file_name())) {
         let why = remove_tree(&entry.path());
         if !why.is_empty() {
-            return vec![format!("the run directory at {}: {why}", root.display())];
+            return why;
         }
     }
-    let why = remove_tree(root);
+    remove_tree(folder)
+}
+
+fn drop_root(root: &Path) -> Vec<String> {
+    let why = remove_with_markers_last(root);
     if why.is_empty() { Vec::new() } else { vec![format!("the run directory at {}: {why}", root.display())] }
 }
 
