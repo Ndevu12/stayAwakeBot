@@ -140,3 +140,22 @@ fn a_branch_made_here_is_written_to_a_patch_and_pushed_over_ssh_where_https_is_r
         assert_eq!(github.order("owner/name").first(), Some(&expected), "{name}");
     }
 }
+
+#[test]
+fn a_refusal_over_https_is_given_when_ssh_never_reaches_the_repository() {
+    let isolated = Isolated::new("push-refused-over-https").unwrap();
+    let mut git = git_in(&isolated);
+    let (repo, bare, ids) = repos(&isolated, &git);
+    make(&git, &bare, &["branch", "fix", &ids[1]]);
+    make(&git, &repo, &["branch", "fix", &ids[0]]);
+    let stand_in = isolated.folder("bin").unwrap().join("ssh-stand-in");
+    let serves = fs::read_to_string(&stand_in).unwrap();
+    let no_key = "case \"$*\" in *github.com*) echo 'git@github.com: Permission denied (publickey).' >&2; exit 255;; esac\n";
+    fs::write(&stand_in, serves.replacen("#!/bin/sh\n", &format!("#!/bin/sh\n{no_key}"), 1)).unwrap();
+    let settings = isolated.folder("operator").unwrap().join("gitconfig");
+    fs::write(&settings, format!("[url \"ssh://example.invalid{}/\"]\n\tinsteadOf = https://github.com/\n", isolated.folder("remotes").unwrap().display())).unwrap();
+    git.inherited.insert("GIT_CONFIG_GLOBAL".into(), settings.into_os_string());
+    let said = publish_head(&git, isolated.sandbox().scratch(), &GithubCloner::new(&git, None), &repo, "owner/name", "fix", None).unwrap_err();
+    assert!(said.contains("[rejected]") && !said.contains("publickey"), "{said}");
+    assert_eq!(make(&git, &bare, &["rev-parse", "fix"]), ids[1]);
+}

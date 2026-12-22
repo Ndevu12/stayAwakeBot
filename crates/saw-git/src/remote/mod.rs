@@ -115,6 +115,14 @@ impl fmt::Debug for GithubCloner<'_> {
     }
 }
 
+/// What git writes when SSH ended with the repository unread.
+const UNREAD_OVER_SSH: &[u8] = b"read from remote repository";
+
+/// Tell whether a failed attempt reached the repository.
+fn reached_the_repository(done: &Finished) -> bool {
+    !done.stderr.windows(UNREAD_OVER_SSH.len()).any(|said| said == UNREAD_OVER_SSH)
+}
+
 impl<'a> GithubCloner<'a> {
     /// Make a cloner from what runs git and the token, none for an anonymous clone.
     pub fn new(runner: &'a dyn GitRunner, token: Option<GithubToken>) -> GithubCloner<'a> {
@@ -133,18 +141,21 @@ impl<'a> GithubCloner<'a> {
     }
 
     /// Run `attempt` over each transport in turn until one succeeds, remembering that transport.
-    /// Gives the first success, else the last answer, none when no attempt ran.
+    /// Gives the first success, else the last answer about the repository, none when no attempt ran.
     pub fn reach(&self, slug: &str, attempt: &mut dyn FnMut(&Reach<'_>) -> Option<Finished>) -> Option<Finished> {
-        let mut last = None;
+        let mut answer = None;
         for transport in self.order(slug) {
             let (url, env, settings) = self.transport_parts(transport, slug);
-            last = attempt(&Reach { url, env: &env, settings: settings.as_ref() });
-            if last.as_ref().is_some_and(Finished::succeeded) {
+            let said = attempt(&Reach { url, env: &env, settings: settings.as_ref() });
+            if said.as_ref().is_some_and(Finished::succeeded) {
                 self.reached.lock().expect("the transports are never poisoned").insert(slug.to_string(), transport);
-                return last;
+                return said;
+            }
+            if answer.is_none() || said.as_ref().is_some_and(reached_the_repository) {
+                answer = said;
             }
         }
-        last
+        answer
     }
 
     /// Clone a repository with its last commits into a folder of a saw run, over each transport in
