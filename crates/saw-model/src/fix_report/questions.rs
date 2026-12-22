@@ -101,7 +101,7 @@ impl DeliveryQuestion {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeliveryAnswer {
     pub action: String,
-    pub chosen: Vec<String>,
+    pub chosen: Vec<SurrogateText>,
 }
 
 impl Default for DeliveryAnswer {

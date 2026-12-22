@@ -19,7 +19,6 @@ use crate::remediation::changes::ROLLBACK_DIR;
 pub(super) const LINK: &str = "120000";
 /// The mode a submodule is stored under.
 pub(super) const SUBMODULE: &str = "160000";
-const NO_OBJECT: &str = "0000000000000000000000000000000000000000";
 
 /// Tell whether a stored path stays below a checkout and outside its git folder, under a name the system can hold.
 pub(super) fn stays_in_a_checkout(path: &SurrogateText) -> bool {
@@ -31,6 +30,12 @@ pub(super) fn stays_in_a_checkout(path: &SurrogateText) -> bool {
 /// The place of a stored path in a folder, None for a name no file can carry.
 pub(super) fn place_in(folder: &Path, path: &SurrogateText) -> Option<PathBuf> {
     path_of_text(path).map(|named| folder.join(named))
+}
+
+/// The name git stores a path below a folder under, None for a path elsewhere.
+pub(super) fn stored_name(folder: &Path, path: &Path) -> Option<SurrogateText> {
+    let name = os_text(path.strip_prefix(folder).ok()?.as_os_str());
+    Some(if cfg!(windows) { name.view().replace('\\', "/") } else { name })
 }
 
 /// Write one stored entry in its place, refusing a file whose name a link holds.
@@ -64,7 +69,7 @@ pub(super) fn changed_entries(git: &Git, repo: &Path, folder: &Path, stored: &En
         let Some((mode, object)) = listed.first().filter(|(mode, _)| mode != SUBMODULE) else { continue };
         let at = place_in(folder, path)?;
         if fs::symlink_metadata(&at).is_err() {
-            changed.push(index_entry("0", NO_OBJECT, path)?);
+            changed.push(index_entry("0", &"0".repeat(object.len()), path)?);
             continue;
         }
         let held = Held::read(&at)?;
@@ -122,9 +127,7 @@ fn names_below(top: &Path, folder: &Path, found: &mut Vec<SurrogateText>) {
     let Ok(listed) = fs::read_dir(folder) else { return };
     for item in listed.flatten() {
         let path = item.path();
-        let Ok(within) = path.strip_prefix(top) else { continue };
-        let name = os_text(within.as_os_str());
-        let name = if cfg!(windows) { name.view().replace('\\', "/") } else { name };
+        let Some(name) = stored_name(top, &path) else { continue };
         if name.view().is_one_of(&[".git", ROLLBACK_DIR]) {
             continue;
         }

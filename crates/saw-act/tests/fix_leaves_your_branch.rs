@@ -21,12 +21,17 @@ struct Place {
 
 impl Place {
     fn new(name: &str) -> Place {
+        Place::storing(name, "sha1")
+    }
+
+    /// Make a repository that names its objects with this hash.
+    fn storing(name: &str, hash: &str) -> Place {
         let isolated = Isolated::new(name).unwrap();
         let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
         let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
         let repo = isolated.folder("repo").unwrap();
         let place = Place { isolated, git, repo };
-        place.run(&["init", "-q", "-b", "main"]);
+        place.run(&["init", "-q", "-b", "main", "--object-format", hash]);
         for (key, value) in [("user.name", "T"), ("user.email", "t@t.test"), ("commit.gpgsign", "false")] {
             place.run(&["config", key, value]);
         }
@@ -133,6 +138,18 @@ fn a_base_that_reaches_outside_the_fixs_folder_is_refused_with_nothing_written()
 fn changes(place: &Place) -> Vec<String> {
     let listed = place.run(&["diff-tree", "-r", "--no-renames", "--name-status", "main", BRANCH]);
     listed.lines().map(|line| line.replace('\t', " ")).collect()
+}
+
+#[test]
+fn a_fix_removes_a_file_whatever_hash_names_the_objects() {
+    for hash in ["sha1", "sha256"] {
+        let place = Place::storing(&format!("fix-objects-{hash}"), hash);
+        let scratch = place.scratch();
+        let mut fix = place.open(&scratch).unwrap();
+        std::fs::remove_file(fix.dir.join("README.md")).unwrap();
+        assert!(fix.commit("clean"), "{hash}");
+        assert_eq!(changes(&place), ["D README.md"], "{hash}");
+    }
 }
 
 #[test]

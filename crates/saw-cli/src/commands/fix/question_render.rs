@@ -24,7 +24,7 @@ const DELIVERY_HEADER: &str = "─── files added in the same commit as the m
 const DEPENDENCY_HEADER: &str = "─── a known-malicious package your project declares ───";
 
 /// A group of a delivery's files: its folder and its paths.
-pub type FolderGroup = (String, Vec<String>);
+pub type FolderGroup = (String, Vec<SurrogateText>);
 
 fn shown(text: &str) -> String {
     plain(&SurrogateText::from(text), PLAIN_LIMIT)
@@ -106,12 +106,12 @@ pub fn render_item(item: &UncertainItem) -> String {
     head.join("\n")
 }
 
-fn grouped(paths: &[String], folder_of: &dyn Fn(&str) -> String) -> Vec<FolderGroup> {
-    let mut sorted = paths.to_vec();
+fn grouped(question: &DeliveryQuestion, folder_of: &dyn Fn(&str) -> String) -> Vec<FolderGroup> {
+    let mut sorted: Vec<&SurrogateText> = question.files.iter().map(|file| &file.path).collect();
     sorted.sort();
-    let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut folders: BTreeMap<String, Vec<SurrogateText>> = BTreeMap::new();
     for path in sorted {
-        folders.entry(folder_of(&path)).or_default().push(path);
+        folders.entry(folder_of(&path.with_surrogates_replaced())).or_default().push(path.clone());
     }
     folders.into_iter().collect()
 }
@@ -129,17 +129,17 @@ fn parent_folder(path: &str) -> String {
 
 /// Group a delivery's files by folder in the order they are numbered, by top folder past the folder limit.
 pub fn delivery_groups(question: &DeliveryQuestion) -> Vec<FolderGroup> {
-    let paths: Vec<String> = question.files.iter().map(|file| file.path.with_surrogates_replaced()).collect();
-    let groups = grouped(&paths, &parent_folder);
+    let groups = grouped(question, &parent_folder);
     if groups.len() <= FOLDERS_LISTED {
         return groups;
     }
-    grouped(&paths, &|path| path.split_once('/').map_or(String::new(), |(top, _)| top.to_string()))
+    grouped(question, &|path| path.split_once('/').map_or(String::new(), |(top, _)| top.to_string()))
 }
 
-fn named_in_group(path: &str, folder: &str, blobs: &BTreeMap<String, String>, clashes: &[String]) -> String {
-    let name = shown(if folder.is_empty() { path } else { path.get(folder.len() + 1..).unwrap_or_default() });
-    if clashes.contains(&shown(path)) { format!("{name} [{}]", blobs[path].chars().take(12).collect::<String>()) } else { name }
+fn named_in_group(path: &SurrogateText, folder: &str, blobs: &BTreeMap<&SurrogateText, &str>, clashes: &[String]) -> String {
+    let whole = path.with_surrogates_replaced();
+    let name = shown(if folder.is_empty() { &whole } else { whole.get(folder.len() + 1..).unwrap_or_default() });
+    if clashes.contains(&shown(&whole)) { format!("{name} [{}]", blobs[path].chars().take(12).collect::<String>()) } else { name }
 }
 
 fn named_by_note(path: &str, question: &DeliveryQuestion) -> String {
@@ -152,7 +152,7 @@ fn named_by_note(path: &str, question: &DeliveryQuestion) -> String {
 
 /// Show one delivery commit and the files it added, numbered for the operator to choose from.
 pub fn render_delivery(question: &DeliveryQuestion) -> String {
-    let blobs: BTreeMap<String, String> = question.files.iter().map(|file| (file.path.with_surrogates_replaced(), file.blob.clone())).collect();
+    let blobs: BTreeMap<&SurrogateText, &str> = question.files.iter().map(|file| (&file.path, file.blob.as_str())).collect();
     let names: Vec<String> = question.files.iter().map(|file| plain(&file.path, PLAIN_LIMIT)).collect();
     let clashes: Vec<String> = names.iter().filter(|name| names.iter().filter(|other| other == name).count() > 1).cloned().collect();
     let date = plain(&question.date, PLAIN_LIMIT);
@@ -170,7 +170,7 @@ pub fn render_delivery(question: &DeliveryQuestion) -> String {
     for (number, (folder, paths)) in groups.iter().take(FOLDERS_LISTED).enumerate().map(|(at, group)| (at + 1, group)) {
         let label = if folder.is_empty() { TOP_LEVEL.to_string() } else { shown(&format!("{folder}/")) };
         lines.push(format!("    {number}  {label}  ({} file(s))", paths.len()));
-        let entries: Vec<String> = paths.iter().take(NAMES_LISTED_PER_FOLDER).enumerate().map(|(at, path)| format!("{number}.{} {}{}", at + 1, named_in_group(path, folder, &blobs, &clashes), named_by_note(path, question))).collect();
+        let entries: Vec<String> = paths.iter().take(NAMES_LISTED_PER_FOLDER).enumerate().map(|(at, path)| format!("{number}.{} {}{}", at + 1, named_in_group(path, folder, &blobs, &clashes), named_by_note(&path.with_surrogates_replaced(), question))).collect();
         lines.push(format!("         {}", entries.join("   ")));
         if paths.len() > NAMES_LISTED_PER_FOLDER {
             lines.push(format!("         … and {} more — choosing {number} takes all of them", paths.len() - NAMES_LISTED_PER_FOLDER));

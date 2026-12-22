@@ -56,11 +56,11 @@ pub fn settle(questions: &[DeliveryQuestion], resolver: Asking<'_>, added_by: &B
             settled.undecided.push(question.clone());
             continue;
         };
-        let chosen: BTreeSet<&String> = if answer.action == TAKE_OUT { answer.chosen.iter().collect() } else { BTreeSet::new() };
+        let chosen: BTreeSet<&SurrogateText> = if answer.action == TAKE_OUT { answer.chosen.iter().collect() } else { BTreeSet::new() };
         let mut clashing = Vec::new();
         for file in &question.files {
             let version = (file.path.clone(), file.blob.clone());
-            if !chosen.contains(&file.path.with_surrogates_replaced()) {
+            if !chosen.contains(&file.path) {
                 settled.kept.push(file.clone());
             } else if taken.entry(file.path.clone()).or_insert_with(|| file.blob.clone()) != &file.blob {
                 clashing.push(file.clone());

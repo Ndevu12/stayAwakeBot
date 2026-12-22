@@ -14,6 +14,7 @@ use super::arrival_questions::Asking;
 use super::arrivals_beside::{ArrivalsAt, arrivals_beside};
 use super::arrivals_taken_out::{TakingOut, take_out_arrivals};
 use super::build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped, removable};
+use super::checkout_files::stored_name;
 use super::checkout_grade::checkout_of;
 use super::dependency_chooser::{DependencyChooser, manifest_changes};
 use super::engine_reads::{EngineReads, FolderScan};
@@ -84,7 +85,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         if remove_lockfiles {
             lockfiles.extend(remove_lockfiles_of(&root, parts.keep).unwrap_or_default());
         }
-        applied.extend(lockfiles.iter().filter_map(|path| relative(&root, path)).map(|path| Applied::new("remove", &path, "")));
+        applied.extend(lockfiles.iter().filter_map(|path| stored_name(&root, path)).map(|path| Applied::new("remove", &path, "")));
     }
     let arrivals = arrivals_beside(&ArrivalsAt { git, repo, baseref, fix_branch: &wt.branch, environment: parts.environment, resolver: parts.resolver }, &checkout.cleared, &findings, &stored);
     let mut removed: Vec<SurrogateText> = checkout.cleared.clone();
@@ -154,8 +155,4 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         return Err(Stopped { state: BaseState::NothingToFix, text, base: base.to_string(), checkout: seen });
     }
     Ok(BuiltFix { base: base.to_string(), branch: wt.branch.clone(), applied, computed, suspicious, findings, advisories: scan.advisories.clone(), manual, signed: wt.signed, checkout: seen })
-}
-
-fn relative(root: &Path, path: &Path) -> Option<SurrogateText> {
-    path.strip_prefix(root).ok().map(|rel| SurrogateText::from(rel.to_string_lossy().replace('\\', "/")))
 }

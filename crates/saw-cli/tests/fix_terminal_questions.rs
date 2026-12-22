@@ -6,6 +6,7 @@ use std::io::Cursor;
 use saw_cli::commands::fix::question_render::content_withheld;
 use saw_cli::commands::fix::terminal_questions::TerminalQuestions;
 use saw_model::fix_report::questions::{ArrivedFile, DeliveryQuestion, DependencyQuestion, KEEP, REMOVE, TAKE_OUT, UNANSWERED, UncertainItem};
+use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn asking(typed: &str) -> TerminalQuestions<Cursor<Vec<u8>>, Vec<u8>> {
@@ -34,7 +35,15 @@ fn a_file_asked_three_times_without_an_answer_is_kept() {
 #[test]
 fn a_delivery_chosen_by_number_and_confirmed_takes_out_that_folder() {
     let answer = asking("2\nyes\n").delivery(&delivery());
-    assert_eq!((answer.action.as_str(), answer.chosen), (TAKE_OUT, vec!["src/a.js".to_string(), "src/b.js".to_string()]));
+    assert_eq!((answer.action.as_str(), answer.chosen), (TAKE_OUT, vec!["src/a.js".into(), "src/b.js".into()]));
+}
+
+#[test]
+fn two_files_shown_alike_are_chosen_one_at_a_time() {
+    let files = [&b"a\xe8.js"[..], b"a\xe9.js"].map(|name| ArrivedFile { path: decoded(name), blob: "1".repeat(40) });
+    let question = DeliveryQuestion { commit: "a".repeat(40), files: files.to_vec(), ..DeliveryQuestion::default() };
+    assert_eq!(asking("1.2\nyes\n").delivery(&question).chosen, [decoded(b"a\xe9.js")]);
+    assert_eq!(asking("all\nyes\n").delivery(&question).chosen, [decoded(b"a\xe8.js"), decoded(b"a\xe9.js")]);
 }
 
 #[test]
