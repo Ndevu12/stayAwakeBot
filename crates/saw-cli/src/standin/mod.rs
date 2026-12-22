@@ -1,6 +1,7 @@
 //! saw's git stand-in: runs a git or gh command that brings no files as typed or without the
 //! folder's program-starting settings, and asks `saw govern` about the rest.
 
+mod bytes_only;
 mod decisions;
 mod editor_questions;
 pub mod found_programs;
@@ -38,7 +39,8 @@ pub fn run() -> i32 {
 /// Run the stand-in with this process's arguments and environment, asking the saw given. Gives the
 /// exit code.
 pub fn run_with(saw: &dyn Saw) -> i32 {
-    let argv: Vec<String> = env::args().collect();
+    let raw: Vec<std::ffi::OsString> = env::args_os().collect();
+    let Some(argv) = bytes_only::as_text(&raw) else { return bytes_only::run(&raw) };
     let argv0 = argv.first().map(String::as_str).unwrap_or("");
     let base = naming::invoked_name(argv0);
     let by_its_own_name = !TOOLS.iter().any(|tool| naming::same_file_name(&base, tool)) && env::var_os(naming::TOOL_VARIABLE).is_none();
