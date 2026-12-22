@@ -23,6 +23,7 @@ reader, not the mechanism or the weakness it closed.
 - A clone or pull that another program makes with no terminal is still checked, and reports only what it finds.
 - The Rust build runs `saw doctor` and all of `saw auth`, registering a new GitHub App included, with the same report as before.
 - The Rust build runs `saw intro`, `saw capabilities`, `saw completion`, `saw search` and `saw serve`.
+- On the Rust build, `saw completion` completes `fix` and `discard`, and `saw capabilities` lists `saw fix`'s JSON document and questions.
 - The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
 - Governed git now reaches every repository a git command does: a submodule whose git folder sits in its
   parent's tree, the tree `core.worktree` names, each linked worktree's own settings, and a bare repository
@@ -100,6 +101,9 @@ reader, not the mechanism or the weakness it closed.
 - A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
   longer as `clean`.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
+- `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
+  GitHub, and writes or deletes nothing outside the folder it prepares
+  the fix in.
 - On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
   folder holding only a text file clean, and `saw audit` reads the global install tree.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.

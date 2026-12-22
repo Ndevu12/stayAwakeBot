@@ -46,6 +46,11 @@ fn the_origins_default_branch_is_fetched_over_ssh_into_its_remote_tracking_ref_w
     assert!(fetch_origin_branch(&git, isolated.sandbox().scratch(), &repo, "main"));
     assert_eq!(make(&git, &repo, &["rev-parse", "refs/remotes/origin/main"]), remote_head);
     assert_eq!(make(&git, &repo, &["cat-file", "-t", &remote_head]), "commit");
+    make(&git, &remote, &["commit", "-q", "--allow-empty", "-m", "more work"]);
+    let moved_head = make(&git, &remote, &["rev-parse", "HEAD"]);
+    assert!(fetch_origin_branch(&git, isolated.sandbox().scratch(), &repo, "main"));
+    assert_eq!(make(&git, &repo, &["rev-parse", "refs/remotes/origin/main"]), moved_head);
+    assert_eq!(make(&git, &repo, &["cat-file", "-t", &moved_head]), "commit");
 }
 
 #[test]

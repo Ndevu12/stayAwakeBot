@@ -32,6 +32,14 @@ fn passes_through_a_link(root: &Path, path: &Path) -> bool {
     path.strip_prefix(root).map_or(true, |within| linked_folder_between(root, within))
 }
 
+/// Remove a folder's rollback store, unless a link leads to it.
+pub fn remove_rollback_store(root: &Path) {
+    let store = root.join(ROLLBACK_DIR);
+    if !passes_through_a_link(root, &store) {
+        let _ = fs::remove_dir_all(store);
+    }
+}
+
 /// Remove the rollback folder's empty folders, then it and saw's own folder when empty.
 fn drop_empty_folders(root: &Path) {
     let folder = root.join(ROLLBACK_DIR);
