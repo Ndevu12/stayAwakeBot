@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use saw_engine::judge::KeptCopy;
-use saw_git::working_tree::passes_through_a_link as linked_folder_between;
+use saw_platform::files::passes_through_a_link as linked_folder_between;
 
 use super::changes::{ROLLBACK_DIR, SAW_DIR};
 
