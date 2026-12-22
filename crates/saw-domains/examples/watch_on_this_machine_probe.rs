@@ -60,6 +60,7 @@ fn kind(matter: OpenMatter) -> &'static str {
         OpenMatter::NotStopped => "not-stopped",
         OpenMatter::NotChecking => "not-checking",
         OpenMatter::NotShown => "not-shown",
+        OpenMatter::RecordUnread => "record-unread",
     }
 }
 

@@ -1,14 +1,14 @@
 //! Reads what `saw watch` left on this machine for the self-check: its scheduled item, its record
 //! and `saw harden`'s acknowledgement, settled and judged as main's audit judges them.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
 use saw_platform::programs::Runner;
 use saw_platform::sandbox::stores::Stores;
 use saw_platform::services::Manager;
 use saw_platform::watch::acknowledgement::{acknowledgement_path, load_acknowledgement, Counted};
-use saw_platform::watch::record::{load, record_path, same_time, shared_folder, time_seconds};
+use saw_platform::watch::record::{read_record, record_path, same_time, shared_folder, time_seconds, RecordRead};
 use saw_platform::watch::schedule::{is_running, placed_since, supported, verdict, was_placed};
 use saw_utils::data_value::Value;
 
@@ -69,8 +69,22 @@ impl WatchSources for WatchOnThisMachine<'_> {
     }
 
     fn open_matters(&self, held: bool) -> Result<Vec<OpenMatter>, CheckStopped> {
-        let kept = settled(&load(&self.watch_record), load_acknowledgement(&self.acknowledgement).as_ref());
-        Ok(still_open(&kept, (self.clock)(), held, placed_since(&self.install_record)))
+        let open = open_in_record(&self.watch_record, &self.acknowledgement, (self.clock)(), held, placed_since(&self.install_record));
+        if open == [OpenMatter::RecordUnread] {
+            return Err(CheckStopped { kind: "watch-record".into(), message: RECORD_UNREAD.into() });
+        }
+        Ok(open)
+    }
+}
+
+/// Say the watcher's record could not be read.
+pub const RECORD_UNREAD: &str = "What `saw watch` has recorded could not be read, so what it found is not known.";
+
+/// Give the matters a watcher's record leaves open, only the unread record when it cannot be read.
+pub fn open_in_record(record: &Path, acknowledgement: &Path, now: f64, placed: bool, placed_since: Option<f64>) -> Vec<OpenMatter> {
+    match read_record(record) {
+        RecordRead::Unreadable => vec![OpenMatter::RecordUnread],
+        RecordRead::Kept(kept) => still_open(&settled(&kept, load_acknowledgement(acknowledgement).as_ref()), now, placed, placed_since),
     }
 }
 
