@@ -23,6 +23,7 @@ reader, not the mechanism or the weakness it closed.
 - A clone or pull that another program makes with no terminal is still checked, and reports only what it finds.
 - The Rust build runs `saw doctor` and all of `saw auth`, registering a new GitHub App included, with the same report as before.
 - The Rust build runs `saw intro`, `saw capabilities`, `saw completion`, `saw search` and `saw serve`.
+- On the Rust build, `saw completion` completes `fix` and `discard`, and `saw capabilities` lists `saw fix`'s JSON document and questions.
 - The Rust build checks what a push sends before it leaves the machine, with the same report and record as before.
 - Governed git now reaches every repository a git command does: a submodule whose git folder sits in its
   parent's tree, the tree `core.worktree` names, each linked worktree's own settings, and a bare repository
