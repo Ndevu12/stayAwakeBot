@@ -9,7 +9,7 @@ use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
 use saw_git::working_tree::listed_entries::{blob, git_dir, tree_entries};
 use saw_git::governed::signing::commit_signing;
-use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, signed_commit_tree, store_blob};
+use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, signed_commit_tree, store_blob};
 use saw_platform::sandbox::scratch::Scratch;
 
 use crate::remediation::changes::ROLLBACK_DIR;
@@ -44,9 +44,28 @@ pub fn default_branch(git: &Git, repo: &Path) -> String {
     target.rsplit('/').next().filter(|name| !name.is_empty()).unwrap_or("main").to_string()
 }
 
+/// Tell whether a checkout of the repository, its own or a linked one, has the branch checked out, None when its git folder cannot be found.
+pub fn branch_checked_out(git: &Git, repo: &Path, branch: &str) -> Option<bool> {
+    let own = PathBuf::from(git_dir(git, repo));
+    if own.as_os_str().is_empty() {
+        return None;
+    }
+    let common = fs::read_to_string(own.join("commondir")).map_or_else(|_| own.clone(), |named| own.join(named.trim()));
+    let wanted = format!("ref: refs/heads/{branch}");
+    let names = |head: PathBuf| fs::read_to_string(head).is_ok_and(|text| text.trim() == wanted);
+    if names(common.join("HEAD")) {
+        return Some(true);
+    }
+    let linked = fs::read_dir(common.join("worktrees")).map(|listed| listed.flatten().map(|entry| entry.path()).collect::<Vec<_>>()).unwrap_or_default();
+    Some(linked.into_iter().filter(|entry| entry.join("gitdir").exists()).any(|entry| names(entry.join("HEAD"))))
+}
+
 impl<'a> FixCheckout<'a> {
     /// Write the base's files into a new folder and set the branch to the base, or say why not.
     pub fn open(git: &'a Git, scratch: &Scratch, repo: &Path, branch: &str, baseref: &str) -> Option<FixCheckout<'a>> {
+        if branch_checked_out(git, repo, branch) != Some(false) {
+            return None;
+        }
         let base = commit_named(&GitRepo::new(repo, git, None), baseref);
         let entries = tree_entries(git, repo, &base)?;
         let dir = scratch.new_dir("the fix worktree", None).ok()?;
@@ -110,7 +129,10 @@ impl<'a> FixCheckout<'a> {
         }
         let Some(tree) = index.write_tree() else { return false };
         let Some(commit) = self.signed_where_asked(&tree, message) else { return false };
-        if !create_branch(self.git, &self.repo, &self.branch, &commit) {
+        if branch_checked_out(self.git, &self.repo, &self.branch) != Some(false) {
+            return false;
+        }
+        if !move_branch(self.git, &self.repo, &self.branch, &commit, &self.tip) {
             return false;
         }
         self.tip = commit;
