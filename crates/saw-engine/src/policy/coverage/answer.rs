@@ -6,10 +6,11 @@ use std::path::{Component, Path, PathBuf};
 use saw_git::tracked_content::TrackedContent;
 use saw_platform::files::path_of_bytes;
 
-/// The tracked files under a left-out folder name, every folder holding one, and every untracked
-/// entry git ignores.
+/// The tracked files under a left-out folder name, every folder holding one, every untracked entry
+/// git ignores, and whether a commit holds every file.
 #[derive(Debug, Default)]
 pub(super) struct GitAnswer {
+    all_committed: bool,
     tracked_files: HashSet<PathBuf>,
     tracked_folders: HashSet<PathBuf>,
     ignored: HashSet<PathBuf>,
@@ -30,14 +31,19 @@ impl GitAnswer {
         answer
     }
 
+    /// Answer for a folder written out from a commit.
+    pub(super) fn all_committed() -> GitAnswer {
+        GitAnswer { all_committed: true, ..GitAnswer::default() }
+    }
+
     /// Tell whether git tracks a file at a path relative to the root.
     pub(super) fn tracks(&self, relative: &Path) -> bool {
-        self.tracked_files.contains(relative)
+        self.all_committed || self.tracked_files.contains(relative)
     }
 
     /// Tell whether a folder at a path relative to the root is or holds something git tracks.
     pub(super) fn holds_tracked(&self, relative: &Path) -> bool {
-        self.tracked_folders.contains(relative) || self.tracked_files.contains(relative)
+        self.all_committed || self.tracked_folders.contains(relative) || self.tracked_files.contains(relative)
     }
 
     /// Tell whether git ignores an entry at a path relative to the root, or a folder above it.
