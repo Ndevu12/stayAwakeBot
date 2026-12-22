@@ -1,5 +1,5 @@
-//! Tests that a command removes the folder its run made in the temporary folder, and that every git
-//! it starts finds the hooks folder it is given.
+//! Tests that a command removes the folder its run made in the temporary folder, or the next run does when a
+//! signal ended it, and that every git it starts finds the hooks folder it is given.
 
 #![cfg(unix)]
 
@@ -10,6 +10,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
+use saw_platform::sandbox::scratch::disk_runs::FILE_SYSTEMS_WITH_SEEN_LOCKS;
+use saw_platform::sandbox::write::hold;
 use support::kept::Home;
 use support::{run_in, script, took, variable};
 
@@ -65,6 +67,21 @@ fn a_command_leaves_nothing_in_the_temporary_folder() {
         let left: Vec<_> = fs::read_dir(&watched.temporary).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         assert!(left.is_empty(), "{command:?} left {left:?}: {}", done.said());
     }
+}
+
+#[test]
+fn a_run_ended_by_a_signal_leaves_a_folder_that_the_next_run_removes() {
+    let watched = Watched::new("ended-by-a-signal");
+    let git = watched.home.dir.join("programs/git");
+    let kept = fs::read_to_string(&git).unwrap();
+    script(&git, "#!/bin/sh\nkill -TERM $PPID\nsleep 1\n");
+    let left = || fs::read_dir(&watched.temporary).unwrap().map(|entry| entry.unwrap().path()).collect::<Vec<_>>();
+    let ended = run_in(Path::new(SAW), &["scan", "."], &watched.repo, &watched.variables());
+    assert!(!ended.success() && left().len() == 1, "{:?}: {}", left(), ended.said());
+    let locks_are_seen = hold(&watched.temporary).unwrap().file_system_type().is_some_and(|kind| FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind));
+    script(&git, &kept);
+    let next = run_in(Path::new(SAW), &["scan", "."], &watched.repo, &watched.variables());
+    assert_eq!(left().is_empty(), locks_are_seen, "{:?}: {}", left(), next.said());
 }
 
 #[test]

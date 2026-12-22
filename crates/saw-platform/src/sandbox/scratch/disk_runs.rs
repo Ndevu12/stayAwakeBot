@@ -1,4 +1,4 @@
-//! Makes run folders in saw's disk scratch folder, each locked for its run's life, and removes those whose run is gone.
+//! Makes run folders, each locked for its run's life, and removes those whose run is gone.
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
@@ -18,8 +18,8 @@ use crate::sandbox::write::Folder;
 /// The file in a run folder its run holds locked while it lives.
 pub const LOCK_FILE: &str = "run.lock";
 const MOST_RECORD_BYTES: u64 = 4096;
-/// The local file systems whose locks every process on the machine sees: ext2/3/4, xfs, btrfs, f2fs and zfs.
-pub const FILE_SYSTEMS_WITH_SEEN_LOCKS: [u32; 5] = [0xEF53, 0x5846_5342, 0x9123_683E, 0xF2F5_2010, 0x2FC1_2FC1];
+/// The local file systems whose locks every process on the machine sees: ext2/3/4, xfs, btrfs, f2fs, zfs and tmpfs.
+pub const FILE_SYSTEMS_WITH_SEEN_LOCKS: [u32; 6] = [0xEF53, 0x5846_5342, 0x9123_683E, 0xF2F5_2010, 0x2FC1_2FC1, 0x0102_1994];
 
 /// Read this machine's identity, None where it cannot be read.
 pub fn machine_id() -> Option<String> {
@@ -28,7 +28,7 @@ pub fn machine_id() -> Option<String> {
         .find_map(|path| fs::read_to_string(path).ok().map(|text| text.trim().to_string()).filter(|id| !id.is_empty()))
 }
 
-/// A run folder made in saw's disk scratch folder, and the lock its run holds on it.
+/// A run folder and the lock its run holds on it.
 pub struct RunFolder {
     pub path: PathBuf,
     pub lock: File,
@@ -49,7 +49,7 @@ fn run_record() -> String {
     to_string(&Document::Object(Ordered(fields)), Style::INDENTED).map(|text| text + "\n").unwrap_or_default()
 }
 
-/// Make a run folder in the held disk folder, locked for this run and recording who made it, and leave none when its path leads elsewhere.
+/// Make a run folder in a held folder, locked for this run and recording who made it, and leave none when its path leads elsewhere.
 pub fn make_run_folder(disk: &Folder, disk_path: &Path, prefix: &str) -> io::Result<RunFolder> {
     let device = disk.device()?;
     for _ in 0..100 {
@@ -77,6 +77,28 @@ pub fn make_run_folder(disk: &Folder, disk_path: &Path, prefix: &str) -> io::Res
     Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))
 }
 
+/// Make the run folder of a run in the system's temporary folder after removing those of gone runs there, None where it cannot be locked.
+pub fn make_in_temporary_folder(temp: &Path) -> Option<RunFolder> {
+    let real = fs::canonicalize(temp).ok()?;
+    let held = crate::sandbox::write::hold(&real).ok()?;
+    clear_gone_runs(&held, &real);
+    make_run_folder(&held, temp, ROOT_PREFIX).ok()
+}
+
+/// Remove the folders of gone runs from a held folder that holds any run folder.
+pub fn clear_gone_runs(folder: &Folder, path: &Path) {
+    if folder.names().is_ok_and(|names| names.iter().any(|name| is_a_run_folder(name)))
+        && let Some(sweep) = GoneRunSweep::of_system(folder)
+    {
+        sweep.remove_gone_runs(folder, path);
+    }
+}
+
+/// Tell whether a name is one saw gives a run folder.
+fn is_a_run_folder(name: &OsStr) -> bool {
+    name.to_str().is_some_and(|text| text.starts_with(ROOT_PREFIX))
+}
+
 /// Read the account and machine a run record names.
 fn recorded_owner(bytes: &[u8]) -> Option<(u32, String)> {
     let read = loads(std::str::from_utf8(bytes).ok()?).ok()?;
@@ -87,7 +109,7 @@ fn recorded_owner(bytes: &[u8]) -> Option<(u32, String)> {
     Some((uid, read.get("machine_id")?.as_text()?.to_string()))
 }
 
-/// What a sweep of a disk folder goes by: this account, this machine, the folder's file system and the mount points.
+/// What a sweep of a folder goes by: this account, this machine, the folder's file system and the mount points.
 pub struct GoneRunSweep {
     pub uid: u32,
     pub machine: String,
@@ -96,20 +118,21 @@ pub struct GoneRunSweep {
 }
 
 impl GoneRunSweep {
-    /// Read what a sweep of a held disk folder goes by from the system, None when this account or machine cannot be named.
+    /// Read what a sweep of a held folder goes by from the system, None when this account or machine cannot be named.
     pub fn of_system(disk: &Folder) -> Option<GoneRunSweep> {
         Some(GoneRunSweep { uid: super::user_id()?, machine: machine_id()?, file_system_type: disk.file_system_type(), mounts: crate::mount_points::mount_points() })
     }
 
-    /// Remove the run folders this machine and account made whose lock no run holds, in a local disk folder this account alone may write, and give their names.
+    /// Remove the run folders this machine and account made whose lock no run holds, in a local folder where no other account can move them, and give their names.
     pub fn remove_gone_runs(&self, disk: &Folder, disk_path: &Path) -> Vec<OsString> {
         let seen_locks = self.file_system_type.is_some_and(|kind| FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind));
-        if !seen_locks || !disk.owned_alone_by(self.uid).unwrap_or(false) {
+        let out_of_reach = disk.owned_alone_by(self.uid).unwrap_or(false) || disk.keeps_entries_to_their_owners(self.uid).unwrap_or(false);
+        if !seen_locks || !out_of_reach {
             return Vec::new();
         }
         let (Ok(device), Ok(names)) = (disk.device(), disk.names()) else { return Vec::new() };
         let mut removed = Vec::new();
-        for name in names.into_iter().filter(|name| name.to_str().is_some_and(|text| text.starts_with(ROOT_PREFIX))) {
+        for name in names.into_iter().filter(|name| is_a_run_folder(name)) {
             let Ok(run) = disk.hold_child(&name) else { continue };
             if !run.owned_alone_by(self.uid).unwrap_or(false) {
                 continue;

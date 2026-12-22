@@ -42,6 +42,12 @@ impl Folder {
         Ok(found.st_uid == uid && found.st_mode & 0o022 == 0)
     }
 
+    /// Tell whether this folder of the administrator's or this account's lets only an entry's owner rename or delete it.
+    pub fn keeps_entries_to_their_owners(&self, uid: u32) -> io::Result<bool> {
+        let found = stat_of(self.0.as_raw_fd())?;
+        Ok([0, uid].contains(&found.st_uid) && found.st_mode & libc::S_ISVTX != 0)
+    }
+
     /// Hold a folder in this folder open by its name, refusing a link there.
     pub fn hold_child(&self, name: &OsStr) -> io::Result<Folder> {
         Ok(Folder(open_at(self.0.as_raw_fd(), &c_name(name)?, libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW, 0)?))

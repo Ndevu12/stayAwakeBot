@@ -14,6 +14,10 @@ from tests.support.rust_probe import built_example
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _PURPOSES = ["git outside any repository", "Reports for you", "---", "", "a/b c_d", "café ☃", "UPPER-case"]
+# The lock a run holds on its folder.
+ONLY_IN_THE_REBUILD = "saw-run-*/run.lock"
+# The record of a run, which the rebuild lets only its owner read.
+OWN_RECORD = "saw-run-*/run.json"
 _MAIN = """
 import sys
 from stayawake.utils import scratch
@@ -36,18 +40,22 @@ def _tree(base: Path) -> list:
         rel = re.sub(r"saw-run-[a-z0-9_]{8}", "saw-run-*", rel)
         rel = re.sub(r"\d{4}-\d{2}-\d{2}-\d{6}-[a-z0-9_]{8}", "STAMP-*", rel)
         rel = re.sub(r"tmp[a-z0-9_]{8}", "tmp*", rel)
+        if rel == ONLY_IN_THE_REBUILD:
+            continue
         found = os.lstat(path)
         kind = "folder" if stat.S_ISDIR(found.st_mode) else "file"
-        entries.append((rel, kind, stat.S_IMODE(found.st_mode)))
+        mode = stat.S_IMODE(found.st_mode)
+        entries.append((rel, kind, mode & 0o700 if rel == OWN_RECORD else mode))
     return sorted(entries)
 
 
-def _record(base: Path) -> str:
+def _recorded(base: Path) -> dict:
+    """Return the account a run records, and whether it records its own process."""
     records = list(base.glob("saw-run-*/run.json"))
     if not records:
-        return ""
-    text = records[0].read_text()
-    return re.sub(r'"(pid|uid)": \d+', r'"\1": N', text).replace(str(base), "TMP")
+        return {}
+    record = json.loads(records[0].read_text())
+    return {"uid": record["uid"], "names a process": isinstance(record["pid"], int)}
 
 
 @unittest.skipUnless(shutil.which("cargo") and os.name == "posix", "needs cargo on Unix")
@@ -66,7 +74,7 @@ class ScratchMatchesMain(unittest.TestCase):
         temp.mkdir()
         side = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         self.assertEqual(side.stdout.readline().strip(), "made")
-        made, record = _tree(temp), _record(temp)
+        made, record = _tree(temp), _recorded(temp)
         released, _ = side.communicate("\n", timeout=60)
         return made, record, released.split(), _tree(temp)
 
@@ -76,7 +84,7 @@ class ScratchMatchesMain(unittest.TestCase):
                 main = self.run_side([sys.executable, "-c", _MAIN, keep], self.work / f"main-{keep}")
                 rust = self.run_side([str(self.tool), str(self.work / f"rust-{keep}"), keep], self.work / f"rust-{keep}")
                 self.assertEqual(rust[0], main[0])
-                self.assertEqual(rust[1].replace(str(self.work / f"rust-{keep}"), "TMP"), main[1].replace(str(self.work / f"main-{keep}"), "TMP"))
+                self.assertEqual(rust[1], main[1])
                 self.assertEqual(rust[2], main[2])
                 self.assertEqual(main[2], ["0"])
                 self.assertEqual(rust[3], main[3])

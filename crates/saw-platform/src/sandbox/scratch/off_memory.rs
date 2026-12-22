@@ -30,15 +30,13 @@ impl Scratch {
     /// Make a locked run folder in the held disk folder when this account alone may write there, removing gone runs' folders first once a run.
     #[cfg(unix)]
     fn disk_run_folder(&self, disk: &Path, purpose: &str) -> Option<PathBuf> {
-        use super::disk_runs::{GoneRunSweep, make_run_folder};
+        use super::disk_runs::{clear_gone_runs, make_run_folder};
         use super::{Area, ROOT_PREFIX, slug};
         let held = crate::sandbox::write::hold(disk).ok()?;
         let uid = super::user_id()?;
         held.owned_alone_by(uid).ok().filter(|alone| *alone)?;
         if !self.disk_folder_swept.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            if let Some(sweep) = GoneRunSweep::of_system(&held) {
-                sweep.remove_gone_runs(&held, disk);
-            }
+            clear_gone_runs(&held, disk);
         }
         let made = make_run_folder(&held, disk, &format!("{ROOT_PREFIX}{}-", slug(purpose))).ok()?;
         self.hold(Area { path: made.path.clone(), purpose: purpose.to_string(), teardown: None, kept: false, lock: Some(made.lock) });

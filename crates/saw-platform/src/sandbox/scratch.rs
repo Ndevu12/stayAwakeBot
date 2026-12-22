@@ -33,6 +33,13 @@ struct Area {
     lock: Option<std::fs::File>,
 }
 
+/// The folder a run puts everything under, and the lock it holds on it where one can be held.
+struct Root {
+    path: PathBuf,
+    #[allow(dead_code)]
+    lock: Option<std::fs::File>,
+}
+
 /// One run's folder and the areas it made in it.
 pub struct Scratch {
     temp: PathBuf,
@@ -40,7 +47,7 @@ pub struct Scratch {
     disk_folder: Option<PathBuf>,
     storage: Arc<dyn StorageReads>,
     disk_folder_swept: std::sync::atomic::AtomicBool,
-    root: Mutex<Option<PathBuf>>,
+    root: Mutex<Option<Root>>,
     areas: Mutex<Vec<Area>>,
 }
 
@@ -134,12 +141,23 @@ impl Scratch {
     pub fn root(&self) -> io::Result<PathBuf> {
         let mut root = self.root.lock().expect("the root is never poisoned");
         if let Some(made) = root.as_ref() {
-            return Ok(made.clone());
+            return Ok(made.path.clone());
         }
-        let made = make_unique_folder(&self.temp, ROOT_PREFIX)?;
-        self.write_record(&made);
-        *root = Some(made.clone());
-        Ok(made)
+        let made = self.make_root()?;
+        let path = made.path.clone();
+        *root = Some(made);
+        Ok(path)
+    }
+
+    /// Make the run's folder, locked where it can be, else recording who made it.
+    fn make_root(&self) -> io::Result<Root> {
+        #[cfg(unix)]
+        if let Some(made) = disk_runs::make_in_temporary_folder(&self.temp) {
+            return Ok(Root { path: made.path, lock: Some(made.lock) });
+        }
+        let path = make_unique_folder(&self.temp, ROOT_PREFIX)?;
+        self.write_record(&path);
+        Ok(Root { path, lock: None })
     }
 
     fn write_record(&self, root: &Path) {
@@ -240,7 +258,7 @@ impl Scratch {
             }
         }
         if let Some(root) = self.root.lock().expect("the root is never poisoned").take() {
-            reasons.extend(drop_root(&root));
+            reasons.extend(drop_root(&root.path));
         }
         reasons
     }

@@ -264,6 +264,34 @@ fn a_scratch_folder_another_account_may_write_or_owns_is_not_swept() {
 }
 
 #[test]
+fn a_folder_everyone_may_write_is_swept_only_when_it_keeps_entries_to_their_owners() {
+    let sandbox = Isolated::new("gone-runs-sticky").unwrap();
+    let temp = sandbox.folder("temp").unwrap();
+    let uid = saw_platform::account::user_id();
+    let dead = run_folder(&temp, "dead", &record(100, uid, "machine-a"), true);
+    fs::set_permissions(&temp, fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(swept(&temp, uid), Vec::<String>::new());
+    assert!(dead.exists());
+    fs::set_permissions(&temp, fs::Permissions::from_mode(0o1777)).unwrap();
+    assert_eq!(swept(&temp, uid), vec!["dead"]);
+}
+
+#[test]
+fn a_run_locks_its_folder_and_leaves_another_running_ones_alone() {
+    let sandbox = Isolated::new("two-runs").unwrap();
+    let temp = sandbox.folder("temp").unwrap();
+    let new_run = || Scratch::new(temp.clone(), sandbox.root().join("kept"));
+    let (first, second) = (new_run(), new_run());
+    let (one, two) = (first.root().unwrap(), second.root().unwrap());
+    for made in [&one, &two] {
+        let probe = fs::File::open(made.join(disk_runs::LOCK_FILE)).unwrap();
+        assert!(made.starts_with(&temp) && matches!(probe.try_lock(), Err(fs::TryLockError::WouldBlock)));
+    }
+    assert_eq!((first.release(), second.release()), (Vec::new(), Vec::new()));
+    assert_eq!(fs::read_dir(&temp).unwrap().count(), 0);
+}
+
+#[test]
 fn a_disk_folder_on_a_file_system_that_may_hide_locks_is_not_swept() {
     let sandbox = Isolated::new("gone-runs-remote").unwrap();
     let disk = sandbox.folder("cache/saw/scratch").unwrap();
