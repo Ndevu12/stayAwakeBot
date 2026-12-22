@@ -54,3 +54,33 @@ fn a_payload_a_fix_cannot_take_out_of_such_a_folder_is_left_for_the_operator() {
         assert!(!said.contains("no longer carries it") && !said.contains("'main' is clean"), "{name}: {said}");
     }
 }
+
+#[test]
+fn a_payload_committed_in_a_folder_git_ignores_is_named_also_when_a_merge_brought_it_in() {
+    for by_a_merge in [false, true] {
+        let home = Home::new(Isolated::new(&format!("fix-ignored-folder-{by_a_merge}")).unwrap());
+        let repo = home.repository("project");
+        let loader = format!("{}\n", loader_line());
+        if by_a_merge {
+            home.real(&repo, &["switch", "-q", "-c", "side"]);
+            commit(&home, &repo, "side.txt", "side\n");
+            home.real(&repo, &["switch", "-q", "main"]);
+            commit(&home, &repo, "src/index.js", &loader);
+            home.real(&repo, &["merge", "-q", "--no-ff", "--no-commit", "side"]);
+        } else {
+            commit(&home, &repo, "src/index.js", &loader);
+        }
+        commit(&home, &repo, "dist/index.js", &loader);
+        commit(&home, &repo, ".gitignore", "dist/\n");
+        let done = run_in(Path::new(SAW), &["fix", "."], &repo, &home.variables());
+        let said = String::from_utf8_lossy(&done.stdout).into_owned() + &done.said();
+        assert!(said.contains("2 confirmed finding(s) need manual review"), "by a merge {by_a_merge}: {said}");
+        assert!(said.contains("src/index.js") && said.contains("dist/index.js"), "by a merge {by_a_merge}: {said}");
+        let on_the_branch = run_in(&home.git, &["diff", "--name-only", "main", FIX_BRANCH], &repo, &home.variables());
+        let changed = run_in(&home.git, &["status", "--porcelain", "--ignored"], &repo, &home.variables());
+        assert!(on_the_branch.success(), "by a merge {by_a_merge}: {}", on_the_branch.said());
+        assert_eq!(String::from_utf8_lossy(&on_the_branch.stdout), "", "by a merge {by_a_merge}: changes on the fix branch");
+        assert_eq!(String::from_utf8_lossy(&changed.stdout), " D dist/index.js\n", "by a merge {by_a_merge}: changed files");
+        assert!(said.contains("removed dist"), "by a merge {by_a_merge}: {said}");
+    }
+}
