@@ -89,7 +89,7 @@ fn table(document: &ScanDocument, ordered: &[&TargetResult], layout: TerminalLay
             .iter()
             .map(|result| {
                 let severity = result.summary.max_severity.map_or("—", |severity| severity.name());
-                [label(result).to_string(), result.summary.total.to_string(), severity.to_string(), plain_text(&result.target, 300)]
+                [label(result).to_string(), result.summary.total.to_string(), severity.to_string(), plain(&result.target, 300)]
             })
             .collect();
         let widths: Vec<usize> = (0..4).map(|i| body.iter().map(|row| row[i].chars().count()).chain([headers[i].chars().count()]).max().unwrap_or(0)).collect();

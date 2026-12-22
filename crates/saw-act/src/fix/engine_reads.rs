@@ -57,7 +57,7 @@ impl EngineReads<'_> {
         let pass = Pass::default();
         let planner = LocalPlanner::new(self.run.git, Some(&pass), self.run.home.clone(), self.run.options);
         let kind = if planner.is_a_repository(root) { TargetKind::Repository } else { TargetKind::Directory };
-        FolderScan::from(&self.run.judged(&PlannedTarget::whole(root.to_path_buf(), kind), display))
+        FolderScan::from(&self.run.judged(&PlannedTarget::whole(root.to_path_buf(), kind), &display.into()))
     }
 
     /// Scan every file of one folder of a repository, each named from the repository, but a git store below it when the scan leaves those out.
@@ -69,13 +69,13 @@ impl EngineReads<'_> {
         let signatures = payload_matchers(self.run.signatures);
         let whole = LocalRun { options: &options, signatures: &signatures, home: self.run.home.clone(), ..*self.run };
         let target = PlannedTarget { within: Some(within), ..PlannedTarget::whole(repo.to_path_buf(), TargetKind::Directory) };
-        let judged = whole.judged(&target, display);
+        let judged = whole.judged(&target, &display.into());
         if judged.held_nothing_to_read() { FolderScan::default() } else { FolderScan::from(&judged) }
     }
 
     /// Scan a planned target under the name its report shows.
     pub fn planned(&self, target: &PlannedTarget, display: &str) -> FolderScan {
-        FolderScan::from(&self.run.judged(target, display))
+        FolderScan::from(&self.run.judged(target, &display.into()))
     }
 }
 

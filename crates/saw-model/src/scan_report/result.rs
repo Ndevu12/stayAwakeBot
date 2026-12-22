@@ -10,7 +10,7 @@ use crate::documents::scan::{Confidence, Finding, TargetResult, Verdict};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScanResult {
-    pub target: String,
+    pub target: SurrogateText,
     pub source: String,
     #[serde(default)]
     pub findings: Vec<Finding>,

@@ -66,7 +66,7 @@ fn scanned_with(isolated: &Isolated, folder: &Path, config: &str, switches: Swit
         Some((commit, files)) => whole.changes_since(commit.to_string(), files.iter().map(Into::into).collect(), Vec::new()),
         None => whole,
     };
-    run.judged(&target, "target")
+    run.judged(&target, &"target".into())
 }
 
 fn scanned(isolated: &Isolated, folder: &Path) -> Judgement {

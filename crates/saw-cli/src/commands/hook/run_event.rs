@@ -124,7 +124,7 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
         Some((since, changes)) => whole.changes_since(since, changes.files.iter().filter_map(|name| path_of_bytes(name)).collect(), changes.merges),
         None => whole.clone(),
     };
-    let Some(judged) = finished_before_deadline(|| run.judged(&target, &display)).filter(|judged| !cut_short(judged) || infected(judged)) else {
+    let Some(judged) = finished_before_deadline(|| run.judged(&target, &display.as_str().into())).filter(|judged| !cut_short(judged) || infected(judged)) else {
         write!(err, "{}", report.not_fully_scanned())?;
         return Ok(2);
     };

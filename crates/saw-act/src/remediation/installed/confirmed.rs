@@ -118,7 +118,7 @@ pub fn remove_lockfiles_of(tree: &Path, keep: &[SurrogateText]) -> io::Result<Ve
 pub fn lockfiles_under(root: &Path) -> Vec<PathBuf> {
     let folder = Folder::new(
         root.to_path_buf(),
-        root.to_string_lossy().into_owned(),
+        path_text(root),
         None,
         &ScanOptions::default(),
     );

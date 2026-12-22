@@ -18,7 +18,7 @@ impl LocalRun<'_> {
     /// folder shown by the repository's path. None when they could not be written out.
     pub fn committed_files(&self, repo: &Path, commit: &str) -> Option<ScanResult> {
         let folder = self.scratch.new_dir(PURPOSE, None).ok()?;
-        let shown = path_text(repo).with_surrogates_replaced();
+        let shown = path_text(repo);
         let planned = PlannedTarget::whole(folder.clone(), TargetKind::Directory);
         let scanned = catch_unwind(AssertUnwindSafe(|| write_stored_files(self.git, self.scratch, repo, commit, &folder).then(|| self.scan_target_as(&planned, &shown))));
         self.scratch.release_path(&folder);
