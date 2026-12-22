@@ -63,7 +63,10 @@ pub fn remove_confirmed(
         .collect();
     report.keep_unmatched = unmatched_keep(root, keep);
     let mut unreadable = Vec::new();
-    for path in derived_paths(root, &mut unreadable, keep) {
+    let (direct, linked): (Vec<PathBuf>, Vec<PathBuf>) =
+        derived_paths(root, &mut unreadable, keep).into_iter().partition(|path| is_reached_directly(path, root));
+    let linked: Vec<(PathBuf, PathBuf)> = linked.into_iter().map(|path| (real_path_or_as_written(&path), path)).collect();
+    for path in direct {
         if holds_a_kept_path(&path, root, keep) {
             let mut left = Vec::new();
             remove_generated(&path, root, &[], keep, None, Some(&mut left))?;
@@ -89,10 +92,15 @@ pub fn remove_confirmed(
             report.not_removed.push(build);
         }
     }
-    let left: Vec<PathBuf> = report.not_removed.drain(..).filter(|path| still_there(path)).collect();
-    let (stuck, linked): (Vec<PathBuf>, Vec<PathBuf>) = left.into_iter().partition(|path| is_reached_directly(path, root));
-    report.not_removed = stuck;
-    report.behind_a_link = linked.iter().map(|path| path_text(path.strip_prefix(root).unwrap_or(path))).collect();
+    report.not_removed.retain(|path| still_there(path));
+    report.behind_a_link = linked
+        .iter()
+        .filter(|(place, _)| still_there(place))
+        .map(|(place, path)| match path.strip_prefix(root) {
+            Ok(named) if still_there(path) => path_text(named),
+            _ => shown_relative(place, root),
+        })
+        .collect();
     if remove_lockfiles {
         report.removed_lockfiles =
             remove_lockfiles_from(root, lockfile_root.unwrap_or(root), keep)?;

@@ -6,7 +6,9 @@ use saw_act::remediation::installed::{
     derived_paths, kept_paths, lockfile_stays, remove_confirmed, unmatched_keep,
 };
 use saw_platform::env::Environment;
+use saw_platform::files::path_text;
 use saw_platform::sandbox::Isolated;
+use saw_platform::sandbox::paths::real_path_or_as_written;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn keep(given: &[&str]) -> Vec<SurrogateText> {
@@ -119,6 +121,29 @@ fn a_cache_behind_a_link_that_goes_with_a_build_folder_is_not_named() {
     let report = remove_confirmed(&root, &[], false, None).unwrap();
     assert!(!root.join("build").exists());
     assert_eq!((report.removed_builds, report.not_removed, report.behind_a_link), (vec!["build".to_string()], Vec::new(), Vec::new()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cache_behind_a_link_that_a_run_removes_is_named_where_it_lies() {
+    for (link, target, tool, holder) in [
+        ("build", "real", "build/y", "repo/real/y"),
+        ("dist", "../out", "dist/y", "out/y"),
+        ("build/hold", "../../out/y", "build/hold", "out/y"),
+        ("app/node_modules", "../../out", "app/node_modules/y", "out/y"),
+    ] {
+        let sandbox = Isolated::new("installed-tool-folder-behind-a-removed-link").unwrap();
+        let root = sandbox.folder("repo").unwrap();
+        let cache = sandbox.file(&format!("{holder}/cache/x.zip"), b"{}").unwrap();
+        std::fs::create_dir_all(root.join(link).parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(target, root.join(link)).unwrap();
+        std::os::unix::fs::symlink(tool, root.join(".yarn")).unwrap();
+        let report = remove_confirmed(&root, &[], false, None).unwrap();
+        assert!(cache.exists() && !root.join(link).is_symlink(), "{link}");
+        let whole = path_text(&real_path_or_as_written(cache.parent().unwrap()));
+        let named = if holder.starts_with("repo/") { SurrogateText::from("real/y/cache") } else { whole };
+        assert_eq!((report.not_removed, report.behind_a_link), (Vec::new(), vec![named]), "{link}");
+    }
 }
 
 #[cfg(unix)]
