@@ -1,14 +1,14 @@
 # saw completion: the shell-completion script for each shell, completing the commands saw runs.
 - name: completion for bash
-  known_difference: the Rust completes every command its tree runs, so fix and discard are not yet offered and watch, hook, db, serve, mcp and capabilities are
+  known_difference: the Rust completes every command saw has, where main leaves out watch, hook, db, serve, mcp and capabilities
   run: {argv: [completion, bash]}
 
 - name: completion for zsh
-  known_difference: the Rust completes every command its tree runs, so fix and discard are not yet offered and watch, hook, db, serve, mcp and capabilities are
+  known_difference: the Rust completes every command saw has, where main leaves out watch, hook, db, serve, mcp and capabilities
   run: {argv: [completion, zsh]}
 
 - name: completion for fish
-  known_difference: the Rust completes every command its tree runs, so fix and discard are not yet offered and watch, hook, db, serve, mcp and capabilities are
+  known_difference: the Rust completes every command saw has, where main leaves out watch, hook, db, serve, mcp and capabilities
   run: {argv: [comp, fish, --no-stream]}
 
 - name: completion refuses a shell it does not know
