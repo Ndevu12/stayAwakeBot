@@ -23,8 +23,9 @@ use crate::remediation::changes::ROLLBACK_DIR;
 pub(super) const LINK: &str = "120000";
 /// The mode a submodule is stored under.
 pub(super) const SUBMODULE: &str = "160000";
-/// The longest link target read with every other one, longer than a system takes.
-const LONGEST_LINK_BYTES: u64 = 1 << 16;
+/// The longest link target read with every other one, and the most bytes they may take together.
+const LONGEST_LINK_BYTES: u64 = 1 << 12;
+const MOST_LINK_BYTES: u64 = 1 << 24;
 
 /// Tell whether a stored path stays below a checkout and outside its git folder, under a name the system can hold.
 fn stays_in_a_checkout(path: &SurrogateText) -> bool {
@@ -101,7 +102,7 @@ fn write_one_by_one(git: &Git, repo: &Path, folder: &Path, stored: &Entries) -> 
 fn write_all_at_once(git: &Git, repo: &Path, folder: &Path, stored: &Entries) -> Option<()> {
     let (mut targets, mut files): (BTreeMap<&str, Vec<u8>>, BTreeMap<&str, Vec<(PathBuf, &str)>>) = Default::default();
     let links = stored_files(stored).filter(|(_, mode, _)| made_as_a_link(mode)).map(|(.., object)| object).collect();
-    read_each(git, repo, &links, LONGEST_LINK_BYTES, &mut |object, target| targets.insert(*links.get(object)?, target.to_vec()).map_or(Some(()), |_| None))?;
+    read_each(git, repo, &links, (LONGEST_LINK_BYTES, MOST_LINK_BYTES), &mut |object, target| targets.insert(*links.get(object)?, target.to_vec()).map_or(Some(()), |_| None))?;
     for (path, mode, object) in stored_files(stored) {
         let at = place_in(folder, path)?;
         if made_as_a_link(mode) {
@@ -111,16 +112,16 @@ fn write_all_at_once(git: &Git, repo: &Path, folder: &Path, stored: &Entries) ->
             files.entry(object).or_default().push((at, mode));
         }
     }
-    read_each(git, repo, &files.keys().copied().collect(), u64::MAX, &mut |object, content| {
+    read_each(git, repo, &files.keys().copied().collect(), (u64::MAX, u64::MAX), &mut |object, content| {
         files.get(object)?.iter().try_for_each(|(at, mode)| write_entry(at, content, mode).ok())
     })
 }
 
-/// Hand each blob to a visitor from one git process. None when one is missing or does not have the content its id names, or the visitor gives none.
-fn read_each(git: &Git, repo: &Path, blobs: &BTreeSet<&str>, largest: u64, visit: &mut dyn FnMut(&str, &[u8]) -> Option<()>) -> Option<()> {
+/// Hand each blob to a visitor from one git process. None when one is missing, over the limits or does not have the content its id names, or the visitor gives none.
+fn read_each(git: &Git, repo: &Path, blobs: &BTreeSet<&str>, (largest, total): (u64, u64), visit: &mut dyn FnMut(&str, &[u8]) -> Option<()>) -> Option<()> {
     let asked: Vec<String> = blobs.iter().map(|object| object.to_string()).collect();
     let mut taken = Some(());
-    let read = GitRepo::new(repo, git, None).visit_blobs(&asked, largest, u64::MAX, &mut |object, content| {
+    let read = GitRepo::new(repo, git, None).visit_blobs(&asked, largest, total, &mut |object, content| {
         taken = taken.filter(|()| names_blob(object, content)).and_then(|()| visit(object, content));
     });
     taken.filter(|()| asked.iter().all(|object| read.contains(object)))

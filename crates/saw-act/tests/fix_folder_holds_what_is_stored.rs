@@ -45,12 +45,12 @@ impl Place {
         support::fixture_git(&self.git.inherited, &self.repo, args, &[]).trim().to_string()
     }
 
-    /// Write the stored object of a path again, with bytes after the size it names.
-    fn followed_by(&self, path: &str, content: &str, more: &str) {
+    /// Write the stored object of a path again, naming this size before this content.
+    fn stored_naming(&self, path: &str, size: u64, content: &str) {
         let id = self.run(&["rev-parse", &format!("main:{path}")]);
         let object = self.repo.join(".git/objects").join(&id[..2]).join(&id[2..]);
         let mut packed = ZlibEncoder::new(Vec::new(), Compression::default());
-        packed.write_all(format!("blob {}\0{content}{more}", content.len()).as_bytes()).unwrap();
+        packed.write_all(format!("blob {size}\0{content}").as_bytes()).unwrap();
         std::fs::remove_file(&object).unwrap();
         std::fs::write(object, packed.finish().unwrap()).unwrap();
     }
@@ -72,7 +72,15 @@ fn a_file_is_the_stored_one_when_another_object_carries_a_record_for_it() {
     let larger = "filler ".repeat(900);
     let place = Place::storing("fix-false-size", &[("config.mjs", STORED), ("notes.txt", &larger)]);
     let id = place.run(&["rev-parse", "main:config.mjs"]);
-    place.followed_by("notes.txt", &larger, &format!("\n{id} blob {}\n{OTHER}", OTHER.len()));
+    place.stored_naming("notes.txt", larger.len() as u64, &format!("{larger}\n{id} blob {}\n{OTHER}", OTHER.len()));
+    let committed = place.paths_committed("config.mjs", |read| assert_eq!(read("config.mjs"), STORED));
+    assert!(committed.lines().any(|path| path == "config.mjs"), "{committed}");
+}
+
+#[test]
+fn a_fix_opens_its_folder_when_an_object_names_a_size_no_file_has() {
+    let place = Place::storing("fix-size-past-any", &[("config.mjs", STORED), ("notes.txt", OTHER)]);
+    place.stored_naming("notes.txt", u64::MAX, OTHER);
     let committed = place.paths_committed("config.mjs", |read| assert_eq!(read("config.mjs"), STORED));
     assert!(committed.lines().any(|path| path == "config.mjs"), "{committed}");
 }
