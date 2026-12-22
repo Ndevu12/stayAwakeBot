@@ -34,8 +34,33 @@ fn git_lands_where_judged(real: &Path, pin: &Pin) -> bool {
 
 /// Say git did not run: the folder it would start in is not the one saw checked.
 fn refused() -> i32 {
-    eprintln!("{}", could_not_be_checked("git"));
+    refused_for("git")
+}
+
+/// Refuse a command, saying it could not be checked. Gives the exit code.
+pub fn refused_for(tool: &str) -> i32 {
+    eprintln!("{}", could_not_be_checked(tool));
     REFUSED
+}
+
+/// Run the real program with these exact arguments. Gives the exit code of a program that could
+/// not start.
+pub fn run_real_bytes(real: &Path, args: &[OsString]) -> i32 {
+    could_not_start(real, run_in_place_of_this_process(real, args, &[]))
+}
+
+/// Run the program of the name the stand-in was run under with these exact arguments, found on
+/// PATH outside the stand-in's own folder. Gives the exit code.
+pub fn passthrough_bytes(argv: &[OsString]) -> i32 {
+    let name = argv.first().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let base = Path::new(&name).file_name().and_then(|name| name.to_str()).unwrap_or("git").to_string();
+    match which(&base, env::current_exe().ok().as_deref().and_then(Path::parent)) {
+        Some(real) => run_real_bytes(&real, &argv[1..]),
+        None => {
+            eprintln!("{}", program_not_found(&base));
+            NOT_RUN
+        }
+    }
 }
 
 /// Run the real program as typed. Gives the exit code of a program that could not start.
