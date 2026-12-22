@@ -13,6 +13,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use super::base_history::BaseHistory;
 use super::build::FixParts;
 use super::build_parts::Applied;
+use super::checkout_files::place_in;
 use super::evil_merge::{liveness_at, manual_for, merge_clean_texts, merge_sha, review_identity};
 use crate::remediation::{Manual, Remedy, Suggested, apply_recovery, classify_recovery, has_concealment_seam};
 
@@ -113,6 +114,6 @@ pub fn left_for_review(parts: &FixParts<'_>, repo: &Path, baseref: &str, residua
 }
 
 fn has_seam(parts: &FixParts<'_>, root: &Path, finding: &Finding) -> bool {
-    let Ok(bytes) = fs::read(root.join(finding.path.with_surrogates_replaced())) else { return false };
+    let Some(Ok(bytes)) = place_in(root, &finding.path).map(fs::read) else { return false };
     has_concealment_seam(&String::from_utf8_lossy(&bytes), &finding.path.with_surrogates_replaced(), parts.fingerprints).unwrap_or(false)
 }
