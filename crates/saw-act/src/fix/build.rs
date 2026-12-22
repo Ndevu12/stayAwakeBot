@@ -1,6 +1,7 @@
 //! Builds one repository's fix: its base copied aside, the operator's checkout cleared, the confirmed findings removed or recovered, and each change committed to the fix branch.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::Path;
 
 use saw_git::Git;
@@ -20,14 +21,14 @@ use super::engine_reads::{EngineReads, FolderScan};
 use super::opened::OpenedFix;
 use super::fix_checkout::FixCheckout;
 use super::held::history_holds;
+use super::operator_checkout::clean_operator_checkout;
 use super::verdict::BaseState;
-use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
-use crate::remediation::git_settings::{SettingsRemoval, SettingsTaker};
-use crate::remediation::kept_copies::{ProvenCopies, remove_fixed, remove_rollback_store};
+use crate::remediation::changes::{ROLLBACK_DIR, Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
+use crate::remediation::git_settings::SettingsTaker;
+use crate::remediation::kept_copies::ProvenCopies;
 use crate::remediation::installed::{lockfile_stays, remove_lockfiles_of};
 use crate::remediation::oracle::ContentJudge;
-use crate::remediation::live::{CheckoutChoices, LiveCheckout, StoredContent, clean_checkout};
-use crate::remediation::preserve::Checkout as LiveRepo;
+use crate::remediation::live::{CheckoutChoices, StoredContent};
 use crate::remediation::{LoaderFingerprints, Manual, Suggested, apply_suggested};
 
 /// What a fix is built with: git, scratch folders, the engine's scan, the policy's parts and the operator's answers.
@@ -67,21 +68,9 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let rollback = parts.scratch.new_dir("rollback", None).map_err(|_| Stopped::new(BaseState::Aborted, "could not create worktree", base))?;
     let confirmed_base = findings.iter().any(removable);
     let remove_lockfiles = !lockfile_stays(parts.environment);
-    let take_settings = |found: &[Finding]| parts.settings.take_out_payload_settings(repo, found).unwrap_or_else(|_| SettingsRemoval::default());
     let choose = |found: &[Finding]| parts.chooser.choose(found, &root, parts.resolver);
-    let live = LiveCheckout {
-        checkout: LiveRepo { git, repo, scratch: parts.scratch },
-        scan: parts.reads,
-        judge: parts.judge,
-        markers: parts.markers,
-        exclude_dirs: parts.exclude_dirs,
-        max_file_bytes: parts.max_file_bytes,
-        take_settings: &take_settings,
-        remove_kept_copies: &|| remove_fixed(repo, parts.proven_copies),
-        stamp: parts.stamp,
-    };
     let choices = CheckoutChoices { keep: parts.keep, lockfile_root: Some(&root), base_confirmed: confirmed_base, remove_lockfiles, choose_dependencies: Some(&choose) };
-    let checkout = clean_checkout(&live, &choices).unwrap_or_default();
+    let checkout = clean_operator_checkout(parts, repo, &choices);
     let chosen = parts.chooser.choose(&findings, &root, parts.resolver);
     let (state, detail) = checkout_of(&checkout);
     let stored = StoredContent::new(git, repo, parts.judge);
@@ -127,7 +116,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
                 applied.extend(residual.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
             }
         }
-        remove_rollback_store(&root);
+        let _ = fs::remove_dir_all(root.join(ROLLBACK_DIR));
         if !applied.is_empty() {
             let lines: Vec<String> = applied.iter().map(|change| format!("- {}: {}", change.action, change.path.with_surrogates_replaced())).collect();
             if !wt.commit(&format!("security: auto-remediate worm indicators\n\n{}", lines.join("\n"))) {

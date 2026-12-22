@@ -24,11 +24,9 @@ use super::branch_delivery::PushFrom;
 use super::gates::{GithubReach, first_failed_gate};
 use super::history::{CommittedFiles, Placing, VersionScan};
 use super::rewrite::{Found, RewriteGithub, RewriteRun, Rewritten, deliver, rewrite_history};
-use crate::fix::{Checkout, FixParts, checkout_clauses, checkout_of};
-use crate::remediation::git_settings::SettingsRemoval;
+use crate::fix::{Checkout, FixParts, checkout_clauses, checkout_of, clean_operator_checkout};
 use crate::remediation::installed::lockfile_stays;
-use crate::remediation::live::{CheckoutChoices, LiveCheckout, clean_checkout};
-use crate::remediation::preserve::Checkout as LiveRepo;
+use crate::remediation::live::CheckoutChoices;
 
 /// What an amend reads beyond a fix's parts: the signatures, how stored versions and committed files are scanned, and where the operator's own git config lives.
 pub struct AmendReads<'a> {
@@ -146,21 +144,9 @@ pub fn amend_history(target: &AmendRepository<'_>, scan: &dyn Fn() -> FolderScan
 
 /// Clean the operator's checkout as `saw fix` does, giving the clauses that say what it did and whether it ended clean.
 fn cleaned_checkout(parts: &FixParts<'_>, repo: &Path, base_confirmed: bool) -> (Vec<String>, bool) {
-    let take_settings = |_: &[saw_model::finding::Finding]| SettingsRemoval::default();
-    let live = LiveCheckout {
-        checkout: LiveRepo { git: parts.git, repo, scratch: parts.scratch },
-        scan: parts.reads,
-        judge: parts.judge,
-        markers: parts.markers,
-        exclude_dirs: parts.exclude_dirs,
-        max_file_bytes: parts.max_file_bytes,
-        take_settings: &take_settings,
-        remove_kept_copies: &|| (Vec::new(), Vec::new()),
-        stamp: parts.stamp,
-    };
     let remove_lockfiles = !lockfile_stays(parts.environment);
     let choices = CheckoutChoices { keep: parts.keep, lockfile_root: None, base_confirmed, remove_lockfiles, choose_dependencies: None };
-    let checkout = clean_checkout(&live, &choices).unwrap_or_default();
+    let checkout = clean_operator_checkout(parts, repo, &choices);
     let (state, detail) = checkout_of(&checkout);
     (checkout_clauses(state, &detail), matches!(state, Checkout::Clean | Checkout::Cleaned))
 }
