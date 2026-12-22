@@ -6,9 +6,9 @@ use std::path::Path;
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::signatures::Signature;
 use saw_engine::judge::Judgement;
-use saw_engine::planner::{PlannedTarget, TargetKind};
+use saw_engine::planner::{LocalPlanner, PlannedTarget, TargetKind};
 use saw_engine::policy::{Policy, ScanOptions};
-use saw_git::Git;
+use saw_git::{Git, Pass};
 use saw_platform::files::{LocalDisk, path_of_text};
 use saw_engine::scan::{LocalRun, ScanSession};
 use saw_model::finding::{Confidence, Finding};
@@ -54,9 +54,10 @@ pub struct EngineReads<'a> {
 impl EngineReads<'_> {
     /// Scan a folder under the name its report shows.
     pub fn folder(&self, root: &Path, display: &str) -> FolderScan {
-        let Ok(plan) = self.run.plan(&[root.display().to_string()]) else { return FolderScan::unread("the folder could not be planned") };
-        let Some(target) = plan.targets.first() else { return FolderScan::unread("the folder could not be read") };
-        FolderScan::from(&self.run.judged(target, display))
+        let pass = Pass::default();
+        let planner = LocalPlanner::new(self.run.git, Some(&pass), self.run.home.clone(), self.run.options);
+        let kind = if planner.is_a_repository(root) { TargetKind::Repository } else { TargetKind::Directory };
+        FolderScan::from(&self.run.judged(&PlannedTarget::whole(root.to_path_buf(), kind), display))
     }
 
     /// Scan every file of one folder of a repository, each named from the repository, but git's store when the scan leaves it out.
@@ -67,7 +68,8 @@ impl EngineReads<'_> {
         let signatures = payload_matchers(self.run.signatures);
         let whole = LocalRun { options: &options, signatures: &signatures, home: self.run.home.clone(), ..*self.run };
         let target = PlannedTarget { within: Some(within), ..PlannedTarget::whole(repo.to_path_buf(), TargetKind::Directory) };
-        FolderScan::from(&whole.judged(&target, display))
+        let judged = whole.judged(&target, display);
+        if judged.held_nothing_to_read() { FolderScan::default() } else { FolderScan::from(&judged) }
     }
 
     /// Scan a planned target under the name its report shows.
@@ -94,7 +96,7 @@ impl CheckoutScan for EngineReads<'_> {
             None => self.folder(repo, &display),
             Some(folder) => self.folder_whole(repo, folder, &display),
         };
-        CheckoutRead { unread: scanned.error.is_some(), findings: scanned.findings }
+        CheckoutRead { unread: scanned.error_besides_unchecked_merges(), findings: scanned.findings }
     }
 }
 

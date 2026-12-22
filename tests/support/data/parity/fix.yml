@@ -200,6 +200,32 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
+- name: an empty build folder leaves the rest of the checkout cleaned
+  folder:
+    repository:
+      - {in: origin, commit: {.gitignore: "node_modules/\ndist/\n", public/fonts/README.md: "{sample:public/fonts/README.md}"}}
+      - clone: true
+      - edit: {node_modules/a/public/fonts/README.md: "{sample:public/fonts/README.md}", dist/old.js: "x"}
+      - remove: [dist/old.js]
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a checkout whose path holds a star is cleaned and not the one beside it
+  platforms: [linux, macos]
+  folder:
+    repository:
+      - git: [init, -q, -b, main, "{root}/app*"]
+      - git: [init, -q, -b, main, "{root}/app-first"]
+      - edit: {"../app*/a": "a", "../app-first/a": "a", "../app*/public/fonts/README.md": "{sample:public/fonts/README.md}"}
+      - git: [-C, "{root}/app*", add, a]
+      - git: [-C, "{root}/app*", commit, -q, -m, one]
+      - git: [-C, "{root}/app-first", add, a]
+      - git: [-C, "{root}/app-first", commit, -q, -m, one]
+  run: {argv: [fix, .], cwd: "{root}/app*"}
+  compare: [output, stderr, exit]
+  normalise: ["pattern:Security fix — \\S+"]
+
 - name: a copy an older fix kept is removed once its fix is committed
   folder:
     repository:
