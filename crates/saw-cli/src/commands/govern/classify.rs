@@ -17,7 +17,7 @@ const SERVE_TAKES_NO_COMMAND: &str = "--serve takes no --repo and no arguments: 
 
 /// Answer a `saw govern classify` command line: one command's document on the output stream, or
 /// with `--serve` one answer line for each request line until the requests end.
-pub fn run(parsed: &Parsed, environment: &HashMap<String, String>, requests: &mut dyn BufRead, out: &mut dyn Write) -> io::Result<u8> {
+pub fn run(parsed: &Parsed, environment: Result<&HashMap<String, String>, &String>, requests: &mut dyn BufRead, out: &mut dyn Write) -> io::Result<u8> {
     let args = operator_args(parsed.list("args"));
     if parsed.flag("serve") {
         if parsed.text("repo").is_some() || !args.is_empty() {
@@ -32,6 +32,13 @@ pub fn run(parsed: &Parsed, environment: &HashMap<String, String>, requests: &mu
         }
         return Ok(CLEAN);
     }
+    let environment = match environment {
+        Ok(environment) => environment,
+        Err(why) => {
+            writeln!(out, "{}", written(&reason_only(why)))?;
+            return Ok(DID_NOT_RUN);
+        }
+    };
     let tool = parsed.text("tool").unwrap_or("git");
     let answer = classify(parsed.text("repo").unwrap_or("."), tool, args, environment);
     let code = if answer.readable { CLEAN } else { INCOMPLETE };

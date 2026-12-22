@@ -25,7 +25,7 @@ const CANNOT_BE_PINNED: &str = "the folder this command starts in cannot be held
 /// about settings saw was not told to keep. Gives why saw cannot vouch for running it directly.
 pub fn run_with_for(real: &Path, args: &[String], saw: &dyn Saw) -> Result<RunWith, String> {
     let typed = env::current_dir().map_err(|error| format!("the current folder cannot be read: {error}"))?;
-    let environ = environment();
+    let environ = environment()?;
     let (left, _taken) = take_environment(&environ);
     let reads = || Reads::new(&left).running(real);
     let line = expanded_line(&reads(), &typed, args, &environ);

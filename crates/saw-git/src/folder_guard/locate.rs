@@ -12,6 +12,9 @@ use crate::governed::locate::{lines_of, place as place_named_by};
 
 const PATH_LIST_SEPARATOR: char = if cfg!(windows) { ';' } else { ':' };
 const NOT_A_REPOSITORY: &str = "the folder is not in a git repository saw can read";
+/// The lines git answers for where a repository lies, and for where its working tree lies.
+const FOUND_LINES: usize = 6;
+const PLACED_LINES: usize = 2;
 
 /// Where the repository a command acts on lies: its git directory, its common directory and the top
 /// of the working tree git names for it, also from outside that tree, none without one.
@@ -66,16 +69,21 @@ fn asking(command: &TypedCommand, place: &Path, args: &[&str]) -> Call {
 /// cannot find one.
 fn locate(git: &Git, place: &Path, command: &TypedCommand) -> Result<Found, &'static str> {
     let [inside_a_tree, found, placed] = reads(place, command);
-    let together_lines = git.answer(&inside_a_tree).succeeded().map(lines_of).unwrap_or_default();
-    let (lines, top) = if together_lines.len() >= 7 {
-        (together_lines[..6].to_vec(), together_lines[6].clone())
+    let together_lines = git.answer(&inside_a_tree).succeeded().map(lines_of);
+    let (lines, top) = if let Some(together_lines) = together_lines.filter(|lines| lines.len() == FOUND_LINES + PLACED_LINES) {
+        (together_lines[..FOUND_LINES].to_vec(), together_lines[FOUND_LINES].clone())
     } else {
         git.run_all(&[found.clone(), placed.clone()]);
         let lines = git.answer(&found).succeeded().map(lines_of).unwrap_or_default();
-        if lines.len() != 6 {
+        if lines.len() != FOUND_LINES {
             return Err(NOT_A_REPOSITORY);
         }
-        (lines, git.answer(&placed).succeeded().and_then(|out| lines_of(out).into_iter().next()).unwrap_or_default())
+        let top = match git.answer(&placed).succeeded().map(lines_of) {
+            Some(placed) if placed.len() == PLACED_LINES => placed[0].clone(),
+            Some(_) => return Err(NOT_A_REPOSITORY),
+            None => Vec::new(),
+        };
+        (lines, top)
     };
     let inside_the_work_tree = lines[2] == b"true";
     if inside_the_work_tree && top.is_empty() {

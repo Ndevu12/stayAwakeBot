@@ -79,3 +79,22 @@ fn a_merge_on_a_branch_whose_name_is_not_text_is_refused_and_changes_nothing() {
     assert_eq!(head_commit(&repo), first, "the branch moved");
     assert!(!repo.join("b").exists(), "the merge wrote files");
 }
+
+#[test]
+fn a_home_folder_whose_name_is_not_text_is_refused_and_starts_nothing() {
+    let home = Home::new(Isolated::new("standin-home-not-text").unwrap());
+    let repo = home.repository("repo");
+    let (not_text, as_text) = names();
+    let program = home.dir.join("fsmonitor.sh");
+    home.program(&program, "fsmonitor-of-the-home-settings");
+    for folder in [home.dir.join(&not_text), home.dir.join(&as_text)] {
+        fs::create_dir_all(&folder).unwrap();
+    }
+    fs::write(home.dir.join(&not_text).join("plain.inc"), format!("[core]\n\tfsmonitor = {}\n\tuntrackedCache = false\n", program.display())).unwrap();
+    fs::write(home.dir.join(&as_text).join("plain.inc"), "").unwrap();
+    home.real(&repo, &["config", "include.path", "~/plain.inc"]);
+    fs::write(repo.join("new"), "y\n").unwrap();
+    let done = home.standin_with(&repo, &["status", "--short"], &[(OsString::from("HOME"), home.dir.join(&not_text).into_os_string())]);
+    assert_eq!(home.ran(), "", "git status started the program the home folder's settings name");
+    assert!(done.said().contains("is not text"), "{}", done.said());
+}
