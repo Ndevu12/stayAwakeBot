@@ -107,6 +107,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
 - `saw fix` on the Rust build saves your uncommitted work, and `saw fix amend` keeps each commit's author and finds your
   signing key, when your environment names an author or a committer.
+- `saw fix amend` on the Rust build keeps each commit's author exactly as recorded, also a name in another encoding, an empty name
+  and a very old date, and saves your uncommitted work under your name when it is not UTF-8.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
   GitHub, and writes or deletes nothing outside the folder it
   prepares the fix in.
