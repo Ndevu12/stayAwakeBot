@@ -8,7 +8,7 @@ use saw_engine::examiner::folder::Folder;
 use saw_engine::policy::ScanOptions;
 use saw_platform::env::{BUILDKITE, CIRCLECI, Environment, GITHUB_ACTIONS, GITLAB_CI, RUNNER_OS};
 use saw_platform::files::presence::is_link;
-use saw_platform::files::{is_safe_write_target, path_of_text, path_text};
+use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path_or_as_written;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -16,7 +16,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use super::Report;
 use super::kept::{holds_a_kept_path, kept_by_operator, kept_paths, unmatched_keep};
 use super::removal::{
-    build_output_dirs, derived_paths, remove_derived, remove_generated, still_there,
+    build_output_dirs, derived_paths, only_kept_is_left, remove_derived, remove_generated, still_there,
 };
 
 /// The lockfiles a package manager writes.
@@ -63,7 +63,10 @@ pub fn remove_confirmed(
         .collect();
     report.keep_unmatched = unmatched_keep(root, keep);
     let mut unreadable = Vec::new();
-    for path in derived_paths(root, &mut unreadable, keep) {
+    let (direct, linked): (Vec<PathBuf>, Vec<PathBuf>) =
+        derived_paths(root, &mut unreadable, keep).into_iter().partition(|path| is_reached_directly(path, root));
+    let linked: Vec<(PathBuf, PathBuf)> = linked.into_iter().map(|path| (real_path_or_as_written(&path), path)).collect();
+    for path in direct {
         if holds_a_kept_path(&path, root, keep) {
             let mut left = Vec::new();
             remove_generated(&path, root, &[], keep, None, Some(&mut left))?;
@@ -87,6 +90,16 @@ pub fn remove_confirmed(
             );
         } else if still_there(&build) {
             report.not_removed.push(build);
+        }
+    }
+    report.not_removed.retain(|path| still_there(path));
+    for (place, path) in linked.iter().filter(|(place, _)| still_there(place) && !only_kept_is_left(place, root, keep)) {
+        let named = match path.strip_prefix(root) {
+            Ok(relative) if still_there(path) => path_text(relative),
+            _ => shown_relative(place, root),
+        };
+        if !report.behind_a_link.contains(&named) {
+            report.behind_a_link.push(named);
         }
     }
     if remove_lockfiles {

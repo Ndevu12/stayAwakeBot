@@ -15,7 +15,7 @@ use crate::repository_queries::RepositoryQueries;
 use crate::saw_settings::SawSettings;
 use crate::working_tree::operator_files::{global_settings, home_expanded};
 use crate::{Call, Git, Request};
-use saw_platform::files::path_of_bytes;
+use saw_platform::files::{passes_through_a_link, path_of_bytes};
 
 const SYMLINK: &[u8] = b"120000";
 const EXECUTABLE: &[u8] = b"100755";
@@ -135,16 +135,6 @@ pub(crate) fn content_matches(borrowed: &Borrowed<'_>, worktree: &Path, entry: (
     request.stdin = Some(data);
     request.saw_settings = Some(settings);
     borrowed.git.run(&request).ok().filter(|done| done.succeeded()).is_some_and(|done| String::from_utf8_lossy(&done.stdout).trim().as_bytes() == id)
-}
-
-/// Tell whether a folder between a working tree and a path in it is a link.
-pub fn passes_through_a_link(worktree: &Path, relative: &Path) -> bool {
-    let mut here = worktree.to_path_buf();
-    let parts: Vec<_> = relative.components().collect();
-    parts.iter().take(parts.len().saturating_sub(1)).any(|part| {
-        here.push(part);
-        fs::symlink_metadata(&here).is_ok_and(|found| found.file_type().is_symlink())
-    })
 }
 
 /// Tell whether a file's owner may run it.

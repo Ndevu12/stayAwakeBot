@@ -65,7 +65,8 @@ impl CheckoutResult {
 
     /// Name what the installed-tree pass could not remove.
     pub fn not_removed(&self) -> Vec<SurrogateText> {
-        self.report.iter().flat_map(|report| &report.not_removed).map(|path| os_text(path.as_os_str())).collect()
+        let named = |report: &Report| report.not_removed.iter().map(|path| os_text(path.as_os_str())).chain(report.behind_a_link.clone()).collect::<Vec<_>>();
+        self.report.iter().flat_map(named).collect()
     }
 
     /// Name the confirmed paths still in the checkout, staged ones among them.
