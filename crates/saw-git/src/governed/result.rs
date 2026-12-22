@@ -162,10 +162,8 @@ fn changed_refs(before: &BTreeMap<Vec<u8>, String>, after: &BTreeMap<Vec<u8>, St
 
 /// Make the one commit that holds a tree, the tree itself when git could not.
 fn commit(git: &Git, bare: &Path, tree: &str) -> String {
-    let mut env = git.inherited.clone();
-    env.extend(SAW_IDENTITY.iter().map(|(name, value)| ((*name).into(), (*value).into())));
     let mut request = Request::new(Some(bare), COMMIT_TREE_FILES_IN_A_COPY.with(&[tree]));
-    request.env = Some(&env);
+    request.identity = SAW_IDENTITY.iter().map(|(name, value)| (*name, (*value).into())).collect();
     output_of(git, &request).map(|made| String::from_utf8_lossy(&made).trim().to_string()).unwrap_or_else(|| tree.to_string())
 }
 
