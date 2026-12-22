@@ -70,8 +70,8 @@ fn holding_dir(must_check: bool) -> Option<(PathBuf, bool)> {
 /// Run `saw govern prepare`, then `apply` when it comes back clean.
 fn govern_with(saw: &dyn Saw, tool: &str, args: &[String], holding: &Path, holding_is_temporary: bool, real: &Path, for_what_it_names: bool) -> Checked {
     let repo = target_repo(args);
-    let mut asked: Vec<OsString> = ["govern", "prepare", "--json", "--repo", &repo, "--into"].map(OsString::from).to_vec();
-    asked.push(holding.into());
+    let mut asked: Vec<OsString> = ["govern", "prepare", "--json", "--repo"].map(OsString::from).to_vec();
+    asked.extend([repo.clone().into_os_string(), "--into".into(), holding.into()]);
     if for_what_it_names {
         asked.push("--brings-no-files".into());
     }
@@ -114,9 +114,9 @@ fn govern_with(saw: &dyn Saw, tool: &str, args: &[String], holding: &Path, holdi
 
 /// Write the update saw checked into the folder without fetching again, and say what git said.
 /// Gives the exit code, never a success when saw did not write it, or none when apply did not start.
-fn apply_checked(saw: &dyn Saw, tool: &str, repo: &str, holding: &Path, answer: &Value) -> Option<i32> {
-    let mut asked: Vec<OsString> = ["govern", "apply", "--json", "--repo", repo, "--into"].map(OsString::from).to_vec();
-    asked.push(holding.into());
+fn apply_checked(saw: &dyn Saw, tool: &str, repo: &Path, holding: &Path, answer: &Value) -> Option<i32> {
+    let mut asked: Vec<OsString> = ["govern", "apply", "--json", "--repo"].map(OsString::from).to_vec();
+    asked.extend([repo.into(), "--into".into(), holding.into()]);
     let (code, written) = saw.govern(&asked)?;
     if code == Some(0) {
         relay_output(answer);
@@ -163,10 +163,10 @@ fn say_next_steps(answer: &Value) {
 
 /// Name the folder to scan after a command saw could not check runs as typed: the one saw names,
 /// else the open folder.
-fn scanned_after(answer: &Value, repo: &str) -> String {
+fn scanned_after(answer: &Value, repo: &Path) -> PathBuf {
     let named = answer.get("decision").and_then(|decision| decision.get("scan_after"));
     let last = named.as_ref().and_then(Value::as_list).and_then(|command| command.iter().last());
-    last.as_ref().and_then(Value::as_text).unwrap_or(repo).to_string()
+    last.as_ref().and_then(Value::as_text).map_or_else(|| repo.to_path_buf(), PathBuf::from)
 }
 
 /// Tell whether saw's answer offers a choice.

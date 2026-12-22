@@ -61,7 +61,12 @@ impl Home {
 
     /// Make a repository with one commit in a folder of the home.
     pub fn repository(&self, name: &str) -> PathBuf {
-        let repo = self.dir.join(name);
+        self.repository_at(&self.dir.join(name))
+    }
+
+    /// Make a repository at a path with one commit, whatever bytes the path's name holds.
+    pub fn repository_at(&self, repo: &Path) -> PathBuf {
+        let repo = repo.to_path_buf();
         fs::create_dir_all(&repo).unwrap();
         self.real(&repo, &["init", "-q", "."]);
         fs::write(repo.join("a"), "a\n").unwrap();

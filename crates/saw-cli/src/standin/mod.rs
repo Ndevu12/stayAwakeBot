@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::runs_directly::{decide, read_git_line, Decision};
+use saw_git::command_typing::text_environment::environment_as_text;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_platform::env::environment_key;
 use saw_present::standin_messages::real_program_not_found;
@@ -68,7 +69,11 @@ pub fn run_with(saw: &dyn Saw) -> i32 {
 /// Decide a command while saw governs: run it as typed or without the folder's settings, ask saw,
 /// or refuse it. Gives the exit code, none to run the real program as typed.
 fn governed(saw: &dyn Saw, tool: &str, args: &[String], real: &Path, must_check: bool) -> Option<i32> {
-    let decided = sent_to_saw(tool, args, real);
+    let environ = match environment() {
+        Ok(environ) => environ,
+        Err(why) => return Some(decisions::run_or_leave_in_person(tool, args, &why, real, saw, &target_repo(args))),
+    };
+    let decided = sent_to_saw(tool, args, real, &environ);
     let mut guarded = None;
     if decided == Decision::RunsAsTyped && tool == "git" {
         let answer = run_with::run_with_for(real, args, saw);
@@ -93,11 +98,10 @@ fn governed(saw: &dyn Saw, tool: &str, args: &[String], real: &Path, must_check:
 }
 
 /// Decide whether a command goes to saw first, asking the real git where a push goes.
-fn sent_to_saw(tool: &str, args: &[String], real: &Path) -> Decision {
-    let environ = environment();
-    let (left, _taken) = take_environment(&environ);
+fn sent_to_saw(tool: &str, args: &[String], real: &Path, environ: &HashMap<String, String>) -> Decision {
+    let (left, _taken) = take_environment(environ);
     let folder = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    decide(tool, args, &folder, &environ, &Reads::new(&left).running(real))
+    decide(tool, args, &folder, environ, &Reads::new(&left).running(real))
 }
 
 /// Tell whether a placer or a system install turned the stand-in on.
@@ -105,19 +109,18 @@ fn governing() -> bool {
     env::var_os("SAW_GOVERN_HOLDING").is_some() || env::var_os("SAW_GOVERN_SYSTEM").is_some()
 }
 
-/// Read this process's environment, each name spelled the way this system compares names.
-fn environment() -> HashMap<String, String> {
-    env::vars_os()
-        .map(|(name, value)| (environment_key(&name).to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
-        .collect()
+/// Read this process's environment, each name spelled the way this system compares names, or say
+/// why a variable git finds its settings by cannot be read.
+fn environment() -> Result<HashMap<String, String>, String> {
+    environment_as_text(env::vars_os().map(|(name, value)| (environment_key(&name), value)))
 }
 
 /// Name the folder the command acts on: the current folder, moved by each `git -C <path>` before
 /// the subcommand.
-fn target_repo(args: &[String]) -> String {
+fn target_repo(args: &[String]) -> PathBuf {
     let mut folder = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     for path in read_git_line(args).folders.into_iter().filter(|path| !path.is_empty()) {
         folder = folder.join(path);
     }
-    folder.to_string_lossy().into_owned()
+    folder
 }
