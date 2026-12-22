@@ -118,8 +118,7 @@ fn opened_to_look_at(path: &Path, follow: Follow) -> io::Result<File> {
     OpenOptions::new().access_mode(0).custom_flags(flags).open(path)
 }
 
-/// Return the identity of the file at a path. Takes the path and whether to follow a link there.
-/// Returns the identity, or why it could not be read.
+/// Return the identity of the file at a path, or why it could not be read.
 #[cfg(windows)]
 pub fn identity(path: &Path, follow: Follow) -> io::Result<FileId> {
     id_of_file(&opened_to_look_at(path, follow)?)

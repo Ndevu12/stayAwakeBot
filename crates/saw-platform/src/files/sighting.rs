@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::FileId;
 
-/// The kinds of object, as the type bits of a Unix mode.
+/// The kinds of object, in the type bits of a Unix mode.
 pub const FOLDER: u32 = 0o040_000;
 pub const REGULAR_FILE: u32 = 0o100_000;
 #[cfg(windows)]
@@ -19,7 +19,7 @@ const LINK: u32 = 0o120_000;
 pub struct Sighting {
     pub id: FileId,
     pub kind: u32,
-    /// When its record last changed; on Windows, when it was made.
+    /// When its record last changed. Windows gives the time it was made.
     pub changed: i128,
     pub modified: i128,
     /// When it was made, none on a system that does not tell.
