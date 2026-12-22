@@ -136,6 +136,11 @@ pub fn restore_branches(git: &Git, scratch: &Scratch, repo: &Path, heads: &[Bran
     unrestored
 }
 
+/// Tell whether a checkout holds anything its HEAD does not: yes when it cannot be read.
+pub fn is_dirty(git: &Git, scratch: &Scratch, worktree: &Path) -> bool {
+    uncommitted(git, scratch, worktree).is_none_or(|paths| !paths.is_empty())
+}
+
 /// List what the checkout holds differently from its HEAD, None when git could not say.
 fn uncommitted(git: &Git, scratch: &Scratch, worktree: &Path) -> Option<Vec<Vec<u8>>> {
     let place = scratch.new_dir("a repository to compare files in", None).ok()?;

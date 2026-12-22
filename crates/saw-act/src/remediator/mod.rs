@@ -1,5 +1,6 @@
-//! Runs `saw fix` and `saw discard` over the operator's repositories, one outcome each, and closes the run.
+//! Runs `saw fix`, `saw fix amend` and `saw discard` over the operator's repositories, one outcome each, and closes the run.
 
+mod amend;
 mod discard;
 mod engine;
 mod fix_local;
@@ -8,6 +9,7 @@ mod services;
 mod sweep;
 mod targets;
 
+pub use amend::{AmendServices, amend_local, amend_remote_refusal};
 pub use discard::discard_local;
 pub use engine::{ScanJudge, judged, settings_matcher};
 pub use fix_local::fix_local;

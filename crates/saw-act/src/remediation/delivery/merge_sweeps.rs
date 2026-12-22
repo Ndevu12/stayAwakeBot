@@ -31,6 +31,11 @@ fn reported_only(finding: &Finding) -> bool {
     finding.remediation == Remediation::Report
 }
 
+/// Tell whether a finding is confirmed evidence that saw's removal acts on: confirmed, and not one saw only reports.
+pub fn confirmed_for_removal(finding: &Finding) -> bool {
+    finding.confidence == Confidence::Confirmed && !reported_only(finding)
+}
+
 /// Give the commit a finding names, None when it names none.
 fn named_commit(finding: &Finding) -> Option<&str> {
     finding.commit_sha.as_deref().filter(|sha| !sha.is_empty())

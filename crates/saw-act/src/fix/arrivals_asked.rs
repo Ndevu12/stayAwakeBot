@@ -67,7 +67,7 @@ impl KeptAnswers {
             let mut now = keeps;
             now.extend(answered.iter().filter(|decision| decision.decision == KEEP_DECISION).map(|decision| (decision.path.clone(), decision.blob.clone())));
             for record in &self.records {
-                keep_only(record, &still_to_ask(&record.deliveries, &now));
+                keep_only(record, &still_to_ask(&record.deliveries, &now, &|_, _, _| true));
             }
         }
         answers.taken.extend(settled.take_out.iter().map(|file| (file.path.clone(), file.blob.clone(), settled.delivered_in.get(&(file.path.clone(), file.blob.clone())).cloned().unwrap_or_default())));

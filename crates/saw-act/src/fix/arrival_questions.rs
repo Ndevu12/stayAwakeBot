@@ -113,14 +113,22 @@ fn version_of(file: &ArrivedFile) -> FileVersion {
     (file.path.clone(), file.blob.clone())
 }
 
-/// Build the questions earlier runs recorded and nobody answered, noting every delivery of each file and the files already put.
-pub fn from_records(recorded: &[DeliveryQuestion], excluded: &BTreeSet<SurrogateText>, seen: &mut BTreeSet<FileVersion>, added_by: &mut AddedBy) -> Vec<DeliveryQuestion> {
+/// Tells whether history after a delivery, named by its ids, still holds a file at a blob.
+pub type Held<'h> = &'h dyn Fn(&[String], &SurrogateText, &str) -> bool;
+
+/// Tells whether another step handles one version of a file.
+pub type Handled<'h> = &'h dyn Fn(&SurrogateText, &str) -> bool;
+
+/// Build the questions earlier runs recorded and nobody answered whose files history still holds, noting every delivery of each file and the files already put.
+pub fn from_records(recorded: &[DeliveryQuestion], excluded: &BTreeSet<SurrogateText>, seen: &mut BTreeSet<FileVersion>, added_by: &mut AddedBy, held: Held<'_>, handled: Handled<'_>) -> Vec<DeliveryQuestion> {
     let mut out = Vec::new();
     for question in recorded {
-        for file in question.files.iter().filter(|file| !excluded.contains(&file.path)) {
+        let wanted = |file: &&ArrivedFile| !excluded.contains(&file.path) && !handled(&file.path, &file.blob);
+        for file in question.files.iter().filter(wanted) {
             added_by.entry(version_of(file)).or_default().extend(question.forms());
         }
-        let fresh: Vec<ArrivedFile> = question.files.iter().filter(|file| !excluded.contains(&file.path) && !seen.contains(&version_of(file))).cloned().collect();
+        let forms = question.forms();
+        let fresh: Vec<ArrivedFile> = question.files.iter().filter(wanted).filter(|file| !seen.contains(&version_of(file)) && held(&forms, &file.path, &file.blob)).cloned().collect();
         if !fresh.is_empty() {
             seen.extend(fresh.iter().map(version_of));
             out.push(DeliveryQuestion { files: fresh, ..question.clone() });
@@ -149,7 +157,47 @@ pub fn without(questions: Vec<DeliveryQuestion>, decided: &BTreeMap<FileVersion,
         .collect()
 }
 
-/// Keep in each recorded question only the files the operator has not kept.
-pub fn still_to_ask(recorded: &[DeliveryQuestion], kept: &BTreeSet<FileVersion>) -> Vec<DeliveryQuestion> {
-    recorded.iter().map(|question| DeliveryQuestion { files: question.files.iter().filter(|file| !kept.contains(&version_of(file))).cloned().collect(), ..question.clone() }).collect()
+/// Keep in each recorded question only the files history still holds that the operator has not kept.
+pub fn still_to_ask(recorded: &[DeliveryQuestion], kept: &BTreeSet<FileVersion>, held: Held<'_>) -> Vec<DeliveryQuestion> {
+    recorded
+        .iter()
+        .map(|question| {
+            let forms = question.forms();
+            let files = question.files.iter().filter(|file| !kept.contains(&version_of(file)) && held(&forms, &file.path, &file.blob)).cloned().collect();
+            DeliveryQuestion { files, ..question.clone() }
+        })
+        .collect()
+}
+
+/// Add to each question the ids a history rewrite gave its delivery commit.
+pub fn remapped(recorded: &[DeliveryQuestion], mapping: &BTreeMap<String, String>) -> Vec<DeliveryQuestion> {
+    recorded
+        .iter()
+        .map(|question| {
+            let forms = question.forms();
+            let mut known_as = question.known_as.clone();
+            for new in forms.iter().filter_map(|commit| mapping.get(commit)).filter(|new| !forms.contains(new)) {
+                if !known_as.contains(new) {
+                    known_as.push(new.clone());
+                }
+            }
+            DeliveryQuestion { known_as, ..question.clone() }
+        })
+        .collect()
+}
+
+/// Add to each decision the ids a history rewrite gave its delivery commits.
+pub fn remapped_decisions(decided: &[Decision], mapping: &BTreeMap<String, String>) -> Vec<Decision> {
+    decided
+        .iter()
+        .map(|decision| {
+            let mut forms = decision.forms.clone();
+            for new in decision.forms.iter().filter_map(|commit| mapping.get(commit)) {
+                if !forms.contains(new) {
+                    forms.push(new.clone());
+                }
+            }
+            Decision { forms, ..decision.clone() }
+        })
+        .collect()
 }

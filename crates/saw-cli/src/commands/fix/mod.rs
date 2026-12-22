@@ -1,5 +1,7 @@
 //! `saw fix`: the command line it accepts, and the run that prepares each repository's fix.
 
+mod amend;
+mod amend_reads;
 mod choices_made;
 mod json_question_shapes;
 mod kit;
