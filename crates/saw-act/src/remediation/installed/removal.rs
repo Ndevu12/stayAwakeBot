@@ -5,9 +5,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use saw_detect::dependencies::installed::layout::installed_trees;
+use saw_detect::dependencies::installed::layout::{INSTALLED_DIR, installed_trees, links_beside_installed_trees};
 use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text};
 use saw_platform::files::presence::is_link;
+use saw_platform::sandbox::paths::real_path_or_as_written;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -103,6 +104,29 @@ pub fn derived_paths(root: &Path, unreadable: &mut Vec<PathBuf>, keep: &[Surroga
         .filter(|path| !kept_by_operator(path, root, keep))
         .collect();
     found.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+    found
+}
+
+/// List the installed state and lockfiles a link leads to: a linked lockfile, and what a linked folder outside the root holds at its top.
+pub fn installed_behind_links(root: &Path, lockfiles: &[&str], keep: &[SurrogateText]) -> Vec<PathBuf> {
+    let (tool, held) = ONLY_THESE_INSIDE;
+    let mut found = Vec::new();
+    let inside = real_path_or_as_written(root);
+    for link in links_beside_installed_trees(root) {
+        let place = real_path_or_as_written(&link);
+        let met_at_its_own_place = place.starts_with(&inside) && (link.is_dir() || place.file_name() == link.file_name());
+        if met_at_its_own_place {
+            continue;
+        }
+        if link.is_dir() {
+            found.extend([INSTALLED_DIR].iter().chain(&DERIVED_FILES).chain(lockfiles).map(|name| link.join(name)));
+            found.extend(held.iter().map(|name| link.join(tool).join(name)));
+        } else if lockfiles.iter().any(|name| link.file_name().is_some_and(|file| file == *name)) {
+            found.push(link);
+        }
+    }
+    found.retain(|path| (path.is_file() || path.is_dir()) && !kept_by_operator(path, root, keep));
+    found.sort();
     found
 }
 

@@ -79,6 +79,17 @@ pub enum ReadError {
     Unreadable(io::Error),
 }
 
+impl ReadError {
+    /// Tell whether the path leads to no file at all.
+    pub fn leads_to_no_file(&self) -> bool {
+        match self {
+            ReadError::NotRegular => true,
+            ReadError::Unreadable(error) => matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::InvalidFilename) || is_link_refused(error),
+            ReadError::TooLarge(_) | ReadError::Replaced => false,
+        }
+    }
+}
+
 impl std::fmt::Display for ReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

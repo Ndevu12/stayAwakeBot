@@ -127,6 +127,40 @@ fn a_committed_payload_is_removed_and_the_uncommitted_work_kept_on_a_branch() {
     assert!(!repo.join("evil.js").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_file_removed_because_a_link_led_to_it_is_named() {
+    let isolated = Isolated::new("live-linked").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git);
+    std::os::unix::fs::symlink(".git/hold/evil.js", repo.join("evil.js")).unwrap();
+    run(&git, &repo, &["add", "-A"]);
+    run(&git, &repo, &["commit", "-qm", "init"]);
+    isolated.file("repo/.git/hold/evil.js", payload().as_bytes()).unwrap();
+    let done = cleared(&isolated, &git, &repo, vec!["evil.js", ".git/hold/evil.js"]);
+    assert_eq!(done.removed.led_to, [text(".git/hold/evil.js")]);
+    assert_eq!(done.removed.removed.iter().collect::<BTreeSet<_>>(), [&text(".git/hold/evil.js"), &text("evil.js")].into());
+    assert!(!repo.join(".git/hold/evil.js").exists() && !repo.join("evil.js").is_symlink());
+    assert!(checkout_of(&done).1.notes.contains(&"removed, because a removed link led to it: .git/hold/evil.js".to_string()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_payload_behind_a_link_that_a_run_removes_at_its_own_place_leaves_the_checkout_clean() {
+    let isolated = Isolated::new("live-linked-inside").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git);
+    isolated.file("repo/lib/evil.js", payload().as_bytes()).unwrap();
+    run(&git, &repo, &["add", "-A"]);
+    run(&git, &repo, &["commit", "-qm", "init"]);
+    std::fs::rename(repo.join("lib"), repo.join("moved")).unwrap();
+    std::os::unix::fs::symlink("moved", repo.join("lib")).unwrap();
+    let left = cleared(&isolated, &git, &repo, Vec::new());
+    assert_eq!((left.behind_a_link.clone(), checkout_of(&left).0), (vec![text("lib/evil.js")], Checkout::NotClean));
+    let done = cleared(&isolated, &git, &repo, vec!["moved/evil.js"]);
+    assert_eq!((done.behind_a_link.clone(), done.removed.removed.clone()), (Vec::new(), vec![text("moved/evil.js")]));
+}
+
 #[test]
 fn a_payload_only_the_index_holds_is_taken_out_of_the_staged_changes() {
     let isolated = Isolated::new("live-staged").unwrap();

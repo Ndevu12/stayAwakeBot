@@ -1,18 +1,23 @@
 //! Reads which payloads git's index and the current commit hold that the files on disk do not show,
 //! and takes confirmed content out of the operator's staged changes.
 
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 
 use saw_git::working_tree::index_lock::rewrite_index;
 use saw_git::working_tree::saved_branch::head_commit;
 use saw_git::working_tree::listed_entries::{Entries, git_dir, has_head, head_entries, index_entries, index_listing, is_repository, path_key, records};
-use saw_platform::files::path_of_text;
+use saw_platform::files::{Follow, ReadError, head_and_tail, path_of_text, path_text, read_regular};
+use saw_platform::files::presence::is_link;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::stored_content::StoredContent;
+use crate::remediation::oracle::{ContentJudge, could_not_judge};
 use crate::remediation::preserve::{Checkout, uncommitted};
+
+/// The most bytes of a file behind a link judged as one, a larger file by its start and its end.
+const LARGEST_JUDGED_WHOLE: u64 = 8 * 1024 * 1024;
 
 /// A staged `(mode, object, stage)` record.
 type StagedRecord = (String, String, String);
@@ -86,6 +91,59 @@ pub fn removed_committed_payloads(checkout: &Checkout<'_>, stored: &StoredConten
         })
         .map(|(path, _)| path.clone())
         .collect()
+}
+
+/// The tracked paths read through a linked folder that carry a payload there, and the links whose files could not be judged.
+pub fn payloads_behind_links(checkout: &Checkout<'_>, judge: &dyn ContentJudge) -> (Vec<SurrogateText>, Vec<SurrogateText>) {
+    let repo = checkout.repo;
+    let listed = [index_entries(checkout.git, repo), head_entries(checkout.git, repo)];
+    let tracked: BTreeSet<SurrogateText> = listed.into_iter().flatten().flat_map(Entries::into_keys).collect();
+    let mut links: HashMap<PathBuf, Option<PathBuf>> = HashMap::new();
+    let (mut carrying, mut unjudged) = (Vec::new(), BTreeSet::new());
+    for path in tracked {
+        let Some(relative) = path_of_text(&path) else { continue };
+        let folder = relative.parent().unwrap_or(Path::new("")).to_path_buf();
+        let Some(link) = links.entry(folder).or_insert_with(|| link_on_the_way(repo, &relative)) else { continue };
+        match carries_where_it_leads(&repo.join(&relative), &path.with_surrogates_replaced(), judge) {
+            Some(true) => carrying.push(path),
+            Some(false) => {}
+            None => {
+                unjudged.insert(path_text(link));
+            }
+        }
+    }
+    (carrying, unjudged.into_iter().collect())
+}
+
+/// Name the first folder on the way to a path that is a link.
+fn link_on_the_way(root: &Path, relative: &Path) -> Option<PathBuf> {
+    let folders: Vec<&Path> = relative.ancestors().skip(1).filter(|folder| !folder.as_os_str().is_empty()).collect();
+    folders.into_iter().rev().find(|folder| is_link(&root.join(folder))).map(Path::to_path_buf)
+}
+
+/// Tell whether the file a path leads to through its links carries a payload, None when it could not be judged.
+fn carries_where_it_leads(place: &Path, path: &str, judge: &dyn ContentJudge) -> Option<bool> {
+    let confirms = |content: &[u8], is_link: bool| {
+        let verdict = judge.confirms(content, path, is_link);
+        (!could_not_judge(verdict.as_deref())).then_some(verdict.is_some())
+    };
+    if let Ok(target) = std::fs::read_link(place)
+        && confirms(target.as_os_str().as_encoded_bytes(), true)?
+    {
+        return Some(true);
+    }
+    if std::fs::metadata(place).is_ok_and(|found| !found.is_file()) {
+        return Some(false);
+    }
+    match read_regular(place, LARGEST_JUDGED_WHOLE, Follow::Links, None) {
+        Ok(content) => confirms(&content, false),
+        Err(ReadError::TooLarge(_)) => {
+            let (head, tail) = head_and_tail(place, LARGEST_JUDGED_WHOLE / 2, Follow::Links).ok()?;
+            Some(confirms(&head, false)? || confirms(&tail, false)?)
+        }
+        Err(error) if error.leads_to_no_file() => Some(false),
+        Err(_) => None,
+    }
 }
 
 /// Take confirmed content out of the staged changes, a conflict losing only its confirmed stages, and
