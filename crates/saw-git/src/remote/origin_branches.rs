@@ -6,7 +6,8 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::program_text::decoded_text;
 
 use super::origin_address::{origin_address, origin_push_address};
-use super::push::{PUSH_TIME_LIMIT, borrowed};
+use super::PUSH_TIME_LIMIT;
+use super::push::borrowed;
 use crate::calls::{LS_REMOTE_HEADS, PUSH_DELETE};
 use crate::{Git, Request};
 

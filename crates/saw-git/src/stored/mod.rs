@@ -2,6 +2,7 @@
 //! every stash entry and what each checkout keeps.
 
 mod beyond;
+pub(crate) use beyond::commits_beyond_the_refs;
 mod by_path;
 mod links;
 mod readable;

@@ -14,9 +14,19 @@ pub fn history_of(
     path: &SurrogateText,
     walk: Walk<'_>,
 ) -> Result<Option<Vec<String>>, Unread> {
+    history_within(repo, path, walk, MAX_PATH_HISTORY)
+}
+
+/// List the commits that changed a path, newest first, or None when the history reaches `most_commits`.
+pub fn history_within(
+    repo: &GitRepo<'_>,
+    path: &SurrogateText,
+    walk: Walk<'_>,
+    most_commits: usize,
+) -> Result<Option<Vec<String>>, Unread> {
     let changed = path_commits(repo, path, walk)
         .ok_or_else(|| Unread(format!("every copy of {}", path.with_surrogates_replaced())))?;
-    Ok((changed.len() < MAX_PATH_HISTORY).then_some(changed))
+    Ok((changed.len() < most_commits).then_some(changed))
 }
 
 /// Tell whether the version of a file a commit holds was set by one of a delivery's ids or a later commit, None when git could not tell.
@@ -59,7 +69,17 @@ pub fn commits_carrying(
     path: &SurrogateText,
     carries: &dyn Fn(&str, &SurrogateText) -> bool,
 ) -> Result<Option<Vec<String>>, Unread> {
-    let Some(changed) = history_of(repo, path, Walk::EveryBranch)? else {
+    commits_carrying_within(repo, path, carries, MAX_PATH_HISTORY)
+}
+
+/// Collect the commits on every branch whose version of a path carries a payload, None when the history reaches `most_commits`.
+pub fn commits_carrying_within(
+    repo: &GitRepo<'_>,
+    path: &SurrogateText,
+    carries: &dyn Fn(&str, &SurrogateText) -> bool,
+    most_commits: usize,
+) -> Result<Option<Vec<String>>, Unread> {
+    let Some(changed) = history_within(repo, path, Walk::EveryBranch, most_commits)? else {
         return Ok(None);
     };
     Ok(Some(

@@ -28,6 +28,7 @@ use saw_present::live_output::environment_asked;
 use saw_platform::terminal::{columns, supports_color};
 use saw_ui::live_output::{LiveOutputAsked, live_output_on};
 
+use super::amend::{amend_header, amend_named, amend_option_refusal};
 use super::choices_made::ChoicesMade;
 use super::json_questions::JsonQuestions;
 use super::terminal_questions::TerminalQuestions;
@@ -40,7 +41,6 @@ use crate::commands::remote_targets::NamedOnLine;
 use crate::commands::scan::github_sign_in;
 
 const REFUSED: u8 = 2;
-const NOT_PORTED: u8 = 3;
 const HOST_NOTE: &str = "Host note: saw fix cleans repositories, not this machine. Before you change any password or token, run `saw audit`: changing them first can set off code that deletes your files.";
 
 /// What a `saw fix` run needs from the process: its environment, its start, and the auditors the scan may run.
@@ -64,9 +64,10 @@ pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
 fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let positionals: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
     let remote = parsed.flag("remote") || !parsed.list("user").is_empty() || !parsed.list("org").is_empty();
-    if positionals.first().map(String::as_str) == Some("amend") {
-        eprintln!("saw: this command is not yet available in this build");
-        return Ok(NOT_PORTED);
+    let amending = positionals.first().map(String::as_str) == Some("amend");
+    if amending && let Some(refusal) = amend_option_refusal(parsed) {
+        eprintln!("{refusal}");
+        return Ok(REFUSED);
     }
     if parsed.flag("remove_foreign") {
         eprintln!("note: --remove-foreign is deprecated and ignored; a confirmed wholly-foreign file is removed by default");
@@ -114,9 +115,9 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         resolver,
         proven_copies: &|root| proven(&RepositoryQueries::new(session.git(), None, root), root),
     };
-    eprintln!("{}", header(&needs.now));
+    let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
+    eprintln!("{}", if amending { amend_header(&needs.now) } else { header(&needs.now) });
     eprintln!();
-    let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
     let asked = LiveOutputAsked { on: false, off: parsed.flag("no_stream") };
     let on_a_terminal = io::stderr().is_terminal();
     let environment = needs.environment.clone();
@@ -125,6 +126,15 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         colour: supports_color(needs.environment, on_a_terminal),
         width: std::sync::Arc::new(move || columns(&environment)),
     };
+    if amending {
+        let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
+        let closed = amend_named(&services, &lines, &positionals[1..], parsed.flag("remote"), HOST_NOTE, needs.now);
+        for reason in session.release() {
+            eprintln!("saw: left behind {reason}");
+        }
+        return Ok(closed);
+    }
+    let workers = jobs_asked(parsed).map_or_else(|| std::thread::available_parallelism().map_or(1, usize::from), |count| usize::try_from(count).unwrap_or(1));
     let outcomes = if remote {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);
@@ -135,7 +145,6 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, &parts, clone, slug, token, None, spin);
         fix_remote(&reach, &named, &submit, &lines, workers, attended, &mut io::stderr())?
     } else {
-        let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
         let services = LocalFix { run: &run, session: &session, policy: &policy, parts: &parts, configured, working_folder, opened: std::cell::RefCell::default() };
         fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, resolver.is_some())
     };

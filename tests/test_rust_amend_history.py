@@ -11,7 +11,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from stayawake.lib.git.write import amend, replace
+from stayawake.bots.security.pr import amend as amend_command
+from stayawake.core.identity.classify import what_the_remote_said
+from stayawake.lib.git import auth
+from stayawake.lib.git.write import amend, capture, push, rebuild, replace
+from stayawake.lib.git.write.fetch import fetch_refs
 from stayawake.lib.signing.commits import SigningStatus, signing_args, signing_status
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import built_example
@@ -32,6 +36,7 @@ class AmendHistoryMatchesMain(GitSandbox):
     def setUpClass(cls):
         super().setUpClass()
         cls.probe = built_example("saw-git", "amend_history_probe")
+        cls.push_probe = built_example("saw-git", "amend_push_probe")
 
     def fixture(self, repo: Path, *args: str, stdin: bytes | None = None) -> str:
         """Run git to build a twin with every date fixed, giving both twins the same ids."""
@@ -390,6 +395,172 @@ class AmendHistoryMatchesMain(GitSandbox):
         registered = [(self.root / "key.pub").read_text()]
         answer = self.decided(self.missing_key, signed=True, registered=registered)
         self.assertEqual(answer["reason"], "a test ssh signature was produced with the key in ~/.ssh/id_ed25519")
+
+    def reached(self, op: str, request_of, *, before=None) -> object:
+        """Ask main and the rebuild the same of twins whose GitHub repository `owner/name` and origin
+        are bare repositories an ssh stand-in reaches, and compare the answers, refs and remote refs."""
+        roots, ids = self.twins()
+        found = []
+        for twin, by_main in ((roots[0], True), (roots[1], False)):
+            remote = self.remote(twin, ids)
+            if before:
+                before(twin / "repo", ids, remote)
+            request = {"op": op, "repo": str(twin / "repo"), **request_of(ids, twin)}
+            with mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": str(twin / "ssh-stand-in")}), \
+                 mock.patch.object(auth, "_order", lambda slug: ["ssh"]):
+                answer = self.by_main_remote(request) if by_main else self.by_rust_remote(request, twin)
+            answer = self.rebuilt_described(twin / "repo", answer) if op == "rebuild" else answer
+            if isinstance(answer, dict) and answer.get("path"):
+                answer = {**answer, "path": str(Path(answer["path"]).relative_to(twin))}
+            found.append({"answer": answer, "left": self.left(twin), "remote": self.git(remote, "for-each-ref", "--format=%(refname) %(objectname)")})
+        self.assertEqual(found[1], found[0])
+        return found[0]["answer"]
+
+    def remote(self, twin: Path, ids: dict) -> Path:
+        """Make the bare repository `owner/name`, holding main, feature and two tags, the repo's origin over ssh."""
+        bare = twin / "remotes" / "owner" / "name.git"
+        self.fixture(twin, "init", "-q", "--bare", "-b", "main", str(bare))
+        self.fixture(twin / "repo", "push", "-q", str(bare), "main", "feature")
+        self.fixture(bare, "tag", "light", ids["D"])
+        self.fixture(bare, "tag", "-a", "-m", "annotated", "annotated", ids["D"])
+        self.fixture(twin / "repo", "remote", "add", "origin", f"ssh://example.invalid{bare}")
+        stand_in = twin / "ssh-stand-in"
+        stand_in.write_text('#!/bin/sh\nfor last; do :; done\ncd "$(dirname "$0")/remotes" || exit 1\nexec sh -c "$last"\n')
+        stand_in.chmod(0o755)
+        return bare
+
+    def by_rust_remote(self, request: dict, twin: Path) -> object:
+        request = {**request, "empty_hooks": str(twin / "hooks"), "neutral": str(twin / "neutral" / "dir")}
+        done = subprocess.run([str(self.push_probe)], input=json.dumps(request) + "\n", capture_output=True, text=True, check=True, timeout=120)
+        return json.loads(done.stdout)
+
+    def by_main_remote(self, request: dict) -> object:
+        repo, op = request["repo"], request["op"]
+        if op == "ordered_graph":
+            return json.loads(json.dumps(rebuild.ordered_graph(repo, request["tips"])))
+        if op == "rebuild":
+            flagged = request["flagged"]
+            graph = rebuild.commits_to_rebuild(rebuild.ordered_graph(repo, request["tips"]), set(flagged))
+            replacements = {commit: replace.replacement_tree(repo, commit, paths, None) for commit, paths in flagged.items()}
+            carrying = set(request.get("carrying", []))
+            write = lambda commit, tree, parents: amend.rewrite_commit(repo, commit, tree, parents, UNSIGNED, committer=OPERATOR)
+            done = rebuild.rebuild_without_payload(repo, graph, replacements, write, still_carries=lambda source, path: path in carrying,
+                                                   remove=request.get("remove"), purge=set(request.get("purge", [])),
+                                                   proven={path: set(blobs) for path, blobs in request.get("proven", {}).items()})
+            return json.loads(json.dumps({"plan": graph, "mapping": done.mapping, "blocked": done.blocked, "replaced": done.replaced, "carried": done.carried}))
+        if op == "capture_bundle":
+            found = capture.capture_bundle(repo, [tuple(pair) for pair in request["orphaned"]], request["destination"])
+            return {"path": None if found.path is None else str(found.path), "verified": found.verified, "commits": found.commits,
+                    "objects": found.objects, "reason": found.reason, "ok": found.ok}
+        if op == "fetch_refs":
+            done = fetch_refs(repo)
+            return {"ok": done.ok, "reason": done.reason}
+        if op in ("force_update_head", "publish_head"):
+            if op == "force_update_head":
+                done = push.force_update_head(repo, request["slug"], request["branch"], None, lease=request["lease"])
+            else:
+                done = push.publish_head(repo, request["slug"], request["branch"], None, dest=request.get("dest"))
+            return {"ok": done.ok, "stderr": done.stderr}
+        if op == "remote_head":
+            known, sha = amend_command._read_remote_head(Path(repo), request["slug"], request["branch"], None)
+            return {"known": known, "sha": sha}
+        if op == "remote_tags_at":
+            tags, known = amend_command._tags_at(Path(repo), request["slug"], request["commits"], None)
+            return {"tags": tags, "known": known}
+        return what_the_remote_said(request["output"])
+
+    def rebuilt_described(self, repo: Path, answer: dict) -> dict:
+        """Write a rebuild with each rebuilt commit named by the commit it replaces and kept as its normalised bytes."""
+        named = {new: f"rebuilt {old}" for old, new in answer.get("mapping", {}).items()}
+        commits = {}
+        for old, new in answer.get("mapping", {}).items():
+            text = self.normalised(repo, new)
+            for rebuilt, name in named.items():
+                text = text.replace(rebuilt, name)
+            commits[old] = text
+        return {**answer, "mapping": commits}
+
+    def test_the_rebuild_walks_every_commit_parents_first_and_rewrites_from_the_infected_one(self):
+        graph = self.reached("ordered_graph", lambda ids, twin: {"tips": [ids["M"], ids["D"]]})
+        seen = set()
+        for commit, parents in graph:
+            self.assertLessEqual(set(parents), seen)
+            seen.add(commit)
+        self.assertEqual(self.reached("ordered_graph", lambda ids, twin: {"tips": []}), [])
+
+    def payload_request(self, tips: list, *, carrying=()):
+        return lambda ids, twin: {"tips": [ids[tip] for tip in tips], "flagged": {ids["B"]: ["b.txt"]}, "carrying": list(carrying),
+                                  "proven": {"b.txt": [self.fixture(twin / "repo", "rev-parse", ids["B"] + ":b.txt")]}}
+
+    def test_a_linear_history_is_rebuilt_without_the_payload(self):
+        answer = self.reached("rebuild", self.payload_request(["C"]))
+        self.assertEqual(len(answer["replaced"]), 1)
+        self.assertEqual(len(answer["carried"]), 1)
+        self.assertEqual(answer["blocked"], {})
+
+    def test_a_merge_history_is_rebuilt_without_the_payload(self):
+        answer = self.reached("rebuild", self.payload_request(["M", "D"]))
+        self.assertEqual(len(answer["carried"]), 3)
+        self.assertEqual(answer["blocked"], {})
+
+    def test_a_commit_that_changes_the_payload_and_still_carries_it_blocks_its_descendants(self):
+        answer = self.reached("rebuild", lambda ids, twin: {**self.payload_request(["M"], carrying=["a.txt"])(ids, twin),
+                                                            "proven": {"a.txt": [self.fixture(twin / "repo", "rev-parse", ids["A"] + ":a.txt")]},
+                                                            "flagged": {ids["A"]: ["a.txt"]}})
+        self.assertTrue(answer["blocked"])
+
+    def test_what_a_rewrite_orphans_is_captured_and_read_back(self):
+        answer = self.reached("capture_bundle", lambda ids, twin: {"orphaned": [[ids["M"], ids["C"]], [ids["D"], ids["B"]]],
+                                                                    "destination": str(twin / "kept" / "capture.bundle")})
+        self.assertTrue(answer["verified"])
+        self.assertEqual(answer["commits"], 2)
+        self.assertEqual(self.reached("capture_bundle", lambda ids, twin: {"orphaned": [[ids["B"], ids["C"]]], "destination": str(twin / "none.bundle")})["commits"], 0)
+        self.assertIn("both tips", self.reached("capture_bundle", lambda ids, twin: {"orphaned": [[ids["B"], ""]], "destination": str(twin / "x.bundle")})["reason"])
+
+    def test_the_origin_s_branches_are_fetched_into_its_remote_tracking_refs_and_dropped_ones_pruned(self):
+        def moved(repo, ids, remote):
+            self.fixture(remote, "branch", "-D", "feature")
+            self.fixture(remote, "branch", "fresh", ids["B"])
+            self.fixture(repo, "update-ref", "refs/remotes/origin/gone", ids["A"])
+        self.assertEqual(self.reached("fetch_refs", lambda ids, twin: {}, before=moved), {"ok": True, "reason": ""})
+
+    def test_the_origin_s_address_is_fetched_as_written_with_the_repository_s_rewrites_left_unapplied(self):
+        def rewritten(repo, ids, remote):
+            self.fixture(repo, "config", "url.ssh://example.invalid/nowhere/.insteadOf", "ssh://example.invalid/")
+            self.fixture(repo, "config", "url.ssh://example.invalid/nowhere/.pushInsteadOf", "ssh://example.invalid/")
+            self.fixture(remote, "branch", "fresh", ids["B"])
+        self.assertEqual(self.reached("fetch_refs", lambda ids, twin: {}, before=rewritten), {"ok": True, "reason": ""})
+
+    def test_a_lease_guarded_force_update_moves_the_branch_only_while_it_is_at_the_lease(self):
+        def rebuilt(repo, ids, remote):
+            self.fixture(repo, "branch", "-f", "feature", ids["C"])
+        request = lambda lease: lambda ids, twin: {"slug": "owner/name", "branch": "feature", "lease": ids[lease]}
+        self.assertTrue(self.reached("force_update_head", request("D"), before=rebuilt)["ok"])
+        refused = self.reached("force_update_head", request("B"), before=rebuilt)
+        self.assertFalse(refused["ok"])
+        said = self.reached("what_the_remote_said", lambda ids, twin: {"output": refused["stderr"]})
+        self.assertIn("stale info", said)
+        self.assertFalse(self.reached("force_update_head", lambda ids, twin: {"slug": "owner/name", "branch": "feature", "lease": ""})["ok"])
+
+    def test_a_branch_is_published_beside_the_remote_s_without_overwriting_one(self):
+        self.assertTrue(self.reached("publish_head", lambda ids, twin: {"slug": "owner/name", "branch": "main", "dest": "saw/clean"})["ok"])
+        self.assertFalse(self.reached("publish_head", lambda ids, twin: {"slug": "owner/name", "branch": "feature", "dest": "main"})["ok"])
+        self.assertFalse(self.reached("publish_head", lambda ids, twin: {"slug": "owner/name", "branch": "nowhere"})["ok"])
+
+    def test_the_remote_s_branch_and_tags_are_read_from_the_remote(self):
+        self.assertEqual(self.reached("remote_head", lambda ids, twin: {"slug": "owner/name", "branch": "feature"})["known"], True)
+        self.assertEqual(self.reached("remote_head", lambda ids, twin: {"slug": "owner/name", "branch": "nowhere"}), {"known": True, "sha": None})
+        self.assertEqual(self.reached("remote_head", lambda ids, twin: {"slug": "owner/missing", "branch": "main"}), {"known": False, "sha": None})
+        self.assertEqual(self.reached("remote_tags_at", lambda ids, twin: {"slug": "owner/name", "commits": [ids["D"]]}),
+                         {"tags": ["annotated", "light"], "known": True})
+
+    def test_what_the_remote_said_names_its_errors_and_hides_addresses_and_credentials(self):
+        output = ("remote: error: GH006: Protected branch update failed for refs/heads/main.\n"
+                  "To https://x-access-token:ghp_abc123@github.com/o/n.git\n"
+                  " ! [remote rejected] main -> main (protected branch hook declined)\n"
+                  "error: failed to push some refs to 'https://github.com/o/n.git'\n")
+        for text in (output, "fatal: token ghp_" + "a" * 300 + " at ssh://host/x refused\n", "", "To x\nerror: failed to push\n", "  !   [rejected] a (b) (c)\n"):
+            self.reached("what_the_remote_said", lambda ids, twin: {"output": text})
 
 
 def staged(kept: dict) -> dict:

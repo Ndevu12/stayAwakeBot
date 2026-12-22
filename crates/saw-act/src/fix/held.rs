@@ -5,6 +5,7 @@ use std::path::Path;
 
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::{commit_named, is_ancestor};
+use saw_git::history_tips::branches::{LOCAL_REF, listed_branch_refs as listed_branch_tips};
 use saw_git::history_tips::refs_in;
 use saw_git::own_view::OwnView;
 use saw_git::Git;
@@ -15,8 +16,6 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use super::verdict::{History, HistoryHold, HoldPlace, Remedy};
 use crate::remediation::live::StoredContent;
 
-const LOCAL_REF: &str = "refs/heads/";
-const ORIGIN_REF: &str = "refs/remotes/origin/";
 
 /// Judges whether a stored entry at a path is confirmed, None when it could not be read.
 pub trait StoredJudge {
@@ -147,22 +146,9 @@ fn at_head(place: &Place<'_>, paths: &[SurrogateText], baseref: &str, judge: &dy
     Ok(vec![HistoryHold { place: HoldPlace::Head, name, paths: held, remedy, on_remote }])
 }
 
-/// Name the branch a ref stands for, empty for a ref that is no such branch.
-fn branch_name_of(name: &str) -> &str {
-    if let Some(short) = name.strip_prefix(LOCAL_REF) {
-        return short;
-    }
-    let short = name.strip_prefix(ORIGIN_REF).unwrap_or_default();
-    if matches!(short, "HEAD" | "notes") || short.starts_with("notes/") || short.starts_with("replace/") { "" } else { short }
-}
-
 /// List each local head and fetched origin branch as (branch, ref, commit), sorted.
 fn listed_branch_refs(place: &Place<'_>) -> Option<Vec<(String, String, String)>> {
-    let tips = refs_in(&OwnView::new(place.git, None, place.repo), &[LOCAL_REF, ORIGIN_REF], None, None)?;
-    let mut listed: Vec<(String, String, String)> =
-        tips.into_iter().map(|(name, tip)| (branch_name_of(&name).to_string(), name, tip)).filter(|(branch, _, _)| !branch.is_empty()).collect();
-    listed.sort();
-    Some(listed)
+    listed_branch_tips(&OwnView::new(place.git, None, place.repo))
 }
 
 fn on_branches(place: &Place<'_>, paths: &[SurrogateText], baseref: &str, judge: &dyn StoredJudge, fix_branch: &str) -> Result<Vec<HistoryHold>, Unanswered> {

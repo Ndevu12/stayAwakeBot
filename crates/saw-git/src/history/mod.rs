@@ -1,6 +1,7 @@
 //! Reads a repository's history by running git, only through saw's git runner.
 
 pub(crate) mod borrowed;
+pub mod blob_places;
 pub mod deliveries;
 mod commits;
 pub mod copied_store;
@@ -12,6 +13,8 @@ pub mod reads;
 pub mod shared_copies;
 mod store_census;
 mod trees;
+mod path_versions;
+pub use path_versions::PathVersions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
