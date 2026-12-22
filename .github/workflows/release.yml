@@ -94,6 +94,13 @@ jobs:
           pip-audit --strict --requirement /tmp/app-requirements.txt
           pip-audit --strict --disable-pip --no-deps --requirement /tmp/locked-pins.txt
 
+      - name: Refuse the release when a locked Rust crate has a known advisory (gate)
+        run: |
+          # Uses the saw this release installs. Fails when its advisory database reports nothing
+          # for a crate with a published advisory, so an empty database never clears a release.
+          saw db update -e cargo --no-stream
+          python3 .github/scripts/locked_crates_gate.py
+
       - name: Generate CycloneDX SBOM
         run: |
           pip install cyclonedx-bom
