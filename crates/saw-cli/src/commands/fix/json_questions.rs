@@ -5,6 +5,7 @@ use std::io::{BufRead, Write};
 use saw_model::fix_report::questions::{Answer, DeliveryAnswer, DeliveryQuestion, DependencyAnswer, DependencyQuestion, KEEP, Question, REMOVE, RESTORE, Resolution, Resolver, SUPPLY, TAKE_OUT, UncertainItem};
 use saw_platform::random::fill_random;
 use saw_utils::encodings::hex::lower_hex;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::writing::{Style, to_string};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -48,20 +49,19 @@ impl<R: BufRead, W: Write> JsonQuestions<R, W> {
 
     /// Read the answer about one delivery.
     fn delivery(&mut self, question: &DeliveryQuestion) -> DeliveryAnswer {
-        let offered: Vec<String> = question.files.iter().map(|file| file.path.with_surrogates_replaced()).collect();
         let accept = |answer: &Map<String, Value>| match action_of(answer) {
             KEEP => true,
-            TAKE_OUT => answer.get("chosen").and_then(Value::as_array).is_some_and(|chosen| !chosen.is_empty() && chosen.iter().all(|path| path.as_str().is_some_and(|path| offered.iter().any(|offer| offer == path)))),
+            TAKE_OUT => answer.get("chosen").and_then(Value::as_array).is_some_and(|chosen| !chosen.is_empty() && chosen.iter().all(|path| path.as_str().is_some_and(|path| the_one_file(question, path).is_some()))),
             _ => false,
         };
         let Some(answer) = self.exchange(delivery_asked(question), &accept) else { return DeliveryAnswer::default() };
         if action_of(&answer) == KEEP {
             return DeliveryAnswer { action: KEEP.into(), chosen: Vec::new() };
         }
-        let mut chosen: Vec<String> = Vec::new();
-        for path in answer["chosen"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-            if !chosen.iter().any(|known| known == path) {
-                chosen.push(path.to_string());
+        let mut chosen: Vec<SurrogateText> = Vec::new();
+        for path in answer["chosen"].as_array().into_iter().flatten().filter_map(Value::as_str).filter_map(|path| the_one_file(question, path)) {
+            if !chosen.contains(path) {
+                chosen.push(path.clone());
             }
         }
         DeliveryAnswer { action: TAKE_OUT.into(), chosen }
@@ -99,6 +99,12 @@ impl<R: BufRead, W: Write> Resolver for JsonQuestions<R, W> {
             Question::Dependency(asked) => Answer::Dependency(self.package(asked)),
         }
     }
+}
+
+/// Find the one file a delivery shows under this name, None when it shows none or several.
+fn the_one_file<'q>(question: &'q DeliveryQuestion, shown: &str) -> Option<&'q SurrogateText> {
+    let mut named = question.files.iter().map(|file| &file.path).filter(|path| path.with_surrogates_replaced() == shown);
+    named.next().filter(|found| named.all(|other| other == *found))
 }
 
 /// The action an accepted answer names.
