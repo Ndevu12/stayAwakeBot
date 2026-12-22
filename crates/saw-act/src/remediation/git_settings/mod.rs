@@ -67,8 +67,8 @@ impl Acting<'_> {
 
 impl SettingsTaker<'_> {
     /// Take out every git setting and configured hook a confirmed finding names that carries a known
-    /// payload, and say what was taken out and what was left.
-    pub fn take_out_payload_settings(&self, root: &Path, findings: &[Finding]) -> Result<SettingsRemoval, MatcherError> {
+    /// payload, and say what was taken out and what was left, every one unread when a check fails.
+    pub fn take_out_payload_settings(&self, root: &Path, findings: &[Finding]) -> SettingsRemoval {
         let reported: HashSet<FindingKey> = findings
             .iter()
             .filter(|finding| finding.signature_id == PAYLOAD_SIGNATURE && finding.confidence == Confidence::Confirmed)
@@ -76,11 +76,20 @@ impl SettingsTaker<'_> {
             .collect();
         let mut removal = SettingsRemoval::default();
         if reported.is_empty() {
-            return Ok(removal);
+            return removal;
         }
+        if let Err(error) = self.take_out_reported(root, &reported, &mut removal) {
+            removal.unread.extend(paths_of(reported.iter()));
+            removal.left_reasons.push(format!("the payload in this repository's git settings could not be checked ({error})"));
+        }
+        removal
+    }
+
+    /// Take out what the reported findings name, and record each step in `removal`.
+    fn take_out_reported(&self, root: &Path, reported: &HashSet<FindingKey>, removal: &mut SettingsRemoval) -> Result<(), MatcherError> {
         let Some(surface) = read_exec_surface(self.git, self.pass, root) else {
             removal.unread.extend(paths_of(reported.iter()));
-            return Ok(removal);
+            return Ok(());
         };
         let read_by_git = read_by_git::read_by_git(self.git, self.pass, root, &surface);
         let acting = Acting {
@@ -90,7 +99,7 @@ impl SettingsTaker<'_> {
             known: removable_payload_check(self.every_signature)?,
             corroborators: self.matcher.corroborators(),
             read_by_git: read_by_git.as_ref(),
-            reported: &reported,
+            reported,
         };
         let view = GitExecView { root: root.to_path_buf(), max_file_bytes: self.max_file_bytes, surface: surface.clone(), disk: self.disk };
         let (mut matched, mut hooks_handled) = (HashSet::new(), HashSet::new());
@@ -107,16 +116,16 @@ impl SettingsTaker<'_> {
             }
             let Some(entry) = judgement.command.as_ref() else { continue };
             match keys::configured_hook_name(&entry.key) {
-                None => acting.take_out_setting_value(entry, &shown, &mut removal)?,
+                None => acting.take_out_setting_value(entry, &shown, removal)?,
                 Some(hook) => {
                     if hooks_handled.insert((repository_of(entry, read_by_git.as_ref()), hook.to_string())) {
-                        acting.take_out_configured_hook(&surface.commands, entry, &shown, &mut removal)?;
+                        acting.take_out_configured_hook(&surface.commands, entry, &shown, removal)?;
                     }
                 }
             }
         }
         removal.absent.extend(paths_of(reported.iter().filter(|key| !matched.contains(*key))));
-        Ok(removal)
+        Ok(())
     }
 }
 

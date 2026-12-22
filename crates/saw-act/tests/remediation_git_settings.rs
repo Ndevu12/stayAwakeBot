@@ -15,6 +15,7 @@ use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::files::LocalDisk;
 use saw_platform::sandbox::Isolated;
+use saw_utils::json::reading::loads;
 use serde_json::json;
 
 const PAYLOAD: &str = concat!("glo", "bal['_V']='8-12';");
@@ -44,14 +45,19 @@ fn checkout(sandbox: &Isolated, settings: &str) -> PathBuf {
 
 /// Take the payload settings the findings name out of a checkout.
 fn take_out(sandbox: &Isolated, root: &Path, findings: &[Finding]) -> SettingsRemoval {
+    let every: Vec<Signature> = packaged_signatures().unwrap().every_signature().into_iter().cloned().collect();
+    take_out_knowing(sandbox, root, findings, &every)
+}
+
+/// Take them out grading with the given signatures.
+fn take_out_knowing(sandbox: &Isolated, root: &Path, findings: &[Finding], every: &[Signature]) -> SettingsRemoval {
     let folders = Folders { empty_hooks: sandbox.folder("saw/hooks").unwrap(), neutral: sandbox.folder("saw/neutral").unwrap() };
     let git = Git::new(folders, sandbox.sandbox().env().os_variables().clone());
-    let every: Vec<Signature> = packaged_signatures().unwrap().every_signature().into_iter().cloned().collect();
     let hooks = SawsOwnHooks { claims_to_be_saws: Box::new(|_| Ok(false)), is_exactly_saws: Box::new(|_| Ok(false)) };
-    let matcher = GitExecSurfaceMatcher::new(corroborators(), every.clone(), hooks, Box::new(analyze_file));
+    let matcher = GitExecSurfaceMatcher::new(corroborators(), every.to_vec(), hooks, Box::new(analyze_file));
     let disk = LocalDisk::new(sandbox.sandbox().env().home());
-    let taker = SettingsTaker { git: &git, pass: None, matcher: &matcher, every_signature: &every, disk: &disk, max_file_bytes: 2_000_000 };
-    taker.take_out_payload_settings(root, findings).unwrap()
+    let taker = SettingsTaker { git: &git, pass: None, matcher: &matcher, every_signature: every, disk: &disk, max_file_bytes: 2_000_000 };
+    taker.take_out_payload_settings(root, findings)
 }
 
 #[test]
@@ -83,4 +89,15 @@ fn a_finding_the_settings_no_longer_hold_is_absent() {
     let removal = take_out(&sandbox, &root, &[finding(".git/config", "credential.helper = gone")]);
     assert_eq!(removal.absent, vec![".git/config".to_string()]);
     assert!(removal.stripped.is_empty() && removal.left_reasons.is_empty());
+}
+
+#[test]
+fn a_check_that_fails_leaves_each_reported_setting_unread_and_says_why() {
+    let sandbox = Isolated::new("git-settings-failed-check").unwrap();
+    let settings = format!("[credential]\n\thelper = !node -e \"{PAYLOAD}\"\n");
+    let root = checkout(&sandbox, &settings);
+    let unreadable = loads(r#"{"id": "broken", "matcher": "content", "pattern": "("}"#).unwrap();
+    let removal = take_out_knowing(&sandbox, &root, &[finding(".git/config", "credential.helper")], &[Signature::new(unreadable)]);
+    assert_eq!((removal.unread, removal.stripped), (vec![".git/config".to_string()], Vec::new()));
+    assert!(removal.left_reasons[0].contains("could not be checked"), "{:?}", removal.left_reasons);
 }
