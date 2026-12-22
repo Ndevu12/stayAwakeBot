@@ -12,6 +12,7 @@ use crate::calls::{
     HASH_OBJECT_STORED, LS_FILES_AT, READ_TREE_OF_A_COMMIT, REV_PARSE_REVISION, SHOW_REF_EXISTS,
     UPDATE_INDEX_ENTRIES, UPDATE_REF_TO, WRITE_TREE,
 };
+use crate::saw_settings::SawSettings;
 use crate::{Call, Git, Request};
 
 /// Run one call in a repository with paths, input and an environment, None when it could not run.
@@ -40,6 +41,7 @@ pub struct PrivateIndex<'a> {
     git: &'a Git,
     repo: &'a Path,
     env: BTreeMap<OsString, OsString>,
+    listing_every_path: SawSettings,
 }
 
 impl<'a> PrivateIndex<'a> {
@@ -50,58 +52,38 @@ impl<'a> PrivateIndex<'a> {
             "GIT_INDEX_FILE".into(),
             index_file.as_os_str().to_os_string(),
         );
-        PrivateIndex { git, repo, env }
+        let listing_every_path = SawSettings::new(vec![("core.splitIndex".to_string(), "false".to_string()), ("index.sparse".to_string(), "false".to_string())]);
+        PrivateIndex { git, repo, env, listing_every_path }
+    }
+
+    /// Run a call on this index, every path listed in its one file, giving its output when it succeeded.
+    fn answered(&self, call: Call, paths: Vec<Vec<u8>>, stdin: Option<Vec<u8>>) -> Option<Vec<u8>> {
+        let mut request = Request::new(Some(self.repo), call);
+        request.paths = paths;
+        request.stdin = stdin;
+        request.env = Some(&self.env);
+        request.saw_settings = Some(&self.listing_every_path);
+        succeeded(self.git.run(&request).ok())
     }
 
     /// Load a commit's tree into the index, telling whether git did.
     pub fn read_tree(&self, commit: &str) -> bool {
-        succeeded(finished(
-            self.git,
-            self.repo,
-            READ_TREE_OF_A_COMMIT.with(&[commit]),
-            Vec::new(),
-            None,
-            Some(&self.env),
-        ))
-        .is_some()
+        self.answered(READ_TREE_OF_A_COMMIT.with(&[commit]), Vec::new(), None).is_some()
     }
 
     /// Set the index entries the input lists, telling whether git did.
     pub fn set_entries(&self, entries: Vec<u8>) -> bool {
-        succeeded(finished(
-            self.git,
-            self.repo,
-            UPDATE_INDEX_ENTRIES.call(),
-            Vec::new(),
-            Some(entries),
-            Some(&self.env),
-        ))
-        .is_some()
+        self.answered(UPDATE_INDEX_ENTRIES.call(), Vec::new(), Some(entries)).is_some()
     }
 
     /// List which of the paths the index holds, NUL-separated, None when git failed.
     pub fn held(&self, paths: Vec<Vec<u8>>) -> Option<Vec<u8>> {
-        succeeded(finished(
-            self.git,
-            self.repo,
-            LS_FILES_AT.call(),
-            paths,
-            Some(Vec::new()),
-            Some(&self.env),
-        ))
+        self.answered(LS_FILES_AT.call(), paths, Some(Vec::new()))
     }
 
     /// Write the index into a tree and give its id, None when git failed.
     pub fn write_tree(&self) -> Option<String> {
-        succeeded(finished(
-            self.git,
-            self.repo,
-            WRITE_TREE.call(),
-            Vec::new(),
-            None,
-            Some(&self.env),
-        ))
-        .map(|out| decoded_text(&out).trim().to_string())
+        self.answered(WRITE_TREE.call(), Vec::new(), None).map(|out| decoded_text(&out).trim().to_string())
     }
 }
 

@@ -609,7 +609,7 @@ registered! {
     /// Store the input's bytes in a blob and name it.
     HASH_OBJECT_STORED = untrusted("hash-object", &[Fixed("-w"), Fixed("--no-filters"), Fixed("--stdin")]).fed(Feed::Content);
     /// List the paths a private index holds among the paths given.
-    LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths();
+    LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths().given_saw_settings();
     /// Write a private index into a tree.
     WRITE_TREE = untrusted("write-tree", &[]);
     /// List every path that differs between two trees.
