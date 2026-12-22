@@ -101,6 +101,8 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
   place. What a link in your repository leads to stays, and a package cache left for that reason is named.
+- `saw discard --branch` on the Rust build keeps a branch that holds commits of yours, also one named like saw's own, and names it
+  with the command that deletes it. saw's fix branches are deleted as before.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
   of your checkout, and checks the finished fix as it will be once pushed.
