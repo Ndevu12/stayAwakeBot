@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
-use saw_domains::host::watch_on_this_machine::{settled, still_open};
+use saw_domains::host::watch_on_this_machine::open_in_record;
 use saw_platform::clock;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::stores::Stores;
-use saw_platform::watch::acknowledgement::{acknowledgement_path, load_acknowledgement};
-use saw_platform::watch::record::{load, record_path, shared_folder};
+use saw_platform::watch::acknowledgement::acknowledgement_path;
+use saw_platform::watch::record::{record_path, shared_folder};
 use saw_platform::watch::schedule::{placed_since, was_placed};
 
 use super::in_place::{matter_of, WatchFiles};
@@ -22,8 +22,7 @@ pub fn watcher_reminder(env: &Environment) -> Option<String> {
 
 /// Join every urgent matter the watcher's files leave open into one reminder line.
 pub fn reminder_from(files: &WatchFiles<'_>, install_record: &Path) -> Option<String> {
-    let kept = settled(&load(files.record), load_acknowledgement(files.acknowledgement).as_ref());
-    let open = still_open(&kept, files.now, was_placed(install_record), placed_since(install_record));
+    let open = open_in_record(files.record, files.acknowledgement, files.now, was_placed(install_record), placed_since(install_record));
     let urgent: Vec<String> = open.into_iter().map(matter_of).filter(|matter| matter.urgent).map(|matter| matter.line).collect();
     (!urgent.is_empty()).then(|| format!("saw: {}", urgent.join(" ")))
 }

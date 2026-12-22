@@ -250,3 +250,8 @@ pub fn create_branch(git: &Git, repo: &Path, name: &str, commit: &str) -> bool {
     ))
     .is_some()
 }
+
+/// Move a branch to a commit only while it still points at the commit last seen, telling whether git did.
+pub fn move_branch(git: &Git, repo: &Path, name: &str, new: &str, seen: &str) -> bool {
+    crate::governed::apply::after_the_index::update_refs(git, repo, &[(format!("refs/heads/{name}"), new.to_string(), seen.to_string())])
+}
