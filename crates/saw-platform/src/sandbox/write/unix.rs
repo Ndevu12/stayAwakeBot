@@ -227,12 +227,12 @@ impl Folder {
     }
 
     #[allow(unsafe_code)]
-    pub(crate) fn write_staged<F>(&self, name: &OsStr, staging: &str, mode: Mode, write: F) -> Result<(), WriteError>
+    pub(super) fn stage<F>(&self, name: &OsStr, staging: &OsStr, mode: Mode, write: F) -> Result<(), WriteError>
     where
         F: FnOnce(&mut File) -> io::Result<()>,
     {
         let target = c_name(name)?;
-        let staged = c_name(OsStr::new(staging))?;
+        let staged = c_name(staging)?;
         let kept = match mode {
             Mode::AsAPlainWrite => self.mode_of(&target)?,
             Mode::Set(set) => Some(set),
@@ -247,9 +247,6 @@ impl Folder {
                 // SAFETY: the file's descriptor is open for this call.
                 checked(unsafe { libc::fchmod(file.as_raw_fd(), kept as libc::mode_t) })?;
             }
-            drop(file);
-            // SAFETY: both names are NUL-terminated and the folder is open.
-            checked(unsafe { libc::renameat(self.0.as_raw_fd(), staged.as_ptr(), self.0.as_raw_fd(), target.as_ptr()) })?;
             Ok(())
         })();
         if outcome.is_err() {

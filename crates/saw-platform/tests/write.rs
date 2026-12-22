@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
+use std::time::{Duration, SystemTime};
 
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::write::*;
@@ -54,6 +55,43 @@ fn a_link_others_could_have_placed_is_refused() {
         let answer = replace(&root.join(holder).join("way/file.txt"), b"x", Mode::Set(0o600), AtALink::Refuse);
         assert_eq!(matches!(answer, Err(WriteError::Redirected(_))), expect_refused, "{holder}");
     }
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_staged_file_replaces_the_one_in_place_only_when_it_is_put_there() {
+    let sandbox = Isolated::new("staged").unwrap();
+    let root = sandbox.folder("work").unwrap();
+    let file = root.join("records.jsonl");
+    fs::write(&file, b"old").unwrap();
+    let staged = |text: &'static [u8]| staged_with(&file, Mode::AsAPlainWrite, AtALink::FollowTrusted, |file| io::Write::write_all(file, text)).unwrap();
+    drop(staged(b"never put in place"));
+    assert_eq!((names_in(&root), fs::read(&file).unwrap()), (vec!["records.jsonl".to_string()], b"old".to_vec()));
+    let new = staged(b"new");
+    assert_eq!((names_in(&root).len(), fs::read(&file).unwrap()), (2, b"old".to_vec()));
+    new.put_in_place().unwrap();
+    assert_eq!((names_in(&root), fs::read(&file).unwrap()), (vec!["records.jsonl".to_string()], b"new".to_vec()));
+}
+
+#[test]
+fn only_old_contents_never_put_in_place_are_cleared() {
+    let sandbox = Isolated::new("abandoned").unwrap();
+    let root = sandbox.folder("work").unwrap();
+    let day = Duration::from_secs(24 * 60 * 60);
+    let (abandoned, recent) = (".saw-0123456789abcdef.jsonl", ".saw-fedcba9876543210.jsonl");
+    for name in [abandoned, recent, ".saw-notes.jsonl", "npm.jsonl"] {
+        fs::write(root.join(name), b"x").unwrap();
+        if name != recent {
+            fs::File::options().write(true).open(root.join(name)).unwrap().set_modified(SystemTime::now() - 2 * day).unwrap();
+        }
+    }
+    remove_abandoned(&root, day);
+    assert_eq!(names_in(&root), [recent, ".saw-notes.jsonl", "npm.jsonl"]);
 }
 
 #[test]

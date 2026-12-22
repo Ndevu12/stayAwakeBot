@@ -109,17 +109,15 @@ impl Folder {
         }
     }
 
-    pub(crate) fn write_staged<F>(&self, name: &OsStr, staging: &str, _mode: Mode, write: F) -> Result<(), WriteError>
+    pub(super) fn stage<F>(&self, _name: &OsStr, staging: &OsStr, _mode: Mode, write: F) -> Result<(), WriteError>
     where
         F: FnOnce(&mut File) -> io::Result<()>,
     {
-        let staged = self.path.join(staging);
+        let staged = self.child(staging)?;
         let outcome = (|| -> io::Result<()> {
             let mut file = OpenOptions::new().write(true).create_new(true).share_mode(0).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(&staged)?;
             write(&mut file)?;
-            file.flush()?;
-            drop(file);
-            fs::rename(&staged, self.child(name)?)
+            file.flush()
         })();
         if outcome.is_err() {
             let _ = fs::remove_file(&staged);
