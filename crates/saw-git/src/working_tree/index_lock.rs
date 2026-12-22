@@ -9,6 +9,7 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 
 use crate::calls::UPDATE_INDEX_ENTRIES;
+use crate::working_tree::filters_off::filters_off;
 use crate::governed::{fed, naming_the_index, succeeded};
 use crate::Git;
 
@@ -53,9 +54,11 @@ impl<'a> IndexLock<'a> {
         if feed.is_empty() {
             return true;
         }
+        let Some(filters_switched_off) = filters_off(git, top) else { return false };
         let env = naming_the_index(git, &self.private());
         let mut request = fed(top, UPDATE_INDEX_ENTRIES.call(), feed);
         request.env = Some(&env);
+        request.saw_settings = Some(&filters_switched_off);
         succeeded(git, &request)
     }
 
