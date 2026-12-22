@@ -52,9 +52,9 @@ pub fn ran_without_the_settings(names: &[String], trust: &str) -> String {
     format!("saw: this folder's git settings run {}. git ran without them. To keep them for this folder, run: {trust}", named_briefly(names))
 }
 
-/// Say git ran without the folder's own settings, whose programs saw cannot check.
-pub fn ran_without_settings_saw_cannot_check() -> &'static str {
-    "saw: this folder's git settings start programs saw cannot check. git ran without them."
+/// Say git ran without the folder's own settings, whose programs could not be checked.
+pub fn ran_without_settings_not_checked() -> &'static str {
+    "saw: this folder's git settings start programs that could not be checked. git ran without them."
 }
 
 /// Give the command that keeps a folder's settings: plain inside the folder, else naming it.
