@@ -111,8 +111,13 @@ impl DriftOutcome {
         }
     }
 
+    /// Tell whether the issue the repository needs changed was not.
+    pub fn issue_left_undone(&self) -> bool {
+        self.action == IssueAction::Failed || (self.state.deficient() && self.action == IssueAction::None)
+    }
+
     /// Tell whether the repository could not be checked or its issue could not be changed.
     pub fn incomplete(&self) -> bool {
-        self.state == DriftState::Error || self.action == IssueAction::Failed
+        matches!(self.state, DriftState::Error | DriftState::Unknown) || self.issue_left_undone()
     }
 }

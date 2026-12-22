@@ -99,6 +99,9 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- On the Rust build, `saw guard check -f` and `saw guard drift` fail and say so when a gate could not be compared with
+  the latest release, and `saw guard drift` no longer closes its issue then. `saw audit -f` fails when your git
+  credential file could not be read.
 - `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
   place. What a link in your repository leads to stays, and a package cache left for that reason is named.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.

@@ -117,14 +117,19 @@ impl GuardStatus {
         GuardStatus { error: Some(error), ..GuardStatus::default() }
     }
 
-    /// Tell whether the gate passes verification: present, SHA-pinned, current, delivering its
+    /// Tell whether a pin of the gate, the action's or the scanner's, could not be compared with its latest release.
+    pub fn not_compared(&self) -> bool {
+        [&self.fresh, &self.scanner].into_iter().flatten().any(|grade| grade.state == FreshnessState::Unknown)
+    }
+
+    /// Tell whether the gate passes verification: present, SHA-pinned, found current, delivering its
     /// findings, and required wherever that could be read.
     pub fn healthy(&self) -> bool {
         if !self.present || !self.gate.as_ref().is_some_and(|gate| gate.pin == Pin::Sha) {
             return false;
         }
         let behind = |grade: &Option<Freshness>| grade.as_ref().is_some_and(|grade| grade.state == FreshnessState::Behind);
-        if behind(&self.fresh) || behind(&self.scanner) {
+        if behind(&self.fresh) || behind(&self.scanner) || self.not_compared() {
             return false;
         }
         if let Some(config) = &self.config {

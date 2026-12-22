@@ -110,6 +110,8 @@ pub fn check_board_tag(status: &GuardStatus) -> (&'static str, &'static str) {
         ("[absent  ]", "no worm gate")
     } else if status.healthy() {
         ("[guarded ]", "pinned & fresh")
+    } else if status.not_compared() {
+        ("[unknown ]", "not compared with the latest release")
     } else {
         ("[stale   ]", "needs attention")
     }
@@ -122,6 +124,10 @@ pub fn check_summary(statuses: &[GuardStatus]) -> String {
     let mut tail = String::new();
     if guarded > 0 {
         tail += &format!(", {verified} a verified SHA-pinned {SAW_GUARD_NAME} gate");
+    }
+    let not_compared = count(GuardStatus::not_compared);
+    if not_compared > 0 {
+        tail += &format!(", {not_compared} not compared with the latest release");
     }
     if no_ci > 0 {
         tail += &format!(", {no_ci} with no CI");

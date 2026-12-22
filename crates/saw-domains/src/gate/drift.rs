@@ -63,6 +63,10 @@ pub fn classify(status: &GuardStatus) -> (DriftState, String) {
     if action_behind || scanner_behind {
         return (DriftState::Behind, behind_reason(status, action_behind, scanner_behind));
     }
+    if status.not_compared() {
+        let unknown = [&status.fresh, &status.scanner].into_iter().flatten().find(|grade| grade.state == FreshnessState::Unknown);
+        return (DriftState::Unknown, unknown.map(|grade| grade.detail.clone()).unwrap_or_default());
+    }
     match state_of(&status.fresh) {
         Some(FreshnessState::Fresh) => (DriftState::Fresh, String::new()),
         Some(FreshnessState::Floating) => (DriftState::Floating, String::new()),

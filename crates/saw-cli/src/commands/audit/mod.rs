@@ -29,7 +29,7 @@ pub fn command() -> Command {
             shared_options::no_stream(),
             Opt::value(&["--repo"], "repo", Some("OWNER/NAME"), "also audit this repo's branch protection (needs a token)"),
             Opt::value(&["-b", "--branch"], "branch", None, "branch to check protection for (default: main)").defaulting_to("main"),
-            Opt::flag(&["-f", "--fail", "--fail-on-issues"], "fail", "exit non-zero if any warning-level issue is found, or if --repo could not check whether the branch requires the worm gate"),
+            Opt::flag(&["-f", "--fail", "--fail-on-issues"], "fail", "exit non-zero if any warning-level issue is found, if your git credential file could not be read, or if --repo could not check whether the branch requires the worm gate"),
             Opt::flag(&["--verify"], "verify_artifacts", "also read the files a finding points to, to confirm it (slower)"),
             Opt::flag(&["--json"], "json", "machine-readable output"),
             shared_options::progress(),

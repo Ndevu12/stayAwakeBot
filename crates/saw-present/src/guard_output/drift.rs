@@ -37,7 +37,13 @@ pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
             colours.warn(&format!("{WARNING}  {head}")) + &tail
         }
         DriftState::Behind => {
-            let tail = if verb.is_empty() { failed.clone() } else { format!(" \u{2014} {verb} drift issue{number}") };
+            let tail = if !verb.is_empty() {
+                format!(" \u{2014} {verb} drift issue{number}")
+            } else if !failed.is_empty() || outcome.detail.is_empty() {
+                failed.clone()
+            } else {
+                format!(" ({})", outcome.detail)
+            };
             colours.warn(&format!("{WARNING}  pin behind")) + &tail
         }
         DriftState::Fresh | DriftState::Floating => colours.ok(&format!("{OK} gated \u{b7} pin {}", outcome.state.as_str())) + &closed(),
@@ -59,6 +65,7 @@ pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
 pub fn drift_board_tag(outcome: &DriftOutcome) -> (&'static str, &'static str) {
     let tag = match outcome.state {
         DriftState::Error => return ("[error   ]", "check failed"),
+        DriftState::Unknown => "[unknown ]",
         DriftState::Behind => "[stale   ]",
         DriftState::NoGate => "[no gate ]",
         DriftState::NoCi => "[no ci   ]",
@@ -75,7 +82,8 @@ pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
         (count(&|outcome| outcome.state == DriftState::Behind), ", {} with a stale pin"),
         (count(&|outcome| outcome.action == IssueAction::Opened), ", {} issue(s) opened"),
         (count(&|outcome| outcome.action == IssueAction::Closed), ", {} closed"),
-        (count(&|outcome| outcome.action == IssueAction::Failed), ", {} issue(s) not filed"),
+        (count(&DriftOutcome::issue_left_undone), ", {} issue(s) not filed"),
+        (count(&|outcome| outcome.state == DriftState::Unknown), ", {} not compared with the latest release"),
         (count(&|outcome| outcome.state == DriftState::Error), ", {} errored"),
     ];
     let tail: String = parts.iter().filter(|(counted, _)| *counted > 0).map(|(counted, words)| words.replace("{}", &counted.to_string())).collect();

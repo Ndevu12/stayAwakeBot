@@ -76,6 +76,59 @@ fn a_gate_whose_release_cannot_be_read_is_not_counted_clean() {
 }
 
 #[test]
+fn a_pin_not_compared_with_its_latest_release_is_not_verified() {
+    let isolated = Isolated::new("guard-not-compared").unwrap();
+    let repo = repository(&isolated, "app", &pinned_gate());
+    for reached in [&RELEASES[..0], &RELEASES[..2], &RELEASES[2..]] {
+        let (out, err, status) = run(&isolated, &["check", &repo, "--fail"], reached, None);
+        assert_eq!(status, 1, "{out}{err}");
+        assert!(out.ends_with("Checked 1 repository: 1 with a worm gate, 0 a verified SHA-pinned SAW Guard gate, 1 not compared with the latest release.\n"), "{out}");
+        assert_eq!(run(&isolated, &["check", &repo], reached, None).2, 0);
+    }
+}
+
+#[test]
+fn drift_that_could_not_compare_a_pin_says_so_and_fails() {
+    let isolated = Isolated::new("guard-drift-not-compared").unwrap();
+    let repo = repository(&isolated, "app", &pinned_gate());
+    for reached in [&RELEASES[..0], &RELEASES[..2], &RELEASES[2..]] {
+        let (out, err, status) = run(&isolated, &["drift", &repo], reached, None);
+        assert_eq!(status, 2, "{out}{err}");
+        assert!(out.contains("\u{2022} freshness unknown \u{2014} couldn't reach"), "{out}");
+        assert!(out.ends_with("Checked 1 repository: 0 UNPROTECTED, 1 not compared with the latest release.\n"), "{out}");
+    }
+    assert_eq!(run(&isolated, &["drift", &repo], &RELEASES, None).2, 0);
+}
+
+#[test]
+fn drift_says_why_an_outdated_pin_has_no_issue() {
+    let isolated = Isolated::new("guard-drift-behind").unwrap();
+    let repo = repository(&isolated, "app", &pinned_gate().replace("0.21.0", "0.20.1"));
+    let (out, err, status) = run(&isolated, &["drift", &repo], &RELEASES, None);
+    assert_eq!(status, 2, "{out}{err}");
+    assert!(out.contains("\u{26a0}  pin behind (couldn't resolve owner/repo to file the issue)"), "{out}");
+    assert!(out.ends_with("Checked 1 repository: 0 UNPROTECTED, 1 with a stale pin, 1 issue(s) not filed.\n"), "{out}");
+}
+
+#[test]
+fn an_open_drift_issue_stays_open_while_a_pin_is_not_compared() {
+    let isolated = Isolated::new("guard-drift-issue-stays").unwrap();
+    let repo = repository(&isolated, "app", &pinned_gate());
+    let dot_git = Path::new(&repo).join(".git");
+    for folder in ["objects", "refs"] {
+        fs::create_dir(dot_git.join(folder)).unwrap();
+    }
+    fs::write(dot_git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    fs::write(dot_git.join("config"), "[remote \"origin\"]\n\turl = git@github.com:acme/app.git\n").unwrap();
+    let issue = r#"[{"title": "SAW Guard protection needs attention", "number": 4}]"#;
+    let open = [("/issues?state=open&per_page=100&labels=saw-guard-drift", issue), ("/repos/acme/app/issues/4", "{}"), ("/repos/acme/app/issues/4/comments", "{}")];
+    let (out, _, status) = run(&isolated, &["drift", &repo], &[&open[..], &RELEASES[..2]].concat(), Some(TokenSource::Gh));
+    assert!(status == 2 && !out.contains("closed"), "{out}");
+    let (out, err, status) = run(&isolated, &["drift", &repo], &[&open[..], &RELEASES[..]].concat(), Some(TokenSource::Gh));
+    assert!(status == 0 && out.contains("(closed the issue)"), "{out}{err}");
+}
+
+#[test]
 fn a_workflow_running_saw_is_a_gate_that_cannot_be_tracked() {
     let isolated = Isolated::new("guard-saw-run").unwrap();
     let repo = repository(&isolated, "app", "on: push\njobs:\n  a:\n    steps:\n      - run: saw scan . # here\n");
@@ -89,7 +142,7 @@ fn drift_without_a_repository_to_file_in_prints_its_document_and_touches_no_issu
     let isolated = Isolated::new("guard-drift").unwrap();
     let repo = repository(&isolated, "app", "on: push\njobs: {}\n");
     let (out, err, status) = run(&isolated, &["drift", &repo, "--json"], &RELEASES, None);
-    assert_eq!(status, 0, "{err}");
+    assert_eq!(status, 2, "{err}");
     let document: Json = serde_json::from_str(&out).unwrap();
     assert_eq!(document["schema_version"], 1);
     assert_eq!(document["results"][0]["state"], "no-gate");

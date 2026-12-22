@@ -16,7 +16,7 @@ use saw_platform::files::path_text;
 use saw_utils::encodings::surrogate_text::SurrogateTextBuilder;
 use saw_utils::characters::upper;
 
-use super::models::{HygieneIssue, WIPER_NOTE};
+use super::models::{GIT_CREDENTIALS_UNREAD_ID, HygieneIssue, WIPER_NOTE};
 
 pub use stores::{keychain_predicate, KeychainStore};
 
@@ -80,7 +80,7 @@ pub fn check_credentials(host: &CredentialHost) -> Vec<HygieneIssue> {
         Some(true) => issues.push(plaintext_finding(&host.git_credentials_path())),
         Some(false) => {}
         None => issues.push(with_reference(HygieneIssue::new(
-            "git-credentials-unread",
+            GIT_CREDENTIALS_UNREAD_ID,
             "unknown",
             "The git credential file was not read",
             "Whether it stores a github.com credential is not known.",
