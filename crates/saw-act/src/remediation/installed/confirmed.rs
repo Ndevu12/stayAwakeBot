@@ -75,6 +75,7 @@ pub fn remove_confirmed(
             report.not_removed.push(path);
         }
     }
+    report.not_removed.retain(|path| still_there(path));
     report.unreadable.extend(unreadable);
     for build in build_output_dirs(root, keep) {
         if remove_generated(&build, root, &[], keep, None, None)? {

@@ -11,10 +11,9 @@ use saw_platform::sandbox::write;
 use crate::calls::LS_TREE_ALL;
 use crate::governed::output_of;
 use crate::working_tree::checkout_copy::CopyCheckout;
-use crate::working_tree::conversion::passes_through_a_link;
 use crate::working_tree::listings::{Entry, Listing, entries};
 use crate::{Git, Request};
-use saw_platform::files::path_of_bytes;
+use saw_platform::files::{passes_through_a_link, path_of_bytes};
 
 const GITLINK: &[u8] = b"160000";
 

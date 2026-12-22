@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use saw_detect::dependencies::installed::layout::installed_trees;
-use saw_platform::files::{is_safe_write_target, path_of_text};
+use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text};
 use saw_platform::files::presence::is_link;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -109,7 +109,7 @@ pub fn derived_paths(root: &Path, unreadable: &mut Vec<PathBuf>, keep: &[Surroga
 /// Delete one piece of derived state inside the root, a link losing only the link, and tell whether it went.
 pub fn remove_derived(path: &Path, root: &Path) -> io::Result<bool> {
     if is_link(path) {
-        return Ok(fs::remove_file(path).is_ok() && !is_link(path));
+        return Ok(is_reached_directly(path, root) && fs::remove_file(path).is_ok() && !is_link(path));
     }
     if !path.exists() || !is_safe_write_target(path, root) {
         return Ok(false);

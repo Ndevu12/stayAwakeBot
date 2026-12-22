@@ -88,3 +88,35 @@ fn the_lockfile_stays_on_a_runner() {
         Environment::from_variables([("GITHUB_ACTIONS".to_string(), "true".to_string())].into());
     assert!(lockfile_stays(&on_a_runner));
 }
+
+#[cfg(unix)]
+#[test]
+fn nothing_is_cleared_through_a_link_and_what_stays_there_is_named() {
+    let sandbox = Isolated::new("installed-linked-tool-folder").unwrap();
+    let root = sandbox.folder("repo").unwrap();
+    for file in ["node_modules/evil/index.js", ".git/refs/heads/cache", "server/node_modules/x/i.js", "server/lib/cache/new.py"] {
+        sandbox.file(&format!("repo/{file}"), b"mine").unwrap();
+    }
+    std::os::unix::fs::symlink(".git/refs/heads", root.join(".yarn")).unwrap();
+    std::os::unix::fs::symlink("cache/new.py", root.join("server/lib/unplugged")).unwrap();
+    std::os::unix::fs::symlink("lib", root.join("server/.yarn")).unwrap();
+    let report = remove_confirmed(&root, &[], false, None).unwrap();
+    assert!(root.join(".git/refs/heads/cache").exists() && root.join("server/lib/cache/new.py").exists());
+    assert!(root.join("server/lib/unplugged").is_symlink());
+    assert!(!root.join("node_modules").exists() && !root.join("server/node_modules").exists());
+    assert_eq!((report.removed_trees, report.not_removed), (2, vec![root.join("server/.yarn/cache"), root.join("server/.yarn/unplugged"), root.join(".yarn/cache")]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cache_reached_through_a_link_goes_once_from_its_own_place() {
+    let sandbox = Isolated::new("installed-shared-tool-folder").unwrap();
+    let root = sandbox.folder("repo").unwrap();
+    for file in ["app/node_modules/x/i.js", ".yarn/cache/x.zip"] {
+        sandbox.file(&format!("repo/{file}"), b"{}").unwrap();
+    }
+    std::os::unix::fs::symlink("../.yarn", root.join("app/.yarn")).unwrap();
+    let report = remove_confirmed(&root, &[], false, None).unwrap();
+    assert!(!root.join(".yarn/cache").exists());
+    assert_eq!((report.removed_trees, report.not_removed), (2, Vec::new()));
+}
