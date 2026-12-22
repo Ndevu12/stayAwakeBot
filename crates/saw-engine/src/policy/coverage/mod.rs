@@ -1,0 +1,98 @@
+//! What a reading of a folder covers: content git tracks wherever it sits, never untracked output
+//! git ignores in a left-out folder, and the folder names alone where git gives no answer.
+
+mod answer;
+
+use std::collections::BTreeSet;
+use std::path::{Component, Path};
+use std::rc::Rc;
+
+use saw_git::tracked_content::TrackedContent;
+
+use super::ScanOptions;
+use answer::GitAnswer;
+
+/// Name the reading rule a policy fingerprint holds, a record judged by the folder names alone judged again.
+pub const COVERAGE_RULE: &str = "content git tracks is read wherever it sits; untracked output git ignores in a left-out folder is not";
+
+const GIT_FOLDER: &str = ".git";
+const INSTALLED_PACKAGES: &str = "node_modules";
+
+/// How a reading treats one folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderReading {
+    /// The folder is read.
+    Read,
+    /// The folder is left out, and nothing the repository holds is lost with it.
+    LeftOut,
+    /// The folder is left out by the folder names alone, which the result declares.
+    LeftOutDeclared,
+}
+
+/// What a reading of a folder covers, decided once for every reader of it.
+#[derive(Debug, Clone)]
+pub struct Coverage {
+    left_out: BTreeSet<String>,
+    from_config: bool,
+    repository: bool,
+    answer: Option<Rc<GitAnswer>>,
+}
+
+impl Coverage {
+    /// Decide by the folder names alone, for a folder git gives no answer about.
+    pub fn by_name(options: &ScanOptions) -> Coverage {
+        Coverage { left_out: options.exclude_dirs.clone(), from_config: options.exclude_dirs_named, repository: false, answer: None }
+    }
+
+    /// Decide by what git says the folder holds, else by the folder names.
+    pub fn by_git_answer(options: &ScanOptions, held: Option<TrackedContent>) -> Coverage {
+        let by_name = Coverage::by_name(options);
+        let answer = held.map(|held| Rc::new(GitAnswer::of(held, &|name| by_name.left_out.contains(name))));
+        Coverage { answer, repository: true, ..by_name }
+    }
+
+    /// Tell how a folder is read, by its path relative to the root and its name.
+    pub fn folder(&self, relative: &Path, name: &str) -> FolderReading {
+        let Some(listed) = self.first_listed(relative.components()) else { return FolderReading::Read };
+        let a_git_folder = name == GIT_FOLDER && self.left_out.contains(GIT_FOLDER);
+        let Some(answer) = &self.answer else {
+            return if self.repository && a_git_folder { FolderReading::LeftOut } else { FolderReading::LeftOutDeclared };
+        };
+        let holds_tracked = answer.holds_tracked(relative);
+        if a_git_folder {
+            FolderReading::LeftOut
+        } else if self.from_config {
+            if holds_tracked { FolderReading::LeftOutDeclared } else { FolderReading::LeftOut }
+        } else if holds_tracked {
+            FolderReading::Read
+        } else if listed == INSTALLED_PACKAGES || answer.is_ignored(relative) {
+            FolderReading::LeftOut
+        } else {
+            FolderReading::Read
+        }
+    }
+
+    /// Tell whether a file the walk met is read, by its path relative to the root.
+    pub fn reads_file(&self, relative: &Path) -> bool {
+        let folders = relative.parent().map(Path::components).into_iter().flatten();
+        let (Some(listed), Some(answer)) = (self.first_listed(folders), &self.answer) else { return true };
+        answer.tracks(relative) || (listed != INSTALLED_PACKAGES && !answer.is_ignored(relative))
+    }
+
+    /// List the folder names a reader of committed content leaves out: the config's own, else none.
+    pub fn committed_left_out(options: &ScanOptions) -> BTreeSet<String> {
+        if options.exclude_dirs_named { options.exclude_dirs.clone() } else { BTreeSet::new() }
+    }
+
+    /// List the folder names the search for installed packages leaves out.
+    pub fn installed_left_out(&self) -> BTreeSet<String> {
+        self.left_out.clone()
+    }
+
+    fn first_listed<'p>(&self, parts: impl IntoIterator<Item = Component<'p>>) -> Option<&str> {
+        parts.into_iter().find_map(|part| match part {
+            Component::Normal(name) => name.to_str().and_then(|name| self.left_out.get(name)).map(String::as_str),
+            _ => None,
+        })
+    }
+}

@@ -51,10 +51,10 @@ pub fn unsure_reason(planned: &PlannedTarget, signatures: &Signatures) -> Option
     ))
 }
 
-/// List every note a target owes the operator. Takes the target and the folders its walk left
-/// out. Returns the notes.
+/// List every note a target owes the operator, given the folders its walk left out by the folder
+/// names alone.
 pub fn notes_for(planned: &PlannedTarget, pruned: &BTreeSet<String>) -> Vec<String> {
-    let pruning = (!planned.is_repo() && !pruned.is_empty()).then(|| "Folders the `exclude_dirs` setting leaves out were not scanned.".to_string());
+    let pruning = (!pruned.is_empty()).then(|| "Folders the `exclude_dirs` setting leaves out were not scanned.".to_string());
     [planned.unlooked_at(), planned.where_paths_are_from().map(str::to_string), planned.destination_note(), pruning]
         .into_iter()
         .flatten()

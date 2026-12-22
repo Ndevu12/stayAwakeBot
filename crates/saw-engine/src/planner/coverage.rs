@@ -1,0 +1,17 @@
+//! Decides what the reading of a planned target covers, asking git what a repository holds.
+
+use saw_git::tracked_content::tracked_content;
+
+use super::{LocalPlanner, PlannedTarget};
+use crate::policy::Coverage;
+
+impl LocalPlanner<'_> {
+    /// Decide what the reading of a target covers: by what git says a repository holds, else by
+    /// the folder names.
+    pub fn coverage_of(&self, planned: &PlannedTarget) -> Coverage {
+        if !planned.is_repo() || planned.stands_for.is_some() {
+            return Coverage::by_name(&self.options);
+        }
+        Coverage::by_git_answer(&self.options, tracked_content(self.git, self.pass, &planned.root))
+    }
+}

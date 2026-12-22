@@ -44,6 +44,7 @@ fn main() -> Result<(), String> {
     let every: Vec<Signature> = signatures.every_signature().into_iter().cloned().collect();
     let options = ScanOptions {
         exclude_dirs: ["node_modules", ".git", "dist"].map(String::from).into_iter().collect::<BTreeSet<_>>(),
+        exclude_dirs_named: false,
         keep_dirs: BTreeSet::new(),
         max_file_bytes: request["max_file_bytes"].as_i64().unwrap_or(2_000_000),
         remote_clone_depth: 50,

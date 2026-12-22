@@ -12,6 +12,7 @@ use saw_platform::deadline::Deadline;
 
 use super::{LocalTarget, TargetMark};
 use crate::examiner::matcher_runs::Examined;
+use crate::policy::Coverage;
 
 impl<'a> Examined for LocalTarget<'a> {
     type Mark = TargetMark;
@@ -107,7 +108,7 @@ impl Target for LocalTarget<'_> {
 
     fn git_history(&self) -> Option<HistoryView<'_>> {
         let history = self.history.as_ref()?;
-        Some(HistoryView { history, merge_scope: self.merge_scope.clone(), exclude_dirs: self.options.exclude_dirs.iter().cloned().collect() })
+        Some(HistoryView { history, merge_scope: self.merge_scope.clone(), exclude_dirs: Coverage::committed_left_out(&self.options).into_iter().collect() })
     }
 
     fn record_history_note(&self, note: HistoryNote) {

@@ -15,7 +15,7 @@ use saw_detect::matchers::FilePath;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::examiner::folder::Gaps;
-use crate::policy::ScanOptions;
+use crate::policy::{Coverage, ScanOptions};
 
 /// What is recorded when the files HEAD holds could not be listed.
 const HEAD_FILES: &str = "the files of HEAD";
@@ -51,7 +51,7 @@ impl<'a> StoredTree<'a> {
             pass,
             within,
             max_file_bytes: options.max_file_bytes,
-            left_out: options.exclude_dirs.clone(),
+            left_out: Coverage::committed_left_out(options),
             held: Rc::default(),
         }
     }
