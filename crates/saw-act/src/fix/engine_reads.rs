@@ -59,10 +59,11 @@ impl EngineReads<'_> {
         FolderScan::from(&self.run.judged(target, display))
     }
 
-    /// Scan every file of one folder of a repository but git's store, each named from the repository.
+    /// Scan every file of one folder of a repository, each named from the repository, but git's store when the scan leaves it out.
     fn folder_whole(&self, repo: &Path, folder: &SurrogateText, display: &str) -> FolderScan {
         let Some(within) = path_of_text(folder) else { return FolderScan::unread("the folder could not be read") };
-        let options = ScanOptions { exclude_dirs: BTreeSet::from([".git".to_string()]), exclude_dirs_named: true, ..self.run.options.clone() };
+        let left_out: BTreeSet<String> = self.run.options.exclude_dirs.iter().filter(|name| *name == ".git").cloned().collect();
+        let options = ScanOptions { exclude_dirs: left_out, exclude_dirs_named: true, ..self.run.options.clone() };
         let signatures = payload_matchers(self.run.signatures);
         let whole = LocalRun { options: &options, signatures: &signatures, home: self.run.home.clone(), ..*self.run };
         let target = PlannedTarget { within: Some(within), ..PlannedTarget::whole(repo.to_path_buf(), TargetKind::Directory) };

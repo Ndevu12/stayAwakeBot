@@ -189,6 +189,17 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
+- name: a payload in a nested git folder is taken out when the configuration leaves git folders in
+  home: {rules.yml: "settings:\n  exclude_dirs: [\"vendor\"]\n"}
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", vendor/list.txt: "a\n", public/fonts/README.md: "{sample:public/fonts/README.md}"}}
+      - clone: true
+      - edit: {vendor/inner/.git/public/fonts/README.md: "{sample:public/fonts/README.md}", vendor/inner/public/fonts/README.md: "{sample:public/fonts/README.md}"}
+  run: {argv: [fix, --config, "{home}/rules.yml", .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
 - name: a copy an older fix kept is removed once its fix is committed
   folder:
     repository:
