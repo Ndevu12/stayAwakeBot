@@ -138,7 +138,6 @@
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
 - name: a payload smuggled in by a merge is left for review
-  known_difference: the last scan of the fix copy reads it as a plain folder, and reading it as the repository adds the repository's own hook settings, so the merge is listed after the file left for review
   folder:
     repository:
       - {in: origin, commit: {README.md: "hello\n"}}

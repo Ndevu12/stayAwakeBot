@@ -150,7 +150,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
             }
         }
     }
-    let done = parts.reads.folder(&root, &display);
+    let done = parts.reads.planned(&wt.planned_as_pushed(), &display);
     let residual = done.confirmed();
     let suspicious: Vec<Finding> = done.findings.iter().filter(|finding| finding.confidence != Confidence::Confirmed).cloned().collect();
     let manual = left_for_review(parts, repo, baseref, &residual, &findings, &mut manual_reviews);
