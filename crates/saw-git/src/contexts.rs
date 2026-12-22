@@ -35,6 +35,9 @@ const NO_EXECUTION: &[(&str, &str)] = &[
     ("core.alternateRefsCommand", ""), ("core.alternateRefsPrefixes", ""),
 ];
 
+/// How git writes the history of a repository saw did not create, whatever the repository sets.
+const HISTORY_FORM: &[(&str, &str)] = &[("i18n.logOutputEncoding", "UTF-8"), ("diff.orderFile", "/dev/null")];
+
 const OPERATOR_NETWORK: &[(&str, &str)] = &[
     ("core.fsmonitor", "false"), ("core.pager", "cat"), ("core.editor", "false"), ("protocol.allow", "never"),
     ("gc.auto", "0"), ("maintenance.auto", "false"), ("log.showSignature", "false"), ("submodule.recurse", "false"),
@@ -113,7 +116,8 @@ pub fn config_prefix(context: Context, empty_hooks: &Path) -> Vec<OsString> {
     for event in HOOK_NAMES {
         out.extend(["-c".into(), format!("hook.{event}.enabled=false").into()]);
     }
-    for (key, value) in context.overrides() {
+    let history_form = if context == Context::Untrusted { HISTORY_FORM } else { &[] };
+    for (key, value) in context.overrides().iter().chain(history_form) {
         out.extend(["-c".into(), format!("{key}={value}").into()]);
     }
     if context == Context::OperatorPush {

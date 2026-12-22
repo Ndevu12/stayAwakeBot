@@ -6,11 +6,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_git::calls::LOG_WRITTEN_VERSIONS;
 use saw_git::history_tips::history_tips;
 use saw_git::lfs::local_object;
 use saw_git::own_view::OwnView;
 use saw_git::stored::{reachable_blobs, stored_entries, stored_link_targets, versions_by_path};
-use saw_git::{Folders, Git};
+use saw_git::{Folders, Git, Request};
 
 mod support;
 use saw_platform::sandbox::Isolated;
@@ -59,6 +60,27 @@ fn a_walk_reads_every_version_on_every_ref_and_stops_at_its_bound() {
     let (cut, complete) = stored_entries(&view, 1, true);
     assert!(!complete);
     assert!(cut.len() < grouped.len());
+}
+
+#[test]
+fn a_history_is_read_whole_whatever_form_its_repository_shows_it_in() {
+    let isolated = Isolated::new("history-store-form").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git, "repo");
+    commit(&git, &repo, &[("a.txt", "one\n"), ("b.txt", "one\n")]);
+    commit(&git, &repo, &[("a.txt", "two\n")]);
+    fs::write(repo.join(".git/b-first"), "b.txt\n").unwrap();
+    let written = || git.run(&Request::new(Some(&repo), LOG_WRITTEN_VERSIONS.call())).unwrap().stdout;
+    let as_text = written();
+    let encoding = |name| ("i18n.logOutputEncoding", name);
+    let forms = [encoding("UTF-16"), encoding("UTF-16LE"), encoding("UTF-32"), encoding("IBM1047"), ("diff.orderFile", ".git/b-first"), ("diff.orderFile", "gone")];
+    for (setting, value) in forms {
+        make(&git, &repo, &["config", setting, value]);
+        let (blobs, complete) = reachable_blobs(&OwnView::new(&git, None, &repo), 200_000, true);
+        assert_eq!((blobs.len(), complete), (3, true), "{setting}={value}");
+        assert!(written() == as_text, "{setting}={value}");
+        make(&git, &repo, &["config", "--unset", setting]);
+    }
 }
 
 #[test]
