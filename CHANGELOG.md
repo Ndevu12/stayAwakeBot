@@ -99,8 +99,8 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
-  GitHub, and writes nothing outside the folder it prepares the fix in.
-- `saw fix --pr` on the Rust build pushes over SSH when GitHub refuses it over HTTPS.
+  GitHub, and writes or deletes nothing outside the folder it prepares
+  the fix in.
 - On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
   folder holding only a text file clean, and `saw audit` reads the global install tree.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
