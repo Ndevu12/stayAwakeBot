@@ -26,6 +26,7 @@ use saw_present::live_output::environment_asked;
 use saw_platform::terminal::{columns, supports_color};
 use saw_ui::live_output::{LiveOutputAsked, live_output_on};
 
+use super::amend::{amend_header, amend_named, amend_option_refusal};
 use super::choices_made::ChoicesMade;
 use super::json_questions::JsonQuestions;
 use super::terminal_questions::TerminalQuestions;
@@ -39,7 +40,6 @@ use crate::commands::remote_targets::NamedOnLine;
 use crate::commands::scan::github_sign_in;
 
 const REFUSED: u8 = 2;
-const NOT_PORTED: u8 = 3;
 const HOST_NOTE: &str = "Host note: saw fix cleans repositories, not this machine. Before you change any password or token, run `saw audit`: changing them first can set off code that deletes your files.";
 
 /// What a `saw fix` run needs from the process: its environment, its start, and the auditors the scan may run.
@@ -63,9 +63,10 @@ pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
 fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let positionals: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
     let remote = parsed.flag("remote") || !parsed.list("user").is_empty() || !parsed.list("org").is_empty();
-    if positionals.first().map(String::as_str) == Some("amend") {
-        eprintln!("saw: this command is not yet available in this build");
-        return Ok(NOT_PORTED);
+    let amending = positionals.first().map(String::as_str) == Some("amend");
+    if amending && let Some(refusal) = amend_option_refusal(parsed) {
+        eprintln!("{refusal}");
+        return Ok(REFUSED);
     }
     if parsed.flag("remove_foreign") {
         eprintln!("note: --remove-foreign is deprecated and ignored; a confirmed wholly-foreign file is removed by default");
@@ -87,7 +88,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let kit = FixKit::open(&session, &policy).map_err(io::Error::other)?;
     let stamp = saw_utils::local_time::iso_text(&needs.now).chars().take(19).collect::<String>().replace([':', 'T'], "-");
     let questions = asking(parsed.text("ask") == Some("jsonl"), remote, needs.environment).map(RefCell::new);
-    eprintln!("{}", header(&needs.now));
+    eprintln!("{}", if amending { amend_header(&needs.now) } else { header(&needs.now) });
     eprintln!();
     let workers = resolve_jobs(jobs_asked(parsed).map(|count| i64::try_from(count).unwrap_or(i64::MAX)), usize::MAX);
     let asked = LiveOutputAsked { on: false, off: parsed.flag("no_stream") };
@@ -99,6 +100,17 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         width: std::sync::Arc::new(move || columns(&environment)),
     };
     let workers_build_from = WorkerSource { environment: needs.environment, bytes: policy.bytes(), now: needs.now, auditors: &needs.auditors, stamp: &stamp };
+    let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
+    if amending {
+        let closed = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
+            let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
+            amend_named(&services, &lines, &positionals[1..], parsed.flag("remote"), HOST_NOTE, needs.now)
+        });
+        for reason in session.release() {
+            eprintln!("saw: left behind {reason}");
+        }
+        return Ok(closed);
+    }
     let outcomes = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
         if remote {
             let entries = process_environment();
@@ -110,7 +122,6 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
             let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, parts, clone, slug, token, None, spin);
             return fix_remote(&reach, &named, &submit, &workers_build_from, &lines, workers, attended, &mut io::stderr());
         }
-        let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
         let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
         Ok(fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, questions.is_some()))
     })?;
