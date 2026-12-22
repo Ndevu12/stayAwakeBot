@@ -100,7 +100,17 @@ impl LocalRun<'_> {
     /// pattern that cannot be read.
     pub fn plan(&self, patterns: &[String]) -> Result<LocalPlan, PatternError> {
         let pass = Pass::default();
-        LocalPlanner::new(self.git, Some(&pass), self.home.clone(), self.options).until(self.deadline).resolve_local_targets(patterns)
+        self.planner(&pass).resolve_local_targets(patterns)
+    }
+
+    /// Plan one folder by its path, rooted at that folder whatever repository holds it.
+    pub fn planned_folder(&self, folder: &Path) -> PlannedTarget {
+        let pass = Pass::default();
+        self.planner(&pass).folder_itself(folder)
+    }
+
+    fn planner<'p>(&'p self, pass: &'p Pass) -> LocalPlanner<'p> {
+        LocalPlanner::new(self.git, Some(pass), self.home.clone(), self.options).until(self.deadline)
     }
 
     /// Name a target the way a report shows it: its label, the home folder written `~`. Takes the

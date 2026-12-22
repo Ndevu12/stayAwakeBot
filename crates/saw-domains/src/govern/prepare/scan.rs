@@ -11,7 +11,6 @@ use saw_git::governed::written::{BlobCopies, copy_out, copy_out_files, native};
 use saw_model::finding::Finding;
 use saw_model::scan_report::{ScanReport, ScanResult};
 use saw_platform::deadline::finished_before_deadline;
-use saw_platform::files::path_text;
 use saw_platform::sandbox::scratch::Scratch;
 
 use super::super::held::set_aside_already_there;
@@ -122,11 +121,9 @@ impl Scanning<'_> {
     fn files(&self, folder: &Path, names: &[Vec<u8>]) -> Result<ScanResult, OutOfTime> {
         let run = self.session.local_run(self.policy, false);
         let shown = folder.to_string_lossy().into_owned();
-        let plan = run.plan(&[shown]).map_err(|_| OutOfTime)?;
-        let Some(whole) = plan.targets.first() else { return Err(OutOfTime) };
-        let mut target = whole.clone();
+        let mut target = run.planned_folder(folder);
         target.include_only = Some(names.iter().filter_map(|name| native(name)).collect());
-        let judged = finished_before_deadline(|| run.judged(&target, &path_text(folder))).ok_or(OutOfTime)?;
+        let judged = finished_before_deadline(|| run.judged(&target, &shown)).ok_or(OutOfTime)?;
         let mut result = ScanResult::from(&judged);
         let disclosed = notes_for(&target, &std::collections::BTreeSet::from([String::new()]));
         result.notes.retain(|note| !disclosed.iter().any(|told| note.as_str() == Some(told.as_str())));
@@ -157,7 +154,7 @@ pub fn joined(mut first: ScanResult, second: ScanResult) -> ScanResult {
 /// Give the result of scanning a folder of no files: nothing found.
 fn nothing_found(folder: &Path) -> ScanResult {
     ScanResult {
-        target: path_text(folder),
+        target: folder.to_string_lossy().into_owned(),
         source: "local".into(),
         findings: Vec::new(),
         error: None,
