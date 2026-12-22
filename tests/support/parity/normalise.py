@@ -5,7 +5,7 @@ a row names."""
 # a spinner's frames, keeping the line wipe each spinner ends with.
 # When a row asks: object ids, git's commit dates, a live board's frames that only its ticks draw (a
 # redraw that changes nothing, one erased while targets were still starting, the all-done frame its close
-# erases), a key's value, a pattern.
+# erases) and the order it lists running targets in, a key's value, a pattern.
 import re
 
 ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?")
@@ -18,6 +18,7 @@ UNCHANGED_REDRAWS = re.compile(r"(\x1b\[J[^\r\n]*(?:\r\n[^\r\n\x1b][^\r\n]*)*\r)
 ERASED_STARTING_FRAMES = re.compile(r"(?:[^\r\n]* repos — 0 done · \d+ running[^\r\n]*(?:\r\n  [^\r\n]*)*\r(?:\x1b\[\d+A)?\x1b\[J)+"
                                     r"(?=[^\r\n]* repos — 0 done · \d+ running)")
 ERASED_ALL_DONE_FRAMES = re.compile(r"(?:[^\r\n]*?(\d+) repos — \1 done · 0 running[^\r\n]*\r\x1b\[J)+")
+RUNNING_TARGETS = re.compile(r"(?<= running)([^\r\n]*)((?:\r\n  [^\r\n]*)+)(?=\r)")
 SET_ASIDE = "<set aside>"
 
 
@@ -60,4 +61,5 @@ class Normaliser:
         if self.board_ticks:
             value = ERASED_STARTING_FRAMES.sub("", UNCHANGED_REDRAWS.sub(r"\1", value))
             value = ERASED_ALL_DONE_FRAMES.sub("", value)
+            value = RUNNING_TARGETS.sub(lambda frame: frame[1] + "".join(sorted(re.findall(r"\r\n[^\r\n]*", frame[2]))), value)
         return value

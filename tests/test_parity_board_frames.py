@@ -22,6 +22,9 @@ class BoardFramesCompareAlike(unittest.TestCase):
     def test_targets_starting_at_once_or_one_by_one_read_the_same(self):
         self.assertEqual(self.board(self.at_once), self.board(self.one_by_one))
 
+    def test_targets_listed_in_the_order_their_workers_started_read_the_same(self):
+        self.assertEqual(self.board(self.at_once), self.board(self.at_once.replace("\r\n".join((FIRST, SECOND)), "\r\n".join((SECOND, FIRST)))))
+
     def test_the_frame_with_every_target_running_is_kept(self):
         for text in (self.at_once, self.one_by_one):
             self.assertIn("0 done · 2 running", self.board(text))
