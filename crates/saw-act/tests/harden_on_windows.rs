@@ -96,8 +96,8 @@ fn a_denial_is_placed_refuses_what_arrives_and_is_taken_back() {
 #[test]
 fn a_kit_is_deleted_with_its_facts_kept_and_what_a_junction_in_it_leads_to_is_untouched() {
     let sandbox = Isolated::new("harden-windows-kit").expect("sandbox");
-    let kit = sandbox.file("home/kit/package.json", KIT).expect("file").parent().expect("folder").to_path_buf();
-    let read_only = sandbox.file("home/kit/node_modules/axios/index.js", b"x").expect("file");
+    let kit = sandbox.file("place/kit/package.json", KIT).expect("file").parent().expect("folder").to_path_buf();
+    let read_only = sandbox.file("place/kit/node_modules/axios/index.js", b"x").expect("file");
     let mut permissions = fs::metadata(&read_only).expect("found").permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&read_only, permissions).expect("marked read-only");
@@ -107,7 +107,7 @@ fn a_kit_is_deleted_with_its_facts_kept_and_what_a_junction_in_it_leads_to_is_un
     let rights = HostRights::of_this_process(sandbox.sandbox().env());
     let done = remove(&kit, &captured, None, &NOW, &OnlyDependencies, &rights).expect("removed");
     assert!(done.removed && done.left.is_none() && !done.mismatch, "{done:?}");
-    assert_eq!(fs::read_dir(kit.parent().expect("home")).expect("read").count(), 0);
+    assert_eq!(fs::read_dir(kit.parent().expect("place")).expect("read").count(), 0);
     let record = fs::read_to_string(captured.join("staging-kit-20261216T102030Z.json")).expect("recorded");
     assert!(record.starts_with("{\n  \"found_at\": \"2026-12-16T10:20:30.123456+00:00\",\n  \"created\": \"20"), "{record}");
     assert_eq!(fs::read(&kept).expect("untouched"), b"x");
