@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use super::listings::{IndexEntry, index_entries, refs_listed};
-use super::reproduce::{Holding, tree_of_files};
-use super::{PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, output_of, small_text, state_bytes};
+use super::reproduce::{BRANCH_NOT_TEXT, Holding, tree_of_files};
+use super::{PSEUDO_REFS, STATE_FILES, STATE_FOLDERS, output_of, small_text, small_utf8_text, state_bytes};
 use crate::calls::{COMMIT_TREE_FILES_IN_A_COPY, DIFF_TREE_FILES_IN_A_COPY, FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY, LS_FILES_ENTRIES_IN_A_COPY};
 use crate::{Git, Request};
 use saw_platform::files::presence::anything_at;
@@ -111,7 +111,7 @@ pub fn read_result(git: &Git, holding: &Holding, ending: Ending) -> Replayed {
     let files = files_changed(&listed);
     let (refs_after, _) = refs_listed(&output_of(git, &Request::new(Some(bare), FOR_EACH_REF_IDS_NAMES_AND_TARGETS_IN_A_COPY.call())).unwrap_or_default());
     let refs = changed_refs(&holding.refs, &refs_after);
-    let head = small_text(&bare.join("HEAD")).trim().to_string();
+    let head = small_utf8_text(&bare.join("HEAD"));
     let pseudo_refs = PSEUDO_REFS.iter().filter_map(|name| {
         let held = String::from_utf8_lossy(holding.state_of(name).unwrap_or_default()).into_owned();
         let now = small_text(&bare.join(name));
@@ -124,6 +124,8 @@ pub fn read_result(git: &Git, holding: &Holding, ending: Ending) -> Replayed {
     let state_removed = holding.state.iter().map(|(name, _)| name).filter(|name| !present.iter().any(|(found, _)| found == *name) && !PSEUDO_REFS.contains(&name.as_str())).cloned().collect();
     let stash_log = state_bytes(&STASH_LOG.iter().fold(bare.to_path_buf(), |path, part| path.join(part)));
     let stash_before = state_bytes(&STASH_LOG.iter().fold(holding.location.common_dir.clone(), |path, part| path.join(part)));
+    let ending = if head.is_some() { ending } else { Ending { output: (String::new(), BRANCH_NOT_TEXT.to_string()), ..Ending::default() } };
+    let head = head.unwrap_or_default().trim().to_string();
     let Ending { finished, output, fetch_head, exit_code } = ending;
     let said = last_characters(if output.1.is_empty() { &output.0 } else { &output.1 });
     Replayed {

@@ -112,10 +112,10 @@ fn environment() -> HashMap<String, String> {
 
 /// Name the folder the command acts on: the current folder, moved by each `git -C <path>` before
 /// the subcommand.
-fn target_repo(args: &[String]) -> String {
+fn target_repo(args: &[String]) -> PathBuf {
     let mut folder = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     for path in read_git_line(args).folders.into_iter().filter(|path| !path.is_empty()) {
         folder = folder.join(path);
     }
-    folder.to_string_lossy().into_owned()
+    folder
 }
