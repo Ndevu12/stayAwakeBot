@@ -1,6 +1,7 @@
 //! What the remediator is given: the progress it reports to, and the parts of a fix the engine and the
 //! PR flow provide.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use std::path::{Path, PathBuf};
 
 use super::outcome::Grade;
@@ -63,13 +64,13 @@ pub trait FixServices {
     /// The operator's home folder, which `~` names.
     fn home(&self) -> PathBuf;
     /// The folders and patterns a bare run sweeps.
-    fn bare_run_targets(&self) -> Vec<String>;
+    fn bare_run_targets(&self) -> Vec<SurrogateText>;
     /// The repository the operator is standing in.
     fn enclosing_repo_root(&self) -> PathBuf;
     /// The repositories the patterns name, swept or each one's enclosing repository.
-    fn local_repos(&self, patterns: &[String], sweep: bool) -> Vec<PathBuf>;
+    fn local_repos(&self, patterns: &[SurrogateText], sweep: bool) -> Vec<PathBuf>;
     /// The sentence that says no repository was found in the patterns.
-    fn no_repository_in(&self, patterns: &[String]) -> String;
+    fn no_repository_in(&self, patterns: &[SurrogateText]) -> String;
     /// The operator's token and where it came from.
     fn resolve_token(&self) -> (Option<String>, Option<String>);
     /// Why the token may not open a fix PR, None when it may.

@@ -21,7 +21,7 @@ pub fn command() -> Command {
             Opt::value(&["-c", "--config"], "config", None, "your config, whose allowlist the hooks scan with; a repository's own config is never read"),
             Opt::flag(&["--json"], "json", "machine-readable output"),
         ],
-        positionals: vec![Positional::new("paths", Count::AnyNumber).shown_as("PATH").explained("existing repositories, directories or globs to add the hooks to (default: your configured local targets, else the repo you are in)")],
+        positionals: vec![Positional::new("paths", Count::AnyNumber).naming_paths().shown_as("PATH").explained("existing repositories, directories or globs to add the hooks to (default: your configured local targets, else the repo you are in)")],
         ..Command::default()
     }
 }

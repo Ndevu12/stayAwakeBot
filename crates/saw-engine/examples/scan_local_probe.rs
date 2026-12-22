@@ -23,6 +23,7 @@ use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 #[path = "support/stand_in_matchers.rs"]
 mod stand_in_matchers;
@@ -75,7 +76,7 @@ fn main() -> Result<(), String> {
             let text = |key: &str| fix_copy.get(key).and_then(Json::as_str).map(String::from).ok_or(format!("fix_copy.{key}"));
             vec![PlannedTarget::fix_copy(text("copy")?.into(), text("repository")?.into(), text("revision")?)]
         }
-        None => planner.resolve_local_targets(&texts(&request["patterns"])).map_err(|error| error.to_string())?.targets,
+        None => planner.resolve_local_targets(&texts(&request["patterns"]).iter().map(SurrogateText::from).collect::<Vec<_>>()).map_err(|error| error.to_string())?.targets,
     };
     let matchers = if registry {
         every_matcher(&MatcherInputs {

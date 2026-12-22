@@ -60,7 +60,7 @@ fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &
     }
     let home = session.home();
     let run = session.local_run(policy, parsed.flag("json"));
-    let asked: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
+    let asked: Vec<SurrogateText> = parsed.paths("paths").iter().chain(parsed.paths("extra_paths")).cloned().collect();
     let mut patterns = asked.clone();
     if patterns.is_empty() {
         let configured = match policy.configured_local_targets() {

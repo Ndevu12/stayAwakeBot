@@ -2,11 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use super::{Flow, Level, Read, Reading, Slot, HELP, VERSION};
 use crate::arguments::{Count, Refused, Value};
 
 impl Level<'_> {
-    pub(super) fn read(&self, argv: &[String], path: &mut Vec<String>) -> Result<Flow<Read>, Refused> {
+    pub(super) fn read(&self, argv: &[SurrogateText], path: &mut Vec<String>) -> Result<Flow<Read>, Refused> {
         let mut reading = Reading {
             argv,
             pattern: Vec::new(),
@@ -33,12 +35,12 @@ impl Level<'_> {
         }
         let mut words = argv.iter().enumerate();
         while let Some((index, word)) = words.next() {
-            if word == "--" {
+            if word.view().is("--") {
                 reading.pattern.push('-');
                 reading.pattern.extend(words.by_ref().map(|_| 'A'));
                 break;
             }
-            match self.parse_optional(word) {
+            match self.parse_optional(word.view()) {
                 None => reading.pattern.push('A'),
                 Some(found) => {
                     reading.matches.insert(index, found);

@@ -11,6 +11,7 @@ use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Moment, Work, run_inline_told};
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
@@ -73,8 +74,8 @@ impl TargetScan {
 
 /// Build the result of a run the deadline reached before it found its targets, named by the paths
 /// it was asked.
-pub fn deadline_before_targets(asked: &[String]) -> ScanResult {
-    let named = if asked.is_empty() { NO_PATH_ASKED.to_string() } else { asked.join(", ") };
+pub fn deadline_before_targets(asked: &[SurrogateText]) -> ScanResult {
+    let named = if asked.is_empty() { NO_PATH_ASKED.to_string() } else { asked.iter().map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>().join(", ") };
     unscanned(named, DEADLINE_BEFORE_TARGETS.to_string())
 }
 
@@ -96,7 +97,7 @@ pub(super) fn unscanned(target: String, error: String) -> ScanResult {
 impl LocalRun<'_> {
     /// Plan the targets a request names. Takes its paths and patterns. Returns the plan, or the
     /// pattern that cannot be read.
-    pub fn plan(&self, patterns: &[String]) -> Result<LocalPlan, PatternError> {
+    pub fn plan(&self, patterns: &[SurrogateText]) -> Result<LocalPlan, PatternError> {
         let pass = Pass::default();
         self.planner(&pass).resolve_local_targets(patterns)
     }

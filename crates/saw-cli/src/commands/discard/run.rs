@@ -1,7 +1,7 @@
 //! Runs `saw discard` on local repositories or across GitHub ones: the policy, each repository's fix branches deleted, and the closing count.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use saw_act::remediator::discard_local;
@@ -12,13 +12,14 @@ use saw_platform::deadline::Deadline;
 
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::remote::discard_remote;
 use super::services::LocalDiscard;
 use crate::arguments::Parsed;
 use crate::commands::fix::{ErrorLines, FixRun};
 use crate::commands::remote_sweep::SweepReach;
-use crate::commands::remote_targets::NamedOnLine;
+use crate::commands::remote_targets::{NamedOnLine, slugs_of};
 use crate::commands::scan::github_sign_in;
 
 const REFUSED: u8 = 2;
@@ -42,11 +43,11 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         return Ok(REFUSED);
     }
     let remote = parsed.flag("remote") || !parsed.list("user").is_empty() || !parsed.list("org").is_empty();
-    let positionals: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
+    let positionals: Vec<SurrogateText> = parsed.paths("paths").iter().chain(parsed.paths("extra_paths")).cloned().collect();
     let working_folder = std::env::current_dir()?;
     let installed_with = recorded_hook_install(&hook_install_record(needs.environment)).and_then(|install| install.config).map(PathBuf::from);
     let resolution = resolve(&PolicyRequest {
-        named_config: parsed.text("config").map(Path::new),
+        named_config: parsed.path("config"),
         installed_with: installed_with.as_deref(),
         working_folder: &working_folder,
         acts_on: "the current repository",
@@ -65,7 +66,7 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         let transport = |request: &Request| network::fetch(request, &entries);
         let sign_in = github_sign_in(needs.environment, &transport, needs.now);
         let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
-        let named = NamedOnLine { slugs: &positionals, users: parsed.list("user"), orgs: parsed.list("org") };
+        let named = NamedOnLine { slugs: &slugs_of(&positionals), users: parsed.list("user"), orgs: parsed.list("org") };
         discard_remote(&reach, &named, branch, pr, &mut io::stderr().lock())?
     } else {
         let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();

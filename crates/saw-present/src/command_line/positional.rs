@@ -16,6 +16,7 @@ pub struct Positional {
     pub count: Count,
     pub metavar: Option<&'static str>,
     pub choices: &'static [&'static str],
+    pub names_paths: bool,
     pub help: &'static str,
 }
 
@@ -23,7 +24,7 @@ impl Positional {
     /// Describe a positional argument. Takes the name it is stored under and how many words it
     /// takes. Returns the argument.
     pub fn new(dest: &'static str, count: Count) -> Positional {
-        Positional { dest, count, metavar: None, choices: &[], help: "" }
+        Positional { dest, count, metavar: None, choices: &[], names_paths: false, help: "" }
     }
 
     /// Return the argument shown under another name. Takes the name.
@@ -34,6 +35,11 @@ impl Positional {
     /// Return the argument limited to the given values. Takes them.
     pub fn choosing(self, choices: &'static [&'static str]) -> Positional {
         Positional { choices, ..self }
+    }
+
+    /// Return the argument holding paths and patterns exactly as given.
+    pub fn naming_paths(self) -> Positional {
+        Positional { names_paths: true, ..self }
     }
 
     /// Return the argument with its help. Takes the help.

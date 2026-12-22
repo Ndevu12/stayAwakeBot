@@ -9,9 +9,11 @@ use saw_domains::hook_posture::{not_reached_problems, posture, why_saws_hooks_ma
 use saw_engine::planner::no_repository_in;
 use saw_engine::policy::{resolve, Policy, PolicyRequest, Switches};
 use saw_git::hook_settings::git_runs_settings_hooks;
+use saw_platform::files::{path_of_text, path_text};
 use saw_platform::sandbox::paths::tidy;
 use saw_ui::paint::paint;
 use saw_ui::palette::severity_colour;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
 
 use super::show_status::{account_git, colour, document_text, here, HookReportRun};
@@ -35,13 +37,13 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     if let Some(policy) = named_config.as_deref().and_then(|config| named_policy(config, &working_folder, err)) {
         configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     }
-    let named_paths = parsed.list("paths");
-    let patterns: Vec<String> = if !named_paths.is_empty() {
+    let named_paths = parsed.paths("paths");
+    let patterns: Vec<SurrogateText> = if !named_paths.is_empty() {
         named_paths.to_vec()
     } else if !configured.is_empty() {
-        configured
+        configured.iter().map(SurrogateText::from).collect()
     } else {
-        here.iter().map(|root| root.display().to_string()).collect()
+        here.iter().map(|root| path_text(root)).collect()
     };
     let named = repositories_named_by(&account, &patterns);
     let config = named_config.as_ref().map(|config| tidy(working_folder.join(config)).display().to_string());
@@ -57,8 +59,9 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
         return Ok(done.code);
     }
     let settled = done.settled() && named.missing.is_empty() && named.empty.is_empty();
-    let missing: Vec<String> = named.missing.iter().map(|pattern| format!("{} does not exist, so no repository there got saw's hooks.", installed.shown(Path::new(pattern)))).collect();
-    let shown_empty: Vec<String> = named.empty.iter().map(|pattern| installed.shown(Path::new(pattern))).collect();
+    let shown = |pattern: &SurrogateText| installed.shown(&path_of_text(pattern).unwrap_or_default());
+    let missing: Vec<String> = named.missing.iter().map(|pattern| format!("{} does not exist, so no repository there got saw's hooks.", shown(pattern))).collect();
+    let shown_empty: Vec<SurrogateText> = named.empty.iter().map(|pattern| shown(pattern).into()).collect();
     let unnamed = (!shown_empty.is_empty()).then(|| no_repository_in(&shown_empty, &needs.environment.home(), "given saw's hooks there", AGAIN));
     let outcome = lines(&installed, &done.actions, AGAIN, false);
     let headline = if settled { "✓ scan-on-clone installed — future `git clone` / `git pull` will be scanned automatically." } else { "scan-on-clone is NOT fully installed — see below." };

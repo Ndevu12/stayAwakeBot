@@ -2,7 +2,7 @@
 //! and the progress events that cover the run.
 
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
@@ -88,7 +88,7 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream
     let working_folder = std::env::current_dir()?;
     let installed_with = recorded_hook_install(&hook_install_record(needs.environment)).and_then(|install| install.config).map(PathBuf::from);
     let resolution = resolve(&PolicyRequest {
-        named_config: parsed.text("config").map(Path::new),
+        named_config: parsed.path("config"),
         installed_with: installed_with.as_deref(),
         working_folder: &working_folder,
         acts_on: "the current repository",

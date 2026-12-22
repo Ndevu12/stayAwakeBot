@@ -18,8 +18,8 @@ pub fn command() -> Command {
         options: vec![
             shared_options::stream(),
             shared_options::no_stream(),
-            Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)"),
-            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)"),
+            Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)").naming_a_path(),
+            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)").naming_a_path(),
             Opt::flag(&["-r", "--remote"], "remote", "check GitHub repos instead of local: ad-hoc --user/--org/owner-repo, else configured targets, else your own repos"),
             Opt::repeated(&["--user"], "user", Some("USER"), "check this GitHub user's repos (repeatable; implies --remote)"),
             Opt::repeated(&["--org"], "org", Some("ORG"), "check this GitHub org's repos (repeatable; implies --remote)"),
@@ -28,7 +28,7 @@ pub fn command() -> Command {
             Opt::flag(&["-f", "--fail"], "fail", "exit non-zero when ANY gate is absent, unpinned, stale, or not required"),
             shared_options::jobs_option("check up to N repositories concurrently (a multi-repo sweep). Default AUTO: one repo runs sequentially, several use one worker per CPU core. Pass a number to cap it, `-j 1` to force sequential, or `auto`."),
         ],
-        positionals: vec![Positional::new("targets", Count::AnyNumber).shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to check configured targets or the current repo.")],
+        positionals: vec![Positional::new("targets", Count::AnyNumber).naming_paths().shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to check configured targets or the current repo.")],
         ..Command::default()
     }
 }

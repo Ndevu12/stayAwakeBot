@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use saw_engine::planner::LocalPlanner;
 use saw_engine::policy::ScanOptions;
 use saw_git::hook_folders::{repository_hooks_folder, repository_redirects_hooks};
-use saw_platform::files::{glob, same_place};
-use saw_platform::sandbox::paths::{expand_user, real_path, tidy};
+use saw_platform::files::{glob, path_of_text, same_place};
+use saw_platform::sandbox::paths::{expand_user_path, real_path, tidy};
 use saw_platform::sandbox::write::{AtALink, Mode};
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
@@ -20,17 +20,18 @@ use super::settle::{settle, Stopped};
 use super::{records, Installing};
 use crate::hook_posture::HookAccount;
 use saw_platform::files::presence::anything_at;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// The repositories some paths or globs name, each once, with the patterns that name nothing on disk
 /// and those that name no repository.
 pub struct Named {
     pub roots: Vec<PathBuf>,
-    pub missing: Vec<String>,
-    pub empty: Vec<String>,
+    pub missing: Vec<SurrogateText>,
+    pub empty: Vec<SurrogateText>,
 }
 
 /// Find the repositories each path or glob names, the way `saw scan` finds them.
-pub fn repositories_named_by(account: &HookAccount<'_>, patterns: &[String]) -> Named {
+pub fn repositories_named_by(account: &HookAccount<'_>, patterns: &[SurrogateText]) -> Named {
     let home = account.environment.home();
     let planner = LocalPlanner::new(account.git, None, home.clone(), &ScanOptions::default());
     let mut named = Named { roots: Vec::new(), missing: Vec::new(), empty: Vec::new() };
@@ -43,8 +44,8 @@ pub fn repositories_named_by(account: &HookAccount<'_>, patterns: &[String]) -> 
             }
         }
         if found.is_empty() {
-            let place = tidy(expand_user(pattern, &home));
-            let on_disk = anything_at(&place) || !glob(&place.to_string_lossy()).is_empty();
+            let place = tidy(expand_user_path(&path_of_text(pattern).unwrap_or_default(), &home));
+            let on_disk = anything_at(&place) || !glob(&place).is_empty();
             if on_disk { &mut named.empty } else { &mut named.missing }.push(pattern.clone());
         }
         for root in found {

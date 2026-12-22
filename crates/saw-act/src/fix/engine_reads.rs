@@ -8,7 +8,7 @@ use saw_engine::judge::Judgement;
 use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::Policy;
 use saw_git::Git;
-use saw_platform::files::LocalDisk;
+use saw_platform::files::{LocalDisk, path_text};
 use saw_engine::scan::{LocalRun, ScanSession};
 use saw_model::finding::{Confidence, Finding};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -52,7 +52,7 @@ pub struct EngineReads<'a> {
 impl EngineReads<'_> {
     /// Scan a folder under the name its report shows.
     pub fn folder(&self, root: &Path, display: &str) -> FolderScan {
-        let Ok(plan) = self.run.plan(&[root.display().to_string()]) else { return FolderScan::unread("the folder could not be planned") };
+        let Ok(plan) = self.run.plan(&[path_text(root)]) else { return FolderScan::unread("the folder could not be planned") };
         let Some(target) = plan.targets.first() else { return FolderScan::unread("the folder could not be read") };
         FolderScan::from(&self.run.judged(target, display))
     }

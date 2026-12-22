@@ -15,6 +15,7 @@ use saw_platform::env::{Environment, process_environment};
 use saw_platform::network::{self, Request};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_present::fix_report::discard_line::{DiscardDone, discard_line, kept_branch_line, no_pull_request_line};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::commands::fix::{github_sign_in_lines, open_fix_pull_requests_check, planned_repositories, repository_token};
 
@@ -59,7 +60,7 @@ impl FixServices for LocalDiscard<'_> {
         self.run.home.clone()
     }
 
-    fn bare_run_targets(&self) -> Vec<String> {
+    fn bare_run_targets(&self) -> Vec<SurrogateText> {
         bare_run_targets(&self.configured, &self.run.home)
     }
 
@@ -67,11 +68,11 @@ impl FixServices for LocalDiscard<'_> {
         self.working_folder.clone()
     }
 
-    fn local_repos(&self, patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
+    fn local_repos(&self, patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
         planned_repositories(self.run, patterns)
     }
 
-    fn no_repository_in(&self, patterns: &[String]) -> String {
+    fn no_repository_in(&self, patterns: &[SurrogateText]) -> String {
         no_repository_in(patterns, &self.run.home, "changed", "saw discard")
     }
 

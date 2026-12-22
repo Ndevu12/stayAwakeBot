@@ -19,6 +19,7 @@ use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
 use saw_model::judgement::Outcome;
 use saw_platform::deadline::Deadline;
+use saw_platform::files::path_text;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Isolated;
 use saw_utils::local_time::Now;
@@ -60,7 +61,7 @@ fn scanned_with(isolated: &Isolated, folder: &Path, config: &str, switches: Swit
     let policy = resolve(&request).policy.unwrap();
     let session = ScanSession::open(isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
     let run = session.local_run(&policy, false);
-    let plan = run.plan(&[folder.display().to_string()]).unwrap();
+    let plan = run.plan(&[path_text(folder)]).unwrap();
     let whole = plan.targets.first().expect("one target").clone();
     let target = match since {
         Some((commit, files)) => whole.changes_since(commit.to_string(), files.iter().map(Into::into).collect(), Vec::new()),

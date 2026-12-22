@@ -54,7 +54,7 @@ pub struct Isolated {
 
 impl Isolated {
     /// Make an isolated sandbox with its own home, configuration, cache, state and temporary
-    /// folders. Takes a name for it. Returns it, or why it was not made.
+    /// folders, and no way to the machine's key store.
     pub fn new(name: &str) -> io::Result<Isolated> {
         let parent = std::env::temp_dir();
         let made = scratch::make_unique_folder(&parent, &format!("saw-sandbox-{}-", scratch::slug(name)))?;
@@ -66,11 +66,13 @@ impl Isolated {
             ("XDG_CONFIG_HOME", home.join(".config")),
             ("XDG_CACHE_HOME", home.join(".cache")),
             ("XDG_STATE_HOME", home.join(".local").join("state")),
+            ("GH_CONFIG_DIR", home.join(".config").join("gh")),
             ("TMPDIR", root.join("tmp")),
         ] {
             fs::create_dir_all(&folder)?;
             variables.insert(key.into(), folder.into_os_string());
         }
+        variables.insert("DBUS_SESSION_BUS_ADDRESS".into(), "disabled:".into());
         if let Some(path) = std::env::var_os("PATH") {
             variables.insert("PATH".into(), path);
         }

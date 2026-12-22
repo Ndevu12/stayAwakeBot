@@ -1,5 +1,6 @@
 //! `saw fix` over local repositories: prepare a fix branch for each, or open its PR with `--pr`.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use std::path::{Path, PathBuf};
 
 use super::outcome::{FixOutcome, graded_fix, review};
@@ -12,7 +13,7 @@ use super::targets::{bases_for, item_label, local_patterns, named_but_absent, sh
 pub fn fix_local<S>(
     services: &S,
     progress: &dyn Progress,
-    paths: &[String],
+    paths: &[SurrogateText],
     publish: bool,
     branches: &[String],
     workers: usize,

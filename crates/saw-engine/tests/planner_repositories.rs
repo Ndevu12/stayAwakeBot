@@ -109,14 +109,14 @@ fn the_repository_a_folder_lies_in_is_found_from_inside_it() {
 #[test]
 fn a_run_that_names_nothing_acts_on_the_home_folder() {
     let home = Path::new("/home/someone/");
-    assert_eq!(bare_run_targets(&[], home), ["/home/someone"]);
-    assert_eq!(bare_run_targets(&["~/code/*".to_string()], home), ["~/code/*"]);
+    assert_eq!(bare_run_targets(&[], home), ["/home/someone".into()]);
+    assert_eq!(bare_run_targets(&["~/code/*".to_string()], home), ["~/code/*".into()]);
 }
 
 #[test]
 fn the_line_for_no_repository_names_each_place_from_the_home_folder() {
     let home = Path::new("/home/someone");
-    let places = ["/home/someone/code".to_string(), "/elsewhere".to_string()];
+    let places = ["/home/someone/code".into(), "/elsewhere".into()];
     assert_eq!(
         no_repository_in(&places, home, "scanned", "saw scan"),
         "No git repository in ~/code, /elsewhere, so nothing was scanned. Run it inside a repository, or name one: `saw scan <folder>`."
