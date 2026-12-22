@@ -1,5 +1,5 @@
-//! A fix never takes over a branch the operator has checked out, and never drops a commit made on its
-//! branch while it was working.
+//! A fix never takes over a branch the operator has checked out, never drops a commit made on its
+//! branch while it was working, and writes nowhere but its own folder.
 
 #[path = "../../saw-git/tests/support/mod.rs"]
 mod support;
@@ -95,4 +95,36 @@ fn a_branch_a_linked_checkout_holds_is_not_opened() {
     place.run(&["worktree", "add", "-q", "-b", BRANCH, &linked.display().to_string()]);
     let scratch = place.scratch();
     assert!(place.open(&scratch).is_none());
+}
+
+/// Point main at a commit whose tree holds these entries, however git would refuse to stage them.
+fn commit_entries(place: &Place, entries: &[(&str, &str)]) {
+    let mut tree = Vec::new();
+    for (entry, id) in entries {
+        tree.extend(entry.as_bytes());
+        tree.push(0);
+        tree.extend((0..id.len()).step_by(2).map(|at| u8::from_str_radix(&id[at..at + 2], 16).unwrap()));
+    }
+    std::fs::write(place.repo.join("tree"), tree).unwrap();
+    let tree = place.run(&["hash-object", "-w", "-t", "tree", "--literally", "tree"]);
+    let commit = place.run(&["commit-tree", &tree, "-m", "crafted"]);
+    place.run(&["update-ref", "refs/heads/main", &commit]);
+}
+
+#[test]
+fn a_base_that_reaches_outside_the_fixs_folder_is_refused_with_nothing_written() {
+    let place = Place::new("fix-stays-in-its-folder");
+    let scratch = place.scratch();
+    let outside = place.isolated.folder("outside").unwrap();
+    std::fs::write(place.repo.join("target"), outside.display().to_string()).unwrap();
+    let link = place.run(&["hash-object", "-w", "target"]);
+    let folder = place.run(&["rev-parse", "main^{tree}"]);
+    let through_a_link = [("120000 docs", link.as_str()), ("40000 docs", folder.as_str())];
+    for entries in [&through_a_link[..], &[("40000 ..", folder.as_str())], &[("40000 .git", folder.as_str())], &[("40000 .GIT", folder.as_str())]] {
+        commit_entries(&place, entries);
+        assert!(place.open(&scratch).is_none(), "{entries:?}");
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0, "{entries:?}");
+        assert!(!place.isolated.folder("scratch").unwrap().join("README.md").exists(), "{entries:?}");
+        assert!(place.run(&["branch", "--list", BRANCH]).is_empty(), "{entries:?}");
+    }
 }
