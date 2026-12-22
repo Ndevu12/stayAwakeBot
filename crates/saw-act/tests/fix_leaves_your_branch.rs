@@ -1,5 +1,5 @@
 //! A fix never takes over a branch the operator has checked out, never drops a commit made on its
-//! branch while it was working, and writes nowhere but its own folder.
+//! branch while it was working, writes nowhere but its own folder, and commits only what it changed.
 
 #[path = "../../saw-git/tests/support/mod.rs"]
 mod support;
@@ -21,12 +21,17 @@ struct Place {
 
 impl Place {
     fn new(name: &str) -> Place {
+        Place::storing(name, "sha1")
+    }
+
+    /// Make a repository that names its objects with this hash.
+    fn storing(name: &str, hash: &str) -> Place {
         let isolated = Isolated::new(name).unwrap();
         let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
         let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
         let repo = isolated.folder("repo").unwrap();
         let place = Place { isolated, git, repo };
-        place.run(&["init", "-q", "-b", "main"]);
+        place.run(&["init", "-q", "-b", "main", "--object-format", hash]);
         for (key, value) in [("user.name", "T"), ("user.email", "t@t.test"), ("commit.gpgsign", "false")] {
             place.run(&["config", key, value]);
         }
@@ -127,4 +132,66 @@ fn a_base_that_reaches_outside_the_fixs_folder_is_refused_with_nothing_written()
         assert!(!place.isolated.folder("scratch").unwrap().join("README.md").exists(), "{entries:?}");
         assert!(place.run(&["branch", "--list", BRANCH]).is_empty(), "{entries:?}");
     }
+}
+
+/// List what the fix branch changes on main: each entry's status letter and name.
+fn changes(place: &Place) -> Vec<String> {
+    let listed = place.run(&["diff-tree", "-r", "--no-renames", "--name-status", "main", BRANCH]);
+    listed.lines().map(|line| line.replace('\t', " ")).collect()
+}
+
+#[test]
+fn a_fix_removes_a_file_whatever_hash_names_the_objects() {
+    for hash in ["sha1", "sha256"] {
+        let place = Place::storing(&format!("fix-objects-{hash}"), hash);
+        let scratch = place.scratch();
+        let mut fix = place.open(&scratch).unwrap();
+        std::fs::remove_file(fix.dir.join("README.md")).unwrap();
+        assert!(fix.commit("clean"), "{hash}");
+        assert_eq!(changes(&place), ["D README.md"], "{hash}");
+    }
+}
+
+#[test]
+fn a_fix_commits_only_the_files_it_changed() {
+    let place = Place::new("fix-commits-its-changes");
+    std::fs::write(place.repo.join("target"), "README.md").unwrap();
+    let object = place.run(&["hash-object", "-w", "target"]);
+    std::fs::remove_file(place.repo.join("target")).unwrap();
+    for (mode, name) in [("100755", "run.sh"), ("120000", "link")] {
+        place.run(&["update-index", "--add", "--cacheinfo", &format!("{mode},{object},{name}")]);
+    }
+    place.run(&["commit", "-q", "-m", "a program and a link"]);
+    let scratch = place.scratch();
+    let mut checkout = place.open(&scratch).unwrap();
+    assert!(!checkout.commit("nothing changed"));
+    change(&checkout.dir);
+    assert!(checkout.commit("fix"));
+    assert_eq!(changes(&place), vec!["M README.md"]);
+    std::fs::write(checkout.dir.join("run.sh"), "cleaned\n").unwrap();
+    std::fs::remove_file(checkout.dir.join("link")).unwrap();
+    std::fs::write(checkout.dir.join("new.txt"), "new\n").unwrap();
+    assert!(checkout.commit("fix again"));
+    assert_eq!(changes(&place), vec!["M README.md", "D link", "A new.txt", "M run.sh"]);
+    assert!(place.run(&["ls-tree", BRANCH, "run.sh"]).starts_with("100755 "));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_name_that_is_not_utf8_or_holds_a_backslash_is_committed_as_stored() {
+    use std::os::unix::ffi::OsStrExt;
+    let named = |name: &'static [u8]| Path::new(std::ffi::OsStr::from_bytes(name));
+    let place = Place::new("fix-commits-odd-names");
+    for name in [&b"caf\xe9.txt"[..], b"gone-\xe9.txt", b"unit\\x2d.service"] {
+        std::fs::write(place.repo.join(named(name)), "plain\n").unwrap();
+    }
+    std::os::unix::fs::symlink(named(b"caf\xe9.txt"), place.repo.join("link")).unwrap();
+    place.run(&["add", "-A"]);
+    place.run(&["commit", "-q", "-m", "odd names"]);
+    let scratch = place.scratch();
+    let mut checkout = place.open(&scratch).unwrap();
+    assert_eq!(std::fs::read_link(checkout.dir.join("link")).unwrap(), named(b"caf\xe9.txt"));
+    std::fs::remove_file(checkout.dir.join(named(b"gone-\xe9.txt"))).unwrap();
+    assert!(checkout.commit("fix"));
+    assert_eq!(changes(&place), vec![r#"D "gone-\351.txt""#]);
 }

@@ -51,7 +51,7 @@ fn question(request: &Value) -> Question {
             changed: texts(asked, "changed"),
             recorded: asked["recorded"].as_bool().unwrap_or(false),
             known_as: texts(asked, "known_as"),
-            named_by: asked["named_by"].as_array().into_iter().flatten().map(|pair| (pair[0].as_str().unwrap_or_default().to_string(), pair[1].as_u64().unwrap_or(0) as usize)).collect(),
+            named_by: asked["named_by"].as_array().into_iter().flatten().map(|pair| (SurrogateText::from(pair[0].as_str().unwrap_or_default()), pair[1].as_u64().unwrap_or(0) as usize)).collect(),
         }),
         _ => Question::Dependency(DependencyQuestion {
             name: text(asked, "name"),
