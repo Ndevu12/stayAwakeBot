@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 
 use saw_engine::examiner::folder::Folder;
 use saw_engine::policy::ScanOptions;
+use saw_engine::policy::coverage::{Coverage, FolderReading};
 use saw_platform::env::{BUILDKITE, CIRCLECI, Environment, GITHUB_ACTIONS, GITLAB_CI, RUNNER_OS};
-use saw_platform::files::presence::is_link;
+use saw_platform::files::presence::{anything_at, is_link};
 use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path_or_as_written;
 
@@ -65,9 +66,10 @@ pub fn remove_confirmed(
     let mut unreadable = Vec::new();
     let (direct, linked): (Vec<PathBuf>, Vec<PathBuf>) =
         derived_paths(root, &mut unreadable, keep).into_iter().partition(|path| is_reached_directly(path, root));
+    let mut linked: Vec<(PathBuf, PathBuf)> = linked.into_iter().map(|path| (real_path_or_as_written(&path), path)).collect();
     let lockfiles: &[&str] = if remove_lockfiles { &LOCKFILES } else { &[] };
-    let linked = linked.into_iter().chain(installed_behind_links(root, lockfiles, keep));
-    let linked: Vec<(PathBuf, PathBuf)> = linked.map(|path| (real_path_or_as_written(&path), path)).collect();
+    let proof = lockfile_root.unwrap_or(root);
+    let mut behind_links = installed_behind_links(root, lockfiles, &|lockfile| carries_lockfile(proof, lockfile), keep);
     for path in direct {
         if holds_a_kept_path(&path, root, keep) {
             let mut left = Vec::new();
@@ -97,8 +99,9 @@ pub fn remove_confirmed(
     report.not_removed.retain(|path| still_there(path));
     if remove_lockfiles {
         report.removed_lockfiles =
-            remove_lockfiles_from(root, lockfile_root.unwrap_or(root), keep)?;
+            remove_lockfiles_from(root, proof, keep, &mut behind_links)?;
     }
+    linked.extend(behind_links.into_iter().filter(|path| path.exists()).map(|path| (real_path_or_as_written(&path), path)));
     for (place, path) in linked.iter().filter(|(place, _)| still_there(place) && !only_kept_is_left(place, root, keep)) {
         let named = match path.strip_prefix(root) {
             Ok(relative) if still_there(path) => path_text(relative),
@@ -113,7 +116,7 @@ pub fn remove_confirmed(
 
 /// Delete the lockfiles a tree carries, leaving the kept folders.
 pub fn remove_lockfiles_of(tree: &Path, keep: &[SurrogateText]) -> io::Result<Vec<PathBuf>> {
-    remove_lockfiles_from(tree, tree, keep)
+    remove_lockfiles_from(tree, tree, keep, &mut Vec::new())
 }
 
 /// List the lockfiles a checkout carries that a write may reach, without reading any of them.
@@ -145,8 +148,14 @@ pub fn lockfiles_under(root: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Delete each lockfile `proof` carries, there and at the same place under `root`, leaving the kept folders.
-fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[SurrogateText]) -> io::Result<Vec<PathBuf>> {
+/// Tell whether a tree carries a lockfile at a path, a link included, outside the folders a reading leaves out.
+fn carries_lockfile(tree: &Path, lockfile: &Path) -> bool {
+    let folder = lockfile.parent().unwrap_or(Path::new(""));
+    Coverage::by_name(&ScanOptions::default()).folder(folder, "") == FolderReading::Read && anything_at(&tree.join(lockfile))
+}
+
+/// Delete each lockfile `proof` carries, there and at the same place under `root`, leaving the kept folders and adding each one behind a link to `behind_links`.
+fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[SurrogateText], behind_links: &mut Vec<PathBuf>) -> io::Result<Vec<PathBuf>> {
     let mut removed = Vec::new();
     for lockfile in lockfiles_under(proof) {
         let same_place = match relative_resolved(&lockfile, proof) {
@@ -158,10 +167,11 @@ fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[SurrogateText]) -> i
             places.push(same_place);
         }
         for live in places {
-            if !live.is_file() || is_link(&live) || kept_by_operator(&live, root, keep) {
+            if !live.is_file() || kept_by_operator(&live, root, keep) {
                 continue;
             }
-            if !is_safe_write_target(&live, if live != lockfile { root } else { proof }) {
+            if is_link(&live) || !is_safe_write_target(&live, if live != lockfile { root } else { proof }) {
+                behind_links.push(live);
                 continue;
             }
             fs::remove_file(&live)?;

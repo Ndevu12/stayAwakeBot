@@ -107,10 +107,11 @@ pub fn derived_paths(root: &Path, unreadable: &mut Vec<PathBuf>, keep: &[Surroga
     found
 }
 
-/// List the installed state and lockfiles a link leads to: a linked lockfile, and what a linked folder outside the root holds at its top.
-pub fn installed_behind_links(root: &Path, lockfiles: &[&str], keep: &[SurrogateText]) -> Vec<PathBuf> {
+/// List what a run would clear were it not behind a link: a linked lockfile `clears` picks, and what a linked folder outside the root holds at its top.
+pub fn installed_behind_links(root: &Path, lockfiles: &[&str], clears: &dyn Fn(&Path) -> bool, keep: &[SurrogateText]) -> Vec<PathBuf> {
     let (tool, held) = ONLY_THESE_INSIDE;
     let mut found = Vec::new();
+    let lockfile_at = |path: &Path| lockfiles.iter().any(|name| path.file_name().is_some_and(|file| file == *name)) && path.strip_prefix(root).is_ok_and(clears);
     let inside = real_path_or_as_written(root);
     for link in links_beside_installed_trees(root) {
         let place = real_path_or_as_written(&link);
@@ -119,9 +120,12 @@ pub fn installed_behind_links(root: &Path, lockfiles: &[&str], keep: &[Surrogate
             continue;
         }
         if link.is_dir() {
-            found.extend([INSTALLED_DIR].iter().chain(&DERIVED_FILES).chain(lockfiles).map(|name| link.join(name)));
-            found.extend(held.iter().map(|name| link.join(tool).join(name)));
-        } else if lockfiles.iter().any(|name| link.file_name().is_some_and(|file| file == *name)) {
+            found.extend(lockfiles.iter().map(|name| link.join(name)).filter(|path| lockfile_at(path)));
+            if still_there(&link.join(INSTALLED_DIR)) {
+                found.extend([INSTALLED_DIR].iter().chain(&DERIVED_FILES).map(|name| link.join(name)));
+                found.extend(held.iter().map(|name| link.join(tool).join(name)));
+            }
+        } else if lockfile_at(&link) {
             found.push(link);
         }
     }

@@ -132,13 +132,16 @@ fn a_linked_folder_that_cannot_be_read_is_named_once() {
 }
 
 #[test]
-fn a_payload_at_the_end_of_a_large_file_behind_a_link_is_named() {
-    let (home, repo, outside) = infected("fix-link-large");
-    fs::rename(repo.join("lib"), outside.join("lib")).unwrap();
-    write(outside.join("lib/born.js"), &format!("{}{}", "// filler\n".repeat(1024 * 1024), payload()));
-    link("../outside/lib", repo.join("lib"));
-    let said = fixed(&home, &repo);
-    assert!(said.contains("reached through a link: lib/born.js"), "{said}");
+fn a_payload_anywhere_in_a_large_file_behind_a_link_is_named() {
+    let filler = "// filler\n".repeat(600 * 1024);
+    for (before, sample, after, clean) in [(&filler, payload(), &filler, false), (&filler, "\n".into(), &filler, true)] {
+        let (home, repo, outside) = infected("fix-link-large");
+        fs::rename(repo.join("lib"), outside.join("lib")).unwrap();
+        write(outside.join("lib/born.js"), &format!("{before}{sample}{after}"));
+        link("../outside/lib", repo.join("lib"));
+        let said = fixed(&home, &repo);
+        assert_eq!((said.contains("your checkout is clean"), said.contains("reached through a link: lib/born.js")), (clean, !clean), "{said}");
+    }
 }
 
 #[test]
@@ -156,15 +159,36 @@ fn a_lockfile_in_the_repository_is_not_named_again_by_a_link_beside_it() {
 #[test]
 fn a_lockfile_and_packages_behind_a_link_are_named_and_stay() {
     let (home, repo, outside) = infected("fix-link-installed");
-    write(outside.join("yarn.lock"), "\n");
-    write(outside.join("app/node_modules/x/index.js"), "\n");
-    write(outside.join("app/package-lock.json"), "{}\n");
+    write(repo.join("app/package-lock.json"), "{}\n");
+    write(repo.join("app/site/yarn.lock"), "\n");
     link("../outside/yarn.lock", repo.join("yarn.lock"));
+    commit(&home, &repo);
+    write(outside.join("yarn.lock"), "\n");
+    fs::rename(repo.join("app"), outside.join("app")).unwrap();
+    write(outside.join("app/node_modules/x/index.js"), "\n");
     link("../outside/app", repo.join("app"));
     let said = fixed(&home, &repo);
-    let named = "left for you to check, because it is reached through a link: app/node_modules, app/package-lock.json, yarn.lock";
+    let named = "left for you to check, because it is reached through a link: app/node_modules, app/package-lock.json, app/site/yarn.lock";
     assert!(said.contains("your checkout is not clean") && said.contains(named), "{said}");
     assert!(outside.join("yarn.lock").exists() && outside.join("app/node_modules/x/index.js").exists() && outside.join("app/package-lock.json").exists());
+}
+
+#[test]
+fn what_a_fix_would_leave_in_the_checkout_itself_is_not_named_behind_a_link() {
+    let (home, repo, outside) = infected("fix-link-not-cleared");
+    write(repo.join("web/build/yarn.lock"), "\n");
+    commit(&home, &repo);
+    fs::rename(repo.join("web/build"), outside.join("built")).unwrap();
+    link("../../outside/built", repo.join("web/build"));
+    for held in ["app/yarn.lock", "tool/.pnp.cjs", "tool/.yarn/cache/x.zip", "dist/node_modules/x/index.js"] {
+        write(outside.join(held), "\n");
+    }
+    for folder in ["app", "tool", "dist"] {
+        link(&format!("../outside/{folder}"), repo.join(folder));
+    }
+    let said = fixed(&home, &repo);
+    assert!(said.contains("your checkout is not clean — 1 confirmed file(s) are still in it") && !said.contains("reached through a link"), "{said}");
+    assert!(outside.join("dist/node_modules/x/index.js").exists() && !repo.join("dist").is_symlink());
 }
 
 #[test]

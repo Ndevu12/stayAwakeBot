@@ -2,12 +2,14 @@
 //! and takes confirmed content out of the operator's staged changes.
 
 use std::collections::{BTreeSet, HashMap};
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
+use saw_engine::examiner::content::SOURCE_WINDOW_OVERLAP;
 use saw_git::working_tree::index_lock::rewrite_index;
 use saw_git::working_tree::saved_branch::head_commit;
 use saw_git::working_tree::listed_entries::{Entries, git_dir, has_head, head_entries, index_entries, index_listing, is_repository, path_key, records};
-use saw_platform::files::{Follow, ReadError, head_and_tail, path_of_text, path_text, read_regular};
+use saw_platform::files::{Follow, each_window, open_regular, path_of_text, path_text};
 use saw_platform::files::presence::is_link;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -16,8 +18,8 @@ use super::stored_content::StoredContent;
 use crate::remediation::oracle::{ContentJudge, could_not_judge};
 use crate::remediation::preserve::{Checkout, uncommitted};
 
-/// The most bytes of a file behind a link judged as one, a larger file by its start and its end.
-const LARGEST_JUDGED_WHOLE: u64 = 8 * 1024 * 1024;
+/// The most bytes of a file behind a link judged at once, a larger file in parts that overlap.
+const LARGEST_JUDGED_AT_ONCE: usize = 8 * 1024 * 1024;
 
 /// A staged `(mode, object, stage)` record.
 type StagedRecord = (String, String, String);
@@ -135,15 +137,16 @@ fn carries_where_it_leads(place: &Path, path: &str, judge: &dyn ContentJudge) ->
     if std::fs::metadata(place).is_ok_and(|found| !found.is_file()) {
         return Some(false);
     }
-    match read_regular(place, LARGEST_JUDGED_WHOLE, Follow::Links, None) {
-        Ok(content) => confirms(&content, false),
-        Err(ReadError::TooLarge(_)) => {
-            let (head, tail) = head_and_tail(place, LARGEST_JUDGED_WHOLE / 2, Follow::Links).ok()?;
-            Some(confirms(&head, false)? || confirms(&tail, false)?)
-        }
-        Err(error) if error.leads_to_no_file() => Some(false),
-        Err(_) => None,
-    }
+    let (mut file, size) = match open_regular(place, Follow::Links, None) {
+        Ok(opened) => opened,
+        Err(error) => return error.leads_to_no_file().then_some(false),
+    };
+    let mut carries = Some(false);
+    let read = each_window(&mut file, size, LARGEST_JUDGED_AT_ONCE, SOURCE_WINDOW_OVERLAP, &mut |part| {
+        carries = confirms(&part.bytes, false);
+        if carries == Some(false) { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+    });
+    if read.is_ok() || carries == Some(true) { carries } else { None }
 }
 
 /// Take confirmed content out of the staged changes, a conflict losing only its confirmed stages, and
