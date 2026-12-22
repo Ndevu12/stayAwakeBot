@@ -22,6 +22,9 @@ fn borrowed_branch<'a>(git: &'a Git, scratch: &'a Scratch, repo: &Path, branch: 
         return Err(format!("no local branch '{branch}' to push"));
     }
     let borrowed = borrowed(git, scratch, repo)?;
+    if !borrowed.lend_in_place() {
+        return Err("git push could not run".to_string());
+    }
     Ok((borrowed, commit))
 }
 
