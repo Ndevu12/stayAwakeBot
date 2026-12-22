@@ -91,7 +91,7 @@ impl<'a> LocalTarget<'a> {
     ) -> LocalTarget<'a> {
         let history = git.map(|access| GitHistory::new(folder.root(), access.git, access.pass, access.scratch).sharing(access.copies));
         LocalTarget {
-            installed: ScanPlace::new(folder.root().to_path_buf(), folder.scan_root(), options.exclude_dirs.clone()),
+            installed: ScanPlace::new(folder.root().to_path_buf(), folder.scan_root(), folder.coverage().installed_left_out()),
             folder,
             stored: None,
             options: options.clone(),

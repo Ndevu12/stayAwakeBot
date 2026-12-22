@@ -32,12 +32,18 @@ pub struct LinkMet {
 
 /// Walk a folder under the root top-down without entering a linked folder, asking `leave_out` of each folder name that is text.
 pub fn walk(root: &Path, start: &Path, leave_out: &dyn Fn(&str) -> bool) -> Walk {
+    walk_by_path(root, start, &|_, name| leave_out(name))
+}
+
+/// Walk a folder under the root as `walk` does, asking `leave_out` of each folder whose name is
+/// text, by its path relative to the root and its name.
+pub fn walk_by_path(root: &Path, start: &Path, leave_out: &dyn Fn(&Path, &str) -> bool) -> Walk {
     let mut found = Walk::default();
     walk_folder(root, start, leave_out, &mut found);
     found
 }
 
-fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, found: &mut Walk) {
+fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&Path, &str) -> bool, found: &mut Walk) {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) => {
@@ -70,7 +76,7 @@ fn walk_folder(root: &Path, folder: &Path, leave_out: &dyn Fn(&str) -> bool, fou
             continue;
         }
         let name = entry.file_name();
-        let left_out_name = name.to_str().filter(|name| leave_out(name));
+        let left_out_name = name.to_str().filter(|name| leave_out(&relative_or_whole(root, &path), name));
         let left_out = left_out_name.is_some();
         if is_link {
             linked_folders.push(LinkMet { path: relative_or_whole(root, &path), names_folder: true, left_out });

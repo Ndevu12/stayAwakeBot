@@ -6,16 +6,16 @@ mod names;
 mod reading;
 mod source_windows;
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use saw_detect::matchers::FilePath;
-use saw_platform::files::walk;
+use saw_platform::files::walk_by_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::policy::ScanOptions;
+use crate::policy::{Coverage, FolderReading, ScanOptions};
 
 pub use gaps::{Gaps, GapsMark};
 pub use names::exact_name;
@@ -29,7 +29,7 @@ pub struct Folder {
     within: Option<PathBuf>,
     narrowed: Option<Rc<Names>>,
     max_file_bytes: i64,
-    left_out: BTreeSet<String>,
+    coverage: Coverage,
     walked: Rc<OnceCell<Names>>,
     gaps: Rc<Gaps>,
 }
@@ -45,10 +45,20 @@ impl Folder {
             within,
             narrowed: None,
             max_file_bytes: options.max_file_bytes,
-            left_out: options.exclude_dirs.clone(),
+            coverage: Coverage::by_name(options),
             walked: Rc::default(),
             gaps: Rc::default(),
         }
+    }
+
+    /// Give the folder read by a coverage decision.
+    pub fn covered_by(self, coverage: Coverage) -> Folder {
+        Folder { coverage, ..self }
+    }
+
+    /// Return what a reading of the folder covers.
+    pub fn coverage(&self) -> &Coverage {
+        &self.coverage
     }
 
     /// Return the folder every path is relative to. Returns it.
@@ -107,12 +117,20 @@ impl Folder {
     }
 
     fn walk(&self) -> Names {
-        let found = walk(&self.root, &self.scan_root(), &|name| self.left_out.contains(name));
+        let declared = RefCell::new(BTreeSet::new());
+        let found = walk_by_path(&self.root, &self.scan_root(), &|relative, name| match self.coverage.folder(relative, name) {
+            FolderReading::Read => false,
+            FolderReading::LeftOut => true,
+            FolderReading::LeftOutDeclared => {
+                declared.borrow_mut().insert(name.to_string());
+                true
+            }
+        });
         for (folder, error) in &found.unwalkable {
             self.gaps.note_unwalkable(&names::exact_name(folder).with_surrogates_replaced(), error);
         }
-        self.gaps.leave_out(found.pruned);
-        Names::of(found.files)
+        self.gaps.leave_out(declared.into_inner());
+        Names::of(found.files.into_iter().filter(|file| self.coverage.reads_file(file)).collect())
     }
 
     /// Return the path a file's exact name writes under the root, `.` parts, repeated `/` and a

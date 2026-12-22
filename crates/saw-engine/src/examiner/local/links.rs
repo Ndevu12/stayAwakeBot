@@ -4,11 +4,12 @@ use std::fs;
 use std::path::Path;
 
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
-use saw_platform::files::{LinkMet, path_text, walk};
+use saw_platform::files::{LinkMet, path_text, walk_by_path};
 use saw_git::exec_paths::exec_paths;
 use saw_platform::sandbox::paths::real_path;
 
 use super::LocalTarget;
+use crate::policy::FolderReading;
 use saw_platform::files::relative_or_whole;
 
 impl LocalTarget<'_> {
@@ -30,8 +31,8 @@ impl LocalTarget<'_> {
     }
 
     fn walked_links(&self) -> Vec<LinkMet> {
-        let left_out = &self.options.exclude_dirs;
-        walk(self.folder.root(), &self.folder.scan_root(), &|name| left_out.contains(name)).links
+        let coverage = self.folder.coverage();
+        walk_by_path(self.folder.root(), &self.folder.scan_root(), &|relative, name| coverage.folder(relative, name) != FolderReading::Read).links
     }
 
     fn named_links(&self) -> Vec<LinkMet> {
@@ -40,7 +41,7 @@ impl LocalTarget<'_> {
         named
             .filter(|path| fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()))
             .map(|path| LinkMet {
-                left_out: path.file_name().and_then(|name| name.to_str()).is_some_and(|name| self.options.exclude_dirs.contains(name)),
+                left_out: path.file_name().and_then(|name| name.to_str()).is_some_and(|name| self.folder.coverage().folder(&relative_or_whole(root, &path), name) != FolderReading::Read),
                 names_folder: fs::metadata(&path).is_ok_and(|meta| meta.is_dir()),
                 path: relative_or_whole(root, &path),
             })

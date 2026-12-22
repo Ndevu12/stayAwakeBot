@@ -57,6 +57,11 @@ impl Judgement {
         }
     }
 
+    /// Record the folders the reading left out by the folder names alone.
+    pub fn left_out_by_name(&mut self, names: impl IntoIterator<Item = String>) {
+        self.coverage.left_out.extend(names);
+    }
+
     /// Drop the notes that start with some text. Takes the text.
     pub fn drop_notes_starting_with(&mut self, start: &str) {
         self.notes.retain(|note| !note.view().starts_with(start));

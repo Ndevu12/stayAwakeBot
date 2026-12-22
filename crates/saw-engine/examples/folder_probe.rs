@@ -18,6 +18,7 @@ fn main() -> Result<(), String> {
     let request: Json = serde_json::from_str(&input).map_err(|error| error.to_string())?;
     let options = ScanOptions {
         exclude_dirs: texts(&request["exclude_dirs"]).into_iter().collect::<BTreeSet<_>>(),
+        exclude_dirs_named: false,
         keep_dirs: BTreeSet::new(),
         max_file_bytes: request["max_file_bytes"].as_i64().ok_or("max_file_bytes")?,
         remote_clone_depth: 50,

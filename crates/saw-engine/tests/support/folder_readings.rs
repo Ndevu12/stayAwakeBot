@@ -9,6 +9,7 @@ use saw_engine::policy::ScanOptions;
 pub fn options(max_file_bytes: i64) -> ScanOptions {
     ScanOptions {
         exclude_dirs: BTreeSet::from(["node_modules".to_string()]),
+        exclude_dirs_named: false,
         keep_dirs: BTreeSet::new(),
         max_file_bytes,
         remote_clone_depth: 50,

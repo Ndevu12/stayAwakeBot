@@ -43,6 +43,7 @@ pub mod pushed;
 pub mod stall_record;
 pub mod stored;
 pub mod streaming;
+pub mod tracked_content;
 pub mod transfer;
 pub mod waiting;
 pub mod went_in;

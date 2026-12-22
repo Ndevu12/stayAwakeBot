@@ -140,6 +140,7 @@ impl LocalScan<'_> {
         }
         let left_out: BTreeSet<String> = readings.iter().flat_map(|read| read.folder().gaps().left_out()).collect();
         judged.add_notes(notes_for(planned, &left_out));
+        judged.left_out_by_name(left_out);
         judged
     }
 
@@ -147,7 +148,7 @@ impl LocalScan<'_> {
     /// files HEAD holds for a reading that holds them. Takes the target, its name and where its
     /// files are read from. Returns the reading.
     fn target_of(&self, planned: &PlannedTarget, display: &str, reading: Reading) -> LocalTarget<'_> {
-        let whole = Folder::new(planned.root.clone(), display.to_string(), planned.within.clone(), self.options);
+        let whole = Folder::new(planned.root.clone(), display.to_string(), planned.within.clone(), self.options).covered_by(self.planner.coverage_of(planned));
         let folder = match &planned.include_only {
             Some(names) => whole.narrowed_to(names.iter().map(|name| exact_name(name)).collect()),
             None => whole,

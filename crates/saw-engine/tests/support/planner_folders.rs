@@ -18,6 +18,7 @@ pub fn git_for(isolated: &Isolated) -> Git {
 pub fn options(left_out: &[&str]) -> ScanOptions {
     ScanOptions {
         exclude_dirs: left_out.iter().map(|name| (*name).to_string()).collect::<BTreeSet<_>>(),
+        exclude_dirs_named: false,
         keep_dirs: BTreeSet::new(),
         max_file_bytes: 2_000_000,
         remote_clone_depth: 50,
