@@ -14,6 +14,7 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- Governed git no longer stops on a file name that is not text: such a command runs with its exact name when saw is not checking it, and is refused with a message when saw is.
 - When what `saw watch` has recorded cannot be read, `saw watch status`, `saw audit` and the shell reminder say so, and no longer report the watcher as in place.
 - The Rust build runs `saw fix amend`, on the repository you are in or with `--remote owner/repo`: it replaces the past commits that carry a payload, force-updates each branch they sat on, sets a protected branch's history aside on its own branch, puts your branches back when a push is refused, and names what still reaches the old commits.
 - The Rust build runs `saw fix` and `saw discard` as before. `saw fix` prepares the fix on a local branch, or opens a pull request with `--pr`, on your repositories or across GitHub ones, and asks its questions on a terminal or, with `--ask=jsonl`, to a program reading one JSON line per question. `saw discard` deletes the fix branches `saw fix` left, locally and on the origin, closes their pull requests with `--pr`, and keeps a branch you have checked out.
@@ -98,13 +99,19 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
+  place. What a link in your repository leads to stays, and a package cache left for that reason is named.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
   of your checkout, and checks the finished fix as it will be once pushed.
 - `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
-  GitHub, and writes or deletes nothing outside the folder it prepares
-  the fix in.
+  GitHub, and writes or deletes nothing outside the folder it
+  prepares the fix in.
+- `saw fix` on the Rust build commits only the files it changed. A payload whose file name is not UTF-8 is now removed from
+  the fix branch too.
+- `saw fix` on the Rust build reports a link committed at `.saw/rollback` as `saw scan` does, and leaves what a repository
+  commits there on the fix branch.
 - On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
   folder holding only a text file clean, and `saw audit` reads the global install tree.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
