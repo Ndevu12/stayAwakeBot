@@ -12,6 +12,7 @@ use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_detect::matchers::git_history::HistoryNote;
 use saw_engine::examiner::folder::Folder;
 use saw_engine::examiner::local::LocalTarget;
+use saw_engine::planner::SettingsOf;
 use saw_engine::policy::ScanOptions;
 use saw_platform::sandbox::Isolated;
 use support::folder_readings::{folder, options};
@@ -69,4 +70,15 @@ fn a_target_without_git_reads_no_history() {
     let isolated = Isolated::new("no-git").unwrap();
     let target = local(folder(isolated.root(), 1000), &options(1000));
     assert!(target.git_history().is_none());
+}
+
+#[test]
+fn a_copy_takes_its_git_settings_from_the_repository_or_from_itself_as_planned() {
+    let isolated = Isolated::new("settings-of").unwrap();
+    let copy = isolated.folder("copy").unwrap();
+    let repository = isolated.folder("repository").unwrap();
+    let options = options(1000);
+    let read = |settings_of| local(Folder::new(copy.clone(), "copy".into(), None, &options), &options).reading_history_of(repository.clone(), "main".into(), settings_of);
+    assert_eq!(read(SettingsOf::TheRepository).git_folder(), repository.as_path());
+    assert_eq!(read(SettingsOf::TheCopy).git_folder(), copy.as_path());
 }

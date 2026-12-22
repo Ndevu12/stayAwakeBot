@@ -54,11 +54,22 @@ pub struct PlannedTarget {
     pub stands_for: Option<RepositoryRevision>,
 }
 
-/// The repository a copy of its files stands for, and the revision the copy holds.
+/// The repository a copy of its files stands for, the revision the copy holds, and whose git
+/// settings and hooks apply.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepositoryRevision {
     pub repository: PathBuf,
     pub revision: String,
+    pub settings_of: SettingsOf,
+}
+
+/// Whose git settings and hooks a copy is judged with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsOf {
+    /// The repository's own, the ones the operator's checkout runs with.
+    TheRepository,
+    /// The copy's own, the ones a branch carries to wherever it is pushed.
+    TheCopy,
 }
 
 /// The commit a reading of only the later changes starts from, and the merges made after it.
@@ -78,8 +89,17 @@ impl PlannedTarget {
     /// Plan a copy of a repository's files as that repository at a revision, its history read from
     /// the repository.
     pub fn fix_copy(copy: PathBuf, repository: PathBuf, revision: String) -> PlannedTarget {
-        let stands_for = Some(RepositoryRevision { repository, revision });
-        PlannedTarget { rooted_at_a_repository: true, stands_for, ..PlannedTarget::whole(copy, TargetKind::Repository) }
+        PlannedTarget::copy_standing_for(copy, RepositoryRevision { repository, revision, settings_of: SettingsOf::TheRepository })
+    }
+
+    /// Plan a copy of a repository's files with its history read from the repository at the
+    /// revision, and its git settings and hooks from the copy itself.
+    pub fn branch_copy(copy: PathBuf, repository: PathBuf, revision: String) -> PlannedTarget {
+        PlannedTarget::copy_standing_for(copy, RepositoryRevision { repository, revision, settings_of: SettingsOf::TheCopy })
+    }
+
+    fn copy_standing_for(copy: PathBuf, stands_for: RepositoryRevision) -> PlannedTarget {
+        PlannedTarget { rooted_at_a_repository: true, stands_for: Some(stands_for), ..PlannedTarget::whole(copy, TargetKind::Repository) }
     }
 
     /// Plan only the files changed and the merges made after a commit of this repository.
