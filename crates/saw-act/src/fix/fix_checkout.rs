@@ -12,7 +12,7 @@ use saw_git::governed::signing::commit_signing;
 use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, signed_commit_tree};
 use saw_platform::sandbox::scratch::Scratch;
 
-use super::checkout_files::{changed_entries, write_files};
+use super::checkout_files::{changed_entries, folder_of_stored_files};
 
 /// The name and email the fix commits carry.
 pub const FIX_AUTHOR: (&str, &str) = ("StayAwakeBot Security", "security-bot@stayawake.local");
@@ -65,8 +65,7 @@ impl<'a> FixCheckout<'a> {
         }
         let base = commit_named(&GitRepo::new(repo, git, None), baseref);
         let entries = tree_entries(git, repo, &base)?;
-        let dir = scratch.new_dir("the fix worktree", None).ok()?;
-        write_files(git, repo, &dir, &entries)?;
+        let dir = folder_of_stored_files(git, scratch, repo, &entries)?;
         let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
         create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, branch: branch.to_string(), tip: base, index_file, signed: true })
     }

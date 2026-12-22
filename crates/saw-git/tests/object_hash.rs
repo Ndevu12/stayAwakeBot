@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 
 use saw_git::calls::CAT_FILE_EVERY_OBJECT;
-use saw_git::history::object_hash::ObjectHasher;
+use saw_git::history::object_hash::{ObjectHasher, names_blob};
 use saw_utils::encodings::hex::lower_hex;
 use saw_git::{Folders, Git, Request};
 use saw_platform::sandbox::Isolated;
@@ -65,4 +65,20 @@ fn every_object_of_a_sha256_repository_hashes_to_its_id() {
     std::fs::write(repo.join("loose.txt"), "loose\n").unwrap();
     make(&["add", "-A"]);
     assert!(every_object_hashes_to_its_id(&isolated, &repo) >= 12);
+}
+
+#[test]
+fn an_id_names_the_blob_of_its_own_content_only() {
+    let isolated = Isolated::new("object-hash-names").unwrap();
+    let env = isolated.sandbox().env().os_variables().clone();
+    for format in ["sha1", "sha256"] {
+        let repo = isolated.folder(format).unwrap();
+        support::fixture_git(&env, &repo, &["init", "-q", &format!("--object-format={format}")], &[]);
+        for content in ["", "one\n"] {
+            std::fs::write(repo.join("file"), content).unwrap();
+            let id = support::fixture_git(&env, &repo, &["hash-object", "file"], &[]);
+            assert!(names_blob(id.trim(), content.as_bytes()), "{format} {content:?}");
+            assert!(!names_blob(id.trim(), b"other"), "{format} {content:?}");
+        }
+    }
 }
