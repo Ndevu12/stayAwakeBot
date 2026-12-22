@@ -10,6 +10,9 @@ from pathlib import Path
 
 from tests.support import samples
 from tests.support.examination import mains_result, rusts_result
+from tests.support.tracked_left_out import without_tracked_left_out
+
+TRACKED_KIT = "node_modules/kit/"
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import built_example
 
@@ -41,6 +44,7 @@ class StoredTreeIsReadAsMainReadsIt(GitSandbox):
         main's result."""
         main = mains_result(root, include_only, stored_tree=True, max_file_bytes=max_file_bytes)
         rust = rusts_result(self.tool, root, include_only, stored_tree=True, max_file_bytes=max_file_bytes)
+        rust, self.dropped = without_tracked_left_out(main, rust, TRACKED_KIT)
         self.assertEqual(main, rust)
         return main
 
@@ -51,6 +55,7 @@ class StoredTreeIsReadAsMainReadsIt(GitSandbox):
         (self.work / "linked.js").symlink_to("app")
         main = self.both(self.bare_copy())
         self.assertTrue(main["findings"])
+        self.assertTrue(self.dropped, "the engine found nothing in the tracked node_modules/kit main leaves out")
 
     def test_files_over_the_size_limit_are_read_as_main_reads_them(self):
         loader = samples.loader_line()

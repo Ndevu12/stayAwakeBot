@@ -9,6 +9,7 @@ use saw_git::exec_surface::places::parent;
 use saw_platform::sandbox::paths::{expand_user, real_path, tidy};
 
 use super::LocalPlanner;
+use crate::policy::{Coverage, FolderReading};
 use super::repository::holds_git;
 use saw_platform::files::presence::anything_at;
 
@@ -38,7 +39,8 @@ impl LocalPlanner<'_> {
                     }
                     folders.clear();
                 } else {
-                    folders.retain(|name| !name.to_str().is_some_and(|name| self.left_out.contains(name)));
+                    let by_name = Coverage::by_name(&self.options);
+                    folders.retain(|name| !name.to_str().is_some_and(|name| by_name.folder(Path::new(name), name) != FolderReading::Read));
                 }
             };
             walk_folders(&start, &mut visit, &mut |folder, _| found.unreadable.push(tidy(folder.to_path_buf())));

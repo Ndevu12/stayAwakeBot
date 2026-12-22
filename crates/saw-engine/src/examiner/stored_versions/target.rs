@@ -12,6 +12,7 @@ use saw_platform::deadline::Deadline;
 use super::StoredVersions;
 use crate::examiner::folder::GapsMark;
 use crate::examiner::matcher_runs::Examined;
+use crate::policy::Coverage;
 
 impl Target for StoredVersions<'_> {
     fn files(&self) -> Vec<FilePath> {
@@ -57,7 +58,7 @@ impl Target for StoredVersions<'_> {
         Some(HistoryView {
             history: &self.history,
             merge_scope: self.merge_scope.clone(),
-            exclude_dirs: self.options.exclude_dirs.iter().cloned().collect(),
+            exclude_dirs: Coverage::committed_left_out(&self.options).into_iter().collect(),
         })
     }
 

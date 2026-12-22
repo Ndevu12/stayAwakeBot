@@ -4,6 +4,7 @@ mod amend;
 mod amend_reads;
 mod choices_made;
 mod json_question_shapes;
+mod kit;
 pub mod json_questions;
 mod pull_request;
 mod pull_request_text;
@@ -15,7 +16,7 @@ mod services;
 mod supplied_file;
 pub mod terminal_questions;
 
-pub use remote::fix_remote;
+pub use remote::{RemoteFixWorkers, fix_remote};
 pub use run::{FixRun, run};
 pub(crate) use pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token};
 pub(crate) use services::{ErrorLines, planned_repositories};

@@ -24,6 +24,7 @@ fn main() -> Result<(), String> {
     let limit = request["limit"].as_u64().map(|limit| usize::try_from(limit).unwrap_or(usize::MAX));
     let options = ScanOptions {
         exclude_dirs: BTreeSet::new(),
+        exclude_dirs_named: false,
         keep_dirs: BTreeSet::new(),
         max_file_bytes: 2_000_000,
         remote_clone_depth: 50,

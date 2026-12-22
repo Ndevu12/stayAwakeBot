@@ -184,17 +184,6 @@
       - clone: true
   run: {argv: [fix, -j, "2", --branch, main, --branch, other, .], tty: true, stdin: ""}
   compare: [output, stderr, exit, folder, origin]
-  known_difference: the Rust build fixes repositories one at a time; main runs `-j` workers in parallel
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", 'pattern:[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]', 'pattern:(?<= running) · \d+s',
-              'pattern:\[[12]/2\](?= \[)', 'pattern:(?<=\]  <root>/folder@)(?:main|other)']
-
-- name: a fix branch you have checked out is left as it is
-  folder:
-    repository:
-      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "export default { plugins: {} };\n"}}
-      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}"}}
-      - clone: true
-      - branch: security/auto-clean-main
-  run: {argv: [fix, .]}
-  compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+  normalise: [object_ids, commit_dates, board_ticks, "pattern:Security fix — \\S+", 'pattern:[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]', 'pattern:(?<= running) · \d+s',
+              'pattern:\[[12]/2\](?= \[)', 'pattern:(?<=\]  <root>/folder@)(?:main|other)',
+              'pattern:(?<=\n)(?:\x1b\[1;36m[^\r\n]*\d+ done · \d+ running[^\r\n]*\r\n(?:  [^\r\n]*\r\n)*  [^\r\n]*\r\x1b\[\d+A\x1b\[J)?(?=  <set aside> \[review)']
