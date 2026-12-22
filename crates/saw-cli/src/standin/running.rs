@@ -27,7 +27,7 @@ pub fn run_real_with(real: &Path, args: &[String], run_with: &RunWith) -> i32 {
 
 /// Ask git, from the folder it is about to start in and without the folder's programs, whether it finds what was judged.
 fn git_lands_where_judged(real: &Path, pin: &Pin) -> bool {
-    let environ = super::environment();
+    let Ok(environ) = super::environment() else { return false };
     let (left, _taken) = take_environment(&environ);
     lands_where_judged(&Reads::new(&left).running(real), Path::new("."), &pin.place.args, &environ, &pin.judgement)
 }

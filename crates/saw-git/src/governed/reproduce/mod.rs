@@ -27,6 +27,7 @@ pub const NOT_MADE: &str = "a place to check the update could not be made";
 pub const REFS_NOT_COPIED: &str = "the repository's refs could not be copied";
 pub const SPARSE: &str = "a folder that checks out only part of its files cannot be checked";
 pub const INDEX_UNREAD: &str = "the folder's index could not be read";
+pub const BRANCH_NOT_TEXT: &str = "a branch whose name is not text cannot be checked";
 pub const FILES_UNREAD: &str = "the folder's files could not be read";
 
 /// A copy saw owns of a command's repository, and what it held before the command.
@@ -81,7 +82,7 @@ pub fn reproduce(git: &Git, location: &Location, into: &Path, command: &Replayed
     crate::own(&bare);
     let state = state::borrow_objects_and_state(git, location, &bare).map_err(|_| NOT_MADE.to_string())?;
     let (refs, symbolic) = state::copy_refs(git, location, command, &bare)?;
-    let head = super::small_text(&location.git_dir.join("HEAD")).trim().to_string();
+    let head = super::small_utf8_text(&location.git_dir.join("HEAD")).ok_or(BRANCH_NOT_TEXT)?.trim().to_string();
     if !state::set_head(git, &bare, &head) {
         return Err(NOT_MADE.into());
     }

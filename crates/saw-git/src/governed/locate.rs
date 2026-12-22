@@ -91,7 +91,7 @@ pub fn locate(git: &Git, folder: &Path, command: &ReplayedCommand) -> Result<Loc
 }
 
 /// Split what git wrote into its lines, each without its line ending.
-fn lines_of(written: &[u8]) -> Vec<Vec<u8>> {
+pub(crate) fn lines_of(written: &[u8]) -> Vec<Vec<u8>> {
     let mut lines: Vec<Vec<u8>> = written.split(|byte| *byte == b'\n').map(|line| line.strip_suffix(b"\r").unwrap_or(line).to_vec()).collect();
     if written.is_empty() || written.ends_with(b"\n") {
         lines.pop();
@@ -100,7 +100,7 @@ fn lines_of(written: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// Read the path a line git wrote names, byte for byte.
-fn place(written: &[u8]) -> Option<PathBuf> {
+pub(crate) fn place(written: &[u8]) -> Option<PathBuf> {
     os_string_of_text(&decoded(written)).map(PathBuf::from)
 }
 
