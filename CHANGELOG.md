@@ -98,6 +98,7 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- On the Rust build, git run through saw starts no program from a settings file whose name is not UTF-8. It could before, when a repository's own settings included one.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
   of your checkout, and checks the finished fix as it will be once pushed.

@@ -24,7 +24,7 @@ impl<'a> Surface<'a> {
         git_dirs
             .into_iter()
             .map(|git_dir| {
-                let pointer = paths::read_regular_text(&git_dir.join("gitdir")).map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
+                let pointer = paths::read_pointer(&git_dir.join("gitdir"));
                 let tree = pointer.map(|pointer| self.resolve(&git_dir, &pointer)).and_then(|file| file.parent().map(Path::to_path_buf));
                 match tree {
                     Some(tree) if tree.is_dir() => (git_dir, tree),
@@ -44,7 +44,7 @@ impl<'a> Surface<'a> {
             return common_dir.parent().map(Path::to_path_buf);
         }
         let bare = last(entries, "core.bare")?;
-        matches!(bare.to_lowercase().as_str(), "true" | "yes" | "on" | "1").then(|| common_dir.to_path_buf())
+        matches!(bare.to_string_lossy().to_lowercase().as_str(), "true" | "yes" | "on" | "1").then(|| common_dir.to_path_buf())
     }
 
     /// Find the submodules one view holds: the git directories stored under a `modules/`, and the git

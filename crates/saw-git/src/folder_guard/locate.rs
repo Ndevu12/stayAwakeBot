@@ -58,7 +58,7 @@ fn asking(command: &TypedCommand, place: &Path, args: &[&str]) -> Call {
     }
     options.extend(command.location_options());
     let asked = args.iter().map(|arg| arg.to_string()).collect();
-    Call { place: Some(place.to_path_buf()), location_options: options, args: asked, kind: Kind::ReadsTheRepository, named: command.locations.clone() }
+    Call { location_options: options, named: command.locations.clone(), args: asked, ..Call::repository(place, &[]) }
 }
 
 /// Ask git for the git directory and common directory of the command's repository, or why git
