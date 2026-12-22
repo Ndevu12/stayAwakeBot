@@ -171,6 +171,9 @@ jobs:
       - name: Run the Rust workspace's tests that run on Windows
         run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive --test a_windows_path_reads_as_python_holds_it --test system_paths --test openssl_signer --test openssl_signs_and_verifies --test held_folders_windows --test remove_on_one_volume --test windows_access_decisions
 
+      - name: Run harden's tests that run on Windows
+        run: cargo test --locked -p saw-act --test harden_on_windows
+
       - name: Run the record keeping's tests that run on Windows
         run: cargo test --locked -p saw-engine --test a_place_windows_may_open_elsewhere_keeps_no_record
 
