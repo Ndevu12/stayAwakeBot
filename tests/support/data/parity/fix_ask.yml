@@ -1,0 +1,81 @@
+# saw fix --ask=jsonl: each question written as one JSON line on stderr and each answer read from stdin. Each row
+# compares the questions, what the fix did, the working copy and the origin's refs; the question ids, the run's start
+# time and the fix commit's object ids and dates are set aside.
+- name: a file added beside a payload is kept when the answer keeps it
+  folder: &beside
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}", src/helper.js: "module.exports = 1;\n"}}
+      - clone: true
+  run: {argv: [fix, --ask=jsonl, .], stdin: "{\"id\": \"{question_id}\", \"action\": \"keep\"}\n"}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}"]
+
+- name: a file added beside a payload is taken out when the answer chooses it
+  folder: *beside
+  run: {argv: [fix, --ask=jsonl, .], stdin: "{\"id\": \"{question_id}\", \"action\": \"take-out\", \"chosen\": [\"src/helper.js\"]}\n"}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}"]
+
+- name: an answer that is not one is asked again until it is given up
+  folder: *beside
+  run: {argv: [fix, --ask=jsonl, .], stdin: "not json\n{\"id\": \"another\", \"action\": \"keep\"}\n{\"id\": \"{question_id}\", \"action\": \"take-out\", \"chosen\": [\"elsewhere.js\"]}\n"}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}"]
+
+- name: an answer given on the second asking is taken
+  folder: *beside
+  run: {argv: [fix, --ask=jsonl, .], stdin: "not json\n{\"id\": \"{question_id}\", \"action\": \"take-out\", \"chosen\": [\"src/helper.js\"]}\n"}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}"]
+
+- name: answers that end before the question leave it undecided
+  folder: *beside
+  run: {argv: [fix, --ask=jsonl, .], stdin: ""}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}"]
+
+- name: the choices made are in the document --json prints
+  folder: *beside
+  run: {argv: [fix, --ask=jsonl, --json, .], stdin: "{\"id\": \"{question_id}\", \"action\": \"take-out\", \"chosen\": [\"src/helper.js\"]}\n"}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}", "key:generated_at"]
+
+- name: an ask channel other than jsonl is refused
+  folder: *beside
+  run: {argv: [fix, --ask=xml, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: ['pattern:\(choose from [^)]*\)']
+
+- name: a terminal shows the delivery and takes out the files chosen by number
+  folder: *beside
+  run: {argv: [fix, .], tty: true, stdin: "1\nyes\n"}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a terminal re-asks after an answer that is not one and keeps the files on Enter
+  folder: *beside
+  run: {argv: [fix, .], tty: true, stdin: "y\n\n"}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a terminal in CI asks nothing, names no paths and turns a spinner over each step
+  folder: *beside
+  run: {argv: [fix, .], tty: true, stdin: "", env: {CI: "true"}}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a later run reuses the answer an earlier run kept for a GitHub repository without asking
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, commit: {postcss.config.mjs: "{sample:postcss.config.mjs}", .gitignore: "{sample:.gitignore}", package.json: "{sample:package.json}", src/helper.js: "module.exports = 1;\n"}}
+      - clone: true
+      - git: [remote, set-url, origin, "https://github.com/octo-sample/project.git"]
+  steps:
+    - run: {argv: [fix, --ask=jsonl, .], stdin: "{\"id\": \"{question_id}\", \"action\": \"take-out\", \"chosen\": [\"src/helper.js\"]}\n"}
+      compare: [output, stderr, exit, folder]
+      normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}"]
+    - run: {argv: [fix, --ask=jsonl, .], stdin: ""}
+      compare: [output, stderr, exit, folder, "records:amend/*/decided.json"]
+      normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:[0-9a-f]{32}"]

@@ -14,6 +14,8 @@ reader, not the mechanism or the weakness it closed.
 ## [Unreleased]
 
 ### Added
+- The Rust build runs `saw fix amend`, on the repository you are in or with `--remote owner/repo`: it replaces the past commits that carry a payload, force-updates each branch they sat on, sets a protected branch's history aside on its own branch, puts your branches back when a push is refused, and names what still reaches the old commits.
+- The Rust build runs `saw fix` and `saw discard` as before. `saw fix` prepares the fix on a local branch, or opens a pull request with `--pr`, on your repositories or across GitHub ones, and asks its questions on a terminal or, with `--ask=jsonl`, to a program reading one JSON line per question. `saw discard` deletes the fix branches `saw fix` left, locally and on the origin, closes their pull requests with `--pr`, and keeps a branch you have checked out.
 - When `SAW_REAL_GIT` or `SAW_REAL_GH` names saw's own stand-in, saw says so and runs the git or gh on PATH instead.
 - After a squash merge, the post-merge hook checks the working tree, so a payload the merge brings in is reported even when the commit it sits on was already checked clean.
 - `saw hook install` and `saw hook status` name each repository saw's hooks do not reach, with the command or setting to change.

@@ -14,7 +14,7 @@ const FILE_MODES: [&[u8]; 2] = [b"100644", b"100755"];
 const LINK_MODE: &[u8] = b"120000";
 const EXECUTABLE_MODE: &[u8] = b"100755";
 const SUBMODULE_MODE: &[u8] = b"160000";
-const INTRODUCING: [u8; 3] = [b'A', b'M', b'T'];
+pub(super) const INTRODUCING: [u8; 3] = [b'A', b'M', b'T'];
 
 /// One entry of a raw listing: the commit it was listed under, the new mode, id and status, and the path.
 pub(super) struct Listed {

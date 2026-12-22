@@ -103,6 +103,12 @@ pub fn is_control_or_line_separator(ch: char) -> bool {
     tables().control_or_line_separator.holds(u32::from(ch))
 }
 
+/// Tell whether `unicodedata.category` puts a character in a category starting with C: control,
+/// format, private use or unassigned.
+pub fn is_other_category(ch: char) -> bool {
+    is_control_or_line_separator(ch) && !matches!(ch, '\u{2028}' | '\u{2029}')
+}
+
 /// Tell whether a character is a mark or a connector punctuation, one `unicodedata.category` puts
 /// in Mn, Mc or Pc, so it can go on a name. Takes the character. Returns the answer.
 pub fn is_name_mark(ch: char) -> bool {

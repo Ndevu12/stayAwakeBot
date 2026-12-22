@@ -3,6 +3,9 @@
 
 use super::cause::Cause;
 
+/// The most characters one clause's detail keeps.
+pub const DETAIL_ROOM: usize = 120;
+
 /// One cause, with the identifier the operator needs to act on it (a branch, a tag, a count).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reason {
@@ -140,4 +143,31 @@ pub fn amended(
     outcome.removed = removed;
     outcome.recovery = recovery.into();
     Ok(outcome)
+}
+
+/// Join names for one clause, as many as fit its room.
+pub fn names_that_fit(names: &[String], room: usize) -> String {
+    let mut unique: Vec<&String> = Vec::new();
+    for name in names {
+        if !unique.contains(&name) {
+            unique.push(name);
+        }
+    }
+    let mut shown: Vec<String> = Vec::new();
+    for (at, name) in unique.iter().enumerate() {
+        let rest = unique.len() - at - 1;
+        let tail = if rest > 0 { format!(" and {rest} more") } else { String::new() };
+        let mut name = name.to_string();
+        let joined = shown.iter().chain(std::iter::once(&name)).cloned().collect::<Vec<_>>().join(", ");
+        if joined.chars().count() + tail.chars().count() > room {
+            if !shown.is_empty() {
+                break;
+            }
+            let keep = (room as isize - tail.chars().count() as isize - 1).max(1) as usize;
+            name = name.chars().take(keep).collect::<String>() + "…";
+        }
+        shown.push(name);
+    }
+    let rest = unique.len() - shown.len();
+    shown.join(", ") + &if rest > 0 { format!(" and {rest} more") } else { String::new() }
 }

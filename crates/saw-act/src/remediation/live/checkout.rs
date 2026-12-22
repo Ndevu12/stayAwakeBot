@@ -1,0 +1,203 @@
+//! Scans the checkout the operator is standing in, clears what it confirms and keeps their
+//! uncommitted work on a branch of its own.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use saw_detect::dependencies::installed::layout::INSTALLED_DIR;
+use saw_model::finding::{Confidence, Finding, Remediation};
+use saw_platform::files::path_of_bytes_lossy;
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use sha2::{Digest, Sha256};
+
+use super::clean::clean;
+use super::inputs::{CheckoutChoices, CheckoutRead, LiveCheckout};
+use super::index_state::{index_payloads, lexists, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
+use super::result::CheckoutResult;
+use super::scope::{digests, kept_within, skipped_within, unread};
+use super::stored_content::StoredContent;
+use crate::remediation::changes::ChangeError;
+use crate::remediation::installed::{Report, remove_installed};
+use crate::remediation::manifest::{drop_dependencies, dropping, manifests_cleared};
+use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
+
+const NOT_READ_IN_FULL: &str = "your checkout was not read in full, so it is not clean";
+const HELD_BACK_FOR_A_CONFIRMED_HOOK: &str = "your uncommitted work and staged changes were left as they are, because a confirmed \
+     git hook in this repository is still in place; remove it, then run `saw fix` again";
+
+/// The confirmed findings saw removes, one per path and signature, the last read of each kept in first-seen order.
+fn confirmed_once(reads: &[CheckoutRead]) -> Vec<Finding> {
+    let mut order: Vec<(SurrogateText, String)> = Vec::new();
+    let mut found: BTreeMap<(SurrogateText, String), Finding> = BTreeMap::new();
+    for finding in reads.iter().flat_map(|read| &read.findings) {
+        if finding.confidence != Confidence::Confirmed || finding.remediation == Remediation::Report {
+            continue;
+        }
+        let key = (finding.path.clone(), finding.signature_id.clone());
+        if !found.contains_key(&key) {
+            order.push(key.clone());
+        }
+        found.insert(key, finding.clone());
+    }
+    order.into_iter().filter_map(|key| found.remove(&key)).collect()
+}
+
+/// Join the parts that are not empty, semicolon-separated.
+fn joined(first: &str, second: &str) -> String {
+    [first, second].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("; ")
+}
+
+/// Keep each path once, in first-seen order.
+fn once(paths: impl IntoIterator<Item = SurrogateText>) -> Vec<SurrogateText> {
+    let mut seen = Vec::new();
+    for path in paths {
+        if !seen.contains(&path) {
+            seen.push(path);
+        }
+    }
+    seen
+}
+
+/// The path a finding names.
+fn path_of(finding: &Finding) -> SurrogateText {
+    finding.path.clone()
+}
+
+/// Text read from the strings an engine part names.
+fn texts(names: &[String]) -> impl Iterator<Item = SurrogateText> + '_ {
+    names.iter().map(SurrogateText::from)
+}
+
+/// Scan the checkout, clear what it confirms, and put what the operator had not committed on a branch of its own.
+pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) -> Result<CheckoutResult, ChangeError> {
+    let (checkout, repo) = (live.checkout, live.checkout.repo);
+    let kept_dirs = kept_within(repo, choices.keep);
+    let first = skipped_within(repo, live.exclude_dirs, &kept_dirs, &[INSTALLED_DIR]);
+    let mut reads = vec![live.scan.read(repo, None)];
+    reads.extend(kept_dirs.iter().chain(&first).map(|folder| live.scan.read(repo, Some(folder))));
+    let mut scan_error = if reads.iter().any(|read| read.unread) { NOT_READ_IN_FULL.to_string() } else { String::new() };
+    let (copies_removed, copies_left) = (live.remove_kept_copies)();
+    let mut findings = confirmed_once(&reads);
+    let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
+    let settings = (live.take_settings)(&every_first);
+    let stored = StoredContent::new(checkout.git, repo, live.judge);
+    let (staged_payloads, mut committed_payloads, index_unread) = index_payloads(&checkout, &stored);
+    let on_disk: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
+    let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
+    if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
+        return Ok(CheckoutResult { scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, ..CheckoutResult::default() });
+    }
+    let limit = live.max_file_bytes;
+    let mut payload_digests: HashSet<Vec<u8>> = digests(repo, &findings, limit);
+    payload_digests.extend(stored.confirmed_digests());
+    let (mut report, mut failure): (Option<Report>, String) = (None, String::new());
+    let (mut theirs, mut present): (Vec<Vec<u8>>, Vec<Vec<u8>>) = (Vec::new(), Vec::new());
+    let mut blocker = can_hold(&checkout);
+    if blocker.is_empty() {
+        match uncommitted(&checkout) {
+            Ok(listed) => theirs = listed,
+            Err(error) => blocker = format!("git could not list it ({error})"),
+        }
+    }
+    let on_disk_now = |path: &[u8]| std::fs::symlink_metadata(repo.join(path_of_bytes_lossy(path))).is_ok();
+    if !blocker.is_empty() {
+        failure = format!("the installed tree was left, because your uncommitted work could not be held: {blocker}");
+    } else if !scan_error.is_empty() {
+        present = theirs.iter().filter(|path| on_disk_now(path)).cloned().collect();
+        failure = "the installed tree was left, because your checkout was not read in full".to_string();
+    } else {
+        present = theirs.iter().filter(|path| on_disk_now(path)).cloned().collect();
+        match remove_installed(repo, choices.remove_lockfiles, choices.lockfile_root, choices.keep) {
+            Ok(done) => report = Some(done),
+            Err(error) => failure = format!("could not remove the installed tree ({error})"),
+        }
+    }
+    let skipped: Vec<SurrogateText> = if report.is_some() && failure.is_empty() {
+        skipped_within(repo, live.exclude_dirs, &kept_dirs, &[]).into_iter().filter(|folder| !first.contains(folder)).collect()
+    } else {
+        Vec::new()
+    };
+    let later: Vec<_> = skipped.iter().map(|folder| live.scan.read(repo, Some(folder))).collect();
+    if later.iter().any(|read| read.unread) {
+        scan_error = NOT_READ_IN_FULL.to_string();
+    }
+    let known: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
+    findings.extend(confirmed_once(&later).into_iter().filter(|finding| !known.contains(&path_of(finding))));
+    payload_digests.extend(digests(repo, &findings, limit));
+    let mut removed = clean(repo, &findings, live.markers, live.judge)?;
+    if let Some(choose) = choices.choose_dependencies {
+        let every: Vec<Finding> = reads.iter().chain(&later).flat_map(|read| read.findings.clone()).collect();
+        let chosen = choose(&every);
+        let rewritten = drop_dependencies(repo, &chosen, Some(&dropping(&every, &chosen)));
+        removed.stripped.extend(manifests_cleared(repo, &every, &rewritten).into_iter().filter(|path| tracked_as_committed(&checkout, path)));
+    }
+    removed.stripped.extend(texts(&settings.stripped));
+    removed.absent.extend(texts(&settings.absent));
+    removed.unread.extend(texts(&settings.unread));
+    let left_paths: Vec<SurrogateText> = texts(&settings.left_paths).collect();
+    let theirs_text: Vec<SurrogateText> = theirs.iter().map(|path| decoded(path)).collect();
+    let accounted: BTreeSet<SurrogateText> = theirs_text.iter().chain(&committed_payloads).cloned().collect();
+    committed_payloads.extend(removed_committed_payloads(&checkout, &stored, &accounted));
+    let read_whole: Vec<SurrogateText> = kept_dirs.iter().chain(&first).chain(&skipped).cloned().collect();
+    let unread_paths: Vec<SurrogateText> =
+        theirs_text.iter().filter(|path| unread(path, live.exclude_dirs, &read_whole) && lexists(repo, path)).cloned().collect();
+    let named: Vec<SurrogateText> = findings
+        .iter()
+        .map(path_of)
+        .chain(removed.named())
+        .chain(left_paths.iter().cloned())
+        .collect::<BTreeSet<SurrogateText>>()
+        .into_iter()
+        .collect();
+    let acted = !removed.removed.is_empty() || !removed.stripped.is_empty() || report.as_ref().is_some_and(Report::acted);
+    let taken: Vec<Vec<u8>> = if blocker.is_empty() { present.into_iter().filter(|path| !on_disk_now(path)).collect() } else { Vec::new() };
+    let mut kept = Preserved::default();
+    if settings.confirmed_hook_left {
+        failure = joined(&failure, HELD_BACK_FOR_A_CONFIRMED_HOOK);
+    } else if acted && blocker.is_empty() {
+        let bytes = |paths: &[SurrogateText]| paths.iter().filter_map(encoded).collect::<Vec<_>>();
+        let named_paths = Named {
+            condemned: bytes(&named.iter().chain(&committed_payloads).cloned().collect::<Vec<_>>()),
+            removed: taken,
+            cleaned: bytes(&removed.stripped),
+            unread: bytes(&unread_paths),
+        };
+        let confirms = |data: &[u8], path: &[u8], is_symlink: bool| {
+            payload_digests.contains(&Sha256::digest(data).to_vec())
+                || live.judge.confirms(data, &decoded(path).with_surrogates_replaced(), is_symlink).is_some_and(|said| !said.is_empty())
+        };
+        kept = preserve(checkout, Some(&theirs), &named_paths, Some(&confirms), limit, live.stamp).unwrap_or_else(|error| Preserved {
+            reason: format!("git could not list your uncommitted work ({error})"),
+            blocked: true,
+            ..Preserved::default()
+        });
+    }
+    let left: BTreeSet<&SurrogateText> = left_paths.iter().collect();
+    let dealt: BTreeSet<SurrogateText> =
+        removed.removed.iter().chain(&removed.stripped).chain(&removed.absent).cloned().chain(removed.unfinished()).filter(|path| !left.contains(path)).collect();
+    let cleared: BTreeSet<&SurrogateText> = removed.removed.iter().chain(&removed.stripped).chain(&removed.absent).collect();
+    let gone = once(named.iter().filter(|path| cleared.contains(path)).cloned().chain(staged_only.iter().cloned()));
+    let history_only: Vec<SurrogateText> = committed_payloads.iter().filter(|path| !gone.contains(path)).cloned().collect();
+    let (unstaged, untouched) = if settings.confirmed_hook_left { (Vec::new(), false) } else { unstage_confirmed(&checkout, &gone, &stored) };
+    if untouched {
+        failure = joined(&failure, "your staged changes could not be rewritten");
+    }
+    let fresh = StoredContent::new(checkout.git, repo, live.judge);
+    let (staged, unasked) = still_staged(&checkout, &gone, &fresh);
+    Ok(CheckoutResult {
+        confirmed: findings.len() + staged_only.len(),
+        left_alone: named.iter().filter(|path| !dealt.contains(*path)).cloned().collect(),
+        report,
+        removed,
+        kept,
+        failure,
+        staged,
+        cleared: gone.into_iter().chain(history_only).collect(),
+        scan_error,
+        unstaged,
+        index_unread: if unasked.is_empty() { index_unread } else { unasked },
+        settings_left: settings.left_reasons.clone(),
+        copies_removed,
+        copies_left,
+    })
+}

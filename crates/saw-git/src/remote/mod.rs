@@ -1,7 +1,17 @@
-//! Clones a GitHub repository the way main reaches one: over HTTPS, then over SSH, the transport
-//! that last reached the repository tried first.
+//! Reaches a GitHub repository the way main does, to clone, push to or list it: over HTTPS, then
+//! over SSH, the transport that last reached the repository tried first.
 
+mod address;
+mod fetch_default;
+mod fetch_refs;
+mod github_branches;
 mod https;
+mod lease_push;
+mod listing;
+mod origin_address;
+mod origin_branches;
+mod push;
+mod refusal_words;
 mod ssh;
 
 use std::collections::BTreeMap;
@@ -13,10 +23,21 @@ use std::time::Duration;
 
 use saw_platform::programs::Finished;
 
+pub use address::{checked_url, transport_of};
+pub use fetch_default::fetch_origin_branch;
+pub use fetch_refs::fetch_refs;
+pub use origin_address::{origin_address, origin_push_address, reachable_address};
+pub use origin_branches::{delete_origin_branch, origin_branches_starting};
 pub use https::{HTTPS_VARIABLES, clone_url, https_settings};
+pub use lease_push::{PUSH_TIME_LIMIT, force_update_head, publish_head};
+pub use push::{branch_patch, push_branch};
+pub use listing::{remote_head, remote_tags_at};
+pub use refusal_words::what_the_remote_said;
 pub use ssh::{SSH_COMMAND, ssh_url, ssh_variables};
 
-use crate::calls::CLONE_GITHUB;
+use saw_utils::program_text::decoded_text;
+
+use crate::calls::{CLONE_GITHUB, CLONE_GITHUB_WHOLE, LS_REMOTE_GITHUB_HEADS};
 use crate::saw_settings::SawSettings;
 use crate::{Git, GitError, Request};
 
@@ -73,10 +94,18 @@ impl GitRunner for Git {
     }
 }
 
-/// Clones GitHub repositories with one sign-in, remembering the transport that last reached each.
+/// Where one attempt reaches a repository: its address, its environment and saw's settings for it.
+pub struct Reach<'r> {
+    pub url: String,
+    pub env: &'r BTreeMap<OsString, OsString>,
+    pub settings: Option<&'r SawSettings>,
+}
+
+/// Reaches GitHub repositories with one sign-in, remembering the transport that last reached each.
 pub struct GithubCloner<'a> {
     runner: &'a dyn GitRunner,
     token: Option<GithubToken>,
+    transports: Vec<Transport>,
     reached: Mutex<BTreeMap<String, Transport>>,
 }
 
@@ -89,35 +118,88 @@ impl fmt::Debug for GithubCloner<'_> {
 impl<'a> GithubCloner<'a> {
     /// Make a cloner from what runs git and the token, none for an anonymous clone.
     pub fn new(runner: &'a dyn GitRunner, token: Option<GithubToken>) -> GithubCloner<'a> {
-        GithubCloner { runner, token, reached: Mutex::new(BTreeMap::new()) }
+        GithubCloner { runner, token, transports: vec![Transport::Https, Transport::Ssh], reached: Mutex::new(BTreeMap::new()) }
+    }
+
+    /// Try only the transports given, in their order.
+    pub fn over(mut self, transports: &[Transport]) -> GithubCloner<'a> {
+        self.transports = transports.to_vec();
+        self
+    }
+
+    /// Give what runs git.
+    pub fn runner(&self) -> &'a dyn GitRunner {
+        self.runner
+    }
+
+    /// Run `attempt` over each transport in turn until one succeeds, remembering that transport.
+    /// Gives the first success, else the last answer, none when no attempt ran.
+    pub fn reach(&self, slug: &str, attempt: &mut dyn FnMut(&Reach<'_>) -> Option<Finished>) -> Option<Finished> {
+        let mut last = None;
+        for transport in self.order(slug) {
+            let (url, env, settings) = self.transport_parts(transport, slug);
+            last = attempt(&Reach { url, env: &env, settings: settings.as_ref() });
+            if last.as_ref().is_some_and(Finished::succeeded) {
+                self.reached.lock().expect("the transports are never poisoned").insert(slug.to_string(), transport);
+                return last;
+            }
+        }
+        last
     }
 
     /// Clone a repository with its last commits into a folder of a saw run, over each transport in
     /// turn, the one that last reached it first. Tell whether a clone succeeded.
     pub fn clone_into(&self, slug: &str, depth: i64, destination: &Path) -> bool {
-        for transport in self.order(slug) {
-            if self.attempt(transport, slug, depth, destination) {
-                self.reached.lock().expect("the transports are never poisoned").insert(slug.to_string(), transport);
-                return true;
-            }
-        }
-        false
+        let depth = depth.to_string();
+        let mut attempt = |reach: &Reach<'_>| {
+            let call = CLONE_GITHUB.with_bytes(&[depth.as_bytes(), reach.url.as_bytes(), destination.as_os_str().as_encoded_bytes()]);
+            let request = Request { env: Some(reach.env), saw_settings: reach.settings, timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
+            self.runner.run(&request).ok()
+        };
+        self.reach(slug, &mut attempt).is_some_and(|done| done.succeeded())
+    }
+
+    /// Clone a repository's whole history into a folder of a saw run, as `clone_into` does. Tell whether a clone succeeded.
+    pub fn clone_whole_into(&self, slug: &str, destination: &Path) -> bool {
+        let mut attempt = |reach: &Reach<'_>| {
+            let call = CLONE_GITHUB_WHOLE.with_bytes(&[reach.url.as_bytes(), destination.as_os_str().as_encoded_bytes()]);
+            let request = Request { env: Some(reach.env), saw_settings: reach.settings, timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
+            self.runner.run(&request).ok()
+        };
+        self.reach(slug, &mut attempt).is_some_and(|done| done.succeeded())
     }
 
     /// List the transports to try for a repository: the one that last reached it, then the rest in
     /// main's order, HTTPS before SSH.
     pub fn order(&self, slug: &str) -> Vec<Transport> {
         let last = self.reached.lock().expect("the transports are never poisoned").get(slug).copied();
-        let mut order = vec![Transport::Https, Transport::Ssh];
-        if let Some(last) = last {
+        let mut order = self.transports.clone();
+        if let Some(last) = last.filter(|last| order.contains(last)) {
             order.retain(|transport| *transport != last);
             order.insert(0, last);
         }
         order
     }
 
-    /// Clone over one transport. Tell whether git ran and succeeded.
-    fn attempt(&self, transport: Transport, slug: &str, depth: i64, destination: &Path) -> bool {
+    /// List a repository's branches whose names start with the prefix, sorted, over each transport in
+    /// turn with the one that last reached it first, or none when no transport could.
+    pub fn branches_starting(&self, slug: &str, prefix: &str) -> Option<Vec<String>> {
+        for transport in self.order(slug) {
+            let (url, env, settings) = self.transport_parts(transport, slug);
+            let call = LS_REMOTE_GITHUB_HEADS.with(&[&url, &format!("{prefix}*")]);
+            let request = Request { env: Some(&env), saw_settings: settings.as_ref(), timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
+            let Some(done) = self.runner.run(&request).ok().filter(Finished::succeeded) else { continue };
+            self.reached.lock().expect("the transports are never poisoned").insert(slug.to_string(), transport);
+            let mut names: Vec<String> = decoded_text(&done.stdout).lines().filter_map(|line| line.split_once("refs/heads/").map(|(_, name)| name.trim().to_string())).collect();
+            names.sort();
+            names.dedup();
+            return Some(names);
+        }
+        None
+    }
+
+    /// Give the address, environment and settings one transport reaches a repository with.
+    fn transport_parts(&self, transport: Transport, slug: &str) -> (String, BTreeMap<OsString, OsString>, Option<SawSettings>) {
         let inherited = self.runner.inherited();
         let (url, added, settings): (String, Vec<(OsString, OsString)>, Option<SawSettings>) = match transport {
             Transport::Https => {
@@ -129,9 +211,6 @@ impl<'a> GithubCloner<'a> {
         };
         let mut env = inherited.clone();
         env.extend(added);
-        let depth = depth.to_string();
-        let call = CLONE_GITHUB.with_bytes(&[depth.as_bytes(), url.as_bytes(), destination.as_os_str().as_encoded_bytes()]);
-        let request = Request { env: Some(&env), saw_settings: settings.as_ref(), timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
-        self.runner.run(&request).is_ok_and(|done| done.succeeded())
+        (url, env, settings)
     }
 }

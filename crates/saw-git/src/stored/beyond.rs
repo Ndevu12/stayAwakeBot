@@ -20,7 +20,7 @@ pub struct Beyond {
 /// List the tips no ref names, stash entries and each checkout's own refs, by what they peel to.
 /// Takes the view. Returns their commits, the tips that are not commits, and whether every tip was
 /// listed and typed.
-fn commits_beyond_the_refs(view: &OwnView) -> (Vec<String>, Vec<String>, bool) {
+pub(crate) fn commits_beyond_the_refs(view: &OwnView) -> (Vec<String>, Vec<String>, bool) {
     let (tips, unlisted) = history_tips(view);
     let mut met = HashSet::new();
     let shas: Vec<&str> = tips.iter().filter(|(name, _)| !name.starts_with("refs/")).map(|(_, sha)| sha.as_str()).filter(|sha| met.insert(*sha)).collect();

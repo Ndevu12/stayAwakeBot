@@ -9,6 +9,7 @@ use std::path::Path;
 use saw_detect::signatures::Signatures;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::ObjectReads;
+use saw_platform::os_text::os_string_of_text;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// The content went unjudged: it could not be read, written out or scanned.
@@ -70,8 +71,10 @@ impl<'a> Survives<'a> {
 }
 
 /// What the file at a path under `root` is now: CARRIES, CHANGED, ABSENT or UNREADABLE.
-pub fn still_condemned(root: &Path, path: &str, judge: &dyn ContentJudge) -> &'static str {
-    let target = root.join(path);
+pub fn still_condemned(root: &Path, path: &SurrogateText, judge: &dyn ContentJudge) -> &'static str {
+    let Some(named) = os_string_of_text(path) else { return UNREADABLE };
+    let target = root.join(named);
+    let path = &path.with_surrogates_replaced();
     let verdict = match std::fs::symlink_metadata(&target) {
         Ok(found) if found.file_type().is_symlink() => match std::fs::read_link(&target) {
             Ok(link) => judge.confirms(link.as_os_str().as_encoded_bytes(), path, true),

@@ -5,10 +5,9 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use saw_act::remediation::git_settings::SettingsTaker;
-use saw_detect::matchers::git_exec_surface::{GitExecSurfaceMatcher, SawsOwnHooks};
-use saw_detect::obfuscation::analyze_file;
+use saw_act::remediator::settings_matcher;
+use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::signatures::Signature;
-use saw_engine::examiner::registry::corroborators;
 use saw_engine::policy::packaged_signatures;
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
@@ -41,8 +40,7 @@ fn answer(request: &Json, every: &[Signature], matcher: &GitExecSurfaceMatcher) 
 fn main() {
     let signatures = packaged_signatures().unwrap();
     let every: Vec<Signature> = signatures.every_signature().into_iter().cloned().collect();
-    let saws_own_hooks = SawsOwnHooks { claims_to_be_saws: Box::new(|_| Ok(false)), is_exactly_saws: Box::new(|_| Ok(false)) };
-    let matcher = GitExecSurfaceMatcher::new(corroborators(), every.clone(), saws_own_hooks, Box::new(analyze_file));
+    let matcher = settings_matcher(&every);
     let stdout = io::stdout();
     let mut out = stdout.lock();
     for line in io::stdin().lock().lines() {

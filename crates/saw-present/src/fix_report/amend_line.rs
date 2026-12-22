@@ -1,13 +1,13 @@
 //! The one operator line an amend run renders to: the only place its structure turns into prose,
 //! every field an attacker can shape made plain.
 
+pub use saw_model::fix_report::amend_outcome::{DETAIL_ROOM, names_that_fit};
 use saw_model::fix_report::amend_outcome::{AmendOutcome, Reason};
 
 use super::cause_phrases::phrase;
 use super::safe::plain;
 
 /// The most characters an identifier keeps in a clause.
-pub const DETAIL_ROOM: usize = 120;
 /// The most characters of what the remote said a clause keeps.
 const SAID_ROOM: usize = 240;
 /// The most removed paths the line names.
@@ -15,32 +15,6 @@ const REMOVED_SHOWN: usize = 5;
 const NOTHING_MOVED: &str = "nothing was force-updated";
 const NOT_FULLY_UPDATED: &str = "the remote was not fully updated";
 
-/// Join names for one clause, as many as fit its room.
-pub fn names_that_fit(names: &[String], room: usize) -> String {
-    let mut unique: Vec<&String> = Vec::new();
-    for name in names {
-        if !unique.contains(&name) {
-            unique.push(name);
-        }
-    }
-    let mut shown: Vec<String> = Vec::new();
-    for (at, name) in unique.iter().enumerate() {
-        let rest = unique.len() - at - 1;
-        let tail = if rest > 0 { format!(" and {rest} more") } else { String::new() };
-        let mut name = name.to_string();
-        let joined = shown.iter().chain(std::iter::once(&name)).cloned().collect::<Vec<_>>().join(", ");
-        if joined.chars().count() + tail.chars().count() > room {
-            if !shown.is_empty() {
-                break;
-            }
-            let keep = (room as isize - tail.chars().count() as isize - 1).max(1) as usize;
-            name = name.chars().take(keep).collect::<String>() + "…";
-        }
-        shown.push(name);
-    }
-    let rest = unique.len() - shown.len();
-    shown.join(", ") + &if rest > 0 { format!(" and {rest} more") } else { String::new() }
-}
 
 /// Say one cause as prose: a phrase marking `{detail}` places the identifier itself.
 fn clause(reason: &Reason) -> String {
