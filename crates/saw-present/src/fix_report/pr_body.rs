@@ -106,7 +106,7 @@ pub fn pr_body(slug: &str, changes: &[AppliedChange], parts: &PrBodyParts<'_>) -
     let target = if parts.base.is_empty() { "the base branch".to_string() } else { code(parts.base, PLAIN_LIMIT) };
     if !parts.left_out.is_empty() {
         let named: Vec<String> = parts.left_out.iter().map(|name| code(name, PLAIN_LIMIT)).collect();
-        lines.extend([String::new(), format!("**Not scanned:** `exclude_dirs` leaves out these folders, so {target} is not called clean: {}.", named.join(", "))]);
+        lines.extend([String::new(), format!("**{target} is not called clean**, because the `exclude_dirs` setting leaves out {}.", named.join(", "))]);
     }
     let removes = if parts.manual.is_empty() { "removes it" } else { "removes only some of the files with it" };
     lines.extend([

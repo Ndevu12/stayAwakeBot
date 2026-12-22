@@ -185,16 +185,13 @@ pub(super) fn unchecked_merges_line(history: &History) -> String {
 /// Say which folders the base's scan left out.
 fn left_out_line(fix: &BaseFix) -> String {
     let base = shown(&fix.base, 120);
-    format!("`exclude_dirs` leaves out these folders, so they were not scanned and '{base}' is not called clean: {}", shown(&fix.left_out.join(", "), 200))
+    format!("'{base}' is not called clean, because your `exclude_dirs` setting leaves out {}", shown(&fix.left_out.join(", "), 200))
 }
 
 /// Render the operator's account of one repository's run, naming paths when asked.
 pub fn render_fix_verdict(verdict: &FixVerdict, detail: bool) -> String {
     let mut lines = vec![verdict.base_fix.summary.clone(), format!("{INDENT}{}", checkout_line(verdict, detail))];
     lines.extend(verdict.checkout_detail.notes.iter().map(|note| format!("{INDENT}{}", shown(note, 300))));
-    if !verdict.base_fix.left_out.is_empty() {
-        lines.push(format!("{INDENT}{}", left_out_line(&verdict.base_fix)));
-    }
     if !verdict.history.holds.is_empty() {
         if verdict.checkout != Checkout::Cleaned {
             lines.push(format!("{INDENT}your history still carries it:"));
@@ -203,6 +200,9 @@ pub fn render_fix_verdict(verdict: &FixVerdict, detail: bool) -> String {
             let line = format!("{HOLD_INDENT}{}", hold_line(hold, &verdict.base_fix, "it"));
             lines.push(if detail { format!("{line} ({})", paths(&hold.paths)) } else { line });
         }
+    }
+    if !verdict.base_fix.left_out.is_empty() {
+        lines.push(format!("{INDENT}{}", left_out_line(&verdict.base_fix)));
     }
     if !verdict.history.unread.is_empty() {
         lines.push(format!("{INDENT}git could not say what your history holds, so it is not called clean"));

@@ -30,12 +30,20 @@ fn fixed(home: &Home, repo: &Path, options: &[&str]) -> String {
     String::from_utf8_lossy(&done.stdout).into_owned() + &done.said()
 }
 
+/// The clean configuration with the payload far to its right, which a fix can take out.
+fn config_with_the_payload_after_it() -> String {
+    let sample = payload();
+    let (_, after) = sample.split_once("export default config;").unwrap();
+    let (loader, _) = after.split_once("  ").unwrap();
+    format!("{}{}{loader}\n", CLEAN_CONFIG.trim_end(), " ".repeat(300))
+}
+
 #[test]
 fn a_payload_the_branch_keeps_is_not_said_to_be_removed() {
     let home = Home::new(Isolated::new("fix-left-one").unwrap());
     let repo = home.repository("project");
     commit(&home, &repo, &[("postcss.config.mjs", CLEAN_CONFIG)]);
-    commit(&home, &repo, &[("postcss.config.mjs", &payload()), ("born.js", &payload())]);
+    commit(&home, &repo, &[("postcss.config.mjs", &config_with_the_payload_after_it()), ("born.js", &payload())]);
     let said = fixed(&home, &repo, &[]);
     assert!(said.contains("PARTIAL") && said.contains("removes only some of the files with it from 'main' once merged"), "{said}");
 }
@@ -48,6 +56,6 @@ fn a_folder_the_configuration_leaves_out_is_named_and_its_branch_not_called_clea
     let config = home.dir.join("rules.yml");
     fs::write(&config, "settings:\n  exclude_dirs: [dist]\n").unwrap();
     let said = fixed(&home, &repo, &["--config", config.to_str().unwrap()]);
-    assert!(said.contains("so they were not scanned and 'main' is not called clean: dist"), "{said}");
+    assert!(said.contains("'main' is not called clean, because your `exclude_dirs` setting leaves out dist"), "{said}");
     assert!(!said.contains("'main' is clean") && !said.contains("already clean") && !said.contains("no longer carries"), "{said}");
 }

@@ -126,12 +126,13 @@ fn a_taken_out_version_is_found_where_it_is_stored() {
     assert!(!found.undecided());
 }
 
-/// Give the last line of the account of a fix whose commit is also on the base and stores these files.
+/// Give what a fix says of a commit that is also on the base and stores these files.
 fn told_of(fix: BaseFix, held: &[&str]) -> String {
     let mut verdict = FixVerdict::new("acme/app", fix, Checkout::Cleaned);
     let paths = held.iter().map(|path| text(path)).collect();
     verdict.history.holds.push(HistoryHold { place: HoldPlace::Head, name: "main".into(), paths, remedy: Remedy::FixPr, on_remote: true });
-    render_fix_verdict(&verdict, false).lines().last().unwrap().trim().to_string()
+    let account = render_fix_verdict(&verdict, false);
+    account.lines().find(|line| line.contains("the commit you are on")).unwrap().trim().to_string()
 }
 
 #[test]
@@ -153,5 +154,5 @@ fn a_base_with_folders_left_out_is_never_said_to_be_free_of_what_is_in_them() {
     assert_eq!(told_of(base(), &["vendor/a.js"]), "the commit you are on is also on 'main'");
     assert_eq!(told_of(base(), &["vendored/a.js"]), "the commit you are on is also on 'main' — 'main' no longer carries it; update from 'main'");
     let account = render_fix_verdict(&FixVerdict::new("acme/app", base(), Checkout::Clean), false);
-    assert!(account.ends_with("`exclude_dirs` leaves out these folders, so they were not scanned and 'main' is not called clean: vendor"), "{account}");
+    assert!(account.ends_with("'main' is not called clean, because your `exclude_dirs` setting leaves out vendor"), "{account}");
 }
