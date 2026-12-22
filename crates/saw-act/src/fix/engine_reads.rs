@@ -1,14 +1,15 @@
 //! The engine's own scan as `saw fix` reads it: a folder's findings and the live checkout read.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::signatures::Signature;
 use saw_engine::judge::Judgement;
-use saw_engine::planner::PlannedTarget;
-use saw_engine::policy::Policy;
+use saw_engine::planner::{PlannedTarget, TargetKind};
+use saw_engine::policy::{Policy, ScanOptions};
 use saw_git::Git;
-use saw_platform::files::LocalDisk;
+use saw_platform::files::{LocalDisk, path_of_text};
 use saw_engine::scan::{LocalRun, ScanSession};
 use saw_model::finding::{Confidence, Finding};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -17,6 +18,7 @@ use crate::remediation::LoaderFingerprints;
 use crate::remediation::changes::GitignoreMarkers;
 use crate::remediation::git_settings::SettingsTaker;
 use crate::remediation::live::{CheckoutRead, CheckoutScan};
+use crate::remediation::oracle::payload_matchers;
 use crate::remediator::{ScanJudge, settings_matcher};
 
 /// What one scan of a folder found, and the gaps it left.
@@ -57,6 +59,16 @@ impl EngineReads<'_> {
         FolderScan::from(&self.run.judged(target, display))
     }
 
+    /// Scan every file of one folder of a repository but git's store, each named from the repository.
+    fn folder_whole(&self, repo: &Path, folder: &SurrogateText, display: &str) -> FolderScan {
+        let Some(within) = path_of_text(folder) else { return FolderScan::unread("the folder could not be read") };
+        let options = ScanOptions { exclude_dirs: BTreeSet::from([".git".to_string()]), exclude_dirs_named: true, ..self.run.options.clone() };
+        let signatures = payload_matchers(self.run.signatures);
+        let whole = LocalRun { options: &options, signatures: &signatures, home: self.run.home.clone(), ..*self.run };
+        let target = PlannedTarget { within: Some(within), ..PlannedTarget::whole(repo.to_path_buf(), TargetKind::Directory) };
+        FolderScan::from(&whole.judged(&target, display))
+    }
+
     /// Scan a planned target under the name its report shows.
     pub fn planned(&self, target: &PlannedTarget, display: &str) -> FolderScan {
         FolderScan::from(&self.run.judged(target, display))
@@ -76,21 +88,12 @@ impl From<&Judgement> for FolderScan {
 
 impl CheckoutScan for EngineReads<'_> {
     fn read(&self, repo: &Path, within: Option<&SurrogateText>) -> CheckoutRead {
-        let Some(folder) = within else {
-            let scanned = self.folder(repo, &repo.display().to_string());
-            return CheckoutRead { unread: scanned.error.is_some(), findings: scanned.findings };
+        let display = repo.display().to_string();
+        let scanned = match within {
+            None => self.folder(repo, &display),
+            Some(folder) => self.folder_whole(repo, folder, &display),
         };
-        let prefix = folder.with_surrogates_replaced();
-        let scanned = self.folder(&repo.join(&prefix), &repo.display().to_string());
-        let findings = scanned
-            .findings
-            .into_iter()
-            .map(|mut finding| {
-                finding.path = SurrogateText::from(format!("{}/{}", prefix.trim_end_matches('/'), finding.path.with_surrogates_replaced()));
-                finding
-            })
-            .collect();
-        CheckoutRead { findings, unread: scanned.error.is_some() }
+        CheckoutRead { unread: scanned.error.is_some(), findings: scanned.findings }
     }
 }
 

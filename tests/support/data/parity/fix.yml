@@ -152,6 +152,43 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
 
+- name: payloads committed in a folder git ignores are fixed or left for review
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", postcss.config.mjs: "{sample:postcss.config.mjs}", dist/postcss.config.mjs: "{sample:postcss.config.mjs}", dist/index.js: "const p = \"aGVsbG8=\";\neval(Buffer.from(p, \"base64\").toString());\n"}}
+      - {in: origin, commit: {.gitignore: "dist/\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a payload a merge smuggled into a folder git ignores is left for review
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n"}}
+      - {in: origin, branch: side}
+      - {in: origin, commit: {side.txt: "side\n"}}
+      - {in: origin, switch: main}
+      - {in: origin, commit: {main.txt: "main\n", postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - {in: origin, git: [merge, -q, --no-ff, --no-commit, side]}
+      - {in: origin, commit: {dist/postcss.config.mjs: "{sample:postcss.config.mjs}"}}
+      - {in: origin, commit: {.gitignore: "dist/\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: payloads in folders the configuration excludes are taken out of the checkout
+  home: {rules.yml: "settings:\n  exclude_dirs: [\".git\", \"vendor\", \"cache\"]\n"}
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", vendor/list.txt: "a\n", public/fonts/README.md: "{sample:public/fonts/README.md}"}}
+      - clone: true
+      - edit: {vendor/public/fonts/README.md: "{sample:public/fonts/README.md}", vendor/cache/public/fonts/README.md: "{sample:public/fonts/README.md}"}
+  run: {argv: [fix, --config, "{home}/rules.yml", .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
 - name: a copy an older fix kept is removed once its fix is committed
   folder:
     repository:
