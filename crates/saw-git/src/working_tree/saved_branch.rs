@@ -7,12 +7,12 @@ use std::path::Path;
 use saw_platform::programs::Finished;
 use saw_utils::program_text::decoded_text;
 
+use crate::saw_settings::SawSettings;
 use crate::calls::{
     COMMIT_TREE_ON_A_PARENT, COMMIT_TREE_SIGNED, CONFIG_USER_EMAIL, CONFIG_USER_NAME, DIFF_TREE_NAMES,
     HASH_OBJECT_STORED, LS_FILES_AT, READ_TREE_OF_A_COMMIT, REV_PARSE_REVISION, SHOW_REF_EXISTS,
     UPDATE_INDEX_ENTRIES, UPDATE_REF_TO, WRITE_TREE,
 };
-use crate::saw_settings::SawSettings;
 use crate::{Call, Git, Request};
 
 /// Run one call in a repository with paths, input and an environment, None when it could not run.
