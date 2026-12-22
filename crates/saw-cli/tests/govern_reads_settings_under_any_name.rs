@@ -8,7 +8,7 @@ mod support;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
@@ -76,16 +76,38 @@ fn a_settings_file_included_from_the_home_folder() {
     only_plain_git_starts_it(&home, &repo);
 }
 
-#[test]
-fn a_submodule_in_a_working_tree_a_setting_names() {
-    let (home, repo) = repository("classify-submodule-bytes");
-    let folder = OsString::from_vec([b"modules-", NAMED].concat());
-    let inner = repo.join(&folder);
+/// Add a submodule in a folder of this name whose own settings name the program.
+fn submodule(home: &Home, repo: &Path, folder: &OsStr) {
+    let inner = repo.join(folder);
     fs::create_dir_all(&inner).unwrap();
     home.real(&inner, &["init", "-q", "."]);
     home.real(&inner, &["commit", "-q", "--allow-empty", "-m", "inner"]);
-    home.real(&repo, &["add", "."]);
-    home.real(&inner, &["config", "core.fsmonitor", &monitor(&home)]);
-    append(&repo.join(".gitmodules"), &[b"[submodule \"one\"]\n\tpath = ", folder.as_bytes(), b"\n\turl = ./one\n"]);
+    home.real(repo, &["-c", "core.fsmonitor=false", "add", "."]);
+    home.real(&inner, &["config", "core.fsmonitor", &monitor(home)]);
+    append(&repo.join(".gitmodules"), &[b"[submodule \"", folder.as_bytes(), b"\"]\n\tpath = ", folder.as_bytes(), b"\n\turl = ./one\n"]);
+}
+
+#[test]
+fn a_submodule_in_a_working_tree_a_setting_names() {
+    let (home, repo) = repository("classify-submodule-bytes");
+    submodule(&home, &repo, OsStr::from_bytes(&[b"modules-", NAMED].concat()));
     only_plain_git_starts_it(&home, &repo);
+}
+
+#[test]
+fn settings_kept_for_one_submodule_never_cover_another_whose_name_shows_the_same() {
+    let (home, repo) = repository("kept-submodule-bytes");
+    let hooks = home.dir.join("hooks");
+    fs::create_dir_all(&hooks).unwrap();
+    home.real(&repo, &["config", "--global", "core.hooksPath", hooks.to_str().unwrap()]);
+    submodule(&home, &repo, OsStr::new("caf\u{fffd}"));
+    home.keep(&repo);
+    home.standin(&repo, &["status"]);
+    assert!(home.ran().contains("monitor"), "the kept program did not start");
+    submodule(&home, &repo, OsStr::from_bytes(NAMED));
+    home.ran();
+    home.standin(&repo, &["status"]);
+    assert_eq!(home.ran(), "", "a program nobody kept started");
+    let refused = home.fingerprint(&repo).err().expect("settings that cannot be kept exactly");
+    assert!(refused.contains("is not valid text"), "{refused}");
 }
