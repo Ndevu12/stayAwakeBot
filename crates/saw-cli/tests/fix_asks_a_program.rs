@@ -10,16 +10,10 @@ use std::time::Duration;
 use saw_platform::programs::{Asker, FolderAsker};
 use saw_platform::sandbox::Isolated;
 use support::kept::Home;
+use support::loader_sample::payload;
 
 const SAW: &str = env!("CARGO_BIN_EXE_saw");
 const FIX_BRANCH: &str = "security/auto-clean-main";
-
-/// The loader sample saw confirms, its start written backwards and every piece joined at run time.
-fn payload() -> String {
-    let start: String = "'=]'!'[labolg".chars().rev().collect();
-    let pieces = [start.as_str(), "inert';", "var _$_", "1e42= 'inert';", "func", "tion s", "fL(w){return w}; var x =s", "fL(\"inert\"); ", "glo", "bal[_$_", "1e42[0]]= req", "uire;", "String.from", "CharCode(127);"];
-    format!("const config = {{ plugins: [] }};\nexport default config;{}{}/* inert padding */\n", pieces.concat(), " ".repeat(2100))
-}
 
 /// The ignore-file sample saw takes out, its start written backwards and every piece joined at run time.
 fn ignored_sample() -> String {

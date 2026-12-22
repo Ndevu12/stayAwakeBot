@@ -1,6 +1,7 @@
 //! Keeps each choice the operator made, for the document `--json` prints.
 
 use saw_model::fix_report::questions::{Answer, Question, Resolver, UNANSWERED};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde_json::{Value, json};
 
 /// Asks through another resolver and keeps each answered choice.
@@ -25,7 +26,7 @@ impl Resolver for ChoicesMade<'_> {
     fn resolve(&mut self, question: &Question) -> Answer {
         let answer = self.asking.resolve(question);
         let made = match (question, &answer) {
-            (Question::Delivery(asked), Answer::Delivery(given)) if given.action != UNANSWERED => Some(json!({"kind": "delivery", "commit": asked.commit, "action": given.action, "chosen": given.chosen})),
+            (Question::Delivery(asked), Answer::Delivery(given)) if given.action != UNANSWERED => Some(json!({"kind": "delivery", "commit": asked.commit, "action": given.action, "chosen": given.chosen.iter().map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>()})),
             (Question::Dependency(asked), Answer::Dependency(given)) if given.action != UNANSWERED => Some(json!({"kind": "package", "name": asked.name, "action": given.action})),
             (Question::Finding(item), Answer::Finding(given)) => Some(json!({"kind": "file", "path": item.path, "action": given.action})),
             _ => None,

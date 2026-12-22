@@ -22,7 +22,7 @@ impl Resolver for Scripted {
 }
 
 fn answer(action: &str, chosen: &[&str]) -> DeliveryAnswer {
-    DeliveryAnswer { action: action.to_string(), chosen: chosen.iter().map(|path| path.to_string()).collect() }
+    DeliveryAnswer { action: action.to_string(), chosen: chosen.iter().map(|path| SurrogateText::from(*path)).collect() }
 }
 
 fn delivery(commit: &str, files: &[(&str, &str)]) -> DeliveryQuestion {
