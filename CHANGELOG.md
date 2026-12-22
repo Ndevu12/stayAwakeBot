@@ -99,7 +99,7 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 - Every `saw` command on the Rust build, and every git hook it runs in, removes its working folder from your temporary
-  folder when it ends.
+  folder when it ends. It leaves the permissions of every other folder as they are.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
   of your checkout, and checks the finished fix as it will be once pushed.
