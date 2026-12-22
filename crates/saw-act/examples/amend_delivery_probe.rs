@@ -81,7 +81,7 @@ impl Resolver for Operator {
                 let files: Vec<String> = asked.files.iter().map(|file| file.path.with_surrogates_replaced()).collect();
                 self.asked.push(json!(["delivery", asked.commit, files]));
                 let action = self.delivery.clone().unwrap_or_default();
-                Answer::Delivery(DeliveryAnswer { chosen: if action == "take-out" { files } else { Vec::new() }, action })
+                Answer::Delivery(DeliveryAnswer { chosen: if action == "take-out" { asked.files.iter().map(|file| file.path.clone()).collect() } else { Vec::new() }, action })
             }
             Question::Finding(item) => {
                 self.asked.push(json!(["finding", item.path, item.commit]));

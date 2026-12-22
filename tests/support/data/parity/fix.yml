@@ -249,6 +249,35 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+", "pattern:saw/uncommitted-[0-9-]+"]
 
+- name: a link committed at .saw/rollback is reported by a fix as by a scan
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", .saw/rollback: {link: "{home}"}}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a payload under a name that is not UTF-8 is taken out of the fix branch
+  platforms: [linux]
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", !bytes "caf\xe9/public/fonts/README.md": "{sample:public/fonts/README.md}", !bytes "note-\xe9.txt": "plain\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
+- name: a fix leaves a file whose name holds a backslash as it is
+  platforms: [linux, macos]
+  folder:
+    repository:
+      - {in: origin, commit: {README.md: "hello\n", "a\\b/public/fonts/README.md": "{sample:public/fonts/README.md}", "unit\\x2d.service": "plain\n"}}
+      - clone: true
+  run: {argv: [fix, .]}
+  compare: [output, stderr, exit, folder, origin]
+  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+
 - name: a copy an older fix kept is removed once its fix is committed
   folder:
     repository:

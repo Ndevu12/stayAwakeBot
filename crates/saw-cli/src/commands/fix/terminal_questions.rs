@@ -46,13 +46,13 @@ fn number(text: &str, highest: usize) -> Option<usize> {
     text.parse::<usize>().ok().filter(|value| (1..=highest).contains(value))
 }
 
-fn chosen(answer: &str, groups: &[FolderGroup], every: &[String]) -> Option<Vec<String>> {
+fn chosen(answer: &str, groups: &[FolderGroup], every: &[SurrogateText]) -> Option<Vec<SurrogateText>> {
     let replaced = answer.replace(',', " ");
     let words: Vec<&str> = replaced.split(is_space).filter(|word| !word.is_empty()).collect();
     if words == ["all"] {
         return Some(every.to_vec());
     }
-    let mut picked: Vec<String> = Vec::new();
+    let mut picked: Vec<SurrogateText> = Vec::new();
     for word in words {
         let (group_text, entry_text) = match word.split_once('.') {
             Some((group, entry)) => (group, Some(entry)),
@@ -64,7 +64,7 @@ fn chosen(answer: &str, groups: &[FolderGroup], every: &[String]) -> Option<Vec<
             Some(entry) => picked.push(paths[number(entry, paths.len().min(NAMES_LISTED_PER_FOLDER))? - 1].clone()),
         }
     }
-    let mut once: Vec<String> = Vec::new();
+    let mut once: Vec<SurrogateText> = Vec::new();
     for path in picked {
         if !once.contains(&path) {
             once.push(path);
@@ -131,8 +131,8 @@ impl<R: BufRead, W: Write> TerminalQuestions<R, W> {
         Resolution::default()
     }
 
-    fn confirmed(&mut self, picked: &[String]) -> &'static str {
-        let names: Vec<String> = picked.iter().take(SHOWN_IN_CONFIRMATION).map(|path| plain(&SurrogateText::from(path.as_str()), PLAIN_LIMIT)).collect();
+    fn confirmed(&mut self, picked: &[SurrogateText]) -> &'static str {
+        let names: Vec<String> = picked.iter().take(SHOWN_IN_CONFIRMATION).map(|path| plain(path, PLAIN_LIMIT)).collect();
         let more = picked.len().saturating_sub(SHOWN_IN_CONFIRMATION);
         self.say(&format!("  saw will take out {} file(s) from every commit that still holds them as they were added: {}{}.", picked.len(), names.join(", "), if more > 0 { format!(" and {more} more") } else { String::new() }));
         for _ in 0..TRIES {
@@ -152,7 +152,7 @@ impl<R: BufRead, W: Write> TerminalQuestions<R, W> {
     pub fn delivery(&mut self, question: &DeliveryQuestion) -> DeliveryAnswer {
         self.say(&render_delivery(question));
         let groups: Vec<FolderGroup> = delivery_groups(question).into_iter().take(FOLDERS_LISTED).collect();
-        let every: Vec<String> = question.files.iter().map(|file| file.path.with_surrogates_replaced()).collect();
+        let every: Vec<SurrogateText> = question.files.iter().map(|file| file.path.clone()).collect();
         let mut hint = String::new();
         for _ in 0..TRIES {
             let Some(answer) = self.ask_line(&format!("  {hint}{CHOOSE}")) else { return DeliveryAnswer::default() };
