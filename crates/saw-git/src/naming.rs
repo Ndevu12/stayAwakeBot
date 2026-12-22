@@ -12,15 +12,27 @@ pub const SIBLING_LIMIT: usize = 20;
 /// Reduce text to one ref-safe path segment, never empty and never nested.
 pub fn ref_safe_segment(text: &str, limit: usize, fallback: &str) -> String {
     let flat = runs_of_unsafe_as_dashes(text).replace("..", "-");
-    let trimmed = flat.trim_matches(|ch| matches!(ch, '.' | '_' | '-'));
+    let trimmed = flat.trim_matches(at_an_edge);
     let mut segment = String::with_capacity(trimmed.len());
     for ch in trimmed.chars() {
         if !(ch == '-' && segment.ends_with('-')) {
             segment.push(ch);
         }
     }
-    let kept: String = segment.chars().take(limit).collect();
-    if kept.is_empty() { fallback.to_string() } else { kept }
+    let cut: String = segment.chars().take(limit).collect();
+    let kept = ended_as_a_ref_may(&cut);
+    if kept.is_empty() { fallback.to_string() } else { kept.to_string() }
+}
+
+/// Tell whether a character is dropped from the ends of a segment.
+fn at_an_edge(ch: char) -> bool {
+    matches!(ch, '.' | '_' | '-')
+}
+
+/// Drop what a cut leaves at the end of a segment that no ref ends with.
+fn ended_as_a_ref_may(cut: &str) -> &str {
+    let ended = cut.trim_end_matches(at_an_edge);
+    ended.strip_suffix(".lock").map_or(ended, ended_as_a_ref_may)
 }
 
 /// Write each run of characters a ref may not carry as one `-`.
