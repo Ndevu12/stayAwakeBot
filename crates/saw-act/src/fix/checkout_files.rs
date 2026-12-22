@@ -1,11 +1,13 @@
 //! Writes the entries a commit stores into a fix's folder, and lists the index entries that differ from them now.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_git::Git;
 use saw_git::governed::written::windows_can_hold;
+use saw_git::history::GitRepo;
+use saw_git::history::reads::ObjectReads;
 use saw_git::working_tree::listed_entries::{Entries, path_key};
 use saw_git::working_tree::saved_branch::store_blob;
 use saw_platform::files::path_of_text;
@@ -21,7 +23,7 @@ pub(super) const LINK: &str = "120000";
 pub(super) const SUBMODULE: &str = "160000";
 
 /// Tell whether a stored path stays below a checkout and outside its git folder, under a name the system can hold.
-pub(super) fn stays_in_a_checkout(path: &SurrogateText) -> bool {
+fn stays_in_a_checkout(path: &SurrogateText) -> bool {
     let path = path.with_surrogates_replaced();
     let holds = |part: &str| !matches!(part.to_lowercase().as_str(), "" | "." | ".." | ".git" | "git~1");
     path.split('/').all(holds) && (!cfg!(windows) || windows_can_hold(path.as_bytes()))
@@ -40,7 +42,7 @@ pub(super) fn stored_name(folder: &Path, path: &Path) -> Option<SurrogateText> {
 
 /// Write one stored entry in its place, refusing a file whose name a link holds.
 #[cfg(unix)]
-pub(super) fn write_entry(at: &Path, bytes: &[u8], mode: &str) -> std::io::Result<()> {
+fn write_entry(at: &Path, bytes: &[u8], mode: &str) -> std::io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::PermissionsExt;
     if mode == LINK {
@@ -58,14 +60,65 @@ pub(super) fn write_entry(at: &Path, bytes: &[u8], mode: &str) -> std::io::Resul
 
 /// Write one stored entry in its place.
 #[cfg(not(unix))]
-pub(super) fn write_entry(at: &Path, bytes: &[u8], _mode: &str) -> std::io::Result<()> {
+fn write_entry(at: &Path, bytes: &[u8], _mode: &str) -> std::io::Result<()> {
     fs::write(at, bytes)
+}
+
+/// The files a commit stores below each blob's id: the path and mode of each, submodules left out.
+fn files_by_blob(stored: &Entries) -> BTreeMap<&str, Vec<(&SurrogateText, &str)>> {
+    let mut files: BTreeMap<&str, Vec<(&SurrogateText, &str)>> = BTreeMap::new();
+    for (path, listed) in stored {
+        if let Some((mode, object)) = listed.first().filter(|(mode, _)| mode != SUBMODULE) {
+            files.entry(object).or_default().push((path, mode));
+        }
+    }
+    files
+}
+
+/// Hand each file a commit stores to a visitor with its mode and content, from one git process. Gives the ids of the blobs read.
+fn visit_files<'e>(git: &Git, repo: &Path, stored: &'e Entries, visit: &mut dyn FnMut(&'e SurrogateText, &'e str, &[u8])) -> BTreeSet<String> {
+    let files = files_by_blob(stored);
+    let blobs: Vec<String> = files.keys().map(|blob| blob.to_string()).collect();
+    GitRepo::new(repo, git, None).visit_blobs(&blobs, u64::MAX, u64::MAX, &mut |blob, content| {
+        for (path, mode) in files.get(blob).into_iter().flatten() {
+            visit(path, mode, content);
+        }
+    })
+}
+
+/// Write every file a commit stores into a folder, None when one could not be read, written or held in its place.
+pub(super) fn write_files(git: &Git, repo: &Path, folder: &Path, stored: &Entries) -> Option<()> {
+    let files = files_by_blob(stored);
+    for (path, _) in files.values().flatten() {
+        if !stays_in_a_checkout(path) {
+            return None;
+        }
+        fs::create_dir_all(place_in(folder, path)?.parent()?).ok()?;
+    }
+    let mut every_one_written = true;
+    let read = visit_files(git, repo, stored, &mut |path, mode, content| {
+        every_one_written &= place_in(folder, path).is_some_and(|at| write_entry(&at, content, mode).is_ok());
+    });
+    (every_one_written && read.len() == files.len()).then_some(())
+}
+
+/// Name the files whose mode and content in the folder are the stored ones.
+fn unchanged_files<'e>(git: &Git, repo: &Path, folder: &Path, stored: &'e Entries) -> BTreeSet<&'e SurrogateText> {
+    let mut unchanged = BTreeSet::new();
+    visit_files(git, repo, stored, &mut |path, mode, content| {
+        let held = place_in(folder, path).and_then(|at| Held::read(&at));
+        if held.is_some_and(|held| held.mode_in_place_of(mode) == mode && held.bytes == content) {
+            unchanged.insert(path);
+        }
+    });
+    unchanged
 }
 
 /// List the index entries that turn what a commit stores into what the folder holds, None when a file could not be read or stored.
 pub(super) fn changed_entries(git: &Git, repo: &Path, folder: &Path, stored: &Entries) -> Option<Vec<Vec<u8>>> {
     let mut changed = Vec::new();
-    for (path, listed) in stored {
+    let unchanged = unchanged_files(git, repo, folder, stored);
+    for (path, listed) in stored.iter().filter(|(path, _)| !unchanged.contains(path)) {
         let Some((mode, object)) = listed.first().filter(|(mode, _)| mode != SUBMODULE) else { continue };
         let at = place_in(folder, path)?;
         if fs::symlink_metadata(&at).is_err() {

@@ -7,12 +7,12 @@ use saw_engine::planner::PlannedTarget;
 use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
-use saw_git::working_tree::listed_entries::{blob, git_dir, tree_entries};
+use saw_git::working_tree::listed_entries::{git_dir, tree_entries};
 use saw_git::governed::signing::commit_signing;
 use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, signed_commit_tree};
 use saw_platform::sandbox::scratch::Scratch;
 
-use super::checkout_files::{SUBMODULE, changed_entries, place_in, stays_in_a_checkout, write_entry};
+use super::checkout_files::{changed_entries, write_files};
 
 /// The name and email the fix commits carry.
 pub const FIX_AUTHOR: (&str, &str) = ("StayAwakeBot Security", "security-bot@stayawake.local");
@@ -66,16 +66,7 @@ impl<'a> FixCheckout<'a> {
         let base = commit_named(&GitRepo::new(repo, git, None), baseref);
         let entries = tree_entries(git, repo, &base)?;
         let dir = scratch.new_dir("the fix worktree", None).ok()?;
-        let files = || entries.iter().filter_map(|(path, listed)| Some((path, listed.first().filter(|(mode, _)| mode != SUBMODULE)?)));
-        for (path, _) in files() {
-            if !stays_in_a_checkout(path) {
-                return None;
-            }
-            fs::create_dir_all(place_in(&dir, path)?.parent()?).ok()?;
-        }
-        for (path, (mode, oid)) in files() {
-            write_entry(&place_in(&dir, path)?, &blob(git, repo, oid)?, mode).ok()?;
-        }
+        write_files(git, repo, &dir, &entries)?;
         let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
         create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, branch: branch.to_string(), tip: base, index_file, signed: true })
     }
