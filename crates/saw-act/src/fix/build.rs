@@ -1,7 +1,6 @@
 //! Builds one repository's fix: its base copied aside, the operator's checkout cleared, the confirmed findings removed or recovered, and each change committed to the fix branch.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::path::Path;
 
 use saw_git::Git;
@@ -22,9 +21,9 @@ use super::opened::OpenedFix;
 use super::fix_checkout::FixCheckout;
 use super::held::history_holds;
 use super::verdict::BaseState;
-use crate::remediation::changes::{ROLLBACK_DIR, Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
+use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
 use crate::remediation::git_settings::{SettingsRemoval, SettingsTaker};
-use crate::remediation::kept_copies::{ProvenCopies, remove_fixed};
+use crate::remediation::kept_copies::{ProvenCopies, remove_fixed, remove_rollback_store};
 use crate::remediation::installed::{lockfile_stays, remove_lockfiles_of};
 use crate::remediation::oracle::ContentJudge;
 use crate::remediation::live::{CheckoutChoices, LiveCheckout, StoredContent, clean_checkout};
@@ -128,7 +127,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
                 applied.extend(residual.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
             }
         }
-        let _ = fs::remove_dir_all(root.join(ROLLBACK_DIR));
+        remove_rollback_store(&root);
         if !applied.is_empty() {
             let lines: Vec<String> = applied.iter().map(|change| format!("- {}: {}", change.action, change.path.with_surrogates_replaced())).collect();
             if !wt.commit(&format!("security: auto-remediate worm indicators\n\n{}", lines.join("\n"))) {
