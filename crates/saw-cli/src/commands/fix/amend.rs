@@ -49,7 +49,7 @@ pub fn amend_header(now: &Now) -> String {
 }
 
 /// Amend the named local or GitHub repositories, else the one the operator stands in, giving the run's status.
-pub fn amend_named(services: &LocalFix<'_>, lines: &ErrorLines, named: &[String], remote: bool, host_note: &str, now: Now) -> u8 {
+pub fn amend_named(services: &LocalFix<'_, '_>, lines: &ErrorLines, named: &[String], remote: bool, host_note: &str, now: Now) -> u8 {
     let outcomes = if remote {
         if let Some(refusal) = amend_remote_refusal(named) {
             eprintln!("{refusal}");
@@ -68,7 +68,7 @@ pub fn amend_named(services: &LocalFix<'_>, lines: &ErrorLines, named: &[String]
 }
 
 /// Clone each named GitHub repository whole and amend the clone, one outcome each, in order.
-fn amend_remote(services: &LocalFix<'_>, lines: &ErrorLines, slugs: &[String], now: Now) -> Vec<FixOutcome<FixVerdict>> {
+fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String], now: Now) -> Vec<FixOutcome<FixVerdict>> {
     let environment = services.parts.environment;
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -102,11 +102,11 @@ fn amend_remote(services: &LocalFix<'_>, lines: &ErrorLines, slugs: &[String], n
         outcome
     };
     lines.start(count);
-    run_fix_sweep(&targets.slugs, &make_outcome, lines, 1)
+    run_fix_sweep(&targets.slugs, &make_outcome, lines)
 }
 
 /// One repository's amend, reading stored versions and committed files through the engine's scans.
-fn amended(services: &LocalFix<'_>, repo: &Path, display: &str, token: Option<&str>, github: &GithubReach<'_>, operator_context: Option<&Path>, operator_checkout: bool) -> AmendOutcome {
+fn amended(services: &LocalFix<'_, '_>, repo: &Path, display: &str, token: Option<&str>, github: &GithubReach<'_>, operator_context: Option<&Path>, operator_checkout: bool) -> AmendOutcome {
     let versions = EngineVersions { session: services.session, policy: services.policy };
     let committed = EngineCommittedFiles { run: services.run };
     let reads = AmendReads { signatures: services.policy.signatures(), versions: &versions, committed: &committed, operator_context };
@@ -126,7 +126,7 @@ impl AmendResult for AmendLine {
     }
 }
 
-impl AmendServices for LocalFix<'_> {
+impl AmendServices for LocalFix<'_, '_> {
     type Amended = AmendLine;
 
     fn amend_preflight(&self, token: Option<&str>) -> Option<String> {
