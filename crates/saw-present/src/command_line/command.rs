@@ -23,8 +23,6 @@ pub struct Command {
     pub subcommands: Vec<Command>,
     pub subcommand_dest: &'static str,
     pub subcommand_metavar: &'static str,
-    /// Set for a command this build parses but answers as not yet available.
-    pub not_yet_available: bool,
 }
 
 impl Command {

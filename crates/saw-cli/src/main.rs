@@ -65,10 +65,10 @@ fn run_command(parsed: &Parsed) -> ExitCode {
         "" => Some(printed(parsed, commands::intro::welcome)),
         "intro" => Some(printed(parsed, |environment, terminal, out| commands::intro::run(parsed, environment, terminal, out))),
         "capabilities" => Some(printed(parsed, |environment, terminal, out| {
-            commands::capabilities::run(parsed, &commands::root_this_build_runs(), environment, terminal, out)
+            commands::capabilities::run(parsed, &commands::root(), environment, terminal, out)
         })),
         "completion" => Some(printed(parsed, |environment, terminal, out| {
-            commands::completion::run(parsed, &commands::root_this_build_runs(), environment, terminal, out)
+            commands::completion::run(parsed, &commands::root(), environment, terminal, out)
         })),
         "search" => Some(printed(parsed, |environment, terminal, out| commands::search::run(parsed, environment, terminal, out))),
         "serve" => Some(mcp::with_session_needs(|needs| {
