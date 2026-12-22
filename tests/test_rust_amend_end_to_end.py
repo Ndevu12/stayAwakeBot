@@ -22,7 +22,7 @@ from tests import test_rust_amend_rewrite as rewrite_case
 from tests.support.gitrepo import GitSandbox
 from tests.support.rust_probe import built_example
 from tests.test_rust_amend_github import _Answer
-from tests.test_rust_amend_history_findings import FIXED, MARK
+from tests.test_rust_amend_history_findings import MARK
 
 SLUG, TOKEN, API = "your-org/your-repo", "fake-token-for-tests", "https://api.github.com"
 STAND_IN_SSH = ("#!/bin/sh\n"
@@ -67,7 +67,7 @@ class AmendEndToEndMatchesMain(GitSandbox):
         settings = side / "gitconfig"
         settings.write_text(f"[url \"ssh://stand-in-host{side / 'served'}/\"]\n{rewrites}[ssh]\n\tvariant = simple\n"
                             "[user]\n\tname = Ada\n\temail = ada@example.test\n")
-        env = {**FIXED, "GIT_CONFIG_GLOBAL": str(settings), "GIT_SSH_COMMAND": str(ssh), "HOME": str(side),
+        env = {"GIT_CONFIG_GLOBAL": str(settings), "GIT_SSH_COMMAND": str(ssh), "HOME": str(side),
                "XDG_STATE_HOME": str(side / "state"), "DBUS_SESSION_BUS_ADDRESS": "disabled:"}
         return repo, origin, env
 
