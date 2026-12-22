@@ -14,7 +14,7 @@ from tests.test_command_text_in_plain_words import _INTERNAL_TERMS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COLUMNS = [20, 40, 60, 79, 80, 100, 120, 200]
-# "Read-only" tells an operator the command changes nothing; a package's entry points are the files it runs from.
+# The commands that use a term in its plain sense: it changes nothing, or the files a package starts from.
 PLAIN_IN = {"scan": ("Read-only", "entry points"), "audit": ("Read-only",), "guard check": ("Read-only",)}
 
 
