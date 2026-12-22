@@ -41,3 +41,16 @@ fn a_fix_restores_a_file_infected_in_a_folder_of_build_output_or_packages() {
         assert!(!said.contains("no longer carries it") && !said.contains("'main' is clean"), "{name}: {said}");
     }
 }
+
+#[test]
+fn a_payload_a_fix_cannot_take_out_of_such_a_folder_is_left_for_the_operator() {
+    for (count, name) in ["src/index.js", "dist/index.js", "node_modules/kit/index.js"].iter().enumerate() {
+        let home = Home::new(Isolated::new(&format!("fix-committed-left-{count}")).unwrap());
+        let repo = home.repository("project");
+        commit(&home, &repo, name, &format!("{}\n", loader_line()));
+        let done = run_in(Path::new(SAW), &["fix", "."], &repo, &home.variables());
+        let said = String::from_utf8_lossy(&done.stdout).into_owned() + &done.said();
+        assert!(said.contains("1 confirmed finding(s) need manual review") && said.contains(name), "{name}: {said}");
+        assert!(!said.contains("no longer carries it") && !said.contains("'main' is clean"), "{name}: {said}");
+    }
+}
