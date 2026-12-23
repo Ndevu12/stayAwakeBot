@@ -114,7 +114,7 @@ fn a_payload_pushed_since_the_last_fetch_is_in_the_pull_request() {
     let pushed = cloned.git(&cloned.served, &["rev-parse", "dev"]);
     let verdict = cloned.fixed(&[(200, "[]"), (201, OPENED), (200, "[]")]);
     assert_eq!(verdict.base_fix.pull_request, Some(7), "{}", render_fix_verdict(&verdict, true));
-    assert!(!verdict.base_fix.base_not_fetched);
+    assert!(!verdict.base_fix.from_an_earlier_fetch());
     assert_eq!(cloned.git(&cloned.served, &["rev-parse", &format!("{FIX_BRANCH}^")]), pushed);
     assert_eq!(cloned.git(&cloned.served, &["show", &format!("{FIX_BRANCH}:tailwind.config.js")]), CLEAN_CONFIG.trim());
 }
@@ -141,4 +141,23 @@ fn a_base_that_could_not_be_fetched_is_named_and_the_run_is_not_done() {
     assert!(verdict.needs_review());
     let said = render_fix_verdict(&verdict, true);
     assert!(said.contains("couldn't fetch `dev` from origin") && said.contains("run this again"), "{said}");
+    assert!(said.contains("`dev` had no confirmed finding at your last fetch") && !said.contains("already clean"), "{said}");
+}
+
+#[test]
+fn a_private_branch_or_tag_spelled_as_a_full_ref_is_never_pushed() {
+    for (number, private) in ["refs/remotes/origin/dev", "refs/heads/dev"].into_iter().enumerate() {
+        for tagged in [false, true] {
+            let cloned = Cloned::new(&format!("fix-pr-full-name-{number}-{tagged}"));
+            cloned.git(&cloned.served, &["branch", "-D", "dev"]);
+            cloned.git(&cloned.clone, &["update-ref", "-d", "refs/remotes/origin/dev"]);
+            cloned.git(&cloned.clone, &["checkout", "-q", "-b", "mine"]);
+            cloned.commit(&cloned.clone, "tailwind.config.js", &infected());
+            cloned.git(&cloned.clone, &["update-ref", &format!("refs/{}/{private}", if tagged { "tags" } else { "heads" }), "mine"]);
+            cloned.git(&cloned.clone, &["checkout", "-q", "main"]);
+            let verdict = cloned.fixed(&[]);
+            assert!(verdict.needs_review());
+            assert_eq!(cloned.git(&cloned.served, &["for-each-ref", "--format=%(refname)"]), "refs/heads/main", "{private}");
+        }
+    }
 }

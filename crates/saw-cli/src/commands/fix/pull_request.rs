@@ -85,6 +85,6 @@ pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: 
     let built = show_spinner_while(&format!("fixing {slug}…"), &mut std::io::stderr(), spin, || ready.and_then(|(fix, scan)| act_on(parts, fix, scan)));
     let show = |label: &str, work: &mut dyn FnMut()| show_spinner_while(label, &mut std::io::stderr(), spin, work);
     let mut verdict = submitted_verdict(slug, built, &words, &submission, &show);
-    verdict.base_fix.base_not_fetched = !fetched;
+    verdict.base_fix.fetched(slug, fetched);
     verdict
 }

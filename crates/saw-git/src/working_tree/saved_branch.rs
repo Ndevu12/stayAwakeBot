@@ -215,10 +215,15 @@ fn committed(done: Option<Finished>) -> Result<String, String> {
 
 /// Tell whether a branch of the name exists.
 pub fn branch_exists(git: &Git, repo: &Path, name: &str) -> bool {
+    ref_named_in_full(git, repo, &format!("refs/heads/{name}"))
+}
+
+/// Tell whether the repository has a ref of exactly this full name.
+pub fn ref_named_in_full(git: &Git, repo: &Path, name: &str) -> bool {
     succeeded(finished(
         git,
         repo,
-        SHOW_REF_EXISTS.with(&[&format!("refs/heads/{name}")]),
+        SHOW_REF_EXISTS.with(&[name]),
         Vec::new(),
         None,
         None,
