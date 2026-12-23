@@ -12,7 +12,7 @@ use saw_utils::encodings::surrogate_escape::encoded;
 use super::conversion::{EXECUTABLE, SYMLINK, is_executable};
 use super::listings::{Listing, entries, recorded_stats};
 use crate::Git;
-use crate::calls::{LS_FILES_STAGE, LS_FILES_STAGE_DEBUG};
+use crate::calls::{CONFIG_SPARSE_CHECKOUT, LS_FILES_STAGE, LS_FILES_STAGE_DEBUG};
 use crate::history::object_hash::names_blob;
 use crate::repository_queries::RepositoryQueries;
 
@@ -36,6 +36,13 @@ pub fn left_out(git: &Git, worktree: &Path) -> Option<LeftOut> {
     let indexed = entries(&queries.output(LS_FILES_STAGE.call(), Vec::new(), Vec::new())?, Listing::Index)?;
     let found = indexed.into_iter().filter(|(path, (_, _, stage))| stage == b"0" && recorded.get(path).is_some_and(|fields| is_left_out(worktree, path, fields)));
     Some(found.map(|(path, (mode, object, _))| (path, (mode, object))).collect())
+}
+
+/// List the files a sparse checkout leaves out of a folder: none where the checkout is not sparse or git could not say, as a
+/// marked file is missing there only because someone took it away.
+pub fn left_out_by_a_sparse_checkout(git: &Git, worktree: &Path) -> LeftOut {
+    let sparse = RepositoryQueries::new(git, None, worktree).text(CONFIG_SPARSE_CHECKOUT.call()).trim() == "true";
+    if sparse { left_out(git, worktree).unwrap_or_default() } else { LeftOut::new() }
 }
 
 /// The files git's index marks: those it leaves out of the folder, on disk or not, and those it takes as unchanged.

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use saw_detect::dependencies::installed::layout::INSTALLED_DIR;
-use saw_git::working_tree::left_out::left_out;
+use saw_git::working_tree::left_out::left_out_by_a_sparse_checkout;
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_platform::files::path_of_bytes_lossy;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
@@ -90,7 +90,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, live.judge);
         return CheckoutResult { behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, ..CheckoutResult::default() };
     }
-    let left_out_before = left_out(checkout.git, repo).unwrap_or_default();
+    let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
     let mut payload_digests: HashSet<Vec<u8>> = digests(repo, &findings, limit);
     payload_digests.extend(stored.confirmed_digests());
