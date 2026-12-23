@@ -10,11 +10,13 @@ use saw_git::repository_queries::RepositoryQueries;
 use saw_git::{Folders, Git};
 use saw_model::documents::hook_status::{HookProblem, HookStatusDocument};
 use saw_platform::env::Environment;
+use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::sandbox::Sandbox;
 use saw_ui::paint::paint;
 use saw_ui::palette::severity_colour;
 use saw_utils::json::writing::{to_string, Style};
 
+use super::run_event::folder_named;
 use crate::arguments::Parsed;
 
 /// The version of the `hook-status` document.
@@ -48,7 +50,14 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
 /// A git that asks about the operator's account, with the sandbox its folders live in.
 pub struct AccountGit {
     git: Git,
-    _sandbox: Sandbox,
+    sandbox: Sandbox,
+}
+
+impl AccountGit {
+    /// Give the folder of the run that clones and copies go in.
+    pub fn scratch(&self) -> &Scratch {
+        self.sandbox.scratch()
+    }
 }
 
 impl std::ops::Deref for AccountGit {
@@ -66,7 +75,7 @@ pub fn account_git(environment: &Environment) -> io::Result<AccountGit> {
     let neutral = scratch.new_dir("git neutral", None)?.join("dir");
     std::fs::create_dir_all(&neutral)?;
     let git = Git::new(Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral }, sandbox.env().os_variables().clone());
-    Ok(AccountGit { git, _sandbox: sandbox })
+    Ok(AccountGit { git, sandbox })
 }
 
 /// Name the root of the repository the command runs in, if any.
@@ -80,10 +89,7 @@ pub fn colour(needs: &HookReportRun<'_>, on_a_terminal: bool) -> bool {
 }
 
 fn repository_root(git: &Git, folder: &Path) -> Option<PathBuf> {
-    let named = top_level(&RepositoryQueries::new(git, None, folder))?;
-    let text = String::from_utf8(named).ok()?;
-    let root = text.trim();
-    (!root.is_empty()).then(|| PathBuf::from(root))
+    folder_named(&top_level(&RepositoryQueries::new(git, None, folder))?)
 }
 
 /// Write the `hook-status` document as main writes it, with what a command changed, if it changes.

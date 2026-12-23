@@ -27,15 +27,17 @@ use saw_platform::programs::browser::open_in_browser;
 use saw_platform::programs::ExitCode;
 use saw_platform::programs::auditors::{AUDITOR_TIME_LIMIT, SystemAuditors};
 use saw_platform::search_paths::SearchRules;
+use saw_platform::os_text::os_text;
 use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const REFUSED: u8 = 2;
 const DID_NOT_RUN: u8 = 4;
 
 fn main() -> ExitCode {
-    let mut argv: Vec<String> = std::env::args().skip(1).collect();
-    if argv.first().map(String::as_str) == Some("sec") {
+    let mut argv: Vec<SurrogateText> = std::env::args_os().skip(1).map(|word| os_text(&word)).collect();
+    if argv.first().is_some_and(|word| word.view().is("sec")) {
         argv.remove(0);
     }
     match arguments::parse(&commands::root(), &argv) {
@@ -182,6 +184,7 @@ fn run_guard(parsed: &Parsed) -> ExitCode {
         error_is_terminal: StandardStream::Error.is_terminal(),
         transport: &transport,
         sign_in: &sign_in,
+        acting_token: &|token, source, slug| commands::fix::repository_token(token, source, slug, &environment),
     };
     ExitCode::from(guard::run(parsed, &needs, &mut io::stdout(), &mut io::stderr()))
 }

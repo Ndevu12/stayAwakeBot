@@ -63,6 +63,27 @@ fn the_configuration_names_dropped_inputs_silence_and_standing_write() {
 }
 
 #[test]
+fn a_release_that_always_comments_reports_where_the_job_may_write_to_pull_requests() {
+    let _sandbox = Isolated::new("gate-detect").unwrap();
+    let reports = |on: &str, permissions: &str, pinned: &str, inputs: &str| {
+        let text = format!("on: {on}\n{permissions}jobs:\n  scan:\n    steps:\n      - uses: Ndevu12/SAW_GUARD@{pinned}\n        with: {{{inputs}}}\n");
+        !grade_config(&find_saw_guard_refs(&one(&text))[0]).reports_nothing
+    };
+    const MAY_COMMENT: &str = "permissions: {contents: read, pull-requests: write}\n";
+    for pinned in [SHA, "v0.3.0", "v1"] {
+        assert!(reports("[push, pull_request]", MAY_COMMENT, pinned, "version: 0.20.0"), "{pinned}");
+    }
+    assert!(reports("pull_request", "permissions: write-all\n", SHA, ""));
+    for pinned in ["7d3ef571f0094c223902fcfc500838abc46e1d7b", "7D3EF571F0094C223902FCFC500838ABC46E1D7B", "v0.2.0", "v0.1.4"] {
+        assert!(!reports("pull_request", MAY_COMMENT, pinned, "version: 0.20.0"), "{pinned}");
+        assert!(reports("pull_request", MAY_COMMENT, pinned, "pr-comment: true"), "{pinned}");
+    }
+    for (on, permissions) in [("push", MAY_COMMENT), ("pull_request_target", MAY_COMMENT), ("pull_request", ""), ("pull_request", "permissions: {pull-requests: read}\n"), ("pull_request", "permissions: read-all\n")] {
+        assert!(!reports(on, permissions, SHA, ""), "{on} {permissions}");
+    }
+}
+
+#[test]
 fn the_weakest_gate_that_guards_every_change_answers() {
     let _sandbox = Isolated::new("gate-detect").unwrap();
     let text = format!(

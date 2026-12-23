@@ -89,7 +89,7 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let root = folder_named(&named).ok_or_else(|| io::Error::other("git named a folder this system cannot open"))?;
     let queries = RepositoryQueries::new(git, None, &root);
     let head = head_commit(&queries);
-    let args = parsed.list("args");
+    let args = &words_git_gave(parsed);
     let head_holds_the_arrival = head_holds_what_arrived(event, args);
     let from_settings = parsed.flag("from_settings");
     let stores = session.stores();
@@ -172,7 +172,7 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
 pub(super) fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &Path, err: &mut dyn Write) -> io::Result<Option<Policy>> {
     let installed_with = recorded_hook_install(&hook_install_record(environment)).and_then(|install| install.config).map(PathBuf::from);
     let resolution = resolve(&PolicyRequest {
-        named_config: parsed.text("config").map(Path::new),
+        named_config: parsed.path("config"),
         installed_with: installed_with.as_deref(),
         working_folder,
         acts_on: "the current repository",
@@ -184,6 +184,12 @@ pub(super) fn operator_policy(parsed: &Parsed, environment: &Environment, workin
     Ok(resolution.policy)
 }
 
+/// List the words git gave the hook, a byte that is not UTF-8 escaped.
+pub(super) fn words_git_gave(parsed: &Parsed) -> Vec<String> {
+    parsed.paths("args").iter().map(|word| word.with_surrogates_escaped()).collect()
+}
+
+/// Read the folder git named, byte for byte.
 pub(super) fn folder_named(named: &[u8]) -> Option<PathBuf> {
     let named = named.strip_suffix(b"\n").unwrap_or(named);
     let named = if cfg!(windows) { named.strip_suffix(b"\r").unwrap_or(named) } else { named };

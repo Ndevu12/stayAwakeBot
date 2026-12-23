@@ -9,6 +9,7 @@ use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::{LocalRun, ScanSession};
 use saw_platform::deadline::Deadline;
+use saw_platform::files::path_text;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Isolated;
 use saw_utils::local_time::Now;
@@ -55,7 +56,7 @@ pub fn judged_under(isolated: &Isolated, config: &str, switches: Switches, plann
 /// Scan a folder under a config, or its changes after a commit, giving the judgement.
 pub fn scanned_with(isolated: &Isolated, folder: &Path, config: &str, switches: Switches, since: Option<(&str, &[&str])>) -> Judgement {
     judged_under(isolated, config, switches, &|run| {
-        let plan = run.plan(&[folder.display().to_string()]).unwrap();
+        let plan = run.plan(&[path_text(folder)]).unwrap();
         let whole = plan.targets.first().expect("one target").clone();
         match since {
             Some((commit, files)) => whole.changes_since(commit.to_string(), files.iter().map(Into::into).collect(), Vec::new()),

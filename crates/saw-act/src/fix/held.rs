@@ -113,7 +113,8 @@ fn commit_of(place: &Place<'_>, revision: &str) -> Result<Option<String>, Unansw
 
 /// Choose the pull request when the base reaches a commit, an amend when it does not, naming the commit as given when git cannot tell.
 fn remedy(place: &Place<'_>, commit: &str, named: &str, baseref: &str) -> Result<Remedy, Unanswered> {
-    let unanswered = || Unanswered(format!("could not tell whether {baseref} reaches {named}"));
+    let shown = ["refs/heads/", "refs/remotes/"].iter().find_map(|kind| baseref.strip_prefix(kind)).unwrap_or(baseref);
+    let unanswered = || Unanswered(format!("could not tell whether {shown} reaches {named}"));
     let base = commit_named(&place.history(), baseref);
     if base.is_empty() {
         return Err(unanswered());

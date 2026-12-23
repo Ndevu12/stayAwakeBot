@@ -14,11 +14,13 @@ use std::path::{Path, PathBuf};
 use saw_act::pull_request::open_fix_pull_requests_refusal;
 use saw_act::remediator::{FixServices, FixVerdict, Grade, Progress, discard_local};
 use saw_cli::commands::discard::pull_request_outcome;
+use saw_git::origin::origin_slug;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
 use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{Fetch, NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use support::kept::Home;
 use support::loader_sample::payload;
 use support::{run_in, Output};
@@ -143,12 +145,60 @@ fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
         let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
         let services = SignedIn { home: &home, repo: &repo, fetch: &fetch, git: home_git(&home) };
         let said = Said::default();
-        let outcomes = discard_local(&services, &said, &[repo.display().to_string()], false, true);
+        let outcomes = discard_local(&services, &said, &[repo.display().to_string().into()], false, true);
         let line = "~/project: no GitHub origin — no PR to discard".to_string();
         assert_eq!(outcomes, Discarded { outcomes: vec![DiscardOutcome::done(line)], complete: true }, "{origin:?}: {}", said.0.borrow());
         let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
         assert_eq!(asked, ["GET /user", "GET /rate_limit", "GET /user"], "{origin:?}");
         assert_eq!(branches(&home, &repo).len(), 4);
+    }
+}
+
+#[test]
+fn your_own_ssh_name_for_github_names_the_repository_there() {
+    let settings = "Host github.com-work\n  HostName github.com\n  User git\nHost mirror\n  HostName mirror.example\n";
+    for (at, (origin, found)) in [("git@github.com-work:acme/app.git", true), ("ssh://git@github.com-work:22/acme/app", true), ("ssh://git@github.com-work:x/acme/app", false), ("deploy@github.com-work:acme/app.git", true), ("ssh://git@github.com-work/acme/app", true), ("git@mirror:acme/app.git", false), ("git@unnamed:acme/app.git", false), ("https://github.com-work/acme/app", false)].into_iter().enumerate() {
+        let (home, repo) = repository_with_fix_branches(&format!("discard-ssh-name-{at}"));
+        std::fs::create_dir_all(home.dir.join(".ssh")).unwrap();
+        std::fs::write(home.dir.join(".ssh/config"), settings).unwrap();
+        home.real(&repo, &["remote", "add", "origin", origin]);
+        assert_eq!(origin_slug(&home_git(&home), &repo).as_deref(), found.then_some("acme/app"), "{origin}");
+    }
+}
+
+#[test]
+fn an_ssh_name_is_no_github_repository_when_git_runs_an_ssh_command_of_your_own() {
+    let (home, repo) = repository_with_fix_branches("discard-ssh-command");
+    std::fs::create_dir_all(home.dir.join(".ssh")).unwrap();
+    std::fs::write(home.dir.join(".ssh/config"), "Host github.com-work\n  HostName github.com\n").unwrap();
+    home.real(&repo, &["remote", "add", "origin", "git@github.com-work:acme/app.git"]);
+    assert_eq!(origin_slug(&home_git(&home), &repo).as_deref(), Some("acme/app"));
+    home.real(&repo, &["config", "core.sshCommand", "ssh -F other"]);
+    assert_eq!(origin_slug(&home_git(&home), &repo), None);
+}
+
+#[test]
+fn an_address_your_own_git_settings_shorten_names_the_github_repository_it_stands_for() {
+    let settings = "[url \"https://github.com/\"]\n\tinsteadOf = gh:\n[url \"git@github.com-work:\"]\n\tinsteadOf = work:\n[url \"https://mirror.example/\"]\n\tinsteadOf = lab:\n";
+    for (at, (origin, found)) in [("gh:acme/app", true), ("work:acme/app.git", true), ("https://github.com/acme/app", true), ("lab:acme/app", false), ("other:acme/app", false)].into_iter().enumerate() {
+        let (home, repo) = repository_with_fix_branches(&format!("discard-short-address-{at}"));
+        std::fs::create_dir_all(home.dir.join(".ssh")).unwrap();
+        std::fs::write(home.dir.join(".ssh/config"), "Host github.com-work\n  HostName github.com\n").unwrap();
+        std::fs::write(home.dir.join(".gitconfig"), settings).unwrap();
+        home.real(&repo, &["remote", "add", "origin", origin]);
+        assert_eq!(origin_slug(&home_git(&home), &repo).as_deref(), found.then_some("acme/app"), "{origin}");
+    }
+}
+
+#[test]
+fn a_short_name_names_no_github_repository_when_your_settings_send_github_elsewhere() {
+    let mirror = "[url \"https://mirror.example/\"]\n\tinsteadOf = https://github.com/\n";
+    let short = "[url \"https://github.com/\"]\n\tinsteadOf = gh:\n";
+    for (at, (origin, more, found)) in [("gh:acme/app", "[url \"git@github.com:\"]\n\tinsteadOf = https://github.com/\n", true), ("https://github.com/acme/app", mirror, true), ("gh:acme/app", mirror, false), ("gh:acme/app", "[url \"https://mirror.example/\"]\n\tpushInsteadOf = https://github.com/\n", false), ("gh:acme/app", "[url \"mirror:\"]\n\tinsteadOf = git@github.com:\n", false), ("gh:acme/app", "[url \"https://mirror.example/\"]\n\tpushInsteadOf = gh:\n", false), ("gh:acme/app", "[url \"git@github.com:\"]\n\tpushInsteadOf = gh:\n", true)].into_iter().enumerate() {
+        let (home, repo) = repository_with_fix_branches(&format!("discard-short-and-mirror-{at}"));
+        std::fs::write(home.dir.join(".gitconfig"), [short, more].concat()).unwrap();
+        home.real(&repo, &["remote", "add", "origin", origin]);
+        assert_eq!(origin_slug(&home_git(&home), &repo).as_deref(), found.then_some("acme/app"), "{origin} {more}");
     }
 }
 
@@ -194,16 +244,16 @@ impl FixServices for SignedIn<'_> {
     fn home(&self) -> PathBuf {
         self.home.dir.clone()
     }
-    fn bare_run_targets(&self) -> Vec<String> {
+    fn bare_run_targets(&self) -> Vec<SurrogateText> {
         Vec::new()
     }
     fn enclosing_repo_root(&self) -> PathBuf {
         self.repo.to_path_buf()
     }
-    fn local_repos(&self, _patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
+    fn local_repos(&self, _patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
         vec![self.repo.to_path_buf()]
     }
-    fn no_repository_in(&self, _patterns: &[String]) -> String {
+    fn no_repository_in(&self, _patterns: &[SurrogateText]) -> String {
         String::new()
     }
     fn resolve_token(&self) -> (Option<String>, Option<String>) {

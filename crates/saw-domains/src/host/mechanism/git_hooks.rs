@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
-use saw_platform::files::{read_regular, Follow};
+use saw_platform::files::{path_of_value, read_regular, Follow};
 use saw_utils::characters::lowercase_text;
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
@@ -39,7 +39,7 @@ pub fn recorded_hook_install(record: &Path) -> Option<SawsHookInstall> {
 /// else saw's own, none where nothing usable is recorded.
 pub fn installed_into(record: &Path, own_hooks: &Path) -> Option<PathBuf> {
     let (data, _) = hook_install_document(record)?;
-    let named = data.get("hooks").and_then(|value| value.as_text().map(PathBuf::from)).filter(|folder| folder.is_absolute());
+    let named = data.get("hooks").and_then(|value| path_of_value(&value)).filter(|folder| folder.is_absolute());
     Some(named.unwrap_or_else(|| own_hooks.to_path_buf()))
 }
 
@@ -49,7 +49,7 @@ pub fn installed_hooks_folders(record: &Path) -> Vec<PathBuf> {
     let Some((data, _)) = hook_install_document(record) else { return Vec::new() };
     let Some(held) = data.get("hooks_folders") else { return Vec::new() };
     let Some(folders) = held.as_list() else { return Vec::new() };
-    folders.iter().filter_map(|folder| folder.as_text().map(PathBuf::from)).filter(|folder| folder.is_absolute()).collect()
+    folders.iter().filter_map(|folder| path_of_value(&folder)).filter(|folder| folder.is_absolute()).collect()
 }
 
 /// Read the install record and the absolute `saw` it names, none for a link or anything unusable.

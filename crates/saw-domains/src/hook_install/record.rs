@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_platform::env::Environment;
-use saw_platform::files::{read_regular, Follow};
+use saw_platform::files::{path_of_value, path_value, read_regular, Follow};
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
@@ -21,24 +21,23 @@ const HOOKS_WRITTEN: &str = "hooks_written";
 /// repository's hooks from, keeping the folders written into. Tells whether it reads back.
 pub fn declare(environment: &Environment, saw: &str, config: Option<&str>, hooks: &Path, hooks_folders: &[PathBuf]) -> bool {
     let record = hook_install_record(environment);
-    let text_of = |path: &Path| Value::Text(path.display().to_string());
     let mut entries = vec![
         (Value::Text("saw".into()), Value::Text(saw.into())),
         (Value::Text("config".into()), config.map_or(Value::Null, |config| Value::Text(config.into()))),
-        (Value::Text("hooks".into()), text_of(hooks)),
+        (Value::Text("hooks".into()), path_value(hooks)),
     ];
     if !hooks_folders.is_empty() {
-        entries.push((Value::Text("hooks_folders".into()), Value::list(hooks_folders.iter().map(|folder| text_of(folder)).collect())));
+        entries.push((Value::Text("hooks_folders".into()), Value::list(hooks_folders.iter().map(|folder| path_value(folder)).collect())));
     }
     let given = hooks_written(environment);
     if !given.is_empty() {
-        entries.push((Value::Text(HOOKS_WRITTEN.into()), Value::list(given.iter().map(|folder| text_of(folder)).collect())));
+        entries.push((Value::Text(HOOKS_WRITTEN.into()), Value::list(given.iter().map(|folder| path_value(folder)).collect())));
     }
     if !written(&record, &Value::map(entries)) {
         return false;
     }
     let expected = SawsHookInstall { saw: saw.to_string(), config: config.map(str::to_string) };
-    let into = document(&record).and_then(|data| data.get("hooks")).and_then(|value| value.as_text().map(PathBuf::from));
+    let into = document(&record).and_then(|data| data.get("hooks")).and_then(|value| path_of_value(&value));
     recorded_hook_install(&record) == Some(expected) && into.as_deref() == Some(hooks) && installed_hooks_folders(&record) == hooks_folders
 }
 
@@ -50,26 +49,26 @@ pub fn remember_hooks_written(environment: &Environment, folders: &[PathBuf]) ->
     }
     let record = hook_install_record(environment);
     let Some(data) = document(&record) else { return false };
-    let mut held: Vec<String> = hooks_written(environment).iter().map(|folder| folder.display().to_string()).collect();
-    for folder in folders.iter().map(|folder| folder.display().to_string()) {
-        if !held.contains(&folder) {
-            held.push(folder);
+    let mut held = hooks_written(environment);
+    for folder in folders {
+        if !held.contains(folder) {
+            held.push(folder.clone());
         }
     }
-    let listed = Value::list(held.iter().map(|folder| Value::Text(folder.clone())).collect());
+    let listed = Value::list(held.iter().map(|folder| path_value(folder)).collect());
     let mut entries: Vec<(Value, Value)> = data.as_map().map(|map| map.iter().collect()).unwrap_or_default();
     match entries.iter_mut().find(|(key, _)| key.as_text() == Some(HOOKS_WRITTEN)) {
         Some(entry) => entry.1 = listed,
         None => entries.push((Value::Text(HOOKS_WRITTEN.into()), listed)),
     }
-    written(&record, &Value::map(entries)) && hooks_written(environment).iter().map(|folder| folder.display().to_string()).collect::<Vec<_>>() == held
+    written(&record, &Value::map(entries)) && hooks_written(environment) == held
 }
 
 /// List the operator's hooks folders `saw hook install` wrote saw's hooks into, each absolute.
 pub fn hooks_written(environment: &Environment) -> Vec<PathBuf> {
     let Some(held) = document(&hook_install_record(environment)).and_then(|data| data.get(HOOKS_WRITTEN)) else { return Vec::new() };
     let Some(folders) = held.as_list() else { return Vec::new() };
-    folders.iter().filter_map(|folder| folder.as_text().map(PathBuf::from)).filter(|folder| folder.is_absolute()).collect()
+    folders.iter().filter_map(|folder| path_of_value(&folder)).filter(|folder| folder.is_absolute()).collect()
 }
 
 /// Remove the record of what was installed and the list of repositories saw's hooks were given.

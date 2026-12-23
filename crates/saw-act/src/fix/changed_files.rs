@@ -74,6 +74,14 @@ fn spells_a_stored_name(folder: &Path, path: &SurrogateText, present: &[Surrogat
     wanted.is_some() && stored.keys().any(|name| folded(name) == wanted && !present.contains(name) && found_there(name))
 }
 
+/// Store a file and give the index entry that sets it, None for one equal to what is stored or that could not be stored.
+pub(super) fn entry_of(git: &Git, repo: &Path, at: &Path, path: &SurrogateText, stored: Option<&(String, String)>) -> Option<Vec<u8>> {
+    let held = Held::read(at)?;
+    let mode = stored.map_or("100644", |(mode, _)| held.mode_in_place_of(mode));
+    let object = store_blob(git, repo, held.bytes)?;
+    (stored != Some(&(mode.to_string(), object.clone()))).then(|| index_entry(mode, &object, path))?
+}
+
 /// Write one line of the listing git sets index entries from, None for a path git cannot store.
 fn index_entry(mode: &str, object: &str, path: &SurrogateText) -> Option<Vec<u8>> {
     let mut line = format!("{mode} {object}\t").into_bytes();

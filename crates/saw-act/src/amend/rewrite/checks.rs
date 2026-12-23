@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use saw_git::history::deliveries::is_ancestor;
+use saw_git::history::deliveries::{commit_named, is_ancestor};
 use saw_git::pushed::CommitWithParents;
 use saw_git::working_tree::saved_branch::committer_identity;
 use saw_git::write::commit_signing::any_signed;
@@ -19,7 +19,6 @@ use super::past::History;
 use super::plan_state::{At, OwnedPathCheck, Plan, short};
 use crate::amend::history::{PathCheck, Version, arrived_versions, branches_carrying_any, carries_in, holds, judged, merge_payload, payload_blobs};
 use crate::amend::plan::{branches_left, commits_after};
-use crate::fix::ref_exists;
 
 /// What the checks settled for the rebuild: the heads, the graph and plan, the payload objects, where each removal applies, the signing and the remote heads.
 pub struct Checked {
@@ -179,7 +178,7 @@ fn remote_heads(at: &At<'_, '_, '_>, plan: &Plan<'_>, heads: &[(String, String, 
     for (name, tip, _) in heads {
         let Some(Some(lease)) = leases.get(name) else { continue };
         let mut answer = is_ancestor(at.objects, lease, tip);
-        if answer.is_none() && !ref_exists(run.git, run.repo, &format!("{lease}^{{commit}}")) {
+        if answer.is_none() && commit_named(at.objects, lease).is_empty() {
             answer = Some(false);
         }
         ahead.insert(name.clone(), answer);

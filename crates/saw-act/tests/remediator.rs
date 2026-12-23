@@ -35,7 +35,7 @@ fn a_repository_is_labelled_once_on_the_board() {
 
 #[test]
 fn a_named_branch_missing_locally_and_on_origin_is_refused() {
-    let known = ["refs/heads/dev", "origin/rel"];
+    let known = ["refs/heads/dev", "refs/remotes/origin/rel"];
     let (bases, missing) = bases_for(&["dev".into(), "rel".into(), "nope".into()], |name| known.contains(&name));
     assert_eq!(bases, [Some("dev".to_string()), Some("rel".to_string())]);
     assert_eq!(missing, ["nope"]);
@@ -47,6 +47,6 @@ fn a_named_path_that_is_not_there_is_reported_and_a_glob_is_not() {
     let isolated = Isolated::new("remediator-paths").unwrap();
     let home = isolated.folder("home").unwrap();
     isolated.folder("home/code").unwrap();
-    let named = ["~/code".to_string(), "~/gone".to_string(), "x*".to_string()];
+    let named = ["~/code".into(), "~/gone".into(), "x*".into()];
     assert_eq!(named_but_absent(&named, &home), ["~/gone"]);
 }

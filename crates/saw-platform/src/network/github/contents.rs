@@ -7,7 +7,17 @@ use super::{quoted_path, read, Fetch, ReadCause, ReadFailure};
 
 /// List a folder of a repository, or give the failure: `not_found` also when the path names no folder.
 pub fn read_dir(fetch: Fetch<'_>, owner: &str, repo: &str, path: &str, token: Option<&str>) -> Result<Vec<Value>, ReadFailure> {
-    match read_contents(fetch, owner, repo, path, token)? {
+    entries_of(read_contents(fetch, owner, repo, path, token)?)
+}
+
+/// List a folder at a commit of a repository, or give the failure.
+pub fn read_dir_at(fetch: Fetch<'_>, owner: &str, repo: &str, path: &str, commit: &str, token: Option<&str>) -> Result<Vec<Value>, ReadFailure> {
+    entries_of(read(fetch, &format!("/repos/{owner}/{repo}/contents/{}?ref={}", quoted_path(path), quoted_path(commit)), token)?)
+}
+
+/// Take the entries of a folder's contents answer.
+fn entries_of(answer: Value) -> Result<Vec<Value>, ReadFailure> {
+    match answer {
         Value::List(entries) => Ok(entries.iter().collect()),
         entry if entry.get("type").is_some() => Err(ReadFailure::new(ReadCause::NotFound, "")),
         _ => Err(ReadFailure::new(ReadCause::HttpError, "GitHub did not return a folder")),

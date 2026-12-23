@@ -80,7 +80,7 @@ fn a_target_named_twice_is_planned_once() {
     work_tree(&tree.join("a"));
     let named = file(&tree.join("a/x.js")).to_path_buf();
     let planner = LocalPlanner::new(&git, None, isolated.root().join("home"), &options(&[]));
-    let patterns = [pattern(&tree.join("a")), format!("{}/", pattern(&tree.join("a"))), pattern(&named), pattern(&named), pattern(&tree)];
+    let patterns = [pattern(&tree.join("a")), pattern(&tree.join("a/")), pattern(&named), pattern(&named), pattern(&tree)];
     let targets = planner.resolve_local_targets(&patterns).unwrap().targets;
     let planned: Vec<_> = targets.iter().map(|target| (target.root.clone(), target.include_only.clone())).collect();
     assert_eq!(planned, [(tree.join("a"), None), (tree.join("a"), Some(vec![PathBuf::from("x.js")]))]);

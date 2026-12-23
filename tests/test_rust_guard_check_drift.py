@@ -29,7 +29,7 @@ LATEST_SHA = "a" * 40
 OLD_SHA = "b" * 40
 RELEASES = {
     f"GET {API}/repos/Ndevu12/SAW_GUARD/releases/latest": {"status": 200, "body": json.dumps({"tag_name": "v1.4.0"})},
-    f"GET {API}/repos/Ndevu12/SAW_GUARD/commits/tags/v1.4.0": {"status": 200, "body": json.dumps({"sha": LATEST_SHA})},
+    f"GET {API}/repos/Ndevu12/SAW_GUARD/commits/refs/tags/v1.4.0": {"status": 200, "body": json.dumps({"sha": LATEST_SHA})},
     f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest": {"status": 200, "body": json.dumps({"tag_name": "v0.21.0"})},
 }
 
@@ -45,7 +45,7 @@ GATES = {
     "healthy": workflow(f"Ndevu12/SAW_GUARD@{LATEST_SHA}", "pr-comment: true\nversion: 0.21.0", READ_ONLY),
     "behind": workflow(f"Ndevu12/SAW_GUARD@{OLD_SHA}", "upload-sarif: true\nversion: '0.20.1'", READ_ONLY),
     "tag": workflow("Ndevu12/SAW_GUARD@v1.4.0"),
-    "floating": workflow("Ndevu12/SAW_GUARD@main", "fail-on: never\ncomment: true", "    permissions: write-all\n"),
+    "floating": workflow("Ndevu12/SAW_GUARD@main", "fail-on: never\ncomment: true", READ_ONLY.replace("read", "write")),
     "runtime": workflow(f"Ndevu12/SAW_GUARD@{LATEST_SHA}", "pr-comment: ${{ inputs.c }}\nversion: 0.9.9", READ_ONLY),
     "saw-run": workflow("", steps="      - run: |\n          # saw scan . is documented here\n          npx saw scan .\n"),
     "local-action": workflow("./.github/actions/scan"),
@@ -81,6 +81,11 @@ def saw_release_read_once(requests: list) -> list:
     return [request for at, request in enumerate(requests) if request["url"] != scanner or at == first]
 
 
+def as_github_answers_it(url: str) -> str:
+    """Main's release lookup in the form GitHub answers: it refuses main's `commits/tags/<tag>`."""
+    return url.replace("/commits/tags/", "/commits/refs/tags/")
+
+
 class Recorder:
     """Stands in for `urllib.request.urlopen`: keeps each request and answers it by its method and address."""
 
@@ -89,8 +94,9 @@ class Recorder:
 
     def __call__(self, request, timeout=None, context=None):
         body = request.data.decode("utf-8") if request.data is not None else None
-        self.requests.append({"method": request.get_method(), "url": request.full_url, "headers": request.header_items(), "body": body})
-        answer = self.answers.get(f"{request.get_method()} {request.full_url}", {"status": 404, "body": ""})
+        url = as_github_answers_it(request.full_url)
+        self.requests.append({"method": request.get_method(), "url": url, "headers": request.header_items(), "body": body})
+        answer = self.answers.get(f"{request.get_method()} {url}", {"status": 404, "body": ""})
         status, raw = answer.get("status", 200), answer.get("body", "").encode("utf-8")
         if 200 <= status < 300:
             return _Answer(raw)
@@ -100,6 +106,14 @@ class Recorder:
 def with_the_kits_icon(text: str) -> str:
     """Main's text with the render kit's warning icon in place of its warning emoji."""
     return text.replace("\u26a0\ufe0f", "\u26a0")
+
+
+def acting_with(acting):
+    """Answer main's `act_token` from a script: a repository's own token, or why none reaches it."""
+    def act(base, _source, slug, **_):
+        found = acting.get(slug, base)
+        return (None, found["refused"]) if isinstance(found, dict) else (found, None)
+    return act
 
 
 def file_answer(text: str) -> dict:
@@ -127,7 +141,7 @@ def issues(slug: str, label: str, found: list) -> dict:
     return {f"GET {API}/repos/{slug}/issues?state=open&per_page=100&labels={label}": {"status": 200, "body": json.dumps(found)}}
 
 
-NO_ISSUES = {address: answer for name in ("absent", "app", "behind", "ci", "floating", "gone", "healthy", "named", "nul", "tag")
+NO_ISSUES = {address: answer for name in ("absent", "app", "behind", "ci", "floating", "gone", "healthy", "named", "nul", "tag", "web")
              for label in ("saw-guard-drift", "worm-guard-drift") for address, answer in issues(f"acme/{name}", label, []).items()}
 
 
@@ -189,13 +203,14 @@ class GuardAnswersAsMainDoes(GitSandbox):
         base = {**environment_for(self.home), "TMPDIR": str(self.root), "GITHUB_TOKEN": "", "GITHUB_REPOSITORY": ""}
         return environment(base, extra or {})
 
-    def mains(self, argv, folder, variables, answers, token, source) -> dict:
+    def mains(self, argv, folder, variables, answers, token, source, acting=None) -> dict:
         recorder, out, err = Recorder(answers), io.StringIO(), io.StringIO()
         here = os.getcwd()
         os.chdir(folder)
         try:
             with mock.patch.dict(os.environ, variables, clear=True), mock.patch("urllib.request.urlopen", recorder), \
                     mock.patch.object(auth, "resolve_token", lambda *a, **k: (token, source)), \
+                    mock.patch.object(auth, "act_token", acting_with(acting or {})), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), warnings.catch_warnings():
                 warnings.simplefilter("ignore", ResourceWarning)
                 status = dispatch.main(["guard", *argv])
@@ -204,8 +219,8 @@ class GuardAnswersAsMainDoes(GitSandbox):
         return {"stdout": with_the_kits_icon(out.getvalue()), "stderr": with_the_kits_icon(err.getvalue()), "status": status,
                 "requests": comparable(recorder.requests)}
 
-    def rusts(self, argv, folder, variables, answers, token, source) -> dict:
-        request = {"argv": ["guard", *argv], "answers": answers, "token": token, "source": source}
+    def rusts(self, argv, folder, variables, answers, token, source, acting=None) -> dict:
+        request = {"argv": ["guard", *argv], "answers": answers, "token": token, "source": source, "acting": acting or {}}
         done = subprocess.run([str(self.probe)], input=json.dumps(request), capture_output=True, text=True, encoding="utf-8",
                               cwd=folder, env={name: value for name, value in os.environ.items() if name not in CASE_VARIABLES} | variables,
                               check=True)
@@ -213,11 +228,11 @@ class GuardAnswersAsMainDoes(GitSandbox):
         streams = {name: bytes.fromhex(answer[name]).decode("utf-8", "surrogateescape") for name in ("stdout", "stderr")}
         return {**answer, **streams, "requests": comparable(answer["requests"])}
 
-    def same(self, argv, folder=None, answers=None, token=None, source=None, extra=None, concurrent=False, unfinished=None, reported="", reworded=()) -> dict:
+    def same(self, argv, folder=None, answers=None, token=None, source=None, extra=None, concurrent=False, unfinished=None, reported="", reworded=(), acting=None) -> dict:
         """Compare main's answer with the Rust one: the status of an `unfinished` run, the error lines only it `reported`, and main's words `reworded`."""
         variables = self.variables(extra)
         scripted = {**RELEASES, **NO_ISSUES, **(answers or {})}
-        sides = [run(argv, folder or self.work, variables, scripted, token, source if token else None) for run in (self.mains, self.rusts)]
+        sides = [run(argv, folder or self.work, variables, scripted, token, source if token else None, acting) for run in (self.mains, self.rusts)]
         sides[0]["requests"] = saw_release_read_once(sides[0]["requests"])
         for stream in ("stdout", "stderr"):
             sides[0][stream] = MOVING_REF_UNREAD.sub(lambda found: found.group(1) + MOVING_ALIAS, sides[0][stream])
@@ -339,7 +354,7 @@ class GuardAnswersAsMainDoes(GitSandbox):
         for tag in (5, 1.5, True, ["v1.4.0"], {"a": 1}, 0):
             with self.subTest(tag=tag):
                 releases = {f"GET {API}/repos/Ndevu12/SAW_GUARD/releases/latest": {"status": 200, "body": json.dumps({"tag_name": tag})},
-                            f"GET {API}/repos/Ndevu12/SAW_GUARD/commits/tags/{tag}": {"status": 200, "body": json.dumps({"sha": LATEST_SHA})},
+                            f"GET {API}/repos/Ndevu12/SAW_GUARD/commits/refs/tags/{tag}": {"status": 200, "body": json.dumps({"sha": LATEST_SHA})},
                             f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest": {"status": 200, "body": json.dumps({"tag_name": tag})}}
                 self.same(["check", str(self.work), "-j", "1"], answers=releases, unfinished=0)
                 scanners = f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest"
@@ -408,14 +423,36 @@ class GuardAnswersAsMainDoes(GitSandbox):
         self.assertEqual((mains["status"], own["status"], own["stderr"], own["requests"]), (0, 2, mains["stderr"], mains["requests"]))
         self.assertIn("list of repositories could not be read to its end", own["stdout"])
 
-    def test_what_this_build_does_not_do_yet_says_so(self):
-        repo = self.gated("tag", "tag")
-        variables = self.variables()
-        for argv in (["drift"], ["check", "--repo", "acme/app"]):
+    def tokens_sent(self, answered: dict) -> dict:
+        """The token each repository's requests carried."""
+        sent = {}
+        for request in answered["requests"]:
+            named = re.search(r"/repos/(acme/[a-z]+)/", request["url"])
+            if named:
+                sent.setdefault(named[1], set()).update(value.split()[-1] for name, value in request["headers"] if name == "authorization")
+        return sent
+
+    def test_a_github_app_sign_in_acts_on_each_repository_with_its_own_token(self):
+        acting = {"acme/app": "app-installation", "acme/web": "web-installation", "acme/shut": {"refused": "install the App on acme"}}
+        answers = {**remote_repository("acme/app", {"scan.yml": GATES["healthy"]}), **remote_repository("acme/web", {"scan.yml": GATES["tag"]})}
+        slugs = ["acme/app", "acme/shut", "acme/web"]
+        for argv in (["check", "--remote", *slugs, "-j", "1"], ["drift", "--remote", *slugs, "-j", "1"], ["drift", "--remote", *slugs, "-j", "1", "--json"]):
             with self.subTest(argv=argv):
-                answer = self.rusts(argv, repo, variables, RELEASES, TOKEN, "github-app")
-                self.assertEqual(answer["status"], 3)
-                self.assertIn("is not yet available in this build", answer["stderr"])
+                answered = self.same(argv, answers=answers, token=TOKEN, source="github-app", acting=acting)
+                self.assertEqual(self.tokens_sent(answered), {"acme/app": {"app-installation"}, "acme/web": {"web-installation"}})
+                self.assertIn("install the App on acme", answered["stdout"] + answered["stderr"])
+
+    def test_a_local_drift_files_with_the_token_of_the_repository_it_came_from(self):
+        for name in ("app", "shut"):
+            self.gated(name, "saw-run", origin=f"acme/{name}")
+        self.gated("alone", "saw-run")
+        acting = {"acme/app": "app-installation", "acme/shut": {"refused": "install the App on acme"}}
+        opened = {f"POST {API}/repos/acme/app/issues": {"status": 201, "body": json.dumps({"number": 7})}}
+        answered = self.same(["drift", str(self.work), "-j", "1"], answers=opened, token=TOKEN, source="github-app", acting=acting)
+        self.assertEqual(self.tokens_sent(answered), {"acme/app": {"app-installation"}})
+        self.assertEqual(answered["status"], 2)
+        self.same(["check", str(self.work), "-j", "1"], token=TOKEN, source="github-app", acting=acting)
+
 
 if __name__ == "__main__":
     unittest.main()

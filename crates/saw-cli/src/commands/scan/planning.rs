@@ -11,13 +11,14 @@ use saw_present::live_output::show_status_while;
 use saw_present::progress_events::StepAt;
 use saw_present::scan_output::progress_words::{DISCOVERING_TARGETS, targets_found_line, unread_folders_line};
 use saw_ui::live_output::Typewriter;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 use super::progress::RunProgress;
 
 /// Plan the targets the patterns name under the run's spinner or its progress step, giving the plan
 /// or what a panic while planning carried.
-pub fn planned(run: &LocalRun<'_>, patterns: &[String], progress: &RunProgress<'_, '_, '_>) -> thread::Result<Result<LocalPlan, PatternError>> {
+pub fn planned(run: &LocalRun<'_>, patterns: &[SurrogateText], progress: &RunProgress<'_, '_, '_>) -> thread::Result<Result<LocalPlan, PatternError>> {
     let mut spinner_out = progress.stream.writer();
     catch_unwind(AssertUnwindSafe(|| show_status_while(DISCOVERING_TARGETS, StepAt::default(), progress.events, &mut spinner_out, progress.live, || run.plan(patterns))))
 }

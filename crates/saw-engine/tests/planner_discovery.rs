@@ -38,8 +38,8 @@ fn a_glob_walks_from_the_folder_before_its_first_wildcard_else_the_folder_above_
     work_tree(&tree.join("apps/one"));
     work_tree(&tree.join("libs/two"));
     let planner = LocalPlanner::new(&git, None, isolated.root().join("home"), &options(&[]));
-    assert_eq!(planner.discover_local_repos(&[format!("{}/apps/*", pattern(&tree))]).repositories, [tree.join("apps/one")]);
-    let both: BTreeSet<PathBuf> = planner.discover_local_repos(&[format!("{}/li*", pattern(&tree))]).repositories.into_iter().collect();
+    assert_eq!(planner.discover_local_repos(&[pattern(&tree.join("apps/*"))]).repositories, [tree.join("apps/one")]);
+    let both: BTreeSet<PathBuf> = planner.discover_local_repos(&[pattern(&tree.join("li*"))]).repositories.into_iter().collect();
     assert_eq!(both, [tree.join("apps/one"), tree.join("libs/two")].into_iter().collect());
 }
 
@@ -63,7 +63,7 @@ fn the_home_folder_is_what_a_tilde_names() {
     let home = isolated.folder("home").unwrap();
     work_tree(&home.join("code/r1"));
     let planner = LocalPlanner::new(&git, None, home.clone(), &options(&[]));
-    assert_eq!(planner.discover_local_repos(&["~/code/*".to_string()]).repositories, [home.join("code/r1")]);
+    assert_eq!(planner.discover_local_repos(&["~/code/*".into()]).repositories, [home.join("code/r1")]);
 }
 
 #[cfg(unix)]

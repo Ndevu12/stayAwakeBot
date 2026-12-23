@@ -4,4 +4,5 @@
 pub mod capabilities;
 pub mod gate;
 pub mod intents;
+pub mod refusal;
 pub mod session;

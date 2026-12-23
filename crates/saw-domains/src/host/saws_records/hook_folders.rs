@@ -2,6 +2,7 @@
 //! the repositories saw's hooks have scanned.
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use saw_engine::records::Records;
@@ -10,7 +11,7 @@ use saw_git::global_settings::global_template_folder;
 use saw_git::Git;
 use saw_platform::env::Environment;
 use saw_platform::files::exact_paths::normalised;
-use saw_platform::files::{identity, path_text, Follow};
+use saw_platform::files::{identity, path_of_value, path_text, Follow};
 use saw_platform::sandbox::paths::{expand_user_path, real_path};
 use saw_platform::sandbox::stores::Stores;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -46,7 +47,7 @@ pub fn seeded_repositories(env: &Environment, git: &Git) -> Vec<PathBuf> {
     let Ok(text) = Records::new(&folder, git).read_text(&stores.hook_scan_cache()) else { return Vec::new() };
     let Ok(cache) = loads(&text) else { return Vec::new() };
     let Some(entries) = cache.as_map() else { return Vec::new() };
-    let roots: BTreeSet<String> = entries.iter().filter_map(|(key, _)| key.as_text().map(str::to_string)).collect();
+    let roots: BTreeSet<OsString> = entries.iter().filter_map(|(key, _)| path_of_value(&key).map(PathBuf::into_os_string)).collect();
     roots
         .into_iter()
         .map(PathBuf::from)

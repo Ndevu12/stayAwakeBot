@@ -22,6 +22,9 @@ const NOT_PUT_IN_PLACE: &str = "saw's hooks could not all be put in place. Run `
 /// The sentence for no `saw` that runs.
 const NO_SAW_THAT_RUNS: &str = "No hooks were put in place: no `saw` that can run was found. Make sure `saw` is on your path, then run `saw hook install`.";
 
+/// The sentence for a config whose path cannot be written into a hook.
+const CONFIG_NO_HOOK_CAN_NAME: &str = "No hooks were put in place: the path of the named config is not UTF-8, so a hook cannot name it. Move the config to a path that is, then run `saw hook install` again.";
+
 /// What settling the hooks did, with the problem that stopped it and its exit status.
 #[derive(Debug, Default)]
 pub struct Settling {
@@ -54,11 +57,12 @@ impl Settling {
 
 /// Put saw's hooks in place everywhere `saw hook install` puts them. `named_config_usable` is asked
 /// once a `saw` is found, when a config is named.
-pub fn settle_hooks(account: &HookAccount<'_>, saw: Option<String>, config: Option<String>, named_config_usable: &mut dyn FnMut() -> bool, roots: &[PathBuf]) -> Settling {
+pub fn settle_hooks(account: &HookAccount<'_>, saw: Option<String>, config: Option<PathBuf>, named_config_usable: &mut dyn FnMut() -> bool, roots: &[PathBuf]) -> Settling {
     let Some(saw) = saw else { return Settling::stopped(2, NO_SAW_THAT_RUNS) };
     if config.is_some() && !named_config_usable() {
         return Settling::stopped(2, "the named config could not be read");
     }
+    let Ok(config) = config.map(|config| config.into_os_string().into_string()).transpose() else { return Settling::stopped(2, CONFIG_NO_HOOK_CAN_NAME) };
     let existing = account.configured_template();
     if let Some(relative) = existing.as_ref().filter(|folder| !folder.is_absolute()) {
         let shown = plain(&relative.display().to_string().as_str().into(), 4096);

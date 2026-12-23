@@ -27,6 +27,12 @@ impl SawSettings {
         SawSettings { entries }
     }
 
+    /// Hold more settings after these.
+    pub(crate) fn and(mut self, more: Vec<(String, String)>) -> SawSettings {
+        self.entries.extend(more);
+        self
+    }
+
     /// Name the settings, in order.
     pub fn names(&self) -> Vec<&str> {
         self.entries.iter().map(|(name, _)| name.as_str()).collect()
@@ -46,6 +52,12 @@ impl SawSettings {
 
 impl fmt::Debug for SawSettings {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        out.debug_list().entries(self.entries.iter().map(|(name, _)| format!("{name}={HIDDEN}"))).finish()
+        out.debug_list().entries(self.entries.iter().map(|(name, _)| format!("{}={HIDDEN}", without_an_address(name)))).finish()
     }
+}
+
+/// Write a setting's name with the address of an address rule hidden.
+fn without_an_address(name: &str) -> String {
+    let rule = name.strip_prefix("url.").and_then(|rest| rest.rsplit_once('.'));
+    rule.map_or_else(|| name.to_string(), |(_, rule)| format!("url.{HIDDEN}.{rule}"))
 }

@@ -3,8 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::may_execute;
-use saw_platform::sandbox::paths::expand_user;
+use saw_platform::files::{may_execute, path_of_text};
+use saw_platform::sandbox::paths::expand_user_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::plain;
 use saw_platform::files::presence::anything_at;
@@ -14,12 +14,12 @@ const SHOWN_PATH_LIMIT: usize = 4096;
 
 /// Say why a requested path gave nothing to scan. Takes the path or pattern as given and the home
 /// folder `~` names. Returns the reason, naming the path.
-pub fn why_nothing_at(pattern: &str, home: &Path) -> String {
-    let shown = plain(&SurrogateText::from(pattern), SHOWN_PATH_LIMIT);
-    if pattern.contains(['*', '?', '[']) {
+pub fn why_nothing_at(pattern: &SurrogateText, home: &Path) -> String {
+    let shown = plain(pattern, SHOWN_PATH_LIMIT);
+    if ['*', '?', '['].iter().any(|magic| pattern.view().contains(*magic)) {
         return format!("{shown} matched nothing");
     }
-    let mut folder = parent_of(&expand_user(pattern, home));
+    let mut folder = parent_of(&expand_user_path(&path_of_text(pattern).unwrap_or_default(), home));
     while !anything_at(&folder) && folder != parent_of(&folder) {
         folder = parent_of(&folder);
     }

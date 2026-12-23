@@ -35,14 +35,14 @@ impl OpenedFix<'_> {
 pub fn open_fix<'a>(parts: &FixParts<'a>, repo: &Path, base: Option<&str>) -> Result<OpenedFix<'a>, Stopped> {
     let git = parts.git;
     let base = base.map_or_else(|| default_branch(git, repo), str::to_string);
-    let origin_base = format!("origin/{base}");
-    let baseref = if ref_exists(git, repo, &origin_base) { origin_base } else { base.clone() };
+    let on_origin = |name: &str| format!("refs/remotes/origin/{name}");
+    let baseref = if ref_exists(git, repo, &on_origin(&base)) { on_origin(&base) } else { format!("refs/heads/{base}") };
     if !ref_exists(git, repo, &baseref) {
         return Err(Stopped::new(BaseState::Aborted, "no default branch to build a fix from — skipped", &base));
     }
     let objects = GitRepo::new(repo, git, None);
-    let forward = |name: &str| is_ancestor(&objects, &commit_named(&objects, &format!("origin/{name}")), &commit_named(&objects, &baseref)) == Some(true);
-    let branch = choose_fix_branch(&base, &mut |name| ref_exists(git, repo, &format!("origin/{name}")), &mut |name| forward(name), SIBLING_LIMIT);
+    let forward = |name: &str| is_ancestor(&objects, &commit_named(&objects, &on_origin(name)), &commit_named(&objects, &baseref)) == Some(true);
+    let branch = choose_fix_branch(&base, &mut |name| ref_exists(git, repo, &on_origin(name)), &mut |name| forward(name), SIBLING_LIMIT);
     let Some(checkout) = FixCheckout::open(git, parts.scratch, repo, &branch, &baseref) else {
         return Err(Stopped::new(BaseState::Aborted, "could not create worktree", &base));
     };

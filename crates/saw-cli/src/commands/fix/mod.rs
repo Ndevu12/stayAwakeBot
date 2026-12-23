@@ -4,7 +4,7 @@ mod amend;
 mod amend_reads;
 mod choices_made;
 mod json_question_shapes;
-mod kit;
+pub mod kit;
 pub mod json_questions;
 mod pull_request;
 mod pull_request_text;
@@ -18,7 +18,8 @@ pub mod terminal_questions;
 
 pub use remote::{RemoteFixWorkers, fix_remote};
 pub use run::{FixRun, run};
-pub(crate) use pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token};
+pub use pull_request::{repository_token, submitted};
+pub(crate) use pull_request::{github_sign_in_lines, open_fix_pull_requests_check};
 pub(crate) use services::{ErrorLines, planned_repositories};
 
 use crate::arguments::{Command, Count, Opt, Positional};
@@ -42,8 +43,8 @@ pub fn command() -> Command {
         options: vec![
             shared_options::stream(),
             shared_options::no_stream(),
-            Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)"),
-            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)"),
+            Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)").naming_a_path(),
+            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)").naming_a_path(),
             Opt::flag(&["--pr", "--open-pr"], "pr", "also push the branch and open/update one rolling PR per repo"),
             Opt::flag(&["--json"], "json", "print what each repository's fix did as JSON"),
             shared_options::progress(),
@@ -55,7 +56,7 @@ pub fn command() -> Command {
             Opt::repeated(&["--branch"], "branch", Some("BRANCH"), "fix this branch instead of the repository default (repeatable). Deleting branches is not something `saw` does — remove any you no longer want on GitHub."),
             Opt::flag(&["--remove-foreign"], "remove_foreign", "deprecated and ignored: `amend` removes a confirmed wholly-foreign file from history by default"),
         ],
-        positionals: vec![Positional::new("paths", Count::AnyNumber).shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to fix configured targets, else every repository under your home folder; `.` is the folder you are in.")],
+        positionals: vec![Positional::new("paths", Count::AnyNumber).naming_paths().shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to fix configured targets, else every repository under your home folder; `.` is the folder you are in.")],
         ..Command::default()
     }
 }

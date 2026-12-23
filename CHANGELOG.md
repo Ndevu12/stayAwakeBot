@@ -20,6 +20,7 @@ reader, not the mechanism or the weakness it closed.
 - The Rust build runs `saw fix` and `saw discard` as before. `saw fix` prepares the fix on a local branch, or opens a pull request with `--pr`, on your repositories or across GitHub ones, and asks its questions on a terminal or, with `--ask=jsonl`, to a program reading one JSON line per question. `saw discard` deletes the fix branches `saw fix` left, locally and on the origin, closes their pull requests with `--pr`, and keeps a branch you have checked out.
 - When `SAW_REAL_GIT` or `SAW_REAL_GH` names saw's own stand-in, saw says so and runs the git or gh on PATH instead.
 - After a squash merge, the post-merge hook checks the working tree, so a payload the merge brings in is reported even when the commit it sits on was already checked clean.
+- On the Rust build, `saw` takes a path whose name is not UTF-8, as a target, a `--config` or a report's place.
 - `saw hook install` and `saw hook status` name each repository saw's hooks do not reach, with the command or setting to change.
 - A clone or pull that another program makes with no terminal is still checked, and reports only what it finds.
 - The Rust build runs `saw doctor` and all of `saw auth`, registering a new GitHub App included, with the same report as before.
@@ -73,7 +74,10 @@ reader, not the mechanism or the weakness it closed.
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
   verdict, and the command to retry.
 - `saw guard check` and `saw guard drift` report on each repository's worm gate in the rebuilt saw,
-  and drift opens, refreshes and closes its tracking issue as before.
+  and drift opens, refreshes and closes its tracking issue as before. Both also work through a GitHub App,
+  each repository with its own token.
+- The Rust build runs `saw guard setup`: it installs, repairs or updates a repository's SAW Guard gate
+  in the working tree, or opens the pull request that does with `--pr` or `--remote`.
 - The Rust build of `saw audit` runs every host check and ends with the rotation-safety verdict, as
   text or `--json`; `--verify` content-checks what a finding points to.
 - In the Rust build, `saw audit` judges running code, the globally installed packages and the
@@ -99,6 +103,20 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- `saw fix --pr` on the Rust build fetches the branch you name with `--branch`, and uses your sign-in for a private
+  repository. When the fetch fails it says so and the run is not done. A local branch or tag of yours named like
+  `origin/main` is no longer taken for the one on GitHub, so its commits are not pushed with the fix.
+- `saw fix` on the Rust build prepares its fix on your default branch when that branch's name holds a slash, such as
+  `release/2.0`, and when you run it in a linked worktree.
+- The gate `saw guard setup` writes on the Rust build works with SAW Guard v0.3.0 and installs saw from the hash lock of
+  that release. For a gate you already have, it updates the SAW Guard steps of all your workflows and takes out the
+  `version` and `pr-comment` inputs, which fail or do nothing there. Your own jobs and settings in those files stay.
+- `saw guard setup --pr` and `--remote` on the Rust build stop when the branch the pull request goes to cannot be
+  fetched from GitHub, and fetch it with your sign-in when the repository is private.
+- `saw guard setup` on the Rust build changes nothing in a repository with a workflow file it cannot open, and names
+  the file. When GitHub gives only part of the list of your repositories, it says so and tells you to run it again.
+- `saw guard check` and `saw guard setup` on the Rust build no longer say that a gate on SAW Guard v0.3.0 reports nowhere
+  when it comments on pull requests, and `setup` keeps such a gate as you wrote it.
 - `saw guard check` and `saw guard drift` on the Rust build compare every SAW Guard step of a repository with the latest
   release, not only the one that gates changes, and name each that is unpinned or outdated.
 - `saw fix` no longer deletes a folder named `Build`, `Dist` or `Out` on a disk that ignores letter case, as on macOS and Windows. It clears `build`, `dist` and `out`, by these exact names.
@@ -182,6 +200,10 @@ reader, not the mechanism or the weakness it closed.
   GitHub's own reason, and asks you to sign in again when your sign-in was refused.
 - `saw fix`, `saw fix amend` and `saw discard` on the Rust build act on GitHub when your origin's address leads there, and no
   longer when a folder or another host only has `github.com` in its path. An SSH address with a port now works too.
+- `saw fix`, `saw fix amend` and `saw discard` on the Rust build work in a clone whose origin uses a short name of your own
+  for GitHub: one from your SSH settings, such as `git@github.com-work:acme/app.git`, or one from your git settings, such as
+  `gh:acme/app`. A name from SSH settings with a `Match` or `Include` line still counts as no GitHub origin, as ssh
+  can run a command while it reads one.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
 - `saw fix` on the Rust build no longer deletes the files a sparse checkout leaves out on the branch it saves your
   uncommitted work to. A merge in progress is saved with its changes to those files.
