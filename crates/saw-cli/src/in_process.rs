@@ -5,9 +5,11 @@ use std::ffi::OsString;
 use std::io;
 
 use saw_platform::env::Environment;
+use saw_platform::os_text::os_text;
 use saw_platform::programs::ExitCode;
 use saw_platform::terminal::{self, StandardStream};
 use saw_present::command_line::help;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::arguments::{self, Outcome, Parsed, Refused};
 use crate::commands::govern::{self, Answered};
@@ -48,9 +50,9 @@ pub fn scan_on_streams(words: &[OsString]) -> u8 {
 }
 
 /// Read a saw command line as `saw` reads it, then give the watcher's reminder. None for a line
-/// saw refuses, one that asks for help or the version, or one that is not text.
+/// saw refuses, one that asks for help or the version.
 fn read_line(words: &[OsString]) -> Option<Parsed> {
-    let words: Vec<String> = words.iter().map(|word| word.to_str().map(String::from)).collect::<Option<_>>()?;
+    let words: Vec<SurrogateText> = words.iter().map(|word| os_text(word)).collect();
     match arguments::parse(&commands::root(), &words) {
         Ok(Outcome::Run(parsed)) => {
             remind_of_the_watcher(&parsed);

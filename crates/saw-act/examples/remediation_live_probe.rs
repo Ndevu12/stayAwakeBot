@@ -223,17 +223,17 @@ impl FixServices for ScriptedServices<'_> {
     fn home(&self) -> PathBuf {
         PathBuf::from(text(&self.0["home"]))
     }
-    fn bare_run_targets(&self) -> Vec<String> {
-        texts(&self.0["bare"])
+    fn bare_run_targets(&self) -> Vec<SurrogateText> {
+        texts(&self.0["bare"]).iter().map(SurrogateText::from).collect()
     }
     fn enclosing_repo_root(&self) -> PathBuf {
         PathBuf::from(text(&self.0["enclosing"]))
     }
-    fn local_repos(&self, patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
-        patterns.iter().flat_map(|pattern| texts(&self.0["repos"][pattern])).map(PathBuf::from).collect()
+    fn local_repos(&self, patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
+        patterns.iter().flat_map(|pattern| texts(&self.0["repos"][pattern.as_str().unwrap_or_default()])).map(PathBuf::from).collect()
     }
-    fn no_repository_in(&self, patterns: &[String]) -> String {
-        format!("no repository in {}", patterns.join(", "))
+    fn no_repository_in(&self, patterns: &[SurrogateText]) -> String {
+        format!("no repository in {}", patterns.iter().map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>().join(", "))
     }
     fn resolve_token(&self) -> (Option<String>, Option<String>) {
         (self.0["token"].as_str().map(str::to_string), self.0["source"].as_str().map(str::to_string))
@@ -312,7 +312,7 @@ fn outcomes_json(outcomes: &[FixOutcome<Scripted>]) -> Json {
 fn remediator_answer(case: &Json) -> Json {
     let services = ScriptedServices(&case["services"]);
     let progress = Recorded(Mutex::new(Vec::new()));
-    let paths = texts(&case["paths"]);
+    let paths: Vec<SurrogateText> = texts(&case["paths"]).iter().map(SurrogateText::from).collect();
     let mut answer = if case["op"] == "fix_local" {
         let workers = case["workers"].as_u64().unwrap_or(1) as usize;
         let done = fix_local(&services, &progress, &paths, case["publish"].as_bool().unwrap_or(false), &texts(&case["branches"]), workers,

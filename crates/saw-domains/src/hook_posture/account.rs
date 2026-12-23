@@ -2,12 +2,13 @@
 //! setting and the repositories the hooks have scanned.
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use saw_git::Git;
 use saw_git::global_settings::global_template_folder;
 use saw_platform::env::Environment;
-use saw_platform::files::{read_regular, Follow};
+use saw_platform::files::{path_of_value, read_regular, Follow};
 use saw_platform::programs::on_path::{program_on_path, runnable_file};
 use saw_platform::sandbox::paths::{expand_user_path, real_path};
 use saw_platform::sandbox::stores::Stores;
@@ -56,7 +57,7 @@ impl<'a> HookAccount<'a> {
     pub fn installed_into(&self) -> Option<PathBuf> {
         self.recorded.as_ref()?;
         let text = std::fs::read_to_string(&self.record).ok();
-        let named = text.and_then(|text| loads(&text).ok()).and_then(|data| data.get("hooks")).and_then(|value| value.as_text().map(PathBuf::from));
+        let named = text.and_then(|text| loads(&text).ok()).and_then(|data| data.get("hooks")).and_then(|value| path_of_value(&value));
         Some(named.filter(|folder| folder.is_absolute()).unwrap_or_else(|| self.saws_hooks_folder()))
     }
 
@@ -90,7 +91,7 @@ impl<'a> HookAccount<'a> {
         let Ok(bytes) = read_regular(&cache, LARGEST_SCAN_CACHE, Follow::Links, None) else { return Vec::new() };
         let Some(data) = String::from_utf8(bytes).ok().and_then(|text| loads(&text).ok()) else { return Vec::new() };
         let Some(entries) = data.as_map() else { return Vec::new() };
-        let roots: BTreeSet<String> = entries.iter().filter_map(|(root, _)| root.as_text().map(str::to_string)).collect();
+        let roots: BTreeSet<OsString> = entries.iter().filter_map(|(root, _)| path_of_value(&root).map(PathBuf::into_os_string)).collect();
         roots.into_iter().map(PathBuf::from).filter(|root| root.is_absolute() && root.is_dir() && std::fs::symlink_metadata(root.join(".git")).is_ok()).collect()
     }
 

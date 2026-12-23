@@ -12,6 +12,7 @@ use saw_engine::policy::ScanOptions;
 use saw_platform::env::Environment;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn main() -> Result<(), String> {
     let mut input = String::new();
@@ -47,7 +48,8 @@ fn main() -> Result<(), String> {
 }
 
 fn answer(planner: &LocalPlanner<'_>, home: &Path, question: &Json) -> Result<Json, String> {
-    let patterns = texts(&question["patterns"]);
+    let configured = texts(&question["patterns"]);
+    let patterns: Vec<SurrogateText> = configured.iter().map(SurrogateText::from).collect();
     Ok(match question["ask"].as_str() {
         Some("discover") => {
             let found = planner.discover_local_repos(&patterns);
@@ -65,7 +67,7 @@ fn answer(planner: &LocalPlanner<'_>, home: &Path, question: &Json) -> Result<Js
             };
             json!(shown(&planner.enclosing_repo_root(&start)))
         }
-        Some("bare_run_targets") => json!(bare_run_targets(&patterns, home)),
+        Some("bare_run_targets") => json!(bare_run_targets(&configured, home).iter().map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>()),
         Some("no_repository_in") => {
             let text = |name: &str| question[name].as_str().unwrap_or_default().to_string();
             json!(no_repository_in(&patterns, home, &text("so_nothing_was"), &text("name_one")))

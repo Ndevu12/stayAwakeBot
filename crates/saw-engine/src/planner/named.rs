@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use saw_detect::write_sinks::sink_label;
 use saw_platform::files::glob;
 use saw_git::exec_surface::places::parent;
-use saw_platform::sandbox::paths::{expand_user, real_path};
+use saw_platform::sandbox::paths::real_path;
 use saw_utils::patterns::PatternError;
 
 use super::LocalPlanner;
@@ -51,11 +51,9 @@ pub(super) fn sensitive_destination(link: &Path) -> Result<Option<&'static str>,
     sink_label(&written(&target), &written(&real_path(link)))
 }
 
-/// Resolve the paths a pattern names. Takes the pattern and the home folder `~` names. Returns
-/// each path the pattern matches, else the path the pattern spells, resolved.
-pub(super) fn asked_about(pattern: &str, home: &Path) -> HashSet<PathBuf> {
-    let spelled = expand_user(pattern, home);
-    let mut matched = glob(&spelled.to_string_lossy());
+/// Resolve each path a pattern matches, else the path it spells. The pattern has its `~` expanded.
+pub(super) fn asked_about(spelled: PathBuf) -> HashSet<PathBuf> {
+    let mut matched = glob(&spelled);
     if matched.is_empty() {
         matched.push(spelled);
     }

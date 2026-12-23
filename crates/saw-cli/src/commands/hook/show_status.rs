@@ -15,6 +15,7 @@ use saw_ui::paint::paint;
 use saw_ui::palette::severity_colour;
 use saw_utils::json::writing::{to_string, Style};
 
+use super::run_event::folder_named;
 use crate::arguments::Parsed;
 
 /// The version of the `hook-status` document.
@@ -80,10 +81,7 @@ pub fn colour(needs: &HookReportRun<'_>, on_a_terminal: bool) -> bool {
 }
 
 fn repository_root(git: &Git, folder: &Path) -> Option<PathBuf> {
-    let named = top_level(&RepositoryQueries::new(git, None, folder))?;
-    let text = String::from_utf8(named).ok()?;
-    let root = text.trim();
-    (!root.is_empty()).then(|| PathBuf::from(root))
+    folder_named(&top_level(&RepositoryQueries::new(git, None, folder))?)
 }
 
 /// Write the `hook-status` document as main writes it, with what a command changed, if it changes.

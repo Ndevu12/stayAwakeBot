@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::os_text::{os_string_of_text, os_text};
@@ -17,4 +18,14 @@ pub fn path_text(path: &Path) -> SurrogateText {
 /// when the text holds a lone surrogate Python cannot name a file by.
 pub fn path_of_text(text: &SurrogateText) -> Option<PathBuf> {
     os_string_of_text(text).map(PathBuf::from)
+}
+
+/// Hold a path in a record, byte for byte.
+pub fn path_value(path: &Path) -> Value {
+    Value::text(path_text(path))
+}
+
+/// Read the path a record holds, none for a value that is not one.
+pub fn path_of_value(value: &Value) -> Option<PathBuf> {
+    path_of_text(&value.to_surrogate_text()?)
 }

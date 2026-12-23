@@ -36,8 +36,8 @@ pub fn command() -> Command {
         options: vec![
             shared_options::stream(),
             shared_options::no_stream(),
-            Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)"),
-            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)"),
+            Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)").naming_a_path(),
+            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)").naming_a_path(),
             Opt::flag(&["-r", "--remote"], "remote", "scan GitHub repos instead of local: ad-hoc --user/--org/owner-repo, else configured targets, else your own repos"),
             Opt::repeated(&["--user"], "user", Some("USER"), "scan this GitHub user's repos (repeatable; implies --remote)"),
             Opt::repeated(&["--org"], "org", Some("ORG"), "scan this GitHub org's repos (repeatable; implies --remote)"),
@@ -51,11 +51,11 @@ pub fn command() -> Command {
             Opt::flag(&["--pager"], "pager", "page the report through $PAGER (less); off by default — the report prints straight through and a big sweep's full detail goes to a file"),
             Opt::flag(&["--json"], "json", "emit machine-readable JSON to stdout (full evidence; progress on stderr)"),
             shared_options::progress(),
-            Opt::value(&["--sarif"], "sarif", Some("FILE"), "write a SARIF 2.1.0 report to FILE for code-scanning (evidence redacted)"),
-            Opt::value(&["-d", "--reports-dir"], "reports_dir", Some("DIR"), "also write latest.json + latest.md into DIR (evidence redacted)"),
+            Opt::value(&["--sarif"], "sarif", Some("FILE"), "write a SARIF 2.1.0 report to FILE for code-scanning (evidence redacted)").naming_a_path(),
+            Opt::value(&["-d", "--reports-dir"], "reports_dir", Some("DIR"), "also write latest.json + latest.md into DIR (evidence redacted)").naming_a_path(),
             Opt::flag(&["--alert"], "alert", "push the durable record in-pass: GitHub issue + Slack"),
         ],
-        positionals: vec![Positional::new("paths", Count::AnyNumber).shown_as("TARGETS").explained("local paths — a repository, a directory or a single file; or, with --remote, owner/repo slugs. Omit to scan configured targets, else every repository under your home folder; `.` is the folder you are in.")],
+        positionals: vec![Positional::new("paths", Count::AnyNumber).naming_paths().shown_as("TARGETS").explained("local paths — a repository, a directory or a single file; or, with --remote, owner/repo slugs. Omit to scan configured targets, else every repository under your home folder; `.` is the folder you are in.")],
         ..Command::default()
     }
 }

@@ -9,6 +9,7 @@ use saw_platform::network::Fetch;
 use saw_platform::network::github::failure_line;
 use saw_platform::network::github::repositories::{Account, Included, Listing, account_repositories, installation_repositories, own_repositories};
 use saw_platform::network::github::sign_in::{SignIn, TokenSource};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// What a run lists its repositories from, and what it says of a list that ended early.
 pub(crate) const LIST_NAME: &str = "GitHub's list of repositories";
@@ -45,6 +46,11 @@ pub(crate) fn remote_scope(named: &NamedOnLine<'_>, accounts: &GithubAccounts) -
         parts.push(format!("{} named repo(s)", named.slugs.len()));
     }
     parts.join("; ")
+}
+
+/// Read words as repository names, a byte that is not UTF-8 written U+FFFD, which no slug may hold.
+pub(crate) fn slugs_of<'w>(words: impl IntoIterator<Item = &'w SurrogateText>) -> Vec<String> {
+    words.into_iter().map(SurrogateText::with_surrogates_replaced).collect()
 }
 
 /// The repositories a remote run acts on.

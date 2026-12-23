@@ -19,6 +19,8 @@ fn value_json(value: &Value) -> serde_json::Value {
         Value::Number(number) if number.is_finite() => json!(number),
         Value::Number(number) => json!(number.to_string()),
         Value::List(words) => json!(words),
+        Value::Path(named) => json!(named.to_string_lossy()),
+        Value::Paths(named) => json!(named.iter().map(|path| path.with_surrogates_replaced()).collect::<Vec<_>>()),
     }
 }
 

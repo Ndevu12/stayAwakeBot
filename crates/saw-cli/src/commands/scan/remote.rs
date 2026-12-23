@@ -11,7 +11,7 @@ use saw_utils::data_value::{Shared, Value};
 use super::local::Scanned;
 use super::progress::{RunProgress, remote_scans_told};
 use crate::commands::remote_sweep::NONE_RESOLVED;
-use crate::commands::remote_targets::{LIST_NAME, NamedOnLine, Resolved, remote_scope, resolved_repositories};
+use crate::commands::remote_targets::{LIST_NAME, NamedOnLine, Resolved, remote_scope, resolved_repositories, slugs_of};
 use super::run::{REFUSED, ScanRun};
 use crate::arguments::Parsed;
 
@@ -30,7 +30,7 @@ pub(super) fn remote_asked(parsed: &Parsed) -> bool {
 /// Check the slugs a line names, find the sign-in, list the accounts, and clone and scan each
 /// repository, giving the results or the status of a run that stopped first.
 pub(super) fn remote_results(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, progress: &RunProgress<'_, '_, '_>, err: &mut dyn Write) -> io::Result<Scanned> {
-    let slugs: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
+    let slugs = slugs_of(parsed.paths("paths").iter().chain(parsed.paths("extra_paths")));
     let invalid = invalid_slugs(&slugs);
     if !invalid.is_empty() {
         let listed = Value::List(Shared::filled(invalid.into_iter().map(Value::Text).collect())).repr_text();

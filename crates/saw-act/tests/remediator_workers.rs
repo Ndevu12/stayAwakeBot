@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use saw_act::remediator::{FixOnWorkers, FixServices, FixVerdict, FixWorkers, Grade, Progress, SweepShown, fix_local};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// A verdict that names its repository.
 struct Named(String);
@@ -55,16 +56,16 @@ impl FixServices for Meeting {
     fn home(&self) -> PathBuf {
         PathBuf::from("/home")
     }
-    fn bare_run_targets(&self) -> Vec<String> {
+    fn bare_run_targets(&self) -> Vec<SurrogateText> {
         Vec::new()
     }
     fn enclosing_repo_root(&self) -> PathBuf {
         PathBuf::from("/work")
     }
-    fn local_repos(&self, _patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
+    fn local_repos(&self, _patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
         vec![PathBuf::from("/work/first"), PathBuf::from("/work/second")]
     }
-    fn no_repository_in(&self, _patterns: &[String]) -> String {
+    fn no_repository_in(&self, _patterns: &[SurrogateText]) -> String {
         String::new()
     }
     fn resolve_token(&self) -> (Option<String>, Option<String>) {

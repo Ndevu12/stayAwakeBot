@@ -23,15 +23,16 @@ use saw_git::Pass;
 use saw_model::judgement::Outcome;
 use saw_platform::deadline::Deadline;
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use support::planner_folders::{git_for, options, pattern};
 
 /// Scan what a pattern names, like a run, giving its judgement.
-fn scanned(isolated: &Isolated, named: &str) -> Judgement {
+fn scanned(isolated: &Isolated, named: &SurrogateText) -> Judgement {
     scanned_planned(isolated, named, PlannedTarget::clone)
 }
 
 /// Scan what a pattern names after changing its plan, like a run, giving its judgement.
-fn scanned_planned(isolated: &Isolated, named: &str, planned: impl Fn(&PlannedTarget) -> PlannedTarget) -> Judgement {
+fn scanned_planned(isolated: &Isolated, named: &SurrogateText, planned: impl Fn(&PlannedTarget) -> PlannedTarget) -> Judgement {
     let git = git_for(isolated);
     let pass = Pass::default();
     let options = options(&[]);
@@ -42,7 +43,7 @@ fn scanned_planned(isolated: &Isolated, named: &str, planned: impl Fn(&PlannedTa
     let matchers = MatcherSet::new(vec![Box::new(ContentMatcher::new(Corroborators::new(Box::new(|_| Ok(false))))) as Box<dyn Matcher>]);
     let home = isolated.sandbox().env().home();
     let planner = LocalPlanner::new(&git, Some(&pass), home.clone(), &options);
-    let plan = planner.resolve_local_targets(&[named.to_string()]).unwrap();
+    let plan = planner.resolve_local_targets(std::slice::from_ref(named)).unwrap();
     assert_eq!(plan.targets.len(), 1);
     let scan = LocalScan {
         planner: &planner,
