@@ -6,13 +6,14 @@ use saw_engine::planner::PlannedTarget;
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::{commit_named, is_ancestor};
 use saw_git::naming::SIBLING_LIMIT;
+use saw_git::origin::default_branch;
 use saw_model::scan_report::ScanResult;
 
 use super::branches::choose_fix_branch;
 use super::build::FixParts;
 use super::build_parts::Stopped;
 use super::engine_reads::FolderScan;
-use super::fix_checkout::{FixCheckout, default_branch, ref_exists};
+use super::fix_checkout::{FixCheckout, ref_exists};
 use super::verdict::BaseState;
 
 /// A fix whose copy is open: the repository, its base and the ref the base is read from.
