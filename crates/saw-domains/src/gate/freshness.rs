@@ -30,7 +30,7 @@ impl LatestSawGuard {
     /// Give the commit the release's tag names, read again while no read has given it.
     fn commit(&self, tag: &str, fetch: Fetch<'_>, token: Option<&str>) -> Option<&str> {
         if self.commit.get().is_none() {
-            let read = ref_commit_sha(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, &format!("tags/{tag}"), token);
+            let read = ref_commit_sha(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, &format!("refs/tags/{tag}"), token);
             if let Some(commit) = read.filter(|commit| !commit.is_empty()) {
                 let _ = self.commit.set(commit);
             }
@@ -77,7 +77,7 @@ pub fn freshness(gate: &SawGuardRef, latest: &LatestSawGuard, fetch: Fetch<'_>, 
 }
 
 /// Tell whether a text is three runs of decimal digits joined by dots.
-fn is_version(text: &str) -> bool {
+pub(super) fn is_version(text: &str) -> bool {
     let parts: Vec<&str> = text.split('.').collect();
     parts.len() == 3 && parts.iter().all(|part| !part.is_empty() && part.chars().all(|ch| decimal_value(ch).is_some()))
 }
@@ -114,7 +114,7 @@ fn compare_numbers(left: &str, right: &str) -> Ordering {
 }
 
 /// Tell whether one version is older than another.
-fn older(current: &str, latest: &str) -> bool {
+pub(super) fn older(current: &str, latest: &str) -> bool {
     let ordering = current.split('.').zip(latest.split('.')).map(|(left, right)| compare_numbers(left, right)).find(|ordering| ordering.is_ne());
     ordering == Some(Ordering::Less)
 }

@@ -44,12 +44,18 @@ saw guard check [TARGETS...] [-p PATH] [-c FILE] [-r] [--user U] [--org O]
 
 ## `saw guard setup`
 
-Install the gate, or surgically bump an existing pin, across the resolved repositories. It resolves
-the latest SAW Guard release to a commit SHA and the latest scanner release to a version, then writes the
-workflow described below. When a gate already exists it rewrites only that `uses:` reference and
-leaves the rest of the file untouched — unless the gate is configured so it cannot report what it
-finds, which is repaired. It is idempotent, fails closed if either release cannot be resolved, and
-**never pushes to a default branch**. See [gate CI](../../how-to/gate-ci.md).
+Install the gate, or move an existing one to the latest SAW Guard release, across the resolved
+repositories. When a gate already exists, every SAW Guard step in the repository's workflows is
+pinned to that release's commit and loses the `version` and `pr-comment` inputs, which the release
+decides. The rest of each file is left untouched. A gate that cannot report what it finds, or can write
+to the repository on every run, is written anew when it sits in `.github/workflows/saw-guard.yml` with
+no jobs or settings of yours beside it; otherwise setup says what to correct. Running it again changes
+nothing.
+
+It writes nothing when the release cannot be resolved or installs saw without a hash lock, when
+`.github/workflows` is a link or belongs to another repository, or, with `--pr`, when the branch the
+pull request goes to cannot be fetched. It **never pushes to a default branch**. See
+[gate CI](../../how-to/gate-ci.md).
 
 ### What the installed workflow contains
 
@@ -65,8 +71,8 @@ each holding only what it needs:
 The gate stays **red until the fix pull request is merged**: remediation opens the fix, it does not
 make the check pass.
 
-Every `uses:` is pinned to a commit SHA, and the scanner itself is pinned to a released version — a
-pinned action whose first act is an unpinned install would fetch whatever is newest at run time.
+Every `uses:` is pinned to a commit SHA, and every job installs saw from the hash lock of the pinned
+SAW Guard release. To get a newer saw, run `saw guard setup` again once a newer SAW Guard is out.
 
 **Two settings a workflow file cannot set for you.** Enable *Settings → Actions → General → "Allow
 GitHub Actions to create and approve pull requests"*, or the fix pull request cannot be opened. And
@@ -84,7 +90,7 @@ saw guard setup [TARGETS...] [-p PATH] [-c FILE] [--pr] [-r] [--user U] [--org O
 | --- | --- |
 | `TARGETS...` / `-p` / `-c` / `-r` / `--user` / `--org` / `-j` / `--no-stream` | As for [`saw scan`](scan.md). |
 | `--pr`, `--open-pr` | Open/update a rolling `security/guard-setup` PR per repository instead of writing into the working tree. `--remote` always opens a PR. Needs a token with the `workflow` permission. |
-| `--ref SHA\|TAG` | Pin this SAW Guard ref explicitly instead of resolving the latest release — offline and deterministic. A tag is resolved to its immutable SHA. |
+| `--ref SHA\|TAG` | Pin this SAW Guard release or commit instead of the latest release: v0.3.0 or newer. A tag is resolved to its commit SHA. |
 | `-b`, `--branch` | Branch to target (default: auto-detect). Repeat it, as `-b dev -b main`, to scan pushes to each; the workflow is the same on every branch, and the pull request is opened against the first. |
 | `--dry-run` | Print what would be written; write nothing. |
 

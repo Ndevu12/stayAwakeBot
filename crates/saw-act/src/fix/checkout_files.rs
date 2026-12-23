@@ -24,6 +24,8 @@ pub(super) const SUBMODULE: &str = "160000";
 /// The longest link target read with every other one, and the most bytes they may take together.
 const LONGEST_LINK_BYTES: u64 = 1 << 12;
 const MOST_LINK_BYTES: u64 = 1 << 24;
+/// What the mode of every regular file starts with.
+const REGULAR_FILE: &str = "100";
 
 /// Tell whether a stored path stays below a checkout and outside its git folder, under a name the system can hold.
 fn stays_in_a_checkout(path: &SurrogateText) -> bool {
@@ -72,15 +74,16 @@ pub(super) fn stored_files(stored: &Entries) -> impl Iterator<Item = (&Surrogate
     stored.iter().filter_map(|(path, listed)| listed.first().filter(|(mode, _)| mode != SUBMODULE).map(|(mode, object)| (path, mode.as_str(), object.as_str())))
 }
 
-/// Write the files a commit stores into new folders: all at once, or one by one when that does not give every file exactly. None when one could not be read or written.
-pub(super) fn folders_of_stored_files(git: &Git, scratch: &Scratch, repo: &Path, stored: &Entries) -> Option<FixFolders> {
+/// Write the files a commit stores into new folders, or the `wanted` ones among all its folders: all at once, or one by one when that does not give every file exactly. None when one could not be read or written.
+pub(super) fn folders_of_stored_files(git: &Git, scratch: &Scratch, repo: &Path, stored: &Entries, wanted: Option<&Entries>) -> Option<FixFolders> {
     if !stored_files(stored).all(|(path, ..)| stays_in_a_checkout(path)) {
         return None;
     }
     [write_all_at_once, write_one_by_one].into_iter().find_map(|write| {
         let mut placing = Placing::new(scratch);
-        match write(git, repo, &mut placing, stored) {
-            Some(()) if !stores_one_name_as_a_file_and_a_folder(placing.held_apart(), stored) => placing.done(),
+        let ready = wanted.is_none() || placing.make_folders_of(stored_files(stored).map(|(path, ..)| path)).is_some();
+        match ready.then(|| write(git, repo, &mut placing, wanted.unwrap_or(stored))).flatten() {
+            Some(()) if !placing.held_apart().any(|path| stores_a_folder_above_as_a_file(stored, path)) => placing.done(),
             _ => {
                 placing.release();
                 None
@@ -89,12 +92,20 @@ pub(super) fn folders_of_stored_files(git: &Git, scratch: &Scratch, repo: &Path,
     })
 }
 
-/// Tell whether a commit made to mislead stores a file under the exact name of a folder above one of these files.
-fn stores_one_name_as_a_file_and_a_folder<'p>(mut paths: impl Iterator<Item = &'p SurrogateText>, stored: &Entries) -> bool {
-    paths.any(|path| {
-        let folders = std::iter::successors(path.view().rsplit_once('/'), |(above, _)| above.rsplit_once('/'));
-        folders.into_iter().any(|(folder, _)| stored.contains_key(&folder.to_text()))
-    })
+/// Tell whether a commit made to mislead stores a file under the exact name of a folder above this one.
+fn stores_a_folder_above_as_a_file(stored: &Entries, path: &SurrogateText) -> bool {
+    folders_above(path).any(|folder| stored.contains_key(&folder))
+}
+
+fn folders_above(path: &SurrogateText) -> impl Iterator<Item = SurrogateText> + '_ {
+    std::iter::successors(path.view().rsplit_once('/'), |(above, _)| above.rsplit_once('/')).map(|(folder, _)| folder.to_text())
+}
+
+/// Tell whether a file at this path would take the place of something else a commit stores: a folder, a link, a submodule, or a file where one of its folders goes.
+pub(super) fn takes_the_place_of_another(stored: &Entries, path: &SurrogateText) -> bool {
+    let is_no_file = |listed: &Vec<(String, String)>| listed.iter().any(|(mode, _)| !mode.starts_with(REGULAR_FILE));
+    let is_a_folder = || stored.keys().any(|other| folders_above(other).any(|folder| folder == *path));
+    stores_a_folder_above_as_a_file(stored, path) || stored.get(path).is_some_and(is_no_file) || is_a_folder()
 }
 
 /// Write each stored file in path order, with one git process each.

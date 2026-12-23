@@ -19,7 +19,7 @@ const LATEST_SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const WORKFLOWS: &str = "/repos/acme/app/contents/.github/workflows";
 const RELEASES: [(&str, u16, &str); 3] = [
     ("/repos/Ndevu12/SAW_GUARD/releases/latest", 200, r#"{"tag_name": "v1.4.0"}"#),
-    ("/repos/Ndevu12/SAW_GUARD/commits/tags/v1.4.0", 200, r#"{"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#),
+    ("/repos/Ndevu12/SAW_GUARD/commits/refs/tags/v1.4.0", 200, r#"{"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#),
     ("/repos/Ndevu12/stayAwakeBot/releases/latest", 200, r#"{"tag_name": "v0.21.0"}"#),
 ];
 
@@ -47,7 +47,7 @@ fn run(isolated: &Isolated, argv: &[&str], script: &[(&str, u16, &str)], signed_
     };
     let source = signed_in.then_some(TokenSource::Gh);
     let sign_in = move || SignIn { token: source.map(|_| "fake".to_string()), source, reported: Vec::new() };
-    let needs = GuardRun { environment: isolated.sandbox().env(), output_is_terminal: false, error_is_terminal: false, transport: &transport, sign_in: &sign_in };
+    let needs = GuardRun { environment: isolated.sandbox().env(), output_is_terminal: false, error_is_terminal: false, transport: &transport, sign_in: &sign_in, acting_token: &|token, _, _| (token.map(String::from), None) };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = guard::run(&parsed, &needs, &mut out, &mut err);
     Said { out: String::from_utf8(out).unwrap(), err: String::from_utf8(err).unwrap(), status, changes: changes.into_inner().unwrap() }

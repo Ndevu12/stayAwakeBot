@@ -1,4 +1,4 @@
-//! Runs the `saw guard check` and `saw guard drift` command lines.
+//! Runs the `saw guard check`, `saw guard setup` and `saw guard drift` command lines.
 
 use std::io::Write;
 
@@ -11,7 +11,7 @@ use saw_present::live_output::environment_asked;
 use saw_ui::live_output::{live_output_on, LiveOutputAsked};
 
 use super::sweep::SweepShape;
-use super::{check_run, drift_run};
+use super::{check_run, drift_run, setup_run};
 use crate::arguments::{Parsed, Value};
 
 pub(super) const UNHEALTHY: u8 = 1;
@@ -21,6 +21,9 @@ const DID_NOT_RUN: u8 = 4;
 
 /// Sends one request to GitHub, from any of a sweep's workers.
 pub type SharedFetch<'a> = &'a (dyn Fn(&Request) -> Result<Response, NetworkError> + Sync);
+
+/// Gives the token to act on one repository with, from any of a sweep's workers.
+pub type ActingToken<'a> = &'a (dyn Fn(Option<&str>, Option<&str>, Option<&str>) -> (Option<String>, Option<String>) + Sync);
 
 /// What a `saw guard` run needs from the program that starts it.
 pub struct GuardRun<'a> {
@@ -34,6 +37,8 @@ pub struct GuardRun<'a> {
     pub transport: SharedFetch<'a>,
     /// Finds the GitHub sign-in the run acts with.
     pub sign_in: &'a dyn Fn() -> SignIn,
+    /// Gives the token to act on a repository with, or why none reaches it, from the base token, its source and the `owner/name`.
+    pub acting_token: ActingToken<'a>,
 }
 
 /// Run a `saw guard` command line on the output and error streams, giving the exit status.
@@ -41,6 +46,7 @@ pub fn run(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Write + Send), 
     let ran = match parsed.text("guard_command") {
         Some("check") => check_run::checked(parsed, needs, out, err),
         Some("drift") => drift_run::drifted(parsed, needs, out, err),
+        Some("setup") => setup_run::set_up(parsed, needs, out, err),
         _ => {
             let _ = writeln!(err, "saw: this command is not yet available in this build");
             return NOT_PORTED;

@@ -8,10 +8,8 @@ use saw_ui::palette::severity_colour;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{code, on_one_line, PLAIN_LIMIT};
 
-use super::{plural, Painter};
+use super::{plural, Painter, SAW_GUARD_ACTION, SAW_GUARD_NAME};
 
-const SAW_GUARD_NAME: &str = "SAW Guard";
-const SAW_GUARD_ACTION: &str = "Ndevu12/SAW_GUARD";
 /// What to do about an outdated pin.
 const UPDATE_IT: &str = "     Run `saw guard setup` to update it.";
 

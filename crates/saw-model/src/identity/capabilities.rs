@@ -28,6 +28,19 @@ impl Capability {
             Capability::AdminRead => "admin_read",
         }
     }
+
+    /// Say what the capability lets a sign-in do.
+    pub fn what_it_allows(self) -> &'static str {
+        match self {
+            Capability::RepoRead => "read the repository",
+            Capability::ContentsWrite => "push to the repository",
+            Capability::PullRequestsWrite => "open pull requests",
+            Capability::WorkflowsWrite => "change workflow files",
+            Capability::IssuesWrite => "file issues",
+            Capability::Fork => "fork the repository",
+            Capability::AdminRead => "read branch protection",
+        }
+    }
 }
 
 /// Sort capability names as main sorts them, by name.

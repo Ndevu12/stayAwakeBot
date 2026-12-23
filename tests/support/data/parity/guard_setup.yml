@@ -1,0 +1,63 @@
+# saw guard setup: the answers it gives with no GitHub to ask. Setup reads which saw a gate gets
+# as well as the SAW Guard release, so with GitHub out of reach it stops before it plans, `--ref` or not; what it plans, writes
+# and proposes is compared in tests/test_rust_guard_setup.py and test_rust_guard_setup_pull_request.py.
+# Every row sends HTTPS to a closed port of this machine and holds no sign-in.
+- name: no release to pin while GitHub is out of reach
+  folder: {repository: [{commit: {README.md: "hello\n"}}]}
+  run: {argv: [guard, setup, "{folder}"], env: &alone {HTTPS_PROXY: "http://127.0.0.1:9", https_proxy: "http://127.0.0.1:9", ALL_PROXY: "http://127.0.0.1:9", GH_SECURITY_TOKEN: "", GITHUB_TOKEN: "", GH_TOKEN: "", DBUS_SESSION_BUS_ADDRESS: "disabled:"}}
+  compare: [output, stderr, exit, folder]
+
+- name: a named commit still needs the saw it installs
+  folder: {repository: [{commit: {README.md: "hello\n"}}]}
+  run: {argv: [guard, setup, "{folder}", --ref, "0123456789abcdef0123456789abcdef01234567", --dry-run], env: *alone}
+  compare: [output, stderr, exit, folder]
+  normalise: ["pattern:couldn't (?:resolve the scanner release to pin|read which saw)[^\\n]*"]
+
+- name: a named tag while GitHub is out of reach
+  folder: {repository: [{commit: {README.md: "hello\n"}}]}
+  run: {argv: [guard, setup, "{folder}", --ref, v1.4.0], env: *alone}
+  compare: [output, stderr, exit, folder]
+
+- name: several branches while GitHub is out of reach
+  folder: {repository: [{commit: {README.md: "hello\n"}}, {git: [branch, develop]}]}
+  run: {argv: [guard, setup, "{folder}", -b, main, --branch, develop, --ref, "0123456789abcdef0123456789abcdef01234567"], env: *alone}
+  compare: [output, stderr, exit, folder]
+  normalise: ["pattern:couldn't (?:resolve the scanner release to pin|read which saw)[^\\n]*"]
+
+- name: a repository already gated while GitHub is out of reach
+  folder: {repository: [{commit: {.github/workflows/scan.yml: "on: pull_request\njobs:\n  scan:\n    steps:\n      - uses: Ndevu12/SAW_GUARD@0123456789abcdef0123456789abcdef01234567\n"}}]}
+  run: {argv: [guard, setup, "{folder}", --ref, "0123456789abcdef0123456789abcdef01234567"], env: *alone}
+  compare: [output, stderr, exit, folder]
+  normalise: ["pattern:couldn't (?:resolve the scanner release to pin|read which saw)[^\\n]*"]
+
+- name: a folder that is no repository
+  folder: {files: {notes.txt: "hello\n"}}
+  run: {argv: [guard, setup, "{folder}"], env: *alone}
+  compare: [output, stderr, exit, folder]
+
+- name: a folder that is not there
+  folder: {files: {notes.txt: "hello\n"}}
+  run: {argv: [guard, setup, "{folder}/missing", --ref, "0123456789abcdef0123456789abcdef01234567"], env: *alone}
+  compare: [output, stderr, exit, folder]
+
+- name: a configuration that is not there
+  folder: {repository: [{commit: {README.md: "hello\n"}}]}
+  run: {argv: [guard, setup, "{folder}", --config, "{folder}/missing.yml"], env: *alone}
+  compare: [output, stderr, exit, folder]
+
+- name: GitHub repositories named wrongly
+  folder: {files: {notes.txt: "hello\n"}}
+  run: {argv: [guard, setup, --remote, not-a-slug, "it's/a/b"], env: *alone}
+
+- name: GitHub repositories without a sign-in
+  folder: {files: {notes.txt: "hello\n"}}
+  run: {argv: [guard, setup, --remote, owner/name], env: *alone}
+
+- name: a pull request without a release to pin
+  folder: {repository: [{commit: {README.md: "hello\n"}}]}
+  run: {argv: [guard, setup, "{folder}", --pr], env: *alone}
+  compare: [output, stderr, exit, folder]
+
+- name: an option setup does not take
+  folder: {files: {notes.txt: "hello\n"}}
+  run: {argv: [guard, setup, --fail], env: *alone}

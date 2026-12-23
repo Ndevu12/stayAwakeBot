@@ -184,6 +184,7 @@ fn run_guard(parsed: &Parsed) -> ExitCode {
         error_is_terminal: StandardStream::Error.is_terminal(),
         transport: &transport,
         sign_in: &sign_in,
+        acting_token: &|token, source, slug| commands::fix::repository_token(token, source, slug, &environment),
     };
     ExitCode::from(guard::run(parsed, &needs, &mut io::stdout(), &mut io::stderr()))
 }

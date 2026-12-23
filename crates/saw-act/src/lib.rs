@@ -6,6 +6,7 @@ pub mod change_record;
 pub mod config_file;
 pub mod editor_controls;
 pub mod fix;
+pub mod guard_setup;
 pub mod hold_aside;
 pub mod host_denial;
 pub mod live_code_stop;

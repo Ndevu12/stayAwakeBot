@@ -6,8 +6,10 @@ use saw_platform::programs::Finished;
 use saw_utils::program_text::decoded_text;
 
 use super::checked_url;
-use crate::calls::{REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR, REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR, REMOTE_PUSH_ADDRESSES};
+use crate::calls::{CONFIG_MATCHING, REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR, REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR, REMOTE_PUSH_ADDRESSES};
 use crate::{Call, Git, Request};
+
+const ORIGIN_ADDRESS_SETTINGS: &str = r"^remote\.origin\.(url|pushurl)$";
 
 /// Tell whether git may be pointed at an address: HTTPS or SSH, in its URL or its `user@host:path` form.
 pub fn reachable_address(url: &str) -> bool {
@@ -29,6 +31,14 @@ pub fn origin_address(git: &Git, repo: &Path) -> Option<String> {
 /// Read the address git itself pushes the `origin` remote to, none when git may not be pointed at it.
 pub fn origin_push_address(git: &Git, repo: &Path) -> Option<String> {
     address_git_reaches(git, repo, REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR.call(), REMOTE_PUSH_ADDRESSES.with(&["origin"]))
+}
+
+/// Tell whether the `origin` remote is set to push over SSH, its push address read before its own.
+pub fn origin_pushes_over_ssh(git: &Git, repo: &Path) -> bool {
+    let done = git.run(&Request::new(Some(repo), CONFIG_MATCHING.with(&[ORIGIN_ADDRESS_SETTINGS]))).ok();
+    let listed = done.filter(Finished::succeeded).map(|done| decoded_text(&done.stdout)).unwrap_or_default();
+    let set_to = |setting: &str| listed.lines().filter_map(|line| line.split_once(' ')).rfind(|(name, address)| *name == setting && !address.trim().is_empty()).map(|(_, address)| address.trim());
+    set_to("remote.origin.pushurl").or_else(|| set_to("remote.origin.url")).is_some_and(|address| address.starts_with("git@") || address.starts_with("ssh://"))
 }
 
 /// Build the settings that make git reach exactly this address, past the address rules in the operator's settings.

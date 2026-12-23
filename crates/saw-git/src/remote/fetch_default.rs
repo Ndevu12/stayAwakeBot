@@ -6,18 +6,21 @@ use std::path::Path;
 
 use saw_platform::sandbox::scratch::Scratch;
 
-use super::{HTTPS_VARIABLES, PUSH_TIME_LIMIT, https_settings};
+use super::{GithubCloner, HTTPS_VARIABLES, PUSH_TIME_LIMIT, Reach, clone_url, https_settings};
 use super::origin_address::{origin_address, reached_exactly};
 use crate::calls::{FETCH_ONE_BRANCH, UPDATE_REFS_IN_A_COPY};
 use crate::governed::apply::after_the_index::update_refs;
 use crate::history::deliveries::commit_named;
 use crate::history::{Borrowed, GitRepo};
+use crate::origin::origin_slug;
 use crate::transfer::{Carry, adopt_objects};
 use crate::{Git, Request};
 
-/// Refresh `refs/remotes/origin/<branch>` from the origin's address. Tells whether it was refreshed.
-pub fn fetch_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &str) -> bool {
-    let Some(url) = origin_address(git, repo) else { return false };
+/// Refresh `refs/remotes/origin/<branch>`, over each way a cloner reaches a GitHub origin when one is given,
+/// else from the origin's address. Tells whether it was refreshed.
+pub fn fetch_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &str, cloner: Option<&GithubCloner<'_>>) -> bool {
+    let on_github = cloner.and_then(|cloner| Some((cloner, origin_slug(git, repo)?)));
+    let Some(url) = origin_address(git, repo).or_else(|| on_github.as_ref().map(|(_, slug)| clone_url(slug))) else { return false };
     let tracking = format!("refs/remotes/origin/{branch}");
     let operator = GitRepo::new(repo, git, None);
     let before = commit_named(&operator, &tracking);
@@ -30,13 +33,21 @@ pub fn fetch_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &s
             return false;
         }
     }
-    let settings = https_settings(&url, None).and(reached_exactly(&url));
-    let mut env = git.inherited.clone();
-    env.extend(HTTPS_VARIABLES.iter().map(|(key, value)| (OsString::from(key), OsString::from(value))));
     let refspec = format!("{branch}:{tracking}");
-    let call = FETCH_ONE_BRANCH.with(&[&url, &refspec]);
-    let request = Request { env: Some(&env), saw_settings: Some(&settings), timeout: PUSH_TIME_LIMIT, ..Request::new(Some(copy), call) };
-    if !git.run(&request).is_ok_and(|done| done.succeeded()) {
+    let mut fetch = |reach: &Reach<'_>| {
+        let call = FETCH_ONE_BRANCH.with(&[&reach.url, &refspec]);
+        git.run(&Request { env: Some(reach.env), saw_settings: reach.settings, timeout: PUSH_TIME_LIMIT, ..Request::new(Some(copy), call) }).ok()
+    };
+    let fetched = match on_github {
+        Some((cloner, slug)) => cloner.reach(&slug, &mut fetch),
+        None => {
+            let mut env = git.inherited.clone();
+            env.extend(HTTPS_VARIABLES.iter().map(|(key, value)| (OsString::from(key), OsString::from(value))));
+            let settings = https_settings(&url, None).and(reached_exactly(&url));
+            fetch(&Reach { url, env: &env, settings: Some(&settings) })
+        }
+    };
+    if !fetched.is_some_and(|done| done.succeeded()) {
         return false;
     }
     let after = commit_named(&GitRepo::new(copy, git, None), &tracking);

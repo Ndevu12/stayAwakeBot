@@ -27,7 +27,7 @@ use saw_platform::programs::Finished;
 pub use address::{SshPlace, checked_url, host_and_path, ssh_place, transport_of};
 pub use fetch_default::fetch_origin_branch;
 pub use fetch_refs::fetch_refs;
-pub use origin_address::{origin_address, origin_push_address, reachable_address};
+pub use origin_address::{origin_address, origin_push_address, origin_pushes_over_ssh, reachable_address};
 pub use origin_branches::{delete_origin_branch, origin_branches_starting};
 pub use https::{HTTPS_VARIABLES, clone_url, https_settings};
 pub use lease_push::{PUSH_TIME_LIMIT, force_update_head, publish_head};

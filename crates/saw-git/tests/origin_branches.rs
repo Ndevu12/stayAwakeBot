@@ -119,7 +119,7 @@ fn an_origin_is_reached_where_git_itself_goes_when_a_second_rule_fits_the_addres
     }
     make(&git, &repo, &["remote", "set-url", "origin", "here:origin"]);
     assert_eq!(origin_branches_starting(&git, &repo, "security/auto-clean").map(|listed| listed.len()), Some(2));
-    assert!(fetch_origin_branch(&git, isolated.sandbox().scratch(), &repo, "main"));
+    assert!(fetch_origin_branch(&git, isolated.sandbox().scratch(), &repo, "main", None));
     assert_eq!(make(&git, &repo, &["rev-parse", "refs/remotes/origin/main"]), make(&git, &origin, &["rev-parse", "main"]));
     let tip = BranchTip { name: "security/auto-clean".to_string(), commit: make(&git, &origin, &["rev-parse", "security/auto-clean"]) };
     assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, &tip));
