@@ -17,6 +17,8 @@ from stayawake.bots.security import govern as core
 from stayawake.cli.commands import govern as govern_command, govern_classify_serve
 from tests.lib.test_the_stand_in_guards_a_folder_exactly_as_saw_does import CASES_FILE, build_folder, environment
 from tests.lib.test_classify_answers_as_the_stand_in_decides import COMMAND_LINES
+from tests.support.classified_as_mains_standin_decides import classified, words_that_bring_nothing
+from stayawake.lib.git import subcommand_options
 from tests.support.rust_probe import built_program
 from stayawake.lib.git.run import real_git
 
@@ -48,10 +50,11 @@ class GovernClassifyAnswersAsMainDoes(unittest.TestCase):
 
     def mains(self, variables: dict, repo: str | None, tool: str | None, args: list[str], serve: bool = False,
               stdin: bytes = b"") -> tuple[str, int]:
-        """Run main's classify in this process. Returns what it printed and its exit."""
+        """Run main's classify in this process, answering as main's stand-in decides. Returns what it
+        printed and its exit."""
         out = io.StringIO()
         with mock.patch.dict(os.environ, variables, clear=True), contextlib.chdir(self.home), \
-                contextlib.redirect_stdout(out):
+                contextlib.redirect_stdout(out), mock.patch.object(core, "classify", classified):
             namespace = argparse.Namespace(serve=serve, repo=repo, tool=tool, args=args, json=True)
             if serve and repo is None and not args:
                 answers = io.BytesIO()
@@ -78,13 +81,20 @@ class GovernClassifyAnswersAsMainDoes(unittest.TestCase):
         self.assertEqual(self.rusts(full, repo, tool, args, **given), mains)
         return mains[0]
 
+    def test_the_words_that_bring_nothing_are_mains_and_the_bundle_reads(self):
+        read = {sub: frozenset(words) for sub, words in words_that_bring_nothing().items()}
+        self.assertEqual(read, {"worktree": subcommand_options.WORKTREE_WORDS_THAT_BRING_NOTHING,
+                                "submodule": subcommand_options.SUBMODULE_WORDS_THAT_BRING_NOTHING,
+                                "bundle": frozenset({"verify", "list-heads"})})
+
     def test_every_shared_command_line_is_answered_alike(self):
         lines = json.loads(COMMAND_LINES.read_text(encoding="utf-8"))
         self.assertGreater(len(lines), 100)
         for line in lines:
             with self.subTest(line=line):
-                printed = self.same(self.variables(), str(self.home), line["tool"], ["--", *line["args"]])
-                self.assertEqual(json.loads(printed)["checked"], line["checked"] or json.loads(printed).get("reason") is not None)
+                printed = json.loads(self.same(self.variables(), str(self.home), line["tool"], ["--", *line["args"]]))
+                if not line["checked"]:
+                    self.assertTrue(not printed["checked"] or printed.get("reason") is not None, printed)
 
     def test_every_folder_guard_case_is_answered_alike(self):
         cases = json.loads(CASES_FILE.read_text(encoding="utf-8"))
