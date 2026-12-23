@@ -10,7 +10,7 @@ const ERROR: &str = "ERROR";
 /// Write the line for a finished target: its place, its verdict, its name and its findings. Takes
 /// how many targets are done, how many there are and the result. Returns the line.
 pub fn finished_target_line(done: usize, total: usize, result: &ScanResult) -> String {
-    finished_line(done, total, &verdict_tag(result), &result.target, &findings_detail(result))
+    finished_line(done, total, &verdict_tag(result), &result.target.as_replaced_str(), &findings_detail(result))
 }
 
 /// Write the line for a target whose scan stopped: its place, the error tag, its name and why it

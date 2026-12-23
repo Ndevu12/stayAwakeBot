@@ -5,12 +5,11 @@ use std::sync::LazyLock;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use crate::dependencies::purl::ResolvedDependency;
 use crate::lines::split_lines;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
-use super::{ResolveError, Resolver};
+use super::{ResolveError, Resolved, Resolver};
 
 static LOCKED_GEM: LazyLock<Result<Pattern, PatternError>> =
     LazyLock::new(|| Pattern::new(r"^ {4}(?P<name>[A-Za-z0-9._-]+) \((?P<version>[0-9][^)]*)\)$"));
@@ -31,7 +30,7 @@ impl Resolver for RubyGemsResolver {
         &["Gemfile"]
     }
 
-    fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError> {
+    fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| (base == "Gemfile.lock").then_some(gemfile_lock_gems as LockfileReader))
     }
 }
