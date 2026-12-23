@@ -116,6 +116,21 @@ def user_text(path: str, line: str, before: str = "") -> str:
     return " ".join(match.group(2) for match in STRING.finditer(line) if " " in match.group(2))
 
 
+def rules_broken(path: str, line: str, before: str = "") -> list[tuple[str, str]]:
+    """Name each rule one line of a file breaks, with the words that break it, given the line before it."""
+    if CODE.match(path) and not DETECTION_DATA.match(line) and names_a_campaign(line):
+        return [("names a campaign, in code or a comment", line.strip())]
+    text = user_text(path, line, before)
+    if not text:
+        return []
+    broken = [("names a campaign", text.strip())] if names_a_campaign(text) else []
+    if path.startswith("crates/") and "/tests/" not in path and is_mains_wording(text):
+        return broken
+    operator_text = not CODE.match(path) and not path.startswith("tests/")
+    return broken + [(name, text.strip()) for name, rule in RULES
+                     if rule.search(text) and (operator_text or not name.startswith("exit code"))]
+
+
 def main(diff_path: str) -> int:
     raws = open(diff_path, encoding="utf-8", errors="replace").read().splitlines(keepends=True)
     if not any(raw.startswith("+++ b/") for raw in raws):
@@ -131,25 +146,9 @@ def main(diff_path: str) -> int:
         if path != "PR-TEXT.md" and not USER_FACING.match(path):
             continue
         checked += 1
-        line = raw[1:].rstrip("\n")
-        if CODE.match(path) and not DETECTION_DATA.match(line) and names_a_campaign(line):
+        for name, text in rules_broken(path, raw[1:].rstrip("\n"), added):
             broken += 1
-            print(f"{path}: [names a campaign, in code or a comment] {line.strip()[:160]}")
-            continue
-        text = user_text(path, line, added)
-        if text and names_a_campaign(text):
-            broken += 1
-            print(f"{path}: [names a campaign] {text.strip()[:160]}")
-        operator_text = not CODE.match(path) and not path.startswith("tests/")
-        copied = path.startswith("crates/") and "/tests/" not in path and is_mains_wording(text)
-        for name, rule in RULES:
-            if copied:
-                break
-            if name.startswith("exit code") and not operator_text:
-                continue
-            if text and rule.search(text):
-                broken += 1
-                print(f"{path}: [{name}] {text.strip()[:160]}")
+            print(f"{path}: [{name}] {text[:160]}")
     print(f"{checked} line(s) checked; {broken} break a rule")
     if not checked:
         print("NOTHING WAS CHECKED: no added line under a user-facing path. This is not a pass.")

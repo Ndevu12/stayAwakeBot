@@ -27,6 +27,8 @@ pub fn verdict_tag(result: &ScanResult) -> String {
         "SUSPECT"
     } else if result.has_error() {
         ERROR
+    } else if result.residue() {
+        "RESIDUE"
     } else {
         "clean"
     };
