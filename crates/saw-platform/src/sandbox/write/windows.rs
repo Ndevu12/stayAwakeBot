@@ -4,6 +4,7 @@ mod entries;
 mod held;
 mod one_volume;
 mod ownership;
+mod run_entries;
 mod trusted_links;
 
 use std::ffi::OsStr;
