@@ -152,11 +152,12 @@ fn a_config_that_leaves_out_tracked_content_says_so_and_is_not_recorded_clean() 
 #[test]
 fn a_repository_read_in_full_is_recorded_clean_with_no_note() {
     let shelf = Shelf::new("tracked-clean", "cache");
-    let repo = repository(&shelf.isolated);
+    let isolated: &Isolated = &shelf.isolated;
+    let repo = repository(isolated);
     fs::create_dir_all(repo.join("node_modules/kit")).unwrap();
     fs::write(repo.join("node_modules/kit/index.js"), "module.exports = 3;\n").unwrap();
-    committed(&shelf.isolated, &repo, &[(".gitignore", "node_modules/\n"), ("dist/index.js", "module.exports = 2;\n")], "bundle");
-    let judged = scanned(&shelf.isolated, &repo);
+    committed(isolated, &repo, &[(".gitignore", "node_modules/\n"), ("dist/index.js", "module.exports = 2;\n")], "bundle");
+    let judged = scanned(isolated, &repo);
     assert_eq!(judged.outcome(), Outcome::Clean);
     assert!(!notes(&judged).iter().any(|note| note == LEFT_OUT_NOTE), "{:?}", notes(&judged));
     let done = shelf.remember_clean(TreesRecord::ScanCache, &repo, &shelf.key('c'), &judged);
