@@ -43,33 +43,40 @@ pub(crate) fn remote_scope(named: &NamedOnLine<'_>, accounts: &GithubAccounts) -
     parts.join("; ")
 }
 
+/// The repositories a remote run acts on.
+pub(crate) struct Resolved {
+    /// Their `owner/name`, sorted, each once.
+    pub slugs: Vec<String>,
+    /// Whether every listing was read to its end.
+    pub complete: bool,
+}
+
 /// Resolve the repositories a remote run scans, each listing that fails named on the error stream.
-/// Gives their `owner/name` sorted, each once.
-pub(crate) fn resolved_repositories(named: &NamedOnLine<'_>, accounts: &GithubAccounts, sign_in: &SignIn, fetch: Fetch<'_>, err: &mut dyn Write) -> io::Result<Vec<String>> {
+pub(crate) fn resolved_repositories(named: &NamedOnLine<'_>, accounts: &GithubAccounts, sign_in: &SignIn, fetch: Fetch<'_>, err: &mut dyn Write) -> io::Result<Resolved> {
     let token = sign_in.token.as_deref().filter(|token| !token.is_empty());
     let included = Included { forks: accounts.include_forks, archived: accounts.include_archived };
-    let mut resolved: Vec<String> = Vec::new();
+    let (mut resolved, mut complete) = (Vec::new(), true);
     let (users, orgs) = if named.any() { (named.users, named.orgs) } else { (accounts.users.as_slice(), accounts.orgs.as_slice()) };
     resolved.extend(named.slugs.iter().cloned());
     let accounts_named = users.iter().map(|user| Account::User(user)).chain(orgs.iter().map(|org| Account::Organization(org)));
     for account in accounts_named {
-        take(account_repositories(fetch, account, token, included), &mut resolved, err)?;
+        complete &= take(account_repositories(fetch, account, token, included), &mut resolved, err)?;
     }
     if !named.any() && resolved.is_empty() && token.is_some() {
         let own = match sign_in.source {
             Some(TokenSource::GithubApp) => installation_repositories(fetch, token, included.archived),
             _ => own_repositories(fetch, token, included),
         };
-        take(own, &mut resolved, err)?;
+        complete &= take(own, &mut resolved, err)?;
     }
-    Ok(resolved.into_iter().collect::<BTreeSet<String>>().into_iter().collect())
+    Ok(Resolved { slugs: resolved.into_iter().collect::<BTreeSet<String>>().into_iter().collect(), complete })
 }
 
-/// Keep a listing's repositories and name its failure on the error stream.
-fn take(listing: Listing, resolved: &mut Vec<String>, err: &mut dyn Write) -> io::Result<()> {
+/// Keep a listing's repositories and name its failure on the error stream, telling whether it was whole.
+fn take(listing: Listing, resolved: &mut Vec<String>, err: &mut dyn Write) -> io::Result<bool> {
     if let Some(failure) = &listing.failure {
         writeln!(err, "{}", failure_line(failure))?;
     }
     resolved.extend(listing.slugs);
-    Ok(())
+    Ok(listing.failure.is_none())
 }

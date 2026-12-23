@@ -20,6 +20,7 @@ use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{Fetch, NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 use support::kept::Home;
+use support::loader_sample::payload;
 use support::{run_in, Output};
 
 const SAW: &str = env!("CARGO_BIN_EXE_saw");
@@ -65,6 +66,28 @@ fn a_branch_of_your_own_named_like_a_fix_branch_is_kept_with_the_command_that_de
     assert!(done.success() && done.said().contains(&line), "{}", done.said());
     assert_eq!(branches(&home, &repo), ["feature", "main", "security/auto-clean-rules"]);
     assert!(discard(&home, &repo, &["--branch"]).said().contains(": nothing discarded; kept local security/auto-clean-rules"));
+}
+
+#[test]
+fn a_branch_with_a_very_long_name_gets_a_fix_branch_that_a_discard_finds() {
+    for (mark, at_the_cut) in ["dot.2026", "dash-more", "under_more"].iter().enumerate() {
+        let home = Home::new(Isolated::new(&format!("discard-long-name-{mark}")).unwrap());
+        let repo = home.repository("project");
+        let kept = at_the_cut.find(['.', '-', '_']).unwrap();
+        let base = format!("release/{}{at_the_cut}", "x".repeat(51 - kept));
+        home.real(&repo, &["switch", "-q", "-c", &base]);
+        std::fs::create_dir_all(repo.join("lib")).unwrap();
+        std::fs::write(repo.join("lib/born.js"), "module.exports = 1;\n").unwrap();
+        home.real(&repo, &["add", "-A"]);
+        home.real(&repo, &["commit", "-q", "-m", "a clean file"]);
+        std::fs::write(repo.join("lib/born.js"), payload()).unwrap();
+        home.real(&repo, &["commit", "-q", "-a", "-m", "a payload"]);
+        let fixed = run_in(Path::new(SAW), &["fix", ".", "--branch", &base], &repo, &home.variables());
+        let named = format!("security/auto-clean-release-{}{}", "x".repeat(51 - kept), &at_the_cut[..kept]);
+        assert_eq!(branches(&home, &repo), ["main", &base, &named], "{}", fixed.said());
+        let done = discard(&home, &repo, &["--branch"]);
+        assert!(done.said().contains(&format!("discarded local {named}\n")), "{}", done.said());
+    }
 }
 
 #[test]

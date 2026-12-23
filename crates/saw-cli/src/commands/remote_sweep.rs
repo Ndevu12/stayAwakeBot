@@ -54,7 +54,7 @@ impl SweepReach<'_> {
         for line in &self.sign_in.reported {
             writeln!(err, "{line}")?;
         }
-        let slugs = resolved_repositories(named, self.accounts, &self.sign_in, self.fetch, err)?;
+        let slugs = resolved_repositories(named, self.accounts, &self.sign_in, self.fetch, err)?.slugs;
         let token = self.sign_in.token.clone();
         if let Some(refusal) = refusal(token.as_deref()) {
             writeln!(err, "{refusal}")?;

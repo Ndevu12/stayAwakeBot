@@ -114,6 +114,14 @@ impl Plan<'_> {
         self.refusal(display, Reason::with(cause, detail, ""), "", Vec::new())
     }
 
+    /// Leave a path to be taken out whole where it would have been repaired in place.
+    pub fn goes_whole(&mut self, path: &SurrogateText) {
+        self.clean.remove(path);
+        self.clean_holders.remove(path);
+        self.cleaned_head.remove(path);
+        self.repair_under.remove(path);
+    }
+
     /// Every path any step takes out, repairs, puts back or purges.
     pub fn every_planned_path(&self) -> BTreeSet<SurrogateText> {
         let mut paths: BTreeSet<SurrogateText> = self.infected.iter().flat_map(|(_, paths)| paths.iter().cloned()).collect();
