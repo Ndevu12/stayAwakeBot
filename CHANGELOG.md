@@ -215,6 +215,8 @@ reader, not the mechanism or the weakness it closed.
   the folder saw scans.
 - When `saw scan --deadline` stops a target part way, the target is judged on what the scan had
   already found, beside the deadline error, so a finding made before the cut is no longer dropped.
+- `saw fix amend` on the Rust build repairs a settings file when a copy of it lies elsewhere in the history, and names the
+  copy for you to review. It refused before.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
 - The live-code check reports a running process it could not examine on its own and still checks
   every other process, and it finds a program gone from disk that runs with no arguments or hides them.

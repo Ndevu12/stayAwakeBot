@@ -7,6 +7,7 @@ mod amend_repository;
 use std::collections::BTreeSet;
 
 use amend_repository::{Repository, autorun_line, named, task_file};
+use saw_model::fix_report::cause::Cause;
 
 /// Settings with `lines` among others that run nothing.
 fn settings_file(lines: &str) -> String {
@@ -105,8 +106,8 @@ fn settings_moved_unchanged_after_the_merge_are_still_named() {
     repository.write(&[(MOVED, &settings_file(&autorun_line()))]);
     repository.git(&["rm", "-q", SETTINGS]);
     repository.commit("moved", &[]);
-    let refusal = format!("{:?}", repository.outcome().err().unwrap().reasons);
-    assert!(refusal.contains(MOVED), "{refusal}");
+    let ready = repository.rewritten();
+    assert!(ready.leading_reasons.iter().any(|reason| reason.cause == Cause::SameContentRemains && reason.detail == format!("{MOVED} on main")));
 }
 
 #[test]
