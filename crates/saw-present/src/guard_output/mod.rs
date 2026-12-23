@@ -33,6 +33,9 @@ impl Painter {
     }
 }
 
+/// What to do about a release that could not be read.
+pub const RELEASE_UNREAD: &str = "GitHub's release list could not be read. Check your connection or run `gh auth login`, then run this again.";
+
 /// Name one or several repositories.
 pub fn plural(count: usize) -> &'static str {
     if count == 1 { "repository" } else { "repositories" }
