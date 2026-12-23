@@ -20,7 +20,7 @@ use crate::git_dir_pointers::may_be_a_git_directory;
 
 pub use crate::command_typing::Environment;
 pub use fingerprint::Fingerprint;
-pub use local_transport::{reached_here, ReachedHere, RepositoryHere};
+pub use local_transport::{reached_here, Reach, ReachedHere, RepositoryHere};
 pub use overrides::{turns_local_transport_off, with_local_transport_off};
 pub use paths::{belongs_to_this_user, no_hooks_folder};
 pub use pin::{Held, Judged, Judgement, Pin, Place};

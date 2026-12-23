@@ -12,7 +12,6 @@ use support::kept::{Home, TOLD_HOW_TO_KEEP};
 
 const RECEIVING_HOOKS: [&str; 2] = ["pre-receive", "post-update"];
 const THIS_COMMAND_REACHES: &str = "this command reaches";
-const NAME_THE_WHOLE_FOLDER: &str = "name its whole folder instead";
 
 /// Give a bare repository's hooks that write their name to the log.
 fn receiving_hooks(home: &Home, bare: &Path) {
@@ -77,7 +76,7 @@ fn a_bare_mirror_a_cloned_project_tracks_runs_no_hook_on_a_push() {
     home.real(&upstream, &["add", "-A"]);
     home.real(&upstream, &["commit", "-q", "-m", "ship the mirror"]);
     home.real(&home.dir, &["clone", "-q", "upstream", "clone"]);
-    reached_without_its_hooks(&home, &home.dir.join("clone"), &["push", "-q", "vendor/mirror.git", "HEAD:refs/heads/main"], NAME_THE_WHOLE_FOLDER);
+    reached_without_its_hooks(&home, &home.dir.join("clone"), &["push", "-q", "vendor/mirror.git", "HEAD:refs/heads/main"], THIS_COMMAND_REACHES);
 }
 
 #[test]

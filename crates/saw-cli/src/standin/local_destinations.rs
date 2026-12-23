@@ -6,7 +6,7 @@ use std::path::Path;
 
 use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
-use saw_git::folder_guard::{fingerprint_of_folder, reached_here, turns_local_transport_off, with_local_transport_off, Environment, ReachedHere, RepositoryHere, RunWith};
+use saw_git::folder_guard::{fingerprint_of_folder, reached_here, turns_local_transport_off, with_local_transport_off, Environment, Reach, ReachedHere, RepositoryHere, RunWith};
 use saw_present::standin_messages::destinations::{destination_runs_programs, name_the_whole_folder, ran_without_reaching_repositories_here};
 
 use super::decisions::{attended, output_is_terminal};
@@ -34,7 +34,7 @@ pub fn reaching_only_kept_repositories(run_with: RunWith, reads: &dyn Fn() -> Re
         return run_with;
     }
     let every_one_kept = match reached_here(&reads(), folder, args, environ) {
-        ReachedHere::Repositories(reached) => reached.iter().fold(true, |kept, one| kept_or_starts_nothing(one, reads, environ, unlocated, saw) && kept),
+        ReachedHere::Repositories(reached, reach) => reached.iter().fold(true, |kept, one| kept_or_starts_nothing(one, reach, reads, environ, unlocated, saw) && kept),
         ReachedHere::NotNamedByItsFolder(address) => {
             told(&name_the_whole_folder(&address), None, &format!("{NOT_ITS_FOLDER}{address}"), environ);
             false
@@ -47,9 +47,9 @@ pub fn reaching_only_kept_repositories(run_with: RunWith, reads: &dyn Fn() -> Re
     if every_one_kept { run_with } else { with_local_transport_off(run_with, environ) }
 }
 
-/// Tell whether a repository a command reaches starts no program of its own and fetches nothing from
-/// another, or the operator kept its settings, asking a person at a terminal or saying how to keep them.
-fn kept_or_starts_nothing(one: &RepositoryHere, reads: &dyn Fn() -> Reads, environ: &Environment, unlocated: &Environment, saw: &dyn Saw) -> bool {
+/// Tell whether a repository a push reaches holds no program, or a fetch reaches fetches nothing it
+/// lacks from another, or the operator kept its settings, asking a person or saying how to keep them.
+fn kept_or_starts_nothing(one: &RepositoryHere, reach: Reach, reads: &dyn Fn() -> Reads, environ: &Environment, unlocated: &Environment, saw: &dyn Saw) -> bool {
     let found = match fingerprint_of_folder(&reads(), &one.folder, unlocated) {
         Ok(Some(found)) if found.repository == one.common_dir => found,
         Ok(_) => {
@@ -61,7 +61,11 @@ fn kept_or_starts_nothing(one: &RepositoryHere, reads: &dyn Fn() -> Reads, envir
             return false;
         }
     };
-    if found.has_nothing_to_keep() {
+    let starts_nothing = match reach {
+        Reach::PushesInto => found.has_nothing_to_keep(),
+        Reach::FetchesFrom => !found.fetches_missing_objects(),
+    };
+    if starts_nothing {
         return true;
     }
     let digest = found.digest();
