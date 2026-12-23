@@ -241,6 +241,23 @@ fn a_run_folder_is_removed_only_when_no_run_holds_its_lock_and_this_machine_made
 }
 
 #[test]
+fn a_start_opens_a_few_of_many_run_folders_and_later_starts_reach_the_rest() {
+    let sandbox = Isolated::new("many-gone-runs").unwrap();
+    let disk = sandbox.folder("cache/saw/scratch").unwrap();
+    let uid = saw_platform::account::user_id();
+    for count in 0..disk_runs::MOST_OPENED + 10 {
+        run_folder(&disk, &format!("old-{count}"), &record(100, uid, "machine-a"), false);
+    }
+    run_folder(&disk, "dead", &record(100, uid, "machine-a"), true);
+    let starts = (1..500).find(|_| swept(&disk, uid) == ["dead"]);
+    assert!(starts.is_some() && fs::read_dir(&disk).unwrap().count() == disk_runs::MOST_OPENED + 10);
+    for count in 0..disk_runs::MOST_OPENED + 10 {
+        run_folder(&disk, &format!("ended-{count}"), &record(100, uid, "machine-a"), true);
+    }
+    assert!((1..=disk_runs::MOST_OPENED).contains(&swept(&disk, uid).len()));
+}
+
+#[test]
 fn a_gone_runs_folder_is_removed_without_touching_what_a_link_in_it_names() {
     let sandbox = Isolated::new("gone-run-link").unwrap();
     let disk = sandbox.folder("cache/saw/scratch").unwrap();

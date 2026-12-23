@@ -22,6 +22,8 @@ pub const LOCK_FILE: &str = "run.lock";
 /// How old an unmarked run folder is before a sweep removes it.
 const REMNANT_IS_LEFT: Duration = Duration::from_secs(60 * 60);
 const MOST_RECORD_BYTES: u64 = 4096;
+/// How many run folders one sweep opens.
+pub const MOST_OPENED: usize = 64;
 /// The local file systems whose locks every process on the machine sees: ext2/3/4, xfs, btrfs, f2fs, zfs and tmpfs.
 pub const FILE_SYSTEMS_WITH_SEEN_LOCKS: [u32; 6] = [0xEF53, 0x5846_5342, 0x9123_683E, 0xF2F5_2010, 0x2FC1_2FC1, 0x0102_1994];
 
@@ -119,6 +121,16 @@ fn is_a_run_folder(name: &OsStr) -> bool {
     name.to_str().is_some_and(|text| text.starts_with(ROOT_PREFIX))
 }
 
+/// Give the run folders one sweep opens: all of a few, and of many a stretch that starts anywhere.
+fn some_of(mut names: Vec<OsString>) -> Vec<OsString> {
+    if names.len() > MOST_OPENED {
+        let start = super::random_number() % names.len() as u64;
+        names.rotate_left(start as usize);
+        names.truncate(MOST_OPENED);
+    }
+    names
+}
+
 /// Tell whether an entry of a run folder is its record or its lock file.
 pub(super) fn is_a_marker(name: &OsStr) -> bool {
     name == RECORD || name == LOCK_FILE
@@ -182,7 +194,7 @@ impl GoneRunSweep {
         }
         let (Ok(device), Ok(names)) = (disk.device(), disk.names()) else { return Vec::new() };
         let mut removed = Vec::new();
-        for name in names.into_iter().filter(|name| is_a_run_folder(name)) {
+        for name in some_of(names.into_iter().filter(|name| is_a_run_folder(name)).collect()) {
             let Ok(run) = disk.hold_child(&name) else { continue };
             let made_by_saw = ends_in_made_up_letters(&name) && run.is_open_to_its_owner_only().unwrap_or(false);
             if !made_by_saw || !run.owned_alone_by(self.uid).unwrap_or(false) {

@@ -71,11 +71,15 @@ pub fn temp_folder(env: &Environment) -> PathBuf {
 const NAME_LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
 const NAME_LENGTH: usize = 8;
 
-fn random_name() -> String {
+fn random_number() -> u64 {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let mut hasher = RandomState::new().build_hasher();
     hasher.write_u64(COUNTER.fetch_add(1, Ordering::Relaxed));
-    let mut bits = hasher.finish();
+    hasher.finish()
+}
+
+fn random_name() -> String {
+    let mut bits = random_number();
     (0..NAME_LENGTH).map(|_| {
         let c = NAME_LETTERS[(bits % NAME_LETTERS.len() as u64) as usize] as char;
         bits /= NAME_LETTERS.len() as u64;
