@@ -4,7 +4,7 @@ mod remote;
 mod run;
 mod services;
 
-pub use remote::{Discarded, discard_remote};
+pub use remote::discard_remote;
 pub use run::run;
 pub use services::pull_request_outcome;
 pub(crate) use services::branch_outcome;

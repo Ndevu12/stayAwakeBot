@@ -64,7 +64,6 @@ impl SweepReach<'_> {
         }
         if slugs.is_empty() && complete {
             writeln!(err, "{NONE_RESOLVED}")?;
-            return Ok(None);
         }
         Ok(Some(SweepTargets { slugs, complete, token, source: self.sign_in.source.map(|source| source.as_str().to_string()) }))
     }

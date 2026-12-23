@@ -61,6 +61,8 @@ def _served(work: Path, case: dict) -> dict:
 DEFAULT_BRANCH = [200, json.dumps({"default_branch": "main"})]
 SAWS_COMMIT = [200, json.dumps({"total_commits": 1, "commits": [
     {"parents": [{"sha": "b"}], "commit": {role: {"name": "StayAwakeBot Security", "email": "security-bot@stayawake.local"} for role in ("author", "committer")}}]})]
+# What the Rust says of a pull request GitHub did not close. main leaves it out.
+NOT_CLOSED = "; failed to close #8 (network/SSL or token scope)"
 ONLY_THE_RUST_ASKS = (DEFAULT_BRANCH, SAWS_COMMIT)
 
 
@@ -188,4 +190,6 @@ class RemoteSweepAsMains(ProbeCase):
                 asked = [path for _, path, _ in rust["requests"] if "/compare/" in path or path == "/repos/your-org/one"]
                 self.assertEqual(len(asked), sum(answer in ONLY_THE_RUST_ASKS for answer in case["answers"]))
                 rust["requests"] = [[method, path, _body(body)] for method, path, body in rust["requests"] if path not in asked]
+                rust["outcomes"] = [outcome.replace(NOT_CLOSED, "") for outcome in rust["outcomes"]]
+                rust["said"] = rust["said"].replace(NOT_CLOSED, "")
                 self.assertEqual(rust, _main_sweep(case))

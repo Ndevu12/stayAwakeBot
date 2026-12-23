@@ -7,30 +7,26 @@ use saw_act::fix::kept_on_github_for;
 use saw_act::pull_request::close_fix_pull_requests;
 use saw_git::remote::GithubCloner;
 use saw_model::fix_branch::{FIX_BRANCH, names_a_fix_branch};
+use saw_model::fix_report::discarded::{DiscardOutcome, Discarded, every_branch_settled};
 use saw_model::fix_report::kept_branch::{KeptBranch, Place};
 use saw_present::fix_report::discard_line::{DiscardDone, discard_line};
 
 use crate::commands::remote_sweep::{SweepReach, SweepTargets, repositories_word};
 use crate::commands::remote_targets::{LIST_UNREAD, NamedOnLine, remote_scope};
 
-/// What became of each repository of a discard, and whether the run was given every repository.
-pub struct Discarded {
-    pub outcomes: Vec<String>,
-    pub complete: bool,
-}
-
 /// Discard what `saw fix` left on each GitHub repository the sweep resolves, one line per repository.
 pub fn discard_remote(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, branch: bool, pr: bool, err: &mut dyn Write) -> io::Result<Discarded> {
-    let Some(targets) = reach.targets(named, err)? else { return Ok(Discarded { outcomes: Vec::new(), complete: true }) };
+    let Some(targets) = reach.targets(named, err)? else { return Ok(Discarded::nothing(false)) };
     let outcomes = if targets.slugs.is_empty() { Vec::new() } else { discard_each(reach, named, &targets, (branch, pr), err)? };
     if !targets.complete {
         writeln!(err, "{LIST_UNREAD}")?;
     }
-    Ok(Discarded { outcomes, complete: targets.complete })
+    let complete = targets.complete && outcomes.iter().all(|outcome| outcome.complete);
+    Ok(Discarded { outcomes, complete })
 }
 
 /// Discard on each repository a sweep resolved.
-fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &SweepTargets, (branch, pr): (bool, bool), err: &mut dyn Write) -> io::Result<Vec<String>> {
+fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &SweepTargets, (branch, pr): (bool, bool), err: &mut dyn Write) -> io::Result<Vec<DiscardOutcome>> {
     let count = targets.slugs.len();
     writeln!(err, "Discarding across {count} GitHub {} ({})…", repositories_word(count), remote_scope(named, reach.accounts))?;
     let mut outcomes = Vec::new();
@@ -39,7 +35,7 @@ fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &Sweep
         let (token, refusal) = reach.acting_token(targets, slug);
         let mut parts = Vec::new();
         if let Some(refusal) = refusal {
-            parts.push(refusal);
+            parts.push(DiscardOutcome::unfinished(refusal));
         } else {
             let cloner = reach.cloner(token.as_deref());
             if branch {
@@ -50,16 +46,16 @@ fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &Sweep
                 parts.push(close_fix_pull_requests(reach.fetch, slug, heads.as_deref(), token.as_deref()));
             }
         }
-        let outcome = parts.join("  ·  ");
-        writeln!(err, "      → {outcome}")?;
+        let outcome = DiscardOutcome::joined(&parts);
+        writeln!(err, "      → {}", outcome.line)?;
         outcomes.push(outcome);
     }
     Ok(outcomes)
 }
 
 /// Delete a GitHub repository's fix branches, keeping each that holds a commit of the operator's, and say what became of them.
-fn remote_branches_discarded(cloner: &GithubCloner<'_>, reach: &SweepReach<'_>, slug: &str, token: Option<&str>) -> String {
-    let Some(branches) = cloner.branch_tips(slug, "") else { return format!("{slug}: FAILED to list remote branches") };
+fn remote_branches_discarded(cloner: &GithubCloner<'_>, reach: &SweepReach<'_>, slug: &str, token: Option<&str>) -> DiscardOutcome {
+    let Some(branches) = cloner.branch_tips(slug, "") else { return DiscardOutcome::unfinished(format!("{slug}: FAILED to list remote branches")) };
     let (mut deleted, mut failed, mut kept) = (Vec::new(), Vec::new(), Vec::new());
     for tip in branches.iter().filter(|tip| names_a_fix_branch(&tip.name)) {
         let (name, shown) = (tip.name.clone(), format!("remote {}", tip.name));
@@ -69,5 +65,6 @@ fn remote_branches_discarded(cloner: &GithubCloner<'_>, reach: &SweepReach<'_>, 
             None => failed.push(shown),
         }
     }
-    discard_line(slug, &DiscardDone { folder: "", deleted: &deleted, failed: &failed, kept: &kept, origin_unchecked: false, never_pushed: false })
+    let done = DiscardDone { folder: "", deleted: &deleted, failed: &failed, kept: &kept, origin_unchecked: false, never_pushed: false };
+    DiscardOutcome { line: discard_line(slug, &done), complete: every_branch_settled(&failed, &kept) }
 }
