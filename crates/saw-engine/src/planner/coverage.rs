@@ -6,10 +6,13 @@ use super::{LocalPlanner, PlannedTarget};
 use crate::policy::Coverage;
 
 impl LocalPlanner<'_> {
-    /// Decide what the reading of a target covers: by what git says a repository holds, else by
-    /// the folder names.
+    /// Decide what the reading of a target covers: everything in a copy of a commit, what git says
+    /// a repository holds, else by the folder names.
     pub fn coverage_of(&self, planned: &PlannedTarget) -> Coverage {
-        if !planned.is_repo() || planned.stands_for.is_some() {
+        if planned.stands_for.is_some() {
+            return Coverage::of_a_commit(&self.options);
+        }
+        if !planned.is_repo() {
             return Coverage::by_name(&self.options);
         }
         Coverage::by_git_answer(&self.options, tracked_content(self.git, self.pass, &planned.root))
