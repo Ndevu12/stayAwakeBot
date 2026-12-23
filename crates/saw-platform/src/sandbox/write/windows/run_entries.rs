@@ -30,7 +30,7 @@ impl Folder {
         super::held::hold(&self.path.join(name))
     }
 
-    /// Create a new file in this folder by its name, refusing an entry already there; while it is open, others may read and write it but not delete it.
+    /// Create a new file in this folder by its name, refusing an entry already there, and open it to others for reading and writing, not deleting.
     pub fn create_file(&self, name: &OsStr, _mode: u32) -> io::Result<File> {
         one_entry(name)?;
         OpenOptions::new().read(true).write(true).create_new(true).share_mode(OTHERS_MAY_READ_AND_WRITE).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(self.path.join(name))
