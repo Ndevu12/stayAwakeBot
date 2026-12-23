@@ -101,7 +101,7 @@ impl<'a> LocalTarget<'a> {
         LocalTarget { held_in_git: of.held_in_git.clone(), git_before_disk: true, ..self }
     }
 
-    /// Read the folder as the disk shows it, no file from git.
+    /// Read every file from the disk, none from git.
     pub fn as_the_disk_shows_it(self) -> LocalTarget<'a> {
         LocalTarget { held_in_git: OnceCell::from(Rc::default()), ..self }
     }
