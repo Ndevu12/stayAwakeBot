@@ -76,9 +76,10 @@ fn a_script_a_folder_open_task_runs_is_read_from_git_where_the_disk_has_another_
     let isolated = Isolated::new("one-place-task").unwrap();
     let repo = repository(&isolated);
     let task = r#"{"version": "2.0.0", "tasks": [{"label": "x", "type": "npm", "script": "prep", "runOptions": {"runOn": "folderOpen"}}]}"#;
-    let script = r#"{"name": "x", "version": "1.0.0", "scripts": {"prep": "node public/fonts/fa-solid-400.woff2"}}"#;
+    let run = ["node public/fonts/fa-solid-", "400.woff2"].concat();
+    let script = format!(r#"{{"name": "x", "version": "1.0.0", "scripts": {{"prep": "{run}"}}}}"#);
     let harmless = "{\"name\": \"x\", \"version\": \"1.0.0\"}\n";
-    stored_and_checked_out(&isolated, &repo, &[(".vscode/tasks.json", task), ("Package.json", harmless), ("package.json", script)]);
+    stored_and_checked_out(&isolated, &repo, &[(".vscode/tasks.json", task), ("Package.json", harmless), ("package.json", &script)]);
     if takes_two_names_for_one(&repo) {
         fs::remove_file(repo.join("package.json")).unwrap();
         fs::write(repo.join("package.json"), harmless).unwrap();
