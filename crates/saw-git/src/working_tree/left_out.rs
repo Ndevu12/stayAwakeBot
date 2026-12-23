@@ -12,7 +12,7 @@ use saw_utils::encodings::surrogate_escape::encoded;
 use super::conversion::{EXECUTABLE, SYMLINK, is_executable};
 use super::listings::{Listing, entries, recorded_stats};
 use crate::Git;
-use crate::calls::{CONFIG_SPARSE_CHECKOUT, LS_FILES_STAGE, LS_FILES_STAGE_DEBUG};
+use crate::calls::{CONFIG_SPARSE_CHECKOUT, LS_FILES_STAGE, LS_FILES_STAGE_DEBUG, SPARSE_CHECKOUT_WANTED};
 use crate::history::object_hash::names_blob;
 use crate::repository_queries::RepositoryQueries;
 
@@ -38,11 +38,20 @@ pub fn left_out(git: &Git, worktree: &Path) -> Option<LeftOut> {
     Some(found.map(|(path, (mode, object, _))| (path, (mode, object))).collect())
 }
 
-/// List the files a sparse checkout leaves out of a folder: none where the checkout is not sparse or git could not say, as a
-/// marked file is missing there only because someone took it away.
+/// List the files a sparse checkout leaves out of a folder, none where the checkout is not sparse: any other marked file is
+/// missing only because someone took it away. A git older than 2.41 cannot say which files the checkout wants, and every one counts as left out.
 pub fn left_out_by_a_sparse_checkout(git: &Git, worktree: &Path) -> LeftOut {
-    let sparse = RepositoryQueries::new(git, None, worktree).text(CONFIG_SPARSE_CHECKOUT.call()).trim() == "true";
-    if sparse { left_out(git, worktree).unwrap_or_default() } else { LeftOut::new() }
+    let queries = RepositoryQueries::new(git, None, worktree);
+    if queries.text(CONFIG_SPARSE_CHECKOUT.call()).trim() != "true" {
+        return LeftOut::new();
+    }
+    let mut found = left_out(git, worktree).unwrap_or_default();
+    let asked: Vec<u8> = found.keys().flat_map(|path| [path.as_slice(), b"\0"].concat()).collect();
+    let wanted = if asked.is_empty() { None } else { queries.output(SPARSE_CHECKOUT_WANTED.call(), Vec::new(), asked) };
+    for path in wanted.iter().flat_map(|wanted| wanted.split(|byte| *byte == 0)) {
+        found.remove(path);
+    }
+    found
 }
 
 /// The files git's index marks: those it leaves out of the folder, on disk or not, and those it takes as unchanged.

@@ -406,6 +406,8 @@ registered! {
     /// Read whether a repository checks out only part of its files.
     CONFIG_SPARSE_CHECKOUT = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("core.sparseCheckout")])
         .reading_settings().naming_the_commands_repository();
+    /// Name the paths fed to it that a sparse checkout wants in the folder.
+    SPARSE_CHECKOUT_WANTED = untrusted("sparse-checkout", &[Fixed("check-rules"), Fixed("-z")]).fed(Feed::Paths);
     /// List the index's entries with their modes and stages.
     LS_FILES_ENTRIES = untrusted("ls-files", &[Fixed("-s"), Fixed("-z")]).naming_the_commands_repository();
     /// List a repository's own remote, branch, pull and identity settings.

@@ -223,6 +223,24 @@ fn a_file_a_sparse_checkout_leaves_out_stays_out_when_its_staged_payload_goes() 
 }
 
 #[test]
+fn a_missing_file_a_sparse_checkout_wants_is_shown_as_deleted_when_its_staged_payload_goes() {
+    let isolated = Isolated::new("live-staged-wanted").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git);
+    isolated.file("repo/near/s.js", b"clean\n").unwrap();
+    isolated.file("repo/far/a.txt", b"far\n").unwrap();
+    run(&git, &repo, &["add", "-A"]);
+    run(&git, &repo, &["commit", "-qm", "init"]);
+    run(&git, &repo, &["sparse-checkout", "set", "--cone", "near"]);
+    isolated.file("repo/near/s.js", payload().as_bytes()).unwrap();
+    run(&git, &repo, &["add", "near/s.js"]);
+    run(&git, &repo, &["update-index", "--skip-worktree", "near/s.js"]);
+    std::fs::remove_file(repo.join("near/s.js")).unwrap();
+    assert_eq!(cleared(&isolated, &git, &repo, Vec::new()).unstaged, [text("near/s.js")]);
+    assert_eq!(run(&git, &repo, &["status", "--porcelain"]).trim(), "D near/s.js");
+}
+
+#[test]
 fn a_checkout_with_no_commit_keeps_its_installed_tree_and_says_why() {
     let isolated = Isolated::new("live-unborn").unwrap();
     let git = git_in(&isolated);
