@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_model::finding::Finding;
 use saw_model::fix_report::questions::{Answer, DependencyQuestion, Question, TAKE_OUT};
@@ -19,10 +19,10 @@ pub struct DependencyChooser {
     actions: RefCell<BTreeMap<SurrogateText, BTreeMap<String, DependencyAction>>>,
 }
 
-/// Ask the operator whether to take one package out of the manifests under a checkout, yes only on a take-out answer.
-fn said_yes(resolver: Asking<'_>, root: &Path, name: &SurrogateText, versions: &[String], manifests: &[SurrogateText]) -> bool {
+/// Ask the operator whether to take one package out of the manifests, each in the folder that holds it, yes only on a take-out answer.
+fn said_yes(resolver: Asking<'_>, root_of: &dyn Fn(&SurrogateText) -> PathBuf, name: &SurrogateText, versions: &[String], manifests: &[SurrogateText]) -> bool {
     let names = BTreeSet::from([name.clone()]);
-    let proposed = manifests.iter().filter_map(|path| proposed_text(root, path, &names).map(|text| (path.with_surrogates_replaced(), text))).collect();
+    let proposed = manifests.iter().filter_map(|path| proposed_text(&root_of(path), path, &names).map(|text| (path.with_surrogates_replaced(), text))).collect();
     let declared_in = manifests.iter().map(SurrogateText::with_surrogates_replaced).collect();
     let question = DependencyQuestion { name: name.with_surrogates_replaced(), versions: versions.to_vec(), declared_in, proposed };
     matches!(resolver.borrow_mut().resolve(&Question::Dependency(question)), Answer::Dependency(answer) if answer.action == TAKE_OUT)
@@ -30,12 +30,12 @@ fn said_yes(resolver: Asking<'_>, root: &Path, name: &SurrogateText, versions: &
 
 impl DependencyChooser {
     /// Name the packages the operator said to remove among those the findings declare, keeping every package when nobody can be asked.
-    pub fn choose(&self, findings: &[Finding], root: &Path, resolver: Option<Asking<'_>>) -> BTreeSet<SurrogateText> {
+    pub fn choose(&self, findings: &[Finding], root_of: &dyn Fn(&SurrogateText) -> PathBuf, resolver: Option<Asking<'_>>) -> BTreeSet<SurrogateText> {
         let declared = declared_malicious(findings);
         for (name, package) in &declared {
             let asked = self.answers.borrow().contains_key(name);
             if !asked {
-                let yes = resolver.is_some_and(|resolver| said_yes(resolver, root, name, &package.versions, &package.manifests));
+                let yes = resolver.is_some_and(|resolver| said_yes(resolver, root_of, name, &package.versions, &package.manifests));
                 self.answers.borrow_mut().insert(name.clone(), yes);
             }
             let mine = findings.iter().filter(|finding| finding.package_name.as_ref().is_some_and(|named| named == name) && finding.dependency_state.as_deref() == Some(MALICIOUS));

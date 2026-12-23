@@ -123,9 +123,9 @@ fn answer(request: &Value) -> Value {
             Value::list(vec![sorted(&found, &root), sorted(&unreadable, &root)])
         }
         "remove_confirmed" => {
-            let lockfile_root = field("lockfile_root").map(|_| at("lockfile_root"));
+            let lockfile_roots: Vec<_> = field("lockfile_root").map(|_| at("lockfile_root")).into_iter().collect();
             let remove_lockfiles = !matches!(field("remove_lockfiles"), Some(Value::Bool(false)));
-            or_error(installed::remove_confirmed(&root, &keep, remove_lockfiles, lockfile_root.as_deref()), |done| report(&done, &root))
+            or_error(installed::remove_confirmed(&root, &keep, remove_lockfiles, &lockfile_roots), |done| report(&done, &root))
         }
         "remove_generated" => {
             let confirmed: Vec<PathBuf> = texts(field("confirms")).iter().filter_map(path_of_text).map(|path| root.join(path)).collect();
