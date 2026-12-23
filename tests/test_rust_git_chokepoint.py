@@ -12,7 +12,8 @@ from unittest import mock
 from stayawake.lib.git import allowlist, contexts, owned
 import importlib
 from tests.support.operator_config_reads import refused_outside_a_repository
-from tests.support.registered_git_calls import hardened_in_the_rebuild, made_by_main, refused_in_the_rebuild
+from tests.support.registered_git_calls import (hardened_in_the_rebuild, made_by_main,
+                                                reads_the_operators_settings_in_the_rebuild, refused_in_the_rebuild)
 from tests.support.rust_probe import built_example
 
 git_run = importlib.import_module("stayawake.lib.git.run")
@@ -73,6 +74,10 @@ class TheGitChokepointMatchesMain(unittest.TestCase):
             with mock.patch.dict(os.environ, case["inherited"], clear=True):
                 prepared = git_run._prepare(repo, list(case["args"]), case["env"], CONTEXTS[case["context"]],
                                             case["named"])
+                if prepared is not None and reads_the_operators_settings_in_the_rebuild(case["context"], case["args"]):
+                    operator_env = git_run.child_env(CONTEXTS[case["context"]], case["env"], operator_scopes=True,
+                                                     repository_less=repo is None, named=case["named"])
+                    prepared = (prepared[0], operator_env, prepared[2])
             if prepared is None:
                 return {"no_git": True}
             argv, env, cwd = prepared

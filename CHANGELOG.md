@@ -221,6 +221,9 @@ reader, not the mechanism or the weakness it closed.
   even when a later commit removed it. Run `saw fix amend` to take it out.
 - In the Rust build, a history scan checks every readable file of a merge, and names each file it could only partly
   read, so that merge stays unverified.
+- Under governed git, a command that reaches another repository on this machine no longer starts that repository's
+  programs when it is a partial clone, when its address is a `file://` address, or when your settings rewrite the
+  address. Name such a repository by its whole folder, and keep its settings with `saw govern trust`.
 
 ## [0.20.1] - 2026-12-08
 
