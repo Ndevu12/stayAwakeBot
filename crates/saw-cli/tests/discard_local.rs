@@ -54,6 +54,19 @@ fn every_fix_branch_is_deleted_and_every_other_branch_kept() {
 }
 
 #[test]
+fn a_branch_of_your_own_named_like_a_fix_branch_is_kept_with_the_command_that_deletes_it() {
+    let (home, repo) = repository_with_fix_branches("discard-own-branch");
+    home.real(&repo, &["switch", "-q", "-c", "security/auto-clean-rules"]);
+    home.real(&repo, &["commit", "-q", "--allow-empty", "-m", "my own work"]);
+    home.real(&repo, &["switch", "-q", "main"]);
+    let done = discard(&home, &repo, &["--branch"]);
+    let line = format!(": discarded local security/auto-clean, local security/auto-clean-main; kept local security/auto-clean-rules, which holds commits saw did not make (to delete it, run `git -C {} branch -D security/auto-clean-rules`)\n", repo.display());
+    assert!(done.success() && done.said().contains(&line), "{}", done.said());
+    assert_eq!(branches(&home, &repo), ["feature", "main", "security/auto-clean-rules"]);
+    assert!(discard(&home, &repo, &["--branch"]).said().contains(": nothing discarded; kept local security/auto-clean-rules"));
+}
+
+#[test]
 fn a_checked_out_fix_branch_is_kept_with_the_work_on_it() {
     let (home, repo) = repository_with_fix_branches("discard-checked-out");
     home.real(&repo, &["switch", "-q", "security/auto-clean"]);

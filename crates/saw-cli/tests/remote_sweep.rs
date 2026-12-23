@@ -111,6 +111,16 @@ fn sign_in_accepted() -> Vec<ScriptedAnswer> {
     vec![(200, Vec::new(), user.clone()), (200, vec![("X-OAuth-Scopes".to_string(), "repo, workflow".to_string())], "{}".into()), (200, Vec::new(), user)]
 }
 
+/// GitHub's answer naming `main` the default branch.
+fn main_is_the_default() -> ScriptedAnswer {
+    (200, Vec::new(), r#"{"default_branch": "main"}"#.to_string())
+}
+
+/// GitHub's answer comparing a branch with its base: one commit past it, made by this email.
+fn one_commit_by(email: &str) -> ScriptedAnswer {
+    (200, Vec::new(), format!(r#"{{"total_commits": 1, "commits": [{{"parents": [{{"sha": "b"}}], "commit": {{"author": {{"email": "{email}"}}, "committer": {{"name": "T", "email": "{email}"}}}}}}]}}"#))
+}
+
 fn swept<T>(served: &Served, answers: Vec<ScriptedAnswer>, accounts: &GithubAccounts, sweep: impl FnOnce(&SweepReach<'_>, &mut Vec<u8>) -> T) -> Swept<T> {
     let stand_in = LoopbackGithub::start_with_headers(answers).unwrap();
     let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
@@ -127,12 +137,29 @@ fn a_discard_sweep_deletes_each_named_repositorys_fix_branches_on_github() {
     let repo = served.serve(SLUG, &["security/auto-clean", "security/auto-clean-main", "feature"]);
     let slugs = [SLUG.to_string()];
     let named = NamedOnLine { slugs: &slugs, users: &[], orgs: &[] };
-    let done = swept(&served, sign_in_accepted(), &accounts(&[]), |reach, err| discard_remote(reach, &named, true, false, err).unwrap());
+    let mut answers = sign_in_accepted();
+    answers.extend([main_is_the_default(), one_commit_by("security-bot@stayawake.local"), one_commit_by("security-bot@stayawake.local")]);
+    let first = served.git(&repo, &["rev-parse", "main"]);
+    let done = swept(&served, answers, &accounts(&[]), |reach, err| discard_remote(reach, &named, true, false, err).unwrap());
     let outcome = "your-org/your-repo: discarded remote security/auto-clean, remote security/auto-clean-main (PR auto-closed)";
     assert_eq!(done.outcomes, [outcome]);
     assert_eq!(done.said, format!("Discarding across 1 GitHub repository (1 named repo(s))…\n  [1/1] your-org/your-repo\n      → {outcome}\n"));
-    assert_eq!(done.asked, ["GET /user", "GET /rate_limit", "GET /user"]);
+    let compared = format!("GET /repos/your-org/your-repo/compare/{first}...{first}");
+    assert_eq!(done.asked, ["GET /user", "GET /rate_limit", "GET /user", "GET /repos/your-org/your-repo", &compared, &compared]);
     assert_eq!(served.branches(&repo), ["feature", "main"]);
+}
+
+#[test]
+fn a_discard_sweep_keeps_a_branch_holding_a_commit_saw_did_not_make() {
+    let served = Served::new("sweep-discard-own-branch");
+    let repo = served.serve(SLUG, &["security/auto-clean-rules", "security/auto-clean-web", "security/auto-cleanup"]);
+    let slugs = [SLUG.to_string()];
+    let mut answers = sign_in_accepted();
+    answers.extend([main_is_the_default(), one_commit_by("t@t.test"), main_is_the_default(), (404, Vec::new(), "{}".to_string())]);
+    let done = swept(&served, answers, &accounts(&[]), |reach, err| discard_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, true, false, err).unwrap());
+    assert_eq!(done.outcomes, ["your-org/your-repo: nothing discarded; kept remote security/auto-clean-rules, which holds commits saw did not make (to delete it, use its page on GitHub); \
+        kept remote security/auto-clean-web, because GitHub did not say who made its commits (to delete it, use its page on GitHub)"]);
+    assert_eq!(served.branches(&repo), ["main", "security/auto-clean-rules", "security/auto-clean-web", "security/auto-cleanup"]);
 }
 
 #[test]

@@ -8,14 +8,13 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::jsonc::load_jsonc;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use crate::dependencies::purl::{Purl, ResolvedDependency};
 use crate::lines::split_lines;
 use crate::matchers::Target;
 
 use super::lockfiles::toml_packages;
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each, text_of};
 use crate::dependencies::text::{from_points, is_filled, lowered, stripped, trimmed};
-use super::{ResolveError, Resolver};
+use super::{ResolveError, Resolved, Resolver};
 
 const TOML_LOCKS: [&str; 2] = ["poetry.lock", "uv.lock"];
 const NAME_SEPARATORS: [char; 3] = ['-', '_', '.'];
@@ -41,8 +40,8 @@ impl Resolver for PyPiResolver {
         &["pyproject.toml", "setup.py", "setup.cfg"]
     }
 
-    fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError> {
-        let found = read_each(target, self.ecosystem(), &|_, base| {
+    fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
+        let mut found = read_each(target, self.ecosystem(), &|_, base| {
             if base.starts_with("requirements") && base.ends_with(".txt") {
                 Some(requirements_pins as LockfileReader)
             } else if TOML_LOCKS.contains(&base) {
@@ -51,13 +50,10 @@ impl Resolver for PyPiResolver {
                 (base == "Pipfile.lock").then_some(pipfile_lock_packages as LockfileReader)
             }
         })?;
-        Ok(found
-            .into_iter()
-            .map(|dependency| ResolvedDependency {
-                purl: Purl { name: normalized_pypi_name(&dependency.purl.name), ..dependency.purl },
-                source_path: dependency.source_path,
-            })
-            .collect())
+        for dependency in &mut found.dependencies {
+            dependency.purl.name = normalized_pypi_name(&dependency.purl.name);
+        }
+        Ok(found)
     }
 }
 
@@ -102,7 +98,7 @@ fn requirements_pins(text: &str) -> Result<Vec<Pinned>, LockfileError> {
 /// `=` signs cut. Takes the lockfile's text. Returns the packages, or the error main raises.
 fn pipfile_lock_packages(text: &str) -> Result<Vec<Pinned>, LockfileError> {
     let mut pinned = Vec::new();
-    let Some(data @ Value::Map(_)) = load_jsonc(text)? else { return Ok(pinned) };
+    let Some(data @ Value::Map(_)) = load_jsonc(text)? else { return Err(LockfileError::NotParsed) };
     for section in ["default", "develop"] {
         let Some(Value::Map(packages)) = data.get(section) else { continue };
         for (name, meta) in packages.iter() {
