@@ -157,7 +157,7 @@ fn an_address_your_own_git_settings_shorten_names_the_github_repository_it_stand
 fn a_short_name_names_no_github_repository_when_your_settings_send_github_elsewhere() {
     let mirror = "[url \"https://mirror.example/\"]\n\tinsteadOf = https://github.com/\n";
     let short = "[url \"https://github.com/\"]\n\tinsteadOf = gh:\n";
-    for (at, (origin, more, found)) in [("gh:acme/app", "[url \"git@github.com:\"]\n\tinsteadOf = https://github.com/\n", true), ("https://github.com/acme/app", mirror, true), ("gh:acme/app", mirror, false), ("gh:acme/app", "[url \"https://mirror.example/\"]\n\tpushInsteadOf = https://github.com/\n", false), ("gh:acme/app", "[url \"mirror:\"]\n\tinsteadOf = git@github.com:\n", false)].into_iter().enumerate() {
+    for (at, (origin, more, found)) in [("gh:acme/app", "[url \"git@github.com:\"]\n\tinsteadOf = https://github.com/\n", true), ("https://github.com/acme/app", mirror, true), ("gh:acme/app", mirror, false), ("gh:acme/app", "[url \"https://mirror.example/\"]\n\tpushInsteadOf = https://github.com/\n", false), ("gh:acme/app", "[url \"mirror:\"]\n\tinsteadOf = git@github.com:\n", false), ("gh:acme/app", "[url \"https://mirror.example/\"]\n\tpushInsteadOf = gh:\n", false), ("gh:acme/app", "[url \"git@github.com:\"]\n\tpushInsteadOf = gh:\n", true)].into_iter().enumerate() {
         let (home, repo) = repository_with_fix_branches(&format!("discard-short-and-mirror-{at}"));
         std::fs::write(home.dir.join(".gitconfig"), [short, more].concat()).unwrap();
         home.real(&repo, &["remote", "add", "origin", origin]);

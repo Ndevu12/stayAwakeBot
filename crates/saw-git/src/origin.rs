@@ -7,7 +7,7 @@ use saw_platform::programs::Finished;
 use saw_utils::characters::is_space;
 use saw_utils::program_text::decoded_text;
 
-use crate::calls::{CONFIG_MATCHING, REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR, SYMBOLIC_REF_ORIGIN_HEAD};
+use crate::calls::{CONFIG_MATCHING, REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR, REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR, SYMBOLIC_REF_ORIGIN_HEAD};
 use crate::remote::{clone_url, host_and_path, host_behind, ssh_place, ssh_url};
 use crate::{Call, Git, Request};
 
@@ -70,7 +70,10 @@ fn address_read(git: &Git, repo: &Path, call: Call) -> Option<String> {
 pub fn origin_slug(git: &Git, repo: &Path) -> Option<String> {
     slug_from_url(&origin_url(git, repo)?).or_else(|| {
         let url = address_read(git, repo, REMOTE_ORIGIN_URL_OF_THE_OPERATOR.call())?;
-        slug_led_to(git, repo, &url).filter(|slug| github_is_reached_by_its_own_name(git, repo, slug))
+        let pushed_to = address_read(git, repo, REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR.call())?;
+        let slug = slug_led_to(git, repo, &url)?;
+        let pushed_there = pushed_to == url || slug_led_to(git, repo, &pushed_to).as_ref() == Some(&slug);
+        (pushed_there && github_is_reached_by_its_own_name(git, repo, &slug)).then_some(slug)
     })
 }
 
