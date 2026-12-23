@@ -8,7 +8,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 use super::conversion::{Borrowed, conversion_settings, converted_as_in};
 use super::index_lock::IndexLock;
-use super::left_out::{Marks, marks, nothing_at};
+use super::left_out::{Marks, holds_exactly, marks, nothing_at};
 use super::listings::{Entry, Listing, entries};
 use super::uncommitted::uncommitted_paths;
 use super::write_files::{landing_entries, write_files};
@@ -98,9 +98,13 @@ impl<'a> PreparedMove<'a> {
             let (mode, id) = entry.as_ref().map_or((b"0".as_slice(), zero.as_slice()), |(mode, id)| (mode.as_slice(), id.as_slice()));
             feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
         }
+        let may_mark = |path: &[u8]| {
+            self.restore.is_some() || !self.keep.contains(path) || self.held_before.left_out.contains(path) || target.get(path).is_some_and(|(mode, id, _)| holds_exactly(&worktree, path, mode, id))
+        };
+        let marks = self.held_before.marks.on(&may_mark);
         self.target = target;
         let Some(lock) = IndexLock::take(self.scratch, &self.git_dir) else { return false };
-        if !lock.stage_marked(git, &worktree, feed, &self.held_before.marks) {
+        if !lock.stage_marked(git, &worktree, feed, &marks) {
             return false;
         }
         self.lock = Some(lock);

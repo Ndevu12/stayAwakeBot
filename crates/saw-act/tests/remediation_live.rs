@@ -178,9 +178,10 @@ fn a_payload_only_the_index_holds_is_taken_out_of_the_staged_changes() {
 }
 
 #[test]
-fn a_file_cleared_from_the_staged_changes_keeps_the_mark_you_gave_it() {
-    for (mark, shown) in [("--skip-worktree", "S s.js"), ("--assume-unchanged", "h s.js")] {
-        let isolated = Isolated::new(&format!("live-staged{mark}")).unwrap();
+fn a_file_cleared_from_the_staged_changes_keeps_the_mark_you_gave_it_only_while_it_hides_nothing() {
+    let on_disk = [("left-out", None, Vec::new(), true), ("clean", Some("clean\n".to_string()), Vec::new(), true), ("own-lines", Some("my own\n".to_string()), Vec::new(), false), ("payload-left", Some(payload()), Vec::new(), false), ("payload-removed", Some(payload()), vec!["s.js"], false)];
+    for ((mark, marked), (name, held, scanned, stays)) in [("--skip-worktree", "S s.js"), ("--assume-unchanged", "h s.js")].into_iter().flat_map(|mark| on_disk.clone().map(|held| (mark, held))) {
+        let isolated = Isolated::new(&format!("live-staged{mark}-{name}")).unwrap();
         let git = git_in(&isolated);
         let repo = new_repo(&isolated, &git);
         isolated.file("repo/s.js", b"clean\n").unwrap();
@@ -189,11 +190,16 @@ fn a_file_cleared_from_the_staged_changes_keeps_the_mark_you_gave_it() {
         isolated.file("repo/s.js", payload().as_bytes()).unwrap();
         run(&git, &repo, &["add", "s.js"]);
         run(&git, &repo, &["update-index", mark, "s.js"]);
-        std::fs::remove_file(repo.join("s.js")).unwrap();
-        let done = cleared(&isolated, &git, &repo, Vec::new());
-        assert_eq!((done.unstaged.clone(), done.staged.clone()), (vec![text("s.js")], Vec::new()), "{mark}");
-        assert_eq!(run(&git, &repo, &["ls-files", "-v"]).trim(), shown);
-        assert_eq!(run(&git, &repo, &["diff", "--cached", "--name-only"]), "", "{mark}");
+        match held {
+            Some(content) => std::fs::write(repo.join("s.js"), content).unwrap(),
+            None => std::fs::remove_file(repo.join("s.js")).unwrap(),
+        }
+        let done = cleared(&isolated, &git, &repo, scanned);
+        assert_eq!((done.unstaged.clone(), done.staged.clone()), (vec![text("s.js")], Vec::new()), "{mark} {name}");
+        let stays = stays && !(name == "left-out" && mark == "--assume-unchanged");
+        assert_eq!(run(&git, &repo, &["ls-files", "-v"]).trim(), if stays { marked } else { "H s.js" }, "{mark} {name}");
+        assert_eq!(run(&git, &repo, &["diff", "--cached", "--name-only"]), "", "{mark} {name}");
+        assert_eq!(run(&git, &repo, &["status", "--porcelain"]).is_empty(), stays, "{mark} {name}");
     }
 }
 

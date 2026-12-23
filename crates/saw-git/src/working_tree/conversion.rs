@@ -17,8 +17,8 @@ use crate::working_tree::operator_files::{global_settings, home_expanded};
 use crate::{Call, Git, Request};
 use saw_platform::files::{passes_through_a_link, path_of_bytes};
 
-const SYMLINK: &[u8] = b"120000";
-const EXECUTABLE: &[u8] = b"100755";
+pub(super) const SYMLINK: &[u8] = b"120000";
+pub(super) const EXECUTABLE: &[u8] = b"100755";
 pub(crate) const NO_FILTER: &[u8] = b"* -filter\n";
 const UNSPECIFIED: &[u8] = b"unspecified";
 const UNSET: &[u8] = b"unset";
@@ -139,14 +139,14 @@ pub(crate) fn content_matches(borrowed: &Borrowed<'_>, worktree: &Path, entry: (
 
 /// Tell whether a file's owner may run it.
 #[cfg(unix)]
-fn is_executable(found: &fs::Metadata) -> bool {
+pub(super) fn is_executable(found: &fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     found.permissions().mode() & 0o100 != 0
 }
 
 /// Tell whether a file's owner may run it: never where files carry no such bit.
 #[cfg(not(unix))]
-fn is_executable(_: &fs::Metadata) -> bool {
+pub(super) fn is_executable(_: &fs::Metadata) -> bool {
     false
 }
 

@@ -5,11 +5,15 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use saw_platform::files::path_of_bytes;
+use saw_platform::files::{passes_through_a_link, path_of_bytes};
+use saw_platform::os_text::os_text;
+use saw_utils::encodings::surrogate_escape::encoded;
 
+use super::conversion::{EXECUTABLE, SYMLINK, is_executable};
 use super::listings::{Listing, entries, recorded_stats};
 use crate::Git;
 use crate::calls::{LS_FILES_STAGE, LS_FILES_STAGE_DEBUG};
+use crate::history::object_hash::names_blob;
 use crate::repository_queries::RepositoryQueries;
 
 /// The bit git's index sets for a file it leaves out of the folder.
@@ -76,6 +80,23 @@ fn is_marked(recorded: &BTreeMap<String, String>) -> bool {
 /// Read the bits git's index sets for a file.
 fn flags(recorded: &BTreeMap<String, String>) -> u32 {
     recorded.get("flags").and_then(|flags| u32::from_str_radix(flags, 16).ok()).unwrap_or_default()
+}
+
+/// Tell whether the file at a path is byte for byte the one an index entry of this mode and object names. No when unsure.
+pub(super) fn holds_exactly(worktree: &Path, path: &[u8], mode: &[u8], object: &[u8]) -> bool {
+    let (Some(relative), Ok(object)) = (path_of_bytes(path), std::str::from_utf8(object)) else { return false };
+    let file = worktree.join(&relative);
+    if passes_through_a_link(worktree, &relative) {
+        return false;
+    }
+    let Ok(found) = fs::symlink_metadata(&file) else { return false };
+    let held = match mode {
+        SYMLINK if found.file_type().is_symlink() => fs::read_link(&file).ok().and_then(|target| encoded(&os_text(target.as_os_str()))),
+        SYMLINK => None,
+        _ if found.is_file() && (cfg!(not(unix)) || is_executable(&found) == (mode == EXECUTABLE)) => fs::read(&file).ok(),
+        _ => None,
+    };
+    held.is_some_and(|bytes| names_blob(object, &bytes))
 }
 
 /// Tell whether a folder has nothing at a path, and only folders on the way to it.

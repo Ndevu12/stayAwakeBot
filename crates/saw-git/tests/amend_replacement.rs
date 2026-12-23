@@ -154,7 +154,7 @@ fn moved_and_put_back(isolated: &Isolated, git: &Git, repo: &Path, (old, new): (
 }
 
 #[test]
-fn a_file_marked_as_left_out_stays_marked_when_your_change_to_it_is_kept() {
+fn a_file_left_out_stays_so_when_your_change_to_it_is_kept_and_one_on_disk_is_shown() {
     let isolated = Isolated::new("amend-left-out-kept").unwrap();
     let git = sandboxed_git(&isolated);
     let (repo, first, second) = two_commits_left_out(&isolated, &git, &["--cone"]);
@@ -170,13 +170,15 @@ fn a_file_marked_as_left_out_stays_marked_when_your_change_to_it_is_kept() {
 
     must(&git, &repo, &["reset", "-q", "--hard"]);
     must(&git, &repo, &["sparse-checkout", "disable"]);
-    fs::write(repo.join("near.txt"), "my own\n").unwrap();
-    for (mark, shown, unmark) in [("--skip-worktree", "S near.txt", "--no-skip-worktree"), ("--assume-unchanged", "h near.txt", "--no-assume-unchanged")] {
-        must(&git, &repo, &["update-index", mark, "near.txt"]);
-        let marked = seen();
-        assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "near.txt"), shown);
-        assert_eq!(seen(), marked);
-        assert_eq!(fs::read_to_string(repo.join("near.txt")).unwrap(), "my own\n");
-        must(&git, &repo, &["update-index", unmark, "near.txt"]);
+    for (mark, unmark, shown) in [("--skip-worktree", "--no-skip-worktree", "S near.txt"), ("--assume-unchanged", "--no-assume-unchanged", "h near.txt")] {
+        for (own, shown) in [("my own\n", "H near.txt"), ("one\n", shown)] {
+            fs::write(repo.join("near.txt"), own).unwrap();
+            must(&git, &repo, &["update-index", mark, "near.txt"]);
+            let marked = seen();
+            assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "near.txt"), shown, "{own}");
+            assert_eq!(seen(), marked, "{own}");
+            assert_eq!(fs::read_to_string(repo.join("near.txt")).unwrap(), own);
+            must(&git, &repo, &["update-index", unmark, "near.txt"]);
+        }
     }
 }
