@@ -24,7 +24,7 @@ const DELIVERY_HEADER: &str = "─── files added in the same commit as the m
 const DEPENDENCY_HEADER: &str = "─── a known-malicious package your project declares ───";
 
 /// A group of a delivery's files: its folder and its paths.
-pub type FolderGroup = (String, Vec<SurrogateText>);
+pub type FolderGroup = (SurrogateText, Vec<SurrogateText>);
 
 fn shown(text: &str) -> String {
     plain(&SurrogateText::from(text), PLAIN_LIMIT)
@@ -106,25 +106,22 @@ pub fn render_item(item: &UncertainItem) -> String {
     head.join("\n")
 }
 
-fn grouped(question: &DeliveryQuestion, folder_of: &dyn Fn(&str) -> String) -> Vec<FolderGroup> {
+fn grouped(question: &DeliveryQuestion, folder_of: &dyn Fn(&SurrogateText) -> SurrogateText) -> Vec<FolderGroup> {
     let mut sorted: Vec<&SurrogateText> = question.files.iter().map(|file| &file.path).collect();
     sorted.sort();
-    let mut folders: BTreeMap<String, Vec<SurrogateText>> = BTreeMap::new();
+    let mut folders: BTreeMap<SurrogateText, Vec<SurrogateText>> = BTreeMap::new();
     for path in sorted {
-        folders.entry(folder_of(&path.with_surrogates_replaced())).or_default().push(path.clone());
+        folders.entry(folder_of(path)).or_default().push(path.clone());
     }
     folders.into_iter().collect()
 }
 
-fn parent_folder(path: &str) -> String {
-    match path.rfind('/') {
-        Some(at) => {
-            let head = &path[..=at];
-            let trimmed = head.trim_end_matches('/');
-            if trimmed.is_empty() { head.to_string() } else { trimmed.to_string() }
-        }
-        None => String::new(),
-    }
+fn parent_folder(path: &SurrogateText) -> SurrogateText {
+    path.view().rsplit_once('/').map(|(folder, _)| folder.to_text()).unwrap_or_default()
+}
+
+fn top_folder(path: &SurrogateText) -> SurrogateText {
+    path.view().split_once('/').map(|(folder, _)| folder.to_text()).unwrap_or_default()
 }
 
 /// Group a delivery's files by folder in the order they are numbered, by top folder past the folder limit.
@@ -133,7 +130,7 @@ pub fn delivery_groups(question: &DeliveryQuestion) -> Vec<FolderGroup> {
     if groups.len() <= FOLDERS_LISTED {
         return groups;
     }
-    grouped(question, &|path| path.split_once('/').map_or(String::new(), |(top, _)| top.to_string()))
+    grouped(question, &top_folder)
 }
 
 fn named_in_group(path: &SurrogateText, folder: &str, blobs: &BTreeMap<&SurrogateText, &str>, clashes: &[String]) -> String {
@@ -168,6 +165,7 @@ pub fn render_delivery(question: &DeliveryQuestion) -> String {
     lines.push(format!("  it also added {} file(s) with no finding of their own:", question.files.len()));
     let groups = delivery_groups(question);
     for (number, (folder, paths)) in groups.iter().take(FOLDERS_LISTED).enumerate().map(|(at, group)| (at + 1, group)) {
+        let folder = &folder.with_surrogates_replaced();
         let label = if folder.is_empty() { TOP_LEVEL.to_string() } else { shown(&format!("{folder}/")) };
         lines.push(format!("    {number}  {label}  ({} file(s))", paths.len()));
         let entries: Vec<String> = paths.iter().take(NAMES_LISTED_PER_FOLDER).enumerate().map(|(at, path)| format!("{number}.{} {}{}", at + 1, named_in_group(path, folder, &blobs, &clashes), named_by_note(path, question))).collect();

@@ -8,7 +8,7 @@ use saw_model::judgement::Source;
 
 fn judged(read_errors: &[&str], merges_left_unchecked: &[&str]) -> Judgement {
     let evidence = Evidence {
-        target: "t".to_string(),
+        target: "t".into(),
         source: Source::Local,
         by_matcher: HashMap::new(),
         matcher_order: Vec::new(),

@@ -132,6 +132,26 @@ impl<'t> SurrogateStr<'t> {
     pub fn replace(self, replaced: char, with: &str) -> SurrogateText {
         self.map_runs(|run| run.replace(replaced, with))
     }
+
+    /// Replace every copy of a piece of text, lone surrogates in it included.
+    pub fn replace_text(self, replaced: SurrogateStr<'_>, with: &str) -> SurrogateText {
+        if let (SurrogateStr::Text(text), SurrogateStr::Text(replaced)) = (self, replaced) {
+            return SurrogateText::from(text.replace(replaced, with));
+        }
+        let (points, wanted) = (self.points().collect::<Vec<u32>>(), replaced.points().collect::<Vec<u32>>());
+        let mut built = SurrogateTextBuilder::with_capacity(points.len());
+        let mut at = 0;
+        while at < points.len() {
+            if !wanted.is_empty() && points[at..].starts_with(&wanted) {
+                built.push_str(with);
+                at += wanted.len();
+            } else {
+                built.push_code_point(points[at]);
+                at += 1;
+            }
+        }
+        built.finish()
+    }
 }
 
 /// Join texts with a separator. Takes the texts and the separator. Returns the joined text.
