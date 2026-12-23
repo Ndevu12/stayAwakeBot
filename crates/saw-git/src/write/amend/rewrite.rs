@@ -1,8 +1,7 @@
 //! Rebuilds a commit on new parents with a given tree, keeping its message, author and shape, or
 //! says why a rebuilt commit could not carry what the original records.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -11,7 +10,8 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_escape::decoded;
 
 use crate::calls::{CAT_FILE_COMMIT, COMMIT_TREE_SIGNED, COMMIT_TREE_UNSIGNED};
-use crate::write::commit_signing::{RewriteSigning, committer_environment};
+use crate::commit_identity::CommitIdentity;
+use crate::write::commit_signing::{RewriteSigning, committer_named, refusing_to_prompt};
 use crate::{Git, Request};
 
 const CARRIED_HEADERS: [&[u8]; 5] = [b"tree", b"parent", b"author", b"committer", b"gpgsig"];
@@ -47,24 +47,24 @@ pub fn rewrite_commit(git: &Git, scratch: &Scratch, repo: &Path, commit: &str, t
     if std::str::from_utf8(body).is_err() {
         return Err(refused("message-encoding", "this commit's message is not UTF-8 and a replacement cannot reproduce it"));
     }
-    let Some(author) = author_variables(headers) else { return Err(refused("message", "the original author could not be read")) };
-    let mut env = git.inherited.clone();
-    env.extend(author);
-    let env = committer_environment(git, repo, env, committer);
-    let written = write_commit(git, scratch, repo, body, tree, new_parents, signing, &env);
+    let Some(mut identity) = author_named(headers) else { return Err(refused("message", "the original author could not be read")) };
+    identity.extend(committer_named(git, repo, committer));
+    let written = write_commit(git, scratch, repo, body, tree, new_parents, signing, identity);
     written.filter(|id| !id.is_empty()).ok_or_else(|| refused("write", "the replacement commit could not be written"))
 }
 
 /// Write the commit with its message from a private file, giving its id, None when git did not.
 #[allow(clippy::too_many_arguments)]
-fn write_commit(git: &Git, scratch: &Scratch, repo: &Path, body: &[u8], tree: &str, parents: &[String], signing: &RewriteSigning, env: &BTreeMap<OsString, OsString>) -> Option<String> {
+fn write_commit(git: &Git, scratch: &Scratch, repo: &Path, body: &[u8], tree: &str, parents: &[String], signing: &RewriteSigning, identity: CommitIdentity) -> Option<String> {
+    let env = refusing_to_prompt(git.inherited.clone());
     let message = scratch.new_file("a commit message", "", 0o600).ok()?;
     let written = fs::write(&message, body).ok().and_then(|_| {
         let message_path = message.to_str()?;
         let values: Vec<&str> = std::iter::once(message_path).chain(parents.iter().map(String::as_str)).chain(std::iter::once(tree)).collect();
         let shape = if signing.signs { &COMMIT_TREE_SIGNED } else { &COMMIT_TREE_UNSIGNED };
         let mut request = Request::new(Some(repo), shape.with(&values));
-        request.env = Some(env);
+        request.env = Some(&env);
+        request.identity = identity;
         request.commit_signing = signing.settings_given();
         let done = git.run(&request).ok().filter(|done| done.succeeded())?;
         Some(String::from_utf8_lossy(&done.stdout).trim().to_string())
@@ -90,7 +90,7 @@ fn uncarried_headers(headers: &[u8]) -> Vec<String> {
 
 /// Give the author of the commit as recorded, every field set even when empty and the date as
 /// written, None when its author line cannot be read.
-fn author_variables(headers: &[u8]) -> Option<Vec<(OsString, OsString)>> {
+fn author_named(headers: &[u8]) -> Option<CommitIdentity> {
     let line = headers.split(|byte| *byte == b'\n').find(|line| line.starts_with(b"author "))?;
     let rest = &line[b"author ".len()..];
     let open_at = rest.windows(2).rposition(|pair| pair == b" <")?;
@@ -98,9 +98,9 @@ fn author_variables(headers: &[u8]) -> Option<Vec<(OsString, OsString)>> {
     let date = trimmed(&rest[close_at + 1..]);
     let variable = |bytes: &[u8]| os_string_of_text(&decoded(bytes));
     Some(vec![
-        ("GIT_AUTHOR_NAME".into(), variable(&rest[..open_at])?),
-        ("GIT_AUTHOR_EMAIL".into(), variable(&rest[open_at + 2..close_at])?),
-        ("GIT_AUTHOR_DATE".into(), variable(date)?),
+        ("GIT_AUTHOR_NAME", variable(&rest[..open_at])?),
+        ("GIT_AUTHOR_EMAIL", variable(&rest[open_at + 2..close_at])?),
+        ("GIT_AUTHOR_DATE", variable(date)?),
     ])
 }
 

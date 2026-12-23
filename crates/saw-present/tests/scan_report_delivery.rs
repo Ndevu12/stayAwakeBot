@@ -95,6 +95,14 @@ fn a_path_link_is_plain_text_without_colour_and_an_osc_8_link_with_it() {
 }
 
 #[test]
+fn the_pointer_shows_a_long_path_whole() {
+    let folder = format!("/home/operator/{}", "a-long-folder-name/".repeat(30));
+    let pointer = report_pointer(&Path::new(&folder).join("latest.md"), true, "", false);
+    assert!(pointer.contains(&format!("{folder}latest.md\n")), "{pointer}");
+    assert!(pointer.contains(&format!("{folder}latest.json\n")), "{pointer}");
+}
+
+#[test]
 fn the_pointer_names_both_files_between_rules() {
     let rule = "\u{2500}".repeat(72);
     let pointer = report_pointer(Path::new("r/latest.md"), false, "", false);

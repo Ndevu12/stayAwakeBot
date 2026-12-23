@@ -321,7 +321,7 @@
   compare: [output, stderr, exit, folder, origin]
   normalise: [object_ids, commit_dates, board_ticks, "pattern:Security fix — \\S+", 'pattern:[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]', 'pattern:(?<= running) · \d+s',
               'pattern:\[[12]/2\](?= \[)', 'pattern:(?<=\]  <root>/folder@)(?:main|other)',
-              'pattern:(?<=\n)(?:\x1b\[1;36m[^\r\n]*\d+ done · \d+ running[^\r\n]*\r\n(?:  [^\r\n]*\r\n)*  [^\r\n]*\r\x1b\[\d+A\x1b\[J)?(?=  <set aside> \[review)']
+              'pattern:(?<=\n)(?:\x1b\[1;36m[^\r\n]*\d+ done · \d+ running[^\r\n]*\r\n(?:  [^\r\n]*\r\n)*  [^\r\n]*\r\x1b\[\d+A\x1b\[J)*(?=  <set aside> \[review)']
 
 - name: a fix branch you have checked out is left as it is
   folder:

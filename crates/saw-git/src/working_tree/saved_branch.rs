@@ -12,6 +12,7 @@ use crate::calls::{
     HASH_OBJECT_STORED, LS_FILES_AT, READ_TREE_OF_A_COMMIT, REV_PARSE_REVISION, SHOW_REF_EXISTS,
     UPDATE_INDEX_ENTRIES, UPDATE_REF_TO, WRITE_TREE,
 };
+use crate::commit_identity::author_and_committer;
 use crate::{Call, Git, Request};
 
 /// Run one call in a repository with paths, input and an environment, None when it could not run.
@@ -168,8 +169,9 @@ pub fn commit_tree(
     message: &str,
     identity: (&str, &str),
 ) -> Result<String, String> {
-    let env = identity_env(git, identity);
-    committed(finished(git, repo, COMMIT_TREE_ON_A_PARENT.with(&[parent, message, tree]), Vec::new(), None, Some(&env)))
+    let mut request = Request::new(Some(repo), COMMIT_TREE_ON_A_PARENT.with(&[parent, message, tree]));
+    request.identity = author_and_committer(identity.0, identity.1);
+    committed(git.run(&request).ok())
 }
 
 /// Commit a tree on a parent under a name and email with the message in a file, signed with the
@@ -183,26 +185,11 @@ pub fn signed_commit_tree(
     identity: (&str, &str),
     signing: &[String],
 ) -> Result<String, String> {
-    let env = identity_env(git, identity);
     let Some(message_path) = message_file.to_str() else { return Err("the message file's path is not text".to_string()) };
     let mut request = Request::new(Some(repo), COMMIT_TREE_SIGNED.with(&[message_path, parent, tree]));
-    request.env = Some(&env);
+    request.identity = author_and_committer(identity.0, identity.1);
     request.commit_signing = signing.to_vec();
     committed(git.run(&request).ok())
-}
-
-/// The environment a commit is made under: the inherited one with the name and email set.
-fn identity_env(git: &Git, identity: (&str, &str)) -> BTreeMap<OsString, OsString> {
-    let mut env = git.inherited.clone();
-    for (key, value) in [
-        ("GIT_AUTHOR_NAME", identity.0),
-        ("GIT_COMMITTER_NAME", identity.0),
-        ("GIT_AUTHOR_EMAIL", identity.1),
-        ("GIT_COMMITTER_EMAIL", identity.1),
-    ] {
-        env.insert(key.into(), value.into());
-    }
-    env
 }
 
 /// Read a commit call's outcome, giving the commit or the first line git gave for failing.
