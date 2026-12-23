@@ -99,6 +99,11 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- Under governed git, a repository's settings no longer start a program when two filters' names differ only in letter
+  case, when a submodule's folder name begins with a line break, or when they include a file through a path that leads
+  each process to its own folder.
+- `saw scan` no longer calls a repository clean without reading all of it when git cannot list the files it holds, for
+  example when its index is damaged; the result is not verified.
 - On the Rust build, `saw guard check -f` and `saw guard drift` fail and say so when a gate could not be compared with
   the latest release, and `saw guard drift` no longer closes its issue then. `saw audit -f` fails when your git
   credential file could not be read.
@@ -122,28 +127,40 @@ reader, not the mechanism or the weakness it closed.
   `release/2.0`, and when you run it in a linked worktree.
 - `saw fix` on the Rust build cleans a payload your repository commits under `dist/`, `build/` or `node_modules/`, and no
   longer calls a branch that holds one clean.
+- `saw scan --json` and `--sarif` on the Rust build name a folder whose name is not UTF-8 exactly, instead of with a
+  replacement character that other folders could share.
 - `saw fix` on the Rust build no longer calls a branch clean when your `exclude_dirs` setting leaves a folder out, and names the folder. A partial fix says which of the files with a payload its branch removes.
 - `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
   of your checkout, and checks the finished fix as it will be once pushed.
 - On the Rust build, saw reads a repository's whole history when its git settings show it in another text encoding,
   follow renames, or name an order file that is gone.
 - `saw fix` on the Rust build no longer slows down with every file in a repository.
+- `saw fix` on the Rust build no longer slows down on a file with thousands of equal lines.
 - `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
 - `saw fix` on the Rust build saves your uncommitted work, and `saw fix amend` keeps each commit's author and finds your
   signing key, when your environment names an author or a committer.
+- `saw fix --branch` on the Rust build works for a branch with a very long name, and `saw discard --branch` finds the fix
+  branch it made.
 - `saw fix amend` on the Rust build keeps each commit's author exactly as recorded, also a name in another encoding, an empty name
   and a very old date, and saves your uncommitted work under your name when it is not UTF-8.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
   GitHub, and writes or deletes nothing outside the folder it
   prepares the fix in.
+- `saw fix` on the Rust build works in a repository that uses a split index together with a sparse checkout.
 - `saw fix` on the Rust build commits only the files it changed. A payload whose file name is not UTF-8 is now removed from
   the fix branch too.
+- `saw fix` on the Rust build asks about two folders separately when their names differ only in a character your terminal
+  cannot show.
 - `saw fix` on the Rust build reports a link committed at `.saw/rollback` as `saw scan` does, and leaves what a repository
   commits there on the fix branch.
 - On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
   folder holding only a text file clean, and `saw audit` reads the global install tree.
+- `saw db update` on the Rust build keeps the database you had when it stops part-way. Before, scans went without the
+  advisories of every ecosystem it had already updated until you ran it again.
 - `saw fix --pr` on the Rust build pushes over SSH when GitHub refuses it over HTTPS. When neither works it gives
   GitHub's own reason, and asks you to sign in again when your sign-in was refused.
+- `saw fix`, `saw fix amend` and `saw discard` on the Rust build act on GitHub when your origin's address leads there, and no
+  longer when a folder or another host only has `github.com` in its path. An SSH address with a port now works too.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
 - A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
   longer as `clean`.

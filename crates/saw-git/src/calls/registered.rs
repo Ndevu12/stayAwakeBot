@@ -615,7 +615,7 @@ registered! {
     /// Store a commit's bytes and name the commit.
     HASH_OBJECT_COMMIT = untrusted("hash-object", &[Fixed("-t"), Fixed("commit"), Fixed("-w"), Fixed("--stdin")]).fed(Feed::Content);
     /// List the paths a private index holds among the paths given.
-    LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths();
+    LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths().given_saw_settings();
     /// Write a private index into a tree.
     WRITE_TREE = untrusted("write-tree", &[]);
     /// List every path that differs between two trees.

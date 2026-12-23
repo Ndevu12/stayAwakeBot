@@ -36,7 +36,7 @@ pub struct TargetSummary {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TargetResult {
-    pub target: String,
+    pub target: SurrogateText,
     pub source: String,
     pub verdict: Verdict,
     pub infected: bool,
