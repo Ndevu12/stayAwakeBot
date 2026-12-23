@@ -80,7 +80,7 @@ fn a_merge_history_is_rebuilt_with_the_payload_gone_from_every_commit_after_it()
     inputs.replacements.insert(ids[1].clone(), replacement_tree(&git, scratch, &repo, &ids[1], &payload, None));
     inputs.proven.insert(payload[0].clone(), BTreeSet::from([make(&git, &repo, &["rev-parse", &format!("{}:payload.js", ids[1])])]));
     let signing = RewriteSigning { signs: false, settings: Vec::new() };
-    let mut write = |commit: &str, tree: &str, parents: &[String]| rewrite_commit(&git, scratch, &repo, commit, tree, parents, &signing, Some(("Operator", "operator@example.test")));
+    let mut write = |commit: &str, tree: &str, parents: &[String]| rewrite_commit(&git, scratch, &repo, commit, tree, parents, &signing, Some(("Operator", "operator@example.test"))).map(|written| written.commit);
     let rebuild = rebuild_without_payload(&git, scratch, &repo, &graph, &inputs, &mut write);
     assert!(rebuild.blocked.is_empty(), "{:?}", rebuild.blocked);
     assert_eq!(rebuild.replaced, vec![ids[1].clone()]);

@@ -15,6 +15,9 @@ for module in "$@"; do
   [ -n "$found" ] || { echo "refused: no test file for '$module' in $(pwd)"; exit 2; }
 done
 [ "$modules" -ge 1 ] || { echo "refused: no test module named; unittest would run the whole suite"; exit 2; }
-exec env -u SAW_GOVERN_SYSTEM -u SAW_GOVERN_HOLDING -u SAW_BIN PYTHONPATH=src:. \
-  PYTHONPYCACHEPREFIX="$(mktemp -d)" nice -n 10 "${PYTHON:-python3}" -W ignore::ResourceWarning \
+cache="$(mktemp -d)"
+trap 'rm -rf "$cache"' EXIT
+trap 'exit 130' INT TERM
+env -u SAW_GOVERN_SYSTEM -u SAW_GOVERN_HOLDING -u SAW_BIN PYTHONPATH=src:. \
+  PYTHONPYCACHEPREFIX="$cache" nice -n 10 "${PYTHON:-python3}" -W ignore::ResourceWarning \
   -m unittest "$@" </dev/null

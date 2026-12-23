@@ -47,7 +47,7 @@ pub use permission_bits::permission_bits;
 pub use same_place::{same_file, same_place};
 pub use top_down::{walk_folders, walk_tree};
 pub use walk::{relative_or_whole, walk, walk_by_path, LinkMet, Walk};
-pub use windows::{windows, Window};
+pub use windows::{each_window, windows, Window};
 pub use write_target::{is_reached_directly, is_safe_write_target, passes_through_a_link};
 #[cfg(any(unix, windows))]
 pub use path_text::{path_of_text, path_text};
@@ -77,6 +77,17 @@ pub enum ReadError {
     Replaced,
     /// The file could not be opened or read.
     Unreadable(io::Error),
+}
+
+impl ReadError {
+    /// Tell whether the path leads to no file at all.
+    pub fn leads_to_no_file(&self) -> bool {
+        match self {
+            ReadError::NotRegular => true,
+            ReadError::Unreadable(error) => matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::InvalidFilename) || is_link_refused(error),
+            ReadError::TooLarge(_) | ReadError::Replaced => false,
+        }
+    }
 }
 
 impl std::fmt::Display for ReadError {

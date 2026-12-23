@@ -6,13 +6,14 @@ use std::path::PathBuf;
 
 use saw_domains::gate::{check_local, check_remote, latest_saw_guard, GateReading};
 use saw_model::gate::GuardStatus;
-use saw_present::guard_output::{check_board_tag, check_summary, plural, render_status};
+use saw_present::guard_output::{check_board_tag, check_summary, plural, render_status, RELEASE_UNREAD};
 use saw_ui::live_output::Typewriter;
 
 use super::run::{sweep_shape, GuardRun, REFUSED, UNHEALTHY, NOT_PORTED};
 use super::sweep::{swept, Operation, SweepStreams};
-use super::targets::{app_refused, asking, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets};
+use super::targets::{app_refused, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets};
 use crate::arguments::Parsed;
+use crate::commands::hook::show_status::account_git;
 
 /// A status for a check that stopped, with why.
 fn failed(why: String) -> GuardStatus {
@@ -29,7 +30,7 @@ pub(super) fn checked(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
     let tag = |status: &GuardStatus| check_board_tag(status).0;
     let dead = |_: &str, why: String| failed(why);
     let mut streams = SweepStreams { report: out, err: Some(err) };
-    let statuses = if remote_asked(parsed) {
+    let (statuses, latest) = if remote_asked(parsed) {
         if !slugs_valid(parsed, streams.report)? {
             return Ok(REFUSED);
         }
@@ -50,10 +51,10 @@ pub(super) fn checked(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
             (check_remote(slug, &branch, reading).unwrap_or_else(failed), Vec::new())
         };
         let operation = Operation { items: &slugs, labels: &slugs, work: &work, dead: &dead, render: &render, tag: &tag };
-        swept(&operation, shape, &mut streams)?
+        (swept(&operation, shape, &mut streams)?, latest)
     } else {
-        let asked = asking(needs)?;
-        let (repos, labels): (Vec<PathBuf>, Vec<String>) = match local_targets(parsed, needs, &policy, &asked.git, "check", &mut streams)? {
+        let git = account_git(needs.environment)?;
+        let (repos, labels): (Vec<PathBuf>, Vec<String>) = match local_targets(parsed, needs, &policy, &git, "check", &mut streams)? {
             Targets::Local(repos, labels) => (repos, labels),
             Targets::Stopped(code) => return Ok(code),
             _ => return Ok(0),
@@ -67,9 +68,13 @@ pub(super) fn checked(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
             (check_local(repo, reading).unwrap_or_else(failed), Vec::new())
         };
         let operation = Operation { items: &repos, labels: &labels, work: &work, dead: &dead, render: &render, tag: &tag };
-        swept(&operation, shape, &mut streams)?
+        (swept(&operation, shape, &mut streams)?, latest)
     };
-    Typewriter::new(&mut *streams.report, live).line(&check_summary(&statuses))?;
+    let mut closing = Typewriter::new(&mut *streams.report, live);
+    closing.line(&check_summary(&statuses))?;
+    if latest.unread() && statuses.iter().any(GuardStatus::not_compared) {
+        closing.line(RELEASE_UNREAD)?;
+    }
     let unhealthy = statuses.iter().any(|status| !status.healthy());
     Ok(if parsed.flag("fail") && unhealthy { UNHEALTHY } else { 0 })
 }

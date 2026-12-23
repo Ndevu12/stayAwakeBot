@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use saw_platform::files::path_text;
+use saw_platform::files::presence::is_link;
 use saw_platform::sandbox::paths::real_path;
 use saw_platform::system_paths::{PurePath, existing_real_path};
 
@@ -76,7 +77,19 @@ fn name_starts_with(path: &Path, prefix: u8) -> bool {
 /// folder that could not be listed. Returns the trees, deepest first, without entering a tree
 /// already found, the folders version control keeps or an older fix's copies, and without following
 /// a link.
-pub fn installed_trees(root: &Path, mut unreadable: Option<&mut Vec<PathBuf>>) -> Vec<PathBuf> {
+pub fn installed_trees(root: &Path, unreadable: Option<&mut Vec<PathBuf>>) -> Vec<PathBuf> {
+    let mut found = entries_met(root, unreadable, &|entry| name_of(entry) == INSTALLED_DIR);
+    found.sort_by_key(|tree| Reverse(tree.components().count()));
+    found
+}
+
+/// List the links under a folder, in the folders `installed_trees` walks, the trees themselves left out.
+pub fn links_beside_installed_trees(root: &Path) -> Vec<PathBuf> {
+    entries_met(root, None, &|entry| name_of(entry) != INSTALLED_DIR && is_link(entry))
+}
+
+/// Walk a folder without following a link, giving each entry `wanted` picks, which is not entered.
+fn entries_met(root: &Path, mut unreadable: Option<&mut Vec<PathBuf>>, wanted: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut found = Vec::new();
     if in_kept_copies(root) {
         return found;
@@ -91,14 +104,13 @@ pub fn installed_trees(root: &Path, mut unreadable: Option<&mut Vec<PathBuf>>) -
         };
         for entry in entries {
             let name = name_of(&entry);
-            if name == INSTALLED_DIR {
+            if wanted(&entry) {
                 found.push(entry);
-            } else if !NOT_WALKED.iter().any(|skipped| name == *skipped) && is_real_directory(&entry) && !in_kept_copies(&entry) {
+            } else if name != INSTALLED_DIR && !NOT_WALKED.iter().any(|skipped| name == *skipped) && is_real_directory(&entry) && !in_kept_copies(&entry) {
                 stack.push(entry);
             }
         }
     }
-    found.sort_by_key(|tree| Reverse(tree.components().count()));
     found
 }
 

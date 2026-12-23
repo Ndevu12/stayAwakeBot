@@ -24,6 +24,37 @@ fn a_folder_that_denies_removal_is_reopened_and_removed() {
     assert!(!base.exists());
 }
 
+fn mode_of(path: &std::path::Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o7777
+}
+
+#[test]
+fn a_removal_that_fails_leaves_the_folder_above_as_it_was() {
+    let sandbox = Isolated::new("folder-above").unwrap();
+    let above = sandbox.folder("temporary").unwrap();
+    fs::create_dir_all(above.join("run/inner")).unwrap();
+    fs::set_permissions(&above, fs::Permissions::from_mode(0o1555)).unwrap();
+    let _ = remove_tree(&above.join("run"));
+    assert_eq!(mode_of(&above), 0o1555);
+    fs::set_permissions(&above, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+fn a_removal_leaves_what_a_link_in_a_closed_folder_leads_to_as_it_was() {
+    let sandbox = Isolated::new("link-in-closed").unwrap();
+    let (kept, kept_folder) = (sandbox.file("kept/file", b"x").unwrap(), sandbox.folder("kept/folder").unwrap());
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::set_permissions(&kept_folder, fs::Permissions::from_mode(0o755)).unwrap();
+    let shut = sandbox.folder("run/shut").unwrap();
+    std::os::unix::fs::symlink(&kept, shut.join("to-a-file")).unwrap();
+    std::os::unix::fs::symlink(&kept_folder, shut.join("to-a-folder")).unwrap();
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o500)).unwrap();
+    let run = shut.parent().unwrap().to_path_buf();
+    assert_eq!(remove_tree(&run), "");
+    assert!(!run.exists());
+    assert_eq!((mode_of(&kept), mode_of(&kept_folder)), (0o644, 0o755));
+}
+
 #[test]
 fn a_teardown_runs_before_its_area_is_removed() {
     let sandbox = Isolated::new("teardown").unwrap();

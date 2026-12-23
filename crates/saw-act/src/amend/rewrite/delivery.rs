@@ -125,6 +125,9 @@ pub fn deliver(from: &PushFrom<'_>, environment: &Environment, display: &str, re
     if ready.signature_owed_but_unavailable {
         reasons.push(Reason::bare(Cause::ReplacementsUnsigned));
     }
+    if ready.authors_changed > 0 {
+        reasons.push(Reason::with(Cause::AuthorsWrittenAnotherWay, &ready.authors_changed.to_string(), ""));
+    }
     let mut recovery = String::new();
     if !pushed.failed.is_empty() {
         let unrestored = restore_branches(from.git, from.scratch, from.repo, &ready.deliverable, &ready.moved, &pushed.failed, &ready.keep, Some(&ready.staging));
