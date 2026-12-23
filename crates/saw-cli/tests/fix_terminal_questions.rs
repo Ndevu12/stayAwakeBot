@@ -47,6 +47,21 @@ fn two_files_shown_alike_are_chosen_one_at_a_time() {
 }
 
 #[test]
+fn two_folders_shown_alike_are_chosen_one_at_a_time() {
+    let inside = |folder: &[u8], at: usize| decoded(&[folder, format!("/{at}.js").as_bytes()].concat());
+    let (first, second) = (b"caf\xe8".as_slice(), b"caf\xe9".as_slice());
+    for more_folders in [0, 25] {
+        let mut paths = vec![inside(first, 1), inside(second, 1), inside(second, 2)];
+        paths.extend((0..more_folders).map(|at| inside(format!("folder{at:02}/deeper").as_bytes(), 1)));
+        paths.extend((0..more_folders).map(|at| inside(&[second, format!("/deeper{at:02}").as_bytes()].concat(), 3)));
+        let files = paths.into_iter().map(|path| ArrivedFile { path, blob: "1".repeat(40) }).collect();
+        let question = DeliveryQuestion { commit: "a".repeat(40), files, ..DeliveryQuestion::default() };
+        assert_eq!(asking("1\nyes\n").delivery(&question).chosen, [inside(first, 1)]);
+        assert_eq!(asking("2.1\nyes\n").delivery(&question).chosen, [inside(second, 1)]);
+    }
+}
+
+#[test]
 fn two_files_shown_alike_carry_their_own_mark_and_count() {
     let (first, second) = (decoded(b"a\xe8.js"), decoded(b"a\xe9.js"));
     let files = [(&first, "1"), (&second, "2")].map(|(path, blob)| ArrivedFile { path: path.clone(), blob: blob.repeat(40) });

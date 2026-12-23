@@ -10,6 +10,7 @@ use saw_git::own_view::OwnView;
 use saw_git::stored::{DEFAULT_LIMIT, holds_its_objects, stored_link_targets, versions_by_path};
 use saw_model::finding::{Confidence, Finding};
 use saw_model::judgement::Source;
+use saw_platform::files::path_text;
 
 use crate::examiner::matcher_runs::{MatcherFindings, run_matchers};
 use crate::examiner::stored_versions::StoredVersions;
@@ -128,7 +129,7 @@ impl LocalScan<'_> {
         }
         let read_errors = round.read_errors();
         let evidence = Evidence {
-            target: round.root().to_string_lossy().into_owned(),
+            target: path_text(round.root()),
             source: Source::Local,
             by_matcher,
             matcher_order: order,

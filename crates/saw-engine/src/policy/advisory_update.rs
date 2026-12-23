@@ -1,11 +1,10 @@
-//! Updates the offline advisory database as main's `saw db update` does: each ecosystem asked for,
-//! in order, then the manifest over them.
+//! Updates the offline advisory database: each ecosystem asked for made ready in order, then all of them put in place.
 
 use std::path::Path;
 
 use saw_detect::dependencies::advisories::database::resolved_ecosystems;
 use saw_detect::dependencies::advisories::http_status_phrases::http_error;
-use saw_detect::dependencies::advisories::{update_ecosystem, write_manifest};
+use saw_detect::dependencies::advisories::{put_in_place, stage_ecosystem};
 use saw_model::advisory_update::{SavedManifest, UpdateOutcome, UpdateStop, UpdateStopped, UpdateVerdict, UpdatedEcosystem};
 use saw_utils::local_time::Now;
 
@@ -28,35 +27,24 @@ fn stopped(raised: Raised) -> UpdateStopped {
     }
 }
 
-/// Update the database in a folder, stopping at the first ecosystem or manifest that cannot be
-/// written. Takes the ecosystems asked for, every supported one when none, the folder, where
-/// exports come from, and now. Returns what the update did.
+/// Update the database in a folder, replacing nothing until every ecosystem is ready.
 pub fn update_advisory_cache(asked: &[String], folder: &Path, source: &dyn ExportSource, now: &Now) -> UpdateOutcome {
-    let mut updates = Vec::new();
-    let mut stop = None;
+    let mut staged = Vec::new();
     for ecosystem in resolved_ecosystems(asked) {
-        match update_ecosystem(&ecosystem, folder, source) {
-            Ok(update) => updates.push(update),
-            Err(raised) => {
-                stop = Some(UpdateStop { ecosystem: Some(ecosystem), stopped: stopped(raised) });
-                break;
-            }
+        match stage_ecosystem(&ecosystem, folder, source) {
+            Ok(ready) => staged.push(ready),
+            Err(raised) => return UpdateOutcome { written: Vec::new(), stop: Some(UpdateStop { ecosystem: Some(ecosystem), stopped: stopped(raised) }), saved: None },
         }
     }
-    let saved = match stop {
-        Some(_) => None,
-        None => match write_manifest(folder, &updates, now) {
-            Ok(manifest) => Some(SavedManifest { snapshot: manifest.snapshot, generated_at: manifest.generated_at }),
-            Err(raised) => {
-                stop = Some(UpdateStop { ecosystem: None, stopped: stopped(raised) });
-                None
-            }
-        },
-    };
-    let written = updates
+    let (updated, manifest) = put_in_place(staged, folder, now);
+    let written = updated
         .into_iter()
         .map(|update| UpdatedEcosystem { ecosystem: update.ecosystem, count: update.entry.count, malicious: update.entry.malicious, vulnerabilities: update.entry.vulnerabilities })
         .collect();
+    let (stop, saved) = match manifest {
+        Ok(manifest) => (None, Some(SavedManifest { snapshot: manifest.snapshot, generated_at: manifest.generated_at })),
+        Err(raised) => (Some(UpdateStop { ecosystem: None, stopped: stopped(raised) }), None),
+    };
     UpdateOutcome { written, stop, saved }
 }
 
