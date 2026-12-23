@@ -110,7 +110,7 @@ impl DriftOutcome {
             state: self.state.as_str().to_string(),
             issue_action: self.action.as_str().to_string(),
             issue: self.issue.as_ref().map(|issue| issue.json.clone()),
-            detail: self.detail.clone(),
+            detail: [Some(self.detail.clone()), self.unread.clone()].into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" "),
         }
     }
 

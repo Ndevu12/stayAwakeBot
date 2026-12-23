@@ -199,6 +199,15 @@ fn an_answer_of_another_shape_is_not_taken_for_an_empty_one() {
         assert!(list.status == 2 && list.out.contains("list of repositories could not be read to its end"), "{}", list.out);
         let workflows = run(&isolated, &["drift", "--repo", "acme/app"], &listing, true);
         assert!(workflows.status == 2 && workflows.changes.is_empty() && !workflows.out.contains("no CI"), "{}{:?}", workflows.out, workflows.changes);
+        let listed = r#"[{"type": "file", "name": "scan.yml", "path": ".github/workflows/scan.yml"}]"#;
+        let uses = contents("on: push\njobs:\n  scan:\n    steps:\n      - uses: ./scan\n");
+        let action = [(WORKFLOWS, 200, listed), ("/contents/.github/workflows/scan.yml", 200, uses.as_str()), ("/contents/scan/action.yml", 200, body)];
+        let action = run(&isolated, &["drift", "--repo", "acme/app"], &action, true);
+        assert!(action.status == 2 && action.changes.is_empty() && action.out.contains("scan/action.yml could not be read"), "{}{:?}", action.out, action.changes);
+        let gated = contents(&gate());
+        let protection = [(WORKFLOWS, 200, listed), ("/contents/.github/workflows/scan.yml", 200, gated.as_str()), ("/branches/main/protection", 200, body), ("/rules/branches/main?per_page=100&page=1", 200, "[]")];
+        let protection = run(&isolated, &["check", "--remote", "acme/app", "--fail"], &protection, true);
+        assert!(protection.status == 1 && protection.out.contains("does NOT require") == (body.starts_with('{')), "{body}: {}", protection.out);
     }
 }
 
@@ -223,6 +232,8 @@ fn an_outdated_gate_beside_a_workflow_that_cannot_be_read_names_both() {
     let said = run(&isolated, &["drift", &repo], &open, true);
     assert!(said.status == 2 && said.changes.len() == 1, "{:?}", said.changes);
     assert!(said.out.contains("updated drift issue #4 \u{b7} .github/workflows/weekly.yml could not be read: ") && said.out.contains(", 1 unreadable in part"), "{}", said.out);
+    let document = run(&isolated, &["drift", &repo, "--json"], &open, true).out;
+    assert!(document.contains("weekly.yml could not be read: "), "{document}");
 }
 
 #[test]

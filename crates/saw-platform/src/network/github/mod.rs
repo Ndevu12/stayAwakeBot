@@ -27,7 +27,7 @@ use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::value_writing::dumps;
-use saw_utils::safe_text::{plain, PLAIN_LIMIT};
+use saw_utils::safe_text::plain;
 
 use super::{Request, Response};
 
@@ -205,9 +205,12 @@ pub fn read_json(fetch: Fetch<'_>, path: &str, token: Option<&str>) -> Option<Va
     read(fetch, path, token).ok()
 }
 
+/// The most characters shown of what GitHub answered.
+const ANSWER_LIMIT: usize = 4096;
+
 /// Word a failed call for the error stream, what GitHub answered made safe for a line.
 pub fn failure_line(failure: &ReadFailure) -> String {
-    let detail = plain(&SurrogateText::from(failure.detail.as_str()), PLAIN_LIMIT);
+    let detail = plain(&SurrogateText::from(failure.detail.as_str()), ANSWER_LIMIT);
     match failure.status {
         Some(status) => format!("GitHub API error: {status} {detail}"),
         None => format!("GitHub API request failed: {detail}"),

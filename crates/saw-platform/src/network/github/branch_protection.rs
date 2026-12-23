@@ -25,7 +25,11 @@ fn none_when_absent(read: Result<Value, ReadFailure>) -> Result<Option<Value>, R
 
 /// Read a branch's classic branch protection, none for a branch without it.
 pub fn read_classic(fetch: Fetch<'_>, owner: &str, repo: &str, branch: &str, token: Option<&str>) -> Result<Option<Value>, ReadFailure> {
-    none_when_absent(read(fetch, &format!("/repos/{owner}/{repo}/branches/{}/protection", quoted_path(branch)), token))
+    let settings = none_when_absent(read(fetch, &format!("/repos/{owner}/{repo}/branches/{}/protection", quoted_path(branch)), token))?;
+    match settings {
+        Some(settings) if settings.as_map().is_none() => Err(ReadFailure::new(ReadCause::HttpError, "GitHub did not return the branch's protection")),
+        settings => Ok(settings),
+    }
 }
 
 /// Read every active rule that applies to a branch, page by page, none where no rules can apply.

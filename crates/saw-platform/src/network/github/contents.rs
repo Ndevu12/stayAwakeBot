@@ -19,15 +19,19 @@ fn read_contents(fetch: Fetch<'_>, owner: &str, repo: &str, path: &str, token: O
     read(fetch, &format!("/repos/{owner}/{repo}/contents/{}", quoted_path(path)), token)
 }
 
-/// Decode the text of a contents answer. Takes the answer. Returns the text with undecodable bytes
-/// replaced, `http_error` when its base64 does not decode, or `not_found` when it holds no
-/// base64 content.
+/// Tell whether a contents answer describes a folder, a link or a submodule.
+fn names_no_file(answer: &Value) -> bool {
+    answer.as_list().is_some() || answer.get("type").is_some_and(|kind| kind != Value::Text("file".into()))
+}
+
+/// Decode the text of a contents answer, undecodable bytes replaced, or give the failure: `not_found` for what is no file.
 fn decoded_text(answer: &Value) -> Result<String, ReadFailure> {
     let encoded = answer.as_map().and_then(|_| (answer.get("encoding") == Some(Value::Text("base64".into()))).then(|| answer.get("content")).flatten());
     let content = match encoded {
         Some(Value::Text(content)) => content,
         Some(Value::TextWithSurrogates(_)) => return Err(ReadFailure::new(ReadCause::HttpError, "undecodable content")),
-        _ => return Err(ReadFailure::new(ReadCause::NotFound, "")),
+        _ if names_no_file(answer) => return Err(ReadFailure::new(ReadCause::NotFound, "")),
+        _ => return Err(ReadFailure::new(ReadCause::HttpError, "GitHub did not return the file's text")),
     };
     if !content.is_ascii() {
         return Err(ReadFailure::new(ReadCause::HttpError, "undecodable content"));
