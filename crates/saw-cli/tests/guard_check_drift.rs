@@ -240,6 +240,49 @@ fn a_workflow_running_saw_is_a_gate_that_cannot_be_tracked() {
     assert!(out.contains("runs a worm scan via a direct `saw` step."), "{out}");
 }
 
+/// The pinned gate, started as given.
+fn pinned_gate_started(starts: &str) -> String {
+    let jobs = pinned_gate();
+    format!("{starts}\n{}", jobs.strip_prefix("on: pull_request\n").unwrap())
+}
+
+const RUNS_ON_NO_PULL_REQUEST: &str = "runs on no pull request  \u{2014} its workflow starts on neither a pull request nor a push, so it cannot stop an infected change. Add `pull_request:` under its `on:`.";
+
+#[test]
+fn a_gate_that_starts_on_no_change_is_named_and_not_verified() {
+    let isolated = Isolated::new("guard-no-change").unwrap();
+    let saw_step = "jobs:\n  a:\n    steps:\n      - run: saw scan .\n";
+    for (at, starts) in ["on: workflow_dispatch", "on: [schedule, workflow_dispatch]", "on:\n  schedule:\n    - cron: '0 6 * * 1'\n  release:"].into_iter().enumerate() {
+        for (kind, workflow) in [("action", pinned_gate_started(starts)), ("step", format!("{starts}\n{saw_step}"))] {
+            let repo = repository(&isolated, &format!("{kind}-{at}"), &workflow);
+            let (out, err, status) = run(&isolated, &["check", "--fail", &repo], &RELEASES, None);
+            assert_eq!((out.matches(RUNS_ON_NO_PULL_REQUEST).count(), status), (1, 1), "{starts} {kind}: {out}{err}");
+        }
+    }
+}
+
+#[test]
+fn a_gate_that_may_start_on_a_change_is_not_said_to_scan_none() {
+    let isolated = Isolated::new("guard-some-change").unwrap();
+    for (at, starts) in ["on: pull_request", "on: [schedule, push]", "on: merge_group", "on: workflow_call", "on:\n  workflow_run:\n    workflows: [CI]"].into_iter().enumerate() {
+        let repo = repository(&isolated, &format!("app-{at}"), &pinned_gate_started(starts));
+        let (out, err, status) = run(&isolated, &["check", "--fail", &repo], &RELEASES, None);
+        assert!(!out.contains("runs on no pull request") && status == 0, "{starts}: {out}{err}");
+    }
+}
+
+#[test]
+fn a_scheduled_gate_beside_one_that_scans_pull_requests_is_not_named() {
+    let isolated = Isolated::new("guard-scheduled-beside").unwrap();
+    let beside = [("a saw step", "on: pull_request\njobs:\n  a:\n    steps:\n      - run: saw scan .\n".to_string()), ("a reusable workflow", pinned_gate_started("on: workflow_call"))];
+    for (at, (kind, second)) in beside.into_iter().enumerate() {
+        let repo = repository(&isolated, &format!("app-{at}"), &pinned_gate_started("on: schedule"));
+        fs::write(Path::new(&repo).join(".github/workflows/second.yml"), second).unwrap();
+        let (out, err, status) = run(&isolated, &["check", "--fail", &repo], &RELEASES, None);
+        assert!(!out.contains("runs on no pull request") && status == 0, "{kind}: {out}{err}");
+    }
+}
+
 #[test]
 fn drift_without_a_repository_to_file_in_prints_its_document_and_touches_no_issue() {
     let isolated = Isolated::new("guard-drift").unwrap();
@@ -265,4 +308,92 @@ fn acting_through_an_app_installation_is_not_yet_available() {
         assert!(err.ends_with("is not yet available in this build\n"), "{err}");
     }
     assert!(Path::new(&repo).is_dir());
+}
+
+/// Add a workflow beside the gate of a repository, with a step of its own pinned as given.
+fn weekly_step(repo: &str, action_ref: &str, version: &str) {
+    let text = pinned_gate().replace("on: pull_request", "on: schedule").replace("  scan:", "  weekly:").replace(LATEST_SHA, action_ref).replace("0.21.0", version);
+    fs::write(Path::new(repo).join(".github/workflows/weekly.yml"), text).unwrap();
+}
+
+#[test]
+fn every_step_is_compared_and_an_outdated_one_fails_the_check() {
+    let isolated = Isolated::new("guard-every-step").unwrap();
+    let repo = repository(&isolated, "app", &pinned_gate());
+    weekly_step(&repo, LATEST_SHA, "0.21.0");
+    let (out, _, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert!(status == 0 && !out.contains("another step"), "{out}");
+    weekly_step(&repo, &"b".repeat(40), "0.20.1");
+    let (out, _, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert_eq!(status, 1, "{out}");
+    let place = "`.github/workflows/weekly.yml` (job \u{201c}weekly\u{201d}): ";
+    assert!(out.contains(&format!("another step is behind latest  \u{2014} {place}pinned bbbbbbbbbbbb\u{2026}, v1.4.0 is aaaaaaaaaaaa\u{2026}")), "{out}");
+    assert!(out.contains(&format!("another step's saw version is behind  \u{2014} {place}pins saw 0.20.1, latest release is 0.21.0")), "{out}");
+    assert!(out.contains("Run `saw guard setup` to update it."), "{out}");
+    weekly_step(&repo, "v1", "latest");
+    let (out, _, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert!(status == 1 && out.contains("another step is not pinned to a commit SHA") && out.contains("uses @v1; pin a SHA"), "{out}");
+    assert!(out.contains(&format!("another step not compared  \u{2014} {place}")), "{out}");
+}
+
+#[test]
+fn an_outdated_step_beside_a_current_gate_keeps_the_drift_issue_open_and_is_named_in_it() {
+    let isolated = Isolated::new("guard-drift-every-step").unwrap();
+    let repo = tracked_repository(&isolated, "app", &pinned_gate());
+    weekly_step(&repo, &"b".repeat(40), "0.21.0");
+    let sent = std::sync::Mutex::new(Vec::new());
+    let script = [&RELEASES[..], &open_issue()].concat();
+    let answers = answered(&script);
+    let transport = |request: &Request| {
+        if let Some(body) = &request.body {
+            sent.lock().unwrap().push(String::from_utf8_lossy(body).into_owned());
+        }
+        answers(request)
+    };
+    let (out, err, status) = run_through(&isolated, &["drift", &repo], &transport, Some(TokenSource::Gh));
+    let sent = sent.into_inner().unwrap();
+    assert!(status == 0 && out.contains("pin behind \u{2014} updated drift issue #4"), "{out}{err}");
+    assert!(sent.len() == 1 && sent[0].contains("The SAW Guard step of job `weekly` in `.github/workflows/weekly.yml` is out of date: its action pin") && !sent[0].contains("closed"), "{sent:?}");
+}
+
+#[test]
+fn an_issue_names_the_first_outdated_steps_and_counts_the_others() {
+    let isolated = Isolated::new("guard-drift-many-steps").unwrap();
+    let repo = tracked_repository(&isolated, "app", &pinned_gate());
+    let outdated = pinned_gate().replace("on: pull_request", "on: schedule").replace(LATEST_SHA, &"b".repeat(40));
+    let sent_for = |steps: usize| {
+        for at in 0..steps {
+            fs::write(Path::new(&repo).join(format!(".github/workflows/step-{at}.yml")), &outdated).unwrap();
+        }
+        let sent = std::sync::Mutex::new(String::new());
+        let script = [&RELEASES[..], &open_issue()].concat();
+        let answers = answered(&script);
+        let transport = |request: &Request| {
+            sent.lock().unwrap().push_str(&request.body.as_deref().map(String::from_utf8_lossy).unwrap_or_default());
+            answers(request)
+        };
+        run_through(&isolated, &["drift", &repo], &transport, Some(TokenSource::Gh));
+        sent.into_inner().unwrap()
+    };
+    let named = |sent: &str| sent.matches("The SAW Guard step of job").count();
+    let (twenty, one_more, many) = (sent_for(20), sent_for(21), sent_for(60));
+    assert!(named(&twenty) == 20 && !twenty.contains("out of date."), "{twenty}");
+    assert!(named(&one_more) == 20 && one_more.contains("One more step is out of date."), "{one_more}");
+    assert!(named(&many) == 20 && many.contains("40 more steps are out of date."), "{many}");
+}
+
+#[cfg(unix)]
+#[test]
+fn names_from_a_repository_reach_the_terminal_without_control_characters() {
+    let isolated = Isolated::new("guard-names").unwrap();
+    let hostile = pinned_gate().replace("  scan:\n", "  scan:\n    name: \"scan\\e[2J\\a\"\n").replace("pr-comment: true", "pr-comment: true, \"x\\e[2J\": 1");
+    let repo = repository(&isolated, "a\u{1b}[2Jb", &hostile);
+    let workflows = Path::new(&repo).join(".github/workflows");
+    fs::rename(workflows.join("scan.yml"), workflows.join("s\u{1b}]0;t\u{7}.yml")).unwrap();
+    let beside = repository(&isolated, "beside", &hostile);
+    for argv in [&["check", &repo][..], &["check", &repo, &beside, "-j", "2"], &["drift", &repo]] {
+        let (out, err, _) = run(&isolated, argv, &RELEASES, None);
+        assert!(argv[0] == "drift" || out.contains("SAW Guard gate found \u{2014} .github/workflows/s ]0;t .yml (job \u{201c}scan [2J \u{201d})"), "{out:?}");
+        assert!(!(out.clone() + &err).contains(|ch: char| ch.is_control() && ch != '\n'), "{out:?}{err:?}");
+    }
 }

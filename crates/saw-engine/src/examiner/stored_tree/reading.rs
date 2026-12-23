@@ -5,11 +5,10 @@ use std::io::{self, Read};
 
 use saw_detect::extensions::{extension_of, is_source_ext};
 use saw_git::streaming::stream_blob;
-use saw_platform::programs::streaming::Streaming;
 
 use saw_detect::matchers::FilePath;
 
-use super::StoredTree;
+use super::{Opened, StoredTree};
 use crate::examiner::content::{BINARY_SNIFF_BYTES, TRUNCATION_MARKER, content_was_read, text_of, texts_in_windows, without_nul};
 use crate::examiner::folder::Gaps;
 
@@ -87,7 +86,7 @@ impl StoredTree<'_> {
         Some(data)
     }
 
-    fn prefix(&self, name: &FilePath, mut stream: Streaming, limit: usize, gaps: &Gaps) -> Option<Vec<u8>> {
+    fn prefix(&self, name: &FilePath, mut stream: Opened, limit: usize, gaps: &Gaps) -> Option<Vec<u8>> {
         let mut data = Vec::new();
         let read = (&mut stream).take(limit as u64).read_to_end(&mut data).is_ok() && stream.finished();
         if !read {
@@ -100,7 +99,7 @@ impl StoredTree<'_> {
     /// Read the head and the tail of a stored file. Takes its name, its output, the size of each
     /// end and where to record what could not be read. Returns them joined by the truncation
     /// marker, or None.
-    fn ends(&self, name: &FilePath, mut stream: Streaming, half: u64, gaps: &Gaps) -> Option<Vec<u8>> {
+    fn ends(&self, name: &FilePath, mut stream: Opened, half: u64, gaps: &Gaps) -> Option<Vec<u8>> {
         let mut head = Vec::new();
         let mut tail: Vec<u8> = Vec::new();
         let mut chunk = vec![0; 1 << 20];
@@ -136,13 +135,16 @@ impl StoredTree<'_> {
 
     /// Start reading the blob HEAD holds at a name. Takes the name and where to record what could
     /// not be read. Returns its output, or None.
-    fn open(&self, name: &FilePath, gaps: &Gaps) -> Option<Streaming> {
+    fn open(&self, name: &FilePath, gaps: &Gaps) -> Option<Opened> {
         let oid = self.held(gaps).by_name.get(name)?.clone();
+        if let Some(kept) = self.read_at_once().get(&oid) {
+            return Some(Opened::Kept(io::Cursor::new(kept.clone())));
+        }
         let started = stream_blob(self.git, self.pass, &self.root, &oid).ok();
         if started.is_none() {
             gaps.record_unread(unread(name));
         }
-        started
+        started.map(Opened::Streamed)
     }
 
     fn over_the_limit(&self, size: u64) -> bool {

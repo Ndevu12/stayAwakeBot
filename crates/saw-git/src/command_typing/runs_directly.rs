@@ -1,12 +1,12 @@
 //! Decides, as saw's git stand-in decides, whether a git or gh command runs as typed or goes to saw
 //! first.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::destinations::reaches_this_machine;
 use super::git_reads::Git;
 use super::subcommand_options::{options_name_what_saw_checks, resolve};
-use super::tables::table;
+use super::tables::{brings_no_files, table};
 use super::Environment;
 
 /// What the stand-in does with a command.
@@ -37,16 +37,21 @@ fn git_decision(args: &[String], folder: &Path, environ: &Environment, git: &Git
     }
     let Some(at) = line.subcommand else { return Decision::RunsAsTyped };
     let sub = args[at].as_str();
-    if !table("subcommands_that_bring_no_files").contains(&sub) || line.names_a_work_tree || environ.contains_key("GIT_WORK_TREE") {
+    if !brings_no_files(sub) || line.names_a_work_tree || environ.contains_key("GIT_WORK_TREE") {
         return Decision::Checked;
     }
-    let target = line.folders.iter().filter(|path| !path.is_empty()).fold(folder.to_path_buf(), |target, path| target.join(path));
+    let target = folder_acted_on(folder, &line);
     let place = Place { here: folder, target: &target, git };
     if names_what_saw_checks(sub, &args[at + 1..], &line.settings, environ, &place) {
         Decision::CheckedForWhatItNames
     } else {
         Decision::RunsAsTyped
     }
+}
+
+/// Give the folder a git command line acts on: the folder it runs in, joined with each `-C` path.
+pub fn folder_acted_on(here: &Path, line: &GitLine<'_>) -> PathBuf {
+    line.folders.iter().filter(|path| !path.is_empty()).fold(here.to_path_buf(), |target, path| target.join(path))
 }
 
 /// The folder a command runs in, the folder it acts on and the git that answers there.

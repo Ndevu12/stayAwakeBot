@@ -43,7 +43,8 @@ impl Target for LocalTarget<'_> {
         let listed = match (&self.stored, self.folder.narrowed_names()) {
             (Some(_), Some(narrowed)) => narrowed,
             (Some(tree), None) => tree.files(self.folder.gaps()),
-            (None, _) => self.folder.files(),
+            (None, Some(narrowed)) => narrowed,
+            (None, None) => self.folder.files().into_iter().chain(self.files_beside_the_listing()).collect(),
         };
         listed.into_iter().filter(|name| !self.is_set_aside(name)).collect()
     }
@@ -54,7 +55,7 @@ impl Target for LocalTarget<'_> {
 
     fn read_text(&self, path: &FilePath) -> Option<String> {
         self.deadline.stop_if_passed();
-        match &self.stored {
+        match self.in_git(path) {
             _ if self.is_set_aside(path) => None,
             Some(tree) => tree.read_text(path, self.folder.gaps()),
             None => self.folder.read_text(path),
@@ -63,7 +64,7 @@ impl Target for LocalTarget<'_> {
 
     fn source_windows(&self, path: &FilePath) -> Vec<(u64, String)> {
         self.deadline.stop_if_passed();
-        match &self.stored {
+        match self.in_git(path) {
             _ if self.is_set_aside(path) => Vec::new(),
             Some(tree) => tree.source_windows(path, self.folder.gaps()),
             None => self.folder.source_windows(path),
@@ -72,7 +73,7 @@ impl Target for LocalTarget<'_> {
 
     fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
         self.deadline.stop_if_passed();
-        match &self.stored {
+        match self.in_git(path) {
             _ if self.is_set_aside(path) => None,
             Some(tree) => tree.read_bytes(path, limit, self.folder.gaps()),
             None => self.folder.read_bytes(path, limit),

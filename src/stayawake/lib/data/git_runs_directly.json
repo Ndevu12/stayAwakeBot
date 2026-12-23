@@ -65,5 +65,12 @@
   "subcommands_that_fetch_submodules_unless_told_not_to": ["fetch", "pull"],
   "kept_settings_record": ["govern", "kept-settings.json"],
   "saws_own_hooks_folder": ["saw", "git-template", "hooks"],
-  "held_finding_fields": ["signature_id", "severity", "path", "description"]
+  "held_finding_fields": ["signature_id", "severity", "path", "description"],
+  "subcommands_only_the_rust_build_reads_as_bringing_no_files": ["archive"],
+  "subcommand_words_that_bring_no_files": [
+    "worktree list", "worktree lock", "worktree unlock", "worktree move", "worktree prune", "worktree remove",
+    "worktree repair", "submodule", "submodule status", "submodule init", "submodule deinit", "submodule sync",
+    "submodule summary", "submodule absorbgitdirs", "submodule set-branch", "submodule set-url", "bundle verify",
+    "bundle list-heads"
+  ]
 }

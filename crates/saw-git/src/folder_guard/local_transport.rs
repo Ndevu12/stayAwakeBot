@@ -4,13 +4,16 @@
 mod entered;
 mod remotes_reached;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use saw_platform::files::path_of_bytes;
 
 use super::git::Git;
 use super::starts_no_program::names_a_repository_or_settings;
 use super::{paths, Environment};
 use crate::command_typing::command_line::{self, configured_alias};
 use crate::command_typing::destinations::{addresses_of, is_network_address};
+use crate::command_typing::git_reads::{AnswersReads, Call};
 use crate::command_typing::typed_command;
 use entered::entered;
 pub use entered::RepositoryHere;
@@ -22,13 +25,24 @@ const FILE_SCHEME: &str = "file:";
 const NOT_PLAIN: [&str; 3] = ["://", "::", "%"];
 const GIVES_ITS_OWN_SETTINGS: &str = "the command gives its own repository or settings for where it goes";
 const NOT_NAMED: &str = "git does not name the repository the command reaches";
+const WORKING_TREE_TOP: [&str; 3] = ["rev-parse", "--is-bare-repository", "--show-toplevel"];
+const NOT_BARE: &[u8] = b"false\n";
+
+/// How a command reaches the repositories on this machine it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// It fetches from them or reads their references.
+    FetchesFrom,
+    /// It pushes into them, and git runs their programs that receive a push.
+    PushesInto,
+}
 
 /// The repositories on this machine a command reaches through git's local transport.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReachedHere {
-    /// It reaches these, none when it reaches no repository here.
-    Repositories(Vec<RepositoryHere>),
-    /// git names this address for a repository the command reaches, and it is no whole folder here.
+    /// It reaches these in this way, none when it reaches no repository here.
+    Repositories(Vec<RepositoryHere>, Reach),
+    /// git names this address for a repository the command reaches, and it names no folder here saw can place.
     NotNamedByItsFolder(String),
     /// saw cannot tell which it reaches, and why.
     Unknown(String),
@@ -41,10 +55,11 @@ pub fn reached_here(git: &Git, folder: &Path, args: &[String], environ: &Environ
     if !reading.readable {
         return ReachedHere::Unknown(reading.reason);
     }
-    let Some(sub) = reading.subcommand.as_deref() else { return ReachedHere::Repositories(Vec::new()) };
+    let Some(sub) = reading.subcommand.as_deref() else { return ReachedHere::Repositories(Vec::new(), Reach::FetchesFrom) };
+    let reach = if sub == PUSH { Reach::PushesInto } else { Reach::FetchesFrom };
     let target = reading.folder.clone().unwrap_or_else(|| folder.to_path_buf());
     let named = match remotes_reached(git, sub, &reading.rest, &target, environ) {
-        Reaches::Nothing => return ReachedHere::Repositories(Vec::new()),
+        Reaches::Nothing => return ReachedHere::Repositories(Vec::new(), reach),
         Reaches::Unnamed(why) => return ReachedHere::Unknown(why.to_string()),
         Reaches::Named(named) => named,
     };
@@ -60,22 +75,43 @@ pub fn reached_here(git: &Git, folder: &Path, args: &[String], environ: &Environ
     }
     let Some(addresses) = addresses_of(&named, sub == PUSH, place, git) else { return ReachedHere::Unknown(NOT_NAMED.to_string()) };
     let mut reached = Vec::new();
+    let mut relative_from = None;
     for address in addresses.iter().filter(|address| !is_network_address(address)) {
-        let Some(path) = whole_folder(address) else { return ReachedHere::NotNamedByItsFolder(address.clone()) };
-        match entered(path, environ) {
+        let Some(path) = plain_path(address) else { return ReachedHere::NotNamedByItsFolder(address.clone()) };
+        let path = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            let from = relative_from.get_or_insert_with(|| resolved_from(git, sub, &target));
+            let Some(from) = from else { return ReachedHere::NotNamedByItsFolder(address.clone()) };
+            from.join(path)
+        };
+        match entered(&path, environ) {
             Ok(Some(one)) if !reached.contains(&one) => reached.push(one),
             Ok(_) => {}
             Err(why) => return ReachedHere::Unknown(why),
         }
     }
-    ReachedHere::Repositories(reached)
+    ReachedHere::Repositories(reached, reach)
 }
 
-/// Give the folder an address names by its whole path, with no scheme, remote helper or `%`, none for
-/// any other address.
-fn whole_folder(address: &str) -> Option<&Path> {
+/// Give the path an address names with no scheme, remote helper or `%`, none for any other address.
+fn plain_path(address: &str) -> Option<&Path> {
     let plain = !address.starts_with(FILE_SCHEME) && !NOT_PLAIN.iter().any(|mark| address.contains(mark));
-    Some(Path::new(address)).filter(|path| plain && path.is_absolute())
+    plain.then(|| Path::new(address))
+}
+
+/// Give the folder git resolves a relative address from: the folder a clone runs in, else the top of
+/// the working tree the command acts on. None when git names no working tree there.
+fn resolved_from(git: &Git, sub: &str, target: &Path) -> Option<PathBuf> {
+    if sub == CLONE {
+        return Some(target.to_path_buf());
+    }
+    let answer = git.answer_read(&Call::repository(target, &WORKING_TREE_TOP));
+    let top = answer.succeeded()?.strip_prefix(NOT_BARE)?.strip_suffix(b"\n")?;
+    if top.contains(&b'\n') {
+        return None;
+    }
+    path_of_bytes(top).filter(|top| top.is_absolute())
 }
 
 /// Tell whether the command line or its environment gives a repository or settings of its own.

@@ -112,8 +112,7 @@ pub fn capture<'a>(
     let mut off_disk = LeftOut::default();
     if entries.iter().any(|path| !on_disk(checkout.repo, path)) {
         off_disk = left_out(checkout.git, checkout.repo).ok_or_else(working_tree_unlisted)?;
-        entries.retain(|path| !off_disk.as_committed.contains(path));
-        off_disk.staged.retain(|path, _| entries.contains(path));
+        off_disk.retain(|path, _| entries.contains(path));
     }
     let mut snapshot = Snapshot::empty(checkout);
     snapshot.head = head_commit(checkout.git, checkout.repo);
@@ -139,7 +138,7 @@ pub fn capture<'a>(
         &index,
         snapshot.head.len(),
         &entries,
-        &off_disk.staged,
+        &off_disk,
         confirms,
         limit,
     );
@@ -153,7 +152,7 @@ pub fn capture<'a>(
         .filter(|path| {
             !snapshot.unsaved.contains(path)
                 && !snapshot.withheld.contains(path)
-                && (on_disk(checkout.repo, path) || off_disk.staged.contains_key(path))
+                && (on_disk(checkout.repo, path) || off_disk.contains_key(path))
         })
         .collect();
     Ok(snapshot)

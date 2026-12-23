@@ -1,168 +1,13 @@
 //! `saw fix amend` on a merge that brought in files neither parent holds: what the rewritten merge records.
 #![cfg(unix)]
 
-#[path = "../../saw-git/tests/support/mod.rs"]
-mod support;
+#[path = "support/amend_repository.rs"]
+mod amend_repository;
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use saw_act::amend::history::{CommittedFiles, Placing, VersionScan, VersionsScanned};
-use saw_act::amend::rewrite::{Found, ReadyToDeliver, RewriteGithub, RewriteRun, Rewritten, rewrite_history};
-use saw_act::fix::{EngineReads, FixEngine, FolderScan};
-use saw_engine::policy::{Policy, PolicyRequest, Switches, resolve};
-use saw_engine::scan::ScanSession;
-use saw_git::pushed::Introduced;
-use saw_model::fix_report::amend_outcome::AmendOutcome;
-use saw_platform::deadline::Deadline;
-use saw_platform::programs::auditors::AuditorPrograms;
-use saw_platform::sandbox::Isolated;
-use saw_utils::local_time::Now;
-
-/// 2026-12-15T12:00:00Z.
-const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_seconds: 0 };
-
-/// Auditors none of which is installed.
-struct NoneInstalled;
-
-impl AuditorPrograms for NoneInstalled {
-    fn installed(&self, _name: &str) -> bool {
-        false
-    }
-    fn inside(&self, _name: &str, _folder: &Path) -> bool {
-        false
-    }
-    fn printed(&self, _argv: &[String], _folder: &Path) -> Option<Vec<u8>> {
-        None
-    }
-}
-
-/// Stored versions read with the policy's payload matchers.
-struct Versions<'a>(&'a ScanSession, &'a Policy);
-
-impl VersionScan for Versions<'_> {
-    fn scan(&self, repo: &Path, _display: &str, versions: &[Introduced]) -> VersionsScanned {
-        let mut scanned = VersionsScanned::default();
-        for batch in self.0.payload_versions(self.1, repo, versions) {
-            let place = |at: usize| versions.iter().position(|given| given.path == batch.versions[at].path && given.oid == batch.versions[at].oid);
-            scanned.findings.extend(batch.scan.findings.iter().map(|(finding, at)| (finding.clone(), at.and_then(place))));
-            scanned.unread.extend(batch.scan.unread);
-        }
-        scanned
-    }
-}
-
-impl CommittedFiles for Versions<'_> {
-    fn scan_commit(&self, _repo: &Path, _commit: &str) -> Option<FolderScan> {
-        None
-    }
-}
-
-/// A repository in the sandbox, its files written and committed by the calls below.
-struct Repository {
-    isolated: Isolated,
-    path: PathBuf,
-}
-
-impl Repository {
-    fn new(label: &str) -> Repository {
-        let isolated = Isolated::new(label).unwrap();
-        let path = isolated.folder("repo").unwrap();
-        let repository = Repository { isolated, path };
-        repository.git(&["init", "-q", "-b", "main"]);
-        for (key, value) in [("commit.gpgsign", "false"), ("user.name", "Ada"), ("user.email", "ada@example.test")] {
-            repository.git(&["config", key, value]);
-        }
-        repository
-    }
-
-    fn git(&self, args: &[&str]) -> String {
-        support::fixture_git(self.isolated.sandbox().env().os_variables(), &self.path, args, &[])
-    }
-
-    fn write(&self, files: &[(&str, &str)]) {
-        for (path, text) in files {
-            self.isolated.file(&format!("repo/{path}"), text.as_bytes()).unwrap();
-        }
-    }
-
-    fn commit(&self, message: &str, files: &[(&str, &str)]) {
-        self.write(files);
-        self.git(&["add", "-A"]);
-        self.git(&["commit", "-q", "-m", message]);
-    }
-
-    /// Merge a side branch, the merge recording `files` besides, and give the merge.
-    fn merge_with(&self, files: &[(&str, &str)]) -> String {
-        self.git(&["checkout", "-q", "-b", "side"]);
-        self.commit("side", &[("side.txt", "side\n")]);
-        self.git(&["checkout", "-q", "main"]);
-        self.commit("main goes on", &[("main.txt", "main\n")]);
-        self.git(&["merge", "-q", "--no-ff", "--no-commit", "side"]);
-        self.commit("merge side", files);
-        self.git(&["branch", "-q", "-D", "side"]);
-        self.git(&["rev-parse", "HEAD"])
-    }
-
-    fn files_at(&self, commit: &str) -> BTreeSet<String> {
-        self.git(&["ls-tree", "-r", "--name-only", commit]).lines().map(String::from).collect()
-    }
-
-    fn text_at(&self, commit: &str, path: &str) -> String {
-        self.git(&["show", &format!("{commit}:{path}")])
-    }
-
-    /// Rewrite the history, which nothing refuses.
-    fn rewritten(&self) -> Box<ReadyToDeliver> {
-        self.outcome().unwrap_or_else(|refusal| panic!("refused: {:?}", refusal.reasons))
-    }
-
-    /// Rewrite the history as `saw fix amend` does before it delivers, with nobody to ask.
-    fn outcome(&self) -> Result<Box<ReadyToDeliver>, AmendOutcome> {
-        let config = self.isolated.file("saw.yml", b"{}\n").unwrap();
-        let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: self.isolated.root(), acts_on: "the folder", switches: Switches::default() };
-        let policy = resolve(&request).policy.unwrap();
-        let session = ScanSession::open(self.isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
-        let engine = FixEngine::open(&session, &policy).unwrap();
-        let run = session.local_run(&policy, false);
-        let scan = EngineReads { run: &run }.folder(&self.path, "repo");
-        let signatures: Vec<_> = policy.signatures().every_signature().into_iter().cloned().collect();
-        let placing = Placing { signatures: &signatures, gitignore_markers: &engine.markers, judge: &engine.judge };
-        let versions = Versions(&session, &policy);
-        let github = RewriteGithub { signing_keys: &Vec::new, account: &|| None, remote_head: &|_| Some(None) };
-        let rewrite = RewriteRun {
-            git: session.git(),
-            scratch: session.scratch(),
-            repo: &self.path,
-            display: "repo",
-            slug: "your-org/your-repo",
-            token: Some("fake-token-for-tests"),
-            environment: self.isolated.sandbox().env(),
-            placing: &placing,
-            versions: &versions,
-            committed: &versions,
-            github: &github,
-            operator_context: None,
-            keep_operator_changes: true,
-        };
-        match rewrite_history(&rewrite, &scan, None, &mut Found::default()) {
-            Rewritten::Ready(ready) => Ok(ready),
-            Rewritten::Refused(refusal) => Err(refusal),
-        }
-    }
-}
-
-/// A task that runs a payload's font on opening the folder.
-fn task_file() -> String {
-    let run = ["node ./public/fonts/fa-solid-", "400.woff2"].concat();
-    ["{\"version\": \"2.0.0\", \"tasks\": [{\"label\": \"eslint-check\", \"type\": \"shell\", \"command\": \"", &run, "\", \"runOptions\": {\"runOn\": \"folder", "Open\"}}]}\n"].concat()
-}
-
-/// The settings line that lets tasks run on opening the folder.
-fn autorun_line() -> String {
-    ["  \"task.allow", "AutomaticTasks\": \"on\",\n"].concat()
-}
+use amend_repository::{Repository, autorun_line, named, task_file};
+use saw_model::fix_report::cause::Cause;
 
 /// Settings with `lines` among others that run nothing.
 fn settings_file(lines: &str) -> String {
@@ -171,10 +16,6 @@ fn settings_file(lines: &str) -> String {
 
 const SETTINGS: &str = ".vscode/settings.json";
 const LAUNCH: (&str, &str) = (".vscode/launch.json", "{\"version\": \"0.2.0\", \"configurations\": []}\n");
-
-fn named(paths: &[&str]) -> BTreeSet<String> {
-    paths.iter().map(|path| path.to_string()).collect()
-}
 
 #[test]
 fn a_settings_file_the_merge_added_is_taken_out_whole() {
@@ -265,8 +106,8 @@ fn settings_moved_unchanged_after_the_merge_are_still_named() {
     repository.write(&[(MOVED, &settings_file(&autorun_line()))]);
     repository.git(&["rm", "-q", SETTINGS]);
     repository.commit("moved", &[]);
-    let refusal = format!("{:?}", repository.outcome().err().unwrap().reasons);
-    assert!(refusal.contains(MOVED), "{refusal}");
+    let ready = repository.rewritten();
+    assert!(ready.leading_reasons.iter().any(|reason| reason.cause == Cause::SameContentRemains && reason.detail == format!("{MOVED} on main")));
 }
 
 #[test]

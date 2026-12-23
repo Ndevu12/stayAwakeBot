@@ -7,6 +7,7 @@ mod support;
 #[path = "../../saw-platform/tests/support/loopback_github.rs"]
 mod loopback_github;
 
+use saw_model::fix_report::discarded::DiscardOutcome;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
@@ -129,6 +130,7 @@ fn the_local_fix_branches_and_every_copy_the_origin_lists_are_deleted() {
         failed: vec!["remote security/auto-clean-main".into()],
         kept: Vec::new(),
         origin_unchecked: false,
+        origin_gave_no_answer: false,
         never_pushed: false,
     });
     assert_eq!(*origin.asked.borrow(), ["security/auto-clean", "security/auto-clean-main"]);
@@ -144,8 +146,12 @@ fn an_origin_holding_no_copy_says_the_branch_was_never_pushed_and_one_that_canno
     assert!(done.never_pushed && !done.origin_unchecked, "{done:?}");
     run(&git, &repo, &["branch", "security/auto-clean"]);
     let done = discard_fix_branches(&git, &repo, Some(&origin(None, &[])));
-    assert!(done.origin_unchecked && !done.never_pushed, "{done:?}");
+    assert!(done.origin_unchecked && !done.never_pushed && !done.complete(), "{done:?}");
     assert_eq!(done.deleted, ["local security/auto-clean"]);
+    run(&git, &repo, &["branch", "security/auto-clean"]);
+    run(&git, &repo, &["remote", "set-url", "origin", "../elsewhere"]);
+    let done = discard_fix_branches(&git, &repo, Some(&origin(None, &[])));
+    assert!(done.origin_unchecked && done.complete(), "{done:?}");
 }
 
 #[test]
@@ -431,7 +437,7 @@ fn each_open_pull_request_a_fix_branch_heads_is_closed_with_the_token() {
     .unwrap();
     let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
     let heads = ["security/auto-clean".to_string(), "security/auto-clean-main".to_string(), "security/auto-cleanup".to_string()];
-    assert_eq!(close_fix_pull_requests(&fetch, SLUG, Some(&heads), Some(TOKEN)), "your-org/your-repo: closed PR #3");
+    assert_eq!(close_fix_pull_requests(&fetch, SLUG, Some(&heads), Some(TOKEN)), DiscardOutcome::done("your-org/your-repo: closed PR #3".into()));
     let received = stand_in.received();
     assert_eq!(calls(&received), [
         "GET /repos/your-org/your-repo/pulls?state=open&head=your-org:security/auto-clean ",
@@ -442,12 +448,31 @@ fn each_open_pull_request_a_fix_branch_heads_is_closed_with_the_token() {
 }
 
 #[test]
+fn a_pull_request_left_open_beside_a_closed_one_and_a_list_github_did_not_give_are_said() {
+    let heads = ["security/auto-clean".to_string(), "security/auto-clean-main".to_string()];
+    let closed = || (200, r#"{"number": 3, "state": "closed"}"#.to_string());
+    let refused = || (403, r#"{"message": "Resource not accessible"}"#.to_string());
+    let open = |number: u8| (200, format!(r#"[{{"number": {number}}}]"#));
+    let unlisted = "could not check for an open PR of security/auto-clean-main; check your connection and sign-in, then run this again";
+    let cases = [
+        (vec![open(3), closed(), open(4), refused()], "closed PR #3; failed to close #4 (network/SSL or token scope)".to_string()),
+        (vec![open(3), closed(), (502, "gateway".to_string())], format!("closed PR #3; {unlisted}")),
+        (vec![(200, "[]".to_string()), (401, "{}".to_string())], unlisted.to_string()),
+    ];
+    for (answers, said) in cases {
+        let stand_in = LoopbackGithub::start(answers).unwrap();
+        let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
+        assert_eq!(close_fix_pull_requests(&fetch, SLUG, Some(&heads), Some(TOKEN)), DiscardOutcome::unfinished(format!("your-org/your-repo: {said}")));
+    }
+}
+
+#[test]
 fn a_pull_request_github_refuses_to_close_is_said_and_unlisted_branches_send_nothing() {
     let stand_in = LoopbackGithub::start(vec![(200, r#"[{"number": 4}]"#.into()), (403, r#"{"message": "Resource not accessible"}"#.into())]).unwrap();
     let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
     let heads = ["security/auto-clean".to_string()];
-    assert_eq!(close_fix_pull_requests(&fetch, SLUG, Some(&heads), Some(TOKEN)), "your-org/your-repo: failed to close PR (network/SSL or token scope)");
-    assert_eq!(close_fix_pull_requests(&fetch, SLUG, None, Some(TOKEN)), "your-org/your-repo: FAILED to list remote branches");
-    assert_eq!(close_fix_pull_requests(&fetch, SLUG, Some(&[]), Some(TOKEN)), "your-org/your-repo: no open 'security/auto-clean' PR");
+    assert_eq!(close_fix_pull_requests(&fetch, SLUG, Some(&heads), Some(TOKEN)), DiscardOutcome::unfinished("your-org/your-repo: failed to close PR (network/SSL or token scope)".into()));
+    assert_eq!(close_fix_pull_requests(&fetch, SLUG, None, Some(TOKEN)), DiscardOutcome::unfinished("your-org/your-repo: FAILED to list remote branches".into()));
+    assert_eq!(close_fix_pull_requests(&fetch, SLUG, Some(&[]), Some(TOKEN)), DiscardOutcome::done("your-org/your-repo: no open 'security/auto-clean' PR".into()));
     assert_eq!(stand_in.received().len(), 2);
 }

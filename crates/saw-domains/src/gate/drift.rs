@@ -1,7 +1,7 @@
 //! Keeps one tracking issue per repository whose gate is missing or behind: opened or refreshed
 //! while it is, closed once the repository is protected and current again.
 
-use saw_model::gate::{DriftOutcome, DriftState, FreshnessState, GuardStatus, IssueAction, IssueNumber};
+use saw_model::gate::{DriftOutcome, DriftState, Freshness, FreshnessState, GradedStep, GuardStatus, IssueAction, IssueNumber};
 use saw_platform::network::github::issues::{add_issue_comment, list_open_issues, open_issue, update_issue};
 use saw_platform::network::github::{failure_line, Fetch, ReadFailure};
 use saw_utils::data_value::Value;
@@ -24,25 +24,38 @@ fn shown_as_code(text: &str) -> String {
     code(&SurrogateText::from(text), PLAIN_LIMIT)
 }
 
-/// The issue's lead sentence for a gate that has fallen behind, naming the action pin, the scanner
-/// version, or both.
-fn behind_reason(status: &GuardStatus, action_behind: bool, scanner_behind: bool) -> String {
-    let Some(gate) = &status.gate else { return String::new() };
-    let latest = |grade: &Option<saw_model::gate::Freshness>| grade.as_ref().and_then(|grade| grade.latest_tag.clone()).unwrap_or_else(|| "unknown".to_string());
+/// Say how a step has fallen behind, naming the action pin, the scanner version, or both.
+fn behind_reason(step: &GradedStep, named: &str) -> String {
+    let latest = |grade: &Freshness| shown_as_code(grade.latest_tag.as_deref().unwrap_or("unknown"));
     let mut reasons = Vec::new();
-    if action_behind {
-        let pinned: String = gate.action_ref.chars().take(12).collect();
-        reasons.push(format!("its action pin `{SAW_GUARD_ACTION}@{pinned}\u{2026}` trails the latest {SAW_GUARD_NAME} release **{}**", shown_as_code(&latest(&status.fresh))));
+    if step.fresh.state == FreshnessState::Behind {
+        let pinned: String = step.gate.action_ref.chars().take(12).collect();
+        reasons.push(format!("its action pin `{SAW_GUARD_ACTION}@{pinned}\u{2026}` trails the latest {SAW_GUARD_NAME} release **{}**", latest(&step.fresh)));
     }
-    if scanner_behind {
-        let current = gate.pinned_scanner.as_deref().unwrap_or("unknown");
-        reasons.push(format!("it scans with saw **{}**, behind the latest release **{}**", shown_as_code(current), shown_as_code(&latest(&status.scanner))));
+    if step.scanner.state == FreshnessState::Behind {
+        let current = step.gate.pinned_scanner.as_deref().unwrap_or("unknown");
+        reasons.push(format!("it scans with saw **{}**, behind the latest release **{}**", shown_as_code(current), latest(&step.scanner)));
     }
-    format!(
-        "The SAW Guard gate ({}) is out of date: {} \u{2014} it is running an out-of-date detection engine.",
-        code(&gate.workflow, PLAIN_LIMIT),
-        reasons.join("; and ")
-    )
+    format!("The {named} is out of date: {} \u{2014} it is running an out-of-date detection engine.", reasons.join("; and "))
+}
+
+/// The most steps an issue names one by one.
+const MOST_STEPS_NAMED: usize = 20;
+
+/// The issue's lead for the steps that have fallen behind, the gate first, none when each is current.
+fn behind_reasons(status: &GuardStatus) -> Option<String> {
+    let gate = status.gate.iter().filter(|gate| gate.behind()).map(|gate| behind_reason(gate, &format!("{SAW_GUARD_NAME} gate ({})", code(&gate.gate.workflow, PLAIN_LIMIT))));
+    let others = status.other_steps.iter().filter(|step| step.behind());
+    let others = others.map(|step| behind_reason(step, &format!("{SAW_GUARD_NAME} step of job {} in {}", shown_as_code(&step.gate.job), code(&step.gate.workflow, PLAIN_LIMIT))));
+    let mut reasons: Vec<String> = gate.chain(others).collect();
+    let unnamed = reasons.len().saturating_sub(MOST_STEPS_NAMED);
+    reasons.truncate(MOST_STEPS_NAMED);
+    match unnamed {
+        0 => {}
+        1 => reasons.push("One more step is out of date.".to_string()),
+        more => reasons.push(format!("{more} more steps are out of date.")),
+    }
+    (!reasons.is_empty()).then(|| reasons.join(" "))
 }
 
 /// Map a check's status to the drift state, with the issue's lead sentence for a deficiency.
@@ -56,11 +69,8 @@ pub fn classify(status: &GuardStatus) -> (DriftState, String) {
         }
         return (DriftState::NoGate, "This repository has no SAW Guard gate, so infected merges are not blocked \u{2014} it is **unprotected**.".to_string());
     }
-    let state_of = |grade: &Option<saw_model::gate::Freshness>| grade.as_ref().map(|grade| grade.state);
-    let action_behind = state_of(&status.fresh) == Some(FreshnessState::Behind);
-    let scanner_behind = state_of(&status.scanner) == Some(FreshnessState::Behind);
-    if action_behind || scanner_behind {
-        return (DriftState::Behind, behind_reason(status, action_behind, scanner_behind));
+    if let Some(reasons) = behind_reasons(status) {
+        return (DriftState::Behind, reasons);
     }
     if let Some(file) = status.unread.first() {
         return (DriftState::Error, file.said());
@@ -71,7 +81,7 @@ pub fn classify(status: &GuardStatus) -> (DriftState, String) {
     if let Some(why) = status.why_not_compared() {
         return (DriftState::Unknown, why.to_string());
     }
-    match state_of(&status.fresh) {
+    match status.gate.as_ref().map(|gate| gate.fresh.state) {
         Some(FreshnessState::Fresh) => (DriftState::Fresh, String::new()),
         Some(FreshnessState::Floating) => (DriftState::Floating, String::new()),
         _ => (DriftState::Unknown, String::new()),

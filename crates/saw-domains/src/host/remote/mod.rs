@@ -4,6 +4,8 @@
 pub mod branch_protection;
 
 use saw_platform::network::github::{Fetch, ReadCause};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::safe_text::{PLAIN_LIMIT, plain};
 
 use crate::gate::constants::SAW_GUARD_NAME;
 use crate::gate::probe_remote_gate;
@@ -11,9 +13,9 @@ use crate::host::models::{HygieneIssue, WORM_GATE_UNCHECKED_ID};
 
 pub use branch_protection::BranchProtection;
 
-/// Turn the cause of a failed read into the message the operator reads. Takes the repository, the
-/// cause, and how many seconds to wait when GitHub said. Returns the message.
+/// Say why a repository was not read, and how many seconds to wait when GitHub said.
 pub fn read_error(slug: &str, cause: &str, retry_after: Option<i64>) -> String {
+    let slug = plain(&SurrogateText::from(slug), PLAIN_LIMIT);
     match cause {
         "unauthorized" => format!("not authenticated to read {slug} — run `gh auth login` or set GH_SECURITY_TOKEN"),
         "rate_limited" => {

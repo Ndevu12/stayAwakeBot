@@ -14,7 +14,7 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::data_value::{Shared, Value};
 
 use super::fix::repository_token;
-use super::remote_targets::{NamedOnLine, resolved_repositories};
+use super::remote_targets::{NamedOnLine, Resolved, resolved_repositories};
 
 /// What main says when a sweep resolves no repository.
 pub const NONE_RESOLVED: &str = "No GitHub repositories resolved. Name targets with `--user U` / `--org O` / `owner/repo`, set `targets.github` in the config, or authenticate (`gh auth login` or GH_SECURITY_TOKEN) to act on your own repos.";
@@ -32,6 +32,8 @@ pub struct SweepReach<'a> {
 /// The repositories a sweep acts on, with the token and where it came from.
 pub struct SweepTargets {
     pub slugs: Vec<String>,
+    /// Whether every listing the repositories come from was read to its end.
+    pub complete: bool,
     pub token: Option<String>,
     pub source: Option<String>,
 }
@@ -54,17 +56,16 @@ impl SweepReach<'_> {
         for line in &self.sign_in.reported {
             writeln!(err, "{line}")?;
         }
-        let slugs = resolved_repositories(named, self.accounts, &self.sign_in, self.fetch, err)?.slugs;
+        let Resolved { slugs, complete } = resolved_repositories(named, self.accounts, &self.sign_in, self.fetch, err)?;
         let token = self.sign_in.token.clone();
         if let Some(refusal) = refusal(token.as_deref()) {
             writeln!(err, "{refusal}")?;
             return Ok(None);
         }
-        if slugs.is_empty() {
+        if slugs.is_empty() && complete {
             writeln!(err, "{NONE_RESOLVED}")?;
-            return Ok(None);
         }
-        Ok(Some(SweepTargets { slugs, token, source: self.sign_in.source.map(|source| source.as_str().to_string()) }))
+        Ok(Some(SweepTargets { slugs, complete, token, source: self.sign_in.source.map(|source| source.as_str().to_string()) }))
     }
 
     /// Give the token that acts on one repository, or why none does.

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use super::git_reads::{Call, Git};
 use super::subcommand_options::is_listed;
-use super::tables::table;
+use super::tables::{brings_no_files, table};
 
 const GIT_AS_COMMANDS: [(&str, &str); 4] = [("--help", "help"), ("-h", "help"), ("--version", "version"), ("-v", "version")];
 const MOST_ALIASES: usize = 16;
@@ -123,7 +123,7 @@ fn alias_set_inline(pair: &str) -> Option<(String, String)> {
 
 /// Tell whether a subcommand is one saw's tables list, or a command git has, which no alias replaces.
 fn is_own_subcommand(sub: &str) -> bool {
-    table("subcommands_that_bring_no_files").contains(&sub) || table("git_commands").contains(&sub) || is_listed(sub)
+    brings_no_files(sub) || table("git_commands").contains(&sub) || is_listed(sub)
 }
 
 /// Read a gh command line: its first word, its arguments after it and the folder it runs in.
