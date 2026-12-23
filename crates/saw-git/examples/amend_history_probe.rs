@@ -42,7 +42,7 @@ fn answered(git: &Git, scratch: &saw_platform::sandbox::scratch::Scratch, reques
             let signing = RewriteSigning { signs: request["signs"].as_bool().unwrap_or(false), settings: pairs(&request["settings"]) };
             let committer = request["committer"].as_array().map(|named| (named[0].as_str().unwrap_or_default(), named[1].as_str().unwrap_or_default()));
             match rewrite_commit(git, scratch, repo, &text(request, "commit"), &text(request, "tree"), &strings(&request["parents"]), &signing, committer) {
-                Ok(commit) => json!({"commit": commit, "kind": "", "refusal": ""}),
+                Ok(written) => json!({"commit": written.commit, "kind": "", "refusal": ""}),
                 Err(refused) => json!({"commit": "", "kind": refused.kind, "refusal": refused.reason}),
             }
         }
