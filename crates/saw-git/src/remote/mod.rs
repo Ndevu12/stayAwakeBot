@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use saw_platform::programs::Finished;
 
-pub use address::{checked_url, host_and_path, transport_of};
+pub use address::{SshPlace, checked_url, host_and_path, ssh_place, transport_of};
 pub use fetch_default::fetch_origin_branch;
 pub use fetch_refs::fetch_refs;
 pub use origin_address::{origin_address, origin_push_address, reachable_address};

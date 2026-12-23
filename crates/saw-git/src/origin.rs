@@ -1,13 +1,14 @@
 //! Names the GitHub repository a checkout's `origin` remote points at.
 
+use std::ffi::OsString;
 use std::path::Path;
 
 use saw_platform::programs::Finished;
 use saw_utils::characters::is_space;
 use saw_utils::program_text::decoded_text;
 
-use crate::calls::{REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR, SYMBOLIC_REF_ORIGIN_HEAD};
-use crate::remote::{host_and_path, host_behind, transport_of};
+use crate::calls::{CONFIG_MATCHING, REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR, SYMBOLIC_REF_ORIGIN_HEAD};
+use crate::remote::{host_and_path, host_behind, ssh_place};
 use crate::{Call, Git, Request};
 
 /// GitHub's host. Its subdomains are GitHub's too.
@@ -22,10 +23,17 @@ pub fn slug_from_url(url: &str) -> Option<String> {
 }
 
 /// Read `owner/name` from an SSH address whose host is a name the operator's SSH settings give GitHub.
-fn slug_by_ssh_name(git: &Git, url: &str) -> Option<String> {
-    let (name, path) = host_and_path(url).filter(|(name, _)| is_plain_name(name) && transport_of(url) == Some("ssh"))?;
-    let slug = repository_at(path)?;
-    is_github(&host_behind(name, &git.inherited)?).then_some(slug)
+fn slug_by_ssh_name(git: &Git, repo: &Path, url: &str) -> Option<String> {
+    let place = ssh_place(url).filter(|place| is_plain_name(place.name) && place.user.is_none_or(is_plain_name))?;
+    let slug = repository_at(place.path).filter(|_| !names_an_ssh_command(git, repo))?;
+    is_github(&host_behind(&place, &git.inherited)?).then_some(slug)
+}
+
+/// Tell whether git's settings or the environment name the ssh command git runs.
+fn names_an_ssh_command(git: &Git, repo: &Path) -> bool {
+    let in_the_environment = ["GIT_SSH_COMMAND", "GIT_SSH"].iter().any(|name| git.inherited.get(&OsString::from(name)).is_some_and(|command| !command.is_empty()));
+    let read = || git.run(&Request::new(Some(repo), CONFIG_MATCHING.with(&["^core\\.sshcommand$"])));
+    in_the_environment || !read().is_ok_and(|done| done.code == Some(1))
 }
 
 /// Read `owner/name` from the path of a repository on GitHub.
@@ -62,7 +70,7 @@ fn address_read(git: &Git, repo: &Path, call: Call) -> Option<String> {
 pub fn origin_slug(git: &Git, repo: &Path) -> Option<String> {
     slug_from_url(&origin_url(git, repo)?).or_else(|| {
         let url = address_read(git, repo, REMOTE_ORIGIN_URL_OF_THE_OPERATOR.call())?;
-        slug_from_url(&url).or_else(|| slug_by_ssh_name(git, &url))
+        slug_from_url(&url).or_else(|| slug_by_ssh_name(git, repo, &url))
     })
 }
 

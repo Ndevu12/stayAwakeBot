@@ -5,21 +5,31 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::SshPlace;
 use saw_platform::programs::{self, Invocation};
 use saw_platform::system_programs::{system_program, windows_system_root};
 
 /// The most time ssh may take to read its settings.
 const SETTINGS_READ_LIMIT: Duration = Duration::from_secs(10);
 
-/// Give the host the operator's SSH settings name for `name`, without connecting. None when there are no settings, or ssh cannot read them.
-pub fn host_behind(name: &str, environment: &BTreeMap<OsString, OsString>) -> Option<String> {
+/// Give the host the operator's SSH settings name for a place, without connecting. None when there are no settings, or ssh cannot read them.
+pub fn host_behind(place: &SshPlace<'_>, environment: &BTreeMap<OsString, OsString>) -> Option<String> {
     let home = environment.get(&OsString::from(if cfg!(windows) { "USERPROFILE" } else { "HOME" })).filter(|home| !home.is_empty())?;
     let settings = Path::new(home).join(".ssh").join("config");
-    if name.starts_with('-') || !settings.is_file() {
+    let destination = place.user.map_or_else(|| place.name.to_string(), |user| format!("{user}@{}", place.name));
+    if destination.starts_with('-') || !settings.is_file() {
         return None;
     }
-    let done = programs::run(&settings_read(ssh()?, name, settings, environment)).ok().filter(|done| done.code == Some(0))?;
+    let done = programs::run(&settings_read(ssh()?, (destination, port_of(place)?), settings, environment)).ok().filter(|done| done.code == Some(0))?;
     String::from_utf8_lossy(&done.stdout).lines().find_map(|line| line.strip_prefix("hostname ")).map(str::to_string)
+}
+
+/// Give the words that name a place's port to ssh, none for a port that is no number.
+fn port_of(place: &SshPlace<'_>) -> Option<Vec<OsString>> {
+    match place.port {
+        None => Some(Vec::new()),
+        Some(port) => port.parse::<u16>().ok().map(|port| vec!["-p".into(), port.to_string().into()]),
+    }
 }
 
 /// Find the system's own ssh.
@@ -30,12 +40,12 @@ fn ssh() -> Option<PathBuf> {
     system_program(&["/usr/bin/ssh", "/bin/ssh"])
 }
 
-/// Build the ssh command that prints the settings for one name.
-fn settings_read(program: PathBuf, name: &str, settings: PathBuf, environment: &BTreeMap<OsString, OsString>) -> Invocation {
+/// Build the ssh command that prints the settings for one destination and port.
+fn settings_read(program: PathBuf, (destination, port): (String, Vec<OsString>), settings: PathBuf, environment: &BTreeMap<OsString, OsString>) -> Invocation {
     Invocation {
         program,
         args: ["-G", "-o", "CanonicalizeHostname=no", "-F"].map(String::from).to_vec(),
-        paths: vec![settings.into_os_string(), "--".into(), name.into()],
+        paths: [vec![settings.into_os_string()], port, vec!["--".into(), destination.into()]].concat(),
         env: environment.clone(),
         timeout: SETTINGS_READ_LIMIT,
         ..Invocation::default()

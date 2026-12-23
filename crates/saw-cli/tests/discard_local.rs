@@ -119,14 +119,25 @@ fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
 
 #[test]
 fn your_own_ssh_name_for_github_names_the_repository_there() {
-    let settings = "Host github.com-work\n  HostName github.com\n  User git\nHost mirror\n  HostName mirror.example\n";
-    for (at, (origin, found)) in [("git@github.com-work:acme/app.git", true), ("ssh://git@github.com-work/acme/app", true), ("git@mirror:acme/app.git", false), ("git@unnamed:acme/app.git", false), ("https://github.com-work/acme/app", false)].into_iter().enumerate() {
+    let settings = "Match originalhost github.com-work user deploy\n  HostName mirror.example\nHost github.com-work\n  HostName github.com\n  User git\nHost mirror\n  HostName mirror.example\n";
+    for (at, (origin, found)) in [("git@github.com-work:acme/app.git", true), ("ssh://git@github.com-work:22/acme/app", true), ("ssh://git@github.com-work:x/acme/app", false), ("deploy@github.com-work:acme/app.git", false), ("ssh://git@github.com-work/acme/app", true), ("git@mirror:acme/app.git", false), ("git@unnamed:acme/app.git", false), ("https://github.com-work/acme/app", false)].into_iter().enumerate() {
         let (home, repo) = repository_with_fix_branches(&format!("discard-ssh-name-{at}"));
         std::fs::create_dir_all(home.dir.join(".ssh")).unwrap();
         std::fs::write(home.dir.join(".ssh/config"), settings).unwrap();
         home.real(&repo, &["remote", "add", "origin", origin]);
         assert_eq!(origin_slug(&home_git(&home), &repo).as_deref(), found.then_some("acme/app"), "{origin}");
     }
+}
+
+#[test]
+fn an_ssh_name_is_no_github_repository_when_git_runs_an_ssh_command_of_your_own() {
+    let (home, repo) = repository_with_fix_branches("discard-ssh-command");
+    std::fs::create_dir_all(home.dir.join(".ssh")).unwrap();
+    std::fs::write(home.dir.join(".ssh/config"), "Host github.com-work\n  HostName github.com\n").unwrap();
+    home.real(&repo, &["remote", "add", "origin", "git@github.com-work:acme/app.git"]);
+    assert_eq!(origin_slug(&home_git(&home), &repo).as_deref(), Some("acme/app"));
+    home.real(&repo, &["config", "core.sshCommand", "ssh -F other"]);
+    assert_eq!(origin_slug(&home_git(&home), &repo), None);
 }
 
 #[test]

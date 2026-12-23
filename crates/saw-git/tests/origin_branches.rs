@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use saw_git::branch_deletion::BranchTip;
-use saw_git::remote::{delete_origin_branch, origin_branches_starting};
+use saw_git::remote::{delete_origin_branch, fetch_origin_branch, origin_branches_starting};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -86,6 +86,28 @@ fn an_origin_your_own_settings_shorten_is_listed_and_deleted_on_where_it_leads()
     let tip = BranchTip { name: "security/auto-clean".to_string(), commit: make(&git, &origin, &["rev-parse", "main"]) };
     assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, &tip));
     assert_eq!(make(&git, &origin, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main\nsecurity/auto-clean-main");
+}
+
+#[test]
+fn an_origin_is_reached_where_git_itself_goes_when_a_second_rule_fits_the_address_it_stands_for() {
+    let isolated = Isolated::new("origin-branches-two-rules").unwrap();
+    let git = git_in(&isolated);
+    let branches = ["security/auto-clean", "security/auto-clean-main"];
+    let (origin, other) = (repo_with_branches(&isolated, &git, "first/origin", &branches), repo_with_branches(&isolated, &git, "second/origin", &branches[..1]));
+    let repo = checkout_with_ssh_origin(&isolated, &git, &origin);
+    make(&git, &origin, &["commit", "-q", "--allow-empty", "-m", "on the first"]);
+    let [first, second] = [&origin, &other].map(|at| format!("ssh://example.invalid{}/", at.parent().unwrap().display()));
+    for (base, rule, short) in [(&first, "insteadOf", "here:"), (&second, "insteadOf", first.as_str()), (&second, "pushInsteadOf", first.as_str())] {
+        make(&git, &repo, &["config", "--global", &format!("url.{base}.{rule}"), short]);
+    }
+    make(&git, &repo, &["remote", "set-url", "origin", "here:origin"]);
+    assert_eq!(origin_branches_starting(&git, &repo, "security/auto-clean").map(|listed| listed.len()), Some(2));
+    assert!(fetch_origin_branch(&git, isolated.sandbox().scratch(), &repo, "main"));
+    assert_eq!(make(&git, &repo, &["rev-parse", "refs/remotes/origin/main"]), make(&git, &origin, &["rev-parse", "main"]));
+    let tip = BranchTip { name: "security/auto-clean".to_string(), commit: make(&git, &origin, &["rev-parse", "security/auto-clean"]) };
+    assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, &tip));
+    let left = |at: &Path| make(&git, at, &["for-each-ref", "--format=%(refname:short)", "refs/heads/security"]);
+    assert_eq!((left(&origin), left(&other)), ("security/auto-clean-main".to_string(), "security/auto-clean".to_string()));
 }
 
 #[test]
