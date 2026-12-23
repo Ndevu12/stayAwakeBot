@@ -28,7 +28,7 @@ pub fn age_days(generated_at: &Value, now: &Now) -> Option<i64> {
     i64::try_from((now.utc_microseconds - then).div_euclid(MICROSECONDS_PER_DAY)).ok().map(|days| days.max(0))
 }
 
-/// Read a written time as microseconds since 1970 in UTC, one without an offset being local.
+/// Read a written time as microseconds since 1970 in UTC. A time without an offset is local time.
 pub fn utc_microseconds_of(written: &Value, now: &Now) -> Option<i128> {
     if !written.is_truthy() {
         return None;

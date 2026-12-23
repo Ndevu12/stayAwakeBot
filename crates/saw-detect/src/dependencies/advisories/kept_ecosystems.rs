@@ -1,4 +1,4 @@
-//! The ecosystems an update leaves alone, as the manifest in place records them.
+//! Reads the ecosystems an update leaves alone from the manifest in place.
 
 use std::collections::BTreeMap;
 use std::path::Path;
