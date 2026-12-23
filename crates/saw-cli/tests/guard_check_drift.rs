@@ -313,6 +313,32 @@ fn an_outdated_step_beside_a_current_gate_keeps_the_drift_issue_open_and_is_name
     assert!(sent.len() == 1 && sent[0].contains("The SAW Guard step of job `weekly` in `.github/workflows/weekly.yml` is out of date: its action pin") && !sent[0].contains("closed"), "{sent:?}");
 }
 
+#[test]
+fn an_issue_names_the_first_outdated_steps_and_counts_the_others() {
+    let isolated = Isolated::new("guard-drift-many-steps").unwrap();
+    let repo = tracked_repository(&isolated, "app", &pinned_gate());
+    let outdated = pinned_gate().replace("on: pull_request", "on: schedule").replace(LATEST_SHA, &"b".repeat(40));
+    let sent_for = |steps: usize| {
+        for at in 0..steps {
+            fs::write(Path::new(&repo).join(format!(".github/workflows/step-{at}.yml")), &outdated).unwrap();
+        }
+        let sent = std::sync::Mutex::new(String::new());
+        let script = [&RELEASES[..], &open_issue()].concat();
+        let answers = answered(&script);
+        let transport = |request: &Request| {
+            sent.lock().unwrap().push_str(&request.body.as_deref().map(String::from_utf8_lossy).unwrap_or_default());
+            answers(request)
+        };
+        run_through(&isolated, &["drift", &repo], &transport, Some(TokenSource::Gh));
+        sent.into_inner().unwrap()
+    };
+    let named = |sent: &str| sent.matches("The SAW Guard step of job").count();
+    let (twenty, one_more, many) = (sent_for(20), sent_for(21), sent_for(60));
+    assert!(named(&twenty) == 20 && !twenty.contains("out of date."), "{twenty}");
+    assert!(named(&one_more) == 20 && one_more.contains("One more step is out of date."), "{one_more}");
+    assert!(named(&many) == 20 && many.contains("40 more steps are out of date."), "{many}");
+}
+
 #[cfg(unix)]
 #[test]
 fn names_from_a_repository_reach_the_terminal_without_control_characters() {

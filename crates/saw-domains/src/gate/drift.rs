@@ -39,12 +39,22 @@ fn behind_reason(step: &GradedStep, named: &str) -> String {
     format!("The {named} is out of date: {} \u{2014} it is running an out-of-date detection engine.", reasons.join("; and "))
 }
 
-/// The issue's lead for every step that has fallen behind, the gate first, none when each is current.
+/// The most steps an issue names one by one.
+const MOST_STEPS_NAMED: usize = 20;
+
+/// The issue's lead for the steps that have fallen behind, the gate first, none when each is current.
 fn behind_reasons(status: &GuardStatus) -> Option<String> {
     let gate = status.gate.iter().filter(|gate| gate.behind()).map(|gate| behind_reason(gate, &format!("{SAW_GUARD_NAME} gate ({})", code(&gate.gate.workflow, PLAIN_LIMIT))));
     let others = status.other_steps.iter().filter(|step| step.behind());
     let others = others.map(|step| behind_reason(step, &format!("{SAW_GUARD_NAME} step of job {} in {}", shown_as_code(&step.gate.job), code(&step.gate.workflow, PLAIN_LIMIT))));
-    let reasons: Vec<String> = gate.chain(others).collect();
+    let mut reasons: Vec<String> = gate.chain(others).collect();
+    let unnamed = reasons.len().saturating_sub(MOST_STEPS_NAMED);
+    reasons.truncate(MOST_STEPS_NAMED);
+    match unnamed {
+        0 => {}
+        1 => reasons.push("One more step is out of date.".to_string()),
+        more => reasons.push(format!("{more} more steps are out of date.")),
+    }
     (!reasons.is_empty()).then(|| reasons.join(" "))
 }
 
