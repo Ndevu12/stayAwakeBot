@@ -1,15 +1,22 @@
-//! Writes `saw guard`'s reports: each repository's gate and drift outcome, the sweep-board tags,
-//! the closing counts and the drift JSON document.
+//! Writes `saw guard`'s reports: each repository's gate, drift and setup outcome, the sweep-board tags,
+//! the closing counts, the drift JSON document and the pull request that proposes a gate.
 
 pub mod check;
 pub mod drift;
+pub mod setup;
+pub mod setup_proposal;
 
 pub use check::{check_board_tag, check_summary, render_status};
 pub use drift::{drift_board_tag, drift_document, drift_summary, render_drift};
+pub use setup::{render_setup, setup_board_tag, setup_incomplete, setup_summary};
+pub use setup_proposal::setup_proposal;
 
 use saw_utils::characters::is_line_boundary;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::program_text::split_lines;
+
+pub(crate) const SAW_GUARD_NAME: &str = "SAW Guard";
+pub(crate) const SAW_GUARD_ACTION: &str = "Ndevu12/SAW_GUARD";
 
 /// Colours a guard report's text by what it established, when colour is on.
 pub(crate) struct Painter {

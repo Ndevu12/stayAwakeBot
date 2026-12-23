@@ -2,6 +2,7 @@
 
 pub mod changes_in_the_way;
 pub mod checkout_refs;
+pub mod ignored_file;
 pub(crate) mod checkout_copy;
 pub(crate) mod conversion;
 pub(crate) mod filters_off;

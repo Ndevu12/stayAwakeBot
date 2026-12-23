@@ -20,6 +20,11 @@ pub fn triggers_on_a_change(document: &Value) -> bool {
     triggers(document).iter().any(|name| TRIGGERS_ON_A_CHANGE.contains(&name.as_str()))
 }
 
+/// Tell whether a workflow runs on a pull request.
+pub fn runs_on_pull_requests(document: &Value) -> bool {
+    triggers(document).iter().any(|name| name == "pull_request")
+}
+
 /// Read a job's `if:` condition in one normal form: outside `${{ }}`, without blanks, lowered.
 /// Takes the job. Returns the condition, empty when there is none.
 fn condition(job: &Value) -> String {

@@ -2,6 +2,7 @@
 //! names checked, the accounts listed, the sign-in checked for fix pull requests, then the repositories.
 
 use std::io::{self, Write};
+use std::path::Path;
 
 use saw_act::pull_request::open_fix_pull_requests_refusal;
 use saw_engine::policy::GithubAccounts;
@@ -11,10 +12,14 @@ use saw_platform::network::Fetch;
 use saw_platform::network::github::sign_in::SignIn;
 use saw_platform::network::github::slug::invalid_slugs;
 use saw_platform::sandbox::scratch::Scratch;
+use saw_ui::live_output::show_spinner_while;
 use saw_utils::data_value::{Shared, Value};
 
 use super::fix::repository_token;
 use super::remote_targets::{NamedOnLine, resolved_repositories};
+
+/// How many commits of each repository a sweep clones.
+const CLONE_DEPTH: i64 = 50;
 
 /// What main says when a sweep resolves no repository.
 pub const NONE_RESOLVED: &str = "No GitHub repositories resolved. Name targets with `--user U` / `--org O` / `owner/repo`, set `targets.github` in the config, or authenticate (`gh auth login` or GH_SECURITY_TOKEN) to act on your own repos.";
@@ -76,6 +81,20 @@ impl SweepReach<'_> {
     pub fn cloner(&self, token: Option<&str>) -> GithubCloner<'_> {
         GithubCloner::new(self.git, token.map(|token| GithubToken::new(token.to_string())))
     }
+}
+
+/// Clone one repository into a folder of the run and act on the clone, the folder released after. Gives none when the clone failed.
+pub fn in_a_clone<T>(slug: &str, token: Option<&str>, git: &dyn GitRunner, scratch: &Scratch, spin: bool, act: impl FnOnce(&Path) -> T) -> Option<T> {
+    let folder = scratch.new_dir("a clone", None).ok()?;
+    let clone = folder.join("repo");
+    let cloner = GithubCloner::new(git, token.map(|token| GithubToken::new(token.to_string())));
+    let cloned = show_spinner_while(&format!("cloning {slug}…"), &mut io::stderr(), spin, || cloner.clone_into(slug, CLONE_DEPTH, &clone));
+    let acted = cloned.then(|| act(&clone));
+    let why = scratch.release_path(&folder);
+    if !why.is_empty() {
+        eprintln!("saw: left behind the clone at {}: {why}", folder.display());
+    }
+    acted
 }
 
 /// Write "repository" or "repositories" for a count.

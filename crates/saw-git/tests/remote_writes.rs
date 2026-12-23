@@ -8,7 +8,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use saw_git::remote::{GithubCloner, Transport, branch_patch, fetch_refs, force_update_head, publish_head, remote_head, remote_tags_at};
+use saw_git::remote::{GithubCloner, Transport, branch_patch, fetch_refs, force_update_head, origin_pushes_over_ssh, publish_head, remote_head, remote_tags_at};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -158,4 +158,19 @@ fn a_refusal_over_https_is_given_when_ssh_never_reaches_the_repository() {
     let said = publish_head(&git, isolated.sandbox().scratch(), &GithubCloner::new(&git, None), &repo, "owner/name", "fix", None).unwrap_err();
     assert!(said.contains("[rejected]") && !said.contains("publickey"), "{said}");
     assert_eq!(make(&git, &bare, &["rev-parse", "fix"]), ids[1]);
+}
+
+#[test]
+fn an_origin_pushes_over_ssh_by_the_address_its_settings_name() {
+    let isolated = Isolated::new("origin-over-ssh").unwrap();
+    let git = git_in(&isolated);
+    let repo = isolated.folder("repo").unwrap();
+    make(&git, &repo, &["init", "-q", "-b", "main"]);
+    assert!(!origin_pushes_over_ssh(&git, &repo));
+    for (url, over_ssh) in [("git@github.com:acme/app.git", true), ("ssh://git@github.com/acme/app.git", true), ("https://github.com/acme/app.git", false)] {
+        make(&git, &repo, &["config", "remote.origin.url", url]);
+        assert_eq!(origin_pushes_over_ssh(&git, &repo), over_ssh, "{url}");
+    }
+    make(&git, &repo, &["config", "remote.origin.pushurl", "git@github.com:acme/app.git"]);
+    assert!(origin_pushes_over_ssh(&git, &repo));
 }

@@ -4,6 +4,7 @@
 use saw_utils::data_value::Value;
 
 use super::value_text::folded_text;
+use super::constants::RELEASES_COMMENTING_ON_REQUEST;
 use super::refs::SawGuardRef;
 
 pub use saw_model::gate::GateConfig;
@@ -52,8 +53,17 @@ fn write_access(permissions: Option<&Value>) -> (bool, bool) {
     }
 }
 
-/// Grade a gate's own configuration from what its workflow states. Takes one occurrence. Returns
-/// the grade.
+/// Tell whether a gate comments on pull requests without being asked to.
+fn comments_by_itself(gate: &SawGuardRef) -> bool {
+    let on_request = RELEASES_COMMENTING_ON_REQUEST.iter().any(|(tag, commit)| gate.action_ref == *tag || gate.action_ref.eq_ignore_ascii_case(commit));
+    let may_comment = gate.job_permissions.as_ref().is_some_and(|granted| match granted {
+        Value::Map(_) => granted.get("pull-requests").is_some_and(|access| folded_text(&access) == "write"),
+        granted => folded_text(granted) == "write-all",
+    });
+    !on_request && gate.on_pull_requests && may_comment
+}
+
+/// Grade a gate's own configuration from what its workflow states.
 pub fn grade_config(gate: &SawGuardRef) -> GateConfig {
     let given = given_inputs(gate.inputs.as_ref());
     let value_of = |name: &str| given.iter().find(|(known, _)| known == name).map(|(_, value)| value);
@@ -61,7 +71,7 @@ pub fn grade_config(gate: &SawGuardRef) -> GateConfig {
     ignored_inputs.sort();
     let mut unresolved: Vec<String> = INPUTS_THAT_DECIDE_REPORTING.iter().filter(|name| value_of(name).is_some_and(set_at_run_time)).map(|name| name.to_string()).collect();
     unresolved.sort();
-    let delivers = INPUTS_THAT_REPORT_A_FINDING.iter().filter_map(|name| value_of(name)).any(|value| truthy(value) || set_at_run_time(value));
+    let delivers = INPUTS_THAT_REPORT_A_FINDING.iter().filter_map(|name| value_of(name)).any(|value| truthy(value) || set_at_run_time(value)) || comments_by_itself(gate);
     let report_only = value_of("fail-on").is_some_and(|fail_on| folded_text(fail_on) == "never");
     let (standing_write, write_unstated) = write_access(gate.job_permissions.as_ref());
     GateConfig { ignored_inputs, reports_nothing: !delivers, standing_write, report_only, unresolved, write_unstated }

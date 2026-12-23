@@ -6,12 +6,13 @@ use std::path::PathBuf;
 
 use saw_domains::gate::{check_local, check_remote, latest_saw_guard, GateReading};
 use saw_model::gate::GuardStatus;
+use saw_platform::network::github::sign_in::TokenSource;
 use saw_present::guard_output::{check_board_tag, check_summary, plural, render_status, RELEASE_UNREAD};
 use saw_ui::live_output::Typewriter;
 
-use super::run::{sweep_shape, GuardRun, REFUSED, UNHEALTHY, NOT_PORTED};
+use super::run::{sweep_shape, GuardRun, REFUSED, UNHEALTHY};
 use super::sweep::{swept, Operation, SweepStreams};
-use super::targets::{app_refused, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets, LIST_UNREAD};
+use super::targets::{local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets, LIST_UNREAD};
 use crate::arguments::Parsed;
 use crate::commands::hook::show_status::account_git;
 use crate::commands::remote_targets::Resolved;
@@ -41,14 +42,15 @@ pub(super) fn checked(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
             Targets::Stopped(code) => return Ok(code),
             _ => return Ok(0),
         };
-        if app_refused(&sign_in, "check", streams.errors())? {
-            return Ok(NOT_PORTED);
-        }
-        let token = sign_in.token.as_deref();
+        let (token, source) = (sign_in.token.as_deref(), sign_in.source.map(TokenSource::as_str));
         let latest = latest_saw_guard(needs.transport, token);
         Typewriter::new(&mut *streams.report, live).line(&format!("Checking {} GitHub {}\u{2026}", slugs.len(), plural(slugs.len())))?;
         let work = |slug: &String| {
-            let reading = GateReading { fetch: needs.transport, token, latest: &latest };
+            let (acting, refusal) = (needs.acting_token)(token, source, Some(slug));
+            if let Some(refusal) = refusal {
+                return (GuardStatus::failed(refusal), Vec::new());
+            }
+            let reading = GateReading { fetch: needs.transport, token: acting.as_deref(), latest: &latest };
             (check_remote(slug, &branch, reading).unwrap_or_else(failed), Vec::new())
         };
         let operation = Operation { items: &slugs, labels: &slugs, work: &work, dead: &dead, render: &render, tag: &tag };

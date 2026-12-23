@@ -1,6 +1,6 @@
 //! Branch names are one ref-safe segment, and a taken name gives way to a numbered sibling.
 
-use saw_git::naming::{choose_branch, passed_over, ref_safe_segment};
+use saw_git::naming::{choose_branch, is_branch_name, passed_over, ref_safe_segment};
 
 #[test]
 fn text_is_reduced_to_one_ref_safe_segment() {
@@ -18,4 +18,14 @@ fn a_taken_name_gives_way_to_the_first_free_sibling() {
     assert_eq!(passed_over("fix", &chosen, 20), ["fix", "fix-2"]);
     assert_eq!(choose_branch("fix", &mut |_| true, &mut |_| false, 3), "fix");
     assert_eq!(choose_branch("fix", &mut |_| true, &mut |name| name == "fix", 3), "fix");
+}
+
+#[test]
+fn a_branch_name_is_one_git_would_create() {
+    for name in ["main", "release/2.0", "a@b", "C++", "x]y", "&a", "été", "a,b", "say\"hi"] {
+        assert!(is_branch_name(name), "{name}");
+    }
+    for name in ["", "@", "-x", "a b", "a..b", "a/", "/a", "a//b", ".a", "a/.b", "a.lock", "a.lock/b", "a.", "a@{b", "a~1", "a^", "a:b", "a?", "a*", "a[b", "a\\b", "a\nb", "a\u{7f}"] {
+        assert!(!is_branch_name(name), "{name}");
+    }
 }

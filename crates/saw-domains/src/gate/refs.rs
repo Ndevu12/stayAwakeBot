@@ -14,7 +14,7 @@ use saw_utils::yaml;
 pub use saw_model::gate::Pin;
 
 use super::config::grade_config;
-use super::jobs::{triggers_on_a_change, WorkflowJobs};
+use super::jobs::{runs_on_pull_requests, triggers_on_a_change, WorkflowJobs};
 use saw_utils::patterns::Compiled;
 
 
@@ -22,9 +22,8 @@ static SAW_GUARD_USES: Compiled = LazyLock::new(|| Pattern::new(r"(?i)^Ndevu12/S
 static COMMIT_SHA: Compiled = LazyLock::new(|| Pattern::new(r"(?i)^[0-9a-f]{40}$"));
 static EXACT_TAG: Compiled = LazyLock::new(|| Pattern::new(r"^v\d+\.\d+\.\d+$"));
 
-/// One `uses: Ndevu12/SAW_GUARD@<ref>` occurrence: the workflow and job it sits in, the reference
-/// and its pin, the step's `with:` value and the permissions in force for its job, and whether it
-/// runs on every change to the code.
+/// One `uses: Ndevu12/SAW_GUARD@<ref>` step: where it sits, its pin, its `with:` value, the permissions in force
+/// for its job, whether it runs on every change to the code, and whether its workflow runs on pull requests.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SawGuardRef {
     pub workflow: SurrogateText,
@@ -34,6 +33,7 @@ pub struct SawGuardRef {
     pub inputs: Option<Value>,
     pub job_permissions: Option<Value>,
     pub guards_changes: bool,
+    pub on_pull_requests: bool,
 }
 
 /// Tell whether a pattern matches at the start of a text. Takes the pattern and the text. Returns
@@ -53,9 +53,8 @@ pub fn classify_pin(action_ref: &str) -> Pin {
     }
 }
 
-/// Read the reference a step's `uses:` gives the SAW Guard action. Takes the `uses:` value, none
-/// when the step has none. Returns the reference, or none when the step uses something else.
-fn saw_guard_ref(uses: Option<Value>) -> Option<String> {
+/// Read the reference a step's `uses:` gives the SAW Guard action, none when the step uses something else.
+pub(super) fn saw_guard_ref(uses: Option<Value>) -> Option<String> {
     let written = uses.map(|uses| uses.display_text()).unwrap_or_default();
     let pattern = SAW_GUARD_USES.as_ref().ok()?;
     let found = pattern.match_at(written.trim_matches(is_space), 0).ok()??;
@@ -68,6 +67,7 @@ fn refs_in_workflow(path: &SurrogateText, document: &Value) -> Vec<SawGuardRef> 
     let jobs = jobs_by_id(document);
     let mut reachable = WorkflowJobs::new(&jobs);
     let on_a_change = triggers_on_a_change(document);
+    let on_pull_requests = runs_on_pull_requests(document);
     let mut found = Vec::new();
     for (job_id, job) in &jobs {
         let Some(Value::List(steps)) = job.get("steps") else { continue };
@@ -84,6 +84,7 @@ fn refs_in_workflow(path: &SurrogateText, document: &Value) -> Vec<SawGuardRef> 
                 inputs: step.get("with"),
                 job_permissions: granted.clone(),
                 guards_changes,
+                on_pull_requests,
             });
         }
     }

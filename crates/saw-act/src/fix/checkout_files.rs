@@ -74,14 +74,14 @@ fn stored_files(stored: &Entries) -> impl Iterator<Item = (&SurrogateText, &str,
     stored.iter().filter_map(|(path, listed)| listed.first().filter(|(mode, _)| mode != SUBMODULE).map(|(mode, object)| (path, mode.as_str(), object.as_str())))
 }
 
-/// Write the files a commit stores into a new folder: all at once, or one by one when that does not give every file exactly. None when one could not be read or written.
-pub(super) fn folder_of_stored_files(git: &Git, scratch: &Scratch, repo: &Path, stored: &Entries) -> Option<PathBuf> {
+/// Make the folders of a commit's files in a new folder and write the `wanted` ones: all at once, or one by one when that does not give every file exactly. None when one could not be read or written.
+pub(super) fn folder_of_stored_files(git: &Git, scratch: &Scratch, repo: &Path, stored: &Entries, wanted: &Entries) -> Option<PathBuf> {
     if !stored_files(stored).all(|(path, ..)| stays_in_a_checkout(path)) {
         return None;
     }
     [write_all_at_once, write_one_by_one].into_iter().find_map(|write| {
         let folder = scratch.new_dir("the fix worktree", None).ok()?;
-        let written = make_folders(&folder, stored).and_then(|()| write(git, repo, &folder, stored));
+        let written = make_folders(&folder, stored).and_then(|()| write(git, repo, &folder, wanted));
         if written.is_none() {
             scratch.release_path(&folder);
         }
@@ -157,6 +157,14 @@ pub(super) fn changed_entries(git: &Git, repo: &Path, folder: &Path, stored: &En
         changed.push(index_entry(held.mode, &object, &path)?);
     }
     Some(changed)
+}
+
+/// Store a file and give the index entry that sets it, None for one equal to what is stored or that could not be stored.
+pub(super) fn entry_of(git: &Git, repo: &Path, at: &Path, path: &SurrogateText, stored: Option<&(String, String)>) -> Option<Vec<u8>> {
+    let held = Held::read(at)?;
+    let mode = stored.map_or("100644", |(mode, _)| held.mode_in_place_of(mode));
+    let object = store_blob(git, repo, held.bytes)?;
+    (stored != Some(&(mode.to_string(), object.clone()))).then(|| index_entry(mode, &object, path))?
 }
 
 /// Write one line of the listing git sets index entries from, None for a path git cannot store.

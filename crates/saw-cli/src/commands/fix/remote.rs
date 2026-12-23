@@ -4,19 +4,15 @@
 use std::io::{self, Write};
 use std::path::Path;
 
-use saw_git::remote::{GitRunner, GithubCloner, GithubToken};
+use saw_git::remote::GitRunner;
 use saw_platform::env::Environment;
 use saw_platform::sandbox::scratch::Scratch;
-use saw_ui::live_output::show_spinner_while;
 
 use saw_act::remediator::{FixOutcome, FixVerdict, Progress, SweepItems, graded_fix, review, run_fix_sweep, run_fix_sweep_on_workers};
 
 use super::pull_request::repository_token;
-use crate::commands::remote_sweep::{SweepReach, SweepTargets, repositories_word};
+use crate::commands::remote_sweep::{SweepReach, SweepTargets, in_a_clone, repositories_word};
 use crate::commands::remote_targets::{NamedOnLine, remote_scope};
-
-/// How many commits of each repository a sweep clones.
-const CLONE_DEPTH: i64 = 50;
 
 /// What acts on the repositories of a sweep on several workers, each worker building its own parts on its own thread.
 pub trait RemoteFixWorkers: Sync {
@@ -75,20 +71,8 @@ fn cloned_outcome<V: FixVerdict>(
     attended: bool,
     submit: impl FnOnce(&Path) -> Result<V, String>,
 ) -> FixOutcome<V> {
-    let Ok(folder) = scratch.new_dir("a clone", None) else { return review(format!("{slug}: clone failed (check token access)"), slug) };
-    let clone = folder.join("repo");
-    let cloner = GithubCloner::new(git, token.map(|token| GithubToken::new(token.to_string())));
-    let cloned = show_spinner_while(&format!("cloning {slug}…"), &mut std::io::stderr(), spin, || cloner.clone_into(slug, CLONE_DEPTH, &clone));
-    let outcome = if cloned {
-        graded_fix(|| submit(&clone).map(Some), slug, attended)
-    } else {
-        review(format!("{slug}: clone failed (check token access)"), slug)
-    };
-    let why = scratch.release_path(&folder);
-    if !why.is_empty() {
-        eprintln!("saw: left behind the clone at {}: {why}", folder.display());
-    }
-    outcome
+    in_a_clone(slug, token, git, scratch, spin, |clone| graded_fix(|| submit(clone).map(Some), slug, attended))
+        .unwrap_or_else(|| review(format!("{slug}: clone failed (check token access)"), slug))
 }
 
 /// The repositories of a sweep acted on by several workers, each cloning and opening its fix with its own parts.

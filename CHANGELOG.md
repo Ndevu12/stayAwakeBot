@@ -73,7 +73,10 @@ reader, not the mechanism or the weakness it closed.
   --json` prints what an update did: each ecosystem's counts or error, the snapshot written, a
   verdict, and the command to retry.
 - `saw guard check` and `saw guard drift` report on each repository's worm gate in the rebuilt saw,
-  and drift opens, refreshes and closes its tracking issue as before.
+  and drift opens, refreshes and closes its tracking issue as before. Both also work through a GitHub App,
+  each repository with its own token.
+- The Rust build runs `saw guard setup`: it installs, repairs or updates a repository's SAW Guard gate
+  in the working tree, or opens the pull request that does with `--pr` or `--remote`.
 - The Rust build of `saw audit` runs every host check and ends with the rotation-safety verdict, as
   text or `--json`; `--verify` content-checks what a finding points to.
 - In the Rust build, `saw audit` judges running code, the globally installed packages and the
@@ -99,6 +102,17 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- `saw fix` on the Rust build prepares its fix on your default branch when that branch's name holds a slash, such as
+  `release/2.0`, and when you run it in a linked worktree.
+- The gate `saw guard setup` writes on the Rust build works with SAW Guard v0.3.0 and installs saw from the hash lock of
+  that release. For a gate you already have, it updates the SAW Guard steps of all your workflows and takes out the
+  `version` and `pr-comment` inputs, which fail or do nothing there. Your own jobs and settings in those files stay.
+- `saw guard setup --pr` and `--remote` on the Rust build stop when the branch the pull request goes to cannot be
+  fetched from GitHub, and fetch it with your sign-in when the repository is private.
+- `saw guard setup` on the Rust build changes nothing in a repository with a workflow file it cannot open, and names
+  the file. When GitHub gives only part of the list of your repositories, it says so and tells you to run it again.
+- `saw guard check` and `saw guard setup` on the Rust build no longer say that a gate on SAW Guard v0.3.0 reports nowhere
+  when it comments on pull requests, and `setup` keeps such a gate as you wrote it.
 - `saw guard check` and `saw guard drift` on the Rust build compare every SAW Guard step of a repository with the latest
   release, not only the one that gates changes, and name each that is unpinned or outdated.
 - On the Rust build, `saw guard check -f` and `saw guard drift` fail and say so when a gate could not be compared with

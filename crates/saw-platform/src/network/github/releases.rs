@@ -19,7 +19,7 @@ pub fn latest_release(fetch: Fetch<'_>, owner: &str, repo: &str, token: Option<&
     object_at(fetch, &format!("/repos/{owner}/{repo}/releases/latest"), token)
 }
 
-/// Read the commit a ref like `tags/<tag>` names, an annotated tag followed to its commit.
+/// Read the commit a ref like `refs/tags/<tag>` names, an annotated tag followed to its commit.
 pub fn ref_commit_sha(fetch: Fetch<'_>, owner: &str, repo: &str, git_ref: &str, token: Option<&str>) -> Option<String> {
     let commit = object_at(fetch, &format!("/repos/{owner}/{repo}/commits/{git_ref}"), token)?;
     commit.get("sha").and_then(|sha| sha.as_text().map(String::from))

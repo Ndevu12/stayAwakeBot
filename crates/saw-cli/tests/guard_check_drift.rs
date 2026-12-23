@@ -1,5 +1,5 @@
 //! Tests for `saw guard check` and `saw guard drift` through the command line, GitHub answered from a
-//! script: grading a gate, an unreachable release, the drift document and the options still to come.
+//! script: grading a gate, an unreachable release, the drift document and a repository out of reach.
 
 use std::fs;
 use std::path::Path;
@@ -25,9 +25,14 @@ fn answered<'a>(script: &'a [(&'a str, &'a str)]) -> impl Fn(&Request) -> Result
 
 const RELEASES: [(&str, &str); 3] = [
     ("/repos/Ndevu12/SAW_GUARD/releases/latest", r#"{"tag_name": "v1.4.0"}"#),
-    ("/repos/Ndevu12/SAW_GUARD/commits/tags/v1.4.0", r#"{"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#),
+    ("/repos/Ndevu12/SAW_GUARD/commits/refs/tags/v1.4.0", r#"{"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"#),
     ("/repos/Ndevu12/stayAwakeBot/releases/latest", r#"{"tag_name": "v0.21.0"}"#),
 ];
+
+/// The base token for every repository but `acme/shut`, which no sign-in reaches.
+fn acting_token(base: Option<&str>, _source: Option<&str>, slug: Option<&str>) -> (Option<String>, Option<String>) {
+    if slug == Some("acme/shut") { (None, Some("no GitHub sign-in can reach acme/shut".into())) } else { (base.map(String::from), None) }
+}
 
 fn run(isolated: &Isolated, argv: &[&str], script: &[(&str, &str)], sign_in: Option<TokenSource>) -> (String, String, u8) {
     run_through(isolated, argv, &answered(script), sign_in)
@@ -38,7 +43,7 @@ fn run_through(isolated: &Isolated, argv: &[&str], transport: &(dyn Fn(&Request)
     let argv: Vec<String> = std::iter::once("guard").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };
     let signed = move || SignIn { token: sign_in.map(|_| "fake".to_string()), source: sign_in, reported: Vec::new() };
-    let needs = GuardRun { environment: isolated.sandbox().env(), output_is_terminal: false, error_is_terminal: false, transport, sign_in: &signed };
+    let needs = GuardRun { environment: isolated.sandbox().env(), output_is_terminal: false, error_is_terminal: false, transport, sign_in: &signed, acting_token: &acting_token };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let status = guard::run(&parsed, &needs, &mut out, &mut err);
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), status)
@@ -256,15 +261,14 @@ fn drift_without_a_repository_to_file_in_prints_its_document_and_touches_no_issu
 }
 
 #[test]
-fn acting_through_an_app_installation_is_not_yet_available() {
-    let isolated = Isolated::new("guard-unported").unwrap();
-    let repo = repository(&isolated, "app", "on: push\n");
-    for argv in [vec!["check", "--repo", "acme/app"], vec!["drift", repo.as_str()]] {
-        let (out, err, status) = run(&isolated, &argv, &RELEASES, Some(TokenSource::GithubApp));
-        assert_eq!(status, 3, "{out}{err}");
-        assert!(err.ends_with("is not yet available in this build\n"), "{err}");
+fn a_repository_no_sign_in_reaches_is_named_and_the_others_are_still_checked() {
+    let isolated = Isolated::new("guard-app").unwrap();
+    for command in ["check", "drift"] {
+        let (out, err, _) = run(&isolated, &[command, "--remote", "acme/shut", "acme/app", "-j", "1"], &RELEASES, Some(TokenSource::GithubApp));
+        assert!(out.contains("[2/2] acme/shut") && out.contains("no GitHub sign-in can reach acme/shut"), "{out}{err}");
+        assert!(out.contains("[1/2] acme/app"), "{out}{err}");
+        assert!(!err.contains("not yet available"), "{err}");
     }
-    assert!(Path::new(&repo).is_dir());
 }
 
 /// Add a workflow beside the gate of a repository, with a step of its own pinned as given.

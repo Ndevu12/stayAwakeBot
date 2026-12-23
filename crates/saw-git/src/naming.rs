@@ -9,6 +9,13 @@ pub const SEGMENT_FALLBACK: &str = "base";
 /// The most numbered siblings tried when the caller names no limit.
 pub const SIBLING_LIMIT: usize = 20;
 
+/// Tell whether a text can name a branch.
+pub fn is_branch_name(name: &str) -> bool {
+    let is_refused = |ch: char| ch.is_control() || matches!(ch, ' ' | '~' | '^' | ':' | '?' | '*' | '[' | '\\');
+    let is_part = |part: &str| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock");
+    name.split('/').all(is_part) && name != "@" && !name.starts_with('-') && !name.ends_with('.') && !name.contains("..") && !name.contains("@{") && !name.contains(is_refused)
+}
+
 /// Reduce text to one ref-safe path segment, never empty and never nested.
 pub fn ref_safe_segment(text: &str, limit: usize, fallback: &str) -> String {
     let flat = runs_of_unsafe_as_dashes(text).replace("..", "-");

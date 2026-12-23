@@ -1,4 +1,4 @@
-//! `saw guard`: the command line it accepts, and its `check` and `drift` runs.
+//! `saw guard`: the command line it accepts, and its `check`, `setup` and `drift` runs.
 
 mod check;
 mod check_run;
@@ -6,6 +6,8 @@ mod drift;
 mod drift_run;
 mod run;
 mod setup;
+mod setup_one;
+mod setup_run;
 mod sweep;
 mod targets;
 

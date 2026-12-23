@@ -69,7 +69,7 @@ pub fn repository_token(token: Option<&str>, source: Option<&str>, slug: Option<
 /// Refresh the origin's default branch, build one repository's fix on it and send it to its GitHub origin, a spinner over
 /// each step when `spin`. Gives the verdict.
 pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>, spin: bool) -> FixVerdict {
-    fetch_origin_branch(parts.git, parts.scratch, repo, &default_branch(parts.git, repo));
+    fetch_origin_branch(parts.git, parts.scratch, repo, &default_branch(parts.git, repo), None);
     let publisher = GithubPublisher::new(parts.git, parts.scratch, repo, token);
     let patches_dir = PathBuf::from(PATCHES_DIR);
     let submission = Submission { fetch: transport, publisher: &publisher, token, patches_dir: &patches_dir };
