@@ -21,6 +21,9 @@ pub use gaps::{Gaps, GapsMark};
 pub use names::exact_name;
 use names::{Names, path_of_name};
 
+/// Why a folder left out by name in a repository git gave no answer about is not read.
+const NOT_LISTED_BY_GIT: &str = "git could not list the files the repository holds there";
+
 /// A folder on disk, read as main's scan reads a repository.
 #[derive(Debug, Clone)]
 pub struct Folder {
@@ -118,6 +121,7 @@ impl Folder {
 
     fn walk(&self) -> Names {
         let declared = RefCell::new(BTreeSet::new());
+        let unanswered = RefCell::new(Vec::new());
         let found = walk_by_path(&self.root, &self.scan_root(), &|relative, name| match self.coverage.folder(relative, name) {
             FolderReading::Read => false,
             FolderReading::LeftOut => true,
@@ -125,9 +129,17 @@ impl Folder {
                 declared.borrow_mut().insert(name.to_string());
                 true
             }
+            FolderReading::LeftOutUnanswered => {
+                declared.borrow_mut().insert(name.to_string());
+                unanswered.borrow_mut().push(relative.to_path_buf());
+                true
+            }
         });
         for (folder, error) in &found.unwalkable {
             self.gaps.note_unwalkable(&names::exact_name(folder).with_surrogates_replaced(), error);
+        }
+        for folder in unanswered.into_inner() {
+            self.gaps.record_unread(format!("{}: {NOT_LISTED_BY_GIT}", names::exact_name(&folder).with_surrogates_replaced()));
         }
         self.gaps.leave_out(declared.into_inner());
         Names::of(found.files.into_iter().filter(|file| self.coverage.reads_file(file)).collect())
