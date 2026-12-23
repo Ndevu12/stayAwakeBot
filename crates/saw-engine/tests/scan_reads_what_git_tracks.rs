@@ -256,7 +256,11 @@ fn a_payload_is_found_under_its_own_name_where_the_disk_shows_another_file_there
             let text = |name: &str| if name == payload { loader_line() } else { clean.to_string() };
             stored_and_checked_out(&isolated, &repo, &[(one, &text(one)), (other, &text(other))]);
             let judged = scanned(&isolated, &repo);
-            assert_eq!((judged.outcome(), paths_found(&judged)), (Outcome::Infected, vec![payload.to_string()]), "{one} beside {other}");
+            let (named, others): (Vec<String>, Vec<String>) = paths_found(&judged).into_iter().partition(|path| path == payload);
+            assert_eq!((judged.outcome(), named), (Outcome::Infected, vec![payload.to_string()]), "{one} beside {other}");
+            for path in others {
+                assert_eq!(fs::read_to_string(repo.join(&path)).unwrap(), loader_line(), "{path} is named and holds no payload");
+            }
         }
     }
 }

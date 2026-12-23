@@ -1,14 +1,17 @@
 //! The files git tracks that the disk shows under another name: read as git holds them where another file has their place, else from the disk by git's name.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_detect::matchers::FilePath;
 use saw_detect::matchers::symlink::LinkOnDisk;
+use saw_git::history::object_hash::names_blob;
 use saw_git::history::reads::{GITLINK_MODE, SYMLINK_MODE};
 use saw_git::working_tree::listed_entries::{blob, index_entries};
 use saw_platform::files::{path_of_bytes, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path;
+use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::{GitAccess, LocalTarget};
@@ -24,6 +27,7 @@ pub struct HeldInGit<'a> {
     links: Vec<(FilePath, String)>,
     names: Vec<FilePath>,
     shown_instead: Vec<FilePath>,
+    behind_the_disk: Vec<(FilePath, String)>,
     respelled: Vec<(FilePath, FilePath)>,
     unread: Vec<FilePath>,
 }
@@ -37,6 +41,11 @@ impl HeldInGit<'_> {
     /// Name what the disk lists in the place of each such file, in the same order, none for a copy that was told what it cannot hold.
     pub fn shown_instead(&self) -> &[FilePath] {
         &self.shown_instead
+    }
+
+    /// Name the files that lie in such a place themselves with other content than git holds for them, each with git's blob.
+    pub fn behind_the_disk(&self) -> &[(FilePath, String)] {
+        &self.behind_the_disk
     }
 
     /// List the files the disk holds under another spelling, each with the name the disk lists.
@@ -99,8 +108,16 @@ impl<'a> LocalTarget<'a> {
                 _ => unread.push(name.clone()),
             }
         }
+        let mut behind_the_disk = Vec::new();
+        for name in shown_instead.iter().collect::<BTreeSet<_>>() {
+            let Some([(mode, object)]) = entries.get(name.exact()).map(Vec::as_slice) else { continue };
+            if mode == GITLINK_MODE || self.folder.path_of(name).is_some_and(|place| holds_blob(&place, mode, object)) {
+                continue;
+            }
+            if mode == SYMLINK_MODE { links.push((name.clone(), object.clone())) } else { behind_the_disk.push((name.clone(), object.clone())) }
+        }
         let readable = files.iter().map(|(name, _)| name.clone()).collect();
-        HeldInGit { readable, tree: Some(StoredTree::of_files(root, access.git, access.pass, files, &self.options)), links, names, shown_instead, respelled, unread }
+        HeldInGit { readable, tree: Some(StoredTree::of_files(root, access.git, access.pass, files, &self.options)), links, names, shown_instead, behind_the_disk, respelled, unread }
     }
 
     /// Name the files the copy could not hold and this reading covers.
@@ -120,6 +137,13 @@ impl<'a> LocalTarget<'a> {
         let stored = |object: &str| blob(access.git, self.repository(), object);
         self.held_in_git().links.iter().filter_map(|(name, object)| Some(described(name, self.folder.path_of(name)?, stored(object)))).collect()
     }
+}
+
+/// Tell whether a place holds exactly what git stores for an entry.
+fn holds_blob(place: &Path, mode: &str, object: &str) -> bool {
+    let is_link = fs::symlink_metadata(place).is_ok_and(|found| found.file_type().is_symlink());
+    let content = if is_link { fs::read_link(place).ok().and_then(|target| encoded(&path_text(&target))) } else { fs::read(place).ok() };
+    is_link == (mode == SYMLINK_MODE) && content.is_some_and(|content| names_blob(object, &content))
 }
 
 /// Describe a link from its place and the target git stores for it, `?` when that cannot be read.
