@@ -45,7 +45,7 @@ fn evidence(request: &Json) -> Evidence {
         .map(|(name, findings)| (name.clone(), findings.as_array().into_iter().flatten().map(finding).collect()))
         .collect();
     Evidence {
-        target: found["target"].as_str().unwrap_or_default().to_string(),
+        target: found["target"].as_str().unwrap_or_default().into(),
         source: if found["source"] == "remote" { Source::Remote } else { Source::Local },
         by_matcher,
         matcher_order: texts(&found["matcher_order"]),

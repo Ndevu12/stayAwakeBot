@@ -115,6 +115,8 @@ reader, not the mechanism or the weakness it closed.
   `release/2.0`, and when you run it in a linked worktree.
 - `saw fix` on the Rust build cleans a payload your repository commits under `dist/`, `build/` or `node_modules/`, and no
   longer calls a branch that holds one clean.
+- `saw scan --json` and `--sarif` on the Rust build name a folder whose name is not UTF-8 exactly, instead of with a
+  replacement character that other folders could share.
 - `saw fix` on the Rust build no longer calls a branch clean when your `exclude_dirs` setting leaves a folder out, and names the folder. A partial fix says which of the files with a payload its branch removes.
 - `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
   of your checkout, and checks the finished fix as it will be once pushed.
