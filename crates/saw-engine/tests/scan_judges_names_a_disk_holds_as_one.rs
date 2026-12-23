@@ -91,7 +91,7 @@ fn a_script_a_folder_open_task_runs_is_read_from_git_where_the_disk_has_another_
 
 #[cfg(unix)]
 #[test]
-fn a_link_outside_in_the_place_of_a_tracked_folder_is_not_read_as_that_folder() {
+fn a_link_outside_in_the_place_of_a_tracked_folder_is_itself_the_only_finding() {
     let isolated = Isolated::new("one-place-link-out").unwrap();
     let repo = repository(&isolated);
     stored_and_checked_out(&isolated, &repo, &[("src/lib/a.js", "module.exports = 1;\n")]);

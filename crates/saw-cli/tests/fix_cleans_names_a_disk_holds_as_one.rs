@@ -1,5 +1,7 @@
 //! A fix cleans two names a disk may hold as one each by its own content, in the branch and in the folder.
 
+#![cfg(unix)]
+
 mod support;
 
 use std::fs;
