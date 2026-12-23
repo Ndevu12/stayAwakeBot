@@ -11,8 +11,9 @@ use saw_ui::live_output::Typewriter;
 
 use super::run::{sweep_shape, GuardRun, REFUSED, UNHEALTHY, NOT_PORTED};
 use super::sweep::{swept, Operation, SweepStreams};
-use super::targets::{app_refused, asking, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets};
+use super::targets::{app_refused, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets};
 use crate::arguments::Parsed;
+use crate::commands::hook::show_status::account_git;
 
 /// A status for a check that stopped, with why.
 fn failed(why: String) -> GuardStatus {
@@ -52,8 +53,8 @@ pub(super) fn checked(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
         let operation = Operation { items: &slugs, labels: &slugs, work: &work, dead: &dead, render: &render, tag: &tag };
         (swept(&operation, shape, &mut streams)?, latest)
     } else {
-        let asked = asking(needs)?;
-        let (repos, labels): (Vec<PathBuf>, Vec<String>) = match local_targets(parsed, needs, &policy, &asked.git, "check", &mut streams)? {
+        let git = account_git(needs.environment)?;
+        let (repos, labels): (Vec<PathBuf>, Vec<String>) = match local_targets(parsed, needs, &policy, &git, "check", &mut streams)? {
             Targets::Local(repos, labels) => (repos, labels),
             Targets::Stopped(code) => return Ok(code),
             _ => return Ok(0),

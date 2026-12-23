@@ -16,8 +16,9 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::run::{sweep_shape, GuardRun, SharedFetch, NOT_PORTED, REFUSED};
 use super::sweep::{swept, Done, Operation, SweepStreams};
-use super::targets::{app_refused, asking, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets};
+use super::targets::{app_refused, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets};
 use crate::arguments::Parsed;
+use crate::commands::hook::show_status::account_git;
 
 /// What every repository's drift check reads with: the run, the base token and the latest release.
 struct Drifting<'a> {
@@ -97,8 +98,8 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
         let operation = Operation { items: &slugs, labels: &slugs, work: &work, dead: &dead, render: &render, tag: &tag };
         (swept(&operation, shape, &mut streams)?, latest)
     } else {
-        let asked = asking(needs)?;
-        let (repos, labels): (Vec<PathBuf>, Vec<String>) = match local_targets(parsed, needs, &policy, &asked.git, "drift", &mut streams)? {
+        let git = account_git(needs.environment)?;
+        let (repos, labels): (Vec<PathBuf>, Vec<String>) = match local_targets(parsed, needs, &policy, &git, "drift", &mut streams)? {
             Targets::Local(repos, labels) => (repos, labels),
             Targets::Stopped(code) => return Ok(code),
             _ => return finished(&[], json, out),
@@ -111,7 +112,7 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
         let latest = latest_saw_guard(needs.transport, token);
         Typewriter::new(&mut *streams.report, live).line(&format!("Checking pin drift on {} local {}\u{2026}", repos.len(), plural(repos.len())))?;
         let drifting = Drifting { environment: needs.environment, transport: needs.transport, token, latest: &latest };
-        let (git, environment) = (&asked.git, needs.environment);
+        let (git, environment): (&Git, _) = (&git, needs.environment);
         let work = |repo: &PathBuf| {
             let repository = repository_of(environment, git, repo);
             let target = match &repository {
