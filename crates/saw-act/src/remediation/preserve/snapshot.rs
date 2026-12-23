@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use saw_git::Git;
+use saw_git::working_tree::left_out::{LeftOut, left_out};
 use saw_git::working_tree::saved_branch::{PrivateIndex, head_commit};
 use saw_git::working_tree::uncommitted::uncommitted_paths;
 use saw_platform::sandbox::scratch::Scratch;
@@ -108,6 +109,12 @@ pub fn capture<'a>(
         entries.retain(|path| only.contains(path));
     }
     entries.retain(|path| !skip.contains(path));
+    let mut off_disk = LeftOut::default();
+    if entries.iter().any(|path| !on_disk(checkout.repo, path)) {
+        off_disk = left_out(checkout.git, checkout.repo).ok_or_else(working_tree_unlisted)?;
+        entries.retain(|path| !off_disk.as_committed.contains(path));
+        off_disk.staged.retain(|path, _| entries.contains(path));
+    }
     let mut snapshot = Snapshot::empty(checkout);
     snapshot.head = head_commit(checkout.git, checkout.repo);
     if snapshot.head.is_empty() {
@@ -132,6 +139,7 @@ pub fn capture<'a>(
         &index,
         snapshot.head.len(),
         &entries,
+        &off_disk.staged,
         confirms,
         limit,
     );
@@ -145,7 +153,7 @@ pub fn capture<'a>(
         .filter(|path| {
             !snapshot.unsaved.contains(path)
                 && !snapshot.withheld.contains(path)
-                && on_disk(checkout.repo, path)
+                && (on_disk(checkout.repo, path) || off_disk.staged.contains_key(path))
         })
         .collect();
     Ok(snapshot)

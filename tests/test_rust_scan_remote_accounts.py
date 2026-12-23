@@ -145,11 +145,18 @@ class RemoteAccountsAreListedAsMainListsThem(GithubServedHere, BothSides, GitSan
                 self.assertIn("GitHub API error: ", scanned["stderr"])
 
     def test_an_account_with_no_repositories(self):
-        for argv, answers in ((["--user", "your-user"], [page()]), (["--org", "your-org", "--json"], [{"status": 200, "body": ""}]),
-                              (["--user", "your-user"], [{"status": 200, "body": "{\"message\": \"odd\"}"}])):
+        scanned = self.listed("--user", "your-user", answers=[page()])
+        self.assertIn("No GitHub repositories resolved.", scanned["stderr"])
+
+    def test_an_answer_that_is_no_list_is_named(self):
+        for argv, body in ((["--org", "your-org", "--json"], ""), (["--user", "your-user"], "{\"message\": \"odd\"}")):
             with self.subTest(argv=argv):
-                scanned = self.listed(*argv, answers=answers)
-                self.assertIn("No GitHub repositories resolved.", scanned["stderr"])
+                named, seen = "GitHub API request failed: GitHub did not return a list of repositories\n", []
+                def without_the_line(stderr):
+                    seen.append(stderr.count(named))
+                    return stderr.replace(named, "")
+                self.both(*argv, extra=self.git_setup, answers=[{"status": 200, "body": body}], normalise=without_the_line)
+                self.assertEqual(seen, [0, 1])
 
     def test_nothing_named_nothing_configured_and_signed_out(self):
         for argv in (["--remote"], ["--remote", "--config", self.config({"include_forks": True})], ["--remote", "--json"]):

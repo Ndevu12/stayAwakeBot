@@ -13,7 +13,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use super::plan_state::{At, Plan, short};
 use crate::amend::history::{committed_anywhere, naming_unread, stored_entry};
 use crate::amend::plan::{Scheduled, Stop, path_items, register_merge_file_removal, register_operator_removal, register_substitute, register_supply, uncertain_items, unhandled_confirmed, unhandled_items};
-use crate::remediation::delivery::{add_first_carriers, origin_of};
+use crate::remediation::delivery::{add_first_carriers, merge_that_alone_brought, origin_of};
 
 /// Put each file the plan leaves to the operator, scheduling what the answers take out, or refuse.
 pub fn put_to_the_operator(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<AmendOutcome> {
@@ -31,8 +31,7 @@ pub fn put_to_the_operator(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<A
             }
         }
     }
-    let (clean, removed) = (plan.clean.clone(), plan.removals.blobs.clone());
-    plan.infected = plan.infected.iter().map(|(sha, paths)| (sha.clone(), paths.iter().filter(|path| !clean.contains_key(*path) && !removed.contains_key(*path)).cloned().collect::<Vec<_>>())).filter(|(_, paths)| !paths.is_empty()).collect();
+    leave_to_the_other_steps(at, plan);
     let taken: BTreeSet<SurrogateText> = plan.infected.iter().flat_map(|(_, paths)| paths.iter().cloned()).collect();
     let mut unhandled = still_unhandled(at, plan, &taken, false);
     if at.resolver.is_some() && !unhandled.is_empty() {
@@ -63,6 +62,35 @@ pub fn put_to_the_operator(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) -> Option<A
     let dropped: BTreeSet<String> = plan.uncharacterized.keys().cloned().chain(plan.blocked_infected.keys().filter(|sha| !plan.handled_blocked.contains(*sha)).cloned()).collect();
     plan.deliveries.retain(|(sha, _)| !dropped.contains(sha));
     None
+}
+
+/// Drop from each swept merge the paths taken out elsewhere and those repaired in place, except a file that merge alone brought, which goes whole.
+fn leave_to_the_other_steps(at: &At<'_, '_, '_>, plan: &mut Plan<'_>) {
+    let mut infected = Vec::new();
+    for (sha, paths) in std::mem::take(&mut plan.infected) {
+        let mut kept = Vec::new();
+        for path in paths {
+            if plan.clean.contains_key(&path) && brought_alone(at, plan, &sha, &path) {
+                plan.goes_whole(&path);
+            }
+            if !plan.clean.contains_key(&path) && !plan.removals.blobs.contains_key(&path) {
+                kept.push(path);
+            }
+        }
+        if !kept.is_empty() {
+            infected.push((sha, kept));
+        }
+    }
+    plan.infected = infected;
+}
+
+/// Tell whether a merge alone brought the file it holds at a path, naming what git could not read.
+fn brought_alone(at: &At<'_, '_, '_>, plan: &mut Plan<'_>, merge: &str, path: &SurrogateText) -> bool {
+    let by = naming_unread(&mut plan.unread, || match stored_entry(at.objects, merge, path)? {
+        Some(entry) => merge_that_alone_brought(at.objects, path, &entry.oid),
+        None => Ok(None),
+    });
+    by.flatten().is_some_and(|by| by == merge)
 }
 
 /// The confirmed paths no step handles yet, only those committed somewhere when the operator's changes are carried.
