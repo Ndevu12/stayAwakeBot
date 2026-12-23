@@ -1,6 +1,7 @@
 //! Finds the state a package manager or a build wrote under a checkout, and deletes it.
 
 use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -21,10 +22,12 @@ const ONLY_THESE_INSIDE: (&str, [&str; 3]) = (".yarn", ["cache", "install-state.
 /// The generated trees a run clears at the top of a checkout, sorted.
 const BUILD_OUTPUTS: [&str; 4] = [".next", "build", "dist", "out"];
 
-/// List the generated trees at the top of a checkout a run clears, leaving the kept ones.
+/// List the generated trees at the top of a checkout a run clears, each by the name the disk lists, leaving the kept ones.
 pub fn build_output_dirs(root: &Path, keep: &[SurrogateText]) -> Vec<PathBuf> {
+    let listed: BTreeSet<OsString> = fs::read_dir(root).into_iter().flatten().flatten().map(|entry| entry.file_name()).collect();
     BUILD_OUTPUTS
         .iter()
+        .filter(|name| listed.contains(OsStr::new(name)))
         .map(|name| root.join(name))
         .filter(|path| !kept_by_operator(path, root, keep))
         .filter(|path| is_link(path) || (path.is_dir() && is_safe_write_target(path, root)))
