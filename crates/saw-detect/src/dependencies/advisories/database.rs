@@ -8,7 +8,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use saw_platform::sandbox::scratch::{make_unique_folder, remove_tree};
+use saw_platform::sandbox::scratch::TaskFolder;
 use saw_platform::sandbox::write::{AtALink, Mode, WriteError, make_folder, write_with};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -50,11 +50,10 @@ pub(crate) fn written(error: &WriteError) -> Raised {
 
 /// Download an ecosystem's export to a folder of its own and read it, removing the folder after.
 fn downloaded_records(bucket: &str, source: &dyn ExportSource) -> Result<Vec<super::osv::OsvRecord>, Raised> {
-    let folder = make_unique_folder(&std::env::temp_dir(), "saw-advisories-").map_err(|error| Raised::from_io(&error))?;
-    let archive_path = folder.join("all.zip");
-    let read = source.save_export(bucket, &archive_path).and_then(|()| exported_records(&archive_path));
-    remove_tree(&folder);
-    read
+    let folder = TaskFolder::new("advisory export").map_err(|error| Raised::from_io(&error))?;
+    let archive_path = folder.path().join("all.zip");
+    source.save_export(bucket, &archive_path)?;
+    exported_records(&archive_path)
 }
 
 /// Update one ecosystem: download its export, keep each advisory that names something to match and

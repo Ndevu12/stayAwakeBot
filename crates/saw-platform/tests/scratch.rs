@@ -418,3 +418,17 @@ fn a_run_folder_is_made_in_the_held_folder_even_when_its_path_is_swapped() {
     assert_eq!(fs::read_dir(&disk).unwrap().count(), 0);
     assert_eq!(fs::read_dir(&moved).unwrap().count(), 0);
 }
+
+#[test]
+fn a_task_folder_lies_in_a_run_folder_of_its_own_and_both_go_with_it() {
+    let sandbox = Isolated::new("task-folder").unwrap();
+    let temporary = sandbox.folder("temporary").unwrap();
+    let task = TaskFolder::new_in(temporary.clone(), "network request").unwrap();
+    fs::write(task.path().join("received"), "part of an answer").unwrap();
+    let runs: Vec<_> = fs::read_dir(&temporary).unwrap().map(|entry| entry.unwrap().path()).collect();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert!(task.path().starts_with(&runs[0]) && runs[0].file_name().unwrap().to_str().unwrap().starts_with(ROOT_PREFIX), "{:?}", task.path());
+    assert!(runs[0].join(RECORD).exists());
+    drop(task);
+    assert_eq!(fs::read_dir(&temporary).unwrap().count(), 0);
+}

@@ -15,8 +15,10 @@ mod destination;
 pub mod disk_runs;
 mod off_memory;
 mod on_a_filesystem;
+mod task_folder;
 
 pub use destination::Destination;
+pub use task_folder::TaskFolder;
 
 pub const ROOT_PREFIX: &str = "saw-run-";
 pub const RECORD: &str = "run.json";
