@@ -323,12 +323,18 @@ fn what_an_interrupted_removal_leaves_of_a_run_folder_is_removed_once_it_is_old(
     let uid = saw_platform::account::user_id();
     let here = record(100, uid, "machine-a");
     let elsewhere = record(100, uid, "machine-b");
-    let names: [(&str, &[(&str, &str)]); 9] = [
+    let written = format!("{{\n  \"version\": 2,\n  \"pid\": 4321,\n  \"uid\": {uid},\n  \"machine_id\": \"machine-a\"\n}}\n");
+    let names: [(&str, &[(&str, &str)]); 14] = [
         ("aaa_only_lock", &[(disk_runs::LOCK_FILE, "")]),
         ("a-copy-record_1", &[(RECORD, &here)]),
         ("empty_01", &[]),
         ("unmarked", &[(disk_runs::LOCK_FILE, ""), (RECORD, "")]),
-        ("unwritte", &[(disk_runs::LOCK_FILE, ""), (RECORD, &here[..here.len() / 2])]),
+        ("unwritte", &[(disk_runs::LOCK_FILE, ""), (RECORD, &written[..written.len() / 2])]),
+        ("unwritt2", &[(disk_runs::LOCK_FILE, ""), (RECORD, &written[..written.find("21,").unwrap()])]),
+        ("comments", &[(RECORD, "{ // my own settings\n}")]),
+        ("mark_bom", &[(RECORD, "\u{feff}{}")]),
+        ("commands", &[(RECORD, "run the tests\n")]),
+        ("pipeline", &[(disk_runs::LOCK_FILE, "mine")]),
         ("another_", &[(RECORD, &elsewhere)]),
         ("mains_01", &[(RECORD, r#"{"version": 1, "pid": 1, "uid": 1, "tmp_root": "/tmp"}"#)]),
         ("holds_01", &[("notes.txt", "x")]),
@@ -338,12 +344,27 @@ fn what_an_interrupted_removal_leaves_of_a_run_folder_is_removed_once_it_is_old(
     for (folder, (_, files)) in folders.iter().zip(names) {
         fs::create_dir(folder).unwrap();
         files.iter().for_each(|(name, text)| fs::write(folder.join(name), text).unwrap());
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
     }
     assert_eq!(swept(&disk, uid), Vec::<String>::new(), "a new one may belong to a run that has just begun");
     for folder in &folders {
         fs::File::open(folder).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 60 * 60)).unwrap();
     }
-    assert_eq!(swept(&disk, uid), vec!["a-copy-record_1", "empty_01", "unmarked", "unwritte"]);
+    let opened = disk.join(format!("{ROOT_PREFIX}empty_01"));
+    fs::set_permissions(&opened, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(swept(&disk, uid), vec!["a-copy-record_1", "unmarked", "unwritt2", "unwritte"]);
+    fs::set_permissions(&opened, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(swept(&disk, uid), vec!["empty_01"]);
+}
+
+#[test]
+fn a_work_folder_closed_to_writing_is_removed() {
+    let sandbox = Isolated::new("closed-area").unwrap();
+    let run = Scratch::new(sandbox.folder("temp").unwrap(), sandbox.root().join("kept"));
+    let area = run.new_dir("closed", None).unwrap();
+    fs::write(area.join("file"), b"x").unwrap();
+    fs::set_permissions(&area, fs::Permissions::from_mode(0o500)).unwrap();
+    assert_eq!((run.release_path(&area), area.exists()), (String::new(), false));
 }
 
 #[test]

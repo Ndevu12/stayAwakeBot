@@ -282,6 +282,9 @@ fn remove_area(area: &Area) -> String {
 
 /// Remove a folder, a run's record and lock file in it after everything else, giving an empty string or why it is not gone.
 fn remove_with_markers_last(folder: &Path) -> String {
+    if let Ok(found) = fs::symlink_metadata(folder) {
+        open_for_removal(folder, &found);
+    }
     #[cfg(unix)]
     for entry in fs::read_dir(folder).into_iter().flatten().flatten().filter(|entry| !disk_runs::is_a_marker(&entry.file_name())) {
         let why = remove_tree(&entry.path());

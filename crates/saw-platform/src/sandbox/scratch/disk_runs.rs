@@ -38,16 +38,16 @@ pub struct RunFolder {
     pub lock: File,
 }
 
-/// Give the record of the run making a folder: its process, account and machine.
-fn run_record() -> String {
+/// Give the record of a run: its process, account and machine.
+fn run_record(process: u32, uid: Option<u32>, machine: Option<String>) -> String {
     let mut fields = vec![
         ("version".to_string(), Document::Number(2u64.into())),
-        ("pid".to_string(), Document::Number(u64::from(crate::programs::process_id()).into())),
+        ("pid".to_string(), Document::Number(u64::from(process).into())),
     ];
-    if let Some(uid) = super::user_id() {
+    if let Some(uid) = uid {
         fields.push(("uid".to_string(), Document::Number(u64::from(uid).into())));
     }
-    if let Some(machine) = machine_id() {
+    if let Some(machine) = machine {
         fields.push(("machine_id".to_string(), Document::String(machine)));
     }
     to_string(&Document::Object(Ordered(fields)), Style::INDENTED).map(|text| text + "\n").unwrap_or_default()
@@ -80,7 +80,7 @@ pub fn make_run_folder(disk: &Folder, disk_path: &Path, prefix: &str) -> io::Res
             let lock = run.create_file(OsStr::new(LOCK_FILE), 0o600)?;
             lock.lock()?;
             share_with_programs(&lock)?;
-            run.create_file(OsStr::new(RECORD), 0o600)?.write_all(run_record().as_bytes())?;
+            run.create_file(OsStr::new(RECORD), 0o600)?.write_all(run_record(crate::programs::process_id(), super::user_id(), machine_id()).as_bytes())?;
             if !run.is_at(&path) {
                 return Err(io::Error::other(format!("{} no longer leads to the folder made", path.display())));
             }
@@ -130,15 +130,23 @@ fn ends_in_made_up_letters(name: &OsStr) -> bool {
     made_up.len() == super::NAME_LENGTH && made_up.bytes().all(|letter| super::NAME_LETTERS.contains(&letter))
 }
 
-/// Tell whether a record is whole, one a stopped run left half written being no JSON text.
-fn is_whole(record: &[u8]) -> bool {
-    std::str::from_utf8(record).is_ok_and(|text| loads(text).is_ok())
+/// Tell whether text is the beginning of a record a run of this account and machine writes.
+fn is_cut_short(record: &[u8], uid: u32, machine: &str) -> bool {
+    let text = String::from_utf8_lossy(record);
+    let process = text.split_once("\"pid\": ").and_then(|(_, rest)| rest.split(',').next()?.parse().ok());
+    let whole = run_record(process.unwrap_or(0), Some(uid), Some(machine.to_string()));
+    record.len() < whole.len() && whole.as_bytes().starts_with(record)
 }
 
-/// Tell whether an old run folder holds nothing but a lock file and a record that names no other run.
-fn is_an_old_remnant(run: &Folder, record_is_no_others: bool) -> bool {
-    let only_markers = run.names().is_ok_and(|names| names.iter().all(|name| name == LOCK_FILE || record_is_no_others && name == RECORD));
-    only_markers && run.unchanged_for().is_some_and(|age| age > REMNANT_IS_LEFT)
+/// Tell whether an old run folder holds nothing but an empty lock file and a record that names no other run.
+fn is_an_old_remnant(run: &Folder, lock: Option<&File>, record_is_no_others: bool) -> bool {
+    let only_markers = run.names().is_ok_and(|names| names.iter().all(|name| name == LOCK_FILE && lock.is_some_and(is_empty) || record_is_no_others && name == RECORD));
+    only_markers && run.is_open_to_its_owner_only().unwrap_or(false) && run.unchanged_for().is_some_and(|age| age > REMNANT_IS_LEFT)
+}
+
+/// Tell whether an open file holds nothing.
+fn is_empty(file: &File) -> bool {
+    file.metadata().is_ok_and(|found| found.len() == 0)
 }
 
 /// Read the account and machine a run record names.
@@ -181,13 +189,13 @@ impl GoneRunSweep {
             }
             let record = run.read_regular_entry(OsStr::new(RECORD), MOST_RECORD_BYTES).ok().flatten().filter(|bytes| bytes.len() as u64 <= MOST_RECORD_BYTES);
             let recorded_here = record.as_deref().and_then(recorded_owner) == Some((self.uid, self.machine.clone()));
-            let unfinished = record.is_some_and(|bytes| !is_whole(&bytes));
+            let unfinished = record.is_some_and(|bytes| is_cut_short(&bytes, self.uid, &self.machine));
             let lock = match run.open_regular_file(OsStr::new(LOCK_FILE)) {
                 Ok(lock) if lock.try_lock().is_ok() => Some(lock),
                 Ok(_) => continue,
                 Err(_) => None,
             };
-            if !(recorded_here && lock.is_some() || ends_in_made_up_letters(&name) && is_an_old_remnant(&run, recorded_here || unfinished)) {
+            if !(recorded_here && lock.is_some() || ends_in_made_up_letters(&name) && is_an_old_remnant(&run, lock.as_ref(), recorded_here || unfinished)) {
                 continue;
             }
             if self.remove_all_but_markers(&run, device, &disk_path.join(&name)) && disk.remove_on_one_device(&name, device, &self.mounts, disk_path) {

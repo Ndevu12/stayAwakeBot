@@ -43,6 +43,11 @@ impl Folder {
         Ok(found.st_uid == uid && found.st_mode & 0o022 == 0)
     }
 
+    /// Tell whether only this folder's owner may use it.
+    pub fn is_open_to_its_owner_only(&self) -> io::Result<bool> {
+        Ok(stat_of(self.0.as_raw_fd())?.st_mode & 0o777 == 0o700)
+    }
+
     /// Tell whether this folder of the administrator's or this account's lets only an entry's owner rename or delete it.
     pub fn keeps_entries_to_their_owners(&self, uid: u32) -> io::Result<bool> {
         let found = stat_of(self.0.as_raw_fd())?;
