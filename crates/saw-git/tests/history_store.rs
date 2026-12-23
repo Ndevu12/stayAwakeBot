@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_git::calls::LOG_WRITTEN_VERSIONS;
+use saw_git::history::GitRepo;
 use saw_git::history_tips::history_tips;
 use saw_git::lfs::local_object;
 use saw_git::own_view::OwnView;
@@ -15,6 +16,7 @@ use saw_git::{Folders, Git, Request};
 
 mod support;
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn git_in(isolated: &Isolated) -> Git {
     let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
@@ -81,6 +83,20 @@ fn a_history_is_read_whole_whatever_form_its_repository_shows_it_in() {
         assert!(written() == as_text, "{setting}={value}");
         make(&git, &repo, &["config", "--unset", setting]);
     }
+}
+
+#[test]
+fn a_renamed_files_versions_are_its_own_where_the_settings_follow_renames() {
+    let isolated = Isolated::new("history-store-follow").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git, "repo");
+    commit(&git, &repo, &[("before.txt", "one\n")]);
+    make(&git, &repo, &["mv", "before.txt", "after.txt"]);
+    make(&git, &repo, &["commit", "-q", "-m", "renamed"]);
+    make(&git, &repo, &["config", "log.follow", "true"]);
+    let after = SurrogateText::from("after.txt");
+    let versions = GitRepo::new(&repo, &git, None).path_versions(std::slice::from_ref(&after), 100).unwrap().unwrap();
+    assert_eq!(versions[&after].len(), 1);
 }
 
 #[test]

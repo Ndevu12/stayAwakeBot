@@ -304,7 +304,7 @@ HARDENED_CONTEXTS = ("UNTRUSTED", "SAW_OWNED")
 LAST_SHARED_SETTING = "fetch.recurseSubmodules=false"
 MORE_SETTINGS = ("diff.submodule=short", "diff.ignoreSubmodules=dirty", "status.submoduleSummary=false",
                  "core.alternateRefsCommand=", "core.alternateRefsPrefixes=")
-HISTORY_FORM = ("i18n.logOutputEncoding=UTF-8", "diff.orderFile=/dev/null")
+HISTORY_FORM = ("i18n.logOutputEncoding=UTF-8", "diff.orderFile=/dev/null", "log.follow=false")
 LAST_SHARED_DIFF_OPTION = "--no-ext-diff"
 MORE_DIFF_OPTIONS = ("--submodule=short",)
 

@@ -36,7 +36,7 @@ const NO_EXECUTION: &[(&str, &str)] = &[
 ];
 
 /// How git writes the history of a repository saw did not create, whatever the repository sets.
-const HISTORY_FORM: &[(&str, &str)] = &[("i18n.logOutputEncoding", "UTF-8"), ("diff.orderFile", "/dev/null")];
+const HISTORY_FORM: &[(&str, &str)] = &[("i18n.logOutputEncoding", "UTF-8"), ("diff.orderFile", "/dev/null"), ("log.follow", "false")];
 
 const OPERATOR_NETWORK: &[(&str, &str)] = &[
     ("core.fsmonitor", "false"), ("core.pager", "cat"), ("core.editor", "false"), ("protocol.allow", "never"),
