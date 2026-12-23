@@ -266,3 +266,65 @@ fn acting_through_an_app_installation_is_not_yet_available() {
     }
     assert!(Path::new(&repo).is_dir());
 }
+
+/// Add a workflow beside the gate of a repository, with a step of its own pinned as given.
+fn weekly_step(repo: &str, action_ref: &str, version: &str) {
+    let text = pinned_gate().replace("on: pull_request", "on: schedule").replace("  scan:", "  weekly:").replace(LATEST_SHA, action_ref).replace("0.21.0", version);
+    fs::write(Path::new(repo).join(".github/workflows/weekly.yml"), text).unwrap();
+}
+
+#[test]
+fn every_step_is_compared_and_an_outdated_one_fails_the_check() {
+    let isolated = Isolated::new("guard-every-step").unwrap();
+    let repo = repository(&isolated, "app", &pinned_gate());
+    weekly_step(&repo, LATEST_SHA, "0.21.0");
+    let (out, _, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert!(status == 0 && !out.contains("another step"), "{out}");
+    weekly_step(&repo, &"b".repeat(40), "0.20.1");
+    let (out, _, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert_eq!(status, 1, "{out}");
+    let place = "`.github/workflows/weekly.yml` (job \u{201c}weekly\u{201d}): ";
+    assert!(out.contains(&format!("another step is behind latest  \u{2014} {place}pinned bbbbbbbbbbbb\u{2026}, v1.4.0 is aaaaaaaaaaaa\u{2026}")), "{out}");
+    assert!(out.contains(&format!("another step's saw version is behind  \u{2014} {place}pins saw 0.20.1, latest release is 0.21.0")), "{out}");
+    assert!(out.contains("Run `saw guard setup` to update it."), "{out}");
+    weekly_step(&repo, "v1", "latest");
+    let (out, _, status) = run(&isolated, &["check", &repo, "--fail"], &RELEASES, None);
+    assert!(status == 1 && out.contains("another step is not pinned to a commit SHA") && out.contains("uses @v1; pin a SHA"), "{out}");
+    assert!(out.contains(&format!("another step not compared  \u{2014} {place}")), "{out}");
+}
+
+#[test]
+fn an_outdated_step_beside_a_current_gate_keeps_the_drift_issue_open_and_is_named_in_it() {
+    let isolated = Isolated::new("guard-drift-every-step").unwrap();
+    let repo = tracked_repository(&isolated, "app", &pinned_gate());
+    weekly_step(&repo, &"b".repeat(40), "0.21.0");
+    let sent = std::sync::Mutex::new(Vec::new());
+    let script = [&RELEASES[..], &open_issue()].concat();
+    let answers = answered(&script);
+    let transport = |request: &Request| {
+        if let Some(body) = &request.body {
+            sent.lock().unwrap().push(String::from_utf8_lossy(body).into_owned());
+        }
+        answers(request)
+    };
+    let (out, err, status) = run_through(&isolated, &["drift", &repo], &transport, Some(TokenSource::Gh));
+    let sent = sent.into_inner().unwrap();
+    assert!(status == 0 && out.contains("pin behind \u{2014} updated drift issue #4"), "{out}{err}");
+    assert!(sent.len() == 1 && sent[0].contains("The SAW Guard step of job `weekly` in `.github/workflows/weekly.yml` is out of date: its action pin") && !sent[0].contains("closed"), "{sent:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn names_from_a_repository_reach_the_terminal_without_control_characters() {
+    let isolated = Isolated::new("guard-names").unwrap();
+    let hostile = pinned_gate().replace("  scan:\n", "  scan:\n    name: \"scan\\e[2J\\a\"\n").replace("pr-comment: true", "pr-comment: true, \"x\\e[2J\": 1");
+    let repo = repository(&isolated, "a\u{1b}[2Jb", &hostile);
+    let workflows = Path::new(&repo).join(".github/workflows");
+    fs::rename(workflows.join("scan.yml"), workflows.join("s\u{1b}]0;t\u{7}.yml")).unwrap();
+    let beside = repository(&isolated, "beside", &hostile);
+    for argv in [&["check", &repo][..], &["check", &repo, &beside, "-j", "2"], &["drift", &repo]] {
+        let (out, err, _) = run(&isolated, argv, &RELEASES, None);
+        assert!(argv[0] == "drift" || out.contains("SAW Guard gate found \u{2014} .github/workflows/s ]0;t .yml (job \u{201c}scan [2J \u{201d})"), "{out:?}");
+        assert!(!(out.clone() + &err).contains(|ch: char| ch.is_control() && ch != '\n'), "{out:?}{err:?}");
+    }
+}

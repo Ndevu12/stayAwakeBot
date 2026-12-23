@@ -99,6 +99,8 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- `saw guard check` and `saw guard drift` on the Rust build compare every SAW Guard step of a repository with the latest
+  release, not only the one that gates changes, and name each that is unpinned or outdated.
 - On the Rust build, `saw guard check -f` and `saw guard drift` fail and say so when a gate could not be compared with
   the latest release, and `saw guard drift` no longer closes its issue then. `saw audit -f` fails when your git
   credential file could not be read.

@@ -88,6 +88,26 @@ impl Freshness {
     }
 }
 
+/// One SAW Guard step, with its action and its scanner compared with their latest releases.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GradedStep {
+    pub gate: FoundGate,
+    pub fresh: Freshness,
+    pub scanner: Freshness,
+}
+
+impl GradedStep {
+    /// Tell whether the step runs an outdated action or scanner.
+    pub fn behind(&self) -> bool {
+        [&self.fresh, &self.scanner].iter().any(|grade| grade.state == FreshnessState::Behind)
+    }
+
+    /// Give why a pin of the step could not be compared, none when each was.
+    pub fn why_not_compared(&self) -> Option<&str> {
+        [&self.fresh, &self.scanner].into_iter().find(|grade| grade.state == FreshnessState::Unknown).map(|grade| grade.detail.as_str())
+    }
+}
+
 /// How a gate that is not the SAW Guard action runs the scanner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mechanism {
@@ -122,9 +142,10 @@ pub enum RequirementUnread {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GuardStatus {
     pub present: bool,
-    pub gate: Option<FoundGate>,
-    pub fresh: Option<Freshness>,
-    pub scanner: Option<Freshness>,
+    /// The SAW Guard step that gates changes to the repository.
+    pub gate: Option<GradedStep>,
+    /// The repository's other SAW Guard steps, each kind once.
+    pub other_steps: Vec<GradedStep>,
     pub required: Option<bool>,
     pub requirement_unread: Option<RequirementUnread>,
     pub protected_by: String,
@@ -146,14 +167,19 @@ impl GuardStatus {
         GuardStatus { error: Some(error), ..GuardStatus::default() }
     }
 
-    /// Tell whether a pin of the gate, the action's or the scanner's, could not be compared with its latest release.
+    /// Give every SAW Guard step, the gate first.
+    pub fn steps(&self) -> impl Iterator<Item = &GradedStep> {
+        self.gate.iter().chain(&self.other_steps)
+    }
+
+    /// Tell whether a pin of a step, the action's or the scanner's, could not be compared with its latest release.
     pub fn not_compared(&self) -> bool {
         self.why_not_compared().is_some()
     }
 
-    /// Give why a pin of the gate could not be compared, none when each was.
+    /// Give why a pin of a step could not be compared, none when each was.
     pub fn why_not_compared(&self) -> Option<&str> {
-        [&self.fresh, &self.scanner].into_iter().flatten().find(|grade| grade.state == FreshnessState::Unknown).map(|grade| grade.detail.as_str())
+        self.steps().find_map(GradedStep::why_not_compared)
     }
 
     /// Tell whether a workflow, a local action or the branch's rules could not be read.
@@ -161,12 +187,11 @@ impl GuardStatus {
         !self.unread.is_empty() || matches!(self.requirement_unread, Some(RequirementUnread::Failed(_)))
     }
 
-    /// Tell whether something known is wrong with the gate: not SHA-pinned, outdated, losing its findings or not required.
+    /// Tell whether something known is wrong: a step not SHA-pinned or outdated, or the gate losing its findings or not required.
     pub fn needs_attention(&self) -> bool {
-        let behind = |grade: &Option<Freshness>| grade.as_ref().is_some_and(|grade| grade.state == FreshnessState::Behind);
         let weakened = self.config.as_ref().is_some_and(|config| !config.ignored_inputs.is_empty() || config.standing_write || config.reports_nothing && config.report_only);
-        let pinned = self.gate.as_ref().is_some_and(|gate| gate.pin == Pin::Sha);
-        !pinned || behind(&self.fresh) || behind(&self.scanner) || weakened || self.required == Some(false)
+        let outdated_or_unpinned = self.gate.is_none() || self.steps().any(|step| step.gate.pin != Pin::Sha || step.behind());
+        outdated_or_unpinned || weakened || self.required == Some(false)
     }
 
     /// Tell whether the gate passes verification: present, compared with the latest releases, and nothing known wrong with it.
