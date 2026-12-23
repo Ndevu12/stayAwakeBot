@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use super::run::TargetScan;
 
 /// The work a target holds: its files, their size in bytes, the commits its references reach, and
@@ -26,13 +28,13 @@ pub trait ScanProgress {
     fn sole_target_started(&mut self, _root: &Path) {}
 
     /// Hear the work a sole target holds, from the name it is shown by and its work.
-    fn sole_target_work(&mut self, _shown: &str, _work: &TargetWork) {}
+    fn sole_target_work(&mut self, _shown: &SurrogateText, _work: &TargetWork) {}
 
     /// Hear that a scan of several targets begins, from how many there are.
     fn targets_started(&mut self, _count: usize) {}
 
     /// Hear that one of several targets began, from its place in the list and its shown name.
-    fn target_started(&mut self, _index: usize, _shown: &str) {}
+    fn target_started(&mut self, _index: usize, _shown: &SurrogateText) {}
 
     /// Hear that one of several targets finished in time, from its place in the list and its scan.
     fn target_finished(&mut self, _index: usize, _scan: &TargetScan) {}

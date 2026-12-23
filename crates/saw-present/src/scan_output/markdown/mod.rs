@@ -8,6 +8,7 @@ use saw_model::scan_report::dependency_actions::{WHAT_THEY_CHANGE_MARKDOWN, depe
 use saw_model::scan_report::{ScanReport, Standing};
 use saw_model::signature_words::SignatureWords;
 use saw_ui::icons::{self, META};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{code, table_cell};
 
 use super::host_note::host_note;
@@ -63,8 +64,8 @@ pub fn render_markdown(report: &ScanReport, words: &SignatureWords) -> String {
 fn table_row(result: &TargetResult) -> String {
     let status = status_shown(result);
     let severity = result.summary.max_severity.map_or("—", |severity| severity.name());
-    let cell = |text: &str| table_cell(&text.into(), FIELD_LIMIT);
-    format!("| {} | {} | {status} | {} | {severity} |", cell(&result.target), cell(&result.source), result.summary.total)
+    let cell = |text: &SurrogateText| table_cell(text, FIELD_LIMIT);
+    format!("| {} | {} | {status} | {} | {severity} |", cell(&result.target), cell(&result.source.as_str().into()), result.summary.total)
 }
 
 /// Name a target's standing as main's Markdown report names it, with the toolkit's icon in

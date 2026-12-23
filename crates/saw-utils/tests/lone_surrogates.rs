@@ -70,3 +70,13 @@ fn text_sorts_by_code_point_a_lone_surrogate_before_the_replacement_character() 
     paths.sort();
     assert_eq!(paths, vec![SurrogateText::from("a"), points("a~", 0xDC80), points("a~", 0xDCFF), SurrogateText::from("a\u{E000}"), SurrogateText::from("a\u{FFFD}")]);
 }
+
+#[test]
+fn a_piece_of_text_is_replaced_at_every_copy_and_never_inside_another_name() {
+    let home = points("/home/caf~", 0xDCE9);
+    let replaced = |text: SurrogateText| text.view().replace_text(home.view(), "~");
+    assert_eq!(replaced(points("/home/caf~/work", 0xDCE9)), SurrogateText::from("~/work"));
+    assert_eq!(replaced(points("/home/caf~/work", 0xDCE8)), points("/home/caf~/work", 0xDCE8));
+    assert_eq!(points("a/a~", HIGH).view().replace_text("a".into(), "b"), points("b/b~", HIGH));
+    assert_eq!(points("a~", HIGH).view().replace_text("".into(), "b"), points("a~", HIGH));
+}

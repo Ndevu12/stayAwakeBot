@@ -21,6 +21,7 @@ use saw_engine::scan::LocalScan;
 use saw_model::documents::scan::TargetResult;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
+use saw_platform::files::path_text;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Sandbox;
 
@@ -102,11 +103,11 @@ fn main() -> Result<(), String> {
         date_findings: request["date_findings"].as_bool() == Some(true),
         deadline: Deadline::none(),
     };
-    let shown_home = home.to_string_lossy().into_owned();
+    let shown_home = path_text(&home);
     let results: Vec<TargetResult> = targets
         .iter()
         .map(|planned| {
-            let display = planned.label().to_string_lossy().replace(&shown_home, "~");
+            let display = path_text(&planned.label()).view().replace_text(shown_home.view(), "~");
             TargetResult::from(&scan.scan(planned, &display))
         })
         .collect();
