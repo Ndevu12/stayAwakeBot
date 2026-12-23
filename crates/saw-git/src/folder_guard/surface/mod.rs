@@ -2,6 +2,7 @@
 //! its settings and their includes, every view of it, and its submodules at any depth, never run.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -27,7 +28,7 @@ const REPOSITORY_SCOPES: [&[u8]; 2] = [b"local", b"worktree"];
 #[derive(Debug, Clone)]
 struct Entry {
     key: String,
-    value: Option<String>,
+    value: Option<OsString>,
     source: PathBuf,
 }
 
@@ -41,12 +42,12 @@ pub struct Found {
 /// What git reports it reads for one repository view.
 struct Reported {
     files: Vec<PathBuf>,
-    hooks_paths: Vec<String>,
+    hooks_paths: Vec<OsString>,
     toplevel: Option<PathBuf>,
     git_runs_here: bool,
 }
 
-type ConfigFile = (Vec<(String, Option<String>)>, Option<String>);
+type ConfigFile = (Vec<(String, Option<OsString>)>, Option<String>);
 
 /// The reading of one repository and everything it reaches.
 pub struct Surface<'a> {
@@ -105,10 +106,7 @@ fn file_reads(files: &[PathBuf]) -> Vec<Call> {
     files
         .iter()
         .filter(|path| paths::is_regular_file(path))
-        .map(|path| {
-            let shown = path.display().to_string();
-            Call::settings(None, &["config", "--file", &shown, "--no-includes", "--list", "-z"])
-        })
+        .map(|path| Call::settings_file(path))
         .collect()
 }
 
@@ -128,15 +126,23 @@ pub fn likely_git_dir(place: &Path) -> Option<PathBuf> {
 }
 
 /// Split `git config --list -z` output into keys and values, None for a bare key.
-pub fn split_entries(listed: &[u8]) -> Vec<(String, Option<String>)> {
-    String::from_utf8_lossy(listed)
-        .split('\0')
+fn split_entries(listed: &[u8]) -> Vec<(String, Option<OsString>)> {
+    listed
+        .split(|byte| *byte == 0)
         .filter(|chunk| !chunk.is_empty())
-        .map(|chunk| match chunk.split_once('\n') {
-            Some((key, value)) => (key.to_string(), Some(value.to_string())),
-            None => (chunk.to_string(), None),
+        .map(|chunk| {
+            let (key, value) = match chunk.iter().position(|byte| *byte == b'\n') {
+                Some(end) => (&chunk[..end], Some(paths::as_written(&chunk[end + 1..]))),
+                None => (chunk, None),
+            };
+            (String::from_utf8_lossy(key).into_owned(), value)
         })
         .collect()
+}
+
+/// Tell whether git expands a path itself, in a way only git can follow.
+fn expanded_by_git(value: &OsStr) -> bool {
+    EXPANDED_BY_GIT.iter().any(|prefix| value.as_encoded_bytes().starts_with(prefix.as_bytes()))
 }
 
 fn is_include(key: &str) -> bool {
@@ -144,7 +150,7 @@ fn is_include(key: &str) -> bool {
     lowered == "include.path" || (lowered.starts_with("includeif.") && lowered.ends_with(".path"))
 }
 
-fn last(entries: &[Entry], key: &str) -> Option<String> {
+fn last(entries: &[Entry], key: &str) -> Option<OsString> {
     entries.iter().rev().find(|entry| entry.key.to_lowercase() == key && entry.value.as_deref().is_some_and(|v| !v.is_empty()))
         .and_then(|entry| entry.value.clone())
 }
@@ -164,8 +170,8 @@ fn git_dir_of(tree: &Path) -> Option<PathBuf> {
 
 /// Find where a git directory keeps what its worktrees share.
 pub fn common_dir_of(git_dir: &Path, environ: &Environment) -> PathBuf {
-    match paths::read_regular_text(&git_dir.join("commondir")).map(|text| text.trim().to_string()).filter(|text| !text.is_empty()) {
-        Some(text) => paths::resolve(git_dir, &text, environ),
+    match paths::read_pointer(&git_dir.join("commondir")) {
+        Some(named) => paths::resolve(git_dir, &named, environ),
         None => git_dir.to_path_buf(),
     }
 }

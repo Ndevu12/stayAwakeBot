@@ -5,7 +5,7 @@ use saw_model::finding::Finding;
 use saw_model::fix_report::submit_result::{SubmitKind, SubmitResult};
 
 use super::build_parts::{BuiltFix, Stopped};
-use super::prepare::{ReviewText, blocked_by, left, signing_note, suspicious_only, verdict};
+use super::prepare::{ReviewText, blocked_by, left, signing_note, still_infected, suspicious_only, verdict};
 use super::verdict::{BaseFix, BaseState, FixVerdict};
 use crate::pull_request::{IssueRequest, ProposedChange, Submission, file_dedup_issue, reconcile_partial_label, submit_change_pr};
 
@@ -73,6 +73,7 @@ pub fn submitted_verdict(slug: &str, built: Result<BuiltFix, Stopped>, words: &S
         remediation,
         cause,
         pull_request_url: if number.is_some() { result.url.clone() } else { String::new() },
+        still_infected: still_infected(&fix),
         ..BaseFix::new(state, &summary)
     };
     verdict(slug, base_fix, &fix.checkout, review)

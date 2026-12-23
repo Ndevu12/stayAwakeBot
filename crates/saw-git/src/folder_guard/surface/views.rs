@@ -137,7 +137,7 @@ impl<'a> Surface<'a> {
         let Some((entry, value)) = configured.and_then(|entry| entry.value.as_deref().map(|value| (entry, value))) else {
             return common_dir.join("hooks");
         };
-        if EXPANDED_BY_GIT.iter().any(|prefix| value.starts_with(prefix)) {
+        if expanded_by_git(value) {
             unsure.push(format!("{}: {} names a path only git can resolve", entry.source.display(), entry.key));
         }
         self.resolve(tree, value)

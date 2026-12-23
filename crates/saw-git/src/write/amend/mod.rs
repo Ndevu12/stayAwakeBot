@@ -4,9 +4,10 @@
 pub mod branch_moves;
 pub mod discarded;
 pub mod replacement_commit;
+pub mod recorded_author;
 pub mod rewrite;
 
 pub use branch_moves::{BranchHead, KeptWork, UnwindFailed, checkout_holding, is_dirty, point_branch_at, point_branches, restore_branches};
 pub use discarded::discarded_delta;
 pub use replacement_commit::replacement_commit;
-pub use rewrite::{Refused, rewrite_commit};
+pub use rewrite::{Refused, RewrittenCommit, rewrite_commit};
