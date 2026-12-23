@@ -30,7 +30,7 @@ pub fn flagged(ordered: &[&TargetResult], words: &SignatureWords, layout: Termin
     for result in flagged {
         let status = label(result);
         let total = result.summary.total;
-        let target = plain_text(&result.target, FIELD_LIMIT);
+        let target = plain(&result.target, FIELD_LIMIT);
         let head = format!("{target} — {status} {META} {total} finding(s)");
         let painted = paint(&target, status_colour(status), layout.color);
         out.extend([String::new(), format!("  {painted} — {status} {META} {total} finding(s)"), format!("  {}", rule(head.chars().count(), LINE))]);
@@ -68,7 +68,7 @@ pub fn advised(document: &ScanDocument, ordered: &[&TargetResult], words: &Signa
     for result in advised {
         let count = result.advisories.len();
         let noun = if count == 1 { "advisory" } else { "advisories" };
-        out.extend([String::new(), format!("  {} — {count} {noun}", plain_text(&result.target, FIELD_LIMIT))]);
+        out.extend([String::new(), format!("  {} — {count} {noun}", plain(&result.target, FIELD_LIMIT))]);
         for advisory in &result.advisories {
             let what = what_it_is(words, &advisory.signature_id, &advisory.category);
             out.push(format!("    {INFO} [{}]  {what}  —  {}", advisory.severity.name(), location(advisory, plain)));

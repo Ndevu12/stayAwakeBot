@@ -9,7 +9,7 @@ use saw_detect::dependencies::advisories::http_status_phrases::http_error;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::dependencies::advisories::saved_at::now_iso;
 use saw_detect::dependencies::advisories::{
-    CacheStatus, ExportSource, Raised, RecordsVerification, cache_status, load_corpus, update, update_ecosystem,
+    CacheStatus, ExportSource, Raised, RecordsVerification, cache_status, load_corpus, stage_ecosystem, update,
 };
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::scratch::ROOT_PREFIX;
@@ -132,6 +132,34 @@ fn an_update_writes_sorted_records_and_a_manifest_that_reads_back_verified() {
     assert!(!reading.corpus.unwrap().unwrap().is_empty());
 }
 
+/// Serves an archive for one ecosystem and refuses every other.
+struct OnlyOneServed(&'static str, ServedArchive);
+
+impl ExportSource for OnlyOneServed {
+    fn save_export(&self, bucket: &str, archive_path: &Path) -> Result<(), Raised> {
+        if bucket == self.0 { self.1.save_export(bucket, archive_path) } else { Err(http_error(503)) }
+    }
+}
+
+#[test]
+fn an_update_that_stops_part_way_leaves_the_database_it_found() {
+    let sandbox = Isolated::new("advisory-update-stopped").unwrap();
+    let cache = sandbox.root().join("advisories");
+    let both = ["npm".to_string(), "pypi".to_string()];
+    update(&both, &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    let files = || {
+        let mut files: Vec<_> = fs::read_dir(cache.join("records")).unwrap().map(|entry| entry.unwrap().path()).chain([cache.join("manifest.json")]).collect();
+        files.sort();
+        files.into_iter().map(|path| (fs::read(&path).unwrap(), path)).collect::<Vec<_>>()
+    };
+    let before = files();
+    let refused = update(&both, &cache, &OnlyOneServed("npm", served(&[("b.json", VULNERABILITY)])), &NOW, &mut |_| {}).unwrap_err();
+    assert_eq!(refused.exception, "HTTPError");
+    assert_eq!(files(), before);
+    let reading = load_corpus(&cache);
+    assert_eq!((reading.warnings, reading.verification), (Vec::new(), RecordsVerification::EveryFileVerified));
+}
+
 #[test]
 fn a_database_saved_more_than_a_month_ago_is_that_many_days_old() {
     let sandbox = Isolated::new("advisory-update-age").unwrap();
@@ -147,11 +175,11 @@ fn a_database_saved_more_than_a_month_ago_is_that_many_days_old() {
 fn an_unsupported_ecosystem_or_an_archive_refused_stops_the_update() {
     let sandbox = Isolated::new("advisory-update-refusals").unwrap();
     let cache = sandbox.root().join("advisories");
-    let unsupported = update_ecosystem("hackage", &cache, &served(&[])).unwrap_err();
+    let unsupported = stage_ecosystem("hackage", &cache, &served(&[])).unwrap_err();
     assert_eq!(unsupported.exception, "ValueError");
     assert!(unsupported.text.starts_with("unsupported ecosystem: 'hackage' (supported: ['npm', 'pypi', 'cargo',"));
     let not_an_archive = ServedArchive { archive: b"not a zip".to_vec(), asked: RefCell::new(Vec::new()) };
-    assert_eq!(update_ecosystem("npm", &cache, &not_an_archive).unwrap_err().exception, "BadZipFile");
+    assert_eq!(stage_ecosystem("npm", &cache, &not_an_archive).unwrap_err().exception, "BadZipFile");
     assert!(!cache.join("records").join("npm.jsonl").exists());
 }
 
@@ -160,7 +188,7 @@ fn a_record_holding_a_lone_surrogate_is_refused_as_main_refuses_writing_it() {
     let sandbox = Isolated::new("advisory-update-surrogate").unwrap();
     let cache = sandbox.root().join("advisories");
     let record: &[u8] = br#"{"id": "X-\ud800\udc00\ud800", "affected": [{"package": {"name": "p"}, "versions": ["1"]}]}"#;
-    let refused = update_ecosystem("npm", &cache, &served(&[("x.json", record)])).unwrap_err();
+    let refused = stage_ecosystem("npm", &cache, &served(&[("x.json", record)])).unwrap_err();
     assert_eq!(refused.exception, "UnicodeEncodeError");
     assert!(refused.text.ends_with("surrogates not allowed"));
 }

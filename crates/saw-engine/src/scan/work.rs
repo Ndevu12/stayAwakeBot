@@ -5,6 +5,7 @@ use std::fs;
 
 use saw_detect::matchers::Target;
 use saw_git::history::GitRepo;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::LocalScan;
 use super::progress::TargetWork;
@@ -15,7 +16,7 @@ const ONE_WORKER: u64 = 1;
 
 impl LocalScan<'_> {
     /// Measure the work a target holds, from the target and the name it is shown by.
-    pub fn work_of(&self, planned: &PlannedTarget, display: &str) -> TargetWork {
+    pub fn work_of(&self, planned: &PlannedTarget, display: &SurrogateText) -> TargetWork {
         let reading = self.target_of(planned, display, self.reading_of(planned));
         let files = reading.files();
         let bytes = files
