@@ -8,7 +8,7 @@ use saw_utils::characters::is_space;
 use saw_utils::program_text::decoded_text;
 
 use crate::calls::{CONFIG_MATCHING, REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR, SYMBOLIC_REF_ORIGIN_HEAD};
-use crate::remote::{host_and_path, host_behind, ssh_place};
+use crate::remote::{clone_url, host_and_path, host_behind, ssh_place, ssh_url};
 use crate::{Call, Git, Request};
 
 /// GitHub's host. Its subdomains are GitHub's too.
@@ -70,8 +70,25 @@ fn address_read(git: &Git, repo: &Path, call: Call) -> Option<String> {
 pub fn origin_slug(git: &Git, repo: &Path) -> Option<String> {
     slug_from_url(&origin_url(git, repo)?).or_else(|| {
         let url = address_read(git, repo, REMOTE_ORIGIN_URL_OF_THE_OPERATOR.call())?;
-        slug_from_url(&url).or_else(|| slug_by_ssh_name(git, repo, &url))
+        slug_led_to(git, repo, &url).filter(|slug| github_is_reached_by_its_own_name(git, repo, slug))
     })
+}
+
+/// Read `owner/name` from an address that leads to GitHub by its own name or by one from the operator's SSH settings.
+fn slug_led_to(git: &Git, repo: &Path, url: &str) -> Option<String> {
+    slug_from_url(url).or_else(|| slug_by_ssh_name(git, repo, url))
+}
+
+/// Tell whether every address rule in git's settings that fits a repository's own GitHub addresses leads to it there.
+fn github_is_reached_by_its_own_name(git: &Git, repo: &Path, slug: &str) -> bool {
+    let Ok(done) = git.run(&Request::new(Some(repo), CONFIG_MATCHING.with(&["^url\\..*\\.(push)?insteadof$"]))) else { return false };
+    let own = [clone_url(slug), ssh_url(slug)];
+    let rules = decoded_text(&done.stdout);
+    let leads_there = |rule: &str| {
+        let Some((base, short)) = rule.strip_prefix("url.").and_then(|rule| rule.split_once(".insteadof ").or_else(|| rule.split_once(".pushinsteadof "))) else { return false };
+        own.iter().filter_map(|address| address.strip_prefix(short)).all(|rest| slug_led_to(git, repo, &format!("{base}{rest}")).as_deref() == Some(slug))
+    };
+    done.code == Some(1) || (done.succeeded() && rules.lines().all(leads_there))
 }
 
 /// Name the origin's default branch, `main` when the origin names none.

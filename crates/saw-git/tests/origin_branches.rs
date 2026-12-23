@@ -89,6 +89,23 @@ fn an_origin_your_own_settings_shorten_is_listed_and_deleted_on_where_it_leads()
 }
 
 #[test]
+fn an_origin_your_settings_send_to_a_name_without_a_user_is_reached_there() {
+    let isolated = Isolated::new("origin-branches-bare-name").unwrap();
+    let git = git_in(&isolated);
+    let origin = repo_with_branches(&isolated, &git, "origin", &["security/auto-clean"]);
+    let repo = checkout_with_ssh_origin(&isolated, &git, &origin);
+    make(&git, &repo, &["remote", "set-url", "origin", "https://example.invalid/origin"]);
+    let folder = origin.parent().unwrap().display().to_string();
+    for base in [format!("work-host:{folder}/"), format!("git+ssh://git@example.invalid{folder}/")] {
+        make(&git, &repo, &["config", "--global", "--replace-all", &format!("url.{base}.insteadOf"), "https://example.invalid/"]);
+        assert_eq!(origin_branches_starting(&git, &repo, "security/").map(|listed| listed.len()), Some(1), "{base}");
+        make(&git, &repo, &["config", "--global", "--unset-all", &format!("url.{base}.insteadOf")]);
+    }
+    make(&git, &repo, &["remote", "set-url", "origin", &format!("work-host:{folder}/origin")]);
+    assert_eq!(origin_branches_starting(&git, &repo, "security/"), None);
+}
+
+#[test]
 fn an_origin_is_reached_where_git_itself_goes_when_a_second_rule_fits_the_address_it_stands_for() {
     let isolated = Isolated::new("origin-branches-two-rules").unwrap();
     let git = git_in(&isolated);
