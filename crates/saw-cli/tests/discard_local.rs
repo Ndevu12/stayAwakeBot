@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use saw_act::pull_request::open_fix_pull_requests_refusal;
 use saw_act::remediator::{FixServices, FixVerdict, Grade, Progress, discard_local};
 use saw_cli::commands::discard::pull_request_outcome;
+use saw_git::origin::origin_slug;
 use saw_git::{Folders, Git};
 use saw_platform::env::Environment;
 use loopback_github::{LoopbackGithub, ScriptedAnswer};
@@ -100,6 +101,18 @@ fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
         let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
         assert_eq!(asked, ["GET /user", "GET /rate_limit", "GET /user"], "{origin:?}");
         assert_eq!(branches(&home, &repo).len(), 4);
+    }
+}
+
+#[test]
+fn your_own_ssh_name_for_github_names_the_repository_there() {
+    let settings = "Host github.com-work\n  HostName github.com\n  User git\nHost mirror\n  HostName mirror.example\n";
+    for (at, (origin, found)) in [("git@github.com-work:acme/app.git", true), ("ssh://git@github.com-work/acme/app", true), ("git@mirror:acme/app.git", false), ("git@unnamed:acme/app.git", false), ("https://github.com-work/acme/app", false)].into_iter().enumerate() {
+        let (home, repo) = repository_with_fix_branches(&format!("discard-ssh-name-{at}"));
+        std::fs::create_dir_all(home.dir.join(".ssh")).unwrap();
+        std::fs::write(home.dir.join(".ssh/config"), settings).unwrap();
+        home.real(&repo, &["remote", "add", "origin", origin]);
+        assert_eq!(origin_slug(&home_git(&home), &repo).as_deref(), found.then_some("acme/app"), "{origin}");
     }
 }
 
