@@ -41,6 +41,8 @@ pub struct ReadyToDeliver {
     pub committer: (String, String),
     pub configured: (String, String),
     pub signature_owed_but_unavailable: bool,
+    /// How many delivered commits name their author another way than the original does.
+    pub authors_changed: usize,
     pub keep: BTreeMap<String, BTreeSet<Vec<u8>>>,
     pub staging: BTreeMap<String, StagedEntries>,
     pub captured: Option<PathBuf>,
@@ -177,6 +179,7 @@ fn ready(plan: Plan<'_>, history: History<'_>, settled: SettledArrivals, rebuilt
         committer: rebuilt.checked.committer,
         configured: rebuilt.checked.configured,
         signature_owed_but_unavailable: rebuilt.checked.signing.signature_owed_but_unavailable(),
+        authors_changed: rebuilt.author_changed.intersection(&rebuilt.delivered_reach).count(),
         keep: parts.keep,
         staging: parts.staging,
         captured: parts.captured,

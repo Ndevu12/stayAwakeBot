@@ -81,6 +81,13 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
             FreshnessState::Unknown => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} freshness unknown")), fresh.detail),
         });
     }
+    if let Some(scanner) = &status.scanner {
+        match scanner.state {
+            FreshnessState::Behind => lines.push(format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} saw version behind")), scanner.detail)),
+            FreshnessState::Unknown => lines.push(format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} saw version not compared")), scanner.detail)),
+            FreshnessState::Fresh | FreshnessState::Floating => {}
+        }
+    }
     configuration_lines(status, &colours, &mut lines);
     if let Some(branch) = &status.branch {
         match status.required {
@@ -110,8 +117,10 @@ pub fn check_board_tag(status: &GuardStatus) -> (&'static str, &'static str) {
         ("[absent  ]", "no worm gate")
     } else if status.healthy() {
         ("[guarded ]", "pinned & fresh")
-    } else {
+    } else if status.needs_attention() {
         ("[stale   ]", "needs attention")
+    } else {
+        ("[unknown ]", "not compared with the latest release")
     }
 }
 
@@ -122,6 +131,10 @@ pub fn check_summary(statuses: &[GuardStatus]) -> String {
     let mut tail = String::new();
     if guarded > 0 {
         tail += &format!(", {verified} a verified SHA-pinned {SAW_GUARD_NAME} gate");
+    }
+    let not_compared = count(GuardStatus::not_compared);
+    if not_compared > 0 {
+        tail += &format!(", {not_compared} not compared with the latest release");
     }
     if no_ci > 0 {
         tail += &format!(", {no_ci} with no CI");

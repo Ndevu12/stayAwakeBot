@@ -85,7 +85,7 @@ fn rebuilt(git: &Git, scratch: &Scratch, repo: &Path, request: &Value) -> Value 
     let judge = |_: &str, path: &SurrogateText| carrying.contains(path);
     inputs.still_carries = Some(&judge);
     let signing = RewriteSigning { signs: false, settings: Vec::new() };
-    let mut write_commit = |commit: &str, tree: &str, parents: &[String]| rewrite_commit(git, scratch, repo, commit, tree, parents, &signing, Some(("Operator", "operator@example.test")));
+    let mut write_commit = |commit: &str, tree: &str, parents: &[String]| rewrite_commit(git, scratch, repo, commit, tree, parents, &signing, Some(("Operator", "operator@example.test"))).map(|written| written.commit);
     let rebuild = rebuild_without_payload(git, scratch, repo, &plan, &inputs, &mut write_commit);
     let blocked: BTreeMap<&String, [&String; 2]> = rebuild.blocked.iter().map(|(commit, (kind, reason))| (commit, [kind, reason])).collect();
     json!({"plan": plan, "mapping": rebuild.mapping, "blocked": blocked, "replaced": rebuild.replaced, "carried": rebuild.carried})

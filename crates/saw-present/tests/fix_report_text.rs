@@ -21,6 +21,14 @@ fn a_branch_left_behind_leads_with_the_remote_not_fully_updated() {
 }
 
 #[test]
+fn an_author_written_another_way_is_told_and_leaves_nothing_to_do() {
+    let moved = BranchResult { name: "main".into(), force_updated: true, reason: None };
+    let outcome = amended("o/r", "", vec![moved], vec![Reason::with(Cause::AuthorsWrittenAnotherWay, "2", "")], Vec::new(), "").unwrap();
+    assert_eq!(render_amend_line(&outcome), "o/r: force-updated 'main'; on 2 of the new commits git wrote the author another way than recorded");
+    assert!(!outcome.needs_review());
+}
+
+#[test]
 fn a_partial_fix_is_marked_where_its_line_does_not_say_so() {
     let refused_pr = SubmitResult::of(SubmitKind::PullRequestNotCreated);
     let line = render_submit(&refused_pr, "o/r", "main", true, "security/auto-clean-main");

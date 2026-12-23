@@ -52,8 +52,10 @@ pub const APP_BUNDLE_MODULE_UNREADABLE_ID: &str = "app-bundle-module-unreadable"
 pub const HOST_ARTIFACT_SCAN_BLOCKED_ID: &str = "host-artifact-scan-blocked";
 /// Whether a repository requires the worm gate could not be checked.
 pub const WORM_GATE_UNCHECKED_ID: &str = "saw-guard-requirement-unchecked";
-/// The gate checks that could not be made.
-pub const UNCHECKED_GATE_IDS: &[&str] = &[WORM_GATE_UNCHECKED_ID];
+/// The git credential file could not be read.
+pub const GIT_CREDENTIALS_UNREAD_ID: &str = "git-credentials-unread";
+/// The checks for a warning that gave no answer.
+pub const UNANSWERED_WARNING_IDS: &[&str] = &[WORM_GATE_UNCHECKED_ID, GIT_CREDENTIALS_UNREAD_ID];
 
 /// Findings that leave the start-up surface unverified.
 pub const UNVERIFIED_PERSISTENCE_IDS: &[&str] = &[

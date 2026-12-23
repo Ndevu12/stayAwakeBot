@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use saw_model::finding::Finding;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::build_parts::{BuiltFix, CheckoutSeen, Stopped};
 use super::verdict::{BaseFix, BaseState, FixVerdict};
@@ -93,12 +94,17 @@ pub fn prepared_verdict(label: &str, repo: &Path, built: Result<BuiltFix, Stoppe
         ),
     };
     let state = if fix.partial() { BaseState::Partial } else { BaseState::Prepared };
-    let base_fix = BaseFix { base: fix.base.clone(), branch: fix.branch.clone(), published, ..BaseFix::new(state, &summary) };
+    let base_fix = BaseFix { base: fix.base.clone(), branch: fix.branch.clone(), published, still_infected: still_infected(&fix), ..BaseFix::new(state, &summary) };
     verdict(label, base_fix, &fix.checkout, left)
 }
 
+/// List the files with a confirmed finding a fix leaves on its branch.
+pub(super) fn still_infected(fix: &BuiltFix) -> Vec<SurrogateText> {
+    fix.manual.iter().map(|manual| manual.path.clone()).collect()
+}
+
 pub(super) fn verdict(label: &str, base_fix: BaseFix, seen: &CheckoutSeen, review: Vec<String>) -> FixVerdict {
-    let mut verdict = FixVerdict::new(label, base_fix, seen.state);
+    let mut verdict = FixVerdict::new(label, BaseFix { left_out: seen.left_out.clone(), ..base_fix }, seen.state);
     verdict.history = seen.history.clone();
     verdict.checkout_detail = seen.detail.clone();
     verdict.arrivals = seen.arrivals.clone();
