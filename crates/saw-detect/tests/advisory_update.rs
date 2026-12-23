@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_detect::dependencies::advisories::http_status_phrases::http_error;
 use saw_detect::dependencies::advisories::iso_time::Now;
@@ -12,6 +12,7 @@ use saw_detect::dependencies::advisories::{
     CacheStatus, ExportSource, Raised, RecordsVerification, cache_status, load_corpus, stage_ecosystem, update,
 };
 use saw_platform::sandbox::Isolated;
+use saw_platform::sandbox::scratch::ROOT_PREFIX;
 
 const NOW: Now = Now { utc_microseconds: 1_796_828_400_000_000, local_offset_seconds: 7200 };
 const DAY_MICROSECONDS: i128 = 86_400_000_000;
@@ -87,6 +88,17 @@ fn served(entries: &[(&str, &[u8])]) -> ServedArchive {
 
 const MALWARE: &[u8] = br#"{"id": "MAL-2024-9", "affected": [{"package": {"ecosystem": "npm", "name": "evil"}, "versions": ["2.0.0", "1.0.0"]}]}"#;
 const VULNERABILITY: &[u8] = br#"{"id": "GHSA-1", "aliases": ["CVE-1", 7], "affected": [{"package": {"ecosystem": "npm", "name": "caf\u00e9"}, "ranges": [{"type": "semver", "events": [{"introduced": "0"}, {"fixed": "1.2"}]}]}]}"#;
+
+/// Refuses every export and keeps where each was to be saved.
+struct Refused(RefCell<Vec<PathBuf>>);
+
+impl ExportSource for Refused {
+    fn save_export(&self, _bucket: &str, archive_path: &Path) -> Result<(), Raised> {
+        fs::write(archive_path, "part of an export").unwrap();
+        self.0.borrow_mut().push(archive_path.to_path_buf());
+        Err(Raised::new("OSError", "the download stopped".to_string()))
+    }
+}
 
 #[test]
 fn an_update_writes_sorted_records_and_a_manifest_that_reads_back_verified() {
@@ -192,4 +204,14 @@ fn the_time_saved_is_written_as_main_writes_now() {
 fn a_refused_download_is_worded_with_its_reason_phrase() {
     assert_eq!(http_error(404), Raised::new("HTTPError", "HTTP Error 404: Not Found"));
     assert_eq!(http_error(503).text, "HTTP Error 503: Service Unavailable");
+}
+
+#[test]
+fn an_export_is_saved_in_a_run_folder_that_goes_when_the_download_stops() {
+    let sandbox = Isolated::new("advisory-update-stopped-download").unwrap();
+    let source = Refused(RefCell::new(Vec::new()));
+    assert!(stage_ecosystem("npm", &sandbox.root().join("advisories"), &source).is_err());
+    let saved = source.0.into_inner();
+    let run = saved[0].ancestors().find(|folder| folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with(ROOT_PREFIX)));
+    assert!(run.is_some_and(|run| !run.exists()), "{saved:?}");
 }

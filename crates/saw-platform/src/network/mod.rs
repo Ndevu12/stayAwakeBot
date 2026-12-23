@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::programs::{self, Invocation};
+use crate::sandbox::scratch::TaskFolder;
 
 /// The oldest `curl` saw works with.
 pub const MINIMUM_CURL: (u32, u32, u32) = (7, 55, 0);
@@ -219,11 +220,8 @@ pub fn fetch(request: &Request, environment: &[(OsString, OsString)]) -> Result<
     let host = host_of(&request.url).ok_or(NetworkError::NotHttps)?;
     let environment = proxy::proxy_environment(&host, environment).map_err(NetworkError::BadProxy)?;
     let proxy = proxy::proxy_for(&host, &environment).map_err(NetworkError::BadProxy)?;
-    let folder = crate::sandbox::scratch::make_unique_folder(&std::env::temp_dir(), "saw-request-")
-        .map_err(|error| NetworkError::Failed { code: None, detail: error.to_string() })?;
-    let answer = fetch_in(&curl, request, proxy.as_ref(), &folder);
-    crate::sandbox::scratch::remove_tree(&folder);
-    answer
+    let folder = TaskFolder::new("network request").map_err(|error| NetworkError::Failed { code: None, detail: error.to_string() })?;
+    fetch_in(&curl, request, proxy.as_ref(), folder.path())
 }
 
 /// Return how `curl` is run for a request. Takes `curl` and the request's configuration.

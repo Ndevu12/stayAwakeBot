@@ -179,6 +179,9 @@ reader, not the mechanism or the weakness it closed.
   command it stands for, so changing an alias while saw checks it no longer changes what runs. A
   repository's alias that gives git options before its command, or one that cannot be read for
   certain, counts as starting a program: it is turned off unless you kept the repository's settings.
+- The Rust build removes the `saw-run-…` folder that a run ended by Ctrl+C or a signal left in your temporary folder, on Linux and macOS, when saw next runs.
+- On Linux and macOS, the next run of the Rust build also removes the folder of a network request or a `saw db update` that was
+  stopped part-way.
 - On the Rust build, a git hook and a governed update always scan the folder they are for, whatever its path holds and
   whatever repository is around it.
 - The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when

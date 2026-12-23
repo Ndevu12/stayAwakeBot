@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use saw_platform::sandbox::scratch::{make_unique_folder, remove_tree};
+use saw_platform::sandbox::scratch::TaskFolder;
 use saw_platform::sandbox::write::{AtALink, Mode, StagedFile, WriteError, make_folder, remove_abandoned, staged_with};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -60,11 +60,10 @@ pub(crate) fn written(error: &WriteError) -> Raised {
 
 /// Download an ecosystem's export to a folder of its own and read it, removing the folder after.
 fn downloaded_records(bucket: &str, source: &dyn ExportSource) -> Result<Vec<super::osv::OsvRecord>, Raised> {
-    let folder = make_unique_folder(&std::env::temp_dir(), "saw-advisories-").map_err(|error| Raised::from_io(&error))?;
-    let archive_path = folder.join("all.zip");
-    let read = source.save_export(bucket, &archive_path).and_then(|()| exported_records(&archive_path));
-    remove_tree(&folder);
-    read
+    let folder = TaskFolder::new("advisory export").map_err(|error| Raised::from_io(&error))?;
+    let archive_path = folder.path().join("all.zip");
+    source.save_export(bucket, &archive_path)?;
+    exported_records(&archive_path)
 }
 
 /// Download one ecosystem's export and stage its records beside the ones in place.

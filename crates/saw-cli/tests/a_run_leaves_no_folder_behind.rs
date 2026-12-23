@@ -1,5 +1,5 @@
-//! Tests that a command removes the folder its run made in the temporary folder, and that every git
-//! it starts finds the hooks folder it is given.
+//! Tests that a command removes the folder its run made in the temporary folder, or the next run does when a
+//! signal ended it, and that every git it starts finds the hooks folder it is given.
 
 #![cfg(unix)]
 
@@ -10,6 +10,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
+use saw_platform::sandbox::scratch::disk_runs::{LOCK_FILE, locks_are_seen};
+use saw_platform::sandbox::write::hold;
 use support::kept::Home;
 use support::{run_in, script, took, variable};
 
@@ -64,6 +66,30 @@ fn a_command_leaves_nothing_in_the_temporary_folder() {
         let done = run_in(Path::new(SAW), command, &watched.repo, &watched.variables());
         let left: Vec<_> = fs::read_dir(&watched.temporary).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         assert!(left.is_empty(), "{command:?} left {left:?}: {}", done.said());
+    }
+}
+
+#[test]
+fn a_run_ended_by_a_signal_leaves_a_folder_that_a_later_run_removes_once_its_git_has_ended() {
+    let watched = Watched::new("ended-by-a-signal");
+    let (git, may_end) = (watched.home.dir.join("programs/git"), watched.home.dir.join("git-may-end"));
+    let kept = fs::read_to_string(&git).unwrap();
+    script(&git, &format!("#!/bin/sh\nkill -TERM $PPID\nwhile [ ! -e {may_end:?} ]; do sleep 0.05; done\n"));
+    let left = || fs::read_dir(&watched.temporary).unwrap().map(|entry| entry.unwrap().path()).collect::<Vec<_>>();
+    let scan = || run_in(Path::new(SAW), &["scan", "."], &watched.repo, &watched.variables());
+    let ended = scan();
+    let first = left();
+    assert!(!ended.success() && first.len() == 1, "{first:?}: {}", ended.said());
+    script(&git, &kept);
+    let during = scan();
+    assert_eq!(left(), first, "{}", during.said());
+    fs::write(&may_end, "").unwrap();
+    if locks_are_seen(&hold(&watched.temporary).unwrap()) == Some(true) {
+        let lock = fs::File::open(first[0].join(LOCK_FILE)).unwrap();
+        lock.lock().unwrap();
+        drop(lock);
+        let after = scan();
+        assert!(left().is_empty(), "{:?}: {}", left(), after.said());
     }
 }
 
