@@ -25,7 +25,7 @@ use names::{Names, path_of_name};
 #[derive(Debug, Clone)]
 pub struct Folder {
     root: PathBuf,
-    display: String,
+    display: SurrogateText,
     within: Option<PathBuf>,
     narrowed: Option<Rc<Names>>,
     max_file_bytes: i64,
@@ -38,7 +38,7 @@ impl Folder {
     /// Open a folder for reading. Takes its root, the current folder when empty, the name it is
     /// shown by, the folder under the root the walk starts from, when one is named, and the scan's
     /// options. Returns the folder.
-    pub fn new(root: PathBuf, display: String, within: Option<PathBuf>, options: &ScanOptions) -> Folder {
+    pub fn new(root: PathBuf, display: SurrogateText, within: Option<PathBuf>, options: &ScanOptions) -> Folder {
         Folder {
             root: if root.as_os_str().is_empty() { PathBuf::from(".") } else { root },
             display,
@@ -67,7 +67,7 @@ impl Folder {
     }
 
     /// Return the name the folder is shown by. Returns it.
-    pub fn display(&self) -> &str {
+    pub fn display(&self) -> &SurrogateText {
         &self.display
     }
 

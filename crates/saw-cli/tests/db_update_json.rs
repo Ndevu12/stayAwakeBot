@@ -71,13 +71,24 @@ fn every_ecosystem_written_is_updated() {
 }
 
 #[test]
-fn a_refused_download_after_a_written_ecosystem_is_partly_updated() {
+fn a_refused_download_of_a_later_ecosystem_updates_none() {
     let (document, status, folder) = outcome("update-json-partly", &["npm", "pypi"], &[("PyPI", 404)]);
     assert_eq!(status, 1);
+    assert_eq!(document["ecosystems"].as_array().map(Vec::len), Some(1));
     let error = json!({"kind": "HTTPError", "message": "HTTP Error 404: Not Found"});
-    assert_eq!(document["ecosystems"][1], json!({"ecosystem": "pypi", "count": null, "malicious": null, "vulnerabilities": null, "error": error}));
-    assert_eq!([&document["verdict"], &document["error"], &document["snapshot"]], [&json!("partly-updated"), &error, &Json::Null]);
+    assert_eq!(document["ecosystems"][0], json!({"ecosystem": "pypi", "count": null, "malicious": null, "vulnerabilities": null, "error": error}));
+    assert_eq!([&document["verdict"], &document["error"], &document["snapshot"]], [&json!("failed"), &error, &Json::Null]);
     assert_eq!(document["run"], json!(format!("saw db update -e npm -e pypi --cache-dir {}", quote(folder.as_str()).with_surrogates_replaced())));
+}
+
+#[test]
+fn records_that_cannot_be_put_in_place_after_others_were_are_partly_updated() {
+    let isolated = Isolated::new("update-json-half").unwrap();
+    let folder = isolated.folder("cache").unwrap();
+    fs::create_dir_all(folder.join("records/pypi.jsonl/taken")).unwrap();
+    let (document, _, status) = run(&folder, &["npm", "pypi"], &[], true);
+    assert_eq!((status, &document["verdict"], &document["snapshot"]), (1, &json!("partly-updated"), &Json::Null));
+    assert_eq!(document["ecosystems"], json!([{"ecosystem": "npm", "count": 0, "malicious": 0, "vulnerabilities": 0, "error": null}]));
 }
 
 #[test]

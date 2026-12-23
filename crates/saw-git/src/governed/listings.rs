@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::setting_keys::as_git_reads_it;
+
 /// One index entry: its mode, its object id and its stage.
 pub type IndexEntry = (Vec<u8>, Vec<u8>, Vec<u8>);
 /// Each path's index entries, by stage.
@@ -88,12 +90,7 @@ pub fn listed_settings(listed: &[u8]) -> Vec<Setting> {
 
 /// Tell whether two setting keys name one setting, their section and name read without case.
 pub fn same_key(one: &str, other: &str) -> bool {
-    let split = |key: &str| {
-        let (section, rest) = key.split_once('.').unwrap_or((key, ""));
-        let (subsection, name) = rest.rsplit_once('.').unwrap_or(("", rest));
-        (section.to_ascii_lowercase(), subsection.to_string(), name.to_ascii_lowercase())
-    };
-    split(one) == split(other)
+    as_git_reads_it(one) == as_git_reads_it(other)
 }
 
 /// The settings a command sees: those it gives git itself, then its repository's, then the

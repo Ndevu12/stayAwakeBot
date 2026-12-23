@@ -8,7 +8,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 /// The judgement of one subject: what `main` reports as one target's result, with its coverage.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Judgement {
-    pub(super) target: String,
+    pub(super) target: SurrogateText,
     pub(super) source: Source,
     pub(super) findings: Vec<Finding>,
     pub(super) advisories: Vec<Finding>,
@@ -25,7 +25,7 @@ pub struct Judgement {
 impl Judgement {
     /// Start the judgement of a subject with nothing found. Takes the subject's name and where it came
     /// from. Returns the judgement.
-    pub(super) fn of(target: String, source: Source) -> Judgement {
+    pub(super) fn of(target: SurrogateText, source: Source) -> Judgement {
         Judgement {
             target,
             source,
@@ -48,7 +48,7 @@ impl Judgement {
     }
 
     /// Return the subject's name.
-    pub fn target(&self) -> &str {
+    pub fn target(&self) -> &SurrogateText {
         &self.target
     }
 
