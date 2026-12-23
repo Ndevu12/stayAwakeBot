@@ -1,10 +1,20 @@
 //! Loader samples that do nothing, joined at run time from pieces no scan names.
 
-/// The loader sample saw confirms, its start written backwards and every piece joined at run time.
-pub fn payload() -> String {
+/// The loader saw confirms, its start written backwards and every piece joined at run time.
+fn loader() -> String {
     let start: String = "'=]'!'[labolg".chars().rev().collect();
     let pieces = [start.as_str(), "inert';", "var _$_", "1e42= 'inert';", "func", "tion s", "fL(w){return w}; var x =s", "fL(\"inert\"); ", "glo", "bal[_$_", "1e42[0]]= req", "uire;", "String.from", "CharCode(127);"];
-    format!("const config = {{ plugins: [] }};\nexport default config;{}{}/* inert padding */\n", pieces.concat(), " ".repeat(2100))
+    pieces.concat()
+}
+
+/// The clean configuration with the loader against its last line.
+pub fn payload() -> String {
+    format!("{}{}{}/* inert padding */\n", CLEAN_CONFIG.trim_end(), loader(), " ".repeat(2100))
+}
+
+/// The clean configuration with the loader behind a long run of spaces.
+pub fn payload_set_apart() -> String {
+    format!("{}{}{}\n", CLEAN_CONFIG.trim_end(), " ".repeat(300), loader())
 }
 
 /// A clean build configuration.
