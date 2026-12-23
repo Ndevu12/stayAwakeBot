@@ -38,7 +38,7 @@ pub use payload_versions::VersionBatch;
 pub use progress::{ScanProgress, TargetWork, Unheard};
 pub use pushed_versions::{BatchScan, PushedVersion};
 pub use remote::{CLONE_FAILED, REMOTE_SOURCE};
-pub use run::{DEADLINE_REASON, LocalRun, TargetScan, deadline_before_targets};
+pub use run::{DEADLINE_REASON, LocalRun, TargetScan, deadline_before_targets, unscanned};
 pub use session::ScanSession;
 
 use crate::examiner::checkout::CHECKED_OUT_ONLY;

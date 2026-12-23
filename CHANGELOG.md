@@ -110,6 +110,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw guard` on the Rust build reads a workflow on GitHub whose name holds an accent or a space, and `saw guard drift`
   passes a protected repository whose issues are switched off.
 - `saw guard drift` on the Rust build says why GitHub refused to open an issue and what to do.
+- On the Rust build, `saw scan`, `saw fix` and `saw discard` across GitHub repositories say so and do not end clean when
+  GitHub's list of your repositories ended early or was refused.
 - `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
   place. What a link in your repository leads to stays, and a package cache left for that reason is named.
 - `saw fix` on the Rust build names a committed payload, lockfile, installed package or old copy it finds behind a link in

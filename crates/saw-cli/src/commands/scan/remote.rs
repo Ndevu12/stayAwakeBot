@@ -4,20 +4,23 @@
 use std::io::{self, Write};
 
 use saw_engine::policy::Policy;
-use saw_engine::scan::{ScanSession, deadline_before_targets};
+use saw_engine::scan::{ScanSession, deadline_before_targets, unscanned};
 use saw_platform::network::github::slug::invalid_slugs;
 use saw_utils::data_value::{Shared, Value};
 
 use super::local::Scanned;
 use super::progress::{RunProgress, remote_scans_told};
 use crate::commands::remote_sweep::NONE_RESOLVED;
-use crate::commands::remote_targets::{NamedOnLine, remote_scope, resolved_repositories};
+use crate::commands::remote_targets::{LIST_NAME, NamedOnLine, Resolved, remote_scope, resolved_repositories};
 use super::run::{REFUSED, ScanRun};
 use crate::arguments::Parsed;
 
 
 /// What main refuses a remote run that reads history with.
 pub(super) const NO_REMOTE_HISTORY: &str = "error: --history reads a full local repository; a remote target is fetched shallow, so its history is not there to read. Clone it and scan the clone.";
+
+/// What the report says of a list of repositories that ended early.
+const LIST_UNSCANNED: &str = "ended early, and repositories may be missing from this run. Check the names you gave, your connection and your sign-in, then run this again";
 
 /// Tell whether a line asks for a remote scan: `--remote`, or a GitHub user or organization named.
 pub(super) fn remote_asked(parsed: &Parsed) -> bool {
@@ -39,8 +42,12 @@ pub(super) fn remote_results(parsed: &Parsed, needs: &ScanRun, session: &ScanSes
         writeln!(err, "{line}")?;
     }
     let named = NamedOnLine { slugs: &slugs, users: parsed.list("user"), orgs: parsed.list("org") };
-    let resolved = resolved_repositories(&named, policy.github_accounts(), &sign_in, needs.transport, err)?.slugs;
+    let Resolved { slugs: resolved, complete } = resolved_repositories(&named, policy.github_accounts(), &sign_in, needs.transport, err)?;
+    let unlisted = (!complete).then(|| unscanned(LIST_NAME.to_string(), LIST_UNSCANNED.to_string()));
     if resolved.is_empty() {
+        if let Some(unlisted) = unlisted {
+            return Ok(Scanned::Results(vec![unlisted]));
+        }
         writeln!(err, "{NONE_RESOLVED}")?;
         return Ok(Scanned::Results(Vec::new()));
     }
@@ -56,5 +63,5 @@ pub(super) fn remote_results(parsed: &Parsed, needs: &ScanRun, session: &ScanSes
     for warning in scans.iter().flat_map(|scan| scan.warnings.iter().cloned()).chain(session.warnings()) {
         writeln!(err, "{warning}")?;
     }
-    Ok(Scanned::Results(scans.into_iter().map(|scan| scan.result).collect()))
+    Ok(Scanned::Results(scans.into_iter().map(|scan| scan.result).chain(unlisted).collect()))
 }

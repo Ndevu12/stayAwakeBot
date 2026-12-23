@@ -120,7 +120,7 @@ fn swept(value: &Value) -> Value {
         let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| Submitted(format!("{slug}: submitted"));
         fix_remote(&reach, &named, &submit, &ProbeWorkers { git: &git, scratch: &scratch }, &said, 1, false, &mut &said).unwrap().into_iter().map(|outcome| outcome.summary).collect()
     } else {
-        discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), &mut &said).unwrap()
+        discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), &mut &said).unwrap().outcomes
     };
     json!({"said": said.0.into_inner(), "requests": sent.into_inner(), "outcomes": outcomes})
 }
