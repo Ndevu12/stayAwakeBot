@@ -375,13 +375,13 @@ registered! {
     /// Name the full ref HEAD points at, without failing on a detached HEAD.
     SYMBOLIC_REF_HEAD = untrusted("symbolic-ref", &[Fixed("-q"), Fixed("HEAD")]);
     /// Name the remote a branch pushes to.
-    FOR_EACH_REF_PUSH_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(push:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]);
+    FOR_EACH_REF_PUSH_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(push:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]).with_operator_settings();
     /// Name the remote a branch fetches from.
-    FOR_EACH_REF_UPSTREAM_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(upstream:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]);
+    FOR_EACH_REF_UPSTREAM_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(upstream:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]).with_operator_settings();
     /// List every address a remote pushes to.
-    REMOTE_PUSH_ADDRESSES = untrusted("remote", &[Fixed("get-url"), Fixed("--push"), Fixed("--all"), Fixed("--"), Value(Text)]);
+    REMOTE_PUSH_ADDRESSES = untrusted("remote", &[Fixed("get-url"), Fixed("--push"), Fixed("--all"), Fixed("--"), Value(Text)]).with_operator_settings();
     /// Name the address git reaches for a repository, without reaching it.
-    LS_REMOTE_ADDRESS = untrusted("ls-remote", &[Fixed("--get-url"), Fixed("--"), Value(Text)]);
+    LS_REMOTE_ADDRESS = untrusted("ls-remote", &[Fixed("--get-url"), Fixed("--"), Value(Text)]).with_operator_settings();
     /// Find the top of the working tree the operator's command acts on, then its repository.
     REV_PARSE_TOP_THEN_REPOSITORY_OF_A_COMMAND = untrusted("rev-parse", &[
         Fixed("--show-toplevel"), Fixed("--show-prefix"), Fixed("--path-format=absolute"), Fixed("--absolute-git-dir"), Fixed("--git-common-dir"),
