@@ -3,16 +3,20 @@
 use saw_utils::data_value::Value;
 use saw_utils::encodings::base64::decode_base64;
 
-use super::{read, Fetch, ReadCause, ReadFailure};
+use super::{quoted_path, read, Fetch, ReadCause, ReadFailure};
 
-/// List a folder of a repository. Takes the fetch, the owner, the repository, the folder's path and
-/// the token. Returns its entries as GitHub lists them, or the failure: `not_found` also when the
-/// path names a file.
+/// List a folder of a repository, or give the failure: `not_found` also when the path names no folder.
 pub fn read_dir(fetch: Fetch<'_>, owner: &str, repo: &str, path: &str, token: Option<&str>) -> Result<Vec<Value>, ReadFailure> {
-    match read(fetch, &format!("/repos/{owner}/{repo}/contents/{path}"), token)? {
+    match read_contents(fetch, owner, repo, path, token)? {
         Value::List(entries) => Ok(entries.iter().collect()),
-        _ => Err(ReadFailure::new(ReadCause::NotFound, "")),
+        entry if entry.get("type").is_some() => Err(ReadFailure::new(ReadCause::NotFound, "")),
+        _ => Err(ReadFailure::new(ReadCause::HttpError, "GitHub did not return a folder")),
     }
+}
+
+/// Read what a repository holds at a path.
+fn read_contents(fetch: Fetch<'_>, owner: &str, repo: &str, path: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
+    read(fetch, &format!("/repos/{owner}/{repo}/contents/{}", quoted_path(path)), token)
 }
 
 /// Decode the text of a contents answer. Takes the answer. Returns the text with undecodable bytes
@@ -35,5 +39,5 @@ fn decoded_text(answer: &Value) -> Result<String, ReadFailure> {
 /// Read a repository file's text. Takes the fetch, the owner, the repository, the file's path and
 /// the token. Returns the text decoded as UTF-8 with undecodable bytes replaced, or the failure.
 pub fn read_file(fetch: Fetch<'_>, owner: &str, repo: &str, path: &str, token: Option<&str>) -> Result<String, ReadFailure> {
-    decoded_text(&read(fetch, &format!("/repos/{owner}/{repo}/contents/{path}"), token)?)
+    decoded_text(&read_contents(fetch, owner, repo, path, token)?)
 }

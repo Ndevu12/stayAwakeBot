@@ -10,11 +10,14 @@ const MOST_RULE_PAGES: usize = 10;
 
 /// What GitHub says of a setting the repository's plan does not have.
 const NOT_IN_THE_PLAN: &str = "Upgrade to GitHub";
+/// What GitHub says of a setting it hides from the sign-in; it names the branch where there is no such setting.
+const HIDDEN: &str = "Not Found";
 
 /// Give none for a setting a branch does not have, or its repository's plan does not offer.
 fn none_when_absent(read: Result<Value, ReadFailure>) -> Result<Option<Value>, ReadFailure> {
     match read {
         Ok(settings) => Ok(Some(settings)),
+        Err(failure) if failure.cause == ReadCause::NotFound && failure.message().as_deref() == Some(HIDDEN) => Err(ReadFailure { cause: ReadCause::Forbidden, ..failure }),
         Err(failure) if failure.cause == ReadCause::NotFound || failure.detail.contains(NOT_IN_THE_PLAN) => Ok(None),
         Err(failure) => Err(failure),
     }

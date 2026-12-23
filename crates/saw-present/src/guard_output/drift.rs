@@ -45,7 +45,8 @@ pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
                 format!(" ({})", outcome.detail)
             };
             let compared = outcome.not_compared.as_ref().map(|why| colours.dim(&format!(" \u{b7} not compared in full: {why}"))).unwrap_or_default();
-            colours.warn(&format!("{WARNING}  pin behind")) + &tail + &compared
+            let unread = outcome.unread.as_ref().map(|why| colours.dim(&format!(" \u{b7} {why}"))).unwrap_or_default();
+            colours.warn(&format!("{WARNING}  pin behind")) + &tail + &compared + &unread
         }
         DriftState::Fresh | DriftState::Floating => colours.ok(&format!("{OK} gated \u{b7} pin {}", outcome.state.as_str())) + &closed(),
         DriftState::NotSawGuard => {
@@ -80,7 +81,7 @@ pub fn drift_board_tag(outcome: &DriftOutcome) -> (&'static str, &'static str) {
 const FILE_IT_BY_NAME: &str = "To file an issue for a repository whose GitHub name is not known, run `saw guard drift --repo OWNER/NAME`.";
 
 /// What to do about an issue GitHub did not let saw change.
-const SIGN_IN_TO_FILE: &str = "For an issue that could not be filed, check that your sign-in may change the repository's issues, then run this again.";
+const SIGN_IN_TO_FILE: &str = "For an issue that could not be filed, check that the repository has issues switched on and that your sign-in may change them, then run this again.";
 
 /// Write the lines that close a drift run, counting what it found and did.
 pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
@@ -92,6 +93,7 @@ pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
         (count(&|outcome| outcome.action == IssueAction::Closed), ", {} closed"),
         (count(&DriftOutcome::issue_left_undone), ", {} issue(s) not filed"),
         (count(&|outcome| outcome.not_compared.is_some()), ", {} not compared with the latest release"),
+        (count(&|outcome| outcome.unread.is_some()), ", {} unreadable in part"),
         (count(&|outcome| outcome.state == DriftState::Error), ", {} errored"),
     ];
     let tail: String = parts.iter().filter(|(counted, _)| *counted > 0).map(|(counted, words)| words.replace("{}", &counted.to_string())).collect();

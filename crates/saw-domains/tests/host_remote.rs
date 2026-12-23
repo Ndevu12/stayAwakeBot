@@ -43,7 +43,7 @@ fn an_unprotected_branch_is_one_warning_and_the_token_stays_out_of_the_address()
     let seen = RefCell::new(Vec::new());
     let fetch = |request: &Request| {
         seen.borrow_mut().push(request.clone());
-        answer(404, "{\"message\": \"Not Found\"}")
+        answer(404, "{\"message\": \"Branch not protected\"}")
     };
     let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "release/1 x", &fetch);
     assert_eq!(ids_of(&issues), ["branch-unprotected"]);
@@ -85,12 +85,12 @@ fn what_could_not_be_checked_is_reported_unknown() {
 
 #[test]
 fn a_protection_refused_to_the_sign_in_is_unknown_and_not_absent() {
-    let refused = |request: &Request| match request.url.contains("/protection") {
-        true => answer(403, r#"{"message": "Resource not accessible by personal access token"}"#),
-        false => answer(200, "[]"),
-    };
-    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &refused);
-    assert_eq!(ids_of(&issues), [WORM_GATE_UNCHECKED_ID]);
+    for (status, body) in [(403, r#"{"message": "Resource not accessible by personal access token"}"#), (404, r#"{"message": "Not Found"}"#)] {
+        let refused = |request: &Request| if request.url.contains("/protection") { answer(status, body) } else { answer(200, "[]") };
+        let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &refused);
+        assert_eq!(ids_of(&issues), [WORM_GATE_UNCHECKED_ID]);
+        assert!(issues[0].detail.with_surrogates_replaced().contains("does the token lack repo scope"));
+    }
     let without_the_plan = |request: &Request| match request.url.contains("/contents/") {
         true => answer(404, "{}"),
         false => answer(403, r#"{"message": "Upgrade to GitHub Pro or make this repository public to enable this feature."}"#),

@@ -44,8 +44,8 @@ fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
 /// Write a line for each workflow or action that could not be read or parsed.
 fn file_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
     let shown = |path: &SurrogateText| code(path, PLAIN_LIMIT);
-    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Correct it, then run this again.", colours.warn(&format!("{WARNING} unreadable")), shown(&file.path), file.why));
-    let not_parsed = status.not_parsed.iter().map(|path| format!("  {}  \u{2014} {} is not valid YAML. Correct it, then run this again.", colours.dim(&format!("{INFO} not a workflow")), shown(path)));
+    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Once it can be read, run this again.", colours.warn(&format!("{WARNING} unreadable")), shown(&file.path), file.why));
+    let not_parsed = status.not_parsed.iter().map(|path| format!("  {}  \u{2014} {}. Check it, then run this again.", colours.dim(&format!("{INFO} unreadable YAML")), shown(path)));
     unread.chain(not_parsed).collect()
 }
 

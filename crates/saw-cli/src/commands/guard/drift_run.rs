@@ -78,7 +78,7 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
         let sign_in = signed_in(needs, streams.errors())?;
         let Resolved { slugs, complete } = match remote_targets(parsed, &policy, &sign_in, needs.transport, &mut streams)? {
             Targets::Remote(resolved) => resolved,
-            Targets::Stopped(code) => return Ok(code),
+            Targets::Stopped(code) => return finished(&[], json, out).map(|_| code),
             _ => return finished(&[], json, out),
         };
         let Some(token) = sign_in.token.as_deref() else {

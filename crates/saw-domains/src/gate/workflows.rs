@@ -14,7 +14,7 @@ pub struct Workflows {
 }
 
 impl Workflows {
-    /// Name the workflows that are not valid YAML.
+    /// Name the workflows whose YAML could not be read.
     pub fn not_parsed(&self) -> Vec<SurrogateText> {
         self.texts.iter().filter(|(_, text)| yaml::load(text).is_err()).map(|(path, _)| path.clone()).collect()
     }

@@ -24,8 +24,10 @@ pub mod slug;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::value_writing::dumps;
+use saw_utils::safe_text::{plain, PLAIN_LIMIT};
 
 use super::{Request, Response};
 
@@ -89,6 +91,11 @@ impl ReadFailure {
     pub fn new(cause: ReadCause, detail: &str) -> ReadFailure {
         ReadFailure { cause, retry_after: None, status: None, detail: detail.to_string() }
     }
+
+    /// Give the message GitHub's answer carries.
+    pub fn message(&self) -> Option<String> {
+        loads(&self.detail).ok()?.get("message")?.as_text().map(String::from)
+    }
 }
 
 /// Quote a path part the way `urllib.parse.quote` does, keeping `/`. Takes the text. Returns
@@ -131,6 +138,9 @@ fn python_int(text: &str) -> Option<i64> {
     well_formed.then(|| trimmed.replace('_', "").parse().ok()).flatten()
 }
 
+/// What GitHub says when it holds back a sign-in that asks too much at once.
+const SPENT_FOR_NOW: &str = "rate limit";
+
 /// Name why GitHub refused a read. Takes the answer. Returns the failure: a spent quota on a 403
 /// is rate limiting, with the seconds until it resets.
 fn refused(answer: &Response) -> ReadFailure {
@@ -145,6 +155,7 @@ fn refused(answer: &Response) -> ReadFailure {
             let retry_after = reset.and_then(python_int).map(|reset| (reset - now).max(0));
             ReadFailure { retry_after, ..failure(ReadCause::RateLimited) }
         }
+        403 | 429 if detail.contains(SPENT_FOR_NOW) => failure(ReadCause::RateLimited),
         403 => failure(ReadCause::Forbidden),
         _ => failure(ReadCause::HttpError),
     }
@@ -194,10 +205,11 @@ pub fn read_json(fetch: Fetch<'_>, path: &str, token: Option<&str>) -> Option<Va
     read(fetch, path, token).ok()
 }
 
-/// Word a failed call as main reports it on standard error. Takes the failure. Returns the line.
+/// Word a failed call for the error stream, what GitHub answered made safe for a line.
 pub fn failure_line(failure: &ReadFailure) -> String {
+    let detail = plain(&SurrogateText::from(failure.detail.as_str()), PLAIN_LIMIT);
     match failure.status {
-        Some(status) => format!("GitHub API error: {status} {}", failure.detail),
-        None => format!("GitHub API request failed: {}", failure.detail),
+        Some(status) => format!("GitHub API error: {status} {detail}"),
+        None => format!("GitHub API request failed: {detail}"),
     }
 }

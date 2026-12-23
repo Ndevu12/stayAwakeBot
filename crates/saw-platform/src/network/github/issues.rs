@@ -23,10 +23,17 @@ pub fn close_issue(fetch: Fetch<'_>, owner: &str, repo: &str, number: &str, toke
     send_json(fetch, "PATCH", &format!("/repos/{owner}/{repo}/issues/{number}"), token, &fields)
 }
 
-/// List a repository's open issues that carry a label, pull requests left out.
+/// The status GitHub answers with for a repository whose issues are switched off.
+const SWITCHED_OFF: u16 = 410;
+
+/// List a repository's open issues that carry a label, pull requests left out, none where issues are switched off.
 pub fn list_open_issues(fetch: Fetch<'_>, owner: &str, repo: &str, label: &str, token: Option<&str>) -> Result<Vec<Value>, ReadFailure> {
     let path = format!("/repos/{owner}/{repo}/issues?state=open&per_page=100&labels={label}");
-    let Value::List(items) = read(fetch, &path, token)? else { return Err(ReadFailure::new(ReadCause::HttpError, "GitHub did not return a list of issues")) };
+    let answer = match read(fetch, &path, token) {
+        Err(failure) if failure.status == Some(SWITCHED_OFF) => return Ok(Vec::new()),
+        answer => answer?,
+    };
+    let Value::List(items) = answer else { return Err(ReadFailure::new(ReadCause::HttpError, "GitHub did not return a list of issues")) };
     Ok(items.iter().filter(|item| item.as_map().is_some() && item.get("pull_request").is_none()).collect())
 }
 

@@ -55,7 +55,7 @@ GATES = {
 LEFT_UNFINISHED = re.compile(r", \d+ (?:issue\(s\) not filed|not compared with the latest release)")
 SAW_VERSION = re.compile(r"\n +\S+ saw version (?:behind|not compared)  \u2014 [^\n]*")
 NEXT_STEP = re.compile(r"\n(?:GitHub's release list could not be read\.|To file an issue for a repository whose GitHub name|For an issue that could not be filed,) [^\n]*")
-OWN_LINE = re.compile(r"\n[^\n]*(?:Run `saw guard setup` to update it\.| not a workflow| not known to be required)[^\n]*")
+OWN_LINE = re.compile(r"\n[^\n]*(?:Run `saw guard setup` to update it\.| unreadable YAML| not known to be required)[^\n]*")
 MOVING_REF_UNREAD = re.compile(r"(floating ref  [^\n]*\n +\S+ )freshness unknown  \u2014 couldn't reach the SAW Guard releases API")
 MOVING_ALIAS = "moving alias  \u2014 a moving alias \u2014 tracks its line automatically; pin a SHA for reproducibility"
 UNREACHED = re.compile(r"(?: \u2014 |(?<=\"detail\": \"))couldn't reach the [A-Za-z ]+ releases API")

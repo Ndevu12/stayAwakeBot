@@ -136,7 +136,7 @@ pub struct GuardStatus {
     pub config: Option<GateConfig>,
     /// The workflows and local actions that could not be read.
     pub unread: Vec<UnreadFile>,
-    /// The workflows that are not valid YAML.
+    /// The workflows whose YAML could not be read.
     pub not_parsed: Vec<SurrogateText>,
 }
 

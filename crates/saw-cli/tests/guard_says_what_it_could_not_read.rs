@@ -110,9 +110,9 @@ fn a_gate_beside_a_workflow_that_cannot_be_read_is_not_verified_and_its_issue_st
 }
 
 #[test]
-fn a_workflow_that_is_not_valid_yaml_is_named() {
+fn a_workflow_whose_yaml_cannot_be_read_is_named() {
     let isolated = Isolated::new("guard-not-yaml").unwrap();
-    let named = "not a workflow  \u{2014} `.github/workflows/build.yml` is not valid YAML. Correct it, then run this again.";
+    let named = "unreadable YAML  \u{2014} `.github/workflows/build.yml`. Check it, then run this again.";
     let gated = checkout(&isolated, "gated", &[("build.yml", "on: [push\njobs:\n"), ("scan.yml", &gate())]);
     let said = run(&isolated, &["check", &gated, "--fail"], &[], false);
     assert!(said.status == 0 && said.out.contains(named), "{}", said.out);
@@ -174,8 +174,64 @@ fn a_drift_issue_that_cannot_be_listed_or_opened_is_reported_with_its_reason() {
     let none_open = [("&labels=saw-guard-drift", 200, "[]"), ("&labels=worm-guard-drift", 200, "[]"), ("/repos/acme/app/issues", 410, "issues are off")];
     let unopened = run(&isolated, &["drift", &bare], &none_open, true);
     assert!(unopened.out.contains("could not open the drift issue") && unopened.err.contains("GitHub API error: 410 issues are off"), "{}{}", unopened.out, unopened.err);
-    assert!(unopened.out.ends_with("check that your sign-in may change the repository's issues, then run this again.\n"), "{}", unopened.out);
+    assert!(unopened.out.ends_with("that your sign-in may change them, then run this again.\n"), "{}", unopened.out);
     let gated = checkout(&isolated, "gated", &[("scan.yml", &gate())]);
     let unclosed = run(&isolated, &["drift", &gated, &bare], &[("&labels=saw-guard-drift", 200, r#"[{"title": "SAW Guard protection needs attention", "number": 4}]"#), ("/issues/4", 403, "no")], true);
     assert!(unclosed.status == 2 && unclosed.out.contains("[failed  ]"), "{}", unclosed.out);
+}
+
+#[test]
+fn a_workflow_is_read_whatever_characters_its_name_holds() {
+    let isolated = Isolated::new("guard-remote-names").unwrap();
+    let listed = r#"[{"type": "file", "name": "déploi ement.yml", "path": ".github/workflows/déploi ement.yml"}]"#;
+    let text = contents(&gate());
+    let answers = [(WORKFLOWS, 200, listed), ("/contents/.github/workflows/d%C3%A9ploi%20ement.yml", 200, text.as_str())];
+    let said = run(&isolated, &["check", "--remote", "acme/app"], &answers, true);
+    assert!(said.out.contains("SAW Guard gate found \u{2014} .github/workflows/déploi ement.yml") && !said.out.contains("unreadable  \u{2014}"), "{}", said.out);
+}
+
+#[test]
+fn an_answer_of_another_shape_is_not_taken_for_an_empty_one() {
+    let isolated = Isolated::new("guard-other-shapes").unwrap();
+    for body in ["{}", "", r#"{"message": "try again"}"#] {
+        let listing = [("/orgs/acme/repos?per_page=100&page=1&type=all", 200, body), (WORKFLOWS, 200, body)];
+        let list = run(&isolated, &["check", "--org", "acme", "--fail"], &listing, true);
+        assert!(list.status == 2 && list.out.contains("list of repositories could not be read to its end"), "{}", list.out);
+        let workflows = run(&isolated, &["drift", "--repo", "acme/app"], &listing, true);
+        assert!(workflows.status == 2 && workflows.changes.is_empty() && !workflows.out.contains("no CI"), "{}{:?}", workflows.out, workflows.changes);
+    }
+}
+
+#[test]
+fn a_healthy_repository_with_its_issues_switched_off_passes_drift() {
+    let isolated = Isolated::new("guard-issues-off").unwrap();
+    let gated = checkout(&isolated, "gated", &[("scan.yml", &gate())]);
+    let off = [("&labels=saw-guard-drift", 410, "{}"), ("&labels=worm-guard-drift", 410, "{}")];
+    let said = run(&isolated, &["drift", &gated], &off, true);
+    assert!(said.status == 0 && said.changes.is_empty() && said.err.is_empty(), "{}{}", said.out, said.err);
+}
+
+#[test]
+fn an_outdated_gate_beside_a_workflow_that_cannot_be_read_names_both() {
+    let isolated = Isolated::new("guard-behind-unread").unwrap();
+    let outdated = gate().replace(LATEST_SHA, &"b".repeat(40));
+    let repo = checkout(&isolated, "app", &[("scan.yml", &outdated), ("weekly.yml", &gate())]);
+    if !closed_to_reading(&repo, "weekly.yml") {
+        return;
+    }
+    let open = [("&labels=saw-guard-drift", 200, r#"[{"title": "SAW Guard protection needs attention", "number": 4}]"#), ("/issues/4", 200, "{}")];
+    let said = run(&isolated, &["drift", &repo], &open, true);
+    assert!(said.status == 2 && said.changes.len() == 1, "{:?}", said.changes);
+    assert!(said.out.contains("updated drift issue #4 \u{b7} .github/workflows/weekly.yml could not be read: ") && said.out.contains(", 1 unreadable in part"), "{}", said.out);
+}
+
+#[test]
+fn what_github_answers_reaches_the_terminal_without_escapes_and_json_is_always_written() {
+    let isolated = Isolated::new("guard-escapes").unwrap();
+    let gated = checkout(&isolated, "gated", &[("scan.yml", &gate())]);
+    let escape = "\u{1b}]0;title\u{7}no";
+    let said = run(&isolated, &["drift", &gated], &[("&labels=saw-guard-drift", 403, escape)], true);
+    assert!(said.err.contains("GitHub API error: 403 ") && !said.err.contains(['\u{1b}', '\u{7}']), "{:?}", said.err);
+    let listing = run(&isolated, &["drift", "--org", "acme", "--json"], &[], true);
+    assert!(listing.status == 2 && listing.out.contains("\"results\": []"), "{}", listing.out);
 }

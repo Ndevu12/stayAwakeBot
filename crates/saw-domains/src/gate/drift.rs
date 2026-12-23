@@ -131,7 +131,7 @@ impl IssueTracker<'_> {
     /// Open or refresh the issue for a deficient repository.
     fn file(&mut self, target: &str, state: DriftState, reason: &str) -> DriftOutcome {
         let body = issue_body(reason);
-        let outcome = |action, detail: &str, issue| DriftOutcome { target: target.to_string(), state, action, detail: detail.to_string(), issue, not_compared: None };
+        let outcome = |action, detail: &str, issue| DriftOutcome { target: target.to_string(), state, action, detail: detail.to_string(), issue, not_compared: None, unread: None };
         let existing = match self.existing() {
             Ok(existing) => existing,
             Err(failure) => {
@@ -166,20 +166,22 @@ impl IssueTracker<'_> {
             }
         };
         if !self.updated(&number, &[("state", "closed")]) {
-            return DriftOutcome { target: target.to_string(), state, action: IssueAction::Failed, detail: "could not close the drift issue".to_string(), issue: Some(IssueNumber::of(&number)), not_compared: None };
+            return DriftOutcome { target: target.to_string(), state, action: IssueAction::Failed, detail: "could not close the drift issue".to_string(), issue: Some(IssueNumber::of(&number)), not_compared: None, unread: None };
         }
         let closing = "Repo is protected and current again \u{2014} closing automatically.";
         if let Err(failure) = add_issue_comment(self.fetch, self.owner, self.name, &number.display_text(), closing, self.token) {
             self.reported.push(failure_line(&failure));
         }
-        DriftOutcome { target: target.to_string(), state, action: IssueAction::Closed, detail: String::new(), issue: Some(IssueNumber::of(&number)), not_compared: None }
+        DriftOutcome { target: target.to_string(), state, action: IssueAction::Closed, detail: String::new(), issue: Some(IssueNumber::of(&number)), not_compared: None, unread: None }
     }
 }
 
 /// Keep one repository's tracking issue in step with its check: opened or refreshed while it is
 /// deficient, closed once it is protected, and left alone after a check that could not tell.
 pub fn drift_one(status: &GuardStatus, target: &str, tracker: Option<&mut IssueTracker<'_>>) -> DriftOutcome {
-    DriftOutcome { not_compared: status.why_not_compared().map(String::from), ..kept_in_step(status, target, tracker) }
+    let outcome = kept_in_step(status, target, tracker);
+    let unread = status.unread.first().filter(|_| outcome.state != DriftState::Error).map(|file| file.said());
+    DriftOutcome { not_compared: status.why_not_compared().map(String::from), unread, ..outcome }
 }
 
 /// Open, refresh, close or leave a repository's tracking issue, as its check asks.
