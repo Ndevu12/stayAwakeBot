@@ -264,5 +264,6 @@ pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
         went_in: Some(None),
         pre_existing: None,
         matched_text: None,
+        only_in_git: false,
     }
 }

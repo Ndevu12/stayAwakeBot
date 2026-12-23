@@ -103,7 +103,7 @@ impl LocalScan<'_> {
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
-        let (mut evidence, only_in_git) = self.with_shared_places(evidence, &target, planned, display, &chosen);
+        let mut evidence = self.with_shared_places(evidence, &target, planned, display, &chosen);
         evidence.narrowed_to = planned.narrowed_to();
         evidence.changes_since = planned.changes_since.as_ref().map(|since| since.commit.clone());
         let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
@@ -145,7 +145,6 @@ impl LocalScan<'_> {
         judged.add_notes(notes_for(planned, &left_out));
         judged.add_unread(not_read_from_git(target.held_in_git()));
         judged.add_notes(read_from_git(target.held_in_git()));
-        judged.keep_hidden_on_disk(target.held_in_git().nowhere_on_disk().map(|name| name.exact().clone()).chain(only_in_git));
         judged.left_out_by_name(left_out);
         judged
     }

@@ -1,6 +1,6 @@
 //! Reads the files of a target whose place on disk answers to more than one name git tracks.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use saw_model::finding::{Confidence, Finding};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -12,18 +12,20 @@ use saw_platform::files::path_of_text;
 use super::{LocalScan, Reading};
 use super::unknown_bareness::with_the_files_on_disk;
 use crate::examiner::examine::examine;
-use crate::examiner::local::LocalTarget;
+use crate::examiner::local::{HeldInGit, LocalTarget};
 use crate::judge::Evidence;
 use crate::planner::PlannedTarget;
 
+/// The check of a folder's links.
+const LINKS: &str = "symlink";
 /// The checks that read several files of a project together.
 const READ_FILES_TOGETHER: [&str; 2] = ["dependency-audit", "task-package-script"];
 
 impl LocalScan<'_> {
     /// Add what git's own version holds for each file that shares its place with another and lies there with other content, telling each
-    /// finding once. Gives the files whose findings no file on the disk has under their name.
-    pub(super) fn with_shared_places<'t>(&'t self, evidence: Evidence, target: &LocalTarget<'t>, planned: &PlannedTarget, display: &SurrogateText, chosen: &Signatures) -> (Evidence, Vec<SurrogateText>) {
-        let (held, mut evidence, mut only_in_git) = (target.held_in_git(), evidence, Vec::new());
+    /// finding once, and mark the findings no text on the disk gives.
+    pub(super) fn with_shared_places<'t>(&'t self, evidence: Evidence, target: &LocalTarget<'t>, planned: &PlannedTarget, display: &SurrogateText, chosen: &Signatures) -> Evidence {
+        let (held, mut evidence) = (target.held_in_git(), evidence);
         if let (Some(tree), false) = (held.tree(), held.behind_the_disk().is_empty()) {
             let behind: BTreeSet<SurrogateText> = held.behind_the_disk().iter().map(|name| name.exact().clone()).collect();
             let narrowed = PlannedTarget { include_only: Some(behind.iter().filter_map(path_of_text).collect()), ..planned.clone() };
@@ -31,21 +33,34 @@ impl LocalScan<'_> {
             let together = self.target_of(planned, display, Reading::OnDisk).reading_git_before_disk(target);
             let one_at_a_time = chosen.only(|name| self.matchers.get(name).is_some_and(|matcher| matcher.partitionable()));
             let read_together = chosen.only(|name| READ_FILES_TOGETHER.contains(&name));
-            let confirmed_on_disk = confirmed(&evidence);
-            for in_git in [examine(&each_alone, self.matchers, &one_at_a_time), examine(&together, self.matchers, &read_together)] {
+            for mut in_git in [examine(&each_alone, self.matchers, &one_at_a_time), examine(&together, self.matchers, &read_together)] {
+                in_git.by_matcher.values_mut().flatten().for_each(|finding| finding.only_in_git = behind.contains(&finding.path));
                 evidence = with_the_files_on_disk(without_less_sure_ones(evidence, &in_git), in_git);
             }
-            only_in_git = behind.difference(&confirmed_on_disk).cloned().collect();
         }
         told_once(&mut evidence, &[held.respelled(), held.told_by_the_disk()].concat());
-        only_in_git.extend(names_the_disk_tells(&evidence, held.on_disk_too()));
-        (evidence, only_in_git)
+        mark_the_ones_in_git_alone(&mut evidence, held);
+        evidence
     }
 }
 
-/// Name each path with a confirmed finding.
-fn confirmed(evidence: &Evidence) -> BTreeSet<SurrogateText> {
-    evidence.by_matcher.values().flatten().filter(|finding| finding.confidence == Confidence::Confirmed).map(|finding| finding.path.clone()).collect()
+/// Mark each finding of a link or a file whose place on disk another one has, but for a file whose text the disk has too and tells under
+/// no other name.
+fn mark_the_ones_in_git_alone(evidence: &mut Evidence, held: &HeldInGit<'_>) {
+    let hidden: HashSet<&SurrogateText> = held.names().iter().map(FilePath::exact).collect();
+    let links: HashSet<&SurrogateText> = held.links().map(FilePath::exact).collect();
+    let on_disk_too: HashMap<&SurrogateText, &SurrogateText> = held.on_disk_too().iter().map(|(name, listed)| (name.exact(), listed.exact())).collect();
+    if hidden.is_empty() && links.is_empty() {
+        return;
+    }
+    for (matcher, found) in &mut evidence.by_matcher {
+        let told: HashSet<_> = found.iter().map(|finding| (finding.path.clone(), finding.signature_id.clone(), finding.line, finding.confidence)).collect();
+        for finding in found {
+            let told_as = |listed: &SurrogateText| told.contains(&(listed.clone(), finding.signature_id.clone(), finding.line, finding.confidence));
+            let hidden_here = hidden.contains(&finding.path) && on_disk_too.get(&finding.path).is_none_or(|listed| told_as(listed));
+            finding.only_in_git |= hidden_here || matcher == LINKS && links.contains(&finding.path);
+        }
+    }
 }
 
 /// Leave out each finding that is not confirmed where another reading confirms the same one.
@@ -55,19 +70,6 @@ fn without_less_sure_ones(mut evidence: Evidence, other: &Evidence) -> Evidence 
         found.retain(|finding| finding.confidence == Confidence::Confirmed || !surer(finding));
     }
     evidence
-}
-
-/// Name the files whose every finding the disk's own name for their place has too.
-fn names_the_disk_tells(evidence: &Evidence, on_disk_too: &[(FilePath, FilePath)]) -> Vec<SurrogateText> {
-    if on_disk_too.is_empty() {
-        return Vec::new();
-    }
-    let told: HashSet<_> = evidence.by_matcher.values().flatten().map(|finding| (&finding.path, &finding.signature_id, finding.line, finding.confidence)).collect();
-    let told_twice = |(name, listed): &&(FilePath, FilePath)| {
-        let mut found = evidence.by_matcher.values().flatten().filter(|finding| finding.path == *name.exact());
-        found.all(|finding| told.contains(&(listed.exact(), &finding.signature_id, finding.line, finding.confidence)))
-    };
-    on_disk_too.iter().filter(told_twice).map(|(name, _)| name.exact().clone()).collect()
 }
 
 /// Drop each finding under git's name for a file that the same check also gave under the name the disk lists.

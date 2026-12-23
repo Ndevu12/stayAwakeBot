@@ -77,11 +77,9 @@ impl<'a> HeldInGit<'a> {
         &self.unread
     }
 
-    /// Name the ones whose content git holds and no file on the disk has.
-    pub fn nowhere_on_disk(&self) -> impl Iterator<Item = &FilePath> {
-        let on_disk_too: HashSet<&FilePath> = self.on_disk_too.iter().map(|(name, _)| name).collect();
-        let links = self.links.iter().map(|(name, _)| name).filter(|name| !self.readable.contains(name) && !self.names.contains(name));
-        self.names.iter().filter(move |name| !on_disk_too.contains(name)).chain(links)
+    /// Name the links git holds in such a place.
+    pub fn links(&self) -> impl Iterator<Item = &FilePath> {
+        self.links.iter().map(|(name, _)| name)
     }
 
     /// Give git's version of every file here, none when there are none.
@@ -191,21 +189,25 @@ impl<'a> LocalTarget<'a> {
 
     /// Describe each link git tracks whose place on disk another file has, as if it lay in the folder.
     pub(super) fn links_in_git(&self) -> Vec<LinkOnDisk> {
-        self.held_in_git().links.iter().filter_map(|(name, target)| Some(described(name, &self.folder.path_of(name)?, target))).collect()
+        self.held_in_git().links.iter().filter_map(|(name, target)| Some(described(name, self.folder.root(), &self.folder.path_of(name)?, target))).collect()
     }
 }
 
-/// Tell whether a place holds exactly what git stores for an entry.
+/// Tell whether a place holds what git stores for an entry, its line endings written as `\r\n` or not.
 fn holds_blob(place: &Path, mode: &str, object: &str) -> bool {
     let is_link = fs::symlink_metadata(place).is_ok_and(|found| found.file_type().is_symlink());
     let content = if is_link { fs::read_link(place).ok().and_then(|target| encoded(&path_text(&target))) } else { fs::read(place).ok() };
-    is_link == (mode == SYMLINK_MODE) && content.is_some_and(|content| names_blob(object, &content))
+    is_link == (mode == SYMLINK_MODE) && content.is_some_and(|content| names_blob(object, &content) || !is_link && names_blob(object, &with_plain_line_endings(&content)))
+}
+
+fn with_plain_line_endings(content: &[u8]) -> Vec<u8> {
+    content.iter().enumerate().filter(|(at, byte)| **byte != b'\r' || content.get(at + 1) != Some(&b'\n')).map(|(_, byte)| *byte).collect()
 }
 
 /// Describe a link from its place and the target git stores for it, `?` for a target no path can have.
-fn described(name: &FilePath, place: &Path, stored: &[u8]) -> LinkOnDisk {
+fn described(name: &FilePath, root: &Path, place: &Path, stored: &[u8]) -> LinkOnDisk {
     let target = path_of_bytes(stored);
-    let leads_to = where_it_leads(place, target.as_deref().unwrap_or("?".as_ref()));
+    let leads_to = where_it_leads(root, place, target.as_deref().unwrap_or("?".as_ref()));
     LinkOnDisk {
         path: name.exact().clone(),
         target: target.as_ref().map_or_else(|| "?".into(), |target| path_text(target)),
@@ -215,10 +217,11 @@ fn described(name: &FilePath, place: &Path, stored: &[u8]) -> LinkOnDisk {
     }
 }
 
-/// Give the place a link's target names, each `..` taken from the path's own text where the link's folder is not on disk.
-fn where_it_leads(place: &Path, target: &Path) -> PathBuf {
+/// Give the place a link's target names, each `..` taken from the path's own text where a file or a link has the place of a folder above it.
+fn where_it_leads(root: &Path, place: &Path, target: &Path) -> PathBuf {
     let joined = place.with_file_name(target);
-    if place.parent().is_some_and(Path::is_dir) {
+    let mut folders = place.ancestors().skip(1).take_while(|folder| *folder != root);
+    if folders.all(|folder| fs::symlink_metadata(folder).is_ok_and(|found| found.is_dir())) {
         return joined;
     }
     joined.components().fold(PathBuf::new(), |mut path, part| {

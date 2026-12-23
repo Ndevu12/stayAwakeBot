@@ -20,8 +20,6 @@ pub struct Judgement {
     pub(super) read_errors: Vec<String>,
     /// The merge commits the history check left unchecked, joined as their gap names them.
     pub(super) merges_left_unchecked: Option<String>,
-    /// The files whose place on disk another file has, read from git.
-    pub(super) hidden_on_disk: Vec<SurrogateText>,
 }
 
 impl Judgement {
@@ -39,7 +37,6 @@ impl Judgement {
             coverage: Coverage::default(),
             read_errors: Vec::new(),
             merges_left_unchecked: None,
-            hidden_on_disk: Vec::new(),
         }
     }
 
@@ -93,16 +90,6 @@ impl Judgement {
     /// Return the merge commits the history check left unchecked, joined, if any.
     pub fn merges_left_unchecked(&self) -> Option<&str> {
         self.merges_left_unchecked.as_deref()
-    }
-
-    /// Name the files whose place on disk another file has: a finding there is not in the file the disk shows.
-    pub fn hidden_on_disk(&self) -> &[SurrogateText] {
-        &self.hidden_on_disk
-    }
-
-    /// Record the files whose place on disk another file has.
-    pub fn keep_hidden_on_disk(&mut self, names: impl IntoIterator<Item = SurrogateText>) {
-        self.hidden_on_disk.extend(names);
     }
 
     /// Return how much of the subject was read.

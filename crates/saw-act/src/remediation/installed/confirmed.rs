@@ -168,7 +168,7 @@ fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[SurrogateText], behi
             places.push(same_place);
         }
         for live in places {
-            if !live.is_file() || kept_by_operator(&live, root, keep) {
+            if !live.is_file() || !is_listed_by_its_name(&live) || kept_by_operator(&live, root, keep) {
                 continue;
             }
             if is_link(&live) || !is_safe_write_target(&live, if live != lockfile { root } else { proof }) {
@@ -180,6 +180,12 @@ fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[SurrogateText], behi
         }
     }
     Ok(removed)
+}
+
+/// Tell whether the folder of a file lists it under this name. A folder that cannot be listed counts as listing it.
+fn is_listed_by_its_name(path: &Path) -> bool {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else { return true };
+    fs::read_dir(folder).map_or(true, |entries| entries.flatten().any(|entry| entry.file_name() == name))
 }
 
 /// Give a path relative to the root, both with their links followed, or None when it lies elsewhere.

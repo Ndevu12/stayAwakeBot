@@ -48,8 +48,7 @@ fn a_payload_is_found_under_its_own_name_where_the_disk_shows_another_file_there
             let (named, others): (Vec<String>, Vec<String>) = paths_found(&judged).into_iter().partition(|path| path == payload);
             assert_eq!((judged.outcome(), named), (Outcome::Infected, vec![payload.to_string()]), "{one} beside {other}");
             let on_disk = fs::read_to_string(repo.join(payload)).is_ok_and(|text| text == loader_line());
-            let hidden = judged.hidden_on_disk();
-            assert_eq!(judged.findings().iter().any(|finding| !hidden.contains(&finding.path)), on_disk, "{one} beside {other}");
+            assert_eq!(judged.findings().iter().any(|finding| !finding.only_in_git), on_disk, "{one} beside {other}");
             for path in others {
                 assert_eq!(fs::read_to_string(repo.join(&path)).unwrap(), loader_line(), "{path} is named and holds no payload");
             }
@@ -134,6 +133,19 @@ fn a_file_a_fix_copy_cannot_hold_is_read_from_its_repository() {
         judged_under(&isolated, "{}\n", Switches::default(), &|_| PlannedTarget::fix_copy(copy.clone(), repo.clone(), "main".into()).with_files_held_apart(vec![apart.clone()]))
     };
     assert_eq!(paths_found(&judged(&object)), ["Index.js"]);
-    assert_eq!(judged(&object).hidden_on_disk(), ["Index.js".into()]);
+    assert!(judged(&object).findings().iter().all(|finding| finding.only_in_git));
     assert_ne!(judged(&"1".repeat(object.len())).outcome(), Outcome::Clean);
+}
+
+#[test]
+fn a_finding_is_on_disk_only_where_the_text_that_gives_it_is() {
+    let isolated = Isolated::new("each-finding-apart").unwrap();
+    let repo = repository(&isolated);
+    stored_and_checked_out(&isolated, &repo, &[("lib/kit.js", "module.exports = 1;\n"), ("lib/Kit.js", &loader_line())]);
+    let start_of_the_payload = loader_line().split_inclusive(';').next().unwrap().to_string();
+    fs::write(repo.join("lib/Kit.js"), &start_of_the_payload).unwrap();
+    let judged = scanned(&isolated, &repo);
+    assert!(judged.findings().iter().any(|finding| !finding.only_in_git), "the text on disk gives a finding");
+    let of_the_rest = |signature: &str| judged.findings().iter().filter(|finding| finding.signature_id == signature).all(|finding| finding.only_in_git);
+    assert!(of_the_rest("loader-fromcharcode-127"));
 }

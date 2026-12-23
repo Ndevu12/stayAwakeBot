@@ -12,6 +12,9 @@ use support::payload_repository::{git, repository, saw};
 
 const FIX_BRANCH: &str = "security/auto-clean-main";
 const TASKS: &str = ".vscode/tasks.json";
+const TASKS_IN_CAPITALS: &str = ".VSCODE/tasks.json";
+const FILE: &str = "100644";
+const LINK: &str = "120000";
 
 /// Build from pieces a task that runs a font file on opening the folder.
 fn payload_task() -> String {
@@ -22,11 +25,16 @@ fn payload_task() -> String {
 
 /// Make a repository that tracks these files under exactly these names, checked out in this order.
 fn tracking(sandbox: &Isolated, files: &[(&str, &str)]) -> PathBuf {
+    tracking_entries(sandbox, &files.iter().map(|(path, content)| (FILE, *path, *content)).collect::<Vec<_>>())
+}
+
+/// Make a repository that tracks these files and links, each with its mode.
+fn tracking_entries(sandbox: &Isolated, entries: &[(&str, &str, &str)]) -> PathBuf {
     let repo = repository(sandbox);
-    for (path, content) in files {
+    for (mode, path, content) in entries {
         let written = sandbox.file("content", content.as_bytes()).unwrap();
         let object = git(sandbox, &repo, &["hash-object", "-w", "--no-filters", &written.display().to_string()]);
-        git(sandbox, &repo, &["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("100644,{object},{path}")]);
+        git(sandbox, &repo, &["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("{mode},{object},{path}")]);
     }
     git(sandbox, &repo, &["commit", "-q", "-m", "files"]);
     git(sandbox, &repo, &["reset", "-q", "--hard"]);
@@ -40,17 +48,17 @@ fn in_the_branch(sandbox: &Isolated, repo: &Path) -> Vec<String> {
 
 /// Tell whether a file in the folder holds the task.
 fn holds_the_task(repo: &Path) -> bool {
-    [".VSCODE/tasks.json", TASKS].iter().any(|path| fs::read_to_string(repo.join(path)).is_ok_and(|text| text == payload_task()))
+    [TASKS_IN_CAPITALS, TASKS].iter().any(|path| fs::read_to_string(repo.join(path)).is_ok_and(|text| text.contains(&payload_task())))
 }
 
 #[test]
 fn a_payload_is_taken_out_of_the_folder_under_whichever_name_the_disk_shows() {
     let sandbox = Isolated::new("fix-one-place-payload").unwrap();
-    let repo = tracking(&sandbox, &[(".VSCODE/tasks.json", "{}\n"), (TASKS, &payload_task())]);
+    let repo = tracking(&sandbox, &[(TASKS_IN_CAPITALS, "{}\n"), (TASKS, &payload_task())]);
     assert!(holds_the_task(&repo));
     let said = saw(&sandbox, &repo, &["fix", "."], None).said();
     assert!(!holds_the_task(&repo), "{said}");
-    assert_eq!(in_the_branch(&sandbox, &repo), [".VSCODE/tasks.json", "index.js"], "{said}");
+    assert_eq!(in_the_branch(&sandbox, &repo), [TASKS_IN_CAPITALS, "index.js"], "{said}");
 }
 
 #[test]
@@ -61,4 +69,34 @@ fn a_lockfile_under_a_folder_spelled_two_ways_is_removed_with_a_payload() {
     let said = saw(&sandbox, &repo, &["fix", "."], None).said();
     assert!(!repo.join("web/package-lock.json").exists() && repo.join("Web/a.txt").exists(), "{said}");
     assert_eq!(in_the_branch(&sandbox, &repo), ["Web/a.txt", "index.js"], "{said}");
+}
+
+#[test]
+fn a_payload_git_writes_with_other_line_endings_is_taken_out_of_the_folder() {
+    let sandbox = Isolated::new("fix-one-place-endings").unwrap();
+    let payload = payload_task() + "\n";
+    let repo = tracking(&sandbox, &[(".gitattributes", "*.json text eol=crlf\n"), (TASKS_IN_CAPITALS, "{}\n"), (TASKS, &payload)]);
+    assert!(holds_the_task(&repo));
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    assert!(!holds_the_task(&repo), "{said}");
+}
+
+#[test]
+fn a_payload_that_took_the_place_of_a_link_is_taken_out_of_the_folder() {
+    let sandbox = Isolated::new("fix-one-place-link").unwrap();
+    let repo = tracking_entries(&sandbox, &[(LINK, ".vscode/Tasks.json", "elsewhere.json"), (FILE, TASKS, &payload_task())]);
+    assert!(holds_the_task(&repo));
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    assert!(!holds_the_task(&repo), "{said}");
+}
+
+#[test]
+fn your_own_file_whose_name_differs_from_a_lockfile_by_letter_case_is_kept() {
+    let sandbox = Isolated::new("fix-one-place-own-file").unwrap();
+    let repo = tracking(&sandbox, &[(TASKS, &payload_task()), ("package-lock.json", "{\"lockfileVersion\": 3}\n"), ("Package-lock.json", "yours\n")]);
+    fs::remove_file(repo.join("Package-lock.json")).unwrap();
+    fs::write(repo.join("Package-lock.json"), "your edit\n").unwrap();
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    assert!(!holds_the_task(&repo), "{said}");
+    assert_eq!(fs::read_to_string(repo.join("Package-lock.json")).unwrap(), "your edit\n", "{said}");
 }
