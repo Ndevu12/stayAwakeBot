@@ -10,6 +10,7 @@ use saw_utils::github_workflow::triggers;
 use super::value_text::{is_text, stripped_text};
 
 const TRIGGERS_ON_A_CHANGE: [&str; 3] = ["pull_request", "pull_request_target", "push"];
+const TRIGGERS_ON_NO_CHANGE: [&str; 4] = ["release", "repository_dispatch", "schedule", "workflow_dispatch"];
 const RUNS_ON_ITS_OWN: [&str; 3] = ["", "success()", "always()"];
 /// The longest chain of jobs waiting on each other that is followed.
 pub const MOST_WAITING_JOBS: usize = 1000;
@@ -18,6 +19,12 @@ pub const MOST_WAITING_JOBS: usize = 1000;
 /// answer.
 pub fn triggers_on_a_change(document: &Value) -> bool {
     triggers(document).iter().any(|name| TRIGGERS_ON_A_CHANGE.contains(&name.as_str()))
+}
+
+/// Tell whether a workflow starts on a schedule, by hand, on a dispatch or on a release alone.
+pub fn never_triggers_on_a_change(document: &Value) -> bool {
+    let names = triggers(document);
+    !names.is_empty() && names.iter().all(|name| TRIGGERS_ON_NO_CHANGE.contains(&name.as_str()))
 }
 
 /// Read a job's `if:` condition in one normal form: outside `${{ }}`, without blanks, lowered.

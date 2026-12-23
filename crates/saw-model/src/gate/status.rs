@@ -142,6 +142,8 @@ pub enum RequirementUnread {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GuardStatus {
     pub present: bool,
+    /// Whether every workflow that runs the scanner starts on neither a pull request nor a push.
+    pub scans_no_change: bool,
     /// The SAW Guard step that gates changes to the repository.
     pub gate: Option<GradedStep>,
     /// The repository's other SAW Guard steps, each kind once.
@@ -187,11 +189,11 @@ impl GuardStatus {
         !self.unread.is_empty() || matches!(self.requirement_unread, Some(RequirementUnread::Failed(_)))
     }
 
-    /// Tell whether something known is wrong: a step not SHA-pinned or outdated, or the gate losing its findings or not required.
+    /// Tell whether something known is wrong: a step not SHA-pinned or outdated, or the gate losing its findings, scanning no change or not required.
     pub fn needs_attention(&self) -> bool {
         let weakened = self.config.as_ref().is_some_and(|config| !config.ignored_inputs.is_empty() || config.standing_write || config.reports_nothing && config.report_only);
         let outdated_or_unpinned = self.gate.is_none() || self.steps().any(|step| step.gate.pin != Pin::Sha || step.behind());
-        outdated_or_unpinned || weakened || self.required == Some(false)
+        outdated_or_unpinned || weakened || self.scans_no_change || self.required == Some(false)
     }
 
     /// Tell whether the gate passes verification: present, compared with the latest releases, and nothing known wrong with it.
