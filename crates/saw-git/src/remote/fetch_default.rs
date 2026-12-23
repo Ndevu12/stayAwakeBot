@@ -7,7 +7,7 @@ use std::path::Path;
 use saw_platform::sandbox::scratch::Scratch;
 
 use super::{HTTPS_VARIABLES, PUSH_TIME_LIMIT, https_settings};
-use super::origin_address::origin_address;
+use super::origin_address::{origin_address, reached_exactly};
 use crate::calls::{FETCH_ONE_BRANCH, UPDATE_REFS_IN_A_COPY};
 use crate::governed::apply::after_the_index::update_refs;
 use crate::history::deliveries::commit_named;
@@ -30,7 +30,7 @@ pub fn fetch_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &s
             return false;
         }
     }
-    let settings = https_settings(&url, None);
+    let settings = https_settings(&url, None).and(reached_exactly(&url));
     let mut env = git.inherited.clone();
     env.extend(HTTPS_VARIABLES.iter().map(|(key, value)| (OsString::from(key), OsString::from(value))));
     let refspec = format!("{branch}:{tracking}");
