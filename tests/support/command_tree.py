@@ -6,6 +6,11 @@ from stayawake.cli.helptext import examples_block
 
 SAMPLE_BY_TYPE = {argtypes.seconds: "5", argtypes.jobs: "2", int: "7"}
 INT_SAMPLES = ["x", " 8 ", "1_0", "-3", "+4", "1__0", "_1", ""]
+# What the rebuild's `--fail` says where it also fails on a check that gave no answer: main's words, then its own.
+FAILS_ON_MORE = {
+    ("audit",): ("or if --repo", "if your git credential file could not be read, or if --repo"),
+    ("guard", "check"): ("stale, or not required", "stale, not required, or could not be read in full or compared with the latest release"),
+}
 
 
 def _subparser(parser: argparse.ArgumentParser, name: str) -> argparse.ArgumentParser:
@@ -13,10 +18,22 @@ def _subparser(parser: argparse.ArgumentParser, name: str) -> argparse.ArgumentP
     return action.choices[name]
 
 
+def _say_what_else_fails(parser: argparse.ArgumentParser) -> None:
+    """Reword main's `--fail` lines where the rebuild fails on more."""
+    for path, (mains, ours) in FAILS_ON_MORE.items():
+        command = parser
+        for name in path:
+            command = _subparser(command, name)
+        fail = next(action for action in command._actions if "--fail" in action.option_strings)
+        assert mains in fail.help, f"main's `--fail` help of {' '.join(path)} changed: {fail.help}"
+        fail.help = fail.help.replace(mains, ours)
+
+
 def main_parser() -> argparse.ArgumentParser:
-    """Build main's parser with the options the rebuild adds beyond main: `--json` on `saw db update`
-    and `saw db status`."""
+    """Build main's parser with what the rebuild adds beyond main: `--json` on `saw db update` and
+    `saw db status`, and the `--fail` lines of `FAILS_ON_MORE`."""
     parser = dispatch.build_parser()
+    _say_what_else_fails(parser)
     update = _subparser(_subparser(parser, "db"), "update")
     update.add_argument("--json", action="store_true", help="machine-readable output")
     update.epilog = examples_block([

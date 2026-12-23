@@ -1,12 +1,12 @@
 //! Where a blob is held: every path it was written or removed at, a commit and path holding it, and
 //! the objects some commits reach.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::calls::{LOG_BLOB_CHANGES_ON_EVERY_BRANCH, LOG_LATEST_BLOB_CHANGE, REV_LIST_OBJECTS_REACHED};
+use crate::calls::{LOG_BLOB_CHANGES_ON_EVERY_BRANCH, LOG_BLOB_CHANGES_REACHED, LOG_LATEST_BLOB_CHANGE, REV_LIST_OBJECTS_REACHED};
 use crate::history::GitRepo;
 use crate::history::reads::ObjectReads;
 use crate::merge::Unread;
@@ -16,38 +16,17 @@ use crate::transfer::listing::revisions;
 pub const MOST_BLOB_COMMITS: usize = 100_000;
 
 impl GitRepo<'_> {
-    /// List every path a blob was written or removed at on every branch, None when the history is
-    /// longer than the walk reads, or the blob named unread when git could not walk it.
+    /// List every path a blob was written or removed at on every branch, with the other name of a file renamed then.
+    /// None when the history is longer than the walk reads, or the blob named unread when git could not walk it.
     pub fn blob_paths(&self, oid: &str) -> Result<Option<Vec<SurrogateText>>, Unread> {
-        let out = self
-            .listing(LOG_BLOB_CHANGES_ON_EVERY_BRANCH.with(&[oid]), Vec::new())
-            .ok_or_else(|| Unread(format!("the copies of {}", &oid[..oid.len().min(12)])))?;
-        let (mut commits, mut paths): (BTreeSet<Vec<u8>>, Vec<SurrogateText>) = (BTreeSet::new(), Vec::new());
-        let (mut expected, mut matched) = (0, false);
-        for token in out.split(|byte| *byte == 0) {
-            if expected > 0 {
-                let name = decoded(token);
-                if matched && !token.is_empty() && !paths.contains(&name) {
-                    paths.push(name);
-                }
-                expected -= 1;
-                continue;
-            }
-            let (head, meta) = match token.iter().position(|byte| *byte == b':') {
-                Some(at) => (&token[..at], Some(&token[at + 1..])),
-                None => (token, None),
-            };
-            if let Some(sha) = commit_header(head) {
-                commits.insert(sha.to_vec());
-            }
-            if let Some(meta) = meta {
-                let fields: Vec<&[u8]> = meta.split(|byte| byte.is_ascii_whitespace()).filter(|field| !field.is_empty()).collect();
-                let status = fields.last().copied().unwrap_or_default();
-                expected = if matches!(status.first(), Some(b'R' | b'C')) { 2 } else { 1 };
-                matched = fields.iter().any(|field| *field == oid.as_bytes());
-            }
-        }
-        Ok((commits.len() < MOST_BLOB_COMMITS).then_some(paths))
+        let named = paths_named(oid, self.listing(LOG_BLOB_CHANGES_ON_EVERY_BRANCH.with(&[oid]), Vec::new()))?;
+        Ok(named.map(|paths| paths.into_iter().map(|(path, _)| path).collect()))
+    }
+
+    /// List every path that held a blob in the history the tips reach, None and unread as `blob_paths` answers.
+    pub fn paths_that_held(&self, oid: &str, tips: &[String]) -> Result<Option<Vec<SurrogateText>>, Unread> {
+        let named = paths_named(oid, self.bytes_fed(LOG_BLOB_CHANGES_REACHED.with(&[oid]), revisions(tips, &[])))?;
+        Ok(named.map(|paths| paths.into_iter().filter(|(_, held)| *held).map(|(path, _)| path).collect()))
     }
 
     /// Find a commit and a path that hold a blob, from the latest commit the tips reach that brings
@@ -77,6 +56,43 @@ impl GitRepo<'_> {
         let out = self.bytes_fed(REV_LIST_OBJECTS_REACHED.call(), revisions(tips, exclude))?;
         Some(String::from_utf8_lossy(&out).lines().filter_map(|line| line.split_whitespace().next()).map(String::from).collect())
     }
+}
+
+/// Read each path a raw log of a blob's changes names and whether it held the blob, None past the most commits a walk reads.
+fn paths_named(oid: &str, logged: Option<Vec<u8>>) -> Result<Option<Vec<(SurrogateText, bool)>>, Unread> {
+    let unread = || Unread(format!("the copies of {}", &oid[..oid.len().min(12)]));
+    let out = logged.ok_or_else(unread)?;
+    let (mut commits, mut paths): (BTreeSet<Vec<u8>>, Vec<(SurrogateText, bool)>) = (BTreeSet::new(), Vec::new());
+    let mut names_held: VecDeque<bool> = VecDeque::new();
+    for token in out.split(|byte| *byte == 0) {
+        if let Some(held) = names_held.pop_front() {
+            let name = decoded(token);
+            match paths.iter_mut().find(|(known, _)| *known == name) {
+                Some((_, known_held)) => *known_held |= held,
+                None if !token.is_empty() => paths.push((name, held)),
+                None => {}
+            }
+            continue;
+        }
+        let (head, meta) = match token.iter().position(|byte| *byte == b':') {
+            Some(at) => (&token[..at], Some(&token[at + 1..])),
+            None => (token, None),
+        };
+        if let Some(sha) = commit_header(head) {
+            commits.insert(sha.to_vec());
+        }
+        if let Some(meta) = meta {
+            let fields: Vec<&[u8]> = meta.split(|byte| byte.is_ascii_whitespace()).filter(|field| !field.is_empty()).collect();
+            let [_, _, before, after, status] = fields.as_slice() else { return Err(unread()) };
+            let (was, is) = (*before == oid.as_bytes(), *after == oid.as_bytes());
+            names_held = match status.first() {
+                _ if !was && !is => return Err(unread()),
+                Some(b'R' | b'C') => [was, is].into(),
+                _ => [true].into(),
+            };
+        }
+    }
+    Ok((commits.len() < MOST_BLOB_COMMITS).then_some(paths))
 }
 
 /// The commit id a log header token names, None when the token is not one.

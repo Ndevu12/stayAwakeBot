@@ -1,6 +1,7 @@
 //! Tests for `saw fix amend`'s run over the operator's repositories: the sign-in it asks for, the
 //! repositories it names and the outcome it gives each one.
 
+use saw_model::fix_report::discarded::DiscardOutcome;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
@@ -122,11 +123,11 @@ impl FixServices for Stub {
     fn submit_fix_pr(&self, _: &Path, _: Option<&str>, _: Option<&str>, _: bool, _: bool) -> Result<Option<NoVerdict>, String> {
         Ok(None)
     }
-    fn discard_branch(&self, _: &Path) -> Result<String, String> {
-        Ok(String::new())
+    fn discard_branch(&self, _: &Path) -> Result<DiscardOutcome, String> {
+        Ok(DiscardOutcome::done(String::new()))
     }
-    fn discard_pr(&self, _: &Path, _: Option<&str>) -> Result<String, String> {
-        Ok(String::new())
+    fn discard_pr(&self, _: &Path, _: Option<&str>) -> Result<DiscardOutcome, String> {
+        Ok(DiscardOutcome::done(String::new()))
     }
 }
 

@@ -11,6 +11,7 @@ use saw_git::Git;
 use saw_git::origin::origin_slug;
 use saw_git::remote::{GithubCloner, GithubToken};
 use saw_model::fix_branch::FIX_BRANCH;
+use saw_model::fix_report::discarded::DiscardOutcome;
 use saw_platform::env::{Environment, process_environment};
 use saw_platform::network::{self, Request};
 use saw_platform::sandbox::scratch::Scratch;
@@ -30,17 +31,17 @@ pub struct LocalDiscard<'a> {
 }
 
 /// Delete a repository's fix branches, locally and on its origin, and say what became of them, the repository named by its GitHub slug, else by its folder.
-pub fn branch_outcome(git: &Git, scratch: &Scratch, repo: &Path, home: &Path) -> String {
+pub fn branch_outcome(git: &Git, scratch: &Scratch, repo: &Path, home: &Path) -> DiscardOutcome {
     let name = origin_slug(git, repo).unwrap_or_else(|| shown_from(repo, home));
     let done = discard_fix_branches(git, repo, Some(&OriginRemoteCopies { git, scratch, repo }));
     let folder = repo.display().to_string();
     let said = DiscardDone { folder: &folder, deleted: &done.deleted, failed: &done.failed, kept: &done.kept, origin_unchecked: done.origin_unchecked, never_pushed: done.never_pushed };
-    if done.kept_a_local_branch() { kept_branch_line(&name, &said) } else { discard_line(&name, &said) }
+    DiscardOutcome { line: if done.kept_a_local_branch() { kept_branch_line(&name, &said) } else { discard_line(&name, &said) }, complete: done.complete() }
 }
 
 /// Close the open pull requests a repository's fix branches head on its GitHub origin, and say what became of them.
-pub fn pull_request_outcome(git: &Git, repo: &Path, home: &Path, token: Option<&str>) -> Result<String, String> {
-    let Some(slug) = origin_slug(git, repo) else { return Ok(no_pull_request_line(&shown_from(repo, home))) };
+pub fn pull_request_outcome(git: &Git, repo: &Path, home: &Path, token: Option<&str>) -> Result<DiscardOutcome, String> {
+    let Some(slug) = origin_slug(git, repo) else { return Ok(DiscardOutcome::done(no_pull_request_line(&shown_from(repo, home)))) };
     let heads = GithubCloner::new(git, token.map(|token| GithubToken::new(token.to_string()))).branches_starting(&slug, FIX_BRANCH);
     let entries = process_environment();
     let transport = |request: &Request| network::fetch(request, &entries);
@@ -103,11 +104,11 @@ impl FixServices for LocalDiscard<'_> {
         Err("saw discard opens no pull request".to_string())
     }
 
-    fn discard_branch(&self, repo: &Path) -> Result<String, String> {
+    fn discard_branch(&self, repo: &Path) -> Result<DiscardOutcome, String> {
         Ok(branch_outcome(self.git, self.scratch, repo, &self.run.home))
     }
 
-    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String> {
+    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<DiscardOutcome, String> {
         pull_request_outcome(self.git, repo, &self.run.home, token)
     }
 }

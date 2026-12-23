@@ -7,6 +7,7 @@ mod support;
 #[path = "../../saw-platform/tests/support/loopback_github.rs"]
 mod loopback_github;
 
+use saw_model::fix_report::discarded::{DiscardOutcome, Discarded};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
@@ -96,7 +97,7 @@ fn a_checked_out_fix_branch_is_kept_with_the_work_on_it() {
     home.real(&repo, &["switch", "-q", "security/auto-clean"]);
     std::fs::write(repo.join("notes.txt"), "my unsaved notes\n").unwrap();
     let done = discard(&home, &repo, &["--branch"]);
-    assert!(done.success(), "{}", done.said());
+    assert!(!done.success() && done.said().ends_with("\nProcessed 1 repository; 1 not finished.\n"), "{}", done.said());
     assert!(done.said().contains("FAILED to delete local security/auto-clean — is it checked out?; deleted local security/auto-clean-main"), "{}", done.said());
     assert_eq!(branches(&home, &repo), ["feature", "main", "security/auto-clean"]);
     assert_eq!(std::fs::read_to_string(repo.join("notes.txt")).unwrap(), "my unsaved notes\n");
@@ -115,10 +116,21 @@ fn a_discard_that_names_neither_the_branch_nor_the_pull_request_touches_nothing(
 fn closing_a_pull_request_with_no_sign_in_touches_nothing() {
     let (home, repo) = repository_with_fix_branches("discard-no-sign-in");
     let done = discard(&home, &repo, &["--pr"]);
-    assert!(done.success(), "{}", done.said());
+    assert!(!done.success(), "{}", done.said());
     assert!(done.said().contains("Opening fix pull requests needs you signed in to GitHub: run `saw auth app register`"), "{}", done.said());
     assert!(done.said().ends_with("\nNo repositories to discard.\n"), "{}", done.said());
     assert_eq!(branches(&home, &repo).len(), 4);
+}
+
+#[test]
+fn a_run_that_stopped_before_acting_does_not_end_well() {
+    let (home, repo) = repository_with_fix_branches("stopped-before-acting");
+    let absent = repo.join("absent").display().to_string();
+    for argv in [&["discard", "--branch", &absent][..], &["discard", "--branch", "--pr", "."], &["fix", &absent], &["fix", "--pr", "."], &["fix", "--remote", "not-a-slug"]] {
+        let done = run_in(Path::new(SAW), argv, &repo, &home.variables());
+        assert!(!done.success(), "{argv:?}: {}", done.said());
+    }
+    assert_eq!(branches(&home, &repo), ["feature", "main"]);
 }
 
 #[test]
@@ -133,7 +145,8 @@ fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
         let services = SignedIn { home: &home, repo: &repo, fetch: &fetch, git: home_git(&home) };
         let said = Said::default();
         let outcomes = discard_local(&services, &said, &[repo.display().to_string().into()], false, true);
-        assert_eq!(outcomes, ["~/project: no GitHub origin — no PR to discard"], "{origin:?}: {}", said.0.borrow());
+        let line = "~/project: no GitHub origin — no PR to discard".to_string();
+        assert_eq!(outcomes, Discarded { outcomes: vec![DiscardOutcome::done(line)], complete: true }, "{origin:?}: {}", said.0.borrow());
         let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
         assert_eq!(asked, ["GET /user", "GET /rate_limit", "GET /user"], "{origin:?}");
         assert_eq!(branches(&home, &repo).len(), 4);
@@ -215,10 +228,10 @@ impl FixServices for SignedIn<'_> {
     fn submit_fix_pr(&self, _repo: &Path, _token: Option<&str>, _base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<Unused>, String> {
         Err("a discard opens no pull request".to_string())
     }
-    fn discard_branch(&self, _repo: &Path) -> Result<String, String> {
+    fn discard_branch(&self, _repo: &Path) -> Result<DiscardOutcome, String> {
         Err("this discard keeps the branches".to_string())
     }
-    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String> {
+    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<DiscardOutcome, String> {
         pull_request_outcome(&self.git, repo, &self.home.dir, token)
     }
 }

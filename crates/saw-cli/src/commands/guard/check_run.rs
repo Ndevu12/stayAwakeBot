@@ -11,10 +11,10 @@ use saw_ui::live_output::Typewriter;
 
 use super::run::{sweep_shape, GuardRun, REFUSED, UNHEALTHY, NOT_PORTED};
 use super::sweep::{swept, Operation, SweepStreams};
-use super::targets::{app_refused, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets, LIST_UNREAD};
+use super::targets::{app_refused, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets};
 use crate::arguments::Parsed;
 use crate::commands::hook::show_status::account_git;
-use crate::commands::remote_targets::Resolved;
+use crate::commands::remote_targets::{Resolved, LIST_UNREAD};
 
 /// A status for a check that stopped, with why.
 fn failed(why: String) -> GuardStatus {

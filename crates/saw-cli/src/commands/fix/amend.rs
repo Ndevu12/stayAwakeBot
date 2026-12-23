@@ -21,7 +21,7 @@ use super::amend_reads::{EngineCommittedFiles, EngineVersions};
 use super::services::{ErrorLines, LocalFix};
 use crate::arguments::Parsed;
 use crate::commands::remote_sweep::{SweepReach, repositories_word};
-use crate::commands::remote_targets::{NamedOnLine, remote_scope, slugs_of};
+use crate::commands::remote_targets::{LIST_NAME, LIST_UNREAD, NamedOnLine, remote_scope, slugs_of};
 use crate::commands::scan::github_sign_in;
 
 const REFUSED: u8 = 2;
@@ -104,7 +104,12 @@ fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String
         outcome
     };
     lines.start(count);
-    run_fix_sweep(&targets.slugs, &make_outcome, lines)
+    let mut outcomes = run_fix_sweep(&targets.slugs, &make_outcome, lines);
+    if !targets.complete {
+        eprintln!("{LIST_UNREAD}");
+        outcomes.push(review(LIST_UNREAD.to_string(), LIST_NAME));
+    }
+    outcomes
 }
 
 /// One repository's amend, reading stored versions and committed files through the engine's scans.

@@ -64,7 +64,7 @@ fn saw_guard_ref(uses: Option<Value>) -> Option<String> {
 
 /// Collect the SAW Guard steps of one parsed workflow. Takes the workflow's path and its document.
 /// Returns the occurrences in document order.
-fn refs_in_workflow(path: &SurrogateText, document: &Value) -> Vec<SawGuardRef> {
+pub(super) fn refs_in_workflow(path: &SurrogateText, document: &Value) -> Vec<SawGuardRef> {
     let jobs = jobs_by_id(document);
     let mut reachable = WorkflowJobs::new(&jobs);
     let on_a_change = triggers_on_a_change(document);

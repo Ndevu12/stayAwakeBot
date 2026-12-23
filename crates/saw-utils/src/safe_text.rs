@@ -29,6 +29,12 @@ pub fn plain(text: &SurrogateText, limit: usize) -> String {
     defanged.trim_matches(is_space).chars().take(limit).collect()
 }
 
+/// Write a text on one line, its control characters and line separators as spaces.
+pub fn on_one_line(text: &SurrogateText) -> SurrogateText {
+    let held_back = |point: u32| char::from_u32(point).is_some_and(is_control_or_line_separator);
+    SurrogateText::from_code_points(text.code_points().into_iter().map(|point| if held_back(point) { u32::from(' ') } else { point }).collect())
+}
+
 /// Show untrusted text between backticks on a terminal line, like main's `quoted`. Takes the text
 /// and the most characters to keep. Returns it as `plain` writes it, between backticks.
 pub fn quoted(text: &SurrogateText, limit: usize) -> String {

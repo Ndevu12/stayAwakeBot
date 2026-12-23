@@ -44,6 +44,6 @@ pub struct EngineCommittedFiles<'a> {
 impl CommittedFiles for EngineCommittedFiles<'_> {
     fn scan_commit(&self, repo: &Path, commit: &str) -> Option<FolderScan> {
         let result = self.run.committed_files(repo, commit)?;
-        Some(FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, merges_left_unchecked: String::new(), left_out: result.left_out })
+        Some(FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, merges_left_unchecked: String::new(), left_out: result.left_out, ..FolderScan::default() })
     }
 }

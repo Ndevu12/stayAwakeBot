@@ -24,7 +24,7 @@ impl LocalPlanner<'_> {
         let file = here.join(named.file_name().unwrap_or_default());
         let relative = file.strip_prefix(&root).map_or_else(|_| file.clone(), Path::to_path_buf);
         let rooted_at_a_repository = holds_git(&root);
-        PlannedTarget { root, include_only: Some(vec![relative]), kind: TargetKind::OneFile, within: None, unread_destination: None, rooted_at_a_repository, cloned_by_saw: false, changes_since: None, stands_for: None }
+        PlannedTarget { include_only: Some(vec![relative]), rooted_at_a_repository, ..PlannedTarget::whole(root, TargetKind::OneFile) }
     }
 
     /// Plan one named directory: a repository, a folder of a repository read from the repository's

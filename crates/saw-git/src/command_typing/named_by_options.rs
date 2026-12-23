@@ -2,7 +2,7 @@
 //! file one names, fetch, or take an option git does not.
 
 use super::subcommand_options::{may_name, options_saw_checks, resolve};
-use super::tables::table;
+use super::tables::{brings_no_files, table};
 
 /// What a command's options have git do that saw checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub fn named_by_its_options(sub: &str, args: &[&str]) -> Option<NamedByOptions> 
     if table("subcommands_read_by_their_own_rule").contains(&sub) {
         return None;
     }
-    if !table("subcommands_that_bring_no_files").contains(&sub) {
+    if !brings_no_files(sub) {
         return Some(NamedByOptions::NotRead);
     }
     let checked = options_saw_checks(sub);

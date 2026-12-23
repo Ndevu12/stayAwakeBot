@@ -1,6 +1,7 @@
 //! What the remediator is given: the progress it reports to, and the parts of a fix the engine and the
 //! PR flow provide.
 
+use saw_model::fix_report::discarded::DiscardOutcome;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use std::path::{Path, PathBuf};
 
@@ -88,9 +89,9 @@ pub trait FixServices {
     /// Prepare, push and open or update the fix PR for one repository and base.
     fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, spin: bool, ask: bool) -> Result<Option<Self::Verdict>, String>;
     /// Delete the fix branch, locally and on the remote.
-    fn discard_branch(&self, repo: &Path) -> Result<String, String>;
+    fn discard_branch(&self, repo: &Path) -> Result<DiscardOutcome, String>;
     /// Close the fix PR.
-    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String>;
+    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<DiscardOutcome, String>;
 }
 
 /// The parts of a local fix whose items several workers act on at once.

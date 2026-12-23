@@ -25,6 +25,20 @@ pub fn table(name: &str) -> &'static [&'static str] {
     tables.get(name).map(Vec::as_slice).unwrap_or_else(|| panic!("saw's git tables have no {name}"))
 }
 
+/// Tell whether a subcommand brings no files into a repository, whatever words follow it.
+pub fn brings_no_files(sub: &str) -> bool {
+    table("subcommands_that_bring_no_files").contains(&sub) || table("subcommands_only_the_rust_build_reads_as_bringing_no_files").contains(&sub)
+}
+
+/// Tell whether the first word after a subcommand judged by that word brings no files, an empty
+/// word standing for the subcommand alone. None for a subcommand not judged by its first word.
+pub fn first_word_brings_no_files(sub: &str, word: &str) -> Option<bool> {
+    let listed = table("subcommand_words_that_bring_no_files");
+    let judged_by_its_word = listed.iter().any(|entry| *entry == sub || entry.strip_prefix(sub).is_some_and(|rest| rest.starts_with(' ')));
+    let named = if word.is_empty() { sub.to_string() } else { format!("{sub} {word}") };
+    judged_by_its_word.then(|| listed.contains(&named.as_str()))
+}
+
 fn leaked(word: &str) -> &'static str {
     Box::leak(word.to_string().into_boxed_str())
 }

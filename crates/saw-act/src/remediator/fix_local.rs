@@ -8,8 +8,8 @@ use super::services::{FixOnWorkers, FixVerdict, FixWorkers, Progress};
 use super::sweep::{SweepItems, run_fix_sweep, run_fix_sweep_on_workers};
 use super::targets::{bases_for, item_label, local_patterns, named_but_absent, shown_from_home};
 
-/// Fix the local repositories the paths name, one outcome per repository and base, asking the
-/// operator when `has_resolver` and a single item is fixed.
+/// Fix the local repositories the paths name, one outcome per repository and base, asking the operator when
+/// `has_resolver` and a single item is fixed. None for a run that stopped before the first, having said why.
 pub fn fix_local<S>(
     services: &S,
     progress: &dyn Progress,
@@ -18,7 +18,7 @@ pub fn fix_local<S>(
     branches: &[String],
     workers: usize,
     has_resolver: bool,
-) -> Vec<FixOutcome<S::Verdict>>
+) -> Option<Vec<FixOutcome<S::Verdict>>>
 where
     S: FixOnWorkers,
 {
@@ -26,20 +26,20 @@ where
     let missing = named_but_absent(paths, &home);
     if !missing.is_empty() {
         progress.line(&format!("error: no such path: {}", missing.join(", ")));
-        return Vec::new();
+        return None;
     }
     let patterns = local_patterns(paths, true, || services.enclosing_repo_root(), || services.bare_run_targets());
     let repos = services.local_repos(&patterns, true);
     if repos.is_empty() {
         progress.line(&services.no_repository_in(&patterns));
-        return Vec::new();
+        return Some(Vec::new());
     }
     let (mut token, mut source) = (None, None);
     if publish {
         (token, source) = services.resolve_token();
         if let Some(refusal) = services.preflight(token.as_deref()) {
             progress.line(&refusal);
-            return Vec::new();
+            return None;
         }
     }
     let mut items: Vec<(PathBuf, Option<String>)> = Vec::new();
@@ -55,7 +55,7 @@ where
         items.extend(bases.into_iter().map(|base| (repo.clone(), base)));
     }
     if items.is_empty() {
-        return refused;
+        return Some(refused);
     }
     let verb = if publish { "Opening PRs for" } else { "Preparing fixes for" };
     progress.line(&format!("{verb} {} target{}…", items.len(), if items.len() == 1 { "" } else { "s" }));
@@ -78,7 +78,7 @@ where
     } else {
         refused.extend(run_fix_sweep_on_workers(&labels, &OnWorkers { acting, workers: services.workers() }, progress, workers));
     }
-    refused
+    Some(refused)
 }
 
 /// What acting on one item of a fix reads: the items, their labels, whether a PR is opened, the operator's token and whether the operator is there.

@@ -80,8 +80,8 @@ pub fn deadline_before_targets(asked: &[SurrogateText]) -> ScanResult {
     unscanned(named, DEADLINE_BEFORE_TARGETS.to_string())
 }
 
-/// Build the result of a local target that was not scanned, from its name and its error.
-pub(super) fn unscanned(target: SurrogateText, error: String) -> ScanResult {
+/// Build the result of a target that was not scanned, from its name and its error.
+pub fn unscanned(target: SurrogateText, error: String) -> ScanResult {
     ScanResult {
         target,
         source: "local".to_string(),

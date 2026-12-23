@@ -9,7 +9,7 @@ use saw_detect::dependencies::advisories::http_status_phrases::http_error;
 use saw_detect::dependencies::advisories::iso_time::Now;
 use saw_detect::dependencies::advisories::saved_at::now_iso;
 use saw_detect::dependencies::advisories::{
-    CacheStatus, ExportSource, Raised, RecordsVerification, cache_status, load_corpus, stage_ecosystem, update,
+    CacheStatus, ExportSource, PresentCache, Raised, RecordsVerification, cache_status, load_corpus, stage_ecosystem, update,
 };
 use saw_platform::sandbox::Isolated;
 
@@ -146,6 +146,74 @@ fn an_update_that_stops_part_way_leaves_the_database_it_found() {
     assert_eq!(files(), before);
     let reading = load_corpus(&cache);
     assert_eq!((reading.warnings, reading.verification), (Vec::new(), RecordsVerification::EveryFileVerified));
+}
+
+/// Return the health of a database that must be there.
+fn health(cache: &Path, now: &Now) -> PresentCache {
+    let Ok(CacheStatus::Present(status)) = cache_status(cache, now) else { panic!("the database is present") };
+    *status
+}
+
+fn days_later(days: i128) -> Now {
+    Now { utc_microseconds: NOW.utc_microseconds + days * DAY_MICROSECONDS, ..NOW }
+}
+
+fn names_held(status: &PresentCache) -> Vec<String> {
+    status.ecosystems.iter().map(|(ecosystem, _)| ecosystem.with_surrogates_replaced()).collect()
+}
+
+/// Rewrite a manifest as another saw could have left it.
+fn rewrite_manifest(cache: &Path, from: &str, to: &str) {
+    let written = fs::read_to_string(cache.join("manifest.json")).unwrap();
+    assert!(written.contains(from), "{written}");
+    fs::write(cache.join("manifest.json"), written.replace(from, to)).unwrap();
+}
+
+#[test]
+fn an_update_of_one_ecosystem_keeps_the_others_and_their_age() {
+    let sandbox = Isolated::new("advisory-update-one").unwrap();
+    let cache = sandbox.root().join("advisories");
+    let (npm, pypi) = (["npm".to_string()], ["pypi".to_string()]);
+    update(&["npm".to_string(), "pypi".to_string()], &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    let whole = fs::read_to_string(cache.join("manifest.json")).unwrap();
+    assert!(!whole.contains("saved_at"));
+    update(&npm, &cache, &served(&[("a.json", VULNERABILITY)]), &days_later(40), &mut |_| {}).unwrap();
+    let after_npm = health(&cache, &days_later(40));
+    assert_eq!((names_held(&after_npm), after_npm.age_days, after_npm.integrity_ok), (vec!["npm".to_string(), "pypi".to_string()], Some(40), true));
+    assert_eq!(load_corpus(&cache).verification, RecordsVerification::EveryFileVerified);
+    update(&pypi, &cache, &served(&[("a.json", MALWARE)]), &days_later(45), &mut |_| {}).unwrap();
+    let after_both = health(&cache, &days_later(45));
+    assert_eq!((names_held(&after_both).len(), after_both.age_days, after_both.integrity_ok), (2, Some(5), true));
+}
+
+#[test]
+fn a_kept_ecosystem_of_an_older_saw_is_still_told_as_one() {
+    let sandbox = Isolated::new("advisory-update-older").unwrap();
+    let cache = sandbox.root().join("advisories");
+    update(&["npm".to_string(), "pypi".to_string()], &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    rewrite_manifest(&cache, "  \"filter\": 1,\n", "");
+    update(&["npm".to_string()], &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    assert!(!health(&cache, &NOW).saved_by_this_saw);
+    update(&["npm".to_string(), "pypi".to_string()], &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    assert!(health(&cache, &NOW).saved_by_this_saw);
+}
+
+#[test]
+fn a_kept_ecosystem_that_cannot_be_relied_on_is_still_told() {
+    let sandbox = Isolated::new("advisory-update-damaged").unwrap();
+    let cache = sandbox.root().join("advisories");
+    let both = ["npm".to_string(), "pypi".to_string()];
+    update(&both, &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    fs::write(cache.join("records").join("pypi.jsonl"), b"{}\n").unwrap();
+    update(&["npm".to_string()], &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    assert_eq!(health(&cache, &NOW).mismatches, ["pypi".into()]);
+    rewrite_manifest(&cache, &now_iso(&NOW), "some day");
+    update(&["npm".to_string()], &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    assert_eq!(health(&cache, &NOW).age_days, None);
+    rewrite_manifest(&cache, "\"schema\": 2", "\"schema\": 1");
+    update(&["npm".to_string()], &cache, &served(&[("a.json", MALWARE)]), &NOW, &mut |_| {}).unwrap();
+    let rebuilt = health(&cache, &NOW);
+    assert_eq!((names_held(&rebuilt), rebuilt.age_days), (vec!["npm".to_string()], Some(0)));
 }
 
 #[test]

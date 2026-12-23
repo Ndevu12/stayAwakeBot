@@ -1,7 +1,7 @@
 //! What clearing a live checkout is given: the scan, the judge, the engine's parts and the operator's choices.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -44,7 +44,7 @@ pub type ChooseDependencies<'a> = &'a dyn Fn(&[Finding]) -> BTreeSet<SurrogateTe
 #[derive(Default)]
 pub struct CheckoutChoices<'a> {
     pub keep: &'a [SurrogateText],
-    pub lockfile_root: Option<&'a Path>,
+    pub lockfile_roots: &'a [PathBuf],
     pub base_confirmed: bool,
     pub remove_lockfiles: bool,
     pub choose_dependencies: Option<ChooseDependencies<'a>>,

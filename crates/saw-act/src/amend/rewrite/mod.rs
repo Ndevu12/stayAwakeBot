@@ -5,6 +5,7 @@ mod arrivals;
 mod asked;
 mod checks;
 mod committer;
+mod copies;
 mod delivery;
 mod git_repairs;
 mod moves;

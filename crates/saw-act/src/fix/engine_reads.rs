@@ -33,6 +33,11 @@ pub struct FolderScan {
 }
 
 impl FolderScan {
+    /// The findings some text on the disk gives, the only ones a change on disk may act on.
+    pub fn shown_on_disk(self) -> Vec<Finding> {
+        self.findings.into_iter().filter(|finding| !finding.only_in_git).collect()
+    }
+
     /// Tell whether the scan left a gap besides the merges it did not check.
     pub fn error_besides_unchecked_merges(&self) -> bool {
         self.error.as_deref().is_some_and(|gaps| gaps.split("; ").any(|gap| gap != self.merges_left_unchecked))
@@ -100,7 +105,7 @@ impl CheckoutScan for EngineReads<'_> {
             None => self.folder(repo, &display),
             Some(folder) => self.folder_whole(repo, folder, &display),
         };
-        CheckoutRead { unread: scanned.error_besides_unchecked_merges(), findings: scanned.findings }
+        CheckoutRead { unread: scanned.error_besides_unchecked_merges(), findings: scanned.shown_on_disk() }
     }
 }
 
