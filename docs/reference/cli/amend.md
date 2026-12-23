@@ -17,8 +17,8 @@ commit keeps its original message and its original author, and the commits after
 onto the replacement. The new commits are signed with your own signing setup, or with a key on this
 machine that GitHub lists as your signing key; when there is neither, they are not signed and the run
 says so. Malware in any commit it rewrites is repaired in place where that leaves the
-file clean, and otherwise taken out; the version you were shown when asked, and what your allowlist
-covers, is left as you decided. When the checkout holds no malware, the repository's past
+file clean, and otherwise taken out; a file with malware that a merge itself added is taken out
+whole. The version you were shown when asked, and what your allowlist covers, is left as you decided. When the checkout holds no malware, the repository's past
 commits are read the same way. A confirmed copy still in the rewritten history stops the push and is
 named. A file left for you to recover, a copy on a branch or tag amend does not rewrite, and a file
 or submodule it could not read in full are named. Once the remote has moved, your clone's
