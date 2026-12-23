@@ -63,9 +63,8 @@ pub fn classify(status: &GuardStatus) -> (DriftState, String) {
     if action_behind || scanner_behind {
         return (DriftState::Behind, behind_reason(status, action_behind, scanner_behind));
     }
-    if status.not_compared() {
-        let unknown = [&status.fresh, &status.scanner].into_iter().flatten().find(|grade| grade.state == FreshnessState::Unknown);
-        return (DriftState::Unknown, unknown.map(|grade| grade.detail.clone()).unwrap_or_default());
+    if let Some(why) = status.why_not_compared() {
+        return (DriftState::Unknown, why.to_string());
     }
     match state_of(&status.fresh) {
         Some(FreshnessState::Fresh) => (DriftState::Fresh, String::new()),
@@ -127,7 +126,7 @@ impl IssueTracker<'_> {
     /// Open or refresh the issue for a deficient repository.
     fn file(&mut self, target: &str, state: DriftState, reason: &str) -> DriftOutcome {
         let body = issue_body(reason);
-        let outcome = |action, detail: &str, issue| DriftOutcome { target: target.to_string(), state, action, detail: detail.to_string(), issue };
+        let outcome = |action, detail: &str, issue| DriftOutcome { target: target.to_string(), state, action, detail: detail.to_string(), issue, not_compared: None };
         if let Some(number) = self.existing() {
             if !self.updated(&number, &[("body", &body)]) {
                 return outcome(IssueAction::Failed, "could not update the drift issue", Some(IssueNumber::of(&number)));
@@ -145,19 +144,24 @@ impl IssueTracker<'_> {
     fn close(&mut self, target: &str, state: DriftState) -> DriftOutcome {
         let Some(number) = self.existing() else { return DriftOutcome::untouched(target, state, "") };
         if !self.updated(&number, &[("state", "closed")]) {
-            return DriftOutcome { target: target.to_string(), state, action: IssueAction::Failed, detail: "could not close the drift issue".to_string(), issue: Some(IssueNumber::of(&number)) };
+            return DriftOutcome { target: target.to_string(), state, action: IssueAction::Failed, detail: "could not close the drift issue".to_string(), issue: Some(IssueNumber::of(&number)), not_compared: None };
         }
         let closing = "Repo is protected and current again \u{2014} closing automatically.";
         if let Err(failure) = add_issue_comment(self.fetch, self.owner, self.name, &number.display_text(), closing, self.token) {
             self.reported.push(failure_line(&failure));
         }
-        DriftOutcome { target: target.to_string(), state, action: IssueAction::Closed, detail: String::new(), issue: Some(IssueNumber::of(&number)) }
+        DriftOutcome { target: target.to_string(), state, action: IssueAction::Closed, detail: String::new(), issue: Some(IssueNumber::of(&number)), not_compared: None }
     }
 }
 
 /// Keep one repository's tracking issue in step with its check: opened or refreshed while it is
 /// deficient, closed once it is protected, and left alone after a check that could not tell.
 pub fn drift_one(status: &GuardStatus, target: &str, tracker: Option<&mut IssueTracker<'_>>) -> DriftOutcome {
+    DriftOutcome { not_compared: status.why_not_compared().map(String::from), ..kept_in_step(status, target, tracker) }
+}
+
+/// Open, refresh, close or leave a repository's tracking issue, as its check asks.
+fn kept_in_step(status: &GuardStatus, target: &str, tracker: Option<&mut IssueTracker<'_>>) -> DriftOutcome {
     let (state, reason) = classify(status);
     if state.deficient() {
         return match tracker {

@@ -125,7 +125,7 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
     };
     let mut closing = Typewriter::new(&mut *streams.report, live);
     closing.line(&drift_summary(&outcomes))?;
-    if latest.unread() && outcomes.iter().any(|outcome| outcome.state == DriftState::Unknown) {
+    if latest.unread() && outcomes.iter().any(|outcome| outcome.not_compared.is_some()) {
         closing.line(RELEASE_UNREAD)?;
     }
     finished(&outcomes, json, out)

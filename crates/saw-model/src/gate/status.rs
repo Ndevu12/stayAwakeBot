@@ -119,7 +119,12 @@ impl GuardStatus {
 
     /// Tell whether a pin of the gate, the action's or the scanner's, could not be compared with its latest release.
     pub fn not_compared(&self) -> bool {
-        [&self.fresh, &self.scanner].into_iter().flatten().any(|grade| grade.state == FreshnessState::Unknown)
+        self.why_not_compared().is_some()
+    }
+
+    /// Give why a pin of the gate could not be compared, none when each was.
+    pub fn why_not_compared(&self) -> Option<&str> {
+        [&self.fresh, &self.scanner].into_iter().flatten().find(|grade| grade.state == FreshnessState::Unknown).map(|grade| grade.detail.as_str())
     }
 
     /// Tell whether something known is wrong with the gate: not SHA-pinned, outdated, losing its findings or not required.

@@ -22,11 +22,22 @@ const SCANNER_REPO: &str = "stayAwakeBot";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LatestSawGuard {
     pub tag: Option<String>,
-    pub sha: Option<String>,
+    commit: OnceLock<String>,
     scanner: OnceLock<Option<String>>,
 }
 
 impl LatestSawGuard {
+    /// Give the commit the release's tag names, read again while no read has given it.
+    fn commit(&self, tag: &str, fetch: Fetch<'_>, token: Option<&str>) -> Option<&str> {
+        if self.commit.get().is_none() {
+            let read = ref_commit_sha(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, &format!("tags/{tag}"), token);
+            if let Some(commit) = read.filter(|commit| !commit.is_empty()) {
+                let _ = self.commit.set(commit);
+            }
+        }
+        self.commit.get().map(String::as_str)
+    }
+
     /// Give the latest saw version, read on first use.
     fn scanner_version(&self, fetch: Fetch<'_>, token: Option<&str>) -> Option<&str> {
         self.scanner.get_or_init(|| latest_scanner_version(fetch, token)).as_deref()
@@ -34,7 +45,7 @@ impl LatestSawGuard {
 
     /// Tell whether a release a gate was compared with could not be read.
     pub fn unread(&self) -> bool {
-        self.tag.is_none() || self.sha.is_none() || self.scanner.get().is_some_and(Option::is_none)
+        self.tag.is_none() || self.commit.get().is_none() || self.scanner.get().is_some_and(Option::is_none)
     }
 }
 
@@ -42,8 +53,9 @@ impl LatestSawGuard {
 pub fn latest_saw_guard(fetch: Fetch<'_>, token: Option<&str>) -> LatestSawGuard {
     let tag = latest_release(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, token).and_then(|release| release.get("tag_name")).filter(Value::is_truthy);
     let Some(tag) = tag.map(|tag| tag.display_text()) else { return LatestSawGuard::default() };
-    let sha = ref_commit_sha(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, &format!("tags/{tag}"), token);
-    LatestSawGuard { tag: Some(tag), sha, ..LatestSawGuard::default() }
+    let latest = LatestSawGuard { tag: Some(tag.clone()), ..LatestSawGuard::default() };
+    latest.commit(&tag, fetch, token);
+    latest
 }
 
 /// Grade a gate's action pin against the latest SAW Guard release, reading the release's commit
@@ -55,12 +67,11 @@ pub fn freshness(gate: &SawGuardRef, latest: &LatestSawGuard, fetch: Fetch<'_>, 
         (_, None) => Freshness::new(FreshnessState::Unknown, None, &format!("couldn't reach the {SAW_GUARD_NAME} releases API")),
         (Pin::Tag, Some(tag)) => graded(gate.action_ref == tag, tag, format!("pinned {}, latest release is {tag}", gate.action_ref)),
         (Pin::Sha, Some(tag)) => {
-            let sha = latest.sha.clone().or_else(|| ref_commit_sha(fetch, SAW_GUARD_OWNER, SAW_GUARD_REPO, &format!("tags/{tag}"), token));
-            let Some(sha) = sha.filter(|sha| !sha.is_empty()) else {
+            let Some(sha) = latest.commit(tag, fetch, token) else {
                 return Freshness::new(FreshnessState::Unknown, Some(tag), "couldn't resolve the latest release commit");
             };
-            let detail = format!("pinned {}\u{2026}, {tag} is {}\u{2026}", first_characters(&gate.action_ref, 12), first_characters(&sha, 12));
-            graded(lowercase_text(&gate.action_ref) == lowercase_text(&sha), tag, detail)
+            let detail = format!("pinned {}\u{2026}, {tag} is {}\u{2026}", first_characters(&gate.action_ref, 12), first_characters(sha, 12));
+            graded(lowercase_text(&gate.action_ref) == lowercase_text(sha), tag, detail)
         }
     }
 }
@@ -115,7 +126,7 @@ pub fn scanner_freshness(gate: &SawGuardRef, latest: &LatestSawGuard, fetch: Fet
         return Freshness::new(FreshnessState::Floating, latest, "no saw version pinned \u{2014} installs the latest at run time");
     };
     if !is_version(&pinned) {
-        return Freshness::new(FreshnessState::Unknown, latest, "the workflow's `version` is not a release number; write it in full, such as 0.21.0");
+        return Freshness::new(FreshnessState::Unknown, latest, "the workflow's `version` is not a release number; write it in full and without a `v`, such as 0.21.0");
     }
     match latest {
         None => Freshness::new(FreshnessState::Unknown, None, "couldn't reach the saw releases API"),

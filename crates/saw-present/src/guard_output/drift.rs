@@ -44,7 +44,8 @@ pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
             } else {
                 format!(" ({})", outcome.detail)
             };
-            colours.warn(&format!("{WARNING}  pin behind")) + &tail
+            let compared = outcome.not_compared.as_ref().map(|why| colours.dim(&format!(" \u{b7} not compared in full: {why}"))).unwrap_or_default();
+            colours.warn(&format!("{WARNING}  pin behind")) + &tail + &compared
         }
         DriftState::Fresh | DriftState::Floating => colours.ok(&format!("{OK} gated \u{b7} pin {}", outcome.state.as_str())) + &closed(),
         DriftState::NotSawGuard => {
@@ -86,7 +87,7 @@ pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
         (count(&|outcome| outcome.action == IssueAction::Opened), ", {} issue(s) opened"),
         (count(&|outcome| outcome.action == IssueAction::Closed), ", {} closed"),
         (count(&DriftOutcome::issue_left_undone), ", {} issue(s) not filed"),
-        (count(&|outcome| outcome.state == DriftState::Unknown), ", {} not compared with the latest release"),
+        (count(&|outcome| outcome.not_compared.is_some()), ", {} not compared with the latest release"),
         (count(&|outcome| outcome.state == DriftState::Error), ", {} errored"),
     ];
     let tail: String = parts.iter().filter(|(counted, _)| *counted > 0).map(|(counted, words)| words.replace("{}", &counted.to_string())).collect();
