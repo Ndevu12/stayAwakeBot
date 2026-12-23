@@ -134,6 +134,8 @@ reader, not the mechanism or the weakness it closed.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
 - A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
   longer as `clean`.
+- On the Rust build, `saw scan` names a lockfile that cannot be read, such as one with a merge conflict left in it, and tells you
+  to create it again. It no longer asks you to commit a lockfile that is already there.
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds
   the same repository there: a folder link changed while saw checks a command no longer makes git act
   on another repository and start its programs. Just before git starts, saw asks git again where the

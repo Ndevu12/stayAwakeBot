@@ -6,13 +6,11 @@ use saw_utils::toml::loads;
 
 use super::reading::{LockfileError, Pinned, listed_items, text_of};
 
-/// Read the name and version of each `[[package]]` table of a TOML lockfile. Takes its text. Returns
-/// them, none for text tomllib refuses with a ValueError, or the error main raises: another
-/// exception of tomllib's, or the TypeError of iterating a `package` value that cannot be iterated.
+/// Read the name and version of each `[[package]]` table of a TOML lockfile.
 pub(super) fn toml_packages(text: &str) -> Result<Vec<Pinned>, LockfileError> {
     let data = match loads(text) {
         Ok(data) => data,
-        Err(error) if error.is_value_error() => return Ok(Vec::new()),
+        Err(error) if error.is_value_error() => return Err(LockfileError::NotParsed),
         Err(error) => return Err(LockfileError::Toml(error)),
     };
     let mut pinned = Vec::new();
