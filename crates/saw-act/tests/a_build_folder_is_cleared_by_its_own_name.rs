@@ -13,7 +13,7 @@ fn a_folder_spelled_in_other_letters_stays_with_the_work_in_it() {
         fs::create_dir(root.join(folder)).unwrap();
         fs::write(root.join(folder).join("app.js"), "unsaved work\n").unwrap();
     }
-    let report = remove_confirmed(&root, &[], true, None).unwrap();
+    let report = remove_confirmed(&root, &[], true, &[]).unwrap();
     let mut left: Vec<String> = fs::read_dir(&root).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
     left.sort();
     assert_eq!((report.removed_builds, left), (vec!["dist".to_string()], vec!["Build".to_string(), "OUT".to_string()]));
