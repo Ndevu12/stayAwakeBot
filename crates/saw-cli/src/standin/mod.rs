@@ -20,7 +20,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 
 use saw_git::command_typing::git_reads::Git as Reads;
-use saw_git::command_typing::runs_directly::{decide, read_git_line, Decision};
+use saw_git::command_typing::runs_directly::{decide, folder_acted_on, read_git_line, Decision};
 use saw_git::command_typing::text_environment::environment_as_text;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_platform::env::environment_key;
@@ -118,9 +118,5 @@ fn environment() -> Result<HashMap<String, String>, String> {
 /// Name the folder the command acts on: the current folder, moved by each `git -C <path>` before
 /// the subcommand.
 fn target_repo(args: &[String]) -> PathBuf {
-    let mut folder = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    for path in read_git_line(args).folders.into_iter().filter(|path| !path.is_empty()) {
-        folder = folder.join(path);
-    }
-    folder
+    folder_acted_on(&env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), &read_git_line(args))
 }

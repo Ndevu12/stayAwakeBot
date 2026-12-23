@@ -3,14 +3,17 @@
 
 use std::path::Path;
 
-use saw_platform::env::environment_key;
+use saw_platform::env::{environment_key, Environment as ProcessEnvironment};
+use saw_platform::sandbox::Sandbox;
 
 use saw_git::command_typing::command_line::{configured_alias, read_command};
 use saw_git::command_typing::git_reads::Git;
-use saw_git::command_typing::runs_directly::{decide, Decision};
+use saw_git::command_typing::runs_directly::{decide, folder_acted_on, read_git_line, Decision};
 use saw_git::command_typing::typed_command::take_environment;
 use saw_git::command_typing::Environment;
 use saw_git::folder_guard::{guard, RunWith};
+
+use super::prepare::{checking_git, read_before_replay, Before, CHECK_DID_NOT_FINISH};
 
 /// Holds how saw reads one command line: whether it reads, its subcommand, its folder, whether it
 /// brings files and is checked, and the reason or the settings to run a git command with.
@@ -45,7 +48,12 @@ pub fn classify(repo: &str, tool: &str, args: &[String], environment: &Environme
     };
     if !reading.readable {
         answer.reason = Some(reading.reason);
-    } else if tool == "git" && !answer.checked {
+        return answer;
+    }
+    if tool == "git" && answer.checked {
+        answer_as_prepare_does(&mut answer, &folder_acted_on(folder, &read_git_line(args)), args, &environ, decided == Decision::CheckedForWhatItNames);
+    }
+    if tool == "git" && !answer.checked {
         match guard(folder, args, &environ, &left) {
             Ok(run_with) => answer.run_with = Some(run_with),
             Err(refusal) => {
@@ -55,6 +63,22 @@ pub fn classify(repo: &str, tool: &str, args: &[String], environment: &Environme
         }
     }
     answer
+}
+
+/// Answer a git command the stand-in sends to saw as `saw govern prepare` answers it before any
+/// replay: one it lets through runs as typed, one it asks about or cannot check gives the reason.
+fn answer_as_prepare_does(answer: &mut Classified, folder: &Path, args: &[String], environ: &Environment, brings_no_files: bool) {
+    let sandbox = Sandbox::new(ProcessEnvironment::from_variables(environ.iter().map(|(name, value)| (name.clone(), value.clone())).collect()));
+    let answered = checking_git(&sandbox).map_err(|_| CHECK_DID_NOT_FINISH).and_then(|git| read_before_replay(&git, folder, args, environ, brings_no_files));
+    match answered {
+        Ok((_, Some(Before::Passthrough(_)))) => {
+            answer.brings_files = false;
+            answer.checked = false;
+        }
+        Ok((_, Some(Before::Asks(reason) | Before::Unchecked(reason, _)))) => answer.reason = Some(reason),
+        Ok((_, None | Some(Before::ContinuesARebase))) => {}
+        Err(why) => answer.reason = Some(why.into()),
+    }
 }
 
 /// Spell a variable's name the way this system compares names.
