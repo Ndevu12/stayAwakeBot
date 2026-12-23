@@ -129,6 +129,8 @@ reader, not the mechanism or the weakness it closed.
   the fix branch too.
 - `saw fix` on the Rust build reports a link committed at `.saw/rollback` as `saw scan` does, and leaves what a repository
   commits there on the fix branch.
+- `saw fix amend` on the Rust build keeps your own file when a malware file it takes out has the same content, and names
+  every path and branch where that content is still kept.
 - On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
   folder holding only a text file clean, and `saw audit` reads the global install tree.
 - `saw fix --pr` on the Rust build pushes over SSH when GitHub refuses it over HTTPS. When neither works it gives

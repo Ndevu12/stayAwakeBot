@@ -10,7 +10,7 @@ macro_rules! causes {
         }
 
         impl Cause {
-            /// Every cause, in the order main declares them.
+            /// Every cause, in the order main declares them and then the ones of this build.
             pub const ALL: &[Cause] = &[$(Cause::$cause,)*];
 
             /// Name the cause in a record.
@@ -101,6 +101,7 @@ causes! {
     LargeFilesNotReadInFull => "large-files-not-read-in-full",
     PastCommitsReadInPart => "past-commits-read-in-part",
     SubmodulesNotRead => "submodules-not-read",
+    SameContentRemains => "same-content-remains",
 }
 
 impl Cause {

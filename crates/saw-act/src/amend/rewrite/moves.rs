@@ -8,7 +8,7 @@ use saw_git::working_tree::changes_in_the_way::changes_in_the_way;
 use saw_git::working_tree::prepared_move::StagedEntries;
 use saw_git::write::amend::{BranchHead, checkout_holding, is_dirty, point_branches};
 use saw_git::write::capture::capture_bundle;
-use saw_model::fix_report::amend_outcome::{BranchResult, Reason};
+use saw_model::fix_report::amend_outcome::{BranchResult, DETAIL_ROOM, Reason, names_that_fit};
 use saw_model::fix_report::cause::Cause;
 use saw_model::fix_report::questions::DeliveryQuestion;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -167,6 +167,9 @@ fn ready(plan: Plan<'_>, history: History<'_>, settled: SettledArrivals, rebuilt
     let found_at = payloads.confirmed.iter().chain(&history.decided).map(|(path, _)| path.with_surrogates_replaced()).collect();
     let mut leading_reasons = plan.arrival_reasons.clone();
     leading_reasons.extend(supply_refusals(&plan.rejected_supply));
+    if !rebuilt.copies_left.is_empty() {
+        leading_reasons.push(Reason::with(Cause::SameContentRemains, &names_that_fit(&rebuilt.copies_left, DETAIL_ROOM), ""));
+    }
     ReadyToDeliver {
         moved: parts.moved,
         deliverable: parts.heads,

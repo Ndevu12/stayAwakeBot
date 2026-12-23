@@ -4,11 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_git::history_tips::branches::listed_branch_refs;
+use saw_git::merge::Unread;
 use saw_model::fix_report::amend_outcome::{AmendOutcome, DETAIL_ROOM, names_that_fit};
 use saw_model::fix_report::cause::Cause;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::OlderWorkBlocked;
+use super::copies::{copies_left, malware_left};
 use super::past::History;
 use super::plan_state::{At, OwnedPathCheck, Plan, short};
 use super::rebuilt::Rebuilt;
@@ -82,6 +84,17 @@ pub fn verify_rewrite(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_
             return blocked(plan.refuse(display, Cause::PayloadStillReachable, &detail));
         }
         Some(_) => {}
+    }
+    match malware_left(at, plan, &post_view) {
+        Ok(left) if left.is_empty() => {}
+        Ok(left) => return blocked(plan.refuse(display, Cause::PayloadStillReachable, &names_that_fit(&left, DETAIL_ROOM))),
+        Err(Unread(what)) => unconfirmed.push(what),
+    }
+    let set_aside = rebuilt.checked.heads.iter().filter(|(name, _, _)| rebuilt.isolated.iter().any(|branch| branch.name == *name)).map(|(name, tip, _)| (name.clone(), tip.clone()));
+    let every_branch: Vec<(String, String)> = post_view.iter().cloned().chain(set_aside).collect();
+    match copies_left(at, plan, history, &every_branch) {
+        Ok(left) => rebuilt.copies_left = left,
+        Err(Unread(what)) => unconfirmed.push(what),
     }
     let mut again = HistoryPayloads::default();
     let new_tips: Vec<String> = rewritten.iter().map(|(_, tip)| tip.clone()).collect();
