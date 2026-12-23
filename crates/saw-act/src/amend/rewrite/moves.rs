@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use saw_git::working_tree::changes_in_the_way::changes_in_the_way;
-use saw_git::working_tree::prepared_move::StagedEntries;
+use saw_git::working_tree::prepared_move::HeldBefore;
 use saw_git::write::amend::{BranchHead, checkout_holding, is_dirty, point_branches};
 use saw_git::write::capture::capture_bundle;
 use saw_model::fix_report::amend_outcome::{BranchResult, DETAIL_ROOM, Reason, names_that_fit};
@@ -44,7 +44,7 @@ pub struct ReadyToDeliver {
     /// How many delivered commits name their author another way than the original does.
     pub authors_changed: usize,
     pub keep: BTreeMap<String, BTreeSet<Vec<u8>>>,
-    pub staging: BTreeMap<String, StagedEntries>,
+    pub held_before: BTreeMap<String, HeldBefore>,
     pub captured: Option<PathBuf>,
     /// The objects whose reach after delivery is reported: the payload, the versions taken out and those other refs held.
     pub reported_oids: BTreeSet<String>,
@@ -122,14 +122,14 @@ pub fn move_branches(at: &At<'_, '_, '_>, mut plan: Plan<'_>, history: History<'
         }
     }
     let heads: Vec<BranchHead> = rebuilt.deliverable.iter().map(|(name, tip, expected)| BranchHead { name: name.clone(), replayed_tip: tip.clone(), expected: expected.clone() }).collect();
-    let mut staging = BTreeMap::new();
+    let mut held_before = BTreeMap::new();
     let recovery = captured.path.as_ref().map(|path| path.display().to_string()).unwrap_or_default();
-    let moved = match point_branches(run.git, run.scratch, run.repo, &heads, &rebuilt.new_tips, &keep, Some(&mut staging)) {
+    let moved = match point_branches(run.git, run.scratch, run.repo, &heads, &rebuilt.new_tips, &keep, Some(&mut held_before)) {
         Err(unwound) => return Rewritten::Refused(plan.refusal(display, Reason::with(Cause::LeftPartWay, &unwound.unrestored.join(", "), ""), &recovery, Vec::new())),
         Ok(None) => return Rewritten::Refused(plan.refuse(display, Cause::ReplayFailed, &heads.iter().map(|head| head.name.as_str()).collect::<Vec<_>>().join(", "))),
         Ok(Some(moved)) => moved,
     };
-    Rewritten::Ready(Box::new(ready(plan, history, settled, rebuilt, ReadyParts { moved, heads, keep, staging, captured: captured.path })))
+    Rewritten::Ready(Box::new(ready(plan, history, settled, rebuilt, ReadyParts { moved, heads, keep, held_before, captured: captured.path })))
 }
 
 /// The local results `ready` gathers besides the plan.
@@ -137,7 +137,7 @@ struct ReadyParts {
     moved: BTreeMap<String, String>,
     heads: Vec<BranchHead>,
     keep: BTreeMap<String, BTreeSet<Vec<u8>>>,
-    staging: BTreeMap<String, StagedEntries>,
+    held_before: BTreeMap<String, HeldBefore>,
     captured: Option<PathBuf>,
 }
 
@@ -184,7 +184,7 @@ fn ready(plan: Plan<'_>, history: History<'_>, settled: SettledArrivals, rebuilt
         signature_owed_but_unavailable: rebuilt.checked.signing.signature_owed_but_unavailable(),
         authors_changed: rebuilt.author_changed.intersection(&rebuilt.delivered_reach).count(),
         keep: parts.keep,
-        staging: parts.staging,
+        held_before: parts.held_before,
         captured: parts.captured,
         reported_oids,
         arrived_oids: rebuilt.checked.arrived_oids,

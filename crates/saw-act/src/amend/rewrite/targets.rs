@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use saw_git::merge::Unread;
+use saw_git::working_tree::left_out::marked_as_left_out;
 use saw_git::write::amend::is_dirty;
 use saw_model::fix_report::amend_outcome::AmendOutcome;
 use saw_model::fix_report::cause::Cause;
@@ -29,7 +30,7 @@ pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, scan: &FolderScan, plan: &mut Plan<
     }
     found.merges_left_unchecked = scan.merges_left_unchecked.clone();
     let mut scan = scan.clone();
-    if is_dirty(run.git, run.scratch, run.repo) {
+    if folder_differs_from_head(at) {
         match committed_scan(at.objects, run.repo, run.committed) {
             Some(committed) if !committed.error_besides_unchecked_merges() => add_file_findings(&mut scan, &committed),
             _ => return Some(plan.refuse(display, Cause::ScanDidNotFinish, "")),
@@ -67,6 +68,12 @@ pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, scan: &FolderScan, plan: &mut Plan<
     brought_by_each(at.objects, &commits, &mut plan.brought);
     plan.scan_findings = scan.findings;
     None
+}
+
+/// Tell whether the folder may hold something else than HEAD records: changes, or files left out of it.
+fn folder_differs_from_head(at: &At<'_, '_, '_>) -> bool {
+    let run = at.run;
+    marked_as_left_out(run.git, run.repo).is_none_or(|marked| !marked.is_empty()) || is_dirty(run.git, run.scratch, run.repo)
 }
 
 /// List each path's holders.
