@@ -53,6 +53,6 @@ pub fn bases_for(branches: &[String], exists: impl Fn(&str) -> bool) -> (Vec<Opt
         return (vec![None], Vec::new());
     }
     let missing: Vec<String> =
-        branches.iter().filter(|name| !(exists(&format!("refs/heads/{name}")) || exists(&format!("origin/{name}")))).cloned().collect();
+        branches.iter().filter(|name| !(exists(&format!("refs/heads/{name}")) || exists(&format!("refs/remotes/origin/{name}")))).cloned().collect();
     (branches.iter().filter(|name| !missing.contains(name)).cloned().map(Some).collect(), missing)
 }

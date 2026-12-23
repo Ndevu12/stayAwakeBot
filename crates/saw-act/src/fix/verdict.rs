@@ -68,6 +68,8 @@ pub struct BaseFix {
     pub state: BaseState,
     pub summary: String,
     pub base: String,
+    /// Whether the base is the copy an earlier fetch left, one asked for now having failed.
+    pub base_not_fetched: bool,
     pub branch: String,
     pub pull_request: Option<i64>,
     pub published: bool,
@@ -88,6 +90,7 @@ impl BaseFix {
             state,
             summary: summary.to_string(),
             base: String::new(),
+            base_not_fetched: false,
             branch: String::new(),
             pull_request: None,
             published: false,
@@ -219,6 +222,7 @@ impl FixVerdict {
             || self.arrivals.undecided()
             || !self.kept_packages.is_empty()
             || !self.base_fix.state.settled()
+            || self.base_fix.base_not_fetched
         {
             return Grade::NeedsReview;
         }

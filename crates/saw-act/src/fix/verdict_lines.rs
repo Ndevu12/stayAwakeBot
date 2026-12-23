@@ -2,7 +2,7 @@
 
 use saw_model::scan_report::dependency_actions::plain_lines;
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::safe_text::plain;
+use saw_utils::safe_text::{PLAIN_LIMIT, code, plain};
 
 use super::verdict::{Arrivals, BaseFix, BaseState, Checkout, CheckoutDetail, FixVerdict, History, HistoryHold, HoldPlace, Remedy};
 
@@ -177,6 +177,12 @@ pub(super) fn arrival_lines(found: &Arrivals, detail: bool) -> Vec<String> {
     lines
 }
 
+/// Say that a fix starts from an earlier fetch of its base, None when the base was fetched.
+pub(super) fn base_not_fetched_line(fix: &BaseFix) -> Option<String> {
+    let base = code(&SurrogateText::from(fix.base.as_str()), PLAIN_LIMIT);
+    fix.base_not_fetched.then(|| format!("couldn't fetch {base} from origin, and commits pushed there since your last fetch are not in this run — check your connection and your sign-in, then run this again"))
+}
+
 /// Say that the history check did not reach every merge commit.
 pub(super) fn unchecked_merges_line(history: &History) -> String {
     format!("{}, so your history is not called clean", shown(&history.merges_left_unchecked, 200))
@@ -190,7 +196,9 @@ fn left_out_line(fix: &BaseFix) -> String {
 
 /// Render the operator's account of one repository's run, naming paths when asked.
 pub fn render_fix_verdict(verdict: &FixVerdict, detail: bool) -> String {
-    let mut lines = vec![verdict.base_fix.summary.clone(), format!("{INDENT}{}", checkout_line(verdict, detail))];
+    let mut lines = vec![verdict.base_fix.summary.clone()];
+    lines.extend(base_not_fetched_line(&verdict.base_fix).map(|line| format!("{INDENT}{line}")));
+    lines.push(format!("{INDENT}{}", checkout_line(verdict, detail)));
     lines.extend(verdict.checkout_detail.notes.iter().map(|note| format!("{INDENT}{}", shown(note, 300))));
     if !verdict.history.holds.is_empty() {
         if verdict.checkout != Checkout::Cleaned {

@@ -4,7 +4,7 @@ use saw_model::scan_report::dependency_actions::plain_lines;
 use serde_json::{Value as Json, json};
 
 use super::verdict::{BaseState, Checkout, FixVerdict};
-use super::verdict_lines::{KEPT_PACKAGES_SHOWN, arrival_lines, checkout_sentence, hold_line, shown, taken_out_lines, unchecked_merges_line};
+use super::verdict_lines::{KEPT_PACKAGES_SHOWN, arrival_lines, base_not_fetched_line, checkout_sentence, hold_line, shown, taken_out_lines, unchecked_merges_line};
 use crate::remediation::preserve::Preserved;
 
 /// The uncommitted work a run saved or could not save, None when there was nothing to save.
@@ -18,7 +18,7 @@ fn uncommitted(saved: &Preserved) -> Option<Json> {
 
 /// The sentences the record leaves for the operator.
 fn left_for_review(verdict: &FixVerdict) -> Vec<String> {
-    let mut items: Vec<String> = Vec::new();
+    let mut items: Vec<String> = base_not_fetched_line(&verdict.base_fix).into_iter().collect();
     if matches!(verdict.checkout, Checkout::Unread | Checkout::NotClean) {
         items.push(checkout_sentence(verdict.checkout, &verdict.checkout_detail, false, false));
     }
