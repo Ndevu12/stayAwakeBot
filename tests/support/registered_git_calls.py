@@ -316,6 +316,13 @@ LAST_SHARED_DIFF_OPTION = "--no-ext-diff"
 MORE_DIFF_OPTIONS = ("--submodule=short",)
 
 
+WHERE_A_REMOTE_GOES = [
+    ["for-each-ref", "--format=%(push:remotename)", "--", "refs/heads/needle"],
+    ["for-each-ref", "--format=%(upstream:remotename)", "--", "refs/heads/needle"],
+    ["remote", "get-url", "--push", "--all", "--", "needle"],
+    ["ls-remote", "--get-url", "--", "needle"],
+]
+
 def made_by_main() -> dict[str, list[list[str]]]:
     """Return the registered calls main also makes, by context."""
     return {context: [args for args in calls if args not in REBUILD_ONLY.get(context, [])] for context, calls in REGISTERED.items()}
@@ -335,6 +342,10 @@ def hardened_in_the_rebuild(context: str, argv: list[str]) -> list[str]:
             written += MORE_DIFF_OPTIONS
     return written
 
+
+def reads_the_operators_settings_in_the_rebuild(context: str, args: list[str]) -> bool:
+    """Return whether the rebuild gives a call the operator's settings files with saw's own, where main gives saw's alone."""
+    return context == "UNTRUSTED" and list(args) in WHERE_A_REMOTE_GOES
 
 def refused_in_the_rebuild(context: str, args: list[str]) -> str | None:
     """Return the rebuild's refusal of a git command that is not one of its calls, or None."""
