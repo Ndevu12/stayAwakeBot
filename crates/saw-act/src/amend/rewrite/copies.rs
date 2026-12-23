@@ -1,4 +1,4 @@
-//! The other paths that hold the content of a file taken out: which are the operator's own, and where any is left.
+//! The other paths that hold the content of a file taken out or repaired: which are the operator's own, and where any is left.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -84,9 +84,22 @@ pub fn malware_left(at: &At<'_, '_, '_>, plan: &Plan<'_>, branches: &[(String, S
     Ok(left.map(|(_, _, named)| named).collect())
 }
 
-/// Name each path, and a branch that has it, where the branches still hold the content of a file taken out.
-pub fn copies_left(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_>, branches: &[(String, String)]) -> Result<Vec<String>, Unread> {
-    let mut taken: BTreeSet<&String> = plan.removals.blobs.values().chain(history.payloads.take_out.keys().map(|(_, oid)| oid)).chain(plan.shared_contents.keys()).collect();
+/// Pick the contents of repaired files that the branches still hold only at other paths, at none of which saw confirms them.
+pub fn held_elsewhere_only(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_>, held: BTreeSet<&String>, branches: &[(String, String)]) -> Result<BTreeSet<String>, Unread> {
+    let planned: BTreeSet<SurrogateText> = plan.every_planned_path().into_iter().chain(history.payloads.take_out.keys().map(|(path, _)| path.clone())).collect();
+    let files: BTreeSet<&String> = held.into_iter().filter(|oid| at.objects.blob_bytes(oid).is_some()).collect();
+    let mut elsewhere: BTreeMap<String, bool> = BTreeMap::new();
+    for (oid, path, _) in places_of(at, files, branches)? {
+        let content = at.objects.blob_bytes(&oid).ok_or_else(|| Unread(every_copy(&path)))?;
+        let malware = planned.contains(&path) || at.run.placing.judge.confirms(&content, &path.with_surrogates_replaced(), false).is_some();
+        *elsewhere.entry(oid).or_insert(true) &= !malware;
+    }
+    Ok(elsewhere.into_iter().filter(|(_, only)| *only).map(|(oid, _)| oid).collect())
+}
+
+/// Name each path, and a branch that has it, where the branches still hold the content of a file taken out or repaired.
+pub fn copies_left(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_>, repaired: &BTreeSet<String>, branches: &[(String, String)]) -> Result<Vec<String>, Unread> {
+    let mut taken: BTreeSet<&String> = plan.removals.blobs.values().chain(history.payloads.take_out.keys().map(|(_, oid)| oid)).chain(plan.shared_contents.keys()).chain(repaired).collect();
     if taken.is_empty() {
         return Ok(Vec::new());
     }

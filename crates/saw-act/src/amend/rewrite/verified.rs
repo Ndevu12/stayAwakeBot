@@ -10,7 +10,7 @@ use saw_model::fix_report::cause::Cause;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::OlderWorkBlocked;
-use super::copies::{copies_left, malware_left};
+use super::copies::{copies_left, held_elsewhere_only, malware_left};
 use super::past::History;
 use super::plan_state::{At, OwnedPathCheck, Plan, short};
 use super::rebuilt::Rebuilt;
@@ -63,7 +63,9 @@ pub fn verify_rewrite(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_
     }
     let post_tips: Vec<String> = post_view.iter().map(|(_, tip)| tip.clone()).collect();
     let reached = at.objects.objects_reached(&post_tips, &[]);
-    let malicious = &rebuilt.checked.malicious_oids;
+    let held: BTreeSet<&String> = reached.iter().flat_map(|reached| rebuilt.checked.malicious_oids.iter().filter(|oid| reached.contains(*oid))).collect();
+    let elsewhere = held_elsewhere_only(at, plan, history, held, &post_view).unwrap_or_default();
+    let malicious = &rebuilt.checked.malicious_oids.difference(&elsewhere).cloned().collect::<BTreeSet<String>>();
     match &reached {
         None => unconfirmed.push("every branch".into()),
         Some(reached) if reached.iter().any(|oid| malicious.contains(oid)) => {
@@ -92,7 +94,7 @@ pub fn verify_rewrite(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_
     }
     let set_aside = rebuilt.checked.heads.iter().filter(|(name, _, _)| rebuilt.isolated.iter().any(|branch| branch.name == *name)).map(|(name, tip, _)| (name.clone(), tip.clone()));
     let every_branch: Vec<(String, String)> = post_view.iter().cloned().chain(set_aside).collect();
-    match copies_left(at, plan, history, &every_branch) {
+    match copies_left(at, plan, history, &elsewhere, &every_branch) {
         Ok(left) => rebuilt.copies_left = left,
         Err(Unread(what)) => unconfirmed.push(what),
     }
