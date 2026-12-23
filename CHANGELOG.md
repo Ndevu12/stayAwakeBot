@@ -211,6 +211,10 @@ reader, not the mechanism or the weakness it closed.
   `rebase.backend`, `merge.log`, `merge.renames` and `merge.directoryRenames`. A rebase leaves a
   branch another worktree has checked out where it is, as git does, and any other governed command
   that would move such a branch asks you first.
+- Under governed git, `git bundle verify`, `git bundle list-heads` and a `git archive` that writes to
+  the output now run without a terminal, as other commands that bring no files do. `saw govern
+  classify` answers each command as the stand-in decides it, and gives the reason for one it cannot
+  check, such as `git worktree add` or `git bundle create`.
 
 ## [0.20.0] - 2026-12-07
 
