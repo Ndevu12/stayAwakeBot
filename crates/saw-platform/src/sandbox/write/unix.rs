@@ -7,6 +7,7 @@ use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use crate::sandbox::write::{Mode, WriteError};
 
@@ -402,6 +403,19 @@ impl Folder {
         Ok(false)
     }
 
+    /// Give how long ago a regular file of this folder last changed, none for anything else.
+    pub fn file_unchanged_for(&self, name: &OsStr) -> Option<Duration> {
+        self.open_regular_file(name).ok()?.metadata().ok()?.modified().ok()?.elapsed().ok()
+    }
+
+    /// Remove a file or link of this folder, never a folder.
+    #[allow(unsafe_code)]
+    pub fn remove_file(&self, entry: &OsStr) -> io::Result<()> {
+        let name = c_name(entry)?;
+        // SAFETY: the name is NUL-terminated and the folder is open.
+        checked(unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), 0) }).map(|_| ())
+    }
+
     /// Remove an entry of this folder, and everything under it when it is a folder. Takes the
     /// entry. Returns nothing, or why it was not removed.
     #[allow(unsafe_code)]
@@ -416,8 +430,7 @@ impl Folder {
             // SAFETY: the name is NUL-terminated and the folder is open.
             return checked(unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), libc::AT_REMOVEDIR) }).map(|_| ());
         }
-        // SAFETY: the name is NUL-terminated and the folder is open.
-        checked(unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), 0) }).map(|_| ())
+        self.remove_file(entry)
     }
 }
 

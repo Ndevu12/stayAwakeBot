@@ -36,7 +36,8 @@ pub struct StagedEcosystem {
     records: StagedFile,
 }
 
-const ABANDONED_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
+/// How old a staged file is before a later update takes it for one that ended.
+pub(super) const ABANDONED_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// List the ecosystems the database can hold, by package type. Returns them in main's order.
 pub fn supported_ecosystems() -> Vec<&'static str> {
@@ -75,7 +76,7 @@ pub fn stage_ecosystem(ecosystem: &str, cache_dir: &Path, source: &dyn ExportSou
     };
     let folder = cache_dir.join("records");
     make_folder(&folder, None).map_err(|error| written(&error))?;
-    remove_abandoned(&folder, ABANDONED_AFTER);
+    remove_abandoned(&folder, "jsonl", ABANDONED_AFTER);
     let mut records = downloaded_records(bucket, source)?;
     records.sort_by_cached_key(|record| (record.id.code_points(), record.affected.first().map(|entry| entry.name.code_points()).unwrap_or_default()));
     let mut hasher = Sha256::new();

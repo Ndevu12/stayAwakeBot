@@ -11,6 +11,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use entries::{ENTRY_ITSELF, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_WRITE_ATTRIBUTES, HOLD_A_FOLDER, OTHERS_MAY_READ_AND_WRITE};
 use crate::sandbox::write::{Mode, WriteError};
@@ -202,6 +203,17 @@ impl Folder {
     /// entry, the folder and the name. Returns whether it was a folder, or why it was not copied.
     pub fn copy_into(&self, entry: &OsStr, folder: &Folder, name: &OsStr) -> io::Result<bool> {
         copy_path(&self.child(entry)?, &folder.child(name)?)
+    }
+
+    /// Give how long ago a regular file of this folder last changed, none for anything else.
+    pub fn file_unchanged_for(&self, name: &OsStr) -> Option<Duration> {
+        let found = fs::symlink_metadata(self.child(name).ok()?).ok()?;
+        if found.is_file() { found.modified().ok()?.elapsed().ok() } else { None }
+    }
+
+    /// Remove a file or link of this folder, never a folder.
+    pub fn remove_file(&self, entry: &OsStr) -> io::Result<()> {
+        fs::remove_file(self.child(entry)?)
     }
 
     /// Remove an entry of this folder, and everything under it when it is a folder. Takes the

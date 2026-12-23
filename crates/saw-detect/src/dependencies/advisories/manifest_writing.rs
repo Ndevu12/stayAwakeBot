@@ -8,10 +8,10 @@ use std::path::Path;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use saw_platform::sandbox::write::{AtALink, Mode, StagedFile, make_folder, staged_with};
+use saw_platform::sandbox::write::{AtALink, Mode, StagedFile, make_folder, remove_abandoned, staged_with};
 use saw_utils::json::writing::{Style, to_string};
 
-use super::database::{EcosystemUpdate, written};
+use super::database::{ABANDONED_AFTER, EcosystemUpdate, written};
 use super::iso_time::Now;
 use super::manifest::{FILTER, SCHEMA};
 use super::raised::Raised;
@@ -51,6 +51,7 @@ pub fn snapshot_digest(ecosystems: &BTreeMap<String, ManifestEntry>) -> String {
 /// Stage the manifest of a database folder, a later update of an ecosystem replacing an earlier one.
 pub fn staged_manifest<'u>(cache_dir: &Path, updates: impl Iterator<Item = &'u EcosystemUpdate>, now: &Now) -> Result<(Manifest, StagedFile), Raised> {
     make_folder(cache_dir, None).map_err(|error| written(&error))?;
+    remove_abandoned(cache_dir, "json", ABANDONED_AFTER);
     let ecosystems: BTreeMap<String, ManifestEntry> = updates.map(|update| (update.ecosystem.clone(), update.entry.clone())).collect();
     let manifest = Manifest { snapshot: snapshot_digest(&ecosystems), generated_at: now_iso(now), filter: FILTER, schema: SCHEMA, ecosystems };
     let text = to_string(&manifest, Style::INDENTED).map_err(|error| Raised::new("TypeError", error.to_string()))?;

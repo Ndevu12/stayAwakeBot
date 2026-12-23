@@ -84,14 +84,34 @@ fn only_old_contents_never_put_in_place_are_cleared() {
     let root = sandbox.folder("work").unwrap();
     let day = Duration::from_secs(24 * 60 * 60);
     let (abandoned, recent) = (".saw-0123456789abcdef.jsonl", ".saw-fedcba9876543210.jsonl");
-    for name in [abandoned, recent, ".saw-notes.jsonl", "npm.jsonl"] {
+    let own = [".saw-0123456789ABCDEF.jsonl", ".saw-0123456789abcdef.my notes.jsonl", ".saw-0123456789abcdef.txt", ".saw-notes.jsonl", "npm.jsonl"];
+    for name in [abandoned, recent].into_iter().chain(own) {
         fs::write(root.join(name), b"x").unwrap();
         if name != recent {
             fs::File::options().write(true).open(root.join(name)).unwrap().set_modified(SystemTime::now() - 2 * day).unwrap();
         }
     }
-    remove_abandoned(&root, day);
-    assert_eq!(names_in(&root), [recent, ".saw-notes.jsonl", "npm.jsonl"]);
+    let mut kept: Vec<&str> = own.into_iter().chain([recent]).collect();
+    kept.sort_unstable();
+    let folder_named_like_one = root.join(".saw-00000000000000aa.jsonl");
+    remove_abandoned(&root, "jsonl", day);
+    assert_eq!(names_in(&root), kept);
+    fs::create_dir(&folder_named_like_one).unwrap();
+    remove_abandoned(&root, "jsonl", Duration::ZERO);
+    assert!(folder_named_like_one.is_dir() && !root.join(recent).exists());
+}
+
+#[test]
+fn a_dropped_staged_file_leaves_a_folder_at_its_name() {
+    let sandbox = Isolated::new("staged-folder").unwrap();
+    let root = sandbox.folder("work").unwrap();
+    let staged = staged_with(&root.join("records.jsonl"), Mode::AsAPlainWrite, AtALink::Refuse, |_| Ok(())).unwrap();
+    let at = root.join(&names_in(&root)[0]);
+    fs::remove_file(&at).unwrap();
+    fs::create_dir(&at).unwrap();
+    fs::write(at.join("mine.txt"), b"x").unwrap();
+    drop(staged);
+    assert!(at.join("mine.txt").exists());
 }
 
 #[test]

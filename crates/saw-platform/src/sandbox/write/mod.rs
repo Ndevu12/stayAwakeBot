@@ -9,7 +9,7 @@ mod windows;
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs::{self, File};
+use std::fs::File;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::{self, Write};
 use std::path::Path;
@@ -85,10 +85,10 @@ fn staging_name(target: &Path) -> String {
     format!("{STAGING_PREFIX}{:016x}{suffix}", hasher.finish())
 }
 
-fn is_a_staging_name(name: &str) -> bool {
-    let Some(rest) = name.strip_prefix(STAGING_PREFIX) else { return false };
-    let drawn = rest.split_once('.').map_or(rest, |(drawn, _)| drawn);
-    drawn.len() == 16 && drawn.bytes().all(|byte| byte.is_ascii_hexdigit())
+/// Tell whether a name is one a file with an extension is staged under.
+fn is_a_staging_name(name: &str, extension: &str) -> bool {
+    let drawn = name.strip_prefix(STAGING_PREFIX).and_then(|rest| rest.strip_suffix(extension)?.strip_suffix('.'));
+    drawn.is_some_and(|drawn| drawn.len() == 16 && drawn.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
 }
 
 /// A file's new contents, written beside it and not yet in place. Dropped, they are removed.
@@ -112,7 +112,7 @@ impl StagedFile {
 impl Drop for StagedFile {
     fn drop(&mut self) {
         if !self.in_place {
-            let _ = self.folder.remove(&self.staged);
+            let _ = self.folder.remove_file(&self.staged);
         }
     }
 }
@@ -128,12 +128,13 @@ where
     Ok(StagedFile { folder, staged, name, in_place: false })
 }
 
-/// Remove the contents that ended runs wrote in a folder and never put in place, once they are older than an age.
-pub fn remove_abandoned(folder: &Path, age: Duration) {
-    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let left_long_ago = || entry.metadata().and_then(|found| Ok(found.is_file() && found.modified()?.elapsed().is_ok_and(|since| since > age)));
-        if entry.file_name().to_str().is_some_and(is_a_staging_name) && left_long_ago().unwrap_or(false) {
-            let _ = fs::remove_file(entry.path());
+/// Remove the files with an extension that ended runs staged in a folder and never put in place, once older than an age.
+pub fn remove_abandoned(folder: &Path, extension: &str, age: Duration) {
+    let Ok(folder) = open_folder(folder, false, 0o777) else { return };
+    for name in folder.names().unwrap_or_default() {
+        let staged = name.to_str().is_some_and(|name| is_a_staging_name(name, extension));
+        if staged && folder.file_unchanged_for(&name).is_some_and(|since| since > age) {
+            let _ = folder.remove_file(&name);
         }
     }
 }
