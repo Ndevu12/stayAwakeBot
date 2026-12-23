@@ -2,6 +2,7 @@
 //! each runs.
 
 use super::*;
+use crate::setting_keys::as_git_reads_it;
 
 impl<'a> Surface<'a> {
     /// Collect what one repository runs in every view of it, giving the git directory of every
@@ -91,6 +92,12 @@ impl<'a> Surface<'a> {
             }
             if let Some(rule) = rule_for(&entry.key) {
                 self.commands.push(Found { rule, key: entry.key.clone() });
+            }
+        }
+        for key in answer.iter().flat_map(|reported| &reported.keys) {
+            let already_found = self.commands.iter().any(|found| as_git_reads_it(&found.key) == as_git_reads_it(key));
+            if let (Some(rule), false) = (rule_for(key), already_found) {
+                self.commands.push(Found { rule, key: key.clone() });
             }
         }
         collected.files.extend(identity_of.values().cloned());

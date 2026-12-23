@@ -93,12 +93,14 @@ pub struct DriftOutcome {
     pub issue: Option<IssueNumber>,
     /// Why a pin was not compared with its latest release, none when each was.
     pub not_compared: Option<String>,
+    /// What could not be read beside a gate that was graded, and why.
+    pub unread: Option<String>,
 }
 
 impl DriftOutcome {
     /// An outcome that touched no issue.
     pub fn untouched(target: &str, state: DriftState, detail: &str) -> DriftOutcome {
-        DriftOutcome { target: target.to_string(), state, action: IssueAction::None, detail: detail.to_string(), issue: None, not_compared: None }
+        DriftOutcome { target: target.to_string(), state, action: IssueAction::None, detail: detail.to_string(), issue: None, not_compared: None, unread: None }
     }
 
     /// Describe the outcome for `saw guard drift --json`.
@@ -108,7 +110,7 @@ impl DriftOutcome {
             state: self.state.as_str().to_string(),
             issue_action: self.action.as_str().to_string(),
             issue: self.issue.as_ref().map(|issue| issue.json.clone()),
-            detail: self.detail.clone(),
+            detail: [Some(self.detail.clone()), self.unread.clone()].into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" "),
         }
     }
 
@@ -124,6 +126,6 @@ impl DriftOutcome {
 
     /// Tell whether the repository could not be checked in full or its issue could not be changed.
     pub fn incomplete(&self) -> bool {
-        matches!(self.state, DriftState::Error | DriftState::Unknown) || self.not_compared.is_some() || self.issue_left_undone()
+        matches!(self.state, DriftState::Error | DriftState::Unknown) || self.not_compared.is_some() || self.unread.is_some() || self.issue_left_undone()
     }
 }

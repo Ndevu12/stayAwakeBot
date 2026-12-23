@@ -9,6 +9,7 @@ use saw_utils::posix_paths::PurePosixPath;
 use crate::dependencies::installed::InstalledPackage;
 use crate::dependencies::resolvers::{ResolveError, Resolver};
 use crate::matchers::Target;
+use crate::matchers::dependency_audit::lockfiles_not_parsed::note_not_parsed;
 
 /// A folder relative to the scanned folder, as code points.
 type Folder = Vec<u32>;
@@ -29,7 +30,9 @@ impl Lockfiles {
     pub(super) fn read(resolvers: &[&dyn Resolver], ecosystem: &str, target: &dyn Target) -> Result<Lockfiles, ResolveError> {
         let mut lockfiles = Lockfiles::default();
         for resolver in resolvers.iter().filter(|resolver| resolver.ecosystem() == ecosystem) {
-            for dependency in resolver.resolve(target)? {
+            let resolved = resolver.resolve(target)?;
+            note_not_parsed(target, &resolved.not_parsed);
+            for dependency in resolved.dependencies {
                 let versions = lockfiles.listed.entry(folder_of(dependency.source_path.exact())).or_default().entry(dependency.purl.name).or_default();
                 versions.insert(dependency.purl.version);
             }

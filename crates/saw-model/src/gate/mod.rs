@@ -4,4 +4,4 @@ pub mod drift;
 pub mod status;
 
 pub use drift::{DriftOutcome, DriftState, IssueAction, IssueNumber};
-pub use status::{FoundGate, Freshness, FreshnessState, GateConfig, GuardStatus, Mechanism, Pin};
+pub use status::{FoundGate, Freshness, FreshnessState, GateConfig, GuardStatus, Mechanism, Pin, RequirementUnread, UnreadFile};
