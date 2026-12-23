@@ -6,75 +6,23 @@
 #[allow(dead_code)]
 mod support {
     pub mod clean_trees_shelf;
+    pub mod judged_scans;
     pub mod real_repositories;
 }
 
 use std::fs;
-use std::path::Path;
-use std::sync::Arc;
 
 use saw_engine::judge::Judgement;
 use saw_engine::ledger::clean_trees::TreesRecord;
-use saw_engine::planner::{HeldApart, PlannedTarget};
-use saw_engine::policy::{PolicyRequest, Switches, resolve};
-use saw_engine::scan::{LocalRun, ScanSession};
+use saw_engine::planner::PlannedTarget;
+use saw_engine::policy::Switches;
 use saw_model::judgement::{GapKind, Outcome};
-use saw_platform::deadline::Deadline;
-use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Isolated;
-use saw_utils::local_time::Now;
 use support::clean_trees_shelf::Shelf;
+use support::judged_scans::{judged_under, loader_line, repository, scanned, scanned_with};
 use support::real_repositories::{committed, git};
 
-/// 2026-12-15T12:00:00Z.
-const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_seconds: 0 };
 const LEFT_OUT_NOTE: &str = "Folders the `exclude_dirs` setting leaves out were not scanned.";
-
-/// Auditors none of which is installed.
-struct NoneInstalled;
-
-impl AuditorPrograms for NoneInstalled {
-    fn installed(&self, _name: &str) -> bool {
-        false
-    }
-
-    fn inside(&self, _name: &str, _folder: &Path) -> bool {
-        false
-    }
-
-    fn printed(&self, _argv: &[String], _folder: &Path) -> Option<Vec<u8>> {
-        None
-    }
-}
-
-/// Build the inert loader sample saw confirms, from its pieces, like the suite's samples.
-fn loader_line() -> String {
-    ["glo", "bal['!']='inert';", "var _$_", "1e42= 'inert';", "func", "tion s", "fL(w){return w}; var x =s",
-     "fL(\"inert\"); ", "glo", "bal[_$_", "1e42[0]]= req", "uire;", "String.from", "CharCode(127);"]
-        .concat()
-}
-
-/// Scan the target planned for a session's run under a config, giving the judgement.
-fn judged_under(isolated: &Isolated, config: &str, switches: Switches, planned: &dyn Fn(&LocalRun<'_>) -> PlannedTarget) -> Judgement {
-    let config = isolated.file("saw.yml", config.as_bytes()).unwrap();
-    let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: isolated.root(), acts_on: "the folder", switches };
-    let policy = resolve(&request).policy.unwrap();
-    let session = ScanSession::open(isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
-    let run = session.local_run(&policy, false);
-    run.judged(&planned(&run), &"target".into())
-}
-
-/// Scan a folder under a config, or its changes after a commit, giving the judgement.
-fn scanned_with(isolated: &Isolated, folder: &Path, config: &str, switches: Switches, since: Option<(&str, &[&str])>) -> Judgement {
-    judged_under(isolated, config, switches, &|run| {
-        let plan = run.plan(&[folder.display().to_string()]).unwrap();
-        let whole = plan.targets.first().expect("one target").clone();
-        match since {
-            Some((commit, files)) => whole.changes_since(commit.to_string(), files.iter().map(Into::into).collect(), Vec::new()),
-            None => whole,
-        }
-    })
-}
 
 /// Scan a fix's copy of a repository with a payload in this folder.
 fn copy_scanned(name: &str, folder: &str, config: &str) -> Judgement {
@@ -86,21 +34,8 @@ fn copy_scanned(name: &str, folder: &str, config: &str) -> Judgement {
     judged_under(&isolated, config, Switches::default(), &|_| PlannedTarget::fix_copy(copy.clone(), repo.clone(), "main".into()))
 }
 
-fn scanned(isolated: &Isolated, folder: &Path) -> Judgement {
-    scanned_with(isolated, folder, "{}\n", Switches::default(), None)
-}
-
 fn notes(judged: &Judgement) -> Vec<String> {
     judged.notes().iter().map(|note| note.with_surrogates_replaced()).collect()
-}
-
-/// Make a repository with one clean commit and a `dist` folder.
-fn repository(isolated: &Isolated) -> std::path::PathBuf {
-    let repo = isolated.folder("repo").unwrap();
-    git(isolated, &repo, &["init", "-q", "-b", "main"]);
-    fs::create_dir_all(repo.join("dist")).unwrap();
-    committed(isolated, &repo, &[("index.js", "module.exports = 1;\n")], "first");
-    repo
 }
 
 #[test]
@@ -226,65 +161,4 @@ fn a_repository_read_in_full_is_recorded_clean_with_no_note() {
     assert!(!notes(&judged).iter().any(|note| note == LEFT_OUT_NOTE), "{:?}", notes(&judged));
     let done = shelf.remember_clean(TreesRecord::ScanCache, &repo, &shelf.key('c'), &judged);
     assert!(matches!(done.written, Ok(true)), "{:?}", done.written);
-}
-
-/// Commit files under names a disk may hold as one, then check the commit out over the folder.
-fn stored_and_checked_out(isolated: &Isolated, repo: &Path, files: &[(&str, &str)]) {
-    for (name, text) in files {
-        let held = isolated.file("content", text.as_bytes()).unwrap();
-        let object = git(isolated, repo, &["hash-object", "-w", &held.display().to_string()]);
-        git(isolated, repo, &["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("100644,{object},{name}")]);
-    }
-    git(isolated, repo, &["commit", "-q", "-m", "stored"]);
-    git(isolated, repo, &["reset", "-q", "--hard"]);
-}
-
-fn paths_found(judged: &Judgement) -> Vec<String> {
-    let mut paths: Vec<String> = judged.findings().iter().map(|finding| finding.path.with_surrogates_replaced()).collect();
-    paths.sort();
-    paths.dedup();
-    paths
-}
-
-#[test]
-fn a_payload_is_found_under_its_own_name_where_the_disk_shows_another_file_there() {
-    let clean = "module.exports = 1;\n";
-    for (at, (one, other)) in [("lib/Kit.js", "lib/kit.js"), ("Lib/kit.js", "lib/kit.js"), ("lib/KIT", "lib/kit/index.js")].into_iter().enumerate() {
-        for payload in [one, other] {
-            let isolated = Isolated::new(&format!("one-place-{at}")).unwrap();
-            let repo = repository(&isolated);
-            let text = |name: &str| if name == payload { loader_line() } else { clean.to_string() };
-            stored_and_checked_out(&isolated, &repo, &[(one, &text(one)), (other, &text(other))]);
-            let judged = scanned(&isolated, &repo);
-            let (named, others): (Vec<String>, Vec<String>) = paths_found(&judged).into_iter().partition(|path| path == payload);
-            assert_eq!((judged.outcome(), named), (Outcome::Infected, vec![payload.to_string()]), "{one} beside {other}");
-            for path in others {
-                assert_eq!(fs::read_to_string(repo.join(&path)).unwrap(), loader_line(), "{path} is named and holds no payload");
-            }
-        }
-    }
-}
-
-#[test]
-fn a_file_the_disk_spells_otherwise_is_found_once() {
-    let isolated = Isolated::new("respelled").unwrap();
-    let repo = repository(&isolated);
-    stored_and_checked_out(&isolated, &repo, &[("Lib/one.js", "module.exports = 1;\n"), ("lib/kit.js", &loader_line())]);
-    assert_eq!(paths_found(&scanned(&isolated, &repo)).len(), 1);
-}
-
-#[test]
-fn a_file_a_fix_copy_cannot_hold_is_read_from_its_repository() {
-    let isolated = Isolated::new("held-apart").unwrap();
-    let repo = repository(&isolated);
-    let object = git(&isolated, &repo, &["hash-object", "-w", &isolated.file("content", loader_line().as_bytes()).unwrap().display().to_string()]);
-    let copy = isolated.folder("copy").unwrap();
-    fs::write(copy.join("index.js"), "module.exports = 1;\n").unwrap();
-    let judged = |object: &str| {
-        let apart = HeldApart { path: "Index.js".into(), mode: "100644".into(), object: object.into() };
-        judged_under(&isolated, "{}\n", Switches::default(), &|_| PlannedTarget::fix_copy(copy.clone(), repo.clone(), "main".into()).with_files_held_apart(vec![apart.clone()]))
-    };
-    assert_eq!(paths_found(&judged(&object)), ["Index.js"]);
-    assert_eq!(judged(&object).hidden_on_disk(), ["Index.js".into()]);
-    assert_ne!(judged(&"1".repeat(object.len())).outcome(), Outcome::Clean);
 }
