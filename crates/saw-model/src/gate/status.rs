@@ -2,6 +2,7 @@
 //! is current, how it is configured and whether the branch requires it.
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::safe_text::{plain, PLAIN_LIMIT};
 
 /// How a `uses:` reference pins the action: to a commit, to an exact release tag, or to a name
 /// that can move.
@@ -94,6 +95,29 @@ pub enum Mechanism {
     SawRun,
 }
 
+/// A workflow or action file of a repository that could not be read, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadFile {
+    pub path: SurrogateText,
+    pub why: String,
+}
+
+impl UnreadFile {
+    /// Say that the file could not be read, and why.
+    pub fn said(&self) -> String {
+        format!("{} could not be read: {}", plain(&self.path, PLAIN_LIMIT), self.why)
+    }
+}
+
+/// Why it is not known whether a branch requires the gate's check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequirementUnread {
+    /// No sign-in to read the branch's rules with.
+    NotSignedIn,
+    /// The rules could not be read.
+    Failed(String),
+}
+
 /// What `saw guard check` established about one repository.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GuardStatus {
@@ -102,6 +126,7 @@ pub struct GuardStatus {
     pub fresh: Option<Freshness>,
     pub scanner: Option<Freshness>,
     pub required: Option<bool>,
+    pub requirement_unread: Option<RequirementUnread>,
     pub protected_by: String,
     pub branch: Option<String>,
     pub error: Option<String>,
@@ -109,6 +134,10 @@ pub struct GuardStatus {
     pub gate_file: Option<SurrogateText>,
     pub no_ci: bool,
     pub config: Option<GateConfig>,
+    /// The workflows and local actions that could not be read.
+    pub unread: Vec<UnreadFile>,
+    /// The workflows whose YAML could not be read.
+    pub not_parsed: Vec<SurrogateText>,
 }
 
 impl GuardStatus {
@@ -127,6 +156,11 @@ impl GuardStatus {
         [&self.fresh, &self.scanner].into_iter().flatten().find(|grade| grade.state == FreshnessState::Unknown).map(|grade| grade.detail.as_str())
     }
 
+    /// Tell whether a workflow, a local action or the branch's rules could not be read.
+    pub fn not_read(&self) -> bool {
+        !self.unread.is_empty() || matches!(self.requirement_unread, Some(RequirementUnread::Failed(_)))
+    }
+
     /// Tell whether something known is wrong with the gate: not SHA-pinned, outdated, losing its findings or not required.
     pub fn needs_attention(&self) -> bool {
         let behind = |grade: &Option<Freshness>| grade.as_ref().is_some_and(|grade| grade.state == FreshnessState::Behind);
@@ -137,6 +171,6 @@ impl GuardStatus {
 
     /// Tell whether the gate passes verification: present, compared with the latest releases, and nothing known wrong with it.
     pub fn healthy(&self) -> bool {
-        self.present && !self.needs_attention() && !self.not_compared()
+        self.present && !self.needs_attention() && !self.not_compared() && !self.not_read()
     }
 }

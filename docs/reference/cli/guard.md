@@ -39,7 +39,7 @@ saw guard check [TARGETS...] [-p PATH] [-c FILE] [-r] [--user U] [--org O]
 | `TARGETS...` / `-p` / `-c` / `-r` / `--user` / `--org` / `-j` / `--no-stream` | As for [`saw scan`](scan.md). |
 | `--repo OWNER/NAME` | Shorthand for a single remote repository. |
 | `-b`, `--branch` | Branch whose protection must require the gate (default: `main`). |
-| `-f`, `--fail` | Fail the run when any repository's gate is absent, unpinned, stale, or not required, or could not be compared with the latest release. |
+| `-f`, `--fail` | Fail the run when any repository's gate is absent, unpinned, stale, or not required, or could not be read in full or compared with the latest release. |
 
 ## `saw guard setup`
 
@@ -92,7 +92,7 @@ saw guard setup [TARGETS...] [-p PATH] [-c FILE] [--pr] [-r] [--user U] [--org O
 Keeps each repository gated and current by maintaining one de-duplicated, self-closing tracking
 issue: it opens the issue when a repository has no gate or its pin has fallen behind, and closes it
 once the repository is protected and current. It reports drift as an issue, never as a failed build,
-so it is safe on a schedule. The run fails only when it could not check a repository or compare its pin
+so it is safe on a schedule. The run fails only when it could not list or check a repository or compare its pin
 with the latest release, or could not open, update or close its issue; the line for that repository says which.
 
 ```text
