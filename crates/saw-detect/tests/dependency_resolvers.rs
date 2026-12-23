@@ -87,7 +87,7 @@ fn resolved(folder: &Folder) -> Vec<(String, String, String, String)> {
     let text = |text: &SurrogateText| text.as_str().unwrap_or("<surrogates>").to_string();
     RESOLVERS
         .iter()
-        .flat_map(|resolver| resolver.resolve(folder).expect("no error"))
+        .flat_map(|resolver| resolver.resolve(folder).expect("no error").dependencies)
         .map(|dependency| (dependency.purl.ecosystem.clone(), text(&dependency.purl.name), text(&dependency.purl.version), dependency.source_path.shown().to_string()))
         .collect()
 }
@@ -142,7 +142,26 @@ fn a_section_main_cannot_iterate_raises_its_type_error() {
     assert_eq!(error.to_string(), "composer.lock: 'int' object is not iterable");
     let cargo = folder(&[("Cargo.lock", "package = 07:32:00\n")]);
     assert_eq!(RESOLVERS[2].resolve(&cargo).expect_err("main raises").error.to_string(), "'datetime.time' object is not iterable");
-    assert!(RESOLVERS[2].resolve(&folder(&[("Cargo.lock", "package = [")])).expect("no error").is_empty());
+}
+
+#[test]
+fn a_lockfile_that_does_not_parse_is_named_and_the_others_are_read() {
+    let broken = [("npm", "web/package-lock.json", "{"), ("npm", "pnpm-lock.yaml", "packages: ["), ("pypi", "Pipfile.lock", "[]"), ("pypi", "uv.lock", "package = ["),
+                  ("cargo", "Cargo.lock", "<<<<<<< ours\n"), ("composer", "composer.lock", ""), ("nuget", "packages.lock.json", "{")];
+    for (ecosystem, path, text) in broken {
+        let good = ("package-lock.json", r#"{"packages": {"node_modules/pkg-a": {"version": "1.0.0"}}}"#);
+        let files = folder(&[(path, text), good]);
+        let read: Vec<_> = RESOLVERS.iter().map(|resolver| (resolver.ecosystem(), resolver.resolve(&files).expect("no error").not_parsed)).filter(|(_, paths)| !paths.is_empty()).collect();
+        assert_eq!(read, [(ecosystem, vec![FilePath::of_text(path)])]);
+        assert_eq!(resolved(&files), [entry("npm", "pkg-a", "1.0.0", "package-lock.json")], "{path}");
+    }
+}
+
+#[test]
+fn a_lockfile_that_lists_nothing_is_read() {
+    let empty = [("package-lock.json", "{}"), ("pnpm-lock.yaml", ""), ("Pipfile.lock", "{}"), ("Cargo.lock", ""), ("packages.lock.json", r#"{"version": 1}"#), ("yarn.lock", "")];
+    let files = folder(&empty);
+    assert!(RESOLVERS.iter().all(|resolver| resolver.resolve(&files).expect("no error").not_parsed.is_empty()));
 }
 
 #[test]

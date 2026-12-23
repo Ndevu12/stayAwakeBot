@@ -42,7 +42,7 @@ impl ScanProgress for PlainLines<'_> {
 /// Write the line for a finished target, from its place and its scan.
 fn target_line(done: usize, total: usize, scan: &TargetScan) -> String {
     match &scan.stopped {
-        Some(why) => stopped_target_line(done, total, &scan.result.target, why),
+        Some(why) => stopped_target_line(done, total, &scan.result.target.as_replaced_str(), why),
         None => finished_target_line(done, total, &scan.result),
     }
 }

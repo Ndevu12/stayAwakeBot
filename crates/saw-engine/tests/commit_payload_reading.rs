@@ -97,7 +97,7 @@ fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures, history: b
         date_findings: false,
         deadline,
     };
-    scan.scan(&plan.targets[0], "target")
+    scan.scan(&plan.targets[0], &"target".into())
 }
 
 #[test]
@@ -237,8 +237,21 @@ fn a_deadline_reached_in_the_commits_check_keeps_the_stored_payload_the_history_
     git(&isolated, &repo, &["rm", "-q", "x/.gitignore"]);
     git(&isolated, &repo, &["commit", "-q", "-m", "removed"]);
     let signatures = packaged_signatures().unwrap();
-    let judged = scanned(&isolated, &repo, &signatures, true, Deadline::after_seconds(6.0));
-    let out_of_time = judged.coverage().gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime);
-    assert!(out_of_time, "the commits' check finished in time, so this does not test the deadline: {:?}", judged.coverage());
-    assert!(judged.stored_payload().is_some_and(|line| line.contains("x/.gitignore")), "{:?} {:?}", judged.stored_payload(), judged.notes());
+    let (mut too_short, mut too_long, mut seconds) = (0.0_f64, f64::INFINITY, 6.0_f64);
+    for _ in 0..8 {
+        let judged = scanned(&isolated, &repo, &signatures, true, Deadline::after_seconds(seconds));
+        let out_of_time = judged.coverage().gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime);
+        let history_named_it = judged.notes().iter().any(|note| note.with_surrogates_replaced().contains("x/.gitignore"));
+        if out_of_time && history_named_it {
+            assert!(judged.stored_payload().is_some_and(|line| line.contains("x/.gitignore")), "{:?} {:?}", judged.stored_payload(), judged.notes());
+            return;
+        }
+        if out_of_time {
+            too_short = seconds;
+        } else {
+            too_long = seconds;
+        }
+        seconds = if too_long.is_finite() { (too_short + too_long) / 2.0 } else { seconds * 2.0 };
+    }
+    panic!("no deadline from {too_short}s to {too_long}s came inside the commits' check");
 }
