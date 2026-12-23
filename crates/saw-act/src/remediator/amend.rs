@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::network::github::sign_in::TokenSource;
 use saw_platform::network::github::slug::invalid_slugs;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::outcome::{FixOutcome, amend_outcome};
 use super::services::{AmendResult, FixServices, Progress};
@@ -16,7 +17,7 @@ pub trait AmendServices: FixServices {
     /// Why the token may not replace infected commits, None when it may.
     fn amend_preflight(&self, token: Option<&str>) -> Option<String>;
     /// The sentence that says no repository was found in the patterns.
-    fn no_repository_to_amend(&self, patterns: &[String]) -> String;
+    fn no_repository_to_amend(&self, patterns: &[SurrogateText]) -> String;
     /// A repository's name: its folder with the home written `~`.
     fn display(&self, repo: &Path) -> String;
     /// The operator's own GitHub session, for when a GitHub App's token cannot name itself.
@@ -26,14 +27,14 @@ pub trait AmendServices: FixServices {
 }
 
 /// Amend the local repositories the paths name, else the one the operator stands in, one outcome each, in order.
-pub fn amend_local<S: AmendServices>(services: &S, progress: &dyn Progress, paths: &[String], has_resolver: bool) -> Vec<FixOutcome<S::Verdict>> {
+pub fn amend_local<S: AmendServices>(services: &S, progress: &dyn Progress, paths: &[SurrogateText], has_resolver: bool) -> Vec<FixOutcome<S::Verdict>> {
     let missing = named_but_absent(paths, &services.home());
     if !missing.is_empty() {
         progress.line(&format!("error: no such path: {}", missing.join(", ")));
         return Vec::new();
     }
     let patterns = local_patterns(paths, false, || services.enclosing_repo_root(), Vec::new);
-    let outside: Vec<String> = patterns.iter().filter(|pattern| services.local_repos(std::slice::from_ref(pattern), false).is_empty()).cloned().collect();
+    let outside: Vec<SurrogateText> = patterns.iter().filter(|pattern| services.local_repos(std::slice::from_ref(pattern), false).is_empty()).cloned().collect();
     let repos: Vec<PathBuf> = services.local_repos(&patterns, false);
     if !outside.is_empty() || repos.is_empty() {
         progress.line(&services.no_repository_to_amend(if outside.is_empty() { &patterns } else { &outside }));

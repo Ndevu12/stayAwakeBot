@@ -21,6 +21,7 @@ use saw_git::origin::origin_slug;
 use saw_platform::env::process_environment;
 use saw_platform::network::{self, Request};
 use saw_ui::live_output::{SweepBoard, finished_line, show_spinner_while};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
 
 use super::choices_made::ChoicesMade;
@@ -249,7 +250,7 @@ impl FixServices for LocalFix<'_, '_> {
         self.run.home.clone()
     }
 
-    fn bare_run_targets(&self) -> Vec<String> {
+    fn bare_run_targets(&self) -> Vec<SurrogateText> {
         bare_run_targets(&self.configured, &self.run.home)
     }
 
@@ -257,11 +258,11 @@ impl FixServices for LocalFix<'_, '_> {
         self.working_folder.clone()
     }
 
-    fn local_repos(&self, patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
+    fn local_repos(&self, patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
         planned_repositories(self.run, patterns)
     }
 
-    fn no_repository_in(&self, patterns: &[String]) -> String {
+    fn no_repository_in(&self, patterns: &[SurrogateText]) -> String {
         no_repository_in(patterns, &self.run.home, "changed", "saw fix")
     }
 
@@ -327,7 +328,7 @@ impl FixServices for LocalFix<'_, '_> {
 }
 
 /// The repositories the engine plans for the patterns, each once, in the plan's order.
-pub fn planned_repositories(run: &LocalRun<'_>, patterns: &[String]) -> Vec<PathBuf> {
+pub fn planned_repositories(run: &LocalRun<'_>, patterns: &[SurrogateText]) -> Vec<PathBuf> {
     let Ok(plan) = run.plan(patterns) else { return Vec::new() };
     let mut repos: Vec<PathBuf> = Vec::new();
     for target in plan.targets.iter().filter(|target| target.kind == TargetKind::Repository) {

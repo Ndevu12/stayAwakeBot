@@ -7,6 +7,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use saw_utils::json::document::Document;
 
 use saw_platform::sandbox::Sandbox;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::arguments::{self, Outcome, Parsed, Value as Given};
 use crate::commands;
@@ -66,7 +67,7 @@ impl<'a> Session<'a> {
             return self.released(judged.clone());
         }
         let line = command_line(&["scan", "--json", "--no-stream"]).map(|mut parsed| {
-            parsed.values.insert("paths".into(), Given::List(paths.to_vec()));
+            parsed.values.insert("paths".into(), Given::Paths(paths.iter().map(SurrogateText::from).collect()));
             parsed
         });
         let Some(judged) = self.judged(self.needs.scan, line, scan_verdict) else { return self.forgotten() };

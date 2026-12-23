@@ -1,5 +1,7 @@
 //! Hands the argument words between options to the positional arguments, as argparse does.
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 use super::{Flow, Level, Reading, Slot};
 use crate::arguments::word_kinds::{self, Step};
 use crate::arguments::{Count, Positional, Refused, Value};
@@ -50,7 +52,7 @@ impl Level<'_> {
                 Slot::Positional(index) if self.command.positionals[*index].count == Count::Rest => {}
                 _ => {
                     if span_has_marker {
-                        if let Some(marker) = arguments.iter().position(|word| word == "--") {
+                        if let Some(marker) = arguments.iter().position(|word| word.view().is("--")) {
                             arguments.remove(marker);
                         }
                     }
@@ -64,15 +66,18 @@ impl Level<'_> {
         Ok(Flow::Read(start))
     }
 
-    pub(super) fn positional_value(&self, slot: Slot, positional: &Positional, arguments: &[String]) -> Result<Value, Refused> {
+    pub(super) fn positional_value(&self, slot: Slot, positional: &Positional, arguments: &[SurrogateText]) -> Result<Value, Refused> {
+        if positional.names_paths {
+            return Ok(Value::Paths(arguments.to_vec()));
+        }
         match positional.count {
             Count::One if arguments.len() == 1 => self.convert_one(slot, &arguments[0], None, positional.choices),
-            Count::Rest => Ok(Value::List(arguments.to_vec())),
-            _ => {
+            count => {
+                let choices = if count == Count::Rest { &[] } else { positional.choices };
                 for word in arguments {
-                    self.convert_one(slot, word, None, positional.choices)?;
+                    self.convert_one(slot, word, None, choices)?;
                 }
-                Ok(Value::List(arguments.to_vec()))
+                Ok(Value::List(arguments.iter().filter_map(SurrogateText::as_str).map(String::from).collect()))
             }
         }
     }

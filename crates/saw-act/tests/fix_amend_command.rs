@@ -7,12 +7,14 @@ use std::path::{Path, PathBuf};
 
 use saw_act::pull_request::{REPLACE_INFECTED_COMMITS, sign_in_refusal};
 use saw_act::remediator::{AmendResult, AmendServices, FixServices, FixVerdict, Grade, Progress, amend_local, amend_remote_refusal};
+use saw_platform::files::{path_of_text, path_text};
 #[path = "../../saw-platform/tests/support/loopback_github.rs"]
 mod loopback_github;
 
 use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const TOKEN: &str = "fake-token-for-tests";
 
@@ -88,16 +90,16 @@ impl FixServices for Stub {
     fn home(&self) -> PathBuf {
         self.home.clone()
     }
-    fn bare_run_targets(&self) -> Vec<String> {
+    fn bare_run_targets(&self) -> Vec<SurrogateText> {
         Vec::new()
     }
     fn enclosing_repo_root(&self) -> PathBuf {
         self.repos[0].clone()
     }
-    fn local_repos(&self, patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
-        self.repos.iter().filter(|repo| patterns.iter().any(|pattern| Path::new(pattern) == repo.as_path())).cloned().collect()
+    fn local_repos(&self, patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
+        self.repos.iter().filter(|repo| patterns.iter().any(|pattern| path_of_text(pattern).as_ref() == Some(*repo))).cloned().collect()
     }
-    fn no_repository_in(&self, _patterns: &[String]) -> String {
+    fn no_repository_in(&self, _patterns: &[SurrogateText]) -> String {
         "no repository".into()
     }
     fn resolve_token(&self) -> (Option<String>, Option<String>) {
@@ -134,8 +136,8 @@ impl AmendServices for Stub {
     fn amend_preflight(&self, _token: Option<&str>) -> Option<String> {
         self.preflight.clone()
     }
-    fn no_repository_to_amend(&self, patterns: &[String]) -> String {
-        format!("no repository in {}", patterns.join(", "))
+    fn no_repository_to_amend(&self, patterns: &[SurrogateText]) -> String {
+        format!("no repository in {}", patterns.iter().map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>().join(", "))
     }
     fn display(&self, repo: &Path) -> String {
         repo.file_name().unwrap().to_string_lossy().into_owned()
@@ -177,7 +179,7 @@ fn stub(isolated: &Isolated, names: &[&str], preflight: Option<&str>) -> Stub {
 fn each_named_repository_is_amended_with_the_token_and_only_one_alone_is_asked() {
     let isolated = Isolated::new("fix-amend-named").unwrap();
     let services = stub(&isolated, &["one", "broken"], None);
-    let named: Vec<String> = services.repos.iter().map(|repo| repo.display().to_string()).collect();
+    let named: Vec<SurrogateText> = services.repos.iter().map(|repo| path_text(repo)).collect();
     let kept = Kept::default();
     let outcomes = amend_local(&services, &kept, &named, true);
     let summaries: Vec<&str> = outcomes.iter().map(|outcome| outcome.summary.as_str()).collect();
@@ -192,7 +194,7 @@ fn each_named_repository_is_amended_with_the_token_and_only_one_alone_is_asked()
 fn a_github_app_sign_in_is_named_through_the_operators_own_session() {
     let isolated = Isolated::new("fix-amend-app").unwrap();
     let services = Stub { source: "github-app".into(), ..stub(&isolated, &["one"], None) };
-    let named = [services.repos[0].display().to_string()];
+    let named = [path_text(&services.repos[0])];
     let outcomes = amend_local(&services, &Kept::default(), &named, false);
     assert_eq!(outcomes[0].summary, format!("one: amended with {TOKEN} through operator-session asking false"));
 }
@@ -204,11 +206,11 @@ fn a_refused_sign_in_or_a_folder_outside_a_repository_amends_nothing() {
     let kept = Kept::default();
     assert!(amend_local(&services, &kept, &[], false).is_empty());
     assert_eq!(*kept.0.borrow(), ["sign in first"]);
-    let outside = isolated.folder("home/elsewhere").unwrap().display().to_string();
+    let outside = path_text(&isolated.folder("home/elsewhere").unwrap());
     let kept = Kept::default();
     assert!(amend_local(&services, &kept, std::slice::from_ref(&outside), false).is_empty());
-    assert_eq!(*kept.0.borrow(), [format!("no repository in {outside}")]);
+    assert_eq!(*kept.0.borrow(), [format!("no repository in {}", outside.with_surrogates_replaced())]);
     let kept = Kept::default();
-    assert!(amend_local(&services, &kept, &["~/gone".to_string()], false).is_empty());
+    assert!(amend_local(&services, &kept, &["~/gone".into()], false).is_empty());
     assert_eq!(*kept.0.borrow(), ["error: no such path: ~/gone"]);
 }

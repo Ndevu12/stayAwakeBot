@@ -1,7 +1,7 @@
 //! `saw discard` over local repositories: delete the fix branch, close the fix PR, or both.
 
 use saw_model::fix_report::discarded::{DiscardOutcome, Discarded};
-
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use super::services::{FixServices, Progress};
 use super::targets::{local_patterns, named_but_absent, shown_from_home};
 
@@ -11,7 +11,7 @@ fn step(run: impl FnOnce() -> Result<DiscardOutcome, String>, display: &str) -> 
 }
 
 /// Discard what `saw fix` produced in each local repository the paths name, one line per repository.
-pub fn discard_local<S: FixServices>(services: &S, progress: &dyn Progress, paths: &[String], branch: bool, pr: bool) -> Discarded {
+pub fn discard_local<S: FixServices>(services: &S, progress: &dyn Progress, paths: &[SurrogateText], branch: bool, pr: bool) -> Discarded {
     let home = services.home();
     let missing = named_but_absent(paths, &home);
     if !missing.is_empty() {

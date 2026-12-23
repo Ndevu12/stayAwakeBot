@@ -52,7 +52,7 @@ pub use walk::{relative_or_whole, walk, walk_by_path, LinkMet, Walk};
 pub use windows::{each_window, windows, Window};
 pub use write_target::{is_reached_directly, is_safe_write_target, passes_through_a_link};
 #[cfg(any(unix, windows))]
-pub use path_text::{path_of_text, path_text};
+pub use path_text::{path_of_text, path_of_value, path_text, path_value};
 
 /// Whether a read follows a link at the path's own name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

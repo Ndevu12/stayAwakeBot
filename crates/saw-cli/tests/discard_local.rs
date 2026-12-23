@@ -20,6 +20,7 @@ use saw_platform::env::Environment;
 use loopback_github::{LoopbackGithub, ScriptedAnswer};
 use saw_platform::network::{Fetch, NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use support::kept::Home;
 use support::loader_sample::payload;
 use support::{run_in, Output};
@@ -144,7 +145,7 @@ fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
         let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
         let services = SignedIn { home: &home, repo: &repo, fetch: &fetch, git: home_git(&home) };
         let said = Said::default();
-        let outcomes = discard_local(&services, &said, &[repo.display().to_string()], false, true);
+        let outcomes = discard_local(&services, &said, &[repo.display().to_string().into()], false, true);
         let line = "~/project: no GitHub origin — no PR to discard".to_string();
         assert_eq!(outcomes, Discarded { outcomes: vec![DiscardOutcome::done(line)], complete: true }, "{origin:?}: {}", said.0.borrow());
         let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
@@ -243,16 +244,16 @@ impl FixServices for SignedIn<'_> {
     fn home(&self) -> PathBuf {
         self.home.dir.clone()
     }
-    fn bare_run_targets(&self) -> Vec<String> {
+    fn bare_run_targets(&self) -> Vec<SurrogateText> {
         Vec::new()
     }
     fn enclosing_repo_root(&self) -> PathBuf {
         self.repo.to_path_buf()
     }
-    fn local_repos(&self, _patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
+    fn local_repos(&self, _patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
         vec![self.repo.to_path_buf()]
     }
-    fn no_repository_in(&self, _patterns: &[String]) -> String {
+    fn no_repository_in(&self, _patterns: &[SurrogateText]) -> String {
         String::new()
     }
     fn resolve_token(&self) -> (Option<String>, Option<String>) {

@@ -5,7 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::glob;
-use saw_platform::sandbox::paths::{expand_user, real_path, tidy};
+use saw_platform::sandbox::paths::{real_path, tidy};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::PatternError;
 
 use super::LocalPlanner;
@@ -46,7 +47,7 @@ impl LocalPlanner<'_> {
     /// itself first. A pattern that names nothing gives nothing. Takes the patterns. Returns the
     /// targets in order, each once, with the folders the walk could not list that no pattern names,
     /// or why a search for a sensitive place stopped.
-    pub fn resolve_local_targets(&self, patterns: &[String]) -> Result<LocalPlan, PatternError> {
+    pub fn resolve_local_targets(&self, patterns: &[SurrogateText]) -> Result<LocalPlan, PatternError> {
         let mut plan = LocalPlan::default();
         let mut seen = HashSet::new();
         for pattern in patterns {
@@ -62,9 +63,10 @@ impl LocalPlanner<'_> {
     /// List the targets one pattern names. Takes the pattern and the list of folders no pattern
     /// names that the walk could not list, which it extends. Returns the targets, or why a search
     /// for a sensitive place stopped.
-    fn targets_of(&self, pattern: &str, unsearched: &mut Vec<PathBuf>) -> Result<Vec<PlannedTarget>, PatternError> {
-        let named = tidy(expand_user(pattern, &self.home));
-        if !anything_at(&named) && glob(&named.to_string_lossy()).is_empty() {
+    fn targets_of(&self, pattern: &SurrogateText, unsearched: &mut Vec<PathBuf>) -> Result<Vec<PlannedTarget>, PatternError> {
+        let spelled = self.spelled(pattern);
+        let named = tidy(spelled.clone());
+        if !anything_at(&named) && glob(&named).is_empty() {
             return Ok(Vec::new());
         }
         let shape = Shape::of(&named);
@@ -76,8 +78,8 @@ impl LocalPlanner<'_> {
             }
             candidates.push(link);
         }
-        let discovered = if shape.is_file { Discovered::default() } else { self.discover_local_repos(&[pattern.to_string()]) };
-        let asked = asked_about(pattern, &self.home);
+        let discovered = if shape.is_file { Discovered::default() } else { self.discover_local_repos(std::slice::from_ref(pattern)) };
+        let asked = asked_about(spelled);
         let mut named_is_unreadable = false;
         for unreadable in discovered.unreadable {
             if was_asked_about(&unreadable, &asked) {

@@ -6,7 +6,9 @@ use std::path::Path;
 
 use saw_engine::policy::ScanOptions;
 use saw_git::{Folders, Git};
+use saw_platform::files::path_text;
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// Build the git a test's planner asks. Takes the test's sandbox. Returns the git.
 pub fn git_for(isolated: &Isolated) -> Git {
@@ -50,6 +52,6 @@ pub fn file(path: &Path) -> &Path {
 }
 
 /// Give a path's text, for a pattern. Takes the path. Returns the text.
-pub fn pattern(path: &Path) -> String {
-    path.to_str().unwrap().to_string()
+pub fn pattern(path: &Path) -> SurrogateText {
+    path_text(path)
 }

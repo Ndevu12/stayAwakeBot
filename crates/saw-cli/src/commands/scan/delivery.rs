@@ -25,7 +25,7 @@ pub struct FilesAsked {
 /// Read the files a run is asked to write: the folder from `-d`, else `STAYAWAKE_REPORTS_DIR`, else
 /// the config, and the SARIF log. Takes the line, environment and policy. Returns them, or a notice.
 pub fn files_asked<'p>(parsed: &Parsed, environment: &Environment, policy: &'p Policy) -> Result<FilesAsked, &'p str> {
-    let named = |dest: &str| parsed.text(dest).filter(|text| !text.is_empty()).map(|text| tidy(PathBuf::from(text)));
+    let named = |dest: &str| parsed.path(dest).filter(|named| !named.as_os_str().is_empty()).map(|named| tidy(named.to_path_buf()));
     let reports_dir = match named("reports_dir").or_else(|| environment.path(STAYAWAKE_REPORTS_DIR).map(tidy)) {
         Some(folder) => Some(folder),
         None => policy.reports_dir()?.map(|setting| tidy(PathBuf::from(setting))),

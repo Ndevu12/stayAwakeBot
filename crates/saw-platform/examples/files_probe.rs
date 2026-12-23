@@ -32,7 +32,7 @@ fn main() -> Result<(), String> {
             serde_json::Value::Array(shown)
         }
         Some("glob") => {
-            let shown: Vec<String> = files::glob(&args[1]).iter().map(|p| p.display().to_string()).collect();
+            let shown: Vec<String> = files::glob(std::path::Path::new(&args[1])).iter().map(|p| p.display().to_string()).collect();
             serde_json::json!(shown)
         }
         _ => return Err("walk <root> [left-out…] | windows <file> <window> <overlap> | glob <pattern>".into()),
