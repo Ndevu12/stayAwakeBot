@@ -34,7 +34,7 @@ pub use build::{FixParts, act_on};
 pub use opened::{OpenedFix, open_fix};
 pub use operator_checkout::clean_operator_checkout;
 pub use dependency_chooser::DependencyChooser;
-pub use discarded::{DiscardedBranches, OriginCopies, discard_fix_branches};
+pub use discarded::{DiscardedBranches, OriginCopies, discard_fix_branches, kept_on_github_for};
 pub use origin_copies::OriginRemoteCopies;
 pub use build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped};
 pub use engine_reads::{EngineReads, FixEngine, FolderScan, SettingsParts, signature_parts};
