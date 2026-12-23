@@ -13,8 +13,8 @@ subcommands sweep repositories exactly like [`saw scan`](scan.md) — local by d
 ## `saw guard check`
 
 Read-only. For each repository: is a worm gate present, is the SAW Guard pin a SHA rather than a tag, is
-it behind the latest release, is it configured so a finding reaches someone and so the scanning job
-holds no write access it does not need, and — for a remote repository — does branch protection or
+it behind the latest release, does it run on pull requests or pushes, is it configured so a finding reaches
+someone and so the scanning job holds no write access it does not need, and — for a remote repository — does branch protection or
 a ruleset actually **require** its check. A gate that is not required is decoration.
 
 A gate reports when it comments, raises an alert, or keeps the evidence. One that does none of those
@@ -40,7 +40,7 @@ saw guard check [TARGETS...] [-p PATH] [-c FILE] [-r] [--user U] [--org O]
 | `TARGETS...` / `-p` / `-c` / `-r` / `--user` / `--org` / `-j` / `--no-stream` | As for [`saw scan`](scan.md). |
 | `--repo OWNER/NAME` | Shorthand for a single remote repository. |
 | `-b`, `--branch` | Branch whose protection must require the gate (default: `main`). |
-| `-f`, `--fail` | Fail the run when any repository's gate is absent, unpinned, stale, or not required, or could not be read in full or compared with the latest release. |
+| `-f`, `--fail` | Fail the run when any repository's gate is absent, unpinned, stale, never run on a pull request or push, or not required, or could not be read in full or compared with the latest release. |
 
 ## `saw guard setup`
 
