@@ -8,8 +8,10 @@ use saw_model::documents::scan::TargetResult;
 use saw_model::scan_report::ScanReport;
 use saw_model::signature_words::SignatureWords;
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::json::writing::{Style, to_string};
+use saw_utils::safe_text::plain;
 
 use super::redaction::sha256_hex;
 use super::safe::plain_text;
@@ -86,13 +88,13 @@ fn not_scanned_rule() -> Value {
 }
 
 fn not_scanned_text(result: &TargetResult) -> String {
-    let target = plain_text(&result.target, NOT_SCANNED_LIMIT);
+    let target = plain(&result.target, NOT_SCANNED_LIMIT);
     let reason = plain_text(result.error.as_deref().unwrap_or_default(), NOT_SCANNED_LIMIT);
     format!("{target} could not be scanned and is not clean. Reason: {reason}")
 }
 
 fn not_scanned_result(result: &TargetResult, rule_index: usize) -> Value {
-    let target = if result.target.is_empty() { "." } else { &result.target };
+    let target = if result.target.view().is_empty() { &SurrogateText::from(".") } else { &result.target };
     let location = entries(vec![("physicalLocation", entries(vec![("artifactLocation", entries(vec![("uri", Value::plain_text(&percent_encoded(target)))]))]))]);
     entries(vec![
         ("ruleId", Value::plain_text(NOT_SCANNED_ID)),
@@ -100,16 +102,16 @@ fn not_scanned_result(result: &TargetResult, rule_index: usize) -> Value {
         ("level", Value::plain_text("error")),
         ("message", entries(vec![("text", Value::plain_text(&not_scanned_text(result)))])),
         ("locations", Value::list(vec![location])),
-        ("partialFingerprints", location_fingerprint(NOT_SCANNED_ID, &SurrogateText::from(target), None)),
-        ("properties", entries(vec![("target", Value::plain_text(&result.target)), ("source", Value::plain_text(&result.source))])),
+        ("partialFingerprints", location_fingerprint(NOT_SCANNED_ID, target, None)),
+        ("properties", entries(vec![("target", Value::text(result.target.clone())), ("source", Value::plain_text(&result.source))])),
     ])
 }
 
-/// Percent-encode a target for a URI, as main's `quote(target, safe="/~:@")` does: every UTF-8 byte
-/// but a letter, a digit and `_.-~/:@`. Takes the target. Returns it.
-fn percent_encoded(target: &str) -> String {
-    target
-        .bytes()
+/// Percent-encode a target's own bytes for a URI, all but letters, digits and `_.-~/:@`.
+fn percent_encoded(target: &SurrogateText) -> String {
+    encoded(target)
+        .unwrap_or_else(|| target.with_surrogates_replaced().into_bytes())
+        .into_iter()
         .map(|byte| if byte.is_ascii_alphanumeric() || b"_.-~/:@".contains(&byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") })
         .collect()
 }

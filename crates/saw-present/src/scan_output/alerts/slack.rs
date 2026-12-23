@@ -36,7 +36,7 @@ pub(super) fn post_summaries(report: &ScanReport, alerting: &Alerting<'_>, stamp
 
 /// List the first targets, one bullet each, with what a target's line says after its name.
 fn listed(results: &[&ScanResult], said: impl Fn(&ScanResult) -> String) -> String {
-    let lines: Vec<String> = results.iter().take(LISTED_TARGETS).map(|result| format!("\u{2022} {} \u{2014} {}", result.target, said(result))).collect();
+    let lines: Vec<String> = results.iter().take(LISTED_TARGETS).map(|result| format!("\u{2022} {} \u{2014} {}", result.target.as_replaced_str(), said(result))).collect();
     lines.join("\n")
 }
 

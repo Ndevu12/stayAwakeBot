@@ -32,10 +32,9 @@ pub struct LocalDiscard<'a> {
 pub fn branch_outcome(git: &Git, scratch: &Scratch, repo: &Path, home: &Path) -> String {
     let name = origin_slug(git, repo).unwrap_or_else(|| shown_from(repo, home));
     let done = discard_fix_branches(git, repo, Some(&OriginRemoteCopies { git, scratch, repo }));
-    if done.kept_a_local_branch() {
-        return kept_branch_line(&name, &done.deleted, &done.failed);
-    }
-    discard_line(&name, &DiscardDone { deleted: &done.deleted, failed: &done.failed, origin_unchecked: done.origin_unchecked, never_pushed: done.never_pushed })
+    let folder = repo.display().to_string();
+    let said = DiscardDone { folder: &folder, deleted: &done.deleted, failed: &done.failed, kept: &done.kept, origin_unchecked: done.origin_unchecked, never_pushed: done.never_pushed };
+    if done.kept_a_local_branch() { kept_branch_line(&name, &said) } else { discard_line(&name, &said) }
 }
 
 /// Close the open pull requests a repository's fix branches head on its GitHub origin, and say what became of them.
