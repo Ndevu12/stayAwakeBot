@@ -26,6 +26,9 @@ pub struct ScanResult {
     pub stored_payload: Option<String>,
     #[serde(default)]
     pub merges_left_unchecked: Option<String>,
+    /// The names of the folders the operator's `exclude_dirs` kept out of the scan, never written out.
+    #[serde(skip)]
+    pub left_out: Vec<String>,
 }
 
 impl ScanResult {

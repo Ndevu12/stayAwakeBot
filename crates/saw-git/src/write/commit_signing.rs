@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
 
+use saw_utils::encodings::stray_bytes::with_stray_bytes_as_latin1;
+
 use crate::commit_identity::CommitIdentity;
 use crate::calls::{CAT_FILE_COMMIT, CONFIG_USER_EMAIL, CONFIG_USER_NAME};
 use crate::own_view::OwnView;
@@ -58,7 +60,7 @@ fn configured_identity(git: &Git, repo: &Path) -> (String, String) {
 }
 
 fn setting(git: &Git, repo: &Path, call: Call) -> String {
-    git.run(&Request::new(Some(repo), call)).ok().filter(|done| done.succeeded()).map(|done| String::from_utf8_lossy(&done.stdout).trim().to_string()).unwrap_or_default()
+    git.run(&Request::new(Some(repo), call)).ok().filter(|done| done.succeeded()).map(|done| with_stray_bytes_as_latin1(&done.stdout).trim_ascii().to_string()).unwrap_or_default()
 }
 
 /// Tell whether any of the commits carries a signature, yes too when git could not read one of them.

@@ -54,7 +54,7 @@ fn a_rebuilt_commit_keeps_its_author() {
     for (count, person) in PEOPLE.into_iter().enumerate() {
         let place = Place::new(&format!("commit-names-rebuilt-{count}"), person);
         let (head, tree) = (place.read(&["rev-parse", "HEAD"]), place.read(&["rev-parse", "HEAD^{tree}"]));
-        let rebuilt = rewrite_commit(&place.git, place.isolated.sandbox().scratch(), &place.repo, &head, &tree, &[], &RewriteSigning::default(), Some(("Ada", "ada@example.test"))).unwrap();
+        let rebuilt = rewrite_commit(&place.git, place.isolated.sandbox().scratch(), &place.repo, &head, &tree, &[], &RewriteSigning::default(), Some(("Ada", "ada@example.test"))).unwrap().commit;
         assert_eq!(place.people(&rebuilt), "Ada <ada@example.test>, Ada <ada@example.test>", "{person:?}");
     }
 }

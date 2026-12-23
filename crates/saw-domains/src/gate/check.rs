@@ -48,7 +48,7 @@ fn graded(workflows: &BTreeMap<SurrogateText, String>, read_action: ActionReader
         Some(WormGate::SawGuard(gate)) => gate,
     };
     let fresh = freshness(&gate, reading.latest, reading.fetch, reading.token);
-    let scanner = scanner_freshness(&gate, reading.fetch, reading.token);
+    let scanner = scanner_freshness(&gate, reading.latest, reading.fetch, reading.token);
     let (mut required, mut protected_by) = (None, String::new());
     if let Some(remote) = remote.filter(|_| reading.token.is_some_and(|token| !token.is_empty())) {
         let protection = branch_protection::read(reading.fetch, remote.owner, remote.name, remote.branch, reading.token);

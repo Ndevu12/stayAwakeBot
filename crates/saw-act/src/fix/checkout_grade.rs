@@ -44,6 +44,14 @@ pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
             named.join(", ")
         ));
     }
+    let named = |paths: &[SurrogateText]| paths.iter().map(|path| plain(path, 200)).collect::<Vec<_>>().join(", ");
+    if !result.removed.led_to.is_empty() {
+        notes.push(format!("removed, because a removed link led to it: {}", named(&result.removed.led_to)));
+    }
+    let behind_a_link: Vec<SurrogateText> = result.behind_a_link.iter().chain(&result.unjudged_links).chain(&result.copies_behind_a_link).cloned().collect();
+    if !behind_a_link.is_empty() {
+        notes.push(format!("left for you to check, because it is reached through a link: {}", named(&behind_a_link)));
+    }
     let still_in = result.still_in();
     let detail = CheckoutDetail {
         removed: result.removed.removed.len(),
@@ -56,7 +64,7 @@ pub fn checkout_of(result: &CheckoutResult) -> (Checkout, CheckoutDetail) {
     if result.unread() {
         return (Checkout::Unread, detail);
     }
-    if !still_in.is_empty() || !result.failure.is_empty() || result.kept.blocked || !result.not_removed().is_empty() {
+    if !result.complete() {
         return (Checkout::NotClean, detail);
     }
     (if result.infected() { Checkout::Cleaned } else { Checkout::Clean }, detail)
