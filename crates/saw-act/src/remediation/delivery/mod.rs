@@ -12,7 +12,7 @@ mod tree_paths;
 pub use brought::{Brought, Origin, born_at_merge, brought_by, brought_by_each, origin_of};
 pub use carriers::{add_first_carriers, first_carriers};
 pub use mentions::{MENTIONS_COUNTED, files_naming};
-pub use merge_additions::added_by_the_merge;
+pub use merge_additions::merge_that_alone_brought;
 pub use merge_sweeps::{
     MergeSweeps, UNREAD, UNRESOLVED, confirmed_commits, confirmed_for_removal, delivery_subtree, sweep_merges, swept_by,
 };

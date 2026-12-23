@@ -14,6 +14,7 @@ use saw_act::fix::{EngineReads, FixEngine, FolderScan};
 use saw_engine::policy::{Policy, PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
 use saw_git::pushed::Introduced;
+use saw_model::fix_report::amend_outcome::AmendOutcome;
 use saw_platform::deadline::Deadline;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Isolated;
@@ -112,8 +113,13 @@ impl Repository {
         self.git(&["show", &format!("{commit}:{path}")])
     }
 
-    /// Rewrite the history as `saw fix amend` does before it delivers, with nobody to ask.
+    /// Rewrite the history, which nothing refuses.
     fn rewritten(&self) -> Box<ReadyToDeliver> {
+        self.outcome().unwrap_or_else(|refusal| panic!("refused: {:?}", refusal.reasons))
+    }
+
+    /// Rewrite the history as `saw fix amend` does before it delivers, with nobody to ask.
+    fn outcome(&self) -> Result<Box<ReadyToDeliver>, AmendOutcome> {
         let config = self.isolated.file("saw.yml", b"{}\n").unwrap();
         let request = PolicyRequest { named_config: Some(&config), installed_with: None, working_folder: self.isolated.root(), acts_on: "the folder", switches: Switches::default() };
         let policy = resolve(&request).policy.unwrap();
@@ -141,8 +147,8 @@ impl Repository {
             keep_operator_changes: true,
         };
         match rewrite_history(&rewrite, &scan, None, &mut Found::default()) {
-            Rewritten::Ready(ready) => ready,
-            Rewritten::Refused(refusal) => panic!("refused: {:?}", refusal.reasons),
+            Rewritten::Ready(ready) => Ok(ready),
+            Rewritten::Refused(refusal) => Err(refusal),
         }
     }
 }
@@ -196,16 +202,71 @@ fn a_settings_file_a_parent_held_keeps_its_other_settings() {
 }
 
 #[test]
-fn an_edit_after_the_merge_is_repaired_in_place() {
+fn a_settings_file_edited_after_the_merge_is_repaired_in_place() {
     let repository = Repository::new("amend-settings-edited");
     repository.commit("start", &[("readme.md", "hello\n")]);
     let merge = repository.merge_with(&[(".vscode/tasks.json", &task_file()), (SETTINGS, &settings_file(&autorun_line()))]);
-    repository.commit("my own setting", &[(SETTINGS, &settings_file(&[autorun_line().as_str(), "  \"editor.rulers\": [100],\n"].concat()))]);
+    repository.commit("my own setting", &[(SETTINGS, &infected_with_mine())]);
     let edit = repository.git(&["rev-parse", "HEAD"]);
     let ready = repository.rewritten();
-    assert_eq!(repository.files_at(&ready.mapping[&merge]), named(&["main.txt", "readme.md", "side.txt"]));
+    assert_eq!(repository.files_at(&ready.mapping[&merge]), named(&[SETTINGS, "main.txt", "readme.md", "side.txt"]));
     let left = repository.text_at(&ready.mapping[&edit], SETTINGS);
     assert!(left.contains("editor.rulers") && !left.contains("Tasks"), "{left}");
+}
+
+/// Settings with one of the operator's own and the line that lets tasks run.
+fn infected_with_mine() -> String {
+    settings_file(&[autorun_line().as_str(), MINE].concat())
+}
+
+const MINE: &str = "  \"editor.rulers\": [100],\n";
+
+/// Start a branch with the operator's own settings, which an ordinary commit then infects.
+fn settings_infected_on(repository: &Repository, branch: &str) {
+    repository.git(&["checkout", "-q", "-b", branch]);
+    repository.commit("my settings", &[(SETTINGS, &settings_file(MINE))]);
+    repository.commit("infected", &[(".vscode/tasks.json", &task_file()), (SETTINGS, &infected_with_mine())]);
+    repository.git(&["checkout", "-q", "main"]);
+}
+
+#[test]
+fn settings_another_branch_held_first_keep_its_own_after_a_merge_adds_the_same_file() {
+    let repository = Repository::new("amend-settings-other-line");
+    repository.commit("start", &[("readme.md", "hello\n")]);
+    settings_infected_on(&repository, "mine");
+    repository.merge_with(&[(".vscode/tasks.json", &task_file()), (SETTINGS, &infected_with_mine())]);
+    repository.git(&["merge", "-q", "--no-ff", "-m", "merge mine", "mine"]);
+    repository.rewritten();
+    for branch in ["main", "mine"] {
+        let left = repository.text_at(branch, SETTINGS);
+        assert!(left.contains("editor.rulers") && !left.contains("Tasks"), "{branch}: {left}");
+    }
+}
+
+#[test]
+fn settings_on_a_branch_that_never_held_the_old_merge_stay() {
+    let repository = Repository::new("amend-settings-other-branch");
+    repository.commit("start", &[("readme.md", "hello\n")]);
+    settings_infected_on(&repository, "mine");
+    repository.merge_with(&[(".vscode/tasks.json", &task_file()), (SETTINGS, &infected_with_mine())]);
+    repository.git(&["rm", "-q", "-r", ".vscode"]);
+    repository.commit("cleaned by hand", &[("readme.md", "hello again\n")]);
+    repository.rewritten();
+    let left = repository.text_at("mine", SETTINGS);
+    assert!(left.contains("editor.rulers") && !left.contains("Tasks"), "{left}");
+}
+
+#[test]
+fn settings_moved_unchanged_after_the_merge_are_still_named() {
+    let repository = Repository::new("amend-settings-moved-later");
+    repository.commit("start", &[("readme.md", "hello\n")]);
+    repository.merge_with(&[(".vscode/tasks.json", &task_file()), (SETTINGS, &settings_file(&autorun_line()))]);
+    repository.git(&["rm", "-q", ".vscode/tasks.json"]);
+    repository.write(&[(MOVED, &settings_file(&autorun_line()))]);
+    repository.git(&["rm", "-q", SETTINGS]);
+    repository.commit("moved", &[]);
+    let refusal = format!("{:?}", repository.outcome().err().unwrap().reasons);
+    assert!(refusal.contains(MOVED), "{refusal}");
 }
 
 #[test]
@@ -248,7 +309,7 @@ const MOVED: &str = "app/.vscode/settings.json";
 
 #[test]
 fn settings_git_itself_moved_in_an_old_merge_are_repaired_in_place() {
-    for (name, own) in [("amend-settings-moved-old", ""), ("amend-settings-moved-and-edited", "  \"editor.rulers\": [100],\n")] {
+    for (name, own) in [("amend-settings-moved-old", ""), ("amend-settings-moved-and-edited", MINE)] {
         let repository = Repository::new(name);
         let merge = settings_moved_by_a_merge(&repository, &settings_file(&[autorun_line().as_str(), own].concat()));
         repository.git(&["rm", "-q", "-r", "app/.vscode"]);

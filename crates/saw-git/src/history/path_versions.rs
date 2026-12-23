@@ -11,8 +11,8 @@ use crate::own_view::OwnView;
 use saw_platform::programs::Finished;
 use crate::stored::commits_beyond_the_refs;
 
-/// Each path mapped to each blob id written there and one commit that wrote it.
-pub type PathVersions = BTreeMap<SurrogateText, BTreeMap<String, String>>;
+/// Each path mapped to each blob id written there and the commits that wrote it, newest first.
+pub type PathVersions = BTreeMap<SurrogateText, BTreeMap<String, Vec<String>>>;
 
 impl GitRepo<'_> {
     /// Find every version written at the paths, walking at most `limit` commits: None when the history is longer, or what could not be read.
@@ -36,7 +36,10 @@ impl GitRepo<'_> {
                 let name = saw_utils::encodings::surrogate_escape::decoded(token);
                 let versions = found.get_mut(&name).ok_or_else(unread)?;
                 if !blob.is_empty() {
-                    versions.entry(blob.clone()).or_insert_with(|| commit.clone());
+                    let writers = versions.entry(blob.clone()).or_default();
+                    if writers.last() != Some(&commit) {
+                        writers.push(commit.clone());
+                    }
                 }
                 expect_path = false;
                 continue;

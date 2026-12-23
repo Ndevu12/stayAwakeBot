@@ -6,9 +6,9 @@ mod support;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use saw_act::remediation::delivery::{added_by_the_merge, brought_by, first_carriers, sweep_merges};
+use saw_act::remediation::delivery::{brought_by, first_carriers, merge_that_alone_brought, sweep_merges};
 use saw_act::remediation::preserve::{Checkout, MAX_SAVED_BYTES, Named, preserve};
-use saw_git::history::{GitHistory, GitRepo};
+use saw_git::history::GitRepo;
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::sandbox::Isolated;
@@ -123,34 +123,40 @@ fn an_evil_merge_gives_up_the_folder_it_brought_whole() {
 }
 
 #[test]
-fn a_merge_adds_itself_only_what_neither_its_parents_nor_git_put_there() {
-    let isolated = Isolated::new("delivery-merge-additions").unwrap();
+fn a_merge_alone_brought_only_a_file_nothing_else_in_the_history_held() {
+    let isolated = Isolated::new("delivery-merge-alone").unwrap();
     let git = git_in(&isolated);
     let repo = new_repo(&isolated, &git);
-    isolated.file("repo/web/one.txt", b"one\n").unwrap();
-    isolated.file("repo/lib/kept.txt", b"library\n").unwrap();
-    commit_all(&git, &repo, "init");
+    let commit = |message: &str, files: &[(&str, &str)]| {
+        files.iter().for_each(|(path, content)| drop(isolated.file(&format!("repo/{path}"), content.as_bytes()).unwrap()));
+        commit_all(&git, &repo, message)
+    };
+    commit("init", &[("web/named.txt", "earlier\n"), ("web/same.txt", "same\n")]);
     run(&git, &repo, &["checkout", "-q", "-b", "side"]);
-    isolated.file("repo/web/arrived.txt", b"arrived\n").unwrap();
-    let side = commit_all(&git, &repo, "side");
+    commit("side", &[("side.txt", "side\n")]);
     run(&git, &repo, &["checkout", "-q", "main"]);
-    run(&git, &repo, &["mv", "web", "app"]);
-    let renamed = commit_all(&git, &repo, "rename");
-    run(&git, &repo, &["-c", "merge.directoryRenames=true", "merge", "-q", "--no-commit", "side"]);
-    assert!(repo.join("app/arrived.txt").is_file(), "git moved the file with its folder");
-    for (path, content) in [("own.txt", "own\n"), ("copied/kept.txt", "library\n"), ("app/arrived.txt", "arrived, then edited\n"), ("README.md", "edited\n")] {
-        isolated.file(&format!("repo/{path}"), content.as_bytes()).unwrap();
-    }
-    let merge = commit_all(&git, &repo, "merge side");
-    let asked = BTreeSet::from(["own.txt", "copied/kept.txt", "app/arrived.txt", "README.md", "absent.txt"].map(text));
+    let before = commit("main", &[("main.txt", "main\n")]);
+    run(&git, &repo, &["merge", "-q", "--no-commit", "side"]);
+    let brought = ["alone.txt", "edited.txt", "again.txt", "moved.txt", "other-branch.txt", "stashed.txt"].map(|path| (path, path));
+    let merge = commit("merge side", &[&brought[..], &[("app/named.txt", "new\n"), ("app/copy.txt", "same\n")]].concat());
+    run(&git, &repo, &["mv", "moved.txt", "elsewhere.txt"]);
+    run(&git, &repo, &["rm", "-q", "again.txt"]);
+    commit("later", &[("edited.txt", "edited, then more\n")]);
+    let ordinary = commit("back", &[("again.txt", "again.txt"), ("ordinary.txt", "ordinary\n")]);
+    run(&git, &repo, &["checkout", "-q", "-b", "other", &before]);
+    commit("on another branch", &[("other-branch.txt", "other-branch.txt")]);
+    isolated.file("repo/stashed.txt", b"kept aside").unwrap();
+    run(&git, &repo, &["add", "stashed.txt"]);
+    run(&git, &repo, &["stash", "push", "-q"]);
+    run(&git, &repo, &["checkout", "-q", "main"]);
+    run(&git, &repo, &["merge", "-q", "--no-ff", "-m", "merge other", "other"]);
     let objects = GitRepo::new(&repo, &git, None);
-    let merges = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
-    let added_by = |commit: &str| added_by_the_merge(&merges, &objects, commit, &asked).unwrap();
-    assert_eq!(added_by(&merge), BTreeSet::from([text("own.txt")]));
-    let ordinary = run(&git, &repo, &["commit-tree", "HEAD^{tree}", "-p", &renamed, "-m", "one parent"]);
-    let octopus = run(&git, &repo, &["commit-tree", "HEAD^{tree}", "-p", &renamed, "-p", &side, "-p", "side~1", "-m", "three parents"]);
-    assert!(added_by(&ordinary).is_empty() && added_by(&octopus).is_empty());
-    assert!(added_by_the_merge(&merges, &objects, &"0".repeat(40), &asked).is_err());
+    let brought_by = |commit: &str, path: &str| merge_that_alone_brought(&objects, &text(path), &run(&git, &repo, &["rev-parse", &format!("{commit}:{path}")])).unwrap();
+    assert_eq!(brought_by(&merge, "alone.txt"), Some(merge.clone()));
+    for path in ["edited.txt", "again.txt", "moved.txt", "other-branch.txt", "stashed.txt", "app/named.txt", "app/copy.txt", "main.txt"] {
+        assert_eq!(brought_by(&merge, path), None, "{path}");
+    }
+    assert_eq!(brought_by(&ordinary, "ordinary.txt"), None);
 }
 
 #[test]

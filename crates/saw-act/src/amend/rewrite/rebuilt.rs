@@ -105,7 +105,7 @@ pub fn rebuild<'a>(at: &At<'_, '_, '_>, plan: &mut Plan<'a>, history: &History<'
         steps: repairs.steps(plan),
         remove_in: checked.remove_in.clone(),
         pre_blocked: blocked_commits,
-        proven: plan.proven.iter().filter(|(path, _)| delivered_paths.contains(*path) && !plan.clean.contains_key(*path) && !plan.substitutes.by_path.contains_key(*path) && !plan.purges.paths.contains(*path)).map(|(path, versions)| (path.clone(), versions.clone())).collect(),
+        proven: plan.proven.iter().filter(|(path, _)| delivered_paths.contains(*path) && !plan.substitutes.by_path.contains_key(*path) && !plan.purges.paths.contains(*path)).map(|(path, versions)| (path.clone(), versions.clone())).collect(),
         clean_in: repairs.limits(),
     };
     let signing = checked.signing.rewrite_signing();

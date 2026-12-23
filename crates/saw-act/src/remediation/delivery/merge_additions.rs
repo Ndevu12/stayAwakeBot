@@ -1,35 +1,44 @@
-//! Which files a merge added itself, told apart from those git's own merge of its parents puts there.
+//! Whether one merge alone brought a file into a repository's history.
 
 use std::collections::BTreeSet;
 
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::{entries_at, parents};
-use saw_git::history::reads::HistoryReads;
 use saw_git::merge::Unread;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::brought::born_at_merge;
 use super::ordered::short;
+use super::path_history::MAX_PATH_HISTORY;
 
-/// Find which of the paths a merge of two parents added itself: no parent holds the path or its content under another name, and git's own merge of them does not hold it.
-pub fn added_by_the_merge(history: &dyn HistoryReads, repo: &GitRepo<'_>, merge: &str, paths: &BTreeSet<SurrogateText>) -> Result<BTreeSet<SurrogateText>, Unread> {
-    let files_of = |commit: &str| Unread(format!("the files of {}", short(commit)));
-    let before = parents(repo, merge).ok_or_else(|| Unread(format!("the parents of {}", short(merge))))?;
-    let ([first, second], false) = (before.as_slice(), paths.is_empty()) else { return Ok(BTreeSet::new()) };
-    let born: Vec<SurrogateText> = born_at_merge(repo, merge, paths)?.into_iter().collect();
-    if born.is_empty() {
-        return Ok(BTreeSet::new());
+/// Name the merge that brought a version of a file: None when any other commit brought or changed a file at the path,
+/// when a merged branch held a file of that name in any folder, or when the version is at another path too.
+pub fn merge_that_alone_brought(repo: &GitRepo<'_>, path: &SurrogateText, oid: &str) -> Result<Option<String>, Unread> {
+    let Some(mut versions) = repo.path_versions(std::slice::from_ref(path), MAX_PATH_HISTORY).map_err(Unread)? else { return Ok(None) };
+    let versions = versions.remove(path).unwrap_or_default();
+    let (Some(writers), 1) = (versions.get(oid), versions.len()) else { return Ok(None) };
+    let Some(merge) = only_commit_to_add(repo, path, writers)? else { return Ok(None) };
+    let before = parents(repo, &merge).ok_or_else(|| Unread(format!("the parents of {}", short(&merge))))?;
+    if before.len() != 2 {
+        return Ok(None);
     }
-    let mut added = entries_at(repo, merge, Some(&born)).ok_or_else(|| files_of(merge))?;
     for parent in &before {
-        let held: BTreeSet<String> = entries_at(repo, parent, None).ok_or_else(|| files_of(parent))?.into_iter().map(|(_, entry)| entry.oid).collect();
-        added.retain(|(_, entry)| !held.contains(&entry.oid));
+        let held = entries_at(repo, parent, None).ok_or_else(|| Unread(format!("the files of {}", short(parent))))?;
+        if held.iter().any(|(other, entry)| entry.oid == oid || other.view().after_last('/') == path.view().after_last('/')) {
+            return Ok(None);
+        }
     }
-    if added.is_empty() {
-        return Ok(BTreeSet::new());
+    Ok(repo.blob_paths(oid)?.is_some_and(|paths| paths.iter().all(|other| other == path)).then_some(merge))
+}
+
+/// Find the one commit among those that wrote a path none of whose parents holds it, None when there are more.
+fn only_commit_to_add(repo: &GitRepo<'_>, path: &SurrogateText, writers: &[String]) -> Result<Option<String>, Unread> {
+    let asked = BTreeSet::from([path.clone()]);
+    let mut added = None;
+    for commit in writers {
+        if !born_at_merge(repo, commit, &asked)?.is_empty() && added.replace(commit.clone()).is_some() {
+            return Ok(None);
+        }
     }
-    let Ok(replay) = history.replay() else { return Ok(BTreeSet::new()) };
-    let Some(merged) = replay.merge_tree(first, second) else { return Ok(BTreeSet::new()) };
-    let left_out_by_git = |path: &SurrogateText| !merged.conflicted.contains_key(path) && replay.objects().entry_at(&merged.tree, path) == Some(None);
-    Ok(added.into_iter().map(|(path, _)| path).filter(left_out_by_git).collect())
+    Ok(added)
 }

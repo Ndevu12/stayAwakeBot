@@ -11,7 +11,7 @@ use saw_act::amend::history::{
 };
 use saw_act::remediation::changes::GitignoreMarkers;
 use saw_act::remediation::oracle::ContentJudge;
-use saw_git::history::{GitHistory, GitRepo};
+use saw_git::history::GitRepo;
 use saw_git::pushed::Introduced;
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
@@ -98,11 +98,10 @@ struct Found {
     on_other_refs: BTreeSet<String>,
 }
 
-fn past_findings(isolated: &Isolated, git: &Git, repo: &Path) -> Found {
+fn past_findings(git: &Git, repo: &Path) -> Found {
     let objects = GitRepo::new(repo, git, None);
     let scan = SampleScan(&objects);
-    let merges = GitHistory::new(repo, git, None, isolated.sandbox().scratch());
-    let reading = Reading { git, repo, objects: &objects, merges: &merges, display: "repo", scan: &scan };
+    let reading = Reading { git, repo, objects: &objects, display: "repo", scan: &scan };
     let markers = GitignoreMarkers::new(&[]).unwrap();
     let placing = Placing { signatures: &[], gitignore_markers: &markers, judge: &SampleJudge };
     let mut out = HistoryPayloads::default();
@@ -118,7 +117,7 @@ fn a_payload_in_a_past_commit_only_is_taken_out_whole() {
     commit(&git, &repo, "A", &[("readme.md", "hello\n")], &[]);
     let added = commit(&git, &repo, "B", &[("evil.txt", &payload("past"))], &[]);
     commit(&git, &repo, "C", &[], &["evil.txt"]);
-    let out = past_findings(&isolated, &git, &repo);
+    let out = past_findings(&git, &repo);
     let blob = run(&git, &repo, &["rev-parse", &format!("{added}:evil.txt")]);
     let key = (SurrogateText::from("evil.txt"), blob);
     assert_eq!(out.take_out.get(&key), Some(&BTreeSet::from([added])));
@@ -131,7 +130,7 @@ fn a_payload_the_checkout_still_holds_is_left_for_recovery_by_hand() {
     let git = git_in(&isolated);
     let repo = new_repo(&isolated, &git);
     let added = commit(&git, &repo, "A", &[("held.txt", &payload("held"))], &[]);
-    let out = past_findings(&isolated, &git, &repo);
+    let out = past_findings(&git, &repo);
     assert_eq!(out.manual, vec![format!("held.txt in {}", &added[..12])]);
     assert!(out.take_out.is_empty());
 }
@@ -147,7 +146,7 @@ fn a_payload_only_a_tag_reaches_is_recorded_on_other_refs() {
     run(&git, &repo, &["tag", "t1"]);
     run(&git, &repo, &["checkout", "-q", "main"]);
     run(&git, &repo, &["branch", "-D", "gone"]);
-    let out = past_findings(&isolated, &git, &repo);
+    let out = past_findings(&git, &repo);
     assert_eq!(out.on_other_refs, BTreeSet::from([run(&git, &repo, &["rev-parse", &format!("{tagged}:tagged.txt")])]));
     assert!(out.take_out.is_empty());
 }
@@ -162,8 +161,7 @@ fn every_branch_reaching_an_infected_commit_is_named_once() {
     let tip = commit(&git, &repo, "B", &[("readme.md", "two\n")], &[]);
     let objects = GitRepo::new(&repo, &git, None);
     let scan = SampleScan(&objects);
-    let merges = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
-    let reading = Reading { git: &git, repo: &repo, objects: &objects, merges: &merges, display: "repo", scan: &scan };
+    let reading = Reading { git: &git, repo: &repo, objects: &objects, display: "repo", scan: &scan };
     let mut heads = branches_carrying_any(&reading, &[infected.clone(), infected.clone()]).unwrap();
     heads.sort();
     assert_eq!(heads, vec![("feature".to_string(), infected.clone(), infected), ("main".to_string(), tip.clone(), tip)]);

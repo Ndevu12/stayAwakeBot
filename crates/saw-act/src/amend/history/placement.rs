@@ -4,14 +4,15 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use saw_detect::signatures::Signature;
+use saw_git::history::GitRepo;
 use saw_git::history::reads::ObjectReads;
 use saw_git::pushed::Introduced;
 use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::{HistoryPayloads, Reading, Repair, naming_unread};
+use super::{HistoryPayloads, Repair, naming_unread};
 use crate::remediation::changes::{ChangeAction, GitignoreMarkers, TextRepair, repair_for};
-use crate::remediation::delivery::added_by_the_merge;
+use crate::remediation::delivery::merge_that_alone_brought;
 use crate::remediation::footprint::{carries_code_loader, carries_footprint, code_loader_corrector, corrector_for, foreign_path};
 use crate::remediation::oracle::ContentJudge;
 
@@ -52,14 +53,18 @@ pub fn code_loader_repair<'a>(path: &str, signatures: &[Signature]) -> Repair<'a
 }
 
 /// Decide how a confirmed version in history is repaired, given the paths another step already rewrites.
-pub fn place_history_finding<'a>(reading: &Reading<'_>, placing: &Placing<'a>, finding: &Finding, entry: &Introduced, owned_paths: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
+pub fn place_history_finding<'a>(objects: &GitRepo<'_>, placing: &Placing<'a>, finding: &Finding, entry: &Introduced, owned_paths: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
     let key = (entry.path.clone(), entry.oid.clone());
     let removes_whole = repair_for(finding).is_some_and(|change| change.action == ChangeAction::Remove);
-    if foreign_path(finding).is_some() || removes_whole || added_by_a_merge(reading, entry, out) {
+    if foreign_path(finding).is_some() || removes_whole {
         take_out(entry, out);
         return;
     }
-    let text = reading.objects.blob_text(&entry.oid);
+    if let Some(merge) = naming_unread(&mut out.unread, || merge_that_alone_brought(objects, &entry.path, &entry.oid)).flatten() {
+        take_out(&Introduced { commit: merge, ..entry.clone() }, out);
+        return;
+    }
+    let text = objects.blob_text(&entry.oid);
     let path = entry.path.with_surrogates_replaced();
     let fixes: Vec<Rc<Repair<'a>>> = match out.excise.get(&entry.path) {
         Some(known) => vec![Rc::clone(known)],
@@ -83,12 +88,6 @@ pub fn place_history_finding<'a>(reading: &Reading<'_>, placing: &Placing<'a>, f
         return;
     }
     take_out(entry, out);
-}
-
-/// Tell whether a merge added the version's file itself, naming in `out` what git could not read.
-fn added_by_a_merge(reading: &Reading<'_>, entry: &Introduced, out: &mut HistoryPayloads<'_>) -> bool {
-    let path = BTreeSet::from([entry.path.clone()]);
-    naming_unread(&mut out.unread, || added_by_the_merge(reading.merges, reading.objects, &entry.commit, &path)).is_some_and(|added| !added.is_empty())
 }
 
 fn take_out(entry: &Introduced, out: &mut HistoryPayloads<'_>) {
