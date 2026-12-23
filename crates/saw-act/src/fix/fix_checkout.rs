@@ -1,5 +1,6 @@
 //! The fix's own copy of its base: the base's files in a folder of saw's, the branch set to the base, and each commit landed on that branch.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -11,8 +12,10 @@ use saw_git::working_tree::listed_entries::{git_dir, tree_entries};
 use saw_git::governed::signing::commit_signing;
 use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, signed_commit_tree};
 use saw_platform::sandbox::scratch::Scratch;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::checkout_files::{changed_entries, folder_of_stored_files};
+use super::changed_files::changed_entries;
+use super::checkout_files::{StoredFolder, folder_of_stored_files};
 
 /// The name and email the fix commits carry.
 pub const FIX_AUTHOR: (&str, &str) = ("StayAwakeBot Security", "security-bot@stayawake.local");
@@ -22,6 +25,7 @@ pub struct FixCheckout<'a> {
     git: &'a Git,
     repo: PathBuf,
     pub dir: PathBuf,
+    not_held: BTreeSet<SurrogateText>,
     pub branch: String,
     tip: String,
     index_file: PathBuf,
@@ -57,9 +61,9 @@ impl<'a> FixCheckout<'a> {
         }
         let base = commit_named(&GitRepo::new(repo, git, None), baseref);
         let entries = tree_entries(git, repo, &base)?;
-        let dir = folder_of_stored_files(git, scratch, repo, &entries)?;
+        let StoredFolder { dir, not_held } = folder_of_stored_files(git, scratch, repo, &entries)?;
         let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
-        create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, branch: branch.to_string(), tip: base, index_file, signed: true })
+        create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, not_held, branch: branch.to_string(), tip: base, index_file, signed: true })
     }
 
     /// The copy planned as its repository on the fix branch, its history, settings and kept copies read from the repository.
@@ -84,7 +88,7 @@ impl<'a> FixCheckout<'a> {
     /// Commit what changed in the folder onto the branch, telling whether a commit landed: none does when nothing changed.
     pub fn commit(&mut self, message: &str) -> bool {
         let Some(stored) = tree_entries(self.git, &self.repo, &self.tip) else { return false };
-        let Some(changed) = changed_entries(self.git, &self.repo, &self.dir, &stored) else { return false };
+        let Some(changed) = changed_entries(self.git, &self.repo, &self.dir, &self.not_held, &stored) else { return false };
         let index = PrivateIndex::new(self.git, &self.repo, &self.index_file);
         let mut feed = changed.join(&0u8);
         feed.push(0);

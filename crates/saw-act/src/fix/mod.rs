@@ -11,6 +11,7 @@ mod base_history;
 pub mod branches;
 mod build;
 mod build_parts;
+mod changed_files;
 mod checkout_files;
 mod checkout_grade;
 mod dependency_chooser;

@@ -4,7 +4,7 @@
 mod support;
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
@@ -57,11 +57,17 @@ impl Place {
 
     /// Open the fix's folder, hand its files to a check, then change one and give the paths its commit changes.
     fn paths_committed(&self, changed: &str, check: impl Fn(&dyn Fn(&str) -> String)) -> String {
+        self.committed_after(|folder| {
+            check(&|path| std::fs::read_to_string(folder.join(path)).unwrap());
+            std::fs::write(folder.join(changed), "cleaned\n").unwrap();
+        })
+    }
+
+    /// Open the fix's folder, act on it and give the paths its commit changes.
+    fn committed_after(&self, act: impl Fn(&Path)) -> String {
         let scratch = Scratch::new(self.isolated.folder("scratch").unwrap(), self.isolated.folder("scratch/kept").unwrap());
         let mut fix = FixCheckout::open(&self.git, &scratch, &self.repo, BRANCH, "main").unwrap();
-        let folder = fix.dir.clone();
-        check(&|path| std::fs::read_to_string(folder.join(path)).unwrap());
-        std::fs::write(folder.join(changed), "cleaned\n").unwrap();
+        act(&fix.dir);
         assert!(fix.commit("clean"));
         self.run(&["diff", "--name-only", "main", BRANCH])
     }
@@ -86,11 +92,20 @@ fn a_fix_opens_its_folder_when_an_object_names_a_size_no_file_has() {
 }
 
 #[test]
-fn of_two_names_one_disk_may_hold_as_one_the_last_is_kept() {
+fn of_two_names_one_disk_may_hold_as_one_only_the_changed_one_is_committed() {
     let larger = "filler ".repeat(900);
     let place = Place::storing("fix-names-alike", &[("Config.mjs", &larger), ("config.mjs", STORED)]);
     let committed = place.paths_committed("config.mjs", |read| assert_eq!(read("config.mjs"), STORED));
-    assert!(committed.lines().any(|path| path == "config.mjs"), "{committed}");
+    assert_eq!(committed, "config.mjs");
+    let removed = Place::storing("fix-names-alike-removed", &[("Config.mjs", &larger), ("config.mjs", STORED)]);
+    assert_eq!(removed.committed_after(|folder| std::fs::remove_file(folder.join("config.mjs")).unwrap()), "config.mjs");
+}
+
+#[test]
+fn a_folder_stored_in_two_spellings_is_committed_in_the_stored_ones() {
+    let place = Place::storing("fix-folders-alike", &[("Docs/one.txt", STORED), ("docs/two.txt", OTHER)]);
+    let committed = place.paths_committed("docs/two.txt", |read| assert_eq!([read("Docs/one.txt"), read("docs/two.txt")], [STORED, OTHER]));
+    assert_eq!(committed, "docs/two.txt");
 }
 
 #[test]

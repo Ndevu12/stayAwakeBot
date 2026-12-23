@@ -122,6 +122,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix` on the Rust build names a committed payload, lockfile, installed package or old copy it finds behind a link in
   your checkout, and does not call the checkout clean while a committed payload can be read through one. It names a
   payload it removes because a link led to it, and takes out a broken link you chose to remove.
+- `saw fix` on the Rust build changes only the files it names, also when two names in your repository differ only in letter
+  case, as `Guide.md` and `guide.md` do, and your disk takes them for one.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix` on the Rust build prepares its fix on your default branch when that branch's name holds a slash, such as
   `release/2.0`, and when you run it in a linked worktree.
