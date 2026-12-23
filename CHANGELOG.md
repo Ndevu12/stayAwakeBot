@@ -100,7 +100,8 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 - Under governed git, a repository's settings no longer start a program when two filters' names differ only in letter
-  case, or when a submodule's folder name begins with a line break.
+  case, when a submodule's folder name begins with a line break, or when they include a file through a path that leads
+  each process to its own folder.
 - On the Rust build, `saw guard check -f` and `saw guard drift` fail and say so when a gate could not be compared with
   the latest release, and `saw guard drift` no longer closes its issue then. `saw audit -f` fails when your git
   credential file could not be read.

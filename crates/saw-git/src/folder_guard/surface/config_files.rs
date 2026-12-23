@@ -118,12 +118,13 @@ impl<'a> Surface<'a> {
         match self.git.answer(&bare).code {
             None => return None,
             Some(0) => {}
-            Some(_) => return Some(Reported { files: Vec::new(), hooks_paths: Vec::new(), toplevel: None, git_runs_here: false }),
+            Some(_) => return Some(Reported { files: Vec::new(), keys: Vec::new(), hooks_paths: Vec::new(), toplevel: None, git_runs_here: false }),
         }
         let listed = self.git.answer(&listing);
         let listed = listed.succeeded()?;
         let fields: Vec<&[u8]> = listed.split(|byte| *byte == 0).collect();
         let mut files: Vec<PathBuf> = Vec::new();
+        let mut keys: Vec<String> = Vec::new();
         let mut sets_hooks_path = false;
         for triple in fields.chunks_exact(3) {
             let (scope, origin, entry) = (triple[0], triple[1], triple[2]);
@@ -135,8 +136,11 @@ impl<'a> Surface<'a> {
             if !files.contains(&path) {
                 files.push(path);
             }
-            let key = entry.split(|byte| *byte == b'\n').next().unwrap_or_default();
-            sets_hooks_path = sets_hooks_path || String::from_utf8_lossy(key).to_lowercase() == "core.hookspath";
+            let key = String::from_utf8_lossy(entry.split(|byte| *byte == b'\n').next().unwrap_or_default()).into_owned();
+            sets_hooks_path = sets_hooks_path || key.to_lowercase() == "core.hookspath";
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
         }
         let mut hooks_paths = Vec::new();
         let mut toplevel = None;
@@ -163,6 +167,6 @@ impl<'a> Surface<'a> {
                 }
             }
         }
-        Some(Reported { files, hooks_paths, toplevel, git_runs_here: true })
+        Some(Reported { files, keys, hooks_paths, toplevel, git_runs_here: true })
     }
 }
