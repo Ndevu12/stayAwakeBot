@@ -100,6 +100,23 @@ fn a_registered_runner_is_critical_and_leads_the_text_report() {
     assert!(text.contains("  \u{b7} Scope: this machine"), "{text}");
 }
 
+#[cfg(unix)]
+#[test]
+fn an_audit_asked_to_fail_fails_on_an_unanswered_credential_check() {
+    let isolated = Isolated::new("audit-credentials-unread").unwrap();
+    let home = isolated.root().join("home");
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join(".bashrc"), "alias ll='ls -l'\n").unwrap();
+    std::os::unix::fs::symlink(".git-credentials", home.join(".git-credentials")).unwrap();
+    let (out, err, status) = audit_of(&isolated, &["--json"]);
+    let document: Json = serde_json::from_str(&out).unwrap();
+    assert!(ids_of(&document).contains(&"git-credentials-unread"), "{out}");
+    assert_eq!(status, 0, "{out}{err}");
+    assert_eq!(audit_of(&isolated, &["--json", "--fail"]).2, 1);
+    fs::remove_file(home.join(".git-credentials")).unwrap();
+    assert_eq!(audit_of(&isolated, &["--json", "--fail"]).2, 0);
+}
+
 #[test]
 fn a_repository_signed_out_asks_for_a_sign_in_and_stays_offline() {
     let isolated = Isolated::new("audit-repo-signed-out").unwrap();
