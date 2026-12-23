@@ -130,6 +130,7 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
   GitHub, and writes or deletes nothing outside the folder it
   prepares the fix in.
+- `saw fix` on the Rust build works in a repository that uses a split index together with a sparse checkout.
 - `saw fix` on the Rust build commits only the files it changed. A payload whose file name is not UTF-8 is now removed from
   the fix branch too.
 - `saw fix` on the Rust build reports a link committed at `.saw/rollback` as `saw scan` does, and leaves what a repository
