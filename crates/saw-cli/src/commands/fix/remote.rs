@@ -13,7 +13,7 @@ use saw_act::remediator::{FixOutcome, FixVerdict, Progress, SweepItems, graded_f
 
 use super::pull_request::repository_token;
 use crate::commands::remote_sweep::{SweepReach, SweepTargets, repositories_word};
-use crate::commands::remote_targets::{NamedOnLine, remote_scope};
+use crate::commands::remote_targets::{LIST_NAME, LIST_UNREAD, NamedOnLine, remote_scope};
 
 /// How many commits of each repository a sweep clones.
 const CLONE_DEPTH: i64 = 50;
@@ -45,18 +45,38 @@ pub fn fix_remote<W: RemoteFixWorkers>(
     err: &mut dyn Write,
 ) -> io::Result<Vec<FixOutcome<W::Verdict>>> {
     let Some(targets) = reach.targets(named, err)? else { return Ok(Vec::new()) };
+    let mut outcomes = if targets.slugs.is_empty() { Vec::new() } else { fix_each(reach, named, &targets, (submit, on_workers), progress, workers, attended, err)? };
+    if !targets.complete {
+        writeln!(err, "{LIST_UNREAD}")?;
+        outcomes.push(review(LIST_UNREAD.to_string(), LIST_NAME));
+    }
+    Ok(outcomes)
+}
+
+/// Fix each repository a sweep resolved.
+#[allow(clippy::too_many_arguments)]
+fn fix_each<W: RemoteFixWorkers>(
+    reach: &SweepReach<'_>,
+    named: &NamedOnLine<'_>,
+    targets: &SweepTargets,
+    (submit, on_workers): (&dyn Fn(&Path, &str, Option<&str>, bool) -> W::Verdict, &W),
+    progress: &dyn Progress,
+    workers: usize,
+    attended: bool,
+    err: &mut dyn Write,
+) -> io::Result<Vec<FixOutcome<W::Verdict>>> {
     let count = targets.slugs.len();
     let scope = remote_scope(&NamedOnLine { slugs: named.slugs, users: &[], orgs: &[] }, reach.accounts);
     writeln!(err, "Sweeping {count} GitHub {} ({scope})…", repositories_word(count))?;
     progress.start(count);
     let workers = workers.min(count);
     if workers > 1 {
-        let items = RemoteItems { on_workers, targets: &targets, environment: reach.environment, attended };
+        let items = RemoteItems { on_workers, targets, environment: reach.environment, attended };
         return Ok(run_fix_sweep_on_workers(&targets.slugs, &items, progress, workers));
     }
     let make_outcome = |index: usize, spin: bool| {
         let slug = &targets.slugs[index];
-        let (token, refusal) = reach.acting_token(&targets, slug);
+        let (token, refusal) = reach.acting_token(targets, slug);
         if let Some(refusal) = refusal {
             return review(format!("{slug}: {refusal}"), slug);
         }

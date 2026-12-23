@@ -10,18 +10,33 @@ use saw_model::fix_branch::{FIX_BRANCH, names_a_fix_branch};
 use saw_model::fix_report::kept_branch::{KeptBranch, Place};
 use saw_present::fix_report::discard_line::{DiscardDone, discard_line};
 
-use crate::commands::remote_sweep::{SweepReach, repositories_word};
-use crate::commands::remote_targets::{NamedOnLine, remote_scope};
+use crate::commands::remote_sweep::{SweepReach, SweepTargets, repositories_word};
+use crate::commands::remote_targets::{LIST_UNREAD, NamedOnLine, remote_scope};
+
+/// What became of each repository of a discard, and whether the run was given every repository.
+pub struct Discarded {
+    pub outcomes: Vec<String>,
+    pub complete: bool,
+}
 
 /// Discard what `saw fix` left on each GitHub repository the sweep resolves, one line per repository.
-pub fn discard_remote(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, branch: bool, pr: bool, err: &mut dyn Write) -> io::Result<Vec<String>> {
-    let Some(targets) = reach.targets(named, err)? else { return Ok(Vec::new()) };
+pub fn discard_remote(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, branch: bool, pr: bool, err: &mut dyn Write) -> io::Result<Discarded> {
+    let Some(targets) = reach.targets(named, err)? else { return Ok(Discarded { outcomes: Vec::new(), complete: true }) };
+    let outcomes = if targets.slugs.is_empty() { Vec::new() } else { discard_each(reach, named, &targets, (branch, pr), err)? };
+    if !targets.complete {
+        writeln!(err, "{LIST_UNREAD}")?;
+    }
+    Ok(Discarded { outcomes, complete: targets.complete })
+}
+
+/// Discard on each repository a sweep resolved.
+fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &SweepTargets, (branch, pr): (bool, bool), err: &mut dyn Write) -> io::Result<Vec<String>> {
     let count = targets.slugs.len();
     writeln!(err, "Discarding across {count} GitHub {} ({})…", repositories_word(count), remote_scope(named, reach.accounts))?;
     let mut outcomes = Vec::new();
     for (index, slug) in targets.slugs.iter().enumerate() {
         writeln!(err, "  [{}/{count}] {slug}", index + 1)?;
-        let (token, refusal) = reach.acting_token(&targets, slug);
+        let (token, refusal) = reach.acting_token(targets, slug);
         let mut parts = Vec::new();
         if let Some(refusal) = refusal {
             parts.push(refusal);
