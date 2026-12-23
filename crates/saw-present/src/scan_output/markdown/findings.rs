@@ -16,7 +16,7 @@ pub fn found(document: &ScanDocument, ordered: &[&TargetResult], words: &Signatu
     let mut out = vec![String::new(), "## Findings".to_string(), String::new()];
     let with_findings: Vec<&TargetResult> = ordered.iter().copied().filter(|result| !result.findings.is_empty()).collect();
     for result in &with_findings {
-        out.push(format!("### {}", code(&result.target.as_str().into(), FIELD_LIMIT)));
+        out.push(format!("### {}", code(&result.target, FIELD_LIMIT)));
         for finding in &result.findings {
             out.push(format!("- **[{} {META} {}]** `{}` — {}", finding.severity.name(), finding.confidence.name(), finding.signature_id, location(finding, code)));
             out.push(format!("  - {}", described(words, &finding.signature_id, &finding.category, &finding.description)));
@@ -58,7 +58,7 @@ pub fn advised(ordered: &[&TargetResult], words: &SignatureWords) -> Vec<String>
         String::new(),
     ];
     for result in advised {
-        out.push(format!("### {}", code(&result.target.as_str().into(), FIELD_LIMIT)));
+        out.push(format!("### {}", code(&result.target, FIELD_LIMIT)));
         for advisory in &result.advisories {
             out.push(format!("- **[{}]** `{}` — {}", advisory.severity.name(), advisory.signature_id, location(advisory, code)));
             out.push(format!("  - {}", described(words, &advisory.signature_id, &advisory.category, &advisory.description)));

@@ -50,7 +50,7 @@ pub fn result(target: &TargetResult, finding: &Finding, rule_index: usize, words
                 ("category", Value::plain_text(&finding.category)),
                 ("vector", vector),
                 ("remediation", Value::plain_text(finding.remediation.name())),
-                ("target", Value::plain_text(&target.target)),
+                ("target", Value::text(target.target.clone())),
                 ("source", Value::plain_text(&target.source)),
             ]),
         ),

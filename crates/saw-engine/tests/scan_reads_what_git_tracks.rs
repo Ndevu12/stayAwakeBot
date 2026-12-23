@@ -18,7 +18,7 @@ use saw_engine::ledger::clean_trees::TreesRecord;
 use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
 use saw_engine::scan::{LocalRun, ScanSession};
-use saw_model::judgement::Outcome;
+use saw_model::judgement::{GapKind, Outcome};
 use saw_platform::deadline::Deadline;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Isolated;
@@ -61,7 +61,7 @@ fn judged_under(isolated: &Isolated, config: &str, switches: Switches, planned: 
     let policy = resolve(&request).policy.unwrap();
     let session = ScanSession::open(isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
     let run = session.local_run(&policy, false);
-    run.judged(&planned(&run), "target")
+    run.judged(&planned(&run), &"target".into())
 }
 
 /// Scan a folder under a config, or its changes after a commit, giving the judgement.
@@ -158,6 +158,19 @@ fn untracked_output_git_does_not_ignore_is_read() {
     let repo = repository(&isolated);
     fs::write(repo.join("dist/index.js"), loader_line()).unwrap();
     assert_eq!(scanned(&isolated, &repo).outcome(), Outcome::Infected);
+}
+
+#[test]
+fn a_repository_whose_index_git_cannot_read_is_never_clean_over_a_folder_left_out() {
+    let isolated = Isolated::new("unread-index").unwrap();
+    let repo = repository(&isolated);
+    fs::create_dir_all(repo.join("lib/node_modules/kit")).unwrap();
+    committed(&isolated, &repo, &[("lib/node_modules/kit/index.js", &loader_line())], "vendored");
+    fs::write(repo.join(".git/index"), "not an index").unwrap();
+    let judged = scanned(&isolated, &repo);
+    assert_eq!(judged.outcome(), Outcome::NotVerified, "{:?}", notes(&judged));
+    let unread = judged.coverage().gaps.iter().filter(|gap| gap.kind == GapKind::Unreadable).map(|gap| gap.detail.clone()).collect::<Vec<_>>();
+    assert!(unread.iter().any(|detail| detail.contains("lib/node_modules")), "{unread:?}");
 }
 
 #[test]

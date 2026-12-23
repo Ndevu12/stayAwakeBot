@@ -11,14 +11,14 @@ pub fn stored_payloads(document: &ScanDocument) -> Vec<String> {
     document
         .results
         .iter()
-        .filter_map(|result| result.stored_payload.as_ref().map(|text| if several { format!("{} — {text}", result.target) } else { text.clone() }))
+        .filter_map(|result| result.stored_payload.as_ref().map(|text| if several { format!("{} — {text}", result.target.as_replaced_str()) } else { text.clone() }))
         .collect()
 }
 
 /// Gather the coverage notes once each, in the order first met, named by the targets owing them when not true of all.
 pub fn coverage_notes(document: &ScanDocument) -> Vec<SurrogateText> {
     let results = &document.results;
-    let per_target: Vec<(&str, Vec<&SurrogateText>)> = results
+    let per_target: Vec<(std::borrow::Cow<str>, Vec<&SurrogateText>)> = results
         .iter()
         .map(|result| {
             let mut notes: Vec<&SurrogateText> = Vec::new();
@@ -28,7 +28,7 @@ pub fn coverage_notes(document: &ScanDocument) -> Vec<SurrogateText> {
                     notes.push(note);
                 }
             }
-            (result.target.as_str(), notes)
+            (result.target.as_replaced_str(), notes)
         })
         .collect();
     let Some((_, first)) = per_target.first() else { return Vec::new() };
