@@ -4,7 +4,7 @@
 use super::*;
 
 impl<'a> Surface<'a> {
-    pub(super) fn resolve(&self, base: &Path, value: &str) -> PathBuf {
+    pub(super) fn resolve(&self, base: &Path, value: &OsStr) -> PathBuf {
         paths::resolve(base, value, self.environ)
     }
 
@@ -22,8 +22,7 @@ impl<'a> Surface<'a> {
             Err(error) => return (Vec::new(), Some(paths::error_name(&error).into())),
             _ => {}
         }
-        let shown = path.display().to_string();
-        let answer = self.git.answer(&Call::settings(None, &["config", "--file", &shown, "--no-includes", "--list", "-z"]));
+        let answer = self.git.answer(&Call::settings_file(path));
         match answer.code {
             None => (Vec::new(), Some("git could not be run".into())),
             Some(0) => (split_entries(&answer.stdout), None),
@@ -61,7 +60,7 @@ impl<'a> Surface<'a> {
             entries.push(Entry { key: key.clone(), value: value.clone(), source: path.to_path_buf() });
             let Some(value) = value.filter(|value| !value.is_empty() && is_include(&key)) else { continue };
             let target = self.resolve(&parent, &value);
-            if EXPANDED_BY_GIT.iter().any(|prefix| value.starts_with(prefix)) {
+            if expanded_by_git(&value) {
                 if let Some(unsure) = unsure.as_deref_mut() {
                     unsure.push(format!("{}: {key} names a path only git can resolve", path.display()));
                 }
@@ -88,8 +87,8 @@ impl<'a> Surface<'a> {
     }
 
     /// Find the file the system opens for an include, None for the one `resolve` names.
-    pub(super) fn opened_instead(&self, base: &Path, value: &str) -> Option<PathBuf> {
-        let expanded = PathBuf::from(paths::expand_user(value, self.environ));
+    pub(super) fn opened_instead(&self, base: &Path, value: &OsStr) -> Option<PathBuf> {
+        let expanded = paths::expanded(value, self.environ);
         let joined = if expanded.is_absolute() { expanded } else { base.join(expanded) };
         let opened = fs::canonicalize(&joined).ok()?;
         (opened != paths::real_path(&paths::normalize(&joined))).then_some(opened)
@@ -131,7 +130,7 @@ impl<'a> Surface<'a> {
             if !REPOSITORY_SCOPES.contains(&scope) || !origin.starts_with(b"file:") {
                 continue;
             }
-            let path = PathBuf::from(String::from_utf8_lossy(&origin[5..]).into_owned());
+            let path = PathBuf::from(paths::as_written(&origin[5..]));
             let path = if path.is_absolute() { path } else { place.join(path) };
             if !files.contains(&path) {
                 files.push(path);
@@ -144,7 +143,7 @@ impl<'a> Surface<'a> {
         if sets_hooks_path {
             toplevel = self.git.answer(&state).succeeded().and_then(|out| {
                 out.split(|byte| *byte == b'\n').nth(1).filter(|line| !line.is_empty())
-                    .map(|line| PathBuf::from(String::from_utf8_lossy(line).into_owned()))
+                    .map(|line| PathBuf::from(paths::as_written(line)))
             });
             let expanded = self.git.answer(&Call::settings(Some(place), &["config", "--type=path", "--show-scope", "-z", "--get-all", "core.hookspath"]));
             let expanded = match expanded.succeeded() {
@@ -160,7 +159,7 @@ impl<'a> Surface<'a> {
             let parts: Vec<&[u8]> = expanded.split(|byte| *byte == 0).collect();
             for pair in parts.chunks_exact(2) {
                 if REPOSITORY_SCOPES.contains(&pair[0]) {
-                    hooks_paths.push(String::from_utf8_lossy(pair[1]).into_owned());
+                    hooks_paths.push(paths::as_written(pair[1]));
                 }
             }
         }

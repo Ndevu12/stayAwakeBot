@@ -9,12 +9,14 @@ pub mod write;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::env::Environment;
 use crate::sandbox::scratch::Scratch;
 use crate::sandbox::stores::Stores;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::safe_text::{PLAIN_LIMIT, plain};
 
 /// saw's own places for one environment: its stores and this run's temporary area.
 pub struct Sandbox {
@@ -43,6 +45,15 @@ impl Sandbox {
     /// Return this run's temporary area.
     pub fn scratch(&self) -> &Scratch {
         &self.scratch
+    }
+}
+
+impl Drop for Sandbox {
+    /// Remove what the run still holds in its temporary area, naming on standard error what stayed.
+    fn drop(&mut self) {
+        for reason in self.scratch.release() {
+            let _ = writeln!(io::stderr(), "saw: left behind {}", plain(&SurrogateText::from(reason.as_str()), PLAIN_LIMIT));
+        }
     }
 }
 

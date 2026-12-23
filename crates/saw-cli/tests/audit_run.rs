@@ -20,6 +20,9 @@ use saw_utils::local_time::Now;
 /// 2026-12-15T12:00:00Z.
 const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_seconds: 0 };
 
+/// The finding about the programs this machine happens to run.
+const ABOUT_RUNNING_PROGRAMS: &str = "live-obfuscated-process";
+
 /// A service manager that knows no service.
 struct NoServiceManager;
 
@@ -72,7 +75,8 @@ fn an_empty_home_withholds_the_all_clear_under_progress_events() {
     let document: Json = serde_json::from_str(&out).unwrap();
     assert_eq!(document["schema_version"], 1);
     assert_eq!(document["rotation"]["verdict"], "unsafe");
-    assert_eq!(ids_of(&document), ["persistence-surface-not-established"]);
+    let about_the_home: Vec<&str> = ids_of(&document).into_iter().filter(|id| *id != ABOUT_RUNNING_PROGRAMS).collect();
+    assert_eq!(about_the_home, ["persistence-surface-not-established"]);
     let events: Vec<Json> = err.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     assert_eq!(events[0], serde_json::json!({"event": "start", "command": "audit", "steps": 16}));
     assert_eq!(events.iter().filter(|event| event["event"] == "step").count(), 16);
