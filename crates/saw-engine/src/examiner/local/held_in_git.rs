@@ -1,5 +1,6 @@
 //! Reads the files git tracks that the disk shows under another name: from git where another file has their place, else from the disk by git's name.
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -98,6 +99,11 @@ impl<'a> LocalTarget<'a> {
     /// Read git's version of each file another target of the same folder found behind its disk, in place of the disk's.
     pub fn reading_git_before_disk(self, of: &LocalTarget<'a>) -> LocalTarget<'a> {
         LocalTarget { held_in_git: of.held_in_git.clone(), git_before_disk: true, ..self }
+    }
+
+    /// Read the folder as the disk shows it, no file from git.
+    pub fn as_the_disk_shows_it(self) -> LocalTarget<'a> {
+        LocalTarget { held_in_git: OnceCell::from(Rc::default()), ..self }
     }
 
     /// Give the files git tracks whose place on disk another file has: none for a target that names one file, is no

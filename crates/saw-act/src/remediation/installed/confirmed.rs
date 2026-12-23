@@ -101,6 +101,7 @@ pub fn remove_confirmed(
         for proof in &proofs {
             report.removed_lockfiles.extend(remove_lockfiles_from(root, proof, keep, &mut behind_links)?);
         }
+        report.removed_a_lockfile_of_the_checkout = report.removed_lockfiles.iter().any(|lockfile| lockfile.starts_with(root));
     }
     linked.extend(behind_links.into_iter().filter(|path| path.exists()).map(|path| (real_path_or_as_written(&path), path)));
     for (place, path) in linked.iter().filter(|(place, _)| still_there(place) && !only_kept_is_left(place, root, keep)) {

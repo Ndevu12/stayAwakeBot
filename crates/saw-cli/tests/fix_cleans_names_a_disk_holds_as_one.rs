@@ -99,4 +99,19 @@ fn your_own_file_whose_name_differs_from_a_lockfile_by_letter_case_is_kept() {
     let said = saw(&sandbox, &repo, &["fix", "."], None).said();
     assert!(!holds_the_task(&repo), "{said}");
     assert_eq!(fs::read_to_string(repo.join("Package-lock.json")).unwrap(), "your edit\n", "{said}");
+    let two_names_are_one_file = repo.join("PACKAGE-LOCK.JSON").exists();
+    assert_ne!(said.contains("removed the lockfile"), two_names_are_one_file, "{said}");
+}
+
+#[test]
+fn a_setting_of_yours_is_kept_beside_a_task_only_git_holds() {
+    let sandbox = Isolated::new("fix-one-place-setting").unwrap();
+    let repo = tracking(&sandbox, &[(".vscode/Tasks.json", "{}\n"), (TASKS, &payload_task())]);
+    fs::remove_file(repo.join(TASKS)).unwrap();
+    fs::write(repo.join(".vscode/Tasks.json"), "{}\n").unwrap();
+    let yours = "{\n  \"editor.tabSize\": 4,\n  \"task.allowAutomaticTasks\": \"on\"\n}\n";
+    fs::write(repo.join(".vscode/settings.json"), yours).unwrap();
+    let said = saw(&sandbox, &repo, &["fix", "."], None).said();
+    assert_eq!(fs::read_to_string(repo.join(".vscode/settings.json")).unwrap(), yours, "{said}");
+    assert!(!in_the_branch(&sandbox, &repo).contains(&TASKS.to_string()), "{said}");
 }
