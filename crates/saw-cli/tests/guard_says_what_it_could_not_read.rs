@@ -31,7 +31,7 @@ struct Said {
     changes: Vec<String>,
 }
 
-/// Run a guard command, GitHub answering each address ending as the script says and no other.
+/// Run a guard command against the scripted answers, each kept by how its address ends.
 fn run(isolated: &Isolated, argv: &[&str], script: &[(&str, u16, &str)], signed_in: bool) -> Said {
     let argv: Vec<String> = std::iter::once("guard").chain(argv.iter().copied()).map(String::from).collect();
     let Ok(Outcome::Run(parsed)) = arguments::parse(&commands::root(), &argv) else { panic!("refused: {argv:?}") };

@@ -84,7 +84,7 @@ fn what_could_not_be_checked_is_reported_unknown() {
 }
 
 #[test]
-fn a_protection_the_sign_in_may_not_read_is_unknown_and_not_absent() {
+fn a_protection_refused_to_the_sign_in_is_unknown_and_not_absent() {
     let refused = |request: &Request| match request.url.contains("/protection") {
         true => answer(403, r#"{"message": "Resource not accessible by personal access token"}"#),
         false => answer(200, "[]"),
