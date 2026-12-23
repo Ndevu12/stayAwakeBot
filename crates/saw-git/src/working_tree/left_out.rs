@@ -1,4 +1,4 @@
-//! The files a sparse checkout leaves out of a folder.
+//! The files a sparse checkout leaves out of a folder, and the marks git's index keeps on files.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -16,6 +16,8 @@ use crate::repository_queries::RepositoryQueries;
 const SKIP_WORKTREE: u32 = 0x4000_0000;
 /// The bit git's index sets for a file it was only told of, with no content yet.
 const INTENT_TO_ADD: u32 = 0x2000_0000;
+/// The bit git's index sets for a file it takes as unchanged without looking.
+const ASSUME_UNCHANGED: u32 = 0x8000;
 
 /// The files left out of a folder, each with the mode and object git's index holds for it.
 pub type LeftOut = BTreeMap<Vec<u8>, (Vec<u8>, Vec<u8>)>;
@@ -32,10 +34,33 @@ pub fn left_out(git: &Git, worktree: &Path) -> Option<LeftOut> {
     Some(found.map(|(path, (mode, object, _))| (path, (mode, object))).collect())
 }
 
-/// List the tracked files git's index marks as left out, on disk or not, None when git could not say.
-pub fn marked_as_left_out(git: &Git, worktree: &Path) -> Option<BTreeSet<Vec<u8>>> {
+/// The files git's index marks: those it leaves out of the folder, on disk or not, and those it takes as unchanged.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub left_out: BTreeSet<Vec<u8>>,
+    pub assumed_unchanged: BTreeSet<Vec<u8>>,
+}
+
+impl Marks {
+    /// Give the marks on the paths `chosen` names.
+    pub fn on(&self, chosen: &dyn Fn(&[u8]) -> bool) -> Marks {
+        let of = |paths: &BTreeSet<Vec<u8>>| paths.iter().filter(|path| chosen(path)).cloned().collect();
+        Marks { left_out: of(&self.left_out), assumed_unchanged: of(&self.assumed_unchanged) }
+    }
+
+    /// Add the marks of another.
+    pub fn and(mut self, other: &Marks) -> Marks {
+        self.left_out.extend(other.left_out.iter().cloned());
+        self.assumed_unchanged.extend(other.assumed_unchanged.iter().cloned());
+        self
+    }
+}
+
+/// List the marks git's index keeps on files, None when git could not say.
+pub fn marks(git: &Git, worktree: &Path) -> Option<Marks> {
     let recorded = recorded_stats(&RepositoryQueries::new(git, None, worktree).output(LS_FILES_STAGE_DEBUG.call(), Vec::new(), Vec::new())?);
-    Some(recorded.into_iter().filter(|(_, fields)| is_marked(fields)).map(|(path, _)| path).collect())
+    let marked = |wanted: &dyn Fn(&BTreeMap<String, String>) -> bool| recorded.iter().filter(|(_, fields)| wanted(fields)).map(|(path, _)| path.clone()).collect();
+    Some(Marks { left_out: marked(&is_marked), assumed_unchanged: marked(&|fields| flags(fields) & ASSUME_UNCHANGED != 0) })
 }
 
 /// Tell whether git left a file out of a folder, from the fields its index records for the file.
@@ -45,7 +70,12 @@ pub(super) fn is_left_out(worktree: &Path, path: &[u8], recorded: &BTreeMap<Stri
 
 /// Tell whether git's index marks a file as left out.
 fn is_marked(recorded: &BTreeMap<String, String>) -> bool {
-    recorded.get("flags").and_then(|flags| u32::from_str_radix(flags, 16).ok()).is_some_and(|flags| flags & (SKIP_WORKTREE | INTENT_TO_ADD) == SKIP_WORKTREE)
+    flags(recorded) & (SKIP_WORKTREE | INTENT_TO_ADD) == SKIP_WORKTREE
+}
+
+/// Read the bits git's index sets for a file.
+fn flags(recorded: &BTreeMap<String, String>) -> u32 {
+    recorded.get("flags").and_then(|flags| u32::from_str_radix(flags, 16).ok()).unwrap_or_default()
 }
 
 /// Tell whether a folder has nothing at a path, and only folders on the way to it.

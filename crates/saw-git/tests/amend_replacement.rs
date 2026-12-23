@@ -147,7 +147,7 @@ fn moved_and_put_back(isolated: &Isolated, git: &Git, repo: &Path, (old, new): (
     let (scratch, keep, mut before) = (isolated.sandbox().scratch(), BTreeSet::from([path.as_bytes().to_vec()]), HeldBefore::default());
     let kept = KeptWork { keep: Some(&keep), record: Some(&mut before), restore: None };
     assert_eq!(point_branch_at(git, scratch, repo, "main", new, old, kept), Ok(true));
-    let marked = must(git, repo, &["ls-files", "-t", path]);
+    let marked = must(git, repo, &["ls-files", "-v", path]);
     let kept = KeptWork { keep: Some(&keep), record: None, restore: Some(&before) };
     assert_eq!(point_branch_at(git, scratch, repo, "main", old, new, kept), Ok(true));
     marked
@@ -162,7 +162,7 @@ fn a_file_marked_as_left_out_stays_marked_when_your_change_to_it_is_kept() {
     let own = must(&git, &repo, &["hash-object", "-w", &own.to_string_lossy()]);
     must(&git, &repo, &["update-index", "--cacheinfo", &format!("100644,{own},far/a.txt")]);
     must(&git, &repo, &["update-index", "--skip-worktree", "far/a.txt"]);
-    let seen = || (must(&git, &repo, &["ls-files", "-t", "-s"]), must(&git, &repo, &["status", "--porcelain"]));
+    let seen = || (must(&git, &repo, &["ls-files", "-v", "-s"]), must(&git, &repo, &["status", "--porcelain"]));
     let staged = seen();
     assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "far/a.txt"), "S far/a.txt");
     assert_eq!(seen(), staged);
@@ -170,10 +170,13 @@ fn a_file_marked_as_left_out_stays_marked_when_your_change_to_it_is_kept() {
 
     must(&git, &repo, &["reset", "-q", "--hard"]);
     must(&git, &repo, &["sparse-checkout", "disable"]);
-    must(&git, &repo, &["update-index", "--skip-worktree", "near.txt"]);
     fs::write(repo.join("near.txt"), "my own\n").unwrap();
-    let marked = seen();
-    assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "near.txt"), "S near.txt");
-    assert_eq!(seen(), marked);
-    assert_eq!(fs::read_to_string(repo.join("near.txt")).unwrap(), "my own\n");
+    for (mark, shown, unmark) in [("--skip-worktree", "S near.txt", "--no-skip-worktree"), ("--assume-unchanged", "h near.txt", "--no-assume-unchanged")] {
+        must(&git, &repo, &["update-index", mark, "near.txt"]);
+        let marked = seen();
+        assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "near.txt"), shown);
+        assert_eq!(seen(), marked);
+        assert_eq!(fs::read_to_string(repo.join("near.txt")).unwrap(), "my own\n");
+        must(&git, &repo, &["update-index", unmark, "near.txt"]);
+    }
 }

@@ -178,6 +178,26 @@ fn a_payload_only_the_index_holds_is_taken_out_of_the_staged_changes() {
 }
 
 #[test]
+fn a_file_cleared_from_the_staged_changes_keeps_the_mark_you_gave_it() {
+    for (mark, shown) in [("--skip-worktree", "S s.js"), ("--assume-unchanged", "h s.js")] {
+        let isolated = Isolated::new(&format!("live-staged{mark}")).unwrap();
+        let git = git_in(&isolated);
+        let repo = new_repo(&isolated, &git);
+        isolated.file("repo/s.js", b"clean\n").unwrap();
+        run(&git, &repo, &["add", "-A"]);
+        run(&git, &repo, &["commit", "-qm", "init"]);
+        isolated.file("repo/s.js", payload().as_bytes()).unwrap();
+        run(&git, &repo, &["add", "s.js"]);
+        run(&git, &repo, &["update-index", mark, "s.js"]);
+        std::fs::remove_file(repo.join("s.js")).unwrap();
+        let done = cleared(&isolated, &git, &repo, Vec::new());
+        assert_eq!((done.unstaged.clone(), done.staged.clone()), (vec![text("s.js")], Vec::new()), "{mark}");
+        assert_eq!(run(&git, &repo, &["ls-files", "-v"]).trim(), shown);
+        assert_eq!(run(&git, &repo, &["diff", "--cached", "--name-only"]), "", "{mark}");
+    }
+}
+
+#[test]
 fn a_checkout_with_no_commit_keeps_its_installed_tree_and_says_why() {
     let isolated = Isolated::new("live-unborn").unwrap();
     let git = git_in(&isolated);
