@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use saw_git::merge::Unread;
-use saw_git::working_tree::left_out::marked_as_left_out;
+use saw_git::working_tree::left_out::marks;
 use saw_git::write::amend::is_dirty;
 use saw_model::fix_report::amend_outcome::AmendOutcome;
 use saw_model::fix_report::cause::Cause;
@@ -73,7 +73,7 @@ pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, scan: &FolderScan, plan: &mut Plan<
 /// Tell whether the folder may hold something else than HEAD records: changes, or files left out of it.
 fn folder_differs_from_head(at: &At<'_, '_, '_>) -> bool {
     let run = at.run;
-    marked_as_left_out(run.git, run.repo).is_none_or(|marked| !marked.is_empty()) || is_dirty(run.git, run.scratch, run.repo)
+    marks(run.git, run.repo).is_none_or(|marks| !marks.left_out.is_empty()) || is_dirty(run.git, run.scratch, run.repo)
 }
 
 /// List each path's holders.

@@ -406,6 +406,8 @@ registered! {
     /// Read whether a repository checks out only part of its files.
     CONFIG_SPARSE_CHECKOUT = untrusted("config", &[Fixed("--type=bool"), Fixed("--get"), Fixed("core.sparseCheckout")])
         .reading_settings().naming_the_commands_repository();
+    /// Name the paths fed to it that a sparse checkout wants in the folder.
+    SPARSE_CHECKOUT_WANTED = untrusted("sparse-checkout", &[Fixed("check-rules"), Fixed("-z")]).fed(Feed::Paths);
     /// List the index's entries with their modes and stages.
     LS_FILES_ENTRIES = untrusted("ls-files", &[Fixed("-s"), Fixed("-z")]).naming_the_commands_repository();
     /// List a repository's own remote, branch, pull and identity settings.
@@ -583,6 +585,8 @@ registered! {
     UPDATE_INDEX_ENTRIES = untrusted("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries);
     /// Mark the paths on the input as left out of the folder in the index a repository is named.
     UPDATE_INDEX_LEFT_OUT = untrusted("update-index", &[Fixed("--skip-worktree"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths);
+    /// Mark index entries as taken for unchanged.
+    UPDATE_INDEX_ASSUMED_UNCHANGED = untrusted("update-index", &[Fixed("--assume-unchanged"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths);
     /// List the commits that changed the paths, newest first, from HEAD.
     LOG_PATH_COMMITS = untrusted("log", &[Fixed("-n100000"), Fixed("--format=%H"), Fixed("--")]).taking_paths();
     /// List the commits that changed the paths, newest first, from a commit.

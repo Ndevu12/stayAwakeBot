@@ -98,6 +98,7 @@ REGISTERED = {
         ["rev-parse", "--git-common-dir"],
         ["for-each-ref", "--format=%(objectname) %(refname) %(symref)"],
         ["config", "--type=bool", "--get", "core.sparseCheckout"],
+        ["sparse-checkout", "check-rules", "-z"],
         ["ls-files", "-s", "-z"],
         ["config", "--local", "--null", "--get-regexp", r"^(remote|branch|pull|user)\."],
         ["config", "--null", "--get-regexp", '^branch\\..+\\.mergeoptions$|^pull\\.(twohead|octopus)$|^(merge\\.ff|merge\\.autostash|merge\\.conflictstyle|merge\\.log|merge\\.renames|merge\\.directoryrenames|rebase\\.autostash|rebase\\.updaterefs|rebase\\.rebasemerges|rebase\\.forkpoint|rebase\\.backend)$'],
@@ -252,6 +253,7 @@ REGISTERED = {
 }
 REBUILD_ONLY = {
     "UNTRUSTED": [
+        ["sparse-checkout", "check-rules", "-z"],
         ["-c", "core.commitGraph=false", "log", "-n5", "--format=%H", "--first-parent", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
         ["diff-tree", "--name-only", "-r", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567", "--"],
@@ -284,6 +286,7 @@ REBUILD_ONLY = {
         ["rev-list", "--objects", "--count", "--stdin"],
         ["hash-object", "-w", "--no-filters", "--stdin"],
         ["update-index", "--skip-worktree", "-z", "--stdin"],
+        ["update-index", "--assume-unchanged", "-z", "--stdin"],
     ],
     "SAW_OWNED": [
         ["index-pack", "objects/pack/copy.pack"],
