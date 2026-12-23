@@ -91,9 +91,9 @@ fn an_installation_keeps_its_forks_and_reads_its_repositories_field() {
 }
 
 #[test]
-fn an_answer_that_is_not_a_list_ends_the_listing_quietly() {
+fn an_answer_that_is_not_a_list_is_a_failed_listing() {
     let scripted = Scripted::new(vec![(200, r#"{"message": "odd"}"#.into())]);
     let fetch = |request: &Request| scripted.answer(request);
     let listing = account_repositories(&fetch, Account::User("your-user"), None, Included::default());
-    assert_eq!(listing, Default::default());
+    assert_eq!(listing.failure.map(|failure| failure.detail).as_deref(), Some("GitHub did not return a list of repositories"));
 }
