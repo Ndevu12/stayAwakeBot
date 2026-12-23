@@ -31,6 +31,8 @@ pub struct Call {
     pub location_options: Vec<String>,
     /// The subcommand and its words.
     pub args: Vec<String>,
+    /// The one settings file git reads, outside every repository.
+    pub settings_file: Option<PathBuf>,
     pub kind: Kind,
     /// Variables the command itself names, kept as given.
     pub named: Vec<(String, String)>,
@@ -39,12 +41,17 @@ pub struct Call {
 impl Call {
     /// Build a read of settings at a place, or outside every repository.
     pub fn settings(place: Option<&Path>, args: &[&str]) -> Call {
-        Call { place: place.map(Path::to_path_buf), location_options: Vec::new(), args: owned(args), kind: Kind::ReadsSettings, named: Vec::new() }
+        Call { place: place.map(Path::to_path_buf), location_options: Vec::new(), args: owned(args), settings_file: None, kind: Kind::ReadsSettings, named: Vec::new() }
+    }
+
+    /// Build a read of one settings file, without the files it includes.
+    pub fn settings_file(file: &Path) -> Call {
+        Call { settings_file: Some(file.to_path_buf()), ..Call::settings(None, &["config", "--no-includes", "--list", "-z"]) }
     }
 
     /// Build a read of the repository at a place.
     pub fn repository(place: &Path, args: &[&str]) -> Call {
-        Call { place: Some(place.to_path_buf()), location_options: Vec::new(), args: owned(args), kind: Kind::ReadsTheRepository, named: Vec::new() }
+        Call { place: Some(place.to_path_buf()), location_options: Vec::new(), args: owned(args), settings_file: None, kind: Kind::ReadsTheRepository, named: Vec::new() }
     }
 }
 
@@ -160,10 +167,10 @@ impl AnswersReads for Runner {
 /// Run one read through its registered call, giving its answer and, for a read that did not finish
 /// in time, the line that names it.
 fn run_one(runner: &Runner, call: &Call) -> (Answer, Option<String>) {
-    let Some((registered, settings_file)) = registered(&call.args) else { return (Answer::default(), None) };
+    let Some(registered) = registered(call) else { return (Answer::default(), None) };
     let named: BTreeMap<OsString, OsString> = call.named.iter().map(|(name, value)| (OsString::from(name), OsString::from(value))).collect();
     let mut request = Request::new(call.place.as_deref(), registered);
-    request.settings_file = settings_file.as_deref();
+    request.settings_file = call.settings_file.as_deref();
     request.operator_repository_variables = (!named.is_empty()).then_some(&named);
     request.command_location_options = call.location_options.clone();
     match runner.run(&request) {
@@ -176,11 +183,11 @@ fn run_one(runner: &Runner, call: &Call) -> (Answer, Option<String>) {
     }
 }
 
-/// Find the registered call a read's words make, and the settings file it names.
-fn registered(args: &[String]) -> Option<(Registered, Option<PathBuf>)> {
-    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+/// Find the registered call a read's words make.
+fn registered(read: &Call) -> Option<Registered> {
+    let words: Vec<&str> = read.args.iter().map(String::as_str).collect();
     let call = match words.as_slice() {
-        ["config", "--file", file, "--no-includes", "--list", "-z"] => return Some((calls::CONFIG_FILE_LIST.call(), Some(PathBuf::from(file)))),
+        ["config", "--no-includes", "--list", "-z"] => calls::CONFIG_FILE_LIST.call(),
         ["config", "--get", name] => calls::CONFIG_ALIAS.with(&[name.strip_prefix("alias.")?]),
         ["config", "--list", "--show-origin", "--show-scope", "-z"] => calls::CONFIG_LIST_WITH_SCOPES.call(),
         ["config", "--list", "--show-scope", "--show-origin", "-z"] => calls::CONFIG_LIST_WITH_SCOPES_OF_A_COMMAND.call(),
@@ -204,6 +211,6 @@ fn registered(args: &[String]) -> Option<(Registered, Option<PathBuf>)> {
         _ => return None,
     };
     let written = call.arguments().ok()?;
-    let same = written.all().iter().filter(|word| *word != "--").eq(args.iter());
-    same.then_some((call, None))
+    let same = written.all().iter().filter(|word| *word != "--").eq(read.args.iter());
+    same.then_some(call)
 }

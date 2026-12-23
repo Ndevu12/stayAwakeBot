@@ -6,7 +6,7 @@ mod loopback_github;
 use std::cell::RefCell;
 use std::time::Duration;
 
-use saw_act::pull_request::{BranchPublisher, IssueRequest, ProposedChange, Submission, file_dedup_issue, reconcile_partial_label, submit_change_pr};
+use saw_act::pull_request::{BranchPublisher, IssueRequest, ProposedChange, Submission, classify_push_stderr, file_dedup_issue, reconcile_partial_label, submit_change_pr};
 use saw_model::fix_report::submit_result::SubmitKind;
 use loopback_github::{LoopbackGithub, Received};
 use saw_platform::network::{NetworkError, Request, Response};
@@ -120,4 +120,18 @@ fn an_issue_already_open_under_the_label_is_named_and_not_filed_again() {
     let note = file_dedup_issue(&fetch, "your-org", "your-repo", &issue(), Some(TOKEN));
     assert_eq!(note.as_deref(), Some("an open issue already tracks this (#4)"));
     assert_eq!(stand_in.received().len(), 1);
+}
+
+#[test]
+fn a_refused_push_names_its_reason() {
+    let cases = [
+        ("fatal: could not read Username for 'https://github.com': terminal prompts disabled", "auth"),
+        ("fatal: Authentication failed for 'https://github.com/your-org/your-repo.git/'", "auth"),
+        ("remote: Permission to your-org/your-repo.git denied to someone.\nfatal: The requested URL returned error: 403", "forbidden"),
+        ("! [rejected] fix -> fix (non-fast-forward)", "occupied"),
+        ("fatal: unable to access 'https://github.com/': Could not resolve host: github.com", "network"),
+    ];
+    for (said, reason) in cases {
+        assert_eq!(classify_push_stderr(said).reason, reason, "{said}");
+    }
 }
