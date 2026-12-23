@@ -130,9 +130,10 @@ class GovernClassifyAnswersAsMainDoes(unittest.TestCase):
             {"tool": "git", "repo": str(self.home), "argv": ["status"], "environment": {**state, "GIT_DIR": "nowhere"}},
             ["not", "an", "object"],
         ]
-        stdin = b"".join(json.dumps(request).encode("ascii") + b"\n" for request in requests) + b"{not json\n\n"
+        not_utf8 = b'{"tool": "git", "repo": "' + str(self.home).encode("ascii") + b'/caf\xe9", "argv": [], "environment": {}}\n'
+        stdin = b"".join(json.dumps(request).encode("ascii") + b"\n" for request in requests) + not_utf8 + b"{not json\n\n"
         printed = self.same(self.variables(), None, None, [], serve=True, stdin=stdin)
-        self.assertEqual(len(printed.splitlines()), len(requests) + 2)
+        self.assertEqual(len(printed.splitlines()), len(requests) + 3)
 
     def test_serve_refuses_a_command_of_its_own_alike(self):
         self.same(self.variables(), str(self.home), None, ["--", "status"], serve=True)
