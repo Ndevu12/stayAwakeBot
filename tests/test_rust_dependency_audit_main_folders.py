@@ -12,7 +12,7 @@ class MainsTestFoldersAreAuditedAsMain(DependencyAuditCase):
         self.assertGreater(len(folders), 30)
         cases = [(folder, self.databases[database], options, None, (), STAND_IN_EXTERNAL)
                  for folder in folders for database, options in (("fresh", ADVISORIES_ON), ("stale", ADVISORIES_OFF), ("fresh", EXTERNAL))]
-        self.assert_same_as_main(cases)
+        self.assert_same_as_main(cases, not_parsed={"pnpm-lock.yaml": "npm", "Pipfile.lock": "Python", "poetry.lock": "Python"})
 
 
 if __name__ == "__main__":

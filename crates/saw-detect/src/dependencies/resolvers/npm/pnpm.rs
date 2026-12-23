@@ -19,12 +19,11 @@ static PACKAGE_KEY: LazyLock<Result<Pattern, PatternError>> =
 /// the names it bundles, in the order the lockfile first names them.
 pub type BundledPackages = Vec<(Pinned, Vec<SurrogateText>)>;
 
-/// Read every document of a pnpm lockfile that is a mapping. Takes the text. Returns them, none when
-/// a document does not parse, or the error main's loader raises past its YAML errors.
+/// Read every document of a pnpm lockfile that is a mapping.
 fn documents(text: &str) -> Result<Vec<Value>, LockfileError> {
     match load_all(text) {
         Ok(documents) => Ok(documents.into_iter().filter(|document| matches!(document, Value::Map(_))).collect()),
-        Err(error) if error.is_yaml_error() => Ok(Vec::new()),
+        Err(error) if error.is_yaml_error() => Err(LockfileError::NotParsed),
         Err(error) => Err(error.into()),
     }
 }

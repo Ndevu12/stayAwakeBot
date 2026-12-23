@@ -57,6 +57,13 @@ def _served(work: Path, case: dict) -> dict:
             "HTTPS_PROXY": "http://127.0.0.1:9"}
 
 
+# GitHub's answers about a fix branch, which only the Rust asks for: the default branch, and one commit past it that saw made.
+DEFAULT_BRANCH = [200, json.dumps({"default_branch": "main"})]
+SAWS_COMMIT = [200, json.dumps({"total_commits": 1, "commits": [
+    {"parents": [{"sha": "b"}], "commit": {role: {"name": "StayAwakeBot Security", "email": "security-bot@stayawake.local"} for role in ("author", "committer")}}]})]
+ONLY_THE_RUST_ASKS = (DEFAULT_BRANCH, SAWS_COMMIT)
+
+
 def _listing(*names: str, fork: str = "", archived: str = "") -> list:
     """GitHub's answer to one page of an account's repositories."""
     rows = [{"full_name": name, "fork": name == fork, "archived": name == archived} for name in names]
@@ -86,7 +93,7 @@ def _body(text):
 
 
 def _main_sweep(case: dict) -> dict:
-    sent, answers = [], [list(answer) for answer in case["answers"]]
+    sent, answers = [], [list(answer) for answer in case["answers"] if answer not in ONLY_THE_RUST_ASKS]
 
     def urlopen(request, timeout=None, context=None):
         sent.append([request.get_method(), request.full_url.removeprefix("https://api.github.com"),
@@ -141,7 +148,7 @@ def _cases() -> list[dict]:
     two_named = {"slugs": ["your-org/one", "your-org/two"]}
     listed = {"listed": {"your-org/one": ["security/auto-clean", "security/auto-clean-main"], "your-org/two": []}}
     return [
-        {"command": "discard", "branch": True, **two_named, "answers": SIGNED_IN,
+        {"command": "discard", "branch": True, **two_named, "answers": [*SIGNED_IN, DEFAULT_BRANCH, SAWS_COMMIT, SAWS_COMMIT],
          "git": {**listed, "undeletable": ["security/auto-clean-main"]}},
         {"command": "discard", "pr": True, "orgs": ["your-org"],
          "answers": [_listing("your-org/one", "your-org/fork", "your-org/old", fork="your-org/fork", archived="your-org/old"), *SIGNED_IN,
@@ -149,7 +156,7 @@ def _cases() -> list[dict]:
                      [200, json.dumps([{"number": 8}])], [422, "{}"]],
          "git": {"listed": {"your-org/one": ["security/auto-clean", "security/auto-clean-main"]}}},
         {"command": "discard", "branch": True, "pr": True, "configured_orgs": ["your-org"], "configured_users": ["your-user"],
-         "answers": [_listing("your-user/a"), _listing("your-org/one"), *SIGNED_IN, [200, "[]"]],
+         "answers": [_listing("your-user/a"), _listing("your-org/one"), *SIGNED_IN, DEFAULT_BRANCH, SAWS_COMMIT, [200, "[]"]],
          "git": {"listed": {"your-org/one": ["security/auto-clean"], "your-user/a": None}}},
         {"command": "discard", "branch": True, "answers": [_listing("your-user/mine"), *SIGNED_IN], "git": {"listed": {"your-user/mine": []}}},
         {"command": "discard", "branch": True, "users": ["nobody"], "answers": [[200, "[]"], *SIGNED_IN]},
@@ -178,5 +185,7 @@ class RemoteSweepAsMains(ProbeCase):
             case["env"] = _served(Path(case["work"]), case)
         for case, rust in zip(cases, self.probe(rust_cases)):
             with self.subTest(command=case["command"], selectors={k: case.get(k) for k in ("slugs", "users", "orgs")}):
-                rust["requests"] = [[method, path, _body(body)] for method, path, body in rust["requests"]]
+                asked = [path for _, path, _ in rust["requests"] if "/compare/" in path or path == "/repos/your-org/one"]
+                self.assertEqual(len(asked), sum(answer in ONLY_THE_RUST_ASKS for answer in case["answers"]))
+                rust["requests"] = [[method, path, _body(body)] for method, path, body in rust["requests"] if path not in asked]
                 self.assertEqual(rust, _main_sweep(case))
