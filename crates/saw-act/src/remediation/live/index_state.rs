@@ -156,8 +156,7 @@ fn carries_where_it_leads(place: &Path, path: &str, judge: &dyn ContentJudge) ->
 }
 
 /// Take confirmed content out of the staged changes, a conflict losing only its confirmed stages, and
-/// give the paths taken out and whether the index could not be rewritten. A path left out of the folder before saw cleaned it
-/// stays so.
+/// give the paths taken out and whether the index could not be rewritten. A path left out of the folder before stays left out.
 pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[SurrogateText], stored: &StoredContent<'_>, left_out_before: &LeftOut) -> (Vec<SurrogateText>, bool) {
     if paths.is_empty() {
         return (Vec::new(), false);

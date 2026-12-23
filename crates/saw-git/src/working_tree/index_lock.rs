@@ -106,7 +106,7 @@ fn absent_is_fine(error: io::Error) -> io::Result<()> {
 }
 
 /// Apply `update-index --index-info` lines to a private copy of a checkout's index, swapped in under git's own `index.lock`. A path keeps
-/// its mark while it is left out of the folder or its file is the entry it gets, so a mark hides no change. Tells whether the index holds them.
+/// its mark while it is left out of the folder or its file is the entry it gets. Tells whether the index holds them.
 pub fn rewrite_index(git: &Git, scratch: &Scratch, worktree: &Path, git_dir: &Path, feed: Vec<u8>, left_out_before: &LeftOut) -> bool {
     let Some(mut lock) = IndexLock::take(scratch, git_dir) else { return false };
     let Some(marks) = marks(git, worktree) else { return false };

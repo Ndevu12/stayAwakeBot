@@ -38,8 +38,8 @@ pub fn left_out(git: &Git, worktree: &Path) -> Option<LeftOut> {
     Some(found.map(|(path, (mode, object, _))| (path, (mode, object))).collect())
 }
 
-/// List the files a sparse checkout leaves out of a folder, none where the checkout is not sparse: any other marked file is
-/// missing only because someone took it away. A git older than 2.41 cannot say which files the checkout wants, and every one counts as left out.
+/// List the files a sparse checkout leaves out of a folder, none where the checkout is not sparse. With a git older than 2.41,
+/// which does not tell the files the checkout wants, every marked file that is missing counts as left out.
 pub fn left_out_by_a_sparse_checkout(git: &Git, worktree: &Path) -> LeftOut {
     let queries = RepositoryQueries::new(git, None, worktree);
     if queries.text(CONFIG_SPARSE_CHECKOUT.call()).trim() != "true" {
