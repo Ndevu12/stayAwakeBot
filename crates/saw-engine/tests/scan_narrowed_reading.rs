@@ -55,7 +55,7 @@ fn scanned_planned(isolated: &Isolated, named: &str, planned: impl Fn(&PlannedTa
         date_findings: false,
         deadline: Deadline::none(),
     };
-    scan.scan(&planned(&plan.targets[0]), "target")
+    scan.scan(&planned(&plan.targets[0]), &"target".into())
 }
 
 fn tree(isolated: &Isolated) -> std::path::PathBuf {

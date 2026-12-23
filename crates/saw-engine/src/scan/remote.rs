@@ -47,9 +47,9 @@ impl Work<String> for RemoteRun<'_> {
         let clone = folder.join(CLONE_FOLDER);
         let scanned = if self.cloner.clone_into(slug, self.depth, &clone) {
             let planned = PlannedTarget::cloned_by_saw(clone);
-            catch_unwind(AssertUnwindSafe(|| self.workers.scan_as(worker, &planned, slug)))
+            catch_unwind(AssertUnwindSafe(|| self.workers.scan_as(worker, &planned, &slug.into())))
         } else {
-            Ok(TargetScan { result: unscanned(slug.clone(), CLONE_FAILED.to_string()), stopped: None, warnings: Vec::new() })
+            Ok(TargetScan { result: unscanned(slug.into(), CLONE_FAILED.to_string()), stopped: None, warnings: Vec::new() })
         };
         scratch.release_path(&folder);
         match scanned {
@@ -59,11 +59,11 @@ impl Work<String> for RemoteRun<'_> {
     }
 
     fn stopped(&self, slug: &String, why: Option<String>) -> TargetScan {
-        from_remote(TargetScan::failed(slug.clone(), why))
+        from_remote(TargetScan::failed(slug.into(), why))
     }
 
     fn past_deadline(&self, slug: &String) -> TargetScan {
-        from_remote(TargetScan::past_deadline(slug.clone()))
+        from_remote(TargetScan::past_deadline(slug.into()))
     }
 }
 

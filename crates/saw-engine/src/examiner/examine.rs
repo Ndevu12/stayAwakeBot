@@ -21,7 +21,7 @@ pub fn examine(target: &LocalTarget<'_>, matchers: &MatcherSet, signatures: &Sig
     let checkout = if out_of_time { None } else { finished_before_deadline(|| target.checkout_evidence()).unwrap_or_else(|| { out_of_time = true; None }) };
     let gaps = target.folder().gaps();
     Evidence {
-        target: target.folder().display().to_string(),
+        target: target.folder().display().clone(),
         source: Source::Local,
         by_matcher,
         matcher_order: order,

@@ -92,6 +92,30 @@ fn a_clean_folder_is_reported_clean_under_the_name_it_has_in_the_home_folder() {
     assert!(out.ends_with("}\n"));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn folders_whose_names_are_not_utf_8_keep_their_own_names_in_the_json() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let isolated = Isolated::new("scan-exact-names").unwrap();
+    let home = isolated.root().join("home");
+    for name in [b"caf\xe8", b"caf\xe9"] {
+        let folder = home.join("projects").join(OsStr::from_bytes(name));
+        for part in ["objects", "refs"] {
+            fs::create_dir_all(folder.join(".git").join(part)).unwrap();
+        }
+        fs::write(folder.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(folder.join("index.js"), "console.log('hello');\n").unwrap();
+    }
+    let every = home.join("projects/*").display().to_string();
+    let (out, err, status) = run(&isolated, &[every.as_str(), "--json"]);
+    assert_eq!(status, 0, "{err}");
+    for name in ["~/projects/caf\\udce8", "~/projects/caf\\udce9"] {
+        assert_eq!(out.matches(&format!("\"target\": \"{name}\"")).count(), 1, "{out}");
+    }
+}
+
 #[test]
 fn a_path_that_gives_nothing_to_scan_is_named_and_nothing_is_scanned() {
     let isolated = Isolated::new("scan-nothing").unwrap();

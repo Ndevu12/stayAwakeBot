@@ -6,6 +6,7 @@
 pub(crate) mod errors;
 mod external;
 mod findings;
+pub(crate) mod lockfiles_not_parsed;
 
 use std::collections::HashSet;
 
@@ -18,6 +19,7 @@ use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
 use crate::signatures::Signature;
 
 use errors::{from_lockfile, from_raised, from_version};
+use lockfiles_not_parsed::note_not_parsed;
 pub use external::{Auditor, ExternalAuditors, ExternalFinding, InstalledAuditors, NoExternalAuditors, OsvScanner, Reported, auditors, osv_scanner_findings};
 
 /// The most days old the database may be before a scan that lists advisories says so.
@@ -47,13 +49,15 @@ impl DependencyAuditMatcher {
     }
 }
 
-/// What the scan of the lockfiles found: the findings, the advisories reported, each as its id and
-/// the package as `name@version`, and the package types read.
+/// What the scan of the lockfiles found, the advisories reported as their id and the package's `name@version`.
 #[derive(Default)]
 struct Audited {
     findings: Vec<MatchedFinding>,
     reported: Reported,
+    /// The package types read.
     ecosystems: Vec<String>,
+    /// The package types with a lockfile that did not parse.
+    not_parsed: Vec<String>,
 }
 
 impl Matcher for DependencyAuditMatcher {
@@ -83,7 +87,8 @@ impl Matcher for DependencyAuditMatcher {
                 }
             }
         } else if !store.is_empty().map_err(from_raised)? {
-            note_unaudited(target, &audited.ecosystems, &RESOLVERS);
+            let with_a_lockfile = [audited.ecosystems.as_slice(), &audited.not_parsed].concat();
+            note_unaudited(target, &with_a_lockfile, &RESOLVERS);
             if advisories_on && !audited.ecosystems.is_empty() {
                 note_stale_advisories(target, &store)?;
             }
@@ -98,7 +103,12 @@ fn audit_lockfiles(store: &mut AdvisoryStore, target: &dyn Target, advisories_on
     let mut seen_malware = HashSet::new();
     let mut seen_advisories = HashSet::new();
     for resolver in RESOLVERS {
-        for dependency in resolver.resolve(target).map_err(from_lockfile)? {
+        let resolved = resolver.resolve(target).map_err(from_lockfile)?;
+        note_not_parsed(target, &resolved.not_parsed);
+        if !resolved.not_parsed.is_empty() {
+            audited.not_parsed.push(resolver.ecosystem().to_string());
+        }
+        for dependency in resolved.dependencies {
             let coordinate = dependency.purl.coordinate();
             if !audited.ecosystems.contains(&dependency.purl.ecosystem) {
                 audited.ecosystems.push(dependency.purl.ecosystem.clone());
@@ -130,8 +140,7 @@ fn advisory_signature(signatures: &[Signature]) -> Option<&Signature> {
     signatures.iter().find(|signature| signature.get("advisory_corpus").is_some_and(|value| value.is_truthy()))
 }
 
-/// Note each ecosystem a first-party manifest declares while no package of it was read. Takes the
-/// folder, the package types read and the readers.
+/// Note each ecosystem a first-party manifest declares that is not one of these with a lockfile.
 fn note_unaudited(target: &dyn Target, ecosystems: &[String], resolvers: &[&dyn Resolver]) {
     if target.names_one_file() {
         return;

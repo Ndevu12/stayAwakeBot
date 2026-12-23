@@ -9,6 +9,7 @@ pub mod app_manifest;
 pub mod app_register;
 pub mod app_settings;
 pub mod branch_protection;
+pub mod compared;
 pub mod contents;
 pub mod issues;
 pub mod minted_permissions;
@@ -24,8 +25,10 @@ pub mod slug;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::loads;
 use saw_utils::json::value_writing::dumps;
+use saw_utils::safe_text::plain;
 
 use super::{Request, Response};
 
@@ -60,6 +63,20 @@ impl ReadCause {
     }
 }
 
+impl ReadCause {
+    /// Say why a file or setting was not read, as `could not be read: <this>` reads.
+    pub fn in_words(self) -> &'static str {
+        match self {
+            ReadCause::NotFound => "GitHub did not return it",
+            ReadCause::Unauthorized => "GitHub did not accept the sign-in",
+            ReadCause::Forbidden => "your sign-in has no access to it",
+            ReadCause::RateLimited => "GitHub's rate limit is reached",
+            ReadCause::Network => "GitHub could not be reached",
+            ReadCause::HttpError => "GitHub answered with an error",
+        }
+    }
+}
+
 /// A failed read: its cause, the seconds to wait when GitHub's quota is spent, the status GitHub
 /// answered with, and what it said.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +91,11 @@ impl ReadFailure {
     /// Build a failure with no status. Takes the cause and what went wrong. Returns the failure.
     pub fn new(cause: ReadCause, detail: &str) -> ReadFailure {
         ReadFailure { cause, retry_after: None, status: None, detail: detail.to_string() }
+    }
+
+    /// Give the message GitHub's answer carries.
+    pub fn message(&self) -> Option<String> {
+        loads(&self.detail).ok()?.get("message")?.as_text().map(String::from)
     }
 }
 
@@ -117,6 +139,9 @@ fn python_int(text: &str) -> Option<i64> {
     well_formed.then(|| trimmed.replace('_', "").parse().ok()).flatten()
 }
 
+/// What GitHub says when it holds back a sign-in that asks too much at once.
+const SPENT_FOR_NOW: &str = "rate limit";
+
 /// Name why GitHub refused a read. Takes the answer. Returns the failure: a spent quota on a 403
 /// is rate limiting, with the seconds until it resets.
 fn refused(answer: &Response) -> ReadFailure {
@@ -131,6 +156,7 @@ fn refused(answer: &Response) -> ReadFailure {
             let retry_after = reset.and_then(python_int).map(|reset| (reset - now).max(0));
             ReadFailure { retry_after, ..failure(ReadCause::RateLimited) }
         }
+        403 | 429 if detail.contains(SPENT_FOR_NOW) => failure(ReadCause::RateLimited),
         403 => failure(ReadCause::Forbidden),
         _ => failure(ReadCause::HttpError),
     }
@@ -180,10 +206,14 @@ pub fn read_json(fetch: Fetch<'_>, path: &str, token: Option<&str>) -> Option<Va
     read(fetch, path, token).ok()
 }
 
-/// Word a failed call as main reports it on standard error. Takes the failure. Returns the line.
+/// The most characters shown of what GitHub answered.
+const ANSWER_LIMIT: usize = 4096;
+
+/// Word a failed call for the error stream, what GitHub answered made safe for a line.
 pub fn failure_line(failure: &ReadFailure) -> String {
+    let detail = plain(&SurrogateText::from(failure.detail.as_str()), ANSWER_LIMIT);
     match failure.status {
-        Some(status) => format!("GitHub API error: {status} {}", failure.detail),
-        None => format!("GitHub API request failed: {}", failure.detail),
+        Some(status) => format!("GitHub API error: {status} {detail}"),
+        None => format!("GitHub API request failed: {detail}"),
     }
 }

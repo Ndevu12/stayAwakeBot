@@ -1,11 +1,11 @@
 //! Which branch a fix is committed to: one name per base.
 
-use saw_git::naming::{SEGMENT_FALLBACK, SEGMENT_LIMIT, choose_branch, passed_over, ref_safe_segment};
-use saw_model::fix_branch::FIX_BRANCH;
+use saw_git::naming::{SEGMENT_FALLBACK, choose_branch, passed_over, ref_safe_segment};
+use saw_model::fix_branch::{BASE_NAME_LIMIT, FIX_BRANCH};
 
 /// Name the fix branch for a base, joined by `-`.
 pub fn fix_branch_for(base: &str) -> String {
-    format!("{FIX_BRANCH}-{}", ref_safe_segment(base, SEGMENT_LIMIT, SEGMENT_FALLBACK))
+    format!("{FIX_BRANCH}-{}", ref_safe_segment(base, BASE_NAME_LIMIT, SEGMENT_FALLBACK))
 }
 
 /// Pick the fix branch for a base that is free to push.
