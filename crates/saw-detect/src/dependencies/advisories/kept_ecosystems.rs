@@ -35,7 +35,7 @@ impl KeptEcosystems {
     }
 }
 
-/// Read one ecosystem's entry, saved when the whole database was unless the entry says otherwise.
+/// Read one ecosystem's entry and when it was saved: its own time, else the whole database's.
 fn recorded(entry: &Value, manifest: &Value) -> ManifestEntry {
     let text = |field: Option<Value>| field.filter(Value::is_truthy).map(|value| text_of(&value).with_surrogates_replaced());
     let count = |key: &str| count_of(entry.get(key)).to_i64().and_then(|count| usize::try_from(count).ok()).unwrap_or(usize::MAX);
