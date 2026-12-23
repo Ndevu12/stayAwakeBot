@@ -12,11 +12,10 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::jsonc::load_jsonc;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use crate::dependencies::purl::ResolvedDependency;
 use crate::matchers::{FilePath, Target};
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each, read_whole};
-use super::{ResolveError, Resolver};
+use super::{ResolveError, Resolved, Resolver};
 
 pub use pnpm::BundledPackages;
 
@@ -43,7 +42,7 @@ impl Resolver for NpmResolver {
         &["package.json"]
     }
 
-    fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError> {
+    fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| match base {
             "package.json" => Some(manifest_pins as LockfileReader),
             _ if NPM_LOCKS.contains(&base) => Some(package_lock::npm_lock_packages as LockfileReader),
@@ -57,8 +56,11 @@ impl Resolver for NpmResolver {
         let mut found = Vec::new();
         for path in target.files() {
             if path.shown().rsplit('/').next() == Some("pnpm-lock.yaml") {
-                let bundled = pnpm::pnpm_bundled(&read_whole(target, &path)).map_err(|error| ResolveError::at(&path, error))?;
-                found.push((path, bundled));
+                match pnpm::pnpm_bundled(&read_whole(target, &path)) {
+                    Ok(bundled) => found.push((path, bundled)),
+                    Err(LockfileError::NotParsed) => {}
+                    Err(error) => return Err(ResolveError::at(&path, error)),
+                }
             }
         }
         Ok(found)

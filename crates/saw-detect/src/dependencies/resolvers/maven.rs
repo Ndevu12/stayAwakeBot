@@ -6,12 +6,11 @@ use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use crate::dependencies::purl::ResolvedDependency;
 use crate::lines::split_lines;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
-use super::{ResolveError, Resolver};
+use super::{ResolveError, Resolved, Resolver};
 
 const GRADLE_LOCK_NAMES: [&str; 2] = ["gradle.lockfile", "buildscript-gradle.lockfile"];
 const RANGE_CHARACTERS: [char; 5] = ['[', ']', '(', ')', ','];
@@ -40,7 +39,7 @@ impl Resolver for MavenResolver {
         &["pom.xml", "build.gradle", "build.gradle.kts"]
     }
 
-    fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError> {
+    fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|path, base| {
             if is_gradle_lock(path, base) {
                 Some(gradle_lock_artifacts as LockfileReader)
