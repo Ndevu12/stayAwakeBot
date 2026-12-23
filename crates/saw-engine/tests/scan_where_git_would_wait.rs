@@ -80,7 +80,7 @@ fn scanned(isolated: &Isolated, folder: &Path, examined: &[&str]) -> (Judgement,
             date_findings: false,
             deadline: Deadline::none(),
         };
-        scan.scan(&plan.targets[0], "target")
+        scan.scan(&plan.targets[0], &"target".into())
     };
     (judged, pass)
 }

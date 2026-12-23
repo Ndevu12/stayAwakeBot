@@ -3,7 +3,7 @@
 
 use saw_utils::data_value::Value;
 
-use super::{Fetch, ReadFailure, read};
+use super::{Fetch, ReadCause, ReadFailure, read};
 
 /// The repositories GitHub gives in one full page.
 const PAGE_SIZE: usize = 100;
@@ -52,12 +52,13 @@ pub fn installation_repositories(fetch: Fetch<'_>, token: Option<&str>, include_
     paged(fetch, token, included, |page| format!("/installation/repositories?per_page=100&page={page}"), repositories)
 }
 
-/// Read each page from the first until one fails, holds no repository or is short of a full page.
+/// Read each page from the first until one fails, holds no list or is short of a full page.
 fn paged(fetch: Fetch<'_>, token: Option<&str>, included: Included, path: impl Fn(u64) -> String, items: impl Fn(&Value) -> Option<Vec<Value>>) -> Listing {
     let mut listing = Listing::default();
     for page in 1_u64.. {
-        match read(fetch, &path(page), token) {
-            Ok(answer) if take_page(&mut listing, items(&answer), included) => {}
+        let no_list = || ReadFailure::new(ReadCause::HttpError, "GitHub did not return a list of repositories");
+        match read(fetch, &path(page), token).and_then(|answer| items(&answer).ok_or_else(no_list)) {
+            Ok(repositories) if take_page(&mut listing, &repositories, included) => {}
             Ok(_) => break,
             Err(failure) => {
                 listing.failure = Some(failure);
@@ -75,8 +76,7 @@ fn listed(answer: &Value) -> Option<Vec<Value>> {
 
 /// Keep a page's repositories in a listing. Gives whether a next page is read: the page held a full
 /// page of repositories.
-fn take_page(listing: &mut Listing, page: Option<Vec<Value>>, included: Included) -> bool {
-    let Some(repositories) = page.filter(|repositories| !repositories.is_empty()) else { return false };
+fn take_page(listing: &mut Listing, repositories: &[Value], included: Included) -> bool {
     listing.slugs.extend(repositories.iter().filter(|repository| kept(repository, included)).filter_map(full_name));
     repositories.len() >= PAGE_SIZE
 }

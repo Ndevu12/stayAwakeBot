@@ -4,6 +4,7 @@ use std::cmp::Reverse;
 
 use saw_model::documents::scan::TargetResult;
 use saw_model::scan_report::Standing;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// Order targets worst first: by standing, then most findings, then name. Takes the targets.
 /// Returns them in that order.
@@ -13,7 +14,7 @@ pub fn report_order(results: &[TargetResult]) -> Vec<&TargetResult> {
     ordered
 }
 
-fn key(result: &TargetResult) -> (Standing, Reverse<u64>, &str) {
+fn key(result: &TargetResult) -> (Standing, Reverse<u64>, &SurrogateText) {
     (result.standing(), Reverse(result.summary.total), &result.target)
 }
 

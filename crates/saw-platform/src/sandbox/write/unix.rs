@@ -7,6 +7,7 @@ use std::io::{self, Write};
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use crate::sandbox::write::{Mode, WriteError};
 
@@ -227,12 +228,12 @@ impl Folder {
     }
 
     #[allow(unsafe_code)]
-    pub(crate) fn write_staged<F>(&self, name: &OsStr, staging: &str, mode: Mode, write: F) -> Result<(), WriteError>
+    pub(super) fn stage<F>(&self, name: &OsStr, staging: &OsStr, mode: Mode, write: F) -> Result<(), WriteError>
     where
         F: FnOnce(&mut File) -> io::Result<()>,
     {
         let target = c_name(name)?;
-        let staged = c_name(OsStr::new(staging))?;
+        let staged = c_name(staging)?;
         let kept = match mode {
             Mode::AsAPlainWrite => self.mode_of(&target)?,
             Mode::Set(set) => Some(set),
@@ -247,9 +248,6 @@ impl Folder {
                 // SAFETY: the file's descriptor is open for this call.
                 checked(unsafe { libc::fchmod(file.as_raw_fd(), kept as libc::mode_t) })?;
             }
-            drop(file);
-            // SAFETY: both names are NUL-terminated and the folder is open.
-            checked(unsafe { libc::renameat(self.0.as_raw_fd(), staged.as_ptr(), self.0.as_raw_fd(), target.as_ptr()) })?;
             Ok(())
         })();
         if outcome.is_err() {
@@ -405,6 +403,19 @@ impl Folder {
         Ok(false)
     }
 
+    /// Give how long ago a regular file of this folder last changed, none for anything else.
+    pub fn file_unchanged_for(&self, name: &OsStr) -> Option<Duration> {
+        self.open_regular_file(name).ok()?.metadata().ok()?.modified().ok()?.elapsed().ok()
+    }
+
+    /// Remove a file or link of this folder, never a folder.
+    #[allow(unsafe_code)]
+    pub fn remove_file(&self, entry: &OsStr) -> io::Result<()> {
+        let name = c_name(entry)?;
+        // SAFETY: the name is NUL-terminated and the folder is open.
+        checked(unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), 0) }).map(|_| ())
+    }
+
     /// Remove an entry of this folder, and everything under it when it is a folder. Takes the
     /// entry. Returns nothing, or why it was not removed.
     #[allow(unsafe_code)]
@@ -419,8 +430,7 @@ impl Folder {
             // SAFETY: the name is NUL-terminated and the folder is open.
             return checked(unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), libc::AT_REMOVEDIR) }).map(|_| ());
         }
-        // SAFETY: the name is NUL-terminated and the folder is open.
-        checked(unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), 0) }).map(|_| ())
+        self.remove_file(entry)
     }
 }
 
