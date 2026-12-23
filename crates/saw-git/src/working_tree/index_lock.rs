@@ -1,6 +1,7 @@
 //! Holds git's own `index.lock` for a checkout while a new index is prepared on a private copy, and
 //! swaps the copy in while the lock is still held.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, FileTimes};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -8,10 +9,11 @@ use std::path::{Path, PathBuf};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 
-use crate::calls::{UPDATE_INDEX_ENTRIES, UPDATE_INDEX_LEFT_OUT};
+use crate::calls::{UPDATE_INDEX_ASSUMED_UNCHANGED, UPDATE_INDEX_ENTRIES, UPDATE_INDEX_LEFT_OUT};
 use crate::working_tree::filters_off::filters_off;
 use crate::governed::{fed, naming_the_index, succeeded};
-use crate::Git;
+use crate::{Call, Git};
+use super::left_out::{LeftOut, Marks, holds_exactly, marks, nothing_at};
 
 const LOCK_NAME: &str = "index.lock";
 const INDEX_NAME: &str = "index";
@@ -62,13 +64,20 @@ impl<'a> IndexLock<'a> {
         succeeded(git, &request)
     }
 
-    /// Mark paths on the copy as left out of the folder, with git run in `top`. Tells whether the copy holds the marks.
-    pub fn leave_out(&self, git: &Git, top: &Path, paths: &[&Vec<u8>]) -> bool {
+    /// Set the entries on the input on a copy of the index as `stage` does, and give the paths they set their marks again.
+    pub fn stage_marked(&self, git: &Git, top: &Path, feed: Vec<u8>, marks: &Marks) -> bool {
+        let set = entries_set(&feed);
+        let marks = marks.on(&|path| set.contains_key(path));
+        self.stage(git, top, feed) && self.mark(git, top, UPDATE_INDEX_LEFT_OUT.call(), &marks.left_out) && self.mark(git, top, UPDATE_INDEX_ASSUMED_UNCHANGED.call(), &marks.assumed_unchanged)
+    }
+
+    /// Put one mark on paths of the copy, with git run in `top`. Tells whether the copy holds it.
+    fn mark(&self, git: &Git, top: &Path, call: Call, paths: &BTreeSet<Vec<u8>>) -> bool {
         if paths.is_empty() {
             return true;
         }
         let env = naming_the_index(git, &self.private());
-        let mut request = fed(top, UPDATE_INDEX_LEFT_OUT.call(), paths.iter().flat_map(|path| [path.as_slice(), b"\0"].concat()).collect());
+        let mut request = fed(top, call, paths.iter().flat_map(|path| [path.as_slice(), b"\0"].concat()).collect());
         request.env = Some(&env);
         succeeded(git, &request)
     }
@@ -96,11 +105,29 @@ fn absent_is_fine(error: io::Error) -> io::Result<()> {
     if error.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
 }
 
-/// Apply `update-index --index-info` lines to a checkout's index: on a private copy first, then
-/// swapped in while git's own `index.lock` is held. Tells whether the index holds them.
-pub fn rewrite_index(git: &Git, scratch: &Scratch, worktree: &Path, git_dir: &Path, feed: Vec<u8>) -> bool {
+/// Apply `update-index --index-info` lines to a private copy of a checkout's index, swapped in under git's own `index.lock`. A path keeps
+/// its mark while it is left out of the folder or its file is the entry it gets. Tells whether the index holds them.
+pub fn rewrite_index(git: &Git, scratch: &Scratch, worktree: &Path, git_dir: &Path, feed: Vec<u8>, left_out_before: &LeftOut) -> bool {
     let Some(mut lock) = IndexLock::take(scratch, git_dir) else { return false };
-    lock.stage(git, worktree, feed) && lock.swap()
+    let Some(marks) = marks(git, worktree) else { return false };
+    let set = entries_set(&feed);
+    let still_left_out = |path: &[u8]| left_out_before.contains_key(path) && nothing_at(worktree, path);
+    let marks = marks.on(&|path| still_left_out(path) || set.get(path).is_some_and(|(mode, object)| holds_exactly(worktree, path, mode, object)));
+    lock.stage_marked(git, worktree, feed, &marks) && lock.swap()
+}
+
+/// The mode and object of each path `update-index --index-info` lines leave with one settled entry.
+fn entries_set(feed: &[u8]) -> BTreeMap<Vec<u8>, (Vec<u8>, Vec<u8>)> {
+    let mut set = BTreeMap::new();
+    for line in feed.split(|byte| *byte == 0) {
+        let Some(tab) = line.iter().position(|byte| *byte == b'\t') else { continue };
+        let (fields, path) = (line[..tab].split(|byte| *byte == b' ').collect::<Vec<_>>(), &line[tab + 1..]);
+        match fields[..] {
+            [mode, object] | [mode, object, b"0"] if mode != b"0" => set.insert(path.to_vec(), (mode.to_vec(), object.to_vec())),
+            _ => set.remove(path),
+        };
+    }
+    set
 }
 
 /// Copy an index file, keeping its times and permissions.

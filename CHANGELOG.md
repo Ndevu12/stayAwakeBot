@@ -101,6 +101,7 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - `saw guard check` and `saw guard drift` on the Rust build compare every SAW Guard step of a repository with the latest
   release, not only the one that gates changes, and name each that is unpinned or outdated.
+- `saw fix` no longer deletes a folder named `Build`, `Dist` or `Out` on a disk that ignores letter case, as on macOS and Windows. It clears `build`, `dist` and `out`, by these exact names.
 - Under governed git, a repository's settings no longer start a program when two filters' names differ only in letter
   case, when a submodule's folder name begins with a line break, or when they include a file through a path that leads
   each process to its own folder.
@@ -197,6 +198,9 @@ reader, not the mechanism or the weakness it closed.
   command it stands for, so changing an alias while saw checks it no longer changes what runs. A
   repository's alias that gives git options before its command, or one that cannot be read for
   certain, counts as starting a program: it is turned off unless you kept the repository's settings.
+- The Rust build removes the `saw-run-…` folder that a run ended by Ctrl+C or a signal left in your temporary folder, on Linux, macOS and Windows, when saw next runs.
+- On Linux, macOS and Windows, the next run of the Rust build also removes the folder of a network request or a `saw db update` that was
+  stopped part-way. On Windows, a run as administrator leaves both kinds of folder in place.
 - On the Rust build, a git hook and a governed update always scan the folder they are for, whatever its path holds and
   whatever repository is around it.
 - `saw fix amend` on the Rust build keeps the files a sparse checkout leaves out of the folder left out. `git status` showed
@@ -214,6 +218,8 @@ reader, not the mechanism or the weakness it closed.
   reports clean.
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
 - The Rust build's hooks leave your global git settings file untouched when nothing in it would change.
+- `saw fix` and `saw fix amend` on the Rust build keep a file marked `skip-worktree` or `assume-unchanged` in git marked so when
+  they clean it. When the file on disk then differs from what git holds, the mark goes and `git status` shows the file.
 - A relative `signatures_path` in your config is now read from the config's own folder, never from
   the folder saw scans.
 - When `saw scan --deadline` stops a target part way, the target is judged on what the scan had

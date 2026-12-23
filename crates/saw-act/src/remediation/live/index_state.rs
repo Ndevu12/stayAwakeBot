@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use saw_engine::examiner::content::{BINARY_SNIFF_BYTES, SOURCE_WINDOW_OVERLAP, TRUNCATION_MARKER};
 use saw_git::working_tree::index_lock::rewrite_index;
+use saw_git::working_tree::left_out::LeftOut;
 use saw_git::working_tree::saved_branch::head_commit;
 use saw_git::working_tree::listed_entries::{Entries, git_dir, has_head, head_entries, index_entries, index_listing, is_repository, path_key, records};
 use saw_platform::files::{Follow, each_window, open_regular, path_of_text, path_text};
@@ -155,8 +156,8 @@ fn carries_where_it_leads(place: &Path, path: &str, judge: &dyn ContentJudge) ->
 }
 
 /// Take confirmed content out of the staged changes, a conflict losing only its confirmed stages, and
-/// give the paths taken out and whether the index could not be rewritten.
-pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[SurrogateText], stored: &StoredContent<'_>) -> (Vec<SurrogateText>, bool) {
+/// give the paths taken out and whether the index could not be rewritten. A path left out of the folder before stays left out.
+pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[SurrogateText], stored: &StoredContent<'_>, left_out_before: &LeftOut) -> (Vec<SurrogateText>, bool) {
     if paths.is_empty() {
         return (Vec::new(), false);
     }
@@ -206,7 +207,7 @@ pub fn unstage_confirmed(checkout: &Checkout<'_>, paths: &[SurrogateText], store
     let mut feed = lines.join(&0u8);
     feed.push(0);
     let place = git_dir(git, repo);
-    if place.is_empty() || !rewrite_index(git, checkout.scratch, repo, Path::new(&place), feed) {
+    if place.is_empty() || !rewrite_index(git, checkout.scratch, repo, Path::new(&place), feed, left_out_before) {
         return (Vec::new(), true);
     }
     (taken, false)

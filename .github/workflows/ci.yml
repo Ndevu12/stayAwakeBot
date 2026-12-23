@@ -169,13 +169,16 @@ jobs:
         run: cargo test --locked --release --test standin_runs_the_real_git_on_every_system --test platform_names_files_and_owners_alike
 
       - name: Run the Rust workspace's tests that run on Windows
-        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive --test a_windows_path_reads_as_python_holds_it --test system_paths --test openssl_signer --test openssl_signs_and_verifies --test held_folders_windows --test remove_on_one_volume --test windows_access_decisions --test spelling
+        run: cargo test --locked -p saw-platform --test a_resolved_path_keeps_its_drive --test a_windows_path_reads_as_python_holds_it --test system_paths --test openssl_signer --test openssl_signs_and_verifies --test held_folders_windows --test remove_on_one_volume --test windows_access_decisions --test spelling --test a_run_folder_on_windows --test the_sweep_knows_this_machine
 
       - name: Run harden's and the fix folders' tests that run on Windows
         run: cargo test --locked -p saw-act --test harden_on_windows --test fix_folder_holds_what_is_stored
 
       - name: Run the engine's tests that run on Windows
         run: cargo test --locked -p saw-engine --test a_place_windows_may_open_elsewhere_keeps_no_record --test scan_judges_names_a_disk_holds_as_one
+
+      - name: Run the build folders' test where a disk ignores letter case
+        run: cargo test --locked -p saw-act --test a_build_folder_is_cleared_by_its_own_name
 
       - name: Audit installed packages as main does on Windows
         run: python -m unittest tests.test_rust_installed_package_audit_python tests.test_rust_installed_package_audit_scripts

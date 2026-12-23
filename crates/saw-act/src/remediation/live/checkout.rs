@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use saw_detect::dependencies::installed::layout::INSTALLED_DIR;
+use saw_git::working_tree::left_out::left_out_by_a_sparse_checkout;
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_platform::files::path_of_bytes_lossy;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
@@ -89,6 +90,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, live.judge);
         return CheckoutResult { behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, ..CheckoutResult::default() };
     }
+    let left_out_before = left_out_by_a_sparse_checkout(checkout.git, repo);
     let limit = live.max_file_bytes;
     let mut payload_digests: HashSet<Vec<u8>> = digests(repo, &findings, limit);
     payload_digests.extend(stored.confirmed_digests());
@@ -184,7 +186,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let cleared: BTreeSet<&SurrogateText> = removed.removed.iter().chain(&removed.stripped).chain(&removed.absent).collect();
     let gone = once(named.iter().filter(|path| cleared.contains(path)).cloned().chain(staged_only.iter().cloned()));
     let history_only: Vec<SurrogateText> = committed_payloads.iter().filter(|path| !gone.contains(path)).cloned().collect();
-    let (unstaged, untouched) = if settings.confirmed_hook_left { (Vec::new(), false) } else { unstage_confirmed(&checkout, &gone, &stored) };
+    let (unstaged, untouched) = if settings.confirmed_hook_left { (Vec::new(), false) } else { unstage_confirmed(&checkout, &gone, &stored, &left_out_before) };
     if untouched {
         failure = joined(&failure, "your staged changes could not be rewritten");
     }
