@@ -114,6 +114,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix` on the Rust build no longer calls a branch clean when your `exclude_dirs` setting leaves a folder out, and names the folder. A partial fix says which of the files with a payload its branch removes.
 - `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
   of your checkout, and checks the finished fix as it will be once pushed.
+- On the Rust build, saw reads a repository's whole history when its git settings show it in another text encoding,
+  follow renames, or name an order file that is gone.
 - `saw fix` on the Rust build no longer slows down with every file in a repository.
 - `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
 - `saw fix` on the Rust build saves your uncommitted work, and `saw fix amend` keeps each commit's author and finds your
