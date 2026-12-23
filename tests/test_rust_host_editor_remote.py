@@ -170,10 +170,28 @@ def remote_cases():
             for slug, token, branch, answers in cases for answered in (answers, {**absent, **answers})]
 
 
+def answered(case, address):
+    """What GitHub's answer at an address holds: its JSON, `{}` where there is nothing, and None where it cannot be used."""
+    status, body, *_ = case["answers"].get(address, [None, ""])
+    if status == 404:
+        return {}
+    try:
+        return json.loads(body) if status == 200 else None
+    except ValueError:
+        return None
+
+
 def protection_unread(case) -> bool:
-    """Whether GitHub gave no answer about the branch's protection or its rules, which main takes for none."""
-    asked = (protection_url(case["slug"], case["branch"]), rules_url(case["slug"], case["branch"])) if case["slug"] and case["token"] else ()
-    return any(case["answers"].get(address, [None])[0] not in (200, 204, 404) for address in asked)
+    """Whether GitHub's answers leave the branch's protection or its rules unknown, which main takes for none."""
+    if not (case["slug"] and case["token"]):
+        return False
+    if answered(case, protection_url(case["slug"], case["branch"])) is None:
+        return True
+    for page in range(1, 11):
+        rules = answered(case, rules_url(case["slug"], case["branch"], page))
+        if rules is None or len(rules) < 100:
+            return rules is None
+    return True
 
 
 def main_remote(case):
@@ -244,7 +262,7 @@ class EditorAndRemoteMatchMain(ProbeCase):
             expected = main_remote(case)
             with self.subTest(slug=case["slug"], branch=case["branch"], answers=sorted(case["answers"])):
                 if answer["issues"] != expected["issues"]:
-                    self.assertTrue(protection_unread(case))
+                    self.assertTrue(protection_unread(case), (answer["issues"], expected["issues"]))
                     self.assertEqual([issue["id"] for issue in answer["issues"]], ["saw-guard-requirement-unchecked"])
                     self.assertIn(f"The branch protection of {case['slug']}@{case['branch']} could not be read", answer["issues"][0]["detail"])
                 self.assertEqual([[url, sorted(headers)] for url, headers in answer["requests"]], expected["requests"])

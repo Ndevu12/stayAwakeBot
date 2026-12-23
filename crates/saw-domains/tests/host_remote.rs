@@ -82,3 +82,19 @@ fn what_could_not_be_checked_is_reported_unknown() {
     let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &serve("{}", "[]", "forbidden"));
     assert_eq!(issues[0].detail.as_str(), Some("octo/repo@main is protected by branch protection, but its workflows could not be read (can't read octo/repo — is it private, or does the token lack repo scope?), so whether an infected PR can merge is unknown."));
 }
+
+#[test]
+fn a_protection_the_sign_in_may_not_read_is_unknown_and_not_absent() {
+    let refused = |request: &Request| match request.url.contains("/protection") {
+        true => answer(403, r#"{"message": "Resource not accessible by personal access token"}"#),
+        false => answer(200, "[]"),
+    };
+    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &refused);
+    assert_eq!(ids_of(&issues), [WORM_GATE_UNCHECKED_ID]);
+    let without_the_plan = |request: &Request| match request.url.contains("/contents/") {
+        true => answer(404, "{}"),
+        false => answer(403, r#"{"message": "Upgrade to GitHub Pro or make this repository public to enable this feature."}"#),
+    };
+    let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &without_the_plan);
+    assert_eq!(ids_of(&issues), ["branch-unprotected"]);
+}

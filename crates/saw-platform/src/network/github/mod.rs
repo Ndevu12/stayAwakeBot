@@ -66,7 +66,7 @@ impl ReadCause {
         match self {
             ReadCause::NotFound => "GitHub did not return it",
             ReadCause::Unauthorized => "GitHub did not accept the sign-in",
-            ReadCause::Forbidden => "the sign-in may not read it",
+            ReadCause::Forbidden => "your sign-in has no access to it",
             ReadCause::RateLimited => "GitHub's rate limit is reached",
             ReadCause::Network => "GitHub could not be reached",
             ReadCause::HttpError => "GitHub answered with an error",

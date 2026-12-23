@@ -44,7 +44,7 @@ fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
 /// Write a line for each workflow or action that could not be read or parsed.
 fn file_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
     let shown = |path: &SurrogateText| code(path, PLAIN_LIMIT);
-    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Correct it, then run this again.", colours.warn(&format!("{WARNING} not read")), shown(&file.path), file.why));
+    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Correct it, then run this again.", colours.warn(&format!("{WARNING} unreadable")), shown(&file.path), file.why));
     let not_parsed = status.not_parsed.iter().map(|path| format!("  {}  \u{2014} {} is not valid YAML. Correct it, then run this again.", colours.dim(&format!("{INFO} not a workflow")), shown(path)));
     unread.chain(not_parsed).collect()
 }
@@ -146,7 +146,7 @@ pub fn check_board_tag(status: &GuardStatus) -> (&'static str, &'static str) {
     } else if status.needs_attention() {
         ("[stale   ]", "needs attention")
     } else {
-        ("[unknown ]", if status.not_read() { "not read in full" } else { "not compared with the latest release" })
+        ("[unknown ]", if status.not_read() { "unreadable in part" } else { "not compared with the latest release" })
     }
 }
 
@@ -164,7 +164,7 @@ pub fn check_summary(statuses: &[GuardStatus]) -> String {
     }
     let not_read = count(|status| status.error.is_none() && status.not_read());
     if not_read > 0 {
-        tail += &format!(", {not_read} not read in full");
+        tail += &format!(", {not_read} unreadable in part");
     }
     if no_ci > 0 {
         tail += &format!(", {no_ci} with no CI");

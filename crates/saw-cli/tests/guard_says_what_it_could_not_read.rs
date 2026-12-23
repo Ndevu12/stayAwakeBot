@@ -103,7 +103,7 @@ fn a_gate_beside_a_workflow_that_cannot_be_read_is_not_verified_and_its_issue_st
         return;
     }
     let said = run(&isolated, &["check", &repo, "--fail"], &[], false);
-    assert!(said.status == 1 && said.out.contains("not read  \u{2014} `.github/workflows/weekly.yml`: ") && said.out.ends_with(", 1 not read in full.\n"), "{}", said.out);
+    assert!(said.status == 1 && said.out.contains("unreadable  \u{2014} `.github/workflows/weekly.yml`: ") && said.out.ends_with(", 1 unreadable in part.\n"), "{}", said.out);
     let open = [("&labels=saw-guard-drift", 200, r#"[{"title": "SAW Guard protection needs attention", "number": 4}]"#), ("/issues/4", 200, "{}")];
     let said = run(&isolated, &["drift", &repo], &open, true);
     assert!(said.status == 2 && said.changes.is_empty(), "{}{:?}", said.out, said.changes);
@@ -127,7 +127,7 @@ fn a_workflow_github_does_not_return_is_named() {
     let listed = r#"[{"type": "file", "name": "scan.yml", "path": ".github/workflows/scan.yml"}]"#;
     let refused = [(WORKFLOWS, 200, listed), ("/contents/.github/workflows/scan.yml", 403, "{}")];
     let said = run(&isolated, &["check", "--remote", "acme/app", "--fail"], &refused, true);
-    assert!(said.status == 1 && said.out.contains(".github/workflows/scan.yml could not be read: the sign-in may not read it"), "{}", said.out);
+    assert!(said.status == 1 && said.out.contains(".github/workflows/scan.yml could not be read: your sign-in has no access to it"), "{}", said.out);
     let said = run(&isolated, &["drift", "--repo", "acme/app"], &refused, true);
     assert!(said.status == 2 && said.changes.is_empty(), "{}{:?}", said.out, said.changes);
 }
@@ -141,7 +141,7 @@ fn a_branch_whose_rules_cannot_be_read_is_not_said_to_leave_the_gate_out() {
     let rules = "/rules/branches/main?per_page=100&page=1";
     let check = |more: &[(&str, u16, &str)], signed_in| run(&isolated, &["check", "--remote", "acme/app", "--fail"], &[&workflows[..], more].concat(), signed_in);
     let refused = check(&[("/branches/main/protection", 403, "{}"), (rules, 200, "[]")], true);
-    assert!(refused.status == 1 && refused.out.contains("the protection of main could not be read: the sign-in may not read it") && !refused.out.contains("does NOT require"), "{}", refused.out);
+    assert!(refused.status == 1 && refused.out.contains("the protection of main could not be read: your sign-in has no access to it") && !refused.out.contains("does NOT require"), "{}", refused.out);
     for (status, body) in [(404, "{}"), (403, r#"{"message": "Upgrade to GitHub Pro or make this repository public to enable this feature."}"#)] {
         let without = check(&[("/branches/main/protection", status, body), (rules, status, body)], true);
         assert!(without.status == 1 && without.out.contains("does NOT require"), "{}", without.out);
@@ -170,7 +170,7 @@ fn a_drift_issue_that_cannot_be_listed_or_opened_is_reported_with_its_reason() {
     let bare = checkout(&isolated, "app", &[("build.yml", "on: push\njobs: {}\n")]);
     let unlisted = run(&isolated, &["drift", &bare], &[("&labels=saw-guard-drift", 403, "no access")], true);
     assert!(unlisted.status == 2 && unlisted.changes.is_empty(), "{:?}", unlisted.changes);
-    assert!(unlisted.out.contains("could not read its open issues") && unlisted.err.contains("GitHub API error: 403 no access"), "{}{}", unlisted.out, unlisted.err);
+    assert!(unlisted.out.contains("GitHub refused its list of open issues") && unlisted.err.contains("GitHub API error: 403 no access"), "{}{}", unlisted.out, unlisted.err);
     let none_open = [("&labels=saw-guard-drift", 200, "[]"), ("&labels=worm-guard-drift", 200, "[]"), ("/repos/acme/app/issues", 410, "issues are off")];
     let unopened = run(&isolated, &["drift", &bare], &none_open, true);
     assert!(unopened.out.contains("could not open the drift issue") && unopened.err.contains("GitHub API error: 410 issues are off"), "{}{}", unopened.out, unopened.err);

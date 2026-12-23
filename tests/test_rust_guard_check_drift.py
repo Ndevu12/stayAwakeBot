@@ -214,8 +214,7 @@ class GuardAnswersAsMainDoes(GitSandbox):
         return {**answer, **streams, "requests": comparable(answer["requests"])}
 
     def same(self, argv, folder=None, answers=None, token=None, source=None, extra=None, concurrent=False, unfinished=None, reported="", reworded=()) -> dict:
-        """Compare main's answer with the Rust one, which counts what a run left `unfinished` and ends with that status, and alone
-        writes the `reported` lines on the error stream; `reworded` holds pairs of main's words and its own."""
+        """Compare main's answer with the Rust one: the status of an `unfinished` run, the error lines only it `reported`, and main's words `reworded`."""
         variables = self.variables(extra)
         scripted = {**RELEASES, **NO_ISSUES, **(answers or {})}
         sides = [run(argv, folder or self.work, variables, scripted, token, source if token else None) for run in (self.mains, self.rusts)]

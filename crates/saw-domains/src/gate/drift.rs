@@ -17,7 +17,7 @@ pub const DRIFT_TITLE: &str = "SAW Guard protection needs attention";
 /// The label and title the issue had under the gate's earlier name.
 const EARLIER_DRIFT: (&str, &str) = ("worm-guard-drift", "Worm-guard protection needs attention");
 
-const ISSUES_UNREAD: &str = "could not read its open issues";
+const ISSUES_UNREAD: &str = "GitHub refused its list of open issues";
 
 /// Write untrusted text as Markdown inline code.
 fn shown_as_code(text: &str) -> String {
