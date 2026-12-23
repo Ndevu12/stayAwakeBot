@@ -11,7 +11,7 @@ use crate::env::Environment;
 use crate::files::storage_reads::{StorageReads, SystemStorage};
 
 mod destination;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub mod disk_runs;
 mod off_memory;
 mod on_a_filesystem;
@@ -38,7 +38,6 @@ struct Area {
 /// The folder a run puts everything under, and the lock it holds on it where one can be held.
 struct Root {
     path: PathBuf,
-    #[allow(dead_code)]
     lock: Option<std::fs::File>,
 }
 
@@ -159,7 +158,7 @@ impl Scratch {
 
     /// Make the run's folder, locked where it can be, else recording who made it.
     fn make_root(&self) -> io::Result<Root> {
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         if let Some(made) = disk_runs::make_in_temporary_folder(&self.temp) {
             return Ok(Root { path: made.path, lock: Some(made.lock) });
         }
@@ -266,7 +265,7 @@ impl Scratch {
             }
         }
         if let Some(root) = self.root.lock().expect("the root is never poisoned").take() {
-            reasons.extend(drop_root(&root.path));
+            reasons.extend(drop_root(root));
         }
         reasons
     }
@@ -281,29 +280,34 @@ fn remove_area(area: &Area) -> String {
     }
     let Ok(found) = fs::symlink_metadata(&area.path) else { return String::new() };
     if found.is_dir() {
-        return remove_with_markers_last(&area.path);
+        return remove_with_markers_last(&area.path, None);
     }
     fs::remove_file(&area.path).err().map(|error| error.to_string()).unwrap_or_default()
 }
 
-/// Remove a folder, a run's record and lock file in it after everything else, giving an empty string or why it is not gone.
-fn remove_with_markers_last(folder: &Path) -> String {
+/// Remove a folder, a run's record and lock file in it after everything else, letting go of the lock where an open lock file cannot be removed, giving an empty string or why it is not gone.
+fn remove_with_markers_last(folder: &Path, lock: Option<fs::File>) -> String {
     if let Ok(found) = fs::symlink_metadata(folder) {
         open_for_removal(folder, &found);
     }
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     for entry in fs::read_dir(folder).into_iter().flatten().flatten().filter(|entry| !disk_runs::is_a_marker(&entry.file_name())) {
         let why = remove_tree(&entry.path());
         if !why.is_empty() {
             return why;
         }
     }
-    remove_tree(folder)
+    #[cfg(windows)]
+    drop(lock);
+    let why = remove_tree(folder);
+    #[cfg(not(windows))]
+    drop(lock);
+    why
 }
 
-fn drop_root(root: &Path) -> Vec<String> {
-    let why = remove_with_markers_last(root);
-    if why.is_empty() { Vec::new() } else { vec![format!("the run directory at {}: {why}", root.display())] }
+fn drop_root(root: Root) -> Vec<String> {
+    let why = remove_with_markers_last(&root.path, root.lock);
+    if why.is_empty() { Vec::new() } else { vec![format!("the run directory at {}: {why}", root.path.display())] }
 }
 
 /// Remove a tree, opening each folder in it that this account closed. Gives an empty string when it
