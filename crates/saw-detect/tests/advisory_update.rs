@@ -210,7 +210,7 @@ fn a_refused_download_is_worded_with_its_reason_phrase() {
 fn an_export_is_saved_in_a_run_folder_that_goes_when_the_download_stops() {
     let sandbox = Isolated::new("advisory-update-stopped-download").unwrap();
     let source = Refused(RefCell::new(Vec::new()));
-    assert!(update_ecosystem("npm", &sandbox.root().join("advisories"), &source).is_err());
+    assert!(stage_ecosystem("npm", &sandbox.root().join("advisories"), &source).is_err());
     let saved = source.0.into_inner();
     let run = saved[0].ancestors().find(|folder| folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with(ROOT_PREFIX)));
     assert!(run.is_some_and(|run| !run.exists()), "{saved:?}");
