@@ -7,7 +7,7 @@ use std::path::Path;
 use super::classify::classify;
 use saw_model::documents::govern::GovernDocument;
 use saw_utils::data_value::Value;
-use saw_utils::json::reading::loads;
+use saw_utils::json::reading::loads_bytes;
 use saw_utils::json::value_writing::dumps;
 
 use super::classify_document::{document, reason_only, written, TOOLS};
@@ -30,8 +30,7 @@ struct Request {
 /// Answer one request line: the classify document, or one with the reason the request was not
 /// answered, carrying the request's `id` when it has one, written on one line.
 pub fn answered(line: &[u8]) -> String {
-    let text = String::from_utf8_lossy(line);
-    let raw = match loads(&text) {
+    let raw = match loads_bytes(line) {
         Ok(raw) => raw,
         Err(error) => return written(&reason_only(&format!("the request is not JSON: {error}"))),
     };
