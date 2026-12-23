@@ -45,12 +45,16 @@ pub fn propose_workflow(with: &Proposing<'_>, repo: &Path, slug: &str, (base, ba
     SetupResult { submit: submitted, signed: checkout.signed, ..result }
 }
 
-/// Write each workflow of a plan in the folder of the copy that holds it, giving their paths below it.
+/// Write each workflow of a plan in the folder of the copy that holds it, none when one would take the place of something else.
+/// Gives their paths below the folder.
 fn written_in(checkout: &FixCheckout<'_>, plan: &SetupPlan) -> Result<Vec<PathBuf>, NotWritten> {
     let submodules = checkout.submodules();
     let mut files = Vec::new();
     for (folder, changes) in checkout.folders().with_their(&plan.changes, |change| &change.path) {
         files.extend(write_below(&folder.dir, &submodules, &SetupPlan { changes, ..plan.clone() })?);
     }
-    Ok(files)
+    match plan.changes.iter().find(|change| checkout.takes_the_place_of_another(&change.path)) {
+        Some(change) => Err(NotWritten::Taken(change.path.clone(), "something else is stored there or on the way to it; move it away, then run this again")),
+        None => Ok(files),
+    }
 }

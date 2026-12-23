@@ -246,17 +246,26 @@ fn crafted_main(git: &Git, repo: &Path, entries: &[(&str, &str)]) {
 fn a_tree_that_reaches_outside_the_copy_is_refused_with_nothing_written() {
     let isolated = Isolated::new("guard-setup-crafted").unwrap();
     let git = git_in(&isolated, false);
-    let (repo, _) = app(&isolated, &git);
+    let (repo, served) = app(&isolated, &git);
     let outside = isolated.folder("outside").unwrap();
     fs::write(repo.join("target"), outside.display().to_string()).unwrap();
     let link = run(&git, &repo, &["hash-object", "-w", "target"]);
     fs::write(repo.join(".gitignore"), "*.log\n").unwrap();
     run(&git, &repo, &["add", ".gitignore"]);
     let inner = run(&git, &repo, &["write-tree"]);
-    for entries in [&[("120000 .github", link.as_str()), ("40000 .github", inner.as_str())][..], &[("40000 ..", inner.as_str())], &[("120000 .git", link.as_str())], &[("40000 .GIT", inner.as_str())]] {
+    let taken = format!("refusing to write {GATE_FILE} — something else is stored there or on the way to it; move it away, then run this again");
+    let no_copy = "could not create a worktree for the PR";
+    let bases = [
+        (&[("120000 .github", link.as_str()), ("40000 .github", inner.as_str())][..], taken.as_str()),
+        (&[("40000 ..", inner.as_str())], no_copy),
+        (&[("120000 .git", link.as_str())], no_copy),
+        (&[("40000 .GIT", inner.as_str())], no_copy),
+    ];
+    for (entries, refusal) in bases {
         crafted_main(&git, &repo, entries);
         let error = proposed(&isolated, &git, &repo, &[]).0.error.unwrap().with_surrogates_replaced();
-        assert_eq!(error, "could not create a worktree for the PR", "{entries:?}");
+        assert_eq!(error, refusal, "{entries:?}");
+        assert_eq!(run(&git, &served, &["branch", "--list", SETUP_BRANCH]), "", "{entries:?}");
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0, "{entries:?}");
     }
 }
@@ -318,4 +327,36 @@ fn no_folder_is_made_through_a_link_whose_name_differs_from_a_folder_in_letter_c
     assert!(result.submit.is_some(), "{:?}", result.error);
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
     assert_eq!(run(&git, &served, &["diff", "--name-status", &format!("{SETUP_BRANCH}~1"), SETUP_BRANCH]), format!("A\t{GATE_FILE}"));
+}
+
+#[test]
+fn a_file_where_a_folder_of_the_workflow_goes_is_kept_and_named() {
+    let isolated = Isolated::new("guard-setup-in-the-way").unwrap();
+    let git = git_in(&isolated, false);
+    let (repo, served) = app(&isolated, &git);
+    let blob = |content: &str| {
+        fs::write(repo.join(".git/content"), content).unwrap();
+        run(&git, &repo, &["hash-object", "-w", "--no-filters", ".git/content"])
+    };
+    let (mine, old) = (blob("mine\n"), blob("old\n"));
+    let tree = |entries: &[(&str, &str)]| {
+        crafted_main(&git, &repo, entries);
+        run(&git, &repo, &["rev-parse", "main^{tree}"])
+    };
+    let above = |entry: &str, id: &str| tree(&[("40000 .github", &tree(&[(entry, id)]))]);
+    let gate = tree(&[("100644 saw-guard.yml", &old)]);
+    let bases = [
+        ("a file for the first folder", tree(&[("100644 .github", &mine)])),
+        ("a file for the second folder", above("100644 workflows", &mine)),
+        ("a file and a folder of one name", tree(&[("100644 .github", &mine), ("40000 .github", &tree(&[("40000 workflows", &gate)]))])),
+        ("a submodule in a folder at the workflow", above("40000 workflows", &tree(&[("40000 saw-guard.yml", &tree(&[("160000 sub", &old)]))]))),
+        ("a submodule at the workflow", above("40000 workflows", &tree(&[("160000 saw-guard.yml", &old)]))),
+    ];
+    for (name, base) in bases {
+        let commit = run(&git, &repo, &["commit-tree", &base, "-m", "base"]);
+        run(&git, &repo, &["update-ref", "refs/heads/main", &commit]);
+        let error = proposed(&isolated, &git, &repo, &[]).0.error.map(|why| why.with_surrogates_replaced());
+        assert_eq!(error, Some(format!("refusing to write {GATE_FILE} — something else is stored there or on the way to it; move it away, then run this again")), "{name}");
+        assert_eq!(run(&git, &served, &["branch", "--list", SETUP_BRANCH]), "", "{name}");
+    }
 }

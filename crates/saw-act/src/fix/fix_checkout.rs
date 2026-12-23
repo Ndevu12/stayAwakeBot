@@ -16,7 +16,7 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::changed_files::{changed_entries, entry_of, files_held_apart};
-use super::checkout_files::{LINK, SUBMODULE, folders_of_stored_files, stored_name};
+use super::checkout_files::{LINK, SUBMODULE, folders_of_stored_files, stored_name, takes_the_place_of_another};
 use super::fix_folders::FixFolders;
 
 /// The name and email the fix commits carry.
@@ -114,6 +114,11 @@ impl<'a> FixCheckout<'a> {
     pub fn submodules(&self) -> Vec<PathBuf> {
         let entries = tree_entries(self.git, &self.repo, &self.tip).unwrap_or_default();
         entries.iter().filter(|(_, listed)| listed.iter().any(|(mode, _)| mode == SUBMODULE)).filter_map(|(path, _)| path_of_text(path)).collect()
+    }
+
+    /// Tell whether a file at this path would take the place of something else the base stores.
+    pub fn takes_the_place_of_another(&self, path: &SurrogateText) -> bool {
+        takes_the_place_of_another(&self.stored, path)
     }
 
     /// Commit what changed in the folders onto the branch, telling whether a commit landed: none does when nothing changed.
