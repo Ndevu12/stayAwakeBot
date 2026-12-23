@@ -61,7 +61,7 @@ def _served(work: Path, case: dict) -> dict:
 DEFAULT_BRANCH = [200, json.dumps({"default_branch": "main"})]
 SAWS_COMMIT = [200, json.dumps({"total_commits": 1, "commits": [
     {"parents": [{"sha": "b"}], "commit": {role: {"name": "StayAwakeBot Security", "email": "security-bot@stayawake.local"} for role in ("author", "committer")}}]})]
-# What the Rust says of a pull request GitHub did not close beside one it did; main leaves it out.
+# What the Rust says of a pull request GitHub did not close. main leaves it out.
 NOT_CLOSED = "; failed to close #8 (network/SSL or token scope)"
 ONLY_THE_RUST_ASKS = (DEFAULT_BRANCH, SAWS_COMMIT)
 

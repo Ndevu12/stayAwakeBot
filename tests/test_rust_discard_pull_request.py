@@ -1,7 +1,7 @@
 """The Rust `saw discard --pr` lists a repository's fix branches over the same transports, in the same
 order, as main does, and sends GitHub the same requests main does to close the pull requests they
 head, for the same branches, GitHub answers and token: method, address, the headers that matter and
-the exact body, and it says the same line. main calls a list GitHub did not give "no open PR", where the Rust says so."""
+the exact body, and it says the same line. When GitHub gives no list, main says "no open PR" and the Rust says GitHub gave none."""
 import io
 import subprocess
 import urllib.error
