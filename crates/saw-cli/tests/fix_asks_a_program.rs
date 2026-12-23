@@ -42,6 +42,18 @@ fn fix_reading(home: &Home, repo: &Path, options: &[&str], input: &str) -> Strin
     String::from_utf8_lossy(&done.stderr).into_owned()
 }
 
+/// Run `saw fix`, answering its one question by the id it carries to take the helper file out.
+fn fix_taking_out_the_helper(home: &Home, repo: &Path) -> String {
+    let answering = "mkfifo \"$2/answers\" && exec 3<>\"$2/answers\" && { \"$1\" fix --ask=jsonl . <\"$2/answers\" 2>\"$2/said\" & }
+        until id=$(sed -n 's/.*\"id\": \"\\([0-9a-f]*\\)\".*/\\1/p' \"$2/said\" | head -n 1) && [ -n \"$id\" ]; do sleep 0.1; done
+        printf '{\"id\": \"%s\", \"action\": \"take-out\", \"chosen\": [\"src/helper.js\"]}\\n' \"$id\" >&3; wait";
+    let folder = home.dir.join("asking");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("said"), "").unwrap();
+    support::run_in(Path::new("/bin/sh"), &["-c", answering, "sh", SAW, folder.to_str().unwrap()], repo, &home.variables());
+    std::fs::read_to_string(folder.join("said")).unwrap()
+}
+
 /// Tell whether the fix branch holds the helper file.
 fn fix_branch_holds_the_helper(home: &Home, repo: &Path) -> bool {
     let listed = support::run_in(&home.git, &["ls-tree", "--name-only", FIX_BRANCH, "src/helper.js"], repo, &home.variables());
@@ -75,4 +87,16 @@ fn without_ask_no_question_is_written() {
     let said = fix_reading(&home, &repo, &[], "");
     assert_eq!(asked(&said), 0, "{said}");
     assert!(said.contains("1 file(s) added in the same commit as the malware"), "{said}");
+}
+
+#[test]
+fn a_chosen_link_that_leads_nowhere_leaves_the_fix_branch() {
+    let (home, repo) = delivered_beside("fix-ask-broken-link");
+    std::fs::remove_file(repo.join("src/helper.js")).unwrap();
+    std::os::unix::fs::symlink("gone.js", repo.join("src/helper.js")).unwrap();
+    home.real(&repo, &["add", "."]);
+    home.real(&repo, &["commit", "-q", "--amend", "-m", "delivery"]);
+    let said = fix_taking_out_the_helper(&home, &repo);
+    assert_eq!(asked(&said), 1, "{said}");
+    assert!(!fix_branch_holds_the_helper(&home, &repo), "{said}");
 }

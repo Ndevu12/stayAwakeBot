@@ -1,5 +1,6 @@
 //! Hashes bytes with a repository's object format, SHA-1 or SHA-256.
 
+use saw_utils::encodings::hex::lower_hex;
 use sha2::{Digest, Sha256};
 
 /// A running hash in one of git's object formats.
@@ -33,6 +34,14 @@ impl ObjectHasher {
             ObjectHasher::Sha256(hash) => hash.finalize().to_vec(),
         }
     }
+}
+
+/// Tell whether a whole object id is the one git gives a blob of this content.
+pub fn names_blob(id: &str, content: &[u8]) -> bool {
+    let Some(mut hash) = ObjectHasher::for_format(if id.len() == 40 { "sha1" } else { "sha256" }) else { return false };
+    hash.update(format!("blob {}\0", content.len()).as_bytes());
+    hash.update(content);
+    lower_hex(&hash.finish()) == id
 }
 
 /// A running SHA-1 hash, the one git's sha1 object format names objects with.

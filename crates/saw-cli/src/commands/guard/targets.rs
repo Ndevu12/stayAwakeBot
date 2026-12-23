@@ -7,12 +7,11 @@ use std::path::{Path, PathBuf};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::planner::{no_repository_in, LocalPlanner};
 use saw_engine::policy::{resolve, Policy, PolicyRequest, ScanOptions, Switches};
-use saw_git::{Folders, Git};
+use saw_git::Git;
 use saw_platform::network::Fetch;
 use saw_platform::network::github::sign_in::{SignIn, TokenSource};
 use saw_platform::network::github::slug::invalid_slugs;
 use saw_platform::sandbox::paths::expand_user;
-use saw_platform::sandbox::Sandbox;
 use saw_utils::data_value::{Shared, Value};
 
 use super::run::{GuardRun, REFUSED};
@@ -33,23 +32,6 @@ pub(super) enum Targets {
     Nothing,
     /// The run stops with a status.
     Stopped(u8),
-}
-
-/// The git a run asks about folders, and the sandbox its folders live in.
-pub(super) struct Asking {
-    _sandbox: Sandbox,
-    pub git: Git,
-}
-
-/// Open the git a run asks about folders with, its hooks and folder empty.
-pub(super) fn asking(needs: &GuardRun<'_>) -> io::Result<Asking> {
-    let sandbox = Sandbox::new(needs.environment.clone());
-    let scratch = sandbox.scratch();
-    let neutral = scratch.new_dir("git neutral", None)?.join("dir");
-    std::fs::create_dir_all(&neutral)?;
-    let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
-    let git = Git::new(folders, sandbox.env().os_variables().clone());
-    Ok(Asking { _sandbox: sandbox, git })
 }
 
 /// Tell whether a line asks for GitHub repositories.
