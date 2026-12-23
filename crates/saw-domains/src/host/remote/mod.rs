@@ -3,7 +3,7 @@
 
 pub mod branch_protection;
 
-use saw_platform::network::github::Fetch;
+use saw_platform::network::github::{Fetch, ReadCause};
 
 use crate::gate::constants::SAW_GUARD_NAME;
 use crate::gate::probe_remote_gate;
@@ -56,6 +56,13 @@ pub fn check_branch_protection(slug: Option<&str>, token: Option<&str>, branch: 
         return vec![requirement_unchecked(slug, branch, &why, &format!("Run `gh auth login` or set GH_SECURITY_TOKEN, then run `saw audit --repo {slug}` again."))];
     };
     let protection = branch_protection::read(fetch, owner, name, branch, Some(token));
+    let unread = |cause: ReadCause| {
+        let why = format!("The branch protection of {slug}@{branch} could not be read ({})", read_error(slug, cause.as_str(), None));
+        vec![requirement_unchecked(slug, branch, &why, &format!("Run `saw audit --repo {slug}` again with a sign-in that may read the repository's settings."))]
+    };
+    if let Some(cause) = protection.unread.filter(|_| !protection.protected()) {
+        return unread(cause);
+    }
     if !protection.protected() {
         return vec![HygieneIssue::new(
             "branch-unprotected",
@@ -71,9 +78,16 @@ pub fn check_branch_protection(slug: Option<&str>, token: Option<&str>, branch: 
         let why = format!("{slug}@{branch} is protected {}, but its workflows could not be read ({})", protection.held_by(), read_error(slug, cause.as_str(), None));
         return vec![requirement_unchecked(slug, branch, &why, &format!("Run `saw audit --repo {slug}` again once GitHub can be read."))];
     }
+    if let Some(file) = probe.unread.first() {
+        let why = format!("{slug}@{branch} is protected {}, but {}", protection.held_by(), file.said());
+        return vec![requirement_unchecked(slug, branch, &why, &format!("Run `saw audit --repo {slug}` again once GitHub can be read."))];
+    }
     if let Some(gate) = &probe.gate {
         if contexts.contains(&gate.job) {
             return Vec::new();
+        }
+        if let Some(cause) = protection.unread {
+            return unread(cause);
         }
         return vec![HygieneIssue::new(
             "saw-guard-not-required",
@@ -89,6 +103,9 @@ pub fn check_branch_protection(slug: Option<&str>, token: Option<&str>, branch: 
         )];
     }
     if !contexts.iter().any(|context| names_the_gate(context)) {
+        if let Some(cause) = protection.unread {
+            return unread(cause);
+        }
         return vec![HygieneIssue::new(
             "saw-guard-not-required",
             "warning",

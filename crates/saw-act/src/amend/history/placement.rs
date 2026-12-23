@@ -10,8 +10,9 @@ use saw_git::pushed::Introduced;
 use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::{HistoryPayloads, Repair};
+use super::{HistoryPayloads, Repair, naming_unread};
 use crate::remediation::changes::{ChangeAction, GitignoreMarkers, TextRepair, repair_for};
+use crate::remediation::delivery::merge_that_alone_brought;
 use crate::remediation::footprint::{carries_code_loader, carries_footprint, code_loader_corrector, corrector_for, foreign_path};
 use crate::remediation::oracle::ContentJudge;
 
@@ -57,6 +58,10 @@ pub fn place_history_finding<'a>(objects: &GitRepo<'_>, placing: &Placing<'a>, f
     let removes_whole = repair_for(finding).is_some_and(|change| change.action == ChangeAction::Remove);
     if foreign_path(finding).is_some() || removes_whole {
         take_out(entry, out);
+        return;
+    }
+    if let Some(merge) = naming_unread(&mut out.unread, || merge_that_alone_brought(objects, &entry.path, &entry.oid)).flatten() {
+        take_out(&Introduced { commit: merge, ..entry.clone() }, out);
         return;
     }
     let text = objects.blob_text(&entry.oid);

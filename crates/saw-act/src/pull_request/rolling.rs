@@ -72,7 +72,7 @@ pub fn reconcile_partial_label(fetch: Fetch<'_>, owner: &str, name: &str, number
 /// File the issue unless an open one already carries its label. Gives the outcome to embed in a
 /// line, or none when no issue could be opened.
 pub fn file_dedup_issue(fetch: Fetch<'_>, owner: &str, name: &str, issue: &IssueRequest, token: Option<&str>) -> Option<String> {
-    if let Some(existing) = list_open_issues(fetch, owner, name, &issue.label, token).first() {
+    if let Some(existing) = list_open_issues(fetch, owner, name, &issue.label, token).unwrap_or_default().first() {
         let number = existing.get("number").map_or_else(|| "None".to_string(), |found| number_text(&found));
         return Some(format!("an open issue already tracks this (#{number})"));
     }

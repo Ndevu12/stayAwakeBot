@@ -27,6 +27,8 @@ pub enum FolderReading {
     LeftOut,
     /// The folder is left out by the folder names alone, which the result declares.
     LeftOutDeclared,
+    /// The folder is left out by the folder names in a repository git gave no answer about.
+    LeftOutUnanswered,
 }
 
 /// What a reading of a folder covers, decided once for every reader of it.
@@ -61,7 +63,11 @@ impl Coverage {
         let Some(listed) = self.first_listed(relative.components()) else { return FolderReading::Read };
         let a_git_folder = name == GIT_FOLDER && self.left_out.contains(GIT_FOLDER);
         let Some(answer) = &self.answer else {
-            return if self.repository && a_git_folder { FolderReading::LeftOut } else { FolderReading::LeftOutDeclared };
+            return match (self.repository, a_git_folder) {
+                (true, true) => FolderReading::LeftOut,
+                (true, false) => FolderReading::LeftOutUnanswered,
+                (false, _) => FolderReading::LeftOutDeclared,
+            };
         };
         let holds_tracked = answer.holds_tracked(relative);
         if a_git_folder {
