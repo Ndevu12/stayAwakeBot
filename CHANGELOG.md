@@ -99,6 +99,8 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- `saw guard check` and `saw guard drift` on the Rust build compare every SAW Guard step of a repository with the latest
+  release, not only the one that gates changes, and name each that is unpinned or outdated.
 - Under governed git, a repository's settings no longer start a program when two filters' names differ only in letter
   case, when a submodule's folder name begins with a line break, or when they include a file through a path that leads
   each process to its own folder.

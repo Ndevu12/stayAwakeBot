@@ -27,7 +27,8 @@ reported as unknown, never as clean.
 Where a repository references the action more than once, `check` answers for an occurrence that can
 actually run on a change — its workflow triggers on a pull request or a push, its job waits on no
 other job, and its job is not switched off — and among those it reports the **worst**-configured one,
-so a decorative gate cannot answer for a live one.
+so a decorative gate cannot answer for a live one. Every other occurrence has its pin compared too: one
+that is unpinned or outdated is named and fails `check --fail`, and `drift` keeps its issue open for an outdated one.
 
 ```text
 saw guard check [TARGETS...] [-p PATH] [-c FILE] [-r] [--user U] [--org O]

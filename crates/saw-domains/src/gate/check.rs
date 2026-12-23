@@ -4,14 +4,14 @@
 use std::cell::RefCell;
 use std::path::Path;
 
-use saw_model::gate::{FoundGate, GuardStatus, RequirementUnread, UnreadFile};
+use saw_model::gate::{FoundGate, GradedStep, GuardStatus, RequirementUnread, UnreadFile};
 use saw_platform::network::github::{Fetch, ReadCause};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::config::grade_config;
 use super::freshness::{freshness, pinned_scanner_version, scanner_freshness, LatestSawGuard};
 use super::local_files::{local_action, local_workflows};
-use super::refs::SawGuardRef;
+use super::refs::{find_saw_guard_refs, SawGuardRef};
 use super::remote::{remote_action, remote_workflows};
 use super::workflows::Workflows;
 use super::worm_gate::{find_worm_gate, WormGate};
@@ -35,6 +35,15 @@ struct RemoteRepository<'a> {
 /// Describe a found SAW Guard step for the report.
 fn found_gate(gate: &SawGuardRef) -> FoundGate {
     FoundGate { workflow: gate.workflow.clone(), job: gate.job.clone(), action_ref: gate.action_ref.clone(), pin: gate.pin, pinned_scanner: pinned_scanner_version(gate) }
+}
+
+/// Compare a SAW Guard step's pins with the latest releases.
+fn graded_step(step: &SawGuardRef, reading: GateReading<'_>) -> GradedStep {
+    GradedStep {
+        gate: found_gate(step),
+        fresh: freshness(step, reading.latest, reading.fetch, reading.token),
+        scanner: scanner_freshness(step, reading.latest, reading.fetch, reading.token),
+    }
 }
 
 /// Describe a repository where no gate was found: without one, or unknown when a file was not read.
@@ -65,8 +74,13 @@ fn graded(workflows: Workflows, read_action: &dyn Fn(&str) -> Result<Option<Stri
         }
         Some(WormGate::SawGuard(gate)) => gate,
     };
-    let fresh = freshness(&gate, reading.latest, reading.fetch, reading.token);
-    let scanner = scanner_freshness(&gate, reading.latest, reading.fetch, reading.token);
+    let answering = graded_step(&gate, reading);
+    let mut other_steps: Vec<GradedStep> = Vec::new();
+    for step in find_saw_guard_refs(&workflows.texts).iter().map(|step| graded_step(step, reading)) {
+        if step != answering && !other_steps.contains(&step) {
+            other_steps.push(step);
+        }
+    }
     let (mut required, mut requirement_unread, mut protected_by) = (None, None, String::new());
     if remote.is_some() && !reading.token.is_some_and(|token| !token.is_empty()) {
         requirement_unread = Some(RequirementUnread::NotSignedIn);
@@ -81,9 +95,8 @@ fn graded(workflows: Workflows, read_action: &dyn Fn(&str) -> Result<Option<Stri
     }
     Ok(GuardStatus {
         present: true,
-        gate: Some(found_gate(&gate)),
-        fresh: Some(fresh),
-        scanner: Some(scanner),
+        gate: Some(answering),
+        other_steps,
         required,
         requirement_unread,
         protected_by,

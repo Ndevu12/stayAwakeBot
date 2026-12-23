@@ -1,12 +1,12 @@
 //! Writes what `saw guard check` established about a repository's gate, its sweep-board tag, and
 //! the run's closing count.
 
-use saw_model::gate::{FreshnessState, GuardStatus, Mechanism, Pin, RequirementUnread};
+use saw_model::gate::{FreshnessState, GradedStep, GuardStatus, Mechanism, Pin, RequirementUnread};
 use saw_ui::icons::{FAIL, INFO, OK, WARNING};
 use saw_ui::paint::paint;
 use saw_ui::palette::severity_colour;
 use saw_utils::encodings::surrogate_text::SurrogateText;
-use saw_utils::safe_text::{code, PLAIN_LIMIT};
+use saw_utils::safe_text::{code, on_one_line, PLAIN_LIMIT};
 
 use super::{plural, Painter};
 
@@ -14,6 +14,31 @@ const SAW_GUARD_NAME: &str = "SAW Guard";
 const SAW_GUARD_ACTION: &str = "Ndevu12/SAW_GUARD";
 /// What to do about an outdated pin.
 const UPDATE_IT: &str = "     Run `saw guard setup` to update it.";
+
+/// Write untrusted text from a workflow as part of a line.
+fn shown(text: &str) -> String {
+    on_one_line(&SurrogateText::from(text)).with_surrogates_replaced()
+}
+
+/// Write the lines about a repository's other SAW Guard steps that are unpinned, outdated or not compared.
+fn other_step_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
+    let mut lines = Vec::new();
+    for step in &status.other_steps {
+        let place = format!("{} (job \u{201c}{}\u{201d})", code(&step.gate.workflow, PLAIN_LIMIT), shown(&step.gate.job));
+        if step.gate.pin != Pin::Sha {
+            lines.push(format!("  {}  \u{2014} {place} uses @{}; pin a SHA", colours.warn(&format!("{WARNING} another step is not pinned to a commit SHA")), shown(&step.gate.action_ref)));
+        }
+        for (grade, behind) in [(&step.fresh, "another step is behind latest"), (&step.scanner, "another step's saw version is behind")] {
+            if grade.state == FreshnessState::Behind {
+                lines.push(format!("  {}  \u{2014} {place}: {}", colours.warn(&format!("{WARNING} {behind}")), shown(&grade.detail)));
+            }
+        }
+        if let Some(why) = step.why_not_compared() {
+            lines.push(format!("  {}  \u{2014} {place}: {why}", colours.dim(&format!("{INFO} another step not compared"))));
+        }
+    }
+    lines
+}
 
 /// Write the report for a repository that has no SAW Guard gate of its own.
 fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
@@ -38,21 +63,21 @@ fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
     let untracked = colours.dim(&format!("{INFO} not the pinned {SAW_GUARD_NAME} action"))
         + &format!(" \u{2014} its pin, freshness, and required-status can't be tracked. `saw guard setup` can adopt the SHA-pinned `{SAW_GUARD_ACTION}` gate.");
     let tail = [vec![format!(" runs a worm scan via {how}."), format!("  {untracked}")], file_lines(status, colours)].concat().join("\n");
-    SurrogateText::surrounded(&(colours.ok(&format!("{OK} Worm gate found")) + " \u{2014} "), &file, &tail)
+    SurrogateText::surrounded(&(colours.ok(&format!("{OK} Worm gate found")) + " \u{2014} "), &on_one_line(&file), &tail)
 }
 
 /// Write a line for each workflow or action that could not be read or parsed.
 fn file_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
-    let shown = |path: &SurrogateText| code(path, PLAIN_LIMIT);
-    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Once it can be read, run this again.", colours.warn(&format!("{WARNING} unreadable")), shown(&file.path), file.why));
-    let not_parsed = status.not_parsed.iter().map(|path| format!("  {}  \u{2014} {}. Check it, then run this again.", colours.dim(&format!("{INFO} unreadable YAML")), shown(path)));
+    let named = |path: &SurrogateText| code(path, PLAIN_LIMIT);
+    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Once it can be read, run this again.", colours.warn(&format!("{WARNING} unreadable")), named(&file.path), file.why));
+    let not_parsed = status.not_parsed.iter().map(|path| format!("  {}  \u{2014} {}. Check it, then run this again.", colours.dim(&format!("{INFO} unreadable YAML")), named(path)));
     unread.chain(not_parsed).collect()
 }
 
 /// Write the lines about how a gate is configured.
 fn configuration_lines(status: &GuardStatus, colours: &Painter, lines: &mut Vec<String>) {
     let Some(config) = &status.config else { return };
-    let named = |inputs: &[String]| inputs.iter().map(|input| format!("`{input}`")).collect::<Vec<_>>().join(", ");
+    let named = |inputs: &[String]| inputs.iter().map(|input| format!("`{}`", shown(input))).collect::<Vec<_>>().join(", ");
     if !config.ignored_inputs.is_empty() {
         lines.push(format!("  {}  \u{2014} {} is dropped, so whatever it passes never arrives.", colours.warn(&format!("{WARNING} an input the action does not take")), named(&config.ignored_inputs)));
     }
@@ -79,29 +104,27 @@ fn configuration_lines(status: &GuardStatus, colours: &Painter, lines: &mut Vec<
 /// as main holds it.
 pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
     let colours = Painter { on: colour };
-    let Some(gate) = status.gate.as_ref().filter(|_| status.present) else { return without_saw_guard(status, &colours) };
+    let Some(GradedStep { gate, fresh, scanner }) = status.gate.as_ref().filter(|_| status.present) else { return without_saw_guard(status, &colours) };
+    let (job, action_ref) = (shown(&gate.job), shown(&gate.action_ref));
     let mut lines = vec![String::new()];
     lines.push(match gate.pin {
-        Pin::Sha => format!("  {}  (@{}\u{2026})", colours.ok(&format!("{OK} pinned to a commit SHA")), gate.action_ref.chars().take(12).collect::<String>()),
-        Pin::Tag => format!("  {}  (@{}) \u{2014} a SHA is immutable; `saw guard setup` can rewrite it", colours.dim(&format!("{INFO} pinned to a release tag")), gate.action_ref),
-        Pin::Floating => format!("  {}  (@{}) \u{2014} the action's code can change under you; pin a SHA", colours.warn(&format!("{WARNING} floating ref")), gate.action_ref),
+        Pin::Sha => format!("  {}  (@{}\u{2026})", colours.ok(&format!("{OK} pinned to a commit SHA")), action_ref.chars().take(12).collect::<String>()),
+        Pin::Tag => format!("  {}  (@{}) \u{2014} a SHA is immutable; `saw guard setup` can rewrite it", colours.dim(&format!("{INFO} pinned to a release tag")), action_ref),
+        Pin::Floating => format!("  {}  (@{}) \u{2014} the action's code can change under you; pin a SHA", colours.warn(&format!("{WARNING} floating ref")), action_ref),
     });
-    if let Some(fresh) = &status.fresh {
-        lines.push(match fresh.state {
-            FreshnessState::Fresh => format!("  {}  (latest {})", colours.ok(&format!("{OK} up to date")), fresh.latest_tag.as_deref().unwrap_or("None")),
-            FreshnessState::Behind => format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} behind latest")), fresh.detail),
-            FreshnessState::Floating => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} moving alias")), fresh.detail),
-            FreshnessState::Unknown => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} freshness unknown")), fresh.detail),
-        });
+    lines.push(match fresh.state {
+        FreshnessState::Fresh => format!("  {}  (latest {})", colours.ok(&format!("{OK} up to date")), shown(fresh.latest_tag.as_deref().unwrap_or("None"))),
+        FreshnessState::Behind => format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} behind latest")), shown(&fresh.detail)),
+        FreshnessState::Floating => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} moving alias")), fresh.detail),
+        FreshnessState::Unknown => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} freshness unknown")), fresh.detail),
+    });
+    match scanner.state {
+        FreshnessState::Behind => lines.push(format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} saw version behind")), scanner.detail)),
+        FreshnessState::Unknown => lines.push(format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} saw version not compared")), scanner.detail)),
+        FreshnessState::Fresh | FreshnessState::Floating => {}
     }
-    if let Some(scanner) = &status.scanner {
-        match scanner.state {
-            FreshnessState::Behind => lines.push(format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} saw version behind")), scanner.detail)),
-            FreshnessState::Unknown => lines.push(format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} saw version not compared")), scanner.detail)),
-            FreshnessState::Fresh | FreshnessState::Floating => {}
-        }
-    }
-    if [&status.fresh, &status.scanner].into_iter().flatten().any(|grade| grade.state == FreshnessState::Behind) {
+    lines.extend(other_step_lines(status, &colours));
+    if status.steps().any(GradedStep::behind) {
         lines.push(colours.dim(UPDATE_IT));
     }
     configuration_lines(status, &colours, &mut lines);
@@ -109,12 +132,12 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
         match status.required {
             Some(true) => {
                 let by = if status.protected_by.is_empty() { "by branch protection" } else { &status.protected_by };
-                lines.push(format!("  {}  \u{2014} {branch} is protected {by}, which requires \u{201c}{}\u{201d}", colours.ok(&format!("{OK} required")), gate.job));
+                lines.push(format!("  {}  \u{2014} {branch} is protected {by}, which requires \u{201c}{}\u{201d}", colours.ok(&format!("{OK} required")), job));
             }
             Some(false) => lines.push(format!(
                 "  {}  \u{2014} {branch} protection does NOT require \u{201c}{}\u{201d}; an infected PR can still merge",
                 colours.warn(&format!("{WARNING} not a required check")),
-                gate.job
+                job
             )),
             None => {
                 let why = match &status.requirement_unread {
@@ -130,7 +153,7 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
     }
     lines.extend(file_lines(status, &colours));
     let found = colours.ok(&format!("{OK} {SAW_GUARD_NAME} gate found")) + " \u{2014} ";
-    SurrogateText::surrounded(&found, &gate.workflow, &format!(" (job \u{201c}{}\u{201d}){}", gate.job, lines.join("\n")))
+    SurrogateText::surrounded(&found, &on_one_line(&gate.workflow), &format!(" (job \u{201c}{job}\u{201d}){}", lines.join("\n")))
 }
 
 /// Name a checked repository's tag and detail on the sweep board.
