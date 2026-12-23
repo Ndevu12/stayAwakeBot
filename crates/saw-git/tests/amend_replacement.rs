@@ -142,6 +142,30 @@ fn a_move_and_its_undo_leave_out_what_the_checkout_left_out() {
     }
 }
 
+#[test]
+fn a_changed_file_in_a_folder_the_sparse_index_holds_as_one_entry_stays_listed_once() {
+    let isolated = Isolated::new("amend-left-out-collapsed").unwrap();
+    let git = sandboxed_git(&isolated);
+    let (repo, _, _) = two_commits(&isolated, &git);
+    let mut commits = Vec::new();
+    for text in ["one\n", "two\n"] {
+        for (folder, content) in [("near", "near\n"), ("zone", text)] {
+            fs::create_dir_all(repo.join(folder)).unwrap();
+            fs::write(repo.join(folder).join("a.txt"), content).unwrap();
+        }
+        must(&git, &repo, &["add", "-A"]);
+        must(&git, &repo, &["commit", "-qm", text.trim()]);
+        commits.push(must(&git, &repo, &["rev-parse", "HEAD"]));
+    }
+    must(&git, &repo, &["sparse-checkout", "set", "--cone", "--sparse-index", "near"]);
+    for (old, new) in [(&commits[1], &commits[0]), (&commits[0], &commits[1])] {
+        assert_eq!(point_branch_at(&git, isolated.sandbox().scratch(), &repo, "main", new, old, KeptWork::default()), Ok(true));
+        let stored = must(&git, &repo, &["rev-parse", &format!("{new}:zone/a.txt")]);
+        assert_eq!(must(&git, &repo, &["ls-files", "-s", "zone"]), format!("100644 {stored} 0\tzone/a.txt"));
+        assert_eq!(must(&git, &repo, &["status", "--porcelain"]), "");
+    }
+}
+
 /// Move `main` from `old` to `new` and back with `path` kept, telling what the index marks after the first move.
 fn moved_and_put_back(isolated: &Isolated, git: &Git, repo: &Path, (old, new): (&str, &str), path: &str) -> String {
     let (scratch, keep, mut before) = (isolated.sandbox().scratch(), BTreeSet::from([path.as_bytes().to_vec()]), HeldBefore::default());

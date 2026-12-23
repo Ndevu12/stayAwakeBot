@@ -82,8 +82,10 @@ impl<'a> PreparedMove<'a> {
         let zero = vec![b'0'; self.new.len()];
         let mut feed = Vec::new();
         for path in &self.paths {
+            // git keeps the old entry beside a new one for a file in a folder its sparse index holds as one entry.
+            let old_entry_out = [b"0 ".as_slice(), &zero, b"\t", path, b"\0"].concat();
             if let Some(stages) = self.conflict_stages.get(path) {
-                feed.extend([b"0 ".as_slice(), &zero, b"\t", path, b"\0"].concat());
+                feed.extend(old_entry_out);
                 for (mode, oid, stage) in stages {
                     feed.extend([mode.as_slice(), b" ", oid, b" ", stage, b"\t", path, b"\0"].concat());
                 }
@@ -95,8 +97,10 @@ impl<'a> PreparedMove<'a> {
                 None if !self.keep.contains(path) || recorded(&staged, path) == recorded(&before, path) => recorded(&target, path),
                 None => continue,
             };
-            let (mode, id) = entry.as_ref().map_or((b"0".as_slice(), zero.as_slice()), |(mode, id)| (mode.as_slice(), id.as_slice()));
-            feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
+            feed.extend(old_entry_out);
+            if let Some((mode, id)) = &entry {
+                feed.extend([mode.as_slice(), b" ", id, b"\t", path, b"\0"].concat());
+            }
         }
         let may_mark = |path: &[u8]| {
             self.restore.is_some() || !self.keep.contains(path) || self.held_before.left_out.contains(path) || target.get(path).is_some_and(|(mode, id, _)| holds_exactly(&worktree, path, mode, id))
