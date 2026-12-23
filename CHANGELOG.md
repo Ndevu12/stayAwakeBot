@@ -121,6 +121,7 @@ reader, not the mechanism or the weakness it closed.
 - On the Rust build, saw reads a repository's whole history when its git settings show it in another text encoding,
   follow renames, or name an order file that is gone.
 - `saw fix` on the Rust build no longer slows down with every file in a repository.
+- `saw fix` on the Rust build no longer slows down on a file with thousands of equal lines.
 - `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
 - `saw fix` on the Rust build saves your uncommitted work, and `saw fix amend` keeps each commit's author and finds your
   signing key, when your environment names an author or a committer.
