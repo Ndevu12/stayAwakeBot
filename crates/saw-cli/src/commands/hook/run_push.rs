@@ -23,7 +23,7 @@ use saw_present::push_messages::{Page, not_checked, report};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::home_shown;
 
-use super::run_event::{HookRun, folder_named, operator_policy};
+use super::run_event::{HookRun, folder_named, operator_policy, words_git_gave};
 use crate::arguments::Parsed;
 
 /// The most characters the report shows of the repository's folder.
@@ -55,7 +55,7 @@ pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>
     let fingerprint = BuildIdentity::of_this_build().and_then(|build| policy.fingerprint(&build, &AdvisoryDatabase::in_folder(&stores.advisories())));
     let root = top_level(&RepositoryQueries::new(git, None, &working_folder)).and_then(|named| folder_named(&named));
     let head = root.as_deref().and_then(|root| head_commit(&RepositoryQueries::new(git, None, root)));
-    let args = parsed.list("args");
+    let args = &words_git_gave(parsed);
     let operation = head.zip(git_command()).map(|(head, command)| {
         let commit_and_policy = CleanKey::of(&head, fingerprint.as_ref()).map_or_else(|| format!("{head}:"), |key| key.as_text().to_string());
         operation_key(&commit_and_policy, EVENT, args, refs_text, &command)

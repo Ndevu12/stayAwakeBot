@@ -18,11 +18,12 @@ use saw_utils::safe_text::{code, plain, PLAIN_LIMIT};
 use super::run::{sweep_shape, GuardRun, REFUSED, UNHEALTHY};
 use super::setup_one::SettingUp;
 use super::sweep::{swept, Operation, SweepShape, SweepStreams};
-use super::targets::{listed_repositories, local_targets, policy_of, remote_asked, signed_in, slugs_valid, some_of, Targets, LIST_UNREAD};
+use super::targets::{listed_repositories, local_targets, policy_of, remote_asked, signed_in, slugs_valid, some_of, Targets};
 use crate::arguments::Parsed;
 use crate::commands::auth::session::refusal_of;
 use crate::commands::hook::show_status::account_git;
 use crate::commands::remote_sweep::in_a_clone;
+use crate::commands::remote_targets::LIST_UNREAD;
 
 const NO_RELEASE: &str = "couldn't resolve the latest SAW Guard release (offline? pass --ref <sha|tag>)";
 const SCANNER_UNREAD: &str = "couldn't read which saw this SAW Guard release installs. Check your connection, then run this again.";

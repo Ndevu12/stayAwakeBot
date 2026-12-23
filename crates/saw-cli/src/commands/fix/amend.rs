@@ -13,6 +13,7 @@ use saw_platform::programs::SystemAsker;
 use saw_engine::planner::no_repository_in;
 use saw_model::fix_report::amend_outcome::AmendOutcome;
 use saw_present::fix_report::amend_line::render_amend_line;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
 
 use super::pull_request::replace_infected_commits_check;
@@ -20,7 +21,7 @@ use super::amend_reads::{EngineCommittedFiles, EngineVersions};
 use super::services::{ErrorLines, LocalFix};
 use crate::arguments::Parsed;
 use crate::commands::remote_sweep::{SweepReach, repositories_word};
-use crate::commands::remote_targets::{NamedOnLine, remote_scope};
+use crate::commands::remote_targets::{LIST_NAME, LIST_UNREAD, NamedOnLine, remote_scope, slugs_of};
 use crate::commands::scan::github_sign_in;
 
 const REFUSED: u8 = 2;
@@ -49,13 +50,14 @@ pub fn amend_header(now: &Now) -> String {
 }
 
 /// Amend the named local or GitHub repositories, else the one the operator stands in, giving the run's status.
-pub fn amend_named(services: &LocalFix<'_, '_>, lines: &ErrorLines, named: &[String], remote: bool, host_note: &str, now: Now) -> u8 {
+pub fn amend_named(services: &LocalFix<'_, '_>, lines: &ErrorLines, named: &[SurrogateText], remote: bool, host_note: &str, now: Now) -> u8 {
     let outcomes = if remote {
-        if let Some(refusal) = amend_remote_refusal(named) {
+        let slugs = slugs_of(named);
+        if let Some(refusal) = amend_remote_refusal(&slugs) {
             eprintln!("{refusal}");
             return REFUSED;
         }
-        amend_remote(services, lines, named, now)
+        amend_remote(services, lines, &slugs, now)
     } else {
         amend_local(services, lines, named, true)
     };
@@ -102,7 +104,12 @@ fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String
         outcome
     };
     lines.start(count);
-    run_fix_sweep(&targets.slugs, &make_outcome, lines)
+    let mut outcomes = run_fix_sweep(&targets.slugs, &make_outcome, lines);
+    if !targets.complete {
+        eprintln!("{LIST_UNREAD}");
+        outcomes.push(review(LIST_UNREAD.to_string(), LIST_NAME));
+    }
+    outcomes
 }
 
 /// One repository's amend, reading stored versions and committed files through the engine's scans.
@@ -133,7 +140,7 @@ impl AmendServices for LocalFix<'_, '_> {
         replace_infected_commits_check(token, self.parts.environment)
     }
 
-    fn no_repository_to_amend(&self, patterns: &[String]) -> String {
+    fn no_repository_to_amend(&self, patterns: &[SurrogateText]) -> String {
         no_repository_in(patterns, &self.run.home, "changed", "saw fix amend")
     }
 

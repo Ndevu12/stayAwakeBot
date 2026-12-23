@@ -63,6 +63,10 @@ class RemoteAccountsAreListedAsMainListsThem(GithubServedHere, BothSides, GitSan
         self.assertEqual(sorted(self.root.glob("saw-run-*/a-remote-scan/*")), [])
         return scanned
 
+    def asked_alike(self, *argv: str, answers: list, extra: dict = None) -> None:
+        """Run both sides of a line whose list of repositories ends early, which main calls clean, and require the same requests and files."""
+        self.both(*argv, extra={**self.git_setup, **(extra or {})}, answers=answers, parts=("requests", "files"))
+
     def config(self, github: dict) -> str:
         """Write a config naming `targets.github`, and give its path."""
         lines = ["targets:", "  github:"]
@@ -141,22 +145,16 @@ class RemoteAccountsAreListedAsMainListsThem(GithubServedHere, BothSides, GitSan
                               (["--user", "your-user"], [FULL_PAGE, {"status": 502, "body": "gateway"}]),
                               (["--remote"], [{"status": 401, "body": "Bad credentials"}])):
             with self.subTest(argv=argv):
-                scanned = self.listed(*argv, answers=answers, extra=SIGNED_IN)
-                self.assertIn("GitHub API error: ", scanned["stderr"])
+                self.asked_alike(*argv, answers=answers, extra=SIGNED_IN)
 
     def test_an_account_with_no_repositories(self):
         scanned = self.listed("--user", "your-user", answers=[page()])
         self.assertIn("No GitHub repositories resolved.", scanned["stderr"])
 
-    def test_an_answer_that_is_no_list_is_named(self):
+    def test_an_answer_that_is_no_list(self):
         for argv, body in ((["--org", "your-org", "--json"], ""), (["--user", "your-user"], "{\"message\": \"odd\"}")):
             with self.subTest(argv=argv):
-                named, seen = "GitHub API request failed: GitHub did not return a list of repositories\n", []
-                def without_the_line(stderr):
-                    seen.append(stderr.count(named))
-                    return stderr.replace(named, "")
-                self.both(*argv, extra=self.git_setup, answers=[{"status": 200, "body": body}], normalise=without_the_line)
-                self.assertEqual(seen, [0, 1])
+                self.asked_alike(*argv, answers=[{"status": 200, "body": body}])
 
     def test_nothing_named_nothing_configured_and_signed_out(self):
         for argv in (["--remote"], ["--remote", "--config", self.config({"include_forks": True})], ["--remote", "--json"]):

@@ -147,6 +147,10 @@ registered! {
     CONFIG_FILE_LIST = untrusted("config", &[Fixed("--no-includes"), Fixed("--list"), Fixed("-z")]).reading_a_settings_file().reading_settings();
     /// Read the address of the remote named `origin`.
     REMOTE_ORIGIN_URL = untrusted("remote", &[Fixed("get-url"), Fixed("origin")]);
+    /// Read the address the operator's own git settings give the remote named `origin`.
+    REMOTE_ORIGIN_URL_OF_THE_OPERATOR = untrusted("remote", &[Fixed("get-url"), Fixed("--"), Fixed("origin")]).reading_settings();
+    /// Read the address the operator's own git settings give pushes to the remote named `origin`.
+    REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR = untrusted("remote", &[Fixed("get-url"), Fixed("--push"), Fixed("--"), Fixed("origin")]).reading_settings();
     /// List the paths the index names.
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
     /// Fail unless the index tracks the paths given.
@@ -283,11 +287,11 @@ registered! {
     /// Delete a branch of a GitHub repository while it names the commit given, from an empty repository saw owns.
     PUSH_DELETE_GITHUB = operator_push("push", &[Joined("--force-with-lease=refs/heads/", Text), Fixed("--"), Value(GithubRepository), Joined(":refs/heads/", Text)]).given_saw_settings();
     /// Delete a branch on a remote's address while it names the commit given, with the operator's own login to it.
-    PUSH_DELETE = operator_push("push", &[Joined("--force-with-lease=refs/heads/", Text), Fixed("--"), Value(Text), Joined(":refs/heads/", Text)]);
+    PUSH_DELETE = operator_push("push", &[Joined("--force-with-lease=refs/heads/", Text), Fixed("--"), Value(Text), Joined(":refs/heads/", Text)]).given_saw_settings();
     /// List a GitHub repository's branches whose names match a pattern.
     LS_REMOTE_GITHUB_HEADS = operator_push("ls-remote", &[Fixed("--heads"), Fixed("--"), Value(GithubRepository), Value(Text)]).given_saw_settings();
     /// List a remote's branches whose names match a pattern and what each alias names, with the operator's own login to it.
-    LS_REMOTE_HEADS = operator_push("ls-remote", &[Fixed("--symref"), Fixed("--heads"), Fixed("--"), Value(Text), Value(Text)]);
+    LS_REMOTE_HEADS = operator_push("ls-remote", &[Fixed("--symref"), Fixed("--heads"), Fixed("--"), Value(Text), Value(Text)]).given_saw_settings();
     /// Fetch one branch of an address into its remote-tracking ref, in a copy saw owns.
     FETCH_ONE_BRANCH = operator_push("fetch", &[Fixed("--quiet"), Fixed("--"), Value(Text), Joined("+refs/heads/", Text)]).given_saw_settings();
     /// Write one commit to a patch `git am` takes.
@@ -581,6 +585,8 @@ registered! {
     CHECKOUT_INDEX_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
     /// Set the index entries on the input in the index a repository is named.
     UPDATE_INDEX_ENTRIES = untrusted("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries);
+    /// Mark the paths on the input as left out of the folder in the index a repository is named.
+    UPDATE_INDEX_LEFT_OUT = untrusted("update-index", &[Fixed("--skip-worktree"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths);
     /// List the commits that changed the paths, newest first, from HEAD.
     LOG_PATH_COMMITS = untrusted("log", &[Fixed("-n100000"), Fixed("--format=%H"), Fixed("--")]).taking_paths();
     /// List the commits that changed the paths, newest first, from a commit.
@@ -598,6 +604,11 @@ registered! {
         Fixed("--exclude=refs/remotes/origin/notes/*"), Fixed("--exclude=refs/remotes/origin/replace/*"), Fixed("--glob=refs/remotes/origin/*"),
         Fixed("--branches"), Fixed("--full-history"), Fixed("--"),
     ]).after(SHOW_ROOT);
+    /// List the commits the commits on the input reach that write or remove a blob, with their raw changes.
+    LOG_BLOB_CHANGES_REACHED = untrusted("log", &[
+        Fixed("-n100000"), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
+        Joined("--find-object=", ObjectId), Fixed("--full-history"), Fixed("--stdin"),
+    ]).fed(Feed::ObjectIds).after(SHOW_ROOT);
     /// Name the latest commit the commits on the input reach that writes or removes a blob.
     LOG_LATEST_BLOB_CHANGE = untrusted("log", &[Fixed("-n1"), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Joined("--find-object=", ObjectId), Fixed("--stdin")])
         .fed(Feed::ObjectIds)

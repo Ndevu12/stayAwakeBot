@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::sandbox::write::{self, AtALink, Mode};
 
-use crate::calls::UPDATE_INDEX_ENTRIES;
+use crate::calls::{UPDATE_INDEX_ENTRIES, UPDATE_INDEX_LEFT_OUT};
 use crate::working_tree::filters_off::filters_off;
 use crate::governed::{fed, naming_the_index, succeeded};
 use crate::Git;
@@ -59,6 +59,17 @@ impl<'a> IndexLock<'a> {
         let mut request = fed(top, UPDATE_INDEX_ENTRIES.call(), feed);
         request.env = Some(&env);
         request.saw_settings = Some(&filters_switched_off);
+        succeeded(git, &request)
+    }
+
+    /// Mark paths on the copy as left out of the folder, with git run in `top`. Tells whether the copy holds the marks.
+    pub fn leave_out(&self, git: &Git, top: &Path, paths: &[&Vec<u8>]) -> bool {
+        if paths.is_empty() {
+            return true;
+        }
+        let env = naming_the_index(git, &self.private());
+        let mut request = fed(top, UPDATE_INDEX_LEFT_OUT.call(), paths.iter().flat_map(|path| [path.as_slice(), b"\0"].concat()).collect());
+        request.env = Some(&env);
         succeeded(git, &request)
     }
 

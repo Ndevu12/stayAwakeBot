@@ -34,6 +34,7 @@ pub struct Opt {
     pub when_absent: WhenAbsent,
     pub required: bool,
     pub hidden: bool,
+    pub names_a_path: bool,
     pub help: &'static str,
 }
 
@@ -51,6 +52,7 @@ impl Opt {
             when_absent: WhenAbsent::Empty,
             required: false,
             hidden: false,
+            names_a_path: false,
             help,
         }
     }
@@ -97,6 +99,11 @@ impl Opt {
         Opt { required: true, ..self }
     }
 
+    /// Return the option holding a path exactly as given.
+    pub fn naming_a_path(self) -> Opt {
+        Opt { names_a_path: true, ..self }
+    }
+
     /// Return the option left out of the help.
     pub fn hidden(self) -> Opt {
         Opt { hidden: true, ..self }
@@ -114,6 +121,7 @@ impl Opt {
             (WhenAbsent::NotStored, _) => None,
             (WhenAbsent::Text(text), _) => Some(Value::Text(text.to_string())),
             (_, Takes::Flag) => Some(Value::Flag(false)),
+            (WhenAbsent::Empty, Takes::RepeatedValue) if self.names_a_path => Some(Value::Paths(Vec::new())),
             (WhenAbsent::Empty, Takes::RepeatedValue) => Some(Value::List(Vec::new())),
             _ => Some(Value::Missing),
         }

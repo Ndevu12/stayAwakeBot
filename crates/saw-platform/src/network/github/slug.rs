@@ -14,7 +14,8 @@ pub fn invalid_slugs(texts: &[String]) -> Vec<String> {
     texts.iter().filter(|text| !is_repository_slug(text)).cloned().collect()
 }
 
-/// Tell whether one part of a slug is a name: not empty, no `/` and no space.
+/// Tell whether one part of a slug is a name: not empty, no `/`, no space and no U+FFFD, the mark of
+/// a byte that is not text.
 fn is_part(part: &str) -> bool {
-    !part.is_empty() && !part.chars().any(|ch| ch == '/' || is_space(ch))
+    !part.is_empty() && !part.chars().any(|ch| ch == '/' || ch == char::REPLACEMENT_CHARACTER || is_space(ch))
 }

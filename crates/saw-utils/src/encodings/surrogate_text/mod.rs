@@ -64,6 +64,11 @@ impl SurrogateText {
         self.view().points().collect()
     }
 
+    /// Return the text with every lone surrogate escaped, like `\udce9`.
+    pub fn with_surrogates_escaped(&self) -> String {
+        self.code_points().iter().map(|point| char::from_u32(*point).map_or_else(|| format!("\\u{point:04x}"), String::from)).collect()
+    }
+
     /// Return the text with each lone surrogate written as U+FFFD, for showing it. Returns it, one
     /// character for each code point.
     pub fn with_surrogates_replaced(&self) -> String {

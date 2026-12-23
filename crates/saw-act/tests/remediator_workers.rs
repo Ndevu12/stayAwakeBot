@@ -1,11 +1,13 @@
 //! Tests that a local fix of several repositories acts on them on several workers at once and reports in submission order.
 
+use saw_model::fix_report::discarded::DiscardOutcome;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use saw_act::remediator::{FixOnWorkers, FixServices, FixVerdict, FixWorkers, Grade, Progress, SweepShown, fix_local};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// A verdict that names its repository.
 struct Named(String);
@@ -54,16 +56,16 @@ impl FixServices for Meeting {
     fn home(&self) -> PathBuf {
         PathBuf::from("/home")
     }
-    fn bare_run_targets(&self) -> Vec<String> {
+    fn bare_run_targets(&self) -> Vec<SurrogateText> {
         Vec::new()
     }
     fn enclosing_repo_root(&self) -> PathBuf {
         PathBuf::from("/work")
     }
-    fn local_repos(&self, _patterns: &[String], _sweep: bool) -> Vec<PathBuf> {
+    fn local_repos(&self, _patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
         vec![PathBuf::from("/work/first"), PathBuf::from("/work/second")]
     }
-    fn no_repository_in(&self, _patterns: &[String]) -> String {
+    fn no_repository_in(&self, _patterns: &[SurrogateText]) -> String {
         String::new()
     }
     fn resolve_token(&self) -> (Option<String>, Option<String>) {
@@ -87,11 +89,11 @@ impl FixServices for Meeting {
     fn submit_fix_pr(&self, repo: &Path, _token: Option<&str>, _base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<Named>, String> {
         self.act(repo)
     }
-    fn discard_branch(&self, _repo: &Path) -> Result<String, String> {
-        Ok(String::new())
+    fn discard_branch(&self, _repo: &Path) -> Result<DiscardOutcome, String> {
+        Ok(DiscardOutcome::done(String::new()))
     }
-    fn discard_pr(&self, _repo: &Path, _token: Option<&str>) -> Result<String, String> {
-        Ok(String::new())
+    fn discard_pr(&self, _repo: &Path, _token: Option<&str>) -> Result<DiscardOutcome, String> {
+        Ok(DiscardOutcome::done(String::new()))
     }
 }
 
@@ -148,7 +150,7 @@ impl Progress for Shown {
 fn two_repositories_are_acted_on_at_once_and_reported_in_the_order_they_were_named() {
     let meeting = Meeting::waiting(Duration::from_secs(10));
     let shown = Shown::default();
-    let outcomes = fix_local(&meeting, &shown, &[], false, &[], 2, false);
+    let outcomes = fix_local(&meeting, &shown, &[], false, &[], 2, false).unwrap();
     assert_eq!(meeting.most_at_once.load(Ordering::SeqCst), 2);
     let repositories: Vec<&str> = outcomes.iter().map(|outcome| outcome.repository.as_str()).collect();
     assert_eq!(repositories, ["/work/first", "/work/second"]);
@@ -160,7 +162,7 @@ fn two_repositories_are_acted_on_at_once_and_reported_in_the_order_they_were_nam
 #[test]
 fn one_worker_acts_on_one_repository_at_a_time() {
     let meeting = Meeting::waiting(Duration::from_millis(20));
-    let outcomes = fix_local(&meeting, &Shown::default(), &[], false, &[], 1, false);
+    let outcomes = fix_local(&meeting, &Shown::default(), &[], false, &[], 1, false).unwrap();
     assert_eq!(meeting.most_at_once.load(Ordering::SeqCst), 1);
     assert_eq!(outcomes.len(), 2);
 }

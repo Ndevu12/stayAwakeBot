@@ -2,23 +2,27 @@
 
 use std::path::{Path, PathBuf};
 
-use saw_platform::sandbox::paths::expand_user;
+use saw_platform::files::{path_of_text, path_text};
+use saw_platform::sandbox::paths::expand_user_path;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// The named paths that are not on disk, globs left out.
-pub fn named_but_absent(paths: &[String], home: &Path) -> Vec<String> {
+pub fn named_but_absent(paths: &[SurrogateText], home: &Path) -> Vec<String> {
+    let is_a_pattern = |path: &SurrogateText| ['*', '?', '['].iter().any(|magic| path.view().contains(*magic));
+    let is_there = |path: &SurrogateText| path_of_text(path).is_some_and(|named| expand_user_path(&named, home).exists());
     let mut absent: Vec<String> =
-        paths.iter().filter(|path| !path.contains(['*', '?', '[']) && !expand_user(path, home).exists()).cloned().collect();
+        paths.iter().filter(|path| !is_a_pattern(path) && !is_there(path)).map(SurrogateText::with_surrogates_replaced).collect();
     absent.sort();
     absent
 }
 
 /// The folders a local run looks in: those named, else the enclosing repository, else what a bare run sweeps.
-pub fn local_patterns(paths: &[String], sweep: bool, enclosing: impl FnOnce() -> PathBuf, bare_run_targets: impl FnOnce() -> Vec<String>) -> Vec<String> {
+pub fn local_patterns(paths: &[SurrogateText], sweep: bool, enclosing: impl FnOnce() -> PathBuf, bare_run_targets: impl FnOnce() -> Vec<SurrogateText>) -> Vec<SurrogateText> {
     if !paths.is_empty() {
         return paths.to_vec();
     }
     if !sweep {
-        return vec![enclosing().to_string_lossy().into_owned()];
+        return vec![path_text(&enclosing())];
     }
     bare_run_targets()
 }

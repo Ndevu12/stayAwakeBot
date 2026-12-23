@@ -12,7 +12,7 @@ use saw_platform::files::path_text;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Moment, Work, run_inline_told};
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
@@ -75,13 +75,13 @@ impl TargetScan {
 
 /// Build the result of a run the deadline reached before it found its targets, named by the paths
 /// it was asked.
-pub fn deadline_before_targets(asked: &[String]) -> ScanResult {
-    let named = if asked.is_empty() { NO_PATH_ASKED.to_string() } else { asked.join(", ") };
-    unscanned(SurrogateText::from(named), DEADLINE_BEFORE_TARGETS.to_string())
+pub fn deadline_before_targets(asked: &[SurrogateText]) -> ScanResult {
+    let named = if asked.is_empty() { NO_PATH_ASKED.into() } else { joined(asked.iter().map(SurrogateText::view), ", ") };
+    unscanned(named, DEADLINE_BEFORE_TARGETS.to_string())
 }
 
-/// Build the result of a local target that was not scanned, from its name and its error.
-pub(super) fn unscanned(target: SurrogateText, error: String) -> ScanResult {
+/// Build the result of a target that was not scanned, from its name and its error.
+pub fn unscanned(target: SurrogateText, error: String) -> ScanResult {
     ScanResult {
         target,
         source: "local".to_string(),
@@ -99,7 +99,7 @@ pub(super) fn unscanned(target: SurrogateText, error: String) -> ScanResult {
 impl LocalRun<'_> {
     /// Plan the targets a request names. Takes its paths and patterns. Returns the plan, or the
     /// pattern that cannot be read.
-    pub fn plan(&self, patterns: &[String]) -> Result<LocalPlan, PatternError> {
+    pub fn plan(&self, patterns: &[SurrogateText]) -> Result<LocalPlan, PatternError> {
         let pass = Pass::default();
         self.planner(&pass).resolve_local_targets(patterns)
     }

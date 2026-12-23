@@ -26,15 +26,15 @@ pub fn command() -> Command {
         options: vec![
             shared_options::stream(),
             shared_options::no_stream(),
-            Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)"),
-            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)"),
+            Opt::repeated(&["-p", "--path"], "extra_paths", Some("PATH"), "additional target (repeatable)").naming_a_path(),
+            Opt::value(&["-c", "--config"], "config", None, "config file (default: config/security.yml when present)").naming_a_path(),
             Opt::flag(&["-br", "--branch"], "branch", "delete the security/auto-clean branch locally and on its remote (git only)"),
             Opt::flag(&["--pr", "--close-pr"], "pr", "close the open security/auto-clean PR (leaves the branch)"),
             Opt::flag(&["-r", "--remote"], "remote", "sweep GitHub repos: ad-hoc --user/--org/owner-repo, else configured targets, else your own repos"),
             Opt::repeated(&["--user"], "user", Some("USER"), "act on this GitHub user's repos (repeatable; implies --remote)"),
             Opt::repeated(&["--org"], "org", Some("ORG"), "act on this GitHub org's repos (repeatable; implies --remote)"),
         ],
-        positionals: vec![Positional::new("paths", Count::AnyNumber).shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to act on configured targets or the current repo.")],
+        positionals: vec![Positional::new("paths", Count::AnyNumber).naming_paths().shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to act on configured targets or the current repo.")],
         ..Command::default()
     }
 }

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use saw_git::Git;
 use saw_git::governed::asked::{records_a_submodule, recurses_into_submodules, settings_in_file};
 use saw_git::command_typing::subcommand_options::{is_listed, resolve};
+use saw_git::command_typing::tables::first_word_brings_no_files;
 use saw_git::governed::refusal::{refusal, replays};
 use saw_git::governed::replay::NOT_REPLAYED;
 use saw_git::governed::runs_from_the_folder::{lies_in_any_working_tree, path_lies_in_a_working_tree, settings_running_working_tree_files, top_of};
@@ -18,8 +19,6 @@ pub const NO_WORKING_TREE: &str = "the repository the command acts on has no wor
 pub const UPDATES_SUBMODULES: &str = "a command that also updates submodules cannot be checked";
 pub const PUSHES_INTO_A_FOLDER: &str = "a push into a repository with files on this machine cannot be checked";
 pub const FETCHES: &str = "the command fetches outside the check; fetch with git fetch instead";
-const WORKTREE_WORDS_THAT_BRING_NOTHING: [&str; 7] = ["list", "lock", "unlock", "move", "prune", "remove", "repair"];
-const SUBMODULE_WORDS_THAT_BRING_NOTHING: [&str; 9] = ["", "status", "init", "deinit", "sync", "summary", "absorbgitdirs", "set-branch", "set-url"];
 const SAYS_NO: [&str; 4] = ["no", "false", "off", "0"];
 const SAYS_YES: [&str; 4] = ["true", "yes", "on", "1"];
 
@@ -68,17 +67,11 @@ fn answer_before_replay(git: &Git, folder: &Path, command: &ReplayedCommand, bri
     if command.sub == "rebase" && resolve("rebase", &words(command)).is_some_and(|reading| reading.last(&["--continue", "--skip"]).is_some()) {
         return Some(Before::ContinuesARebase);
     }
-    let bringing_nothing: Option<&[&str]> = match command.sub.as_str() {
-        "worktree" => Some(&WORKTREE_WORDS_THAT_BRING_NOTHING),
-        "submodule" => Some(&SUBMODULE_WORDS_THAT_BRING_NOTHING),
-        _ => None,
-    };
-    if let Some(bringing_nothing) = bringing_nothing {
-        let word = command.rest.iter().find(|arg| !arg.starts_with('-')).map_or("", String::as_str);
-        if bringing_nothing.contains(&word) {
-            return Some(Before::Passthrough(BRINGS_NOTHING.into()));
-        }
-        return Some(Before::Unchecked(NOT_REPLAYED.into(), folder_it_creates(command)));
+    let word = command.rest.iter().find(|arg| !arg.starts_with('-')).map_or("", String::as_str);
+    match first_word_brings_no_files(&command.sub, word) {
+        Some(true) => return Some(Before::Passthrough(BRINGS_NOTHING.into())),
+        Some(false) => return Some(Before::Unchecked(NOT_REPLAYED.into(), folder_it_creates(command))),
+        None => {}
     }
     if let Some(why) = refusal(command) {
         return Some(Before::Unchecked(why, folder_it_creates(command)));

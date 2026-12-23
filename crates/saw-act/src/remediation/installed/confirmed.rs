@@ -40,10 +40,10 @@ pub fn lockfile_stays(env: &Environment) -> bool {
 pub fn remove_installed(
     root: &Path,
     remove_lockfiles: bool,
-    lockfile_root: Option<&Path>,
+    lockfile_roots: &[PathBuf],
     keep: &[SurrogateText],
 ) -> io::Result<Report> {
-    remove_confirmed(root, keep, remove_lockfiles, lockfile_root)
+    remove_confirmed(root, keep, remove_lockfiles, lockfile_roots)
 }
 
 /// Delete what a confirmed infection leaves inside a checkout, each generated tree whole and nothing copied aside.
@@ -51,7 +51,7 @@ pub fn remove_confirmed(
     root: &Path,
     keep: &[SurrogateText],
     remove_lockfiles: bool,
-    lockfile_root: Option<&Path>,
+    lockfile_roots: &[PathBuf],
 ) -> io::Result<Report> {
     let mut report = Report::default();
     if !root.is_dir() {
@@ -68,8 +68,8 @@ pub fn remove_confirmed(
         derived_paths(root, &mut unreadable, keep).into_iter().partition(|path| is_reached_directly(path, root));
     let mut linked: Vec<(PathBuf, PathBuf)> = linked.into_iter().map(|path| (real_path_or_as_written(&path), path)).collect();
     let lockfiles: &[&str] = if remove_lockfiles { &LOCKFILES } else { &[] };
-    let proof = lockfile_root.unwrap_or(root);
-    let mut behind_links = installed_behind_links(root, lockfiles, &|lockfile| carries_lockfile(proof, lockfile), keep);
+    let proofs: Vec<&Path> = if lockfile_roots.is_empty() { vec![root] } else { lockfile_roots.iter().map(PathBuf::as_path).collect() };
+    let mut behind_links = installed_behind_links(root, lockfiles, &|lockfile| proofs.iter().any(|proof| carries_lockfile(proof, lockfile)), keep);
     for path in direct {
         if holds_a_kept_path(&path, root, keep) {
             let mut left = Vec::new();
@@ -98,8 +98,10 @@ pub fn remove_confirmed(
     }
     report.not_removed.retain(|path| still_there(path));
     if remove_lockfiles {
-        report.removed_lockfiles =
-            remove_lockfiles_from(root, proof, keep, &mut behind_links)?;
+        for proof in &proofs {
+            report.removed_lockfiles.extend(remove_lockfiles_from(root, proof, keep, &mut behind_links)?);
+        }
+        report.removed_a_lockfile_of_the_checkout = report.removed_lockfiles.iter().any(|lockfile| lockfile.starts_with(root));
     }
     linked.extend(behind_links.into_iter().filter(|path| path.exists()).map(|path| (real_path_or_as_written(&path), path)));
     for (place, path) in linked.iter().filter(|(place, _)| still_there(place) && !only_kept_is_left(place, root, keep)) {
@@ -167,7 +169,7 @@ fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[SurrogateText], behi
             places.push(same_place);
         }
         for live in places {
-            if !live.is_file() || kept_by_operator(&live, root, keep) {
+            if !live.is_file() || !is_listed_by_its_name(&live) || kept_by_operator(&live, root, keep) {
                 continue;
             }
             if is_link(&live) || !is_safe_write_target(&live, if live != lockfile { root } else { proof }) {
@@ -179,6 +181,12 @@ fn remove_lockfiles_from(root: &Path, proof: &Path, keep: &[SurrogateText], behi
         }
     }
     Ok(removed)
+}
+
+/// Tell whether the folder of a file lists it under this name. A folder that cannot be listed counts as listing it.
+fn is_listed_by_its_name(path: &Path) -> bool {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else { return true };
+    fs::read_dir(folder).map_or(true, |entries| entries.flatten().any(|entry| entry.file_name() == name))
 }
 
 /// Give a path relative to the root, both with their links followed, or None when it lies elsewhere.

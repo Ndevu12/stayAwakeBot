@@ -13,6 +13,8 @@ pub struct Report {
     pub unaccounted_packages: usize,
     pub removed_packages: usize,
     pub removed_lockfiles: Vec<PathBuf>,
+    /// Whether one of them lay in the checkout itself, not only in a copy of it.
+    pub removed_a_lockfile_of_the_checkout: bool,
     pub removed_builds: Vec<String>,
     pub copies: Option<PathBuf>,
     pub removed_strays: usize,
@@ -51,7 +53,7 @@ impl Report {
         if self.removed_strays > 0 {
             bits.push(format!("removed {} more entr(y/ies) nothing accounted for", self.removed_strays));
         }
-        if !self.removed_lockfiles.is_empty() {
+        if self.removed_a_lockfile_of_the_checkout {
             bits.push("removed the lockfile".to_string());
         }
         if !self.removed_builds.is_empty() {

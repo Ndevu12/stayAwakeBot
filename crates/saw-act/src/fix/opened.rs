@@ -25,11 +25,6 @@ pub struct OpenedFix<'a> {
 }
 
 impl OpenedFix<'_> {
-    /// The folder the engine scans for this fix.
-    pub fn copy(&self) -> &Path {
-        &self.checkout.dir
-    }
-
     /// The copy planned at the fix branch of its repository.
     pub fn planned(&self) -> PlannedTarget {
         self.checkout.planned()
@@ -56,6 +51,6 @@ pub fn open_fix<'a>(parts: &FixParts<'a>, repo: &Path, base: Option<&str>) -> Re
 
 impl From<ScanResult> for FolderScan {
     fn from(result: ScanResult) -> FolderScan {
-        FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, merges_left_unchecked: result.merges_left_unchecked.unwrap_or_default(), left_out: result.left_out }
+        FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, merges_left_unchecked: result.merges_left_unchecked.unwrap_or_default(), left_out: result.left_out, ..FolderScan::default() }
     }
 }

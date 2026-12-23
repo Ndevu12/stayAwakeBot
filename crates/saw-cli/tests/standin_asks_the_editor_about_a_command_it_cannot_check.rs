@@ -48,7 +48,7 @@ fn an_editor_runs_a_command_that_cannot_be_checked_as_typed() {
     let (output, question) = f.pull(&f.questions, &[], answering(json!({"answer": "run-as-typed"})));
     assert!(output.success(), "{}", output.said());
     assert!(f.real_ran(), "the command runs as typed: {}", output.said());
-    assert_eq!(f.real_runs(), "pull\n", "a pull that reaches no repository here runs exactly as typed: {}", output.said());
+    assert_eq!(f.real_runs(), "-c protocol.file.allow=never pull\n", "a pull git names no destination for runs with git's local transport off: {}", output.said());
     assert!(f.scanned(), "the folder is scanned afterwards");
     let question = question.expect("the editor was asked");
     assert_eq!(question["kind"], json!("cannot-check"));

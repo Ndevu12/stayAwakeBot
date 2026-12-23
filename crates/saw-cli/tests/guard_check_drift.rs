@@ -245,6 +245,49 @@ fn a_workflow_running_saw_is_a_gate_that_cannot_be_tracked() {
     assert!(out.contains("runs a worm scan via a direct `saw` step."), "{out}");
 }
 
+/// The pinned gate, started as given.
+fn pinned_gate_started(starts: &str) -> String {
+    let jobs = pinned_gate();
+    format!("{starts}\n{}", jobs.strip_prefix("on: pull_request\n").unwrap())
+}
+
+const RUNS_ON_NO_PULL_REQUEST: &str = "runs on no pull request  \u{2014} its workflow starts on neither a pull request nor a push, so it cannot stop an infected change. Add `pull_request:` under its `on:`.";
+
+#[test]
+fn a_gate_that_starts_on_no_change_is_named_and_not_verified() {
+    let isolated = Isolated::new("guard-no-change").unwrap();
+    let saw_step = "jobs:\n  a:\n    steps:\n      - run: saw scan .\n";
+    for (at, starts) in ["on: workflow_dispatch", "on: [schedule, workflow_dispatch]", "on:\n  schedule:\n    - cron: '0 6 * * 1'\n  release:"].into_iter().enumerate() {
+        for (kind, workflow) in [("action", pinned_gate_started(starts)), ("step", format!("{starts}\n{saw_step}"))] {
+            let repo = repository(&isolated, &format!("{kind}-{at}"), &workflow);
+            let (out, err, status) = run(&isolated, &["check", "--fail", &repo], &RELEASES, None);
+            assert_eq!((out.matches(RUNS_ON_NO_PULL_REQUEST).count(), status), (1, 1), "{starts} {kind}: {out}{err}");
+        }
+    }
+}
+
+#[test]
+fn a_gate_that_may_start_on_a_change_is_not_said_to_scan_none() {
+    let isolated = Isolated::new("guard-some-change").unwrap();
+    for (at, starts) in ["on: pull_request", "on: [schedule, push]", "on: merge_group", "on: workflow_call", "on:\n  workflow_run:\n    workflows: [CI]"].into_iter().enumerate() {
+        let repo = repository(&isolated, &format!("app-{at}"), &pinned_gate_started(starts));
+        let (out, err, status) = run(&isolated, &["check", "--fail", &repo], &RELEASES, None);
+        assert!(!out.contains("runs on no pull request") && status == 0, "{starts}: {out}{err}");
+    }
+}
+
+#[test]
+fn a_scheduled_gate_beside_one_that_scans_pull_requests_is_not_named() {
+    let isolated = Isolated::new("guard-scheduled-beside").unwrap();
+    let beside = [("a saw step", "on: pull_request\njobs:\n  a:\n    steps:\n      - run: saw scan .\n".to_string()), ("a reusable workflow", pinned_gate_started("on: workflow_call"))];
+    for (at, (kind, second)) in beside.into_iter().enumerate() {
+        let repo = repository(&isolated, &format!("app-{at}"), &pinned_gate_started("on: schedule"));
+        fs::write(Path::new(&repo).join(".github/workflows/second.yml"), second).unwrap();
+        let (out, err, status) = run(&isolated, &["check", "--fail", &repo], &RELEASES, None);
+        assert!(!out.contains("runs on no pull request") && status == 0, "{kind}: {out}{err}");
+    }
+}
+
 #[test]
 fn drift_without_a_repository_to_file_in_prints_its_document_and_touches_no_issue() {
     let isolated = Isolated::new("guard-drift").unwrap();

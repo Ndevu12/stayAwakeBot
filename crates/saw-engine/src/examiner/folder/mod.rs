@@ -4,6 +4,7 @@
 mod gaps;
 mod names;
 mod reading;
+mod shared_names;
 mod source_windows;
 
 use std::cell::{OnceCell, RefCell};
@@ -19,6 +20,7 @@ use crate::policy::{Coverage, FolderReading, ScanOptions};
 
 pub use gaps::{Gaps, GapsMark};
 pub use names::exact_name;
+pub use shared_names::Misnamed;
 use names::{Names, path_of_name};
 
 /// Why a folder left out by name in a repository git gave no answer about is not read.

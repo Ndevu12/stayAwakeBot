@@ -1,19 +1,15 @@
 //! Recognises option words and takes what each option is given, as argparse does.
 
-use super::{Flow, Level, Match, Reading, Slot};
-use saw_utils::text_forms::quoted_text;
+use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
+use saw_utils::text_forms::quoted_code_points;
+
+use super::{Flow, Level, Match, Reading, Slot, escaped};
 use crate::arguments::{Refused, Takes};
 
-fn is_negative_number(word: &str) -> bool {
-    let mut chars = word.chars();
-    if chars.next() != Some('-') {
-        return false;
-    }
-    let mut next = chars.next();
-    if next == Some('.') {
-        next = chars.next();
-    }
-    next.is_some_and(|c| c.is_ascii_digit())
+fn is_negative_number(word: SurrogateStr<'_>) -> bool {
+    let Some(rest) = word.strip_prefix("-") else { return false };
+    let digits = rest.strip_prefix(".").unwrap_or(rest);
+    digits.points().next().and_then(char::from_u32).is_some_and(|first| first.is_ascii_digit())
 }
 
 impl Level<'_> {
@@ -21,22 +17,20 @@ impl Level<'_> {
         self.options.iter().position(|option| option.names.contains(&name))
     }
 
-    pub(super) fn option_tuples(&self, word: &str) -> Vec<Match> {
+    pub(super) fn option_tuples(&self, word: SurrogateStr<'_>) -> Vec<Match> {
         let mut found = Vec::new();
-        let (prefix, separator, explicit) = match word.split_once('=') {
-            Some((prefix, explicit)) => (prefix, Some("=".to_string()), Some(explicit.to_string())),
-            None => (word, None, None),
-        };
-        let mut chars = word.chars();
-        chars.next();
-        let double_dash = chars.next() == Some('-');
-        let short_prefix: String = word.chars().take(2).collect();
-        let short_explicit: String = word.chars().skip(2).collect();
+        let (prefix, explicit) = word.split_once('=').map_or((word, None), |(prefix, explicit)| (prefix, Some(explicit.to_text())));
+        let prefix = prefix.to_text();
+        let separator = explicit.as_ref().map(|_| "=".to_string());
+        let points: Vec<u32> = word.points().collect();
+        let double_dash = points.get(1) == Some(&u32::from('-'));
+        let (short_prefix, short_explicit) = points.split_at(points.len().min(2));
+        let (short_prefix, short_explicit) = (SurrogateText::from_code_points(short_prefix.to_vec()), SurrogateText::from_code_points(short_explicit.to_vec()));
         for (index, option) in self.options.iter().enumerate() {
             for name in option.names {
-                if !double_dash && *name == short_prefix {
+                if !double_dash && short_prefix.view().is(name) {
                     found.push(Match { option: Some(index), name: name.to_string(), separator: Some(String::new()), explicit: Some(short_explicit.clone()) });
-                } else if name.starts_with(prefix) {
+                } else if prefix.as_str().is_some_and(|prefix| name.starts_with(prefix)) {
                     found.push(Match { option: Some(index), name: name.to_string(), separator: separator.clone(), explicit: explicit.clone() });
                 }
             }
@@ -44,20 +38,23 @@ impl Level<'_> {
         found
     }
 
-    pub(super) fn parse_optional(&self, word: &str) -> Option<Vec<Match>> {
-        if !word.starts_with('-') {
+    pub(super) fn parse_optional(&self, word: SurrogateStr<'_>) -> Option<Vec<Match>> {
+        if !word.starts_with("-") {
             return None;
         }
-        if let Some(index) = self.exact(word) {
-            return Some(vec![Match { option: Some(index), name: word.to_string(), separator: None, explicit: None }]);
+        let matched = |name: SurrogateStr<'_>, separator: Option<String>, explicit: Option<SurrogateText>| {
+            let name = name.to_text();
+            let name = name.as_str()?;
+            Some(vec![Match { option: Some(self.exact(name)?), name: name.to_string(), separator, explicit }])
+        };
+        if let Some(found) = matched(word, None, None) {
+            return Some(found);
         }
-        if word.chars().count() == 1 {
+        if word.point_count() == 1 {
             return None;
         }
-        if let Some((head, explicit)) = word.split_once('=') {
-            if let Some(index) = self.exact(head) {
-                return Some(vec![Match { option: Some(index), name: head.to_string(), separator: Some("=".into()), explicit: Some(explicit.to_string()) }]);
-            }
+        if let Some(found) = word.split_once('=').and_then(|(head, explicit)| matched(head, Some("=".into()), Some(explicit.to_text()))) {
+            return Some(found);
         }
         let tuples = self.option_tuples(word);
         if !tuples.is_empty() {
@@ -66,17 +63,17 @@ impl Level<'_> {
         if is_negative_number(word) || word.contains(' ') {
             return None;
         }
-        Some(vec![Match { option: None, name: word.to_string(), separator: None, explicit: None }])
+        Some(vec![Match { option: None, name: String::new(), separator: None, explicit: None }])
     }
 
     pub(super) fn consume_optional(&self, reading: &mut Reading, start: usize, path: &mut Vec<String>) -> Result<Flow<usize>, Refused> {
         let found = &reading.matches[&start];
         if found.len() > 1 {
             let names: Vec<&str> = found.iter().map(|each| each.name.as_str()).collect();
-            return Err(self.refuse(format!("ambiguous option: {} could match {}", reading.argv[start], names.join(", "))));
+            return Err(self.refuse(format!("ambiguous option: {} could match {}", escaped(&reading.argv[start]), names.join(", "))));
         }
         let Match { mut option, mut name, mut separator, mut explicit } = found[0].clone();
-        let mut taken: Vec<(usize, Vec<String>)> = Vec::new();
+        let mut taken: Vec<(usize, Vec<SurrogateText>)> = Vec::new();
         let stop;
         loop {
             let Some(index) = option else {
@@ -86,31 +83,30 @@ impl Level<'_> {
             let takes_value = self.options[index].takes != Takes::Flag;
             if let Some(argument) = explicit.clone() {
                 let single_dash = name.chars().nth(1) != Some('-');
-                if !takes_value && single_dash && !argument.is_empty() {
-                    if separator.as_deref().is_some_and(|text| !text.is_empty()) || argument.starts_with('-') {
-                        return Err(self.refuse_argument(Slot::Option(index), format!("ignored explicit argument {}", quoted_text(&argument))));
+                if !takes_value && single_dash && !argument.view().is_empty() {
+                    if separator.as_deref().is_some_and(|text| !text.is_empty()) || argument.view().starts_with("-") {
+                        return Err(self.refuse_argument(Slot::Option(index), format!("ignored explicit argument {}", quoted_code_points(&argument.code_points()))));
                     }
                     taken.push((index, Vec::new()));
-                    let mut rest = argument.chars();
-                    let letter = rest.next().unwrap_or_default();
-                    let rest: String = rest.collect();
-                    name = format!("-{letter}");
+                    let points = argument.code_points();
+                    let rest = SurrogateText::from_code_points(points[1..].to_vec());
+                    name = SurrogateText::from_code_points(vec![u32::from('-'), points[0]]).with_surrogates_replaced();
                     match self.exact(&name) {
                         Some(next) => {
                             option = Some(next);
-                            if rest.is_empty() {
+                            if rest.view().is_empty() {
                                 separator = None;
                                 explicit = None;
-                            } else if let Some(after) = rest.strip_prefix('=') {
+                            } else if let Some(after) = rest.view().strip_prefix("=") {
                                 separator = Some("=".into());
-                                explicit = Some(after.to_string());
+                                explicit = Some(after.to_text());
                             } else {
                                 separator = Some(String::new());
                                 explicit = Some(rest);
                             }
                         }
                         None => {
-                            reading.extras.push(format!("-{argument}"));
+                            reading.extras.push(SurrogateText::surrounded("-", &argument, ""));
                             stop = start + 1;
                             break;
                         }
@@ -120,7 +116,7 @@ impl Level<'_> {
                     taken.push((index, vec![argument]));
                     break;
                 } else {
-                    return Err(self.refuse_argument(Slot::Option(index), format!("ignored explicit argument {}", quoted_text(&argument))));
+                    return Err(self.refuse_argument(Slot::Option(index), format!("ignored explicit argument {}", quoted_code_points(&argument.code_points()))));
                 }
             } else {
                 let count = usize::from(takes_value);

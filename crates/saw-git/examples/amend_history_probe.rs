@@ -6,7 +6,7 @@ use std::io::{self, BufRead, Write};
 use std::path::Path;
 
 use saw_git::history::reads::Entry;
-use saw_git::working_tree::prepared_move::StagedEntries;
+use saw_git::working_tree::prepared_move::{HeldBefore, StagedEntries};
 use saw_git::write::amend::{BranchHead, KeptWork, Refused, checkout_holding, discarded_delta, point_branch_at, point_branches, replacement_commit, restore_branches, rewrite_commit};
 use saw_git::write::replacement::{Replacement, StillCarries, replacement_tree};
 use saw_git::write::signing_decision::signing_status;
@@ -52,16 +52,17 @@ fn answered(git: &Git, scratch: &saw_platform::sandbox::scratch::Scratch, reques
             Err(_) => json!({"error": true}),
         },
         "point_branch_at" => {
-            let (keep, restage, mut staging) = (request["keep"].as_array().map(|_| paths(&request["keep"])), request["restage"].as_object().map(|_| staged(&request["restage"])), StagedEntries::new());
-            let kept = KeptWork { keep: keep.as_ref(), staging: Some(&mut staging), restage: restage.as_ref() };
+            let restore = request["restage"].as_object().map(|_| HeldBefore { staged: staged(&request["restage"]), ..HeldBefore::default() });
+            let (keep, mut before) = (request["keep"].as_array().map(|_| paths(&request["keep"])), HeldBefore::default());
+            let kept = KeptWork { keep: keep.as_ref(), record: Some(&mut before), restore: restore.as_ref() };
             let moved = unwound(point_branch_at(git, scratch, repo, &text(request, "branch"), &text(request, "new"), &text(request, "old"), kept).map(|moved| json!(moved)));
-            if request["record_staging"].as_bool() == Some(true) { json!({"moved": moved, "staging": staged_json(&staging)}) } else { moved }
+            if request["record_staging"].as_bool() == Some(true) { json!({"moved": moved, "staging": staged_json(&before.staged)}) } else { moved }
         }
         "point_branches" => {
             let keep: BTreeMap<String, BTreeSet<Vec<u8>>> = request["keep"].as_object().into_iter().flatten().map(|(name, listed)| (name.clone(), paths(listed))).collect();
             let mut staging = BTreeMap::new();
             let moved = unwound(point_branches(git, scratch, repo, &heads(&request["heads"]), &map(&request["new_tips"]), &keep, Some(&mut staging)).map(|moved| json!(moved)));
-            if request["record_staging"].as_bool() == Some(true) { json!({"moved": moved, "staging": staging.iter().map(|(name, kept)| (name.clone(), staged_json(kept))).collect::<BTreeMap<_, _>>()}) } else { moved }
+            if request["record_staging"].as_bool() == Some(true) { json!({"moved": moved, "staging": staging.iter().map(|(name, kept)| (name.clone(), staged_json(&kept.staged))).collect::<BTreeMap<_, _>>()}) } else { moved }
         }
         "restore_branches" => json!(restore_branches(git, scratch, repo, &heads(&request["heads"]), &map(&request["moved"]), &strings(&request["failed"]), &BTreeMap::new(), None)),
         "replacement_tree" | "replacement_commit" => {

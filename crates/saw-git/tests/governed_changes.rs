@@ -108,3 +108,47 @@ fn an_untracked_file_the_global_ignore_file_names_is_left_out() {
     fs::write(checkout.repo.join("notes.md"), "mine\n").unwrap();
     assert_eq!(checkout.changed(), vec!["notes.md".to_string()]);
 }
+
+/// A checkout with files under `kept/` and `far/`, made sparse with `options` to hold `kept/` alone.
+fn sparse_checkout(name: &str, options: &[&str]) -> Checkout {
+    let checkout = Checkout::new(name, "", &[]);
+    for file in ["kept/a.js", "far/b.js", "far/deep/c.js"] {
+        fs::create_dir_all(checkout.repo.join(file).parent().unwrap()).unwrap();
+        fs::write(checkout.repo.join(file), "export default 1;\n").unwrap();
+    }
+    checkout.git_in(&checkout.repo, &["add", "-A"]);
+    checkout.git_in(&checkout.repo, &["commit", "-q", "-m", "files"]);
+    checkout.git_in(&checkout.repo, &[&["sparse-checkout", "set"], options].concat());
+    assert!(checkout.repo.join("kept/a.js").exists() && !checkout.repo.join("far").exists(), "{name}");
+    checkout
+}
+
+#[test]
+fn a_file_a_sparse_checkout_leaves_out_is_unchanged_until_someone_changes_it() {
+    let forms: [(&str, &[&str]); 3] = [("cone", &["--cone", "kept"]), ("sparse-index", &["--cone", "--sparse-index", "kept"]), ("patterns", &["--no-cone", "/*", "!/far/"])];
+    for (name, options) in forms {
+        let checkout = sparse_checkout(&format!("changes-left-out-{name}"), options);
+        assert_eq!(checkout.changed(), Vec::<String>::new(), "{name}");
+
+        checkout.git_in(&checkout.repo, &["rm", "-q", "--sparse", "--cached", "far/b.js"]);
+        assert_eq!(checkout.changed(), ["far/b.js"], "{name}: a staged deletion");
+        checkout.git_in(&checkout.repo, &["reset", "-q", "--soft", "HEAD"]);
+        checkout.git_in(&checkout.repo, &["read-tree", "-m", "-u", "HEAD"]);
+
+        fs::create_dir_all(checkout.repo.join("far")).unwrap();
+        fs::write(checkout.repo.join("far/b.js"), "export default 2;\n").unwrap();
+        assert_eq!(checkout.changed(), ["far/b.js"], "{name}: a file put back with other text");
+    }
+}
+
+#[test]
+fn a_file_marked_to_be_skipped_is_unchanged_while_it_is_missing() {
+    let checkout = Checkout::new("changes-marked-to-be-skipped", "", &[]);
+    fs::remove_file(checkout.repo.join("a.txt")).unwrap();
+    assert_eq!(checkout.changed(), ["a.txt"]);
+    checkout.git_in(&checkout.repo, &["update-index", "--skip-worktree", "a.txt"]);
+    assert_eq!(checkout.changed(), Vec::<String>::new());
+    fs::create_dir(checkout.repo.join("a.txt")).unwrap();
+    fs::write(checkout.repo.join("a.txt/inside.txt"), "mine\n").unwrap();
+    assert!(checkout.changed().contains(&"a.txt".to_string()));
+}

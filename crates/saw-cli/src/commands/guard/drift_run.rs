@@ -16,10 +16,10 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::run::{sweep_shape, ActingToken, GuardRun, SharedFetch, REFUSED};
 use super::sweep::{swept, Done, Operation, SweepStreams};
-use super::targets::{local_targets, policy_of, remote_asked, remote_targets, shown_path, signed_in, slugs_valid, Targets, LIST_UNREAD};
+use super::targets::{local_targets, policy_of, remote_asked, remote_targets, shown_path, signed_in, slugs_valid, Targets};
 use crate::arguments::Parsed;
 use crate::commands::hook::show_status::account_git;
-use crate::commands::remote_targets::Resolved;
+use crate::commands::remote_targets::{Resolved, LIST_UNREAD};
 
 /// What every repository's drift check reads with: the environment, GitHub, the sign-in and the latest release.
 struct Drifting<'a> {

@@ -13,6 +13,7 @@ mod origin_address;
 mod origin_branches;
 mod refusal_words;
 mod ssh;
+mod ssh_names;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -23,7 +24,7 @@ use std::time::Duration;
 
 use saw_platform::programs::Finished;
 
-pub use address::{checked_url, host_and_path, transport_of};
+pub use address::{SshPlace, checked_url, host_and_path, ssh_place, transport_of};
 pub use fetch_default::{OriginFetch, fetch_origin_branch};
 pub use fetch_refs::fetch_refs;
 pub use origin_address::{origin_address, origin_push_address, origin_pushes_over_ssh, reachable_address};
@@ -34,6 +35,7 @@ pub use branch_patch::branch_patch;
 pub use listing::{remote_head, remote_tags_at};
 pub use refusal_words::what_the_remote_said;
 pub use ssh::{SSH_COMMAND, ssh_url, ssh_variables};
+pub use ssh_names::host_behind;
 
 use saw_utils::program_text::decoded_text;
 

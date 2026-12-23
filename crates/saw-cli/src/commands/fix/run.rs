@@ -25,6 +25,7 @@ use saw_platform::network::{self, Request};
 use saw_present::live_output::environment_asked;
 use saw_platform::terminal::{columns, supports_color};
 use saw_ui::live_output::{LiveOutputAsked, live_output_on};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::amend::{amend_header, amend_named, amend_option_refusal};
 use super::choices_made::ChoicesMade;
@@ -36,7 +37,7 @@ use super::kit::FixKit;
 use super::services::{ErrorLines, LocalFix, WorkerSource, header};
 use crate::arguments::Parsed;
 use crate::commands::remote_sweep::SweepReach;
-use crate::commands::remote_targets::NamedOnLine;
+use crate::commands::remote_targets::{NamedOnLine, slugs_of};
 use crate::commands::scan::github_sign_in;
 
 const REFUSED: u8 = 2;
@@ -61,9 +62,9 @@ pub fn run(parsed: &Parsed, needs: &FixRun<'_>) -> u8 {
 }
 
 fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
-    let positionals: Vec<String> = parsed.list("paths").iter().chain(parsed.list("extra_paths")).cloned().collect();
+    let positionals: Vec<SurrogateText> = parsed.paths("paths").iter().chain(parsed.paths("extra_paths")).cloned().collect();
     let remote = parsed.flag("remote") || !parsed.list("user").is_empty() || !parsed.list("org").is_empty();
-    let amending = positionals.first().map(String::as_str) == Some("amend");
+    let amending = positionals.first().is_some_and(|first| first.view().is("amend"));
     if amending && let Some(refusal) = amend_option_refusal(parsed) {
         eprintln!("{refusal}");
         return Ok(REFUSED);
@@ -74,7 +75,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
     let installed_with = recorded_hook_install(&hook_install_record(needs.environment)).and_then(|install| install.config).map(PathBuf::from);
     let resolution = resolve(&PolicyRequest {
-        named_config: parsed.text("config").map(Path::new),
+        named_config: parsed.path("config"),
         installed_with: installed_with.as_deref(),
         working_folder: &working_folder,
         acts_on: "the current repository",
@@ -111,13 +112,13 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         }
         return Ok(closed);
     }
-    let outcomes = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
+    let ended = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
         if remote {
             let entries = process_environment();
             let transport = |request: &Request| network::fetch(request, &entries);
             let sign_in = github_sign_in(needs.environment, &transport, needs.now);
             let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
-            let named = NamedOnLine { slugs: &positionals, users: parsed.list("user"), orgs: parsed.list("org") };
+            let named = NamedOnLine { slugs: &slugs_of(&positionals), users: parsed.list("user"), orgs: parsed.list("org") };
             let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
             let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, parts, clone, slug, token, None, spin);
             return fix_remote(&reach, &named, &submit, &workers_build_from, &lines, workers, attended, &mut io::stderr());
@@ -125,6 +126,8 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
         Ok(fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, questions.is_some()))
     })?;
+    let stopped = ended.is_none();
+    let outcomes = ended.unwrap_or_default();
     if parsed.flag("json") {
         let made: Vec<serde_json::Value> = questions.as_ref().filter(|_| outcomes.len() == 1).map(|questions| questions.borrow().made().to_vec()).unwrap_or_default();
         let results: Vec<serde_json::Value> = outcomes.iter().map(|outcome| remediation_record(&outcome.repository, outcome.verdict.as_ref(), &made)).collect();
@@ -136,7 +139,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         eprintln!("saw: left behind {reason}");
     }
     if outcomes.is_empty() {
-        return Ok(0);
+        return Ok(if stopped { REFUSED } else { 0 });
     }
     eprintln!("{}", fix_tally(&outcomes));
     eprintln!("{HOST_NOTE}");

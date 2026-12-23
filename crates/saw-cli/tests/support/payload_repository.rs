@@ -22,7 +22,7 @@ pub fn loader_line() -> String {
 }
 
 /// Run a program in a folder with the sandbox's variables, fed some input.
-fn ran(sandbox: &Isolated, program: &Path, args: &[&str], folder: &Path, input: Option<&[u8]>) -> Output {
+pub fn ran(sandbox: &Isolated, program: &Path, args: &[&str], folder: &Path, input: Option<&[u8]>) -> Output {
     let mut environment: BTreeMap<_, _> = sandbox_variables(sandbox).into_iter().collect();
     environment.extend([variable("PATH", sandbox_path(sandbox)), variable("GIT_CONFIG_NOSYSTEM", "1")]);
     let asker = FolderAsker { folder: folder.to_path_buf(), environment, input: input.map(<[u8]>::to_vec), timeout: Duration::from_secs(300) };

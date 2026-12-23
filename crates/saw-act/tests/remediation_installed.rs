@@ -31,7 +31,7 @@ fn installed_trees_builds_and_lockfiles_go() {
     }
     let mut unreadable = Vec::new();
     assert_eq!(derived_paths(&root, &mut unreadable, &[]).len(), 3);
-    let report = remove_confirmed(&root, &[], true, None).unwrap();
+    let report = remove_confirmed(&root, &[], true, &[]).unwrap();
     assert_eq!(
         (
             report.removed_trees,
@@ -68,7 +68,7 @@ fn a_kept_folder_inside_a_tree_stays_and_is_named() {
         [root.join("node_modules/keep-me"), root.join("nothere")]
     );
     assert_eq!(unmatched_keep(&root, &kept), keep(&["nothere", "../out"]));
-    let report = remove_confirmed(&root, &kept, false, None).unwrap();
+    let report = remove_confirmed(&root, &kept, false, &[]).unwrap();
     assert_eq!(report.operator_kept, keep(&["node_modules/keep-me"]));
     assert!(
         root.join("node_modules/keep-me/k.js").exists() && !root.join("node_modules/evil").exists()
@@ -102,7 +102,7 @@ fn nothing_is_cleared_through_a_link_and_what_stays_there_is_named() {
     std::os::unix::fs::symlink(".git/refs/heads", root.join(".yarn")).unwrap();
     std::os::unix::fs::symlink("cache/new.py", root.join("server/lib/unplugged")).unwrap();
     std::os::unix::fs::symlink("lib", root.join("server/.yarn")).unwrap();
-    let report = remove_confirmed(&root, &[], false, None).unwrap();
+    let report = remove_confirmed(&root, &[], false, &[]).unwrap();
     assert!(root.join(".git/refs/heads/cache").exists() && root.join("server/lib/cache/new.py").exists());
     assert!(root.join("server/lib/unplugged").is_symlink());
     assert!(!root.join("node_modules").exists() && !root.join("server/node_modules").exists());
@@ -118,7 +118,7 @@ fn a_cache_behind_a_link_that_goes_with_a_build_folder_is_not_named() {
     let root = sandbox.folder("repo").unwrap();
     sandbox.file("repo/build/yarn/cache/x.zip", b"{}").unwrap();
     std::os::unix::fs::symlink("build/yarn", root.join(".yarn")).unwrap();
-    let report = remove_confirmed(&root, &[], false, None).unwrap();
+    let report = remove_confirmed(&root, &[], false, &[]).unwrap();
     assert!(!root.join("build").exists());
     assert_eq!((report.removed_builds, report.not_removed, report.behind_a_link), (vec!["build".to_string()], Vec::new(), Vec::new()));
 }
@@ -138,7 +138,7 @@ fn a_cache_behind_a_link_that_a_run_removes_is_named_where_it_lies() {
         std::fs::create_dir_all(root.join(link).parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(target, root.join(link)).unwrap();
         std::os::unix::fs::symlink(tool, root.join(".yarn")).unwrap();
-        let report = remove_confirmed(&root, &[], false, None).unwrap();
+        let report = remove_confirmed(&root, &[], false, &[]).unwrap();
         assert!(cache.exists() && !root.join(link).is_symlink(), "{link}");
         let whole = path_text(&real_path_or_as_written(cache.parent().unwrap()));
         let named = if holder.starts_with("repo/") { SurrogateText::from("real/y/cache") } else { whole };
@@ -166,7 +166,7 @@ fn a_kept_folder_behind_a_link_is_not_named_as_left() {
         std::os::unix::fs::symlink(tool, root.join(".yarn")).unwrap();
         std::fs::create_dir_all(root.join("app/node_modules")).unwrap();
         std::os::unix::fs::symlink(format!("../{tool}"), root.join("app/.yarn")).unwrap();
-        let report = remove_confirmed(&root, &keep(&[kept]), false, None).unwrap();
+        let report = remove_confirmed(&root, &keep(&[kept]), false, &[]).unwrap();
         assert!(mine.exists() && !root.join("app/node_modules").exists(), "{tool} {kept}");
         let names: Vec<SurrogateText> = report.behind_a_link.iter().filter(|name| !name.with_surrogates_replaced().starts_with("app/")).cloned().collect();
         assert_eq!(names, named.map(SurrogateText::from).into_iter().collect::<Vec<_>>(), "{tool} {kept}");
@@ -182,7 +182,7 @@ fn a_cache_reached_through_a_link_goes_once_from_its_own_place() {
         sandbox.file(&format!("repo/{file}"), b"{}").unwrap();
     }
     std::os::unix::fs::symlink("../.yarn", root.join("app/.yarn")).unwrap();
-    let report = remove_confirmed(&root, &[], false, None).unwrap();
+    let report = remove_confirmed(&root, &[], false, &[]).unwrap();
     assert!(!root.join(".yarn/cache").exists());
     assert_eq!((report.removed_trees, report.not_removed, report.behind_a_link), (2, Vec::new(), Vec::new()));
 }

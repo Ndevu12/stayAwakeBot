@@ -7,7 +7,7 @@ use std::path::Path;
 use saw_platform::sandbox::scratch::Scratch;
 
 use super::{GithubCloner, HTTPS_VARIABLES, PUSH_TIME_LIMIT, Reach, clone_url, https_settings};
-use super::origin_address::origin_address;
+use super::origin_address::{origin_address, reached_exactly};
 use crate::calls::{FETCH_ONE_BRANCH, UPDATE_REFS_IN_A_COPY};
 use crate::governed::apply::after_the_index::update_refs;
 use crate::history::deliveries::commit_named;
@@ -53,7 +53,7 @@ pub fn fetch_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &s
     let fetched = over_github.or_else(|| {
         let mut env = git.inherited.clone();
         env.extend(HTTPS_VARIABLES.iter().map(|(key, value)| (OsString::from(key), OsString::from(value))));
-        let settings = https_settings(&url, None);
+        let settings = https_settings(&url, None).and(reached_exactly(&url));
         fetch(&Reach { url, env: &env, settings: Some(&settings) })
     });
     let after = commit_named(&GitRepo::new(copy, git, None), &tracking);

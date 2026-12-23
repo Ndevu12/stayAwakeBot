@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use saw_present::command_line::help_option;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 mod options;
 mod positionals;
@@ -11,28 +12,34 @@ mod store;
 
 use super::{Command, Opt, Outcome, Parsed, Refused, Value};
 
+/// Write a word for a refusal, with an escape for each byte that is not UTF-8.
+fn escaped(word: &SurrogateText) -> String {
+    word.view().points().map(|point| char::from_u32(point).map_or_else(|| format!("\\u{point:04x}"), String::from)).collect()
+}
+
 const TARGET_LISTS: [&str; 2] = ["paths", "targets"];
 const HELP: &str = "help";
 const VERSION: &str = "version";
 
 /// Read a command line. Takes the root command and the words after the program name. Returns the
 /// outcome, or the command line refused.
-pub fn parse(root: &Command, argv: &[String]) -> Result<Outcome, Refused> {
+pub fn parse<W: Clone + Into<SurrogateText>>(root: &Command, argv: &[W]) -> Result<Outcome, Refused> {
     let mut path = Vec::new();
-    let read = match Level::new(root, "saw".to_string()).read(argv, &mut path)? {
+    let words: Vec<SurrogateText> = argv.iter().cloned().map(Into::into).collect();
+    let read = match Level::new(root, "saw".to_string()).read(&words, &mut path)? {
         Flow::Done(outcome) => return Ok(outcome),
         Flow::Read(read) => read,
     };
     let Read { mut values, extras } = read;
     if !extras.is_empty() {
-        let list = TARGET_LISTS.iter().find(|name| matches!(values.get(**name), Some(Value::List(_))));
+        let list = TARGET_LISTS.iter().find(|name| matches!(values.get(**name), Some(Value::Paths(_))));
         match list {
-            Some(name) if !extras.iter().any(|word| word.starts_with('-')) => {
-                if let Some(Value::List(words)) = values.get_mut(*name) {
+            Some(name) if !extras.iter().any(|word| word.view().starts_with("-")) => {
+                if let Some(Value::Paths(words)) = values.get_mut(*name) {
                     words.extend(extras);
                 }
             }
-            _ => return Err(Refused { prog: "saw".into(), message: format!("unrecognized arguments: {}", extras.join(" ")) }),
+            _ => return Err(Refused { prog: "saw".into(), message: format!("unrecognized arguments: {}", extras.iter().map(escaped).collect::<Vec<_>>().join(" ")) }),
         }
     }
     Ok(Outcome::Run(Parsed { command: path, values }))
@@ -40,7 +47,7 @@ pub fn parse(root: &Command, argv: &[String]) -> Result<Outcome, Refused> {
 
 struct Read {
     values: BTreeMap<String, Value>,
-    extras: Vec<String>,
+    extras: Vec<SurrogateText>,
 }
 
 enum Flow<T> {
@@ -60,7 +67,7 @@ struct Match {
     option: Option<usize>,
     name: String,
     separator: Option<String>,
-    explicit: Option<String>,
+    explicit: Option<SurrogateText>,
 }
 
 struct Level<'a> {
@@ -71,12 +78,12 @@ struct Level<'a> {
 }
 
 struct Reading<'w> {
-    argv: &'w [String],
+    argv: &'w [SurrogateText],
     pattern: Vec<char>,
     matches: BTreeMap<usize, Vec<Match>>,
     values: BTreeMap<String, Value>,
-    extras: Vec<String>,
-    later_extras: Vec<String>,
+    extras: Vec<SurrogateText>,
+    later_extras: Vec<SurrogateText>,
     seen: BTreeSet<Slot>,
     given: BTreeSet<Slot>,
     next_slot: usize,

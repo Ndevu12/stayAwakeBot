@@ -81,6 +81,7 @@ pub fn phrase(cause: Cause) -> &'static str {
         Cause::HistoryPartlyRead => "{detail} file version(s) in past commits were not read in full — review them yourself",
         Cause::LargeFilesNotReadInFull => "{detail} file version(s) in past commits are kept in Git LFS and were not checked. Run `git lfs fetch --all`, then run this again.",
         Cause::PastCommitsReadInPart => "only {detail} of the file versions the repository keeps were read — review the rest yourself",
+        Cause::SameContentRemains => "the same content as a file taken out or repaired is still at {detail} — review it there",
         Cause::SubmodulesNotRead => "{detail} submodule version(s) in past commits are kept in other repositories and were not read",
     }
 }

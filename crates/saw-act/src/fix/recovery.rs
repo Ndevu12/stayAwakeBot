@@ -14,15 +14,15 @@ use super::base_history::BaseHistory;
 use super::build::FixParts;
 use super::build_parts::Applied;
 use super::checkout_files::place_in;
+use super::fix_folders::{FixFolder, FixFolders};
 use super::evil_merge::{liveness_at, manual_for, merge_clean_texts, merge_sha, review_identity};
-use crate::remediation::{Manual, Remedy, Suggested, apply_recovery, classify_recovery, has_concealment_seam};
+use crate::remediation::{Manual, Recovery, Remedy, Suggested, apply_recovery, classify_recovery, has_concealment_seam};
 
-/// Where a recovery reads and writes: the repository, the ref of the base, the fix copy and the rollback folder.
+/// Where a recovery reads and writes: the repository, the ref of the base and the fix's folders.
 pub struct Recovering<'a> {
     pub repo: &'a Path,
     pub baseref: &'a str,
-    pub root: &'a Path,
-    pub rollback: &'a Path,
+    pub folders: &'a FixFolders,
 }
 
 /// Recover each code-loader file and each file a forged merge brought that a clean version proves, giving the computed strips left to try.
@@ -32,7 +32,11 @@ pub fn recover(parts: &FixParts<'_>, at: &Recovering<'_>, findings: &[Finding], 
     let history = BaseHistory { repo: &objects, base: &base };
     let stored = GitHistory::new(at.repo, parts.git, None, parts.scratch);
     let merge_clean = merge_clean_texts(&stored, findings);
-    let classify = |finding: &Finding| classify_recovery(at.root, &history, finding, parts.fingerprints, merge_clean.get(&finding.path).map(String::as_str));
+    let classify = |finding: &Finding| classify_recovery(&at.folders.holding(&finding.path).dir, &history, finding, parts.fingerprints, merge_clean.get(&finding.path).map(String::as_str));
+    let recovered = |recovery: &Recovery| {
+        let FixFolder { dir, rollback } = at.folders.holding(&recovery.path);
+        apply_recovery(dir, recovery, rollback, parts.fingerprints).unwrap_or(false)
+    };
     let corroborated = |finding: &Finding| finding.category == "code-loader" && finding.confidence == Confidence::Confirmed;
     let mut ordered: Vec<&Finding> = findings.iter().collect();
     ordered.sort_by_key(|finding| if corroborated(finding) { 0 } else { 1 });
@@ -42,11 +46,11 @@ pub fn recover(parts: &FixParts<'_>, at: &Recovering<'_>, findings: &[Finding], 
             continue;
         }
         let strong = corroborated(finding);
-        if !strong && !(finding.confidence == Confidence::Heuristic && has_seam(parts, at.root, finding)) {
+        if !strong && !(finding.confidence == Confidence::Heuristic && has_seam(parts, &at.folders.holding(&finding.path).dir, finding)) {
             continue;
         }
         match classify(finding) {
-            Ok(Remedy::Recovery(recovery)) if apply_recovery(at.root, &recovery, at.rollback, parts.fingerprints).unwrap_or(false) => {
+            Ok(Remedy::Recovery(recovery)) if recovered(&recovery) => {
                 seen.insert(finding.path.clone());
                 applied.push(Applied::new("recover", &recovery.path, &recovery.label));
             }
@@ -70,7 +74,7 @@ pub fn recover(parts: &FixParts<'_>, at: &Recovering<'_>, findings: &[Finding], 
             }
             let at_path = Finding { path: path.clone(), ..finding.clone() };
             match classify(&at_path) {
-                Ok(Remedy::Recovery(recovery)) if removable && apply_recovery(at.root, &recovery, at.rollback, parts.fingerprints).unwrap_or(false) => {
+                Ok(Remedy::Recovery(recovery)) if removable && recovered(&recovery) => {
                     seen.insert(path);
                     applied.push(Applied::new("recover", &recovery.path, &recovery.label));
                 }

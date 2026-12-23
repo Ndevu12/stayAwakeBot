@@ -102,6 +102,7 @@ pub fn stage_ecosystem(ecosystem: &str, cache_dir: &Path, source: &dyn ExportSou
     let entry = ManifestEntry {
         count: records.len(),
         malicious,
+        saved_at: None,
         vulnerabilities: records.len() - malicious,
         sha256: lower_hex(&hasher.finalize()),
         source: export_address(bucket),
