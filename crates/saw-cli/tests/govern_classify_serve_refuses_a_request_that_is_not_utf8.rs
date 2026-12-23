@@ -2,15 +2,15 @@
 //! `saw govern classify --serve` refuses a request line that is not UTF-8 as not JSON, never answers
 //! it about another folder, and goes on with the next line.
 
+mod support;
+
 use std::fs;
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use saw_platform::sandbox::Isolated;
 use serde_json::Value;
+use support::payload_repository::saw;
 
-const SAW: &str = env!("CARGO_BIN_EXE_saw");
 const NOT_UTF8: &str = "the request is not JSON: 'utf-8' codec can't decode byte 0xe9";
 
 /// Write a request line naming a folder, a `-C` folder and a `GIT_DIR`, each as raw bytes.
@@ -31,18 +31,7 @@ fn request(repo: &[u8], change_to: &[u8], git_dir: &[u8]) -> Vec<u8> {
 
 /// Send request lines to `saw govern classify --serve` and give each answer.
 fn served(isolated: &Isolated, lines: &[Vec<u8>]) -> Vec<Value> {
-    let mut serving = Command::new(SAW)
-        .args(["govern", "classify", "--serve"])
-        .env_clear()
-        .envs(isolated.sandbox().env().os_variables().iter())
-        .current_dir(isolated.root())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    serving.stdin.take().unwrap().write_all(&lines.concat()).unwrap();
-    let done = serving.wait_with_output().unwrap();
+    let done = saw(isolated, isolated.root(), &["govern", "classify", "--serve"], Some(&lines.concat()));
     let answers = String::from_utf8(done.stdout).unwrap();
     answers.lines().map(|answer| serde_json::from_str(answer).unwrap()).collect()
 }
