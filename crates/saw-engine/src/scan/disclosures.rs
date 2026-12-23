@@ -71,7 +71,7 @@ pub fn notes_for(planned: &PlannedTarget, pruned: &BTreeSet<String>) -> Vec<Stri
         .collect()
 }
 
-/// Say which files were read as git holds them and which file has the place of each on disk. None when there are none.
+/// Say which files were read from git and which file has the place of each on disk. None when there are none.
 pub fn read_from_git(held: &HeldInGit<'_>) -> Option<String> {
     let read: Vec<(&FilePath, &FilePath)> = held.names().iter().zip(held.shown_instead()).filter(|(name, _)| !held.unread().contains(name)).collect();
     if read.is_empty() {

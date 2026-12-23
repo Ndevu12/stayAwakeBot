@@ -48,7 +48,7 @@ pub(super) fn changed_entries(git: &Git, repo: &Path, folders: &FixFolders, stor
     Some(changed)
 }
 
-/// Give each stored file the first folder cannot hold as it is now, one taken out left out, and one git could not store again as it was.
+/// Give each stored file the first folder cannot hold, with its content of this moment. A file taken out is left out, and a file git could not store again keeps its stored content.
 pub(super) fn files_held_apart(git: &Git, repo: &Path, folders: &FixFolders, stored: &Entries) -> Vec<HeldApart> {
     let apart: BTreeSet<&SurrogateText> = folders.held_apart().collect();
     let now = |path: &SurrogateText, mode: &str, object: &str| {

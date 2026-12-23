@@ -57,7 +57,7 @@ pub struct PlannedTarget {
     pub held_apart: Vec<HeldApart>,
 }
 
-/// A file of the repository a copy stands for that the copy cannot hold, as the repository's git stores it.
+/// A file of a repository that a copy of it cannot hold: its path, mode and object in the repository's git.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldApart {
     pub path: SurrogateText,

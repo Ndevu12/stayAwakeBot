@@ -97,7 +97,7 @@ impl<'a> Placing<'a> {
         None
     }
 
-    /// Name each file so far that the first folder could not hold.
+    /// Name each file written that the first folder could not hold.
     pub(super) fn held_apart(&self) -> impl Iterator<Item = &SurrogateText> {
         self.held_apart.keys()
     }

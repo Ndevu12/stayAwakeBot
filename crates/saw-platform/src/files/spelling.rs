@@ -22,7 +22,7 @@ impl SpelledOnDisk {
         SpelledOnDisk { root: root.to_path_buf(), listed: RefCell::default() }
     }
 
-    /// Spell a path relative to the folder as the disk lists it, as far down as the disk has something there. A part no listing accounts for keeps the name it was asked by.
+    /// Spell a path relative to the folder in the names the disk lists, down to the last part it has. A part no listing accounts for keeps the name it was asked by.
     pub fn spelled(&self, relative: &Path) -> PathBuf {
         let mut spelled = PathBuf::new();
         for part in relative.components() {
