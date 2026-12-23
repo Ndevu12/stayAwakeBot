@@ -13,6 +13,7 @@ use support::kept::{Home, TOLD_HOW_TO_KEEP};
 
 const NAME_THE_WHOLE_FOLDER: &str = "name its whole folder instead";
 const NOT_CHECKED: &str = "cannot be checked";
+const REACHES_NONE_HERE: &str = "without reaching any repository on this machine";
 
 /// Make a bare repository with receiving hooks that write their name to the log.
 fn bare_with_hooks(home: &Home, name: &str) -> PathBuf {
@@ -95,7 +96,7 @@ fn a_push_to_a_relative_path_from_a_subfolder_starts_no_hook() {
     let source = home.repository("source");
     let below = source.join("below");
     fs::create_dir_all(&below).unwrap();
-    starts_nothing_and_says(&home, &below, &["push", "-q", "../../beside.git", "HEAD:refs/heads/pushed"], &[], NAME_THE_WHOLE_FOLDER);
+    starts_nothing_and_says(&home, &below, &["push", "-q", "../../beside.git", "HEAD:refs/heads/pushed"], &[], REACHES_NONE_HERE);
 }
 
 #[test]
