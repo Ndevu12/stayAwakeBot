@@ -15,6 +15,7 @@ use saw_platform::sandbox::Isolated;
 pub mod editor;
 pub mod kept;
 pub mod loader_sample;
+pub mod payload_repository;
 pub mod upstream;
 
 pub const STANDIN: &str = env!("CARGO_BIN_EXE_saw-git-standin");
