@@ -98,18 +98,22 @@ pub fn unified_body(first: &[&str], second: &[&str], context: usize) -> Vec<Stri
 
 /// The matching blocks, sorted and joined where adjacent, ending with the empty sentinel.
 fn matching_blocks(first: &[&str], second: &[&str], autojunk: bool) -> Vec<(usize, usize, usize)> {
-    let mut where_in_second: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (at, line) in second.iter().enumerate() {
-        where_in_second.entry(line).or_default().push(at);
+    let mut times_in_second: HashMap<&str, usize> = HashMap::new();
+    for line in second {
+        *times_in_second.entry(line).or_default() += 1;
     }
-    if autojunk && second.len() >= 200 {
-        let most = second.len() / 100 + 1;
-        where_in_second.retain(|_, places| places.len() <= most);
+    let most = if autojunk && second.len() >= 200 { second.len() / 100 + 1 } else { usize::MAX };
+    let mut anchors: HashMap<&str, usize> = HashMap::new();
+    for line in second.iter().filter(|line| times_in_second[*line] <= most) {
+        let next = anchors.len();
+        anchors.entry(line).or_insert(next);
     }
+    let anchored = |lines: &[&str]| lines.iter().map(|line| anchors.get(line).copied()).collect::<Vec<_>>();
+    let (first_anchors, second_anchors) = (anchored(first), anchored(second));
     let mut queue = vec![(0, first.len(), 0, second.len())];
     let mut blocks = Vec::new();
     while let Some((alo, ahi, blo, bhi)) = queue.pop() {
-        let (i, j, k) = longest_match(first, second, &where_in_second, (alo, ahi, blo, bhi));
+        let (i, j, k) = longest_match(first, second, (&first_anchors, &second_anchors), (alo, ahi, blo, bhi));
         if k > 0 {
             blocks.push((i, j, k));
             if alo < i && blo < j {
@@ -140,26 +144,16 @@ fn matching_blocks(first: &[&str], second: &[&str], autojunk: bool) -> Vec<(usiz
     joined
 }
 
-/// The longest matching block in the given ranges, earliest in the first then the second on ties.
-fn longest_match(first: &[&str], second: &[&str], where_in_second: &HashMap<&str, Vec<usize>>, (alo, ahi, blo, bhi): (usize, usize, usize, usize)) -> (usize, usize, usize) {
+/// The longest matching block in the given ranges, earliest in the first then the second on ties, grown from the lines that anchor.
+fn longest_match(first: &[&str], second: &[&str], anchors: (&[Option<usize>], &[Option<usize>]), (alo, ahi, blo, bhi): (usize, usize, usize, usize)) -> (usize, usize, usize) {
     let (mut besti, mut bestj, mut bestsize) = (alo, blo, 0);
-    let mut run_ending: HashMap<usize, usize> = HashMap::new();
-    for (i, line) in first.iter().enumerate().take(ahi).skip(alo) {
-        let mut next: HashMap<usize, usize> = HashMap::new();
-        for &j in where_in_second.get(line).map(Vec::as_slice).unwrap_or_default() {
-            if j < blo {
-                continue;
-            }
-            if j >= bhi {
-                break;
-            }
-            let k = run_ending.get(&j.wrapping_sub(1)).copied().unwrap_or(0) + 1;
-            next.insert(j, k);
-            if k > bestsize {
-                (besti, bestj, bestsize) = (i + 1 - k, j + 1 - k, k);
-            }
+    let runs = Runs::of(&anchors.1[blo..bhi]);
+    let (mut state, mut size) = (0, 0);
+    for (i, anchor) in anchors.0.iter().enumerate().take(ahi).skip(alo) {
+        (state, size) = anchor.map_or((0, 0), |anchor| runs.extended(state, size, anchor));
+        if size > bestsize {
+            (besti, bestj, bestsize) = (i + 1 - size, blo + runs.states[state].first_end - size, size);
         }
-        run_ending = next;
     }
     while besti > alo && bestj > blo && first[besti - 1] == second[bestj - 1] {
         (besti, bestj, bestsize) = (besti - 1, bestj - 1, bestsize + 1);
@@ -168,4 +162,79 @@ fn longest_match(first: &[&str], second: &[&str], where_in_second: &HashMap<&str
         bestsize += 1;
     }
     (besti, bestj, bestsize)
+}
+
+/// Every run of a sequence, in the suffix automaton that takes a run's items one at a time.
+struct Runs {
+    states: Vec<State>,
+    whole: usize,
+}
+
+/// The runs that end at the same places: the longest one's length, their first end, the state of the shorter runs and, by item, the state each next item leads to.
+#[derive(Clone, Default)]
+struct State {
+    longest: usize,
+    first_end: usize,
+    shorter: Option<usize>,
+    next: Vec<(Option<usize>, usize)>,
+}
+
+impl State {
+    fn led_to(&self, item: Option<usize>) -> Option<usize> {
+        self.next.binary_search_by_key(&item, |(item, _)| *item).ok().map(|at| self.next[at].1)
+    }
+
+    fn lead(&mut self, item: Option<usize>, state: usize) {
+        match self.next.binary_search_by_key(&item, |(item, _)| *item) {
+            Ok(at) => self.next[at].1 = state,
+            Err(at) => self.next.insert(at, (item, state)),
+        }
+    }
+}
+
+impl Runs {
+    fn of(items: &[Option<usize>]) -> Runs {
+        let mut runs = Runs { states: vec![State::default()], whole: 0 };
+        for item in items {
+            runs.push(*item);
+        }
+        runs
+    }
+
+    /// Add the item that follows the whole sequence.
+    fn push(&mut self, item: Option<usize>) {
+        let end = self.states[self.whole].longest + 1;
+        let added = self.states.len();
+        self.states.push(State { longest: end, first_end: end, shorter: Some(0), next: Vec::new() });
+        let mut at = Some(std::mem::replace(&mut self.whole, added));
+        while let Some(state) = at.filter(|state| self.states[*state].led_to(item).is_none()) {
+            self.states[state].lead(item, added);
+            at = self.states[state].shorter;
+        }
+        let Some((state, led)) = at.and_then(|state| Some((state, self.states[state].led_to(item)?))) else { return };
+        let longest = self.states[state].longest + 1;
+        if self.states[led].longest == longest {
+            self.states[added].shorter = Some(led);
+            return;
+        }
+        let split = self.states.len();
+        self.states.push(State { longest, ..self.states[led].clone() });
+        self.states[led].shorter = Some(split);
+        self.states[added].shorter = Some(split);
+        while let Some(state) = at.filter(|state| self.states[*state].led_to(item) == Some(led)) {
+            self.states[state].lead(item, split);
+            at = self.states[state].shorter;
+        }
+    }
+
+    /// The longest run that ends with an item, from the state and length of the longest one before it.
+    fn extended(&self, mut state: usize, mut size: usize, item: usize) -> (usize, usize) {
+        loop {
+            if let Some(next) = self.states[state].led_to(Some(item)) {
+                return (next, size + 1);
+            }
+            let Some(shorter) = self.states[state].shorter else { return (0, 0) };
+            (state, size) = (shorter, self.states[shorter].longest);
+        }
+    }
 }

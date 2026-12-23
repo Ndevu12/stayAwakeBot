@@ -61,7 +61,7 @@ fn judged_under(isolated: &Isolated, config: &str, switches: Switches, planned: 
     let policy = resolve(&request).policy.unwrap();
     let session = ScanSession::open(isolated.sandbox().env().clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
     let run = session.local_run(&policy, false);
-    run.judged(&planned(&run), "target")
+    run.judged(&planned(&run), &"target".into())
 }
 
 /// Scan a folder under a config, or its changes after a commit, giving the judgement.
