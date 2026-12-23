@@ -143,6 +143,8 @@ reader, not the mechanism or the weakness it closed.
   branch it made.
 - `saw fix amend` on the Rust build keeps each commit's author exactly as recorded, also a name in another encoding, an empty name
   and a very old date, and saves your uncommitted work under your name when it is not UTF-8.
+- `saw fix amend` on the Rust build takes out whole a settings file, or any other file with a payload, that one infected
+  merge alone brought into your repository. A file any branch or other commit had is still repaired in place.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
   GitHub, and writes or deletes nothing outside the folder it
   prepares the fix in.
