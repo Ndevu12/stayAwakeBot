@@ -138,6 +138,16 @@ def main_answer(folder: Path, database: Path, options: dict, signatures, notes=(
     return {"findings": written_as_json(found), "coverage_notes": list(target.coverage_notes), "warnings": printed}
 
 
+def note_without_a_lockfile(project: str) -> str:
+    """Main's note about a project it read no locked package of."""
+    return f"A {project} project is here. If it declares dependencies, commit a lockfile so saw can audit them."
+
+
+def note_not_parsed(lockfile: str) -> str:
+    """The Rust build's note about a lockfile that cannot be read, which main leaves out."""
+    return f"The lockfile {lockfile} cannot be read. Create it again with your package manager, then scan again to check the packages it lists."
+
+
 def as_main_words_it_here(answer: dict, main: dict) -> dict:
     """Keep the probe's error when it ends with main's exception text, as the running Python words it; the probe
     prefixes the exception's type or the file it came from."""
@@ -231,7 +241,9 @@ class DependencyAuditCase(ProbeCase):
             paths[name].write_text(json.dumps({"version": 1, "signatures": signatures}))
         return paths
 
-    def assert_same_as_main(self, cases: list) -> list:
+    def assert_same_as_main(self, cases: list, not_parsed: dict | None = None) -> list:
+        """Compare the audits of the cases. `not_parsed` maps a lockfile the Rust build says it could not read to
+        the project main asks to commit one for in the same place."""
         requests, expected = [], []
         for folder, database, options, signatures, notes, external in cases:
             target = LocalRepoTarget(folder, "t", ScanOptions())
@@ -239,6 +251,14 @@ class DependencyAuditCase(ProbeCase):
                              "now": _NOW, "options": options, "coverage_notes": list(notes), "external": list(external), **snapshot(target)})
             expected.append(main_audits(folder, database, options, signatures, notes, external))
         answers = [as_main_words_it_here(answer, main) for answer, main in zip(self.probe(requests), expected)]
+        for lockfile, project in (not_parsed or {}).items():
+            differing = [(answer["coverage_notes"], main["coverage_notes"]) for answer, main in zip(answers, expected)
+                         if note_not_parsed(lockfile) in answer.get("coverage_notes", [])]
+            self.assertTrue(differing, f"no note names {lockfile}")
+            for notes, mains in differing:
+                notes.remove(note_not_parsed(lockfile))
+                if note_without_a_lockfile(project) in mains:
+                    notes.insert(mains.index(note_without_a_lockfile(project)), note_without_a_lockfile(project))
         differing = [(case[0].name, case[1].name, case[2], json.dumps(mine)[:900], json.dumps(main)[:900])
                      for case, mine, main in zip(cases, answers, expected) if mine != main]
         self.assertEqual(differing[:2], [], f"{len(differing)} of {len(cases)} audits differ")
