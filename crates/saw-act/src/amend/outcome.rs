@@ -145,7 +145,7 @@ pub fn amend_history(target: &AmendRepository<'_>, scan: &dyn Fn() -> FolderScan
 /// Clean the operator's checkout as `saw fix` does, giving the clauses that say what it did and whether it ended clean.
 fn cleaned_checkout(parts: &FixParts<'_>, repo: &Path, base_confirmed: bool) -> (Vec<String>, bool) {
     let remove_lockfiles = !lockfile_stays(parts.environment);
-    let choices = CheckoutChoices { keep: parts.keep, lockfile_root: None, base_confirmed, remove_lockfiles, choose_dependencies: None };
+    let choices = CheckoutChoices { keep: parts.keep, lockfile_roots: &[], base_confirmed, remove_lockfiles, choose_dependencies: None };
     let checkout = clean_operator_checkout(parts, repo, &choices);
     let (state, detail) = checkout_of(&checkout);
     (checkout_clauses(state, &detail), matches!(state, Checkout::Clean | Checkout::Cleaned))

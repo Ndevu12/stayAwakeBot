@@ -76,6 +76,8 @@ pub struct Plan<'a> {
     pub cleaned_head: BTreeMap<SurrogateText, String>,
     pub repair_under: BTreeMap<SurrogateText, RepairFor<'a>>,
     pub removals: Removals,
+    /// Each content a file taken out shares with a file of the operator's own, with the malware's paths.
+    pub shared_contents: BTreeMap<String, BTreeSet<SurrogateText>>,
     pub varied: Vec<SurrogateText>,
     pub substitutes: Substitutes,
     pub substitute_holders: Holders,

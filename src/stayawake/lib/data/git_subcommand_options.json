@@ -22,6 +22,15 @@
       "takes_no_word": ["--abbrev", "--color-by-age", "--color-lines", "--incremental", "--line-porcelain", "--minimal", "--no-abbrev", "--no-color-by-age", "--no-color-lines", "--no-contents", "--no-ignore-rev", "--no-ignore-revs-file", "--no-incremental", "--no-line-porcelain", "--no-minimal", "--no-porcelain", "--no-progress", "--no-root", "--no-score-debug", "--no-show-email", "--no-show-name", "--no-show-number", "--no-show-stats", "--porcelain", "--progress", "--root", "--score-debug", "--show-email", "--show-name", "--show-number", "--show-stats", "-b", "-c", "-e", "-f", "-l", "-n", "-p", "-s", "-t", "-w"],
       "with": ["revisions_and_diffs"]
     },
+    "archive": {
+      "takes_the_next_word": ["--add-file", "--add-virtual-file", "--exec", "--format", "--mtime", "--output", "--prefix",
+        "--remote", "-o"],
+      "takes_the_rest_of_its_word": [],
+      "takes_no_word": ["--list", "--verbose", "--worktree-attributes", "-NUM", "-l", "-v"],
+      "runs_a_program": ["--exec"],
+      "writes_a_file": ["--output", "-o"],
+      "fetches": ["--remote"]
+    },
     "blame": {
       "takes_the_next_word": ["--contents", "--diff-algorithm", "--ignore-rev", "--ignore-revs-file", "-L", "-S"],
       "takes_the_rest_of_its_word": ["-C", "-M"],

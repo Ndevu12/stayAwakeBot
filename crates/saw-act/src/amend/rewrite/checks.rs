@@ -64,6 +64,7 @@ pub fn check_heads(at: &At<'_, '_, '_>, plan: &mut Plan<'_>, history: &History<'
     let clean_checks: BTreeMap<SurrogateText, &dyn Fn(&str) -> bool> = plan.clean.iter().map(|(path, step)| (path.clone(), &*step.carries as &dyn Fn(&str) -> bool)).collect();
     let clean_commits: Vec<String> = plan.clean_shas.iter().cloned().collect();
     let (mut malicious_oids, mut unread_versions) = payload_blobs(at.objects, &plan.removals.blobs, &substituted, &purge_holders, &clean_checks, &clean_commits, merged);
+    malicious_oids.retain(|oid| !plan.shared_contents.contains_key(oid));
     let (arrived_oids, unread_arrived) = arrived_versions(at.objects, &infected, &malicious_oids);
     unread_versions.extend(unread_arrived);
     let mut all_infected: BTreeSet<String> = infected.keys().cloned().collect();

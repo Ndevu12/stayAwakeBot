@@ -9,7 +9,8 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 const MOST_COMMITS_WALKED: usize = 100_000;
 
-fn every_copy(path: &SurrogateText) -> String {
+/// Name every copy of a path, for what git could not read.
+pub fn every_copy(path: &SurrogateText) -> String {
     format!("every copy of {}", path.with_surrogates_replaced())
 }
 

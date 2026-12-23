@@ -187,3 +187,20 @@ fn a_staged_file_too_large_for_the_branch_is_said_to_be_still_staged() {
     assert!(!said.contains("on disk only"), "{said}");
     assert_eq!(sparse.read(&["diff", "--cached", "--name-only", "HEAD"]).trim(), "docs/large.txt");
 }
+
+#[test]
+fn a_link_in_place_of_a_folder_is_saved_as_the_link_and_not_as_what_it_leads_to() {
+    for (at, form) in [None, Some(CONE), Some(SPARSE_INDEX), Some(PATTERNS)].into_iter().enumerate() {
+        let sparse = Sparse::new(&format!("sparse-saved-link-same-names-{at}"));
+        sparse.write("lib/a.txt", "another a\n");
+        sparse.git(&["add", "-A"]);
+        sparse.git(&["commit", "-q", "-m", "the same name in lib"]);
+        match form {
+            Some(form) => sparse.leave_out(form),
+            None => fs::remove_dir_all(sparse.repo.join("docs")).unwrap(),
+        }
+        std::os::unix::fs::symlink("lib", sparse.repo.join("docs")).unwrap();
+        assert_eq!(sparse.saved(), ["A docs", "D docs/a.txt", "D docs/deep/b.txt", &format!("D {NOTE}")], "{form:?}");
+        assert_eq!(sparse.text_saved_at("docs"), "lib", "{form:?}");
+    }
+}

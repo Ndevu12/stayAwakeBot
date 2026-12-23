@@ -7,7 +7,9 @@ use saw_git::branch_deletion::{
     BranchTip, CommitMakers, branches_starting, commits_past, delete_unheld_branch, holds_commits, holds_part_of_its_history, is_checked_out, local_and_fetched_branches,
 };
 use saw_git::origin::origin_url;
+use saw_git::remote::origin_address;
 use saw_model::fix_branch::{FIX_BRANCH, names_a_fix_branch, without_its_number};
+use saw_model::fix_report::discarded::every_branch_settled;
 use saw_model::fix_report::kept_branch::{KeptBranch, KeptFor, Place};
 use saw_platform::network::Fetch;
 use saw_platform::network::github::compared::{commits_past as commits_past_on_github, default_branch};
@@ -27,17 +29,24 @@ pub trait OriginCopies {
     fn deleted(&self, branch: &BranchTip) -> bool;
 }
 
-/// What deleting a checkout's fix branches did: each branch deleted, not deleted and kept, whether the origin went unchecked, and whether it held none.
+/// What deleting a checkout's fix branches did: each branch deleted, not deleted and kept, whether the origin went unchecked, whether it is one
+/// saw contacts, and whether it held none.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct DiscardedBranches {
     pub deleted: Vec<String>,
     pub failed: Vec<String>,
     pub kept: Vec<KeptBranch>,
     pub origin_unchecked: bool,
+    pub origin_gave_no_answer: bool,
     pub never_pushed: bool,
 }
 
 impl DiscardedBranches {
+    /// Tell whether each fix branch was settled, in the checkout and on an origin saw contacts.
+    pub fn complete(&self) -> bool {
+        every_branch_settled(&self.failed, &self.kept) && !self.origin_gave_no_answer
+    }
+
     /// Tell whether a local fix branch could not be deleted.
     pub fn kept_a_local_branch(&self) -> bool {
         self.failed.iter().any(|branch| branch.starts_with("local "))
@@ -113,6 +122,7 @@ pub fn discard_fix_branches(git: &Git, repo: &Path, origin: Option<&dyn OriginCo
         }
     }
     done.origin_unchecked = copies.is_none() && origin_url(git, repo).is_some();
+    done.origin_gave_no_answer = done.origin_unchecked && origin_address(git, repo).is_some();
     done.never_pushed = copies.as_ref().is_some_and(Vec::is_empty) && !done.deleted.is_empty();
     for (kept_for, tip) in copies.into_iter().flatten() {
         let shown = format!("remote {}", tip.name);

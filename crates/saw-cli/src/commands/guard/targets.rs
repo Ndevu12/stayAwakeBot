@@ -17,13 +17,10 @@ use saw_utils::data_value::{Shared, Value};
 use super::run::{GuardRun, REFUSED};
 use super::sweep::SweepStreams;
 use crate::arguments::Parsed;
-use crate::commands::remote_targets::{resolved_repositories, NamedOnLine, Resolved};
+use crate::commands::remote_targets::{resolved_repositories, NamedOnLine, Resolved, LIST_UNREAD};
 
 /// What main says when a remote run names no repository.
 pub(super) const NONE_RESOLVED: &str = "No GitHub repositories resolved. Name targets with `--user U` / `--org O` / `owner/repo`, set `targets.github` in the config, or authenticate (`gh auth login` or GH_SECURITY_TOKEN) to act on your own repos.";
-
-/// What a run says when the list of repositories was not read to its end.
-pub(super) const LIST_UNREAD: &str = "GitHub's list of repositories could not be read to its end. Check the names you gave, your connection and your sign-in, then run this again.";
 
 /// What a run acts on, or why it stops before acting.
 pub(super) enum Targets {

@@ -10,6 +10,10 @@ use saw_platform::network::github::failure_line;
 use saw_platform::network::github::repositories::{Account, Included, Listing, account_repositories, installation_repositories, own_repositories};
 use saw_platform::network::github::sign_in::{SignIn, TokenSource};
 
+/// What a run lists its repositories from, and what it says of a list that ended early.
+pub(crate) const LIST_NAME: &str = "GitHub's list of repositories";
+pub(crate) const LIST_UNREAD: &str = "GitHub's list of repositories could not be read to its end. Check the names you gave, your connection and your sign-in, then run this again.";
+
 /// The repositories, users and organizations a command line names.
 pub struct NamedOnLine<'a> {
     pub slugs: &'a [String],

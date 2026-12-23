@@ -581,6 +581,8 @@ registered! {
     CHECKOUT_INDEX_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
     /// Set the index entries on the input in the index a repository is named.
     UPDATE_INDEX_ENTRIES = untrusted("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries);
+    /// Mark the paths on the input as left out of the folder in the index a repository is named.
+    UPDATE_INDEX_LEFT_OUT = untrusted("update-index", &[Fixed("--skip-worktree"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths);
     /// List the commits that changed the paths, newest first, from HEAD.
     LOG_PATH_COMMITS = untrusted("log", &[Fixed("-n100000"), Fixed("--format=%H"), Fixed("--")]).taking_paths();
     /// List the commits that changed the paths, newest first, from a commit.
@@ -598,6 +600,11 @@ registered! {
         Fixed("--exclude=refs/remotes/origin/notes/*"), Fixed("--exclude=refs/remotes/origin/replace/*"), Fixed("--glob=refs/remotes/origin/*"),
         Fixed("--branches"), Fixed("--full-history"), Fixed("--"),
     ]).after(SHOW_ROOT);
+    /// List the commits the commits on the input reach that write or remove a blob, with their raw changes.
+    LOG_BLOB_CHANGES_REACHED = untrusted("log", &[
+        Fixed("-n100000"), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Fixed("--raw"), Fixed("-z"), Fixed("--no-abbrev"),
+        Joined("--find-object=", ObjectId), Fixed("--full-history"), Fixed("--stdin"),
+    ]).fed(Feed::ObjectIds).after(SHOW_ROOT);
     /// Name the latest commit the commits on the input reach that writes or removes a blob.
     LOG_LATEST_BLOB_CHANGE = untrusted("log", &[Fixed("-n1"), Fixed("--format=%H"), Fixed("--diff-merges=separate"), Joined("--find-object=", ObjectId), Fixed("--stdin")])
         .fed(Feed::ObjectIds)

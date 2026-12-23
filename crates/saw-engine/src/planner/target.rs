@@ -3,6 +3,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
 const NAMED_FILE_SKIPS: &[&str] = &[
     "what its history still stores",
     "whether an installed package matches what was published",
@@ -52,6 +54,22 @@ pub struct PlannedTarget {
     pub cloned_by_saw: bool,
     pub changes_since: Option<ChangesSince>,
     pub stands_for: Option<RepositoryRevision>,
+    pub held_apart: Vec<HeldApart>,
+}
+
+/// A file of a repository that a copy of it cannot hold: its path, mode and object in the repository's git.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldApart {
+    pub path: SurrogateText,
+    pub mode: String,
+    pub object: String,
+}
+
+impl HeldApart {
+    /// Give the file as one entry of a git listing.
+    pub fn entry(&self) -> (SurrogateText, Vec<(String, String)>) {
+        (self.path.clone(), vec![(self.mode.clone(), self.object.clone())])
+    }
 }
 
 /// The repository a copy of its files stands for, the revision the copy holds, and whose git
@@ -83,7 +101,7 @@ impl PlannedTarget {
     /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
     /// target.
     pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
-        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false, changes_since: None, stands_for: None }
+        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false, changes_since: None, stands_for: None, held_apart: Vec::new() }
     }
 
     /// Plan a copy of a repository's files as that repository at a revision, its history read from
@@ -100,6 +118,11 @@ impl PlannedTarget {
 
     fn copy_standing_for(copy: PathBuf, stands_for: RepositoryRevision) -> PlannedTarget {
         PlannedTarget { rooted_at_a_repository: true, stands_for: Some(stands_for), ..PlannedTarget::whole(copy, TargetKind::Repository) }
+    }
+
+    /// Plan a copy with the files it cannot hold, read from the repository it stands for.
+    pub fn with_files_held_apart(self, held_apart: Vec<HeldApart>) -> PlannedTarget {
+        PlannedTarget { held_apart, ..self }
     }
 
     /// Plan only the files changed and the merges made after a commit of this repository.

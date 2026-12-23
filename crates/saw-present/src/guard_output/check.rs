@@ -60,8 +60,15 @@ fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
     let file = status.gate_file.clone().unwrap_or_else(|| SurrogateText::from(""));
     let untracked = colours.dim(&format!("{INFO} not the pinned {SAW_GUARD_NAME} action"))
         + &format!(" \u{2014} its pin, freshness, and required-status can't be tracked. `saw guard setup` can adopt the SHA-pinned `{SAW_GUARD_ACTION}` gate.");
-    let tail = [vec![format!(" runs a worm scan via {how}."), format!("  {untracked}")], file_lines(status, colours)].concat().join("\n");
+    let told = [Some(format!(" runs a worm scan via {how}.")), no_change_line(status, colours), Some(format!("  {untracked}"))];
+    let tail = [told.into_iter().flatten().collect(), file_lines(status, colours)].concat().join("\n");
     SurrogateText::surrounded(&(colours.ok(&format!("{OK} Worm gate found")) + " \u{2014} "), &on_one_line(&file), &tail)
+}
+
+/// Write the line about a gate whose workflow starts on neither a pull request nor a push.
+fn no_change_line(status: &GuardStatus, colours: &Painter) -> Option<String> {
+    let line = format!("  {}  \u{2014} its workflow starts on neither a pull request nor a push, so it cannot stop an infected change. Add `pull_request:` under its `on:`.", colours.warn(&format!("{WARNING} runs on no pull request")));
+    status.scans_no_change.then_some(line)
 }
 
 /// Write a line for each workflow or action that could not be read or parsed.
@@ -125,6 +132,7 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
     if status.steps().any(GradedStep::behind) {
         lines.push(colours.dim(UPDATE_IT));
     }
+    lines.extend(no_change_line(status, &colours));
     configuration_lines(status, &colours, &mut lines);
     if let Some(branch) = &status.branch {
         match status.required {

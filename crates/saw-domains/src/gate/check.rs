@@ -14,7 +14,7 @@ use super::local_files::{local_action, local_workflows};
 use super::refs::{find_saw_guard_refs, SawGuardRef};
 use super::remote::{remote_action, remote_workflows};
 use super::workflows::Workflows;
-use super::worm_gate::{find_worm_gate, WormGate};
+use super::worm_gate::{find_worm_gate, scans_no_change, WormGate};
 use crate::host::remote::{branch_protection, read_error};
 
 /// What a check reads GitHub with: the fetch, the token, and the latest SAW Guard release.
@@ -59,18 +59,24 @@ fn graded(workflows: Workflows, read_action: &dyn Fn(&str) -> Result<Option<Stri
     let unread_actions = RefCell::new(Vec::new());
     let noted_action = |uses: &str| {
         Ok(read_action(uses).unwrap_or_else(|file| {
-            unread_actions.borrow_mut().push(file);
+            let mut noted = unread_actions.borrow_mut();
+            if !noted.contains(&file) {
+                noted.push(file);
+            }
             None
         }))
     };
     let found = find_worm_gate(&workflows.texts, &noted_action)?;
+    let guarding = matches!(&found, Some(WormGate::SawGuard(gate)) if gate.guards_changes);
+    let no_change_scanned = found.is_some() && !guarding && scans_no_change(&workflows.texts, &noted_action)?;
     let not_parsed = workflows.not_parsed();
     let mut unread = workflows.unread;
     unread.extend(unread_actions.into_inner());
+    let scans_no_change = no_change_scanned && unread.is_empty();
     let gate = match found {
         None => return Ok(without_gate(unread, not_parsed, branch)),
         Some(WormGate::Other { mechanism, workflow }) => {
-            return Ok(GuardStatus { present: true, mechanism: Some(mechanism), gate_file: Some(workflow), branch, unread, not_parsed, ..GuardStatus::default() });
+            return Ok(GuardStatus { present: true, mechanism: Some(mechanism), gate_file: Some(workflow), scans_no_change, branch, unread, not_parsed, ..GuardStatus::default() });
         }
         Some(WormGate::SawGuard(gate)) => gate,
     };
@@ -95,6 +101,7 @@ fn graded(workflows: Workflows, read_action: &dyn Fn(&str) -> Result<Option<Stri
     }
     Ok(GuardStatus {
         present: true,
+        scans_no_change,
         gate: Some(answering),
         other_steps,
         required,

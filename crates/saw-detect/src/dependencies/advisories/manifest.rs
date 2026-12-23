@@ -17,6 +17,8 @@ use super::values::is_mapping;
 pub const SCHEMA: i64 = 2;
 /// The rules a database saved by this saw left out what it does by.
 pub const FILTER: i64 = 1;
+/// What a database holding records an older saw saved is marked with.
+pub const OLDER_FILTER: i64 = 0;
 
 /// Read the manifest. Takes its path. Returns the manifest, None when it is missing, unreadable, not
 /// JSON or not an object, or the exception main raises on text that is not UTF-8 or a number too long.
