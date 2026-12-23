@@ -133,8 +133,7 @@ class AmendRewriteMatchesMain(GitSandbox):
                                          for found in case["findings"]],
                                error_besides_unchecked_merges=None, merges_left_unchecked="")
         heads = case["remote_heads"]
-        with mock.patch.dict(os.environ, FIXED), \
-                mock.patch.object(amend.authority, "may_rewrite", lambda *_a, **_k: SimpleNamespace(permitted=True)), \
+        with mock.patch.object(amend.authority, "may_rewrite", lambda *_a, **_k: SimpleNamespace(permitted=True)), \
                 mock.patch.object(amend.gitutil, "fetch_refs", lambda *_a, **_k: SimpleNamespace(ok=True, reason="")), \
                 mock.patch.object(amend, "scan_target", lambda *_a, **_k: scan), \
                 mock.patch.object(version_scan, "scan_batch", self.mark_scan), \
@@ -164,7 +163,7 @@ class AmendRewriteMatchesMain(GitSandbox):
     def by_rust(self, repo: Path, side: Path, case: dict) -> dict:
         request = {**case, "repo": str(repo), "mark": MARK, "scratch": str(side / "scratch"),
                    "empty_hooks": str(side / "hooks"), "neutral": str(side / "neutral" / "dir")}
-        env = {**os.environ, **FIXED, "XDG_STATE_HOME": str(side / "state"), "DBUS_SESSION_BUS_ADDRESS": "disabled:"}
+        env = {**os.environ, "XDG_STATE_HOME": str(side / "state"), "DBUS_SESSION_BUS_ADDRESS": "disabled:"}
         done = subprocess.run([str(self.probe)], input=json.dumps(request) + "\n", capture_output=True, text=True,
                               env=env, timeout=300)
         self.assertEqual(done.returncode, 0, done.stderr)
