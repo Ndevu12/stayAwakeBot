@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use saw_platform::network::github::branch_protection::{read_classic, read_rules};
-use saw_platform::network::github::Fetch;
+use saw_platform::network::github::{Fetch, ReadCause};
 use saw_utils::data_value::Value;
 
 /// What protects a branch, and the status checks it requires before a change lands.
@@ -13,6 +13,8 @@ pub struct BranchProtection {
     pub by_classic: bool,
     pub by_ruleset: bool,
     pub required_checks: BTreeSet<String>,
+    /// Why part of the branch's settings could not be read, none when all were.
+    pub unread: Option<ReadCause>,
 }
 
 impl BranchProtection {
@@ -102,13 +104,13 @@ pub fn from_settings(classic: Option<&Value>, rules: Option<&Value>) -> BranchPr
         Ok(found) => checks.extend(found),
         Err(Malformed) => active.clear(),
     }
-    BranchProtection { by_classic: classic.is_some(), by_ruleset: !active.is_empty(), required_checks: checks }
+    BranchProtection { by_classic: classic.is_some(), by_ruleset: !active.is_empty(), required_checks: checks, unread: None }
 }
 
-/// Read and grade a branch's protection from GitHub. Takes the fetch, the owner, the repository,
-/// the branch and the token. Returns what protects it. Rules that could not be read count as none.
+/// Read and grade a branch's protection from GitHub, naming why a part of it could not be read.
 pub fn read(fetch: Fetch<'_>, owner: &str, repo: &str, branch: &str, token: Option<&str>) -> BranchProtection {
     let classic = read_classic(fetch, owner, repo, branch, token);
     let rules = read_rules(fetch, owner, repo, branch, token);
-    from_settings(classic.as_ref(), rules.as_ref())
+    let unread = [&classic, &rules].into_iter().find_map(|read| read.as_ref().err().map(|failure| failure.cause));
+    BranchProtection { unread, ..from_settings(classic.ok().flatten().as_ref(), rules.ok().flatten().as_ref()) }
 }

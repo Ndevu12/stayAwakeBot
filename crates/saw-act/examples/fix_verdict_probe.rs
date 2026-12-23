@@ -161,7 +161,7 @@ fn verdict(value: &Json) -> FixVerdict {
 
 fn preserved(kept: &Json) -> Preserved {
     Preserved { branch: text(&kept["branch"]), files: count(&kept["files"]), reason: text(&kept["reason"]), blocked: kept["blocked"].as_bool().unwrap_or(false),
-                withheld: count(&kept["withheld"]), unsaved: count(&kept["unsaved"]), unread: count(&kept["unread"]) }
+                withheld: count(&kept["withheld"]), unsaved: count(&kept["unsaved"]), unread: count(&kept["unread"]), ..Preserved::default() }
 }
 
 fn checkout_result(value: &Json) -> CheckoutResult {

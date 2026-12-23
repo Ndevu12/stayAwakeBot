@@ -9,7 +9,7 @@ use saw_git::working_tree::saved_branch::{
 use super::Confirms;
 use super::preserved::{BRANCH_PREFIX, MAX_SAVED_BYTES, MESSAGE, NO_IDENTITY, Preserved};
 use super::snapshot::{Checkout, Snapshot, capture};
-use super::staging::{drop_from_index, stage};
+use super::staging::{StagedOffDisk, drop_from_index, on_disk, stage};
 
 type Paths = BTreeSet<Vec<u8>>;
 
@@ -71,6 +71,7 @@ pub fn branch(
         &index,
         head.len(),
         &rewritten_list,
+        &StagedOffDisk::new(),
         confirms,
         MAX_SAVED_BYTES,
     );
@@ -173,7 +174,7 @@ pub fn preserve(
         .chain(left_off.iter().cloned())
         .collect();
     let mut snapshot = capture(checkout, remembered, &skip, confirms, limit)?;
-    let done = branch(
+    let mut done = branch(
         &snapshot,
         &named.condemned,
         &named.cleaned,
@@ -181,6 +182,7 @@ pub fn preserve(
         confirms,
         stamp,
     );
+    done.unsaved_staged = snapshot.unsaved.iter().filter(|path| !on_disk(checkout.repo, path)).count();
     snapshot.release();
     Ok(done)
 }

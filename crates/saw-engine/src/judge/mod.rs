@@ -26,7 +26,7 @@ pub use scope_gaps::{NOTHING_TO_READ, OUT_OF_TIME};
 /// What an examination of one subject found, before it is judged.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evidence {
-    pub target: String,
+    pub target: SurrogateText,
     pub source: Source,
     pub by_matcher: HashMap<String, Vec<Finding>>,
     pub matcher_order: Vec<String>,

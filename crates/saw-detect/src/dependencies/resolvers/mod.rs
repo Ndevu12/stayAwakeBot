@@ -22,11 +22,10 @@ pub use npm::{BundledPackages, NpmResolver};
 pub use nuget::NuGetResolver;
 pub use pubspec::PubResolver;
 pub use pypi::{PyPiResolver, normalized_pypi_name};
-pub use reading::{LockfileError, LockfileReader, MAX_LOCKFILE_BYTES, Pinned, ResolveError, read_whole};
+pub use reading::{LockfileError, LockfileReader, MAX_LOCKFILE_BYTES, Pinned, ResolveError, Resolved, read_whole};
 pub use rubygems::RubyGemsResolver;
 pub use unaudited::unaudited_ecosystems;
 
-use crate::dependencies::purl::ResolvedDependency;
 use crate::matchers::{FilePath, Target};
 
 /// One ecosystem's reader of the manifests and lockfiles in a scanned folder.
@@ -40,9 +39,8 @@ pub trait Resolver {
     /// List the file names that mark a project of the ecosystem. Returns the shell patterns.
     fn manifests(&self) -> &'static [&'static str];
 
-    /// Read the packages a folder's manifests and lockfiles pin. Takes the folder. Returns each
-    /// package with the file that names it, in file order, or the error main raises reading a file.
-    fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError>;
+    /// Read the packages a folder's manifests and lockfiles pin, and name the lockfiles that did not parse.
+    fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError>;
 
     /// List the packages each lockfile says a locked package ships inside its own tarball. Takes
     /// the folder. Returns, per lockfile in file order, its path and the packages it names, none
