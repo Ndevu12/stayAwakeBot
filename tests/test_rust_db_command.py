@@ -140,8 +140,8 @@ class DbCommandMatchesMain(ProbeCase):
                 break
             expected.append({key: result[key] for key in ("ecosystem", "count", "malicious", "vulnerabilities")} | {"error": None})
         written = [entry for entry in document["ecosystems"] if entry["error"] is None]
-        self.assertEqual(written, expected)
         error = document["error"]
+        self.assertEqual(written, expected if error is None else [])
         if error is None:
             self.assertEqual([document["verdict"], document["run"], len(written)], ["updated", None, len(document["ecosystems"])])
             self.assertEqual(document["snapshot"], json.loads((folder / "manifest.json").read_text())["snapshot"])
@@ -149,7 +149,8 @@ class DbCommandMatchesMain(ProbeCase):
             worded = f"saw db update: {error['message']}" if error["kind"] in ("ValueError", "UnicodeDecodeError") \
                 else f"saw db update failed: {error['kind']}: {error['message']}"
             self.assertEqual(text["stderr"], worded + "\n")
-            self.assertEqual(document["verdict"], "partly-updated" if written else "failed")
+            self.assertEqual(document["verdict"], "failed")
+            self.assertFalse(any((folder / "records").glob("*.jsonl")))
 
     def _status(self, argv: list, extra: dict = None) -> dict:
         variables = self._case_variables(extra or {})

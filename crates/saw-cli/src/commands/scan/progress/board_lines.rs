@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use saw_engine::scan::{ScanProgress, TargetScan};
 use saw_present::scan_output::target_line::{findings_detail, stopped_tag, verdict_tag};
 use saw_ui::live_output::SweepBoard;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// Shows each target on the board once it begins and once it finishes.
 pub struct BoardLines<'b> {
@@ -20,13 +21,14 @@ impl<'b> BoardLines<'b> {
 }
 
 impl ScanProgress for BoardLines<'_> {
-    fn target_started(&mut self, index: usize, shown: &str) {
-        self.names.insert(index, shown.to_string());
-        self.board.started(shown);
+    fn target_started(&mut self, index: usize, shown: &SurrogateText) {
+        let shown = shown.with_surrogates_replaced();
+        self.board.started(&shown);
+        self.names.insert(index, shown);
     }
 
     fn target_finished(&mut self, index: usize, scan: &TargetScan) {
-        let name = self.names.get(&index).cloned().unwrap_or_else(|| scan.result.target.clone());
+        let name = self.names.get(&index).cloned().unwrap_or_else(|| scan.result.target.with_surrogates_replaced());
         match &scan.stopped {
             Some(why) => self.board.finished(&name, &stopped_tag(), why),
             None => self.board.finished(&name, &verdict_tag(&scan.result), &findings_detail(&scan.result)),

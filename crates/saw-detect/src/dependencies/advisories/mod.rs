@@ -27,9 +27,9 @@ pub mod store;
 pub mod values;
 pub mod verification;
 
-pub use database::{EcosystemUpdate, update, update_ecosystem};
+pub use database::{EcosystemUpdate, StagedEcosystem, put_in_place, stage_ecosystem, update};
 pub use export_download::{ExportSource, OsvExports};
-pub use manifest_writing::{Manifest, ManifestEntry, snapshot_digest, write_manifest};
+pub use manifest_writing::{Manifest, ManifestEntry, snapshot_digest, staged_manifest};
 pub use corpus::{AdvisoryCorpus, BoundedAdvisory, CorpusBuilder, PackageKey};
 pub use loading::{CorpusReading, load_corpus};
 pub use lookups::Advisory;

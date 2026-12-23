@@ -30,6 +30,7 @@ use saw_detect::signatures::Signatures;
 use saw_git::waiting::is_git_directory;
 use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use batches::{PATHS_PER_BATCH, batches};
 pub use content_confirms::{ContentVerdict, WrittenAs};
@@ -88,7 +89,7 @@ enum Reading {
 
 impl LocalScan<'_> {
     /// Scan one target. Takes the target and the name it is shown by. Returns the judgement.
-    pub fn scan(&self, planned: &PlannedTarget, display: &str) -> Judgement {
+    pub fn scan(&self, planned: &PlannedTarget, display: &SurrogateText) -> Judgement {
         let stalls = StallMark::of(self.git.and_then(|access| access.pass));
         let reading = self.reading_of(planned);
         let target = self.target_of(planned, display, reading);
@@ -147,8 +148,8 @@ impl LocalScan<'_> {
     /// Build the reading of a target: its folder, narrowed to the files it names, read from the
     /// files HEAD holds for a reading that holds them. Takes the target, its name and where its
     /// files are read from. Returns the reading.
-    fn target_of(&self, planned: &PlannedTarget, display: &str, reading: Reading) -> LocalTarget<'_> {
-        let whole = Folder::new(planned.root.clone(), display.to_string(), planned.within.clone(), self.options).covered_by(self.planner.coverage_of(planned));
+    fn target_of(&self, planned: &PlannedTarget, display: &SurrogateText, reading: Reading) -> LocalTarget<'_> {
+        let whole = Folder::new(planned.root.clone(), display.clone(), planned.within.clone(), self.options).covered_by(self.planner.coverage_of(planned));
         let folder = match &planned.include_only {
             Some(names) => whole.narrowed_to(names.iter().map(|name| exact_name(name)).collect()),
             None => whole,
