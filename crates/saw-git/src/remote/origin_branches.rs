@@ -7,8 +7,8 @@ use saw_utils::program_text::decoded_text;
 
 use super::origin_address::{origin_address, origin_push_address};
 use super::PUSH_TIME_LIMIT;
-use super::push::borrowed;
 use crate::calls::{LS_REMOTE_HEADS, PUSH_DELETE};
+use crate::history::{Borrowed, GitRepo};
 use crate::{Git, Request};
 
 /// List the origin's branches whose names start with the prefix, sorted, or none when git could not.
@@ -29,7 +29,7 @@ pub fn origin_branches_starting(git: &Git, repo: &Path, prefix: &str) -> Option<
 /// Delete a branch on the origin, pushing from a repository saw owns. Tell whether git did.
 pub fn delete_origin_branch(git: &Git, scratch: &Scratch, repo: &Path, branch: &str) -> bool {
     let Some(url) = origin_push_address(git, repo) else { return false };
-    let Ok(borrowed) = borrowed(git, scratch, repo) else { return false };
+    let Ok(borrowed) = Borrowed::borrow(&GitRepo::new(repo, git, None), scratch, None, None) else { return false };
     let request = Request { timeout: PUSH_TIME_LIMIT, ..Request::new(Some(borrowed.path()), PUSH_DELETE.with(&[&url, branch])) };
     git.run(&request).is_ok_and(|done| done.succeeded())
 }
