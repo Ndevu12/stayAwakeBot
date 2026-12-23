@@ -14,6 +14,9 @@ saw db update -e npm -e pypi      # just these
 saw db status                     # fingerprint, age, per-ecosystem counts, integrity
 ```
 
+Updating some ecosystems keeps the others as they were saved. The age of the database is the age of
+its oldest ecosystem; `saw db update` refreshes them all.
+
 A database saved by an older saw can still report an advisory its publisher withdrew. A scan says
 so, and so does `saw db status`; `saw db update` rebuilds the database. MAL-2026-5187 is not
 reported from it, and every other known-malicious package in it still is.

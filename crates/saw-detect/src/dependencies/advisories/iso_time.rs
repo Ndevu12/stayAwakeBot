@@ -24,16 +24,18 @@ pub struct IsoTime {
 /// manifest's `generated_at` field and now. Returns the days, at least zero, or None when the
 /// field is false or not a time `fromisoformat` reads.
 pub fn age_days(generated_at: &Value, now: &Now) -> Option<i64> {
-    if !generated_at.is_truthy() {
+    let then = utc_microseconds_of(generated_at, now)?;
+    i64::try_from((now.utc_microseconds - then).div_euclid(MICROSECONDS_PER_DAY)).ok().map(|days| days.max(0))
+}
+
+/// Read a written time as microseconds since 1970 in UTC, one without an offset being local.
+pub fn utc_microseconds_of(written: &Value, now: &Now) -> Option<i128> {
+    if !written.is_truthy() {
         return None;
     }
-    let time = from_iso_format(&text_of(generated_at).code_points())?;
-    let then = i128::from(time.days) * MICROSECONDS_PER_DAY + i128::from(time.microseconds) - i128::from(time.offset_microseconds.unwrap_or(0));
-    let now = match time.offset_microseconds {
-        Some(_) => now.utc_microseconds,
-        None => now.utc_microseconds + i128::from(now.local_offset_seconds) * 1_000_000,
-    };
-    i64::try_from((now - then).div_euclid(MICROSECONDS_PER_DAY)).ok().map(|days| days.max(0))
+    let time = from_iso_format(&text_of(written).code_points())?;
+    let offset = time.offset_microseconds.map_or(i128::from(now.local_offset_seconds) * 1_000_000, i128::from);
+    Some(i128::from(time.days) * MICROSECONDS_PER_DAY + i128::from(time.microseconds) - offset)
 }
 
 /// Return the byte at a position as C reads its NUL-terminated string: zero past the end.
