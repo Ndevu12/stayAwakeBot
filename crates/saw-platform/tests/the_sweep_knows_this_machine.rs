@@ -21,7 +21,9 @@ fn a_mac_names_itself_by_its_hardware_identity() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_folder_on_a_macs_own_disk_shows_its_locks_to_every_process() {
+    use saw_platform::sandbox::Isolated;
     use saw_platform::sandbox::scratch::disk_runs::locks_are_seen;
-    let held = saw_platform::sandbox::write::hold(&std::env::temp_dir()).unwrap();
+    let isolated = Isolated::new("sweep-locks-seen").expect("sandbox");
+    let held = saw_platform::sandbox::write::hold(isolated.root()).unwrap();
     assert_eq!(locks_are_seen(&held), Some(true), "{:?} on a local disk: {:?}", held.file_system_name(), held.is_on_a_local_disk());
 }
