@@ -8,7 +8,7 @@ use saw_utils::characters::is_space;
 use saw_utils::patterns::{Pattern, PatternError};
 use saw_utils::program_text::decoded_text;
 
-use crate::calls::REMOTE_ORIGIN_URL;
+use crate::calls::{REMOTE_ORIGIN_URL, SYMBOLIC_REF_ORIGIN_HEAD};
 use crate::{Git, Request};
 
 static GITHUB_ADDRESS: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$"));
@@ -31,4 +31,11 @@ pub fn origin_url(git: &Git, repo: &Path) -> Option<String> {
 /// such remote or git could not say.
 pub fn origin_slug(git: &Git, repo: &Path) -> Option<String> {
     slug_from_url(&origin_url(git, repo)?)
+}
+
+/// Name the origin's default branch, `main` when the origin names none.
+pub fn default_branch(git: &Git, repo: &Path) -> String {
+    let done = git.run(&Request::new(Some(repo), SYMBOLIC_REF_ORIGIN_HEAD.call())).ok().filter(Finished::succeeded);
+    let named = done.map(|done| decoded_text(&done.stdout).trim_matches(is_space).to_string()).unwrap_or_default();
+    named.strip_prefix("refs/remotes/origin/").filter(|branch| !branch.is_empty()).unwrap_or("main").to_string()
 }
