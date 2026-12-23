@@ -102,6 +102,8 @@ reader, not the mechanism or the weakness it closed.
 - Under governed git, a repository's settings no longer start a program when two filters' names differ only in letter
   case, when a submodule's folder name begins with a line break, or when they include a file through a path that leads
   each process to its own folder.
+- `saw scan` no longer calls a repository clean without reading all of it when git cannot list the files it holds, for
+  example when its index is damaged; the result is not verified.
 - On the Rust build, `saw guard check -f` and `saw guard drift` fail and say so when a gate could not be compared with
   the latest release, and `saw guard drift` no longer closes its issue then. `saw audit -f` fails when your git
   credential file could not be read.
@@ -130,6 +132,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
 - `saw fix` on the Rust build saves your uncommitted work, and `saw fix amend` keeps each commit's author and finds your
   signing key, when your environment names an author or a committer.
+- `saw fix --branch` on the Rust build works for a branch with a very long name, and `saw discard --branch` finds the fix
+  branch it made.
 - `saw fix amend` on the Rust build keeps each commit's author exactly as recorded, also a name in another encoding, an empty name
   and a very old date, and saves your uncommitted work under your name when it is not UTF-8.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
