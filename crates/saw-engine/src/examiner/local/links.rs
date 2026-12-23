@@ -26,7 +26,7 @@ impl LocalTarget<'_> {
             None => Vec::new(),
         };
         let met = if self.names_one_file { self.named_links() } else { self.walked_links() };
-        let links = met.into_iter().map(|link| on_disk(root, link)).collect();
+        let links = met.into_iter().map(|link| on_disk(root, link)).chain(self.links_in_git()).collect();
         Links::OnDisk { root: path_text(&real_path(root)), runs_from, links }
     }
 

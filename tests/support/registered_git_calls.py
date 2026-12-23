@@ -267,6 +267,8 @@ REBUILD_ONLY = {
          "--find-object=0123456789abcdef0123456789abcdef01234567", "--exclude=refs/remotes/origin/HEAD", "--exclude=refs/remotes/origin/notes",
          "--exclude=refs/remotes/origin/notes/*", "--exclude=refs/remotes/origin/replace/*", "--glob=refs/remotes/origin/*",
          "--branches", "--full-history", "--"],
+        ["-c", "log.showRoot=true", "log", "-n100000", "--format=%H", "--diff-merges=separate", "--raw", "-z", "--no-abbrev",
+         "--find-object=0123456789abcdef0123456789abcdef01234567", "--full-history", "--stdin"],
         ["-c", "log.showRoot=true", "log", "-n1", "--format=%H", "--diff-merges=separate", "--find-object=0123456789abcdef0123456789abcdef01234567", "--stdin"],
         ["rev-list", "--objects", "--no-object-names", "--stdin"],
         ["for-each-ref", "--format=%(refname) %(objectname)", "--", "refs/heads/"],
@@ -281,6 +283,7 @@ REBUILD_ONLY = {
         ["rev-list", "--count", "--stdin"],
         ["rev-list", "--objects", "--count", "--stdin"],
         ["hash-object", "-w", "--no-filters", "--stdin"],
+        ["update-index", "--skip-worktree", "-z", "--stdin"],
     ],
     "SAW_OWNED": [
         ["index-pack", "objects/pack/copy.pack"],

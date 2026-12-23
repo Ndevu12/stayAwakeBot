@@ -90,6 +90,17 @@ impl Coverage {
         answer.tracks(relative) || (listed != INSTALLED_PACKAGES && !answer.is_ignored(relative))
     }
 
+    /// List every name git tracks in the folder, none where git gave no answer.
+    pub fn tracked_names(&self) -> &[Vec<u8>] {
+        self.answer.as_ref().map_or(&[], |answer| &answer.tracked_names)
+    }
+
+    /// Tell whether a file git tracks is read, by its path relative to the root: every folder above it is, and the file.
+    pub fn reads_tracked(&self, relative: &Path) -> bool {
+        let read = |folder: &Path| folder.file_name().and_then(|name| name.to_str()).is_none_or(|name| self.folder(folder, name) == FolderReading::Read);
+        relative.ancestors().skip(1).all(read) && self.reads_file(relative)
+    }
+
     /// List the folder names a reader of committed content leaves out: the config's own, else none.
     pub fn committed_left_out(options: &ScanOptions) -> BTreeSet<String> {
         if options.exclude_dirs_named { options.exclude_dirs.clone() } else { BTreeSet::new() }

@@ -1,5 +1,6 @@
 //! What a local `saw fix` is given: the engine's scan and planner, git, and the fix built and judged for each repository.
 
+use saw_model::fix_report::discarded::DiscardOutcome;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -316,11 +317,11 @@ impl FixServices for LocalFix<'_, '_> {
         Ok(Some(self.prepared(repo, base, Destination::NoOrigin, ask, spin)))
     }
 
-    fn discard_branch(&self, repo: &Path) -> Result<String, String> {
+    fn discard_branch(&self, repo: &Path) -> Result<DiscardOutcome, String> {
         Ok(branch_outcome(self.parts.git, self.parts.scratch, repo, &self.run.home))
     }
 
-    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String> {
+    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<DiscardOutcome, String> {
         pull_request_outcome(self.parts.git, repo, &self.run.home, token)
     }
 }

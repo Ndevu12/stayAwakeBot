@@ -13,8 +13,8 @@ subcommands sweep repositories exactly like [`saw scan`](scan.md) — local by d
 ## `saw guard check`
 
 Read-only. For each repository: is a worm gate present, is the SAW Guard pin a SHA rather than a tag, is
-it behind the latest release, is it configured so a finding reaches someone and so the scanning job
-holds no write access it does not need, and — for a remote repository — does branch protection or
+it behind the latest release, does it run on pull requests or pushes, is it configured so a finding reaches
+someone and so the scanning job holds no write access it does not need, and — for a remote repository — does branch protection or
 a ruleset actually **require** its check. A gate that is not required is decoration.
 
 A gate reports when it comments, raises an alert, or keeps the evidence. One that does none of those
@@ -27,7 +27,8 @@ reported as unknown, never as clean.
 Where a repository references the action more than once, `check` answers for an occurrence that can
 actually run on a change — its workflow triggers on a pull request or a push, its job waits on no
 other job, and its job is not switched off — and among those it reports the **worst**-configured one,
-so a decorative gate cannot answer for a live one.
+so a decorative gate cannot answer for a live one. Every other occurrence has its pin compared too: one
+that is unpinned or outdated is named and fails `check --fail`, and `drift` keeps its issue open for an outdated one.
 
 ```text
 saw guard check [TARGETS...] [-p PATH] [-c FILE] [-r] [--user U] [--org O]
@@ -39,7 +40,7 @@ saw guard check [TARGETS...] [-p PATH] [-c FILE] [-r] [--user U] [--org O]
 | `TARGETS...` / `-p` / `-c` / `-r` / `--user` / `--org` / `-j` / `--no-stream` | As for [`saw scan`](scan.md). |
 | `--repo OWNER/NAME` | Shorthand for a single remote repository. |
 | `-b`, `--branch` | Branch whose protection must require the gate (default: `main`). |
-| `-f`, `--fail` | Fail the run when any repository's gate is absent, unpinned, stale, or not required, or could not be read in full or compared with the latest release. |
+| `-f`, `--fail` | Fail the run when any repository's gate is absent, unpinned, stale, never run on a pull request or push, or not required, or could not be read in full or compared with the latest release. |
 
 ## `saw guard setup`
 

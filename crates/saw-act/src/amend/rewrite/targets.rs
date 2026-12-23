@@ -5,14 +5,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use saw_git::merge::Unread;
+use saw_git::working_tree::left_out::marked_as_left_out;
 use saw_git::write::amend::is_dirty;
 use saw_model::fix_report::amend_outcome::AmendOutcome;
 use saw_model::fix_report::cause::Cause;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::Found;
+use super::copies::{held_nothing_else, split_by_confirmed, was_there_before};
 use super::plan_state::{At, CleanStep, Plan, RepairFor};
-use crate::amend::history::{add_file_findings, code_loader_repair, committed_scan, naming_unread, repair_checks, stored_entry};
+use crate::amend::history::{add_file_findings, code_loader_repair, committed_scan, every_copy, naming_unread, repair_checks, stored_entry};
 use crate::amend::plan::{Scheduled, add_version_carriers, carrying_commits, confirmed_deliveries, content_targets, foreign_history, foreign_targets, former_paths, predates_content_targets, register_purge};
 use crate::fix::FolderScan;
 use crate::remediation::delivery::{UNRESOLVED, add_first_carriers, brought_by_each, confirmed_for_removal, sweep_merges};
@@ -28,7 +30,7 @@ pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, scan: &FolderScan, plan: &mut Plan<
     }
     found.merges_left_unchecked = scan.merges_left_unchecked.clone();
     let mut scan = scan.clone();
-    if is_dirty(run.git, run.scratch, run.repo) {
+    if folder_differs_from_head(at) {
         match committed_scan(at.objects, run.repo, run.committed) {
             Some(committed) if !committed.error_besides_unchecked_merges() => add_file_findings(&mut scan, &committed),
             _ => return Some(plan.refuse(display, Cause::ScanDidNotFinish, "")),
@@ -66,6 +68,12 @@ pub fn plan_targets<'a>(at: &At<'_, 'a, '_>, scan: &FolderScan, plan: &mut Plan<
     brought_by_each(at.objects, &commits, &mut plan.brought);
     plan.scan_findings = scan.findings;
     None
+}
+
+/// Tell whether the folder may hold something else than HEAD records: changes, or files left out of it.
+fn folder_differs_from_head(at: &At<'_, '_, '_>) -> bool {
+    let run = at.run;
+    marked_as_left_out(run.git, run.repo).is_none_or(|marked| !marked.is_empty()) || is_dirty(run.git, run.scratch, run.repo)
 }
 
 /// List each path's holders.
@@ -148,12 +156,21 @@ fn taken_out_whole(at: &At<'_, '_, '_>, scan: &FolderScan, plan: &mut Plan<'_>) 
                 Foreign::Varied | Foreign::Skipped => return Ok(None),
             }
             let elsewhere = match at.objects.blob_paths(&entry.oid) {
-                Err(_) => return Ok(Some(plan.refuse(display, Cause::HistoryUnreadable, &format!("every copy of {}", path.with_surrogates_replaced())))),
+                Err(_) => return Ok(Some(plan.refuse(display, Cause::HistoryUnreadable, &every_copy(&path)))),
                 Ok(None) => return Ok(Some(plan.refuse(display, Cause::HistoryTooLargeToEnumerate, &path.with_surrogates_replaced()))),
                 Ok(Some(elsewhere)) => elsewhere,
             };
-            for former in elsewhere {
-                if plan.removals.blobs.contains_key(&former) || plan.varied.contains(&former) || plan.clean.contains_key(&former) || plan.swept.contains(&former) {
+            let Some(content) = at.objects.blob_bytes(&entry.oid) else { return Err(Unread(every_copy(&path))) };
+            let (malware, others) = split_by_confirmed(at, &content, &path, elsewhere);
+            let kept = was_there_before(at, &entry.oid, &malware, &others)?;
+            if kept {
+                plan.shared_contents.entry(entry.oid.clone()).or_default().extend(malware.iter().cloned());
+            }
+            for former in malware.into_iter().chain(others.into_iter().filter(|_| !kept)) {
+                if plan.removals.blobs.contains_key(&former) || plan.varied.contains(&former) || plan.clean.contains_key(&former) {
+                    continue;
+                }
+                if plan.swept.contains(&former) && !(kept && held_nothing_else(at, &former, &entry.oid)?) {
                     continue;
                 }
                 if let Foreign::Refused(cause, detail) = take_foreign(at, plan, &former, &entry.oid, false)? {
@@ -205,7 +222,7 @@ fn followed_names<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>) -> Option<AmendO
                 continue;
             }
             let Some(content) = at.objects.blob_bytes(&oid) else {
-                naming_unread::<()>(&mut plan.unread, || Err(Unread(format!("every copy of {}", former.with_surrogates_replaced()))));
+                naming_unread::<()>(&mut plan.unread, || Err(Unread(every_copy(&former))));
                 break;
             };
             if at.run.placing.judge.confirms(&content, &former.with_surrogates_replaced(), false).is_none() {

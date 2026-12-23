@@ -13,7 +13,8 @@ use saw_utils::program_text::split_lines;
 use saw_utils::read_error::ReadErrorKind;
 use saw_utils::yaml::{self, YamlError};
 
-use super::refs::{find_saw_guard, SawGuardRef};
+use super::jobs::never_triggers_on_a_change;
+use super::refs::{find_saw_guard, refs_in_workflow, SawGuardRef};
 use super::value_text::{is_text, stripped_text};
 
 static RUNS_SAW: LazyLock<Result<Pattern, PatternError>> =
@@ -87,4 +88,18 @@ pub fn find_worm_gate(workflows: &BTreeMap<SurrogateText, String>, read_action: 
         }
     }
     Ok(None)
+}
+
+/// Tell whether every workflow that runs the scanner starts on neither a pull request nor a push.
+pub fn scans_no_change(workflows: &BTreeMap<SurrogateText, String>, read_action: ActionReader<'_>) -> Result<bool, String> {
+    for (path, text) in workflows {
+        let Ok(document) = yaml::load(text) else { continue };
+        if document.as_map().is_none() || never_triggers_on_a_change(&document) {
+            continue;
+        }
+        if !refs_in_workflow(path, &document).is_empty() || other_gate_in(path, &document, read_action)?.is_some() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }

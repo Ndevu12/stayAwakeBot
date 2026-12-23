@@ -86,20 +86,26 @@ impl OpenScan<'_> {
     }
 }
 
+pub const CHECK_DID_NOT_FINISH: &str = "the check could not finish";
+
+/// Build the git a check runs in a sandbox, with saw's empty hooks folder and a neutral folder in
+/// the sandbox's scratch.
+pub fn checking_git(sandbox: &Sandbox) -> std::io::Result<Git> {
+    let scratch = sandbox.scratch();
+    let neutral = scratch.new_dir("git neutral", None)?.join("dir");
+    std::fs::create_dir_all(&neutral)?;
+    let folders = Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral };
+    Ok(Git::new(folders, sandbox.env().os_variables().clone()))
+}
+
 /// Run `work` with one run's checking made from its request and needs.
 pub fn with_checking(request: &PrepareRequest<'_>, needs: &PrepareNeeds<'_>, work: impl FnOnce(&Checking<'_>) -> Answer) -> Answer {
     let sandbox = Sandbox::new(needs.environment.clone());
     let scratch = sandbox.scratch();
-    let folders = scratch.new_dir("git neutral", None).and_then(|neutral| {
-        let neutral = neutral.join("dir");
-        std::fs::create_dir_all(&neutral)?;
-        Ok(Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral })
-    });
     let stores = sandbox.stores();
-    let Ok(folders) = folders else {
-        return (vec![saw_model::documents::govern::GovernField::Reason("the check could not finish".into())], super::INCOMPLETE);
+    let Ok(git) = checking_git(&sandbox) else {
+        return (vec![saw_model::documents::govern::GovernField::Reason(CHECK_DID_NOT_FINISH.into())], super::INCOMPLETE);
     };
-    let git = Git::new(folders, sandbox.env().os_variables().clone());
     let records_folder = stores.records_folder();
     let records = Records::new(&records_folder, &git);
     let status = StatusRecords { records: &records, folder: stores.govern_status() };

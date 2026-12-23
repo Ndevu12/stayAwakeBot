@@ -4,10 +4,19 @@
 use std::collections::BTreeSet;
 use std::path::Component;
 
+use saw_detect::matchers::FilePath;
 use saw_detect::signatures::Signatures;
 use saw_utils::data_value::Value;
+use saw_utils::safe_text::plain;
 
+use crate::examiner::local::HeldInGit;
 use crate::planner::PlannedTarget;
+
+/// The most names one note lists.
+const MOST_NAMES_LISTED: usize = 5;
+
+/// The most characters a note shows of one name.
+const NAME_LENGTH: usize = 200;
 
 /// The folder names the workflow matcher keys on in its code, beside the signatures' own.
 const ANCHORS_IN_CODE: [&str; 2] = [".github", "workflows"];
@@ -60,4 +69,23 @@ pub fn notes_for(planned: &PlannedTarget, pruned: &BTreeSet<String>) -> Vec<Stri
         .flatten()
         .filter(|note| !note.is_empty())
         .collect()
+}
+
+/// Say which files were read from git and which file has the place of each on disk. None when there are none.
+pub fn read_from_git(held: &HeldInGit<'_>) -> Option<String> {
+    let read: Vec<(&FilePath, &FilePath)> = held.names().iter().zip(held.shown_instead()).filter(|(name, _)| !held.unread().contains(name)).collect();
+    if read.is_empty() && held.behind_the_disk().is_empty() {
+        return None;
+    }
+    let shown = |name: &FilePath| format!("`{}`", plain(name.exact(), NAME_LENGTH));
+    let hidden = read.iter().map(|(name, instead)| format!("{} (your folder has {} there)", shown(name), shown(instead)));
+    let every: Vec<String> = hidden.chain(held.behind_the_disk().iter().map(|name| format!("{} (your folder has other text there)", shown(name)))).collect();
+    let more = if every.len() > MOST_NAMES_LISTED { format!(" and {} more", every.len() - MOST_NAMES_LISTED) } else { String::new() };
+    let listed = &every[..every.len().min(MOST_NAMES_LISTED)];
+    Some(format!("This disk takes two names in your repository for one, so these files were checked as git holds them: {}{more}.", listed.join(", ")))
+}
+
+/// List each file whose place on disk another one has that could not be read from git either.
+pub fn not_read_from_git(held: &HeldInGit<'_>) -> Vec<String> {
+    held.unread().iter().map(|name| format!("{}: another file has its place on this disk, and git gave no single version of it", plain(name.exact(), NAME_LENGTH))).collect()
 }

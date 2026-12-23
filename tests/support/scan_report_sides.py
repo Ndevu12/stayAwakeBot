@@ -33,12 +33,12 @@ class BothSides:
     `kept_home` and `probe`."""
 
     def both(self, *argv: str, extra: dict = None, prepare=None, relabel: bool = True, any_order: bool = False,
-             normalise=None, answers: list = None) -> dict:
+             normalise=None, answers: list = None, parts: tuple = None) -> dict:
         """Run main's `saw scan` and the Rust one on a fresh output folder each, and require the same streams,
         exit status and files. Takes the arguments, the case's variables, what to put in the output folder first,
         whether to relabel main's Markdown, whether target lines may come in any order, what rewrites each
-        side's standard error before the sides are compared, and the answers each request to GitHub gets. Returns
-        main's run."""
+        side's standard error before the sides are compared, the answers each request to GitHub gets, and which
+        parts of a run to compare, all of them when none is named. Returns main's run."""
         from tests.test_rust_advisory_database import with_the_kits_icon
         from tests.test_rust_scan_output_files import _labelled
         sides = {}
@@ -68,7 +68,7 @@ class BothSides:
                 for name, entry in found.items():
                     if name.endswith(".md") and entry[0] != "link":
                         entry[1] = _labelled(entry[1])
-        self.assertEqual(sides["rust"], sides["main"])
+        self.assertEqual(*({part: side[part] for part in parts or side} for side in (sides["rust"], sides["main"])))
         return sides["main"]
 
     def _mains_answered(self, argv: list, variables: dict, answers) -> dict:

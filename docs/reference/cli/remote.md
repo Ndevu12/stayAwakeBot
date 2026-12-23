@@ -16,3 +16,7 @@ Targets resolve by this ladder, first match wins:
 2. **configured** `targets.github.users` / `orgs`;
 3. **your own repositories** — the authenticated user's owned repositories (private included), or a
    GitHub App installation's repositories.
+
+When GitHub refuses a list of repositories or ends it early, saw acts on the ones it was given, and
+the run fails and says so. Check the names you gave, your connection and your sign-in, then run it
+again.

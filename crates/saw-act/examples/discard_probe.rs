@@ -21,7 +21,7 @@ fn answer(value: &Value) -> Value {
     };
     let heads: Option<Vec<String>> = value["heads"].as_array().map(|heads| heads.iter().map(|head| head.as_str().unwrap().to_string()).collect());
     let result = close_fix_pull_requests(&fetch, value["slug"].as_str().unwrap(), heads.as_deref(), value["token"].as_str());
-    json!({"requests": sent.into_inner(), "result": result})
+    json!({"requests": sent.into_inner(), "result": result.line})
 }
 
 fn main() {

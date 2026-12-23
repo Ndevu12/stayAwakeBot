@@ -6,11 +6,12 @@ use std::path::{Component, Path, PathBuf};
 use saw_git::tracked_content::TrackedContent;
 use saw_platform::files::path_of_bytes;
 
-/// The tracked files under a left-out folder name, every folder holding one, every untracked entry
-/// git ignores, and whether a commit holds every file.
+/// Every name git tracks, the tracked files under a left-out folder name, every folder holding one, every
+/// untracked entry git ignores, and whether a commit holds every file.
 #[derive(Debug, Default)]
 pub(super) struct GitAnswer {
     all_committed: bool,
+    pub(super) tracked_names: Vec<Vec<u8>>,
     tracked_files: HashSet<PathBuf>,
     tracked_folders: HashSet<PathBuf>,
     ignored: HashSet<PathBuf>,
@@ -28,6 +29,7 @@ impl GitAnswer {
             answer.tracked_files.insert(path);
         }
         answer.ignored = held.ignored.iter().filter_map(|name| path_of_bytes(name.strip_suffix(b"/").unwrap_or(name))).collect();
+        answer.tracked_names = held.tracked;
         answer
     }
 

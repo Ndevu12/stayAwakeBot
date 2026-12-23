@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 
 use saw_domains::host::models::{ids_of, WORM_GATE_UNCHECKED_ID};
-use saw_domains::host::remote::check_branch_protection;
+use saw_domains::host::remote::{check_branch_protection, read_error};
 use saw_platform::network::{NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 
@@ -97,4 +97,13 @@ fn a_protection_refused_to_the_sign_in_is_unknown_and_not_absent() {
     };
     let issues = check_branch_protection(Some("octo/repo"), Some(TOKEN), "main", &without_the_plan);
     assert_eq!(ids_of(&issues), ["branch-unprotected"]);
+}
+
+#[test]
+fn a_read_error_shows_a_repository_name_without_control_characters() {
+    for cause in ["unauthorized", "rate_limited", "forbidden", "network", "not_found"] {
+        let said = read_error("acme/a\u{1b}[31m\u{7}\u{202e}b", cause, Some(3));
+        assert!(said.contains("acme/a [31m  b") && !said.contains(['\u{1b}', '\u{7}', '\u{202e}']), "{said:?}");
+        assert!(read_error("acme/app.js", cause, None).contains("acme/app.js"));
+    }
 }

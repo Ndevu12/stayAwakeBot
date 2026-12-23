@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 
 use saw_git::history::GitRepo;
 use saw_git::history::reads::ObjectReads;
+use saw_git::working_tree::left_out::LeftOut;
 use saw_git::working_tree::saved_branch::{PrivateIndex, store_blob};
-use saw_platform::files::{Follow, path_of_bytes, read_regular};
+use saw_platform::files::{Follow, passes_through_a_link, path_of_bytes, read_regular};
 
 use super::Confirms;
 use super::snapshot::Checkout;
@@ -26,9 +27,9 @@ fn on_disk_at(repo: &Path, path: &[u8]) -> Option<PathBuf> {
     path_of_bytes(path).map(|relative| repo.join(relative))
 }
 
-/// Tell whether a path is still there to be saved.
+/// Tell whether a path is still there to be saved. What a link in place of a folder leads to is not.
 pub fn on_disk(repo: &Path, path: &[u8]) -> bool {
-    on_disk_at(repo, path).is_some_and(|at| fs::symlink_metadata(at).is_ok())
+    path_of_bytes(path).is_some_and(|relative| !passes_through_a_link(repo, &relative) && fs::symlink_metadata(repo.join(relative)).is_ok())
 }
 
 /// Give the mode git records for a file and the bytes it stores, None for what is not a regular file or a link, is larger than the limit, or cannot be read.
@@ -87,11 +88,8 @@ fn set_in_batches(index: &PrivateIndex<'_>, lines: &[Vec<u8>]) -> bool {
     })
 }
 
-/// The staged versions of files a sparse checkout leaves out: each path's mode and object.
-pub type StagedOffDisk = BTreeMap<Vec<u8>, (Vec<u8>, Vec<u8>)>;
-
 /// Tell for each staged version saw could read whether its bytes confirm.
-fn judged(checkout: &Checkout<'_>, versions: &StagedOffDisk, confirms: Option<Confirms<'_>>, limit: u64) -> BTreeMap<Vec<u8>, bool> {
+fn judged(checkout: &Checkout<'_>, versions: &LeftOut, confirms: Option<Confirms<'_>>, limit: u64) -> BTreeMap<Vec<u8>, bool> {
     let (mut verdicts, mut paths_of) = (BTreeMap::new(), BTreeMap::<String, Vec<(&Vec<u8>, bool)>>::new());
     for (path, (mode, object)) in versions {
         if mode == SUBMODULE_MODE {
@@ -115,7 +113,7 @@ pub fn stage(
     index: &PrivateIndex<'_>,
     head_length: usize,
     paths: &[Vec<u8>],
-    off_disk: &StagedOffDisk,
+    off_disk: &LeftOut,
     confirms: Option<Confirms<'_>>,
     limit: u64,
 ) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
@@ -135,7 +133,7 @@ pub fn stage(
             refused.push(path.clone());
             continue;
         };
-        if fs::symlink_metadata(&target).is_err() {
+        if !on_disk(checkout.repo, path) {
             lines.push(index_line(b"0", &zero, path));
             continue;
         }

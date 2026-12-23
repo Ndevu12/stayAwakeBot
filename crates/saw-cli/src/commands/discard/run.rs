@@ -60,7 +60,7 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let run = session.local_run(&policy, false);
     eprintln!("Security discard — {}", saw_utils::local_time::iso_text(&needs.now));
     eprintln!();
-    let outcomes = if remote {
+    let discarded = if remote {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);
         let sign_in = github_sign_in(needs.environment, &transport, needs.now);
@@ -75,10 +75,12 @@ fn discarded(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     for reason in session.release() {
         eprintln!("saw: left behind {reason}");
     }
-    if outcomes.is_empty() {
+    let (count, unfinished) = (discarded.outcomes.len(), discarded.unfinished());
+    if count == 0 {
         eprintln!("No repositories to discard.");
     } else {
-        eprintln!("\nProcessed {} repositor{}.", outcomes.len(), if outcomes.len() == 1 { "y" } else { "ies" });
+        let left = if unfinished > 0 { format!("; {unfinished} not finished") } else { String::new() };
+        eprintln!("\nProcessed {count} repositor{}{left}.", if count == 1 { "y" } else { "ies" });
     }
-    Ok(0)
+    Ok(if discarded.complete { 0 } else { REFUSED })
 }
