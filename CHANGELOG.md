@@ -105,10 +105,14 @@ reader, not the mechanism or the weakness it closed.
 - `saw guard check` on the Rust build shows when the saw version a gate pins is outdated or is not a release number.
 - `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
   place. What a link in your repository leads to stays, and a package cache left for that reason is named.
+- `saw discard --branch` on the Rust build keeps a branch that holds commits of yours, also one named like saw's own, and names it
+  with the command that deletes it. saw's fix branches are deleted as before.
 - `saw fix` on the Rust build names a committed payload, lockfile, installed package or old copy it finds behind a link in
   your checkout, and does not call the checkout clean while a committed payload can be read through one. It names a
   payload it removes because a link led to it, and takes out a broken link you chose to remove.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
+- `saw fix` on the Rust build prepares its fix on your default branch when that branch's name holds a slash, such as
+  `release/2.0`, and when you run it in a linked worktree.
 - `saw fix` on the Rust build cleans a payload your repository commits under `dist/`, `build/` or `node_modules/`, and no
   longer calls a branch that holds one clean.
 - `saw fix` on the Rust build no longer calls a branch clean when your `exclude_dirs` setting leaves a folder out, and names the folder. A partial fix says which of the files with a payload its branch removes.
@@ -136,6 +140,8 @@ reader, not the mechanism or the weakness it closed.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
 - A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
   longer as `clean`.
+- On the Rust build, `saw scan` names a lockfile that cannot be read, such as one with a merge conflict left in it, and tells you
+  to create it again. It no longer asks you to commit a lockfile that is already there.
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds
   the same repository there: a folder link changed while saw checks a command no longer makes git act
   on another repository and start its programs. Just before git starts, saw asks git again where the

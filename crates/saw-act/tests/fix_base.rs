@@ -5,7 +5,8 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use saw_act::fix::{default_branch, ref_exists};
+use saw_act::fix::ref_exists;
+use saw_git::origin::default_branch;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -39,6 +40,20 @@ fn a_clone_builds_on_the_branch_its_origin_names() {
     run(&git, &isolated.folder(".").unwrap(), &["clone", "-q", &origin.display().to_string(), &clone.display().to_string()]);
     assert_eq!(default_branch(&git, &clone), "trunk");
     assert!(ref_exists(&git, &clone, "origin/trunk"));
+}
+
+#[test]
+fn a_default_branch_keeps_its_whole_name_in_a_clone_and_in_a_linked_worktree() {
+    let isolated = Isolated::new("fix-base-slash").unwrap();
+    let git = git_in(&isolated);
+    let origin = committed_repo(&isolated, &git, "origin", "release/2.0");
+    run(&git, &origin, &["branch", "2.0"]);
+    let (clone, linked) = (isolated.folder("clone").unwrap(), isolated.root().join("linked"));
+    run(&git, &isolated.folder(".").unwrap(), &["clone", "-q", &origin.display().to_string(), &clone.display().to_string()]);
+    run(&git, &clone, &["worktree", "add", "-q", "-b", "aside", &linked.display().to_string()]);
+    for repo in [&clone, &linked] {
+        assert_eq!(default_branch(&git, repo), "release/2.0", "{}", repo.display());
+    }
 }
 
 #[test]
