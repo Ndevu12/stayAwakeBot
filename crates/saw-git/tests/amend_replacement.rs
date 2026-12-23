@@ -154,7 +154,7 @@ fn moved_and_put_back(isolated: &Isolated, git: &Git, repo: &Path, (old, new): (
 }
 
 #[test]
-fn a_file_marked_as_left_out_stays_marked_when_your_change_to_it_is_kept() {
+fn a_file_left_out_stays_so_when_your_change_to_it_is_kept_and_one_on_disk_is_shown() {
     let isolated = Isolated::new("amend-left-out-kept").unwrap();
     let git = sandboxed_git(&isolated);
     let (repo, first, second) = two_commits_left_out(&isolated, &git, &["--cone"]);
@@ -173,7 +173,7 @@ fn a_file_marked_as_left_out_stays_marked_when_your_change_to_it_is_kept() {
     must(&git, &repo, &["update-index", "--skip-worktree", "near.txt"]);
     fs::write(repo.join("near.txt"), "my own\n").unwrap();
     let marked = seen();
-    assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "near.txt"), "S near.txt");
+    assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "near.txt"), "H near.txt");
     assert_eq!(seen(), marked);
     assert_eq!(fs::read_to_string(repo.join("near.txt")).unwrap(), "my own\n");
 }

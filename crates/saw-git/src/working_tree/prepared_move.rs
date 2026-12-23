@@ -97,7 +97,8 @@ impl<'a> PreparedMove<'a> {
             };
             let (mode, id) = entry.as_ref().map_or((b"0".as_slice(), zero.as_slice()), |(mode, id)| (mode.as_slice(), id.as_slice()));
             feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
-            if entry.is_some() && self.held_before.marked.contains(path) {
+            let own_file_stays = self.restore.is_none() && self.keep.contains(path) && !self.held_before.left_out.contains(path);
+            if entry.is_some() && self.held_before.marked.contains(path) && !own_file_stays {
                 marked_again.push(path);
             }
         }
