@@ -57,6 +57,21 @@ fn the_origins_fix_branches_are_listed_and_one_is_deleted_over_ssh() {
 }
 
 #[test]
+fn an_origin_your_own_settings_shorten_is_listed_and_deleted_on_where_it_leads() {
+    let isolated = Isolated::new("origin-branches-short-address").unwrap();
+    let git = git_in(&isolated);
+    let origin = repo_with_branches(&isolated, &git, "origin", &["security/auto-clean", "security/auto-clean-main"]);
+    let repo = checkout_with_ssh_origin(&isolated, &git, &origin);
+    make(&git, &repo, &["remote", "set-url", "origin", "here:origin"]);
+    assert_eq!(origin_branches_starting(&git, &repo, "security/auto-clean"), None);
+    let folder = origin.parent().unwrap().display().to_string();
+    make(&git, &repo, &["config", "--global", &format!("url.ssh://example.invalid{folder}/.insteadOf"), "here:"]);
+    assert_eq!(origin_branches_starting(&git, &repo, "security/auto-clean").map(|listed| listed.len()), Some(2));
+    assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, "security/auto-clean"));
+    assert_eq!(make(&git, &origin, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main\nsecurity/auto-clean-main");
+}
+
+#[test]
 fn a_deletion_goes_to_the_address_the_origin_pushes_to() {
     let isolated = Isolated::new("origin-branches-push-address").unwrap();
     let git = git_in(&isolated);

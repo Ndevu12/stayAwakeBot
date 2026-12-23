@@ -116,6 +116,19 @@ fn your_own_ssh_name_for_github_names_the_repository_there() {
     }
 }
 
+#[test]
+fn an_address_your_own_git_settings_shorten_names_the_github_repository_it_stands_for() {
+    let settings = "[url \"https://github.com/\"]\n\tinsteadOf = gh:\n[url \"git@github.com-work:\"]\n\tinsteadOf = work:\n[url \"https://mirror.example/\"]\n\tinsteadOf = lab:\n\tinsteadOf = https://github.com/\n";
+    for (at, (origin, found)) in [("gh:acme/app", true), ("work:acme/app.git", true), ("https://github.com/acme/app", true), ("lab:acme/app", false), ("other:acme/app", false)].into_iter().enumerate() {
+        let (home, repo) = repository_with_fix_branches(&format!("discard-short-address-{at}"));
+        std::fs::create_dir_all(home.dir.join(".ssh")).unwrap();
+        std::fs::write(home.dir.join(".ssh/config"), "Host github.com-work\n  HostName github.com\n").unwrap();
+        std::fs::write(home.dir.join(".gitconfig"), settings).unwrap();
+        home.real(&repo, &["remote", "add", "origin", origin]);
+        assert_eq!(origin_slug(&home_git(&home), &repo).as_deref(), found.then_some("acme/app"), "{origin}");
+    }
+}
+
 const TOKEN: &str = "fake-token-for-tests";
 
 /// GitHub's answers to the sign-in check before pull requests are closed.

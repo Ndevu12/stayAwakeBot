@@ -6,9 +6,9 @@ use saw_platform::programs::Finished;
 use saw_utils::characters::is_space;
 use saw_utils::program_text::decoded_text;
 
-use crate::calls::REMOTE_ORIGIN_URL;
+use crate::calls::{REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR};
 use crate::remote::{host_and_path, host_behind, transport_of};
-use crate::{Git, Request};
+use crate::{Call, Git, Request};
 
 /// GitHub's host. Its subdomains are GitHub's too.
 const GITHUB: &str = "github.com";
@@ -49,14 +49,19 @@ fn is_plain_name(text: &str) -> bool {
 
 /// Read the address of a checkout's `origin` remote, none when it has none or git could not say.
 pub fn origin_url(git: &Git, repo: &Path) -> Option<String> {
-    let request = Request::new(Some(repo), REMOTE_ORIGIN_URL.call());
-    let done = git.run(&request).ok().filter(Finished::succeeded)?;
+    address_read(git, repo, REMOTE_ORIGIN_URL.call())
+}
+
+fn address_read(git: &Git, repo: &Path, call: Call) -> Option<String> {
+    let done = git.run(&Request::new(Some(repo), call)).ok().filter(Finished::succeeded)?;
     Some(decoded_text(&done.stdout).trim_matches(is_space).to_string()).filter(|url| !url.is_empty())
 }
 
 /// Name the GitHub repository the `origin` remote of a checkout points at, none when it has no
 /// such remote or git could not say.
 pub fn origin_slug(git: &Git, repo: &Path) -> Option<String> {
-    let url = origin_url(git, repo)?;
-    slug_from_url(&url).or_else(|| slug_by_ssh_name(git, &url))
+    slug_from_url(&origin_url(git, repo)?).or_else(|| {
+        let url = address_read(git, repo, REMOTE_ORIGIN_URL_OF_THE_OPERATOR.call())?;
+        slug_from_url(&url).or_else(|| slug_by_ssh_name(git, &url))
+    })
 }

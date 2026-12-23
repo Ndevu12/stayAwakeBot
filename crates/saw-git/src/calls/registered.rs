@@ -147,6 +147,10 @@ registered! {
     CONFIG_FILE_LIST = untrusted("config", &[Fixed("--no-includes"), Fixed("--list"), Fixed("-z")]).reading_a_settings_file().reading_settings();
     /// Read the address of the remote named `origin`.
     REMOTE_ORIGIN_URL = untrusted("remote", &[Fixed("get-url"), Fixed("origin")]);
+    /// Read the address the operator's own git settings give the remote named `origin`.
+    REMOTE_ORIGIN_URL_OF_THE_OPERATOR = untrusted("remote", &[Fixed("get-url"), Fixed("--"), Fixed("origin")]).reading_settings();
+    /// Read the address the operator's own git settings give pushes to the remote named `origin`.
+    REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR = untrusted("remote", &[Fixed("get-url"), Fixed("--push"), Fixed("--"), Fixed("origin")]).reading_settings();
     /// List the paths the index names.
     LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
     /// Fail unless the index tracks the paths given.
