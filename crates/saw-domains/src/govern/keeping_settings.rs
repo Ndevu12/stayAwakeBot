@@ -61,7 +61,7 @@ pub fn forget(environment: &Environment, repository: &Path) -> bool {
 /// kept exactly it.
 pub fn kept_before(environment: &Environment, folder: &Path) -> Option<Fingerprint> {
     let found = fingerprint_of(environment, folder).ok().flatten()?;
-    (!found.has_nothing_to_keep() && is_kept(environment, &found)).then_some(found)
+    (!found.is_empty() && is_kept(environment, &found)).then_some(found)
 }
 
 /// Record the settings a folder has after saw wrote a checked update into it, when the operator
@@ -72,7 +72,7 @@ pub fn keep_after_a_governed_change(environment: &Environment, folder: &Path, be
     if after.repository != before.repository || after.digest() == before.digest() {
         return false;
     }
-    if after.has_nothing_to_keep() { forget(environment, &before.repository) } else { keep(environment, &after) }
+    if after.is_empty() { forget(environment, &before.repository) } else { keep(environment, &after) }
 }
 
 /// Read both tables of the record, empty without a record saw reads, none without saw's empty

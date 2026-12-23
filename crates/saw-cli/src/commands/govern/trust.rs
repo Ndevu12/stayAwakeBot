@@ -47,7 +47,7 @@ pub fn run(parsed: &Parsed) -> ExitCode {
     if parsed.flag("forget") {
         return said_and(&said::forgotten(&folder, forget(&environment, &found.repository)), CLEAN);
     }
-    if found.has_nothing_to_keep() {
+    if found.is_empty() {
         return said_and(&said::nothing_to_keep(&folder), CLEAN);
     }
     if is_kept(&environment, &found) {

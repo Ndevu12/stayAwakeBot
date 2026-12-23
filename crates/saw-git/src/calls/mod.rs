@@ -39,8 +39,6 @@ pub enum Word {
 pub enum Settings {
     /// saw's own settings, given before the call's words.
     Hardened,
-    /// saw's own settings, given before the call's words, with the operator's settings files read too.
-    HardenedWithOperatorSettings,
     /// The settings the repository and the operator hold, for a call that reads them.
     ReadsSettings,
     /// The operator's settings with those the operator's environment gives.
@@ -89,10 +87,6 @@ impl Shape {
 
     const fn reading_settings(self) -> Shape {
         Shape { settings: Settings::ReadsSettings, ..self }
-    }
-
-    const fn with_operator_settings(self) -> Shape {
-        Shape { settings: Settings::HardenedWithOperatorSettings, ..self }
     }
 
     const fn under_operator_environment(self) -> Shape {

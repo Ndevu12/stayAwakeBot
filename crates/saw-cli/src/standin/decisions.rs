@@ -6,17 +6,14 @@ use std::ffi::OsString;
 use std::io::{self, BufRead, IsTerminal};
 use std::path::Path;
 
-use saw_git::folder_guard::RunWith;
-use saw_platform::programs::attached::waited_in;
+use saw_platform::programs::attached::waited;
 use saw_present::standin_messages::{left_unchanged_until_answered, left_unchanged_until_decided, run_as_typed_question, why_not_brought_in};
 
 use super::editor_questions::{Asked, Question, RUN_AS_TYPED};
-use super::local_destinations::run_as_typed_with;
 use super::questions_folder::QuestionsFolder;
 use super::saw::Saw;
 
 const NOT_RUN: i32 = 127;
-const GIT: &str = "git";
 
 /// What the user decided about an update saw could not check.
 enum Decision {
@@ -38,7 +35,7 @@ pub fn output_is_terminal() -> bool {
 /// leave the folder unchanged. Gives the exit code.
 pub fn run_or_leave(tool: &str, args: &[String], reason: &str, checked: bool, real: &Path, saw: &dyn Saw, folder: &Path) -> i32 {
     match decide(tool, args, reason, checked) {
-        Decision::RunAsTyped => run_then_scan(tool, real, saw, args, folder),
+        Decision::RunAsTyped => run_then_scan(real, saw, args, folder),
         Decision::LeaveUnchanged => {
             eprintln!("{}", left_unchanged_until_decided(tool));
             2
@@ -53,7 +50,7 @@ pub fn run_or_leave_in_person(tool: &str, args: &[String], reason: &str, real: &
     if attended() {
         eprint!("{}", run_as_typed_question(&said, &typed(tool, args), false));
         if matches!(read_answer().to_lowercase().as_str(), "y" | "yes") {
-            return run_then_scan(tool, real, saw, args, folder);
+            return run_then_scan(real, saw, args, folder);
         }
     } else {
         eprintln!("{said}");
@@ -85,14 +82,11 @@ fn decide(tool: &str, args: &[String], reason: &str, checked: bool) -> Decision 
     }
 }
 
-/// Run the command as typed with the real program, git reaching only the repositories on this machine
-/// it may, then scan the folder it changed or created. Gives the real program's exit code.
-fn run_then_scan(tool: &str, real: &Path, saw: &dyn Saw, args: &[String], folder: &Path) -> i32 {
-    let run_with = if tool == GIT { run_as_typed_with(real, args, saw) } else { RunWith::default() };
-    let given: Vec<OsString> = run_with.arguments.iter().chain(args).map(OsString::from).collect();
-    let set: Vec<(String, OsString)> = run_with.environment.iter().map(|(name, value)| (name.clone(), OsString::from(value))).collect();
-    let here = env::current_dir().unwrap_or_else(|_| Path::new(".").to_path_buf());
-    let code = waited_in(real, &given, &here, &[], &set).ok().flatten().unwrap_or(NOT_RUN);
+/// Run the command as typed with the real program, then scan the folder it changed or created.
+/// Gives the real program's exit code.
+fn run_then_scan(real: &Path, saw: &dyn Saw, args: &[String], folder: &Path) -> i32 {
+    let given: Vec<OsString> = args.iter().map(OsString::from).collect();
+    let code = waited(real, &given, &[]).ok().flatten().unwrap_or(NOT_RUN);
     saw.scan(folder);
     code
 }

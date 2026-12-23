@@ -29,14 +29,12 @@ const HOOKS_FOLDER: &str = "hooks";
 const HOOK: &str = "hook";
 const HOOK_LINK: &str = "hook-link";
 const REACHED: &str = "reached";
-const PROMISOR: &str = "promisor";
 const REACHED_PARTS: usize = 3;
 const RUN: [&str; 3] = [SETTING, HOOK, HOOK_LINK];
 const COMPACT_KEEPING_NON_ASCII: Style = Style { indent: None, compact_separators: true, ensure_ascii: false };
 
 /// The programs one repository's own settings start, as sorted entries: `["setting", scope, key,
-/// value]`, `["promisor", scope, key, value]`, `["hooks", folder]`, `["hook", name, sha256]` and the
-/// files around them.
+/// value]`, `["hooks", folder]`, `["hook", name, sha256]` and the files around them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fingerprint {
     /// The repository's common git directory, every link resolved: the key it is kept under.
@@ -55,16 +53,6 @@ impl Fingerprint {
         !self.entries.iter().any(|entry| own_part(entry).first().is_some_and(|tag| RUN.contains(&tag.as_str())))
     }
 
-    /// Tell whether the repository fetches objects it lacks from a remote its own settings name.
-    pub fn fetches_missing_objects(&self) -> bool {
-        self.entries.iter().any(|entry| own_part(entry).first().is_some_and(|tag| tag == PROMISOR))
-    }
-
-    /// Tell whether nothing is there to keep: no program, and no remote it fetches objects it lacks from.
-    pub fn has_nothing_to_keep(&self) -> bool {
-        self.is_empty() && !self.fetches_missing_objects()
-    }
-
     /// Give the sha256, in hex, of the entries written as compact JSON.
     pub fn digest(&self) -> String {
         hex(&Sha256::digest(to_string(&self.entries, COMPACT_KEEPING_NON_ASCII).unwrap_or_default().as_bytes()))
@@ -77,7 +65,7 @@ impl Fingerprint {
         for entry in &self.entries {
             let part = own_part(entry);
             let name = match part.first().map(String::as_str) {
-                Some(SETTING | PROMISOR) => part.get(2).cloned(),
+                Some(SETTING) => part.get(2).cloned(),
                 Some(HOOK | HOOK_LINK) => part.get(1).map(|name| format!("the {name} hook")),
                 _ => None,
             };

@@ -22,7 +22,7 @@ const FAKE_SAW: &str = "#!/bin/sh\n\
     if [ \"$2\" = apply ]; then for a in \"$@\"; do printf '[%s]' \"$a\"; done >> \"$APPLY_LOG\";\n\
     if [ -f \"$APPLY_ANSWER\" ]; then cat \"$APPLY_ANSWER\"; exit \"$(cat \"$APPLY_EXIT\")\"; fi; echo '{\"applied\":true}'; exit 0; fi\n\
     exit 1\n";
-const FAKE_GIT: &str = "#!/bin/sh\nfor word in \"$@\"; do if [ \"$word\" = pull ]; then echo \"$@\" >> \"$REAL_LOG\"; break; fi; done\n";
+const FAKE_GIT: &str = "#!/bin/sh\nif [ \"$1\" = pull ]; then echo \"$@\" >> \"$REAL_LOG\"; fi\n";
 
 pub type Responder = Box<dyn FnOnce(&Path, &Value) + Send>;
 
@@ -120,12 +120,7 @@ impl Editor {
     }
 
     pub fn real_ran(&self) -> bool {
-        self.real_runs().contains("pull")
-    }
-
-    /// Give each command line the real git ran a pull with, one to a line.
-    pub fn real_runs(&self) -> String {
-        fs::read_to_string(self.dir.join("real.log")).unwrap_or_default()
+        fs::read_to_string(self.dir.join("real.log")).is_ok_and(|log| log.contains("pull"))
     }
 
     pub fn scanned(&self) -> bool {

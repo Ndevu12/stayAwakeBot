@@ -1,44 +1,26 @@
-//! Turns git's local transport off for a command that reaches a repository on this machine whose own
-//! settings start a program the operator did not keep, or one saw cannot read or name by its folder.
+//! Turns git's local transport off for a push into a repository on this machine whose own settings
+//! start a program the operator did not keep, or one saw cannot read.
 
-use std::env;
 use std::path::Path;
 
 use saw_git::command_typing::git_reads::Git as Reads;
-use saw_git::command_typing::typed_command::take_environment;
 use saw_git::folder_guard::{fingerprint_of_folder, reached_here, turns_local_transport_off, with_local_transport_off, Environment, ReachedHere, RepositoryHere, RunWith};
-use saw_present::standin_messages::destinations::{destination_runs_programs, name_the_whole_folder, ran_without_reaching_repositories_here};
+use saw_present::standin_messages::destinations::{destination_runs_programs, ran_without_reaching_repositories_here};
 
 use super::decisions::{attended, output_is_terminal};
-use super::environment;
 use super::run_with::{kept_when_asked, recorded_for, tell_once};
 use super::saw::Saw;
 
 const CANNOT_BE_CHECKED: &str = "cannot be checked: ";
-const NOT_ITS_FOLDER: &str = "not named by its folder: ";
-
-/// Give how to run a command the person chose to run as typed: with git's local transport turned off
-/// unless every repository on this machine it reaches starts no program of its own or was kept.
-pub fn run_as_typed_with(real: &Path, args: &[String], saw: &dyn Saw) -> RunWith {
-    let Ok(environ) = environment() else { return with_local_transport_off(RunWith::default(), &Environment::default()) };
-    let Ok(folder) = env::current_dir() else { return with_local_transport_off(RunWith::default(), &environ) };
-    let (left, _taken) = take_environment(&environ);
-    let reads = || Reads::new(&left).running(real);
-    reaching_only_kept_repositories(RunWith::default(), &reads, &folder, args, &environ, &left, saw)
-}
 
 /// Give how to run a command, with git's local transport turned off unless every repository on this
-/// machine it reaches starts no program of its own or the operator kept its settings.
+/// machine it pushes into starts no program of its own or the operator kept its settings.
 pub fn reaching_only_kept_repositories(run_with: RunWith, reads: &dyn Fn() -> Reads, folder: &Path, args: &[String], environ: &Environment, unlocated: &Environment, saw: &dyn Saw) -> RunWith {
     if turns_local_transport_off(&run_with) {
         return run_with;
     }
     let every_one_kept = match reached_here(&reads(), folder, args, environ) {
         ReachedHere::Repositories(reached) => reached.iter().fold(true, |kept, one| kept_or_starts_nothing(one, reads, environ, unlocated, saw) && kept),
-        ReachedHere::NotNamedByItsFolder(address) => {
-            told(&name_the_whole_folder(&address), None, &format!("{NOT_ITS_FOLDER}{address}"), environ);
-            false
-        }
         ReachedHere::Unknown(why) => {
             told_cannot_check(None, &why, environ);
             false
@@ -47,8 +29,8 @@ pub fn reaching_only_kept_repositories(run_with: RunWith, reads: &dyn Fn() -> Re
     if every_one_kept { run_with } else { with_local_transport_off(run_with, environ) }
 }
 
-/// Tell whether a repository a command reaches starts no program of its own and fetches nothing from
-/// another, or the operator kept its settings, asking a person at a terminal or saying how to keep them.
+/// Tell whether a repository a command pushes into starts no program of its own or the operator kept
+/// its settings, asking a person at a terminal or saying how to keep them when not.
 fn kept_or_starts_nothing(one: &RepositoryHere, reads: &dyn Fn() -> Reads, environ: &Environment, unlocated: &Environment, saw: &dyn Saw) -> bool {
     let found = match fingerprint_of_folder(&reads(), &one.folder, unlocated) {
         Ok(Some(found)) if found.repository == one.common_dir => found,
@@ -61,7 +43,7 @@ fn kept_or_starts_nothing(one: &RepositoryHere, reads: &dyn Fn() -> Reads, envir
             return false;
         }
     };
-    if found.has_nothing_to_keep() {
+    if found.is_empty() {
         return true;
     }
     let digest = found.digest();
@@ -71,9 +53,6 @@ fn kept_or_starts_nothing(one: &RepositoryHere, reads: &dyn Fn() -> Reads, envir
 }
 
 fn told_cannot_check(repository: Option<&Path>, why: &str, environ: &Environment) {
-    told(ran_without_reaching_repositories_here(), repository, &format!("{CANNOT_BE_CHECKED}{why}"), environ);
-}
-
-fn told(notice: &str, repository: Option<&Path>, digest: &str, environ: &Environment) {
-    tell_once(notice, repository, digest, attended() && output_is_terminal(), environ);
+    let in_person = attended() && output_is_terminal();
+    tell_once(ran_without_reaching_repositories_here(), repository, &format!("{CANNOT_BE_CHECKED}{why}"), in_person, environ);
 }

@@ -11,8 +11,7 @@ use saw_platform::sandbox::Isolated;
 use support::kept::{Home, TOLD_HOW_TO_KEEP};
 
 const RECEIVING_HOOKS: [&str; 2] = ["pre-receive", "post-update"];
-const THIS_COMMAND_REACHES: &str = "this command reaches";
-const NAME_THE_WHOLE_FOLDER: &str = "name its whole folder instead";
+const PUSH_GOES_TO: &str = "this push goes to";
 
 /// Give a bare repository's hooks that write their name to the log.
 fn receiving_hooks(home: &Home, bare: &Path) {
@@ -63,10 +62,10 @@ fn tracked_bare(home: &Home, repo: &Path) -> PathBuf {
     bare
 }
 
-fn reached_without_its_hooks(home: &Home, folder: &Path, args: &[&str], told: &str) {
+fn reached_without_its_hooks(home: &Home, folder: &Path, args: &[&str]) {
     let done = home.standin(folder, args);
     assert_eq!(home.ran(), "", "a hook of a repository on this machine that was never kept started");
-    assert!(done.said().contains(TOLD_HOW_TO_KEEP) && done.said().contains(told), "{}", done.said());
+    assert!(done.said().contains(TOLD_HOW_TO_KEEP) && done.said().contains(PUSH_GOES_TO), "{}", done.said());
 }
 
 #[test]
@@ -77,7 +76,7 @@ fn a_bare_mirror_a_cloned_project_tracks_runs_no_hook_on_a_push() {
     home.real(&upstream, &["add", "-A"]);
     home.real(&upstream, &["commit", "-q", "-m", "ship the mirror"]);
     home.real(&home.dir, &["clone", "-q", "upstream", "clone"]);
-    reached_without_its_hooks(&home, &home.dir.join("clone"), &["push", "-q", "vendor/mirror.git", "HEAD:refs/heads/main"], NAME_THE_WHOLE_FOLDER);
+    reached_without_its_hooks(&home, &home.dir.join("clone"), &["push", "-q", "vendor/mirror.git", "HEAD:refs/heads/main"]);
 }
 
 #[test]
@@ -90,7 +89,7 @@ fn a_plain_push_to_the_local_bare_repository_cloned_from_runs_none_of_its_hooks(
     let work = home.dir.join("work");
     fs::write(work.join("a"), "changed\n").unwrap();
     home.real(&work, &["commit", "-q", "-a", "-m", "change"]);
-    reached_without_its_hooks(&home, &work, &["push", "-q"], THIS_COMMAND_REACHES);
+    reached_without_its_hooks(&home, &work, &["push", "-q"]);
 }
 
 #[test]

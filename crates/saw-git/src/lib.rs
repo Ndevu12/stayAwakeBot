@@ -262,7 +262,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if let Some(repo) = request.repo {
         leading_args.extend([OsString::from("-C"), repo.as_os_str().to_os_string()]);
     }
-    if matches!(shape.settings(), Settings::Hardened | Settings::HardenedWithOperatorSettings) {
+    if shape.settings() == Settings::Hardened {
         leading_args.extend(contexts::config_prefix(context, &folders.empty_hooks));
     }
     leading_args.extend(request.command_location_options.iter().map(OsString::from));
@@ -287,7 +287,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
         }
         None => args.extend(text_words),
     }
-    let scopes = matches!(shape.settings(), Settings::ReadsSettings | Settings::HardenedWithOperatorSettings).then_some(true);
+    let scopes = (shape.settings() == Settings::ReadsSettings).then_some(true);
     let neutral = request.repo.is_none().then_some(folders.neutral.as_path());
     let mut env = contexts::child_env(context, inherited, request.env, request.operator_repository_variables, scopes, neutral);
     if shape.settings() == Settings::OperatorEnvironment {
