@@ -41,14 +41,36 @@ pub fn checked_url(url: &str) -> Option<&str> {
 
 /// Split an address into the host git would reach and the path there, none for a folder or an address git reads no host from.
 pub fn host_and_path(url: &str) -> Option<(&str, &str)> {
-    let (authority, path) = match (transport_of(url)?, url.split_once("://").filter(|(scheme, _)| is_scheme(scheme))) {
+    let (authority, path) = authority_and_path(url)?;
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+    Some((host.split_once(':').map_or(host, |(name, _port)| name), path))
+}
+
+/// Who git signs in as, the name it gives ssh, the port and the path there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SshPlace<'u> {
+    pub user: Option<&'u str>,
+    pub name: &'u str,
+    pub port: Option<&'u str>,
+    pub path: &'u str,
+}
+
+/// Read what git asks ssh for from an address it reaches over SSH, none for any other address.
+pub fn ssh_place(url: &str) -> Option<SshPlace<'_>> {
+    let (authority, path) = authority_and_path(url).filter(|_| transport_of(url) == Some("ssh"))?;
+    let (user, host) = authority.rsplit_once('@').map_or((None, authority), |(user, host)| (Some(user), host));
+    let (name, port) = host.split_once(':').map_or((host, None), |(name, port)| (name, Some(port)));
+    Some(SshPlace { user, name, port, path })
+}
+
+/// Split an address into the part that names the host and the path there.
+fn authority_and_path(url: &str) -> Option<(&str, &str)> {
+    Some(match (transport_of(url)?, url.split_once("://").filter(|(scheme, _)| is_scheme(scheme))) {
         ("file", _) => return None,
         ("https" | "http", Some((_, rest))) => rest.split_at_checked(rest.find(['/', '?', '#'])?)?,
         (_, Some((_, rest))) => rest.split_at_checked(rest.find('/')?).filter(|(authority, _)| !authority.contains(['%', '[']))?,
         (_, None) => url.split_once(':').filter(|(authority, _)| !authority.contains('['))?,
-    };
-    let host = authority.rsplit('@').next().unwrap_or(authority);
-    Some((host.split_once(':').map_or(host, |(name, _port)| name), path))
+    })
 }
 
 /// Tell whether text is a scheme's name: a letter, then letters, digits, `+`, `.` or `-`.

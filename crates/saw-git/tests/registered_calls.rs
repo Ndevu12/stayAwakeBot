@@ -72,7 +72,7 @@ fn a_call_that_takes_paths_ends_its_words_with_a_double_dash() {
 fn only_a_settings_read_runs_without_saws_own_settings() {
     for shape in ALL.iter().filter(|shape| matches!(shape.settings(), Settings::ReadsSettings | Settings::OperatorEnvironment)) {
         let written = filled(shape).arguments().unwrap().all();
-        let reads_settings = shape.subcommand() == "config" || written.iter().any(|word| word == "--git-path");
+        let reads_settings = shape.subcommand() == "config" || written.starts_with(&["remote".to_string(), "get-url".to_string()]) || written.iter().any(|word| word == "--git-path");
         assert!(reads_settings, "{written:?}");
         let operator = shape.settings() == Settings::OperatorEnvironment;
         assert_eq!(operator, shape.context() == Context::OperatorConfig, "{written:?}");

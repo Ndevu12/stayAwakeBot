@@ -195,6 +195,10 @@ reader, not the mechanism or the weakness it closed.
   GitHub's own reason, and asks you to sign in again when your sign-in was refused.
 - `saw fix`, `saw fix amend` and `saw discard` on the Rust build act on GitHub when your origin's address leads there, and no
   longer when a folder or another host only has `github.com` in its path. An SSH address with a port now works too.
+- `saw fix`, `saw fix amend` and `saw discard` on the Rust build work in a clone whose origin uses a short name of your own
+  for GitHub: one from your SSH settings, such as `git@github.com-work:acme/app.git`, or one from your git settings, such as
+  `gh:acme/app`. A name from SSH settings with a `Match` or `Include` line still counts as no GitHub origin, as ssh
+  can run a command while it reads one.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
 - `saw fix` on the Rust build no longer deletes the files a sparse checkout leaves out on the branch it saves your
   uncommitted work to. A merge in progress is saved with its changes to those files.
