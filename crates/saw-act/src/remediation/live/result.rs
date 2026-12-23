@@ -14,6 +14,8 @@ pub struct LiveResult {
     pub absent: Vec<SurrogateText>,
     pub unread: Vec<SurrogateText>,
     pub refused: Vec<SurrogateText>,
+    /// The removed files a removed link led to, which `removed` lists too.
+    pub led_to: Vec<SurrogateText>,
 }
 
 impl LiveResult {
@@ -38,6 +40,10 @@ impl LiveResult {
 pub struct CheckoutResult {
     pub confirmed: usize,
     pub left_alone: Vec<SurrogateText>,
+    /// The committed payloads still read at their path through a linked folder.
+    pub behind_a_link: Vec<SurrogateText>,
+    /// The links that lead to committed paths whose files could not be judged there.
+    pub unjudged_links: Vec<SurrogateText>,
     pub report: Option<Report>,
     pub removed: LiveResult,
     pub kept: Preserved,
@@ -50,6 +56,7 @@ pub struct CheckoutResult {
     pub settings_left: Vec<String>,
     pub copies_removed: Vec<String>,
     pub copies_left: Vec<String>,
+    pub copies_behind_a_link: Vec<SurrogateText>,
 }
 
 impl CheckoutResult {
@@ -65,13 +72,14 @@ impl CheckoutResult {
 
     /// Name what the installed-tree pass could not remove.
     pub fn not_removed(&self) -> Vec<SurrogateText> {
-        self.report.iter().flat_map(|report| &report.not_removed).map(|path| os_text(path.as_os_str())).collect()
+        let named = |report: &Report| report.not_removed.iter().map(|path| os_text(path.as_os_str())).chain(report.behind_a_link.clone()).collect::<Vec<_>>();
+        self.report.iter().flat_map(named).collect()
     }
 
     /// Name the confirmed paths still in the checkout, staged ones among them.
     pub fn still_in(&self) -> Vec<SurrogateText> {
         let mut found: Vec<SurrogateText> = Vec::new();
-        for path in self.left_alone.iter().chain(&self.removed.refused).chain(&self.staged) {
+        for path in self.left_alone.iter().chain(&self.removed.refused).chain(&self.staged).chain(&self.behind_a_link) {
             if !found.contains(path) {
                 found.push(path.clone());
             }
@@ -81,6 +89,6 @@ impl CheckoutResult {
 
     /// Tell whether the checkout can be called clean.
     pub fn complete(&self) -> bool {
-        !self.unread() && self.still_in().is_empty() && self.failure.is_empty() && !self.kept.blocked && self.not_removed().is_empty()
+        !self.unread() && self.still_in().is_empty() && self.failure.is_empty() && !self.kept.blocked && self.not_removed().is_empty() && self.unjudged_links.is_empty()
     }
 }

@@ -9,7 +9,7 @@ use crate::attributes::regular_file;
 use crate::calls::LS_FILES_STAGE;
 use crate::governed::listings::{IndexEntries, index_entries};
 use crate::governed::written::{hex_sha256, native};
-use crate::governed::{output_of, small_text};
+use crate::governed::{output_of, small_utf8_text};
 use crate::{Git, Request};
 
 pub const ABSENT: &str = "absent";
@@ -44,7 +44,7 @@ fn state_in_the_folder(top: &Path, rel: &[u8]) -> Option<String> {
 
 /// Say why the folder no longer matches the recorded check, None for a folder that does.
 pub(super) fn changed_since_the_check(git: &Git, result: &Written) -> Option<&'static str> {
-    if small_text(&result.git_dir.join("HEAD")).trim() != result.head_before.trim() {
+    if small_utf8_text(&result.git_dir.join("HEAD")).is_none_or(|now| now.trim() != result.head_before.trim()) {
         return Some(CHANGED_SINCE);
     }
     if result.files.iter().any(|(rel, _, _)| state_in_the_folder(&result.top, rel).as_ref() != result.before.get(rel)) {

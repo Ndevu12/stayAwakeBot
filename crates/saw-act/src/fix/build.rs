@@ -14,6 +14,7 @@ use super::arrival_questions::Asking;
 use super::arrivals_beside::{ArrivalsAt, arrivals_beside};
 use super::arrivals_taken_out::{TakingOut, take_out_arrivals};
 use super::build_parts::{Applied, BuiltFix, CheckoutSeen, Stopped, removable};
+use super::checkout_files::stored_name;
 use super::checkout_grade::checkout_of;
 use super::dependency_chooser::{DependencyChooser, manifest_changes};
 use super::engine_reads::{EngineReads, FolderScan};
@@ -24,7 +25,7 @@ use super::operator_checkout::clean_operator_checkout;
 use super::verdict::BaseState;
 use crate::remediation::changes::{Applying, GitignoreMarkers, is_auto_fixable, plan, remove_residual};
 use crate::remediation::git_settings::SettingsTaker;
-use crate::remediation::kept_copies::{ProvenCopies, remove_rollback_store};
+use crate::remediation::kept_copies::ProvenCopies;
 use crate::remediation::installed::{lockfile_stays, remove_lockfiles_of};
 use crate::remediation::oracle::ContentJudge;
 use crate::remediation::live::{CheckoutChoices, StoredContent};
@@ -84,7 +85,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         if remove_lockfiles {
             lockfiles.extend(remove_lockfiles_of(&root, parts.keep).unwrap_or_default());
         }
-        applied.extend(lockfiles.iter().filter_map(|path| relative(&root, path)).map(|path| Applied::new("remove", &path, "")));
+        applied.extend(lockfiles.iter().filter_map(|path| stored_name(&root, path)).map(|path| Applied::new("remove", &path, "")));
     }
     let arrivals = arrivals_beside(&ArrivalsAt { git, repo, baseref, fix_branch: &wt.branch, environment: parts.environment, resolver: parts.resolver }, &checkout.cleared, &findings, &stored);
     let mut removed: Vec<SurrogateText> = checkout.cleared.clone();
@@ -93,7 +94,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
             removed.push(path);
         }
     }
-    let mut seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, ..CheckoutSeen::default() };
+    let mut seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, left_out: scan.left_out.clone(), ..CheckoutSeen::default() };
     let stopped = |text: &str, seen: &CheckoutSeen| Stopped { state: BaseState::Aborted, text: text.to_string(), base: base.to_string(), checkout: seen.clone() };
     let mut manual_reviews: BTreeMap<SurrogateText, Manual> = BTreeMap::new();
     let mut computed = Vec::new();
@@ -115,7 +116,6 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
                 applied.extend(residual.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
             }
         }
-        remove_rollback_store(&root);
         if !applied.is_empty() {
             let lines: Vec<String> = applied.iter().map(|change| format!("- {}: {}", change.action, change.path.with_surrogates_replaced())).collect();
             if !wt.commit(&format!("security: auto-remediate worm indicators\n\n{}", lines.join("\n"))) {
@@ -145,7 +145,9 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         if scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges() {
             return Err(stopped("ABORTED — scan did not finish", &seen));
         }
-        let text = if seen.arrivals.undecided() {
+        let text = if !seen.left_out.is_empty() {
+            format!("'{base}' has no confirmed finding in the folders scanned")
+        } else if seen.arrivals.undecided() {
             format!("'{base}' has no confirmed finding left")
         } else if seen.state == super::verdict::Checkout::Clean {
             format!("'{base}' already clean — nothing to fix")
@@ -155,8 +157,4 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         return Err(Stopped { state: BaseState::NothingToFix, text, base: base.to_string(), checkout: seen });
     }
     Ok(BuiltFix { base: base.to_string(), branch: wt.branch.clone(), applied, computed, suspicious, findings, advisories: scan.advisories.clone(), manual, signed: wt.signed, checkout: seen })
-}
-
-fn relative(root: &Path, path: &Path) -> Option<SurrogateText> {
-    path.strip_prefix(root).ok().map(|rel| SurrogateText::from(rel.to_string_lossy().replace('\\', "/")))
 }

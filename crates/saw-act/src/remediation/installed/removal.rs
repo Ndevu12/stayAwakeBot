@@ -5,9 +5,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use saw_detect::dependencies::installed::layout::installed_trees;
-use saw_platform::files::{is_safe_write_target, path_of_text};
+use saw_detect::dependencies::installed::layout::{INSTALLED_DIR, installed_trees, links_beside_installed_trees};
+use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text};
 use saw_platform::files::presence::is_link;
+use saw_platform::sandbox::paths::real_path_or_as_written;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -106,10 +107,37 @@ pub fn derived_paths(root: &Path, unreadable: &mut Vec<PathBuf>, keep: &[Surroga
     found
 }
 
+/// List what a run would clear were it not behind a link: a linked lockfile `clears` picks, and what a linked folder outside the root holds at its top.
+pub fn installed_behind_links(root: &Path, lockfiles: &[&str], clears: &dyn Fn(&Path) -> bool, keep: &[SurrogateText]) -> Vec<PathBuf> {
+    let (tool, held) = ONLY_THESE_INSIDE;
+    let mut found = Vec::new();
+    let lockfile_at = |path: &Path| lockfiles.iter().any(|name| path.file_name().is_some_and(|file| file == *name)) && path.strip_prefix(root).is_ok_and(clears);
+    let inside = real_path_or_as_written(root);
+    for link in links_beside_installed_trees(root) {
+        let place = real_path_or_as_written(&link);
+        let met_at_its_own_place = place.starts_with(&inside) && (link.is_dir() || place.file_name() == link.file_name());
+        if met_at_its_own_place {
+            continue;
+        }
+        if link.is_dir() {
+            found.extend(lockfiles.iter().map(|name| link.join(name)).filter(|path| lockfile_at(path)));
+            if still_there(&link.join(INSTALLED_DIR)) {
+                found.extend([INSTALLED_DIR].iter().chain(&DERIVED_FILES).map(|name| link.join(name)));
+                found.extend(held.iter().map(|name| link.join(tool).join(name)));
+            }
+        } else if lockfile_at(&link) {
+            found.push(link);
+        }
+    }
+    found.retain(|path| (path.is_file() || path.is_dir()) && !kept_by_operator(path, root, keep));
+    found.sort();
+    found
+}
+
 /// Delete one piece of derived state inside the root, a link losing only the link, and tell whether it went.
 pub fn remove_derived(path: &Path, root: &Path) -> io::Result<bool> {
     if is_link(path) {
-        return Ok(fs::remove_file(path).is_ok() && !is_link(path));
+        return Ok(is_reached_directly(path, root) && fs::remove_file(path).is_ok() && !is_link(path));
     }
     if !path.exists() || !is_safe_write_target(path, root) {
         return Ok(false);
@@ -120,6 +148,15 @@ pub fn remove_derived(path: &Path, root: &Path) -> io::Result<bool> {
         fs::remove_file(path)?
     }
     Ok(!path.exists())
+}
+
+/// Tell whether all a tree holds is what the operator asked to keep.
+pub(super) fn only_kept_is_left(tree: &Path, root: &Path, keep: &[SurrogateText]) -> bool {
+    let kept = |path: &Path| kept_by_operator(path, root, keep);
+    let holds_kept = |path: &Path| holds_a_kept_path(path, root, keep);
+    let mut inside = Vec::new();
+    descendants(tree, &mut inside);
+    kept(tree) || (holds_kept(tree) && inside.iter().all(|path| kept(path) || holds_kept(path)))
 }
 
 /// Tell whether anything, a broken link included, is still at a path after a removal.

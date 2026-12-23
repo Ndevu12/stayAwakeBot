@@ -18,6 +18,7 @@ fn error_json(error: &ResolveError) -> Json {
         LockfileError::Toml(saw_utils::toml::TomlError::Raised { exception, .. }) => format!("{exception:?}"),
         LockfileError::Toml(_) => "TOMLDecodeError".to_string(),
         LockfileError::NotIterable(_) => "TypeError".to_string(),
+        LockfileError::NotParsed => "ValueError".to_string(),
         LockfileError::Pattern(_) => "PatternError".to_string(),
     };
     json!([exception, error.error.to_string(), error.path.shown()])
@@ -35,7 +36,7 @@ pub fn resolvers_answer(request: &Json) -> Json {
     let read: Vec<Json> = RESOLVERS
         .iter()
         .map(|resolver| match resolver.resolve(&folder) {
-            Ok(found) => json!({"ecosystem": resolver.ecosystem(), "found": found.iter().map(dependency_json).collect::<Vec<_>>()}),
+            Ok(found) => json!({"ecosystem": resolver.ecosystem(), "found": found.dependencies.iter().map(dependency_json).collect::<Vec<_>>()}),
             Err(error) => json!({"ecosystem": resolver.ecosystem(), "error": error_json(&error)}),
         })
         .collect();

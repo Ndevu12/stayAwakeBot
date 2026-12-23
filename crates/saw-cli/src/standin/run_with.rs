@@ -11,7 +11,7 @@ use saw_git::command_typing::git_reads::Git as Reads;
 use saw_git::command_typing::typed_command::take_environment;
 use saw_git::folder_guard::{expanded_line, fingerprint_pinned, guard_by, no_hooks_folder, repository_of, starts_no_program_in, Environment, Fingerprint, Judgement, Place, RunWith};
 use saw_platform::env::Environment as SawEnvironment;
-use saw_present::standin_messages::{ran_without_settings_saw_cannot_check, ran_without_the_settings, trust_command};
+use saw_present::standin_messages::{ran_without_settings_not_checked, ran_without_the_settings, trust_command};
 
 use super::decisions::{attended, output_is_terminal};
 use super::environment;
@@ -25,7 +25,7 @@ const CANNOT_BE_PINNED: &str = "the folder this command starts in cannot be held
 /// about settings saw was not told to keep. Gives why saw cannot vouch for running it directly.
 pub fn run_with_for(real: &Path, args: &[String], saw: &dyn Saw) -> Result<RunWith, String> {
     let typed = env::current_dir().map_err(|error| format!("the current folder cannot be read: {error}"))?;
-    let environ = environment();
+    let environ = environment()?;
     let (left, _taken) = take_environment(&environ);
     let reads = || Reads::new(&left).running(real);
     let line = expanded_line(&reads(), &typed, args, &environ);
@@ -65,7 +65,7 @@ fn for_the_repository_it_acts_on(reads: &dyn Fn() -> Reads, folder: &Path, args:
             if guarded.is_ok() {
                 let repository = repository_of(&reads(), folder, args, environ);
                 let in_person = attended() && output_is_terminal();
-                tell_once(ran_without_settings_saw_cannot_check(), repository.as_deref(), &format!("{CANNOT_BE_CHECKED}{why}"), in_person, environ);
+                tell_once(ran_without_settings_not_checked(), repository.as_deref(), &format!("{CANNOT_BE_CHECKED}{why}"), in_person, environ);
             }
             return guarded.map(|run_with| (run_with, false));
         }

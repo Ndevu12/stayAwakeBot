@@ -75,6 +75,10 @@ pub struct BaseFix {
     pub cause: String,
     pub pull_request_url: String,
     pub blocked_by: Vec<String>,
+    /// The files with a confirmed finding the fix branch still holds.
+    pub still_infected: Vec<SurrogateText>,
+    /// The names of the folders the base's scan left out.
+    pub left_out: Vec<String>,
 }
 
 impl BaseFix {
@@ -91,7 +95,16 @@ impl BaseFix {
             cause: String::new(),
             pull_request_url: String::new(),
             blocked_by: Vec::new(),
+            still_infected: Vec::new(),
+            left_out: Vec::new(),
         }
+    }
+
+    /// Tell whether the base is free of a file once the fix is in, by the file's path in the repository.
+    pub fn clears(&self, path: &SurrogateText) -> bool {
+        let folders = path.with_surrogates_replaced();
+        let folders = folders.rsplit_once('/').map_or("", |(folders, _)| folders);
+        !self.still_infected.contains(path) && !folders.split('/').any(|folder| self.left_out.iter().any(|name| name == folder))
     }
 }
 

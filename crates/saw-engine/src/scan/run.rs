@@ -91,6 +91,7 @@ pub(super) fn unscanned(target: String, error: String) -> ScanResult {
         informational: Vec::new(),
         stored_payload: None,
         merges_left_unchecked: None,
+        left_out: Vec::new(),
     }
 }
 

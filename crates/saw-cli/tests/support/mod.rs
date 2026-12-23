@@ -14,6 +14,7 @@ use saw_platform::sandbox::Isolated;
 
 pub mod editor;
 pub mod kept;
+pub mod loader_sample;
 pub mod payload_repository;
 pub mod upstream;
 

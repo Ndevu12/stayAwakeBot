@@ -87,7 +87,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     let Some(policy) = resolution.policy else { return Ok(REFUSED) };
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, Deadline::none(), Arc::clone(&needs.auditors))?;
     let kit = FixKit::open(&session, &policy).map_err(io::Error::other)?;
-    let stamp = saw_utils::local_time::iso_text(&needs.now).chars().take(19).collect::<String>().replace([':', 'T'], "-");
+    let stamp = saw_utils::local_time::branch_stamp(&needs.now);
     let questions = asking(parsed.text("ask") == Some("jsonl"), remote, needs.environment).map(RefCell::new);
     eprintln!("{}", if amending { amend_header(&needs.now) } else { header(&needs.now) });
     eprintln!();

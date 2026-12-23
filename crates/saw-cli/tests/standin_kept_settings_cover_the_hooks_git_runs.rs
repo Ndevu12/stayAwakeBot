@@ -11,7 +11,7 @@ use saw_platform::account::{account_by_uid, user_id};
 use saw_platform::sandbox::Isolated;
 use support::kept::{Home, TOLD_HOW_TO_KEEP};
 
-const CANNOT_CHECK: &str = "start programs saw cannot check. git ran without them.";
+const CANNOT_CHECK: &str = "start programs that could not be checked. git ran without them.";
 
 /// Climb from a folder to the top folder, one `..` for each folder below it once links are followed.
 fn up_to_the_top_from(folder: &Path) -> String {
@@ -62,7 +62,7 @@ fn a_hooks_folder_named_from_where_git_is_installed_is_covered() {
 
 fn commits_telling_the_settings_cannot_be_checked(home: &Home, repo: &Path) {
     let done = home.commit(repo);
-    assert_eq!(home.ran(), "", "a hook ran from settings saw cannot check");
+    assert_eq!(home.ran(), "", "a hook ran from settings that could not be checked");
     assert!(done.said().contains(CANNOT_CHECK) && !done.said().contains(TOLD_HOW_TO_KEEP), "{}", done.said());
 }
 

@@ -8,7 +8,7 @@ use saw_platform::sandbox::write::{self, AtALink, Mode};
 
 use crate::calls::{REV_PARSE_COMMON_DIR, REV_PARSE_QUIETLY};
 use crate::governed::apply::after_the_index::update_refs;
-use crate::governed::{small_text, small_utf8_text, text_of};
+use crate::governed::{small_utf8_text, text_of};
 use crate::repository_queries::RepositoryQueries;
 use crate::working_tree::changes_in_the_way::changes_in_the_way;
 use crate::working_tree::head_commit;
@@ -67,7 +67,7 @@ pub fn objects_of(git: &Git, repo: &Path) -> PathBuf {
 
 /// Point a git directory's HEAD file at the text given. Tells whether it holds it.
 pub(super) fn write_head(git_dir: &Path, text: &str) -> bool {
-    if small_text(&git_dir.join("HEAD")).trim() == text.trim() {
+    if small_utf8_text(&git_dir.join("HEAD")).is_some_and(|now| now.trim() == text.trim()) {
         return true;
     }
     let line = if text.ends_with('\n') { text.to_string() } else { format!("{text}\n") };

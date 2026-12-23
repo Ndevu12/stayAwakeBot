@@ -4,13 +4,15 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
 
+use saw_utils::encodings::stray_bytes::with_stray_bytes_as_latin1;
+
+use crate::commit_identity::CommitIdentity;
 use crate::calls::{CAT_FILE_COMMIT, CONFIG_USER_EMAIL, CONFIG_USER_NAME};
 use crate::own_view::OwnView;
 use crate::{Call, Git, Request};
 
 const SIGNING_SWITCH: &str = "commit.gpgsign";
 const LEFT_TO_THE_COMMIT: [&str; 3] = [SIGNING_SWITCH, "user.name", "user.email"];
-const COMMITTER_VARIABLES: [&str; 3] = ["GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE"];
 const NO_PASSPHRASE_PROGRAM: &str = "/nonexistent/saw-refuses-to-prompt";
 
 /// Whether a rewrite signs, and the signing settings it signs with.
@@ -33,22 +35,14 @@ impl RewriteSigning {
     }
 }
 
-/// Give the environment a rewrite runs in: the committer is the operator, `committer` when given,
-/// else the repository's configured identity, and a signer never asks for a passphrase.
-pub fn committer_environment(git: &Git, repo: &Path, mut env: BTreeMap<OsString, OsString>, committer: Option<(&str, &str)>) -> BTreeMap<OsString, OsString> {
-    for variable in COMMITTER_VARIABLES {
-        env.remove(&OsString::from(variable));
-    }
+/// Name the committer of a rewritten commit: the one given, else the repository's configured identity.
+pub fn committer_named(git: &Git, repo: &Path, committer: Option<(&str, &str)>) -> CommitIdentity {
     let (name, email) = match committer {
         Some((name, email)) => (name.to_string(), email.to_string()),
         None => configured_identity(git, repo),
     };
-    for (variable, value) in [("GIT_COMMITTER_NAME", name), ("GIT_COMMITTER_EMAIL", email)] {
-        if !value.is_empty() {
-            env.insert(variable.into(), value.into());
-        }
-    }
-    refusing_to_prompt(env)
+    let named = [("GIT_COMMITTER_NAME", name), ("GIT_COMMITTER_EMAIL", email)];
+    named.into_iter().filter(|(_, value)| !value.is_empty()).map(|(variable, value)| (variable, value.into())).collect()
 }
 
 /// Give the environment with every passphrase prompt turned off.
@@ -66,7 +60,7 @@ fn configured_identity(git: &Git, repo: &Path) -> (String, String) {
 }
 
 fn setting(git: &Git, repo: &Path, call: Call) -> String {
-    git.run(&Request::new(Some(repo), call)).ok().filter(|done| done.succeeded()).map(|done| String::from_utf8_lossy(&done.stdout).trim().to_string()).unwrap_or_default()
+    git.run(&Request::new(Some(repo), call)).ok().filter(|done| done.succeeded()).map(|done| with_stray_bytes_as_latin1(&done.stdout).trim_ascii().to_string()).unwrap_or_default()
 }
 
 /// Tell whether any of the commits carries a signature, yes too when git could not read one of them.
