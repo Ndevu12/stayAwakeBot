@@ -16,8 +16,9 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::run::{sweep_shape, GuardRun, SharedFetch, NOT_PORTED, REFUSED};
 use super::sweep::{swept, Done, Operation, SweepStreams};
-use super::targets::{app_refused, asking, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets};
+use super::targets::{app_refused, asking, local_targets, policy_of, remote_asked, remote_targets, signed_in, slugs_valid, Targets, LIST_UNREAD};
 use crate::arguments::Parsed;
+use crate::commands::remote_targets::Resolved;
 
 /// What every repository's drift check reads with: the run, the base token and the latest release.
 struct Drifting<'a> {
@@ -70,13 +71,13 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
     let render = |outcome: &DriftOutcome| SurrogateText::from(render_drift(outcome, colour));
     let tag = |outcome: &DriftOutcome| drift_board_tag(outcome).0;
     let dead = |label: &str, why: String| DriftOutcome::untouched(label, DriftState::Error, &format!("drift check failed \u{2014} {why}"));
-    let (outcomes, latest) = if remote_asked(parsed) {
+    let (outcomes, latest, listed_all) = if remote_asked(parsed) {
         if !slugs_valid(parsed, streams.report)? {
             return Ok(REFUSED);
         }
         let sign_in = signed_in(needs, streams.errors())?;
-        let slugs = match remote_targets(parsed, &policy, &sign_in, needs.transport, &mut streams)? {
-            Targets::Remote(slugs) => slugs,
+        let Resolved { slugs, complete } = match remote_targets(parsed, &policy, &sign_in, needs.transport, &mut streams)? {
+            Targets::Remote(resolved) => resolved,
             Targets::Stopped(code) => return Ok(code),
             _ => return finished(&[], json, out),
         };
@@ -95,7 +96,7 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
             drifting.drifted(|reading| check_remote(slug, "main", reading), slug, slug, repository)
         };
         let operation = Operation { items: &slugs, labels: &slugs, work: &work, dead: &dead, render: &render, tag: &tag };
-        (swept(&operation, shape, &mut streams)?, latest)
+        (swept(&operation, shape, &mut streams)?, latest, complete)
     } else {
         let asked = asking(needs)?;
         let (repos, labels): (Vec<PathBuf>, Vec<String>) = match local_targets(parsed, needs, &policy, &asked.git, "drift", &mut streams)? {
@@ -121,12 +122,16 @@ pub(super) fn drifted(parsed: &Parsed, needs: &GuardRun<'_>, out: &mut (dyn Writ
             drifting.drifted(|reading| check_local(repo, reading), &repo.to_string_lossy(), &target, repository)
         };
         let operation = Operation { items: &repos, labels: &labels, work: &work, dead: &dead, render: &render, tag: &tag };
-        (swept(&operation, shape, &mut streams)?, latest)
+        (swept(&operation, shape, &mut streams)?, latest, true)
     };
     let mut closing = Typewriter::new(&mut *streams.report, live);
     closing.line(&drift_summary(&outcomes))?;
     if latest.unread() && outcomes.iter().any(|outcome| outcome.not_compared.is_some()) {
         closing.line(RELEASE_UNREAD)?;
     }
-    finished(&outcomes, json, out)
+    if !listed_all {
+        closing.line(LIST_UNREAD)?;
+    }
+    let status = finished(&outcomes, json, out)?;
+    Ok(if listed_all { status } else { REFUSED })
 }

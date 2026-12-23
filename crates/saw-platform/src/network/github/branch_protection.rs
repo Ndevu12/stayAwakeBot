@@ -3,31 +3,41 @@
 
 use saw_utils::data_value::Value;
 
-use super::{quoted_path, read_json, Fetch};
+use super::{quoted_path, read, Fetch, ReadCause, ReadFailure};
 
 const RULES_PER_PAGE: usize = 100;
 const MOST_RULE_PAGES: usize = 10;
 
-/// Read a branch's classic branch protection. Takes the fetch, the owner, the repository, the
-/// branch and the token. Returns the settings, or none. A branch with no protection reads as none,
-/// like a failed read.
-pub fn read_classic(fetch: Fetch<'_>, owner: &str, repo: &str, branch: &str, token: Option<&str>) -> Option<Value> {
-    read_json(fetch, &format!("/repos/{owner}/{repo}/branches/{}/protection", quoted_path(branch)), token)
+/// What GitHub says of a setting the repository's plan does not have.
+const NOT_IN_THE_PLAN: &str = "Upgrade to GitHub";
+
+/// Give none for a setting a branch does not have, or its repository's plan does not offer.
+fn none_when_absent(read: Result<Value, ReadFailure>) -> Result<Option<Value>, ReadFailure> {
+    match read {
+        Ok(settings) => Ok(Some(settings)),
+        Err(failure) if failure.cause == ReadCause::NotFound || failure.detail.contains(NOT_IN_THE_PLAN) => Ok(None),
+        Err(failure) => Err(failure),
+    }
 }
 
-/// Read every active rule that applies to a branch, page by page. Takes the fetch, the owner, the
-/// repository, the branch and the token. Returns the rules, or none when they could not all be read.
-pub fn read_rules(fetch: Fetch<'_>, owner: &str, repo: &str, branch: &str, token: Option<&str>) -> Option<Value> {
+/// Read a branch's classic branch protection, none for a branch without it.
+pub fn read_classic(fetch: Fetch<'_>, owner: &str, repo: &str, branch: &str, token: Option<&str>) -> Result<Option<Value>, ReadFailure> {
+    none_when_absent(read(fetch, &format!("/repos/{owner}/{repo}/branches/{}/protection", quoted_path(branch)), token))
+}
+
+/// Read every active rule that applies to a branch, page by page, none where no rules can apply.
+pub fn read_rules(fetch: Fetch<'_>, owner: &str, repo: &str, branch: &str, token: Option<&str>) -> Result<Option<Value>, ReadFailure> {
+    let unusable = |detail: &str| ReadFailure::new(ReadCause::HttpError, detail);
     let path = format!("/repos/{owner}/{repo}/rules/branches/{}", quoted_path(branch));
     let mut rules = Vec::new();
     for page in 1..=MOST_RULE_PAGES {
-        let read = read_json(fetch, &format!("{path}?per_page={RULES_PER_PAGE}&page={page}"), token)?;
-        let items: Vec<Value> = read.as_list()?.iter().collect();
+        let Some(read) = none_when_absent(read(fetch, &format!("{path}?per_page={RULES_PER_PAGE}&page={page}"), token))? else { return Ok(None) };
+        let items: Vec<Value> = read.as_list().ok_or_else(|| unusable("GitHub did not return a list of rules"))?.iter().collect();
         let last = items.len() < RULES_PER_PAGE;
         rules.extend(items);
         if last {
-            return Some(Value::list(rules));
+            return Ok(Some(Value::list(rules)));
         }
     }
-    None
+    Err(unusable("the branch has too many rules"))
 }

@@ -3,7 +3,7 @@
 
 use saw_model::gate::{DriftOutcome, DriftState, FreshnessState, GuardStatus, IssueAction, IssueNumber};
 use saw_platform::network::github::issues::{add_issue_comment, list_open_issues, open_issue, update_issue};
-use saw_platform::network::github::{failure_line, Fetch};
+use saw_platform::network::github::{failure_line, Fetch, ReadFailure};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{code, PLAIN_LIMIT};
@@ -16,6 +16,8 @@ pub const DRIFT_LABEL: &str = "saw-guard-drift";
 pub const DRIFT_TITLE: &str = "SAW Guard protection needs attention";
 /// The label and title the issue had under the gate's earlier name.
 const EARLIER_DRIFT: (&str, &str) = ("worm-guard-drift", "Worm-guard protection needs attention");
+
+const ISSUES_UNREAD: &str = "could not read its open issues";
 
 /// Write untrusted text as Markdown inline code.
 fn shown_as_code(text: &str) -> String {
@@ -54,14 +56,17 @@ pub fn classify(status: &GuardStatus) -> (DriftState, String) {
         }
         return (DriftState::NoGate, "This repository has no SAW Guard gate, so infected merges are not blocked \u{2014} it is **unprotected**.".to_string());
     }
-    if status.gate.is_none() {
-        return (DriftState::NotSawGuard, String::new());
-    }
     let state_of = |grade: &Option<saw_model::gate::Freshness>| grade.as_ref().map(|grade| grade.state);
     let action_behind = state_of(&status.fresh) == Some(FreshnessState::Behind);
     let scanner_behind = state_of(&status.scanner) == Some(FreshnessState::Behind);
     if action_behind || scanner_behind {
         return (DriftState::Behind, behind_reason(status, action_behind, scanner_behind));
+    }
+    if let Some(file) = status.unread.first() {
+        return (DriftState::Error, file.said());
+    }
+    if status.gate.is_none() {
+        return (DriftState::NotSawGuard, String::new());
     }
     if let Some(why) = status.why_not_compared() {
         return (DriftState::Unknown, why.to_string());
@@ -101,15 +106,15 @@ pub struct IssueTracker<'a> {
 }
 
 impl IssueTracker<'_> {
-    /// Find the open tracking issue, one opened under the gate's earlier name counted too.
-    fn existing(&self) -> Option<Value> {
+    /// Find the open tracking issue, one opened under the gate's earlier name counted too, or why the issues could not be listed.
+    fn existing(&self) -> Result<Option<Value>, ReadFailure> {
         for (label, title) in [(DRIFT_LABEL, DRIFT_TITLE), EARLIER_DRIFT] {
-            let issues = list_open_issues(self.fetch, self.owner, self.name, label, self.token);
+            let issues = list_open_issues(self.fetch, self.owner, self.name, label, self.token)?;
             if let Some(issue) = issues.iter().find(|issue| issue.get("title") == Some(Value::Text(title.to_string()))) {
-                return number_of(issue.get("number")).filter(Value::is_truthy);
+                return Ok(number_of(issue.get("number")).filter(Value::is_truthy));
             }
         }
-        None
+        Ok(None)
     }
 
     /// Change an issue's fields, telling whether GitHub took the change.
@@ -127,14 +132,24 @@ impl IssueTracker<'_> {
     fn file(&mut self, target: &str, state: DriftState, reason: &str) -> DriftOutcome {
         let body = issue_body(reason);
         let outcome = |action, detail: &str, issue| DriftOutcome { target: target.to_string(), state, action, detail: detail.to_string(), issue, not_compared: None };
-        if let Some(number) = self.existing() {
+        let existing = match self.existing() {
+            Ok(existing) => existing,
+            Err(failure) => {
+                self.reported.push(failure_line(&failure));
+                return outcome(IssueAction::Failed, ISSUES_UNREAD, None);
+            }
+        };
+        if let Some(number) = existing {
             if !self.updated(&number, &[("body", &body)]) {
                 return outcome(IssueAction::Failed, "could not update the drift issue", Some(IssueNumber::of(&number)));
             }
             return outcome(IssueAction::Refreshed, reason, Some(IssueNumber::of(&number)));
         }
-        let created = open_issue(self.fetch, self.owner, self.name, DRIFT_TITLE, &body, &[DRIFT_LABEL], self.token).ok();
-        match number_of(created.filter(|created| created.as_map().is_some()).and_then(|created| created.get("number"))) {
+        let created = open_issue(self.fetch, self.owner, self.name, DRIFT_TITLE, &body, &[DRIFT_LABEL], self.token).unwrap_or_else(|failure| {
+            self.reported.push(failure_line(&failure));
+            Value::Null
+        });
+        match number_of(created.as_map().and_then(|_| created.get("number"))) {
             Some(number) => outcome(IssueAction::Opened, reason, Some(IssueNumber::of(&number))),
             None => outcome(IssueAction::Failed, "could not open the drift issue", None),
         }
@@ -142,7 +157,14 @@ impl IssueTracker<'_> {
 
     /// Close the issue of a repository that is protected and current again.
     fn close(&mut self, target: &str, state: DriftState) -> DriftOutcome {
-        let Some(number) = self.existing() else { return DriftOutcome::untouched(target, state, "") };
+        let number = match self.existing() {
+            Ok(Some(number)) => number,
+            Ok(None) => return DriftOutcome::untouched(target, state, ""),
+            Err(failure) => {
+                self.reported.push(failure_line(&failure));
+                return DriftOutcome { action: IssueAction::Failed, ..DriftOutcome::untouched(target, state, ISSUES_UNREAD) };
+            }
+        };
         if !self.updated(&number, &[("state", "closed")]) {
             return DriftOutcome { target: target.to_string(), state, action: IssueAction::Failed, detail: "could not close the drift issue".to_string(), issue: Some(IssueNumber::of(&number)), not_compared: None };
         }

@@ -60,6 +60,20 @@ impl ReadCause {
     }
 }
 
+impl ReadCause {
+    /// Say why a file or setting was not read, as `could not be read: <this>` reads.
+    pub fn in_words(self) -> &'static str {
+        match self {
+            ReadCause::NotFound => "GitHub did not return it",
+            ReadCause::Unauthorized => "GitHub did not accept the sign-in",
+            ReadCause::Forbidden => "the sign-in may not read it",
+            ReadCause::RateLimited => "GitHub's rate limit is reached",
+            ReadCause::Network => "GitHub could not be reached",
+            ReadCause::HttpError => "GitHub answered with an error",
+        }
+    }
+}
+
 /// A failed read: its cause, the seconds to wait when GitHub's quota is spent, the status GitHub
 /// answered with, and what it said.
 #[derive(Debug, Clone, PartialEq, Eq)]

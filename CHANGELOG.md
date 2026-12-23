@@ -103,6 +103,10 @@ reader, not the mechanism or the weakness it closed.
   the latest release, and `saw guard drift` no longer closes its issue then. `saw audit -f` fails when your git
   credential file could not be read.
 - `saw guard check` on the Rust build shows when the saw version a gate pins is outdated or is not a release number.
+- On the Rust build, `saw guard check` and `saw guard drift` name a workflow, a repository list or a branch's protection
+  that could not be read, and `check -f` and `drift` fail then. Neither calls such a repository unprotected or its gate
+  not required, and `drift` opens and closes no issue for it. `saw audit --repo` says so too.
+- `saw guard drift` on the Rust build says why GitHub refused to open an issue and what to do.
 - `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
   place. What a link in your repository leads to stays, and a package cache left for that reason is named.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.

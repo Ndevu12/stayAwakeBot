@@ -70,6 +70,7 @@ pub fn drift_board_tag(outcome: &DriftOutcome) -> (&'static str, &'static str) {
         DriftState::Behind => "[stale   ]",
         DriftState::NoGate => "[no gate ]",
         DriftState::NoCi => "[no ci   ]",
+        _ if outcome.action == IssueAction::Failed => "[failed  ]",
         _ => "[ok      ]",
     };
     (tag, if outcome.action == IssueAction::None { outcome.state.as_str() } else { outcome.action.as_str() })
@@ -77,6 +78,9 @@ pub fn drift_board_tag(outcome: &DriftOutcome) -> (&'static str, &'static str) {
 
 /// What to do about an issue that has no GitHub repository to be filed in.
 const FILE_IT_BY_NAME: &str = "To file an issue for a repository whose GitHub name is not known, run `saw guard drift --repo OWNER/NAME`.";
+
+/// What to do about an issue GitHub did not let saw change.
+const SIGN_IN_TO_FILE: &str = "For an issue that could not be filed, check that your sign-in may change the repository's issues, then run this again.";
 
 /// Write the lines that close a drift run, counting what it found and did.
 pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
@@ -91,7 +95,13 @@ pub fn drift_summary(outcomes: &[DriftOutcome]) -> String {
         (count(&|outcome| outcome.state == DriftState::Error), ", {} errored"),
     ];
     let tail: String = parts.iter().filter(|(counted, _)| *counted > 0).map(|(counted, words)| words.replace("{}", &counted.to_string())).collect();
-    let next = if outcomes.iter().any(DriftOutcome::has_nowhere_to_file) { format!("\n{FILE_IT_BY_NAME}") } else { String::new() };
+    let mut next = String::new();
+    if outcomes.iter().any(DriftOutcome::has_nowhere_to_file) {
+        next += &format!("\n{FILE_IT_BY_NAME}");
+    }
+    if outcomes.iter().any(|outcome| outcome.action == IssueAction::Failed) {
+        next += &format!("\n{SIGN_IN_TO_FILE}");
+    }
     format!("\nChecked {} {}: {unprotected} UNPROTECTED{tail}.{next}", outcomes.len(), plural(outcomes.len()))
 }
 

@@ -2,7 +2,7 @@
 
 use saw_utils::data_value::Value;
 
-use super::{read, read_json, send_json, Fetch, ReadFailure};
+use super::{read, send_json, Fetch, ReadCause, ReadFailure};
 
 /// Search a repository's open issues that carry a label. Gives the search's answer or the failure.
 pub fn search_open_issues(fetch: Fetch<'_>, owner: &str, repo: &str, label: &str, token: Option<&str>) -> Result<Value, ReadFailure> {
@@ -23,12 +23,11 @@ pub fn close_issue(fetch: Fetch<'_>, owner: &str, repo: &str, number: &str, toke
     send_json(fetch, "PATCH", &format!("/repos/{owner}/{repo}/issues/{number}"), token, &fields)
 }
 
-/// List a repository's open issues that carry a label, pull requests left out, none when the list
-/// cannot be read.
-pub fn list_open_issues(fetch: Fetch<'_>, owner: &str, repo: &str, label: &str, token: Option<&str>) -> Vec<Value> {
+/// List a repository's open issues that carry a label, pull requests left out.
+pub fn list_open_issues(fetch: Fetch<'_>, owner: &str, repo: &str, label: &str, token: Option<&str>) -> Result<Vec<Value>, ReadFailure> {
     let path = format!("/repos/{owner}/{repo}/issues?state=open&per_page=100&labels={label}");
-    let Some(Value::List(items)) = read_json(fetch, &path, token) else { return Vec::new() };
-    items.iter().filter(|item| item.as_map().is_some() && item.get("pull_request").is_none()).collect()
+    let Value::List(items) = read(fetch, &path, token)? else { return Err(ReadFailure::new(ReadCause::HttpError, "GitHub did not return a list of issues")) };
+    Ok(items.iter().filter(|item| item.as_map().is_some() && item.get("pull_request").is_none()).collect())
 }
 
 /// Change an issue's fields, each a name and its text, the issue named by the number written in its

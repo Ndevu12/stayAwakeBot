@@ -165,8 +165,15 @@ def remote_cases():
         ("octo/repo", None, "main", {}), ("octo/repo", "", "main", {}),
         (None, TOKEN, "main", {}), ("", TOKEN, "main", {}),
     ]
-    return [{"ask": "remote", "slug": slug, "token": token, "branch": branch, "answers": answers}
-            for slug, token, branch, answers in cases]
+    absent = {address("octo/repo", "main"): [404, "{}"] for address in (protection_url, rules_url)}
+    return [{"ask": "remote", "slug": slug, "token": token, "branch": branch, "answers": answered}
+            for slug, token, branch, answers in cases for answered in (answers, {**absent, **answers})]
+
+
+def protection_unread(case) -> bool:
+    """Whether GitHub gave no answer about the branch's protection or its rules, which main takes for none."""
+    asked = (protection_url(case["slug"], case["branch"]), rules_url(case["slug"], case["branch"])) if case["slug"] and case["token"] else ()
+    return any(case["answers"].get(address, [None])[0] not in (200, 204, 404) for address in asked)
 
 
 def main_remote(case):
@@ -236,7 +243,10 @@ class EditorAndRemoteMatchMain(ProbeCase):
         for case, answer in zip(cases, answers):
             expected = main_remote(case)
             with self.subTest(slug=case["slug"], branch=case["branch"], answers=sorted(case["answers"])):
-                self.assertEqual(answer["issues"], expected["issues"])
+                if answer["issues"] != expected["issues"]:
+                    self.assertTrue(protection_unread(case))
+                    self.assertEqual([issue["id"] for issue in answer["issues"]], ["saw-guard-requirement-unchecked"])
+                    self.assertIn(f"The branch protection of {case['slug']}@{case['branch']} could not be read", answer["issues"][0]["detail"])
                 self.assertEqual([[url, sorted(headers)] for url, headers in answer["requests"]], expected["requests"])
 
 

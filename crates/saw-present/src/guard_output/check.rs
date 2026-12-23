@@ -1,16 +1,19 @@
 //! Writes what `saw guard check` established about a repository's gate, its sweep-board tag, and
 //! the run's closing count.
 
-use saw_model::gate::{FreshnessState, GuardStatus, Mechanism, Pin};
+use saw_model::gate::{FreshnessState, GuardStatus, Mechanism, Pin, RequirementUnread};
 use saw_ui::icons::{FAIL, INFO, OK, WARNING};
 use saw_ui::paint::paint;
 use saw_ui::palette::severity_colour;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::safe_text::{code, PLAIN_LIMIT};
 
 use super::{plural, Painter};
 
 const SAW_GUARD_NAME: &str = "SAW Guard";
 const SAW_GUARD_ACTION: &str = "Ndevu12/SAW_GUARD";
+/// What to do about an outdated pin.
+const UPDATE_IT: &str = "     Run `saw guard setup` to update it.";
 
 /// Write the report for a repository that has no SAW Guard gate of its own.
 fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
@@ -23,7 +26,8 @@ fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
     if !status.present {
         let found = colours.warn(&format!("{FAIL} No worm gate found"))
             + &format!(" \u{2014} no workflow runs a worm scan (`{SAW_GUARD_ACTION}`, a local scan action, or `saw`).");
-        return SurrogateText::from(format!("{found}\n{}", colours.dim("     Run `saw guard setup` to add one.")));
+        let next = colours.dim("     Run `saw guard setup` to add one.");
+        return SurrogateText::from([vec![found, next], file_lines(status, colours)].concat().join("\n"));
     }
     let how = match status.mechanism {
         Some(Mechanism::LocalAction) => "a local scan action",
@@ -33,7 +37,16 @@ fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
     let file = status.gate_file.clone().unwrap_or_else(|| SurrogateText::from(""));
     let untracked = colours.dim(&format!("{INFO} not the pinned {SAW_GUARD_NAME} action"))
         + &format!(" \u{2014} its pin, freshness, and required-status can't be tracked. `saw guard setup` can adopt the SHA-pinned `{SAW_GUARD_ACTION}` gate.");
-    SurrogateText::surrounded(&(colours.ok(&format!("{OK} Worm gate found")) + " \u{2014} "), &file, &format!(" runs a worm scan via {how}.\n  {untracked}"))
+    let tail = [vec![format!(" runs a worm scan via {how}."), format!("  {untracked}")], file_lines(status, colours)].concat().join("\n");
+    SurrogateText::surrounded(&(colours.ok(&format!("{OK} Worm gate found")) + " \u{2014} "), &file, &tail)
+}
+
+/// Write a line for each workflow or action that could not be read or parsed.
+fn file_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
+    let shown = |path: &SurrogateText| code(path, PLAIN_LIMIT);
+    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Correct it, then run this again.", colours.warn(&format!("{WARNING} not read")), shown(&file.path), file.why));
+    let not_parsed = status.not_parsed.iter().map(|path| format!("  {}  \u{2014} {} is not valid YAML. Correct it, then run this again.", colours.dim(&format!("{INFO} not a workflow")), shown(path)));
+    unread.chain(not_parsed).collect()
 }
 
 /// Write the lines about how a gate is configured.
@@ -88,6 +101,9 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
             FreshnessState::Fresh | FreshnessState::Floating => {}
         }
     }
+    if [&status.fresh, &status.scanner].into_iter().flatten().any(|grade| grade.state == FreshnessState::Behind) {
+        lines.push(colours.dim(UPDATE_IT));
+    }
     configuration_lines(status, &colours, &mut lines);
     if let Some(branch) = &status.branch {
         match status.required {
@@ -100,9 +116,19 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
                 colours.warn(&format!("{WARNING} not a required check")),
                 gate.job
             )),
-            None => {}
+            None => {
+                let why = match &status.requirement_unread {
+                    Some(RequirementUnread::NotSignedIn) => format!("run `gh auth login` to see whether {branch} requires it"),
+                    Some(RequirementUnread::Failed(why)) => format!("the protection of {branch} could not be read: {why}. Once it can be, run this again"),
+                    None => String::new(),
+                };
+                if !why.is_empty() {
+                    lines.push(format!("  {}  \u{2014} {why}", colours.dim(&format!("{INFO} not known to be required"))));
+                }
+            }
         }
     }
+    lines.extend(file_lines(status, &colours));
     let found = colours.ok(&format!("{OK} {SAW_GUARD_NAME} gate found")) + " \u{2014} ";
     SurrogateText::surrounded(&found, &gate.workflow, &format!(" (job \u{201c}{}\u{201d}){}", gate.job, lines.join("\n")))
 }
@@ -120,7 +146,7 @@ pub fn check_board_tag(status: &GuardStatus) -> (&'static str, &'static str) {
     } else if status.needs_attention() {
         ("[stale   ]", "needs attention")
     } else {
-        ("[unknown ]", "not compared with the latest release")
+        ("[unknown ]", if status.not_read() { "not read in full" } else { "not compared with the latest release" })
     }
 }
 
@@ -135,6 +161,10 @@ pub fn check_summary(statuses: &[GuardStatus]) -> String {
     let not_compared = count(GuardStatus::not_compared);
     if not_compared > 0 {
         tail += &format!(", {not_compared} not compared with the latest release");
+    }
+    let not_read = count(|status| status.error.is_none() && status.not_read());
+    if not_read > 0 {
+        tail += &format!(", {not_read} not read in full");
     }
     if no_ci > 0 {
         tail += &format!(", {no_ci} with no CI");

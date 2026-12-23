@@ -54,10 +54,12 @@ GATES = {
 }
 LEFT_UNFINISHED = re.compile(r", \d+ (?:issue\(s\) not filed|not compared with the latest release)")
 SAW_VERSION = re.compile(r"\n +\S+ saw version (?:behind|not compared)  \u2014 [^\n]*")
-NEXT_STEP = re.compile(r"\n(?:GitHub's release list could not be read\.|To file an issue for a repository whose GitHub name) [^\n]*")
+NEXT_STEP = re.compile(r"\n(?:GitHub's release list could not be read\.|To file an issue for a repository whose GitHub name|For an issue that could not be filed,) [^\n]*")
+OWN_LINE = re.compile(r"\n[^\n]*(?:Run `saw guard setup` to update it\.| not a workflow| not known to be required)[^\n]*")
 MOVING_REF_UNREAD = re.compile(r"(floating ref  [^\n]*\n +\S+ )freshness unknown  \u2014 couldn't reach the SAW Guard releases API")
 MOVING_ALIAS = "moving alias  \u2014 a moving alias \u2014 tracks its line automatically; pin a SHA for reproducibility"
 UNREACHED = re.compile(r"(?: \u2014 |(?<=\"detail\": \"))couldn't reach the [A-Za-z ]+ releases API")
+UNOPENED = "GitHub API error: 404 \n"
 LOCAL_ACTION = "runs:\n  using: composite\n  steps:\n    - run: pip install stayawakebot\n      shell: bash\n"
 
 
@@ -123,6 +125,10 @@ def repositories_page(*repositories) -> dict:
 def issues(slug: str, label: str, found: list) -> dict:
     """Script the open issues carrying a label."""
     return {f"GET {API}/repos/{slug}/issues?state=open&per_page=100&labels={label}": {"status": 200, "body": json.dumps(found)}}
+
+
+NO_ISSUES = {address: answer for name in ("absent", "app", "behind", "ci", "floating", "gone", "healthy", "named", "nul", "tag")
+             for label in ("saw-guard-drift", "worm-guard-drift") for address, answer in issues(f"acme/{name}", label, []).items()}
 
 
 def any_order(text: str) -> list:
@@ -207,15 +213,20 @@ class GuardAnswersAsMainDoes(GitSandbox):
         streams = {name: bytes.fromhex(answer[name]).decode("utf-8", "surrogateescape") for name in ("stdout", "stderr")}
         return {**answer, **streams, "requests": comparable(answer["requests"])}
 
-    def same(self, argv, folder=None, answers=None, token=None, source=None, extra=None, concurrent=False, unfinished=None) -> dict:
-        """Compare main's answer with the Rust one, which counts what a run left `unfinished` and ends with that status."""
+    def same(self, argv, folder=None, answers=None, token=None, source=None, extra=None, concurrent=False, unfinished=None, reported="", reworded=()) -> dict:
+        """Compare main's answer with the Rust one, which counts what a run left `unfinished` and ends with that status, and alone
+        writes the `reported` lines on the error stream; `reworded` holds pairs of main's words and its own."""
         variables = self.variables(extra)
-        scripted = {**RELEASES, **(answers or {})}
+        scripted = {**RELEASES, **NO_ISSUES, **(answers or {})}
         sides = [run(argv, folder or self.work, variables, scripted, token, source if token else None) for run in (self.mains, self.rusts)]
         sides[0]["requests"] = saw_release_read_once(sides[0]["requests"])
         for stream in ("stdout", "stderr"):
             sides[0][stream] = MOVING_REF_UNREAD.sub(lambda found: found.group(1) + MOVING_ALIAS, sides[0][stream])
-            sides[1][stream] = NEXT_STEP.sub("", SAW_VERSION.sub("", sides[1][stream]))
+            sides[1][stream] = OWN_LINE.sub("", NEXT_STEP.sub("", SAW_VERSION.sub("", sides[1][stream])))
+            for mains, own in reworded:
+                sides[0][stream] = sides[0][stream].replace(mains, own)
+        self.assertIn(reported, sides[1]["stderr"])
+        sides[1]["stderr"] = sides[1]["stderr"].replace(reported, "")
         if concurrent:
             for side in sides:
                 side["stdout"], side["requests"] = any_order(side["stdout"]), sorted(map(json.dumps, side["requests"]))
@@ -292,19 +303,20 @@ class GuardAnswersAsMainDoes(GitSandbox):
         closing = {**earlier, f"PATCH {API}/repos/acme/healthy/issues/9": {"status": 200, "body": "{}"}}
         self.same(["drift", "--json"], folder=healthy, answers=closing, token=TOKEN, source="gh")
         behind = self.gated("behind", "behind", origin="acme/behind")
-        self.same(["drift"], folder=behind, answers={f"POST {API}/repos/acme/behind/issues": {"status": 422, "body": "{}"}}, token=TOKEN, source="gh")
+        self.same(["drift"], folder=behind, answers={f"POST {API}/repos/acme/behind/issues": {"status": 422, "body": "{}"}}, token=TOKEN, source="gh",
+                  reported="GitHub API error: 422 {}\n")
 
     def test_drift_names_the_repository_it_cannot_file_for_and_reads_the_ci_repository(self):
         for gate in ("tag", "saw-run", "malformed"):
             self.gated(gate, gate)
         self.same(["drift", str(self.work), "-j", "1"], unfinished=2)
-        self.same(["drift", str(self.work), "-j", "1", "--json"], extra={"GITHUB_REPOSITORY": "acme/ci", "GITHUB_TOKEN": TOKEN})
+        self.same(["drift", str(self.work), "-j", "1", "--json"], extra={"GITHUB_REPOSITORY": "acme/ci", "GITHUB_TOKEN": TOKEN}, reported=UNOPENED)
 
     def test_remote_drift_needs_a_sign_in(self):
         self.assertEqual(self.same(["drift", "--remote", "acme/app"])["status"], 2)
         answers = {**remote_repository("acme/app", {"scan.yml": GATES["floating"]})}
         self.same(["drift", "--repo", "acme/app", "--json"], answers=answers, token=TOKEN, source="GH_SECURITY_TOKEN")
-        self.same(["drift", "--remote", "acme/gone"], token=TOKEN, source="gh")
+        self.same(["drift", "--remote", "acme/gone"], token=TOKEN, source="gh", reported=UNOPENED)
 
     def test_an_issue_number_of_any_type_is_used_as_main_uses_it(self):
         absent = self.new_repo("work/absent")
@@ -333,15 +345,19 @@ class GuardAnswersAsMainDoes(GitSandbox):
                 self.same(["check", str(self.work), "-j", "1"], answers=releases, unfinished=0)
                 scanners = f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest"
                 compared = [self.work / gate for gate in ("tag", "healthy")] if tag == 0 else [self.work]
-                self.same(["drift", *map(str, compared), "-j", "1", "--json"], answers={**releases, scanners: RELEASES[scanners]}, unfinished=2 if tag == 0 else None)
+                self.same(["drift", *map(str, compared), "-j", "1", "--json"], answers={**releases, scanners: RELEASES[scanners]}, unfinished=2 if tag == 0 else None,
+                          reported=UNOPENED if tag != 0 else "")
 
-    def test_a_nul_in_a_local_action_path_stops_the_check_as_main_stops_it(self):
+    def test_a_nul_in_a_local_action_path_is_no_gate_and_files_no_issue(self):
         repo = self.new_repo("work/nul")
         self.write(repo, ".github/workflows/scan.yml", workflow('"./.github/actions/sc\\0an"'))
         self.write(repo, ".github/actions/scan/action.yml", LOCAL_ACTION)
         self.git(repo, "remote", "add", "origin", "git@github.com:acme/nul.git")
-        self.assertIn("embedded null byte", self.same(["check"], folder=repo)["stdout"])
-        self.same(["drift", "--json"], folder=repo, token=TOKEN, source="gh")
+        mains, unread = "check failed \u2014 embedded null byte", "could not be read: file name contained an unexpected NUL byte"
+        self.assertIn(unread, self.same(["check"], folder=repo, reworded=[(mains, f".github/actions/sc an/action.yml {unread}")])["stdout"])
+        drifted = self.rusts(["drift", "--json"], repo, self.variables(), RELEASES, TOKEN, "gh")
+        only = json.loads(drifted["stdout"])["results"][0]
+        self.assertEqual((drifted["status"], only["state"], only["issue_action"]), (2, "error", "none"))
 
     def test_a_concurrent_sweep_writes_each_repository_s_notices_before_its_result(self):
         answers = {}
@@ -355,7 +371,7 @@ class GuardAnswersAsMainDoes(GitSandbox):
         names = ("one", "two", "three")
         sides = [run(argv, self.work, variables, scripted, TOKEN, "gh") for run in (self.mains, self.rusts)]
         self.assertEqual([notices_lead_their_results(side["stderr"], names) for side in sides], [True, True])
-        self.assertEqual(counted_lines(sides[1]["stderr"]), counted_lines(sides[0]["stderr"]))
+        self.assertEqual(counted_lines(NEXT_STEP.sub("", sides[1]["stderr"])), counted_lines(sides[0]["stderr"]))
         self.assertEqual(sides[1]["stdout"], sides[0]["stdout"])
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "this system keeps every file name as text")
@@ -386,9 +402,12 @@ class GuardAnswersAsMainDoes(GitSandbox):
         configured.write_text("targets:\n  github:\n    users:\n      - someone\n    include_forks: true\n")
         for argv, token in ((["check", "--user", "someone", "-j", "1"], None), (["check", "--user", "someone", "--org", "acme", "--remote", "x/y", "-j", "1"], TOKEN),
                             (["drift", "--org", "acme", "--json"], TOKEN), (["check", "--remote"], TOKEN),
-                            (["check", "--remote", "--config", str(configured), "-j", "1"], TOKEN), (["check", "--org", "gone"], TOKEN)):
+                            (["check", "--remote", "--config", str(configured), "-j", "1"], TOKEN)):
             with self.subTest(argv=argv, token=token):
                 self.same(argv, answers=listed, token=token, source="gh")
+        mains, own = (run(["check", "--org", "gone"], self.work, self.variables(), listed, TOKEN, "gh") for run in (self.mains, self.rusts))
+        self.assertEqual((mains["status"], own["status"], own["stderr"], own["requests"]), (0, 2, mains["stderr"], mains["requests"]))
+        self.assertIn("list of repositories could not be read to its end", own["stdout"])
 
     def test_what_this_build_does_not_do_yet_says_so(self):
         repo = self.gated("tag", "tag")
