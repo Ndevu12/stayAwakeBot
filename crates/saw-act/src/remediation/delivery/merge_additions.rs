@@ -12,7 +12,7 @@ use super::ordered::short;
 use super::path_history::MAX_PATH_HISTORY;
 
 /// Name the merge that brought a version of a file: None when any other commit brought or changed a file at the path,
-/// when a merged branch held a file of that name in any folder, or when the version is at another path too.
+/// when a merged branch held a file of that name in any folder and letter case, or when the version is at another path too.
 pub fn merge_that_alone_brought(repo: &GitRepo<'_>, path: &SurrogateText, oid: &str) -> Result<Option<String>, Unread> {
     let Some(mut versions) = repo.path_versions(std::slice::from_ref(path), MAX_PATH_HISTORY).map_err(Unread)? else { return Ok(None) };
     let versions = versions.remove(path).unwrap_or_default();
@@ -22,9 +22,10 @@ pub fn merge_that_alone_brought(repo: &GitRepo<'_>, path: &SurrogateText, oid: &
     if before.len() != 2 {
         return Ok(None);
     }
+    let name = path.view().after_last('/').casefold();
     for parent in &before {
         let held = entries_at(repo, parent, None).ok_or_else(|| Unread(format!("the files of {}", short(parent))))?;
-        if held.iter().any(|(other, entry)| entry.oid == oid || other.view().after_last('/') == path.view().after_last('/')) {
+        if held.iter().any(|(other, entry)| entry.oid == oid || other.view().after_last('/').casefold() == name) {
             return Ok(None);
         }
     }

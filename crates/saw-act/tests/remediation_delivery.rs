@@ -131,14 +131,15 @@ fn a_merge_alone_brought_only_a_file_nothing_else_in_the_history_held() {
         files.iter().for_each(|(path, content)| drop(isolated.file(&format!("repo/{path}"), content.as_bytes()).unwrap()));
         commit_all(&git, &repo, message)
     };
-    commit("init", &[("web/named.txt", "earlier\n"), ("web/same.txt", "same\n")]);
+    commit("init", &[("web/named.txt", "earlier\n"), ("web/same.txt", "same\n"), ("web/Cased.TXT", "earlier\n"), ("folder.txt/inside", "a folder first\n")]);
     run(&git, &repo, &["checkout", "-q", "-b", "side"]);
     commit("side", &[("side.txt", "side\n")]);
     run(&git, &repo, &["checkout", "-q", "main"]);
     let before = commit("main", &[("main.txt", "main\n")]);
     run(&git, &repo, &["merge", "-q", "--no-commit", "side"]);
-    let brought = ["alone.txt", "edited.txt", "again.txt", "moved.txt", "other-branch.txt", "stashed.txt"].map(|path| (path, path));
-    let merge = commit("merge side", &[&brought[..], &[("app/named.txt", "new\n"), ("app/copy.txt", "same\n")]].concat());
+    std::fs::remove_dir_all(repo.join("folder.txt")).unwrap();
+    let brought = ["alone.txt", "folder.txt", "edited.txt", "again.txt", "moved.txt", "other-branch.txt", "stashed.txt"].map(|path| (path, path));
+    let merge = commit("merge side", &[&brought[..], &[("app/named.txt", "new\n"), ("app/cased.txt", "new\n"), ("app/copy.txt", "same\n")]].concat());
     run(&git, &repo, &["mv", "moved.txt", "elsewhere.txt"]);
     run(&git, &repo, &["rm", "-q", "again.txt"]);
     commit("later", &[("edited.txt", "edited, then more\n")]);
@@ -153,7 +154,7 @@ fn a_merge_alone_brought_only_a_file_nothing_else_in_the_history_held() {
     let objects = GitRepo::new(&repo, &git, None);
     let brought_by = |commit: &str, path: &str| merge_that_alone_brought(&objects, &text(path), &run(&git, &repo, &["rev-parse", &format!("{commit}:{path}")])).unwrap();
     assert_eq!(brought_by(&merge, "alone.txt"), Some(merge.clone()));
-    for path in ["edited.txt", "again.txt", "moved.txt", "other-branch.txt", "stashed.txt", "app/named.txt", "app/copy.txt", "main.txt"] {
+    for path in ["edited.txt", "again.txt", "moved.txt", "other-branch.txt", "stashed.txt", "folder.txt", "app/named.txt", "app/cased.txt", "app/copy.txt", "main.txt"] {
         assert_eq!(brought_by(&merge, path), None, "{path}");
     }
     assert_eq!(brought_by(&ordinary, "ordinary.txt"), None);

@@ -34,7 +34,13 @@ impl GitRepo<'_> {
         for token in out.split(|byte| *byte == 0) {
             if expect_path {
                 let name = saw_utils::encodings::surrogate_escape::decoded(token);
-                let versions = found.get_mut(&name).ok_or_else(unread)?;
+                let Some(versions) = found.get_mut(&name) else {
+                    if !paths.iter().any(|path| is_below(&name, path)) {
+                        return Err(unread());
+                    }
+                    expect_path = false;
+                    continue;
+                };
                 if !blob.is_empty() {
                     let writers = versions.entry(blob.clone()).or_default();
                     if writers.last() != Some(&commit) {
@@ -71,6 +77,11 @@ impl GitRepo<'_> {
         let Some(named) = encoded(path) else { return true };
         self.answer_at(REV_LIST_ANY_COMMIT_AT.call(), vec![named]).is_none_or(|listed| !listed.trim().is_empty())
     }
+}
+
+/// Tell whether a path lies in the folder another path names.
+fn is_below(path: &SurrogateText, folder: &SurrogateText) -> bool {
+    path.view().starts_with(SurrogateText::surrounded("", folder, "/").view())
 }
 
 fn trim_newlines(bytes: &[u8]) -> &[u8] {
