@@ -56,6 +56,7 @@ causes! {
     NotPermittedToRewrite => "not-permitted-to-rewrite",
     RemoteRefsUnreadable => "remote-refs-unreadable",
     ReplacementsUnsigned => "replacements-unsigned",
+    AuthorsWrittenAnotherWay => "authors-written-another-way",
     PushRefusedAuthorAddressPrivate => "push-refused-author-address-private",
     NoCommitterIdentity => "no-committer-identity",
     ReplacementLosesMoreThanThePayload => "replacement-loses-more-than-the-payload",
@@ -116,6 +117,7 @@ impl Cause {
                 | Cause::SubmodulesNotRead
                 | Cause::CommittedUnderNoreply
                 | Cause::ReplacementsUnsigned
+                | Cause::AuthorsWrittenAnotherWay
         )
     }
 }

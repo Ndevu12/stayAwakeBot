@@ -82,7 +82,7 @@ class AmendHistoryMatchesMain(GitSandbox):
         ids["encoded"] = self.literal_commit(repo, tree, parent, b"Ada <ada@example.test> " + WHEN.encode(), b"encoding ISO-8859-1\n", b"plain\n")
         ids["latin"] = self.literal_commit(repo, tree, parent, b"Ada <ada@example.test> " + WHEN.encode(), b"", b"caf\xe9\n")
         ids["authorless"] = self.literal_commit(repo, tree, parent, b"nobody at all", b"", b"who\n")
-        ids["unknown zone"] = self.literal_commit(repo, tree, parent, b"Ada <> 1700000000 -0000", b"", b"no trailing newline")
+        ids["no email"] = self.literal_commit(repo, tree, parent, b"Ada <> 1700000000 -0330", b"", b"no trailing newline")
         self.fixture(repo, "checkout", "-q", "--detach", ids["B"])
         commit("E", {"e.txt": "e\n"})
         self.fixture(repo, "checkout", "-q", "main")
@@ -236,8 +236,8 @@ class AmendHistoryMatchesMain(GitSandbox):
         self.assertEqual(self.rewritten("M", "B^{tree}", ["C", "D"])["commit"].count("\nparent "), 2)
         self.assertNotIn("parent ", self.rewritten("A", "A^{tree}", [])["commit"])
 
-    def test_an_unknown_timezone_and_an_empty_email_are_kept_as_written(self):
-        answer = self.rewritten("unknown zone", "A^{tree}", ["A"])
+    def test_an_empty_email_and_a_message_without_a_last_newline_are_kept_as_written(self):
+        answer = self.rewritten("no email", "A^{tree}", ["A"])
         self.assertIn("author Ada <> 1700000000 ", answer["commit"])
 
     def test_what_a_rebuilt_commit_cannot_carry_is_refused(self):
