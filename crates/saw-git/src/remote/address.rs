@@ -1,5 +1,5 @@
-//! Tells which protocol git would use for an address, and whether git may be pointed at it for a
-//! push, fetch or listing.
+//! Tells which protocol git would use for an address, the host it would reach, and whether git may be
+//! pointed at it for a push, fetch or listing.
 
 use crate::contexts::OPERATOR_TRANSPORTS;
 
@@ -37,6 +37,18 @@ pub fn transport_of(url: &str) -> Option<&'static str> {
 pub fn checked_url(url: &str) -> Option<&str> {
     let allowed = !url.starts_with('-') && transport_of(url).is_some_and(|protocol| OPERATOR_TRANSPORTS.contains(&protocol));
     allowed.then_some(url)
+}
+
+/// Split an address into the host git would reach and the path there, none for a folder or an address git reads no host from.
+pub fn host_and_path(url: &str) -> Option<(&str, &str)> {
+    let (authority, path) = match (transport_of(url)?, url.split_once("://").filter(|(scheme, _)| is_scheme(scheme))) {
+        ("file", _) => return None,
+        ("https" | "http", Some((_, rest))) => rest.split_at_checked(rest.find(['/', '?', '#'])?)?,
+        (_, Some((_, rest))) => rest.split_at_checked(rest.find('/')?).filter(|(authority, _)| !authority.contains('%'))?,
+        (_, None) => url.split_once(':')?,
+    };
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+    Some((host.split_once(':').map_or(host, |(name, _port)| name), path))
 }
 
 /// Tell whether text is a scheme's name: a letter, then letters, digits, `+`, `.` or `-`.
