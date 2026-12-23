@@ -141,7 +141,7 @@ fn is_cut_short(record: &[u8], uid: u32, machine: &str) -> bool {
 /// Tell whether an old run folder holds nothing but an empty lock file and a record that names no other run.
 fn is_an_old_remnant(run: &Folder, lock: Option<&File>, record_is_no_others: bool) -> bool {
     let only_markers = run.names().is_ok_and(|names| names.iter().all(|name| name == LOCK_FILE && lock.is_some_and(is_empty) || record_is_no_others && name == RECORD));
-    only_markers && run.is_open_to_its_owner_only().unwrap_or(false) && run.unchanged_for().is_some_and(|age| age > REMNANT_IS_LEFT)
+    only_markers && run.unchanged_for().is_some_and(|age| age > REMNANT_IS_LEFT)
 }
 
 /// Tell whether an open file holds nothing.
@@ -184,7 +184,8 @@ impl GoneRunSweep {
         let mut removed = Vec::new();
         for name in names.into_iter().filter(|name| is_a_run_folder(name)) {
             let Ok(run) = disk.hold_child(&name) else { continue };
-            if !run.owned_alone_by(self.uid).unwrap_or(false) {
+            let made_by_saw = ends_in_made_up_letters(&name) && run.is_open_to_its_owner_only().unwrap_or(false);
+            if !made_by_saw || !run.owned_alone_by(self.uid).unwrap_or(false) {
                 continue;
             }
             let record = run.read_regular_entry(OsStr::new(RECORD), MOST_RECORD_BYTES).ok().flatten().filter(|bytes| bytes.len() as u64 <= MOST_RECORD_BYTES);
@@ -195,7 +196,8 @@ impl GoneRunSweep {
                 Ok(_) => continue,
                 Err(_) => None,
             };
-            if !(recorded_here && lock.is_some() || ends_in_made_up_letters(&name) && is_an_old_remnant(&run, lock.as_ref(), recorded_here || unfinished)) {
+            let ended = recorded_here && lock.as_ref().is_some_and(is_empty);
+            if !ended && !is_an_old_remnant(&run, lock.as_ref(), recorded_here || unfinished) {
                 continue;
             }
             if self.remove_all_but_markers(&run, device, &disk_path.join(&name)) && disk.remove_on_one_device(&name, device, &self.mounts, disk_path) {
