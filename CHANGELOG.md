@@ -105,6 +105,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw guard check` on the Rust build shows when the saw version a gate pins is outdated or is not a release number.
 - `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
   place. What a link in your repository leads to stays, and a package cache left for that reason is named.
+- `saw discard --branch` on the Rust build keeps a branch that holds commits of yours, also one named like saw's own, and names it
+  with the command that deletes it. saw's fix branches are deleted as before.
 - `saw fix` on the Rust build names a committed payload, lockfile, installed package or old copy it finds behind a link in
   your checkout, and does not call the checkout clean while a committed payload can be read through one. It names a
   payload it removes because a link led to it, and takes out a broken link you chose to remove.
