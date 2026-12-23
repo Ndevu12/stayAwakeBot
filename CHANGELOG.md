@@ -99,6 +99,8 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- `saw fix`, `saw fix amend` and `saw discard` on the Rust build act on GitHub when your origin's address leads there, and no
+  longer when a folder or another host only has `github.com` in its path. An SSH address with a port now works too.
 - `saw fix` on the Rust build clears installed packages, caches and lockfiles, and changes settings, only in their own
   place. What a link in your repository leads to stays, and a package cache left for that reason is named.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
