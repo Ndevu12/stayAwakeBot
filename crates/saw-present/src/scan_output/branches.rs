@@ -25,6 +25,7 @@ pub fn carried_by(refs: &[String], discard: &str, encode: impl Fn(&str) -> Strin
 /// Returns the command.
 pub fn discard_command(result: &TargetResult) -> String {
     let remote = if result.source == "remote" { " --remote" } else { "" };
-    let target = if result.target.is_empty() { "." } else { &result.target };
+    let target = result.target.as_replaced_str();
+    let target = if target.is_empty() { "." } else { &target };
     format!("saw discard --branch{remote} {target}")
 }

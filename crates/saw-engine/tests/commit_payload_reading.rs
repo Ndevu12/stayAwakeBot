@@ -97,7 +97,7 @@ fn scanned(isolated: &Isolated, repo: &Path, signatures: &Signatures, history: b
         date_findings: false,
         deadline,
     };
-    scan.scan(&plan.targets[0], "target")
+    scan.scan(&plan.targets[0], &"target".into())
 }
 
 #[test]

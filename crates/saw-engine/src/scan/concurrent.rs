@@ -14,6 +14,7 @@ use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Work, panic_text};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::run::{LocalRun, TargetScan, shown_name};
 use super::session::matchers_for;
@@ -76,14 +77,14 @@ impl Work<PlannedTarget> for ConcurrentRun<'_> {
 impl ConcurrentRun<'_> {
     /// Scan one target with a worker's state under the name its report shows, keeping the warnings
     /// its advisory database gave with it.
-    pub(super) fn scan_as(&self, worker: &mut Option<Worker>, planned: &PlannedTarget, display: &str) -> TargetScan {
-        let Some(worker) = worker else { return TargetScan::failed(display.to_string(), Some(NO_POLICY.to_string())) };
+    pub(super) fn scan_as(&self, worker: &mut Option<Worker>, planned: &PlannedTarget, display: &SurrogateText) -> TargetScan {
+        let Some(worker) = worker else { return TargetScan::failed(display.clone(), Some(NO_POLICY.to_string())) };
         let scanned = catch_unwind(AssertUnwindSafe(|| self.local_run(worker).scan_target_as(planned, display)));
         let warnings = worker.warnings.borrow_mut().drain(..).collect();
         match scanned {
             Ok(result) => TargetScan { result, stopped: None, warnings },
             Err(carried) if reached(&*carried) => resume_unwind(carried),
-            Err(carried) => TargetScan { warnings, ..TargetScan::failed(display.to_string(), panic_text(&*carried)) },
+            Err(carried) => TargetScan { warnings, ..TargetScan::failed(display.clone(), panic_text(&*carried)) },
         }
     }
 

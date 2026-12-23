@@ -84,7 +84,7 @@ fn findings_of(isolated: &Isolated, planned: &PlannedTarget) -> Vec<Finding> {
         date_findings: false,
         deadline: Deadline::none(),
     };
-    scan.scan(planned, "copy").findings().to_vec()
+    scan.scan(planned, &"copy".into()).findings().to_vec()
 }
 
 /// Give the merge commits the findings name as bringing in a payload.

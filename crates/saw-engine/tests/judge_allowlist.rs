@@ -21,7 +21,7 @@ fn found_with_evidence(evidence: &SurrogateText) -> Finding {
 fn left_after(finding: Finding, rule: &str) -> usize {
     let rules: Vec<Value> = loads(&format!("[{rule}]")).unwrap().as_list().map(|items| items.iter().collect()).unwrap();
     let evidence = Evidence {
-        target: "t".to_string(),
+        target: "t".into(),
         source: Source::Local,
         by_matcher: HashMap::from([("content".to_string(), vec![finding])]),
         matcher_order: vec!["content".to_string()],

@@ -4,6 +4,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use crate::setting_keys::as_git_reads_it;
+
 use super::exec_keys::{always_set, exec_keys, rule_for, subsection, ExecKey, Runs};
 use super::paths;
 use super::surface::Found;
@@ -145,12 +147,12 @@ fn once(settings: Vec<(String, String)>) -> Vec<(String, String)> {
     let mut seen: HashSet<(String, String)> = HashSet::new();
     let mut kept = Vec::new();
     for (key, value) in settings {
-        let lowered = (key.to_lowercase(), value.clone());
+        let setting = (as_git_reads_it(&key), value.clone());
         let clears_a_list = rule_for(&key).is_some_and(|rule| rule.replaced_by.reset.is_some());
-        if seen.contains(&lowered) && !clears_a_list {
+        if seen.contains(&setting) && !clears_a_list {
             continue;
         }
-        seen.insert(lowered);
+        seen.insert(setting);
         kept.push((key, value));
     }
     kept
