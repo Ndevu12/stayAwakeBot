@@ -105,9 +105,13 @@ reader, not the mechanism or the weakness it closed.
   your checkout, and does not call the checkout clean while a committed payload can be read through one. It names a
   payload it removes because a link led to it, and takes out a broken link you chose to remove.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
+- `saw fix` on the Rust build cleans a payload your repository commits under `dist/`, `build/` or `node_modules/`, and no
+  longer calls a branch that holds one clean.
 - `saw fix` on the Rust build takes payloads out of the folders your configuration excludes, as it does in the rest
   of your checkout, and checks the finished fix as it will be once pushed.
 - `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
+- `saw fix` on the Rust build saves your uncommitted work, and `saw fix amend` keeps each commit's author and finds your
+  signing key, when your environment names an author or a committer.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
   GitHub, and writes or deletes nothing outside the folder it
   prepares the fix in.
@@ -118,6 +122,8 @@ reader, not the mechanism or the weakness it closed.
 - On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
   folder holding only a text file clean, and `saw audit` reads the global install tree.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
+- A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
+  longer as `clean`.
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds
   the same repository there: a folder link changed while saw checks a command no longer makes git act
   on another repository and start its programs. Just before git starts, saw asks git again where the
@@ -127,6 +133,8 @@ reader, not the mechanism or the weakness it closed.
   command it stands for, so changing an alias while saw checks it no longer changes what runs. A
   repository's alias that gives git options before its command, or one that cannot be read for
   certain, counts as starting a program: it is turned off unless you kept the repository's settings.
+- On the Rust build, a git hook and a governed update always scan the folder they are for, whatever its path holds and
+  whatever repository is around it.
 - The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
   your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead,
   and the next scan removes a copy that a stopped scan left there.
