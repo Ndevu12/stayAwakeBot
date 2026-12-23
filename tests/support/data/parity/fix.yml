@@ -189,7 +189,12 @@
       - edit: {vendor/public/fonts/README.md: "{sample:public/fonts/README.md}", vendor/cache/public/fonts/README.md: "{sample:public/fonts/README.md}"}
   run: {argv: [fix, --config, "{home}/rules.yml", .]}
   compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+  normalise:
+    - object_ids
+    - commit_dates
+    - "pattern:Security fix — \\S+"
+    # The Rust names the folders the setting leaves out.
+    - "pattern:(?:\\n    'main' is not called clean, because[^\\n]*)?\\n    the malware is"
 
 - name: a payload in a nested git folder is taken out when the configuration leaves git folders in
   home: {rules.yml: "settings:\n  exclude_dirs: [\"vendor\"]\n"}
@@ -200,7 +205,12 @@
       - edit: {vendor/inner/.git/public/fonts/README.md: "{sample:public/fonts/README.md}", vendor/inner/public/fonts/README.md: "{sample:public/fonts/README.md}"}
   run: {argv: [fix, --config, "{home}/rules.yml", .]}
   compare: [output, stderr, exit, folder, origin]
-  normalise: [object_ids, commit_dates, "pattern:Security fix — \\S+"]
+  normalise:
+    - object_ids
+    - commit_dates
+    - "pattern:Security fix — \\S+"
+    # The Rust names the folders the setting leaves out.
+    - "pattern:(?:\\n    'main' is not called clean, because[^\\n]*)?\\n    the malware is"
 
 - name: a payload in a kept folder of git's own is taken out of the checkout
   home: {rules.yml: "settings:\n  keep_dirs: [\".git/x\", \"dist/.git\"]\n"}

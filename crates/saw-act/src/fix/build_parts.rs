@@ -33,6 +33,8 @@ pub struct CheckoutSeen {
     pub kept_packages: Vec<DependencyAction>,
     pub removed: Vec<SurrogateText>,
     pub preserved: Option<Preserved>,
+    /// The names of the folders the base's scan left out.
+    pub left_out: Vec<String>,
 }
 
 impl Default for CheckoutSeen {
@@ -45,6 +47,7 @@ impl Default for CheckoutSeen {
             kept_packages: Vec::new(),
             removed: Vec::new(),
             preserved: None,
+            left_out: Vec::new(),
         }
     }
 }
