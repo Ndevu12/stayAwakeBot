@@ -133,6 +133,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix --pr` on the Rust build pushes over SSH when GitHub refuses it over HTTPS. When neither works it gives
   GitHub's own reason, and asks you to sign in again when your sign-in was refused.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
+- `saw fix` on the Rust build no longer deletes the files a sparse checkout leaves out on the branch it saves your
+  uncommitted work to. A merge in progress is saved with its changes to those files.
 - A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
   longer as `clean`.
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds
