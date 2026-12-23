@@ -30,8 +30,8 @@ pub fn origin_push_address(git: &Git, repo: &Path) -> Option<String> {
     first_reachable(git, repo, REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR.call())
 }
 
-/// Build the settings that make git reach an address as it is written, past the address rules in the operator's settings.
-pub(super) fn reached_as_written(url: &str) -> Vec<(String, String)> {
+/// Build the settings that make git reach exactly this address, past the address rules in the operator's settings.
+pub(super) fn reached_exactly(url: &str) -> Vec<(String, String)> {
     ["insteadOf", "pushInsteadOf"].map(|rule| (format!("url.{url}.{rule}"), url.to_string())).to_vec()
 }
 
