@@ -118,7 +118,7 @@ fn answer(request: &Value) -> Value {
             let (computed, manual) = (items(request, "computed"), items(request, "manual"));
             let (suspicious, found, advisories) = (findings(request, "suspicious"), findings(request, "findings"), findings(request, "advisories"));
             let base = text(request, "base");
-            let parts = PrBodyParts { computed: &computed, suspicious: &suspicious, manual: &manual, findings: &found, advisories: &advisories, base: &base };
+            let parts = PrBodyParts { computed: &computed, suspicious: &suspicious, manual: &manual, findings: &found, advisories: &advisories, base: &base, left_out: &[] };
             json!(pr_body(&text(request, "slug"), &changes, &parts))
         }
         "issue" => {

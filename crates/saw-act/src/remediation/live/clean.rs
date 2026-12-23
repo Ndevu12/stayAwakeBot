@@ -17,11 +17,17 @@ pub fn clean(root: &Path, findings: &[Finding], markers: &GitignoreMarkers, judg
     let applying = Applying { root, rollback: None, gitignore_markers: markers, condemned: Some(&condemned) };
     let (mut result, mut failures) = (LiveResult::default(), Vec::new());
     for change in plan(findings) {
+        if result.led_to.contains(&change.path) {
+            continue;
+        }
         let mut skipped = None;
         let acted = applying.apply(std::slice::from_ref(&change), &mut |_, reason| skipped = Some(reason.to_string()));
         if let Err(error) = &acted {
             failures.push(format!("{} could not be cleaned ({error})", plain(&change.path, 200)));
         }
+        let led_to = acted.iter().flatten().filter(|done| done.path != change.path).map(|done| done.path.clone());
+        result.led_to.extend(led_to.clone());
+        result.removed.extend(led_to);
         let became = match (&acted, skipped.as_deref()) {
             (Err(_), _) | (_, Some(REFUSED)) => &mut result.refused,
             (_, Some(ABSENT)) => &mut result.absent,
