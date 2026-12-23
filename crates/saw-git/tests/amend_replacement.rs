@@ -141,3 +141,39 @@ fn a_move_and_its_undo_leave_out_what_the_checkout_left_out() {
         folder_holds("two\n", "S far/a.txt\nS far/b.txt");
     }
 }
+
+/// Move `main` from `old` to `new` and back with `path` kept, telling what the index marks after the first move.
+fn moved_and_put_back(isolated: &Isolated, git: &Git, repo: &Path, (old, new): (&str, &str), path: &str) -> String {
+    let (scratch, keep, mut before) = (isolated.sandbox().scratch(), BTreeSet::from([path.as_bytes().to_vec()]), HeldBefore::default());
+    let kept = KeptWork { keep: Some(&keep), record: Some(&mut before), restore: None };
+    assert_eq!(point_branch_at(git, scratch, repo, "main", new, old, kept), Ok(true));
+    let marked = must(git, repo, &["ls-files", "-t", path]);
+    let kept = KeptWork { keep: Some(&keep), record: None, restore: Some(&before) };
+    assert_eq!(point_branch_at(git, scratch, repo, "main", old, new, kept), Ok(true));
+    marked
+}
+
+#[test]
+fn a_file_marked_as_left_out_stays_marked_when_your_change_to_it_is_kept() {
+    let isolated = Isolated::new("amend-left-out-kept").unwrap();
+    let git = sandboxed_git(&isolated);
+    let (repo, first, second) = two_commits_left_out(&isolated, &git, &["--cone"]);
+    let own = isolated.file("own.txt", b"my own\n").unwrap();
+    let own = must(&git, &repo, &["hash-object", "-w", &own.to_string_lossy()]);
+    must(&git, &repo, &["update-index", "--cacheinfo", &format!("100644,{own},far/a.txt")]);
+    must(&git, &repo, &["update-index", "--skip-worktree", "far/a.txt"]);
+    let seen = || (must(&git, &repo, &["ls-files", "-t", "-s"]), must(&git, &repo, &["status", "--porcelain"]));
+    let staged = seen();
+    assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "far/a.txt"), "S far/a.txt");
+    assert_eq!(seen(), staged);
+    assert!(!repo.join("far").exists());
+
+    must(&git, &repo, &["reset", "-q", "--hard"]);
+    must(&git, &repo, &["sparse-checkout", "disable"]);
+    must(&git, &repo, &["update-index", "--skip-worktree", "near.txt"]);
+    fs::write(repo.join("near.txt"), "my own\n").unwrap();
+    let marked = seen();
+    assert_eq!(moved_and_put_back(&isolated, &git, &repo, (&second, &first), "near.txt"), "S near.txt");
+    assert_eq!(seen(), marked);
+    assert_eq!(fs::read_to_string(repo.join("near.txt")).unwrap(), "my own\n");
+}

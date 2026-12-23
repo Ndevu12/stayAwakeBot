@@ -8,7 +8,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 use super::conversion::{Borrowed, conversion_settings, converted_as_in};
 use super::index_lock::IndexLock;
-use super::left_out::{left_out, nothing_at};
+use super::left_out::{marked_as_left_out, nothing_at};
 use super::listings::{Entry, Listing, entries};
 use super::uncommitted::uncommitted_paths;
 use super::write_files::{landing_entries, write_files};
@@ -24,10 +24,12 @@ const SUBMODULE: &[u8] = b"160000";
 /// What was staged at each kept path: its mode and object, None for no entry.
 pub type StagedEntries = BTreeMap<Vec<u8>, Option<(Vec<u8>, Vec<u8>)>>;
 
-/// What a checkout had at the paths a move changed: what was staged at each kept path, and the files it left out of the folder.
+/// What a checkout had at the paths a move changed: what was staged at each kept path, the files the index marked as left out,
+/// and those of them the folder did not hold.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HeldBefore {
     pub staged: StagedEntries,
+    pub marked: BTreeSet<Vec<u8>>,
     pub left_out: BTreeSet<Vec<u8>>,
 }
 
@@ -64,9 +66,11 @@ impl<'a> PreparedMove<'a> {
         let every: BTreeSet<Vec<u8>> = before.keys().chain(target.keys()).chain(self.conflict_stages.keys()).cloned().collect();
         self.paths = every.into_iter().filter(|path| recorded(&before, path) != recorded(&target, path) || self.conflict_stages.contains_key(path)).collect();
         if !self.paths.is_empty() {
-            let Some(now) = left_out(git, &worktree) else { return false };
-            let once = |path: &Vec<u8>| self.restore.as_ref().is_some_and(|before| before.left_out.contains(path)) && nothing_at(&worktree, path);
-            self.held_before.left_out = self.paths.iter().filter(|path| !self.keep.contains(*path) && !self.conflict_stages.contains_key(*path) && (now.contains_key(*path) || once(path))).cloned().collect();
+            let Some(now) = marked_as_left_out(git, &worktree) else { return false };
+            let once = self.restore.clone().unwrap_or_default();
+            let settled = || self.paths.iter().filter(|path| !self.conflict_stages.contains_key(*path));
+            self.held_before.marked = settled().filter(|path| now.contains(*path) || once.marked.contains(*path)).cloned().collect();
+            self.held_before.left_out = settled().filter(|path| (now.contains(*path) || once.left_out.contains(*path)) && nothing_at(&worktree, path)).cloned().collect();
         }
         let files: Vec<&Vec<u8>> = self.on_disk().filter(|path| [&before, &target].iter().any(|side| side.get(*path).is_some_and(|entry| entry.0 != SUBMODULE))).collect();
         if !files.is_empty() && !self.converts_alike(&files) {
@@ -76,25 +80,30 @@ impl<'a> PreparedMove<'a> {
         let Some(staged) = staged else { return false };
         self.held_before.staged = self.paths.iter().filter(|path| self.keep.contains(*path)).map(|path| (path.clone(), recorded(&staged, path))).collect();
         let zero = vec![b'0'; self.new.len()];
-        let mut feed = Vec::new();
+        let (mut feed, mut marked_again) = (Vec::new(), Vec::new());
         for path in &self.paths {
             if let Some(stages) = self.conflict_stages.get(path) {
                 feed.extend([b"0 ".as_slice(), &zero, b"\t", path, b"\0"].concat());
                 for (mode, oid, stage) in stages {
                     feed.extend([mode.as_slice(), b" ", oid, b" ", stage, b"\t", path, b"\0"].concat());
                 }
-            } else if let Some(entry) = self.keep.contains(path).then(|| self.restore.as_ref().and_then(|before| before.staged.get(path))).flatten() {
-                let (mode, id) = entry.as_ref().map_or((b"0".as_slice(), zero.as_slice()), |(mode, id)| (mode.as_slice(), id.as_slice()));
-                feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
-            } else if !self.keep.contains(path) || recorded(&staged, path) == recorded(&before, path) {
-                let (mode, id) = target.get(path).map_or((b"0".as_slice(), zero.as_slice()), |(mode, id, _)| (mode.as_slice(), id.as_slice()));
-                feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
+                continue;
+            }
+            let put_back = self.restore.as_ref().filter(|_| self.keep.contains(path)).and_then(|before| before.staged.get(path));
+            let entry = match put_back {
+                Some(entry) => entry.clone(),
+                None if !self.keep.contains(path) || recorded(&staged, path) == recorded(&before, path) => recorded(&target, path),
+                None => continue,
+            };
+            let (mode, id) = entry.as_ref().map_or((b"0".as_slice(), zero.as_slice()), |(mode, id)| (mode.as_slice(), id.as_slice()));
+            feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
+            if entry.is_some() && self.held_before.marked.contains(path) {
+                marked_again.push(path);
             }
         }
         self.target = target;
         let Some(lock) = IndexLock::take(self.scratch, &self.git_dir) else { return false };
-        let still_left_out: Vec<&Vec<u8>> = self.held_before.left_out.iter().filter(|path| self.target.contains_key(*path)).collect();
-        if !(lock.stage(git, &worktree, feed) && lock.leave_out(git, &worktree, &still_left_out)) {
+        if !(lock.stage(git, &worktree, feed) && lock.leave_out(git, &worktree, &marked_again)) {
             return false;
         }
         self.lock = Some(lock);

@@ -1,6 +1,6 @@
 //! The files a sparse checkout leaves out of a folder.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -30,6 +30,12 @@ pub fn left_out(git: &Git, worktree: &Path) -> Option<LeftOut> {
     let indexed = entries(&queries.output(LS_FILES_STAGE.call(), Vec::new(), Vec::new())?, Listing::Index)?;
     let found = indexed.into_iter().filter(|(path, (_, _, stage))| stage == b"0" && recorded.get(path).is_some_and(|fields| is_left_out(worktree, path, fields)));
     Some(found.map(|(path, (mode, object, _))| (path, (mode, object))).collect())
+}
+
+/// List the tracked files git's index marks as left out, on disk or not, None when git could not say.
+pub fn marked_as_left_out(git: &Git, worktree: &Path) -> Option<BTreeSet<Vec<u8>>> {
+    let recorded = recorded_stats(&RepositoryQueries::new(git, None, worktree).output(LS_FILES_STAGE_DEBUG.call(), Vec::new(), Vec::new())?);
+    Some(recorded.into_iter().filter(|(_, fields)| is_marked(fields)).map(|(path, _)| path).collect())
 }
 
 /// Tell whether git left a file out of a folder, from the fields its index records for the file.
