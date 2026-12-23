@@ -6,12 +6,11 @@ use saw_utils::characters::{is_digit, is_space};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use crate::dependencies::purl::ResolvedDependency;
 use crate::lines::split_lines;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
-use super::{ResolveError, Resolver};
+use super::{ResolveError, Resolved, Resolver};
 
 static REQUIRED_MODULE: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"^(?P<module>[^\s]+)\s+(?P<version>v[^\s/]+)"));
 
@@ -31,7 +30,7 @@ impl Resolver for GoResolver {
         &["go.mod"]
     }
 
-    fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError> {
+    fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| match base {
             "go.sum" => Some(go_sum_modules as LockfileReader),
             "go.mod" => Some(go_mod_modules as LockfileReader),

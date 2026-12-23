@@ -9,6 +9,7 @@ pub mod app_manifest;
 pub mod app_register;
 pub mod app_settings;
 pub mod branch_protection;
+pub mod compared;
 pub mod contents;
 pub mod issues;
 pub mod minted_permissions;
