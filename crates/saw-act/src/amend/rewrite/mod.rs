@@ -18,7 +18,7 @@ mod verified;
 use std::path::Path;
 
 use saw_git::Git;
-use saw_git::history::GitRepo;
+use saw_git::history::{GitHistory, GitRepo};
 use saw_git::own_view::OwnView;
 use saw_model::fix_report::amend_outcome::{AmendOutcome, DETAIL_ROOM, Reason, names_that_fit};
 use saw_model::fix_report::cause::Cause;
@@ -127,7 +127,8 @@ fn history_outcome(run: &RewriteRun<'_>, scan: &FolderScan, resolver: Option<Ask
     let plan_repo = PlanRepo::new(run.git, run.repo, &objects, &view);
     let oracle = Oracle::new(&objects, run.placing.judge);
     let survives = |treeish: &str, path: &SurrogateText| oracle.check(treeish, &path.with_surrogates_replaced());
-    let reading = Reading { git: run.git, repo: run.repo, objects: &objects, display: run.display, scan: run.versions };
+    let merges = GitHistory::new(run.repo, run.git, None, run.scratch);
+    let reading = Reading { git: run.git, repo: run.repo, objects: &objects, merges: &merges, display: run.display, scan: run.versions };
     let at = plan_state::At { run, objects: &objects, view: &view, plan_repo: &plan_repo, survives: &survives, reading: &reading, resolver };
     let mut plan = Plan::default();
     if let Some(refusal) = targets::plan_targets(&at, scan, &mut plan, found) {

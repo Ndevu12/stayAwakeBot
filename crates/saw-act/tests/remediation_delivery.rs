@@ -6,9 +6,9 @@ mod support;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use saw_act::remediation::delivery::{brought_by, first_carriers, sweep_merges};
+use saw_act::remediation::delivery::{added_by_the_merge, brought_by, first_carriers, sweep_merges};
 use saw_act::remediation::preserve::{Checkout, MAX_SAVED_BYTES, Named, preserve};
-use saw_git::history::GitRepo;
+use saw_git::history::{GitHistory, GitRepo};
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::sandbox::Isolated;
@@ -120,6 +120,37 @@ fn an_evil_merge_gives_up_the_folder_it_brought_whole() {
     );
     assert_eq!(sweeps.payload, [(merge, vec![text("drop/x/payload.js")])]);
     assert!(sweeps.failed.is_empty() && sweeps.left_to_ask.is_empty());
+}
+
+#[test]
+fn a_merge_adds_itself_only_what_neither_its_parents_nor_git_put_there() {
+    let isolated = Isolated::new("delivery-merge-additions").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git);
+    isolated.file("repo/web/one.txt", b"one\n").unwrap();
+    isolated.file("repo/lib/kept.txt", b"library\n").unwrap();
+    commit_all(&git, &repo, "init");
+    run(&git, &repo, &["checkout", "-q", "-b", "side"]);
+    isolated.file("repo/web/arrived.txt", b"arrived\n").unwrap();
+    let side = commit_all(&git, &repo, "side");
+    run(&git, &repo, &["checkout", "-q", "main"]);
+    run(&git, &repo, &["mv", "web", "app"]);
+    let renamed = commit_all(&git, &repo, "rename");
+    run(&git, &repo, &["-c", "merge.directoryRenames=true", "merge", "-q", "--no-commit", "side"]);
+    assert!(repo.join("app/arrived.txt").is_file(), "git moved the file with its folder");
+    for (path, content) in [("own.txt", "own\n"), ("copied/kept.txt", "library\n"), ("app/arrived.txt", "arrived, then edited\n"), ("README.md", "edited\n")] {
+        isolated.file(&format!("repo/{path}"), content.as_bytes()).unwrap();
+    }
+    let merge = commit_all(&git, &repo, "merge side");
+    let asked = BTreeSet::from(["own.txt", "copied/kept.txt", "app/arrived.txt", "README.md", "absent.txt"].map(text));
+    let objects = GitRepo::new(&repo, &git, None);
+    let merges = GitHistory::new(&repo, &git, None, isolated.sandbox().scratch());
+    let added_by = |commit: &str| added_by_the_merge(&merges, &objects, commit, &asked).unwrap();
+    assert_eq!(added_by(&merge), BTreeSet::from([text("own.txt")]));
+    let ordinary = run(&git, &repo, &["commit-tree", "HEAD^{tree}", "-p", &renamed, "-m", "one parent"]);
+    let octopus = run(&git, &repo, &["commit-tree", "HEAD^{tree}", "-p", &renamed, "-p", &side, "-p", "side~1", "-m", "three parents"]);
+    assert!(added_by(&ordinary).is_empty() && added_by(&octopus).is_empty());
+    assert!(added_by_the_merge(&merges, &objects, &"0".repeat(40), &asked).is_err());
 }
 
 #[test]

@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 use saw_git::Git;
 use saw_git::history::GitRepo;
+use saw_git::history::reads::HistoryReads;
 use saw_git::pushed::Introduced;
 use saw_model::finding::Finding;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -63,6 +64,8 @@ pub struct Reading<'a> {
     pub git: &'a Git,
     pub repo: &'a Path,
     pub objects: &'a GitRepo<'a>,
+    /// Replays the merges of the repository.
+    pub merges: &'a dyn HistoryReads,
     pub display: &'a str,
     pub scan: &'a dyn VersionScan,
 }

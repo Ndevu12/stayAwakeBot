@@ -78,27 +78,34 @@ pub fn carried_forward(git: &Git, scratch: &Scratch, repo: &Path, commit: &str, 
     }
     let substituted = steps.substitute.iter().map(|(path, (blob, set))| (path, BTreeMap::from([(blob.clone(), set.clone())])));
     let carried: Vec<(&SurrogateText, BTreeMap<String, Option<Entry>>)> = corrections.iter().map(|(path, versions)| (path, versions.clone())).chain(substituted).collect();
+    let mut settled = dropped.clone();
     for (path, versions) in carried {
         if dropped.contains(path) {
             continue;
         }
         let Some(current) = entry(path)? else { continue };
         match versions.get(&current.oid) {
-            Some(set) => plan.push((path.clone(), set.clone())),
-            None if carries_here(path) => return Err(("changed-downstream", path.clone())),
+            Some(set) => {
+                plan.push((path.clone(), set.clone()));
+                settled.insert(path.clone());
+            }
+            None if !steps.clean.contains_key(path) && carries_here(path) => return Err(("changed-downstream", path.clone())),
             None => {}
         }
     }
     for (path, repair) in &steps.clean {
-        if dropped.contains(path) {
+        if settled.contains(path) {
             continue;
         }
         let Some(current) = entry(path)? else { continue };
         let original = objects.read_blobs(std::slice::from_ref(&current.oid), u64::MAX, u64::MAX).remove(&current.oid).ok_or_else(|| ("unreadable", path.clone()))?;
+        let downstream = || ("changed-downstream", path.clone());
         if !(repair.carries)(&original) {
+            if corrections.contains_key(path) && carries_here(path) {
+                return Err(downstream());
+            }
             continue;
         }
-        let downstream = || ("changed-downstream", path.clone());
         let cleaned = repair.corrector.correct(&original).filter(|cleaned| !(repair.carries)(cleaned)).ok_or_else(downstream)?;
         if !(is_byte_subsequence(&cleaned, &original) || repair.corrector.proves(&original, &cleaned)) {
             return Err(downstream());

@@ -47,7 +47,7 @@ pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip:
             out.named.insert((entry.path.clone(), entry.oid.clone()));
             continue;
         }
-        place_history_finding(reading.objects, placing, &finding, &entry, owned_paths, out);
+        place_history_finding(reading, placing, &finding, &entry, owned_paths, out);
     }
 }
 

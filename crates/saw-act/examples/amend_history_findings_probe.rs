@@ -13,12 +13,13 @@ use saw_act::remediation::changes::GitignoreMarkers;
 use saw_act::remediation::oracle::ContentJudge;
 use saw_detect::signatures::Signature;
 use saw_engine::policy::packaged_signatures;
-use saw_git::history::GitRepo;
+use saw_git::history::{GitHistory, GitRepo};
 use saw_git::history::reads::ObjectReads;
 use saw_git::pushed::Introduced;
 use saw_git::{Folders, Git};
 use saw_model::finding::Finding;
 use saw_platform::env::Environment;
+use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde_json::{Value, json};
 
@@ -95,7 +96,10 @@ fn answered(git: &Git, request: &Value) -> Value {
     triggers.push(mark.clone());
     let categories: BTreeMap<String, String> = request["categories"].as_object().into_iter().flatten().map(|(path, category)| (path.clone(), category.as_str().unwrap_or_default().to_string())).collect();
     let scan = MarkScan { objects: &objects, triggers: triggers.clone(), categories, partly: text(request, "partly") };
-    let reading = Reading { git, repo: &repo, objects: &objects, display: "repo", scan: &scan };
+    let scratch_dir = PathBuf::from(text(request, "neutral")).join("scratch");
+    let scratch = Scratch::new(scratch_dir.clone(), scratch_dir.join("kept"));
+    let merges = GitHistory::new(&repo, git, None, &scratch);
+    let reading = Reading { git, repo: &repo, objects: &objects, merges: &merges, display: "repo", scan: &scan };
     let carries = |content: &str| content.contains(&mark);
     let survives = |commit: &str, path: &SurrogateText| objects.entry_at(commit, path).flatten().and_then(|entry| objects.blob_text(&entry.oid)).is_some_and(|content| carries(&content));
     match text(request, "op").as_str() {

@@ -88,7 +88,7 @@ pub fn read_history<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, read_older: bo
         } else if let Some(graph_now) = graph_now {
             let boundary = rewrite_boundary(&commits_to_rebuild(&graph_now, &infected_now));
             for (finding, entry) in confirmed_versions(reading, &tips, &boundary, &skip, &mut payloads, REWRITTEN_VERSIONS, None) {
-                place_history_finding(at.objects, placing, &finding, &entry, &owned, &mut payloads);
+                place_history_finding(reading, placing, &finding, &entry, &owned, &mut payloads);
             }
             if read_older {
                 repaired_in_the_rewrite = Some(payloads.excise.keys().cloned().collect());
@@ -97,7 +97,7 @@ pub fn read_history<'a>(at: &At<'_, 'a, '_>, plan: &mut Plan<'a>, read_older: bo
                 let older_skip = |path: &SurrogateText, oid: &str| judged.contains(&(path.clone(), oid.to_string())) || skip(path, oid);
                 for (finding, entry) in past_versions(reading, &older_skip, &mut payloads) {
                     older_found.push(format!("{} in {}", entry.path.with_surrogates_replaced(), short(&entry.commit)));
-                    place_history_finding(at.objects, placing, &finding, &entry, &owned, &mut payloads);
+                    place_history_finding(reading, placing, &finding, &entry, &owned, &mut payloads);
                 }
             }
             read_other_refs(reading, &skip, &mut payloads);
