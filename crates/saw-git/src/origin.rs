@@ -6,9 +6,9 @@ use saw_platform::programs::Finished;
 use saw_utils::characters::is_space;
 use saw_utils::program_text::decoded_text;
 
-use crate::calls::{REMOTE_ORIGIN_URL, SYMBOLIC_REF_ORIGIN_HEAD};
-use crate::remote::host_and_path;
-use crate::{Git, Request};
+use crate::calls::{REMOTE_ORIGIN_URL, REMOTE_ORIGIN_URL_OF_THE_OPERATOR, SYMBOLIC_REF_ORIGIN_HEAD};
+use crate::remote::{host_and_path, host_behind, transport_of};
+use crate::{Call, Git, Request};
 
 /// GitHub's host. Its subdomains are GitHub's too.
 const GITHUB: &str = "github.com";
@@ -18,11 +18,22 @@ const GISTS: &str = "gist.github.com";
 /// Read `owner/name` from an address that leads git to GitHub, none for any other address or a folder.
 pub fn slug_from_url(url: &str) -> Option<String> {
     let (host, path) = host_and_path(url.trim_matches(is_space))?;
+    is_github(host).then(|| repository_at(path)).flatten()
+}
+
+/// Read `owner/name` from an SSH address whose host is a name the operator's SSH settings give GitHub.
+fn slug_by_ssh_name(git: &Git, url: &str) -> Option<String> {
+    let (name, path) = host_and_path(url).filter(|(name, _)| is_plain_name(name) && transport_of(url) == Some("ssh"))?;
+    let slug = repository_at(path)?;
+    is_github(&host_behind(name, &git.inherited)?).then_some(slug)
+}
+
+/// Read `owner/name` from the path of a repository on GitHub.
+fn repository_at(path: &str) -> Option<String> {
     let path = path.strip_prefix('/').unwrap_or(path);
     let path = path.strip_suffix('/').unwrap_or(path);
     let slug = path.strip_suffix(".git").filter(|named| !named.ends_with('/')).unwrap_or(path);
-    let is_repository = slug.split_once('/').is_some_and(|(owner, name)| is_plain_name(owner) && is_plain_name(name));
-    (is_github(host) && is_repository).then(|| slug.to_string())
+    slug.split_once('/').filter(|(owner, name)| is_plain_name(owner) && is_plain_name(name)).map(|_| slug.to_string())
 }
 
 /// Tell whether a host is GitHub's and holds repositories.
@@ -38,15 +49,21 @@ fn is_plain_name(text: &str) -> bool {
 
 /// Read the address of a checkout's `origin` remote, none when it has none or git could not say.
 pub fn origin_url(git: &Git, repo: &Path) -> Option<String> {
-    let request = Request::new(Some(repo), REMOTE_ORIGIN_URL.call());
-    let done = git.run(&request).ok().filter(Finished::succeeded)?;
+    address_read(git, repo, REMOTE_ORIGIN_URL.call())
+}
+
+fn address_read(git: &Git, repo: &Path, call: Call) -> Option<String> {
+    let done = git.run(&Request::new(Some(repo), call)).ok().filter(Finished::succeeded)?;
     Some(decoded_text(&done.stdout).trim_matches(is_space).to_string()).filter(|url| !url.is_empty())
 }
 
 /// Name the GitHub repository the `origin` remote of a checkout points at, none when it has no
 /// such remote or git could not say.
 pub fn origin_slug(git: &Git, repo: &Path) -> Option<String> {
-    slug_from_url(&origin_url(git, repo)?)
+    slug_from_url(&origin_url(git, repo)?).or_else(|| {
+        let url = address_read(git, repo, REMOTE_ORIGIN_URL_OF_THE_OPERATOR.call())?;
+        slug_from_url(&url).or_else(|| slug_by_ssh_name(git, &url))
+    })
 }
 
 /// Name the origin's default branch, `main` when the origin names none.
