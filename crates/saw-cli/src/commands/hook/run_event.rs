@@ -85,7 +85,8 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let deadline = Deadline::after_seconds(needs.environment.hook_timeout(Some(event)));
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
     let git = session.git();
-    let Some(root) = top_level(&RepositoryQueries::new(git, None, &working_folder)).and_then(|named| folder_named(&named)) else { return Ok(0) };
+    let Some(named) = top_level(&RepositoryQueries::new(git, None, &working_folder)).filter(|named| named.as_slice() != b"\n" && !named.is_empty()) else { return Ok(0) };
+    let root = folder_named(&named).ok_or_else(|| io::Error::other("git named a folder this system cannot open"))?;
     let queries = RepositoryQueries::new(git, None, &root);
     let head = head_commit(&queries);
     let args = parsed.list("args");
@@ -114,15 +115,14 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let quoted_root = shell_quoted(&plain(&SurrogateText::from(root.to_string_lossy().as_ref()), FOLDER_LIMIT));
     let report = HookReport { shown: &shown, quoted_root: &quoted_root, colour: needs.colour };
     let run = session.local_run(&policy, false);
-    let plan = run.plan(&[root.to_string_lossy().into_owned()]).map_err(|unread| io::Error::other(unread.to_string()))?;
-    let Some(whole) = plan.targets.first() else { break 'judged 0 };
+    let whole = run.planned_folder(&root);
     let since = match (&key, &fingerprint, &head) {
         (Some(_), Some(fingerprint), Some(head)) => recorded_clean_commit(&records, &stores, &root, fingerprint).filter(|since| since != head),
         _ => None,
     };
     let target = match since.and_then(|since| changes_since(&queries, &since, head.as_deref()?).map(|changes| (since, changes))) {
         Some((since, changes)) => whole.changes_since(since, changes.files.iter().filter_map(|name| path_of_bytes(name)).collect(), changes.merges),
-        None => whole.clone(),
+        None => whole,
     };
     let Some(judged) = finished_before_deadline(|| run.judged(&target, &display)).filter(|judged| !cut_short(judged) || infected(judged)) else {
         write!(err, "{}", report.not_fully_scanned())?;
@@ -185,9 +185,9 @@ pub(super) fn operator_policy(parsed: &Parsed, environment: &Environment, workin
 }
 
 pub(super) fn folder_named(named: &[u8]) -> Option<PathBuf> {
-    let text = String::from_utf8(named.to_vec()).ok()?;
-    let folder = text.trim_end_matches(['\n', '\r']);
-    (!folder.is_empty()).then(|| PathBuf::from(folder))
+    let named = named.strip_suffix(b"\n").unwrap_or(named);
+    let named = if cfg!(windows) { named.strip_suffix(b"\r").unwrap_or(named) } else { named };
+    path_of_bytes(named).filter(|folder| !folder.as_os_str().is_empty())
 }
 
 fn cut_short(judged: &Judgement) -> bool {
