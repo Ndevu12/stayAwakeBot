@@ -20,6 +20,7 @@ pub fn replacement_commit(git: &Git, scratch: &Scratch, repo: &Path, commit: &st
     let mut corrected = replacement_tree(git, scratch, repo, commit, flagged_paths, still_carries)?;
     let unread = || Refused { kind: "unreadable", reason: format!("the parents of {} could not be read", short(commit)) };
     let parents = GitRepo::new(repo, git, None).parents(commit).ok_or_else(unread)?;
-    corrected.commit = rewrite_commit(git, scratch, repo, commit, &corrected.tree, &parents, signing, committer)?;
+    let written = rewrite_commit(git, scratch, repo, commit, &corrected.tree, &parents, signing, committer)?;
+    (corrected.commit, corrected.keeps_its_author) = (written.commit, written.keeps_its_author);
     Ok(corrected)
 }

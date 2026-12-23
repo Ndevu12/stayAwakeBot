@@ -1,10 +1,13 @@
 //! Removes the copies an older `saw fix` kept whose fix is committed, and the folders they leave empty.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use saw_engine::judge::KeptCopy;
-use saw_platform::files::passes_through_a_link as linked_folder_between;
+use saw_platform::files::presence::is_link;
+use saw_platform::files::{passes_through_a_link as linked_folder_between, path_text};
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::changes::{ROLLBACK_DIR, SAW_DIR};
 
@@ -25,6 +28,23 @@ pub fn remove_fixed(root: &Path, proven: ProvenCopies<'_>) -> (Vec<String>, Vec<
     }
     drop_empty_folders(root);
     (removed, left)
+}
+
+/// List where a link leads away from the rollback folder: the folder itself, or each folder in it, that holds something.
+pub fn copies_behind_a_link(root: &Path) -> Vec<SurrogateText> {
+    let folder = root.join(ROLLBACK_DIR);
+    let mut links = Vec::new();
+    if passes_through_a_link(root, &folder) || is_link(&folder) {
+        links.push(folder);
+    } else {
+        let mut folders = Vec::new();
+        collect_folders(&folder, &mut folders);
+        let held = folders.iter().filter_map(|here| fs::read_dir(here).ok()).flat_map(|listed| listed.flatten().map(|item| item.path()));
+        links.extend(held.filter(|path| is_link(path)));
+    }
+    links.retain(|link| fs::read_dir(link).map_or_else(|error| error.kind() == ErrorKind::PermissionDenied, |mut held| held.next().is_some()));
+    links.sort();
+    links.iter().filter_map(|link| link.strip_prefix(root).ok()).map(path_text).collect()
 }
 
 /// Tell whether a folder between the root and a path is a link, yes for a path outside the root.

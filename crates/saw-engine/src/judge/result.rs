@@ -23,6 +23,7 @@ impl From<&Judgement> for ScanResult {
             informational: judgement.informational.clone(),
             stored_payload: judgement.stored_payload.clone(),
             merges_left_unchecked: judgement.merges_left_unchecked.clone(),
+            left_out: judgement.coverage.left_out.clone(),
         }
     }
 }

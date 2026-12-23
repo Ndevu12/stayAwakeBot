@@ -28,6 +28,8 @@ pub struct FolderScan {
     pub advisories: Vec<Finding>,
     pub error: Option<String>,
     pub merges_left_unchecked: String,
+    /// The names of the folders the operator's `exclude_dirs` kept out of the scan.
+    pub left_out: Vec<String>,
 }
 
 impl FolderScan {
@@ -86,6 +88,7 @@ impl From<&Judgement> for FolderScan {
             advisories: judged.advisories().to_vec(),
             error: judged.error(),
             merges_left_unchecked: judged.merges_left_unchecked().unwrap_or_default().to_string(),
+            left_out: judged.coverage().left_out.clone(),
         }
     }
 }
