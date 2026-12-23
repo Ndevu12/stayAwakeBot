@@ -89,6 +89,17 @@ fn served(entries: &[(&str, &[u8])]) -> ServedArchive {
 const MALWARE: &[u8] = br#"{"id": "MAL-2024-9", "affected": [{"package": {"ecosystem": "npm", "name": "evil"}, "versions": ["2.0.0", "1.0.0"]}]}"#;
 const VULNERABILITY: &[u8] = br#"{"id": "GHSA-1", "aliases": ["CVE-1", 7], "affected": [{"package": {"ecosystem": "npm", "name": "caf\u00e9"}, "ranges": [{"type": "semver", "events": [{"introduced": "0"}, {"fixed": "1.2"}]}]}]}"#;
 
+/// Refuses every export and keeps where each was to be saved.
+struct Refused(RefCell<Vec<PathBuf>>);
+
+impl ExportSource for Refused {
+    fn save_export(&self, _bucket: &str, archive_path: &Path) -> Result<(), Raised> {
+        fs::write(archive_path, "part of an export").unwrap();
+        self.0.borrow_mut().push(archive_path.to_path_buf());
+        Err(Raised::new("OSError", "the download stopped".to_string()))
+    }
+}
+
 #[test]
 fn an_update_writes_sorted_records_and_a_manifest_that_reads_back_verified() {
     let sandbox = Isolated::new("advisory-update-whole").unwrap();
@@ -165,17 +176,6 @@ fn the_time_saved_is_written_as_main_writes_now() {
 fn a_refused_download_is_worded_with_its_reason_phrase() {
     assert_eq!(http_error(404), Raised::new("HTTPError", "HTTP Error 404: Not Found"));
     assert_eq!(http_error(503).text, "HTTP Error 503: Service Unavailable");
-}
-
-/// Refuses every export and keeps where each was to be saved.
-struct Refused(RefCell<Vec<PathBuf>>);
-
-impl ExportSource for Refused {
-    fn save_export(&self, _bucket: &str, archive_path: &Path) -> Result<(), Raised> {
-        fs::write(archive_path, "part of an export").unwrap();
-        self.0.borrow_mut().push(archive_path.to_path_buf());
-        Err(Raised::new("OSError", "the download stopped".to_string()))
-    }
 }
 
 #[test]
