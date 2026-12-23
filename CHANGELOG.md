@@ -125,6 +125,8 @@ reader, not the mechanism or the weakness it closed.
   prepares the fix in.
 - `saw fix` on the Rust build commits only the files it changed. A payload whose file name is not UTF-8 is now removed from
   the fix branch too.
+- `saw fix` on the Rust build asks about two folders separately when their names differ only in a character your terminal
+  cannot show.
 - `saw fix` on the Rust build reports a link committed at `.saw/rollback` as `saw scan` does, and leaves what a repository
   commits there on the fix branch.
 - On Windows, the Rust build checks installed packages as on every other system: `saw scan` finds a
