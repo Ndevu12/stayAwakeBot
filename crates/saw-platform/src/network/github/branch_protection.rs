@@ -10,7 +10,7 @@ const MOST_RULE_PAGES: usize = 10;
 
 /// What GitHub says of a setting the repository's plan does not have.
 const NOT_IN_THE_PLAN: &str = "Upgrade to GitHub";
-/// What GitHub says of a setting it hides from the sign-in; it names the branch where there is no such setting.
+/// What GitHub says of a setting it hides from the sign-in.
 const HIDDEN: &str = "Not Found";
 
 /// Give none for a setting a branch does not have, or its repository's plan does not offer.
