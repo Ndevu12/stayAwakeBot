@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use saw_platform::programs::Finished;
+use saw_utils::encodings::stray_bytes::with_stray_bytes_as_latin1;
 use saw_utils::program_text::decoded_text;
 
 use crate::calls::{
@@ -150,7 +151,7 @@ pub fn tree_differences(git: &Git, repo: &Path, from: &str, to: &str) -> Vec<u8>
 pub fn committer_identity(git: &Git, repo: &Path) -> Option<(String, String)> {
     let read = |call: Call| {
         succeeded(finished(git, repo, call, Vec::new(), None, None))
-            .map(|out| decoded_text(&out).trim().to_string())
+            .map(|out| with_stray_bytes_as_latin1(&out).trim_ascii().to_string())
             .unwrap_or_default()
     };
     let (name, email) = (

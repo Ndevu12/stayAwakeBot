@@ -82,7 +82,8 @@ def _main_text(request: dict):
         changes = [SimpleNamespace(**c) for c in request.get("changes", [])]
         body = render._pr_body(request["slug"], changes, [_item(i) for i in request.get("computed", [])], found["suspicious"],
                                [_item(i) for i in request.get("manual", [])], found["findings"], found["advisories"], request.get("base", ""))
-        return _icons(body)
+        # main says a partial fix removes everything.
+        return _icons(body.replace("This removes it from", "This removes only some of the files with it from") if request.get("manual") else body)
     if ask == "issue":
         spec = render._issue_spec(request["owner"], request["name"], found["findings"])
         return {"title": spec.title, "body": spec.body, "label": spec.label}

@@ -187,6 +187,9 @@ class RemediationChangesAsMainDoes(ProbeCase):
                 return {"applied": _exact_changes(applied), "skipped": skipped}
             with self.subTest(rollback=rollback, condemned=condemned, build=build.__name__), mock.patch.object(oracle, "content_confirms", _marked):
                 mine, rusts = self.both(build, mains, {"ask": "apply", "changes": [[a, _exact(p), d] for a, p, d in EVERY_CHANGE], "rollback": rollback, "condemned": condemned})
+                led_to = [change for change in rusts[0]["applied"] if change[2] == "a removed link led to it"]
+                self.assertEqual([path for _, path, _ in led_to], ["target.js"] if condemned else [])
+                rusts[0]["applied"] = [change for change in rusts[0]["applied"] if change not in led_to]
                 self.assertEqual(rusts, mine)
 
     def test_the_rollback_store_is_ignored_and_paths_removed_as_mains(self):
