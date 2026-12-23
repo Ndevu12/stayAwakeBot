@@ -112,8 +112,8 @@ fn verdict(report: &ScanReport, err: &mut dyn Write) -> io::Result<u8> {
     let errored: Vec<_> = report.results.iter().filter(|result| result.has_error()).collect();
     writeln!(err, "error: {} target(s) could not be scanned, so they are not clean:", errored.len())?;
     for result in errored {
-        let shown = |text: &str| plain(&SurrogateText::from(text), PLAIN_LIMIT);
-        writeln!(err, "  {} \u{2014} {}", shown(&result.target), shown(result.error.as_deref().unwrap_or_default()))?;
+        let shown = |text: &SurrogateText| plain(text, PLAIN_LIMIT);
+        writeln!(err, "  {} \u{2014} {}", shown(&result.target), shown(&result.error.as_deref().unwrap_or_default().into()))?;
     }
     Ok(REFUSED)
 }

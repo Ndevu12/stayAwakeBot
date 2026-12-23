@@ -374,6 +374,8 @@ registered! {
     SYMBOLIC_REF_BRANCH = untrusted("symbolic-ref", &[Fixed("--short"), Fixed("-q"), Fixed("HEAD")]);
     /// Name the full ref HEAD points at, without failing on a detached HEAD.
     SYMBOLIC_REF_HEAD = untrusted("symbolic-ref", &[Fixed("-q"), Fixed("HEAD")]);
+    /// Name the origin's default branch, without failing where the origin names none.
+    SYMBOLIC_REF_ORIGIN_HEAD = untrusted("symbolic-ref", &[Fixed("-q"), Fixed("refs/remotes/origin/HEAD")]);
     /// Name the remote a branch pushes to.
     FOR_EACH_REF_PUSH_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(push:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]).with_operator_settings();
     /// Name the remote a branch fetches from.
@@ -613,7 +615,7 @@ registered! {
     /// Store a commit's bytes and name the commit.
     HASH_OBJECT_COMMIT = untrusted("hash-object", &[Fixed("-t"), Fixed("commit"), Fixed("-w"), Fixed("--stdin")]).fed(Feed::Content);
     /// List the paths a private index holds among the paths given.
-    LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths();
+    LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths().given_saw_settings();
     /// Write a private index into a tree.
     WRITE_TREE = untrusted("write-tree", &[]);
     /// List every path that differs between two trees.

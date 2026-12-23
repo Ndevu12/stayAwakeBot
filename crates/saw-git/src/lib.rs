@@ -38,6 +38,7 @@ pub mod remote;
 pub mod repository_queries;
 pub mod saw_settings;
 pub mod settings_file_edits;
+pub mod setting_keys;
 pub mod settled_paths;
 pub mod program;
 pub mod pushed;
