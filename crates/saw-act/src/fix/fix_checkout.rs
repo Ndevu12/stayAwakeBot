@@ -33,14 +33,6 @@ pub fn ref_exists(git: &Git, repo: &Path, name: &str) -> bool {
     !commit_named(&GitRepo::new(repo, git, None), name).is_empty()
 }
 
-/// Name the origin's default branch, `main` when the origin names none.
-pub fn default_branch(git: &Git, repo: &Path) -> String {
-    let pointer = Path::new(&git_dir(git, repo)).join("refs/remotes/origin/HEAD");
-    let named = fs::read_to_string(pointer).unwrap_or_default();
-    let target = named.trim().strip_prefix("ref: ").unwrap_or_default();
-    target.rsplit('/').next().filter(|name| !name.is_empty()).unwrap_or("main").to_string()
-}
-
 /// Tell whether a checkout of the repository, its own or a linked one, has the branch checked out, None when its git folder cannot be found.
 pub fn branch_checked_out(git: &Git, repo: &Path, branch: &str) -> Option<bool> {
     let own = PathBuf::from(git_dir(git, repo));
