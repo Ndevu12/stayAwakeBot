@@ -197,7 +197,7 @@ reader, not the mechanism or the weakness it closed.
 - A scanned repository can no longer make the git commands saw runs start a program the repository names.
 - The Rust build's hooks leave your global git settings file untouched when nothing in it would change.
 - `saw fix` and `saw fix amend` on the Rust build keep a file marked `skip-worktree` or `assume-unchanged` in git marked so when
-  they clean it.
+  they clean it. When the file on disk then differs from what git holds, the mark goes and `git status` shows the file.
 - A relative `signatures_path` in your config is now read from the config's own folder, never from
   the folder saw scans.
 - When `saw scan --deadline` stops a target part way, the target is judged on what the scan had
