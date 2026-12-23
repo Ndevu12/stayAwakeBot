@@ -346,7 +346,7 @@ fn what_an_interrupted_removal_leaves_of_a_run_folder_is_removed_once_it_is_old(
         ("commands", &[(RECORD, "run the tests\n")]),
         ("pipeline", &[(disk_runs::LOCK_FILE, "mine")]),
         ("another_", &[(RECORD, &elsewhere)]),
-        ("mains_01", &[(RECORD, r#"{"version": 1, "pid": 1, "uid": 1, "tmp_root": "/tmp"}"#)]),
+        ("mains_01", &[(RECORD, r#"{"version": 1, "pid": 1, "uid": 1, "tmp_root": "/elsewhere"}"#)]),
         ("holds_01", &[("notes.txt", "x")]),
         ("my-own-notes", &[]),
     ];
