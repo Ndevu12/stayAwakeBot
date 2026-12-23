@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
-use saw_platform::sandbox::scratch::disk_runs::{FILE_SYSTEMS_WITH_SEEN_LOCKS, LOCK_FILE};
+use saw_platform::sandbox::scratch::disk_runs::{LOCK_FILE, locks_are_seen};
 use saw_platform::sandbox::write::hold;
 use support::kept::Home;
 use support::{run_in, script, took, variable};
@@ -84,7 +84,7 @@ fn a_run_ended_by_a_signal_leaves_a_folder_that_a_later_run_removes_once_its_git
     let during = scan();
     assert_eq!(left(), first, "{}", during.said());
     fs::write(&may_end, "").unwrap();
-    if hold(&watched.temporary).unwrap().file_system_type().is_some_and(|kind| FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind)) {
+    if locks_are_seen(&hold(&watched.temporary).unwrap()) == Some(true) {
         let lock = fs::File::open(first[0].join(LOCK_FILE)).unwrap();
         lock.lock().unwrap();
         drop(lock);

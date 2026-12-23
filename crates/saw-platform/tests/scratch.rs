@@ -174,7 +174,7 @@ const EXT4: u32 = 0xEF53;
 /// Give the names of the run folders a sweep by an account on machine "machine-a" removes, on a file system and with mount points, sorted.
 fn swept_on(disk: &std::path::Path, uid: u32, file_system_type: u32, mounts: &[std::path::PathBuf]) -> Vec<String> {
     let held = saw_platform::sandbox::write::hold(disk).unwrap();
-    let sweep = disk_runs::GoneRunSweep { uid, machine: "machine-a".to_string(), file_system_type: Some(file_system_type), mounts: mounts.iter().cloned().collect() };
+    let sweep = disk_runs::GoneRunSweep { uid, machine: "machine-a".to_string(), locks_are_seen: disk_runs::FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&file_system_type), mounts: mounts.iter().cloned().collect() };
     let mut removed: Vec<String> = sweep.remove_gone_runs(&held, disk).into_iter().map(|name| name.to_string_lossy().trim_start_matches(ROOT_PREFIX).trim_end_matches(MADE_UP).to_string()).collect();
     removed.sort();
     removed
@@ -190,7 +190,7 @@ fn lock_holder(run: &std::path::Path) -> saw_platform::programs::streaming::Stre
     let lock = run.join(disk_runs::LOCK_FILE);
     let invocation = saw_platform::programs::Invocation {
         program: "/bin/sh".into(),
-        args: vec!["-c".into(), format!("exec flock -o '{}' sleep 30", lock.display())],
+        args: vec!["-c".into(), format!("exec perl -MFcntl=:flock -e 'open my $lock, \"<\", shift or die; flock $lock, LOCK_EX or die; sleep 30' '{}'", lock.display())],
         env: std::collections::BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]),
         timeout: std::time::Duration::from_secs(60),
         ..saw_platform::programs::Invocation::default()
@@ -406,7 +406,7 @@ fn a_killed_run_is_removed_by_the_next_run_and_a_new_run_locks_its_own() {
     let machine = disk_runs::machine_id().expect("this machine has an identity");
     let killed = run_folder(&disk, "a-copy-killed", &record(1, saw_platform::account::user_id(), &machine), true);
     drop(lock_holder(&killed));
-    let on_seen_locks = saw_platform::sandbox::write::hold(&disk).unwrap().file_system_type().is_some_and(|kind| disk_runs::FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind));
+    let on_seen_locks = disk_runs::locks_are_seen(&saw_platform::sandbox::write::hold(&disk).unwrap()) == Some(true);
     let run = new_run();
     let made = run.new_dir_off_memory("a copy", &[]).unwrap();
     assert_eq!(killed.exists(), !on_seen_locks);

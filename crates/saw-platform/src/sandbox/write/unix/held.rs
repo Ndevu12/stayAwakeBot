@@ -74,24 +74,54 @@ impl Folder {
         Ok(File::from(fd))
     }
 
-    /// Name the type of file system this folder is on, None where the system does not give one.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    /// Read what the system tells about the file system this folder is on, None where it cannot be read.
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
     #[allow(unsafe_code)]
-    pub fn file_system_type(&self) -> Option<u32> {
+    fn file_system_stats(&self) -> Option<libc::statfs> {
         let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
         // SAFETY: the folder is open and `stats` is written by fstatfs before it is read.
         if unsafe { libc::fstatfs(self.0.as_raw_fd(), stats.as_mut_ptr()) } != 0 {
             return None;
         }
         // SAFETY: fstatfs returned 0 and filled `stats`.
-        let stats = unsafe { stats.assume_init() };
+        Some(unsafe { stats.assume_init() })
+    }
+
+    /// Name the type of file system this folder is on, None where the system does not give one.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    pub fn file_system_type(&self) -> Option<u32> {
         #[allow(clippy::unnecessary_cast, clippy::cast_possible_truncation)]
-        Some(stats.f_type as u32)
+        Some(self.file_system_stats()?.f_type as u32)
     }
 
     /// Name the type of file system this folder is on: none on this system.
     #[cfg(not(any(target_os = "linux", target_os = "android")))]
     pub fn file_system_type(&self) -> Option<u32> {
+        None
+    }
+
+    /// Name the file system this folder is on, such as `apfs`, None where the system does not name it.
+    #[cfg(target_os = "macos")]
+    pub fn file_system_name(&self) -> Option<String> {
+        let name = self.file_system_stats()?.f_fstypename.iter().take_while(|letter| **letter != 0).map(|letter| letter.to_ne_bytes()[0]).collect();
+        String::from_utf8(name).ok()
+    }
+
+    /// Name the file system this folder is on: none on this system.
+    #[cfg(not(target_os = "macos"))]
+    pub fn file_system_name(&self) -> Option<String> {
+        None
+    }
+
+    /// Tell whether this folder's file system is on a disk of this machine, None where the system does not say.
+    #[cfg(target_os = "macos")]
+    pub fn is_on_a_local_disk(&self) -> Option<bool> {
+        Some(i64::from(self.file_system_stats()?.f_flags) & i64::from(libc::MNT_LOCAL) != 0)
+    }
+
+    /// Tell whether this folder's file system is on a disk of this machine: not said on this system.
+    #[cfg(not(target_os = "macos"))]
+    pub fn is_on_a_local_disk(&self) -> Option<bool> {
         None
     }
 

@@ -1,6 +1,6 @@
 //! Tests a run folder removed only in part, in a process of its own: a program started beside it holds the run's lock too.
 
-#![cfg(target_os = "linux")]
+#![cfg(unix)]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -56,7 +56,7 @@ fn it_keeps_its_record_and_goes_once_its_run_has_ended() {
     for (folder, holder) in made {
         assert!(folder.starts_with(holder) && folder.join(RECORD).exists() && folder.join(disk_runs::LOCK_FILE).exists());
         disk_runs::clear_gone_runs(&hold(holder).unwrap(), holder);
-        let locks_are_seen = hold(holder).unwrap().file_system_type().is_some_and(|kind| disk_runs::FILE_SYSTEMS_WITH_SEEN_LOCKS.contains(&kind));
+        let locks_are_seen = disk_runs::locks_are_seen(&hold(holder).unwrap()) == Some(true);
         assert_eq!(folder.exists(), !locks_are_seen);
     }
 }
