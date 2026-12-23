@@ -1,8 +1,11 @@
 //! Staging files into this run's own index from the bytes on disk, and taking paths out of it.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_git::history::GitRepo;
+use saw_git::history::reads::ObjectReads;
 use saw_git::working_tree::saved_branch::{PrivateIndex, store_blob};
 use saw_platform::files::{Follow, path_of_bytes, read_regular};
 
@@ -11,6 +14,7 @@ use super::snapshot::Checkout;
 
 const BATCH: usize = 200;
 const LINK_MODE: &str = "120000";
+const SUBMODULE_MODE: &[u8] = b"160000";
 
 /// Give the all-zero object id of the repository's hash, which removes an index entry.
 fn no_object(head_length: usize) -> Vec<u8> {
@@ -83,18 +87,50 @@ fn set_in_batches(index: &PrivateIndex<'_>, lines: &[Vec<u8>]) -> bool {
     })
 }
 
-/// Stage paths from the bytes on disk, a missing path leaving the index, and give the paths refused and those withheld for confirming.
+/// The staged versions of files a sparse checkout leaves out: each path's mode and object.
+pub type StagedOffDisk = BTreeMap<Vec<u8>, (Vec<u8>, Vec<u8>)>;
+
+/// Tell for each staged version saw could read whether its bytes confirm.
+fn judged(checkout: &Checkout<'_>, versions: &StagedOffDisk, confirms: Option<Confirms<'_>>, limit: u64) -> BTreeMap<Vec<u8>, bool> {
+    let (mut verdicts, mut paths_of) = (BTreeMap::new(), BTreeMap::<String, Vec<(&Vec<u8>, bool)>>::new());
+    for (path, (mode, object)) in versions {
+        if mode == SUBMODULE_MODE {
+            verdicts.insert(path.clone(), false);
+        } else {
+            paths_of.entry(String::from_utf8_lossy(object).into_owned()).or_default().push((path, mode == LINK_MODE.as_bytes()));
+        }
+    }
+    let objects: Vec<String> = paths_of.keys().cloned().collect();
+    GitRepo::new(checkout.repo, checkout.git, None).visit_blobs(&objects, limit, u64::MAX, &mut |object, bytes| {
+        for (path, is_link) in paths_of.get(object).into_iter().flatten() {
+            verdicts.insert((*path).clone(), confirms.is_some_and(|confirms| confirms(bytes, path, *is_link)));
+        }
+    });
+    verdicts
+}
+
+/// Stage paths from the bytes on disk or from `off_disk`, any other missing path leaving the index, and give the paths refused and those withheld for confirming.
 pub fn stage(
     checkout: &Checkout<'_>,
     index: &PrivateIndex<'_>,
     head_length: usize,
     paths: &[Vec<u8>],
+    off_disk: &StagedOffDisk,
     confirms: Option<Confirms<'_>>,
     limit: u64,
 ) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
     let (mut refused, mut withheld, mut lines) = (Vec::new(), Vec::new(), Vec::new());
     let zero = no_object(head_length);
+    let verdicts = judged(checkout, off_disk, confirms, limit);
     for path in paths {
+        if let Some((mode, object)) = off_disk.get(path) {
+            match verdicts.get(path) {
+                None => refused.push(path.clone()),
+                Some(true) => withheld.push(path.clone()),
+                Some(false) => lines.push(index_line(mode, object, path)),
+            }
+            continue;
+        }
         let Some(target) = on_disk_at(checkout.repo, path) else {
             refused.push(path.clone());
             continue;

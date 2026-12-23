@@ -32,9 +32,11 @@ pub fn read_whole(target: &dyn Target, path: &FilePath) -> String {
     }
 }
 
-/// The error main raises reading a lockfile, which stops its scan.
+/// Why a lockfile's packages were not read. Only `NotParsed` lets the scan go on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockfileError {
+    /// The text is not a lockfile of its kind.
+    NotParsed,
     /// Python's `json` raised past main's JSON-with-comments handling.
     Json(JsonError),
     /// PyYAML raised an error that is not a `yaml.YAMLError`.
@@ -50,6 +52,7 @@ pub enum LockfileError {
 impl fmt::Display for LockfileError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            LockfileError::NotParsed => formatter.write_str("not a lockfile"),
             LockfileError::Json(error) => error.fmt(formatter),
             LockfileError::Yaml(error) => error.fmt(formatter),
             LockfileError::Toml(error) => error.fmt(formatter),
@@ -100,20 +103,34 @@ impl From<PatternError> for LockfileError {
     }
 }
 
-/// Read every file of a folder that a reader is chosen for, in file order. Takes the folder, the
-/// package type and the choice of reader for a path and its file name. Returns each package with
-/// the file that pins it, or the error main raises reading a file.
+/// What a folder's manifests and lockfiles pin, in file order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Resolved {
+    /// Each package with the file that pins it.
+    pub dependencies: Vec<ResolvedDependency>,
+    /// The lockfiles whose text did not parse.
+    pub not_parsed: Vec<FilePath>,
+}
+
+/// Read every file of a folder that `reader_for` chooses a reader for, given its path and name.
 pub fn read_each(
     target: &dyn Target,
     ecosystem: &str,
     reader_for: &dyn Fn(&str, &str) -> Option<LockfileReader>,
-) -> Result<Vec<ResolvedDependency>, ResolveError> {
-    let mut found = Vec::new();
+) -> Result<Resolved, ResolveError> {
+    let mut found = Resolved::default();
     for path in target.files() {
         let base = path.shown().rsplit('/').next().unwrap_or_default();
         let Some(reader) = reader_for(path.shown(), base) else { continue };
-        let pinned = reader(&read_whole(target, &path)).map_err(|error| ResolveError::at(&path, error))?;
-        found.extend(pinned.into_iter().map(|(name, version)| ResolvedDependency { purl: Purl::new(ecosystem, name, version), source_path: path.clone() }));
+        let pinned = match reader(&read_whole(target, &path)) {
+            Ok(pinned) => pinned,
+            Err(LockfileError::NotParsed) => {
+                found.not_parsed.push(path);
+                continue;
+            }
+            Err(error) => return Err(ResolveError::at(&path, error)),
+        };
+        found.dependencies.extend(pinned.into_iter().map(|(name, version)| ResolvedDependency { purl: Purl::new(ecosystem, name, version), source_path: path.clone() }));
     }
     Ok(found)
 }

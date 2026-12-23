@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use saw_platform::programs::Finished;
 
-pub use address::{checked_url, transport_of};
+pub use address::{checked_url, host_and_path, transport_of};
 pub use fetch_default::{OriginFetch, fetch_origin_branch};
 pub use fetch_refs::fetch_refs;
 pub use origin_address::{origin_address, origin_push_address, origin_pushes_over_ssh, reachable_address};
@@ -37,6 +37,7 @@ pub use ssh::{SSH_COMMAND, ssh_url, ssh_variables};
 
 use saw_utils::program_text::decoded_text;
 
+use crate::branch_deletion::BranchTip;
 use crate::calls::{CLONE_GITHUB, CLONE_GITHUB_WHOLE, LS_REMOTE_GITHUB_HEADS};
 use crate::saw_settings::SawSettings;
 use crate::{Git, GitError, Request};
@@ -192,19 +193,21 @@ impl<'a> GithubCloner<'a> {
         order
     }
 
-    /// List a repository's branches whose names start with the prefix, sorted, over each transport in
-    /// turn with the one that last reached it first, or none when no transport could.
+    /// List a repository's branches whose names start with the prefix, sorted, or none when it could not be reached.
     pub fn branches_starting(&self, slug: &str, prefix: &str) -> Option<Vec<String>> {
+        Some(self.branch_tips(slug, prefix)?.into_iter().map(|tip| tip.name).collect())
+    }
+
+    /// List a repository's branches whose names start with the prefix with their commits, sorted by name, over each
+    /// transport in turn with the one that last reached it first, or none when no transport could.
+    pub fn branch_tips(&self, slug: &str, prefix: &str) -> Option<Vec<BranchTip>> {
         for transport in self.order(slug) {
             let (url, env, settings) = self.transport_parts(transport, slug);
             let call = LS_REMOTE_GITHUB_HEADS.with(&[&url, &format!("{prefix}*")]);
             let request = Request { env: Some(&env), saw_settings: settings.as_ref(), timeout: CLONE_TIME_LIMIT, ..Request::new(None, call) };
             let Some(done) = self.runner.run(&request).ok().filter(Finished::succeeded) else { continue };
             self.reached.lock().expect("the transports are never poisoned").insert(slug.to_string(), transport);
-            let mut names: Vec<String> = decoded_text(&done.stdout).lines().filter_map(|line| line.split_once("refs/heads/").map(|(_, name)| name.trim().to_string())).collect();
-            names.sort();
-            names.dedup();
-            return Some(names);
+            return Some(listed_tips(&decoded_text(&done.stdout)));
         }
         None
     }
@@ -224,4 +227,20 @@ impl<'a> GithubCloner<'a> {
         env.extend(added);
         (url, env, settings)
     }
+}
+
+/// Read the branches `git ls-remote` lists with their commits, aliases aside, sorted by name.
+fn listed_tips(listed: &str) -> Vec<BranchTip> {
+    let (aliases, listed): (Vec<&str>, Vec<&str>) = listed.lines().partition(|line| line.starts_with("ref: "));
+    let is_alias = |name: &str| aliases.iter().any(|line| line.split_once("\trefs/heads/").is_some_and(|(_, alias)| alias == name));
+    let tip = |line: &str| line.split_once("refs/heads/").map(|(commit, name)| BranchTip { name: name.trim().to_string(), commit: commit.trim().to_string() });
+    let mut tips: Vec<BranchTip> = listed.into_iter().filter_map(tip).filter(|tip| !is_alias(&tip.name)).collect();
+    tips.sort_by(|one, other| one.name.cmp(&other.name));
+    tips.dedup_by(|one, other| one.name == other.name);
+    tips
+}
+
+/// Write the commit a branch must still name to be deleted.
+fn leased(tip: &BranchTip) -> String {
+    format!("{}:{}", tip.name, tip.commit)
 }

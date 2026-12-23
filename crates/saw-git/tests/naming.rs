@@ -11,6 +11,13 @@ fn text_is_reduced_to_one_ref_safe_segment() {
 }
 
 #[test]
+fn a_segment_cut_short_ends_as_a_whole_one_does() {
+    for (text, limit, cut) in [("release-v1.2", 11, "release-v1"), ("release-v1-2", 11, "release-v1"), ("npm.lock.lock-file", 13, "npm"), ("npm.lockfile", 11, "npm.lockfil"), (".lock", 5, "lock")] {
+        assert_eq!(ref_safe_segment(text, limit, "base"), cut, "{text}");
+    }
+}
+
+#[test]
 fn a_taken_name_gives_way_to_the_first_free_sibling() {
     let taken = ["fix", "fix-2"];
     let chosen = choose_branch("fix", &mut |name| taken.contains(&name), &mut |_| false, 20);

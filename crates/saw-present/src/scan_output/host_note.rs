@@ -15,7 +15,7 @@ pub fn host_note(document: &ScanDocument, words: &SignatureWords, encode: Encode
     let infected = document.summary.infected > 0;
     let found = if infected { document.code_that_runs_here(&words.runs_on_this_machine) } else { Vec::new() };
     let loaders: Vec<String> = found.iter().map(|(folder, path)| encode(&folder_and_path(folder, path), FIELD_LIMIT)).collect();
-    let mut folders: Vec<&str> = found.iter().map(|(folder, _)| folder.as_str()).collect();
+    let mut folders: Vec<_> = found.iter().map(|(folder, _)| folder).collect();
     folders.sort_unstable();
     folders.dedup();
     scan_host_note(infected, &loaders, folders.len().max(1), document.fully_clean())
