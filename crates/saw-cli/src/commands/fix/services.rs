@@ -65,14 +65,6 @@ pub struct FixWorker {
     policy: saw_engine::policy::Policy,
 }
 
-impl Drop for FixWorker {
-    fn drop(&mut self) {
-        for reason in self.session.release() {
-            eprintln!("saw: left behind {reason}");
-        }
-    }
-}
-
 /// One item's fix as opened: its repository and base, and its open copy with the engine's first scan, or why none was opened.
 pub type Opened<'a> = ((PathBuf, Option<String>), Result<(OpenedFix<'a>, FolderScan), Stopped>);
 

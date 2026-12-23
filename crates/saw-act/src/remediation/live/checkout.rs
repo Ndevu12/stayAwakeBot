@@ -12,11 +12,12 @@ use sha2::{Digest, Sha256};
 
 use super::clean::clean;
 use super::inputs::{CheckoutChoices, CheckoutRead, LiveCheckout};
-use super::index_state::{index_payloads, lexists, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
+use super::index_state::{index_payloads, lexists, payloads_behind_links, removed_committed_payloads, still_staged, tracked_as_committed, unstage_confirmed};
 use super::result::CheckoutResult;
 use super::scope::{digests, kept_within, skipped_within, unread};
 use super::stored_content::StoredContent;
 use crate::remediation::installed::{Report, remove_installed};
+use crate::remediation::kept_copies::copies_behind_a_link;
 use crate::remediation::manifest::{drop_dependencies, dropping, manifests_cleared};
 use crate::remediation::preserve::{Named, Preserved, can_hold, preserve, uncommitted};
 
@@ -76,6 +77,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     reads.extend(kept_dirs.iter().chain(&first).map(|folder| live.scan.read(repo, Some(folder))));
     let mut scan_error = if reads.iter().any(|read| read.unread) { NOT_READ_IN_FULL.to_string() } else { String::new() };
     let (copies_removed, copies_left) = (live.remove_kept_copies)();
+    let copies_behind_a_link = copies_behind_a_link(repo);
     let mut findings = confirmed_once(&reads);
     let every_first: Vec<Finding> = reads.iter().flat_map(|read| read.findings.clone()).collect();
     let settings = (live.take_settings)(&every_first);
@@ -84,7 +86,8 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let on_disk: BTreeSet<SurrogateText> = findings.iter().map(path_of).collect();
     let staged_only: Vec<SurrogateText> = staged_payloads.into_iter().filter(|path| !on_disk.contains(path)).collect();
     if findings.is_empty() && staged_only.is_empty() && !choices.base_confirmed {
-        return CheckoutResult { scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, ..CheckoutResult::default() };
+        let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, live.judge);
+        return CheckoutResult { behind_a_link, unjudged_links, scan_error, index_unread, cleared: committed_payloads, copies_removed, copies_left, copies_behind_a_link, ..CheckoutResult::default() };
     }
     let limit = live.max_file_bytes;
     let mut payload_digests: HashSet<Vec<u8>> = digests(repo, &findings, limit);
@@ -136,6 +139,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     removed.stripped.extend(texts(&settings.stripped));
     removed.absent.extend(texts(&settings.absent));
     removed.unread.extend(texts(&settings.unread));
+    let (behind_a_link, unjudged_links) = payloads_behind_links(&checkout, live.judge);
     let left_paths: Vec<SurrogateText> = texts(&settings.left_paths).collect();
     let theirs_text: Vec<SurrogateText> = theirs.iter().map(|path| decoded(path)).collect();
     let accounted: BTreeSet<SurrogateText> = theirs_text.iter().chain(&committed_payloads).cloned().collect();
@@ -188,6 +192,8 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
     let (staged, unasked) = still_staged(&checkout, &gone, &fresh);
     CheckoutResult {
         confirmed: findings.len() + staged_only.len(),
+        behind_a_link,
+        unjudged_links,
         left_alone: named.iter().filter(|path| !dealt.contains(*path)).cloned().collect(),
         report,
         removed,
@@ -201,5 +207,6 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         settings_left: settings.left_reasons.clone(),
         copies_removed,
         copies_left,
+        copies_behind_a_link,
     }
 }

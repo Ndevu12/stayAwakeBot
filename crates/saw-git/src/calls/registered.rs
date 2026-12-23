@@ -608,6 +608,8 @@ registered! {
     READ_TREE_OF_A_COMMIT = untrusted("read-tree", &[Fixed("--"), Value(ObjectId)]);
     /// Store the input's bytes in a blob and name it.
     HASH_OBJECT_STORED = untrusted("hash-object", &[Fixed("-w"), Fixed("--no-filters"), Fixed("--stdin")]).fed(Feed::Content);
+    /// Store a commit's bytes and name the commit.
+    HASH_OBJECT_COMMIT = untrusted("hash-object", &[Fixed("-t"), Fixed("commit"), Fixed("-w"), Fixed("--stdin")]).fed(Feed::Content);
     /// List the paths a private index holds among the paths given.
     LS_FILES_AT = untrusted("ls-files", &[Fixed("-z"), Fixed("--")]).taking_paths();
     /// Write a private index into a tree.

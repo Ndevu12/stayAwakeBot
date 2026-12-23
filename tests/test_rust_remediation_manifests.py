@@ -13,6 +13,7 @@ from stayawake.bots.security.remediation import installed, manifest
 from tests.support.rust_probe import ProbeCase
 
 LOCK = b'{"lockfileVersion": 3}'
+LEFT_BEHIND_A_LINK = "left for you to check, because it is reached through a link: "
 
 
 def finding(path, state="malicious", name="evil", package="evil@1.0.0"):
@@ -141,8 +142,9 @@ class RemediationManifestsMatchMain(ProbeCase):
     package = "saw-act"
     example = "remediation_manifests_probe"
 
-    def assert_same(self, request: dict, prepare=checkout) -> None:
-        """Ask both sides the request on their own copy of the checkout and compare answers and trees."""
+    def assert_same(self, request: dict, prepare=checkout, left_behind_a_link: str = "") -> None:
+        """Ask both sides the request on their own copy of the checkout and compare answers and trees, the lockfile only
+        the rebuild says it left behind a link checked and set aside."""
         sides = {}
         for side in ("main", "rust"):
             root = self.work / side
@@ -153,6 +155,9 @@ class RemediationManifestsMatchMain(ProbeCase):
             sent = {**asked, "findings": [{k: f.to_dict()[k] for k in ("path", "package_name", "package", "dependency_state")}
                                                 for f in request.get("findings", [])]}
             answer = main_answer(asked, root) if side == "main" else self.probe([sent])[0]
+            if side == "rust" and left_behind_a_link:
+                self.assertTrue(answer["note"].endswith(f"{LEFT_BEHIND_A_LINK}{left_behind_a_link}"), answer["note"][-200:])
+                answer["note"] = answer["note"].removesuffix(f"{LEFT_BEHIND_A_LINK}{left_behind_a_link}").removesuffix("; ").removesuffix(". ")
             sides[side] = (answer, tree(root))
             shutil.rmtree(root, ignore_errors=True)
         self.assertEqual(sides["main"], sides["rust"])
@@ -201,7 +206,8 @@ class RemediationManifestsMatchMain(ProbeCase):
             for remove_lockfiles, lockfile_root in ((True, None), (False, None), (True, "proof")):
                 with self.subTest(keep=keep, lockfiles=remove_lockfiles, proof=lockfile_root):
                     self.assert_same({"op": "remove_confirmed", "keep": keep, "remove_lockfiles": remove_lockfiles,
-                                      "lockfile_root": lockfile_root})
+                                      "lockfile_root": lockfile_root},
+                                     left_behind_a_link="bun.lock" if remove_lockfiles and lockfile_root is None else "")
         self.assert_same({"op": "remove_confirmed"}, lambda root: None)
         self.assert_same({"op": "remove_confirmed"}, lambda root: root.rmdir())
 

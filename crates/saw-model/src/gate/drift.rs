@@ -83,8 +83,7 @@ impl IssueNumber {
     }
 }
 
-/// One repository's drift check: the repository, its state, what was done to its issue, the
-/// detail, and the issue's number.
+/// One repository's drift check and what was done to its issue.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DriftOutcome {
     pub target: String,
@@ -92,12 +91,14 @@ pub struct DriftOutcome {
     pub action: IssueAction,
     pub detail: String,
     pub issue: Option<IssueNumber>,
+    /// Why a pin was not compared with its latest release, none when each was.
+    pub not_compared: Option<String>,
 }
 
 impl DriftOutcome {
     /// An outcome that touched no issue.
     pub fn untouched(target: &str, state: DriftState, detail: &str) -> DriftOutcome {
-        DriftOutcome { target: target.to_string(), state, action: IssueAction::None, detail: detail.to_string(), issue: None }
+        DriftOutcome { target: target.to_string(), state, action: IssueAction::None, detail: detail.to_string(), issue: None, not_compared: None }
     }
 
     /// Describe the outcome for `saw guard drift --json`.
@@ -111,8 +112,18 @@ impl DriftOutcome {
         }
     }
 
-    /// Tell whether the repository could not be checked or its issue could not be changed.
+    /// Tell whether the repository needs an issue and names no GitHub repository to file it in.
+    pub fn has_nowhere_to_file(&self) -> bool {
+        self.state.deficient() && self.action == IssueAction::None
+    }
+
+    /// Tell whether the issue the repository needs changed was not.
+    pub fn issue_left_undone(&self) -> bool {
+        self.action == IssueAction::Failed || self.has_nowhere_to_file()
+    }
+
+    /// Tell whether the repository could not be checked in full or its issue could not be changed.
     pub fn incomplete(&self) -> bool {
-        self.state == DriftState::Error || self.action == IssueAction::Failed
+        matches!(self.state, DriftState::Error | DriftState::Unknown) || self.not_compared.is_some() || self.issue_left_undone()
     }
 }

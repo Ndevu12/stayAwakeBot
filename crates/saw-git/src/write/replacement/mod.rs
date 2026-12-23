@@ -27,6 +27,8 @@ pub type StillCarries<'a> = &'a dyn Fn(&str, &SurrogateText) -> bool;
 pub struct Replacement {
     pub tree: String,
     pub commit: String,
+    /// Whether the commit has the author line of the one it replaces.
+    pub keeps_its_author: bool,
     pub plan: Vec<(SurrogateText, Option<Entry>)>,
     pub reverted: Vec<SurrogateText>,
     pub removed: Vec<SurrogateText>,
@@ -88,7 +90,7 @@ pub fn replacement_tree(git: &Git, scratch: &Scratch, repo: &Path, commit: &str,
     }
     let reverted = plan.iter().filter(|(_, entry)| entry.is_some()).map(|(path, _)| path.clone()).collect();
     let removed = plan.iter().filter(|(_, entry)| entry.is_none()).map(|(path, _)| path.clone()).collect();
-    Ok(Replacement { tree, commit: String::new(), plan, reverted, removed, recovered })
+    Ok(Replacement { tree, commit: String::new(), keeps_its_author: true, plan, reverted, removed, recovered })
 }
 
 /// Give the first parent that holds something at `path`, None when none does.

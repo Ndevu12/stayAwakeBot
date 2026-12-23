@@ -271,55 +271,42 @@ fn drop_root(root: &Path) -> Vec<String> {
     if why.is_empty() { Vec::new() } else { vec![format!("the run directory at {}: {why}", root.display())] }
 }
 
-/// Remove a tree, reopening a folder that denies it once. Takes the path. Returns an empty string
-/// when it is gone, else why it is not.
+/// Remove a tree, opening each folder in it that this account closed. Gives an empty string when it
+/// is gone, else why it is not.
 pub fn remove_tree(path: &Path) -> String {
     let mut problems = Vec::new();
-    remove_reopening(path, &mut problems);
+    remove_opening(path, &mut problems);
     if fs::symlink_metadata(path).is_ok() {
         return problems.into_iter().next().unwrap_or_else(|| "still present".to_string());
     }
     String::new()
 }
 
-fn reopen(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Some(parent) = path.parent() {
-            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
-        }
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o700));
+/// Give this account back the use of a folder about to be removed, leaving links, files and the folders above it alone.
+#[cfg(unix)]
+fn open_for_removal(folder: &Path, found: &fs::Metadata) {
+    use std::os::unix::fs::PermissionsExt;
+    if found.permissions().mode() & 0o700 != 0o700 {
+        let _ = fs::set_permissions(folder, fs::Permissions::from_mode(0o700));
     }
-    #[cfg(not(unix))]
-    let _ = path;
 }
 
-fn remove_reopening(path: &Path, problems: &mut Vec<String>) {
+#[cfg(not(unix))]
+fn open_for_removal(_folder: &Path, _found: &fs::Metadata) {}
+
+fn remove_opening(path: &Path, problems: &mut Vec<String>) {
     let Ok(found) = fs::symlink_metadata(path) else { return };
-    if found.is_dir() {
-        let listed = fs::read_dir(path).or_else(|_| {
-            reopen(path);
-            fs::read_dir(path)
-        });
-        match listed {
-            Ok(entries) => {
-                for entry in entries.flatten() {
-                    remove_reopening(&entry.path(), problems);
-                }
-            }
+    let removed = if found.is_dir() {
+        open_for_removal(path, &found);
+        match fs::read_dir(path) {
+            Ok(entries) => entries.flatten().for_each(|entry| remove_opening(&entry.path(), problems)),
             Err(error) => problems.push(format!("{}: {error}", path.display())),
         }
-        if let Err(error) = fs::remove_dir(path).or_else(|_| {
-            reopen(path);
-            fs::remove_dir(path)
-        }) {
-            problems.push(format!("{}: {error}", path.display()));
-        }
-    } else if let Err(error) = fs::remove_file(path).or_else(|_| {
-        reopen(path);
+        fs::remove_dir(path)
+    } else {
         fs::remove_file(path)
-    }) {
+    };
+    if let Err(error) = removed {
         problems.push(format!("{}: {error}", path.display()));
     }
 }
