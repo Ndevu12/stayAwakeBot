@@ -56,9 +56,10 @@ fn chosen_within(mut sizes: Vec<(String, u64)>, largest: u64, total: u64) -> Vec
     let mut chosen = Vec::new();
     let mut taken: u64 = 0;
     for (oid, size) in sizes {
-        if size <= largest && taken.saturating_add(size) <= total {
+        let with_it = taken.saturating_add(size);
+        if size <= largest && with_it <= total {
             chosen.push(oid);
-            taken += size;
+            taken = with_it;
         }
     }
     chosen
