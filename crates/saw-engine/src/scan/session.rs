@@ -109,7 +109,7 @@ impl ScanSession {
     pub fn scan_remote(&self, policy: &Policy, date_findings: bool, slugs: &[String], token: Option<String>, progress: &mut dyn ScanProgress) -> Vec<TargetScan> {
         progress.targets_started(slugs.len());
         let told = |moment: Moment<'_, TargetScan>| match moment {
-            Moment::Started(index) => progress.target_started(index, &slugs[index]),
+            Moment::Started(index) => progress.target_started(index, &(&slugs[index]).into()),
             Moment::Finished(index, scan) => progress.target_finished(index, scan),
         };
         let cloner = GithubCloner::new(&self.git, token.map(GithubToken::new));

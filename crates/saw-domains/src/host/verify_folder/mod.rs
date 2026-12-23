@@ -15,6 +15,7 @@ use saw_engine::judge::judge;
 use saw_engine::policy::{Policy, ScanOptions};
 use saw_git::Pass;
 use saw_model::finding::Confidence;
+use saw_platform::files::path_text;
 use saw_utils::data_value::Value;
 
 pub use survey::{UNREAD_ARCHIVE, UNREAD_DIR, UNREAD_ESCAPING, UNREAD_EXCLUDED, UNREAD_PARTIAL, UNREAD_SPECIAL};
@@ -75,7 +76,7 @@ impl FolderVerifier<'_> {
         let own_pass = Pass::default();
         let git = GitAccess { pass: Some(self.git.pass.unwrap_or(&own_pass)), ..self.git };
         let options = verify_options();
-        let target = LocalTarget::new(Folder::new(folder.to_path_buf(), folder.display().to_string(), None, &options), &options, self.home.clone(), Some(git));
+        let target = LocalTarget::new(Folder::new(folder.to_path_buf(), path_text(folder), None, &options), &options, self.home.clone(), Some(git));
         let signatures = self.policy.signatures();
         let judged = judge(examine(&target, self.matchers, signatures), NO_ALLOWLIST, &signatures.every_signature());
         let markers: BTreeSet<String> =

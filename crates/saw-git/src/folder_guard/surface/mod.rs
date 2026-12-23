@@ -42,6 +42,8 @@ pub struct Found {
 /// What git reports it reads for one repository view.
 struct Reported {
     files: Vec<PathBuf>,
+    /// The keys git itself read for the repository, from every file it read.
+    keys: Vec<String>,
     hooks_paths: Vec<OsString>,
     toplevel: Option<PathBuf>,
     git_runs_here: bool,

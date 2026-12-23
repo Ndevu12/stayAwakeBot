@@ -50,6 +50,7 @@ REGISTERED = {
         ["rev-parse", "--path-format=absolute", "--git-path", "hooks"],
         ["symbolic-ref", "--short", "-q", "HEAD"],
         ["symbolic-ref", "-q", "HEAD"],
+        ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"],
         ["for-each-ref", "--format=%(push:remotename)", "--", "refs/heads/needle"],
         ["for-each-ref", "--format=%(upstream:remotename)", "--", "refs/heads/needle"],
         ["remote", "get-url", "--push", "--all", "--", "needle"],
@@ -222,8 +223,10 @@ REGISTERED = {
         ["fetch", "--quiet", "--prune", "--no-tags", "--", "needle", "+refs/heads/*:refs/remotes/origin/*"],
         ["ls-remote", "--heads", "--", "https://github.com/your-org/your-repo.git", "needle"],
         ["ls-remote", "--tags", "--", "https://github.com/your-org/your-repo.git"],
-        ["push", "--delete", "--", "git@github.com:your-org/your-repo.git", "refs/heads/security/auto-clean"],
-        ["push", "--delete", "--", "https://github.com/your-org/your-repo.git", "refs/heads/security/auto-clean"],
+        ["push", "--force-with-lease=refs/heads/security/auto-clean:0123456789abcdef0123456789abcdef01234567", "--", "git@github.com:your-org/your-repo.git",
+         ":refs/heads/security/auto-clean"],
+        ["push", "--force-with-lease=refs/heads/security/auto-clean:0123456789abcdef0123456789abcdef01234567", "--", "https://github.com/your-org/your-repo.git",
+         ":refs/heads/security/auto-clean"],
         ["ls-remote", "--heads", "--", "git@github.com:your-org/your-repo.git", "security/auto-clean*"],
         ["ls-remote", "--heads", "--", "https://github.com/your-org/your-repo.git", "security/auto-clean*"],
     ],
@@ -290,6 +293,10 @@ REBUILD_ONLY = {
         ["-c", "merge.conflictStyle=merge", "merge-tree", "--write-tree", "-z", "0123456789abcdef0123456789abcdef01234567", "0123456789abcdef0123456789abcdef01234567"],
     ],
     "OPERATOR_PUSH": [
+        ["push", "--force-with-lease=refs/heads/security/auto-clean:0123456789abcdef0123456789abcdef01234567", "--", "git@github.com:your-org/your-repo.git",
+         ":refs/heads/security/auto-clean"],
+        ["push", "--force-with-lease=refs/heads/security/auto-clean:0123456789abcdef0123456789abcdef01234567", "--", "https://github.com/your-org/your-repo.git",
+         ":refs/heads/security/auto-clean"],
         ["push", "--", "https://github.com/your-org/your-repo.git", "needle"],
         ["push", "--force-with-lease=refs/heads/needle", "--", "https://github.com/your-org/your-repo.git", "needle"],
         ["fetch", "--quiet", "--prune", "--no-tags", "--", "needle", "+refs/heads/*:refs/remotes/origin/*"],
@@ -304,6 +311,7 @@ HARDENED_CONTEXTS = ("UNTRUSTED", "SAW_OWNED")
 LAST_SHARED_SETTING = "fetch.recurseSubmodules=false"
 MORE_SETTINGS = ("diff.submodule=short", "diff.ignoreSubmodules=dirty", "status.submoduleSummary=false",
                  "core.alternateRefsCommand=", "core.alternateRefsPrefixes=")
+HISTORY_FORM = ("i18n.logOutputEncoding=UTF-8", "diff.orderFile=/dev/null", "log.follow=false")
 LAST_SHARED_DIFF_OPTION = "--no-ext-diff"
 MORE_DIFF_OPTIONS = ("--submodule=short",)
 
@@ -317,11 +325,12 @@ def hardened_in_the_rebuild(context: str, argv: list[str]) -> list[str]:
     """Return main's arguments with the settings and diff options the rebuild adds for a call that reads a repository."""
     if context not in HARDENED_CONTEXTS:
         return list(argv)
+    more_settings = MORE_SETTINGS + (HISTORY_FORM if context == "UNTRUSTED" else ())
     written = []
     for arg in argv:
         written.append(arg)
         if arg == LAST_SHARED_SETTING:
-            written += [word for setting in MORE_SETTINGS for word in ("-c", setting)]
+            written += [word for setting in more_settings for word in ("-c", setting)]
         elif arg == LAST_SHARED_DIFF_OPTION:
             written += MORE_DIFF_OPTIONS
     return written

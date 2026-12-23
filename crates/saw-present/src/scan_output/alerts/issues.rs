@@ -32,13 +32,13 @@ pub(super) fn sync_issues(report: &ScanReport, alerting: &Alerting<'_>, stamp: &
     let found = issues::search_open_issues(fetch, owner, name, ISSUE_LABEL, Some(token));
     let open = open_by_title(&said(found, err)?.unwrap_or(Value::Null));
     for result in &infected {
-        let title = issue_title(&result.target);
+        let title = issue_title(&result.target.as_replaced_str());
         if !open.contains_key(&title) {
             said(issues::open_issue(fetch, owner, name, &title, &issue_body(result, stamp), &[ISSUE_LABEL], Some(token)), err)?;
         }
     }
     for result in &clean {
-        if let Some(number) = open.get(&issue_title(&result.target)).and_then(number_text) {
+        if let Some(number) = open.get(&issue_title(&result.target.as_replaced_str())).and_then(number_text) {
             said(issues::close_issue(fetch, owner, name, &number, Some(token)), err)?;
         }
     }

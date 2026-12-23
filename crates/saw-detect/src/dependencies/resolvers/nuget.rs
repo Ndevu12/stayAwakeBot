@@ -3,11 +3,10 @@
 use saw_utils::data_value::Value;
 use saw_utils::jsonc::load_jsonc;
 
-use crate::dependencies::purl::ResolvedDependency;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each, text_of};
-use super::{ResolveError, Resolver};
+use super::{ResolveError, Resolved, Resolver};
 
 /// The .NET reader: `packages.lock.json`.
 pub struct NuGetResolver;
@@ -25,7 +24,7 @@ impl Resolver for NuGetResolver {
         &["*.csproj", "*.vbproj", "*.fsproj", "*.sln"]
     }
 
-    fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError> {
+    fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| (base == "packages.lock.json").then_some(nuget_lock_packages as LockfileReader))
     }
 }
@@ -34,7 +33,8 @@ impl Resolver for NuGetResolver {
 /// Returns the packages, or the error main raises reading the JSON.
 fn nuget_lock_packages(text: &str) -> Result<Vec<Pinned>, LockfileError> {
     let mut pinned = Vec::new();
-    let Some(Value::Map(frameworks)) = load_jsonc(text)?.and_then(|data| data.get("dependencies")) else { return Ok(pinned) };
+    let Some(data @ Value::Map(_)) = load_jsonc(text)? else { return Err(LockfileError::NotParsed) };
+    let Some(Value::Map(frameworks)) = data.get("dependencies") else { return Ok(pinned) };
     for (_, packages) in frameworks.iter() {
         let Value::Map(packages) = packages else { continue };
         for (name, meta) in packages.iter() {

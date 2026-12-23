@@ -19,7 +19,7 @@ pub enum UpdateStopped {
     Failed { exception: String, text: String },
 }
 
-/// Where an update stopped: the ecosystem it was writing, none for the manifest, and why.
+/// Where an update stopped: the ecosystem it was making ready, none while putting files in place, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateStop {
     pub ecosystem: Option<String>,
@@ -47,8 +47,8 @@ pub struct UpdateOutcome {
 pub enum UpdateVerdict {
     /// Every ecosystem and the manifest were written.
     Updated,
-    /// Some ecosystems were written before the update stopped.
+    /// Some ecosystems were put in place before the update stopped.
     PartlyUpdated,
-    /// The update stopped before it wrote any ecosystem.
+    /// The update stopped and the database is unchanged.
     Failed,
 }
