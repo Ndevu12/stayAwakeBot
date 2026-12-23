@@ -16,7 +16,7 @@ COLUMNS = [20, 40, 60, 79, 80, 100, 120, 200]
 # What the rebuild's `--fail` says where it also fails on a check that gave no answer: main's words, then its own.
 FAILS_ON_MORE = {
     ("audit",): ("or if --repo", "if your git credential file could not be read, or if --repo"),
-    ("guard", "check"): ("stale, or not required", "stale, not required, or could not be compared with the latest release"),
+    ("guard", "check"): ("stale, or not required", "stale, not required, or could not be read in full or compared with the latest release"),
 }
 
 

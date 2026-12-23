@@ -39,7 +39,7 @@ pub(super) fn remote_results(parsed: &Parsed, needs: &ScanRun, session: &ScanSes
         writeln!(err, "{line}")?;
     }
     let named = NamedOnLine { slugs: &slugs, users: parsed.list("user"), orgs: parsed.list("org") };
-    let resolved = resolved_repositories(&named, policy.github_accounts(), &sign_in, needs.transport, err)?;
+    let resolved = resolved_repositories(&named, policy.github_accounts(), &sign_in, needs.transport, err)?.slugs;
     if resolved.is_empty() {
         writeln!(err, "{NONE_RESOLVED}")?;
         return Ok(Scanned::Results(Vec::new()));
