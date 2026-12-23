@@ -131,8 +131,8 @@ fn told_of(fix: BaseFix, held: &[&str]) -> String {
     let mut verdict = FixVerdict::new("acme/app", fix, Checkout::Cleaned);
     let paths = held.iter().map(|path| text(path)).collect();
     verdict.history.holds.push(HistoryHold { place: HoldPlace::Head, name: "main".into(), paths, remedy: Remedy::FixPr, on_remote: true });
-    let account = render_fix_verdict(&verdict, false);
-    account.lines().find(|line| line.contains("the commit you are on")).unwrap().trim().to_string()
+    let said = render_fix_verdict(&verdict, false);
+    said.lines().find(|line| line.contains("the commit you are on")).unwrap().trim().to_string()
 }
 
 #[test]
@@ -153,6 +153,6 @@ fn a_base_with_folders_left_out_is_never_said_to_be_free_of_what_is_in_them() {
     let base = || BaseFix { left_out: vec!["vendor".into()], ..prepared(BaseState::NothingToFix) };
     assert_eq!(told_of(base(), &["vendor/a.js"]), "the commit you are on is also on 'main'");
     assert_eq!(told_of(base(), &["vendored/a.js"]), "the commit you are on is also on 'main' — 'main' no longer carries it; update from 'main'");
-    let account = render_fix_verdict(&FixVerdict::new("acme/app", base(), Checkout::Clean), false);
-    assert!(account.ends_with("'main' is not called clean, because your `exclude_dirs` setting leaves out vendor"), "{account}");
+    let said = render_fix_verdict(&FixVerdict::new("acme/app", base(), Checkout::Clean), false);
+    assert!(said.ends_with("'main' is not called clean, because your `exclude_dirs` setting leaves out vendor"), "{said}");
 }
