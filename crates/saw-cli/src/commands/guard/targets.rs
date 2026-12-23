@@ -19,17 +19,20 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use super::run::{GuardRun, REFUSED};
 use super::sweep::SweepStreams;
 use crate::arguments::Parsed;
-use crate::commands::remote_targets::{NamedOnLine, resolved_repositories, slugs_of};
+use crate::commands::remote_targets::{NamedOnLine, Resolved, resolved_repositories, slugs_of};
 
 /// What main says when a remote run names no repository.
 pub(super) const NONE_RESOLVED: &str = "No GitHub repositories resolved. Name targets with `--user U` / `--org O` / `owner/repo`, set `targets.github` in the config, or authenticate (`gh auth login` or GH_SECURITY_TOKEN) to act on your own repos.";
+
+/// What a run says when the list of repositories was not read to its end.
+pub(super) const LIST_UNREAD: &str = "GitHub's list of repositories could not be read to its end. Check the names you gave, your connection and your sign-in, then run this again.";
 
 /// What a run acts on, or why it stops before acting.
 pub(super) enum Targets {
     /// Local repositories, each with the name a line shows it by.
     Local(Vec<PathBuf>, Vec<String>),
-    /// GitHub repositories by `owner/name`.
-    Remote(Vec<String>),
+    /// GitHub repositories, and whether they are all the account holds.
+    Remote(Resolved),
     /// Nothing to act on, with the message already written.
     Nothing,
     /// The run stops with a status.
@@ -98,9 +101,10 @@ pub(super) fn remote_targets(parsed: &Parsed, policy: &Policy, sign_in: &SignIn,
     slugs.extend(parsed.text("repo").map(String::from));
     let named = NamedOnLine { slugs: &slugs, users: parsed.list("user"), orgs: parsed.list("org") };
     let resolved = resolved_repositories(&named, policy.github_accounts(), sign_in, fetch, streams.errors())?;
-    if resolved.is_empty() {
-        writeln!(streams.report, "{NONE_RESOLVED}")?;
-        return Ok(Targets::Nothing);
+    if resolved.slugs.is_empty() {
+        let (said, stopped) = if resolved.complete { (NONE_RESOLVED, Targets::Nothing) } else { (LIST_UNREAD, Targets::Stopped(REFUSED)) };
+        writeln!(streams.report, "{said}")?;
+        return Ok(stopped);
     }
     Ok(Targets::Remote(resolved))
 }

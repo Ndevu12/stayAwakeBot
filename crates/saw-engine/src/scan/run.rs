@@ -8,10 +8,11 @@ use saw_git::history::shared_copies::SharedCopies;
 use saw_git::{Git, Pass};
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::Deadline;
+use saw_platform::files::path_text;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Moment, Work, run_inline_told};
 use saw_utils::data_value::Value;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
@@ -61,13 +62,13 @@ pub struct TargetScan {
 impl TargetScan {
     /// Build the scan of a target whose scan failed outright, from its name and the text its failure
     /// carried, None for none.
-    pub fn failed(target: String, why: Option<String>) -> TargetScan {
+    pub fn failed(target: SurrogateText, why: Option<String>) -> TargetScan {
         let why = why.unwrap_or_else(|| STOPPED_WITH_NO_TEXT.to_string());
         TargetScan { result: unscanned(target, format!("scan worker failed: {why}")), stopped: Some(why), warnings: Vec::new() }
     }
 
     /// Build the scan of a target the run's deadline reached before its scan finished, from its name.
-    pub fn past_deadline(target: String) -> TargetScan {
+    pub fn past_deadline(target: SurrogateText) -> TargetScan {
         TargetScan { result: unscanned(target, DEADLINE_REASON.to_string()), stopped: Some(DEADLINE_REASON.to_string()), warnings: Vec::new() }
     }
 }
@@ -75,12 +76,12 @@ impl TargetScan {
 /// Build the result of a run the deadline reached before it found its targets, named by the paths
 /// it was asked.
 pub fn deadline_before_targets(asked: &[SurrogateText]) -> ScanResult {
-    let named = if asked.is_empty() { NO_PATH_ASKED.to_string() } else { asked.iter().map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>().join(", ") };
+    let named = if asked.is_empty() { NO_PATH_ASKED.into() } else { joined(asked.iter().map(SurrogateText::view), ", ") };
     unscanned(named, DEADLINE_BEFORE_TARGETS.to_string())
 }
 
 /// Build the result of a local target that was not scanned, from its name and its error.
-pub(super) fn unscanned(target: String, error: String) -> ScanResult {
+pub(super) fn unscanned(target: SurrogateText, error: String) -> ScanResult {
     ScanResult {
         target,
         source: "local".to_string(),
@@ -115,7 +116,7 @@ impl LocalRun<'_> {
 
     /// Name a target the way a report shows it: its label, the home folder written `~`. Takes the
     /// target. Returns the name.
-    pub fn shown_name(&self, planned: &PlannedTarget) -> String {
+    pub fn shown_name(&self, planned: &PlannedTarget) -> SurrogateText {
         shown_name(&self.home, planned)
     }
 
@@ -131,7 +132,7 @@ impl LocalRun<'_> {
     }
 
     /// Judge one target in a git pass of its own under the name its report shows.
-    pub fn judged(&self, planned: &PlannedTarget, display: &str) -> Judgement {
+    pub fn judged(&self, planned: &PlannedTarget, display: &SurrogateText) -> Judgement {
         self.scanning(|scan| scan.scan(planned, display))
     }
 
@@ -141,7 +142,7 @@ impl LocalRun<'_> {
     }
 
     /// Scan one target in a git pass of its own under the name its report shows, giving its result.
-    pub(super) fn scan_target_as(&self, planned: &PlannedTarget, display: &str) -> ScanResult {
+    pub(super) fn scan_target_as(&self, planned: &PlannedTarget, display: &SurrogateText) -> ScanResult {
         self.scanning(|scan| ScanResult::from(&scan.scan(planned, display)))
     }
 
@@ -186,6 +187,6 @@ impl Work<PlannedTarget> for LocalRun<'_> {
 
 /// Name a target the way a report shows it, under a home folder: its label, the home folder
 /// written `~`.
-pub(super) fn shown_name(home: &Path, planned: &PlannedTarget) -> String {
-    planned.label().to_string_lossy().replace(&*home.to_string_lossy(), "~")
+pub(super) fn shown_name(home: &Path, planned: &PlannedTarget) -> SurrogateText {
+    path_text(&planned.label()).view().replace_text(path_text(home).view(), "~")
 }

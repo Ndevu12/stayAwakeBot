@@ -84,7 +84,7 @@ pub fn merge_payload(
         }
         Some(versions) => {
             for (path, by_blob) in &versions {
-                oids.extend(by_blob.iter().filter(|(_, commit)| survives(commit, path)).map(|(blob, _)| blob.clone()));
+                oids.extend(by_blob.iter().filter(|(_, writers)| writers.first().is_some_and(|commit| survives(commit, path))).map(|(blob, _)| blob.clone()));
             }
         }
     }

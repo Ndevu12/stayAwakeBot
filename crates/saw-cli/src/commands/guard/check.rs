@@ -25,7 +25,7 @@ pub fn command() -> Command {
             Opt::repeated(&["--org"], "org", Some("ORG"), "check this GitHub org's repos (repeatable; implies --remote)"),
             Opt::value(&["--repo"], "repo", Some("OWNER/NAME"), "shorthand for a single remote repo (same as `--remote owner/name`)"),
             Opt::value(&["-b", "--branch"], "branch", None, "branch whose protection must require the gate (default: main)").defaulting_to("main"),
-            Opt::flag(&["-f", "--fail"], "fail", "exit non-zero when ANY gate is absent, unpinned, stale, not required, or could not be compared with the latest release"),
+            Opt::flag(&["-f", "--fail"], "fail", "exit non-zero when ANY gate is absent, unpinned, stale, not required, or could not be read in full or compared with the latest release"),
             shared_options::jobs_option("check up to N repositories concurrently (a multi-repo sweep). Default AUTO: one repo runs sequentially, several use one worker per CPU core. Pass a number to cap it, `-j 1` to force sequential, or `auto`."),
         ],
         positionals: vec![Positional::new("targets", Count::AnyNumber).naming_paths().shown_as("TARGETS").explained("local repo/dir paths — or, with --remote, owner/repo slugs. Omit to check configured targets or the current repo.")],

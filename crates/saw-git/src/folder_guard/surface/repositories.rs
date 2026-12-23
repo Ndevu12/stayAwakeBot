@@ -79,8 +79,8 @@ impl<'a> Surface<'a> {
         let mut found = Vec::new();
         for (module_tree, ask) in module_trees.into_iter().zip(&asks) {
             let answer = self.git.answer(ask);
-            let line = answer.succeeded().and_then(|out| out.split(|byte| *byte == b'\n').next());
-            match line.and_then(path_of_bytes).filter(|git_dir| git_dir.is_dir()) {
+            let named = answer.succeeded().and_then(|out| out.strip_suffix(b"\n"));
+            match named.and_then(path_of_bytes).filter(|git_dir| git_dir.is_dir()) {
                 Some(git_dir) => found.push((module_tree, git_dir)),
                 None => self.unexamined.push(format!("{}: git could not tell which repository it finds there", module_tree.display())),
             }

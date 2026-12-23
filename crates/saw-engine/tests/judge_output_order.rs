@@ -18,7 +18,7 @@ fn found(signature: &str, severity: &str, path: &str) -> Finding {
 
 fn evidence(by_matcher: Vec<(&str, Vec<Finding>)>) -> Evidence {
     Evidence {
-        target: "t".to_string(),
+        target: "t".into(),
         source: Source::Local,
         matcher_order: by_matcher.iter().map(|(name, _)| (*name).to_string()).collect(),
         by_matcher: by_matcher.into_iter().map(|(name, found)| (name.to_string(), found)).collect::<HashMap<_, _>>(),

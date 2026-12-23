@@ -36,7 +36,7 @@ impl ScanProgress for EventLines<'_, '_> {
         let _ = self.events.target(&path_text(root), StepAt { index: Some(1), of: Some(1) });
     }
 
-    fn sole_target_work(&mut self, shown: &str, work: &TargetWork) {
+    fn sole_target_work(&mut self, shown: &SurrogateText, work: &TargetWork) {
         let estimate = estimate_seconds(work.files, work.bytes, work.commits, work.workers);
         let plan = TargetPlan {
             files: work.files,
@@ -46,8 +46,8 @@ impl ScanProgress for EventLines<'_, '_> {
             estimate_seconds: estimate,
             budget_seconds: budget_seconds(estimate),
         };
-        let _ = self.events.plan(&SurrogateText::from(shown), plan);
-        self.pace.begin(shown, FILES, work.files, work.workers > 1);
+        let _ = self.events.plan(shown, plan);
+        self.pace.begin(&shown.as_replaced_str(), FILES, work.files, work.workers > 1);
     }
 
     fn targets_started(&mut self, count: usize) {
@@ -55,8 +55,8 @@ impl ScanProgress for EventLines<'_, '_> {
         self.pace.begin("", TARGETS, count as u64, true);
     }
 
-    fn target_started(&mut self, index: usize, shown: &str) {
-        let _ = self.events.target(&SurrogateText::from(shown), StepAt { index: Some(index as u64 + 1), of: Some(self.count as u64) });
+    fn target_started(&mut self, index: usize, shown: &SurrogateText) {
+        let _ = self.events.target(shown, StepAt { index: Some(index as u64 + 1), of: Some(self.count as u64) });
     }
 
     fn target_finished(&mut self, _index: usize, _scan: &TargetScan) {

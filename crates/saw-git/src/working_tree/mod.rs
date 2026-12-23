@@ -6,6 +6,7 @@ pub(crate) mod checkout_copy;
 pub(crate) mod conversion;
 pub(crate) mod filters_off;
 pub mod index_lock;
+pub mod left_out;
 pub mod listed_entries;
 pub(crate) mod listings;
 pub(crate) mod operator_files;

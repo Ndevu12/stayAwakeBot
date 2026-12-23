@@ -20,6 +20,7 @@ use saw_platform::network::{Fetch, NetworkError, Request, Response};
 use saw_platform::sandbox::Isolated;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use support::kept::Home;
+use support::loader_sample::payload;
 use support::{run_in, Output};
 
 const SAW: &str = env!("CARGO_BIN_EXE_saw");
@@ -55,6 +56,41 @@ fn every_fix_branch_is_deleted_and_every_other_branch_kept() {
 }
 
 #[test]
+fn a_branch_of_your_own_named_like_a_fix_branch_is_kept_with_the_command_that_deletes_it() {
+    let (home, repo) = repository_with_fix_branches("discard-own-branch");
+    home.real(&repo, &["switch", "-q", "-c", "security/auto-clean-rules"]);
+    home.real(&repo, &["commit", "-q", "--allow-empty", "-m", "my own work"]);
+    home.real(&repo, &["switch", "-q", "main"]);
+    let done = discard(&home, &repo, &["--branch"]);
+    let line = format!(": discarded local security/auto-clean, local security/auto-clean-main; kept local security/auto-clean-rules, which holds commits saw did not make (to delete it, run `git -C {} branch -D security/auto-clean-rules`)\n", repo.display());
+    assert!(done.success() && done.said().contains(&line), "{}", done.said());
+    assert_eq!(branches(&home, &repo), ["feature", "main", "security/auto-clean-rules"]);
+    assert!(discard(&home, &repo, &["--branch"]).said().contains(": nothing discarded; kept local security/auto-clean-rules"));
+}
+
+#[test]
+fn a_branch_with_a_very_long_name_gets_a_fix_branch_that_a_discard_finds() {
+    for (mark, at_the_cut) in ["dot.2026", "dash-more", "under_more"].iter().enumerate() {
+        let home = Home::new(Isolated::new(&format!("discard-long-name-{mark}")).unwrap());
+        let repo = home.repository("project");
+        let kept = at_the_cut.find(['.', '-', '_']).unwrap();
+        let base = format!("release/{}{at_the_cut}", "x".repeat(51 - kept));
+        home.real(&repo, &["switch", "-q", "-c", &base]);
+        std::fs::create_dir_all(repo.join("lib")).unwrap();
+        std::fs::write(repo.join("lib/born.js"), "module.exports = 1;\n").unwrap();
+        home.real(&repo, &["add", "-A"]);
+        home.real(&repo, &["commit", "-q", "-m", "a clean file"]);
+        std::fs::write(repo.join("lib/born.js"), payload()).unwrap();
+        home.real(&repo, &["commit", "-q", "-a", "-m", "a payload"]);
+        let fixed = run_in(Path::new(SAW), &["fix", ".", "--branch", &base], &repo, &home.variables());
+        let named = format!("security/auto-clean-release-{}{}", "x".repeat(51 - kept), &at_the_cut[..kept]);
+        assert_eq!(branches(&home, &repo), ["main", &base, &named], "{}", fixed.said());
+        let done = discard(&home, &repo, &["--branch"]);
+        assert!(done.said().contains(&format!("discarded local {named}\n")), "{}", done.said());
+    }
+}
+
+#[test]
 fn a_checked_out_fix_branch_is_kept_with_the_work_on_it() {
     let (home, repo) = repository_with_fix_branches("discard-checked-out");
     home.real(&repo, &["switch", "-q", "security/auto-clean"]);
@@ -87,16 +123,21 @@ fn closing_a_pull_request_with_no_sign_in_touches_nothing() {
 
 #[test]
 fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
-    let (home, repo) = repository_with_fix_branches("discard-no-origin");
-    let stand_in = LoopbackGithub::start_with_headers(sign_in_accepted()).unwrap();
-    let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
-    let services = SignedIn { home: &home, repo: &repo, fetch: &fetch, git: home_git(&home) };
-    let said = Said::default();
-    let outcomes = discard_local(&services, &said, &[repo.display().to_string().into()], false, true);
-    assert_eq!(outcomes, ["~/project: no GitHub origin — no PR to discard"], "{}", said.0.borrow());
-    let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
-    assert_eq!(asked, ["GET /user", "GET /rate_limit", "GET /user"]);
-    assert_eq!(branches(&home, &repo).len(), 4);
+    for (at, origin) in [None, Some("/srv/github.com/acme/app"), Some("https://mirror.example/github.com/acme/app")].into_iter().enumerate() {
+        let (home, repo) = repository_with_fix_branches(&format!("discard-no-origin-{at}"));
+        if let Some(address) = origin {
+            home.real(&repo, &["remote", "add", "origin", address]);
+        }
+        let stand_in = LoopbackGithub::start_with_headers(sign_in_accepted()).unwrap();
+        let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
+        let services = SignedIn { home: &home, repo: &repo, fetch: &fetch, git: home_git(&home) };
+        let said = Said::default();
+        let outcomes = discard_local(&services, &said, &[repo.display().to_string().into()], false, true);
+        assert_eq!(outcomes, ["~/project: no GitHub origin — no PR to discard"], "{origin:?}: {}", said.0.borrow());
+        let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
+        assert_eq!(asked, ["GET /user", "GET /rate_limit", "GET /user"], "{origin:?}");
+        assert_eq!(branches(&home, &repo).len(), 4);
+    }
 }
 
 const TOKEN: &str = "fake-token-for-tests";

@@ -6,6 +6,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use saw_git::branch_deletion::BranchTip;
 use saw_git::remote::{delete_origin_branch, origin_branches_starting};
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
@@ -51,9 +52,24 @@ fn the_origins_fix_branches_are_listed_and_one_is_deleted_over_ssh() {
     let origin = repo_with_branches(&isolated, &git, "origin", &["security/auto-clean", "security/auto-clean-main", "feature"]);
     let repo = checkout_with_ssh_origin(&isolated, &git, &origin);
     let listed = origin_branches_starting(&git, &repo, "security/auto-clean");
-    assert_eq!(listed, Some(vec!["security/auto-clean".to_string(), "security/auto-clean-main".to_string()]));
-    assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, "security/auto-clean"));
+    let commit = make(&git, &origin, &["rev-parse", "main"]);
+    assert_eq!(listed, Some(["security/auto-clean", "security/auto-clean-main"].map(|name| BranchTip { name: name.to_string(), commit: commit.clone() }).to_vec()));
+    let stale = BranchTip { name: "security/auto-clean".to_string(), commit: "1".repeat(40) };
+    assert!(!delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, &stale));
+    assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, &BranchTip { commit, ..stale }));
     assert_eq!(make(&git, &origin, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "feature\nmain\nsecurity/auto-clean-main");
+}
+
+#[test]
+fn a_branch_that_only_names_another_is_not_listed() {
+    let isolated = Isolated::new("origin-branches-alias").unwrap();
+    let git = git_in(&isolated);
+    let origin = repo_with_branches(&isolated, &git, "origin", &["security/auto-clean-main"]);
+    make(&git, &origin, &["symbolic-ref", "refs/heads/current", "refs/heads/security/auto-clean-main"]);
+    let repo = checkout_with_ssh_origin(&isolated, &git, &origin);
+    make(&git, &repo, &["config", "--global", "ssh.variant", "ssh"]);
+    let listed = origin_branches_starting(&git, &repo, "").unwrap();
+    assert_eq!(listed.iter().map(|tip| tip.name.as_str()).collect::<Vec<_>>(), ["main", "security/auto-clean-main"]);
 }
 
 #[test]
@@ -64,7 +80,8 @@ fn a_deletion_goes_to_the_address_the_origin_pushes_to() {
     let pushed = repo_with_branches(&isolated, &git, "pushed", &["security/auto-clean"]);
     let repo = checkout_with_ssh_origin(&isolated, &git, &origin);
     make(&git, &repo, &["config", "remote.origin.pushurl", &format!("ssh://example.invalid{}", pushed.display())]);
-    assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, "security/auto-clean"));
+    let tip = BranchTip { name: "security/auto-clean".to_string(), commit: make(&git, &pushed, &["rev-parse", "main"]) };
+    assert!(delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, &tip));
     assert_eq!(make(&git, &pushed, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main");
     assert_eq!(make(&git, &origin, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main\nsecurity/auto-clean");
 }
@@ -77,6 +94,7 @@ fn an_origin_git_may_not_be_pointed_at_is_neither_listed_nor_pushed_to() {
     let repo = repo_with_branches(&isolated, &git, "operator", &[]);
     make(&git, &repo, &["remote", "add", "origin", &origin.display().to_string()]);
     assert_eq!(origin_branches_starting(&git, &repo, "security/auto-clean"), None);
-    assert!(!delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, "security/auto-clean"));
+    let tip = BranchTip { name: "security/auto-clean".to_string(), commit: make(&git, &origin, &["rev-parse", "main"]) };
+    assert!(!delete_origin_branch(&git, isolated.sandbox().scratch(), &repo, &tip));
     assert_eq!(make(&git, &origin, &["for-each-ref", "--format=%(refname:short)", "refs/heads"]), "main\nsecurity/auto-clean");
 }

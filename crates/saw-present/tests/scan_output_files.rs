@@ -8,6 +8,7 @@ use saw_model::signature_words::SignatureWords;
 use saw_present::scan_output::json::{render_json, render_kept_json};
 use saw_present::scan_output::markdown::render_markdown;
 use saw_present::scan_output::sarif::render_sarif;
+use saw_utils::encodings::surrogate_escape::decoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 fn finding(evidence: &str, description: &str) -> Finding {
@@ -73,4 +74,14 @@ fn evidences_that_differ_only_in_a_lone_surrogate_hash_differently() {
     assert_ne!(one, hash_of(vec![0x61, 0xfffd]));
     assert_eq!(one, "d76edf051366ef7ec1a4753c3d4d47852d4cd2ca107b6f078cd5f9094a62b10e", "the bytes Python's surrogatepass writes");
     assert_eq!(hash_of(vec![0x61, 0xe9]), "561951c2b8c47984b8b4b8ae1f173a03d9c703f66cf36f145e27bc6145499f74", "ordinary text hashes as main hashes it");
+}
+
+#[test]
+fn a_target_whose_name_is_not_utf_8_is_written_as_named_and_stays_readable_in_markdown() {
+    let mut report = report("t", vec![finding("x", "d")], Some("unreadable"));
+    report.results[0].target = decoded(b"~/caf\xe9");
+    let log = render_sarif(&report, &words(), "1.2.3").unwrap();
+    assert!(log.contains(r#""uri": "~/caf%E9""#) && log.contains(r#""target": "~/caf\udce9""#), "{log}");
+    assert!(render_json(&report, &words()).unwrap().contains(r#""target": "~/caf\udce9""#));
+    assert!(render_markdown(&report, &words()).contains("| `~/caf ` | `local` |"));
 }
