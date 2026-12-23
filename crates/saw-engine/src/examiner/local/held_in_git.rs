@@ -19,7 +19,7 @@ use crate::examiner::folder::Misnamed;
 use crate::examiner::stored_tree::StoredTree;
 use crate::planner::HeldApart;
 
-/// The files git tracks whose place on disk another file has: those read from git, the links among them, and those git gave no one version of. Beside them the files the disk only spells otherwise.
+/// The files git tracks whose place on disk another file has: those read from git, the links among them, and those git gave no one version of. Beside them the files the disk spells in other letters.
 #[derive(Default)]
 pub struct HeldInGit<'a> {
     pub(super) tree: Option<StoredTree<'a>>,
