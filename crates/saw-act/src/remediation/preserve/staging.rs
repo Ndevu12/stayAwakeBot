@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::history::GitRepo;
 use saw_git::history::reads::ObjectReads;
+use saw_git::working_tree::left_out::LeftOut;
 use saw_git::working_tree::saved_branch::{PrivateIndex, store_blob};
 use saw_platform::files::{Follow, path_of_bytes, read_regular};
 
@@ -87,11 +88,8 @@ fn set_in_batches(index: &PrivateIndex<'_>, lines: &[Vec<u8>]) -> bool {
     })
 }
 
-/// The staged versions of files a sparse checkout leaves out: each path's mode and object.
-pub type StagedOffDisk = BTreeMap<Vec<u8>, (Vec<u8>, Vec<u8>)>;
-
 /// Tell for each staged version saw could read whether its bytes confirm.
-fn judged(checkout: &Checkout<'_>, versions: &StagedOffDisk, confirms: Option<Confirms<'_>>, limit: u64) -> BTreeMap<Vec<u8>, bool> {
+fn judged(checkout: &Checkout<'_>, versions: &LeftOut, confirms: Option<Confirms<'_>>, limit: u64) -> BTreeMap<Vec<u8>, bool> {
     let (mut verdicts, mut paths_of) = (BTreeMap::new(), BTreeMap::<String, Vec<(&Vec<u8>, bool)>>::new());
     for (path, (mode, object)) in versions {
         if mode == SUBMODULE_MODE {
@@ -115,7 +113,7 @@ pub fn stage(
     index: &PrivateIndex<'_>,
     head_length: usize,
     paths: &[Vec<u8>],
-    off_disk: &StagedOffDisk,
+    off_disk: &LeftOut,
     confirms: Option<Confirms<'_>>,
     limit: u64,
 ) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {

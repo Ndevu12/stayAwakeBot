@@ -8,6 +8,7 @@ use saw_platform::sandbox::scratch::Scratch;
 
 use super::conversion::{Borrowed, conversion_settings, converted_as_in};
 use super::index_lock::IndexLock;
+use super::left_out::{left_out, nothing_at};
 use super::listings::{Entry, Listing, entries};
 use super::uncommitted::uncommitted_paths;
 use super::write_files::{landing_entries, write_files};
@@ -23,6 +24,13 @@ const SUBMODULE: &[u8] = b"160000";
 /// What was staged at each kept path: its mode and object, None for no entry.
 pub type StagedEntries = BTreeMap<Vec<u8>, Option<(Vec<u8>, Vec<u8>)>>;
 
+/// What a checkout had at the paths a move changed: what was staged at each kept path, and the files it left out of the folder.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HeldBefore {
+    pub staged: StagedEntries,
+    pub left_out: BTreeSet<Vec<u8>>,
+}
+
 /// A checkout about to move from `old` to `new`, with the paths it leaves on disk, the entries put
 /// back at them, the conflict stages it puts at paths left in conflict, and what was staged at the kept paths.
 pub struct PreparedMove<'a> {
@@ -33,9 +41,9 @@ pub struct PreparedMove<'a> {
     old: String,
     new: String,
     pub keep: BTreeSet<Vec<u8>>,
-    pub restage: Option<StagedEntries>,
+    pub restore: Option<HeldBefore>,
     pub conflict_stages: BTreeMap<Vec<u8>, Vec<IndexEntry>>,
-    pub kept_entries: StagedEntries,
+    pub held_before: HeldBefore,
     lock: Option<IndexLock<'a>>,
     paths: Vec<Vec<u8>>,
     target: BTreeMap<Vec<u8>, Entry>,
@@ -44,7 +52,7 @@ pub struct PreparedMove<'a> {
 impl<'a> PreparedMove<'a> {
     /// Name a move of the checkout at `worktree`, whose git directory is `git_dir`, from `old` to `new`.
     pub fn new(git: &'a Git, scratch: &'a Scratch, worktree: &Path, git_dir: &Path, old: &str, new: &str) -> PreparedMove<'a> {
-        PreparedMove { git, scratch, worktree: worktree.into(), git_dir: git_dir.into(), old: old.into(), new: new.into(), keep: BTreeSet::new(), restage: None, conflict_stages: BTreeMap::new(), kept_entries: BTreeMap::new(), lock: None, paths: Vec::new(), target: BTreeMap::new() }
+        PreparedMove { git, scratch, worktree: worktree.into(), git_dir: git_dir.into(), old: old.into(), new: new.into(), keep: BTreeSet::new(), restore: None, conflict_stages: BTreeMap::new(), held_before: HeldBefore::default(), lock: None, paths: Vec::new(), target: BTreeMap::new() }
     }
 
     /// Rewrite a copy of the index to `new` and take the index lock. Tells whether both happened;
@@ -55,13 +63,18 @@ impl<'a> PreparedMove<'a> {
         let recorded = |side: &BTreeMap<Vec<u8>, Entry>, path: &Vec<u8>| side.get(path).map(|(mode, id, _)| (mode.clone(), id.clone()));
         let every: BTreeSet<Vec<u8>> = before.keys().chain(target.keys()).chain(self.conflict_stages.keys()).cloned().collect();
         self.paths = every.into_iter().filter(|path| recorded(&before, path) != recorded(&target, path) || self.conflict_stages.contains_key(path)).collect();
-        let files: Vec<&Vec<u8>> = self.paths.iter().filter(|path| [&before, &target].iter().any(|side| side.get(*path).is_some_and(|entry| entry.0 != SUBMODULE))).collect();
+        if !self.paths.is_empty() {
+            let Some(now) = left_out(git, &worktree) else { return false };
+            let once = |path: &Vec<u8>| self.restore.as_ref().is_some_and(|before| before.left_out.contains(path)) && nothing_at(&worktree, path);
+            self.held_before.left_out = self.paths.iter().filter(|path| !self.keep.contains(*path) && !self.conflict_stages.contains_key(*path) && (now.contains_key(*path) || once(path))).cloned().collect();
+        }
+        let files: Vec<&Vec<u8>> = self.on_disk().filter(|path| [&before, &target].iter().any(|side| side.get(*path).is_some_and(|entry| entry.0 != SUBMODULE))).collect();
         if !files.is_empty() && !self.converts_alike(&files) {
             return false;
         }
         let staged = if self.keep.is_empty() { Some(BTreeMap::new()) } else { output_of(git, &Request::new(Some(&worktree), LS_FILES_STAGE.call())).and_then(|listed| entries(&listed, Listing::Index)) };
         let Some(staged) = staged else { return false };
-        self.kept_entries = self.paths.iter().filter(|path| self.keep.contains(*path)).map(|path| (path.clone(), recorded(&staged, path))).collect();
+        self.held_before.staged = self.paths.iter().filter(|path| self.keep.contains(*path)).map(|path| (path.clone(), recorded(&staged, path))).collect();
         let zero = vec![b'0'; self.new.len()];
         let mut feed = Vec::new();
         for path in &self.paths {
@@ -70,7 +83,7 @@ impl<'a> PreparedMove<'a> {
                 for (mode, oid, stage) in stages {
                     feed.extend([mode.as_slice(), b" ", oid, b" ", stage, b"\t", path, b"\0"].concat());
                 }
-            } else if let Some(entry) = self.keep.contains(path).then(|| self.restage.as_ref().and_then(|restage| restage.get(path))).flatten() {
+            } else if let Some(entry) = self.keep.contains(path).then(|| self.restore.as_ref().and_then(|before| before.staged.get(path))).flatten() {
                 let (mode, id) = entry.as_ref().map_or((b"0".as_slice(), zero.as_slice()), |(mode, id)| (mode.as_slice(), id.as_slice()));
                 feed.extend([mode, b" ", id, b"\t", path, b"\0"].concat());
             } else if !self.keep.contains(path) || recorded(&staged, path) == recorded(&before, path) {
@@ -80,11 +93,17 @@ impl<'a> PreparedMove<'a> {
         }
         self.target = target;
         let Some(lock) = IndexLock::take(self.scratch, &self.git_dir) else { return false };
-        if !lock.stage(git, &worktree, feed) {
+        let still_left_out: Vec<&Vec<u8>> = self.held_before.left_out.iter().filter(|path| self.target.contains_key(*path)).collect();
+        if !(lock.stage(git, &worktree, feed) && lock.leave_out(git, &worktree, &still_left_out)) {
             return false;
         }
         self.lock = Some(lock);
         true
+    }
+
+    /// Give the changed paths the folder has on disk, or will have.
+    fn on_disk(&self) -> impl Iterator<Item = &Vec<u8>> {
+        self.paths.iter().filter(|path| !self.held_before.left_out.contains(*path))
     }
 
     /// Tell whether saw's own repository converts the paths the way the checkout does.
@@ -100,7 +119,7 @@ impl<'a> PreparedMove<'a> {
     /// index. Tells whether all landed with the index swapped.
     pub fn apply(&mut self, expected: Option<&BTreeMap<Vec<u8>, String>>) -> bool {
         let Some(mut lock) = self.lock.take() else { return false };
-        let written: Vec<Vec<u8>> = self.paths.iter().filter(|path| !self.keep.contains(*path)).cloned().collect();
+        let written: Vec<Vec<u8>> = self.on_disk().filter(|path| !self.keep.contains(*path)).cloned().collect();
         if !write_files(self.git, self.scratch, &self.worktree, &self.worktree, &self.new, &written) {
             return false;
         }
@@ -121,7 +140,7 @@ impl<'a> PreparedMove<'a> {
     /// `uncommitted_paths` listed then. Tells whether the checkout differs from HEAD where it did.
     pub fn undo(&mut self, before: &[Vec<u8>]) -> bool {
         self.lock = None;
-        let back: Vec<Vec<u8>> = self.paths.iter().filter(|path| !self.keep.contains(*path) && !before.contains(path)).cloned().collect();
+        let back: Vec<Vec<u8>> = self.on_disk().filter(|path| !self.keep.contains(*path) && !before.contains(path)).cloned().collect();
         let _ = write_files(self.git, self.scratch, &self.worktree, &self.worktree, &self.old, &back);
         let Some(place) = self.scratch.new_dir("a repository to compare files in", None).ok() else { return false };
         let now = uncommitted_paths(self.git, &self.worktree, &place.join("repo.git"));

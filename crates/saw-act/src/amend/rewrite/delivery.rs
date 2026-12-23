@@ -130,7 +130,7 @@ pub fn deliver(from: &PushFrom<'_>, environment: &Environment, display: &str, re
     }
     let mut recovery = String::new();
     if !pushed.failed.is_empty() {
-        let unrestored = restore_branches(from.git, from.scratch, from.repo, &ready.deliverable, &ready.moved, &pushed.failed, &ready.keep, Some(&ready.staging));
+        let unrestored = restore_branches(from.git, from.scratch, from.repo, &ready.deliverable, &ready.moved, &pushed.failed, &ready.keep, Some(&ready.held_before));
         if !unrestored.is_empty() {
             reasons.insert(0, Reason::with(Cause::LeftPartWay, &unrestored.join(", "), ""));
             recovery = ready.captured.as_ref().map(|path| path.display().to_string()).unwrap_or_default();

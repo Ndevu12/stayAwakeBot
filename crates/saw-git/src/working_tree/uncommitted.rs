@@ -6,6 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use super::conversion::{Borrowed, NO_FILTER, content_matches, conversion_settings, converted_as_in};
+use super::left_out::is_left_out;
 use super::listings::{Listing, entries, recorded_stats};
 use super::operator_files::{global_excludes_file, global_settings};
 use super::recorded::{OnDisk, unchanged_since_recorded};
@@ -58,7 +59,7 @@ fn paths_at_depth(git: &Git, worktree: &Path, place: &Path, depth: usize) -> Opt
     for (path, mode, id) in tracked.into_iter().filter(|(_, mode, _)| mode.as_slice() != SUBMODULE) {
         let file = worktree.join(path_of_bytes(path)?);
         let recorded = stats.get(path).unwrap_or(&no_stats);
-        if unchanged_since_recorded(&file, recorded, mode, &on_disk) {
+        if is_left_out(worktree, path, recorded) || unchanged_since_recorded(&file, recorded, mode, &on_disk) {
             continue;
         }
         let recorded_size = recorded.get("size").map_or("0", String::as_str);

@@ -278,6 +278,7 @@ REBUILD_ONLY = {
         ["rev-list", "--count", "--stdin"],
         ["rev-list", "--objects", "--count", "--stdin"],
         ["hash-object", "-w", "--no-filters", "--stdin"],
+        ["update-index", "--skip-worktree", "-z", "--stdin"],
     ],
     "SAW_OWNED": [
         ["index-pack", "objects/pack/copy.pack"],

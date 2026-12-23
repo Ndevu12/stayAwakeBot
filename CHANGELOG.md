@@ -148,6 +148,7 @@ reader, not the mechanism or the weakness it closed.
   certain, counts as starting a program: it is turned off unless you kept the repository's settings.
 - On the Rust build, a git hook and a governed update always scan the folder they are for, whatever its path holds and
   whatever repository is around it.
+- `saw fix amend` on the Rust build works in a sparse checkout, and keeps the files you left out of it left out.
 - The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
   your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead,
   and the next scan removes a copy that a stopped scan left there.

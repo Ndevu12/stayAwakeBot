@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use saw_git::working_tree::prepared_move::StagedEntries;
+use saw_git::working_tree::prepared_move::HeldBefore;
 use saw_git::write::amend::{KeptWork, point_branch_at};
 use saw_git::write::replacement::replacement_tree;
 use saw_git::write::signing_decision::signing_status;
@@ -74,11 +74,11 @@ fn a_kept_path_stays_staged_across_the_move_and_its_entry_is_recorded() {
     fs::write(repo.join("a.txt"), "mine\n").unwrap();
     must(&git, &repo, &["add", "a.txt"]);
     let keep = BTreeSet::from([b"a.txt".to_vec()]);
-    let mut staging = StagedEntries::new();
-    let kept = KeptWork { keep: Some(&keep), staging: Some(&mut staging), restage: None };
+    let mut before = HeldBefore::default();
+    let kept = KeptWork { keep: Some(&keep), record: Some(&mut before), restore: None };
     assert_eq!(point_branch_at(&git, isolated.sandbox().scratch(), &repo, "main", &first, &second, kept), Ok(true));
     let mine = must(&git, &repo, &["rev-parse", ":a.txt"]);
-    assert_eq!(staging.get(b"a.txt".as_slice()), Some(&Some((b"100644".to_vec(), mine.into_bytes()))));
+    assert_eq!(before.staged.get(b"a.txt".as_slice()), Some(&Some((b"100644".to_vec(), mine.into_bytes()))));
     assert_eq!(must(&git, &repo, &["status", "--porcelain"]), "M  a.txt");
 }
 
@@ -98,4 +98,46 @@ fn a_rewrite_signs_only_when_asked_and_a_signer_proves_it_can() {
     assert!(owed.signature_owed_but_unavailable(), "{owed:?}");
     assert!(owed.reason.starts_with("commit.gpgsign is true but no ssh signature could be produced: "), "{}", owed.reason);
     assert!(!owed.rewrite_signing().signs);
+}
+
+/// Make a repository whose first commit holds `near.txt` and `far/a.txt`, and whose second changes both and adds `far/b.txt`,
+/// then leave `far/` out of its folder with `options`.
+fn two_commits_left_out(isolated: &Isolated, git: &Git, options: &[&str]) -> (PathBuf, String, String) {
+    let (repo, _, _) = two_commits(isolated, git);
+    fs::create_dir(repo.join("far")).unwrap();
+    let mut commits = Vec::new();
+    for (text, files) in [("one\n", ["near.txt", "far/a.txt"].as_slice()), ("two\n", ["near.txt", "far/a.txt", "far/b.txt"].as_slice())] {
+        for file in files {
+            fs::write(repo.join(file), text).unwrap();
+        }
+        must(git, &repo, &["add", "-A"]);
+        must(git, &repo, &["commit", "-qm", text.trim()]);
+        commits.push(must(git, &repo, &["rev-parse", "HEAD"]));
+    }
+    must(git, &repo, &[&["sparse-checkout", "set"], options].concat());
+    assert!(!repo.join("far").exists());
+    (repo, commits.remove(0), commits.remove(0))
+}
+
+#[test]
+fn a_move_and_its_undo_leave_out_what_the_checkout_left_out() {
+    let forms: [(&str, &[&str]); 3] = [("cone", &["--cone"]), ("sparse-index", &["--cone", "--sparse-index"]), ("patterns", &["--no-cone", "/*", "!/far/"])];
+    for (name, options) in forms {
+        let isolated = Isolated::new(&format!("amend-left-out-{name}")).unwrap();
+        let git = sandboxed_git(&isolated);
+        let (repo, first, second) = two_commits_left_out(&isolated, &git, options);
+        let folder_holds = |near: &str, marked: &str| {
+            assert_eq!(fs::read_to_string(repo.join("near.txt")).unwrap(), near, "{name}");
+            assert!(!repo.join("far").exists(), "{name}");
+            assert_eq!(must(&git, &repo, &["status", "--porcelain"]), "", "{name}");
+            assert_eq!(must(&git, &repo, &["ls-files", "-t", "far"]), marked, "{name}");
+        };
+        let mut before = HeldBefore::default();
+        let kept = KeptWork { record: Some(&mut before), ..KeptWork::default() };
+        assert_eq!(point_branch_at(&git, isolated.sandbox().scratch(), &repo, "main", &first, &second, kept), Ok(true), "{name}");
+        folder_holds("one\n", "S far/a.txt");
+        let kept = KeptWork { restore: Some(&before), ..KeptWork::default() };
+        assert_eq!(point_branch_at(&git, isolated.sandbox().scratch(), &repo, "main", &second, &first, kept), Ok(true), "{name}");
+        folder_holds("two\n", "S far/a.txt\nS far/b.txt");
+    }
 }

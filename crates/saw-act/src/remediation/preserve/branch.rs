@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use saw_git::working_tree::left_out::LeftOut;
 use saw_git::working_tree::saved_branch::{
     branch_exists, commit_tree, committer_identity, create_branch, tree_differences,
 };
@@ -9,7 +10,7 @@ use saw_git::working_tree::saved_branch::{
 use super::Confirms;
 use super::preserved::{BRANCH_PREFIX, MAX_SAVED_BYTES, MESSAGE, NO_IDENTITY, Preserved};
 use super::snapshot::{Checkout, Snapshot, capture};
-use super::staging::{StagedOffDisk, drop_from_index, on_disk, stage};
+use super::staging::{drop_from_index, on_disk, stage};
 
 type Paths = BTreeSet<Vec<u8>>;
 
@@ -71,7 +72,7 @@ pub fn branch(
         &index,
         head.len(),
         &rewritten_list,
-        &StagedOffDisk::new(),
+        &LeftOut::new(),
         confirms,
         MAX_SAVED_BYTES,
     );

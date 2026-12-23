@@ -577,6 +577,8 @@ registered! {
     CHECKOUT_INDEX_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
     /// Set the index entries on the input in the index a repository is named.
     UPDATE_INDEX_ENTRIES = untrusted("update-index", &[Fixed("-z"), Fixed("--index-info")]).fed(Feed::IndexEntries);
+    /// Mark the paths on the input as left out of the folder in the index a repository is named.
+    UPDATE_INDEX_LEFT_OUT = untrusted("update-index", &[Fixed("--skip-worktree"), Fixed("-z"), Fixed("--stdin")]).fed(Feed::Paths);
     /// List the commits that changed the paths, newest first, from HEAD.
     LOG_PATH_COMMITS = untrusted("log", &[Fixed("-n100000"), Fixed("--format=%H"), Fixed("--")]).taking_paths();
     /// List the commits that changed the paths, newest first, from a commit.
