@@ -141,8 +141,12 @@ reader, not the mechanism or the weakness it closed.
 - `saw fix` on the Rust build cleans a checkout that holds an empty build folder, and one whose path holds a `*`.
 - `saw fix` on the Rust build saves your uncommitted work, and `saw fix amend` keeps each commit's author and finds your
   signing key, when your environment names an author or a committer.
+- `saw fix --branch` on the Rust build works for a branch with a very long name, and `saw discard --branch` finds the fix
+  branch it made.
 - `saw fix amend` on the Rust build keeps each commit's author exactly as recorded, also a name in another encoding, an empty name
   and a very old date, and saves your uncommitted work under your name when it is not UTF-8.
+- `saw fix amend` on the Rust build takes out whole a settings file, or any other file with a payload, that one infected
+  merge alone brought into your repository. A file any branch or other commit had is still repaired in place.
 - `saw fix --pr` on the Rust build pushes its fix, prepared from the latest commit of your default branch on
   GitHub, and writes or deletes nothing outside the folder it
   prepares the fix in.
@@ -159,7 +163,11 @@ reader, not the mechanism or the weakness it closed.
   advisories of every ecosystem it had already updated until you ran it again.
 - `saw fix --pr` on the Rust build pushes over SSH when GitHub refuses it over HTTPS. When neither works it gives
   GitHub's own reason, and asks you to sign in again when your sign-in was refused.
+- `saw fix`, `saw fix amend` and `saw discard` on the Rust build act on GitHub when your origin's address leads there, and no
+  longer when a folder or another host only has `github.com` in its path. An SSH address with a port now works too.
 - saw now judges every file a repository commits, including committed `dist/`, `build/` and `node_modules/` folders, at scan, clone, pull, push and history; build output git ignores is still left out.
+- `saw fix` on the Rust build no longer deletes the files a sparse checkout leaves out on the branch it saves your
+  uncommitted work to. A merge in progress is saved with its changes to those files.
 - A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
   longer as `clean`.
 - On the Rust build, `saw scan` names a lockfile that cannot be read, such as one with a merge conflict left in it, and tells you

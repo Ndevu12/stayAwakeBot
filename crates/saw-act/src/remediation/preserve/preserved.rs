@@ -18,6 +18,8 @@ pub struct Preserved {
     pub blocked: bool,
     pub withheld: usize,
     pub unsaved: usize,
+    /// How many of the unsaved are staged and not on disk.
+    pub unsaved_staged: usize,
     pub unread: usize,
 }
 
@@ -50,10 +52,16 @@ impl Preserved {
                 self.withheld
             ));
         }
-        if self.unsaved > 0 {
+        let on_disk = self.unsaved.saturating_sub(self.unsaved_staged);
+        if on_disk > 0 {
             parts.push(format!(
-                "{} could not be put on the branch and stay on disk only",
-                self.unsaved
+                "{on_disk} could not be put on the branch and stay on disk only"
+            ));
+        }
+        if self.unsaved_staged > 0 {
+            parts.push(format!(
+                "{} staged file(s) could not be put on the branch and are still staged",
+                self.unsaved_staged
             ));
         }
         if self.unread > 0 {
