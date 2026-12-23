@@ -44,8 +44,8 @@ pub fn host_and_path(url: &str) -> Option<(&str, &str)> {
     let (authority, path) = match (transport_of(url)?, url.split_once("://").filter(|(scheme, _)| is_scheme(scheme))) {
         ("file", _) => return None,
         ("https" | "http", Some((_, rest))) => rest.split_at_checked(rest.find(['/', '?', '#'])?)?,
-        (_, Some((_, rest))) => rest.split_at_checked(rest.find('/')?).filter(|(authority, _)| !authority.contains('%'))?,
-        (_, None) => url.split_once(':')?,
+        (_, Some((_, rest))) => rest.split_at_checked(rest.find('/')?).filter(|(authority, _)| !authority.contains(['%', '[']))?,
+        (_, None) => url.split_once(':').filter(|(authority, _)| !authority.contains('['))?,
     };
     let host = authority.rsplit('@').next().unwrap_or(authority);
     Some((host.split_once(':').map_or(host, |(name, _port)| name), path))
