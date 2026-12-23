@@ -50,6 +50,7 @@ REGISTERED = {
         ["rev-parse", "--path-format=absolute", "--git-path", "hooks"],
         ["symbolic-ref", "--short", "-q", "HEAD"],
         ["symbolic-ref", "-q", "HEAD"],
+        ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"],
         ["for-each-ref", "--format=%(push:remotename)", "--", "refs/heads/needle"],
         ["for-each-ref", "--format=%(upstream:remotename)", "--", "refs/heads/needle"],
         ["remote", "get-url", "--push", "--all", "--", "needle"],

@@ -111,6 +111,8 @@ reader, not the mechanism or the weakness it closed.
   your checkout, and does not call the checkout clean while a committed payload can be read through one. It names a
   payload it removes because a link led to it, and takes out a broken link you chose to remove.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
+- `saw fix` on the Rust build prepares its fix on your default branch when that branch's name holds a slash, such as
+  `release/2.0`, and when you run it in a linked worktree.
 - `saw fix` on the Rust build cleans a payload your repository commits under `dist/`, `build/` or `node_modules/`, and no
   longer calls a branch that holds one clean.
 - `saw fix` on the Rust build no longer calls a branch clean when your `exclude_dirs` setting leaves a folder out, and names the folder. A partial fix says which of the files with a payload its branch removes.

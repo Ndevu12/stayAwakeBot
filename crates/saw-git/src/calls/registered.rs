@@ -374,6 +374,8 @@ registered! {
     SYMBOLIC_REF_BRANCH = untrusted("symbolic-ref", &[Fixed("--short"), Fixed("-q"), Fixed("HEAD")]);
     /// Name the full ref HEAD points at, without failing on a detached HEAD.
     SYMBOLIC_REF_HEAD = untrusted("symbolic-ref", &[Fixed("-q"), Fixed("HEAD")]);
+    /// Name the origin's default branch, without failing where the origin names none.
+    SYMBOLIC_REF_ORIGIN_HEAD = untrusted("symbolic-ref", &[Fixed("-q"), Fixed("refs/remotes/origin/HEAD")]);
     /// Name the remote a branch pushes to.
     FOR_EACH_REF_PUSH_REMOTE = untrusted("for-each-ref", &[Fixed("--format=%(push:remotename)"), Fixed("--"), Joined("refs/heads/", Text)]);
     /// Name the remote a branch fetches from.
