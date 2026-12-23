@@ -13,7 +13,7 @@ use support::payload_repository::{git, repository, saw};
 const FIX_BRANCH: &str = "security/auto-clean-main";
 const TASKS: &str = ".vscode/tasks.json";
 
-/// Build a task that runs a file kept as a font when the folder opens, from its pieces.
+/// Build from pieces a task that runs a font file on opening the folder.
 fn payload_task() -> String {
     let run = ["node ./public/fonts/fa-solid-", "400.woff2"].concat();
     let when = ["folder", "Open"].concat();

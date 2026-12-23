@@ -65,8 +65,8 @@ impl Folder {
         misnamed
     }
 
-    /// Choose the tracked names whose place on disk has to be looked up: for a whole reading each one under its start in any spelling that
-    /// is not listed as it is, for a narrowed one each that is, or in any spelling lies at, above or below, a file it reads.
+    /// Choose the tracked names whose place on disk has to be looked up: those the listing lacks. A narrowed reading takes those that share
+    /// a path with a file it reads, in any spelling.
     fn names_to_look_up<'t>(&self, tracked: &'t HashSet<PathBuf>, listed: &HashSet<FilePath>) -> Vec<&'t PathBuf> {
         let Some(narrowed) = &self.narrowed else {
             let start = self.within.as_deref().map(|within| folded(&plain_parts(within)));
