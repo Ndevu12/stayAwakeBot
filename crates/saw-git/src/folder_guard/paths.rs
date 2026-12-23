@@ -1,10 +1,11 @@
 //! Reads paths with `~` expanded, joined and normalized, and resolved by the file system. Only
 //! regular files are read.
 
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{is_separator, Component, Path, PathBuf};
 
-use saw_platform::files::{identity, Follow};
+use saw_platform::files::{identity, path_of_bytes_lossy, Follow};
 
 use super::Environment;
 
@@ -41,10 +42,25 @@ pub fn normalize(path: &Path) -> PathBuf {
     if joined.as_os_str().is_empty() { PathBuf::from(".") } else { joined }
 }
 
+/// Keep the bytes git gives for a path or a setting's value.
+pub fn as_written(bytes: &[u8]) -> OsString {
+    path_of_bytes_lossy(bytes).into_os_string()
+}
+
+/// Expand a leading `~` in a path git reads from a setting or a pointer file.
+pub fn expanded(value: &OsStr, environ: &Environment) -> PathBuf {
+    let Some(text) = value.to_str() else {
+        let mut parts = Path::new(value).components();
+        let named = parts.next().filter(|first| first.as_os_str() == "~").and_then(|_| home_folder(environ));
+        return named.map_or_else(|| PathBuf::from(value), |home| Path::new(&home).join(parts.as_path()));
+    };
+    PathBuf::from(expand_user(text, environ))
+}
+
 /// Resolve a path git reads from configuration against the directory it is relative to, `~`
 /// expanded.
-pub fn resolve(base: &Path, value: &str, environ: &Environment) -> PathBuf {
-    let expanded = PathBuf::from(expand_user(value, environ));
+pub fn resolve(base: &Path, value: &OsStr, environ: &Environment) -> PathBuf {
+    let expanded = expanded(value, environ);
     normalize(&if expanded.is_absolute() { expanded } else { base.join(expanded) })
 }
 
@@ -80,12 +96,14 @@ pub fn is_symlink(path: &Path) -> bool {
     fs::symlink_metadata(path).map(|found| found.file_type().is_symlink()).unwrap_or(false)
 }
 
-/// The text of a regular file, read leniently, or None for one absent, not regular or unreadable.
-pub fn read_regular_text(path: &Path) -> Option<String> {
+/// The path a pointer file such as `commondir` holds, None for a file absent, empty, not regular or unreadable.
+pub fn read_pointer(path: &Path) -> Option<OsString> {
     if !is_regular_file(path) {
         return None;
     }
-    fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    let bytes = fs::read(path).ok()?;
+    let named = bytes.trim_ascii();
+    (!named.is_empty()).then(|| as_written(named))
 }
 
 /// What names the same file for every spelling of a path.

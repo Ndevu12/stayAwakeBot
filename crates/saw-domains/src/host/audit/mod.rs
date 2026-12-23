@@ -6,7 +6,7 @@ mod on_this_host;
 pub mod report;
 mod session;
 
-use super::models::{persistence_surface_is_enumerable, HygieneIssue, UNCHECKED_GATE_IDS};
+use super::models::{persistence_surface_is_enumerable, HygieneIssue, UNANSWERED_WARNING_IDS};
 use super::models::ids::is_rotation_unsafe;
 use super::outcome::{run_probe, CheckOutcome, CheckState, CheckStopped};
 
@@ -50,7 +50,7 @@ pub enum AuditEnding {
     RotationUnsafe,
     /// A check could not answer.
     Incomplete,
-    /// A warning, or a gate that was not checked, and the run asked to fail on one.
+    /// A warning, or a check for one that gave no answer, and the run asked to fail on one.
     IssuesFound,
     /// Nothing the run gates on.
     Passed,
@@ -65,6 +65,6 @@ pub fn audit_ending(outcomes: &[CheckOutcome], fail_on_issues: bool) -> AuditEnd
     if outcomes.iter().any(|outcome| outcome.state == CheckState::Blocked) {
         return AuditEnding::Incomplete;
     }
-    let gating = issues.iter().any(|issue| issue.severity == "warning" || UNCHECKED_GATE_IDS.contains(&issue.id.as_str()));
+    let gating = issues.iter().any(|issue| issue.severity == "warning" || UNANSWERED_WARNING_IDS.contains(&issue.id.as_str()));
     if fail_on_issues && gating { AuditEnding::IssuesFound } else { AuditEnding::Passed }
 }

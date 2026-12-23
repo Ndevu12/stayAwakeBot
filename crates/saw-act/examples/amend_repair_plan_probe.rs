@@ -100,7 +100,7 @@ fn answered(git: &Git, request: &Value) -> Value {
             json!(shown(&unhandled_confirmed(&findings, &placing, &paths(&request["revert"]).into_iter().collect(), &cleaned, &paths(&request["remove"]).into_iter().collect())))
         }
         "delivered_removals" => {
-            let replacements: BTreeMap<String, Replacement> = request["replacements"].as_object().into_iter().flatten().map(|(sha, removed)| (sha.clone(), Replacement { tree: String::new(), commit: String::new(), plan: Vec::new(), reverted: Vec::new(), removed: paths(removed), recovered: Vec::new() })).collect();
+            let replacements: BTreeMap<String, Replacement> = request["replacements"].as_object().into_iter().flatten().map(|(sha, removed)| (sha.clone(), Replacement { removed: paths(removed), ..Replacement::default() })).collect();
             let purge = holders(&request["purge_holders"]);
             let given = request["purge_holders"].is_object().then_some(&purge);
             json!(shown(&delivered_removals(&replacements, &set(&request["reach"]), &holders(&request["remove_holders"]), given).into_iter().collect::<Vec<_>>()))

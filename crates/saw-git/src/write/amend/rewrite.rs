@@ -5,17 +5,18 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use saw_platform::os_text::os_string_of_text;
 use saw_platform::sandbox::scratch::Scratch;
-use saw_utils::encodings::surrogate_escape::decoded;
 
-use crate::calls::{CAT_FILE_COMMIT, COMMIT_TREE_SIGNED, COMMIT_TREE_UNSIGNED};
+use super::recorded_author::RecordedAuthor;
+use crate::calls::{CAT_FILE_COMMIT, COMMIT_TREE_SIGNED, COMMIT_TREE_UNSIGNED, HASH_OBJECT_COMMIT};
 use crate::commit_identity::CommitIdentity;
 use crate::write::commit_signing::{RewriteSigning, committer_named, refusing_to_prompt};
 use crate::{Git, Request};
 
 const CARRIED_HEADERS: [&[u8]; 5] = [b"tree", b"parent", b"author", b"committer", b"gpgsig"];
 const PYTHON_WHITESPACE: &[u8] = b" \t\n\r\x0b\x0c";
+/// Who a commit git cannot write under its own author names until that author is put in.
+const STAND_IN_AUTHOR: [(&str, &str); 3] = [("GIT_AUTHOR_NAME", "saw"), ("GIT_AUTHOR_EMAIL", "saw@localhost"), ("GIT_AUTHOR_DATE", "@0 +0000")];
 
 /// Why a commit was not rebuilt: the kind of refusal and the reason an operator reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,15 +25,22 @@ pub struct Refused {
     pub reason: String,
 }
 
+/// A commit written in the place of another, and whether its author line is the one recorded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewrittenCommit {
+    pub commit: String,
+    pub keeps_its_author: bool,
+}
+
 fn refused(kind: &'static str, reason: &str) -> Refused {
     Refused { kind, reason: reason.to_string() }
 }
 
-/// Rebuild `commit` on `new_parents` with `tree`, keeping its message bytes and its author exactly,
+/// Rebuild `commit` on `new_parents` with `tree`, keeping its message bytes and its author line,
 /// committed by `committer` when given, else the repository's configured identity.
 #[allow(clippy::too_many_arguments)]
-pub fn rewrite_commit(git: &Git, scratch: &Scratch, repo: &Path, commit: &str, tree: &str, new_parents: &[String], signing: &RewriteSigning, committer: Option<(&str, &str)>) -> Result<String, Refused> {
-    let raw = git.run(&Request::new(Some(repo), CAT_FILE_COMMIT.with(&[commit]))).ok().filter(|done| done.succeeded()).map(|done| done.stdout).unwrap_or_default();
+pub fn rewrite_commit(git: &Git, scratch: &Scratch, repo: &Path, commit: &str, tree: &str, new_parents: &[String], signing: &RewriteSigning, committer: Option<(&str, &str)>) -> Result<RewrittenCommit, Refused> {
+    let raw = commit_bytes(git, repo, commit).unwrap_or_default();
     if raw.is_empty() {
         return Err(refused("message", "the original commit could not be read"));
     }
@@ -47,10 +55,37 @@ pub fn rewrite_commit(git: &Git, scratch: &Scratch, repo: &Path, commit: &str, t
     if std::str::from_utf8(body).is_err() {
         return Err(refused("message-encoding", "this commit's message is not UTF-8 and a replacement cannot reproduce it"));
     }
-    let Some(mut identity) = author_named(headers) else { return Err(refused("message", "the original author could not be read")) };
-    identity.extend(committer_named(git, repo, committer));
-    let written = write_commit(git, scratch, repo, body, tree, new_parents, signing, identity);
-    written.filter(|id| !id.is_empty()).ok_or_else(|| refused("write", "the replacement commit could not be written"))
+    let author = RecordedAuthor::of(headers);
+    let Some((author, given)) = author.and_then(|author| author.given_to_git().map(|given| (author, given))) else {
+        return Err(refused("message", "the original author could not be read"));
+    };
+    let committer = committer_named(git, repo, committer);
+    let written_as = |author: CommitIdentity| write_commit(git, scratch, repo, body, tree, new_parents, signing, [author, committer.clone()].concat()).filter(|id| !id.is_empty());
+    let own_form = written_as(given);
+    let stand_in = || written_as(STAND_IN_AUTHOR.map(|(variable, value)| (variable, value.into())).to_vec());
+    let written = own_form.clone().or_else(|| if signing.signs { None } else { stand_in() }).and_then(|commit| commit_bytes(git, repo, &commit));
+    let recorded = written.as_ref().and_then(|written| author.put_into(written));
+    if let Some(commit) = own_form.as_ref().filter(|_| recorded.is_some() && recorded == written) {
+        return Ok(RewrittenCommit { commit: commit.clone(), keeps_its_author: true });
+    }
+    let restored = recorded.filter(|_| !signing.signs && author.is_well_formed()).and_then(|bytes| stored_commit(git, repo, bytes));
+    if let Some(commit) = restored {
+        return Ok(RewrittenCommit { commit, keeps_its_author: true });
+    }
+    own_form.map(|commit| RewrittenCommit { commit, keeps_its_author: false }).ok_or_else(|| refused("write", "the replacement commit could not be written"))
+}
+
+/// Read a commit's raw headers and message, None when git could not.
+fn commit_bytes(git: &Git, repo: &Path, commit: &str) -> Option<Vec<u8>> {
+    git.run(&Request::new(Some(repo), CAT_FILE_COMMIT.with(&[commit]))).ok().filter(|done| done.succeeded()).map(|done| done.stdout)
+}
+
+/// Store a commit's bytes and give its id, None when git refused them.
+fn stored_commit(git: &Git, repo: &Path, bytes: Vec<u8>) -> Option<String> {
+    let mut storing = Request::new(Some(repo), HASH_OBJECT_COMMIT.call());
+    storing.stdin = Some(bytes);
+    let stored = git.run(&storing).ok().filter(|done| done.succeeded())?;
+    Some(String::from_utf8_lossy(&stored.stdout).trim().to_string()).filter(|id| !id.is_empty())
 }
 
 /// Write the commit with its message from a private file, giving its id, None when git did not.
@@ -86,26 +121,4 @@ fn uncarried_headers(headers: &[u8]) -> Vec<String> {
         }
     }
     seen.into_iter().collect()
-}
-
-/// Give the author of the commit as recorded, every field set even when empty and the date as
-/// written, None when its author line cannot be read.
-fn author_named(headers: &[u8]) -> Option<CommitIdentity> {
-    let line = headers.split(|byte| *byte == b'\n').find(|line| line.starts_with(b"author "))?;
-    let rest = &line[b"author ".len()..];
-    let open_at = rest.windows(2).rposition(|pair| pair == b" <")?;
-    let close_at = open_at + 1 + rest[open_at + 1..].iter().position(|byte| *byte == b'>')?;
-    let date = trimmed(&rest[close_at + 1..]);
-    let variable = |bytes: &[u8]| os_string_of_text(&decoded(bytes));
-    Some(vec![
-        ("GIT_AUTHOR_NAME", variable(&rest[..open_at])?),
-        ("GIT_AUTHOR_EMAIL", variable(&rest[open_at + 2..close_at])?),
-        ("GIT_AUTHOR_DATE", variable(date)?),
-    ])
-}
-
-fn trimmed(bytes: &[u8]) -> &[u8] {
-    let start = bytes.iter().position(|byte| !PYTHON_WHITESPACE.contains(byte)).unwrap_or(bytes.len());
-    let end = bytes.iter().rposition(|byte| !PYTHON_WHITESPACE.contains(byte)).map_or(start, |at| at + 1);
-    &bytes[start..end]
 }

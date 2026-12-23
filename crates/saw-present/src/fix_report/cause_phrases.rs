@@ -37,6 +37,7 @@ pub fn phrase(cause: Cause) -> &'static str {
         Cause::NotPermittedToRewrite => "this identity may not rewrite here",
         Cause::RemoteRefsUnreadable => "the remote branches could not be refreshed",
         Cause::ReplacementsUnsigned => "the new commits are not signed: no key on this machine signs for your GitHub account",
+        Cause::AuthorsWrittenAnotherWay => "on {detail} of the new commits git wrote the author another way than recorded",
         Cause::PushRefusedAuthorAddressPrivate => "the push of {detail} was refused because GitHub keeps your email address private, and a commit amend republishes there keeps its original author address",
         Cause::NoCommitterIdentity => "this repository resolves no user.name and user.email, so the rewrite would be recorded against an identity git invented",
         Cause::ReplacementLosesMoreThanThePayload => "the replacement would drop content the finding does not cover",

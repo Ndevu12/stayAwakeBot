@@ -45,13 +45,28 @@ pub fn run(parsed: &Parsed, needs: &HookReportRun<'_>, out: &mut dyn Write, err:
     Ok(0)
 }
 
-/// Make the git a `saw hook` command asks and writes the operator's settings with.
-pub fn account_git(environment: &Environment) -> io::Result<Git> {
+/// A git that asks about the operator's account, with the sandbox its folders live in.
+pub struct AccountGit {
+    git: Git,
+    _sandbox: Sandbox,
+}
+
+impl std::ops::Deref for AccountGit {
+    type Target = Git;
+
+    fn deref(&self) -> &Git {
+        &self.git
+    }
+}
+
+/// Make the git a command asks about the operator's account with, its hooks and folder empty.
+pub fn account_git(environment: &Environment) -> io::Result<AccountGit> {
     let sandbox = Sandbox::new(environment.clone());
     let scratch = sandbox.scratch();
     let neutral = scratch.new_dir("git neutral", None)?.join("dir");
     std::fs::create_dir_all(&neutral)?;
-    Ok(Git::new(Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral }, sandbox.env().os_variables().clone()))
+    let git = Git::new(Folders { empty_hooks: scratch.new_dir("git hooks", None)?, neutral }, sandbox.env().os_variables().clone());
+    Ok(AccountGit { git, _sandbox: sandbox })
 }
 
 /// Name the root of the repository the command runs in, if any.

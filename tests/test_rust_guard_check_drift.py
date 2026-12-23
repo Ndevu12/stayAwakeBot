@@ -52,6 +52,12 @@ GATES = {
     "commented-run": workflow("", steps="      - run: echo hi # saw scan .\n"),
     "malformed": "on: [push\njobs:\n",
 }
+LEFT_UNFINISHED = re.compile(r", \d+ (?:issue\(s\) not filed|not compared with the latest release)")
+SAW_VERSION = re.compile(r"\n +\S+ saw version (?:behind|not compared)  \u2014 [^\n]*")
+NEXT_STEP = re.compile(r"\n(?:GitHub's release list could not be read\.|To file an issue for a repository whose GitHub name) [^\n]*")
+MOVING_REF_UNREAD = re.compile(r"(floating ref  [^\n]*\n +\S+ )freshness unknown  \u2014 couldn't reach the SAW Guard releases API")
+MOVING_ALIAS = "moving alias  \u2014 a moving alias \u2014 tracks its line automatically; pin a SHA for reproducibility"
+UNREACHED = re.compile(r"(?: \u2014 |(?<=\"detail\": \"))couldn't reach the [A-Za-z ]+ releases API")
 LOCAL_ACTION = "runs:\n  using: composite\n  steps:\n    - run: pip install stayawakebot\n      shell: bash\n"
 
 
@@ -64,6 +70,13 @@ def comparable(requests: list) -> list:
     return [{"method": r["method"], "url": r["url"], "body": r["body"],
              "headers": sorted([name.lower(), value.replace(TOKEN, "<token>")] for name, value in r["headers"])}
             for r in requests]
+
+
+def saw_release_read_once(requests: list) -> list:
+    """The requests with the saw release's kept only once: main reads it for each repository."""
+    scanner = next(address for address in RELEASES if "stayAwakeBot" in address).removeprefix("GET ")
+    first = next((at for at, request in enumerate(requests) if request["url"] == scanner), None)
+    return [request for at, request in enumerate(requests) if request["url"] != scanner or at == first]
 
 
 class Recorder:
@@ -194,13 +207,27 @@ class GuardAnswersAsMainDoes(GitSandbox):
         streams = {name: bytes.fromhex(answer[name]).decode("utf-8", "surrogateescape") for name in ("stdout", "stderr")}
         return {**answer, **streams, "requests": comparable(answer["requests"])}
 
-    def same(self, argv, folder=None, answers=None, token=None, source=None, extra=None, concurrent=False) -> dict:
+    def same(self, argv, folder=None, answers=None, token=None, source=None, extra=None, concurrent=False, unfinished=None) -> dict:
+        """Compare main's answer with the Rust one, which counts what a run left `unfinished` and ends with that status."""
         variables = self.variables(extra)
         scripted = {**RELEASES, **(answers or {})}
         sides = [run(argv, folder or self.work, variables, scripted, token, source if token else None) for run in (self.mains, self.rusts)]
+        sides[0]["requests"] = saw_release_read_once(sides[0]["requests"])
+        for stream in ("stdout", "stderr"):
+            sides[0][stream] = MOVING_REF_UNREAD.sub(lambda found: found.group(1) + MOVING_ALIAS, sides[0][stream])
+            sides[1][stream] = NEXT_STEP.sub("", SAW_VERSION.sub("", sides[1][stream]))
         if concurrent:
             for side in sides:
                 side["stdout"], side["requests"] = any_order(side["stdout"]), sorted(map(json.dumps, side["requests"]))
+        if unfinished is not None:
+            self.assertEqual(sides[1].pop("status"), unfinished)
+            self.assertIn(sides[0].pop("status"), (0, unfinished))
+            self.assertRegex(sides[1]["stdout"] + sides[1]["stderr"], LEFT_UNFINISHED)
+            for stream in ("stdout", "stderr"):
+                said = LEFT_UNFINISHED.sub("", sides[1][stream])
+                sides[1][stream] = UNREACHED.sub("", said) if argv[0] == "drift" else said
+                for side in sides:
+                    side[stream] = re.sub(r"\d+(?= a verified SHA-pinned)", "N", side[stream])
         self.assertEqual(sides[1], sides[0])
         return sides[0]
 
@@ -222,10 +249,9 @@ class GuardAnswersAsMainDoes(GitSandbox):
 
     def test_without_the_release_api_freshness_is_unknown_and_never_clean(self):
         repo = self.gated("healthy", "healthy")
-        variables = self.variables()
-        sides = [run(["check", "--fail"], repo, variables, {}, None, None) for run in (self.mains, self.rusts)]
-        self.assertEqual(sides[1], sides[0])
-        self.assertIn("freshness unknown", sides[0]["stdout"])
+        unreachable = dict.fromkeys(RELEASES, {"status": 500, "body": ""})
+        self.assertIn("freshness unknown", self.same(["check", "--fail"], folder=repo, answers=unreachable, unfinished=1)["stdout"])
+        self.assertIn("freshness unknown", self.same(["drift"], folder=repo, answers=unreachable, unfinished=2)["stdout"])
 
     def test_a_folder_without_a_repository_says_so(self):
         empty = self.owned(self.root / "empty")
@@ -271,7 +297,7 @@ class GuardAnswersAsMainDoes(GitSandbox):
     def test_drift_names_the_repository_it_cannot_file_for_and_reads_the_ci_repository(self):
         for gate in ("tag", "saw-run", "malformed"):
             self.gated(gate, gate)
-        self.same(["drift", str(self.work), "-j", "1"])
+        self.same(["drift", str(self.work), "-j", "1"], unfinished=2)
         self.same(["drift", str(self.work), "-j", "1", "--json"], extra={"GITHUB_REPOSITORY": "acme/ci", "GITHUB_TOKEN": TOKEN})
 
     def test_remote_drift_needs_a_sign_in(self):
@@ -304,8 +330,10 @@ class GuardAnswersAsMainDoes(GitSandbox):
                 releases = {f"GET {API}/repos/Ndevu12/SAW_GUARD/releases/latest": {"status": 200, "body": json.dumps({"tag_name": tag})},
                             f"GET {API}/repos/Ndevu12/SAW_GUARD/commits/tags/{tag}": {"status": 200, "body": json.dumps({"sha": LATEST_SHA})},
                             f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest": {"status": 200, "body": json.dumps({"tag_name": tag})}}
-                self.same(["check", str(self.work), "-j", "1"], answers=releases)
-                self.same(["drift", str(self.work), "-j", "1", "--json"], answers=releases)
+                self.same(["check", str(self.work), "-j", "1"], answers=releases, unfinished=0)
+                scanners = f"GET {API}/repos/Ndevu12/stayAwakeBot/releases/latest"
+                compared = [self.work / gate for gate in ("tag", "healthy")] if tag == 0 else [self.work]
+                self.same(["drift", *map(str, compared), "-j", "1", "--json"], answers={**releases, scanners: RELEASES[scanners]}, unfinished=2 if tag == 0 else None)
 
     def test_a_nul_in_a_local_action_path_stops_the_check_as_main_stops_it(self):
         repo = self.new_repo("work/nul")

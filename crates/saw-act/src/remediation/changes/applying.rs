@@ -6,8 +6,8 @@ use std::io;
 use std::path::Path;
 
 use saw_model::finding::Finding;
-use saw_platform::os_text::os_text;
-use saw_platform::files::{is_reached_directly, is_safe_write_target};
+use saw_platform::files::presence::anything_at;
+use saw_platform::files::{is_reached_directly, is_safe_write_target, path_text};
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -17,6 +17,9 @@ use super::raw_bytes::StandInText;
 use super::settings_repair::strip_settings_autorun;
 use super::{Change, ChangeAction, ChangeError, under};
 use crate::remediation::oracle::{ABSENT, CARRIES, CHANGED, REFUSED, UNREADABLE};
+
+/// The detail of a change to a file a removed link led to.
+const LED_TO: &str = "a removed link led to it";
 
 /// What a path's content is now: one of the oracle's answers.
 pub type Condemned<'a> = &'a dyn Fn(&SurrogateText) -> String;
@@ -34,20 +37,22 @@ impl Applying<'_> {
     pub fn apply(&self, changes: &[Change], on_skip: &mut dyn FnMut(&SurrogateText, &str)) -> Result<Vec<Change>, ChangeError> {
         let mut applied = Vec::new();
         for change in changes {
+            let mut led_to = None;
             let skipped = match change.action {
-                ChangeAction::Remove => self.remove(change)?,
+                ChangeAction::Remove => self.remove(change, &mut led_to)?,
                 ChangeAction::StripGitignore | ChangeAction::StripSettings => self.strip(change)?,
             };
             match skipped {
                 Some(reason) => on_skip(&change.path, &reason),
                 None => applied.push(change.clone()),
             }
+            applied.extend(led_to.map(|path| Change { action: ChangeAction::Remove, path, detail: LED_TO.into() }));
         }
         Ok(applied)
     }
 
-    /// Remove a condemned path, None when it is gone, else why it stays.
-    fn remove(&self, change: &Change) -> io::Result<Option<String>> {
+    /// Remove a condemned path, None when it is gone, else why it stays, noting the file a removed link led to.
+    fn remove(&self, change: &Change, led_to: &mut Option<SurrogateText>) -> io::Result<Option<String>> {
         let target = under(self.root, &change.path)?;
         let relative = target.strip_prefix(self.root).unwrap_or(&target).to_path_buf();
         let verdict = self.condemned.map_or_else(|| CARRIES.to_string(), |condemned| condemned(&change.path));
@@ -64,7 +69,7 @@ impl Applying<'_> {
         let removed = if target.is_dir() && !target.is_symlink() {
             fs::remove_dir_all(&target)
         } else if target.is_symlink() {
-            erase_through(self.root, &target, self.condemned)
+            erase_through(self.root, &target, self.condemned, led_to)
         } else {
             erase(&target)
         };
@@ -143,15 +148,16 @@ fn erase(target: &Path) -> io::Result<()> {
 }
 
 /// Take a link off the disk, and the repository file it points at when that file carries a payload at its own path.
-fn erase_through(root: &Path, link: &Path, condemned: Option<Condemned<'_>>) -> io::Result<()> {
+fn erase_through(root: &Path, link: &Path, condemned: Option<Condemned<'_>>, led_to: &mut Option<SurrogateText>) -> io::Result<()> {
     let pointed = real_path(link);
     if let Some(condemned) = condemned
         && pointed.is_file()
         && is_safe_write_target(&pointed, root)
         && let Ok(own_path) = pointed.strip_prefix(real_path(root))
-        && condemned(&os_text(own_path.as_os_str())) == CARRIES
+        && condemned(&path_text(own_path)) == CARRIES
     {
         erase(&pointed)?;
+        *led_to = Some(path_text(own_path));
     }
     fs::remove_file(link)
 }
@@ -173,7 +179,7 @@ pub fn remove_paths(root: &Path, paths: &[SurrogateText], rollback: &Path, detai
     let mut done = Vec::new();
     for relative in paths {
         let target = under(root, &relative)?;
-        if !target.exists() || !delete_stays_in(root, &target) {
+        if !anything_at(&target) || !delete_stays_in(root, &target) {
             continue;
         }
         backup(root, target.strip_prefix(root).unwrap_or(&target), Some(rollback))?;

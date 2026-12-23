@@ -33,6 +33,8 @@ pub struct Rebuilt {
     pub payload_paths: BTreeSet<SurrogateText>,
     pub arrived_on: Vec<String>,
     pub rewritten_partly: (BTreeSet<String>, BTreeSet<String>),
+    /// The commits rebuilt under an author line other than the one they record.
+    pub author_changed: BTreeSet<String>,
 }
 
 /// The cause a commit's refusal kind reports.
@@ -110,7 +112,14 @@ pub fn rebuild<'a>(at: &At<'_, '_, '_>, plan: &mut Plan<'a>, history: &History<'
     };
     let signing = checked.signing.rewrite_signing();
     let committer = (checked.committer.0.clone(), checked.committer.1.clone());
-    let mut write = |sha: &str, tree: &str, parents: &[String]| rewrite_commit(run.git, run.scratch, run.repo, sha, tree, parents, &signing, Some((&committer.0, &committer.1)));
+    let mut author_changed: BTreeSet<String> = written.iter().filter(|(_, replacement)| !replacement.keeps_its_author).map(|(sha, _)| sha.clone()).collect();
+    let mut write = |sha: &str, tree: &str, parents: &[String]| {
+        let rewritten = rewrite_commit(run.git, run.scratch, run.repo, sha, tree, parents, &signing, Some((&committer.0, &committer.1)))?;
+        if !rewritten.keeps_its_author {
+            author_changed.insert(sha.to_string());
+        }
+        Ok(rewritten.commit)
+    };
     let rebuild = rebuild_without_payload(run.git, run.scratch, run.repo, &checked.rebuild_plan, &inputs, &mut write);
     let older = || OlderWorkBlocked(history.older_found.clone());
     if !rebuild.blocked.is_empty() && !history.older_found.is_empty() {
@@ -151,6 +160,6 @@ pub fn rebuild<'a>(at: &At<'_, '_, '_>, plan: &mut Plan<'a>, history: &History<'
         let reason = isolated.first().and_then(|branch| branch.reason.clone()).unwrap_or_else(|| Reason::bare(Cause::PayloadStillReachable));
         return Ok(Err(plan.refusal(display, reason, "", Vec::new())));
     }
-    let rebuilt = Rebuilt { checked, rebuild, replacements: written, recovered_paths, deliverable, isolated, new_tips, delivered_reach: BTreeSet::new(), delivered_infected: Vec::new(), payload_paths, arrived_on: Vec::new(), rewritten_partly: Default::default() };
+    let rebuilt = Rebuilt { checked, rebuild, replacements: written, recovered_paths, deliverable, isolated, new_tips, delivered_reach: BTreeSet::new(), delivered_infected: Vec::new(), payload_paths, arrived_on: Vec::new(), rewritten_partly: Default::default(), author_changed };
     verify_rewrite(at, plan, history, rebuilt)
 }

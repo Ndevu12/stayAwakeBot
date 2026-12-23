@@ -94,7 +94,7 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
             removed.push(path);
         }
     }
-    let mut seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, ..CheckoutSeen::default() };
+    let mut seen = CheckoutSeen { state, detail, history, removed, preserved: Some(checkout.kept.clone()), kept_packages: parts.chooser.kept(), arrivals, left_out: scan.left_out.clone(), ..CheckoutSeen::default() };
     let stopped = |text: &str, seen: &CheckoutSeen| Stopped { state: BaseState::Aborted, text: text.to_string(), base: base.to_string(), checkout: seen.clone() };
     let mut manual_reviews: BTreeMap<SurrogateText, Manual> = BTreeMap::new();
     let mut computed = Vec::new();
@@ -145,7 +145,9 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
         if scan.error_besides_unchecked_merges() || done.error_besides_unchecked_merges() {
             return Err(stopped("ABORTED — scan did not finish", &seen));
         }
-        let text = if seen.arrivals.undecided() {
+        let text = if !seen.left_out.is_empty() {
+            format!("'{base}' has no confirmed finding in the folders scanned")
+        } else if seen.arrivals.undecided() {
             format!("'{base}' has no confirmed finding left")
         } else if seen.state == super::verdict::Checkout::Clean {
             format!("'{base}' already clean — nothing to fix")
