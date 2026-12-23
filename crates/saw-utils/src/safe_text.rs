@@ -29,7 +29,7 @@ pub fn plain(text: &SurrogateText, limit: usize) -> String {
     defanged.trim_matches(is_space).chars().take(limit).collect()
 }
 
-/// Write each control character or line separator of a text as a space and keep everything else.
+/// Write a text on one line, its control characters and line separators as spaces.
 pub fn on_one_line(text: &SurrogateText) -> SurrogateText {
     let held_back = |point: u32| char::from_u32(point).is_some_and(is_control_or_line_separator);
     SurrogateText::from_code_points(text.code_points().into_iter().map(|point| if held_back(point) { u32::from(' ') } else { point }).collect())
