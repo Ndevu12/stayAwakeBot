@@ -18,7 +18,7 @@ impl PullRequestText for ReportedPullRequest {
         let changes: Vec<AppliedChange> = fix.applied.iter().map(|applied| AppliedChange { action: applied.action.clone(), path: applied.path.with_surrogates_replaced() }).collect();
         let computed: Vec<ReviewItem> = fix.computed.iter().map(|item| review_item(&item.path.with_surrogates_replaced(), item.line, &item.signature_id, &item.reason, &item.action.with_surrogates_replaced())).collect();
         let manual: Vec<ReviewItem> = fix.manual.iter().map(|item| review_item(&item.path.with_surrogates_replaced(), item.line, &item.signature_id, &item.reason, &item.action.with_surrogates_replaced())).collect();
-        let parts = PrBodyParts { computed: &computed, suspicious: &fix.suspicious, manual: &manual, findings: &fix.findings, advisories: &fix.advisories, base: &fix.base };
+        let parts = PrBodyParts { computed: &computed, suspicious: &fix.suspicious, manual: &manual, findings: &fix.findings, advisories: &fix.advisories, base: &fix.base, left_out: &fix.checkout.left_out };
         pr_body(slug, &changes, &parts)
     }
 
