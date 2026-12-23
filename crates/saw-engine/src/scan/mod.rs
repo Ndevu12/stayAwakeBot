@@ -145,7 +145,7 @@ impl LocalScan<'_> {
         judged.add_notes(notes_for(planned, &left_out));
         judged.add_unread(not_read_from_git(target.held_in_git()));
         judged.add_notes(read_from_git(target.held_in_git()));
-        judged.keep_hidden_on_disk(target.held_in_git().names().iter().map(|name| name.exact().clone()).chain(only_in_git));
+        judged.keep_hidden_on_disk(target.held_in_git().nowhere_on_disk().map(|name| name.exact().clone()).chain(only_in_git));
         judged.left_out_by_name(left_out);
         judged
     }

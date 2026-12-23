@@ -62,7 +62,8 @@ pub struct LocalTarget<'a> {
     merge_scope: Option<Vec<String>>,
     history_at: Option<RepositoryAt>,
     held_apart: Vec<HeldApart>,
-    held_in_git: OnceCell<HeldInGit<'a>>,
+    held_in_git: OnceCell<Rc<HeldInGit<'a>>>,
+    git_before_disk: bool,
 }
 
 /// The repository whose history a target's examination reads, and the revision it is read at.
@@ -116,6 +117,7 @@ impl<'a> LocalTarget<'a> {
             history_at: None,
             held_apart: Vec::new(),
             held_in_git: OnceCell::new(),
+            git_before_disk: false,
         }
     }
 
@@ -124,7 +126,7 @@ impl<'a> LocalTarget<'a> {
     pub fn unnarrowed(&self) -> LocalTarget<'a> {
         let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
-        let whole = LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), ..whole };
+        let whole = LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, ..whole };
         match &self.history_at {
             Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of),
             None => whole,

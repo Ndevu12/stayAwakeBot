@@ -109,7 +109,7 @@ pub fn clean_checkout(live: &LiveCheckout<'_>, choices: &CheckoutChoices<'_>) ->
         failure = "the installed tree was left, because your checkout was not read in full".to_string();
     } else {
         present = theirs.iter().filter(|path| on_disk_now(path)).cloned().collect();
-        match remove_installed(repo, choices.remove_lockfiles, choices.lockfile_root, choices.keep) {
+        match remove_installed(repo, choices.remove_lockfiles, choices.lockfile_roots, choices.keep) {
             Ok(done) => report = Some(done),
             Err(error) => failure = format!("could not remove the installed tree ({error})"),
         }

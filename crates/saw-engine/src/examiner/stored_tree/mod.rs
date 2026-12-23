@@ -1,10 +1,11 @@
 //! A repository with no working tree, read as main's scan reads one: the files HEAD holds, their
 //! text and bytes, and what could not be read.
 
+mod opened;
 mod reading;
 
 use std::cell::OnceCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -16,9 +17,13 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::examiner::folder::Gaps;
 use crate::policy::{Coverage, ScanOptions};
+use opened::Opened;
 
 /// What is recorded when the files HEAD holds could not be listed.
 const HEAD_FILES: &str = "the files of HEAD";
+
+/// The most bytes of named files read by one git process and kept.
+const MOST_BYTES_KEPT: u64 = 1 << 26;
 
 /// The files HEAD holds, each name with its blob's object id, and each blob's size.
 #[derive(Debug, Default)]
@@ -39,6 +44,7 @@ pub struct StoredTree<'a> {
     left_out: BTreeSet<String>,
     held: Rc<OnceCell<Held>>,
     given: Option<Rc<Vec<(FilePath, String)>>>,
+    kept: Rc<OnceCell<BTreeMap<String, Vec<u8>>>>,
 }
 
 impl<'a> StoredTree<'a> {
@@ -55,6 +61,7 @@ impl<'a> StoredTree<'a> {
             left_out: Coverage::committed_left_out(options),
             held: Rc::default(),
             given: None,
+            kept: Rc::default(),
         }
     }
 
@@ -76,6 +83,15 @@ impl<'a> StoredTree<'a> {
             points == folder || (points.starts_with(folder) && points.get(folder.len()) == Some(&slash))
         };
         held.listed.iter().filter(|name| under(name)).cloned().collect()
+    }
+
+    /// Give the content of the named files one git process read, by object id: none for a tree that names no files.
+    fn read_at_once(&self) -> &BTreeMap<String, Vec<u8>> {
+        self.kept.get_or_init(|| {
+            let wanted: Vec<String> = self.given.iter().flat_map(|given| given.iter().map(|(_, oid)| oid.clone())).collect();
+            let largest = u64::try_from(self.max_file_bytes).unwrap_or(0);
+            if wanted.is_empty() { BTreeMap::new() } else { GitRepo::new(&self.root, self.git, self.pass).read_blobs(&wanted, largest, MOST_BYTES_KEPT) }
+        })
     }
 
     fn held(&self, gaps: &Gaps) -> &Held {

@@ -63,15 +63,16 @@ pub fn act_on(parts: &FixParts<'_>, mut opened: OpenedFix<'_>, scan: FolderScan)
 
 fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &str, baseref: &str, scan: FolderScan) -> Result<BuiltFix, Stopped> {
     let (git, folders) = (parts.git, wt.folders().clone());
-    let root = folders.first().dir.clone();
+    let roots: Vec<std::path::PathBuf> = folders.all().map(|folder| folder.dir.clone()).collect();
+    let root_of = |path: &SurrogateText| folders.holding(path).dir.clone();
     let display = repo.display().to_string();
     let findings = scan.findings.clone();
     let confirmed_base = findings.iter().any(removable);
     let remove_lockfiles = !lockfile_stays(parts.environment);
-    let choose = |found: &[Finding]| parts.chooser.choose(found, &root, parts.resolver);
-    let choices = CheckoutChoices { keep: parts.keep, lockfile_root: Some(&root), base_confirmed: confirmed_base, remove_lockfiles, choose_dependencies: Some(&choose) };
+    let choose = |found: &[Finding]| parts.chooser.choose(found, &root_of, parts.resolver);
+    let choices = CheckoutChoices { keep: parts.keep, lockfile_roots: &roots, base_confirmed: confirmed_base, remove_lockfiles, choose_dependencies: Some(&choose) };
     let checkout = clean_operator_checkout(parts, repo, &choices);
-    let chosen = parts.chooser.choose(&findings, &root, parts.resolver);
+    let chosen = parts.chooser.choose(&findings, &root_of, parts.resolver);
     let (state, detail) = checkout_of(&checkout);
     let stored = StoredContent::new(git, repo, parts.judge);
     let mut history = history_holds(git, repo, &checkout.cleared, baseref, &stored, &wt.branch);

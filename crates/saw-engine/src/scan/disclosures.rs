@@ -74,12 +74,12 @@ pub fn notes_for(planned: &PlannedTarget, pruned: &BTreeSet<String>) -> Vec<Stri
 /// Say which files were read from git and which file has the place of each on disk. None when there are none.
 pub fn read_from_git(held: &HeldInGit<'_>) -> Option<String> {
     let read: Vec<(&FilePath, &FilePath)> = held.names().iter().zip(held.shown_instead()).filter(|(name, _)| !held.unread().contains(name)).collect();
-    if read.is_empty() {
+    if read.is_empty() && held.behind_the_disk().is_empty() {
         return None;
     }
     let shown = |name: &FilePath| format!("`{}`", plain(name.exact(), NAME_LENGTH));
     let hidden = read.iter().map(|(name, instead)| format!("{} (your folder has {} there)", shown(name), shown(instead)));
-    let every: Vec<String> = hidden.chain(held.behind_the_disk().iter().map(|(name, _)| format!("{} (your folder has other text there)", shown(name)))).collect();
+    let every: Vec<String> = hidden.chain(held.behind_the_disk().iter().map(|name| format!("{} (your folder has other text there)", shown(name)))).collect();
     let more = if every.len() > MOST_NAMES_LISTED { format!(" and {} more", every.len() - MOST_NAMES_LISTED) } else { String::new() };
     let listed = &every[..every.len().min(MOST_NAMES_LISTED)];
     Some(format!("This disk takes two names in your repository for one, so these files were checked as git holds them: {}{more}.", listed.join(", ")))

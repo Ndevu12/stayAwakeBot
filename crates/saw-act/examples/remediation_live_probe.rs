@@ -161,7 +161,7 @@ fn checkout_answer(case: &Json, markers: &GitignoreMarkers) -> Json {
     };
     let choices = CheckoutChoices {
         keep: &keep,
-        lockfile_root: None,
+        lockfile_roots: &[],
         base_confirmed: case["base_confirmed"].as_bool().unwrap_or(false),
         remove_lockfiles: case["remove_lockfiles"].as_bool().unwrap_or(true),
         choose_dependencies: if case["choose"].is_null() { None } else { Some(&choose) },
