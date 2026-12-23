@@ -8,7 +8,7 @@ use saw_domains::gate::local_files::{local_action, local_workflows};
 use saw_domains::gate::{plan_refusal, plan_setup, CommittedFiles, GateWanted, ReleasePin};
 use saw_git::inside_a_repository::is_bare_repository;
 use saw_git::origin::{default_branch, origin_slug, origin_url};
-use saw_git::remote::{fetch_origin_branch, origin_pushes_over_ssh, GithubCloner, GithubToken};
+use saw_git::remote::{OriginFetch, fetch_origin_branch, origin_pushes_over_ssh, GithubCloner, GithubToken};
 use saw_git::Git;
 use saw_model::gate::{SETUP_BRANCH, SetupAction, SetupPlan, SetupResult};
 use saw_model::identity::intents::Intent;
@@ -60,10 +60,13 @@ impl SettingUp<'_> {
         let mut revision = format!("refs/heads/{base}");
         let planned = if self.by_pull_request {
             let cloner = GithubCloner::new(self.git, token.map(|token| GithubToken::new(token.to_string())));
-            if fetch_origin_branch(self.git, self.scratch, repo, &base, Some(&cloner)) {
-                revision = format!("refs/remotes/origin/{base}");
-            } else if origin_url(self.git, repo).is_some() {
-                return SetupResult::failed(format!("couldn't fetch `{base}` from origin. Check the branch's name, your connection and your sign-in, then run this again."));
+            match fetch_origin_branch(self.git, self.scratch, repo, &base, Some(&cloner)) {
+                OriginFetch::Fetched => revision = format!("refs/remotes/origin/{base}"),
+                OriginFetch::NotStored => return SetupResult::failed(format!("couldn't update `{base}` from origin. Run `git remote prune origin` in this repository, then run this again.")),
+                OriginFetch::NotFetched if origin_url(self.git, repo).is_some() => {
+                    return SetupResult::failed(format!("couldn't fetch `{base}` from origin. Check the branch's name, your connection and your sign-in, then run this again."));
+                }
+                OriginFetch::NotFetched => {}
             }
             self.planned_at(repo, &revision, wanted)
         } else {

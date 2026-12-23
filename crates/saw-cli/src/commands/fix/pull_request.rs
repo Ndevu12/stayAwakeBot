@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use saw_act::fix::{FixParts, FixVerdict, SubmitWords, act_on, open_fix, submitted_verdict};
 use saw_act::pull_request::{GithubPublisher, REPLACE_INFECTED_COMMITS, Submission, open_fix_pull_requests_refusal, sign_in_refusal, token_for_repository};
 use saw_git::origin::default_branch;
-use saw_git::remote::fetch_origin_branch;
+use saw_git::remote::{GithubCloner, GithubToken, fetch_origin_branch};
 use saw_platform::clock;
 use saw_platform::env::{Environment, process_environment};
 use saw_platform::network::github::app_installation::{AppFailure, AppMinting};
@@ -66,10 +66,12 @@ pub fn repository_token(token: Option<&str>, source: Option<&str>, slug: Option<
     token_for_repository(token, source, slug, &mint_for, &gh_fallback)
 }
 
-/// Refresh the origin's default branch, build one repository's fix on it and send it to its GitHub origin, a spinner over
+/// Refresh the origin's copy of the base, build one repository's fix on it and send it to its GitHub origin, a spinner over
 /// each step when `spin`. Gives the verdict.
 pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: &str, token: Option<&str>, base: Option<&str>, spin: bool) -> FixVerdict {
-    fetch_origin_branch(parts.git, parts.scratch, repo, &default_branch(parts.git, repo), None);
+    let wanted = base.map_or_else(|| default_branch(parts.git, repo), str::to_string);
+    let cloner = GithubCloner::new(parts.git, token.map(|token| GithubToken::new(token.to_string())));
+    let fetched = fetch_origin_branch(parts.git, parts.scratch, repo, &wanted, Some(&cloner));
     let publisher = GithubPublisher::new(parts.git, parts.scratch, repo, token);
     let patches_dir = PathBuf::from(PATCHES_DIR);
     let submission = Submission { fetch: transport, publisher: &publisher, token, patches_dir: &patches_dir };
@@ -82,5 +84,7 @@ pub fn submitted(transport: Fetch<'_>, parts: &FixParts<'_>, repo: &Path, slug: 
     });
     let built = show_spinner_while(&format!("fixing {slug}…"), &mut std::io::stderr(), spin, || ready.and_then(|(fix, scan)| act_on(parts, fix, scan)));
     let show = |label: &str, work: &mut dyn FnMut()| show_spinner_while(label, &mut std::io::stderr(), spin, work);
-    submitted_verdict(slug, built, &words, &submission, &show)
+    let mut verdict = submitted_verdict(slug, built, &words, &submission, &show);
+    verdict.base_fix.fetched(slug, fetched);
+    verdict
 }

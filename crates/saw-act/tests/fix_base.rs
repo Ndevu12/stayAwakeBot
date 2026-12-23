@@ -39,7 +39,8 @@ fn a_clone_builds_on_the_branch_its_origin_names() {
     let clone = isolated.folder("clone").unwrap();
     run(&git, &isolated.folder(".").unwrap(), &["clone", "-q", &origin.display().to_string(), &clone.display().to_string()]);
     assert_eq!(default_branch(&git, &clone), "trunk");
-    assert!(ref_exists(&git, &clone, "origin/trunk"));
+    assert!(ref_exists(&git, &clone, "refs/remotes/origin/trunk"));
+    assert!(!ref_exists(&git, &clone, "origin/trunk"));
 }
 
 #[test]
@@ -62,6 +63,6 @@ fn a_repository_without_an_origin_builds_on_main() {
     let git = git_in(&isolated);
     let repo = committed_repo(&isolated, &git, "repo", "work");
     assert_eq!(default_branch(&git, &repo), "main");
-    assert!(ref_exists(&git, &repo, "work"));
-    assert!(!ref_exists(&git, &repo, "develop"));
+    assert!(ref_exists(&git, &repo, "refs/heads/work"));
+    assert!(!ref_exists(&git, &repo, "work") && !ref_exists(&git, &repo, "refs/heads/develop"));
 }

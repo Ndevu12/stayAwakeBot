@@ -1,7 +1,9 @@
 //! What one `saw fix` run established for one repository, and the grade read from it.
 
+use saw_git::remote::OriginFetch;
 use saw_model::scan_report::dependency_actions::DependencyAction;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::safe_text::{PLAIN_LIMIT, code};
 
 use crate::remediation::preserve::Preserved;
 use crate::remediator::Grade;
@@ -68,6 +70,8 @@ pub struct BaseFix {
     pub state: BaseState,
     pub summary: String,
     pub base: String,
+    /// What fetching the base from the origin came to, None when it was not asked for.
+    pub base_fetch: Option<OriginFetch>,
     pub branch: String,
     pub pull_request: Option<i64>,
     pub published: bool,
@@ -82,12 +86,26 @@ pub struct BaseFix {
 }
 
 impl BaseFix {
+    /// Tell whether the base is the copy an earlier fetch left, the one asked for now having failed.
+    pub fn from_an_earlier_fetch(&self) -> bool {
+        self.base_fetch.is_some_and(|fetch| fetch != OriginFetch::Fetched)
+    }
+
+    /// Record what fetching the base came to, for the repository shown as `display`.
+    pub fn fetched(&mut self, display: &str, fetch: OriginFetch) {
+        self.base_fetch = Some(fetch);
+        if self.state == BaseState::NothingToFix && self.from_an_earlier_fetch() {
+            self.summary = format!("{display}: {} had no confirmed finding at your last fetch", code(&SurrogateText::from(self.base.as_str()), PLAIN_LIMIT));
+        }
+    }
+
     /// A base fix in a state, with its summary and nothing else set.
     pub fn new(state: BaseState, summary: &str) -> BaseFix {
         BaseFix {
             state,
             summary: summary.to_string(),
             base: String::new(),
+            base_fetch: None,
             branch: String::new(),
             pull_request: None,
             published: false,
@@ -219,6 +237,7 @@ impl FixVerdict {
             || self.arrivals.undecided()
             || !self.kept_packages.is_empty()
             || !self.base_fix.state.settled()
+            || self.base_fix.from_an_earlier_fetch()
         {
             return Grade::NeedsReview;
         }

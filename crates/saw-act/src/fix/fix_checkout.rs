@@ -9,7 +9,7 @@ use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
 use saw_git::working_tree::listed_entries::{Entries, git_dir, tree_entries};
 use saw_git::governed::signing::commit_signing;
-use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, signed_commit_tree};
+use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, ref_named_in_full, signed_commit_tree};
 use saw_git::working_tree::ignored_file::is_ignored;
 use saw_platform::files::path_of_text;
 use saw_platform::sandbox::scratch::Scratch;
@@ -35,9 +35,9 @@ pub struct FixCheckout<'a> {
     pub signed: bool,
 }
 
-/// Tell whether a ref names a commit in the repository.
+/// Tell whether a ref of exactly this full name names a commit in the repository.
 pub fn ref_exists(git: &Git, repo: &Path, name: &str) -> bool {
-    !commit_named(&GitRepo::new(repo, git, None), name).is_empty()
+    ref_named_in_full(git, repo, name) && !commit_named(&GitRepo::new(repo, git, None), name).is_empty()
 }
 
 /// Tell whether a checkout of the repository, its own or a linked one, has the branch checked out, None when its git folder cannot be found.

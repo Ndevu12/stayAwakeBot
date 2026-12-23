@@ -103,6 +103,9 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- `saw fix --pr` on the Rust build fetches the branch you name with `--branch`, and uses your sign-in for a private
+  repository. When the fetch fails it says so and the run is not done. A local branch or tag of yours named like
+  `origin/main` is no longer taken for the one on GitHub, so its commits are not pushed with the fix.
 - `saw fix` on the Rust build prepares its fix on your default branch when that branch's name holds a slash, such as
   `release/2.0`, and when you run it in a linked worktree.
 - The gate `saw guard setup` writes on the Rust build works with SAW Guard v0.3.0 and installs saw from the hash lock of

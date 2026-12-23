@@ -86,6 +86,11 @@ other files with no finding of their own, saw never removes them by itself.
   repositories, `--remote` — the run removes none of them, names them, and is not called done or
   clean. Several repositories and `--remote` are not asked even with `--ask=jsonl`.
 
+**A pull request starts from the branch as GitHub has it now.** `--pr` first fetches the base branch,
+the default one or the one you name with `--branch`, using your sign-in. When that fails, the run says
+so and is not done: commits pushed since your last fetch are not in it. Check your connection and your
+sign-in, then run it again.
+
 **A fix branch left without a pull request is named.** When `--pr` pushed the fix branch but no
 pull request could be opened, the run names the branch: it carries the base branch's history, so a
 scan keeps reporting what that history holds while the branch exists. When an earlier fix branch

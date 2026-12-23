@@ -334,7 +334,7 @@ class RemediatorMatchesMain(GitSandbox):
         os.makedirs(one, exist_ok=True)
         os.makedirs(two, exist_ok=True)
         base = {"home": home, "bare": ["~/code/*"], "enclosing": one, "repos": {"~/code/*": [one, two], one: [one], "~/code/one": [one]},
-                "token": "tok", "source": "env", "preflight": None, "act_refusal": {}, "refs": ["refs/heads/dev", "origin/rel"],
+                "token": "tok", "source": "env", "preflight": None, "act_refusal": {}, "refs": ["refs/heads/dev", "origin/rel", "refs/remotes/origin/rel"],
                 "attended": False,
                 "prepared": {f"{one}@": {"grade": "done", "acted": True, "text": f"{home}/code/one: cleaned"},
                              f"{two}@": {"grade": "history-remains", "acted": True, "text": "two: history"},

@@ -35,7 +35,7 @@ fn a_repository_is_labelled_once_on_the_board() {
 
 #[test]
 fn a_named_branch_missing_locally_and_on_origin_is_refused() {
-    let known = ["refs/heads/dev", "origin/rel"];
+    let known = ["refs/heads/dev", "refs/remotes/origin/rel"];
     let (bases, missing) = bases_for(&["dev".into(), "rel".into(), "nope".into()], |name| known.contains(&name));
     assert_eq!(bases, [Some("dev".to_string()), Some("rel".to_string())]);
     assert_eq!(missing, ["nope"]);
