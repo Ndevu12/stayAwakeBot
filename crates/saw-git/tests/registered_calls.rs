@@ -70,12 +70,21 @@ fn a_call_that_takes_paths_ends_its_words_with_a_double_dash() {
 
 #[test]
 fn only_a_settings_read_runs_without_saws_own_settings() {
-    for shape in ALL.iter().filter(|shape| shape.settings() != Settings::Hardened) {
+    for shape in ALL.iter().filter(|shape| matches!(shape.settings(), Settings::ReadsSettings | Settings::OperatorEnvironment)) {
         let written = filled(shape).arguments().unwrap().all();
         let reads_settings = shape.subcommand() == "config" || written.iter().any(|word| word == "--git-path");
         assert!(reads_settings, "{written:?}");
         let operator = shape.settings() == Settings::OperatorEnvironment;
         assert_eq!(operator, shape.context() == Context::OperatorConfig, "{written:?}");
+    }
+}
+
+#[test]
+fn only_a_question_of_where_a_remote_goes_reads_the_operators_settings_with_saws_own() {
+    for shape in ALL.iter().filter(|shape| shape.settings() == Settings::HardenedWithOperatorSettings) {
+        let written = filled(shape).arguments().unwrap().all();
+        let asks_where = written.iter().any(|word| word.ends_with("get-url") || word.contains("remotename)"));
+        assert!(asks_where, "{written:?}");
     }
 }
 
