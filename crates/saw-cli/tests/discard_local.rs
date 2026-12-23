@@ -122,16 +122,21 @@ fn closing_a_pull_request_with_no_sign_in_touches_nothing() {
 
 #[test]
 fn a_repository_with_no_github_origin_has_no_pull_request_to_close() {
-    let (home, repo) = repository_with_fix_branches("discard-no-origin");
-    let stand_in = LoopbackGithub::start_with_headers(sign_in_accepted()).unwrap();
-    let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
-    let services = SignedIn { home: &home, repo: &repo, fetch: &fetch, git: home_git(&home) };
-    let said = Said::default();
-    let outcomes = discard_local(&services, &said, &[repo.display().to_string()], false, true);
-    assert_eq!(outcomes, ["~/project: no GitHub origin — no PR to discard"], "{}", said.0.borrow());
-    let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
-    assert_eq!(asked, ["GET /user", "GET /rate_limit", "GET /user"]);
-    assert_eq!(branches(&home, &repo).len(), 4);
+    for (at, origin) in [None, Some("/srv/github.com/acme/app"), Some("https://mirror.example/github.com/acme/app")].into_iter().enumerate() {
+        let (home, repo) = repository_with_fix_branches(&format!("discard-no-origin-{at}"));
+        if let Some(address) = origin {
+            home.real(&repo, &["remote", "add", "origin", address]);
+        }
+        let stand_in = LoopbackGithub::start_with_headers(sign_in_accepted()).unwrap();
+        let fetch = |request: &Request| -> Result<Response, NetworkError> { stand_in.fetch(request) };
+        let services = SignedIn { home: &home, repo: &repo, fetch: &fetch, git: home_git(&home) };
+        let said = Said::default();
+        let outcomes = discard_local(&services, &said, &[repo.display().to_string()], false, true);
+        assert_eq!(outcomes, ["~/project: no GitHub origin — no PR to discard"], "{origin:?}: {}", said.0.borrow());
+        let asked: Vec<String> = stand_in.received().iter().map(|request| format!("{} {}", request.method, request.path)).collect();
+        assert_eq!(asked, ["GET /user", "GET /rate_limit", "GET /user"], "{origin:?}");
+        assert_eq!(branches(&home, &repo).len(), 4);
+    }
 }
 
 const TOKEN: &str = "fake-token-for-tests";
