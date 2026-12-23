@@ -8,6 +8,7 @@ pub mod branch_deletion;
 pub mod calls;
 pub mod changes_since;
 pub mod command_typing;
+pub mod commit_identity;
 pub mod contexts;
 pub mod exec_paths;
 pub mod exec_surface;
@@ -147,6 +148,8 @@ pub struct Request<'a> {
     pub git_dir: Option<&'a Path>,
     /// The whole environment the caller gives, or `None` to use the one saw inherited.
     pub env: Option<&'a BTreeMap<OsString, OsString>>,
+    /// Who a call that makes a commit names in it, empty when git decides.
+    pub identity: commit_identity::CommitIdentity,
     pub operator_repository_variables: Option<&'a BTreeMap<OsString, OsString>>,
     /// The options the operator's command names its repository with, given before the subcommand.
     pub command_location_options: Vec<String>,
@@ -163,7 +166,7 @@ pub struct Request<'a> {
 impl<'a> Request<'a> {
     /// Make a request to make a registered call in a repository or none.
     pub fn new(repo: Option<&'a Path>, call: Call) -> Self {
-        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), commit_signing: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT }
+        Request { call, repo, paths: Vec::new(), settings_file: None, git_dir: None, env: None, identity: Vec::new(), operator_repository_variables: None, command_location_options: Vec::new(), saw_settings: None, typed_options: Vec::new(), commit_signing: Vec::new(), stdin: None, timeout: LOCAL_TIMEOUT }
     }
 }
 
@@ -289,6 +292,7 @@ pub fn prepare(request: &Request, git: Option<&Path>, folders: &Folders, inherit
     if shape.settings() == Settings::OperatorEnvironment {
         env.extend(contexts::environment_settings_variables(request.env.unwrap_or(inherited)));
     }
+    env.extend(request.identity.iter().map(|(variable, value)| ((*variable).into(), value.clone())));
     if let Some(settings) = request.saw_settings {
         settings.append_to(&mut env);
     }

@@ -1,22 +1,20 @@
 //! Proves that signing settings make a signature: an empty commit signed in a throwaway repository.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
 use saw_platform::sandbox::scratch::Scratch;
 
 use crate::calls::{CAT_FILE_COMMIT_IN_A_COPY, COMMIT_SIGNING_PROBE, INIT_SIGNING_PROBE, REV_PARSE_HEAD_COMMIT_IN_A_COPY};
+use crate::commit_identity::author_and_committer;
 use crate::governed::text_of;
 use crate::governed::succeeded;
 use crate::write::commit_signing::refusing_to_prompt;
 use crate::{Git, Request};
 
-const PROBE_IDENTITY: [(&str, &str, [&str; 2]); 2] = [
-    ("user.name", "saw signing probe", ["GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"]),
-    ("user.email", "probe@stayawake.local", ["GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"]),
-];
+const PROBE_NAME: &str = "saw signing probe";
+const PROBE_EMAIL: &str = "probe@stayawake.local";
 const IDENTITY_KEYS: [&str; 2] = ["user.name", "user.email"];
 const NOT_CREATED: &str = "a probe repository could not be created";
 const LONGEST_REASON: usize = 200;
@@ -38,15 +36,11 @@ fn signed_in(git: &Git, probe: &Path, config: &BTreeMap<String, String>) -> Opti
         return Some(NOT_CREATED.into());
     }
     crate::own(probe);
-    let mut env = refusing_to_prompt(git.inherited.clone());
-    for (key, fallback, variables) in PROBE_IDENTITY {
-        let value = config.get(key).map_or(fallback, String::as_str);
-        for variable in variables {
-            env.entry(OsString::from(variable)).or_insert_with(|| value.into());
-        }
-    }
+    let env = refusing_to_prompt(git.inherited.clone());
+    let [name, email] = [("user.name", PROBE_NAME), ("user.email", PROBE_EMAIL)].map(|(key, otherwise)| config.get(key).map_or(otherwise, String::as_str));
     let mut request = limited(Request::new(Some(probe), COMMIT_SIGNING_PROBE.call()));
     request.env = Some(&env);
+    request.identity = author_and_committer(name, email);
     request.commit_signing = config.iter().filter(|(key, _)| !IDENTITY_KEYS.contains(&key.as_str())).flat_map(|(key, value)| ["-c".to_string(), format!("{key}={value}")]).collect();
     let Ok(done) = git.run(&request) else { return Some(format!("the signing attempt did not finish within {}s", PROBE_TIMEOUT.as_secs())) };
     if !done.succeeded() {
