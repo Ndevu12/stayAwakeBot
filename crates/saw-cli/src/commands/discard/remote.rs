@@ -3,10 +3,11 @@
 
 use std::io::{self, Write};
 
+use saw_act::fix::kept_on_github_for;
 use saw_act::pull_request::close_fix_pull_requests;
 use saw_git::remote::GithubCloner;
-use saw_model::fix_branch::FIX_BRANCH;
-use saw_platform::sandbox::scratch::Scratch;
+use saw_model::fix_branch::{FIX_BRANCH, names_a_fix_branch};
+use saw_model::fix_report::kept_branch::{KeptBranch, Place};
 use saw_present::fix_report::discard_line::{DiscardDone, discard_line};
 
 use crate::commands::remote_sweep::{SweepReach, SweepTargets, repositories_word};
@@ -42,7 +43,7 @@ fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &Sweep
         } else {
             let cloner = reach.cloner(token.as_deref());
             if branch {
-                parts.push(remote_branches_discarded(&cloner, reach.scratch, slug));
+                parts.push(remote_branches_discarded(&cloner, reach, slug, token.as_deref()));
             }
             if pr {
                 let heads = cloner.branches_starting(slug, FIX_BRANCH);
@@ -56,13 +57,17 @@ fn discard_each(reach: &SweepReach<'_>, named: &NamedOnLine<'_>, targets: &Sweep
     Ok(outcomes)
 }
 
-/// Delete every fix branch of a GitHub repository, and say what became of them.
-fn remote_branches_discarded(cloner: &GithubCloner<'_>, scratch: &Scratch, slug: &str) -> String {
-    let Some(listed) = cloner.branches_starting(slug, FIX_BRANCH) else { return format!("{slug}: FAILED to list remote branches") };
-    let (mut deleted, mut failed) = (Vec::new(), Vec::new());
-    for name in &listed {
-        let kept = if cloner.delete_branch(scratch, slug, name) { &mut deleted } else { &mut failed };
-        kept.push(format!("remote {name}"));
+/// Delete a GitHub repository's fix branches, keeping each that holds a commit of the operator's, and say what became of them.
+fn remote_branches_discarded(cloner: &GithubCloner<'_>, reach: &SweepReach<'_>, slug: &str, token: Option<&str>) -> String {
+    let Some(branches) = cloner.branch_tips(slug, "") else { return format!("{slug}: FAILED to list remote branches") };
+    let (mut deleted, mut failed, mut kept) = (Vec::new(), Vec::new(), Vec::new());
+    for tip in branches.iter().filter(|tip| names_a_fix_branch(&tip.name)) {
+        let (name, shown) = (tip.name.clone(), format!("remote {}", tip.name));
+        match kept_on_github_for(reach.fetch, slug, &branches, tip, token) {
+            Some(kept_for) => kept.push(KeptBranch { place: Place::Github, name, kept_for }),
+            None if cloner.delete_branch(reach.scratch, slug, tip) => deleted.push(shown),
+            None => failed.push(shown),
+        }
     }
-    discard_line(slug, &DiscardDone { deleted: &deleted, failed: &failed, origin_unchecked: false, never_pushed: false })
+    discard_line(slug, &DiscardDone { folder: "", deleted: &deleted, failed: &failed, kept: &kept, origin_unchecked: false, never_pushed: false })
 }

@@ -1,8 +1,5 @@
 //! Builds branch names: one ref-safe segment, and a name that is free to push.
 
-/// The most characters a ref-safe segment keeps when the caller names no limit.
-pub const SEGMENT_LIMIT: usize = 60;
-
 /// The segment given for text that leaves nothing ref-safe.
 pub const SEGMENT_FALLBACK: &str = "base";
 
