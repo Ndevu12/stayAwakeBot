@@ -32,6 +32,8 @@ pub struct Rebuilt {
     pub delivered_infected: Vec<String>,
     pub payload_paths: BTreeSet<SurrogateText>,
     pub arrived_on: Vec<String>,
+    /// Where the branches still hold the content of a file taken out.
+    pub copies_left: Vec<String>,
     pub rewritten_partly: (BTreeSet<String>, BTreeSet<String>),
     /// The commits rebuilt under an author line other than the one they record.
     pub author_changed: BTreeSet<String>,
@@ -160,6 +162,6 @@ pub fn rebuild<'a>(at: &At<'_, '_, '_>, plan: &mut Plan<'a>, history: &History<'
         let reason = isolated.first().and_then(|branch| branch.reason.clone()).unwrap_or_else(|| Reason::bare(Cause::PayloadStillReachable));
         return Ok(Err(plan.refusal(display, reason, "", Vec::new())));
     }
-    let rebuilt = Rebuilt { checked, rebuild, replacements: written, recovered_paths, deliverable, isolated, new_tips, delivered_reach: BTreeSet::new(), delivered_infected: Vec::new(), payload_paths, arrived_on: Vec::new(), rewritten_partly: Default::default(), author_changed };
+    let rebuilt = Rebuilt { checked, rebuild, replacements: written, recovered_paths, deliverable, isolated, new_tips, delivered_reach: BTreeSet::new(), delivered_infected: Vec::new(), payload_paths, arrived_on: Vec::new(), copies_left: Vec::new(), rewritten_partly: Default::default(), author_changed };
     verify_rewrite(at, plan, history, rebuilt)
 }
