@@ -16,7 +16,7 @@ pub fn issue_body(result: &ScanResult, stamp: &str) -> String {
     let mut lines = vec![
         format!(
             "StayAwakeBot Security Sentinel detected worm indicators in {} ({}).",
-            code(&SurrogateText::from(result.target.as_str()), PLAIN_LIMIT),
+            code(&result.target, PLAIN_LIMIT),
             code(&SurrogateText::from(result.source.as_str()), PLAIN_LIMIT)
         ),
         String::new(),

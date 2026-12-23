@@ -35,7 +35,7 @@ fn only_confirmed_code_that_runs_in_a_local_folder_is_named() {
     let document = ScanReport { generated_at: String::new(), results }.to_document();
     let found = document.code_that_runs_here(&BTreeSet::new());
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].0, "t");
+    assert_eq!(found[0].0, "t".into());
     assert!(!document.fully_clean());
 }
 

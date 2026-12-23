@@ -43,7 +43,7 @@ pub(super) fn remote_results(parsed: &Parsed, needs: &ScanRun, session: &ScanSes
     }
     let named = NamedOnLine { slugs: &slugs, users: parsed.list("user"), orgs: parsed.list("org") };
     let Resolved { slugs: resolved, complete } = resolved_repositories(&named, policy.github_accounts(), &sign_in, needs.transport, err)?;
-    let unlisted = (!complete).then(|| unscanned(LIST_NAME.to_string(), LIST_UNSCANNED.to_string()));
+    let unlisted = (!complete).then(|| unscanned(LIST_NAME.into(), LIST_UNSCANNED.to_string()));
     if resolved.is_empty() {
         if let Some(unlisted) = unlisted {
             return Ok(Scanned::Results(vec![unlisted]));

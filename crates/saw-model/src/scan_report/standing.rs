@@ -50,15 +50,15 @@ impl ScanDocument {
     /// Name the confirmed findings, in folders on this machine, of a code loader or of other code
     /// that runs when the folder is opened, installed or built. Takes the signatures whose finding
     /// is such code. Returns each one's folder and path, once each, in the order found.
-    pub fn code_that_runs_here(&self, runs_on_this_machine: &BTreeSet<String>) -> Vec<(String, SurrogateText)> {
-        let mut found: Vec<(String, SurrogateText)> = Vec::new();
+    pub fn code_that_runs_here(&self, runs_on_this_machine: &BTreeSet<String>) -> Vec<(SurrogateText, SurrogateText)> {
+        let mut found: Vec<(SurrogateText, SurrogateText)> = Vec::new();
         for result in self.results.iter().filter(|result| result.source == "local") {
             for finding in &result.findings {
                 let runs_here = finding.category == "code-loader" || runs_on_this_machine.contains(&finding.signature_id);
                 if !runs_here || finding.confidence != Confidence::Confirmed {
                     continue;
                 }
-                let folder = if result.target.is_empty() { "a folder".to_string() } else { result.target.clone() };
+                let folder = if result.target.view().is_empty() { SurrogateText::from("a folder") } else { result.target.clone() };
                 let path = if finding.path.view().is_empty() { SurrogateText::from("an unnamed file") } else { finding.path.clone() };
                 if !found.iter().any(|(seen_folder, seen_path)| *seen_folder == folder && seen_path.code_points() == path.code_points()) {
                     found.push((folder, path));
@@ -70,9 +70,9 @@ impl ScanDocument {
 }
 
 /// Join a folder and a path with `/`, lone surrogates kept. Takes them. Returns the joined text.
-pub fn folder_and_path(folder: &str, path: &SurrogateText) -> SurrogateText {
-    let mut joined = SurrogateTextBuilder::with_capacity(folder.len() + 1);
-    joined.push_str(folder);
+pub fn folder_and_path(folder: &SurrogateText, path: &SurrogateText) -> SurrogateText {
+    let mut joined = SurrogateTextBuilder::default();
+    joined.push_view(folder.view());
     joined.push_char('/');
     joined.push_view(path.view());
     joined.finish()

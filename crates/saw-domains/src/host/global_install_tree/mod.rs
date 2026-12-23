@@ -74,7 +74,7 @@ fn target_for(root: &Path, home: &Path) -> LocalTarget<'static> {
         external_audit: false,
     };
     let prefix = root.parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    let folder = Folder::new(prefix, root.display().to_string(), None, &options);
+    let folder = Folder::new(prefix, path_text(root), None, &options);
     LocalTarget::new(folder, &options, home.to_path_buf(), None)
 }
 

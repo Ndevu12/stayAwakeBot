@@ -14,7 +14,7 @@ const INSTALL_FOLDER: &str = "node_modules/";
 /// `packages` map first, or the error main raises reading the JSON.
 pub(super) fn npm_lock_packages(text: &str) -> Result<Vec<Pinned>, LockfileError> {
     let mut pinned = Vec::new();
-    let Some(data @ Value::Map(_)) = load_jsonc(text)? else { return Ok(pinned) };
+    let Some(data @ Value::Map(_)) = load_jsonc(text)? else { return Err(LockfileError::NotParsed) };
     if let Some(Value::Map(packages)) = data.get("packages") {
         for (path, meta) in packages.iter() {
             let (Some(path), Value::Map(_)) = (path.to_surrogate_text(), &meta) else { continue };
