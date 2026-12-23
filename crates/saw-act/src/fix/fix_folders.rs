@@ -79,6 +79,14 @@ impl<'a> Placing<'a> {
         Placing { scratch, folders: Vec::new(), held_apart: BTreeMap::new() }
     }
 
+    /// Make the folders above these files in the first folder, each where nothing under another name has its place.
+    pub(super) fn make_folders_of<'p>(&mut self, mut paths: impl Iterator<Item = &'p SurrogateText>) -> Option<()> {
+        if self.folders.is_empty() {
+            self.folders.push(Filling::new(self.scratch)?);
+        }
+        paths.try_for_each(|path| self.folders[0].free_place(&path_of_text(path)?).ok().map(|_| ()))
+    }
+
     /// Write a stored file in the first folder where its place is free, giving that place, or None when it could not be written.
     pub(super) fn place(&mut self, path: &SurrogateText, write: &dyn Fn(&Path) -> io::Result<()>) -> Option<PathBuf> {
         let relative = path_of_text(path)?;

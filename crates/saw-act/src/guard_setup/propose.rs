@@ -1,7 +1,7 @@
 //! Proposes a planned gate as one rolling pull request: its workflows committed on their own branch from
 //! the default branch, pushed, and its pull request opened or updated.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_git::Git;
 use saw_model::gate::{SETUP_BRANCH, SetupPlan, SetupProposal, SetupResult};
@@ -29,7 +29,7 @@ pub fn propose_workflow(with: &Proposing<'_>, repo: &Path, slug: &str, (base, ba
     let wanted: Vec<&SurrogateText> = plan.changes.iter().map(|change| &change.path).collect();
     let result = SetupResult { slug: Some(slug.to_string()), ..SetupResult::planned(plan.clone()) };
     let Some(mut checkout) = FixCheckout::open_for_files(with.git, with.scratch, repo, SETUP_BRANCH, baseref, &wanted) else { return result.stopped("could not create a worktree for the PR") };
-    let committed = write_below(&checkout.dir, &checkout.submodules(), &plan).map(|files| checkout.commit_files(&files, &words.commit_message));
+    let committed = written_in(&checkout, &plan).map(|files| checkout.commit_files(&files, &words.commit_message));
     checkout.remove();
     match committed {
         Err(NotWritten::Failed(_, why, _)) => return SetupResult::failed(format!("setup failed — {why}")),
@@ -43,4 +43,14 @@ pub fn propose_workflow(with: &Proposing<'_>, repo: &Path, slug: &str, (base, ba
     let mut submitted = None;
     (with.show)(&format!("opening guard PR for {slug}…"), &mut || submitted = Some(submit_change_pr(&submission, &change)));
     SetupResult { submit: submitted, signed: checkout.signed, ..result }
+}
+
+/// Write each workflow of a plan in the folder of the copy that holds it, giving their paths below it.
+fn written_in(checkout: &FixCheckout<'_>, plan: &SetupPlan) -> Result<Vec<PathBuf>, NotWritten> {
+    let submodules = checkout.submodules();
+    let mut files = Vec::new();
+    for (folder, changes) in checkout.folders().with_their(&plan.changes, |change| &change.path) {
+        files.extend(write_below(&folder.dir, &submodules, &SetupPlan { changes, ..plan.clone() })?);
+    }
+    Ok(files)
 }

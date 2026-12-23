@@ -282,3 +282,40 @@ fn nothing_is_pushed_when_the_branch_is_in_use_or_the_file_is_a_link_or_already_
     assert!(error(&repo).ends_with("it is a symlink or escapes the repo"));
     assert_eq!(run(&git, &served, &["branch", "--list", SETUP_BRANCH]), "");
 }
+
+/// Commit these entries on main under exactly these names, each a mode, a path and a content.
+fn committed_as_named(git: &Git, repo: &Path, entries: &[(&str, &str, &str)]) {
+    for (mode, path, content) in entries {
+        fs::write(repo.join(".git/content"), content).unwrap();
+        let id = run(git, repo, &["hash-object", "-w", "--no-filters", ".git/content"]);
+        run(git, repo, &["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("{mode},{id},{path}")]);
+    }
+    run(git, repo, &["commit", "-q", "-m", "exactly named"]);
+}
+
+#[test]
+fn only_the_workflow_named_is_changed_beside_one_whose_name_differs_in_letter_case() {
+    let isolated = Isolated::new("guard-setup-case").unwrap();
+    let git = git_in(&isolated, false);
+    let (repo, served) = app(&isolated, &git);
+    let alike = ".github/workflows/SAW-guard.yml";
+    committed_as_named(&git, &repo, &[("100644", alike, "name: mine\n"), ("100644", GATE_FILE, "name: old\n")]);
+    let (result, _) = proposed(&isolated, &git, &repo, &[(200, "[]"), (201, OPENED)]);
+    assert!(result.submit.is_some(), "{:?}", result.error);
+    assert_eq!(run(&git, &served, &["show", &format!("{SETUP_BRANCH}:{GATE_FILE}")]), "name: gate");
+    assert_eq!(run(&git, &served, &["show", &format!("{SETUP_BRANCH}:{alike}")]), "name: mine");
+    assert_eq!(run(&git, &served, &["diff", "--name-only", &format!("{SETUP_BRANCH}~1"), SETUP_BRANCH]), GATE_FILE);
+}
+
+#[test]
+fn no_folder_is_made_through_a_link_whose_name_differs_from_a_folder_in_letter_case() {
+    let isolated = Isolated::new("guard-setup-link-case").unwrap();
+    let git = git_in(&isolated, false);
+    let (repo, served) = app(&isolated, &git);
+    let outside = isolated.folder("outside").unwrap();
+    committed_as_named(&git, &repo, &[("120000", "Lib", &outside.display().to_string()), ("100644", "lib/sub/a.txt", "a\n")]);
+    let (result, _) = proposed(&isolated, &git, &repo, &[(200, "[]"), (201, OPENED)]);
+    assert!(result.submit.is_some(), "{:?}", result.error);
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+    assert_eq!(run(&git, &served, &["diff", "--name-status", &format!("{SETUP_BRANCH}~1"), SETUP_BRANCH]), format!("A\t{GATE_FILE}"));
+}
