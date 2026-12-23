@@ -17,6 +17,11 @@ const BRANCH: &str = "security/auto-clean-main";
 const STORED: &str = "the stored content\n";
 const OTHER: &str = "another content\n";
 
+/// Give a sandbox folder the way a person names it on Windows, without the `\\?\` git cannot open.
+fn as_typed(folder: PathBuf) -> PathBuf {
+    folder.to_str().and_then(|text| text.strip_prefix(r"\\?\")).map_or_else(|| folder.clone(), PathBuf::from)
+}
+
 struct Place {
     isolated: Isolated,
     git: Git,
@@ -29,12 +34,12 @@ impl Place {
         let isolated = Isolated::new(name).unwrap();
         let folders = Folders { empty_hooks: isolated.folder("saw/hooks").unwrap(), neutral: isolated.folder("saw/neutral/dir").unwrap() };
         let git = Git::new(folders, isolated.sandbox().env().os_variables().clone());
-        let repo = isolated.folder("repo").unwrap();
+        let repo = as_typed(isolated.folder("repo").unwrap());
         let place = Place { isolated, git, repo };
         place.run(&["init", "-q", "-b", "main"]);
         for (path, content) in files {
-            let held = place.isolated.file("content", content.as_bytes()).unwrap();
-            let id = place.run(&["hash-object", "-w", &held.display().to_string()]);
+            std::fs::write(place.repo.join(".git/content"), content).unwrap();
+            let id = place.run(&["hash-object", "-w", "--no-filters", ".git/content"]);
             place.run(&["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("100644,{id},{path}")]);
         }
         place.run(&["-c", "user.name=T", "-c", "user.email=t@t.test", "commit", "-q", "-m", "first"]);
@@ -65,7 +70,7 @@ impl Place {
 
     /// Open the fix's folders, act on them through each file's place and give the paths the commit changes.
     fn committed_after(&self, act: impl Fn(&dyn Fn(&str) -> PathBuf)) -> String {
-        let scratch = Scratch::new(self.isolated.folder("scratch").unwrap(), self.isolated.folder("scratch/kept").unwrap());
+        let scratch = Scratch::new(as_typed(self.isolated.folder("scratch").unwrap()), as_typed(self.isolated.folder("scratch/kept").unwrap()));
         let mut fix = FixCheckout::open(&self.git, &scratch, &self.repo, BRANCH, "main").unwrap();
         act(&|path| fix.folders().holding(&path.into()).dir.join(path));
         assert!(fix.commit("clean"));

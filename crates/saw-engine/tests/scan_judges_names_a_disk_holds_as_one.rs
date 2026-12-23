@@ -15,13 +15,12 @@ use saw_engine::policy::Switches;
 use saw_model::judgement::Outcome;
 use saw_platform::sandbox::Isolated;
 use support::judged_scans::{judged_under, loader_line, repository, scanned, scanned_with};
-use support::real_repositories::git;
+use support::real_repositories::{as_typed, git, stored};
 
 /// Commit files under names a disk may hold as one, then check the commit out over the folder.
 fn stored_and_checked_out(isolated: &Isolated, repo: &Path, files: &[(&str, &str)]) {
     for (name, text) in files {
-        let held = isolated.file("content", text.as_bytes()).unwrap();
-        let object = git(isolated, repo, &["hash-object", "-w", &held.display().to_string()]);
+        let object = stored(isolated, repo, text);
         git(isolated, repo, &["-c", "core.ignorecase=false", "update-index", "--add", "--cacheinfo", &format!("100644,{object},{name}")]);
     }
     git(isolated, repo, &["commit", "-q", "-m", "stored"]);
@@ -106,7 +105,7 @@ fn a_link_outside_in_the_place_of_a_tracked_folder_is_itself_the_only_finding() 
 fn a_link_another_file_hides_and_git_cannot_give_is_not_called_clean() {
     let isolated = Isolated::new("one-place-lost-link").unwrap();
     let repo = repository(&isolated);
-    let target = git(&isolated, &repo, &["hash-object", "-w", &isolated.file("content", b"elsewhere").unwrap().display().to_string()]);
+    let target = stored(&isolated, &repo, "elsewhere");
     git(&isolated, &repo, &["update-index", "--add", "--cacheinfo", &format!("120000,{target},cfg/OUT")]);
     stored_and_checked_out(&isolated, &repo, &[("cfg/out", "x\n")]);
     fs::remove_file(repo.join(".git/objects").join(&target[..2]).join(&target[2..])).unwrap();
@@ -125,8 +124,8 @@ fn a_file_the_disk_spells_otherwise_is_found_once() {
 fn a_file_a_fix_copy_cannot_hold_is_read_from_its_repository() {
     let isolated = Isolated::new("held-apart").unwrap();
     let repo = repository(&isolated);
-    let object = git(&isolated, &repo, &["hash-object", "-w", &isolated.file("content", loader_line().as_bytes()).unwrap().display().to_string()]);
-    let copy = isolated.folder("copy").unwrap();
+    let object = stored(&isolated, &repo, &loader_line());
+    let copy = as_typed(isolated.folder("copy").unwrap());
     fs::write(copy.join("index.js"), "module.exports = 1;\n").unwrap();
     let judged = |object: &str| {
         let apart = HeldApart { path: "Index.js".into(), mode: "100644".into(), object: object.into() };

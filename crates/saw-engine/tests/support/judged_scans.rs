@@ -13,7 +13,7 @@ use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Isolated;
 use saw_utils::local_time::Now;
 
-use super::real_repositories::{committed, git};
+use super::real_repositories::{as_typed, committed, git};
 
 /// 2026-12-15T12:00:00Z.
 const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_seconds: 0 };
@@ -71,7 +71,7 @@ pub fn scanned(isolated: &Isolated, folder: &Path) -> Judgement {
 
 /// Make a repository with one clean commit and a `dist` folder.
 pub fn repository(isolated: &Isolated) -> PathBuf {
-    let repo = isolated.folder("repo").unwrap();
+    let repo = as_typed(isolated.folder("repo").unwrap());
     git(isolated, &repo, &["init", "-q", "-b", "main"]);
     fs::create_dir_all(repo.join("dist")).unwrap();
     committed(isolated, &repo, &[("index.js", "module.exports = 1;\n")], "first");
