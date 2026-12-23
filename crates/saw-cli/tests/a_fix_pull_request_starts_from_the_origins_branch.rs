@@ -1,4 +1,4 @@
-//! `saw fix --pr` builds its fix on the branch as the origin has it now, and says so when it could not be fetched.
+//! The branch `saw fix --pr` builds its fix on, fetched from the origin or not.
 #![cfg(unix)]
 
 #[path = "../../saw-git/tests/support/mod.rs"]
