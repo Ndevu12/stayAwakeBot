@@ -116,6 +116,9 @@ reader, not the mechanism or the weakness it closed.
   place. What a link in your repository leads to stays, and a package cache left for that reason is named.
 - `saw discard --branch` on the Rust build keeps a branch that holds commits of yours, also one named like saw's own, and names it
   with the command that deletes it. saw's fix branches are deleted as before.
+- `saw discard` on the Rust build no longer ends well when a branch could not be deleted, a pull request could not be
+  closed, or GitHub gave no answer. It names a pull request that is still open. `saw fix` and `saw discard` also fail for a
+  path that does not exist, and when they stop for want of a sign-in.
 - `saw fix` on the Rust build names a committed payload, lockfile, installed package or old copy it finds behind a link in
   your checkout, and does not call the checkout clean while a committed payload can be read through one. It names a
   payload it removes because a link led to it, and takes out a broken link you chose to remove.

@@ -1,7 +1,7 @@
 """The Rust `saw discard --pr` lists a repository's fix branches over the same transports, in the same
 order, as main does, and sends GitHub the same requests main does to close the pull requests they
 head, for the same branches, GitHub answers and token: method, address, the headers that matter and
-the exact body, and it says the same line."""
+the exact body, and it says the same line. main calls a list GitHub did not give "no open PR", where the Rust says so."""
 import io
 import subprocess
 import urllib.error
@@ -102,4 +102,8 @@ class DiscardPullRequestAsMains(ProbeCase):
         self.assertEqual(len(answers), len(cases))
         for case, rust in zip(cases, answers):
             with self.subTest(answers=case["answers"], heads=case["heads"]):
-                self.assertEqual(_comparable(rust), _comparable(_main_requests(case)))
+                main = _main_requests(case)
+                if [status for status, _ in case["answers"]] == [401, 500]:
+                    self.assertEqual(main["result"], f"{SLUG}: no open 'security/auto-clean' PR")
+                    main["result"] = f"{SLUG}: could not check for an open PR of {', '.join(HEADS)}; check your connection and sign-in, then run this again"
+                self.assertEqual(_comparable(rust), _comparable(main))

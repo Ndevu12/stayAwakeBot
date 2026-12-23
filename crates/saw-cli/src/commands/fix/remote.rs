@@ -33,6 +33,7 @@ pub trait RemoteFixWorkers: Sync {
 
 /// Fix each GitHub repository the sweep resolves, one outcome per repository, up to `workers` at once:
 /// `submit(clone, slug, token)` opens its pull request from the clone on one worker, `on_workers` on more.
+/// None for a sweep that stopped before the first, having said why.
 #[allow(clippy::too_many_arguments)]
 pub fn fix_remote<W: RemoteFixWorkers>(
     reach: &SweepReach<'_>,
@@ -43,14 +44,14 @@ pub fn fix_remote<W: RemoteFixWorkers>(
     workers: usize,
     attended: bool,
     err: &mut dyn Write,
-) -> io::Result<Vec<FixOutcome<W::Verdict>>> {
-    let Some(targets) = reach.targets(named, err)? else { return Ok(Vec::new()) };
+) -> io::Result<Option<Vec<FixOutcome<W::Verdict>>>> {
+    let Some(targets) = reach.targets(named, err)? else { return Ok(None) };
     let mut outcomes = if targets.slugs.is_empty() { Vec::new() } else { fix_each(reach, named, &targets, (submit, on_workers), progress, workers, attended, err)? };
     if !targets.complete {
         writeln!(err, "{LIST_UNREAD}")?;
         outcomes.push(review(LIST_UNREAD.to_string(), LIST_NAME));
     }
-    Ok(outcomes)
+    Ok(Some(outcomes))
 }
 
 /// Fix each repository a sweep resolved.

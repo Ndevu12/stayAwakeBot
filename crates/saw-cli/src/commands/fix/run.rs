@@ -111,7 +111,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         }
         return Ok(closed);
     }
-    let outcomes = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
+    let ended = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
         if remote {
             let entries = process_environment();
             let transport = |request: &Request| network::fetch(request, &entries);
@@ -125,6 +125,8 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };
         Ok(fix_local(&services, &lines, &positionals, parsed.flag("pr"), parsed.list("branch"), workers, questions.is_some()))
     })?;
+    let stopped = ended.is_none();
+    let outcomes = ended.unwrap_or_default();
     if parsed.flag("json") {
         let made: Vec<serde_json::Value> = questions.as_ref().filter(|_| outcomes.len() == 1).map(|questions| questions.borrow().made().to_vec()).unwrap_or_default();
         let results: Vec<serde_json::Value> = outcomes.iter().map(|outcome| remediation_record(&outcome.repository, outcome.verdict.as_ref(), &made)).collect();
@@ -136,7 +138,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         eprintln!("saw: left behind {reason}");
     }
     if outcomes.is_empty() {
-        return Ok(0);
+        return Ok(if stopped { REFUSED } else { 0 });
     }
     eprintln!("{}", fix_tally(&outcomes));
     eprintln!("{HOST_NOTE}");

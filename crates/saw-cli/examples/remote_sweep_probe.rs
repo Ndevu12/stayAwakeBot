@@ -118,9 +118,9 @@ fn swept(value: &Value) -> Value {
     let said = Said::default();
     let outcomes: Vec<String> = if value["command"] == "fix" {
         let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| Submitted(format!("{slug}: submitted"));
-        fix_remote(&reach, &named, &submit, &ProbeWorkers { git: &git, scratch: &scratch }, &said, 1, false, &mut &said).unwrap().into_iter().map(|outcome| outcome.summary).collect()
+        fix_remote(&reach, &named, &submit, &ProbeWorkers { git: &git, scratch: &scratch }, &said, 1, false, &mut &said).unwrap().unwrap_or_default().into_iter().map(|outcome| outcome.summary).collect()
     } else {
-        discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), &mut &said).unwrap().outcomes
+        discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), &mut &said).unwrap().outcomes.into_iter().map(|outcome| outcome.line).collect()
     };
     json!({"said": said.0.into_inner(), "requests": sent.into_inner(), "outcomes": outcomes})
 }

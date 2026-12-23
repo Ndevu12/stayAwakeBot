@@ -1,6 +1,7 @@
 //! Answers one JSON request a line: clears a live checkout through a marker scan, or runs a local fix or
 //! discard over scripted services, and prints what each did.
 
+use saw_model::fix_report::discarded::DiscardOutcome;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
@@ -259,11 +260,11 @@ impl FixServices for ScriptedServices<'_> {
     fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, _spin: bool, _ask: bool) -> Result<Option<Scripted>, String> {
         self.answer("submitted", &format!("{}@{}@{}", repo.to_string_lossy(), base.unwrap_or(""), token.unwrap_or("")))
     }
-    fn discard_branch(&self, repo: &Path) -> Result<String, String> {
-        self.said("branch_discards", repo)
+    fn discard_branch(&self, repo: &Path) -> Result<DiscardOutcome, String> {
+        self.said("branch_discards", repo).map(DiscardOutcome::done)
     }
-    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<String, String> {
-        self.said("pr_discards", repo).map(|said| format!("{said} with {}", token.unwrap_or("none")))
+    fn discard_pr(&self, repo: &Path, token: Option<&str>) -> Result<DiscardOutcome, String> {
+        self.said("pr_discards", repo).map(|said| DiscardOutcome::done(format!("{said} with {}", token.unwrap_or("none"))))
     }
 }
 
@@ -316,9 +317,12 @@ fn remediator_answer(case: &Json) -> Json {
         let workers = case["workers"].as_u64().unwrap_or(1) as usize;
         let done = fix_local(&services, &progress, &paths, case["publish"].as_bool().unwrap_or(false), &texts(&case["branches"]), workers,
             case["resolver"].as_bool().unwrap_or(false));
-        outcomes_json(&done)
+        outcomes_json(&done.unwrap_or_default())
     } else {
-        json!({"outcomes": discard_local(&services, &progress, &paths, case["branch"].as_bool().unwrap_or(false), case["pr"].as_bool().unwrap_or(false))})
+        {
+            let done = discard_local(&services, &progress, &paths, case["branch"].as_bool().unwrap_or(false), case["pr"].as_bool().unwrap_or(false));
+            json!({"outcomes": done.outcomes.into_iter().map(|outcome| outcome.line).collect::<Vec<_>>()})
+        }
     };
     answer["lines"] = json!(progress.0.into_inner().expect("lines"));
     answer
