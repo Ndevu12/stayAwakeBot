@@ -28,7 +28,10 @@ pub fn read(git: &Git, found: &Found, command: &TypedCommand, environ: &Environm
     for (git_dir, place) in walked.reached() {
         let reads = [Call::settings(Some(&place), &LISTING), Call::settings(Some(&place), &HOOKS_FOLDER)];
         let theirs = one_repository(git, &reads, &reached_repository(&git_dir, &place, environ), &budget, environ)?;
-        let named_by = vec![REACHED.to_string(), paths::real_path(&git_dir).display().to_string(), paths::real_path(&place).display().to_string()];
+        if theirs.entries.is_empty() {
+            continue;
+        }
+        let named_by = vec![REACHED.to_string(), exact_name(&git_dir)?, exact_name(&place)?];
         entries.extend(theirs.entries.into_iter().map(|entry| [named_by.clone(), entry].concat()));
     }
     entries.sort();
@@ -36,6 +39,12 @@ pub fn read(git: &Git, found: &Found, command: &TypedCommand, environ: &Environm
     let covers_the_hooks_git_runs = hooks_run_from::covers_the_hooks_git_runs(read.hooks_path.as_deref(), found, environ);
     let folder = found.top.clone().unwrap_or_else(|| found.git_dir.clone());
     Ok(Fingerprint { repository: paths::real_path(&found.common_dir), folder, entries, covers_the_hooks_git_runs })
+}
+
+/// Name a folder by its real path, or say why that name is not exact.
+fn exact_name(folder: &Path) -> Result<String, String> {
+    let real = paths::real_path(folder);
+    real.to_str().map(String::from).ok_or_else(|| format!("the name of the folder {} is not valid text", real.display()))
 }
 
 /// Read one repository's entries through its listing and its hooks folder read, or say why not.
