@@ -125,3 +125,34 @@ fn a_taken_out_version_is_found_where_it_is_stored() {
     assert_eq!(found.taken_out_held.len(), 1);
     assert!(!found.undecided());
 }
+
+/// Give what a fix says of a commit that is also on the base and stores these files.
+fn told_of(fix: BaseFix, held: &[&str]) -> String {
+    let mut verdict = FixVerdict::new("acme/app", fix, Checkout::Cleaned);
+    let paths = held.iter().map(|path| text(path)).collect();
+    verdict.history.holds.push(HistoryHold { place: HoldPlace::Head, name: "main".into(), paths, remedy: Remedy::FixPr, on_remote: true });
+    let said = render_fix_verdict(&verdict, false);
+    said.lines().find(|line| line.contains("the commit you are on")).unwrap().trim().to_string()
+}
+
+#[test]
+fn a_fix_branch_is_said_to_remove_only_what_it_removes() {
+    let _isolated = Isolated::new("verdict-partial").unwrap();
+    let branch = |still: &[&str]| BaseFix { branch: "fix".into(), published: true, still_infected: still.iter().map(|path| text(path)).collect(), ..prepared(BaseState::Partial) };
+    let told = |still: &[&str]| told_of(branch(still), &["a.js", "b.js"]);
+    assert_eq!(told(&[]), "the commit you are on is also on 'main' — 'fix' removes it from 'main' once merged");
+    assert_eq!(told(&["b.js"]), "the commit you are on is also on 'main' — 'fix' removes only some of the files with it from 'main' once merged");
+    assert_eq!(told(&["a.js", "b.js"]), "the commit you are on is also on 'main' — 'fix' does not remove it from 'main' once merged");
+    let opened = BaseFix { pull_request: Some(7), ..branch(&["b.js"]) };
+    assert!(told_of(opened, &["a.js", "b.js"]).ends_with("pull request #7 removes only some of the files with it from 'main'"));
+}
+
+#[test]
+fn a_base_with_folders_left_out_is_never_said_to_be_free_of_what_is_in_them() {
+    let _isolated = Isolated::new("verdict-left-out").unwrap();
+    let base = || BaseFix { left_out: vec!["vendor".into()], ..prepared(BaseState::NothingToFix) };
+    assert_eq!(told_of(base(), &["vendor/a.js"]), "the commit you are on is also on 'main'");
+    assert_eq!(told_of(base(), &["vendored/a.js"]), "the commit you are on is also on 'main' — 'main' no longer carries it; update from 'main'");
+    let said = render_fix_verdict(&FixVerdict::new("acme/app", base(), Checkout::Clean), false);
+    assert!(said.ends_with("'main' is not called clean, because your `exclude_dirs` setting leaves out vendor"), "{said}");
+}

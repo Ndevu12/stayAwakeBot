@@ -1,7 +1,7 @@
 //! Planned changes dedupe, editor settings lose only the injected settings, applying removes and
 //! strips with the original kept, the rollback store is ignored once, and a recovery is written back.
 
-use saw_act::remediation::changes::{Applying, Change, ChangeAction, GitignoreMarkers, ensure_ignored, plan, rollback_path, strip_settings_autorun};
+use saw_act::remediation::changes::{Applying, Change, ChangeAction, GitignoreMarkers, ensure_ignored, plan, remove_paths, rollback_path, strip_settings_autorun};
 use saw_act::remediation::oracle::{ABSENT, REFUSED};
 use saw_act::remediation::{LoaderFingerprints, Recovery, apply_recovery};
 use saw_detect::signatures::Signature;
@@ -119,4 +119,15 @@ fn a_payload_whose_name_is_not_utf8_is_planned_and_removed_by_its_exact_name() {
     assert!(!root.join(name).exists());
     assert!(rollback.join(name).exists());
     assert!(root.join("pay\u{fffd}.js").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_chosen_link_that_leads_nowhere_is_removed() {
+    let sandbox = Isolated::new("changes-broken-link").unwrap();
+    let root = sandbox.folder("repo").unwrap();
+    std::os::unix::fs::symlink("gone.js", root.join("chosen.js")).unwrap();
+    let done = remove_paths(&root, &["chosen.js".into(), "absent.js".into()], &rollback_path(&root), "chosen").unwrap();
+    assert_eq!(done.iter().map(|change| change.path.clone()).collect::<Vec<_>>(), ["chosen.js".into()]);
+    assert!(!root.join("chosen.js").is_symlink());
 }

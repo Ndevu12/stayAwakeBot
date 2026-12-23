@@ -56,6 +56,6 @@ pub fn open_fix<'a>(parts: &FixParts<'a>, repo: &Path, base: Option<&str>) -> Re
 
 impl From<ScanResult> for FolderScan {
     fn from(result: ScanResult) -> FolderScan {
-        FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, merges_left_unchecked: result.merges_left_unchecked.unwrap_or_default() }
+        FolderScan { findings: result.findings, advisories: result.advisories, error: result.error, merges_left_unchecked: result.merges_left_unchecked.unwrap_or_default(), left_out: result.left_out }
     }
 }
