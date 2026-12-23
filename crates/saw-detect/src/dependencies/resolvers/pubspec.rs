@@ -6,12 +6,11 @@ use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
-use crate::dependencies::purl::ResolvedDependency;
 use crate::lines::split_lines;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
-use super::{ResolveError, Resolver};
+use super::{ResolveError, Resolved, Resolver};
 
 static PACKAGE_LINE: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"^ {2}(?P<name>[A-Za-z0-9_][A-Za-z0-9_.-]*):[ \t]*$"));
 static FIELD_LINE: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"^ {4}(?P<key>source|version):[ \t]+(?P<val>.+)$"));
@@ -32,7 +31,7 @@ impl Resolver for PubResolver {
         &["pubspec.yaml"]
     }
 
-    fn resolve(&self, target: &dyn Target) -> Result<Vec<ResolvedDependency>, ResolveError> {
+    fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| (base == "pubspec.lock").then_some(pubspec_lock_packages as LockfileReader))
     }
 }
