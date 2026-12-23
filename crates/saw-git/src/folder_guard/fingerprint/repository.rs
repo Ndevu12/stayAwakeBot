@@ -12,12 +12,17 @@ use super::super::exec_keys::rule_for;
 use super::super::locate::Found;
 use super::super::origins::{controlled_by_a_repository, is_operator_scope};
 use super::super::paths;
-use super::{files, hex, runs_a_program, saws_own_hook, Environment, HOOK, HOOKS_FOLDER, HOOK_LINK, SETTING};
+use super::{files, hex, runs_a_program, saws_own_hook, Environment, HOOK, HOOKS_FOLDER, HOOK_LINK, PROMISOR, SETTING};
 
 const OWN_SCOPES: [&str; 2] = ["local", "worktree"];
 const HOOKS_KEY: &str = "core.hookspath";
 const NEVER_RUN_SUFFIX: &str = ".sample";
 const WHOLE_PATH_PREFIXES: [&str; 3] = ["/", "~", "%(prefix)/"];
+const PARTIAL_CLONE_KEY: &str = "extensions.partialclone";
+const REMOTE_SECTION: &str = "remote.";
+const ADDRESS_VARIABLE: &str = "url";
+const PROMISOR_VARIABLE: &str = "promisor";
+const FALSE_WORDS: [&str; 5] = ["false", "no", "off", "0", ""];
 
 /// One repository's entries and the value of the `core.hooksPath` git applies, when one does.
 pub(super) struct Read {
@@ -48,6 +53,7 @@ pub(super) fn read(listing: &[u8], hooks_folder: &Path, found: &Found, budget: &
             entries.push(vec![SETTING.into(), setting.scope.clone(), setting.key.clone(), setting.value.clone()]);
         }
     }
+    entries.extend(promisor_entries(&listed));
     let operators_own = hooks_setting.is_some_and(|setting| !setting.repository_controlled && names_a_whole_path(&setting.value));
     let folder: Option<PathBuf> = (!operators_own).then(|| folder_of_the_hooks(hooks_setting, hooks_folder, found));
     if let Some(folder) = &folder {
@@ -100,6 +106,33 @@ fn settings(listing: &[u8], place: &Path, tree: Option<&Path>) -> Vec<Listed> {
         found.push(Listed { scope: scope.into(), repository_controlled, key: key.into(), value: value.into() });
     }
     found
+}
+
+/// List the settings a repository controls that name the remotes it fetches objects it lacks from,
+/// and the address of each.
+fn promisor_entries(listed: &[Listed]) -> Vec<Vec<String>> {
+    let own = || listed.iter().filter(|setting| setting.repository_controlled);
+    let remotes: Vec<String> = own().filter_map(promisor_named).collect();
+    let address_of_one = |setting: &Listed| remote_variable(setting).is_some_and(|(remote, variable)| variable == ADDRESS_VARIABLE && remotes.iter().any(|one| one == remote));
+    own()
+        .filter(|setting| promisor_named(setting).is_some() || address_of_one(setting))
+        .map(|setting| vec![PROMISOR.into(), setting.scope.clone(), setting.key.clone(), setting.value.clone()])
+        .collect()
+}
+
+/// Name the remote a setting makes a repository fetch objects it lacks from: the value of
+/// `extensions.partialClone`, or the remote whose `promisor` is true.
+fn promisor_named(setting: &Listed) -> Option<String> {
+    if setting.key.to_lowercase() == PARTIAL_CLONE_KEY {
+        return Some(setting.value.clone());
+    }
+    let (remote, variable) = remote_variable(setting)?;
+    (variable == PROMISOR_VARIABLE && !FALSE_WORDS.contains(&setting.value.to_lowercase().as_str())).then(|| remote.to_string())
+}
+
+/// Split a `remote.<name>.<variable>` key into the remote's name and the variable.
+fn remote_variable(setting: &Listed) -> Option<(&str, &str)> {
+    setting.key.strip_prefix(REMOTE_SECTION)?.rsplit_once('.')
 }
 
 /// Tell whether a `core.hooksPath` value names a folder by its whole path once git expands it.
