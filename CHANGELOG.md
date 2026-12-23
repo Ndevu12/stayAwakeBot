@@ -137,6 +137,8 @@ reader, not the mechanism or the weakness it closed.
 - The Rust build's `saw scan --history` of a large repository no longer runs the system out of memory when
   your temporary folder is kept in memory: it copies the repository's objects to saw's cache on disk instead,
   and the next scan removes a copy that a stopped scan left there.
+- Every `saw` command on the Rust build, and every git hook it runs in, removes its working folder from your temporary
+  folder when it ends. It leaves the permissions of every other folder as they are.
 - The Rust build's `saw scan --history` no longer changes the timestamps of a repository's object files when
   it stores some objects more than once: it checks that every copy holds the same object and copies the store.
 - The Rust build's history scan now catches a worm payload a merge writes into a file it renames, or
