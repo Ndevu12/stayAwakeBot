@@ -1,4 +1,4 @@
-//! Writes the entries a commit stores into a fix's folder.
+//! Writes the entries a commit stores into a fix's folders.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -14,6 +14,8 @@ use saw_platform::files::path_of_text;
 use saw_platform::os_text::os_text;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+
+use super::fix_folders::{FixFolders, Placing};
 
 /// The mode a link is stored under.
 pub(super) const LINK: &str = "120000";
@@ -70,65 +72,56 @@ pub(super) fn stored_files(stored: &Entries) -> impl Iterator<Item = (&Surrogate
     stored.iter().filter_map(|(path, listed)| listed.first().filter(|(mode, _)| mode != SUBMODULE).map(|(mode, object)| (path, mode.as_str(), object.as_str())))
 }
 
-/// A folder holding the files a commit stores, and the stored names whose file the disk gave to another name.
-pub(super) struct StoredFolder {
-    pub dir: PathBuf,
-    pub not_held: BTreeSet<SurrogateText>,
-}
-
-/// Write the files a commit stores into a new folder: all at once, or one by one when that does not give every file exactly. None when one could not be read or written.
-pub(super) fn folder_of_stored_files(git: &Git, scratch: &Scratch, repo: &Path, stored: &Entries) -> Option<StoredFolder> {
+/// Write the files a commit stores into new folders: all at once, or one by one when that does not give every file exactly. None when one could not be read or written.
+pub(super) fn folders_of_stored_files(git: &Git, scratch: &Scratch, repo: &Path, stored: &Entries) -> Option<FixFolders> {
     if !stored_files(stored).all(|(path, ..)| stays_in_a_checkout(path)) {
         return None;
     }
     [write_all_at_once, write_one_by_one].into_iter().find_map(|write| {
-        let dir = scratch.new_dir("the fix worktree", None).ok()?;
-        let written = make_folders(&dir, stored).and_then(|()| write(git, repo, &dir, stored));
-        if written.is_none() {
-            scratch.release_path(&dir);
+        let mut placing = Placing::new(scratch);
+        match write(git, repo, &mut placing, stored) {
+            Some(()) if !stores_one_name_as_a_file_and_a_folder(placing.held_apart(), stored) => placing.done(),
+            _ => {
+                placing.release();
+                None
+            }
         }
-        written.map(|not_held| StoredFolder { dir, not_held })
     })
 }
 
-fn make_folders(folder: &Path, stored: &Entries) -> Option<()> {
-    stored_files(stored).try_for_each(|(path, ..)| fs::create_dir_all(place_in(folder, path)?.parent()?).ok())
+/// Tell whether a commit made to mislead stores a file under the exact name of a folder above one of these files.
+fn stores_one_name_as_a_file_and_a_folder<'p>(mut paths: impl Iterator<Item = &'p SurrogateText>, stored: &Entries) -> bool {
+    paths.any(|path| {
+        let folders = std::iter::successors(path.view().rsplit_once('/'), |(above, _)| above.rsplit_once('/'));
+        folders.into_iter().any(|(folder, _)| stored.contains_key(&folder.to_text()))
+    })
 }
 
-/// Write each stored file in path order, with one git process each. Where the disk holds two names as one file, the last is kept and the others are given.
-fn write_one_by_one(git: &Git, repo: &Path, folder: &Path, stored: &Entries) -> Option<BTreeSet<SurrogateText>> {
-    let (mut written, mut not_held): (Vec<&SurrogateText>, BTreeSet<SurrogateText>) = Default::default();
-    for (path, mode, object) in stored_files(stored) {
-        let at = place_in(folder, path)?;
-        if fs::symlink_metadata(&at).is_ok() {
-            fs::remove_file(&at).ok()?;
-            let gone = |name: &SurrogateText| place_in(folder, name).is_some_and(|place| fs::symlink_metadata(place).is_err());
-            not_held.extend(written.iter().filter(|name| gone(name)).map(|name| (*name).clone()));
-        }
-        write_entry(&at, &blob(git, repo, object)?, mode).ok()?;
-        written.push(path);
-    }
-    Some(not_held)
+/// Write each stored file in path order, with one git process each.
+fn write_one_by_one(git: &Git, repo: &Path, placing: &mut Placing<'_>, stored: &Entries) -> Option<()> {
+    stored_files(stored).try_for_each(|(path, mode, object)| {
+        let bytes = blob(git, repo, object)?;
+        placing.place(path, &|at| write_entry(at, &bytes, mode)).map(|_| ())
+    })
 }
 
-/// Write every stored file with one git process for the links and one for the rest. None when a path is taken or a blob does not come as its id names it.
-fn write_all_at_once(git: &Git, repo: &Path, folder: &Path, stored: &Entries) -> Option<BTreeSet<SurrogateText>> {
+/// Write every stored file with one git process for the links and one for the rest. None when a blob does not come as its id names it.
+fn write_all_at_once(git: &Git, repo: &Path, placing: &mut Placing<'_>, stored: &Entries) -> Option<()> {
     let (mut targets, mut files): (BTreeMap<&str, Vec<u8>>, BTreeMap<&str, Vec<(PathBuf, &str)>>) = Default::default();
     let links = stored_files(stored).filter(|(_, mode, _)| made_as_a_link(mode)).map(|(.., object)| object).collect();
     read_each(git, repo, &links, (LONGEST_LINK_BYTES, MOST_LINK_BYTES), &mut |object, target| targets.insert(*links.get(object)?, target.to_vec()).map_or(Some(()), |_| None))?;
     for (path, mode, object) in stored_files(stored) {
-        let at = place_in(folder, path)?;
         if made_as_a_link(mode) {
-            write_entry(&at, targets.get(object)?, mode).ok()?;
+            let target = targets.get(object)?;
+            placing.place(path, &|at| write_entry(at, target, mode))?;
         } else {
-            fs::File::create_new(&at).ok()?;
+            let at = placing.place(path, &|at| fs::File::create_new(at).map(drop))?;
             files.entry(object).or_default().push((at, mode));
         }
     }
     read_each(git, repo, &files.keys().copied().collect(), (u64::MAX, u64::MAX), &mut |object, content| {
         files.get(object)?.iter().try_for_each(|(at, mode)| write_entry(at, content, mode).ok())
-    })?;
-    Some(BTreeSet::new())
+    })
 }
 
 /// Hand each blob to a visitor from one git process. None when one is missing, over the limits or does not have the content its id names, or the visitor gives none.

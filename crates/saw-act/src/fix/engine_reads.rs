@@ -30,9 +30,17 @@ pub struct FolderScan {
     pub merges_left_unchecked: String,
     /// The names of the folders the operator's `exclude_dirs` kept out of the scan.
     pub left_out: Vec<String>,
+    /// The files whose place on disk another file has: a finding there is not in the file the disk shows.
+    pub hidden_on_disk: Vec<SurrogateText>,
 }
 
 impl FolderScan {
+    /// The findings in the files the disk shows, the only ones a change on disk may act on.
+    pub fn shown_on_disk(self) -> Vec<Finding> {
+        let hidden = self.hidden_on_disk;
+        self.findings.into_iter().filter(|finding| !hidden.contains(&finding.path)).collect()
+    }
+
     /// Tell whether the scan left a gap besides the merges it did not check.
     pub fn error_besides_unchecked_merges(&self) -> bool {
         self.error.as_deref().is_some_and(|gaps| gaps.split("; ").any(|gap| gap != self.merges_left_unchecked))
@@ -89,6 +97,7 @@ impl From<&Judgement> for FolderScan {
             error: judged.error(),
             merges_left_unchecked: judged.merges_left_unchecked().unwrap_or_default().to_string(),
             left_out: judged.coverage().left_out.clone(),
+            hidden_on_disk: judged.hidden_on_disk().to_vec(),
         }
     }
 }
@@ -100,7 +109,7 @@ impl CheckoutScan for EngineReads<'_> {
             None => self.folder(repo, &display),
             Some(folder) => self.folder_whole(repo, folder, &display),
         };
-        CheckoutRead { unread: scanned.error_besides_unchecked_merges(), findings: scanned.findings }
+        CheckoutRead { unread: scanned.error_besides_unchecked_merges(), findings: scanned.shown_on_disk() }
     }
 }
 

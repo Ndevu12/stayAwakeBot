@@ -1,9 +1,10 @@
-//! Lists the index entries that differ between what a commit stores and what a fix's folder holds now.
+//! Lists the index entries that differ between what a commit stores and what a fix's folders hold now.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+use saw_engine::planner::HeldApart;
 use saw_git::Git;
 use saw_git::history::object_hash::names_blob;
 use saw_git::working_tree::listed_entries::{Entries, path_key};
@@ -14,13 +15,14 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
 
 use super::checkout_files::{LINK, made_as_a_link, place_in, stored_files, stored_name};
+use super::fix_folders::FixFolders;
 use crate::remediation::changes::ROLLBACK_DIR;
 
-/// List the index entries that turn what a commit stores into what the folder holds, a name it does not hold left as stored. None when a file could not be read or stored.
-pub(super) fn changed_entries(git: &Git, repo: &Path, folder: &Path, not_held: &BTreeSet<SurrogateText>, stored: &Entries) -> Option<Vec<Vec<u8>>> {
+/// List the index entries that turn what a commit stores into what the folders hold. None when a file could not be read or stored.
+pub(super) fn changed_entries(git: &Git, repo: &Path, folders: &FixFolders, stored: &Entries) -> Option<Vec<Vec<u8>>> {
     let mut changed = Vec::new();
-    for (path, mode, object) in stored_files(stored).filter(|(path, ..)| !not_held.contains(*path)) {
-        let at = place_in(folder, path)?;
+    for (path, mode, object) in stored_files(stored) {
+        let at = place_in(&folders.holding(path).dir, path)?;
         if fs::symlink_metadata(&at).is_err() {
             changed.push(index_entry("0", &"0".repeat(object.len()), path)?);
             continue;
@@ -33,15 +35,35 @@ pub(super) fn changed_entries(git: &Git, repo: &Path, folder: &Path, not_held: &
     }
     let key = path_key(git, repo);
     let known: BTreeSet<SurrogateText> = stored.keys().map(&key).collect();
-    let mut present = Vec::new();
-    names_below(folder, folder, &mut present);
-    let new: Vec<&SurrogateText> = present.iter().filter(|path| !known.contains(&key(path)) && !spells_a_stored_name(folder, path, &present, stored)).collect();
-    for path in new {
-        let held = Held::read(&place_in(folder, path)?)?;
-        let object = store_blob(git, repo, held.bytes)?;
-        changed.push(index_entry(held.mode, &object, path)?);
+    for folder in folders.all().map(|folder| folder.dir.as_path()) {
+        let mut present = Vec::new();
+        names_below(folder, folder, &mut present);
+        let new: Vec<&SurrogateText> = present.iter().filter(|path| !known.contains(&key(path)) && !spells_a_stored_name(folder, path, &present, stored)).collect();
+        for path in new {
+            let held = Held::read(&place_in(folder, path)?)?;
+            let object = store_blob(git, repo, held.bytes)?;
+            changed.push(index_entry(held.mode, &object, path)?);
+        }
     }
     Some(changed)
+}
+
+/// Give each stored file the first folder cannot hold as it is now, one taken out left out, and one git could not store again as it was.
+pub(super) fn files_held_apart(git: &Git, repo: &Path, folders: &FixFolders, stored: &Entries) -> Vec<HeldApart> {
+    let apart: BTreeSet<&SurrogateText> = folders.held_apart().collect();
+    let now = |path: &SurrogateText, mode: &str, object: &str| {
+        let held = Held::read(&place_in(&folders.holding(path).dir, path)?)?;
+        let object = if names_blob(object, &held.bytes) { object.to_string() } else { store_blob(git, repo, held.bytes.clone())? };
+        Some((held.mode_in_place_of(mode).to_string(), object))
+    };
+    let taken_out = |path: &SurrogateText| place_in(&folders.holding(path).dir, path).is_some_and(|at| fs::symlink_metadata(at).is_err());
+    stored_files(stored)
+        .filter(|(path, ..)| apart.contains(path) && !taken_out(path))
+        .map(|(path, mode, object)| {
+            let (mode, object) = now(path, mode, object).unwrap_or_else(|| (mode.to_string(), object.to_string()));
+            HeldApart { path: path.clone(), mode, object }
+        })
+        .collect()
 }
 
 /// Tell whether a file in the folder is a stored one the disk lists in other letters.

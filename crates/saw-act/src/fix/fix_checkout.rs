@@ -1,31 +1,30 @@
-//! The fix's own copy of its base: the base's files in a folder of saw's, the branch set to the base, and each commit landed on that branch.
+//! The fix's own copy of its base: the base's files in folders of saw's, the branch set to the base, and each commit landed on that branch.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_engine::planner::PlannedTarget;
+use saw_engine::planner::{HeldApart, PlannedTarget};
 use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::commit_named;
-use saw_git::working_tree::listed_entries::{git_dir, tree_entries};
+use saw_git::working_tree::listed_entries::{Entries, git_dir, tree_entries};
 use saw_git::governed::signing::commit_signing;
 use saw_git::working_tree::saved_branch::{PrivateIndex, commit_tree, create_branch, move_branch, signed_commit_tree};
 use saw_platform::sandbox::scratch::Scratch;
-use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::changed_files::changed_entries;
-use super::checkout_files::{StoredFolder, folder_of_stored_files};
+use super::changed_files::{changed_entries, files_held_apart};
+use super::checkout_files::folders_of_stored_files;
+use super::fix_folders::FixFolders;
 
 /// The name and email the fix commits carry.
 pub const FIX_AUTHOR: (&str, &str) = ("StayAwakeBot Security", "security-bot@stayawake.local");
 
-/// The base's files in a folder of saw's, and the branch each fix commit lands on.
+/// The base's files in folders of saw's, and the branch each fix commit lands on.
 pub struct FixCheckout<'a> {
     git: &'a Git,
     repo: PathBuf,
-    pub dir: PathBuf,
-    not_held: BTreeSet<SurrogateText>,
+    folders: FixFolders,
+    stored: Entries,
     pub branch: String,
     tip: String,
     index_file: PathBuf,
@@ -54,26 +53,35 @@ pub fn branch_checked_out(git: &Git, repo: &Path, branch: &str) -> Option<bool> 
 }
 
 impl<'a> FixCheckout<'a> {
-    /// Write the base's files into a new folder and set the branch to the base, or say why not.
+    /// Write the base's files into new folders and set the branch to the base, or say why not.
     pub fn open(git: &'a Git, scratch: &Scratch, repo: &Path, branch: &str, baseref: &str) -> Option<FixCheckout<'a>> {
         if branch_checked_out(git, repo, branch) != Some(false) {
             return None;
         }
         let base = commit_named(&GitRepo::new(repo, git, None), baseref);
         let entries = tree_entries(git, repo, &base)?;
-        let StoredFolder { dir, not_held } = folder_of_stored_files(git, scratch, repo, &entries)?;
+        let folders = folders_of_stored_files(git, scratch, repo, &entries)?;
         let index_file = scratch.new_dir("the fix index", None).ok()?.join("index");
-        create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), dir, not_held, branch: branch.to_string(), tip: base, index_file, signed: true })
+        create_branch(git, repo, branch, &base).then_some(FixCheckout { git, repo: repo.to_path_buf(), folders, stored: entries, branch: branch.to_string(), tip: base, index_file, signed: true })
     }
 
     /// The copy planned as its repository on the fix branch, its history, settings and kept copies read from the repository.
     pub fn planned(&self) -> PlannedTarget {
-        PlannedTarget::fix_copy(self.dir.clone(), self.repo.clone(), self.fix_branch())
+        PlannedTarget::fix_copy(self.folders.first().dir.clone(), self.repo.clone(), self.fix_branch()).with_files_held_apart(self.files_held_apart())
     }
 
     /// Plan the copy to stand for the pushed fix branch, judged by the copy's own git settings and hooks.
     pub fn planned_as_pushed(&self) -> PlannedTarget {
-        PlannedTarget::branch_copy(self.dir.clone(), self.repo.clone(), self.fix_branch())
+        PlannedTarget::branch_copy(self.folders.first().dir.clone(), self.repo.clone(), self.fix_branch()).with_files_held_apart(self.files_held_apart())
+    }
+
+    fn files_held_apart(&self) -> Vec<HeldApart> {
+        files_held_apart(self.git, &self.repo, &self.folders, &self.stored)
+    }
+
+    /// The folders the base's files are in.
+    pub fn folders(&self) -> &FixFolders {
+        &self.folders
     }
 
     fn fix_branch(&self) -> String {
@@ -85,10 +93,10 @@ impl<'a> FixCheckout<'a> {
         &self.tip
     }
 
-    /// Commit what changed in the folder onto the branch, telling whether a commit landed: none does when nothing changed.
+    /// Commit what changed in the folders onto the branch, telling whether a commit landed: none does when nothing changed.
     pub fn commit(&mut self, message: &str) -> bool {
         let Some(stored) = tree_entries(self.git, &self.repo, &self.tip) else { return false };
-        let Some(changed) = changed_entries(self.git, &self.repo, &self.dir, &self.not_held, &stored) else { return false };
+        let Some(changed) = changed_entries(self.git, &self.repo, &self.folders, &stored) else { return false };
         let index = PrivateIndex::new(self.git, &self.repo, &self.index_file);
         let mut feed = changed.join(&0u8);
         feed.push(0);
@@ -123,8 +131,8 @@ impl<'a> FixCheckout<'a> {
         commit_tree(self.git, &self.repo, tree, &self.tip, message, FIX_AUTHOR).ok()
     }
 
-    /// Delete the folder, leaving the branch.
+    /// Delete the folders, leaving the branch.
     pub fn remove(&self) {
-        let _ = fs::remove_dir_all(&self.dir);
+        self.folders.remove();
     }
 }

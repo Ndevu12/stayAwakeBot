@@ -2,6 +2,7 @@
 //! it.
 
 mod finishing;
+mod held_in_git;
 mod links;
 mod target;
 
@@ -24,8 +25,10 @@ use saw_platform::sandbox::scratch::Scratch;
 use crate::examiner::folder::{Folder, GapsMark};
 use crate::examiner::history_notes::HistoryNotes;
 use crate::examiner::stored_tree::StoredTree;
-use crate::planner::SettingsOf;
+use crate::planner::{HeldApart, SettingsOf};
 use crate::policy::ScanOptions;
+
+pub use held_in_git::HeldInGit;
 
 /// The git a local target asks about its repository.
 #[derive(Clone, Copy)]
@@ -58,6 +61,8 @@ pub struct LocalTarget<'a> {
     deadline: Deadline,
     merge_scope: Option<Vec<String>>,
     history_at: Option<RepositoryAt>,
+    held_apart: Vec<HeldApart>,
+    held_in_git: OnceCell<HeldInGit<'a>>,
 }
 
 /// The repository whose history a target's examination reads, and the revision it is read at.
@@ -109,6 +114,8 @@ impl<'a> LocalTarget<'a> {
             deadline: Deadline::none(),
             merge_scope: None,
             history_at: None,
+            held_apart: Vec::new(),
+            held_in_git: OnceCell::new(),
         }
     }
 
@@ -117,7 +124,7 @@ impl<'a> LocalTarget<'a> {
     pub fn unnarrowed(&self) -> LocalTarget<'a> {
         let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
-        let whole = LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), ..whole };
+        let whole = LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), ..whole };
         match &self.history_at {
             Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of),
             None => whole,

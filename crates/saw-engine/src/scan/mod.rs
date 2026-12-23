@@ -8,6 +8,7 @@ mod committed_files;
 mod concurrent;
 mod content_confirms;
 mod disclosures;
+mod spelled_twice;
 mod git_not_run;
 mod history;
 mod payload_versions;
@@ -34,7 +35,8 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 pub use batches::{PATHS_PER_BATCH, batches};
 pub use content_confirms::{ContentVerdict, WrittenAs};
-pub use disclosures::{anchored_segments, notes_for, unsure_reason};
+use spelled_twice::told_once;
+pub use disclosures::{anchored_segments, not_read_from_git, notes_for, read_from_git, unsure_reason};
 pub use payload_versions::VersionBatch;
 pub use progress::{ScanProgress, TargetWork, Unheard};
 pub use pushed_versions::{BatchScan, PushedVersion};
@@ -102,6 +104,7 @@ impl LocalScan<'_> {
         if let Some(on_disk) = &on_disk {
             evidence = with_the_files_on_disk(evidence, examine(on_disk, self.matchers, &chosen));
         }
+        told_once(&mut evidence, target.held_in_git().respelled());
         evidence.narrowed_to = planned.narrowed_to();
         evidence.changes_since = planned.changes_since.as_ref().map(|since| since.commit.clone());
         let recorded: BTreeSet<String> = evidence.read_errors.iter().cloned().collect();
@@ -141,6 +144,9 @@ impl LocalScan<'_> {
         }
         let left_out: BTreeSet<String> = readings.iter().flat_map(|read| read.folder().gaps().left_out()).collect();
         judged.add_notes(notes_for(planned, &left_out));
+        judged.add_unread(not_read_from_git(target.held_in_git()));
+        judged.add_notes(read_from_git(target.held_in_git()));
+        judged.keep_hidden_on_disk(target.held_in_git().names().iter().map(|name| name.exact().clone()));
         judged.left_out_by_name(left_out);
         judged
     }
@@ -165,7 +171,7 @@ impl LocalScan<'_> {
             target = target.without_git_settings();
         }
         if let Some(stands_for) = &planned.stands_for {
-            target = target.reading_history_of(stands_for.repository.clone(), stands_for.revision.clone(), stands_for.settings_of);
+            target = target.reading_history_of(stands_for.repository.clone(), stands_for.revision.clone(), stands_for.settings_of).with_files_held_apart(planned.held_apart.clone());
         }
         match (self.git, reading) {
             (Some(access), Reading::StoredTree | Reading::StoredTreeAndDisk) => {

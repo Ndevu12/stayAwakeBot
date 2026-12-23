@@ -62,10 +62,10 @@ pub fn act_on(parts: &FixParts<'_>, mut opened: OpenedFix<'_>, scan: FolderScan)
 }
 
 fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &str, baseref: &str, scan: FolderScan) -> Result<BuiltFix, Stopped> {
-    let (git, root) = (parts.git, wt.dir.clone());
+    let (git, folders) = (parts.git, wt.folders().clone());
+    let root = folders.first().dir.clone();
     let display = repo.display().to_string();
     let findings = scan.findings.clone();
-    let rollback = parts.scratch.new_dir("rollback", None).map_err(|_| Stopped::new(BaseState::Aborted, "could not create worktree", base))?;
     let confirmed_base = findings.iter().any(removable);
     let remove_lockfiles = !lockfile_stays(parts.environment);
     let choose = |found: &[Finding]| parts.chooser.choose(found, &root, parts.resolver);
@@ -83,9 +83,9 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     if confirmed_base && !scan.error_besides_unchecked_merges() {
         lockfiles.extend(checkout.report.as_ref().map(|report| report.removed_lockfiles.clone()).unwrap_or_default());
         if remove_lockfiles {
-            lockfiles.extend(remove_lockfiles_of(&root, parts.keep).unwrap_or_default());
+            lockfiles.extend(folders.all().flat_map(|folder| remove_lockfiles_of(&folder.dir, parts.keep).unwrap_or_default()));
         }
-        applied.extend(lockfiles.iter().filter_map(|path| stored_name(&root, path)).map(|path| Applied::new("remove", &path, "")));
+        applied.extend(lockfiles.iter().filter_map(|path| folders.all().find_map(|folder| stored_name(&folder.dir, path))).map(|path| Applied::new("remove", &path, "")));
     }
     let arrivals = arrivals_beside(&ArrivalsAt { git, repo, baseref, fix_branch: &wt.branch, environment: parts.environment, resolver: parts.resolver }, &checkout.cleared, &findings, &stored);
     let mut removed: Vec<SurrogateText> = checkout.cleared.clone();
@@ -99,21 +99,28 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
     let mut manual_reviews: BTreeMap<SurrogateText, Manual> = BTreeMap::new();
     let mut computed = Vec::new();
     if !scan.error_besides_unchecked_merges() {
-        let applying = Applying { root: &root, rollback: Some(&rollback), gitignore_markers: parts.markers, condemned: None };
-        let manifests = manifest_changes(&root, &findings, &chosen);
-        applied.extend(manifests.iter().map(|path| Applied::new("update", path, "removed a known-malicious dependency")));
-        let done = applying.apply(&plan(&findings), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
-        applied.extend(done.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
-        let (taken_out, not_taken) = take_out_arrivals(&TakingOut { git, repo, tip: wt.tip(), root: &root }, &seen.arrivals.take_out, &rollback).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
-        applied.extend(taken_out);
-        seen.arrivals.unread.extend(not_taken);
-        let suggested = recover(parts, &Recovering { repo, baseref, root: &root, rollback: &rollback }, &findings, &mut applied, &mut manual_reviews);
+        for (folder, findings) in folders.with_their(&findings, |finding| &finding.path) {
+            let applying = Applying { root: &folder.dir, rollback: Some(&folder.rollback), gitignore_markers: parts.markers, condemned: None };
+            let manifests = manifest_changes(&folder.dir, &findings, &chosen);
+            applied.extend(manifests.iter().map(|path| Applied::new("update", path, "removed a known-malicious dependency")));
+            let done = applying.apply(&plan(&findings), &mut |_, _| {}).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
+            applied.extend(done.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
+        }
+        let chosen_out = seen.arrivals.take_out.clone();
+        for (folder, chosen_out) in folders.with_their(&chosen_out, |(path, ..)| path) {
+            let (taken_out, not_taken) = take_out_arrivals(&TakingOut { git, repo, tip: wt.tip(), root: &folder.dir }, &chosen_out, &folder.rollback).map_err(|_| stopped("ABORTED — could not apply the fix", &seen))?;
+            applied.extend(taken_out);
+            seen.arrivals.unread.extend(not_taken);
+        }
+        let suggested = recover(parts, &Recovering { repo, baseref, folders: &folders }, &findings, &mut applied, &mut manual_reviews);
         let rescan = parts.reads.planned(&wt.planned(), &display);
         if !rescan.error_besides_unchecked_merges() {
             let auto: Vec<Finding> = rescan.confirmed().into_iter().filter(is_auto_fixable).collect();
             if !auto.is_empty() {
-                let residual = remove_residual(&root, &auto, &rollback).unwrap_or_default();
-                applied.extend(residual.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
+                for (folder, auto) in folders.with_their(&auto, |finding| &finding.path) {
+                    let residual = remove_residual(&folder.dir, &auto, &folder.rollback).unwrap_or_default();
+                    applied.extend(residual.iter().map(|change| Applied::new(change.action.name(), &change.path, &change.detail)));
+                }
             }
         }
         if !applied.is_empty() {
@@ -123,7 +130,8 @@ fn build_in(parts: &FixParts<'_>, repo: &Path, wt: &mut FixCheckout<'_>, base: &
             }
         }
         for disp in suggested {
-            if apply_suggested(&root, &disp, &rollback, parts.fingerprints).unwrap_or(false) {
+            let folder = folders.holding(&disp.path);
+            if apply_suggested(&folder.dir, &disp, &folder.rollback, parts.fingerprints).unwrap_or(false) {
                 computed.push(disp);
             } else {
                 let text = "A computed payload strip could not be re-proved against the file on disk — review and remove the payload manually.";

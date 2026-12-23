@@ -4,7 +4,7 @@
 mod support;
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
@@ -57,17 +57,17 @@ impl Place {
 
     /// Open the fix's folder, hand its files to a check, then change one and give the paths its commit changes.
     fn paths_committed(&self, changed: &str, check: impl Fn(&dyn Fn(&str) -> String)) -> String {
-        self.committed_after(|folder| {
-            check(&|path| std::fs::read_to_string(folder.join(path)).unwrap());
-            std::fs::write(folder.join(changed), "cleaned\n").unwrap();
+        self.committed_after(|place_of| {
+            check(&|path| std::fs::read_to_string(place_of(path)).unwrap());
+            std::fs::write(place_of(changed), "cleaned\n").unwrap();
         })
     }
 
-    /// Open the fix's folder, act on it and give the paths its commit changes.
-    fn committed_after(&self, act: impl Fn(&Path)) -> String {
+    /// Open the fix's folders, act on them through each file's place and give the paths the commit changes.
+    fn committed_after(&self, act: impl Fn(&dyn Fn(&str) -> PathBuf)) -> String {
         let scratch = Scratch::new(self.isolated.folder("scratch").unwrap(), self.isolated.folder("scratch/kept").unwrap());
         let mut fix = FixCheckout::open(&self.git, &scratch, &self.repo, BRANCH, "main").unwrap();
-        act(&fix.dir);
+        act(&|path| fix.folders().holding(&path.into()).dir.join(path));
         assert!(fix.commit("clean"));
         self.run(&["diff", "--name-only", "main", BRANCH])
     }
@@ -95,10 +95,10 @@ fn a_fix_opens_its_folder_when_an_object_names_a_size_no_file_has() {
 fn of_two_names_one_disk_may_hold_as_one_only_the_changed_one_is_committed() {
     let larger = "filler ".repeat(900);
     let place = Place::storing("fix-names-alike", &[("Config.mjs", &larger), ("config.mjs", STORED)]);
-    let committed = place.paths_committed("config.mjs", |read| assert_eq!(read("config.mjs"), STORED));
+    let committed = place.paths_committed("config.mjs", |read| assert_eq!([read("Config.mjs"), read("config.mjs")], [larger.as_str(), STORED]));
     assert_eq!(committed, "config.mjs");
     let removed = Place::storing("fix-names-alike-removed", &[("Config.mjs", &larger), ("config.mjs", STORED)]);
-    assert_eq!(removed.committed_after(|folder| std::fs::remove_file(folder.join("config.mjs")).unwrap()), "config.mjs");
+    assert_eq!(removed.committed_after(|place_of| std::fs::remove_file(place_of("config.mjs")).unwrap()), "config.mjs");
 }
 
 #[test]
@@ -113,4 +113,20 @@ fn files_alike_are_each_written_and_only_the_changed_one_is_committed() {
     let place = Place::storing("fix-files-alike", &[("a.txt", STORED), ("b.txt", STORED), ("c.txt", ""), ("d.txt", OTHER)]);
     let committed = place.paths_committed("b.txt", |read| assert_eq!([read("a.txt"), read("b.txt"), read("c.txt"), read("d.txt")], [STORED, STORED, "", OTHER]));
     assert_eq!(committed, "b.txt");
+}
+
+#[test]
+fn names_one_disk_may_hold_as_one_are_each_held_and_removed_under_their_own() {
+    let files = [("Docs/a.txt", "one\n"), ("Docs/n.txt", "two\n"), ("README.md", STORED), ("Readme.md", OTHER), ("docs/a.txt", "three\n"), ("readme.md", "four\n"), ("side", "a file\n"), ("Side/x.txt", "five\n")];
+    let place = Place::storing("fix-names-three", &files);
+    for (gone, _) in files {
+        let committed = place.committed_after(|place_of| {
+            for (path, content) in files {
+                assert_eq!(std::fs::read_to_string(place_of(path)).unwrap(), content, "{path}");
+            }
+            std::fs::remove_file(place_of(gone)).unwrap();
+        });
+        assert_eq!(committed, gone);
+        place.run(&["update-ref", "-d", &format!("refs/heads/{BRANCH}")]);
+    }
 }
