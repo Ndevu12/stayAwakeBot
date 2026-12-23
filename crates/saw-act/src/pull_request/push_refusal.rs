@@ -52,10 +52,10 @@ pub fn classify_push_stderr(stderr: &str) -> PushFailure {
         "workflow_scope"
     } else if low.contains("signed") && low.contains("commit") {
         "signed_commits"
-    } else if any(&low, &["authentication failed", "invalid username", "403"]) {
+    } else if any(&low, &["authentication failed", "invalid username", "read username for", "403"]) {
         if low.contains("workflow") {
             "workflow_scope"
-        } else if any(&low, &["authentication failed", "invalid username"]) {
+        } else if any(&low, &["authentication failed", "invalid username", "read username for"]) {
             "auth"
         } else {
             "forbidden"
