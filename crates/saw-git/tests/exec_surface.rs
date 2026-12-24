@@ -77,6 +77,16 @@ fn a_repository_lists_its_commands_its_hooks_and_its_includes() {
     assert_eq!(surface.git_dirs, [dot_git.clone()]);
 }
 
+#[test]
+fn a_repository_read_with_no_git_installed_says_that_git_is_missing() {
+    let isolated = Isolated::new("exec-surface-no-git").unwrap();
+    let git = git_in(&isolated);
+    let repo = isolated.folder("repo").unwrap();
+    init(&git, &repo);
+    let surface = read_exec_surface(&Git { program: None, ..git }, None, &repo).unwrap();
+    assert!(surface.unexamined.iter().any(|gap| gap.ends_with("config: git is not installed")), "{:?}", surface.unexamined);
+}
+
 /// Name a path inside a folder by the bytes of its name.
 fn named(folder: &Path, name: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt;
