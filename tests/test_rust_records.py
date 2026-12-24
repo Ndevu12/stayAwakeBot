@@ -17,6 +17,9 @@ from tests.support.records_sandbox import RecordsSandbox
 
 git_run = importlib.import_module("stayawake.lib.git.run")
 
+_NO_GIT_ON_MAIN = "saw: no git was found on PATH apart from a git stand-in, so saw ran no git command."
+_NO_GIT_ON_RUST = ("saw: no git was found on PATH, so saw ran no git command. "
+                   "Install git, then run this again; a git stand-in does not count.")
 CACHES = {"outside": ("cache", "push-record/a.json"), "inside": ("repo/cache", "push-record/a.json"),
           "not-made": ("not/made/cache", "a.json"), "linked-into": ("outside/into", "a.json"),
           "record-folder-linked": ("linked-cache", "push-record/a.json"),
@@ -111,10 +114,9 @@ class RecordsAreKeptAsMainKeepsThem(RecordsSandbox):
                 rust = self._probe({"op": "operations", "path": str(rust_root / cache / "saw" / record),
                                     "inherited": {**inherited, "XDG_CACHE_HOME": str(rust_root / cache)}})
                 self.assertEqual(rust["steps"], main)
-                self.assertEqual(" ".join(" ".join(rust["said"]).split()), said)
+                self.assertEqual(" ".join(" ".join(rust["said"]).split()).replace(_NO_GIT_ON_RUST, _NO_GIT_ON_MAIN), said)
                 refused = any(not_kept for _, not_kept in main[1:])
-                no_git_said = "saw: no git was found on PATH apart from a git stand-in, so saw ran no git command."
-                self.assertEqual(said, " ".join(([no_git_said] if name == "no-git" else []) + [records.NOT_KEPT])
+                self.assertEqual(said, " ".join(([_NO_GIT_ON_MAIN] if name == "no-git" else []) + [records.NOT_KEPT])
                                  if refused else "")
         self.assertEqual(self._tree(rust_root), self._tree(main_root))
         self.assertIn(("cache/saw/push-record/a.json", "file", "written by saw", 0o600), self._tree(main_root))

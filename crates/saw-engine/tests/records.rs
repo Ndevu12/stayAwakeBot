@@ -143,12 +143,12 @@ fn whether_records_are_kept_is_asked_anew_each_time() {
 }
 
 #[test]
-fn when_git_cannot_answer_not_kept_carries_the_sentence_main_says_about_git() {
+fn when_git_cannot_answer_not_kept_carries_the_sentence_about_git() {
     let places = RecordPlaces::new("no-git", "cache");
     let git = Git { program: None, ..places.git.clone() };
     let records = Records::new(&places.folder, &git);
     let record = records.path(&["a.json"]);
-    let said = "saw: no git was found on PATH apart from a git stand-in, so saw ran no git command.";
+    let said = "saw: no git was found on PATH, so saw ran no git command. Install git, then run this again; a git stand-in does not count.";
     let not_kept = NotKept { git_notice: Some(Notice { sentence: said.into(), once_per_run: true }) };
     assert_eq!(records.kept(), Err(not_kept.clone()));
     assert_eq!(records.read_back(&record, 64, AtALink::Refuse), Err(not_kept.clone()));

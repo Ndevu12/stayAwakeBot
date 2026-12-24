@@ -207,12 +207,12 @@ fn the_question_is_asked_within_the_pass_it_is_given() {
 }
 
 #[test]
-fn git_missing_or_refused_carries_the_sentence_main_says() {
+fn git_missing_or_refused_carries_a_sentence_for_the_operator() {
     let places = Places::new("notices");
     let plain = places.folder("plain");
     let missing = placement_of(&Git { program: None, ..places.git.clone() }, None, &plain);
     let Placement::Unanswered(error) = missing else { panic!("{missing:?}") };
-    let said = "saw: no git was found on PATH apart from a git stand-in, so saw ran no git command.";
+    let said = "saw: no git was found on PATH, so saw ran no git command. Install git, then run this again; a git stand-in does not count.";
     assert_eq!(error.notice(), Some(Notice { sentence: said.into(), once_per_run: true }));
     let failing = placement_of(&places.with_git("echo 'fatal: something else' >&2; exit 1"), None, &plain);
     assert!(matches!(&failing, Placement::Unanswered(GitError::Failed(_))));
