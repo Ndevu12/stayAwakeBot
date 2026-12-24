@@ -49,6 +49,7 @@ pub struct LocalTarget<'a> {
     stored: Option<StoredTree<'a>>,
     options: ScanOptions,
     names_one_file: bool,
+    reads_named_files_only: bool,
     is_repo: bool,
     git: Option<GitAccess<'a>>,
     history: Option<GitHistory<'a>>,
@@ -104,6 +105,7 @@ impl<'a> LocalTarget<'a> {
             stored: None,
             options: options.clone(),
             names_one_file: false,
+            reads_named_files_only: false,
             is_repo: true,
             git,
             history,
@@ -124,9 +126,9 @@ impl<'a> LocalTarget<'a> {
     /// Return the target read in full: the same folder without the files it was narrowed to,
     /// recording where this one records, or the named file for a target naming one. Returns it.
     pub fn unnarrowed(&self) -> LocalTarget<'a> {
-        let folder = if self.names_one_file { self.folder.clone() } else { self.folder.unnarrowed() };
+        let folder = if self.names_one_file || self.reads_named_files_only { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
-        let whole = LocalTarget { names_one_file: self.names_one_file, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, ..whole };
+        let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, ..whole };
         match &self.history_at {
             Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of),
             None => whole,
@@ -189,6 +191,11 @@ impl<'a> LocalTarget<'a> {
     /// Mark the target as naming one file, the one its folder is narrowed to. Returns it.
     pub fn naming_one_file(self) -> LocalTarget<'a> {
         LocalTarget { names_one_file: true, ..self }
+    }
+
+    /// Keep every check to the files its folder is narrowed to, whatever else the folder holds.
+    pub fn reading_named_files_only(self) -> LocalTarget<'a> {
+        LocalTarget { reads_named_files_only: true, ..self }
     }
 
     /// Read the files the target's repository holds at HEAD in place of the files on disk. Takes the
