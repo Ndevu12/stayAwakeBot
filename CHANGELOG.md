@@ -113,6 +113,8 @@ reader, not the mechanism or the weakness it closed.
 
 ### Fixed
 - On the Rust build, a checkout or pull whose scan runs out of time warns you once, after one wait. You waited and were warned twice.
+- On the Rust build, saw's git stand-in runs the real git also when the stand-in was copied under the name `git`, as on
+  Windows. Such a copy started itself without end.
 - `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
   repositories, where it said clean without reading them. A run with no folder named still scans every repository under
   your home folder.
