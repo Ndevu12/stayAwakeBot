@@ -2,6 +2,7 @@
 //! report; none works them out again.
 
 pub mod alerts;
+mod allowlist;
 mod branches;
 pub mod delivery;
 pub mod dependency_block;

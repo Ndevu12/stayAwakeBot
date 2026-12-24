@@ -54,7 +54,7 @@ pub struct Delivery<'a> {
 /// Tell whether the terminal report leaves its detail to the full report. Takes the report and whether
 /// the JSON document is printed. Returns the answer.
 pub fn spills(report: &ScanReport, json: bool) -> bool {
-    let detail: usize = report.results.iter().map(|result| result.findings.len() + result.advisories.len()).sum();
+    let detail: usize = report.results.iter().map(|result| result.findings.len() + result.advisories.len() + result.accepted.len()).sum();
     !json && (report.results.len() > LARGE_FLEET || detail > MANY_FINDINGS)
 }
 

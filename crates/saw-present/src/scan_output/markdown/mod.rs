@@ -11,6 +11,7 @@ use saw_ui::icons::{self, META};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{code, table_cell};
 
+use super::allowlist::unused_rules;
 use super::host_note::host_note;
 use super::notes::{coverage_notes, stored_payloads};
 use super::order::report_order;
@@ -42,11 +43,15 @@ pub fn render_markdown(report: &ScanReport, words: &SignatureWords) -> String {
     out.extend(ordered.iter().map(|result| table_row(result)));
     out.extend(findings::found(&document, &ordered, words));
     out.extend(findings::advised(&ordered, words));
+    out.extend(findings::accepted(&document, &ordered, words));
     let stored = stored_payloads(&document);
     if !stored.is_empty() {
         out.extend(["## Stored in history".to_string(), String::new()]);
         out.extend(stored.iter().map(|text| format!("- {}", code(&text.as_str().into(), FIELD_LIMIT))));
         out.push(String::new());
+    }
+    if let Some(unused) = unused_rules(&document, code) {
+        out.extend([unused, String::new()]);
     }
     let notes = coverage_notes(&document);
     if !notes.is_empty() {
