@@ -38,6 +38,9 @@ impl RemoteFixWorkers for ProbeWorkers<'_> {
     fn cloning<'w>(&'w self, _worker: &'w ()) -> (&'w dyn GitRunner, &'w Scratch) {
         (self.git, self.scratch)
     }
+    fn say_config_left_out(&self, _slugs: &[String], _err: &mut dyn Write) -> io::Result<()> {
+        Ok(())
+    }
     fn submit(&self, _worker: &(), _clone: &Path, slug: &str, _token: Option<&str>) -> Result<Submitted, String> {
         Ok(Submitted(format!("{slug}: submitted")))
     }
@@ -117,7 +120,7 @@ fn swept(value: &Value) -> Value {
     let named = NamedOnLine { slugs: &slugs, users: &users, orgs: &orgs };
     let said = Said::default();
     let outcomes: Vec<String> = if value["command"] == "fix" {
-        let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| Submitted(format!("{slug}: submitted"));
+        let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| Ok(Submitted(format!("{slug}: submitted")));
         fix_remote(&reach, &named, &submit, &ProbeWorkers { git: &git, scratch: &scratch }, &said, 1, false, &mut &said).unwrap().unwrap_or_default().into_iter().map(|outcome| outcome.summary).collect()
     } else {
         discard_remote(&reach, &named, value["branch"].as_bool().unwrap_or(false), value["pr"].as_bool().unwrap_or(false), &mut &said).unwrap().outcomes.into_iter().map(|outcome| outcome.line).collect()
