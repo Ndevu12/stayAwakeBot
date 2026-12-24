@@ -6,12 +6,14 @@ behind the detection engine. A bug in it fails OPEN (drift sails through) or CLO
 unrelated PRs), so the fiddly boundaries are pinned here, not only in CI. The module is imported by
 path (it lives outside the package) and its pure decision functions are exercised directly:
   - TestExtractPin  — the pin extraction (40-hex only; a floating `main` yields None).
+  - TestEngine      — which paths are the detection engine, and that it holds all the build reads.
   - TestFreshness   — the in-band PR gate (engine changed ⇒ pin bumped, or deferred).
   - TestSynced      — the in-band sync gate: every pin carrier holds the SAME SHA.
 """
 from __future__ import annotations
 
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -54,8 +56,51 @@ PIN_BUMP_DIFF = (
 PIN_CONTEXT_DIFF = f"           sentinel-ref: {SHA_B}\n"        # leading space, not '+'
 PIN_FLOATING_DIFF = f"-          sentinel-ref: {SHA_B}\n+          sentinel-ref: main\n"
 
-ENGINE = "src/stayawake/bots/security/matchers/heuristic.py\n"
+ENGINE = "crates/saw-detect/src/matchers.rs\n"
 GUARD = ".github/workflows/saw-guard.yml\n"
+
+
+class TestEngine(unittest.TestCase):
+    def test_a_file_inside_a_crate_is_the_engine(self):
+        for path in ("crates/saw-detect/src/matchers.rs", "crates/saw-data/data/signatures.yml",
+                     "crates/saw-cli/Cargo.toml"):
+            self.assertTrue(pt.is_engine_path(path), path)
+
+    def test_the_workspace_files_the_build_reads_are_the_engine(self):
+        for path in ("Cargo.toml", "Cargo.lock", ".cargo/config.toml"):
+            self.assertTrue(pt.is_engine_path(path), path)
+
+    def test_a_crates_tests_and_examples_are_not_the_engine(self):
+        for path in ("crates/saw-detect/tests/signatures.rs", "crates/saw-act/examples/fix_verdict_probe.rs",
+                     "crates/saw-cli/tests/data/recorded_replies.txt"):
+            self.assertFalse(pt.is_engine_path(path), path)
+
+    def test_the_crates_folders_own_files_and_other_folders_are_not_the_engine(self):
+        for path in ("crates/README.md", "crates/layers.toml", "crates/dependencies.toml", "README.md",
+                     "tests/test_rust_workspace.py", "docs/crates/x.md", "src/crates/x.rs"):
+            self.assertFalse(pt.is_engine_path(path), path)
+
+    def test_engine_paths_keeps_only_the_engine_in_order(self):
+        self.assertEqual(pt.engine_paths(["README.md", "Cargo.lock", "crates/saw-git/src/a.rs",
+                                          "crates/saw-git/tests/a.rs"]),
+                         ["Cargo.lock", "crates/saw-git/src/a.rs"])
+
+    def test_everything_the_rust_build_compiles_in_is_the_engine_or_the_agent_guidance(self):
+        outside = []
+        for source in sorted((REPO / "crates").glob("*/src/**/*.rs")):
+            for named in _COMPILED_IN.findall(source.read_text(encoding="utf-8")):
+                path = (source.parent / named).resolve().relative_to(REPO).as_posix()
+                if not (pt.is_engine_path(path) or path.startswith("agent-guidance/")):
+                    outside.append(f"{source.relative_to(REPO)} compiles in {path}")
+        self.assertEqual(outside, [])
+
+    def test_a_file_compiled_in_from_outside_the_engine_is_found(self):
+        self.assertEqual(_COMPILED_IN.findall('const X: &str = include_str!("../../../src/x.yml");\n'
+                                              'const Y: &[u8] = include_bytes!( "y.bin" );'),
+                         ["../../../src/x.yml", "y.bin"])
+
+
+_COMPILED_IN = re.compile(r'\binclude(?:_str|_bytes)?!\s*\(\s*"([^"]+)"')
 
 
 class TestFreshness(unittest.TestCase):
@@ -69,21 +114,23 @@ class TestFreshness(unittest.TestCase):
         self.assertEqual(self._code(ENGINE + GUARD, PIN_BUMP_DIFF), 0)
 
     def test_engine_changed_deferred_passes(self):
-        self.assertEqual(self._code("src/stayawake/bots/security/scanner.py\n", "", deferred=True), 0)
+        self.assertEqual(self._code(ENGINE, "", deferred=True), 0)
 
     def test_no_engine_change_passes(self):
-        self.assertEqual(self._code("README.md\ndocs/x.md\nsrc/stayawake/cli.py\n", ""), 0)
+        self.assertEqual(self._code("README.md\ndocs/x.md\ncrates/README.md\n", ""), 0)
 
-    def test_sibling_paths_do_not_trigger(self):
-        # tests/ under a 'security' dir, and a sibling 'security_helpers' — neither is the engine.
-        self.assertEqual(self._code("tests/bots/security/test_heuristic.py\n"
-                                    "src/stayawake/bots/security_helpers/util.py\n", ""), 0)
+    def test_tests_and_examples_do_not_trigger(self):
+        self.assertEqual(self._code("crates/saw-detect/tests/signatures.rs\n"
+                                    "crates/saw-act/examples/fix_verdict_probe.rs\n", ""), 0)
+
+    def test_a_lock_change_alone_triggers(self):
+        self.assertEqual(self._code("Cargo.lock\n", ""), 1)
 
     def test_pin_line_as_context_is_not_a_bump(self):
-        self.assertEqual(self._code("src/stayawake/bots/security/scanner.py\n", PIN_CONTEXT_DIFF), 1)
+        self.assertEqual(self._code(ENGINE, PIN_CONTEXT_DIFF), 1)
 
     def test_floating_ref_is_not_a_valid_bump(self):
-        self.assertEqual(self._code("src/stayawake/bots/security/scanner.py\n", PIN_FLOATING_DIFF), 1)
+        self.assertEqual(self._code(ENGINE, PIN_FLOATING_DIFF), 1)
 
 
 class TestSynced(unittest.TestCase):
@@ -112,15 +159,15 @@ class TestDrift(unittest.TestCase):
     def _cp(rc=0, out="", err=""):
         return CompletedProcess(args=[], returncode=rc, stdout=out, stderr=err)
 
-    def _drift(self, *, pin=SHA_A, existing=None, diff_rc=1, names_out="a.py\nb.py\n"):
+    def _drift(self, *, pin=SHA_A, existing=None, diff_rc=0,
+               names_out="crates/saw-detect/src/a.rs\0crates/saw-detect/src/b.rs\0"):
         calls = []
 
         def fake_run(cmd):
             calls.append(cmd)
-            if cmd[:3] == ["git", "diff", "--quiet"]:
-                return self._cp(rc=diff_rc, err="fatal: bad object" if diff_rc not in (0, 1) else "")
             if cmd[:3] == ["git", "diff", "--name-only"]:
-                return self._cp(out=names_out)
+                return self._cp(rc=diff_rc, out=names_out if diff_rc == 0 else "",
+                                err="fatal: bad object" if diff_rc else "")
             if cmd[:2] == ["git", "rev-parse"]:
                 return self._cp(out="abc1234\n")
             return self._cp(out="")            # gh issue create/comment/close
@@ -135,36 +182,42 @@ class TestDrift(unittest.TestCase):
         self.assertEqual(rc, 1)
 
     def test_git_diff_error_fails_closed(self):
-        # returncode NOT in (0, 1) is a real git error — it must return 1 (fail closed), never be
-        # mistaken for "returncode 0 = no drift" (which would fail OPEN). This is the branch #1293
-        # flagged as untested; the backstop silently passing on a git error is the exact hazard.
+        # A git error must return 1 (fail closed), never be mistaken for "no engine file changed"
+        # (which would fail OPEN). The backstop silently passing on a git error is the exact hazard.
         rc, calls = self._drift(diff_rc=128)
         self.assertEqual(rc, 1)
         self.assertFalse(any("create" in c for c in calls))    # no issue churn on a hard error
 
     def test_no_drift_returns_zero(self):
-        rc, _ = self._drift(diff_rc=0)
+        rc, calls = self._drift(names_out="README.md\0crates/saw-detect/tests/a.rs\0")
         self.assertEqual(rc, 0)
+        self.assertFalse(any(c[:3] == ["gh", "issue", "create"] for c in calls))
 
     def test_no_drift_closes_existing_issue(self):
-        rc, calls = self._drift(diff_rc=0, existing="42")
+        rc, calls = self._drift(names_out="", existing="42")
         self.assertEqual(rc, 0)
         self.assertTrue(any(c[:3] == ["gh", "issue", "close"] for c in calls))
 
+    def test_drift_lists_both_names_of_a_rename_unquoted(self):
+        _, calls = self._drift()
+        diff = next(c for c in calls if c[:3] == ["git", "diff", "--name-only"])
+        self.assertIn("--no-renames", diff)
+        self.assertIn("-z", diff)
+
     def test_drift_comments_on_existing_issue(self):
-        rc, calls = self._drift(diff_rc=1, existing="7")
+        rc, calls = self._drift(existing="7")
         self.assertEqual(rc, 0)
         self.assertTrue(any(c[:3] == ["gh", "issue", "comment"] for c in calls))
 
     def test_drift_creates_issue_with_per_line_bullets(self):
-        # A changed path CONTAINING A SPACE must be ONE bullet — the splitlines()-vs-split() fix
-        # (#1293). With the old split() it would break into "dir/a" + "file.py" (two bullets).
-        rc, calls = self._drift(diff_rc=1, existing=None, names_out="dir/a file.py\nb.py\n")
+        # A changed path CONTAINING A SPACE must be ONE bullet (#1293), and only engine files are listed.
+        rc, calls = self._drift(existing=None, names_out="crates/saw-git/src/a file.rs\0README.md\0Cargo.lock\0")
         self.assertEqual(rc, 0)
         create = next(c for c in calls if c[:3] == ["gh", "issue", "create"])
         body = create[create.index("--body") + 1]
-        self.assertIn("- dir/a file.py", body)                 # one bullet, space preserved
-        self.assertIn("- b.py", body)
+        self.assertIn("- crates/saw-git/src/a file.rs", body)  # one bullet, space preserved
+        self.assertIn("- Cargo.lock", body)
+        self.assertNotIn("README.md", body)
 
 
 if __name__ == "__main__":

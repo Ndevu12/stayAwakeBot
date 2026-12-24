@@ -1,12 +1,13 @@
 name: Scanner pin freshness
 
-# In-band companion to scanner-pin-drift.yml (the weekly, OUT-OF-BAND backstop). On every PR: if
-# the diff changes the detection engine (src/stayawake/bots/security/**) but does NOT bump the
-# SAW Guard gate's pinned scanner (sentinel-ref in saw-guard.yml), fail — so pin drift is caught
-# at PR time, on the exact event that breaks the invariant, instead of surfacing up to a week later
-# as a human-closeable issue. Deliberate deferral (e.g. one bump at the end of an epic) is allowed
-# via the 'pin-bump-deferred' label. The decision lives in .github/scripts/pin_tools.py (freshness)
-# (unit-tested by tests/test_pin_tooling.py); this workflow only feeds it the PR diff. (#1172)
+# In-band companion to scanner-pin-drift.yml (the weekly, OUT-OF-BAND backstop). On every PR: if the
+# diff changes the detection engine (the crates, outside their tests and examples, and the Cargo
+# files) but does NOT bump the SAW Guard gate's pinned scanner (sentinel-ref in saw-guard.yml), fail
+# — so pin drift is caught at PR time, on the exact event that breaks the invariant, instead of
+# surfacing up to a week later as a human-closeable issue. Deliberate deferral (e.g. one bump at the
+# end of an epic) is allowed via the 'pin-bump-deferred' label. The decision lives in
+# .github/scripts/pin_tools.py (freshness) (unit-tested by tests/test_pin_tooling.py); this workflow
+# only feeds it the PR diff. (#1172)
 
 on:
   pull_request:

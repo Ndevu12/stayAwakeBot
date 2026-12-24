@@ -24,10 +24,10 @@ report, remediate (PR-only), prevent, plus dependency-CVE auditing and local hyg
    (`Refs` into a non-default branch); CHANGELOG `[Unreleased]` in the same PR; signed commits; no
    `--admin`; merging/releasing are the maintainer's. Run `before-publishing` before every commit,
    push and PR. → `shipping-changes`, `before-publishing`.
-4. **Changes under `src/stayawake/bots/security/**` carry additional required checks and review
-   obligations.** Agree the approach with the maintainer **before** opening the PR. On the Rust
-   rebuild the same holds for `crates/saw-detect`, `crates/saw-engine`, `crates/saw-domains` and
-   `crates/saw-act`, and the slice plan the maintainer agreed is that agreement for the work it names.
+4. **Changes under `crates/saw-data`, `crates/saw-detect`, `crates/saw-engine`, `crates/saw-domains`
+   and `crates/saw-act` carry additional required checks and review obligations.** Agree the
+   approach with the maintainer **before** opening the PR; the slice plan the maintainer agreed is
+   that agreement for the work it names.
 5. **Adversarially verify security-critical changes and gate the push** — parallel refuters, with the
    lens matched to the risk, re-verified until clean. On the Rust rebuild, refuter rounds are the
    exception for now: parity with `main` is the proof. → `briefing-agents`, `rust-rebuild`.

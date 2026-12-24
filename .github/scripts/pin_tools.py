@@ -13,8 +13,8 @@ Subcommands — run as `python3 .github/scripts/pin_tools.py <cmd>`:
   drift                                      out-of-band backstop: open/comment/close a tracking
                                              issue when the pinned engine falls behind main (uses gh)
 
-The pure decision functions (`extract_pin`, `is_engine_changed`, `is_pin_bumped`, `freshness`,
-`pins_synced`) are importable and unit-tested in tests/test_pin_tooling.py; `drift` is thin
+The pure decision functions (`extract_pin`, `is_engine_path`, `engine_paths`, `is_engine_changed`,
+`is_pin_bumped`, `freshness`, `pins_synced`) are importable and unit-tested in tests/test_pin_tooling.py; `drift` is thin
 git/gh subprocess glue. GitHub workflow commands (`::error::` / `::notice::` / `::warning::`) are
 printed to stdout, where the Actions runner parses them into annotations.
 """
@@ -29,9 +29,12 @@ import sys
 from pathlib import Path
 
 # ── single source of truth ───────────────────────────────────────────────────────────────────────
-# The detection-engine subtree. Engine ONLY — so report/signature-doc commits never count as drift,
-# and a PR that touches only tests/docs never demands a pin bump. This is the seam the pin tracks.
-ENGINE_SUBTREE = "src/stayawake/bots/security"
+# The detection engine the pin tracks: every file inside a crate except its tests and examples, and
+# the workspace files the build reads. Reports, tests and docs are not the engine.
+ENGINE_CRATES = "crates/"
+NOT_ENGINE_IN_A_CRATE = ("tests", "examples")
+ENGINE_WORKSPACE_FILES = ("Cargo.toml", "Cargo.lock", ".cargo/config.toml")
+ENGINE_DESCRIBED = "crates/*/** outside each crate's tests and examples, Cargo.toml, Cargo.lock, .cargo/config.toml"
 # The gate whose pinned scanner the drift backstop compares against main.
 GUARD_FILE = ".github/workflows/saw-guard.yml"
 # The release self-scan carries a SECOND, independent copy of the pin. It must stay identical to the
@@ -60,11 +63,25 @@ def extract_pin_file(path: str | Path) -> str | None:
 
 
 # ── freshness: engine changed ⇒ pin bumped (or deferred) ──────────────────────────────────────────
+def is_engine_path(path: str) -> bool:
+    """True if `path` is part of the detection engine: a file inside a crate, outside the crate's
+    tests and examples, or one of the workspace files the build reads."""
+    if path in ENGINE_WORKSPACE_FILES:
+        return True
+    if not path.startswith(ENGINE_CRATES):
+        return False
+    parts = path[len(ENGINE_CRATES):].split("/")
+    return len(parts) >= 2 and bool(parts[0]) and parts[1] not in NOT_ENGINE_IN_A_CRATE
+
+
+def engine_paths(paths: list[str]) -> list[str]:
+    """The paths of `paths` that are part of the detection engine, in their order."""
+    return [p for p in paths if is_engine_path(p)]
+
+
 def is_engine_changed(changed_paths: list[str]) -> bool:
-    """True if any changed path is under the engine subtree. Anchored with a trailing slash so a
-    sibling like `.../security_helpers/` — or `tests/bots/security/` — does not match."""
-    prefix = ENGINE_SUBTREE + "/"
-    return any(p.startswith(prefix) for p in changed_paths)
+    """True if any changed path is part of the detection engine."""
+    return bool(engine_paths(changed_paths))
 
 
 def is_pin_bumped(diff_text: str) -> bool:
@@ -84,7 +101,7 @@ def freshness(changed_text: str, diff_text: str, deferred: bool) -> tuple[int, s
         return 0, ("::notice::Pin freshness: the engine changed and the pin was NOT bumped, but this "
                    "PR is labeled 'pin-bump-deferred' — deferral acknowledged. Remember to bump "
                    "sentinel-ref before or at the end of this line of work.")
-    return 1, ("::error::This PR changes the detection engine (src/stayawake/bots/security/**) but "
+    return 1, (f"::error::This PR changes the detection engine ({ENGINE_DESCRIBED}) but "
                "does not bump 'sentinel-ref' in .github/workflows/saw-guard.yml — the SAW Guard "
                "gate would keep scanning with the OLD pinned engine. Fix: bump sentinel-ref to a "
                "current reviewed main SHA in this PR, or add the 'pin-bump-deferred' label to defer "
@@ -145,11 +162,13 @@ def drift() -> int:
     print(f"Pinned scanner: {pin}")
     existing = _find_drift_issue()
 
-    diff = _run(["git", "diff", "--quiet", pin, "HEAD", "--", ENGINE_SUBTREE])
-    if diff.returncode not in (0, 1):
+    # Both names of a rename, each unquoted.
+    diff = _run(["git", "diff", "--name-only", "--no-renames", "-z", pin, "HEAD"])
+    if diff.returncode != 0:
         print(f"::error::git diff failed comparing {pin}..HEAD ({diff.stderr.strip()})")
         return 1
-    if diff.returncode == 0:
+    names = engine_paths([name for name in diff.stdout.split("\0") if name])
+    if not names:
         print("Engine pin is current with main — no drift.")
         if existing:
             _run(["gh", "issue", "close", existing,
@@ -157,9 +176,6 @@ def drift() -> int:
         return 0
 
     print(f"::warning::engine has drifted from the pinned scanner ({pin})")
-    # splitlines() (per-line), NOT split() (any whitespace) — a path containing a space is ONE file,
-    # one bullet, matching the old `sed 's/^/- /'` behaviour of check_pin_drift.sh (#1293).
-    names = _run(["git", "diff", "--name-only", pin, "HEAD", "--", ENGINE_SUBTREE]).stdout.splitlines()
     changed = "\n".join(f"- {n}" for n in names)
     short = _run(["git", "rev-parse", "--short", "HEAD"]).stdout.strip()
     if existing:
@@ -167,7 +183,7 @@ def drift() -> int:
     else:
         body = (
             f"The SAW Guard gate pins `sentinel-ref: {pin}`, but the detection engine "
-            f"(`{ENGINE_SUBTREE}/`) on `main` has changed since. **The gate is running an "
+            f"({ENGINE_DESCRIBED}) on `main` has changed since. **The gate is running an "
             f"out-of-date scanner.**\n\n"
             f"Bump `sentinel-ref` in `{GUARD_FILE}` to a current reviewed `main` SHA (after "
             f"confirming the change is intended), then merge.\n\n"
