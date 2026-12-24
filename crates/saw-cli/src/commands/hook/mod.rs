@@ -9,6 +9,7 @@ pub mod repair_report;
 mod run;
 pub mod run_event;
 mod run_push;
+mod scan_policy;
 pub mod show_status;
 mod status;
 mod uninstall;

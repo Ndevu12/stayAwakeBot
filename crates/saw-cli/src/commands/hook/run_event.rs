@@ -3,15 +3,14 @@
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::judge::Judgement;
 use super::arrival::{files_git_wrote, head_holds_what_arrived, is_the_first_checkout, names_no_commit};
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
 use saw_engine::ledger::hook_operations::{digest_of, findings_shown, git_command, git_started, operation_key, outcome_already_found, record_outcome, remember_shown, seconds_now};
-use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyRequest, Switches, resolve, signature_words};
+use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, signature_words};
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::blob_copies::top_level;
@@ -33,6 +32,7 @@ use saw_utils::shell_words::shell_quoted;
 
 use super::keep_current::bring_up_to_date;
 use super::run_push::{push_checked, lines_git_gave};
+use super::scan_policy::{HookPolicy, hook_policy};
 use saw_domains::outbound::EVENT;
 use crate::arguments::Parsed;
 use saw_platform::files::path_of_bytes;
@@ -71,8 +71,7 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
     Some(match judged {
         Ok(Ok(status)) => status,
         _ => {
-            let report = HookReport { shown: "", quoted_root: "", colour: needs.colour };
-            let _ = write!(err, "{}", report.did_not_finish());
+            let _ = write!(err, "{}", unnamed_report(needs).did_not_finish());
             2
         }
     })
@@ -80,7 +79,11 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
 
 fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
-    let Some(policy) = operator_policy(parsed, needs.environment, &working_folder, err)? else { return Ok(2) };
+    let HookPolicy { policy, missing_config } = hook_policy(parsed, needs.environment, &working_folder, err)?;
+    let Some(policy) = policy else {
+        write!(err, "{}", unnamed_report(needs).did_not_finish())?;
+        return Ok(2);
+    };
     let deadline = Deadline::after_seconds(needs.environment.hook_timeout(Some(event)));
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
     let git = session.git();
@@ -114,6 +117,9 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     });
     if let Some(outcome) = operation.as_deref().and_then(|operation| outcome_already_found(&records, &stores, &root, operation, now)) {
         return Ok(outcome);
+    }
+    if let Some(config) = &missing_config {
+        write!(err, "{}", unnamed_report(needs).config_not_found(config))?;
     }
     let status = 'judged: {
     let display = root.to_string_lossy().replace(&*session.home().to_string_lossy(), "~");
@@ -176,19 +182,9 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     Ok(status)
 }
 
-pub(super) fn operator_policy(parsed: &Parsed, environment: &Environment, working_folder: &Path, err: &mut dyn Write) -> io::Result<Option<Policy>> {
-    let installed_with = recorded_hook_install(&hook_install_record(environment)).and_then(|install| install.config).map(PathBuf::from);
-    let resolution = resolve(&PolicyRequest {
-        named_config: parsed.path("config"),
-        installed_with: installed_with.as_deref(),
-        working_folder,
-        acts_on: "the current repository",
-        switches: Switches::default(),
-    });
-    for notice in &resolution.notices {
-        writeln!(err, "{notice}")?;
-    }
-    Ok(resolution.policy)
+/// Give the report of a hook that names no repository.
+pub(super) fn unnamed_report(needs: &HookRun<'_>) -> HookReport<'static> {
+    HookReport { shown: "", quoted_root: "", colour: needs.colour }
 }
 
 /// List the words git gave the hook, a byte that is not UTF-8 escaped.

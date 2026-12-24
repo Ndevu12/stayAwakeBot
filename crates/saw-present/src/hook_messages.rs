@@ -62,6 +62,12 @@ impl HookReport<'_> {
         format!("{}\n", self.at("warn", &format!("\u{26a0}  {BRAND}: the scan did not finish, so this repository is not known to be clean. Run `saw scan` in this repository.")))
     }
 
+    /// Give the lines saying the config the hooks scan with was not found, and how to name it again.
+    pub fn config_not_found(&self, config: &str) -> String {
+        let said = format!("\u{26a0}  {BRAND}: the config your hooks scan with was not found ({config}), so your allowlist and settings are not in use.");
+        format!("{}\n   {} {}\n", self.at("warn", &said), self.at("dim", "Name it again:"), self.command("saw hook install -c <your config>"))
+    }
+
     /// Give the line naming the hooks brought up to date in the repository a hook runs in.
     pub fn brought_up_to_date(&self, hooks: &[String]) -> String {
         format!("{}\n", self.at("dim", &format!("{BRAND}: brought this repository's hooks up to date ({})", hooks.join(", "))))
