@@ -25,6 +25,10 @@ impl Resolver for ComposerResolver {
         &["composer.json"]
     }
 
+    fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
+        base == "composer.lock"
+    }
+
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| (base == "composer.lock").then_some(composer_lock_packages as LockfileReader))
     }

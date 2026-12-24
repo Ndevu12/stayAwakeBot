@@ -1,12 +1,13 @@
 //! Audits the packages a project's manifests and lockfiles pin against the advisory database, as
 //! main's dependency audit does: known-malicious packages always, the database's other advisories
 //! when the scan lists them, the external auditors' vulnerabilities when the scan runs them, and a
-//! note for each ecosystem left without a lockfile and for a database too old to trust.
+//! note for each manifest that gives no exact versions and for a database too old to trust.
 
 pub(crate) mod errors;
 mod external;
 mod findings;
 pub(crate) mod lockfiles_not_parsed;
+mod manifests_without_versions;
 
 use std::collections::HashSet;
 
@@ -14,12 +15,13 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use crate::dependencies::advisories::store::AdvisoryStore;
 use crate::dependencies::advisories::{CacheStatus, Raised};
-use crate::dependencies::resolvers::{RESOLVERS, Resolver, unaudited_ecosystems};
+use crate::dependencies::resolvers::{RESOLVERS, unaudited_manifests};
 use crate::matchers::{MatchedFinding, Matcher, MatcherError, Target};
 use crate::signatures::Signature;
 
 use errors::{from_lockfile, from_raised, from_version};
 use lockfiles_not_parsed::note_not_parsed;
+use manifests_without_versions::{WithoutVersions, note_without_versions};
 pub use external::{Auditor, ExternalAuditors, ExternalFinding, InstalledAuditors, NoExternalAuditors, OsvScanner, Reported, auditors, osv_scanner_findings};
 
 /// The most days old the database may be before a scan that lists advisories says so.
@@ -56,8 +58,8 @@ struct Audited {
     reported: Reported,
     /// The package types read.
     ecosystems: Vec<String>,
-    /// The package types with a lockfile that did not parse.
-    not_parsed: Vec<String>,
+    /// The manifests that ask for a package without an exact version.
+    without_versions: Vec<WithoutVersions>,
 }
 
 impl Matcher for DependencyAuditMatcher {
@@ -87,8 +89,7 @@ impl Matcher for DependencyAuditMatcher {
                 }
             }
         } else if !store.is_empty().map_err(from_raised)? {
-            let with_a_lockfile = [audited.ecosystems.as_slice(), &audited.not_parsed].concat();
-            note_unaudited(target, &with_a_lockfile, &RESOLVERS);
+            note_without_versions(target, &mut audited.without_versions);
             if advisories_on && !audited.ecosystems.is_empty() {
                 note_stale_advisories(target, &store)?;
             }
@@ -102,11 +103,13 @@ impl Matcher for DependencyAuditMatcher {
 fn audit_lockfiles(store: &mut AdvisoryStore, target: &dyn Target, advisories_on: bool, audited: &mut Audited) -> Result<(), MatcherError> {
     let mut seen_malware = HashSet::new();
     let mut seen_advisories = HashSet::new();
+    let files = target.files();
     for resolver in RESOLVERS {
         let resolved = resolver.resolve(target).map_err(from_lockfile)?;
         note_not_parsed(target, &resolved.not_parsed);
-        if !resolved.not_parsed.is_empty() {
-            audited.not_parsed.push(resolver.ecosystem().to_string());
+        if !target.names_one_file() {
+            let found = unaudited_manifests(target, &files, resolver, &resolved).map_err(from_lockfile)?;
+            audited.without_versions.extend(found.into_iter().map(|manifest| WithoutVersions { manifest, resolver }));
         }
         for dependency in resolved.dependencies {
             let coordinate = dependency.purl.coordinate();
@@ -138,17 +141,6 @@ fn audit_lockfiles(store: &mut AdvisoryStore, target: &dyn Target, advisories_on
 /// Returns the first that opts into them, or None.
 fn advisory_signature(signatures: &[Signature]) -> Option<&Signature> {
     signatures.iter().find(|signature| signature.get("advisory_corpus").is_some_and(|value| value.is_truthy()))
-}
-
-/// Note each ecosystem a first-party manifest declares that is not one of these with a lockfile.
-fn note_unaudited(target: &dyn Target, ecosystems: &[String], resolvers: &[&dyn Resolver]) {
-    if target.names_one_file() {
-        return;
-    }
-    let read: Vec<&str> = ecosystems.iter().map(String::as_str).collect();
-    for (_, label) in unaudited_ecosystems(&target.files(), &read, resolvers) {
-        target.record_coverage_note(format!("A {label} project is here. If it declares dependencies, commit a lockfile so saw can audit them."));
-    }
 }
 
 /// Note a database present but older than the days a scan trusts it for; a missing one is left to

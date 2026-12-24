@@ -4,7 +4,7 @@
 use serde_json::{Value as Json, json};
 
 use saw_detect::dependencies::purl::ResolvedDependency;
-use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, ResolveError, Resolver, unaudited_ecosystems};
+use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, ResolveError, Resolver, unaudited_manifests};
 use saw_detect::matchers::Target;
 
 use crate::snapshot::snapshot;
@@ -55,8 +55,12 @@ pub fn resolvers_answer(request: &Json) -> Json {
         ),
         Err(error) => json!({"error": error_json(&error)}),
     };
-    let resolved: Vec<String> = request["resolved"].as_array().into_iter().flatten().filter_map(|name| name.as_str().map(String::from)).collect();
-    let resolved: Vec<&str> = resolved.iter().map(String::as_str).collect();
-    let unaudited = unaudited_ecosystems(&folder.files(), &resolved, &RESOLVERS);
+    let files = folder.files();
+    let unaudited: Vec<Json> = RESOLVERS
+        .iter()
+        .filter_map(|resolver| Some((resolver, resolver.resolve(&folder).ok()?)))
+        .flat_map(|(resolver, resolved)| unaudited_manifests(&folder, &files, *resolver, &resolved).unwrap_or_default())
+        .map(|manifest| json!([manifest.path, manifest.was_read]))
+        .collect();
     json!({"resolvers": read, "bundled": bundled, "unaudited": unaudited})
 }

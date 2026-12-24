@@ -3,6 +3,7 @@
 
 mod cargo;
 mod composer;
+mod declared;
 mod go;
 mod lockfiles;
 mod maven;
@@ -16,6 +17,7 @@ mod unaudited;
 
 pub use cargo::CargoResolver;
 pub use composer::ComposerResolver;
+pub use declared::Declared;
 pub use go::GoResolver;
 pub use maven::MavenResolver;
 pub use npm::{BundledPackages, NpmResolver};
@@ -24,7 +26,7 @@ pub use pubspec::PubResolver;
 pub use pypi::{PyPiResolver, normalized_pypi_name};
 pub use reading::{LockfileError, LockfileReader, MAX_LOCKFILE_BYTES, Pinned, ResolveError, Resolved, read_whole};
 pub use rubygems::RubyGemsResolver;
-pub use unaudited::unaudited_ecosystems;
+pub use unaudited::{UnauditedManifest, unaudited_manifests};
 
 use crate::matchers::{FilePath, Target};
 
@@ -36,8 +38,26 @@ pub trait Resolver {
     /// Return the name a coverage note gives the ecosystem's projects. Returns it.
     fn label(&self) -> &'static str;
 
-    /// List the file names that mark a project of the ecosystem. Returns the shell patterns.
+    /// List the names of the files a project of the ecosystem asks for packages in, as shell patterns.
     fn manifests(&self) -> &'static [&'static str];
+
+    /// Tell whether a file, by its folder and name, is a lockfile of the ecosystem.
+    fn is_lockfile(&self, folder: &str, base: &str) -> bool;
+
+    /// Tell whether the versions a file gives also hold for the manifests in the folders below it.
+    fn gives_versions_below(&self, folder: &str, base: &str) -> bool {
+        self.is_lockfile(folder, base)
+    }
+
+    /// Read what a manifest asks for from its name and text.
+    fn declared(&self, _base: &str, _text: &str) -> Result<Declared, LockfileError> {
+        Ok(Declared::default())
+    }
+
+    /// Say what to do about a manifest that gives no exact version.
+    fn how_to_give_versions(&self, _base: &str) -> &'static str {
+        "Commit a lockfile"
+    }
 
     /// Read the packages a folder's manifests and lockfiles pin, and name the lockfiles that did not parse.
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError>;
