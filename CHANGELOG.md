@@ -101,6 +101,8 @@ reader, not the mechanism or the weakness it closed.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
   merge commit to the merge and its conflict resolution, and to make any other change in its own
   commit after it, so their merges are not reported as forged.
+- On the Rust build, saw refuses a config you name with `-c` that holds a key it does not know, such as a misspelled or misplaced
+  one, and names the key and where it belongs. The hooks name such a key in the config you installed them with, and use the rest.
 
 ### Removed
 - The `stayawake-health-check` uptime monitor is no longer installed, and the scheduled workflow
