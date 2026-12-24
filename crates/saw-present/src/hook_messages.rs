@@ -116,15 +116,19 @@ impl HookReport<'_> {
 
     /// Give the warning that freshly landed code is infected, naming the given findings.
     pub fn infected(&self, findings: &[Finding], words: &SignatureWords) -> String {
+        let remediate = format!("{} {}", self.at("dim", "   \u{b7}   Remediate:"), self.command(&format!("saw fix --path {}", self.quoted_root)));
+        self.infected_ending_in(findings, words, &remediate)
+    }
+
+    /// Give the same warning for a repository `saw fix` finds no way to, naming the given findings.
+    pub fn infected_beyond_saw_fix(&self, findings: &[Finding], words: &SignatureWords) -> String {
+        self.infected_ending_in(findings, words, "\n   `saw fix` does not reach this repository. Delete these files, then go back to a commit without them.")
+    }
+
+    fn infected_ending_in(&self, findings: &[Finding], words: &SignatureWords, ending: &str) -> String {
         let header = self.at("warn", &format!("\u{26a0}  {BRAND}: WORM DETECTED in freshly-landed code \u{2014} {}", self.shown));
         let avoid = self.at("warn", &format!("   Until it is cleaned, do NOT {AVOID}."));
-        let inspect = format!(
-            "   {} {}{} {}",
-            self.at("dim", "Inspect:"),
-            self.command(&self.rescan()),
-            self.at("dim", "   \u{b7}   Remediate:"),
-            self.command(&format!("saw fix --path {}", self.quoted_root))
-        );
+        let inspect = format!("   {} {}{ending}", self.at("dim", "Inspect:"), self.command(&self.rescan()));
         format!("\n{header}\n{}{avoid}\n{inspect}\n\n", self.named(findings, words))
     }
 

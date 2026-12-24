@@ -9,7 +9,7 @@ impl LocalPlanner<'_> {
     /// Decide what the reading of a target covers: everything in a copy of a commit, what git says
     /// a repository holds, else by the folder names.
     pub fn coverage_of(&self, planned: &PlannedTarget) -> Coverage {
-        if planned.stands_for.is_some() {
+        if planned.stands_for.is_some() || planned.names_tracked_files() {
             return Coverage::of_a_commit(&self.options);
         }
         if !planned.is_repo() {

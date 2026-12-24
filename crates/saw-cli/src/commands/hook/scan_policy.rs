@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
-use saw_engine::policy::{Policy, PolicyRequest, ResolvedForFolders, Switches, resolve, resolve_for_folders};
+use saw_engine::policy::{Policy, PolicyRequest, ResolvedForFolders, Switches, resolve, resolve_unless_held};
 use saw_platform::env::Environment;
 use saw_present::hook_messages::HookReport;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -24,7 +24,7 @@ pub(super) struct HookPolicy {
 /// The config a hook left out, by its path, and why. The hook judges under saw's own defaults then.
 pub(super) enum LeftOut {
     NotFound(String),
-    HeldByTheRepository(String),
+    HeldByTheRepository(PathBuf),
 }
 
 impl LeftOut {
@@ -32,14 +32,14 @@ impl LeftOut {
     pub(super) fn said(&self, report: &HookReport<'_>) -> String {
         match self {
             LeftOut::NotFound(config) => report.config_not_found(config),
-            LeftOut::HeldByTheRepository(config) => report.config_inside_the_repository(config),
+            LeftOut::HeldByTheRepository(file) => report.config_inside_the_repository(&shown(file)),
         }
     }
 }
 
 /// Read the policy of a hook run, writing each notice on the error stream. A config that is not there, or
 /// that the repository judged holds, leaves saw's defaults.
-pub(super) fn hook_policy(parsed: &Parsed, environment: &Environment, working_folder: &Path, err: &mut dyn Write) -> io::Result<HookPolicy> {
+pub(super) fn hook_policy(parsed: &Parsed, environment: &Environment, working_folder: &Path, holds: &dyn Fn(&Path) -> bool, err: &mut dyn Write) -> io::Result<HookPolicy> {
     let named = parsed.path("config").map(Path::to_path_buf);
     let installed_with = recorded_hook_install(&hook_install_record(environment)).and_then(|install| install.config).map(PathBuf::from);
     let request = PolicyRequest {
@@ -49,19 +49,22 @@ pub(super) fn hook_policy(parsed: &Parsed, environment: &Environment, working_fo
         acts_on: "the current repository",
         switches: Switches::default(),
     };
-    let shown = |config: &Path| plain(&SurrogateText::from(config.to_string_lossy().as_ref()), CONFIG_LIMIT);
     let (resolution, left_out) = match named.as_deref().or(installed_with.as_deref()) {
         None => (resolve(&request), None),
         Some(config) if !working_folder.join(config).is_file() => {
             (resolve(&PolicyRequest { named_config: None, installed_with: None, ..request }), Some(LeftOut::NotFound(shown(config))))
         }
         Some(config) => {
-            let ResolvedForFolders { resolution, held } = resolve_for_folders(&request, config, &[working_folder.to_path_buf()]);
-            (resolution, held.map(|file| LeftOut::HeldByTheRepository(shown(&file))))
+            let ResolvedForFolders { resolution, held } = resolve_unless_held(&request, config, holds);
+            (resolution, held.map(LeftOut::HeldByTheRepository))
         }
     };
     for notice in &resolution.notices {
         writeln!(err, "{notice}")?;
     }
     Ok(HookPolicy { policy: resolution.policy, left_out })
+}
+
+fn shown(config: &Path) -> String {
+    plain(&SurrogateText::from(config.to_string_lossy().as_ref()), CONFIG_LIMIT)
 }

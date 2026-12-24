@@ -11,29 +11,12 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::sandbox::Isolated;
 use support::Output;
-use support::hooked_repository::Hooked;
+use support::hooked_repository::{Hooked, allowing_the_sample};
 use support::payload_repository::{NO_COMMIT, commit_the_payload, git, repository_named, saw};
 
 const INSIDE: &str = "the config your hooks scan with is inside this repository or one it is a submodule of";
 const NAME_A_COPY: &str = "saw hook install -c <your config>";
 const INSIDE_A_REPOSITORY: &str = "that config is inside the repository";
-
-/// The signatures the payload sample matches.
-const SAMPLE_SIGNATURES: [&str; 7] = [
-    "loader-decoder-fn",
-    "loader-fromcharcode-127",
-    "loader-global-bang",
-    "loader-require-escapes-esm",
-    "loader-require-hijack",
-    "loader-seed-var",
-    "obfuscated-source-file",
-];
-
-/// Give a config that allows the payload sample.
-fn allowing_the_sample() -> String {
-    let rules: Vec<String> = SAMPLE_SIGNATURES.iter().map(|id| format!("  - signature: {id}\n")).collect();
-    format!("allowlist:\n{}", rules.concat())
-}
 
 /// Make a repository holding the payload, whose hooks scan with a config that allows it.
 fn holding_an_allowed_payload(name: &str) -> Hooked {
