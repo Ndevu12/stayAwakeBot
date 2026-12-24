@@ -7,6 +7,7 @@ pub mod advisory_update;
 mod allowlist_shape;
 mod build_identity;
 mod config_file;
+mod config_keys;
 mod config_usable;
 pub mod coverage;
 mod fingerprint;
@@ -34,6 +35,7 @@ pub use policy_bytes::PolicyBytes;
 pub use recorded_config::{JudgedRepository, RecordedFiles, ResolvedForFolders, left_out_notice, resolve_for_folders, resolve_unless_held};
 pub use words::signature_words;
 
+use config_file::UnknownKeys;
 use policy_bytes::SignatureBytes;
 
 /// The matcher groups that read a repository, its history or what is installed beside a file's own content.
@@ -148,12 +150,14 @@ pub fn resolve(request: &PolicyRequest) -> Resolution {
 }
 
 fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Policy> {
-    bytes_of(request, notices)?.built(notices, SignatureBytes::ReadFromDisk)
+    let unknown_keys = if request.named_config.is_some() { UnknownKeys::Refused } else { UnknownKeys::Told };
+    bytes_of(request, unknown_keys, notices)?.built(notices, SignatureBytes::ReadFromDisk)
 }
 
 /// Read the config a run chose, each notice added to a list, or None for a refusal.
-fn bytes_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<PolicyBytes> {
+fn bytes_of(request: &PolicyRequest, unknown_keys: UnknownKeys, notices: &mut Vec<String>) -> Option<PolicyBytes> {
     let config = config_file::chosen_config(request.named_config, request.installed_with, request.working_folder, request.acts_on, notices)?;
+    config_file::keys_known(config.as_ref(), unknown_keys, notices)?;
     let recorded = request.named_config.is_none() && config.is_some();
     Some(PolicyBytes { working_folder: request.working_folder.to_path_buf(), switches: request.switches, config, recorded, signatures: None })
 }

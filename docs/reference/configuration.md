@@ -16,6 +16,10 @@ saw uses the config you name with `-c`, or the one you installed its hooks with
 (`saw hook install -c`). Keep the installed one outside the repositories it judges: a repository that
 holds it is judged with saw's own settings, and saw says so.
 
+saw refuses a config you name with `-c` when it holds a key saw does not know, such as a misspelled one or
+one in the wrong place, and names the key. If the config you installed the hooks with holds one, the hooks
+name it at every check and use the rest of the config.
+
 Every `settings` key is optional, and the CLI equivalent wins when both are given:
 
 | Key | Default | Effect |

@@ -9,6 +9,7 @@ use saw_detect::signatures::Signatures;
 use saw_utils::data_value::Value;
 use saw_utils::safe_text::plain;
 
+use crate::examiner::folder::exact_name;
 use crate::examiner::local::HeldInGit;
 use crate::planner::PlannedTarget;
 
@@ -85,7 +86,9 @@ pub fn read_from_git(held: &HeldInGit<'_>) -> Option<String> {
     Some(format!("This disk takes two names in your repository for one, so these files were checked as git holds them: {}{more}.", listed.join(", ")))
 }
 
-/// List each file whose place on disk another one has that could not be read from git either.
+/// List each file whose place on disk another one has that could not be read from git either, and each repository git could not list.
 pub fn not_read_from_git(held: &HeldInGit<'_>) -> Vec<String> {
-    held.unread().iter().map(|name| format!("{}: another file has its place on this disk, and git gave no single version of it", plain(name.exact(), NAME_LENGTH))).collect()
+    let files = held.unread().iter().map(|name| format!("{}: another file has its place on this disk, and git gave no single version of it", plain(name.exact(), NAME_LENGTH)));
+    let unlisted = held.unlisted().iter().map(|place| format!("{}: git could not list the files of this repository, and this disk can show one file in the place of another", plain(&exact_name(&place.join(".git")), NAME_LENGTH)));
+    files.chain(unlisted).collect()
 }
