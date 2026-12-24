@@ -17,6 +17,7 @@ pub(crate) mod recorded;
 pub mod stored_files;
 pub mod uncommitted;
 pub mod write_files;
+pub mod written_since;
 
 use std::collections::BTreeSet;
 use std::fs;

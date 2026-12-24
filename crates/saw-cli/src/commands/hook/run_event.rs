@@ -8,15 +8,16 @@ use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::judge::Judgement;
-use super::arrival::{NO_COMMIT, files_git_wrote, head_holds_what_arrived};
+use super::arrival::{NO_COMMIT, files_git_wrote, head_holds_what_arrived, is_the_first_checkout};
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
-use saw_engine::ledger::hook_operations::{digest_of, findings_shown, git_command, operation_key, outcome_already_found, record_outcome, remember_shown, seconds_now};
+use saw_engine::ledger::hook_operations::{digest_of, findings_shown, git_command, git_started, operation_key, outcome_already_found, record_outcome, remember_shown, seconds_now};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyRequest, Switches, resolve, signature_words};
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::blob_copies::top_level;
 use saw_git::changes_since::changes_since;
 use saw_git::repository_queries::{RepositoryQueries, is_shallow};
+use saw_git::working_tree::written_since::files_written_since;
 use saw_git::working_tree::{head_commit, holds_its_commit};
 use saw_model::judgement::GapKind;
 use saw_model::scan_report::ScanResult;
@@ -95,8 +96,13 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     let records = Records::new(&records_folder, git);
     let fingerprint = BuildIdentity::of_this_build().and_then(|build| policy.fingerprint(&build, &AdvisoryDatabase::in_folder(&stores.advisories())));
     let key = head.as_deref().filter(|_| head_holds_the_arrival).and_then(|head| CleanKey::of(head, fingerprint.as_ref()));
-    let written = head.as_deref().filter(|_| key.is_some()).and_then(|head| files_git_wrote(&queries, event, args, given, head));
-    let nothing_written = written.as_ref().is_some_and(BTreeSet::is_empty);
+    let written = match head.as_deref().filter(|_| head_holds_the_arrival) {
+        Some(head) => files_git_wrote(&queries, event, args, given, head),
+        None => git_started().and_then(|started| files_written_since(&queries, &root, started)),
+    };
+    let earlier_reading_counts = head_holds_the_arrival && written.is_some() && !is_the_first_checkout(&queries, event);
+    let written = written.unwrap_or_default();
+    let nothing_written = earlier_reading_counts && written.is_empty();
     if nothing_written && key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key)) {
         return Ok(0);
     }
@@ -116,14 +122,14 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     let report = HookReport { shown: &shown, quoted_root: &quoted_root, colour: needs.colour };
     let run = session.local_run(&policy, false);
     let whole = run.planned_folder(&root);
-    let since = fingerprint.as_ref().filter(|_| written.is_some()).and_then(|fingerprint| recorded_clean_commit(&records, &stores, &root, fingerprint));
+    let since = fingerprint.as_ref().filter(|_| earlier_reading_counts).and_then(|fingerprint| recorded_clean_commit(&records, &stores, &root, fingerprint));
     let target = match since.and_then(|since| changes_since(&queries, &since, head.as_deref()?).map(|changes| (since, changes))) {
         Some((since, changes)) => {
             let still_there = |name: &Vec<u8>| path_of_bytes(name).is_some_and(|path| root.join(path).symlink_metadata().is_ok());
-            let files: BTreeSet<Vec<u8>> = written.unwrap_or_default().into_iter().filter(still_there).chain(changes.files).collect();
+            let files: BTreeSet<Vec<u8>> = written.into_iter().filter(still_there).chain(changes.files).collect();
             whole.changes_since(since, files.iter().filter_map(|name| path_of_bytes(name)).collect(), changes.merges)
         }
-        None => whole,
+        None => whole.also_reading(written.iter().filter_map(|name| path_of_bytes(name)).collect()),
     };
     let Some(judged) = finished_before_deadline(|| run.judged(&target, &display.as_str().into())).filter(|judged| !cut_short(judged) || infected(judged)) else {
         write!(err, "{}", report.not_fully_scanned())?;

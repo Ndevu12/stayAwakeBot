@@ -4,8 +4,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use saw_cli::commands::hook::arrival::{NO_COMMIT, files_git_wrote};
+use saw_cli::commands::hook::arrival::{NO_COMMIT, files_git_wrote, is_the_first_checkout};
 use saw_git::repository_queries::RepositoryQueries;
+use saw_git::working_tree::written_since::files_written_since;
 use saw_git::{Folders, Git};
 use saw_platform::sandbox::Isolated;
 
@@ -89,4 +90,33 @@ fn a_rebase_wrote_what_each_commit_it_rewrote_brought() {
     assert_eq!(repository.wrote("post-rewrite", &["rebase"], &pairs, &last), names(&["b.js", "c.js"]));
     let unknown = format!("{} {last}\n", "a".repeat(40));
     assert_eq!(repository.wrote("post-rewrite", &["rebase"], &unknown, &last), None);
+}
+
+#[test]
+fn a_file_checkout_wrote_the_tracked_files_no_older_than_its_command() {
+    let repository = Repository::new("wrote-files");
+    repository.commit("a.js", "one");
+    repository.commit("gone.js", "two");
+    fs::remove_file(repository.root.join("gone.js")).unwrap();
+    fs::write(repository.root.join("untracked.js"), "three").unwrap();
+    let queries = RepositoryQueries::new(&repository.git, None, &repository.root);
+    let since = |moment: i128| files_written_since(&queries, &repository.root, moment).unwrap();
+    assert_eq!(since(0), [b"a.js".to_vec()].into());
+    let an_hour_from_now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as i128 + 3_600_000_000_000;
+    assert!(since(an_hour_from_now).is_empty());
+}
+
+#[test]
+fn only_the_first_checkout_after_a_clone_counts_as_one() {
+    let source = Repository::new("wrote-first");
+    source.commit("a.js", "one");
+    let root = source.isolated.root().join("clone");
+    source.git(&["clone", "-q", ".", root.to_str().unwrap()]);
+    let clone = Repository { root, ..source };
+    let queries = RepositoryQueries::new(&clone.git, None, &clone.root);
+    clone.git(&["checkout", "-q", "-b", "one"]);
+    assert!(is_the_first_checkout(&queries, "post-checkout"));
+    assert!(!is_the_first_checkout(&queries, "post-merge"));
+    clone.git(&["checkout", "-q", "-b", "two"]);
+    assert!(!is_the_first_checkout(&queries, "post-checkout"));
 }

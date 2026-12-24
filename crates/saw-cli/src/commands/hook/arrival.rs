@@ -21,11 +21,10 @@ pub fn head_holds_what_arrived(event: &str, args: &[String]) -> bool {
     }
 }
 
-/// List the paths git wrote or removed when an event moved HEAD to the commit `head`, None for a clone,
-/// the first checkout after one, and when git could not say. `given` is the text git gave the hook.
+/// List the paths git wrote or removed when an event moved HEAD to the commit `head`, None for a clone
+/// and when git could not say. `given` is the text git gave the hook.
 pub fn files_git_wrote(queries: &RepositoryQueries<'_>, event: &str, args: &[String], given: &str, head: &str) -> Option<BTreeSet<Vec<u8>>> {
     let mut moves = match event {
-        "post-checkout" if is_fresh_from_a_clone(queries) => return None,
         "post-checkout" => vec![(args.first().and_then(|before| full_object_id(before)).filter(|before| before != NO_COMMIT)?, head.to_string())],
         "post-rewrite" => rewritten_commits(given),
         _ => Vec::new(),
@@ -41,6 +40,11 @@ pub fn files_git_wrote(queries: &RepositoryQueries<'_>, event: &str, args: &[Str
         written.extend(paths_between(queries, before, after)?);
     }
     Some(written)
+}
+
+/// Tell whether an event is the first checkout after a clone, whose earlier reading may not have covered the folder.
+pub fn is_the_first_checkout(queries: &RepositoryQueries<'_>, event: &str) -> bool {
+    event == "post-checkout" && is_fresh_from_a_clone(queries)
 }
 
 /// Read each commit git rewrote with the one it became, a line that names no two commits left out.

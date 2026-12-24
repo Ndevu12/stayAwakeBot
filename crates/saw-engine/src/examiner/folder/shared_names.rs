@@ -36,7 +36,7 @@ impl Folder {
         let listed: HashSet<FilePath> = self.files().into_iter().collect();
         let tracked: HashSet<PathBuf> = names.iter().filter_map(|name| path_of_bytes(name)).collect();
         let name = |path: &Path| FilePath::new(exact_name(path));
-        let covers = |path: &Path| if self.narrowed.is_some() { listed.contains(&name(path)) } else { self.is_under_the_start(path) && self.coverage.reads_tracked(path) };
+        let covers = |path: &Path| if self.narrowed.is_some() { listed.contains(&name(path)) } else { self.also_read.contains(path) || self.is_under_the_start(path) && self.coverage.reads_tracked(path) };
         let disk = SpelledOnDisk::below(&self.root);
         let asked = self.names_to_look_up(&tracked, &listed);
         let mut found: Vec<(&PathBuf, PathBuf)> = asked.into_iter().map(|path| (path, disk.spelled(path))).filter(|(path, spelled)| !path.starts_with(spelled)).collect();

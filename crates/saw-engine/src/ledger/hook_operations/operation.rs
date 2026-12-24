@@ -13,11 +13,20 @@ const ANCESTORS_TO_GIT: usize = 8;
 /// Name the git process this hook runs under by its id and start time, None when no git process is
 /// found above it.
 pub fn git_command() -> Option<String> {
+    git_process().map(|(pid, started)| format!("{pid}:{started}"))
+}
+
+/// Tell when the git process this hook runs under started, in nanoseconds after the epoch.
+pub fn git_started() -> Option<i128> {
+    git_process().map(|(_, started)| started)
+}
+
+fn git_process() -> Option<(u32, i128)> {
     let mut pid = process_id();
     for _ in 0..ANCESTORS_TO_GIT {
         let start = started(pid)?;
         if GIT_PROGRAMS.contains(&start.name.as_str()) {
-            return Some(format!("{pid}:{}", start.at_ns));
+            return Some((pid, start.at_ns));
         }
         if start.ppid <= 1 {
             return None;
