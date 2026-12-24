@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use saw_engine::ledger::hook_operations::{git_command, git_started, operation_key, outcome_already_found, record_outcome, seconds_now};
+use saw_engine::ledger::hook_operations::{git_command, git_started, operation_key, seconds_now};
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_not_clean, remember_tracked_files_clean};
 use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity};
@@ -24,6 +24,7 @@ use saw_platform::files::{path_of_bytes, same_place};
 use saw_present::live_output::a_person_reads;
 
 use super::arrival::{files_git_wrote, head_holds_what_arrived};
+use super::kept_outcome::{already_judged, keep_outcome};
 use super::run_event::{HookRun, NamedRepository, cut_short, infected, unnamed_report, words_git_gave};
 use super::scan_policy::{HookPolicy, LeftOut, hook_policy};
 use super::telling::Telling;
@@ -92,7 +93,7 @@ impl KeptElsewhere {
         let records = Records::new(&records_folder, session.git());
         let (now, command) = (seconds_now(), git_command());
         let operation = command.as_deref().zip(head.as_deref()).map(|(command, head)| operation_key(&format!("{head}:"), event, args, given, command));
-        if let Some(outcome) = operation.as_deref().and_then(|operation| outcome_already_found(&records, &stores, root, operation, now)) {
+        if let Some(outcome) = operation.as_deref().and_then(|operation| already_judged(&records, &stores, root, operation, now)) {
             return Ok(outcome);
         }
         if let Some(left_out) = left_out {
@@ -112,6 +113,7 @@ impl KeptElsewhere {
             let judged = finished_before_deadline(|| judging.local_run(policy, false).judged(&target, &named.display.as_str().into()));
             let Some(judged) = judged.filter(|judged| !cut_short(judged) || infected(judged)) else {
                 write!(err, "{}", report.not_fully_scanned())?;
+                keep_outcome(session, root, operation.as_deref(), 2);
                 return Ok(2);
             };
             let a_person_is_reading = a_person_reads(parsed.flag("force_stream"), needs.environment, needs.error_is_terminal);
@@ -122,9 +124,7 @@ impl KeptElsewhere {
             }
             told.unwrap_or(0)
         };
-        if let Some(operation) = &operation {
-            record_outcome(&records, &stores, root, operation, status, now);
-        }
+        keep_outcome(session, root, operation.as_deref(), status);
         Ok(status)
     }
 }
