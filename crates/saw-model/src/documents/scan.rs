@@ -83,6 +83,8 @@ pub struct TargetResult {
     pub stored_payload: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<ComparedBase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branches: Option<JudgedBranches>,
 }
 
 /// The base the findings were compared with, and its commit, none when the repository does not hold it.
@@ -92,6 +94,14 @@ pub struct ComparedBase {
     #[serde(rename = "ref")]
     pub reference: String,
     pub commit: Option<String>,
+}
+
+/// The branches `saw scan --branches` judged, and the ones it could not read, by short name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JudgedBranches {
+    pub judged: Vec<String>,
+    pub unread: Vec<String>,
 }
 
 /// The counts for the whole run.

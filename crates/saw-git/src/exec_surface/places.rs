@@ -19,16 +19,21 @@ pub fn expanded_user(value: &Path, home: Option<&Path>) -> PathBuf {
     }
 }
 
+/// Join a path git reads from configuration to the folder it is relative to, `~` expanded, every byte kept.
+pub fn joined_to(base: &Path, value: &Path, home: Option<&Path>) -> PathBuf {
+    joined(base, &expanded_user(value, home))
+}
+
 /// Resolve a path git reads from configuration, `~` expanded and normalised, every byte kept.
 pub fn resolve(base: &Path, value: &Path, home: Option<&Path>) -> PathBuf {
-    tidy(normalised(&joined(base, &expanded_user(value, home))))
+    tidy(normalised(&joined_to(base, value, home)))
 }
 
 /// Find the file the system opens for a path from configuration, if it differs from the one
 /// `resolve` names. Takes the folder it is relative to, the value and the home folder. Returns
 /// that file, or None for the same file or for a path that opens nothing.
 pub fn opened_instead(base: &Path, value: &Path, home: Option<&Path>) -> Option<PathBuf> {
-    let joined = joined(base, &expanded_user(value, home));
+    let joined = joined_to(base, value, home);
     std::fs::canonicalize(&joined).ok()?;
     let opened = real_path(&joined);
     let as_written = real_path(&normalised(&joined));

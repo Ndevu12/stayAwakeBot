@@ -28,7 +28,7 @@ use super::database_gate::database_usable;
 use super::delivery::files_asked;
 use super::local::scan_in;
 use super::progress::RunProgress;
-use super::remote::{NO_REMOTE_BASE, NO_REMOTE_HISTORY, remote_asked};
+use super::remote::{NO_BRANCHES_BESIDE_A_BASE, NO_REMOTE_BASE, NO_REMOTE_BRANCHES, NO_REMOTE_HISTORY, remote_asked};
 use crate::arguments::{Parsed, Value};
 
 pub(super) const INFECTED: u8 = 1;
@@ -87,6 +87,10 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream
     }
     if remote_asked(parsed) && parsed.text("base").is_some() {
         writeln!(err, "{NO_REMOTE_BASE}")?;
+        return Ok(REFUSED);
+    }
+    if parsed.flag("branches") && (remote_asked(parsed) || parsed.text("base").is_some()) {
+        writeln!(err, "{}", if remote_asked(parsed) { NO_REMOTE_BRANCHES } else { NO_BRANCHES_BESIDE_A_BASE })?;
         return Ok(REFUSED);
     }
     let base = match parsed.text("base").map(|name| BaseName::whole(name).ok_or(name)) {
@@ -153,5 +157,5 @@ fn switches(parsed: &Parsed) -> Switches {
         Some(Value::Whole(count)) => count.to_i64().and_then(|count| u64::try_from(count).ok()),
         _ => None,
     };
-    Switches { no_advisories: parsed.flag("no_advisories"), external_audit: parsed.flag("external_audit"), deep: parsed.flag("deep"), history: parsed.flag("history"), jobs, without_test_signatures: false }
+    Switches { no_advisories: parsed.flag("no_advisories"), external_audit: parsed.flag("external_audit"), deep: parsed.flag("deep"), history: parsed.flag("history"), branches: parsed.flag("branches"), jobs, without_test_signatures: false }
 }

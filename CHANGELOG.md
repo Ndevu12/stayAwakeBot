@@ -137,6 +137,9 @@ reader, not the mechanism or the weakness it closed.
 - On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the
   hook does not scan the same commit again. After a checkout, merge or rebase it scans every file git wrote,
   in a folder your `exclude_dirs` setting leaves out too.
+- `saw scan --branches` also judges the files of every branch your clone holds, each as if it were checked out. Each finding
+  names the branches that have it and counts in the verdict. A branch that cannot be read is listed, and the result is then
+  not clean.
 - `saw scan . --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
   in `--json` as `pre_existing`, so a pull request check can stop only what the pull request brings. The verdict stays that of
   the whole repository.
@@ -296,6 +299,8 @@ reader, not the mechanism or the weakness it closed.
   the folder saw scans.
 - When `saw scan --deadline` stops a target part way, the target is judged on what the scan had
   already found, beside the deadline error, so a finding made before the cut is no longer dropped.
+- `saw fix amend` on the Rust build takes an infected settings file out of a past merge also when you later put a link, or
+  another version of the file, at its path. The infected lines stayed in the merge, and the report did not name them.
 - `saw fix amend` on the Rust build repairs a settings file when a copy of it lies elsewhere in the history, and names the
   copy for you to review. It refused before.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.

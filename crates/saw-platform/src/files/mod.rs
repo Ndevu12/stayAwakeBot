@@ -13,6 +13,7 @@ mod execute_access;
 pub mod free_space;
 pub mod memory_backed;
 mod glob;
+mod links;
 #[cfg(any(unix, windows))]
 mod marked_beside;
 mod path_glob;
@@ -21,6 +22,8 @@ mod permission_bits;
 pub mod presence;
 pub mod storage_reads;
 mod same_place;
+#[cfg(any(unix, windows))]
+mod stands_in;
 mod spelling;
 #[cfg(any(unix, windows))]
 pub mod sighting;
@@ -46,7 +49,10 @@ pub use path_glob::glob_under;
 pub use path_forms::{file_name_lossy, path_of_bytes, path_of_bytes_lossy};
 pub use permission_bits::permission_bits;
 pub use same_place::{same_file, same_place};
+pub use links::put_link;
 pub use spelling::{SpelledOnDisk, answers_in_other_letters};
+#[cfg(any(unix, windows))]
+pub use stands_in::{StandsIn, Tracked, Way};
 pub use top_down::{walk_folders, walk_tree};
 pub use walk::{relative_or_whole, walk, walk_by_path, LinkMet, Walk};
 pub use windows::{each_window, windows, Window};

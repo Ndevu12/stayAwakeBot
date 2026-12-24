@@ -58,6 +58,7 @@ fn main() -> Result<(), String> {
         scan_build_outputs: false,
         deep: false,
         history: request["history"].as_bool() == Some(true),
+        branches: false,
         dependency_advisories: registry,
         external_audit: false,
     };

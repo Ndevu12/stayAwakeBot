@@ -12,7 +12,7 @@ use saw_act::amend::history::{CommittedFiles, Placing, VersionScan, VersionsScan
 use saw_act::amend::rewrite::{Found, ReadyToDeliver, RewriteGithub, RewriteRun, Rewritten, rewrite_history};
 use saw_act::fix::{EngineReads, FixEngine, FolderScan};
 use saw_engine::policy::{Policy, PolicyRequest, Switches, resolve};
-use saw_engine::scan::ScanSession;
+use saw_engine::scan::{HeldTogether, ScanSession};
 use saw_git::pushed::Introduced;
 use saw_model::fix_report::amend_outcome::AmendOutcome;
 use saw_platform::deadline::Deadline;
@@ -50,6 +50,10 @@ impl VersionScan for Versions<'_> {
             scanned.unread.extend(batch.scan.unread);
         }
         scanned
+    }
+
+    fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &[Introduced]) -> HeldTogether {
+        self.0.held_together(self.1, repo, versions, listed)
     }
 }
 

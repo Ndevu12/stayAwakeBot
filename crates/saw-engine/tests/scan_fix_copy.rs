@@ -120,7 +120,7 @@ fn a_fix_copy_is_a_whole_repository_read_from_the_copy_with_its_history_read_fro
 #[test]
 fn a_branch_copy_is_judged_with_the_copy_s_own_git_settings() {
     let planned = PlannedTarget::branch_copy("/copy".into(), "/repository".into(), "main".into());
-    assert_eq!(planned.stands_for.as_ref().map(|stands_for| stands_for.settings_of), Some(SettingsOf::TheCopy));
+    assert_eq!(planned.stands_for.as_ref().map(|stands_for| &stands_for.settings_of), Some(&SettingsOf::TheCopy));
     assert_eq!(planned.history_folder(), Path::new("/repository"));
     let fix = PlannedTarget::fix_copy("/copy".into(), "/repository".into(), "main".into());
     assert_eq!(fix.stands_for.map(|stands_for| stands_for.settings_of), Some(SettingsOf::TheRepository));
