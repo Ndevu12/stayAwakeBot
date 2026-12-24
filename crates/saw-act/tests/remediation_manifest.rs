@@ -94,6 +94,19 @@ fn the_manifests_declaring_a_chosen_package_are_rewritten_and_cleared() {
     );
 }
 
+#[test]
+fn a_manifest_spelled_in_other_capitals_is_rewritten_under_its_own_name() {
+    let sandbox = Isolated::new("manifest-capitals").unwrap();
+    let root = sandbox.folder("repo").unwrap();
+    sandbox.file("repo/Package.json", MANIFEST.as_bytes()).unwrap();
+    let findings = [malicious("Package.json", "evil", "evil@1.0.0")];
+    assert_eq!(declared_malicious(&findings)[&SurrogateText::from("evil")].manifests, texts(&["Package.json"]));
+    assert_eq!(drop_dependencies(&root, &names(&["evil"]), None), texts(&["Package.json"]));
+    assert!(!fs::read_to_string(root.join("Package.json")).unwrap().contains("evil"));
+    let held: Vec<_> = fs::read_dir(&root).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(held, ["Package.json"]);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_linked_manifest_is_never_rewritten() {

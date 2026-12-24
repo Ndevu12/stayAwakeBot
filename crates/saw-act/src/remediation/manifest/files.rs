@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use saw_detect::tool_names::is_named;
 use saw_detect::dependencies::installed::layout::in_kept_copies;
 use saw_platform::files::{is_safe_write_target, path_of_text, path_text};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -38,7 +39,7 @@ pub fn manifests(root: &Path) -> Vec<PathBuf> {
                 {
                     stack.push(path);
                 }
-            } else if entry.file_name() == MANIFEST {
+            } else if entry.file_name().to_str().is_some_and(|name| is_named(name, MANIFEST)) {
                 found.push(path);
             }
         }

@@ -7,6 +7,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::lines::split_lines;
+use crate::tool_names::is_named;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
@@ -32,11 +33,11 @@ impl Resolver for PubResolver {
     }
 
     fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
-        base == "pubspec.lock"
+        is_named(base, "pubspec.lock")
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
-        read_each(target, self.ecosystem(), &|_, base| (base == "pubspec.lock").then_some(pubspec_lock_packages as LockfileReader))
+        read_each(target, self.ecosystem(), &|_, base| is_named(base, "pubspec.lock").then_some(pubspec_lock_packages as LockfileReader))
     }
 }
 
