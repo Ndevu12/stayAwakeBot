@@ -83,7 +83,7 @@ fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &
             writeln!(err, "No target named: scanning your home folder. `saw scan .` scans only the folder you are in.")?;
         }
     }
-    let planned = match planned(&run, &patterns, progress) {
+    let planned = match planned(&run, &patterns, !asked.is_empty(), progress) {
         Ok(planned) => planned,
         Err(carried) if reached(&*carried) => return Ok(Scanned::Results(vec![deadline_before_targets(&asked)])),
         Err(carried) => resume_unwind(carried),
