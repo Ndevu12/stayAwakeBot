@@ -158,6 +158,7 @@ fn finding(confidence: Confidence) -> Finding {
         pre_existing: None,
         matched_text: None,
         test: false,
+        dated_with: Vec::new(),
         only_in_git: false,
     }
 }

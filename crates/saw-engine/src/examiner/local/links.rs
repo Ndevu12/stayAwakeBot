@@ -4,13 +4,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
-use saw_platform::files::{LinkMet, path_text, walk_by_path};
+use saw_platform::files::{LinkMet, links_on_the_way, path_text, walk_by_path};
 use saw_git::exec_paths::exec_paths;
 use saw_platform::sandbox::paths::real_path;
 
 use super::LocalTarget;
 use crate::policy::FolderReading;
 use saw_platform::files::relative_or_whole;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+
+const GIT_FOLDER: &str = ".git";
 
 impl LocalTarget<'_> {
     /// List the folder's symlinks without following them, with where the folder resolves to and where its repository executes
@@ -57,14 +60,26 @@ impl LocalTarget<'_> {
     /// Describe a link met on disk: the target it names, `?` when that cannot be read, and where it resolves to.
     fn on_disk(&self, link: LinkMet) -> LinkOnDisk {
         let place = self.folder.root().join(&link.path);
-        let target = self.stands_in.as_ref().map_or_else(|| fs::read_link(&place).ok(), |stands_in| stands_in.link_target(&place));
         LinkOnDisk {
             path: path_text(&link.path),
-            target: target.map_or_else(|| "?".into(), |raw| path_text(&raw)),
+            target: self.target_of(&place).map_or_else(|| "?".into(), |raw| path_text(&raw)),
             resolved: path_text(&self.where_it_leads(&place)),
+            leads_through: self.links_below_the_root(&link.path),
             names_folder: link.names_folder,
             name_left_out: link.left_out,
         }
+    }
+
+    /// Give the target a link names, None when it cannot be read.
+    fn target_of(&self, link: &Path) -> Option<PathBuf> {
+        self.stands_in.as_ref().map_or_else(|| fs::read_link(link).ok(), |stands_in| stands_in.link_target(link))
+    }
+
+    /// Name each link of the folder on the way where a path in it leads, the ones in its git folder left out.
+    pub(super) fn links_below_the_root(&self, path: &Path) -> Vec<SurrogateText> {
+        let root = real_path(self.folder.root());
+        let met = links_on_the_way(&root.join(path), &|link| self.target_of(link));
+        met.iter().filter_map(|link| link.strip_prefix(&root).ok()).filter(|link| !link.starts_with(GIT_FOLDER)).map(path_text).collect()
     }
 
     /// Follow every link of a path. A copy judged like a checkout is followed and named like the repository it stands for.

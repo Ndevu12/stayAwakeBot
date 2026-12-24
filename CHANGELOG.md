@@ -112,6 +112,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- On the Rust build, saw's git hooks report a payload in a file that another one hides on a disk that ignores letter case, such as
+  `Tool.js` beside `tool.js`, also in a repository you use through `git --git-dir` or `core.worktree`.
 - On the Rust build, a checkout or pull whose scan runs out of time warns you once, after one wait. You waited and were warned twice.
 - `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
   repositories, where it said clean without reading them. A run with no folder named still scans every repository under
@@ -130,6 +132,8 @@ reader, not the mechanism or the weakness it closed.
   it began also says so now.
 - On the Rust build, `git config --list`, `git var -l` and the other commands that print settings, run through saw's git, no longer
   start a pager the repository chose. Your own pager still runs, and `saw govern classify` names the pager to use.
+- On the Rust build, `git help <topic>` run through saw's git opens the manual with `man` in a repository whose settings name
+  their own manual viewer, where it could run the git command the manual is about.
 - `saw guard check` and `saw guard drift` on the Rust build write the names they take from a repository or from GitHub
   with each control character as a space, on the terminal and in the drift issue, so such a name cannot clear the screen,
   retitle the window or hide a line of the report.
@@ -149,6 +153,10 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan . --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
   in `--json` as `pre_existing`, so a pull request check can stop only what the pull request brings. The verdict stays that of
   the whole repository.
+- `saw scan <path>` on the Rust build says that a part of the path is a file and not a folder, where it said this account
+  cannot open it.
+- In `--json`, a finding's `also_reads` names every other file the finding comes from, such as the tasks file beside an editor
+  setting. `saw scan --base` counts the finding as brought by the change when the change edits one of them.
 - saw has a harmless test marker, a line of text that every scan reports as an infection, for a team that rehearses its
   response. `--json` marks its finding with `"test": true`, and `saw fix` leaves it where it is. The new page
   "Rehearse your response" shows how to use it.

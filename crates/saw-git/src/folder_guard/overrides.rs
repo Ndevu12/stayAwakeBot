@@ -124,8 +124,12 @@ fn same_list(key: &str, reset: &str) -> bool {
     rule_for(key).is_some_and(|rule| rule.replaced_by.reset.as_deref() == Some(reset))
 }
 
-fn runs_nothing(rule: &ExecKey) -> &'static str {
-    if rule.runs == Runs::UnlessBoolean { "false" } else { "" }
+fn runs_nothing(rule: &ExecKey) -> &str {
+    match &rule.runs_nothing_with {
+        Some(value) => value,
+        None if rule.runs == Runs::UnlessBoolean => "false",
+        None => "",
+    }
 }
 
 /// Take out of the environment's allowed transports every one a setting turns off, giving the

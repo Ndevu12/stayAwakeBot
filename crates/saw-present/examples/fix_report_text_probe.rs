@@ -68,6 +68,7 @@ fn finding(value: &Value) -> Finding {
         dependency_state: optional(value, "dependency_state"), fix_command: optional(value, "fix_command"), package: optional(value, "package"), package_name: None,
         reference: None, also_reads: Vec::new(), went_in: None, pre_existing: None, matched_text: None,
         test: false,
+        dated_with: Vec::new(),
         only_in_git: false,
     }
 }

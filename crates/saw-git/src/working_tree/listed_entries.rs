@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::calls::{CAT_FILE_BLOB, CONFIG_IGNORE_CASE, LS_FILES_STAGE, LS_TREE_ALL, REV_PARSE_ABSOLUTE_GIT_DIR, REV_PARSE_REVISION};
+use crate::repository_queries::RepositoryQueries;
 use crate::{Call, Git, Request};
 use saw_platform::programs::Finished;
 use saw_utils::encodings::surrogate_escape::decoded;
@@ -81,7 +82,12 @@ pub fn entries_of(listed: &[u8], staged: bool) -> Entries {
 
 /// List the index's entries, None when git failed.
 pub fn index_entries(git: &Git, repo: &Path) -> Option<Entries> {
-    output(git, repo, LS_FILES_STAGE.call(), None).map(|out| entries_of(&out, true))
+    entries_in_the_index(&RepositoryQueries::new(git, None, repo))
+}
+
+/// List the entries of the index a repository's queries read, None when git failed.
+pub fn entries_in_the_index(queries: &RepositoryQueries<'_>) -> Option<Entries> {
+    queries.output(LS_FILES_STAGE.call(), Vec::new(), Vec::new()).map(|out| entries_of(&out, true))
 }
 
 /// List the current commit's entries, None when git failed.
