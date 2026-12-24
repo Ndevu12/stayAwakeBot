@@ -128,11 +128,6 @@ pub struct Finding {
 }
 
 impl Finding {
-    /// Tell whether a finding confirms a payload in a file: not an advisory, and not saw's own test marker.
-    pub fn confirms_a_payload(&self) -> bool {
-        self.confidence == Confidence::Confirmed && !self.advisory_only && !self.test
-    }
-
     /// Give the path to show, each lone surrogate written as U+FFFD. Returns it.
     pub fn shown_path(&self) -> Cow<'_, str> {
         self.path.as_replaced_str()

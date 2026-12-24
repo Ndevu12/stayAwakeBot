@@ -166,6 +166,12 @@ impl Signatures {
         Signatures { groups: self.groups.iter().filter(|(name, _)| keep(name)).cloned().collect() }
     }
 
+    /// Leave out the signature of saw's own harmless test marker.
+    pub fn without_tests(&self) -> Signatures {
+        let kept = |group: &[Signature]| group.iter().filter(|signature| !signature.is_a_test()).cloned().collect();
+        Signatures { groups: self.groups.iter().map(|(name, group)| (name.clone(), kept(group))).collect() }
+    }
+
     /// List every signature in one list. Returns them, group by group.
     pub fn every_signature(&self) -> Vec<&Signature> {
         self.groups.iter().flat_map(|(_, group)| group).collect()

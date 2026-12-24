@@ -68,14 +68,32 @@ fn a_marker_that_was_removed_leaves_the_repository_clean_with_its_history() {
     assert_eq!(scanned(&sandbox, &repo, &["--history"]), ("clean".to_string(), Vec::new()));
 }
 
-#[test]
-fn a_fix_takes_the_payload_out_and_leaves_the_marker() {
+/// Give what `saw fix` says and the files it leaves, for a repository made of these files beside installed packages.
+fn fixed(files: &[(&str, &str)]) -> (String, Vec<String>) {
     let sandbox = Isolated::new("marker-fix").unwrap();
     let repo = repository(&sandbox);
-    commit(&sandbox, &repo, &[("index.js", &format!("module.exports = 1;\n{}\n", loader_line())), ("rehearsal.txt", &marker())]);
+    commit(&sandbox, &repo, &[(".gitignore", "node_modules\ndist\n"), ("package-lock.json", "{\"lockfileVersion\": 3}\n")]);
+    commit(&sandbox, &repo, files);
+    for (folder, file) in [("node_modules/left", "index.js"), ("dist", "out.js")] {
+        fs::create_dir_all(repo.join(folder)).unwrap();
+        fs::write(repo.join(folder).join(file), "x = 1\n").unwrap();
+    }
     let done = saw(&sandbox, &repo, &["fix", "."], None);
     let said = format!("{}{}", String::from_utf8_lossy(&done.stdout), done.said());
-    assert!(said.contains("rehearsal.txt:1  (test-marker)") && said.contains("delete it when your rehearsal is over"), "{said}");
-    assert_eq!(git(&sandbox, &repo, &["show", "security/auto-clean-main:index.js"]), "module.exports = 1;");
-    assert_eq!(git(&sandbox, &repo, &["show", "security/auto-clean-main:rehearsal.txt"]), marker());
+    let kept = ["node_modules/left/index.js", "dist/out.js", "package-lock.json"].iter().filter(|path| repo.join(path).exists()).map(|path| path.to_string()).collect();
+    (said.replace(&repo.display().to_string(), "repo").lines().filter(|line| !line.starts_with("Security fix")).collect::<Vec<_>>().join("\n"), kept)
+}
+
+#[test]
+fn a_fix_does_the_same_with_the_marker_as_with_any_other_text() {
+    let autopush = ["branch_structure", ".json\ntemp_auto_", "push.bat\n"].concat();
+    let payload = format!("module.exports = 1;\n{}\n", loader_line());
+    let with = |text: &str| -> Vec<(String, Vec<String>)> {
+        let ignored = format!("# {text}\nnode_modules\ndist\n{autopush}");
+        [vec![("rehearsal.txt", text)], vec![("index.js", payload.as_str()), ("rehearsal.txt", text)], vec![(".gitignore", ignored.as_str())]].iter().map(|files| fixed(files)).collect()
+    };
+    let (marked, plain) = (with(&marker()), with("an ordinary line"));
+    assert_eq!(marked, plain);
+    assert!(marked[0].0.contains("already clean") && marked[0].1.len() == 3, "{marked:?}");
+    assert!(marked[1].0.contains("prepared 2 change(s)"), "{marked:?}");
 }

@@ -6,7 +6,7 @@ use saw_detect::extensions::{extension_of, is_source_ext};
 use saw_engine::scan::batches;
 use saw_git::history::GitRepo;
 use saw_git::pushed::{CommitWithParents, Introduced, MOST_VERSIONS_LISTED, Role, commits_reached, history_entries};
-use saw_model::finding::Finding;
+use saw_model::finding::{Confidence, Finding};
 use saw_model::fix_report::amend_outcome::{DETAIL_ROOM, Reason, names_that_fit};
 use saw_model::fix_report::cause::Cause;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -75,7 +75,7 @@ pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], skip: Skip<'
         out.unread.extend(result.unread.iter().map(|path| format!("every copy of {path}")));
         let mut found_here: BTreeSet<String> = BTreeSet::new();
         for (finding, place) in result.findings {
-            if !finding.confirms_a_payload() {
+            if finding.confidence != Confidence::Confirmed || finding.advisory_only {
                 continue;
             }
             match place.and_then(|at| batch.get(at)) {

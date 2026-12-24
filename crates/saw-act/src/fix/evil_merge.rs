@@ -67,12 +67,13 @@ pub fn merge_clean_texts(history: &dyn HistoryReads, findings: &[Finding]) -> BT
 /// The manual-review entry for a confirmed finding still present after the fix, a forged merge told by whether what it brought is still in the base.
 pub fn manual_for(finding: &Finding, location: &SurrogateText, history: &dyn HistoryReads, base: &str) -> Manual {
     let Some(sha) = merge_sha(finding) else {
-        let (reason, action) = if finding.test {
-            ("test-marker", "saw's harmless test marker. `saw fix` leaves it here: delete it when your rehearsal is over.")
-        } else {
-            ("residual", "Confirmed indicator still present after remediation — review and remove/recover manually.")
+        return Manual {
+            path: location.clone(),
+            signature_id: finding.signature_id.clone(),
+            reason: "residual".to_string(),
+            action: SurrogateText::from("Confirmed indicator still present after remediation — review and remove/recover manually."),
+            line: finding.line,
         };
-        return Manual { path: location.clone(), signature_id: finding.signature_id.clone(), reason: reason.to_string(), action: SurrogateText::from(action), line: finding.line };
     };
     let related: Vec<String> = if finding.related_paths.is_empty() { finding.payload_paths.iter().map(SurrogateText::with_surrogates_replaced).collect() } else { finding.related_paths.clone() };
     let files = if related.is_empty() { "see evidence".to_string() } else { related.join(", ") };

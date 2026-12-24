@@ -34,5 +34,6 @@ saw's [git hooks](scan-on-clone.md) and the [CI gate](gate-ci.md) report the mar
 
 ## Clean up
 
-Remove the file and commit. `saw fix` leaves the marker where it is. A past commit that held it
-does not count as an infection.
+Remove the file and commit. `saw fix` reads the marker like any other text: it leaves it where it is,
+and says that a repository with nothing else in it is clean. A past commit that held the marker does
+not count as an infection.
