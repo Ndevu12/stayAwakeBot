@@ -110,6 +110,9 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- `saw guard check` and `saw guard drift` on the Rust build write the names they take from a repository or from GitHub
+  with each control character as a space, on the terminal and in the drift issue, so such a name cannot clear the screen,
+  retitle the window or hide a line of the report.
 - On the Rust build, saw's git hooks leave out the config you named at `saw hook install` in the repository that holds it and
   in its submodules, and say so: what arrives there is judged with saw's own settings. `saw hook install` tells you when the config you name is inside
   a repository. A config kept outside, or in a repository of its own, applies everywhere else as before.
