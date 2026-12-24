@@ -81,6 +81,9 @@ jobs:
       - name: Run the build folders' test where a disk ignores letter case
         run: cargo test --locked -p saw-act --test a_build_folder_is_cleared_by_its_own_name
 
+      - name: Run the tests that git takes the paths saw gives it
+        run: cargo test --locked -p saw-git --test a_tree_holds_its_commit --test a_resolved_folder_is_put_back
+
       - name: Scan a folder
         shell: bash
         run: |
