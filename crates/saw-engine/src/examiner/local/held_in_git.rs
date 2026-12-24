@@ -78,7 +78,8 @@ impl<'a> HeldInGit<'a> {
         &self.unread
     }
 
-    /// Name each repository whose index git could not read, on a disk that may take two names for one, by its place in the folder.
+    /// Name the git folder of each repository whose index git could not read, on a disk that may take two names for one, by its place in
+    /// the folder or, for the one kept apart, by its whole path.
     pub fn unlisted(&self) -> &[PathBuf] {
         &self.unlisted
     }
