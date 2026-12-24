@@ -2,9 +2,11 @@
 //! `str`, read from the data file written from Python's own tables.
 
 mod case;
+mod ignorable;
 mod table;
 
 pub use case::{ascii_lowercase, capitalize, casefold, is_ascii_cased, is_cased, lowercase, lowercase_text, other_cases, upper};
+pub use ignorable::is_default_ignorable;
 
 use table::tables;
 

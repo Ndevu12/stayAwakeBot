@@ -97,8 +97,13 @@ impl Coverage {
 
     /// Tell whether a file git tracks is read, by its path relative to the root: every folder above it is, and the file.
     pub fn reads_tracked(&self, relative: &Path) -> bool {
+        self.reads_below(0, relative)
+    }
+
+    /// Tell whether a file is read by a walk that starts at a folder named by its own path, `depth` folders below the root.
+    pub fn reads_below(&self, depth: usize, relative: &Path) -> bool {
         let read = |folder: &Path| folder.file_name().and_then(|name| name.to_str()).is_none_or(|name| self.folder(folder, name) == FolderReading::Read);
-        relative.ancestors().skip(1).all(read) && self.reads_file(relative)
+        relative.ancestors().skip(1).take_while(|folder| folder.components().count() > depth).all(read) && self.reads_file(relative)
     }
 
     /// List the folder names a reader of committed content leaves out: the config's own, else none.

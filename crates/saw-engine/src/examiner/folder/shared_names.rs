@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use saw_detect::matchers::FilePath;
 use saw_platform::files::{SpelledOnDisk, answers_in_other_letters};
+use saw_utils::characters::is_default_ignorable;
 use saw_utils::git_paths::composed_path;
 
 use super::Folder;
@@ -21,9 +22,10 @@ pub struct Misnamed {
     pub respelled: Vec<(FilePath, FilePath)>,
 }
 
-/// A path's text with its letter case and Unicode form folded.
+/// A path's text with its letter case and Unicode form folded, and the characters some disks ignore in a name left out.
 fn folded(path: &Path) -> PathBuf {
-    PathBuf::from(composed_path(&path.to_string_lossy(), true))
+    let text: String = path.to_string_lossy().chars().filter(|character| !is_default_ignorable(*character)).collect();
+    PathBuf::from(composed_path(&text, true))
 }
 
 impl Folder {
@@ -37,25 +39,29 @@ impl Folder {
         let name = |path: &Path| FilePath::new(exact_name(path));
         let disk = SpelledOnDisk::below(&self.root);
         let start = self.within.as_deref().map(|within| disk.spelled(&plain_parts(within)));
+        let depth = start.as_ref().map_or(0, |start| start.components().count());
         let named: Vec<PathBuf> = if names_one_file { listed.iter().filter_map(|name| path_of_name(name.exact())).map(|path| disk.spelled(&path)).collect() } else { Vec::new() };
         let covers = |path: &Path, spelled: &Path| match &self.narrowed {
             Some(_) if names_one_file => named.iter().any(|place| spelled.starts_with(place)),
             Some(_) => listed.contains(&name(path)),
-            None => self.also_read.contains(path) || start.as_ref().is_none_or(|start| spelled.starts_with(start)) && self.coverage.reads_tracked(path),
+            None => self.also_read.contains(path) || start.as_ref().is_none_or(|start| spelled.starts_with(start)) && [path, spelled].iter().any(|name| self.coverage.reads_below(depth, name)),
         };
         let asked = self.names_to_look_up(tracked, &listed);
-        let mut found: Vec<(&PathBuf, PathBuf)> = asked.into_iter().map(|path| (path, disk.spelled(path))).filter(|(path, spelled)| !path.starts_with(spelled)).collect();
+        let mut found: Vec<(&PathBuf, PathBuf)> = asked.into_iter().map(|path| (path, disk.spelled(path))).filter(|(path, spelled)| *path != spelled).collect();
         if found.is_empty() {
             return Misnamed::default();
         }
         found.sort();
+        let whole = |path: &Path, spelled: &Path| path.components().count() == spelled.components().count();
         let mut sharing: HashMap<&PathBuf, usize> = HashMap::new();
         found.iter().for_each(|(_, spelled)| *sharing.entry(spelled).or_default() += 1);
-        let folders: HashSet<&Path> = tracked.iter().flat_map(|file| file.ancestors().skip(1)).collect();
+        let files: HashSet<&Path> = found.iter().filter(|(path, spelled)| whole(path, spelled)).map(|(_, spelled)| spelled.as_path()).collect();
+        let folders: HashSet<&Path> = tracked.iter().chain(found.iter().map(|(_, spelled)| spelled)).flat_map(|file| file.ancestors().skip(1)).collect();
         let mut misnamed = Misnamed::default();
         for (path, spelled) in &found {
-            let whole = path.components().count() == spelled.components().count();
-            let taken = spelled.ancestors().any(|place| !path.starts_with(place) && tracked.contains(place)) || whole && (sharing[spelled] > 1 || folders.contains(spelled.as_path()));
+            let whole = whole(path, spelled);
+            let shares = if whole { sharing[spelled] > 1 || folders.contains(spelled.as_path()) } else { files.contains(spelled.as_path()) };
+            let taken = shares || spelled.ancestors().any(|place| !path.starts_with(place) && tracked.contains(place));
             if taken && covers(path, spelled) {
                 misnamed.hidden.push((name(path), name(spelled)));
             }

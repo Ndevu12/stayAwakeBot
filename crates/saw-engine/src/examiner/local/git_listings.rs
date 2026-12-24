@@ -39,13 +39,15 @@ impl GitListings {
         self.repositories.iter().flat_map(|repository| repository.tracked.iter().cloned()).collect()
     }
 
-    /// Give what git lists for each file, by its exact name in the folder.
+    /// Give what git lists for each file, by its exact name in the folder, every version for one that two repositories track.
     pub fn entries(self, access: GitAccess<'_>) -> HashMap<SurrogateText, Listed> {
         let mut every = HashMap::new();
         for Repository { place, entries, .. } in self.repositories {
             let repository = self.root.join(&place);
             for (name, stages) in entries.or_else(|| index_entries(access.git, &repository)).unwrap_or_default() {
-                every.entry(under(&place, &name)).or_insert_with(|| Listed { repository: repository.clone(), stages });
+                let listed = every.entry(under(&place, &name)).or_insert_with(|| Listed { repository: repository.clone(), stages: Vec::new() });
+                let others: Vec<_> = stages.into_iter().filter(|stage| !listed.stages.contains(stage)).collect();
+                listed.stages.extend(others);
             }
         }
         every
