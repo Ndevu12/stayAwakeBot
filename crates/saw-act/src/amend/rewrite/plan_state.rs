@@ -128,7 +128,7 @@ impl Plan<'_> {
         self.kept.remove(path);
     }
 
-    /// Leave a repaired file as it is in some commits, its repair beginning at `arrivals` on each line of history.
+    /// Keep the text of a repaired file in some commits, its repair beginning at `arrivals` on each line of history.
     pub fn keep_text(&mut self, path: &SurrogateText, kept: KeptText, arrivals: BTreeSet<String>) {
         let holders = self.clean_holders.entry(path.clone()).or_default();
         holders.retain(|sha| !kept.commits.contains(sha));

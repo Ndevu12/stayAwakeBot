@@ -46,7 +46,7 @@ enum Line {
     Harmless,
 }
 
-/// Leave each file judged beside another one as it is in the commits that hold the operator's own line.
+/// Keep the text of each file judged beside another one in the commits that hold the operator's own line.
 pub fn keep_the_operators_lines(at: &At<'_, '_, '_>, plan: &mut Plan<'_>, history: &History<'_>) {
     let payloads = &history.payloads;
     let mut known = plan.every_planned_path();
