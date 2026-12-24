@@ -4,7 +4,7 @@
 mod answer;
 
 use std::collections::BTreeSet;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use saw_git::tracked_content::TrackedContent;
@@ -38,12 +38,13 @@ pub struct Coverage {
     from_config: bool,
     repository: bool,
     answer: Option<Rc<GitAnswer>>,
+    judged_apart: BTreeSet<PathBuf>,
 }
 
 impl Coverage {
     /// Decide by the folder names alone, for a folder git gives no answer about.
     pub fn by_name(options: &ScanOptions) -> Coverage {
-        Coverage { left_out: options.exclude_dirs.clone(), from_config: options.exclude_dirs_named, repository: false, answer: None }
+        Coverage { left_out: options.exclude_dirs.clone(), from_config: options.exclude_dirs_named, repository: false, answer: None, judged_apart: BTreeSet::new() }
     }
 
     /// Decide by what git says the folder holds, else by the folder names.
@@ -58,8 +59,16 @@ impl Coverage {
         Coverage { answer: Some(Rc::new(GitAnswer::all_committed())), repository: true, ..Coverage::by_name(options) }
     }
 
+    /// Leave out the folders, by their paths relative to the root, that are judged as targets of their own.
+    pub fn leaving_out(self, judged_apart: BTreeSet<PathBuf>) -> Coverage {
+        Coverage { judged_apart, ..self }
+    }
+
     /// Tell how a folder is read, by its path relative to the root and its name.
     pub fn folder(&self, relative: &Path, name: &str) -> FolderReading {
+        if self.judged_apart.contains(relative) {
+            return FolderReading::LeftOut;
+        }
         let Some(listed) = self.first_listed(relative.components()) else { return FolderReading::Read };
         let a_git_folder = name == GIT_FOLDER && self.left_out.contains(GIT_FOLDER);
         let Some(answer) = &self.answer else {
