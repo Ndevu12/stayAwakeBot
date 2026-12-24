@@ -22,7 +22,7 @@ use saw_platform::sandbox::paths::tidy;
 pub use config::list_config_file;
 pub use keys::{ExecKey, exec_keys, rule_for};
 pub use asking::RepositorySettings;
-pub use layout::{git_folders, own_places};
+pub use layout::git_folders;
 pub use surface::{ConfiguredCommand, ExecSurface, Hook, Include, Runs};
 pub use views::{repository_settings, repository_views};
 

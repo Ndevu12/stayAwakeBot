@@ -79,7 +79,7 @@ pub struct Reader<'g> {
     pub git: &'g Git,
     pub pass: Option<&'g Pass>,
     pub home: Option<PathBuf>,
-    stands_in: Option<StandsIn>,
+    pub(super) stands_in: Option<StandsIn>,
     files_read: HashMap<PathBuf, Listed>,
 }
 
@@ -94,11 +94,6 @@ impl<'g> Reader<'g> {
     /// Read a copy of a folder's files at that folder's place, with any of its branches checked out.
     pub fn with_a_copy_in_place(self, stands_in: StandsIn) -> Reader<'g> {
         Reader { stands_in: Some(stands_in), ..self }
-    }
-
-    /// Tell whether the files read are a copy's.
-    pub(super) fn reads_a_copy(&self) -> bool {
-        self.stands_in.is_some()
     }
 
     /// Give the place to read what lies at a path.

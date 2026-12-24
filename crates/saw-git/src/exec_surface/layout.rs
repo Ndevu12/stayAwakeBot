@@ -15,7 +15,6 @@ use crate::contexts::HOOK_NAMES;
 use saw_platform::files::path_text;
 use saw_platform::system_programs::is_runnable;
 use saw_platform::files::presence::{anything_at, is_link};
-use saw_platform::sandbox::paths::real_path;
 
 pub const MAX_GIT_DIRS: usize = 256;
 
@@ -27,20 +26,14 @@ pub fn git_folders(git: &Git, repository: &Path) -> (PathBuf, PathBuf) {
     (git_dir, common_dir)
 }
 
-/// List what stays in a repository's folder with a copy's files checked out there: its git folders, and each linked worktree the copy has nothing in the place of.
-pub fn own_places(git: &Git, repository: &Path, copy: &Path) -> Vec<PathBuf> {
-    let (git_dir, common_dir) = git_folders(git, repository);
-    let folder = real_path(repository);
-    let is_apart = |tree: &PathBuf| !real_path(tree).strip_prefix(&folder).is_ok_and(|inside| anything_at(&copy.join(inside)));
-    let worktrees = Reader::new(git, None).linked_worktrees(&common_dir, &mut Reading::default()).into_iter().map(|(_, tree)| tree).filter(is_apart);
-    [repository.join(".git"), git_dir, common_dir].into_iter().chain(worktrees).collect()
-}
-
 /// List a folder's entries sorted by the code points of each name.
 fn sorted_entries(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
-    let mut found = fs::read_dir(folder)?.map(|entry| entry.map(|entry| entry.path())).collect::<std::io::Result<Vec<_>>>()?;
+    fs::read_dir(folder)?.map(|entry| entry.map(|entry| entry.path())).collect::<std::io::Result<Vec<_>>>().map(sorted)
+}
+
+fn sorted(mut found: Vec<PathBuf>) -> Vec<PathBuf> {
     found.sort_by_cached_key(|path| path_text(path).code_points());
-    Ok(found)
+    found
 }
 
 /// Find the last entry of a key with a value. Takes the entries and the key, lowercase. Returns it.
@@ -152,13 +145,20 @@ impl Reader<'_> {
         self.git_dir_of(tree).is_some_and(|found| self.identity(&found) == self.identity(git_dir))
     }
 
+    /// List what a folder holds, sorted by the code points of each name.
+    fn entries_of(&self, folder: &Path) -> std::io::Result<Vec<PathBuf>> {
+        match &self.stands_in {
+            Some(stands_in) => stands_in.entries(folder).map(sorted),
+            None => sorted_entries(folder),
+        }
+    }
+
     /// List the files in a hooks folder under a hook's name, each with whether git runs it.
     pub fn hooks_in(&self, hooks_dir: &Path, runs: bool, surface: &mut Reading) -> Vec<HookFile> {
-        let on_disk = self.on_disk(hooks_dir);
-        if !on_disk.is_dir() {
+        if !self.on_disk(hooks_dir).is_dir() {
             return Vec::new();
         }
-        let children = match sorted_entries(&on_disk) {
+        let children = match self.entries_of(hooks_dir) {
             Ok(children) => children,
             Err(error) => {
                 surface.unexamined.push(format!("{}: {}", shown(hooks_dir), exception_name(&error)));
@@ -166,13 +166,12 @@ impl Reader<'_> {
             }
         };
         let mut found = Vec::new();
-        for child in children {
-            let Some(name) = child.file_name().and_then(|name| name.to_str()) else { continue };
+        for path in children {
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else { continue };
             let base = name.strip_suffix(".local").unwrap_or(name);
             if !HOOK_NAMES.contains(&base) {
                 continue;
             }
-            let path = hooks_dir.join(name);
             let script = self.on_disk(&path);
             let executable = fs::metadata(&script).is_ok_and(|found| found.is_file()) && is_runnable(&script);
             found.push(HookFile { name: name.to_string(), path: path.clone(), runs: runs && executable });

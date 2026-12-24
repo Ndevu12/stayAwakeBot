@@ -107,6 +107,9 @@ impl Reader<'_> {
     /// Ask git which paths its index records as submodules. Takes a working tree. Returns the paths,
     /// relative to it, or none when git did not answer.
     pub fn gitlinks(&self, place: &Path) -> Option<Vec<PathBuf>> {
+        if let Some(submodules) = self.stands_in.as_ref().and_then(|stands_in| stands_in.submodules_at(place)) {
+            return Some(submodules.to_vec());
+        }
         let listed = self.output_of(place, LS_FILES_STAGE.call())?;
         let found = listed
             .split(|b| *b == 0)

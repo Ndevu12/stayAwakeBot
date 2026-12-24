@@ -1,14 +1,14 @@
 //! The files a commit stores, in a folder of saw's, written there by git the way a checkout of the commit writes them.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use saw_git::Git;
-use saw_git::exec_surface::own_places;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
-use saw_git::working_tree::listed_entries::{Entries, tree_entries};
+use saw_git::working_tree::listed_entries::{Entries, index_entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
 use saw_platform::files::{StandsIn, path_of_text, path_text, walk_by_path};
 use saw_platform::sandbox::scratch::Scratch;
@@ -45,6 +45,12 @@ fn file_led_to(link: &Path) -> Option<Vec<u8>> {
     fs::metadata(link).ok().filter(fs::Metadata::is_file).and_then(|_| fs::read(link).ok())
 }
 
+/// What a commit stores: its files and links, and the places of its submodules.
+struct Stored {
+    files: Entries,
+    submodules: Vec<PathBuf>,
+}
+
 /// A commit's files in a folder of saw's, and the ones the folder cannot hold under their own names.
 pub(super) struct CommitCopy<'a> {
     git: &'a Git,
@@ -60,12 +66,12 @@ pub(super) struct CommitCopy<'a> {
 impl<'a> CommitCopy<'a> {
     /// Write a commit's files into a new folder, None when one could not be read or written.
     pub(super) fn written(git: &'a Git, scratch: &Scratch, repo: &Path, commit: &str) -> Option<CommitCopy<'a>> {
-        CommitCopy::holding(git, scratch, repo, commit, &stored_files(git, repo, commit)?)
+        CommitCopy::holding(git, scratch, repo, commit, &stored_in(git, repo, commit)?)
     }
 
     /// Write a commit's files, only the ones that differ when the folder of an earlier copy can take them. That folder is gone when it cannot.
     pub(super) fn written_over(earlier: Option<CommitCopy<'a>>, git: &'a Git, scratch: &Scratch, repo: &Path, commit: &str) -> Option<CommitCopy<'a>> {
-        let stored = stored_files(git, repo, commit);
+        let stored = stored_in(git, repo, commit);
         if let Some(earlier) = earlier {
             if let Some(moved) = stored.as_ref().and_then(|stored| earlier.moved_to(scratch, commit, stored)) {
                 return Some(moved);
@@ -76,21 +82,22 @@ impl<'a> CommitCopy<'a> {
         CommitCopy::holding(git, scratch, repo, commit, &stored)?.with_links_led(scratch, &stored)
     }
 
-    fn holding(git: &'a Git, scratch: &Scratch, repo: &Path, commit: &str, stored: &Entries) -> Option<CommitCopy<'a>> {
-        let names: Vec<Vec<u8>> = stored.keys().map(encoded).collect::<Option<_>>()?;
+    fn holding(git: &'a Git, scratch: &Scratch, repo: &Path, commit: &str, stored: &Stored) -> Option<CommitCopy<'a>> {
+        let tracked = tracked_files(git, repo)?;
+        let names: Vec<Vec<u8>> = stored.files.keys().map(encoded).collect::<Option<_>>()?;
         let folder = scratch.new_dir("the files of a commit", None).ok()?;
         if !names.is_empty() && !write_files(git, scratch, repo, &folder, commit, &names) {
             scratch.release_path(&folder);
             return None;
         }
-        let stands_in = StandsIn::new(repo, &folder, &own_places(git, repo, &folder));
-        let held_apart = held_apart(&folder, stored);
-        Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, led_elsewhere: Vec::new(), versions: versions(stored) })
+        let stands_in = StandsIn::new(repo, &folder, Arc::new(tracked)).with_submodules(stored.submodules.clone());
+        let held_apart = held_apart(&folder, &stored.files);
+        Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, led_elsewhere: Vec::new(), versions: versions(&stored.files) })
     }
 
     /// Lead each link where it leads in a checkout of the commit, None when one could not be written.
-    fn with_links_led(self, scratch: &Scratch, stored: &Entries) -> Option<CommitCopy<'a>> {
-        let Ok(led_elsewhere) = lead_links(&self.stands_in, links_among(stored)) else {
+    fn with_links_led(self, scratch: &Scratch, stored: &Stored) -> Option<CommitCopy<'a>> {
+        let Ok(led_elsewhere) = lead_links(&self.stands_in, links_among(&stored.files)) else {
             scratch.release_path(&self.folder);
             return None;
         };
@@ -98,11 +105,11 @@ impl<'a> CommitCopy<'a> {
     }
 
     /// Give the same folder with another commit's files, None when it does not hold each of them under its own name and nothing else.
-    fn moved_to(&self, scratch: &Scratch, commit: &str, stored: &Entries) -> Option<CommitCopy<'a>> {
+    fn moved_to(&self, scratch: &Scratch, commit: &str, stored: &Stored) -> Option<CommitCopy<'a>> {
         if !self.held_apart.is_empty() {
             return None;
         }
-        let versions = versions(stored);
+        let versions = versions(&stored.files);
         let differs = |name: &&SurrogateText| self.versions.get(*name) != versions.get(*name);
         let names: BTreeSet<&SurrogateText> = self.versions.keys().chain(versions.keys()).filter(differs).collect();
         let names: Vec<Vec<u8>> = names.into_iter().map(encoded).collect::<Option<_>>()?;
@@ -112,8 +119,8 @@ impl<'a> CommitCopy<'a> {
             return None;
         }
         let folder = self.folder.clone();
-        let stands_in = StandsIn::new(&self.repo, &folder, &own_places(self.git, &self.repo, &folder));
-        let led_elsewhere = lead_links(&stands_in, links_among(stored)).ok()?;
+        let stands_in = self.stands_in.clone().with_submodules(stored.submodules.clone());
+        let led_elsewhere = lead_links(&stands_in, links_among(&stored.files)).ok()?;
         Some(CommitCopy { git: self.git, repo: self.repo.clone(), commit: commit.to_string(), folder, stands_in, held_apart: Vec::new(), led_elsewhere, versions })
     }
 
@@ -158,7 +165,7 @@ impl<'a> CommitCopy<'a> {
     }
 
     fn as_a_checkout(&self) -> RepositoryRevision {
-        RepositoryRevision { repository: self.repo.clone(), revision: self.commit.clone(), settings_of: SettingsOf::ACheckout }
+        RepositoryRevision { repository: self.repo.clone(), revision: self.commit.clone(), settings_of: SettingsOf::ACheckout(self.stands_in.clone()) }
     }
 
     /// Delete the copy's folder.
@@ -183,11 +190,22 @@ impl<'a> CommitCopy<'a> {
     }
 }
 
-/// List the files and links a commit stores, None when git could not.
-fn stored_files(git: &Git, repo: &Path, commit: &str) -> Option<Entries> {
-    let mut stored = tree_entries(git, repo, commit)?;
-    stored.retain(|_, listed| listed.iter().all(|(mode, _)| mode != GITLINK_MODE));
-    Some(stored)
+/// List what a commit stores, None when git failed.
+fn stored_in(git: &Git, repo: &Path, commit: &str) -> Option<Stored> {
+    let mut files = tree_entries(git, repo, commit)?;
+    let submodules = files.iter().filter(|(_, listed)| !is_a_file(listed)).filter_map(|(name, _)| path_of_text(name)).collect();
+    files.retain(|_, listed| is_a_file(listed));
+    Some(Stored { files, submodules })
+}
+
+/// List the files and links a repository's checkout tracks, None when git failed.
+fn tracked_files(git: &Git, repo: &Path) -> Option<HashSet<PathBuf>> {
+    Some(index_entries(git, repo)?.iter().filter(|(_, listed)| is_a_file(listed)).filter_map(|(name, _)| path_of_text(name)).collect())
+}
+
+/// Tell whether git stores content of a file or link for a name, and no submodule.
+fn is_a_file(listed: &[(String, String)]) -> bool {
+    listed.iter().all(|(mode, _)| mode != GITLINK_MODE)
 }
 
 /// Name the version of each stored file.

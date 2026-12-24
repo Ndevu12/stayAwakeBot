@@ -98,8 +98,7 @@ impl Disk for LocalDisk {
     }
 
     fn others_may_write(&self, path: &Path) -> bool {
-        let folder = self.stands_in.as_ref().map(|stands_in| stands_in.real_path(path)).filter(|led_to| self.stands_in.as_ref().is_some_and(|stands_in| stands_in.is_the_folder(led_to)));
-        others_may_write(&folder.map_or_else(|| self.place(path), Cow::Owned))
+        others_may_write(&self.place(path)) || self.stands_in.as_ref().is_some_and(|stands_in| others_may_write(&stands_in.real_path(path)))
     }
 
     fn user_may_write(&self, path: &Path) -> bool {

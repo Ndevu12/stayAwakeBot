@@ -42,6 +42,7 @@ pub fn join(surface: &mut Reading, with_git: Reading, identity: &dyn Fn(&Path) -
             surface.work_trees.push((git_dir, tree));
         }
     }
+    surface.run_from.extend(with_git.run_from);
     let mut kept = HashSet::new();
     let every = std::mem::take(&mut surface.unexamined).into_iter().chain(with_git.unexamined);
     surface.unexamined = every.filter(|line| kept.insert(line.clone())).collect();

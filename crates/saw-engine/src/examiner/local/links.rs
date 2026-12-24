@@ -21,13 +21,20 @@ impl LocalTarget<'_> {
         if root.is_relative() && std::env::current_dir().is_err() {
             return Links::RootUnresolved;
         }
-        let runs_from = match self.git {
-            Some(access) => exec_paths(access.git, access.pass, self.stands_in.as_ref().map_or(root, |_| self.git_folder()), &|path| self.where_it_leads(path)).iter().map(|path| path_text(path)).collect(),
-            None => Vec::new(),
-        };
+        let runs_from = self.runs_from().iter().map(|path| path_text(path)).collect();
         let met = if self.names_one_file || self.reads_named_files_only { self.named_links() } else { self.walked_links() };
         let links = met.into_iter().map(|link| self.on_disk(link)).chain(self.links_in_git()).collect();
         Links::OnDisk { root: path_text(&self.where_it_leads(root)), runs_from, links }
+    }
+
+    /// Name each place git runs hooks or reads settings from. A copy judged like a checkout has the hooks folders its own files name too.
+    fn runs_from(&self) -> Vec<PathBuf> {
+        let Some(access) = self.git else { return Vec::new() };
+        let followed = |path: &Path| self.where_it_leads(path);
+        let Some(_) = &self.stands_in else { return exec_paths(access.git, access.pass, self.folder.root(), &followed) };
+        let repository = followed(self.git_folder());
+        let named = self.what_git_runs().into_iter().flat_map(|surface| &surface.run_from).map(|folder| followed(folder)).filter(|folder| !repository.starts_with(folder));
+        exec_paths(access.git, access.pass, self.git_folder(), &followed).into_iter().chain(named).collect()
     }
 
     fn walked_links(&self) -> Vec<LinkMet> {

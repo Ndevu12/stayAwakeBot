@@ -91,12 +91,13 @@ impl Reader<'_> {
                 Some(last) => Some(self.resolve(answer.toplevel.as_deref().unwrap_or(tree), last)),
             },
         };
-        let run_from = if self.reads_a_copy() && !refused {
+        let run_from = if self.stands_in.is_some() && !refused {
             let given = answer.map(|answer| answer.hooks_paths).unwrap_or_default();
             self.every_hooks_dir(tree, common_dir, &entries, surface, effective.clone(), &given)
         } else {
             effective.iter().cloned().collect()
         };
+        surface.run_from.extend(run_from.iter().cloned());
         for (directory, runs) in run_from.into_iter().map(|directory| (directory, true)).chain([(common_dir.join("hooks"), false)]) {
             let same = self.identity(&directory);
             if !collected.contains(&Collected::Hooks(same.clone(), true)) && collected.insert(Collected::Hooks(same, runs)) {

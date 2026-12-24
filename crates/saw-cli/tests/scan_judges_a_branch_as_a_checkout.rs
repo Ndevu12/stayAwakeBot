@@ -132,6 +132,63 @@ fn a_hooks_folder_named_for_one_branch_is_judged_on_it() {
 }
 
 #[test]
+fn a_hook_is_judged_where_only_the_settings_of_the_branch_lead_to_it() {
+    for case in ["a folder git ignores", "a folder a later value hides", "a link to the hook", "another worktree"] {
+        let sandbox = Isolated::new("branches-own-settings").unwrap();
+        let repo = with_a_hook_on_z(&sandbox);
+        git(&sandbox, &repo, &["config", "include.path", "../.gitcfg"]);
+        let mut expected = ("git-exec-payload", HOOK);
+        match case {
+            "a folder git ignores" => {
+                fs::write(repo.join(".git/info/exclude"), "/.tools\n").unwrap();
+                fs::create_dir(repo.join(".tools")).unwrap();
+                fs::write(repo.join(".tools/pre-commit"), fetching_script()).unwrap();
+                fs::set_permissions(repo.join(".tools/pre-commit"), fs::Permissions::from_mode(0o755)).unwrap();
+                git(&sandbox, &repo, &["checkout", "-q", "z"]);
+                commit(&sandbox, &repo, &[(".gitcfg", "[core]\n\thooksPath = .tools\n")]);
+                git(&sandbox, &repo, &["checkout", "-q", "main"]);
+                expected.1 = ".tools/pre-commit";
+            }
+            "a folder a later value hides" => drop(git(&sandbox, &repo, &["config", "includeIf.onbranch:main.path", "main.cfg"])),
+            "a link to the hook" => {
+                git(&sandbox, &repo, &["checkout", "-q", "z"]);
+                fs::create_dir_all(repo.join("docs")).unwrap();
+                symlink("../.hooks/pre-push", repo.join("docs/way")).unwrap();
+                commit(&sandbox, &repo, &[]);
+                git(&sandbox, &repo, &["checkout", "-q", "main"]);
+                expected = ("symlink-write-redirect", "docs/way");
+            }
+            _ => {
+                git(&sandbox, &repo, &["config", "extensions.worktreeConfig", "true"]);
+                git(&sandbox, &repo, &["config", "--worktree", "core.hooksPath", ".other"]);
+            }
+        }
+        fs::write(repo.join(".git/main.cfg"), "[core]\n\thooksPath = .other\n").unwrap();
+        let judged = found(&result_of(&sandbox, &repo, &["--branches"]));
+        assert!(judged.iter().any(|(told, names)| (told.0.as_str(), told.1.as_str()) == expected && names == &["z"]), "{case}: {judged:?}");
+    }
+}
+
+#[test]
+fn a_repository_the_branch_records_inside_it_is_judged_with_its_own_hooks() {
+    let sandbox = Isolated::new("branches-nested").unwrap();
+    let repo = repository(&sandbox);
+    let inner = repo.join("sub");
+    fs::create_dir(&inner).unwrap();
+    git(&sandbox, &inner, &["init", "-q"]);
+    commit(&sandbox, &inner, &[("own.txt", "1\n")]);
+    git(&sandbox, &repo, &["checkout", "-q", "-b", "z"]);
+    git(&sandbox, &repo, &["-c", "advice.addEmbeddedRepo=false", "add", "sub"]);
+    git(&sandbox, &repo, &["commit", "-q", "-m", "sub"]);
+    git(&sandbox, &repo, &["checkout", "-q", "main"]);
+    fs::create_dir_all(inner.join(".git/hooks")).unwrap();
+    fs::write(inner.join(".git/hooks/pre-commit"), fetching_script()).unwrap();
+    fs::set_permissions(inner.join(".git/hooks/pre-commit"), fs::Permissions::from_mode(0o755)).unwrap();
+    let judged = found(&result_of(&sandbox, &repo, &["--branches"]));
+    assert!(judged.iter().any(|(told, names)| told.0 == "git-exec-payload" && told.1 == "sub/.git/hooks/pre-commit" && names == &["z"]), "{judged:?}");
+}
+
+#[test]
 fn a_link_leads_where_it_leads_with_the_branch_checked_out() {
     let sandbox = Isolated::new("branches-links").unwrap();
     let above = fs::canonicalize(sandbox.root()).unwrap();

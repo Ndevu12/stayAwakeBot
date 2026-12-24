@@ -17,7 +17,6 @@ use saw_detect::matchers::FilePath;
 use saw_detect::matchers::git_exec_surface::ExecSurface;
 use saw_platform::deadline::Deadline;
 use saw_platform::files::{LocalDisk, StandsIn};
-use saw_git::exec_surface::own_places;
 use saw_git::history::GitHistory;
 use saw_git::history::shared_copies::SharedCopies;
 use saw_git::{Git, Pass};
@@ -137,7 +136,7 @@ impl<'a> LocalTarget<'a> {
         let held_in_git = if self.names_one_file { self.held_in_git.clone() } else { OnceCell::new() };
         let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, held_in_git, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), led_elsewhere: self.led_elsewhere.clone(), git_before_disk: self.git_before_disk, ..whole };
         match &self.history_at {
-            Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of),
+            Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of.clone()),
             None => whole,
         }
     }
@@ -154,7 +153,10 @@ impl<'a> LocalTarget<'a> {
     /// git settings and hooks of the one named.
     pub fn reading_history_of(self, repository: PathBuf, revision: String, settings_of: SettingsOf) -> LocalTarget<'a> {
         let history = self.git.map(|access| GitHistory::new(&repository, access.git, access.pass, access.scratch).sharing(access.copies).at_revision(revision.clone()));
-        let stands_in = self.git.filter(|_| settings_of == SettingsOf::ACheckout).map(|access| StandsIn::new(&repository, self.folder.root(), &own_places(access.git, &repository, self.folder.root())));
+        let stands_in = match &settings_of {
+            SettingsOf::ACheckout(stands_in) => Some(stands_in.clone()),
+            SettingsOf::TheRepository | SettingsOf::TheCopy => None,
+        };
         let disk = LocalDisk::new(self.home.clone());
         let disk = match &stands_in {
             Some(stands_in) => disk.with_a_copy_in_place(stands_in.clone()),
