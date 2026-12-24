@@ -27,6 +27,7 @@ use super::concurrent::ConcurrentRun;
 use super::progress::ScanProgress;
 use super::remote::RemoteRun;
 use super::run::TargetScan;
+use super::saws_own::SawsOwn;
 use crate::examiner::matchers::MatcherSet;
 use crate::examiner::registry::{MatcherInputs, every_matcher_with_auditors};
 use crate::planner::PlannedTarget;
@@ -38,6 +39,7 @@ pub struct ScanSession {
     git: Git,
     now: Now,
     matchers: MatcherSet,
+    own: Option<SawsOwn>,
     warnings: Rc<RefCell<Vec<String>>>,
     deadline: Deadline,
     auditors: Arc<dyn AuditorPrograms>,
@@ -55,7 +57,8 @@ impl ScanSession {
         let git = Git::new(folders, sandbox.env().os_variables().clone()).until(deadline);
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
         let matchers = matchers_for(sandbox.env(), sandbox.stores().advisories(), policy, now, &warnings, &auditors);
-        Ok(ScanSession { sandbox, git, now, matchers, warnings, deadline, auditors })
+        let own = SawsOwn::beside(policy, sandbox.env(), sandbox.stores().advisories(), now, &warnings, &auditors);
+        Ok(ScanSession { sandbox, git, now, matchers, own, warnings, deadline, auditors })
     }
 
     /// Return the home folder `~` names.
@@ -76,6 +79,7 @@ impl ScanSession {
             allowlist: policy.allowlist(),
             date_findings,
             deadline: self.deadline,
+            own: self.own.as_ref(),
         }
     }
 

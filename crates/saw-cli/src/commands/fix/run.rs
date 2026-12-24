@@ -7,10 +7,10 @@ use std::sync::Arc;
 
 use std::sync::Mutex;
 
-use saw_act::fix::remediation_record;
+use saw_act::fix::{FixParts, remediation_record};
 use saw_act::remediator::{FixStatus, fix_local, fix_status, fix_tally};
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
-use saw_engine::policy::{PolicyRequest, Switches, resolve};
+use saw_engine::policy::{JudgedRepository, PolicyRequest, Switches, resolve};
 use saw_engine::scan::ScanSession;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
@@ -100,7 +100,9 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
         colour: supports_color(needs.environment, on_a_terminal),
         width: std::sync::Arc::new(move || columns(&environment)),
     };
-    let workers_build_from = WorkerSource { environment: needs.environment, bytes: policy.bytes(), now: needs.now, auditors: &needs.auditors, stamp: &stamp };
+    let entries = process_environment();
+    let transport = |request: &Request| network::fetch(request, &entries);
+    let workers_build_from = WorkerSource { transport: &transport, environment: needs.environment, git: session.git(), bytes: policy.bytes(), now: needs.now, auditors: &needs.auditors, stamp: &stamp };
     let configured = policy.configured_local_targets().map(<[String]>::to_vec).unwrap_or_default();
     if amending {
         let closed = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
@@ -114,13 +116,15 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
     }
     let ended = kit.with_parts(needs.environment, &stamp, questions.as_ref(), |parts| {
         if remote {
-            let entries = process_environment();
-            let transport = |request: &Request| network::fetch(request, &entries);
             let sign_in = github_sign_in(needs.environment, &transport, needs.now);
             let reach = SweepReach { fetch: &transport, git: session.git(), scratch: session.scratch(), environment: needs.environment, accounts: policy.github_accounts(), sign_in };
             let named = NamedOnLine { slugs: &slugs_of(&positionals), users: parsed.list("user"), orgs: parsed.list("org") };
             let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
-            let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| submitted(&transport, parts, clone, slug, token, None, spin);
+            let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| {
+                let own = workers_build_from.own_worker(JudgedRepository::OnGithub(slug))?;
+                let act = |parts: &FixParts<'_>| submitted(&transport, parts, clone, slug, token, None, spin);
+                own.map_or_else(|| Ok(act(parts)), |own| workers_build_from.with_parts(&own, act))
+            };
             return fix_remote(&reach, &named, &submit, &workers_build_from, &lines, workers, attended, &mut io::stderr());
         }
         let services = LocalFix { run: kit.run(), session: &session, policy: &policy, parts, configured, working_folder, opened: Mutex::default(), workers_build_from };

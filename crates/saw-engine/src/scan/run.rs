@@ -17,6 +17,7 @@ use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
 use super::progress::TargetWork;
+use super::saws_own::SawsOwn;
 use crate::judge::Judgement;
 use crate::examiner::local::GitAccess;
 use crate::examiner::matchers::MatcherSet;
@@ -48,6 +49,8 @@ pub struct LocalRun<'a> {
     pub date_findings: bool,
     /// The deadline the run stops at.
     pub deadline: Deadline,
+    /// What judges a repository that holds the installed config, None under a policy no repository can hold.
+    pub own: Option<&'a SawsOwn>,
 }
 
 /// One target's scan in a run's report: its result, why its scan stopped if it did, and the warnings
@@ -128,12 +131,12 @@ impl LocalRun<'_> {
 
     /// Measure the work a target holds in a git pass of its own.
     pub fn work_of(&self, planned: &PlannedTarget) -> TargetWork {
-        self.scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
+        self.judging(planned).scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
     }
 
     /// Judge one target in a git pass of its own under the name its report shows.
     pub fn judged(&self, planned: &PlannedTarget, display: &SurrogateText) -> Judgement {
-        self.scanning(|scan| scan.scan(planned, display))
+        self.judging(planned).scanning(|scan| scan.scan(planned, display))
     }
 
     /// Scan one target in a git pass of its own, giving its result.
@@ -143,7 +146,7 @@ impl LocalRun<'_> {
 
     /// Scan one target in a git pass of its own under the name its report shows, giving its result.
     pub(super) fn scan_target_as(&self, planned: &PlannedTarget, display: &SurrogateText) -> ScanResult {
-        self.scanning(|scan| ScanResult::from(&scan.scan(planned, display)))
+        self.judging(planned).scanning(|scan| ScanResult::from(&scan.scan(planned, display)))
     }
 
     /// Run some work with a target's scan in a git pass of its own, giving what the work gives.

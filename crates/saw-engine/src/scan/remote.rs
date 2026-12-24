@@ -46,7 +46,7 @@ impl Work<String> for RemoteRun<'_> {
         };
         let clone = folder.join(CLONE_FOLDER);
         let scanned = if self.cloner.clone_into(slug, self.depth, &clone) {
-            let planned = PlannedTarget::cloned_by_saw(clone);
+            let planned = PlannedTarget::cloned_by_saw(clone, slug);
             catch_unwind(AssertUnwindSafe(|| self.workers.scan_as(worker, &planned, &slug.into())))
         } else {
             Ok(TargetScan { result: unscanned(slug.into(), CLONE_FAILED.to_string()), stopped: None, warnings: Vec::new() })
