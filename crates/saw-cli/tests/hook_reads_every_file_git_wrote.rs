@@ -4,7 +4,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use saw_cli::commands::hook::arrival::{NO_COMMIT, files_git_wrote, is_the_first_checkout};
+use saw_cli::commands::hook::arrival::{files_git_wrote, is_the_first_checkout, names_no_commit};
+use saw_engine::ledger::hook_operations::names_git;
 use saw_git::repository_queries::RepositoryQueries;
 use saw_git::working_tree::written_since::files_written_since;
 use saw_git::{Folders, Git};
@@ -61,7 +62,7 @@ fn a_checkout_wrote_what_differs_from_the_commit_it_left() {
     repository.git(&["commit", "-q", "-m", "removed"]);
     let third = repository.git(&["rev-parse", "HEAD"]);
     assert_eq!(repository.wrote("post-checkout", &[&second, &third, "1"], "", &third), names(&["a.js"]), "a removed path counts");
-    for before in [NO_COMMIT, "main", "--all", &"a".repeat(40)] {
+    for before in [&"0".repeat(40), &"0".repeat(64), "main", "--all", &"a".repeat(40)] {
         assert_eq!(repository.wrote("post-checkout", &[before, &second, "1"], "", &second), None, "{before}");
     }
 }
@@ -119,4 +120,20 @@ fn only_the_first_checkout_after_a_clone_counts_as_one() {
     assert!(!is_the_first_checkout(&queries, "post-merge"));
     clone.git(&["checkout", "-q", "-b", "two"]);
     assert!(!is_the_first_checkout(&queries, "post-checkout"));
+}
+
+#[test]
+fn the_zeros_git_writes_for_a_clone_name_no_commit_at_either_id_length() {
+    assert!(names_no_commit(&"0".repeat(40)) && names_no_commit(&"0".repeat(64)));
+    assert!(!names_no_commit("") && !names_no_commit(&format!("{}1", "0".repeat(39))));
+}
+
+#[test]
+fn a_program_git_keeps_under_its_own_name_counts_as_git() {
+    for name in ["git", "git.exe", "git-checkout", "git-restore"] {
+        assert!(names_git(name), "{name}");
+    }
+    for name in ["sh", "gitk", "legit", ""] {
+        assert!(!names_git(name), "{name}");
+    }
 }

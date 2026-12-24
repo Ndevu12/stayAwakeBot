@@ -6,8 +6,10 @@ use saw_git::repository_queries::{RepositoryQueries, is_fresh_from_a_clone};
 use saw_git::working_tree::{commit_at, paths_between};
 use saw_model::object_id::full_object_id;
 
-/// The commit a checkout names for a repository that had none before: a clone.
-pub const NO_COMMIT: &str = "0000000000000000000000000000000000000000";
+/// Tell whether a checkout names no commit before it, the zeros git writes for a clone, in an id of any length.
+pub fn names_no_commit(before: &str) -> bool {
+    !before.is_empty() && before.bytes().all(|digit| digit == b'0')
+}
 
 /// Where git names the commit a merge, a pull or a rebase moved HEAD from.
 const ORIG_HEAD: &str = "ORIG_HEAD";
@@ -25,7 +27,7 @@ pub fn head_holds_what_arrived(event: &str, args: &[String]) -> bool {
 /// and when git could not say. `given` is the text git gave the hook.
 pub fn files_git_wrote(queries: &RepositoryQueries<'_>, event: &str, args: &[String], given: &str, head: &str) -> Option<BTreeSet<Vec<u8>>> {
     let mut moves = match event {
-        "post-checkout" => vec![(args.first().and_then(|before| full_object_id(before)).filter(|before| before != NO_COMMIT)?, head.to_string())],
+        "post-checkout" => vec![(args.first().and_then(|before| full_object_id(before)).filter(|before| !names_no_commit(before))?, head.to_string())],
         "post-rewrite" => rewritten_commits(given),
         _ => Vec::new(),
     };

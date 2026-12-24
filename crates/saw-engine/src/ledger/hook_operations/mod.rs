@@ -4,7 +4,7 @@
 mod operation;
 mod shown;
 
-pub use operation::{git_command, git_started, operation_key, seconds_now};
+pub use operation::{git_command, git_started, names_git, operation_key, seconds_now};
 pub use shown::{digest_of, findings_shown, remember_shown};
 
 use std::cmp::Ordering;

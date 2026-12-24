@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::judge::Judgement;
-use super::arrival::{NO_COMMIT, files_git_wrote, head_holds_what_arrived, is_the_first_checkout};
+use super::arrival::{files_git_wrote, head_holds_what_arrived, is_the_first_checkout, names_no_commit};
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
 use saw_engine::ledger::hook_operations::{digest_of, findings_shown, git_command, git_started, operation_key, outcome_already_found, record_outcome, remember_shown, seconds_now};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyRequest, Switches, resolve, signature_words};
@@ -164,7 +164,7 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
         if let Some(key) = key.as_ref().filter(|_| !is_shallow(&queries)) {
             let _ = remember_clean(&records, &stores, which, &root, key, &judged);
         }
-        if a_person_is_reading && event == "post-checkout" && args.first().map(String::as_str) == Some(NO_COMMIT) {
+        if a_person_is_reading && event == "post-checkout" && args.first().is_some_and(|before| names_no_commit(before)) {
             write!(err, "{}", report.scanned_clean())?;
         }
     }
