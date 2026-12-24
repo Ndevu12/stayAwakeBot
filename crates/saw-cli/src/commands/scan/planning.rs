@@ -17,10 +17,11 @@ use saw_utils::patterns::PatternError;
 use super::progress::RunProgress;
 
 /// Plan the targets the patterns name under the run's spinner or its progress step, giving the plan
-/// or what a panic while planning carried.
-pub fn planned(run: &LocalRun<'_>, patterns: &[SurrogateText], progress: &RunProgress<'_, '_, '_>) -> thread::Result<Result<LocalPlan, PatternError>> {
+/// or what a panic while planning carried. Paths named on the line are planned as named.
+pub fn planned(run: &LocalRun<'_>, patterns: &[SurrogateText], named_on_the_line: bool, progress: &RunProgress<'_, '_, '_>) -> thread::Result<Result<LocalPlan, PatternError>> {
     let mut spinner_out = progress.stream.writer();
-    catch_unwind(AssertUnwindSafe(|| show_status_while(DISCOVERING_TARGETS, StepAt::default(), progress.events, &mut spinner_out, progress.live, || run.plan(patterns))))
+    let plan = || if named_on_the_line { run.plan_named(patterns) } else { run.plan(patterns) };
+    catch_unwind(AssertUnwindSafe(|| show_status_while(DISCOVERING_TARGETS, StepAt::default(), progress.events, &mut spinner_out, progress.live, plan)))
 }
 
 /// Say what the plan found: how many targets, on a terminal, and how many folders could not be read,

@@ -112,6 +112,9 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
+  repositories, where it said clean without reading them. A run with no folder named still scans every repository under
+  your home folder.
 - On the Rust build, `git config --list`, `git var -l` and the other commands that print settings, run through saw's git, no longer
   start a pager the repository chose. Your own pager still runs, and `saw govern classify` names the pager to use.
 - `saw guard check` and `saw guard drift` on the Rust build write the names they take from a repository or from GitHub

@@ -109,6 +109,13 @@ impl LocalRun<'_> {
         self.planner(&pass).resolve_local_targets(patterns)
     }
 
+    /// Plan the targets of paths named on the line, each folder with the files in it that no
+    /// repository below it holds.
+    pub fn plan_named(&self, patterns: &[SurrogateText]) -> Result<LocalPlan, PatternError> {
+        let pass = Pass::default();
+        self.planner(&pass).judging_what_no_repository_holds().resolve_local_targets(patterns)
+    }
+
     /// Plan one folder by its path, rooted at that folder whatever repository holds it.
     pub fn planned_folder(&self, folder: &Path) -> PlannedTarget {
         let pass = Pass::default();

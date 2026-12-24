@@ -30,13 +30,14 @@ pub struct LocalPlanner<'a> {
     options: ScanOptions,
     deadline: Deadline,
     always_found: Vec<PathBuf>,
+    judges_what_no_repository_holds: bool,
 }
 
 impl<'a> LocalPlanner<'a> {
     /// Build the planner. Takes the git to ask, the pass it asks within or none, the home folder `~`
     /// names and the scan's options. Returns the planner.
     pub fn new(git: &'a Git, pass: Option<&'a Pass>, home: PathBuf, options: &ScanOptions) -> LocalPlanner<'a> {
-        LocalPlanner { git, pass, home, options: options.clone(), deadline: Deadline::none(), always_found: Vec::new() }
+        LocalPlanner { git, pass, home, options: options.clone(), deadline: Deadline::none(), always_found: Vec::new(), judges_what_no_repository_holds: false }
     }
 
     /// Stop the planner's folder walks at a deadline.
@@ -47,5 +48,10 @@ impl<'a> LocalPlanner<'a> {
     /// Find these repositories, their links followed, in a folder walk even inside a folder the options leave out.
     pub fn always_finding(self, always_found: Vec<PathBuf>) -> LocalPlanner<'a> {
         LocalPlanner { always_found, ..self }
+    }
+
+    /// Plan a folder named by its path with the files in it that no repository below it holds, beside those repositories.
+    pub fn judging_what_no_repository_holds(self) -> LocalPlanner<'a> {
+        LocalPlanner { judges_what_no_repository_holds: true, ..self }
     }
 }
