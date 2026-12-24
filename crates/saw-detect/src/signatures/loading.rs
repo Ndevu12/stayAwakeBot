@@ -15,7 +15,7 @@ use crate::matchers::MATCHER_NAMES;
 
 use super::{Signature, SignatureError, Signatures};
 
-const PACKAGED: &str = include_str!("../../../../src/stayawake/bots/security/data/signatures.yml");
+const PACKAGED: &str = saw_data::SIGNATURES;
 const REQUIRED: [&str; 6] = ["id", "category", "severity", "matcher", "description", "confidence"];
 const CONFIDENCE_LEVELS: [&str; 4] = ["confirmed", "heuristic", "residue", "informational"];
 const REMEDIATION_VERBS: [&str; 7] =

@@ -11,7 +11,7 @@ use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads_bytes;
 use saw_utils::yaml;
 
-const PACKAGED_KITS: &str = include_str!("../../../../src/stayawake/bots/security/data/staging_kits.yml");
+const PACKAGED_KITS: &str = saw_data::STAGING_KITS;
 
 pub use saw_model::host_denials::{HELD_ASIDE_MARK, REMOVING_MARK};
 use saw_model::host_denials::LARGEST_KIT_MANIFEST;

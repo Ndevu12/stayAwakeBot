@@ -6,7 +6,7 @@ relevant skill before non-trivial work.
 
 ## What this is
 
-`saw` (package `stayawake`) is an **offline-first supply-chain worm scanner + sentinel** — detect,
+`saw` (installed from PyPI as `stayawakebot`) is an **offline-first supply-chain worm scanner + sentinel** — detect,
 report, remediate (PR-only), prevent, plus dependency-CVE auditing and local hygiene. Start with the
 **`saw-overview`** skill and `docs/reference/cli/index.md`.
 
@@ -24,10 +24,10 @@ report, remediate (PR-only), prevent, plus dependency-CVE auditing and local hyg
    (`Refs` into a non-default branch); CHANGELOG `[Unreleased]` in the same PR; signed commits; no
    `--admin`; merging/releasing are the maintainer's. Run `before-publishing` before every commit,
    push and PR. → `shipping-changes`, `before-publishing`.
-4. **Changes under `src/stayawake/bots/security/**` carry additional required checks and review
-   obligations.** Agree the approach with the maintainer **before** opening the PR. On the Rust
-   rebuild the same holds for `crates/saw-detect`, `crates/saw-engine`, `crates/saw-domains` and
-   `crates/saw-act`, and the slice plan the maintainer agreed is that agreement for the work it names.
+4. **Changes under `crates/saw-data`, `crates/saw-detect`, `crates/saw-engine`, `crates/saw-domains`
+   and `crates/saw-act` carry additional required checks and review obligations.** Agree the
+   approach with the maintainer **before** opening the PR; the slice plan the maintainer agreed is
+   that agreement for the work it names.
 5. **Adversarially verify security-critical changes and gate the push** — parallel refuters, with the
    lens matched to the risk, re-verified until clean. On the Rust rebuild, refuter rounds are the
    exception for now: parity with `main` is the proof. → `briefing-agents`, `rust-rebuild`.
@@ -35,8 +35,7 @@ report, remediate (PR-only), prevent, plus dependency-CVE auditing and local hyg
    capability has one home, and every command reaches its verdict through the one engine (Policy,
    Planner, Examiner, Judge, Ledger) and never examines or judges on its own → `crates/README.md`,
    enforced by `tests/test_rust_workspace.py`, `test_rust_source_homes.py` and
-   `test_rust_boundaries.py`. Python on `main`: `utils→lib→core→bots→cli` (import down-only; inject
-   callables up), enforced by `test_layering`.
+   `test_rust_boundaries.py`.
 7. **Offline & trust model:** accurate with zero flags; only `-x/--external` leaves the sandbox; the
    allowlist is operator-owned and never taken from a scanned repo; fail closed. → `saw-overview`.
 8. **Value before coverage — triage before building, don't sweat the small stuff; measure/profile
@@ -61,7 +60,7 @@ never detection mechanisms.**
 
 ## Tests
 
-Stdlib `unittest`. CI runs the whole suite (`python -m unittest discover -s tests`); locally, run only
-the modules a change touches, through `.claude/skills/before-publishing/run_tests.sh`. The suite is the
-ratchet — it stays green (only mechanical mock repoints when code moves). `test_layering` enforces the architecture;
-`test_redos_safety` bounds every regex.
+Rust tests live in each crate's `tests/` folder; the Python files under `tests/` are the repository's
+own checks and the harnesses that drive the Rust probes (stdlib `unittest`). CI runs all of them
+(`cargo test --workspace`, `python -m unittest discover -s tests`); locally, run only the tests a change
+touches. The suite is the ratchet — it stays green.

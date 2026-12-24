@@ -26,7 +26,7 @@ pub fn command() -> Command {
         name: "doctor",
         aliases: &["d", "doc"],
         help: Some("self-check install + credentials"),
-        description: "Check this install: that `saw` runs this copy, which GitHub credential it uses and whether that credential can open fix and guard pull requests, whether a saw GitHub App is set up, that saw's CI health tools are installed, and that saw can keep its records. `saw auth status` shows everything the credential can do.",
+        description: "Check this install: that `saw` runs this copy, which GitHub credential it uses and whether that credential can open fix and guard pull requests, whether a saw GitHub App is set up, and that saw can keep its records. `saw auth status` shows everything the credential can do.",
         examples: &[
             ("saw doctor", "the full self-check"),
             ("saw doctor -q", "print only the problems"),
@@ -55,12 +55,11 @@ pub fn run(parsed: &Parsed, needs: &DoctorRun<'_>, out: &mut dyn Write, err: &mu
     let asked = LiveOutputAsked { on: parsed.flag("force_stream"), off: parsed.flag("no_stream") };
     let live = live_output_on(asked, environment_asked(needs.environment), needs.output_is_terminal);
     let environment = needs.environment;
-    let (sign_in, session, saw_on_path, health_tools_installed, records_not_kept) = show_spinner_while("checking install and credentials…", err, live, || {
+    let (sign_in, session, saw_on_path, records_not_kept) = show_spinner_while("checking install and credentials…", err, live, || {
         let saw_on_path = program_on_path("saw", environment).or_else(|| program_on_path("stayawake", environment));
         let sign_in = (needs.sign_in)();
         let session = resolve_session(&sign_in, needs.transport, environment);
-        let health = program_on_path("stayawake-health-check", environment).is_some();
-        (sign_in, session, saw_on_path.map(|path| path.display().to_string()), health, records_not_kept(environment))
+        (sign_in, session, saw_on_path.map(|path| path.display().to_string()), records_not_kept(environment))
     });
     for line in &sign_in.reported {
         let _ = writeln!(err, "{line}");
@@ -73,7 +72,6 @@ pub fn run(parsed: &Parsed, needs: &DoctorRun<'_>, out: &mut dyn Write, err: &mu
         open_guard_pr: &gates[0],
         app_configured: is_configured(environment),
         app_config_path: config_path(environment).display().to_string(),
-        health_tools_installed,
         records_not_kept,
         version: RELEASE,
     };

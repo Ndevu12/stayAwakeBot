@@ -12,7 +12,7 @@ use super::places::expanded_user;
 use saw_platform::files::exact_paths::starts_at_root;
 use saw_platform::shell_pattern;
 
-const KEY_LIST: &str = include_str!("../../../../src/stayawake/lib/data/git_exec_keys.json");
+const KEY_LIST: &str = saw_data::GIT_EXEC_KEYS;
 const BOOLEAN_WORDS: &[&str] = &["true", "false", "yes", "no", "on", "off", "1", "0", ""];
 const EXT_PREFIX: &str = "ext::";
 

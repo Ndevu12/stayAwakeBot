@@ -1,10 +1,10 @@
-//! Reads what hook managers run or read from `lib/data/git_hook_managers.json`.
+//! Reads what hook managers run or read from `saw_data::GIT_HOOK_MANAGERS`.
 
 use std::sync::OnceLock;
 
 use saw_utils::json::reading::loads;
 
-const MANAGERS_FILE: &str = include_str!("../../../src/stayawake/lib/data/git_hook_managers.json");
+const MANAGERS_FILE: &str = saw_data::GIT_HOOK_MANAGERS;
 
 /// What hook managers run or read: file patterns, and the package.json keys they read.
 pub struct HookManagers {

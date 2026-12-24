@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use saw_utils::json::reading::loads;
 
-const TABLES: &str = include_str!("../../../../src/stayawake/lib/data/git_runs_directly.json");
+const TABLES: &str = saw_data::GIT_RUNS_DIRECTLY;
 
 /// Give one of the stand-in's tables by its name. Panics when the shipped tables cannot be read.
 pub fn table(name: &str) -> &'static [&'static str] {

@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 
-const DATA: &str = include_str!("../../data/characters.txt");
+const DATA: &str = saw_data::CHARACTERS;
 
 /// The code points one rule holds for, as sorted ranges, each with the value of its first code point.
 #[derive(Default)]

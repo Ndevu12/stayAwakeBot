@@ -3,17 +3,18 @@
 unsafe_allowed_in = "saw-platform"
 
 [layer]
-saw-utils = 0
-saw-model = 1
-saw-ui = 1
-saw-platform = 2
-saw-git = 3
-saw-detect = 4
-saw-engine = 5
-saw-domains = 6
-saw-act = 6
-saw-present = 6
-saw-cli = 7
+saw-data = 0
+saw-utils = 1
+saw-model = 2
+saw-ui = 2
+saw-platform = 3
+saw-git = 4
+saw-detect = 5
+saw-engine = 6
+saw-domains = 7
+saw-act = 7
+saw-present = 7
+saw-cli = 8
 
 # The one place each capability may be used.
 [home]

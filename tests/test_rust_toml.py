@@ -2,7 +2,6 @@
 and the same nesting at which Python runs out of recursion."""
 import hashlib
 import json
-import os
 from pathlib import Path
 import random
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +9,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import tomllib
 import unittest
 
@@ -23,26 +21,6 @@ FUZZ_SEED = 20261209
 FUZZ_CASES = 4000
 MUTATION_ALPHABET = list(" \t\n=.,[]{}#'\"\\0123456789-_:+eExobTZaz") + ['"""', "'''", "\r\n", "\x01", chr(0xE9)]
 SHALLOW_STACK = ThreadPoolExecutor(max_workers=1)
-# A copy of the `saw` console script that also reports how deep in Python's stack main's
-# dependency audit calls `tomllib.loads`: the script calls main from its top level, as pip's does.
-SCAN_ENTRY = """import sys
-import tomllib
-
-reading = tomllib.loads
-
-
-def loads(text, **options):
-    frame, depth = sys._getframe(), 0
-    while frame is not None:
-        frame, depth = frame.f_back, depth + 1
-    print(f"loads called {depth} frames deep", file=sys.stderr)
-    return reading(text, **options)
-
-
-tomllib.loads = loads
-from stayawake.cli import main
-sys.exit(main())
-"""
 MAX_FRAMES = int(re.search(r"pub const MAX_FRAMES: usize = (\d+);", (REPO_ROOT / "crates/saw-utils/src/toml/mod.rs").read_text())[1])
 
 
@@ -182,20 +160,6 @@ class TomlReadsAsMainReadsIt(ProbeCase):
             texts.append("a = " + "{b = " * depth + "{}" + "}" * depth)
         read_differently = self.assert_same_as_main(texts)
         self.assertEqual(read_differently, set(READ_DIFFERENTLY_BY_PYTHON_3_11) if sys.version_info[:2] == (3, 11) else set())
-
-    def test_max_frames_leaves_tomllib_the_room_mains_scan_leaves_it(self):
-        work = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, work, True)
-        (Path(work) / "Cargo.lock").write_text('[[package]]\nname = "a"\nversion = "1.0.0"\n')
-        (Path(work) / "entry.py").write_text(SCAN_ENTRY)
-        import_paths = os.pathsep.join(filter(None, [str(REPO_ROOT / "src"), os.environ.get("PYTHONPATH")]))
-        environment = {**os.environ, "PYTHONPATH": import_paths, "HOME": work, "XDG_CACHE_HOME": work,
-                       "XDG_CONFIG_HOME": work, "XDG_STATE_HOME": work, "XDG_DATA_HOME": work}
-        run = subprocess.run([sys.executable, str(Path(work) / "entry.py"), "scan", work], cwd=work, env=environment,
-                             capture_output=True, text=True, timeout=300, check=False)
-        depths = re.findall(r"^loads called (\d+) frames deep$", run.stderr, re.MULTILINE)
-        self.assertTrue(depths, run.stdout[-2000:] + run.stderr[-2000:])
-        self.assertEqual({sys.getrecursionlimit() - int(depth) + 1 for depth in depths}, {MAX_FRAMES})
 
     def test_keys_stop_at_mains_number_of_parts(self):
         self.assert_same_as_main([".".join(["k"] * parts) + " = 1" for parts in (999, 1000, 1001)]

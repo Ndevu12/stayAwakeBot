@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use saw_utils::data_value::Value;
 use saw_utils::json::reading::loads;
 
-const TABLE: &str = include_str!("../../../../../src/stayawake/lib/data/git_pull_forwards.json");
+const TABLE: &str = saw_data::GIT_PULL_FORWARDS;
 
 /// A version of git: its major, minor and patch numbers.
 pub type GitVersion = Vec<u64>;

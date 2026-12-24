@@ -8,10 +8,11 @@ name: Scanner pin drift
 # (scanner-pin-freshness.yml) is what fails a PR at merge time; this catches drift that never
 # went through a PR (e.g. an admin direct-push).
 #
-# It compares ONLY the engine subtree (src/stayawake/bots/security/**), so the constant
-# chore(sentinel) report commits never raise a false alarm — drift fires only when the
-# scanner itself has actually moved. The logic lives in .github/scripts/pin_tools.py (drift),
-# which shares its engine-subtree + pin definitions with the freshness/synced checks in that module.
+# It compares ONLY the engine (every file inside a crate except its tests and examples, and the
+# Cargo files), so the constant chore(sentinel) report commits never raise a false alarm — drift
+# fires only when the scanner itself has actually moved. The logic lives in
+# .github/scripts/pin_tools.py (drift), which shares its engine + pin definitions with the
+# freshness/synced checks in that module.
 
 on:
   schedule:

@@ -49,7 +49,7 @@ class TheHarness(unittest.TestCase):
     def test_a_saw_compared_with_itself_is_the_same(self):
         with tempfile.TemporaryDirectory() as scratch:
             targets = [str(t) for t in corpus.build(Path(scratch) / "corpus")]
-            saw = sides.this_checkout()
+            saw = sides.rust_build()
             args = ["scan", *targets, "--json", "--no-stream"]
             first = saw.run(args)
             self.assertIn('"any_infected": true', first)

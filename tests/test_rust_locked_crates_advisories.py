@@ -1,24 +1,19 @@
 """No outside crate saw locks has a known security advisory."""
 
 import json
-import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import tomllib
 import unittest
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-_RUN_SAW = "import sys; from stayawake.cli import main; sys.argv = ['saw', *sys.argv[1:]]; main()"
-_HAS_CARGO_RECORDS = ("import json, sys; from stayawake.bots.security.dependencies.db import cache_status; "
-                      "print(json.dumps('cargo' in (cache_status().get('ecosystems') or {})))")
+from tests.support.rust_probe import REPO_ROOT, built_program
 
 
-def _python(code: str, *args: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")}
-    return subprocess.run([sys.executable, "-c", code, *args], capture_output=True, text=True, env=env, check=False)
+def _saw(*args: str) -> subprocess.CompletedProcess:
+    """Run the Rust saw in this checkout. Takes its arguments. Returns the finished run."""
+    return subprocess.run([str(built_program("saw-cli", "saw")), *args], capture_output=True, text=True, check=False)
 
 
 def _lockfiles() -> list[Path]:
@@ -31,18 +26,21 @@ def advisories_in(lockfile_text: str) -> list[str]:
     """Return the evidence of each advisory saw's scan reports for one Cargo.lock."""
     with tempfile.TemporaryDirectory() as scratch:
         (Path(scratch) / "Cargo.lock").write_text(lockfile_text)
-        result = _python(_RUN_SAW, "scan", scratch, "--json", "--no-stream")
+        result = _saw("scan", scratch, "--json", "--no-stream")
     report = json.loads(result.stdout)
     return [advisory["evidence"] for target in report["results"] for advisory in target["advisories"]]
 
 
+@unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
 class LockedCratesHaveNoKnownAdvisory(unittest.TestCase):
 
     def setUp(self):
-        status = _python(_HAS_CARGO_RECORDS)
-        if status.returncode != 0:
-            self.skipTest(f"saw could not be loaded to read its advisory database: {status.stderr.strip()[-300:]}")
-        if not json.loads(status.stdout):
+        status = _saw("db", "status", "--json")
+        try:
+            report = json.loads(status.stdout)
+        except ValueError:
+            self.skipTest(f"saw could not read its advisory database: {status.stderr.strip()[-300:]}")
+        if "cargo" not in (report.get("ecosystems") or {}):
             self.skipTest("saw's advisory database has no cargo records; run `saw db update -e cargo` first")
 
     def test_no_locked_crate_has_a_known_advisory(self):

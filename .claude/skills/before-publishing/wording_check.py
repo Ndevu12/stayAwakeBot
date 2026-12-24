@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import subprocess
 import sys
 from functools import cache
 from pathlib import Path
@@ -57,7 +58,7 @@ RULES = [
         r"|\bnot fully protected\b|\bfailing closed\b", re.I)),
 ]
 USER_FACING = re.compile(
-    r"^(?:CHANGELOG\.md|README\.md|SUPPORT\.md|docs/.*|\.claude/skills/.*\.md|src/stayawake/.*\.(?:py|ya?ml)"
+    r"^(?:CHANGELOG\.md|README\.md|SUPPORT\.md|docs/.*|\.claude/skills/.*\.md|crates/saw-data/data/.*\.ya?ml"
     r"|tests/.*\.py|crates/.*\.rs)$")
 CODE = re.compile(r"^(?:src|crates)/")
 DETECTION_DATA = re.compile(r"\s*(?:pattern|prefilter):")
@@ -67,7 +68,8 @@ RUST_STRING = re.compile(r'"((?:\\.|[^"\\])*)"')
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
 SPLIT_STRING = re.compile(r"""(["'])\s*\n\s*[rRfFbBuU]{0,2}\1""")
 TRIPLE_QUOTE = '"' * 3
-MAINS_SOURCE = Path(__file__).resolve().parents[3] / "src" / "stayawake"
+REPOSITORY = Path(__file__).resolve().parents[3]
+MAINS_PIN = REPOSITORY / "tests" / "parity" / "main.pin"
 
 
 def names_a_campaign(text: str) -> bool:
@@ -82,12 +84,35 @@ def names_a_campaign(text: str) -> bool:
     return False
 
 
+def git_read(arguments: list[str], given: bytes = b"") -> bytes:
+    """Run one read-only git command in this repository. Takes its arguments and its input. Returns its
+    output, or exits with what git said."""
+    ran = subprocess.run(["git", *arguments], cwd=REPOSITORY, input=given, capture_output=True)
+    if ran.returncode != 0:
+        sys.exit(f"wording_check: git {arguments[0]} failed: {ran.stderr.decode(errors='replace').strip()}")
+    return ran.stdout
+
+
 @cache
 def mains_words() -> str:
-    """Read main's source, the words the rebuild copies, with each string split across lines joined.
-    Returns its text, or "" without it."""
-    source = "\n".join(path.read_text(errors="replace") for path in sorted(MAINS_SOURCE.rglob("*.py")))
-    return SPLIT_STRING.sub("", source)
+    """Read main's source at the commit the parity harness compares against, the words the rebuild
+    copies, with each string split across lines joined. Returns its text, or exits with what went wrong."""
+    commit = MAINS_PIN.read_text().strip()
+    names = sorted(name for name in git_read(["ls-tree", "-r", "-z", "--name-only", commit, "src/stayawake"])
+                   .decode().split("\0") if name.endswith(".py"))
+    if not names:
+        sys.exit(f"wording_check: main at {commit[:12]} is not in this clone; run `git fetch origin {commit}`")
+    batch = git_read(["cat-file", "--batch"], "".join(f"{commit}:{name}\n" for name in names).encode())
+    sources, at = [], 0
+    for name in names:
+        header_end = batch.index(b"\n", at)
+        header = batch[at:header_end].split()
+        if len(header) != 3 or header[1] != b"blob":
+            sys.exit(f"wording_check: git could not read {name} at {commit[:12]}")
+        size = int(header[2])
+        sources.append(batch[header_end + 1:header_end + 1 + size].decode(errors="replace"))
+        at = header_end + 1 + size + 1
+    return SPLIT_STRING.sub("", "\n".join(sources))
 
 
 def is_mains_wording(text: str) -> bool:

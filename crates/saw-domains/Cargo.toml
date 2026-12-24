@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+saw-data = { path = "../saw-data" }
 saw-model = { path = "../saw-model" }
 saw-detect = { path = "../saw-detect" }
 saw-engine = { path = "../saw-engine" }
