@@ -165,7 +165,7 @@ registered! {
     /// Fail unless the index tracks the paths given.
     LS_FILES_TRACKS = untrusted("ls-files", &[Fixed("--error-unmatch"), Fixed("--")]).taking_paths();
     /// List the index's entries with their modes.
-    LS_FILES_STAGE = untrusted("ls-files", &[Fixed("--stage"), Fixed("-z")]);
+    LS_FILES_STAGE = untrusted("ls-files", &[Fixed("--stage"), Fixed("-z")]).in_a_git_dir();
     /// List the index's entries with the file details git recorded for each.
     LS_FILES_STAGE_DEBUG = untrusted("ls-files", &[Fixed("--stage"), Fixed("--debug"), Fixed("-z")]);
     /// List a tree's entries at paths.

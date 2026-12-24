@@ -112,6 +112,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- On the Rust build, saw's git hooks report a payload in a file that another one hides on a disk that ignores letter case, such as
+  `Tool.js` beside `tool.js`, also in a repository you use through `git --git-dir` or `core.worktree`.
 - On the Rust build, a checkout or pull whose scan runs out of time warns you once, after one wait. You waited and were warned twice.
 - `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
   repositories, where it said clean without reading them. A run with no folder named still scans every repository under
