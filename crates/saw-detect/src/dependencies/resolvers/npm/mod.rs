@@ -14,14 +14,17 @@ use saw_utils::patterns::{Pattern, PatternError};
 
 use crate::matchers::{FilePath, Target};
 
-use super::reading::{LockfileError, LockfileReader, Pinned, read_each, read_whole};
-use super::{ResolveError, Resolved, Resolver};
+use super::reading::{LockfileError, LockfileReader, Pinned, read_each, read_whole, text_of};
+use super::{Declared, ResolveError, Resolved, Resolver};
 
 pub use pnpm::BundledPackages;
 
 const DECLARED_DEPENDENCY_FIELDS: [&str; 4] = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 const NPM_LOCKS: [&str; 2] = ["package-lock.json", "npm-shrinkwrap.json"];
 const ALIAS_MARK: &str = "@npm:";
+const ALIAS_SPEC: &str = "npm:";
+/// How a spec that names a folder of this machine or of the workspace begins.
+const LOCAL_SPECS: [&str; 8] = ["workspace:", "file:", "link:", "portal:", "./", "../", "/", "~/"];
 
 static EXACT_VERSION: LazyLock<Result<Pattern, PatternError>> = LazyLock::new(|| Pattern::new(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.\-]+)?$"));
 
@@ -40,6 +43,14 @@ impl Resolver for NpmResolver {
 
     fn manifests(&self) -> &'static [&'static str] {
         &["package.json"]
+    }
+
+    fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
+        NPM_LOCKS.contains(&base) || matches!(base, "yarn.lock" | "pnpm-lock.yaml")
+    }
+
+    fn declared(&self, _base: &str, text: &str) -> Result<Declared, LockfileError> {
+        declared_without_version(text)
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
@@ -84,6 +95,29 @@ fn manifest_pins(text: &str) -> Result<Vec<Pinned>, LockfileError> {
         }
     }
     Ok(pinned)
+}
+
+/// Read a `package.json`'s own name and the packages it asks for without an exact version, an alias by the package it installs.
+fn declared_without_version(text: &str) -> Result<Declared, LockfileError> {
+    let Some(data @ Value::Map(_)) = load_jsonc(text)? else { return Ok(Declared::packages(Vec::new())) };
+    let mut without_version = Vec::new();
+    for field in DECLARED_DEPENDENCY_FIELDS {
+        let Some(Value::Map(declared)) = data.get(field) else { continue };
+        for (name, spec) in declared.iter() {
+            let (Some(name), Some(spec)) = (name.to_surrogate_text(), spec.as_text().map(|spec| spec.trim_matches(is_space))) else { continue };
+            if LOCAL_SPECS.iter().any(|local| spec.starts_with(local)) || exact_version(spec)?.is_some() {
+                continue;
+            }
+            without_version.push(spec.strip_prefix(ALIAS_SPEC).map_or(name, aliased_package));
+        }
+    }
+    Ok(Declared { own_name: text_of(data.get("name").as_ref()), without_version: Some(without_version) })
+}
+
+/// Name the package an alias's `package@range` installs.
+fn aliased_package(alias: &str) -> SurrogateText {
+    let at = alias.char_indices().skip(1).find(|(_, character)| *character == '@').map_or(alias.len(), |(at, _)| at);
+    SurrogateText::from(&alias[..at])
 }
 
 /// Read an exactly pinned semver from a dependency spec, a leading `=` or `v` dropped. Takes the

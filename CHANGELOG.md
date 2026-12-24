@@ -231,6 +231,9 @@ reader, not the mechanism or the weakness it closed.
   uncommitted work to. A merge in progress is saved with its changes to those files.
 - A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
   longer as `clean`.
+- `saw scan` names each manifest that gives no exact version for a dependency, with its path, also beside one with a
+  lockfile, and a `requirements.txt` with a range. It said nothing before once another project could be read.
+- `saw scan` checks the packages of a `requirements.txt` that lists hashes, as `pip-compile --generate-hashes` writes it.
 - On the Rust build, `saw scan` names a lockfile that cannot be read, such as one with a merge conflict left in it, and tells you
   to create it again. It no longer asks you to commit a lockfile that is already there.
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds
