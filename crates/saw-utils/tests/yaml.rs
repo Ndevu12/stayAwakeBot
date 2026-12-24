@@ -16,9 +16,9 @@ fn a_mapping_keeps_its_first_key_and_takes_the_last_value() {
 #[test]
 fn an_alias_shares_the_collection_it_names() {
     let value = load("a: &x [1]\nb: *x\nc: &y [*y]\n").unwrap();
-    let (Some(Value::List(first)), Some(Value::List(second))) = (value.get("a"), value.get("b")) else { panic!("{value:?}") };
+    let (Some(Value::List(first)), Some(Value::List(second))) = (value.get("a"), value.get("b")) else { panic!("a or b is not a list") };
     assert_eq!(first.identity(), second.identity());
-    let Some(Value::List(itself)) = value.get("c") else { panic!("{value:?}") };
+    let Some(Value::List(itself)) = value.get("c") else { panic!("c is not a list") };
     assert!(matches!(itself.get(0), Some(Value::List(inner)) if inner.identity() == itself.identity()));
     assert_eq!(value.get("c").unwrap().repr_text(), "[[...]]");
 }
