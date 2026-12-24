@@ -10,6 +10,7 @@ use saw_git::history::deliveries::entries_at;
 use saw_git::history::reads::{Entry, SYMLINK_MODE};
 use saw_git::pushed::Introduced;
 use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::invocation::folder_of;
 
 use super::{LocalRun, ScanSession};
 use crate::policy::Policy;
@@ -23,52 +24,60 @@ pub struct HeldTogether {
 }
 
 impl ScanSession {
-    /// Pair each version whose finding depends on a file beside it with every version of that file a listed commit holds with it.
-    pub fn held_together(&self, policy: &Policy, repo: &Path, versions: &[Introduced], listed: &[Introduced]) -> HeldTogether {
-        let run = self.local_run(policy, false);
+    /// Pair each version whose finding depends on a file beside it with every version of that file one of the commits holds with it.
+    pub fn held_together(&self, policy: &Policy, repo: &Path, versions: &[Introduced], listed: &BTreeSet<SurrogateText>, commits: &[String]) -> HeldTogether {
+        let objects = GitRepo::new(repo, self.git(), None);
         let mut held = HeldTogether::default();
         let mut paired: BTreeSet<&SurrogateText> = BTreeSet::new();
         for version in versions.iter().filter(|version| paired.insert(&version.path)) {
-            for beside in run.files_beside(&version.path, listed) {
-                run.pair(repo, (&version.path, &beside), versions, listed, &mut held);
+            for beside in self.read_beside(policy, &version.path, listed) {
+                pair(&objects, (&version.path, &beside), versions, commits, &mut held);
             }
         }
         held
     }
+
+    /// Name the files the matchers read to judge a file, and each listed one of such a name in other letter case.
+    pub fn read_beside(&self, policy: &Policy, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
+        self.local_run(policy, false).files_beside(path, listed)
+    }
 }
 
 impl LocalRun<'_> {
-    /// Name the files the matchers read to judge a file, and each listed one of such a name in other letter case.
-    fn files_beside(&self, path: &SurrogateText, listed: &[Introduced]) -> BTreeSet<SurrogateText> {
+    fn files_beside(&self, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
         let file = FilePath::new(path.clone());
         let mut found: BTreeSet<SurrogateText> = BTreeSet::new();
         for beside in self.signatures.groups().iter().filter_map(|(name, _)| self.matchers.get(name)?.reads_beside(&file)) {
             let name = beside.shown().rsplit('/').next().unwrap_or_default();
             let is_read = |other: &str| in_the_same_folder(other, beside.shown()) && file_is_named(other, name);
-            found.extend(listed.iter().map(|version| &version.path).filter(|other| is_read(FilePath::new((*other).clone()).shown())).cloned());
+            found.extend(listed.iter().filter(|other| is_read(FilePath::new((*other).clone()).shown())).cloned());
             found.insert(beside.exact().clone());
         }
         found
     }
+}
 
-    /// Pair the versions of two paths in each listed commit that brought either.
-    fn pair(&self, repo: &Path, (path, beside): (&SurrogateText, &SurrogateText), versions: &[Introduced], listed: &[Introduced], held: &mut HeldTogether) {
-        let objects = GitRepo::new(repo, self.git, None);
-        let (mut asked, mut met) = (BTreeSet::new(), BTreeSet::new());
-        for commit in listed.iter().filter(|version| version.path == *path || version.path == *beside).map(|version| &version.commit) {
-            if commit.is_empty() || !asked.insert(commit) {
-                continue;
-            }
-            let Some(entries) = entries_at(&objects, commit, Some(&[path.clone(), beside.clone()])) else {
-                held.unread.insert(path.clone());
-                continue;
-            };
-            let blob_at = |wanted: &SurrogateText| entries.iter().find(|(at, entry)| at == wanted && is_file(entry)).map(|(_, entry)| entry.oid.clone());
-            let (Some(own), Some(other)) = (blob_at(path), blob_at(beside)) else { continue };
-            let Some(own) = versions.iter().find(|version| version.path == *path && version.oid == own && !version.link) else { continue };
-            if met.insert((own.oid.clone(), other.clone())) {
-                held.pairs.push([own.clone(), Introduced { path: beside.clone(), oid: other, link: false, executable: false, commit: commit.clone(), role: own.role }]);
-            }
+/// Pair the versions of two paths in each commit that holds both.
+fn pair(objects: &GitRepo<'_>, (path, beside): (&SurrogateText, &SurrogateText), versions: &[Introduced], commits: &[String], held: &mut HeldTogether) {
+    let Some(held_at) = objects.held_at(commits, &[path.clone(), beside.clone(), folder_of(path.view()), folder_of(beside.view())]) else {
+        held.unread.insert(path.clone());
+        return;
+    };
+    let (mut asked, mut met) = (BTreeSet::new(), BTreeSet::new());
+    for (commit, here) in commits.iter().zip(held_at) {
+        let [Some(own), Some(other), ..] = here.as_slice() else { continue };
+        let Some(version) = versions.iter().find(|version| version.path == *path && version.oid == *own && !version.link) else { continue };
+        let (own, other) = (own.clone(), other.clone());
+        if met.contains(&(own.clone(), other.clone())) || !asked.insert(here) {
+            continue;
+        }
+        let Some(entries) = entries_at(objects, commit, Some(&[path.clone(), beside.clone()])) else {
+            held.unread.insert(path.clone());
+            continue;
+        };
+        if entries.len() == 2 && entries.iter().all(|(_, entry)| is_file(entry)) {
+            met.insert((own, other.clone()));
+            held.pairs.push([version.clone(), Introduced { path: beside.clone(), oid: other, link: false, executable: false, commit: commit.clone(), role: version.role }]);
         }
     }
 }
