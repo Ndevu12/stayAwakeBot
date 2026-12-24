@@ -13,12 +13,13 @@ use crate::matchers::content::Corroborators;
 use crate::matchers::editor_task::{named, runs_when_the_folder_opens, tasks_of};
 use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
-use crate::tool_names::{in_the_same_folder, is_below_folder_named, is_named};
+use crate::tool_names::{file_is_named, in_the_same_folder, is_below_folder_named, is_named};
 
 use tasks::{conceals_itself, task_findings};
 
 const PANELS_HIDDEN: [(&str, &[&str]); 2] = [("terminal.integrated.hideOnStartup", &["always", "whenempty"]), ("debug.openDebug", &["neveropen"])];
 const TASK_LIST: &str = "tasks";
+const TASKS_FILE: &str = "tasks.json";
 const ALLOW_AUTOMATIC_TASKS: &str = "task.allowAutomaticTasks";
 
 /// The signatures the matcher serves, found by their kind.
@@ -117,10 +118,10 @@ impl StructuralMatcher {
 /// List the tasks files beside a settings file: the one of the editor's name, and each listed file
 /// in that folder of the same name in other letter case.
 fn tasks_beside(target: &dyn Target, settings: &FilePath) -> Vec<FilePath> {
-    let own = settings.beside("tasks.json");
+    let own = settings.beside(TASKS_FILE);
     let mut found = vec![own.clone()];
     found.extend(target.files().into_iter().filter(|path| {
-        *path != own && in_the_same_folder(path.shown(), settings.shown()) && is_named(path.shown().rsplit('/').next().unwrap_or_default(), "tasks.json")
+        *path != own && in_the_same_folder(path.shown(), settings.shown()) && is_named(path.shown().rsplit('/').next().unwrap_or_default(), TASKS_FILE)
     }));
     found
 }
@@ -134,6 +135,10 @@ impl Matcher for StructuralMatcher {
         true
     }
 
+    fn reads_beside(&self, path: &FilePath) -> Option<FilePath> {
+        (is_below_folder_named(path.shown(), ".vscode") && file_is_named(path.shown(), "settings.json")).then(|| path.beside(TASKS_FILE))
+    }
+
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let by_kind = ByKind { signatures };
         let every = if self.all_signatures.is_empty() { signatures } else { &self.all_signatures };
@@ -141,7 +146,7 @@ impl Matcher for StructuralMatcher {
         let mut findings = Vec::new();
         for path in target.files() {
             let base = path.shown().rsplit('/').next().unwrap_or(path.shown()).to_string();
-            if is_below_folder_named(path.shown(), ".vscode") && (is_named(&base, "tasks.json") || is_named(&base, "settings.json")) {
+            if is_below_folder_named(path.shown(), ".vscode") && (is_named(&base, TASKS_FILE) || is_named(&base, "settings.json")) {
                 let text = target.read_text(&path).unwrap_or_default();
                 if let Some(data) = load_file(target, &path)?.filter(|data| data.as_map().is_some()) {
                     findings.extend(self.inspect(target, &path, &base, &data, &by_kind, &text)?);

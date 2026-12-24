@@ -11,6 +11,8 @@ use saw_platform::files::presence::is_link;
 use saw_platform::sandbox::paths::real_path;
 use saw_platform::system_paths::{PurePath, existing_real_path};
 
+use crate::tool_names::is_named;
+
 /// The folder npm installs packages into.
 pub const INSTALLED_DIR: &str = "node_modules";
 
@@ -69,6 +71,34 @@ fn name_of(path: &Path) -> &OsStr {
     path.file_name().unwrap_or_default()
 }
 
+/// Tell whether a folder's name is the installed folder's, in any letter case.
+pub fn is_installed_dir_name(name: &OsStr) -> bool {
+    name.to_str().is_some_and(|name| is_named(name, INSTALLED_DIR))
+}
+
+/// How a walk tells an installed folder by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstalledDirName {
+    /// Only the name npm writes.
+    AsNpmWritesIt,
+    /// The name in any letter case.
+    InAnyCase,
+}
+
+impl InstalledDirName {
+    fn matches(self, name: &OsStr) -> bool {
+        match self {
+            InstalledDirName::AsNpmWritesIt => name == INSTALLED_DIR,
+            InstalledDirName::InAnyCase => is_installed_dir_name(name),
+        }
+    }
+}
+
+/// List the installed folders directly inside a folder, under any letter case, in name order.
+fn installed_dirs_in(folder: &Path) -> Vec<PathBuf> {
+    sorted_children(folder).into_iter().filter(|child| is_installed_dir_name(name_of(child))).collect()
+}
+
 fn name_starts_with(path: &Path, prefix: u8) -> bool {
     name_of(path).as_encoded_bytes().first() == Some(&prefix)
 }
@@ -77,19 +107,19 @@ fn name_starts_with(path: &Path, prefix: u8) -> bool {
 /// folder that could not be listed. Returns the trees, deepest first, without entering a tree
 /// already found, the folders version control keeps or an older fix's copies, and without following
 /// a link.
-pub fn installed_trees(root: &Path, unreadable: Option<&mut Vec<PathBuf>>) -> Vec<PathBuf> {
-    let mut found = entries_met(root, unreadable, &|entry| name_of(entry) == INSTALLED_DIR);
+pub fn installed_trees(root: &Path, unreadable: Option<&mut Vec<PathBuf>>, named: InstalledDirName) -> Vec<PathBuf> {
+    let mut found = entries_met(root, unreadable, named, &|entry| named.matches(name_of(entry)));
     found.sort_by_key(|tree| Reverse(tree.components().count()));
     found
 }
 
 /// List the links under a folder, in the folders `installed_trees` walks, the trees themselves left out.
 pub fn links_beside_installed_trees(root: &Path) -> Vec<PathBuf> {
-    entries_met(root, None, &|entry| name_of(entry) != INSTALLED_DIR && is_link(entry))
+    entries_met(root, None, InstalledDirName::AsNpmWritesIt, &|entry| name_of(entry) != INSTALLED_DIR && is_link(entry))
 }
 
 /// Walk a folder without following a link, giving each entry `wanted` picks, which is not entered.
-fn entries_met(root: &Path, mut unreadable: Option<&mut Vec<PathBuf>>, wanted: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
+fn entries_met(root: &Path, mut unreadable: Option<&mut Vec<PathBuf>>, named: InstalledDirName, wanted: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
     let mut found = Vec::new();
     if in_kept_copies(root) {
         return found;
@@ -106,7 +136,7 @@ fn entries_met(root: &Path, mut unreadable: Option<&mut Vec<PathBuf>>, wanted: &
             let name = name_of(&entry);
             if wanted(&entry) {
                 found.push(entry);
-            } else if name != INSTALLED_DIR && !NOT_WALKED.iter().any(|skipped| name == *skipped) && is_real_directory(&entry) && !in_kept_copies(&entry) {
+            } else if !named.matches(name) && !NOT_WALKED.iter().any(|skipped| name == *skipped) && is_real_directory(&entry) && !in_kept_copies(&entry) {
                 stack.push(entry);
             }
         }
@@ -161,23 +191,30 @@ pub fn package_dirs(tree: &Path, depth: usize) -> Vec<PathBuf> {
         }
         if name_starts_with(&entry, b'.') {
             for held in sorted_children(&entry) {
-                found.extend(package_dirs(&held.join(INSTALLED_DIR), depth + 1));
+                for tree in installed_dirs_in(&held) {
+                    found.extend(package_dirs(&tree, depth + 1));
+                }
             }
             continue;
         }
         if name_starts_with(&entry, b'@') {
             for scoped in sorted_children(&entry) {
                 if is_real_directory(&scoped) {
-                    let nested = package_dirs(&scoped.join(INSTALLED_DIR), depth + 1);
+                    let nested = nested_packages(&scoped, depth);
                     found.push(scoped);
                     found.extend(nested);
                 }
             }
             continue;
         }
-        let nested = package_dirs(&entry.join(INSTALLED_DIR), depth + 1);
+        let nested = nested_packages(&entry, depth);
         found.push(entry);
         found.extend(nested);
     }
     found
+}
+
+/// Find the packages installed inside a package's own installed folders.
+fn nested_packages(package: &Path, depth: usize) -> Vec<PathBuf> {
+    installed_dirs_in(package).iter().flat_map(|tree| package_dirs(tree, depth + 1)).collect()
 }

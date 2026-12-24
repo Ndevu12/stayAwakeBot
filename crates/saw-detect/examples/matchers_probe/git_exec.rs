@@ -41,6 +41,7 @@ pub fn surface(value: &Json) -> ExecSurface {
         commands: each("commands").iter().map(command).collect(),
         hooks: each("hooks").iter().map(|hook| Hook { name: text(&hook["name"]), path: path(&hook["path"]), runs: hook["runs"].as_bool() == Some(true) }).collect(),
         includes: each("includes").iter().map(|include| Include { source: path(&include["source"]), target: path(&include["target"]) }).collect(),
+        run_from: Vec::new(),
         unexamined: texts(&value["unexamined"]),
     }
 }

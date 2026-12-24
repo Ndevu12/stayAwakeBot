@@ -115,6 +115,9 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` on the Rust build judges a folder-open task, Claude Code's settings and a package manifest whose names the
   repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
   the tool that opens them. `saw fix` acts on the name the repository has.
+- `saw scan` on the Rust build reports a malicious package installed in a folder whose name is `node_modules` in other
+  letter case, such as `Node_Modules/`, where it said clean. `saw fix` then says the checkout is not clean and gives the
+  command that removes the package.
 - On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles,
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
@@ -134,6 +137,9 @@ reader, not the mechanism or the weakness it closed.
 - On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the
   hook does not scan the same commit again. After a checkout, merge or rebase it scans every file git wrote,
   in a folder your `exclude_dirs` setting leaves out too.
+- `saw scan --branches` also judges the files of every branch your clone holds, each as if it were checked out. Each finding
+  names the branches that have it and counts in the verdict. A branch that cannot be read is listed, and the result is then
+  not clean.
 - `saw scan . --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
   in `--json` as `pre_existing`, so a pull request check can stop only what the pull request brings. The verdict stays that of
   the whole repository.
@@ -293,6 +299,8 @@ reader, not the mechanism or the weakness it closed.
   the folder saw scans.
 - When `saw scan --deadline` stops a target part way, the target is judged on what the scan had
   already found, beside the deadline error, so a finding made before the cut is no longer dropped.
+- `saw fix amend` on the Rust build takes an infected settings file out of a past merge also when you later put a link, or
+  another version of the file, at its path. The infected lines stayed in the merge, and the report did not name them.
 - `saw fix amend` on the Rust build repairs a settings file when a copy of it lies elsewhere in the history, and names the
   copy for you to review. It refused before.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.

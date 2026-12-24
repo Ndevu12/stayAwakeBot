@@ -6,7 +6,7 @@ use std::path::Path;
 use saw_act::amend::history::{CommittedFiles, VersionScan, VersionsScanned};
 use saw_act::fix::FolderScan;
 use saw_engine::policy::Policy;
-use saw_engine::scan::{LocalRun, ScanSession};
+use saw_engine::scan::{HeldTogether, LocalRun, ScanSession};
 use saw_git::pushed::Introduced;
 
 /// Scans stored versions with the policy's payload matchers through the engine's session.
@@ -33,6 +33,10 @@ impl VersionScan for EngineVersions<'_> {
             scanned.runnable.extend(batch.scan.runnable);
         }
         scanned
+    }
+
+    fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &[Introduced]) -> HeldTogether {
+        self.session.held_together(self.policy, repo, versions, listed)
     }
 }
 
