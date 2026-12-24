@@ -18,6 +18,7 @@ pub mod terminal_questions;
 
 pub use remote::{RemoteFixWorkers, fix_remote};
 pub use run::{FixRun, run};
+pub use services::WorkerSource;
 pub use pull_request::{repository_token, submitted};
 pub(crate) use pull_request::{github_sign_in_lines, open_fix_pull_requests_check};
 pub(crate) use services::{ErrorLines, planned_repositories};

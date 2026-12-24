@@ -29,17 +29,23 @@ pub struct LocalPlanner<'a> {
     home: PathBuf,
     options: ScanOptions,
     deadline: Deadline,
+    always_found: Vec<PathBuf>,
 }
 
 impl<'a> LocalPlanner<'a> {
     /// Build the planner. Takes the git to ask, the pass it asks within or none, the home folder `~`
     /// names and the scan's options. Returns the planner.
     pub fn new(git: &'a Git, pass: Option<&'a Pass>, home: PathBuf, options: &ScanOptions) -> LocalPlanner<'a> {
-        LocalPlanner { git, pass, home, options: options.clone(), deadline: Deadline::none() }
+        LocalPlanner { git, pass, home, options: options.clone(), deadline: Deadline::none(), always_found: Vec::new() }
     }
 
     /// Stop the planner's folder walks at a deadline.
     pub fn until(self, deadline: Deadline) -> LocalPlanner<'a> {
         LocalPlanner { deadline, ..self }
+    }
+
+    /// Find these repositories, their links followed, in a folder walk even inside a folder the options leave out.
+    pub fn always_finding(self, always_found: Vec<PathBuf>) -> LocalPlanner<'a> {
+        LocalPlanner { always_found, ..self }
     }
 }

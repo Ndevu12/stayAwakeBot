@@ -4,13 +4,15 @@ use std::io;
 use std::path::Path;
 
 use saw_act::amend::{AmendReads, GithubReach, amend_repository};
-use saw_act::fix::FixVerdict;
+use saw_act::fix::{FixParts, FixVerdict};
 use saw_act::remediator::{AmendResult, AmendServices, FixOutcome, FixServices, FixStatus, Progress, amend_local, amend_outcome, amend_remote_refusal, fix_status, fix_tally, review, run_fix_sweep, shown_from_home};
 use saw_platform::env::process_environment;
 use saw_platform::network::github::sign_in::{GH_TIME_LIMIT, GITHUB_HOST, TokenSource, gh_token};
 use saw_platform::network::{self, Request};
 use saw_platform::programs::SystemAsker;
 use saw_engine::planner::no_repository_in;
+use saw_engine::policy::{JudgedRepository, Policy};
+use saw_engine::scan::{LocalRun, ScanSession};
 use saw_model::fix_report::amend_outcome::AmendOutcome;
 use saw_present::fix_report::amend_line::render_amend_line;
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -18,6 +20,7 @@ use saw_utils::local_time::Now;
 
 use super::pull_request::replace_infected_commits_check;
 use super::amend_reads::{EngineCommittedFiles, EngineVersions};
+use super::remote::RemoteFixWorkers;
 use super::services::{ErrorLines, LocalFix};
 use crate::arguments::Parsed;
 use crate::commands::remote_sweep::{SweepReach, repositories_word};
@@ -81,6 +84,7 @@ fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String
     let Ok(Some(targets)) = reach.targets_checked(&named, &mut io::stderr(), &refusal) else { return Vec::new() };
     let count = targets.slugs.len();
     eprintln!("Sweeping {count} GitHub {} ({})…", repositories_word(count), remote_scope(&named, reach.accounts));
+    let _ = services.workers_build_from.say_config_left_out(&targets.slugs, &mut io::stderr());
     let operator_context = services.enclosing_repo_root();
     let identity_fallback = if targets.source.as_deref() == Some(TokenSource::GithubApp.as_str()) { services.identity_fallback() } else { None };
     let make_outcome = |index: usize, _spin: bool| {
@@ -93,7 +97,8 @@ fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String
         let clone = folder.join("repo");
         let outcome = if reach.cloner(token.as_deref()).clone_whole_into(slug, &clone) {
             let github = GithubReach { fetch: &transport, identity_fallback: identity_fallback.as_deref() };
-            amend_outcome(|| Ok::<_, String>(AmendLine(amended(services, &clone, slug, token.as_deref(), &github, Some(&operator_context), false))), slug)
+            let amending = Amending { judged: JudgedRepository::OnGithub(slug), repo: &clone, display: slug, token: token.as_deref(), github: &github, operator_context: Some(&operator_context), operator_checkout: false, ask: false };
+            amend_outcome(|| amended(services, &amending).map(AmendLine), slug)
         } else {
             review(format!("{slug}: clone failed (check token access)"), slug)
         };
@@ -112,12 +117,31 @@ fn amend_remote(services: &LocalFix<'_, '_>, lines: &ErrorLines, slugs: &[String
     outcomes
 }
 
-/// One repository's amend, reading stored versions and committed files through the engine's scans.
-fn amended(services: &LocalFix<'_, '_>, repo: &Path, display: &str, token: Option<&str>, github: &GithubReach<'_>, operator_context: Option<&Path>, operator_checkout: bool) -> AmendOutcome {
-    let versions = EngineVersions { session: services.session, policy: services.policy };
-    let committed = EngineCommittedFiles { run: services.run };
-    let reads = AmendReads { signatures: services.policy.signatures(), versions: &versions, committed: &committed, operator_context };
-    amend_repository(services.parts, repo, display, token, github, &reads, operator_checkout, operator_checkout)
+/// What one repository's amend is told: where it is, its name and sign-in, and whether it is the operator's own checkout.
+struct Amending<'a> {
+    judged: JudgedRepository<'a>,
+    repo: &'a Path,
+    display: &'a str,
+    token: Option<&'a str>,
+    github: &'a GithubReach<'a>,
+    operator_context: Option<&'a Path>,
+    operator_checkout: bool,
+    ask: bool,
+}
+
+/// One repository's amend, reading stored versions and committed files through the engine's scans. One that holds the
+/// installed config is read under saw's own policy.
+fn amended(services: &LocalFix<'_, '_>, amending: &Amending<'_>) -> Result<AmendOutcome, String> {
+    let Amending { repo, display, token, github, operator_context, operator_checkout, ask, .. } = *amending;
+    let act = |session: &ScanSession, policy: &Policy, run: &LocalRun<'_>, parts: &FixParts<'_>| {
+        let (versions, committed) = (EngineVersions { session, policy }, EngineCommittedFiles { run });
+        let reads = AmendReads { signatures: policy.signatures(), versions: &versions, committed: &committed, operator_context };
+        amend_repository(parts, repo, display, token, github, &reads, operator_checkout, ask)
+    };
+    let from = &services.workers_build_from;
+    let Some(own) = from.own_worker(amending.judged)? else { return Ok(act(services.session, services.policy, services.run, services.parts)) };
+    let run = own.session.local_run(&own.policy, false);
+    own.with_parts_asking(from, services.parts.resolver, |parts| act(&own.session, &own.policy, &run, parts))
 }
 
 /// One repository's amend as its outcome line renders it.
@@ -156,9 +180,8 @@ impl AmendServices for LocalFix<'_, '_> {
         let entries = process_environment();
         let transport = |request: &Request| network::fetch(request, &entries);
         let github = GithubReach { fetch: &transport, identity_fallback };
-        let versions = EngineVersions { session: self.session, policy: self.policy };
-        let committed = EngineCommittedFiles { run: self.run };
-        let reads = AmendReads { signatures: self.policy.signatures(), versions: &versions, committed: &committed, operator_context: None };
-        Ok(AmendLine(amend_repository(self.parts, repo, display, token, &github, &reads, true, ask)))
+        self.say_config_left_out(&[repo.to_path_buf()]);
+        let amending = Amending { judged: JudgedRepository::Around(repo), repo, display, token, github: &github, operator_context: None, operator_checkout: true, ask };
+        amended(self, &amending).map(AmendLine)
     }
 }

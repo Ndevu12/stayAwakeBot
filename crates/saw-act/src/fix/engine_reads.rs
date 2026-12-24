@@ -7,7 +7,7 @@ use saw_detect::matchers::git_exec_surface::GitExecSurfaceMatcher;
 use saw_detect::signatures::Signature;
 use saw_engine::judge::Judgement;
 use saw_engine::planner::{LocalPlanner, PlannedTarget, TargetKind};
-use saw_engine::policy::{Policy, ScanOptions};
+use saw_engine::policy::{JudgedRepository, Policy, ScanOptions};
 use saw_git::{Git, Pass};
 use saw_platform::files::{LocalDisk, path_of_text};
 use saw_engine::scan::{LocalRun, ScanSession};
@@ -71,10 +71,11 @@ impl EngineReads<'_> {
     fn folder_whole(&self, repo: &Path, folder: &SurrogateText, display: &str) -> FolderScan {
         let Some(within) = path_of_text(folder) else { return FolderScan::unread("the folder could not be read") };
         let in_a_store = within.components().any(|part| part.as_os_str() == ".git");
-        let left_out: BTreeSet<String> = self.run.options.exclude_dirs.iter().filter(|name| *name == ".git" && !in_a_store).cloned().collect();
-        let options = ScanOptions { exclude_dirs: left_out, exclude_dirs_named: true, ..self.run.options.clone() };
-        let signatures = payload_matchers(self.run.signatures);
-        let whole = LocalRun { options: &options, signatures: &signatures, home: self.run.home.clone(), ..*self.run };
+        let run = self.run.judging_repository(JudgedRepository::Around(repo));
+        let left_out: BTreeSet<String> = run.options.exclude_dirs.iter().filter(|name| *name == ".git" && !in_a_store).cloned().collect();
+        let options = ScanOptions { exclude_dirs: left_out, exclude_dirs_named: true, ..run.options.clone() };
+        let signatures = payload_matchers(run.signatures);
+        let whole = LocalRun { options: &options, signatures: &signatures, own: None, ..run };
         let target = PlannedTarget { within: Some(within), ..PlannedTarget::whole(repo.to_path_buf(), TargetKind::Directory) };
         let judged = whole.judged(&target, &display.into());
         if judged.held_nothing_to_read() { FolderScan::default() } else { FolderScan::from(&judged) }

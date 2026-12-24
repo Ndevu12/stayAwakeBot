@@ -4,6 +4,7 @@ pub mod audit;
 pub mod auth;
 pub mod capabilities;
 pub mod completion;
+pub mod config_left_out;
 pub mod db;
 pub mod discard;
 pub mod doctor;
