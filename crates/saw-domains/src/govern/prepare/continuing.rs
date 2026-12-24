@@ -56,7 +56,7 @@ pub fn continuing_a_rebase(checking: &Checking<'_>) -> Answer {
     let Ok(found) = scanning.scanner().arrived_with(Path::new(repo), &every, "", None, checking.generated_at()) else { return cannot() };
     let mut document = found.report.to_document();
     for result in &mut document.results {
-        for item in result.findings.iter_mut().chain(result.advisories.iter_mut()) {
+        for item in result.every_finding_mut() {
             item.description = (checking.describe)(item);
         }
     }

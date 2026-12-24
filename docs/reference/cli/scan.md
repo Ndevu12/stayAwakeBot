@@ -54,6 +54,12 @@ A finding in a commit names the branches and tags that carry it, in a line under
 reads `only on:` and gives the `saw discard --branch` command for that repository: once the base
 branch is clean, run it to remove them, and the finding goes with them.
 
+Findings your [allowlist](../configuration.md) accepts are listed apart, under
+`Accepted by your allowlist`, with the `reason` each entry gives. They do not count in the verdict
+or in the number of findings. In `--json` they are each target's `accepted`, written like a finding
+with its `reason`. When every target is scanned whole, `unused_allowlist_rules` holds the entries
+that matched nothing in this run. An entry kept for another repository is one of them.
+
 In `--json`, each finding says when what it matched went in, as `went_in`: the `commit`, its
 committer `date` and `how` saw knows it.
 
