@@ -39,6 +39,8 @@ pub struct Switches {
     pub history: bool,
     pub branches: bool,
     pub jobs: Option<u64>,
+    /// Read saw's harmless test marker like any other text, for a command that removes what it finds.
+    pub without_test_signatures: bool,
 }
 
 /// A setting main stops on: its name.

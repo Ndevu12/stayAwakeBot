@@ -21,7 +21,7 @@ fn main() {
             working_folder: path("working_folder").expect("a working folder"),
             acts_on: request["acts_on"].as_str().unwrap_or("the current repository"),
             switches: Switches { no_advisories: switch("no_advisories"), external_audit: switch("external_audit"), deep: switch("deep"), history: switch("history"), branches: switch("branches"),
-                jobs: request["switches"]["jobs"].as_u64() },
+                jobs: request["switches"]["jobs"].as_u64(), without_test_signatures: false },
         });
         let policy = resolution.policy.map(|policy| {
             let options = policy.options();

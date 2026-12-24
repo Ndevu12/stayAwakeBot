@@ -14,9 +14,8 @@ use crate::policy::FolderReading;
 use saw_platform::files::relative_or_whole;
 
 impl LocalTarget<'_> {
-    /// List the folder's symlinks without following them: the named file when the target names
-    /// one, else every link a walk of the folder meets. Returns them with where the folder
-    /// resolves to and where its repository executes from.
+    /// List the folder's symlinks without following them, with where the folder resolves to and where its repository executes
+    /// from: the named files when the target reads them alone, else every link a walk of the folder meets.
     pub(super) fn links_on_disk(&self) -> Links {
         let root = self.folder.root();
         if root.is_relative() && std::env::current_dir().is_err() {
@@ -26,7 +25,7 @@ impl LocalTarget<'_> {
             Some(access) => exec_paths(access.git, access.pass, root, &|path| self.where_it_leads(path)).iter().map(|path| path_text(path)).collect(),
             None => Vec::new(),
         };
-        let met = if self.names_one_file { self.named_links() } else { self.walked_links() };
+        let met = if self.names_one_file || self.reads_named_files_only { self.named_links() } else { self.walked_links() };
         let links = met.into_iter().map(|link| self.on_disk(link)).chain(self.links_in_git()).collect();
         Links::OnDisk { root: path_text(&real_path(root)), runs_from, links }
     }
