@@ -14,9 +14,15 @@ pub use setup_proposal::setup_proposal;
 use saw_utils::characters::is_line_boundary;
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 use saw_utils::program_text::split_lines;
+use saw_utils::safe_text::on_one_line;
 
 pub(crate) const SAW_GUARD_NAME: &str = "SAW Guard";
 pub(crate) const SAW_GUARD_ACTION: &str = "Ndevu12/SAW_GUARD";
+
+/// Write untrusted text from a repository or from GitHub as part of a line.
+pub(crate) fn shown(text: &str) -> String {
+    on_one_line(&SurrogateText::from(text)).with_surrogates_replaced()
+}
 
 /// Colours a guard report's text by what it established, when colour is on.
 pub(crate) struct Painter {

@@ -114,6 +114,9 @@ reader, not the mechanism or the weakness it closed.
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
   it began also says so now.
+- `saw guard check` and `saw guard drift` on the Rust build write the names they take from a repository or from GitHub
+  with each control character as a space, on the terminal and in the drift issue, so such a name cannot clear the screen,
+  retitle the window or hide a line of the report.
 - On the Rust build, saw's git hooks, `saw scan` and `saw fix` leave out the config you named at `saw hook install` in the
   repository that holds it and in its submodules, also when you name that repository with `--remote`, and say so: it is judged
   with saw's own settings, and no `exclude_dirs` or `targets` in that config leaves it out. A config you name with `-c` is used
