@@ -27,7 +27,7 @@ use crate::planner::PlannedTarget;
 
 const NO_BRANCHES: &str = "This is not in a git repository, so it has no branches to judge.";
 const UNLISTED: &str = "the branches of the repository";
-const NOT_THE_HISTORY: &str = "Earlier commits and tags are not covered. Run `saw scan --history` to check those too.";
+const NOT_THE_HISTORY: &str = "Run `saw scan --history` to check earlier commits and tags too.";
 const BEHIND_A_FILTER: &str = "Files behind a git filter, such as the ones in Git LFS, were read as git stores them.";
 
 /// A file of a branch and its version.

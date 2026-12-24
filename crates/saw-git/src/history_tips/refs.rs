@@ -100,7 +100,7 @@ fn kept_and_not_listed(common: &Path, listed: &BTreeSet<&str>) -> Vec<String> {
     found
 }
 
-/// Write the path of a ref's file as the ref's name.
+/// Give the ref's name for the path of its file.
 fn ref_name(path: &Path) -> String {
     path.iter().map(|part| part.to_string_lossy()).collect::<Vec<_>>().join("/")
 }

@@ -15,7 +15,7 @@ pub trait Disk {
     /// it.
     fn real_path(&self, path: &Path) -> PathBuf;
 
-    /// Apply the `..` parts of a path as it is written, following no link.
+    /// Apply the `..` parts of a path to its text, following no link.
     fn place_written(&self, path: &Path) -> PathBuf {
         normalised(path)
     }
@@ -61,7 +61,7 @@ impl LocalDisk {
         LocalDisk { home, stands_in: None }
     }
 
-    /// Follow each path as it leads with a copy of a folder at that folder's place.
+    /// Follow each path with a copy of a folder at that folder's place.
     pub fn with_a_copy_in_place(self, stands_in: StandsIn) -> LocalDisk {
         LocalDisk { stands_in: Some(stands_in), ..self }
     }

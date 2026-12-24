@@ -132,7 +132,7 @@ impl<'a> CommitCopy<'a> {
         files.filter_map(|path| fs::read(self.folder.join(path)).ok()).any(|text| names_one(&String::from_utf8_lossy(&text)))
     }
 
-    /// Plan the copy in the place of a target of its repository, judged as a checkout of the commit. None when the commit has nothing where the target is.
+    /// Plan the copy in the place of a target of its repository, judged like a checkout of the commit. None when the commit has nothing where the target is.
     pub(super) fn in_place_of(&self, planned: &PlannedTarget) -> Option<PlannedTarget> {
         let whole = PlannedTarget { root: self.folder.clone(), stands_for: Some(self.as_a_checkout()), held_apart: self.held_apart.clone(), led_elsewhere: self.led_elsewhere.clone(), also_read: Vec::new(), ..planned.clone() };
         let one_file = planned.include_only.as_ref().filter(|_| planned.names_one_file()).and_then(|files| files.first());
@@ -157,7 +157,7 @@ impl<'a> CommitCopy<'a> {
         scratch.release_path(&self.folder);
     }
 
-    /// Plan some of the copy's files, judged as a checkout of the commit with none of its merges.
+    /// Plan some of the copy's files, judged like a checkout of the commit with none of its merges.
     pub(super) fn planned(&self, files: Vec<PathBuf>) -> PlannedTarget {
         let copy = PlannedTarget::fix_copy(self.folder.clone(), self.repo.clone(), self.commit.clone()).changes_since(self.commit.clone(), files, Vec::new());
         PlannedTarget { stands_for: Some(self.as_a_checkout()), held_apart: self.held_apart.clone(), led_elsewhere: self.led_elsewhere.clone(), ..copy }

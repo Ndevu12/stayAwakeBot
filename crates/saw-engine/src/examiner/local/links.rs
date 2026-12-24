@@ -62,7 +62,7 @@ impl LocalTarget<'_> {
         }
     }
 
-    /// Follow every link of a path, as it leads in the repository for a copy that is judged as a checkout of it.
+    /// Follow every link of a path. In a copy judged like a checkout, each one leads where it leads in the repository.
     pub(super) fn where_it_leads(&self, path: &Path) -> PathBuf {
         self.stands_in.as_ref().map_or_else(|| real_path(path), |stands_in| stands_in.real_path(path))
     }

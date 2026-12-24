@@ -59,7 +59,7 @@ impl Judgement {
             let detail = format!("{} branch(es) could not be read: {}", branches.unread.len(), branches.unread.join(", "));
             self.coverage.gaps.push(Gap { kind: GapKind::Unreadable, detail });
         }
-        let missing = if branches.unread.is_empty() { String::new() } else { format!(" It could not read {}.", first_of(&branches.unread)) };
+        let missing = if branches.unread.is_empty() { String::new() } else { format!(" These could not be judged: {}.", first_of(&branches.unread)) };
         self.notes.push(format!("This covers the files of {} branch(es) this clone holds too.{missing} `git fetch` gets any newer ones.", branches.judged.len()).into());
         self.branches = Some(branches);
     }

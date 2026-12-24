@@ -161,7 +161,7 @@ fn a_branch_git_does_not_list_is_named_as_unread() {
 }
 
 #[test]
-fn an_infected_report_names_the_branches_it_could_not_read() {
+fn an_infected_report_names_each_branch_that_is_missing_from_it() {
     let sandbox = Isolated::new("branches-unread-named").unwrap();
     let repo = repository(&sandbox);
     branch(&sandbox, &repo, "a-payload", &[("dist/index.js", &loader_line())]);
@@ -169,7 +169,7 @@ fn an_infected_report_names_the_branches_it_could_not_read() {
     let object = git(&sandbox, &repo, &["rev-parse", "holed:only-here.txt"]);
     fs::remove_file(repo.join(".git/objects").join(&object[..2]).join(&object[2..])).unwrap();
     let report = String::from_utf8(saw(&sandbox, &repo, &["scan", ".", "--branches"], None).stdout).unwrap();
-    assert!(report.contains("INFECTED") && report.contains("could not read holed"), "{report}");
+    assert!(report.contains("INFECTED") && report.contains("could not be judged: holed"), "{report}");
 }
 
 #[test]

@@ -22,7 +22,7 @@ pub struct StandsIn {
 /// Whether the system can go the way a path leads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Way {
-    /// It can, as far as the last part.
+    /// It can, up to the last part.
     Open,
     /// It goes up from something that is no folder.
     Broken,
@@ -81,7 +81,7 @@ impl StandsIn {
         (at, way)
     }
 
-    /// Apply the `..` parts of a path as it is written, following no link. What it names in the folder is given in the copy.
+    /// Apply the `..` parts of a path to its text, following no link. What it names in the folder is given in the copy.
     pub fn place_written(&self, path: &Path) -> PathBuf {
         let from_the_folder = path.strip_prefix(&self.copy).map_or_else(|_| path.to_path_buf(), |inside| self.folder.join(inside));
         let written = normalised(&from_the_folder);

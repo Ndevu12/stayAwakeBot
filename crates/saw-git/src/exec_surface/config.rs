@@ -90,7 +90,7 @@ impl<'g> Reader<'g> {
         Reader { git, pass, home, stands_in: None, files_read: HashMap::new() }
     }
 
-    /// Resolve every path as it leads with a copy of a folder at that folder's place.
+    /// Resolve every path with a copy of a folder at that folder's place.
     pub fn with_a_copy_in_place(self, stands_in: StandsIn) -> Reader<'g> {
         Reader { stands_in: Some(stands_in), ..self }
     }
