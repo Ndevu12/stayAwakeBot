@@ -18,7 +18,7 @@ const WORM: &str = "WORM DETECTED";
 const NOT_FULLY: &str = "was not fully scanned";
 const NOT_KNOWN_CLEAN: &str = "so it is not known to be clean";
 /// Words of a question a scan asks git at its start, and of one it asks once it has read every file.
-const AT_THE_START: &str = "--git-path";
+const AT_THE_START: &str = "--git-path hooks";
 const AFTER_THE_FILES: &str = "rev-list";
 /// The options of saw's hook in git's settings, and those of its hook in a repository.
 const BOTH_HOOKS: [&str; 2] = ["--from-settings", ""];

@@ -124,6 +124,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` on the Rust build reports a malicious package installed in a folder whose name is `node_modules` in other
   letter case, such as `Node_Modules/`, where it said clean. `saw fix` then says the checkout is not clean and gives the
   command that removes the package.
+- `saw scan` on the Rust build leaves the `.git` folder of a sparse checkout with a staged file as it found it, where
+  it added objects there.
 - On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles,
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before

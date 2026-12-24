@@ -20,10 +20,18 @@ const REF_TIPS: Word = Fixed("--format=%(refname)%00%(objectname)%00%(symref)");
 
 /// The subcommands that write an index, which run on the operator's repository only on a private one.
 const WRITES_AN_INDEX: [&str; 3] = ["read-tree", "write-tree", "update-index"];
+/// The subcommands that only read an index, whose objects git writes to a folder of saw's own.
+const READS_AN_INDEX: [&str; 3] = ["ls-files", "status", "check-attr"];
 
 const fn untrusted(subcommand: &'static str, words: &'static [Word]) -> Shape {
     let shape = Shape::new(Context::Untrusted, subcommand, words);
-    if names_one_of(subcommand, &WRITES_AN_INDEX) { shape.on_a_private_index().given_saw_settings() } else { shape }
+    if names_one_of(subcommand, &WRITES_AN_INDEX) {
+        shape.on_a_private_index().given_saw_settings()
+    } else if names_one_of(subcommand, &READS_AN_INDEX) {
+        shape.reading_the_index()
+    } else {
+        shape
+    }
 }
 
 /// Tell whether a subcommand is one of the names given.
@@ -114,6 +122,10 @@ registered! {
     REV_PARSE_GIT_PATH = untrusted("rev-parse", &[Fixed("--git-path"), Value(GitPathName)]).reading_settings();
     /// Ask the whole path of the common git folder.
     REV_PARSE_COMMON_DIR = untrusted("rev-parse", &[Fixed("--path-format=absolute"), Fixed("--git-common-dir")]);
+    /// Ask the whole path of the folder a repository keeps its objects in.
+    REV_PARSE_OBJECTS_FOLDER = untrusted("rev-parse", &[Fixed("--path-format=absolute"), Fixed("--git-path"), Fixed("objects")])
+        .in_a_git_dir()
+        .naming_the_commands_repository();
     /// Ask whether a place is in a work tree.
     REV_PARSE_IN_WORK_TREE = untrusted("rev-parse", &[Fixed("--is-inside-work-tree")]);
     /// Ask the working tree's top folder.
