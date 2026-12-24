@@ -30,7 +30,7 @@ fn behind_reason(step: &GradedStep, named: &str) -> String {
     let mut reasons = Vec::new();
     if step.fresh.state == FreshnessState::Behind {
         let pinned: String = step.gate.action_ref.chars().take(12).collect();
-        reasons.push(format!("its action pin `{SAW_GUARD_ACTION}@{pinned}\u{2026}` trails the latest {SAW_GUARD_NAME} release **{}**", latest(&step.fresh)));
+        reasons.push(format!("its action pin {} trails the latest {SAW_GUARD_NAME} release **{}**", shown_as_code(&format!("{SAW_GUARD_ACTION}@{pinned}\u{2026}")), latest(&step.fresh)));
     }
     if step.scanner.state == FreshnessState::Behind {
         let current = step.gate.pinned_scanner.as_deref().unwrap_or("unknown");

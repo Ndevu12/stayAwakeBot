@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use saw_act::fix::{FixVerdict, OriginRemoteCopies, discard_fix_branches, ref_exists};
 use saw_act::pull_request::close_fix_pull_requests;
 use saw_act::remediator::FixServices;
-use saw_engine::planner::{bare_run_targets, no_repository_in};
+use saw_engine::planner::no_repository_in;
 use saw_engine::scan::LocalRun;
 use saw_git::Git;
 use saw_git::origin::origin_slug;
@@ -61,7 +61,7 @@ impl FixServices for LocalDiscard<'_> {
     }
 
     fn bare_run_targets(&self) -> Vec<SurrogateText> {
-        bare_run_targets(&self.configured, &self.run.home)
+        self.run.bare_run_targets(&self.configured)
     }
 
     fn enclosing_repo_root(&self) -> PathBuf {
