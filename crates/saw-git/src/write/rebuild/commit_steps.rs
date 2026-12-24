@@ -18,9 +18,12 @@ pub type RepairLimits<'a> = BTreeMap<SurrogateText, (BTreeSet<String>, Carries<'
 /// A payload version one commit brings in: its path, its blob and the entry its rebuilt parents give it.
 pub type Introduced = (SurrogateText, String, Option<Entry>);
 
+/// For a repaired path, the commits that keep its text.
+pub type KeptIn = BTreeMap<SurrogateText, BTreeSet<String>>;
+
 /// Give the in-place repairs one commit takes, each with the check that applies in it.
-pub fn repairs_at<'a>(commit: &str, clean: &BTreeMap<SurrogateText, Repair<'a>>, clean_in: &RepairLimits<'a>) -> BTreeMap<SurrogateText, Repair<'a>> {
-    clean.iter().map(|(path, repair)| {
+pub fn repairs_at<'a>(commit: &str, clean: &BTreeMap<SurrogateText, Repair<'a>>, clean_in: &RepairLimits<'a>, kept_in: &KeptIn) -> BTreeMap<SurrogateText, Repair<'a>> {
+    clean.iter().filter(|(path, _)| !kept_in.get(*path).is_some_and(|commits| commits.contains(commit))).map(|(path, repair)| {
         let carries = match clean_in.get(path) {
             Some((commits, narrower)) if !commits.contains(commit) => *narrower,
             _ => repair.carries,
