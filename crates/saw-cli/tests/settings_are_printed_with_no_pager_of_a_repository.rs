@@ -76,6 +76,37 @@ fn a_command_that_prints_settings_starts_no_pager_the_repository_chose() {
 }
 
 #[test]
+fn a_pager_named_like_a_yes_or_no_beside_a_space_does_not_start() {
+    let terminal = Terminal::new("settings-pager-word");
+    let ordinary = terminal.home.variables().into_iter().find(|(name, _)| name == "PATH").unwrap().1;
+    let path = format!("{}:", ordinary.to_str().unwrap());
+    for (word, value) in [("on", " on "), ("off", "off "), ("no", "\tno")] {
+        let repo = terminal.home.repository(word);
+        terminal.home.filter(&repo.join(word), "repository");
+        terminal.home.real(&repo, &["config", "pager.config", value]);
+        let git = format!("{} config --list", terminal.home.git.display());
+        let variables = [terminal.home.variables(), vec![variable("PATH", &path), variable("TERM", "dumb")]].concat();
+        run_in(Path::new("/usr/bin/script"), &["-qec", &git, "/dev/null"], &repo, &variables);
+        assert_eq!(terminal.home.ran(), "repository\n", "git alone does not start {value:?}");
+        let done = terminal.shows(&repo, "config --list", &[("PATH", &path)]);
+        assert_eq!(terminal.home.ran(), "", "{value:?}: {}", done.said());
+        assert!(String::from_utf8_lossy(&done.stdout).contains("core.bare"), "{value:?}: git printed nothing");
+    }
+}
+
+#[test]
+fn the_manual_of_a_command_that_prints_settings_starts_no_viewer_the_repository_chose() {
+    let terminal = Terminal::new("settings-pager-manual");
+    let repo = terminal.home.repository("repo");
+    terminal.home.real(&repo, &["config", "man.viewer", "own"]);
+    terminal.choose(&repo, "man.own.cmd");
+    for command in ["var --help", "config --help"] {
+        let done = terminal.shows(&repo, command, &[]);
+        assert_eq!(terminal.home.ran(), "", "git {command}: {}", done.said());
+    }
+}
+
+#[test]
 fn the_pager_of_the_person_starts() {
     let terminal = Terminal::new("settings-pager-own");
     let (plain, choosing) = (terminal.home.repository("plain"), terminal.home.repository("choosing"));

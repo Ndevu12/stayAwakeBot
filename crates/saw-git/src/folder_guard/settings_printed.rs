@@ -21,12 +21,13 @@ const PAGER_LAST: &str = "PAGER";
 /// The name git takes for no pager.
 const NO_PAGER: &str = "cat";
 
-/// Tell whether a command only prints or writes settings: it edits none and names no blob to read them from.
+/// Tell whether a command only prints or writes settings: it edits none, names no blob to read them from and opens no manual.
 pub(super) fn prints_settings(subcommand: &str, rest: &[String]) -> bool {
     let config = subcommand == "config";
     let edits = rest.iter().any(|arg| arg == "-e" || arg == "--edit");
     let first_word = rest.iter().find(|arg| !arg.starts_with('-'));
-    SUBCOMMANDS.contains(&subcommand) && !(edits || (config && first_word.is_some_and(|word| word == "edit")) || (config && names_a_blob(rest)))
+    let opens_the_manual = rest.first().is_some_and(|arg| arg == "--help");
+    SUBCOMMANDS.contains(&subcommand) && !(opens_the_manual || edits || (config && first_word.is_some_and(|word| word == "edit")) || (config && names_a_blob(rest)))
 }
 
 /// Tell whether the arguments after `config` name a blob to read settings from: `--blob`, or a
