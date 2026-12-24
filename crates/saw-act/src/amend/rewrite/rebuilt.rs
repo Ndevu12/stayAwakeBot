@@ -111,6 +111,7 @@ pub fn rebuild<'a>(at: &At<'_, '_, '_>, plan: &mut Plan<'a>, history: &History<'
         pre_blocked: blocked_commits,
         proven: plan.proven.iter().filter(|(path, _)| delivered_paths.contains(*path) && !plan.substitutes.by_path.contains_key(*path) && !plan.purges.paths.contains(*path)).map(|(path, versions)| (path.clone(), versions.clone())).collect(),
         clean_in: repairs.limits(),
+        kept_in: plan.kept.iter().map(|(path, kept)| (path.clone(), kept.commits.clone())).collect(),
     };
     let signing = checked.signing.rewrite_signing();
     let committer = (checked.committer.0.clone(), checked.committer.1.clone());

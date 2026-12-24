@@ -32,12 +32,12 @@ pub fn branches_left(repo: &PlanRepo<'_>, checks: &[(SurrogateText, PathCheck<'_
     }
     let Some(listed) = listed_branch_refs(repo.view) else { return (Vec::new(), vec!["the other branches".to_string()]) };
     let (mut out, mut unsure) = (BTreeSet::new(), BTreeSet::new());
-    for (name, reference, _tip) in listed {
+    for (name, _reference, tip) in listed {
         if covered.contains(&name) {
             continue;
         }
         for (path, check) in checks {
-            match check(&reference, path) {
+            match check(&tip, path) {
                 None => {
                     unsure.insert(format!("branch {name}"));
                 }

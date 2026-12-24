@@ -9,7 +9,8 @@ use saw_git::history::GitRepo;
 use saw_git::history::deliveries::entries_at;
 use saw_git::history::reads::{Entry, SYMLINK_MODE};
 use saw_git::pushed::Introduced;
-use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::invocation::folder_of;
 
 use super::{LocalRun, ScanSession};
 use crate::policy::Policy;
@@ -58,7 +59,7 @@ impl LocalRun<'_> {
 
 /// Pair the versions of two paths in each commit that holds both.
 fn pair(objects: &GitRepo<'_>, (path, beside): (&SurrogateText, &SurrogateText), versions: &[Introduced], commits: &[String], held: &mut HeldTogether) {
-    let Some(held_at) = objects.held_at(commits, &[path.clone(), beside.clone(), folder_of(path), folder_of(beside)]) else {
+    let Some(held_at) = objects.held_at(commits, &[path.clone(), beside.clone(), folder_of(path.view()), folder_of(beside.view())]) else {
         held.unread.insert(path.clone());
         return;
     };
@@ -79,11 +80,6 @@ fn pair(objects: &GitRepo<'_>, (path, beside): (&SurrogateText, &SurrogateText),
             held.pairs.push([version.clone(), Introduced { path: beside.clone(), oid: other, link: false, executable: false, commit: commit.clone(), role: version.role }]);
         }
     }
-}
-
-fn folder_of(path: &SurrogateText) -> SurrogateText {
-    let parts = path.view().split_where(|point| point == u32::from('/'));
-    joined(parts[..parts.len() - 1].iter().copied(), "/")
 }
 
 fn is_file(entry: &Entry) -> bool {

@@ -37,6 +37,10 @@ impl VersionScan for EngineVersions<'_> {
         scanned
     }
 
+    fn read_beside(&self, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
+        self.session.read_beside(self.policy, path, listed)
+    }
+
     fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &BTreeSet<SurrogateText>, commits: &[String]) -> HeldTogether {
         self.session.held_together(self.policy, repo, versions, listed, commits)
     }

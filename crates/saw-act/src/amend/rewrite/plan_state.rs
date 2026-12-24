@@ -10,6 +10,7 @@ use saw_model::fix_report::cause::Cause;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::RewriteRun;
+use super::own_lines::KeptText;
 use crate::amend::history::{Reading, Repair};
 use crate::amend::plan::{TextCheck, Holders, PlanRepo, Purges, Removals, Substitutes, Survives};
 use crate::fix::arrival_questions::Asking;
@@ -73,6 +74,8 @@ pub struct Plan<'a> {
     pub clean: BTreeMap<SurrogateText, CleanStep<'a>>,
     pub clean_shas: BTreeSet<String>,
     pub clean_holders: Holders,
+    /// Where a file repaired in place keeps the operator's own text.
+    pub kept: BTreeMap<SurrogateText, KeptText>,
     pub cleaned_head: BTreeMap<SurrogateText, String>,
     pub repair_under: BTreeMap<SurrogateText, RepairFor<'a>>,
     pub removals: Removals,
@@ -122,6 +125,26 @@ impl Plan<'_> {
         self.clean_holders.remove(path);
         self.cleaned_head.remove(path);
         self.repair_under.remove(path);
+        self.kept.remove(path);
+    }
+
+    /// Leave a repaired file as it is in some commits, its repair beginning at `arrivals` on each line of history.
+    pub fn keep_text(&mut self, path: &SurrogateText, kept: KeptText, arrivals: BTreeSet<String>) {
+        let holders = self.clean_holders.entry(path.clone()).or_default();
+        holders.retain(|sha| !kept.commits.contains(sha));
+        holders.extend(arrivals.iter().cloned());
+        self.clean_shas.extend(arrivals);
+        self.clean_shas.retain(|sha| !kept.commits.contains(sha) || self.clean_holders.values().any(|holders| holders.contains(sha)));
+        for (sha, paths) in &mut self.deliveries {
+            paths.retain(|delivered| delivered != path || !kept.commits.contains(sha));
+        }
+        self.deliveries.retain(|(_, paths)| !paths.is_empty());
+        self.kept.insert(path.clone(), kept);
+    }
+
+    /// Tell whether a commit keeps the text of a repaired file.
+    pub fn keeps_text(&self, path: &SurrogateText, commit: &str) -> bool {
+        self.kept.get(path).is_some_and(|kept| kept.commits.contains(commit))
     }
 
     /// Every path any step takes out, repairs, puts back or purges.

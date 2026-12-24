@@ -30,7 +30,7 @@ pub fn past_versions(reading: &Reading<'_>, skip: Skip<'_>, out: &mut HistoryPay
 }
 
 /// Read the past commits, newest first and up to a bound, and place each confirmed version a branch holds.
-/// A version the checkout still holds is named for recovery by hand.
+/// A version the checkout still holds is named for recovery by hand, except one of a file judged beside another.
 pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip: Skip<'_>, owned_paths: &BTreeSet<SurrogateText>, out: &mut HistoryPayloads<'a>) {
     let found = past_versions(reading, skip, out);
     read_other_refs(reading, skip, out);
@@ -42,7 +42,7 @@ pub fn read_past_commits<'a>(reading: &Reading<'_>, placing: &Placing<'a>, skip:
                 continue;
             }
         };
-        if held.is_some_and(|held| held.oid == entry.oid) {
+        if held.is_some_and(|held| held.oid == entry.oid) && !reading.scan.is_judged_beside(&entry.path) {
             out.manual.push(format!("{} in {}", entry.path.with_surrogates_replaced(), &entry.commit[..entry.commit.len().min(12)]));
             out.named.insert((entry.path.clone(), entry.oid.clone()));
             continue;

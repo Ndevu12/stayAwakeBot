@@ -36,14 +36,14 @@ pub fn verify_rewrite(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_
         checks.insert(path.clone(), Box::new(|treeish: &str, at_path: &SurrogateText| judged((at.survives)(treeish, at_path).as_deref())));
     }
     for (path, step) in &plan.clean {
-        let carries = step.carries.clone();
-        checks.insert(path.clone(), Box::new(move |treeish: &str, at_path: &SurrogateText| carries_in(at.objects, treeish, at_path, &*carries)));
-    }
-    for (path, (region, exact)) in &history.clean_in {
-        let (carries, exact, original_of) = (plan.clean[path].carries.clone(), exact.clone(), &original_of);
+        let (carries, limit, original_of) = (step.carries.clone(), history.clean_in.get(path), &original_of);
         checks.insert(path.clone(), Box::new(move |treeish: &str, at_path: &SurrogateText| {
-            let inside = region.contains(original_of.get(treeish).map_or(treeish, String::as_str));
-            carries_in(at.objects, treeish, at_path, if inside { &*carries } else { &*exact })
+            let original = original_of.get(treeish).map_or(treeish, String::as_str);
+            if plan.keeps_text(at_path, original) {
+                return Some(false);
+            }
+            let narrower = limit.filter(|(region, _)| !region.contains(original)).map(|(_, exact)| exact);
+            carries_in(at.objects, treeish, at_path, &**narrower.unwrap_or(&carries))
         }));
     }
     let path_checks: BTreeMap<SurrogateText, PathCheck<'_>> = checks.iter().map(|(path, check)| (path.clone(), &**check as PathCheck<'_>)).collect();
@@ -104,7 +104,7 @@ pub fn verify_rewrite(at: &At<'_, '_, '_>, plan: &Plan<'_>, history: &History<'_
     let payloads = &history.payloads;
     let skip = |path: &SurrogateText, oid: &str| {
         let version = (path.clone(), oid.to_string());
-        !payloads.repaired.contains(&version) && (history.left_to_another_step(at, plan, path, oid) || payloads.named.contains(&version))
+        !payloads.repaired.contains(&version) && !plan.kept.contains_key(path) && (history.left_to_another_step(at, plan, path, oid) || payloads.named.contains(&version))
     };
     let still: BTreeSet<String> = confirmed_versions(at.reading, &new_tips, &rewrite_boundary(&rebuilt.checked.rebuild_plan), &skip, &mut again, REWRITTEN_VERSIONS, None).into_iter().map(|(_, entry)| format!("{} in {}", entry.path.with_surrogates_replaced(), short(&entry.commit))).collect();
     if !still.is_empty() {

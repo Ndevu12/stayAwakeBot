@@ -53,6 +53,10 @@ impl VersionScan for Versions<'_> {
         scanned
     }
 
+    fn read_beside(&self, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
+        self.0.read_beside(self.1, path, listed)
+    }
+
     fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &BTreeSet<SurrogateText>, commits: &[String]) -> HeldTogether {
         self.0.held_together(self.1, repo, versions, listed, commits)
     }

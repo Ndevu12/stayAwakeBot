@@ -70,7 +70,8 @@ pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], commits: &[S
     let to_judge: Vec<Introduced> = entries.iter().filter(|entry| !skip(&entry.path, &entry.oid) && !out.confirmed.contains(&version_of(entry))).cloned().collect();
     let fresh: Vec<Introduced> = to_judge.iter().filter(|entry| !out.judged.contains(&version_of(entry))).cloned().collect();
     out.judged.extend(fresh.iter().map(version_of));
-    for batch in batches(&fresh) {
+    let (beside_another, alone): (Vec<Introduced>, Vec<Introduced>) = fresh.into_iter().partition(|entry| reading.scan.is_judged_beside(&entry.path));
+    for batch in batches(&alone).into_iter().chain(batches(&beside_another)) {
         keep_confirmed(&batch, reading.scan.scan(reading.repo, reading.display, &batch), out, &mut confirmed);
     }
     let listed: BTreeSet<SurrogateText> = entries.iter().map(|entry| entry.path.clone()).collect();

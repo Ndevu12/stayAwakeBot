@@ -300,6 +300,9 @@ reader, not the mechanism or the weakness it closed.
   another version of the file, at its path. The infected lines stayed in the merge, and the report did not name them.
 - `saw fix amend` on the Rust build repairs a settings file when a copy of it lies elsewhere in the history, and names the
   copy for you to review. It refused before.
+- `saw fix amend` on the Rust build takes the line that lets tasks run out of a settings file in every commit that has it beside an
+  infected tasks file, also when the same file comes again later or is the one you have now. One such commit could keep the line.
+- `saw fix amend` on the Rust build keeps that line in your own settings, in the commits where your tasks file is clean.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
 - The live-code check reports a running process it could not examine on its own and still checks
   every other process, and it finds a program gone from disk that runs with no arguments or hides them.
