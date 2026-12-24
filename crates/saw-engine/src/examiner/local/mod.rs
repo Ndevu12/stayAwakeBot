@@ -67,6 +67,7 @@ pub struct LocalTarget<'a> {
     held_apart: Vec<HeldApart>,
     held_in_git: OnceCell<Rc<HeldInGit<'a>>>,
     git_before_disk: bool,
+    lockfiles_beside: Vec<FilePath>,
 }
 
 /// The repository whose history a target's examination reads, and the revision it is read at.
@@ -123,6 +124,7 @@ impl<'a> LocalTarget<'a> {
             held_apart: Vec::new(),
             held_in_git: OnceCell::new(),
             git_before_disk: false,
+            lockfiles_beside: Vec::new(),
         }
     }
 
@@ -132,7 +134,7 @@ impl<'a> LocalTarget<'a> {
         let folder = if self.names_one_file || self.reads_named_files_only { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
         let held_in_git = if self.names_one_file { self.held_in_git.clone() } else { OnceCell::new() };
-        let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, held_in_git, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, ..whole };
+        let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, held_in_git, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, lockfiles_beside: self.lockfiles_beside.clone(), ..whole };
         match &self.history_at {
             Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of.clone()),
             None => whole,
@@ -198,6 +200,11 @@ impl<'a> LocalTarget<'a> {
     /// Stop the target's reading at a deadline.
     pub fn until(self, deadline: Deadline) -> LocalTarget<'a> {
         LocalTarget { deadline, ..self }
+    }
+
+    /// Give the target the lockfiles the project holds beside the folder's files, by name.
+    pub fn with_lockfiles_beside(self, lockfiles_beside: Vec<FilePath>) -> LocalTarget<'a> {
+        LocalTarget { lockfiles_beside, ..self }
     }
 
     /// Mark the target as naming one file, the one its folder is narrowed to. Returns it.

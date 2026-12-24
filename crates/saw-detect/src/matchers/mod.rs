@@ -114,6 +114,11 @@ pub trait Target {
     /// Tell whether the scan names one file rather than a folder. Returns the answer.
     fn names_one_file(&self) -> bool;
 
+    /// List the lockfiles the project holds beside the files to scan, known by name alone.
+    fn lockfiles_beside(&self) -> Vec<FilePath> {
+        Vec::new()
+    }
+
     /// Give the folder on disk the scan was asked to read, the one the external auditors run in, or
     /// None for a target held elsewhere.
     fn root_folder(&self) -> Option<&Path>;

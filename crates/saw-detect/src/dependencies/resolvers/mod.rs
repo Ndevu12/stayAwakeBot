@@ -26,7 +26,7 @@ pub use pubspec::PubResolver;
 pub use pypi::{PyPiResolver, normalized_pypi_name};
 pub use reading::{LockfileError, LockfileReader, MAX_LOCKFILE_BYTES, Pinned, ResolveError, Resolved, read_whole};
 pub use rubygems::RubyGemsResolver;
-pub use unaudited::{UnauditedManifest, unaudited_manifests};
+pub use unaudited::{UnauditedManifest, is_a_lockfile, is_covered_by, unaudited_manifests};
 
 use crate::matchers::{FilePath, Target};
 

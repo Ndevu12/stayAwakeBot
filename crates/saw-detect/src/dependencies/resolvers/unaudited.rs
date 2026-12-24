@@ -9,7 +9,7 @@ use crate::matchers::{FilePath, Target};
 
 use super::declared::Declared;
 use super::reading::read_whole;
-use super::{LockfileError, ResolveError, Resolved, Resolver};
+use super::{LockfileError, RESOLVERS, ResolveError, Resolved, Resolver};
 
 const VENDORED_FOLDERS: [&str; 11] =
     ["vendor", "third_party", "third-party", "Pods", "bower_components", ".pub-cache", "node_modules", "example", "examples", "testdata", "fixtures"];
@@ -39,10 +39,32 @@ fn first_party(folder: &str, ecosystem: &str) -> bool {
     !folder.split('/').any(|part| VENDORED_FOLDERS.contains(&part) || (part == PACKAGES_FOLDER && ecosystem != "npm"))
 }
 
+fn is_manifest(resolver: &dyn Resolver, base: &str) -> bool {
+    resolver.manifests().iter().any(|manifest| name_matches(base, manifest))
+}
+
+/// Tell whether a path is that of a lockfile of any ecosystem.
+pub fn is_a_lockfile(path: &FilePath) -> bool {
+    let (folder, base) = split(path.shown());
+    RESOLVERS.iter().any(|resolver| resolver.is_lockfile(folder, base))
+}
+
+/// Tell whether a lockfile of the ecosystem sits in a manifest's folder or above it.
+fn covers(resolver: &dyn Resolver, lockfile: &FilePath, manifest_folder: &str) -> bool {
+    let (folder, base) = split(lockfile.shown());
+    resolver.is_lockfile(folder, base) && and_above(manifest_folder).any(|above| above == folder)
+}
+
+/// Tell whether a path is that of a manifest one of these lockfiles covers.
+pub fn is_covered_by(path: &FilePath, lockfiles: &[FilePath]) -> bool {
+    let (folder, base) = split(path.shown());
+    RESOLVERS.iter().any(|resolver| lockfiles.iter().any(|lockfile| covers(*resolver, lockfile, folder)) && is_manifest(*resolver, base))
+}
+
 /// Name each first-party manifest that asks for a package without an exact version, when no lockfile beside
 /// it or above it gives one, from the folder and what its reader resolved there.
 pub fn unaudited_manifests(target: &dyn Target, files: &[FilePath], resolver: &dyn Resolver, resolved: &Resolved) -> Result<Vec<UnauditedManifest>, ResolveError> {
-    let is_manifest = |base: &str| resolver.manifests().iter().any(|manifest| name_matches(base, manifest));
+    let is_manifest = |base: &str| is_manifest(resolver, base);
     let locked: HashSet<&str> = files.iter().map(|path| split(path.shown())).filter(|(folder, base)| resolver.is_lockfile(folder, base)).map(|(folder, _)| folder).collect();
     let wanting = |path: &&FilePath| {
         let (folder, base) = split(path.shown());
@@ -59,6 +81,7 @@ pub fn unaudited_manifests(target: &dyn Target, files: &[FilePath], resolver: &d
         own_names.extend(declared(path)?.own_name);
     }
     let not_parsed: HashSet<&str> = resolved.not_parsed.iter().map(|path| split(path.shown()).0).collect();
+    let beside: Vec<FilePath> = target.lockfiles_beside().into_iter().filter(|path| !files.contains(path)).collect();
     let mut given: HashMap<&str, HashSet<&SurrogateText>> = HashMap::new();
     for dependency in &resolved.dependencies {
         let (folder, base) = split(dependency.source_path.shown());
@@ -67,7 +90,7 @@ pub fn unaudited_manifests(target: &dyn Target, files: &[FilePath], resolver: &d
         }
     }
     let is_audited = |folder: &str, manifest: &Declared| match &manifest.without_version {
-        _ if and_above(folder).any(|folder| not_parsed.contains(folder)) => true,
+        _ if and_above(folder).any(|folder| not_parsed.contains(folder)) || beside.iter().any(|lockfile| covers(resolver, lockfile, folder)) => true,
         None => and_above(folder).any(|folder| locked.contains(folder) || given.contains_key(folder)),
         Some(packages) => packages.iter().all(|name| own_names.contains(name) || and_above(folder).any(|folder| given.get(folder).is_some_and(|given| given.contains(name)))),
     };

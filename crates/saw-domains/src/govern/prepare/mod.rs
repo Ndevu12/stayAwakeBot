@@ -8,6 +8,7 @@ mod before_replay;
 mod checking;
 mod continuing;
 mod judge;
+mod lockfiles_after;
 mod push_and_ls_remote;
 mod scan;
 mod sent_for_what_it_names;

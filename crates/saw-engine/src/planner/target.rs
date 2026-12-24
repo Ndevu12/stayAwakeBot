@@ -61,6 +61,8 @@ pub struct PlannedTarget {
     pub held_apart: Vec<HeldApart>,
     /// The repositories below the folder that are judged as targets of their own.
     pub repositories_apart: Vec<PathBuf>,
+    /// The lockfiles the project holds beside the files under the root, known by name alone.
+    pub lockfiles_beside: Vec<PathBuf>,
 }
 
 /// A file of a repository that a copy of it cannot hold: its path, mode and object in the repository's git.
@@ -109,7 +111,7 @@ impl PlannedTarget {
     /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
     /// target.
     pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
-        PlannedTarget { root, include_only: None, also_read: Vec::new(), kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: None, changes_since: None, stands_for: None, held_apart: Vec::new(), repositories_apart: Vec::new() }
+        PlannedTarget { root, include_only: None, also_read: Vec::new(), kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: None, changes_since: None, stands_for: None, held_apart: Vec::new(), repositories_apart: Vec::new(), lockfiles_beside: Vec::new() }
     }
 
     /// Plan a copy of a repository's files as that repository at a revision, its history read from

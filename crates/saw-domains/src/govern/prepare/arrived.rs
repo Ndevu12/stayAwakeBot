@@ -13,6 +13,7 @@ use super::super::held::{HELD_VERDICTS, absolute, decision as held_decision, nex
 use super::answers::{Answer, CLEAN, INCOMPLETE, said, unchecked};
 use super::arrived_state::{Checked, cannot_carry, capitalised, what_is_left, write_arrived_state};
 use super::judge::verdict_text;
+use super::lockfiles_after::{Update, removed_between};
 use super::scan::OutOfTime;
 use super::Checking;
 
@@ -110,7 +111,8 @@ fn scan(checking: &Checking<'_>, result: &Replayed, arrived: &Arrived) -> Result
     let scanning = checking.scanning()?;
     let mut every: Vec<(&BlobCopies, &[Vec<u8>])> = vec![(&landing, arrived.paths.as_slice())];
     every.extend(sides.iter().zip(&arrived.versions).map(|(copies, (_, names))| (copies, names.as_slice())));
-    let found = scanning.scanner().arrived_with(&arrived.root, &every, &let_in_commit, folder.as_deref(), checking.generated_at()).map_err(|OutOfTime| "the check did not finish before its deadline".to_string())?;
+    let update = Update { root: &arrived.root, tree: files_at, removed: removed_between(checking.git, &arrived.root, &arrived.base, files_at) };
+    let found = scanning.scanner().arrived_with(&update, &every, &let_in_commit, folder.as_deref(), checking.generated_at()).map_err(|OutOfTime| "the check did not finish before its deadline".to_string())?;
     let mut document = found.report.to_document();
     for result in &mut document.results {
         for item in result.every_finding_mut() {

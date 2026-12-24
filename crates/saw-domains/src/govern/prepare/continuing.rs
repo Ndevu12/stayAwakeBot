@@ -13,6 +13,7 @@ use super::super::held::{absolute, next_steps};
 use super::answers::{Answer, CLEAN, INCOMPLETE, unchecked};
 use super::before_replay::BRINGS_NOTHING;
 use super::judge::verdict_text;
+use super::lockfiles_after::{Update, removed_between};
 use super::Checking;
 
 const CANNOT: &str = "the rest of this rebase could not be checked";
@@ -53,7 +54,9 @@ pub fn continuing_a_rebase(checking: &Checking<'_>) -> Answer {
     let landing = BlobCopies::default();
     let mut every: Vec<(&BlobCopies, &[Vec<u8>])> = vec![(&landing, &[])];
     every.extend(sides.iter().map(|(copies, changed)| (copies, changed.as_slice())));
-    let Ok(found) = scanning.scanner().arrived_with(Path::new(repo), &every, "", None, checking.generated_at()) else { return cannot() };
+    let (before, last) = (picks.first().map_or_else(|| onto.clone(), |first| format!("{first}^")), picks.last().unwrap_or(&onto));
+    let update = Update { root: Path::new(repo), tree: last, removed: removed_between(git, Path::new(repo), &before, last) };
+    let Ok(found) = scanning.scanner().arrived_with(&update, &every, "", None, checking.generated_at()) else { return cannot() };
     let mut document = found.report.to_document();
     for result in &mut document.results {
         for item in result.every_finding_mut() {

@@ -60,7 +60,8 @@ has, `saw` reads.
 A manifest that gives no exact version for a dependency, such as `"react": "^18.0.0"` with no
 lockfile, is named in the report's notes with what to do, and in `notes` with `--json`. A lockfile in
 its folder covers it. So does one in a folder above, as in a workspace, when it lists what the
-manifest asks for.
+manifest asks for. The check of an update before it reaches your folder names a manifest when no
+lockfile is left in its folder or above it.
 
 `saw db update -e <ecosystem>` limits a refresh to one of these; the default refreshes all of them.
 

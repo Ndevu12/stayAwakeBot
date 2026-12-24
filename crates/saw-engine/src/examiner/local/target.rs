@@ -133,6 +133,10 @@ impl Target for LocalTarget<'_> {
         self.names_one_file
     }
 
+    fn lockfiles_beside(&self) -> Vec<FilePath> {
+        self.lockfiles_beside.clone()
+    }
+
     fn root_folder(&self) -> Option<&Path> {
         Some(self.folder.root())
     }
