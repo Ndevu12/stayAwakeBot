@@ -4,7 +4,7 @@
 use std::io::{self, Write};
 use std::panic::resume_unwind;
 
-use saw_engine::planner::bare_run_targets;
+use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{Policy, signature_words};
 use saw_engine::scan::{ScanSession, deadline_before_targets};
 use saw_model::scan_report::{ScanReport, ScanResult};
@@ -26,6 +26,7 @@ use super::remote::{remote_asked, remote_results};
 use super::run::{DID_NOT_RUN, INFECTED, REFUSED, ScanRun};
 use super::targets::scanned_targets;
 use crate::arguments::Parsed;
+use crate::commands::config_left_out::say_config_left_out;
 
 /// What finding and scanning the targets gave: the results to deliver, or the status of a run that
 /// stopped first.
@@ -70,7 +71,7 @@ fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &
                 return Ok(Scanned::Stopped(REFUSED));
             }
         };
-        patterns = bare_run_targets(configured, &home);
+        patterns = run.bare_run_targets(configured);
         if configured.is_empty() {
             writeln!(err, "No target named: scanning your home folder. `saw scan .` scans only the folder you are in.")?;
         }
@@ -98,6 +99,7 @@ fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &
         return Ok(Scanned::Stopped(REFUSED));
     }
     say_found(&plan, progress, err)?;
+    say_config_left_out(&policy.bytes().recorded_files(), plan.targets.iter().map(PlannedTarget::repository_judged), session.git(), &home, err)?;
     scanned_targets(session, policy, parsed.flag("json"), &plan.targets, progress, err).map(Scanned::Results)
 }
 

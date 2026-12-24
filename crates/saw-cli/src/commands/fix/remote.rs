@@ -23,6 +23,8 @@ pub trait RemoteFixWorkers: Sync {
     fn worker(&self) -> Result<Self::Worker, String>;
     /// What a worker clones with and the folder of the run its clones go in.
     fn cloning<'w>(&'w self, worker: &'w Self::Worker) -> (&'w dyn GitRunner, &'w Scratch);
+    /// Say which of the repositories have a checkout here that holds the installed config, which is not in use for them.
+    fn say_config_left_out(&self, slugs: &[String], err: &mut dyn Write) -> io::Result<()>;
     /// Open the fix pull request from a clone with a worker's parts.
     fn submit(&self, worker: &Self::Worker, clone: &Path, slug: &str, token: Option<&str>) -> Result<Self::Verdict, String>;
 }
@@ -34,7 +36,7 @@ pub trait RemoteFixWorkers: Sync {
 pub fn fix_remote<W: RemoteFixWorkers>(
     reach: &SweepReach<'_>,
     named: &NamedOnLine<'_>,
-    submit: &dyn Fn(&Path, &str, Option<&str>, bool) -> W::Verdict,
+    submit: &dyn Fn(&Path, &str, Option<&str>, bool) -> Result<W::Verdict, String>,
     on_workers: &W,
     progress: &dyn Progress,
     workers: usize,
@@ -56,7 +58,7 @@ fn fix_each<W: RemoteFixWorkers>(
     reach: &SweepReach<'_>,
     named: &NamedOnLine<'_>,
     targets: &SweepTargets,
-    (submit, on_workers): (&dyn Fn(&Path, &str, Option<&str>, bool) -> W::Verdict, &W),
+    (submit, on_workers): (&dyn Fn(&Path, &str, Option<&str>, bool) -> Result<W::Verdict, String>, &W),
     progress: &dyn Progress,
     workers: usize,
     attended: bool,
@@ -65,6 +67,7 @@ fn fix_each<W: RemoteFixWorkers>(
     let count = targets.slugs.len();
     let scope = remote_scope(&NamedOnLine { slugs: named.slugs, users: &[], orgs: &[] }, reach.accounts);
     writeln!(err, "Sweeping {count} GitHub {} ({scope})…", repositories_word(count))?;
+    on_workers.say_config_left_out(&targets.slugs, err)?;
     progress.start(count);
     let workers = workers.min(count);
     if workers > 1 {
@@ -77,7 +80,7 @@ fn fix_each<W: RemoteFixWorkers>(
         if let Some(refusal) = refusal {
             return review(format!("{slug}: {refusal}"), slug);
         }
-        cloned_outcome(slug, token.as_deref(), reach.git, reach.scratch, spin, attended, |clone| Ok(submit(clone, slug, token.as_deref(), spin)))
+        cloned_outcome(slug, token.as_deref(), reach.git, reach.scratch, spin, attended, |clone| submit(clone, slug, token.as_deref(), spin))
     };
     Ok(run_fix_sweep(&targets.slugs, &make_outcome, progress))
 }

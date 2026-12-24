@@ -26,7 +26,7 @@ git command. It is scanned against *your* allowlist, never the cloned repository
 [trust model](../explanation/trust-model.md).
 
 Keep that config outside the repositories it judges. In a repository that holds it, and in that repository's
-submodules, the hook uses saw's own settings and says so.
+submodules, the hook, `saw scan` and `saw fix` use saw's own settings and say so.
 
 **What you are installing.** Hooks that git runs, unprompted, in your repositories. Each repository
 keeps them current on its own, and [`saw audit`](audit-a-machine.md) reports a hook saw did not
