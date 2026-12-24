@@ -21,7 +21,8 @@ install, a build, or an editor or agent opening the folder.
 [remove a compromised dependency](how-to/remove-a-compromised-dependency.md) ·
 [gate CI](how-to/gate-ci.md) · [scan on clone](how-to/scan-on-clone.md) ·
 [audit a machine](how-to/audit-a-machine.md) · [harden this machine](how-to/harden-this-machine.md) ·
-[harden a repository](how-to/harden-a-repo.md)
+[harden a repository](how-to/harden-a-repo.md) ·
+[rehearse your response](how-to/rehearse-a-response.md)
 
 **Look it up** — [CLI reference](reference/cli/index.md) ·
 [configuration](reference/configuration.md) · [advisory database](reference/advisory-db.md)

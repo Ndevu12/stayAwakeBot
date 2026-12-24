@@ -264,6 +264,7 @@ pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
         went_in: Some(None),
         pre_existing: None,
         matched_text: None,
+        test: signature.is_a_test(),
         only_in_git: false,
     }
 }
