@@ -197,6 +197,6 @@ pub fn belongs_to_this_user(_path: &Path, found: &fs::Metadata) -> bool {
 /// Tell whether the user saw runs as owns a file.
 #[cfg(windows)]
 pub fn belongs_to_this_user(path: &Path, _found: &fs::Metadata) -> bool {
-    use saw_platform::windows_security::{current_sid, owner_sid};
-    owner_sid(path).is_some_and(|owner| Some(owner) == current_sid())
+    use saw_platform::windows_security::{belongs_to_this_account, owner_sid};
+    belongs_to_this_account(owner_sid(path).as_deref())
 }

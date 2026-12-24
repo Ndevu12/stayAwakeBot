@@ -31,6 +31,25 @@ pub fn administrator() -> bool {
     false
 }
 
+/// Tell whether this process runs elevated with the Administrators group enabled, the group Windows then gives what it creates.
+pub fn elevated_administrator() -> bool {
+    #[cfg(windows)]
+    return administrator() && platform::elevated();
+    #[cfg(not(windows))]
+    false
+}
+
+/// Tell whether an owner is an account: the account itself or, for an elevated administrator, the Administrators group.
+pub fn belongs_to_account(owner: Option<&str>, account: Option<&str>, elevated_administrator: bool) -> bool {
+    let (Some(owner), Some(account)) = (owner.filter(|o| !o.is_empty()), account.filter(|a| !a.is_empty())) else { return false };
+    same_account(owner, account) || (elevated_administrator && same_account(owner, ADMINISTRATORS))
+}
+
+/// Tell whether an owner is the account this process runs as.
+pub fn belongs_to_this_account(owner: Option<&str>) -> bool {
+    belongs_to_account(owner, current_sid().as_deref(), elevated_administrator())
+}
+
 /// Grade who holds a lock, against the account saw acts for: `root`, `self` or `other`.
 pub fn grade(owner: Option<&str>, acting: Option<&str>) -> &'static str {
     let Some(owner) = owner.filter(|o| !o.is_empty()) else { return "other" };

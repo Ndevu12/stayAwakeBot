@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use saw_platform::programs::Runner;
 use saw_platform::windows_security::access_list::{ALLOWED, AccessEntry, DENIED, INHERIT_ONLY, denies_writes, others_may_write};
-use saw_platform::windows_security::{ADMINISTRATORS, OWNER_RIGHTS, SYSTEM, deny_writes, give_to, give_to_administrators, grade, placed_by_trusted, trusted_owner};
+use saw_platform::windows_security::{ADMINISTRATORS, OWNER_RIGHTS, SYSTEM, belongs_to_account, deny_writes, give_to, give_to_administrators, grade, placed_by_trusted, trusted_owner};
 
 const ACTING: &str = "S-1-5-21-1";
 const ANOTHER: &str = "S-1-5-21-2";
@@ -31,6 +31,33 @@ fn an_administrator_is_not_the_acting_account() {
     assert_eq!(grade(Some(ANOTHER), Some(ACTING)), "other");
     assert_eq!(grade(None, Some(ACTING)), "other");
     assert_eq!(grade(Some(""), Some("")), "other");
+}
+
+#[test]
+fn an_elevated_administrator_owns_what_the_administrators_group_owns() {
+    for owner in [ACTING, "s-1-5-21-1", ADMINISTRATORS] {
+        assert!(belongs_to_account(Some(owner), Some(ACTING), true), "{owner}");
+    }
+    for owner in [Some(ANOTHER), Some(USERS), Some(SYSTEM), Some(""), None] {
+        assert!(!belongs_to_account(owner, Some(ACTING), true), "{owner:?}");
+    }
+}
+
+#[test]
+fn a_process_that_is_not_elevated_owns_only_what_its_account_owns() {
+    assert!(belongs_to_account(Some(ACTING), Some(ACTING), false));
+    for owner in [Some(ADMINISTRATORS), Some(SYSTEM), Some(ANOTHER), Some(USERS), Some(""), None] {
+        assert!(!belongs_to_account(owner, Some(ACTING), false), "{owner:?}");
+    }
+}
+
+#[test]
+fn nothing_belongs_to_an_account_that_has_no_name() {
+    for account in [Some(""), None] {
+        for owner in [Some(ADMINISTRATORS), Some(ACTING), Some(""), None] {
+            assert!(!belongs_to_account(owner, account, true), "{owner:?} for {account:?}");
+        }
+    }
 }
 
 #[test]

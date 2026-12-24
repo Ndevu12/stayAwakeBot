@@ -15,7 +15,7 @@ use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumeInformatio
 
 use super::entries::{self, DELETE, FILE_FLAG_OPEN_REPARSE_POINT, GENERIC_READ, OTHERS_MAY_DO_ANYTHING, OTHERS_MAY_READ_AND_WRITE, SYNCHRONIZE};
 use super::{Folder, one_entry};
-use crate::windows_security::access_list::{others_may_write, same_account};
+use crate::windows_security::access_list::others_may_write;
 use crate::windows_security::{self, ADMINISTRATORS, SYSTEM};
 
 /// What GetDriveTypeW answers for a disk of this machine.
@@ -54,17 +54,9 @@ impl Folder {
 
     /// Tell whether this folder belongs to an account and no other account but the system and the administrators may write in it.
     pub fn owned_alone_by(&self, account: &str) -> bool {
-        windows_security::held_owner_sid(self.own()).is_some_and(|owner| same_account(&owner, account)) && self.is_written_by_only(account)
-    }
-
-    /// Tell whether no account but this folder's owner, the system and the administrators may write in it.
-    pub fn is_written_by_its_owner_only(&self) -> bool {
-        windows_security::held_owner_sid(self.own()).is_some_and(|owner| self.is_written_by_only(&owner))
-    }
-
-    /// Tell whether no account but one, the system and the administrators may write in this folder.
-    fn is_written_by_only(&self, account: &str) -> bool {
-        !others_may_write(windows_security::held_access_list(self.own()).as_deref(), &[account, SYSTEM, ADMINISTRATORS])
+        let owner = windows_security::held_owner_sid(self.own());
+        windows_security::belongs_to_account(owner.as_deref(), Some(account), windows_security::elevated_administrator())
+            && !others_may_write(windows_security::held_access_list(self.own()).as_deref(), &[account, SYSTEM, ADMINISTRATORS])
     }
 
     /// Name the type of file system this folder is on: Windows names it instead.
