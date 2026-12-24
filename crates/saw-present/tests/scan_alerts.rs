@@ -47,7 +47,7 @@ fn sent(results: Vec<ScanResult>, settings: &AlertSettings, answers: &[(u16, &st
         asked.push(request.clone());
         Ok(Response { status, headers: Vec::new(), body: body.as_bytes().to_vec() })
     };
-    let report = ScanReport { generated_at: String::new(), results };
+    let report = ScanReport { generated_at: String::new(), results, unused_allowlist_rules: Vec::new() };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     send_alerts(&report, &Alerting { settings, fetch: &transport }, &mut out, &mut err).unwrap();
     (String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap(), asked.into_inner())

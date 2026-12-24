@@ -16,7 +16,7 @@ fn answer(request: &Json) -> Json {
         Ok(results) => results,
         Err(error) => return json!({"refused": error.to_string()}),
     };
-    let report = ScanReport { generated_at: String::new(), results };
+    let report = ScanReport { generated_at: String::new(), results, unused_allowlist_rules: Vec::new() };
     let text = |name: &str| request[name].as_str().map(String::from);
     let repository = request["repository"].as_array().and_then(|pair| Some((pair.first()?.as_str()?.to_string(), pair.get(1)?.as_str()?.to_string())));
     let now = Now { utc_microseconds: i128::from(request["now"][0].as_i64().unwrap_or_default()), local_offset_seconds: request["now"][1].as_i64().unwrap_or_default() };
