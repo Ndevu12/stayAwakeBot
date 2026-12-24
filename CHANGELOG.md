@@ -114,6 +114,8 @@ reader, not the mechanism or the weakness it closed.
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
   it began also says so now.
+- On the Rust build, `git config --list`, `git var -l` and the other commands that print settings, run through saw's git, no longer
+  start a pager the repository chose. Your own pager still runs, and `saw govern classify` names the pager to use.
 - `saw guard check` and `saw guard drift` on the Rust build write the names they take from a repository or from GitHub
   with each control character as a space, on the terminal and in the drift issue, so such a name cannot clear the screen,
   retitle the window or hide a line of the report.

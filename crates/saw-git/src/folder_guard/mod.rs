@@ -9,6 +9,7 @@ mod origins;
 mod overrides;
 mod paths;
 mod pin;
+mod settings_printed;
 mod starts_no_program;
 mod surface;
 
@@ -33,12 +34,8 @@ pub fn lies_inside_a_repository(folder: &Path) -> bool {
     paths::real_path(folder).ancestors().any(|at| paths::lexists(&at.join(".git")) || may_be_a_git_directory(at))
 }
 
-const SUBCOMMANDS_THAT_REPORT_SETTINGS: [&str; 2] = ["config", "var"];
 const HOOKS_KEY: &str = "core.hookspath";
 const A_PLAIN_COMMAND: &str = "status";
-const BLOB_OPTION: &str = "--blob";
-const SHORTEST_BLOB_SPELLING: usize = 3;
-const END_OF_OPTIONS: [&str; 2] = ["--", "--end-of-options"];
 
 /// How to run one command: git's own options to put before its arguments, the settings they give
 /// in order, and the environment variables to set.
@@ -158,8 +155,8 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     }
     let place: PathBuf = located.folder.clone().unwrap_or_else(|| folder.to_path_buf());
     let reading = command_line::read(args, folder, &|_, _| None);
-    if reading.readable && reports_settings(reading.subcommand.as_deref(), &reading.rest) {
-        return Ok(RunWith::default());
+    if let Some(subcommand) = reading.subcommand.as_deref().filter(|_| reading.readable).filter(|sub| settings_printed::prints_settings(sub, &reading.rest)) {
+        return Ok(settings_printed::with_no_pager_of_a_repository(git, &place, subcommand, args, environ));
     }
     let command = match typed_command::read(args, environ) {
         Ok(command) => command,
@@ -202,25 +199,6 @@ fn guard_with(git: &git::Git, folder: &Path, args: &[String], environ: &Environm
     Ok(RunWith { arguments, settings, environment, judgement, pin: None, line: None })
 }
 
-
-/// Whether a command only reads or writes settings: it runs no program and reports what the
-/// settings say, and names no blob to read them from.
-fn reports_settings(subcommand: Option<&str>, rest: &[String]) -> bool {
-    let Some(subcommand) = subcommand.filter(|sub| SUBCOMMANDS_THAT_REPORT_SETTINGS.contains(sub)) else { return false };
-    let edits = rest.iter().any(|arg| arg == "-e" || arg == "--edit");
-    let first_word = rest.iter().find(|arg| !arg.starts_with('-'));
-    let config = subcommand == "config";
-    !(edits || (config && first_word.is_some_and(|word| word == "edit")) || (config && names_a_blob(rest)))
-}
-
-/// Tell whether the arguments after `config` name a blob to read settings from: `--blob`, or a
-/// leading part of it over three characters, before `--` or `--end-of-options`.
-fn names_a_blob(rest: &[String]) -> bool {
-    rest.iter().take_while(|arg| !END_OF_OPTIONS.contains(&arg.as_str())).any(|arg| {
-        let name = arg.split_once('=').map_or(arg.as_str(), |(name, _)| name);
-        name.len() > SHORTEST_BLOB_SPELLING && BLOB_OPTION.starts_with(name)
-    })
-}
 
 /// List each key and value (None for a bare key) of the operator's system and global scopes and
 /// what they include, in git's order at a place, and apart the program-running keys among them a
