@@ -6,7 +6,7 @@ use std::panic::resume_unwind;
 
 use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{Policy, signature_words};
-use saw_engine::scan::{ScanSession, deadline_before_targets};
+use saw_engine::scan::{BaseName, ScanSession, compare_with_base, deadline_before_targets};
 use saw_model::scan_report::{ScanReport, ScanResult};
 use saw_platform::deadline::reached;
 use saw_present::advisory_database::did_not_complete;
@@ -36,9 +36,9 @@ pub(super) enum Scanned {
 }
 
 /// Find and scan the targets in a session, deliver the report and give the verdict: the exit status.
-pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, files: &FilesAsked, progress: &RunProgress<'_, '_, '_>, streams: (&mut dyn Write, &mut dyn Write)) -> io::Result<u8> {
+pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, base: Option<&BaseName>, files: &FilesAsked, progress: &RunProgress<'_, '_, '_>, streams: (&mut dyn Write, &mut dyn Write)) -> io::Result<u8> {
     let (out, err) = streams;
-    let scanned = with_heartbeat(progress.events, progress.pace, HEARTBEAT, || results_of(parsed, needs, session, policy, progress, err))?;
+    let scanned = with_heartbeat(progress.events, progress.pace, HEARTBEAT, || results_of(parsed, needs, session, policy, base, progress, err))?;
     let results = match scanned {
         Scanned::Results(results) => results,
         Scanned::Stopped(code) => return Ok(code),
@@ -55,7 +55,7 @@ pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, p
 
 /// Find the targets the line, the config or a remote run names and scan them, giving their results or
 /// the status of a run that found none or could not read a pattern.
-fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, progress: &RunProgress<'_, '_, '_>, err: &mut dyn Write) -> io::Result<Scanned> {
+fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, base: Option<&BaseName>, progress: &RunProgress<'_, '_, '_>, err: &mut dyn Write) -> io::Result<Scanned> {
     if remote_asked(parsed) {
         return remote_results(parsed, needs, session, policy, progress, err);
     }
@@ -100,7 +100,13 @@ fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &
     }
     say_found(&plan, progress, err)?;
     say_config_left_out(&policy.bytes().recorded_files(), plan.targets.iter().map(PlannedTarget::repository_judged), session.git(), &home, err)?;
-    scanned_targets(session, policy, parsed.flag("json"), &plan.targets, progress, err).map(Scanned::Results)
+    let mut results = scanned_targets(session, policy, parsed.flag("json"), &plan.targets, progress, err)?;
+    if let Some(base) = base {
+        for (target, result) in plan.targets.iter().zip(&mut results) {
+            compare_with_base(session, policy, base, target, result);
+        }
+    }
+    Ok(Scanned::Results(results))
 }
 
 /// Give the run's verdict, naming each target that could not be scanned: the exit status.

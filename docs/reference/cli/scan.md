@@ -39,6 +39,7 @@ saw scan [TARGETS...] [-r] [--user U] [--org O] [-c FILE] [-p PATH] [-j N]
 | `-x`, `--external` | **Opt-in; the only flag that leaves the offline sandbox.** Also runs *installed* external auditors (`osv-scanner`, …) and folds their vulnerabilities into the advisory tier — such a tool may send your dependency list to its own servers. Absent tools are skipped; the verdict never changes. |
 | `--deep` | **Opt-in, npm only:** also examine the contents of installed npm packages. Reading every dependency file adds roughly 10–60s on a large `node_modules`; the run stays offline and deterministic. |
 | `--history` | Also read what the repository still **stores** — other branches, tags, earlier commits, every stash entry and what each of its checkouts holds. A file cleaned from your folder is still there and one command away (`git show`, `git clone --branch`). A payload it still stores is shown under its own heading, **Stored in history**, and as `stored_payload` in `--json`; it never changes the verdict, because nothing stored there runs on clone or on build. Slow: it reads every stored version, not the current one. |
+| `--base REF` | Say of each finding whether `REF` already has it or this change brings it. For a pull request check; see [what a change brings](#what-a-change-brings). |
 | `--require-db` | Fail the run when the [advisory database](../advisory-db.md) is absent, was saved by an older saw, or fails its integrity check, instead of continuing without it — for CI that must not lose advisory coverage silently. |
 
 ```bash
@@ -70,7 +71,32 @@ the last commit or was never committed, a shallow clone (check out with full his
 in time. `line` and `files` name the last commit to touch the content, which may be a later edit.
 `went_in` says what the repository's stored history says. The `date` is the one recorded in the
 commit, which whoever made it can set, and history rewritten inside a local `.git` can name other
-commits: do not use either to decide whether a finding is new.
+commits: do not use either to decide whether a finding is new. Use `--base` for that.
+
+## What a change brings
+
+```bash
+saw scan --base refs/remotes/origin/main
+```
+
+Each finding then says `already in the base` or `brought by this change`, and holds `pre_existing`,
+`true` or `false`, in `--json`. The verdict covers the whole repository, with or without `--base`.
+Each result in `--json` also holds `base`: the `ref` you gave and the `commit` it was at.
+
+| Finding | It is already in the base when |
+| --- | --- |
+| In a commit | The commit is in the history of the base. |
+| In a file | The base has the same finding, and the change does not edit that file or another one the finding reads. |
+| In a dependency | The base's lockfile names the same version of the package. |
+
+Every other finding counts as brought by this change. That includes each finding when the repository
+does not hold `REF`, and each finding in a commit when the clone is shallow: check out the full
+history (`fetch-depth: 0` on GitHub Actions).
+
+Give the whole name of your default branch, `refs/remotes/origin/main`, or a whole commit id. A short
+name such as `main` is refused, because a pull request can bring a branch or a tag of that name. A
+pull request can also go into a branch that anyone with push access made, so compare with the
+default branch.
 
 On a terminal, a long sweep streams each target as it completes. A large sweep keeps the terminal to
 a bounded dashboard and moves per-finding evidence into a written report, whose path is printed on

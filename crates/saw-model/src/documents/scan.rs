@@ -52,6 +52,17 @@ pub struct TargetResult {
     pub informational: Vec<Finding>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stored_payload: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<ComparedBase>,
+}
+
+/// The base the findings were compared with, and its commit, none when the repository does not hold it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComparedBase {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub commit: Option<String>,
 }
 
 /// The counts for the whole run.

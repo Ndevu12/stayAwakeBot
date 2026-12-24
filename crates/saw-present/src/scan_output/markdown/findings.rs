@@ -5,6 +5,7 @@ use saw_model::signature_words::SignatureWords;
 use saw_ui::icons::META;
 use saw_utils::safe_text::code;
 
+use crate::scan_output::base::beside_the_base;
 use crate::scan_output::branches::{carried_by, discard_command};
 use crate::scan_output::location::location;
 use crate::scan_output::redaction::fingerprint;
@@ -77,9 +78,9 @@ fn evidence_line(finding: &Finding) -> Option<String> {
     Some(format!("  - evidence: {}", code(&fingerprint(evidence).shown().into(), FIELD_LIMIT)))
 }
 
-/// Write the fix and the details lines a finding carries.
+/// Write the base, the fix and the details lines a finding carries.
 fn follow_ons(finding: &Finding) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out: Vec<String> = beside_the_base(finding).map(|standing| format!("  - {standing}")).into_iter().collect();
     if let Some(advice) = finding.fix_advice.as_ref().filter(|advice| !advice.view().is_empty()) {
         out.push(format!("  - **fix:** {}", code(advice, FIELD_LIMIT)));
     }

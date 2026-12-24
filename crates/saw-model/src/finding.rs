@@ -113,7 +113,7 @@ pub struct Finding {
     pub also_reads: Vec<SurrogateText>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub went_in: Option<Option<WentIn>>,
-    /// Set by `saw govern` on a finding the folder already had before an update.
+    /// Whether the finding was there before: in the folder an update came to, or in the base of `saw scan --base`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pre_existing: Option<bool>,
     /// The text a matcher matched, kept to date the finding and never written out.
