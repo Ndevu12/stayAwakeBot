@@ -1,13 +1,14 @@
 //! `saw hook run`: judges the repository a git hook runs in on the engine, prints what it found as
 //! main's hook prints it, and records a clean judgement of a tree that holds its commit.
 
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::judge::Judgement;
-use super::arrival::head_holds_what_arrived;
+use super::arrival::{NO_COMMIT, files_git_wrote, head_holds_what_arrived};
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
 use saw_engine::ledger::hook_operations::{digest_of, findings_shown, git_command, operation_key, outcome_already_found, record_outcome, remember_shown, seconds_now};
 use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, Policy, PolicyRequest, Switches, resolve, signature_words};
@@ -15,7 +16,7 @@ use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::blob_copies::top_level;
 use saw_git::changes_since::changes_since;
-use saw_git::repository_queries::RepositoryQueries;
+use saw_git::repository_queries::{RepositoryQueries, is_shallow};
 use saw_git::working_tree::{head_commit, holds_its_commit};
 use saw_model::judgement::GapKind;
 use saw_model::scan_report::ScanResult;
@@ -30,16 +31,13 @@ use saw_utils::safe_text::plain;
 use saw_utils::shell_words::shell_quoted;
 
 use super::keep_current::bring_up_to_date;
-use super::run_push::{push_checked, refs_git_gave};
+use super::run_push::{push_checked, lines_git_gave};
 use saw_domains::outbound::EVENT;
 use crate::arguments::Parsed;
 use saw_platform::files::path_of_bytes;
 
 /// The events whose checkout the hook judges.
 const JUDGED_EVENTS: [&str; 3] = ["post-checkout", "post-merge", "post-rewrite"];
-
-/// The commit a checkout names for a repository that had none before: a clone.
-const NO_COMMIT: &str = "0000000000000000000000000000000000000000";
 
 /// The most characters a hook shows of the repository's folder.
 const FOLDER_LIMIT: usize = 4096;
@@ -60,14 +58,14 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
     }
     let event = parsed.text("event").unwrap_or_default();
     let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let refs_text = if event == EVENT { refs_git_gave()? } else { String::new() };
+        let given = if [EVENT, "post-rewrite"].contains(&event) { lines_git_gave()? } else { String::new() };
         if !parsed.flag("from_settings") {
             bring_up_to_date(needs, err)?;
         }
         if event == EVENT {
-            return push_checked(parsed, &refs_text, needs, err);
+            return push_checked(parsed, &given, needs, err);
         }
-        if JUDGED_EVENTS.contains(&event) { judged_event(parsed, event, needs, err) } else { Ok(0) }
+        if JUDGED_EVENTS.contains(&event) { judged_event(parsed, event, &given, needs, err) } else { Ok(0) }
     }));
     Some(match judged {
         Ok(Ok(status)) => status,
@@ -79,7 +77,7 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
     })
 }
 
-fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
+fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
     let Some(policy) = operator_policy(parsed, needs.environment, &working_folder, err)? else { return Ok(2) };
     let deadline = Deadline::after_seconds(needs.environment.hook_timeout(Some(event)));
@@ -97,14 +95,16 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let records = Records::new(&records_folder, git);
     let fingerprint = BuildIdentity::of_this_build().and_then(|build| policy.fingerprint(&build, &AdvisoryDatabase::in_folder(&stores.advisories())));
     let key = head.as_deref().filter(|_| head_holds_the_arrival).and_then(|head| CleanKey::of(head, fingerprint.as_ref()));
-    if key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key)) {
+    let written = head.as_deref().filter(|_| key.is_some()).and_then(|head| files_git_wrote(&queries, event, args, given, head));
+    let nothing_written = written.as_ref().is_some_and(BTreeSet::is_empty);
+    if nothing_written && key.as_ref().is_some_and(|key| scanned_clean(&records, &stores, &root, key)) {
         return Ok(0);
     }
     let now = seconds_now();
     let command = git_command();
     let operation = command.as_deref().zip(head.as_deref()).map(|(command, head)| {
         let commit_and_policy = key.as_ref().map_or_else(|| format!("{head}:"), |key| key.as_text().to_string());
-        operation_key(&commit_and_policy, event, args, "", command)
+        operation_key(&commit_and_policy, event, args, given, command)
     });
     if let Some(outcome) = operation.as_deref().and_then(|operation| outcome_already_found(&records, &stores, &root, operation, now)) {
         return Ok(outcome);
@@ -116,12 +116,13 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
     let report = HookReport { shown: &shown, quoted_root: &quoted_root, colour: needs.colour };
     let run = session.local_run(&policy, false);
     let whole = run.planned_folder(&root);
-    let since = match (&key, &fingerprint, &head) {
-        (Some(_), Some(fingerprint), Some(head)) => recorded_clean_commit(&records, &stores, &root, fingerprint).filter(|since| since != head),
-        _ => None,
-    };
+    let since = fingerprint.as_ref().filter(|_| written.is_some()).and_then(|fingerprint| recorded_clean_commit(&records, &stores, &root, fingerprint));
     let target = match since.and_then(|since| changes_since(&queries, &since, head.as_deref()?).map(|changes| (since, changes))) {
-        Some((since, changes)) => whole.changes_since(since, changes.files.iter().filter_map(|name| path_of_bytes(name)).collect(), changes.merges),
+        Some((since, changes)) => {
+            let still_there = |name: &Vec<u8>| path_of_bytes(name).is_some_and(|path| root.join(path).symlink_metadata().is_ok());
+            let files: BTreeSet<Vec<u8>> = written.unwrap_or_default().into_iter().filter(still_there).chain(changes.files).collect();
+            whole.changes_since(since, files.iter().filter_map(|name| path_of_bytes(name)).collect(), changes.merges)
+        }
         None => whole,
     };
     let Some(judged) = finished_before_deadline(|| run.judged(&target, &display.as_str().into())).filter(|judged| !cut_short(judged) || infected(judged)) else {
@@ -152,9 +153,9 @@ fn judged_event(parsed: &Parsed, event: &str, needs: &HookRun<'_>, err: &mut dyn
         break 'judged if told == Told::NotVerified { 2 } else { 0 };
     }
     let Some(head) = head.as_deref() else { break 'judged 0 };
-    if holds_its_commit(&queries, &root, head) == Some(true) {
+    if holds_its_commit(git, &root, head) == Some(true) {
         let which = if from_settings { TreesRecord::SettingsScans } else { TreesRecord::ScanCache };
-        if let Some(key) = &key {
+        if let Some(key) = key.as_ref().filter(|_| !is_shallow(&queries)) {
             let _ = remember_clean(&records, &stores, which, &root, key, &judged);
         }
         if a_person_is_reading && event == "post-checkout" && args.first().map(String::as_str) == Some(NO_COMMIT) {

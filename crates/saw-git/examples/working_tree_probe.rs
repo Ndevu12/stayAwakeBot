@@ -4,7 +4,6 @@
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 
-use saw_git::repository_queries::RepositoryQueries;
 use saw_git::working_tree::holds_its_commit;
 use saw_git::{Folders, Git};
 use serde_json::{Value, json};
@@ -21,7 +20,7 @@ fn main() -> Result<(), String> {
         }
         let git = Git::new(folders, inherited.clone());
         let root = text("root");
-        let holds = holds_its_commit(&RepositoryQueries::new(&git, None, Path::new(&root)), Path::new(&root), &text("commit"));
+        let holds = holds_its_commit(&git, Path::new(&root), &text("commit"));
         writeln!(out, "{}", json!({"holds": holds})).map_err(|e| e.to_string())?;
     }
     Ok(())

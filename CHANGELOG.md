@@ -103,6 +103,8 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the
+  hook does not scan the same commit again. After a checkout, merge or rebase it scans every file git wrote.
 - `saw fix --pr` on the Rust build fetches the branch you name with `--branch`, and uses your sign-in for a private
   repository. When the fetch fails it says so and the run is not done. A local branch or tag of yours named like
   `origin/main` is no longer taken for the one on GitHub, so its commits are not pushed with the fix.

@@ -80,11 +80,12 @@ fn only_a_settings_read_runs_without_saws_own_settings() {
 }
 
 #[test]
-fn only_a_question_of_where_a_remote_goes_reads_the_operators_settings_with_saws_own() {
+fn only_where_a_remote_goes_and_what_changed_are_asked_under_the_operators_settings_with_saws_own() {
     for shape in ALL.iter().filter(|shape| shape.settings() == Settings::HardenedWithOperatorSettings) {
         let written = filled(shape).arguments().unwrap().all();
         let asks_where = written.iter().any(|word| word.ends_with("get-url") || word.contains("remotename)"));
-        assert!(asks_where, "{written:?}");
+        let asks_what_changed = shape.subcommand() == "status" && written.iter().any(|word| word == "--no-optional-locks") && shape.takes_saw_settings();
+        assert!(asks_where || asks_what_changed, "{written:?}");
     }
 }
 
