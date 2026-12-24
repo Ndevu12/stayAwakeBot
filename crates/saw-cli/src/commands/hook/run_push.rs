@@ -29,8 +29,8 @@ use crate::arguments::Parsed;
 /// The most characters the report shows of the repository's folder.
 const FOLDER_LIMIT: usize = 4096;
 
-/// Read the ref lines git gives the hook, none from a terminal.
-pub(super) fn refs_git_gave() -> io::Result<String> {
+/// Read the lines git gives the hook, none from a terminal.
+pub(super) fn lines_git_gave() -> io::Result<String> {
     let mut input = io::stdin();
     if input.is_terminal() {
         return Ok(String::new());

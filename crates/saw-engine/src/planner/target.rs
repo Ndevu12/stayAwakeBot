@@ -41,12 +41,13 @@ pub type TargetKey = (OsString, Option<Vec<OsString>>, Option<OsString>);
 
 /// One thing to examine, and the scope that answers about it: which matchers may run, what the
 /// verdict is about, where a walk over the whole target starts and what went unread. Every path is
-/// relative to `root`. `within` names the part of it that is read, and `include_only` the files the
-/// reading is narrowed to.
+/// relative to `root`. `within` names the part of it that is read, `include_only` the files the
+/// reading is narrowed to, and `also_read` files a whole reading adds from the folders left out by name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedTarget {
     pub root: PathBuf,
     pub include_only: Option<Vec<PathBuf>>,
+    pub also_read: Vec<PathBuf>,
     pub kind: TargetKind,
     pub within: Option<PathBuf>,
     pub unread_destination: Option<&'static str>,
@@ -101,7 +102,7 @@ impl PlannedTarget {
     /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
     /// target.
     pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
-        PlannedTarget { root, include_only: None, kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false, changes_since: None, stands_for: None, held_apart: Vec::new() }
+        PlannedTarget { root, include_only: None, also_read: Vec::new(), kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false, changes_since: None, stands_for: None, held_apart: Vec::new() }
     }
 
     /// Plan a copy of a repository's files as that repository at a revision, its history read from
@@ -128,6 +129,11 @@ impl PlannedTarget {
     /// Plan only the files changed and the merges made after a commit of this repository.
     pub fn changes_since(&self, commit: String, files: Vec<PathBuf>, merges: Vec<String>) -> PlannedTarget {
         PlannedTarget { include_only: Some(files), changes_since: Some(ChangesSince { commit, merges }), ..self.clone() }
+    }
+
+    /// Plan the same reading with these files added, wherever in the root they sit.
+    pub fn also_reading(&self, files: Vec<PathBuf>) -> PlannedTarget {
+        PlannedTarget { also_read: files, ..self.clone() }
     }
 
     /// Plan a whole repository saw cloned.

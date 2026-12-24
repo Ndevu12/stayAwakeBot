@@ -17,49 +17,55 @@ pub(crate) mod recorded;
 pub mod stored_files;
 pub mod uncommitted;
 pub mod write_files;
+pub mod written_since;
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use crate::calls::{CONFIG_FILE_MODE, DIFF_NAMES_BETWEEN, LS_FILES_STAGE, LS_FILES_STAGE_DEBUG, LS_TREE_ALL, REV_PARSE_GIT_PATH, REV_PARSE_REVISION};
+use crate::calls::{DIFF_NAMES_BETWEEN, LS_FILES_STAGE, REV_PARSE_REVISION, STATUS_OF_TRACKED_FILES};
 use crate::repository_queries::RepositoryQueries;
-use listings::{Listing, entries, recorded_stats};
-use recorded::{OnDisk, unchanged_since_recorded};
+use crate::{Git, Request};
+use filters_off::filters_off;
+use listings::{Listing, entries};
+use saw_platform::files::path_of_bytes;
+use saw_platform::programs::Finished;
 
 const SUBMODULE: &[u8] = b"160000";
 
-/// Answer whether a working tree matches a commit in the index and on disk, with no submodule
-/// checked out, None when git could not say.
-pub fn holds_its_commit(queries: &RepositoryQueries<'_>, root: &Path, commit: &str) -> Option<bool> {
-    let committed = entries(&queries.output(LS_TREE_ALL.with(&[commit]), Vec::new(), Vec::new())?, Listing::Tree)?;
-    let indexed = entries(&queries.output(LS_FILES_STAGE.call(), Vec::new(), Vec::new())?, Listing::Index)?;
-    let stats = recorded_stats(&queries.output(LS_FILES_STAGE_DEBUG.call(), Vec::new(), Vec::new())?);
-    let index_file = queries.output(REV_PARSE_GIT_PATH.with(&["index"]), Vec::new(), Vec::new())?;
-    let index_written = modified_nanoseconds(&root.join(String::from_utf8(index_file).ok()?.trim_end_matches('\n')))?;
-    let on_disk = OnDisk { executable_bit_counts: queries.text(CONFIG_FILE_MODE.call()).trim() != "false", index_written };
-    for (path, (mode, id, _)) in &committed {
-        let Some((index_mode, index_id, stage)) = indexed.get(path) else { return Some(false) };
-        if stage.as_slice() != b"0" || index_mode != mode || index_id != id {
-            return Some(false);
-        }
-        let file = root.join(saw_platform::files::path_of_bytes(path)?);
-        if mode.as_slice() == SUBMODULE {
-            if fs::symlink_metadata(file.join(".git")).is_ok() {
-                return Some(false);
-            }
-            continue;
-        }
-        if !stats.get(path).is_some_and(|recorded| unchanged_since_recorded(&file, recorded, mode, &on_disk)) {
+/// Answer whether a working tree holds every tracked file as HEAD's commit records it, with no submodule
+/// checked out, None when git could not say. git compares the files itself, with every filter off.
+pub fn holds_its_commit(git: &Git, root: &Path, commit: &str) -> Option<bool> {
+    let filters_switched_off = filters_off(git, root)?;
+    let mut request = Request::new(Some(root), STATUS_OF_TRACKED_FILES.call());
+    request.saw_settings = Some(&filters_switched_off);
+    let told = git.run(&request).ok().filter(Finished::succeeded)?.stdout;
+    let (about_head, changes): (Vec<&[u8]>, Vec<&[u8]>) = told.split(|byte| *byte == 0).filter(|record| !record.is_empty()).partition(|record| record.starts_with(b"# "));
+    if !about_head.contains(&format!("# branch.oid {commit}").as_bytes()) || !changes.into_iter().all(only_adds_a_path) {
+        return Some(false);
+    }
+    let indexed = entries(&RepositoryQueries::new(git, None, root).output(LS_FILES_STAGE.call(), Vec::new(), Vec::new())?, Listing::Index)?;
+    for path in indexed.iter().filter(|(_, (mode, _, _))| mode.as_slice() == SUBMODULE).map(|(path, _)| path) {
+        if fs::symlink_metadata(root.join(path_of_bytes(path)?).join(".git")).is_ok() {
             return Some(false);
         }
     }
     Some(true)
 }
 
+/// Tell whether a change git status lists is a path the commit does not have: its mode there is zero.
+fn only_adds_a_path(change: &[u8]) -> bool {
+    change.starts_with(b"1 ") && change.split(|byte| *byte == b' ').nth(3) == Some(b"000000")
+}
+
 /// Read the commit HEAD names, None when git could not say or HEAD names none.
 pub fn head_commit(queries: &RepositoryQueries<'_>) -> Option<String> {
-    let named = queries.text(REV_PARSE_REVISION.with(&["HEAD"]));
+    commit_at(queries, "HEAD")
+}
+
+/// Read the commit a name such as `ORIG_HEAD` points at, None when git could not say or it names none.
+pub fn commit_at(queries: &RepositoryQueries<'_>, name: &str) -> Option<String> {
+    let named = queries.text(REV_PARSE_REVISION.with(&[name]));
     let commit = named.trim();
     (matches!(commit.len(), 40 | 64) && commit.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| commit.to_string())
 }

@@ -5,7 +5,11 @@ use std::path::Path;
 use saw_platform::programs::Finished;
 
 use crate::blob_ids::blob_ids;
+use crate::calls::{LOG_HEAD_MOVES, REV_PARSE_IS_SHALLOW};
 use crate::{Call, Git, Pass, Request};
+
+/// How git's own record of HEAD starts for a clone.
+const MOVED_BY_A_CLONE: &[u8] = b"clone: ";
 
 /// The git a checkout's reading asks, and the repository it asks about.
 pub struct RepositoryQueries<'a> {
@@ -59,6 +63,18 @@ impl<'a> RepositoryQueries<'a> {
     pub fn blob_ids(&self, contents: &[&[u8]]) -> Option<Vec<String>> {
         blob_ids(self.git, self.pass, self.repo, contents)
     }
+}
+
+/// Tell whether a repository holds only part of its history, yes when git could not say.
+pub fn is_shallow(queries: &RepositoryQueries<'_>) -> bool {
+    queries.text(REV_PARSE_IS_SHALLOW.call()).trim() != "false"
+}
+
+/// Tell whether HEAD moved at most once after the clone, yes when git keeps no record of its moves.
+pub fn is_fresh_from_a_clone(queries: &RepositoryQueries<'_>) -> bool {
+    let listed = queries.output(LOG_HEAD_MOVES.with(&["2"]), Vec::new(), Vec::new()).unwrap_or_default();
+    let moves: Vec<&[u8]> = listed.split(|byte| *byte == 0).filter(|reason| !reason.is_empty()).collect();
+    moves.is_empty() || moves.iter().any(|reason| reason.starts_with(MOVED_BY_A_CLONE))
 }
 
 /// Tell whether a filter driver is required where git runs at a place, yes when git could not say.

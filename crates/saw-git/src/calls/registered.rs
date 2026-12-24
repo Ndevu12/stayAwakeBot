@@ -9,6 +9,8 @@ use super::{Feed, Shape, Word};
 use crate::contexts::Context;
 
 const AS_STORED: &[&str] = &["-c", "core.commitGraph=false"];
+/// Keeps git from writing the index it refreshed for an answer.
+const INDEX_LEFT_ALONE: &[&str] = &["--no-optional-locks"];
 const SHOW_ROOT: &[&str] = &["-c", "log.showRoot=true"];
 /// Where a replay repository's copy writes its pack, from the repository's own folder.
 pub const COPY_PACK: &str = "objects/pack/copy.pack";
@@ -118,6 +120,13 @@ registered! {
     REV_PARSE_TOP_LEVEL = untrusted("rev-parse", &[Fixed("--show-toplevel")]);
     /// Ask the repository's object format.
     REV_PARSE_OBJECT_FORMAT = untrusted("rev-parse", &[Fixed("--show-object-format")]);
+    /// Ask git which tracked files differ from HEAD, with the index left alone and the operator's settings read.
+    STATUS_OF_TRACKED_FILES = untrusted("status", &[
+        Fixed("--porcelain=v2"), Fixed("-z"), Fixed("--branch"), Fixed("--no-ahead-behind"), Fixed("--untracked-files=no"),
+        Fixed("--ignore-submodules=dirty"), Fixed("--no-renames"),
+    ]).after(INDEX_LEFT_ALONE).with_operator_settings().given_saw_settings();
+    /// Read why HEAD last moved, newest first.
+    LOG_HEAD_MOVES = untrusted("log", &[Fixed("-g"), Fixed("-z"), Joined("--max-count=", Count), Fixed("--format=%gs"), Fixed("HEAD"), Fixed("--")]);
     /// Name the object a revision names.
     REV_PARSE_REVISION = untrusted("rev-parse", &[Fixed("--verify"), Value(Revision)]);
     /// Read a commit's author, email, date and subject.

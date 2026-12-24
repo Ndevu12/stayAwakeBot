@@ -13,11 +13,25 @@ const ANCESTORS_TO_GIT: usize = 8;
 /// Name the git process this hook runs under by its id and start time, None when no git process is
 /// found above it.
 pub fn git_command() -> Option<String> {
+    process_above(|name| GIT_PROGRAMS.contains(&name)).map(|(pid, started)| format!("{pid}:{started}"))
+}
+
+/// Tell when the git process this hook runs under started, one of git's own `git-` programs too, in nanoseconds after the epoch.
+pub fn git_started() -> Option<i128> {
+    process_above(names_git).map(|(_, started)| started)
+}
+
+/// Tell whether a process's short name is git's, or that of a program git keeps under its own name, as `git-checkout`.
+pub fn names_git(name: &str) -> bool {
+    GIT_PROGRAMS.contains(&name) || name.starts_with("git-")
+}
+
+fn process_above(is_wanted: impl Fn(&str) -> bool) -> Option<(u32, i128)> {
     let mut pid = process_id();
     for _ in 0..ANCESTORS_TO_GIT {
         let start = started(pid)?;
-        if GIT_PROGRAMS.contains(&start.name.as_str()) {
-            return Some(format!("{pid}:{}", start.at_ns));
+        if is_wanted(&start.name) {
+            return Some((pid, start.at_ns));
         }
         if start.ppid <= 1 {
             return None;
