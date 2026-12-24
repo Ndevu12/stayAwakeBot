@@ -90,6 +90,9 @@ impl LocalPlanner<'_> {
             }
         }
         if !discovered.repositories.is_empty() {
+            if self.judges_what_no_repository_holds && shape.is_dir && !named_is_unreadable && !discovered.repositories.contains(&real_path(&named)) {
+                candidates.push(PlannedTarget { repositories_apart: discovered.repositories.clone(), ..self.a_directory(&named) });
+            }
             candidates.extend(discovered.repositories.into_iter().map(|folder| self.discovered_target(folder)));
         } else if !named_is_unreadable && shape.is_dir {
             candidates.push(self.a_directory(&named));
