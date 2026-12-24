@@ -100,4 +100,6 @@ fn an_archive_that_writes_runs_or_fetches_and_a_bundle_create_are_checked_with_t
         assert!(answer.checked && answer.run_with.is_none(), "{args:?}: {answer:?}");
         assert!(answer.reason.is_some(), "{args:?}: {answer:?}");
     }
+    let bundled = asked(&isolated, &top, &["bundle", "create", "../saved.bundle", "--all"]);
+    assert_eq!(bundled.reason.as_deref(), Some("the command writes a file saw does not check"));
 }
