@@ -143,7 +143,7 @@ pub trait Matcher {
     /// Tell whether the matcher may scan a folder in separate parts. Returns the answer.
     fn partitionable(&self) -> bool;
 
-    /// Name the file the matcher reads to judge another one, None for a file it judges alone.
+    /// Name the file the matcher reads in any letter case to judge another one, None for a file it judges alone.
     fn reads_beside(&self, _path: &FilePath) -> Option<FilePath> {
         None
     }

@@ -83,6 +83,19 @@ fn settings_put_back_over_a_link_keep_their_own_lines() {
 }
 
 #[test]
+fn settings_lose_the_line_beside_a_tasks_file_named_in_other_letter_case() {
+    let repository = Repository::new("amend-link-letter-case");
+    repository.commit("start", &[("conf.json", "{}\n")]);
+    repository.commit("settings", &[(SETTINGS, &infected_settings())]);
+    repository.commit("task", &[(".vscode/Tasks.json", &task_file())]);
+    let task = repository.git(&["rev-parse", "HEAD"]);
+    repository.git(&["rm", "-q", "-r", ".vscode"]);
+    link(&repository, SETTINGS, "../conf.json");
+    let ready = repository.rewritten();
+    assert_eq!(settings_left(&repository, &ready.mapping[&task]), OWN_SETTINGS, "{:?}", ready.leading_reasons);
+}
+
+#[test]
 fn a_payload_a_merge_brought_leaves_it_when_a_link_took_its_path_later() {
     let repository = Repository::new("amend-link-payload");
     repository.commit("start", &[("conf.js", "module.exports = 1;\n")]);

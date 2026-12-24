@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use saw_detect::matchers::FilePath;
+use saw_detect::tool_names::{file_is_named, in_the_same_folder};
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::entries_at;
 use saw_git::history::reads::{Entry, SYMLINK_MODE};
@@ -28,7 +29,7 @@ impl ScanSession {
         let mut held = HeldTogether::default();
         let mut paired: BTreeSet<&SurrogateText> = BTreeSet::new();
         for version in versions.iter().filter(|version| paired.insert(&version.path)) {
-            for beside in run.files_beside(&version.path) {
+            for beside in run.files_beside(&version.path, listed) {
                 run.pair(repo, (&version.path, &beside), versions, listed, &mut held);
             }
         }
@@ -37,10 +38,17 @@ impl ScanSession {
 }
 
 impl LocalRun<'_> {
-    /// Name the files the matchers read to judge a file.
-    fn files_beside(&self, path: &SurrogateText) -> BTreeSet<SurrogateText> {
+    /// Name the files the matchers read to judge a file, and each listed one of such a name in other letter case.
+    fn files_beside(&self, path: &SurrogateText, listed: &[Introduced]) -> BTreeSet<SurrogateText> {
         let file = FilePath::new(path.clone());
-        self.signatures.groups().iter().filter_map(|(name, _)| self.matchers.get(name)?.reads_beside(&file)).map(|beside| beside.exact().clone()).collect()
+        let mut found: BTreeSet<SurrogateText> = BTreeSet::new();
+        for beside in self.signatures.groups().iter().filter_map(|(name, _)| self.matchers.get(name)?.reads_beside(&file)) {
+            let name = beside.shown().rsplit('/').next().unwrap_or_default();
+            let is_read = |other: &str| in_the_same_folder(other, beside.shown()) && file_is_named(other, name);
+            found.extend(listed.iter().map(|version| &version.path).filter(|other| is_read(FilePath::new((*other).clone()).shown())).cloned());
+            found.insert(beside.exact().clone());
+        }
+        found
     }
 
     /// Pair the versions of two paths in each listed commit that brought either.
