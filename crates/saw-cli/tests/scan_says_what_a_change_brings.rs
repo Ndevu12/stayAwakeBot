@@ -211,6 +211,19 @@ fn a_file_an_old_merge_added_counts_as_brought_when_the_change_puts_it_back() {
 }
 
 #[test]
+fn a_file_an_old_merge_wrote_counts_as_brought_when_the_change_writes_the_same_text_back() {
+    let sandbox = Isolated::new("base-written-back").unwrap();
+    let repo = repository(&sandbox);
+    payload_merge(&sandbox, &repo);
+    commit(&sandbox, &repo, &[("tool.js", "module.exports = 1;\n")]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("tool.js", "module.exports = 2;\n")]);
+    assert!(compared(&sandbox, &repo, BASE).1.iter().all(|(_, there)| *there == Some(true)));
+    commit(&sandbox, &repo, &[("tool.js", &loader_line())]);
+    assert!(compared(&sandbox, &repo, BASE).1.iter().all(|(_, there)| *there == Some(false)));
+}
+
+#[test]
 fn an_untouched_file_checked_out_with_other_line_endings_and_an_untouched_link_are_in_the_base() {
     let sandbox = Isolated::new("base-endings").unwrap();
     let repo = repository(&sandbox);

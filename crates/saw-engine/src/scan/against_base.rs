@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::{commit_at, commit_named, is_ancestor};
-use saw_git::history::reads::ObjectReads;
+use saw_git::history::reads::{ObjectReads, SYMLINK_MODE};
 use saw_git::inside_a_repository::is_bare_repository;
 use saw_git::repository_queries::{RepositoryQueries, is_shallow};
 use saw_git::waiting::is_git_directory;
@@ -14,7 +14,7 @@ use saw_model::documents::scan::ComparedBase;
 use saw_model::finding::Finding;
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::finished_before_deadline;
-use saw_platform::files::{path_of_text, path_text};
+use saw_platform::files::{path_of_bytes, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
@@ -125,7 +125,7 @@ impl Base<'_> {
     /// Tell whether the base has a finding: its commit in the base's history with no file the change brought back, or the same finding in the base's own files.
     fn has(&self, root: &Path, finding: &Finding) -> bool {
         if let Some(commit) = names_a_commit(finding) {
-            let brought_back = files_read(finding).any(|name| self.holds_now(root, &name).is_some() && self.files.holds(&name).is_none());
+            let brought_back = files_read(finding).any(|name| self.brought_back(root, commit, &name));
             return self.whole_history && !brought_back && is_ancestor(&self.repo, commit, &self.commit) == Some(true);
         }
         let same = |there: &Finding| there.signature_id == finding.signature_id && there.path == finding.path && there.evidence == finding.evidence && there.confidence == finding.confidence;
@@ -133,6 +133,22 @@ impl Base<'_> {
         let mut found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).chain(accepted).filter(|there| same(there));
         let unchanged = |finding: &Finding| files_read(finding).all(|name| self.has_the_same(root, &name));
         found.any(|there| finding.package.is_some() || unchanged(finding) && unchanged(there))
+    }
+
+    /// Tell whether the change made a file the base does not have, or gave one back what it holds in a commit.
+    fn brought_back(&self, root: &Path, commit: &str, name: &SurrogateText) -> bool {
+        let Some(now) = self.holds_now(root, name) else { return false };
+        self.files.holds(name).is_none() || (!self.has_the_same(root, name) && self.holds_what(commit, name, &now))
+    }
+
+    /// Tell whether a commit holds this at a name, yes when git does not give what it holds there.
+    fn holds_what(&self, commit: &str, name: &SurrogateText, now: &Held) -> bool {
+        let Some(entries) = self.repo.entries_at(commit, Some(std::slice::from_ref(name))) else { return true };
+        let Some((_, entry)) = entries.first() else { return false };
+        self.repo.blob_bytes(&entry.oid).is_none_or(|there| match now {
+            Held::File(here) => same_text(here, &there),
+            Held::Link(target, _) => entry.mode == SYMLINK_MODE && path_of_bytes(&there).is_some_and(|there| *target == path_text(&there)),
+        })
     }
 
     /// Tell whether a name holds the same in the base as now, a link and the file it leads to together. A file's text is compared with each `\r\n` read as `\n`.
