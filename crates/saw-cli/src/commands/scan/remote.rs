@@ -3,7 +3,7 @@
 
 use std::io::{self, Write};
 
-use saw_engine::policy::Policy;
+use saw_engine::policy::{JudgedRepository, Policy};
 use saw_engine::scan::{ScanSession, deadline_before_targets, unscanned};
 use saw_platform::network::github::slug::invalid_slugs;
 use saw_utils::data_value::{Shared, Value};
@@ -14,6 +14,7 @@ use crate::commands::remote_sweep::NONE_RESOLVED;
 use crate::commands::remote_targets::{LIST_NAME, NamedOnLine, Resolved, remote_scope, resolved_repositories, slugs_of};
 use super::run::{REFUSED, ScanRun};
 use crate::arguments::Parsed;
+use crate::commands::config_left_out::say_config_left_out;
 
 
 /// What main refuses a remote run that reads history with.
@@ -59,6 +60,7 @@ pub(super) fn remote_results(parsed: &Parsed, needs: &ScanRun, session: &ScanSes
     if session.deadline_passed() {
         return Ok(Scanned::Results(vec![deadline_before_targets(&[])]));
     }
+    say_config_left_out(&policy.bytes().recorded_files(), resolved.iter().map(|slug| JudgedRepository::OnGithub(slug)), session.git(), &session.home(), err)?;
     let scans = remote_scans_told(session, policy, parsed.flag("json"), &resolved, sign_in.token, progress, err)?;
     for warning in scans.iter().flat_map(|scan| scan.warnings.iter().cloned()).chain(session.warnings()) {
         writeln!(err, "{warning}")?;

@@ -9,6 +9,7 @@ use saw_git::{Git, Pass};
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::Deadline;
 use saw_platform::files::path_text;
+use saw_platform::sandbox::paths::real_path;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Moment, Work, run_inline_told};
 use saw_utils::data_value::Value;
@@ -17,10 +18,11 @@ use saw_utils::patterns::PatternError;
 
 use super::LocalScan;
 use super::progress::TargetWork;
+use super::saws_own::SawsOwn;
 use crate::judge::Judgement;
 use crate::examiner::local::GitAccess;
 use crate::examiner::matchers::MatcherSet;
-use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget};
+use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget, bare_run_targets};
 use crate::policy::ScanOptions;
 
 /// The text a target's error gives when its scan stopped with no text of its own.
@@ -48,6 +50,8 @@ pub struct LocalRun<'a> {
     pub date_findings: bool,
     /// The deadline the run stops at.
     pub deadline: Deadline,
+    /// What judges a repository that holds the installed config, None under a policy no repository can hold.
+    pub own: Option<&'a SawsOwn>,
 }
 
 /// One target's scan in a run's report: its result, why its scan stopped if it did, and the warnings
@@ -111,8 +115,23 @@ impl LocalRun<'_> {
         self.planner(&pass).folder_itself(folder)
     }
 
+    /// Name what a run that names no target covers: the config's own targets, with each repository under the home
+    /// folder that holds the config, else the home folder.
+    pub fn bare_run_targets(&self, configured: &[String]) -> Vec<SurrogateText> {
+        let mut covered = bare_run_targets(configured, &self.home);
+        if !configured.is_empty() {
+            let home = real_path(&self.home);
+            covered.extend(self.folders_holding_the_config().iter().filter(|folder| folder.starts_with(&home)).map(|folder| path_text(folder)));
+        }
+        covered
+    }
+
+    fn folders_holding_the_config(&self) -> Vec<PathBuf> {
+        self.own.map(|own| own.folders_holding(self.git)).unwrap_or_default()
+    }
+
     fn planner<'p>(&'p self, pass: &'p Pass) -> LocalPlanner<'p> {
-        LocalPlanner::new(self.git, Some(pass), self.home.clone(), self.options).until(self.deadline)
+        LocalPlanner::new(self.git, Some(pass), self.home.clone(), self.options).until(self.deadline).always_finding(self.folders_holding_the_config())
     }
 
     /// Name a target the way a report shows it: its label, the home folder written `~`. Takes the
@@ -129,12 +148,12 @@ impl LocalRun<'_> {
 
     /// Measure the work a target holds in a git pass of its own.
     pub fn work_of(&self, planned: &PlannedTarget) -> TargetWork {
-        self.scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
+        self.judging(planned).scanning(|scan| scan.work_of(planned, &self.shown_name(planned)))
     }
 
     /// Judge one target in a git pass of its own under the name its report shows.
     pub fn judged(&self, planned: &PlannedTarget, display: &SurrogateText) -> Judgement {
-        self.scanning(|scan| scan.scan(planned, display))
+        self.judging(planned).scanning(|scan| scan.scan(planned, display))
     }
 
     /// Scan one target in a git pass of its own, giving its result.
@@ -144,7 +163,7 @@ impl LocalRun<'_> {
 
     /// Scan one target in a git pass of its own under the name its report shows, giving its result.
     pub(super) fn scan_target_as(&self, planned: &PlannedTarget, display: &SurrogateText) -> ScanResult {
-        self.scanning(|scan| ScanResult::from(&scan.scan(planned, display)))
+        self.judging(planned).scanning(|scan| ScanResult::from(&scan.scan(planned, display)))
     }
 
     /// Run some work with a target's scan in a git pass of its own, giving what the work gives.
