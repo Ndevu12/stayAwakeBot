@@ -12,6 +12,7 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::jsonc::load_jsonc;
 use saw_utils::patterns::{Pattern, PatternError};
 
+use crate::tool_names::{file_is_named, is_named};
 use crate::matchers::{FilePath, Target};
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each, read_whole, text_of};
@@ -46,7 +47,7 @@ impl Resolver for NpmResolver {
     }
 
     fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
-        NPM_LOCKS.contains(&base) || matches!(base, "yarn.lock" | "pnpm-lock.yaml")
+        NPM_LOCKS.iter().chain(&["yarn.lock", "pnpm-lock.yaml"]).any(|lock| is_named(base, lock))
     }
 
     fn declared(&self, _base: &str, text: &str) -> Result<Declared, LockfileError> {
@@ -55,10 +56,10 @@ impl Resolver for NpmResolver {
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| match base {
-            "package.json" => Some(manifest_pins as LockfileReader),
-            _ if NPM_LOCKS.contains(&base) => Some(package_lock::npm_lock_packages as LockfileReader),
-            "yarn.lock" => Some(yarn::yarn_lock_packages as LockfileReader),
-            "pnpm-lock.yaml" => Some(pnpm::pnpm_lock_packages as LockfileReader),
+            _ if is_named(base, "package.json") => Some(manifest_pins as LockfileReader),
+            _ if NPM_LOCKS.iter().any(|lock| is_named(base, lock)) => Some(package_lock::npm_lock_packages as LockfileReader),
+            _ if is_named(base, "yarn.lock") => Some(yarn::yarn_lock_packages as LockfileReader),
+            _ if is_named(base, "pnpm-lock.yaml") => Some(pnpm::pnpm_lock_packages as LockfileReader),
             _ => None,
         })
     }
@@ -66,7 +67,7 @@ impl Resolver for NpmResolver {
     fn bundled(&self, target: &dyn Target) -> Result<Vec<(FilePath, BundledPackages)>, ResolveError> {
         let mut found = Vec::new();
         for path in target.files() {
-            if path.shown().rsplit('/').next() == Some("pnpm-lock.yaml") {
+            if file_is_named(path.shown(), "pnpm-lock.yaml") {
                 match pnpm::pnpm_bundled(&read_whole(target, &path)) {
                     Ok(bundled) => found.push((path, bundled)),
                     Err(LockfileError::NotParsed) => {}
