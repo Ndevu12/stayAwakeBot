@@ -6,7 +6,7 @@ mod support {
 
 use saw_detect::dependencies::ecosystems::canonical_ecosystem;
 use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, Resolver, normalized_pypi_name, read_whole, unaudited_manifests};
-use saw_detect::matchers::FilePath;
+use saw_detect::matchers::{FilePath, Target};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use support::memory_folder::{Folder, folder};
 
