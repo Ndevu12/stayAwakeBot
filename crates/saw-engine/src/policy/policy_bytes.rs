@@ -27,6 +27,8 @@ pub struct PolicyBytes {
     pub(super) working_folder: PathBuf,
     pub(super) switches: Switches,
     pub(super) config: Option<FileBytes>,
+    /// Whether the config is the one saw's hooks were installed with, not one named on the command line.
+    pub(super) recorded: bool,
     pub(super) signatures: Option<FileBytes>,
 }
 

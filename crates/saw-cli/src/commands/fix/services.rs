@@ -2,11 +2,13 @@
 
 use saw_model::fix_report::discarded::DiscardOutcome;
 use std::cell::RefCell;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use saw_act::fix::arrival_questions::Asking;
 use saw_act::fix::{Destination, FixParts, FixVerdict, FolderScan, OpenedFix, Stopped, act_on, open_fix, prepared_verdict, ref_exists};
-use saw_engine::policy::{Policy, PolicyBytes};
+use saw_engine::policy::{JudgedRepository, Policy, PolicyBytes};
 use saw_engine::scan::{ScanProgress, ScanSession};
 use saw_act::remediator::{FixOnWorkers, FixServices, FixWorkers, Progress, SweepShown};
 use saw_git::Git;
@@ -15,20 +17,20 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
-use saw_engine::planner::{TargetKind, bare_run_targets, no_repository_in};
+use saw_engine::planner::{TargetKind, no_repository_in};
 use saw_engine::scan::LocalRun;
 use saw_git::origin::origin_slug;
-use saw_platform::env::process_environment;
-use saw_platform::network::{self, Request};
+use saw_platform::network::{NetworkError, Request, Response};
 use saw_ui::live_output::{SweepBoard, finished_line, show_spinner_while};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
 
-use super::choices_made::ChoicesMade;
+use super::choices_made::AskedThroughTheRun;
 use super::kit::FixKit;
 use super::remote::RemoteFixWorkers;
 use super::pull_request::{github_sign_in_lines, open_fix_pull_requests_check, repository_token, submitted};
 use super::review_text::ReportedReview;
+use crate::commands::config_left_out::say_config_left_out;
 use crate::commands::discard::{branch_outcome, pull_request_outcome};
 
 /// The engine's run, the policy's parts and the targets the config names.
@@ -45,6 +47,9 @@ pub struct LocalFix<'a, 'p> {
 
 /// What each worker of a sweep builds its own session, policy and fix parts from.
 pub struct WorkerSource<'a> {
+    /// What sends each request to GitHub.
+    pub transport: &'a (dyn Fn(&Request) -> Result<Response, NetworkError> + Sync),
+    pub git: &'a Git,
     pub environment: &'a Environment,
     pub bytes: &'a PolicyBytes,
     pub now: Now,
@@ -63,8 +68,8 @@ pub struct LocalWorkers<'w, 'a> {
 
 /// One worker's own scan session and policy, its scratch area released when the worker ends.
 pub struct FixWorker {
-    session: ScanSession,
-    policy: saw_engine::policy::Policy,
+    pub(super) session: ScanSession,
+    pub(super) policy: Policy,
 }
 
 /// One item's fix as opened: its repository and base, and its open copy with the engine's first scan, or why none was opened.
@@ -150,9 +155,23 @@ impl<'p> LocalFix<'_, 'p> {
         FixParts { resolver: self.parts.resolver.filter(|_| ask), ..*self.parts }
     }
 
-    fn prepared(&self, repo: &Path, base: Option<&str>, destination: Destination, ask: bool, spin: bool) -> FixVerdict {
+    fn prepared(&self, repo: &Path, base: Option<&str>, destination: Destination, ask: bool, spin: bool) -> Result<FixVerdict, String> {
         let taken = take_opened(&self.opened, repo, base);
-        prepared(self.parts, &self.parts_asking(ask), &self.run.home, taken, repo, base, destination, spin)
+        self.acting_on(repo, ask, |parts| prepared(self.parts, parts, &self.run.home, taken, repo, base, destination, spin))
+    }
+
+    /// Say on the error stream which of these repositories hold the installed config.
+    pub(super) fn say_config_left_out(&self, repos: &[PathBuf]) {
+        let judged = repos.iter().map(|repo| JudgedRepository::Around(repo));
+        let _ = say_config_left_out(&self.policy.bytes().recorded_files(), judged, self.parts.git, &self.run.home, &mut io::stderr());
+    }
+
+    /// Act on a repository with the run's fix parts, or with parts under saw's own policy for one that holds the installed config.
+    fn acting_on<T>(&self, repo: &Path, ask: bool, act: impl FnOnce(&FixParts<'_>) -> T) -> Result<T, String> {
+        match self.workers_build_from.own_worker(JudgedRepository::Around(repo))? {
+            None => Ok(act(&self.parts_asking(ask))),
+            Some(own) => own.with_parts_asking(&self.workers_build_from, self.parts.resolver.filter(|_| ask), act),
+        }
     }
 }
 
@@ -188,22 +207,47 @@ fn prepared<'a>(opening: &FixParts<'_>, acting: &FixParts<'_>, home: &Path, take
 impl WorkerSource<'_> {
     /// Build one worker's own session and policy on its thread, or say why they could not be built.
     pub fn worker(&self) -> Result<FixWorker, String> {
-        let policy = self.bytes.policy().ok_or("the worker could not build the run's policy again")?;
+        self.worker_under(self.bytes)
+    }
+
+    /// Build a worker under saw's own policy for a repository that holds the installed config, None for any other.
+    pub(super) fn own_worker(&self, judged: JudgedRepository<'_>) -> Result<Option<FixWorker>, String> {
+        self.bytes.recorded_files().held_by(judged, self.git).map(|_| self.worker_under(&self.bytes.without_the_config())).transpose()
+    }
+
+    fn worker_under(&self, bytes: &PolicyBytes) -> Result<FixWorker, String> {
+        let policy = bytes.policy().ok_or("the worker could not build the run's policy again")?;
         let session = ScanSession::open(self.environment.clone(), &policy, self.now, Deadline::none(), Arc::clone(self.auditors)).map_err(|error| error.to_string())?;
         Ok(FixWorker { session, policy })
     }
 
     /// Act with a worker's own fix parts, or say why they could not be built.
     pub fn with_parts<T>(&self, worker: &FixWorker, act: impl for<'p> FnOnce(&'p FixParts<'p>) -> T) -> Result<T, String> {
-        let kit = FixKit::open(&worker.session, &worker.policy)?;
-        Ok(kit.with_parts(self.environment, self.stamp, None::<&RefCell<ChoicesMade<'_>>>, act))
+        worker.with_parts(self, act)
+    }
+}
+
+impl FixWorker {
+    fn with_parts<T>(&self, from: &WorkerSource<'_>, act: impl for<'p> FnOnce(&'p FixParts<'p>) -> T) -> Result<T, String> {
+        self.with_parts_asking(from, None, act)
+    }
+
+    /// Act with this worker's fix parts, asking the operator through the run's own questions when some are given.
+    pub(super) fn with_parts_asking<T>(&self, from: &WorkerSource<'_>, asking: Option<Asking<'_>>, act: impl for<'p> FnOnce(&'p FixParts<'p>) -> T) -> Result<T, String> {
+        let kit = FixKit::open(&self.session, &self.policy)?;
+        let asking = asking.map(|asking| RefCell::new(AskedThroughTheRun(asking)));
+        Ok(kit.with_parts(from.environment, from.stamp, asking.as_ref(), act))
     }
 }
 
 impl LocalWorkers<'_, '_> {
-    /// Act with a worker's own fix parts, or say why they could not be built.
-    fn with_parts<T>(&self, worker: &FixWorker, act: impl for<'p> FnOnce(&'p FixParts<'p>) -> T) -> Result<T, String> {
-        self.from.with_parts(worker, act)
+    /// Act on a repository with a worker's fix parts, or with parts under saw's own policy for one that holds
+    /// the installed config, or say why they could not be built.
+    fn acting_on<T>(&self, worker: &FixWorker, repo: &Path, act: impl for<'p> FnOnce(&'p FixParts<'p>) -> T) -> Result<T, String> {
+        match self.from.own_worker(JudgedRepository::Around(repo))? {
+            None => self.from.with_parts(worker, act),
+            Some(own) => self.from.with_parts(&own, act),
+        }
     }
 }
 
@@ -221,17 +265,15 @@ impl FixWorkers for LocalWorkers<'_, '_> {
 
     fn prepare_fix(&self, worker: &mut FixWorker, repo: &Path, base: Option<&str>) -> Result<Option<FixVerdict>, String> {
         let taken = take_opened(self.opened, repo, base);
-        self.with_parts(worker, |parts| Some(prepared(parts, parts, self.home, taken, repo, base, Destination::Local, false)))
+        self.acting_on(worker, repo, |parts| Some(prepared(parts, parts, self.home, taken, repo, base, Destination::Local, false)))
     }
 
     fn submit_fix_pr(&self, worker: &mut FixWorker, repo: &Path, token: Option<&str>, base: Option<&str>) -> Result<Option<FixVerdict>, String> {
         if let Some(slug) = origin_slug(self.git, repo) {
-            let entries = process_environment();
-            let transport = |request: &Request| network::fetch(request, &entries);
-            return self.with_parts(worker, |parts| Some(submitted(&transport, parts, repo, &slug, token, base, false)));
+            return self.acting_on(worker, repo, |parts| Some(submitted(self.from.transport, parts, repo, &slug, token, base, false)));
         }
         let taken = take_opened(self.opened, repo, base);
-        self.with_parts(worker, |parts| Some(prepared(parts, parts, self.home, taken, repo, base, Destination::NoOrigin, false)))
+        self.acting_on(worker, repo, |parts| Some(prepared(parts, parts, self.home, taken, repo, base, Destination::NoOrigin, false)))
     }
 }
 
@@ -251,15 +293,19 @@ impl FixServices for LocalFix<'_, '_> {
     }
 
     fn bare_run_targets(&self) -> Vec<SurrogateText> {
-        bare_run_targets(&self.configured, &self.run.home)
+        self.run.bare_run_targets(&self.configured)
     }
 
     fn enclosing_repo_root(&self) -> PathBuf {
         self.working_folder.clone()
     }
 
-    fn local_repos(&self, patterns: &[SurrogateText], _sweep: bool) -> Vec<PathBuf> {
-        planned_repositories(self.run, patterns)
+    fn local_repos(&self, patterns: &[SurrogateText], sweep: bool) -> Vec<PathBuf> {
+        let repos = planned_repositories(self.run, patterns);
+        if sweep {
+            self.say_config_left_out(&repos);
+        }
+        repos
     }
 
     fn no_repository_in(&self, patterns: &[SurrogateText]) -> String {
@@ -306,16 +352,14 @@ impl FixServices for LocalFix<'_, '_> {
     }
 
     fn prepare_fix(&self, repo: &Path, base: Option<&str>, spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
-        Ok(Some(self.prepared(repo, base, Destination::Local, ask, spin)))
+        self.prepared(repo, base, Destination::Local, ask, spin).map(Some)
     }
 
     fn submit_fix_pr(&self, repo: &Path, token: Option<&str>, base: Option<&str>, spin: bool, ask: bool) -> Result<Option<FixVerdict>, String> {
         if let Some(slug) = origin_slug(self.parts.git, repo) {
-            let entries = process_environment();
-            let transport = |request: &Request| network::fetch(request, &entries);
-            return Ok(Some(submitted(&transport, &self.parts_asking(ask), repo, &slug, token, base, spin)));
+            return self.acting_on(repo, ask, |parts| Some(submitted(self.workers_build_from.transport, parts, repo, &slug, token, base, spin)));
         }
-        Ok(Some(self.prepared(repo, base, Destination::NoOrigin, ask, spin)))
+        self.prepared(repo, base, Destination::NoOrigin, ask, spin).map(Some)
     }
 
     fn discard_branch(&self, repo: &Path) -> Result<DiscardOutcome, String> {
@@ -361,9 +405,13 @@ impl RemoteFixWorkers for WorkerSource<'_> {
         (worker.session.git(), worker.session.scratch())
     }
 
+    fn say_config_left_out(&self, slugs: &[String], err: &mut dyn Write) -> io::Result<()> {
+        let judged = slugs.iter().map(|slug| JudgedRepository::OnGithub(slug));
+        say_config_left_out(&self.bytes.recorded_files(), judged, self.git, &self.environment.home(), err)
+    }
+
     fn submit(&self, worker: &FixWorker, clone: &Path, slug: &str, token: Option<&str>) -> Result<FixVerdict, String> {
-        let entries = process_environment();
-        let transport = |request: &Request| network::fetch(request, &entries);
-        self.with_parts(worker, |parts| submitted(&transport, parts, clone, slug, token, None, false))
+        let own = self.own_worker(JudgedRepository::OnGithub(slug))?;
+        self.with_parts(own.as_ref().unwrap_or(worker), |parts| submitted(self.transport, parts, clone, slug, token, None, false))
     }
 }

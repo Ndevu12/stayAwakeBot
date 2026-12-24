@@ -17,6 +17,7 @@ use saw_platform::worker_pool::{Work, panic_text};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::run::{LocalRun, TargetScan, shown_name};
+use super::saws_own::SawsOwn;
 use super::session::matchers_for;
 use crate::examiner::matchers::MatcherSet;
 use crate::planner::PlannedTarget;
@@ -47,6 +48,7 @@ pub struct ConcurrentRun<'a> {
 pub struct Worker {
     policy: Policy,
     matchers: MatcherSet,
+    own: Option<SawsOwn>,
     warnings: Rc<RefCell<Vec<String>>>,
 }
 
@@ -58,7 +60,8 @@ impl Work<PlannedTarget> for ConcurrentRun<'_> {
         let policy = self.bytes.policy()?;
         let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
         let matchers = matchers_for(self.environment, self.advisories.clone(), &policy, self.now, &warnings, self.auditors);
-        Some(Worker { policy, matchers, warnings })
+        let own = SawsOwn::beside(&policy, self.environment, self.advisories.clone(), self.now, &warnings, self.auditors);
+        Some(Worker { policy, matchers, own, warnings })
     }
 
     fn run(&self, worker: &mut Option<Worker>, planned: &PlannedTarget) -> TargetScan {
@@ -100,6 +103,7 @@ impl ConcurrentRun<'_> {
             allowlist: worker.policy.allowlist(),
             date_findings: self.date_findings,
             deadline: self.deadline,
+            own: worker.own.as_ref(),
         }
     }
 }
