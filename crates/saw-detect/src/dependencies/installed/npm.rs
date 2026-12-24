@@ -10,7 +10,7 @@ use saw_platform::system_paths::folder_part;
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::layout::{INSTALLED_DIR, installed_trees, linked_outside, outside_package_links, package_dirs};
+use super::layout::{INSTALLED_DIR, InstalledDirName, installed_trees, linked_outside, outside_package_links, package_dirs};
 use super::manifest::read_manifest;
 use super::npm_entries::entry_files;
 use super::owners::{folder_of, holding_install, project_of};
@@ -77,7 +77,7 @@ impl InstalledTree for NpmInstalledTree {
     fn installations(&self, place: &ScanPlace) -> Result<Vec<Installation>, InstalledError> {
         let mut seen = HashSet::new();
         let mut found = Vec::new();
-        for tree in installed_trees(&place.scan_root, None) {
+        for tree in installed_trees(&place.scan_root, None, InstalledDirName::InAnyCase) {
             if let Some(real) = linked_outside(&tree, &place.scan_root) {
                 let owner = project_of(&real);
                 let folder = folder_of(&owner, &real);
