@@ -4,6 +4,7 @@ pub mod arrival;
 mod install;
 mod keep_current;
 mod kept_elsewhere;
+mod kept_outcome;
 pub mod install_report;
 mod repair;
 pub mod repair_report;
