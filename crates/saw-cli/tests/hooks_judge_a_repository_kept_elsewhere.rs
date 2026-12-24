@@ -46,9 +46,14 @@ impl Home {
         }
     }
 
+    /// Check files out with the real git, which ends the way its hook does.
+    fn checked_out(&self, folder: &Path, args: &[&str]) -> Output {
+        ran(&self.sandbox, &real_git(&self.sandbox), args, folder, None)
+    }
+
     /// Run the real git, its hooks included.
     fn git(&self, folder: &Path, args: &[&str]) -> Output {
-        let done = ran(&self.sandbox, &real_git(&self.sandbox), args, folder, None);
+        let done = self.checked_out(folder, args);
         assert!(done.success(), "git {args:?}: {}", done.said());
         done
     }
@@ -150,4 +155,74 @@ fn a_hook_typed_in_a_folder_of_no_repository_says_nothing() {
     let folder = hooked.sandbox.folder("no-repository").unwrap();
     let done = saw(&hooked.sandbox, &folder, &["hook", "run", "post-checkout", NO_COMMIT, NO_COMMIT, "1"], None);
     assert_eq!((done.code, done.said().as_str()), (Some(0), ""));
+}
+
+#[test]
+fn a_working_tree_named_for_a_clone_git_finds_from_there_is_judged() {
+    let home = Home::new("kept-elsewhere-ignored-tree");
+    fs::write(home.origin.join(".gitignore"), "out/\n").unwrap();
+    git(&home.sandbox, &home.origin, &["add", ".gitignore"]);
+    git(&home.sandbox, &home.origin, &["commit", "-q", "-m", "ignored"]);
+    let clone = home.clone();
+    fs::create_dir(clone.join("out")).unwrap();
+    commit_the_payload(&home.sandbox, &home.origin);
+    git(&home.sandbox, &clone, &["fetch", "-q"]);
+    let ways: [&[&str]; 2] = [&["--work-tree=out", "checkout", "-q", "-f", "origin/main"], &["--work-tree=out", "checkout", "-q", "origin/main", "--", "."]];
+    for way in ways {
+        let done = home.checked_out(&clone, way);
+        assert!(done.said().contains(WORM) && done.said().contains("/clone/out"), "{way:?}: {}", done.said());
+    }
+}
+
+#[test]
+fn a_working_tree_named_over_the_one_the_settings_name_is_judged() {
+    let home = Home::new("kept-elsewhere-over-settings");
+    let (clone, tree) = (home.clone(), home.sandbox.folder("tree/below").unwrap());
+    git(&home.sandbox, &clone, &["config", "core.worktree", tree.parent().unwrap().to_str().unwrap()]);
+    commit_the_payload(&home.sandbox, &home.origin);
+    git(&home.sandbox, &clone, &["fetch", "-q"]);
+    let options = [format!("--git-dir={}", clone.join(".git").display()), format!("--work-tree={}", clone.display())];
+    let done = home.checked_out(&clone, &[&options[0], &options[1], "checkout", "-q", "-f", "origin/main"]);
+    assert!(done.said().contains(WORM) && done.said().contains("/clone"), "{}", done.said());
+    let below = format!("--work-tree={}", tree.display());
+    let done = home.checked_out(&tree, &[&options[0], &below, "checkout", "-q", "origin/main", "--", "."]);
+    assert!(done.said().contains(WORM) && done.said().contains("/tree/below"), "{}", done.said());
+}
+
+#[test]
+fn a_config_in_another_working_tree_of_the_repository_is_left_out() {
+    let home = Home::new("kept-elsewhere-config-beside");
+    fs::write(home.origin.join("saw.yml"), allowing_the_sample()).unwrap();
+    git(&home.sandbox, &home.origin, &["add", "saw.yml"]);
+    git(&home.sandbox, &home.origin, &["commit", "-q", "-m", "config"]);
+    let (clone, tree) = (home.clone(), home.sandbox.folder("tree").unwrap());
+    home.run_hooks(&format!("--config '{}'", clone.join("saw.yml").display()), "");
+    commit_the_payload(&home.sandbox, &home.origin);
+    git(&home.sandbox, &clone, &["fetch", "-q"]);
+    let done = home.checked_out(&clone, &[&format!("--work-tree={}", tree.display()), "checkout", "-q", "-f", "origin/main"]);
+    assert!(done.said().contains(WORM) && done.said().contains(LEFT_OUT), "{}", done.said());
+}
+
+#[test]
+fn a_worm_there_before_the_hooks_is_reported_when_something_else_arrives() {
+    let home = Home::new("kept-elsewhere-before");
+    commit_the_payload(&home.sandbox, &home.origin);
+    let (tree, options) = home.apart("tree");
+    let long_ago = fs::FileTimes::new().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000));
+    fs::File::options().write(true).open(tree.join("dist/index.js")).unwrap().set_times(long_ago).unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    fs::write(home.origin.join("index.js"), "module.exports = 2;\n").unwrap();
+    git(&home.sandbox, &home.origin, &["commit", "-q", "-am", "second"]);
+    let done = home.pull(&tree, &options);
+    assert!(done.said().contains(WORM), "{}", done.said());
+}
+
+#[test]
+fn a_link_the_repository_does_not_track_is_not_judged_with_what_arrives() {
+    let home = Home::new("kept-elsewhere-link");
+    let (tree, options) = home.apart("tree");
+    std::os::unix::fs::symlink(home.sandbox.root().join("home/.ssh/authorized_keys"), tree.join("notes.txt")).unwrap();
+    fs::write(home.origin.join("index.js"), "module.exports = 2;\n").unwrap();
+    git(&home.sandbox, &home.origin, &["commit", "-q", "-am", "second"]);
+    assert_eq!(home.pull(&tree, &options).said(), "");
 }

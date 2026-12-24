@@ -55,6 +55,11 @@ impl Signature {
         self.text(field).filter(|text| !text.is_empty())
     }
 
+    /// Tell whether the signature is for saw's own harmless test marker.
+    pub fn is_a_test(&self) -> bool {
+        self.get("test") == Some(&Value::Bool(true))
+    }
+
     /// Return the pattern the signature matches with. Returns it, None when the field is missing
     /// or empty, or the error for a pattern that is not text or holds a lone surrogate.
     pub fn pattern(&self) -> Result<Option<&str>, PatternError> {
@@ -159,6 +164,12 @@ impl Signatures {
     /// signatures of the matchers kept, in order.
     pub fn only(&self, keep: impl Fn(&str) -> bool) -> Signatures {
         Signatures { groups: self.groups.iter().filter(|(name, _)| keep(name)).cloned().collect() }
+    }
+
+    /// Leave out the signature of saw's own harmless test marker.
+    pub fn without_tests(&self) -> Signatures {
+        let kept = |group: &[Signature]| group.iter().filter(|signature| !signature.is_a_test()).cloned().collect();
+        Signatures { groups: self.groups.iter().map(|(name, group)| (name.clone(), kept(group))).collect() }
     }
 
     /// List every signature in one list. Returns them, group by group.

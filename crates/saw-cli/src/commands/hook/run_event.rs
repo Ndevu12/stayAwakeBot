@@ -15,7 +15,7 @@ use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::blob_copies::top_level;
 use saw_git::changes_since::changes_since;
-use saw_git::holds_a_file::{folder_or_its_repository_holds, repository_around};
+use saw_git::holds_a_file::{a_working_tree_holds, folder_or_its_repository_holds, repository_around};
 use saw_git::repository_queries::{RepositoryQueries, is_shallow};
 use saw_git::working_tree::written_since::files_written_since;
 use saw_git::working_tree::{head_commit, holds_its_commit};
@@ -32,7 +32,7 @@ use saw_utils::safe_text::plain;
 use saw_utils::shell_words::shell_quoted;
 
 use super::keep_current::bring_up_to_date;
-use super::kept_elsewhere::{ArrivalToJudge, KeptElsewhere};
+use super::kept_elsewhere::{ArrivalToJudge, KeptElsewhere, git_folder_named};
 use super::run_push::{push_checked, lines_git_gave};
 use super::scan_policy::hook_policy;
 use super::telling::Telling;
@@ -82,7 +82,9 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
 
 fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
-    let hook_policy = hook_policy(parsed, needs.environment, &working_folder, &|file| folder_or_its_repository_holds(&working_folder, file), err)?;
+    let git_dir = git_folder_named(needs.environment, &working_folder);
+    let holds = |file: &Path| folder_or_its_repository_holds(&working_folder, file) || git_dir.as_ref().is_some_and(|git_dir| a_working_tree_holds(git_dir, file));
+    let hook_policy = hook_policy(parsed, needs.environment, &working_folder, &holds, err)?;
     let Some(policy) = &hook_policy.policy else {
         write!(err, "{}", unnamed_report(needs).did_not_finish())?;
         return Ok(2);
@@ -90,13 +92,15 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     let deadline = Deadline::after_seconds(needs.environment.hook_timeout(Some(event)));
     let session = ScanSession::open(needs.environment.clone(), policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
     let git = session.git();
-    if let Some(kept) = KeptElsewhere::git_named(needs.environment, git, &working_folder) {
+    let named = top_level(&RepositoryQueries::new(git, None, &working_folder)).filter(|named| named.as_slice() != b"\n" && !named.is_empty());
+    let top = named.as_deref().and_then(folder_named);
+    if let Some(kept) = KeptElsewhere::git_named(git_dir.as_deref(), git, &working_folder, top.as_deref()) {
         return kept.judged(ArrivalToJudge { session: &session, policy: &hook_policy, deadline, parsed, event, given, needs }, err);
     }
-    let Some(named) = top_level(&RepositoryQueries::new(git, None, &working_folder)).filter(|named| named.as_slice() != b"\n" && !named.is_empty()) else {
+    if named.is_none() {
         return not_found(&session, &working_folder, needs, err);
-    };
-    let root = folder_named(&named).ok_or_else(|| io::Error::other("git named a folder this system cannot open"))?;
+    }
+    let root = top.ok_or_else(|| io::Error::other("git named a folder this system cannot open"))?;
     let queries = RepositoryQueries::new(git, None, &root);
     let head = head_commit(&queries);
     let args = &words_git_gave(parsed);

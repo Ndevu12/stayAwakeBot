@@ -25,6 +25,13 @@ pub fn folder_or_its_repository_holds(folder: &Path, file: &Path) -> bool {
     steps_to(file).iter().any(|step| step.ancestors().any(|at| same_place(at, folder)) || step.parent().is_some_and(holds))
 }
 
+/// Tell whether a file, or a link on the way to it, lies in a working tree of the repository kept in a git folder, or in a repository
+/// it is a submodule of.
+pub fn a_working_tree_holds(git_dir: &Path, file: &Path) -> bool {
+    let deciding = common_dir_as_git_reads(git_dir).map(with_those_above).unwrap_or_default();
+    steps_to(file).iter().filter_map(|step| step.parent()).any(|above| shared_git_folders(above).any(|holding| deciding.iter().any(|own| same_place(&holding, own))))
+}
+
 /// Tell whether one of the files a repository tracks, by its name in the working tree, is a file or a link on the way to it.
 pub fn a_tracked_file_leads_to(root: &Path, tracked: &BTreeSet<Vec<u8>>, file: &Path) -> bool {
     let steps = steps_to(file);
@@ -37,13 +44,18 @@ pub fn a_tracked_file_leads_to(root: &Path, tracked: &BTreeSet<Vec<u8>>, file: &
 fn git_folders_deciding(folder: &Path) -> Vec<PathBuf> {
     let Some((top, git_dir)) = nearest_repository(folder) else { return Vec::new() };
     let Some(own) = common_dir_as_git_reads(&git_dir) else { return Vec::new() };
-    let mut deciding: Vec<PathBuf> = real_path(&own).ancestors().skip(1).filter(|at| is_git_directory(at)).filter_map(common_dir_as_git_reads).collect();
-    deciding.insert(0, own);
+    let mut deciding = with_those_above(own);
     let part_of = |above: &Path| git_dir == top || names_as_a_submodule(above, &top);
     if let Some((above, _)) = top.parent().and_then(nearest_repository).filter(|(above, _)| part_of(above)) {
         deciding.extend(git_folders_deciding(&above));
     }
     deciding
+}
+
+/// List a git folder, then each one it is kept in: a submodule's is kept in that of the repository above it.
+fn with_those_above(own: PathBuf) -> Vec<PathBuf> {
+    let above: Vec<PathBuf> = real_path(&own).ancestors().skip(1).filter(|at| is_git_directory(at)).filter_map(common_dir_as_git_reads).collect();
+    std::iter::once(own).chain(above).collect()
 }
 
 /// Tell whether a repository's `.gitmodules` may name a folder inside it, the quoting of its text left out.

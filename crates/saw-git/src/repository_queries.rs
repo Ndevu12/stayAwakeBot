@@ -27,7 +27,7 @@ impl<'a> RepositoryQueries<'a> {
         RepositoryQueries { git, pass, repo, revision: None, git_dir: None }
     }
 
-    /// Ask the repository kept in a git folder, whatever repository git finds from the folder itself.
+    /// Ask the repository kept in a git folder about this working tree, whatever repository or tree git finds from the folder itself.
     pub fn kept_in(self, git_dir: &'a Path) -> RepositoryQueries<'a> {
         RepositoryQueries { git_dir: Some(git_dir), ..self }
     }
@@ -54,6 +54,7 @@ impl<'a> RepositoryQueries<'a> {
         request.paths = paths;
         request.stdin = Some(fed);
         request.git_dir = self.git_dir;
+        request.in_its_working_tree = self.git_dir.is_some();
         let finished = match self.pass {
             Some(pass) => self.git.run_in(pass, &request),
             None => self.git.run(&request),

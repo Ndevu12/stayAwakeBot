@@ -166,6 +166,9 @@ impl LocalScan<'_> {
         if planned.names_one_file() {
             target = target.naming_one_file();
         }
+        if planned.names_tracked_files() {
+            target = target.reading_named_files_only();
+        }
         if !planned.is_repo() {
             target = target.not_a_repository();
         }
