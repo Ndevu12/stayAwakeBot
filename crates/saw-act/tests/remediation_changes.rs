@@ -132,3 +132,13 @@ fn a_chosen_link_that_leads_nowhere_is_removed() {
     assert_eq!(done.iter().map(|change| change.path.clone()).collect::<Vec<_>>(), ["chosen.js".into()]);
     assert!(!root.join("chosen.js").is_symlink());
 }
+
+#[test]
+fn an_editor_file_named_in_other_capitals_is_planned_under_the_repositorys_name() {
+    let planned = plan(&[
+        finding(".VSCODE/Tasks.json", Remediation::RemoveForeignVscode, "x"),
+        finding(".vscode/SETTINGS.JSON", Remediation::RemoveForeignVscode, "x"),
+    ]);
+    let shown: Vec<(ChangeAction, Option<&str>)> = planned.iter().map(|change| (change.action, change.path.as_str())).collect();
+    assert_eq!(shown, vec![(ChangeAction::Remove, Some(".VSCODE/Tasks.json")), (ChangeAction::StripSettings, Some(".vscode/SETTINGS.JSON"))]);
+}

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Component, Path};
 
+use saw_detect::tool_names::file_name_ends_with;
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -31,8 +32,8 @@ pub fn repair_for(finding: &Finding) -> Option<Change> {
     }
     let change = |action, detail: &str| Some(Change { action, path: finding.path.clone(), detail: detail.into() });
     match finding.remediation {
-        Remediation::RemoveForeignVscode if named.ends_with("tasks.json") => change(ChangeAction::Remove, "VS Code auto-run task harness"),
-        Remediation::RemoveForeignVscode if named.ends_with("settings.json") => change(ChangeAction::StripSettings, "remove allowAutomaticTasks/tasks"),
+        Remediation::RemoveForeignVscode if file_name_ends_with(&named, "tasks.json") => change(ChangeAction::Remove, "VS Code auto-run task harness"),
+        Remediation::RemoveForeignVscode if file_name_ends_with(&named, "settings.json") => change(ChangeAction::StripSettings, "remove allowAutomaticTasks/tasks"),
         Remediation::RemoveForeignVscode => None,
         Remediation::StripGitignoreMarkers => change(ChangeAction::StripGitignore, &finding.description.chars().take(60).collect::<String>()),
         _ => change(ChangeAction::Remove, &finding.description.chars().take(60).collect::<String>()),

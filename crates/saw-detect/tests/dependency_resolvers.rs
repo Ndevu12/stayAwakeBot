@@ -1,86 +1,14 @@
 //! Tests for the lockfile readers, run over folders held in memory.
 
-use std::path::Path;
-use std::collections::BTreeMap;
+mod support {
+    pub mod memory_folder;
+}
 
 use saw_detect::dependencies::ecosystems::canonical_ecosystem;
 use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, Resolver, normalized_pypi_name, read_whole, unaudited_ecosystems};
-use saw_detect::matchers::{FilePath, Target};
-use saw_detect::matchers::git_exec_surface::GitExecView;
-use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
-use saw_detect::matchers::symlink::Links;
+use saw_detect::matchers::FilePath;
 use saw_utils::encodings::surrogate_text::SurrogateText;
-
-/// A folder held in memory: each file's bytes.
-struct Folder(BTreeMap<String, Vec<u8>>);
-
-impl Target for Folder {
-    fn files(&self) -> Vec<FilePath> {
-        self.0.keys().map(|path| FilePath::of_text(path.as_str())).collect()
-    }
-
-    fn read_text(&self, path: &FilePath) -> Option<String> {
-        self.0.get(path.shown()).map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-    }
-
-    fn source_windows(&self, _path: &FilePath) -> Vec<(u64, String)> {
-        Vec::new()
-    }
-
-    fn read_bytes(&self, path: &FilePath, limit: Option<usize>) -> Option<Vec<u8>> {
-        self.0.get(path.shown()).map(|bytes| bytes[..limit.unwrap_or(bytes.len()).min(bytes.len())].to_vec())
-    }
-
-    fn scan_build_outputs(&self) -> bool {
-        false
-    }
-
-    fn links(&self) -> Links {
-        Links::RootUnresolved
-    }
-
-    fn git_exec_surface(&self) -> Option<GitExecView<'_>> {
-        None
-    }
-
-    fn record_unread(&self, _why: String) {}
-
-    fn git_history(&self) -> Option<HistoryView<'_>> {
-        None
-    }
-
-    fn record_history_note(&self, _note: HistoryNote) {}
-
-    fn installed_place(&self) -> Option<&saw_detect::dependencies::installed::ScanPlace> {
-        None
-    }
-
-    fn deep_scan(&self) -> bool {
-        false
-    }
-
-    fn dependency_advisories(&self) -> bool {
-        false
-    }
-
-    fn external_audit(&self) -> bool {
-        false
-    }
-
-    fn names_one_file(&self) -> bool {
-        false
-    }
-
-    fn root_folder(&self) -> Option<&Path> {
-        None
-    }
-
-    fn record_coverage_note(&self, _note: String) {}
-}
-
-fn folder(files: &[(&str, &str)]) -> Folder {
-    Folder(files.iter().map(|(path, text)| (path.to_string(), text.as_bytes().to_vec())).collect())
-}
+use support::memory_folder::{Folder, folder};
 
 /// Read a folder with every reader. Returns each package as ecosystem, name, version and path.
 fn resolved(folder: &Folder) -> Vec<(String, String, String, String)> {

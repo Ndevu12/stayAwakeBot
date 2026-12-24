@@ -110,6 +110,9 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- `saw scan` on the Rust build judges a folder-open task, Claude Code's settings and a package manifest whose names the
+  repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
+  the tool that opens them. `saw fix` acts on the name the repository has.
 - On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles, or
   through `core.worktree`, where they said nothing. A hook whose time limit ran out before it began also says so now.
 - On the Rust build, saw's git hooks leave out the config you named at `saw hook install` in the repository that holds it and
