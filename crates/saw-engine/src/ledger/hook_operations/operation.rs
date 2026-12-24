@@ -49,6 +49,11 @@ pub fn operation_key(commit_and_policy: &str, event: &str, args: &[String], give
     format!("{commit_and_policy}:{digest}:{command}")
 }
 
+/// Name the one run of a git program that called this hook for an operation, one of git's own `git-` programs too.
+pub fn one_run_of(operation: &str) -> Option<String> {
+    process_above(names_git).map(|(pid, started)| format!("{operation}:run {pid}:{started}"))
+}
+
 /// Read the time now in seconds after the epoch.
 pub fn seconds_now() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64())
