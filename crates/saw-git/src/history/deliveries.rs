@@ -10,6 +10,7 @@ use saw_utils::program_text::decoded_text;
 use crate::calls::{
     DIFF_NAMES_OF_KINDS_NO_RENAMES, LOG_PATH_COMMITS, LOG_PATH_COMMITS_FROM,
     LOG_PATH_COMMITS_ON_EVERY_BRANCH, LS_TREE_FILES_AT, MERGE_BASE_IS_ANCESTOR, REV_PARSE_QUIETLY,
+    SHOW_REF_EXISTS,
 };
 use crate::history::GitRepo;
 
@@ -74,6 +75,21 @@ pub fn is_ancestor(repo: &GitRepo<'_>, ancestor: &str, descendant: &str) -> Opti
 /// Name the commit a revision resolves to, empty when it names none.
 pub fn commit_named(repo: &GitRepo<'_>, revision: &str) -> String {
     repo.trimmed(REV_PARSE_QUIETLY.with(&[&format!("{revision}^{{commit}}")]))
+}
+
+/// Name the commit a whole ref name or a whole commit id stands for, None when the repository holds none.
+/// No other ref is taken in its place.
+pub fn commit_at(repo: &GitRepo<'_>, name: &str) -> Option<String> {
+    let is_a_ref = || {
+        name.starts_with("refs/")
+            && repo
+                .finished(SHOW_REF_EXISTS.with(&[name]), Vec::new(), None)
+                .is_some_and(|done| done.succeeded())
+    };
+    if !is_full_id(name) && !is_a_ref() {
+        return None;
+    }
+    Some(commit_named(repo, name)).filter(|commit| is_full_id(commit))
 }
 
 /// List the paths of the filter's kinds that differ between two commits, a rename as its two ends, None when git could not compare them.
