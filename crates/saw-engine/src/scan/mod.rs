@@ -4,6 +4,7 @@
 
 mod against_base;
 mod batches;
+mod branches;
 mod commit_copy;
 mod commit_payloads;
 mod committed_files;
@@ -141,12 +142,13 @@ impl LocalScan<'_> {
                 return judged;
             }
         }
+        let left_out_of_branches = if self.options.branches { self.judge_branches(planned, display, &chosen, &mut judged) } else { BTreeSet::new() };
         if nothing_to_read && judged.findings().is_empty() {
             judged.nothing_was_read();
         } else if let Some(why) = unsure_reason(planned, self.signatures) {
             judged.unsure(why);
         }
-        let left_out: BTreeSet<String> = readings.iter().flat_map(|read| read.folder().gaps().left_out()).collect();
+        let left_out: BTreeSet<String> = readings.iter().flat_map(|read| read.folder().gaps().left_out()).chain(left_out_of_branches).collect();
         judged.add_notes(notes_for(planned, &left_out));
         judged.add_unread(not_read_from_git(target.held_in_git()));
         judged.add_notes(read_from_git(target.held_in_git()));

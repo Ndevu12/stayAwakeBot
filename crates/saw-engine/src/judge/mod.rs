@@ -2,6 +2,7 @@
 //! and routes each finding, orders them, and says what the examination did not cover.
 
 mod allowlist;
+mod branches;
 mod checkout;
 mod grading;
 mod judgement;

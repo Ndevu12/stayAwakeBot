@@ -23,6 +23,8 @@ pub struct ScanOptions {
     pub scan_build_outputs: bool,
     pub deep: bool,
     pub history: bool,
+    /// Judge the files of every branch, each as if it were checked out.
+    pub branches: bool,
     pub dependency_advisories: bool,
     pub external_audit: bool,
 }
@@ -35,6 +37,7 @@ pub struct Switches {
     pub external_audit: bool,
     pub deep: bool,
     pub history: bool,
+    pub branches: bool,
     pub jobs: Option<u64>,
 }
 
@@ -76,6 +79,7 @@ pub(super) fn scan_options(settings: Option<&Value>, switches: Switches) -> Resu
         scan_build_outputs,
         deep: switches.deep || switch(setting("deep").as_ref(), false),
         history: switches.history || switch(setting("history").as_ref(), false),
+        branches: switches.branches,
         dependency_advisories: !switches.no_advisories && switch(setting("dependency_advisories").as_ref(), true),
         external_audit: switches.external_audit || switch(setting("external_audit").as_ref(), false),
     })

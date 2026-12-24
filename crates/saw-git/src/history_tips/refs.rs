@@ -67,6 +67,12 @@ fn short_name(name: &str) -> String {
     name.strip_prefix("refs/").unwrap_or(name).to_string()
 }
 
+/// List every branch and fetched branch as (short name, tip), None when git could not list them.
+pub fn every_branch(view: &OwnView) -> Option<Vec<Tip>> {
+    let listed = refs_in(view, &BRANCHES_AND_TAGS[..2], None, None)?;
+    Some(listed.into_iter().map(|(name, tip)| (short_name(&name), tip)).collect())
+}
+
 /// Name the branches, fetched branches and tags whose history holds a commit. Takes the view and the
 /// commit. Returns each one's short name, or None when git could not answer.
 pub fn refs_containing(view: &OwnView, commit: &str) -> Option<Vec<String>> {

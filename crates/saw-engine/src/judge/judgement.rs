@@ -1,6 +1,6 @@
 //! The engine's judgement of one subject, made by the judge alone and read by every other part.
 
-use saw_model::documents::scan::{AcceptedFinding, Verdict};
+use saw_model::documents::scan::{AcceptedFinding, JudgedBranches, Verdict};
 use saw_model::finding::{Confidence, Finding};
 use saw_model::judgement::{Coverage, Outcome, Source};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -17,6 +17,7 @@ pub struct Judgement {
     pub(super) notes: Vec<SurrogateText>,
     pub(super) stored_payload: Option<String>,
     pub(super) coverage: Coverage,
+    pub(super) branches: Option<JudgedBranches>,
     /// What could not be read, which the unreadable gap names.
     pub(super) read_errors: Vec<String>,
     /// The merge commits the history check left unchecked, joined as their gap names them.
@@ -37,6 +38,7 @@ impl Judgement {
             notes: Vec::new(),
             stored_payload: None,
             coverage: Coverage::default(),
+            branches: None,
             read_errors: Vec::new(),
             merges_left_unchecked: None,
         }
