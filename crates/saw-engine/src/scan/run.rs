@@ -9,6 +9,7 @@ use saw_git::{Git, Pass};
 use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::Deadline;
 use saw_platform::files::path_text;
+use saw_platform::sandbox::paths::real_path;
 use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::worker_pool::{Moment, Work, run_inline_told};
 use saw_utils::data_value::Value;
@@ -21,7 +22,7 @@ use super::saws_own::SawsOwn;
 use crate::judge::Judgement;
 use crate::examiner::local::GitAccess;
 use crate::examiner::matchers::MatcherSet;
-use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget};
+use crate::planner::{LocalPlan, LocalPlanner, PlannedTarget, bare_run_targets};
 use crate::policy::ScanOptions;
 
 /// The text a target's error gives when its scan stopped with no text of its own.
@@ -113,8 +114,23 @@ impl LocalRun<'_> {
         self.planner(&pass).folder_itself(folder)
     }
 
+    /// Name what a run that names no target covers: the config's own targets, with each repository under the home
+    /// folder that holds the config, else the home folder.
+    pub fn bare_run_targets(&self, configured: &[String]) -> Vec<SurrogateText> {
+        let mut covered = bare_run_targets(configured, &self.home);
+        if !configured.is_empty() {
+            let home = real_path(&self.home);
+            covered.extend(self.folders_holding_the_config().iter().filter(|folder| folder.starts_with(&home)).map(|folder| path_text(folder)));
+        }
+        covered
+    }
+
+    fn folders_holding_the_config(&self) -> Vec<PathBuf> {
+        self.own.map(|own| own.folders_holding(self.git)).unwrap_or_default()
+    }
+
     fn planner<'p>(&'p self, pass: &'p Pass) -> LocalPlanner<'p> {
-        LocalPlanner::new(self.git, Some(pass), self.home.clone(), self.options).until(self.deadline)
+        LocalPlanner::new(self.git, Some(pass), self.home.clone(), self.options).until(self.deadline).always_finding(self.folders_holding_the_config())
     }
 
     /// Name a target the way a report shows it: its label, the home folder written `~`. Takes the

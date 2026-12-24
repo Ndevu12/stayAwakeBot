@@ -117,7 +117,7 @@ impl ScanSession {
             Moment::Finished(index, scan) => progress.target_finished(index, scan),
         };
         let cloner = GithubCloner::new(&self.git, token.map(GithubToken::new));
-        let run = RemoteRun { workers: self.workers(policy, date_findings), cloner: &cloner, depth: policy.options().remote_clone_depth };
+        let run = RemoteRun { workers: self.workers(policy, date_findings), cloner: &cloner, depths: policy.bytes().clone_depths(slugs, policy.options().remote_clone_depth, &self.git) };
         let asked = policy.jobs().map(|count| i64::try_from(count).unwrap_or(i64::MAX));
         run_ordered_told(slugs, resolve_jobs(asked, slugs.len()), &run, self.deadline, told)
     }

@@ -1,11 +1,14 @@
 //! Leaves out the config saw's hooks were installed with where a run judges the repository that holds it.
 
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use saw_git::Git;
-use saw_git::holds_a_file::{folder_or_its_repository_holds, repository_around};
-use saw_git::origin::origin_slug;
+use saw_git::holds_a_file::{folder_or_its_repository_holds, repositories_holding, repository_around};
+use saw_git::origin::{names_of_remotes, origin_slug};
+use saw_git::write::checkouts::checkouts;
+use saw_platform::sandbox::paths::real_path;
 
 use super::policy_bytes::{PolicyBytes, SignatureBytes};
 use super::{PolicyRequest, Resolution, bytes_of, resolve};
@@ -72,19 +75,32 @@ impl RecordedFiles {
                 self.files.iter().position(|file| folder_or_its_repository_holds(folder, file))
             }
             JudgedRepository::OnGithub(slug) => {
-                let checkouts_of = self.checkouts_of.get_or_init(|| self.files.iter().map(|file| slugs_around(file, git)).collect());
+                let checkouts_of = self.checkouts_of.get_or_init(|| self.files.iter().map(|file| names_around(file, git)).collect());
                 checkouts_of.iter().position(|slugs| slugs.iter().any(|named| named.eq_ignore_ascii_case(slug)))
             }
         };
         held.map(|at| self.files[at].as_path())
     }
+
+    /// List the folder of each repository that holds one, and of its other worktrees.
+    pub fn folders_holding(&self, git: &Git) -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = Vec::new();
+        for repository in self.files.iter().flat_map(|file| repositories_holding(file)) {
+            let others = checkouts(git, &repository).unwrap_or_default();
+            let others = others.into_iter().map(|(checkout, _)| real_path(&checkout.git_dir.join(checkout.worktree)));
+            for folder in std::iter::once(repository).chain(others) {
+                if !found.contains(&folder) {
+                    found.push(folder);
+                }
+            }
+        }
+        found
+    }
 }
 
-/// List the GitHub repositories whose checkouts hold a file, or the file a link of that name leads to.
-fn slugs_around(file: &Path, git: &Git) -> Vec<String> {
-    let led_to = file.canonicalize().ok();
-    let folders = [Some(file), led_to.as_deref()].into_iter().flatten().filter_map(Path::parent);
-    folders.filter_map(repository_around).filter_map(|repository| origin_slug(git, &repository)).collect()
+/// List the names, `owner/name`, of the remotes of each repository that holds a file.
+fn names_around(file: &Path, git: &Git) -> Vec<String> {
+    repositories_holding(file).iter().flat_map(|repository| origin_slug(git, repository).into_iter().chain(names_of_remotes(git, repository))).collect()
 }
 
 impl PolicyBytes {
@@ -94,6 +110,13 @@ impl PolicyBytes {
         let config = self.config.as_ref().filter(|_| self.recorded);
         let files = config.into_iter().flat_map(|config| [Some(config.path.clone()), self.signatures_named()]).flatten().collect();
         RecordedFiles { files, checkouts_of: OnceCell::new() }
+    }
+
+    /// Give how many commits to fetch of a GitHub repository: saw's own count for one whose checkout holds the config.
+    pub fn clone_depths(&self, slugs: &[String], chosen: i64, git: &Git) -> HashMap<String, i64> {
+        let (recorded, own) = (self.recorded_files(), OnceCell::new());
+        let of_saw = || *own.get_or_init(|| self.without_the_config().policy().map_or(chosen, |own| own.options().remote_clone_depth));
+        slugs.iter().map(|slug| (slug.clone(), recorded.held_by(JudgedRepository::OnGithub(slug), git).map_or(chosen, |_| of_saw()))).collect()
     }
 
     /// Give the bytes of saw's own policy, the switches kept.

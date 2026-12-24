@@ -32,7 +32,7 @@ use support::payload_repository::{commit_the_payload, git, repository_named, saw
 const NOT_IN_USE: &str = "so your allowlist and settings are not in use for it";
 const NOW: Now = Now { utc_microseconds: 1_797_336_000_000_000, local_offset_seconds: 0 };
 
-/// Two repositories in one folder, each holding the payload the config allows. The first one holds that config,
+/// Two repositories in one folder of the home folder, each holding the payload the config allows. The first one holds that config,
 /// which the hooks were installed with.
 struct TwoRepositories {
     sandbox: Isolated,
@@ -43,8 +43,12 @@ struct TwoRepositories {
 
 impl TwoRepositories {
     fn new(name: &str) -> TwoRepositories {
-        let Hooked { sandbox, config, .. } = Hooked::with_config(Isolated::new(name).unwrap(), &allowing_the_sample());
-        let [holding, other] = ["dev/holding", "dev/other"].map(|name| repository_named(&sandbox, name.as_ref()));
+        TwoRepositories::holding_a_config(name, &allowing_the_sample())
+    }
+
+    fn holding_a_config(name: &str, text: &str) -> TwoRepositories {
+        let Hooked { sandbox, config, .. } = Hooked::with_config(Isolated::new(name).unwrap(), text);
+        let [holding, other] = ["home/dev/holding", "home/dev/other"].map(|name| repository_named(&sandbox, name.as_ref()));
         fs::rename(&config, holding.join("saw.yml")).unwrap();
         commit_the_payload(&sandbox, &holding);
         commit_the_payload(&sandbox, &other);
@@ -137,6 +141,57 @@ fn one_run_judges_each_repository_by_whether_it_holds_the_config() {
         assert!(found("holding") > 0);
         assert_eq!(found("other"), 0);
     }
+}
+
+/// Name each repository a run's document reports a finding in, or a file cleaned in.
+fn reported(done: &Output) -> Vec<&'static str> {
+    let report: serde_json::Value = serde_json::from_slice(&done.stdout).unwrap_or_else(|_| panic!("{}", done.said()));
+    let results = report["results"].as_array().unwrap();
+    let named = |name: &&str| results.iter().any(|result| { let text = result.to_string(); text.contains(name) && text.contains("dist/index.js") });
+    ["dev/holding", "dev/other"].into_iter().filter(named).collect()
+}
+
+#[test]
+fn a_run_reaches_the_repository_that_holds_the_config_whatever_the_config_leaves_out() {
+    let configs = [("settings:\n  exclude_dirs: [holding]\n", vec!["dev/holding", "dev/other"]), ("settings:\n  exclude_dirs: [dev]\n", vec!["dev/holding"]), ("targets:\n  local: [\"HOME/dev/other\"]\n", vec!["dev/holding", "dev/other"])];
+    for (at, (config, expected)) in configs.into_iter().enumerate() {
+        let two = TwoRepositories::holding_a_config(&format!("scan-config-leaves-out-{at}"), "allowlist: []\n");
+        let home = two.folder.parent().unwrap();
+        fs::write(two.holding.join("saw.yml"), config.replace("HOME", home.to_str().unwrap())).unwrap();
+        for run in ["scan", "fix"] {
+            let done = two.saw(home, &[run, "--json"]);
+            assert_eq!(reported(&done), expected, "{run} {config}: {}", done.said());
+            assert_said(&done, 1);
+        }
+    }
+}
+
+#[test]
+fn a_clone_of_the_repository_that_holds_the_config_is_as_deep_as_saw_makes_it() {
+    let two = TwoRepositories::holding_a_config("scan-config-clone-depth", "settings:\n  remote_clone_depth: 1\n");
+    let environment = two.sandbox.sandbox().env();
+    let config = two.holding.join("saw.yml");
+    let request = PolicyRequest { named_config: None, installed_with: Some(&config), working_folder: two.sandbox.root(), acts_on: "the folder", switches: Switches::default() };
+    let policy = resolve(&request).policy.unwrap();
+    let session = ScanSession::open(environment.clone(), &policy, NOW, Deadline::none(), Arc::new(NoneInstalled)).unwrap();
+    let slugs = ["acme/holding".to_string(), "acme/other".to_string()];
+    let addresses = [("origin", "https://github.com/acme/holding.git"), ("upstream", "https://github.com//Acme/holding"), ("origin", "git@github.com-work:acme/holding.git"), ("origin", "ssh://git@ssh.github.com:443/acme/holding/")];
+    for (remote, address) in addresses {
+        git(&two.sandbox, &two.holding, &["remote", "add", remote, address]);
+        let depths = policy.bytes().clone_depths(&slugs, policy.options().remote_clone_depth, session.git());
+        assert_eq!((depths["acme/holding"], depths["acme/other"]), (50, 1), "{address}");
+        git(&two.sandbox, &two.holding, &["remote", "remove", remote]);
+    }
+}
+
+#[test]
+fn a_bare_repository_that_lies_in_the_one_holding_the_config_is_judged_without_it() {
+    let two = TwoRepositories::new("scan-config-around-a-bare");
+    git(&two.sandbox, &two.holding, &["init", "-q", "--bare", "pkg.git"]);
+    fs::copy(two.holding.join("dist/index.js"), two.holding.join("pkg.git/index.js")).unwrap();
+    let done = two.saw(&two.holding, &["scan", "pkg.git/index.js"]);
+    assert_eq!(done.code, Some(1), "{}", done.said());
+    assert_said(&done, 1);
 }
 
 #[test]

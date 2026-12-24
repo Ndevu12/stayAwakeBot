@@ -35,6 +35,11 @@ impl SawsOwn {
         })
     }
 
+    /// List the folder of each repository that holds the config, and of its other worktrees.
+    pub(super) fn folders_holding(&self, git: &Git) -> Vec<PathBuf> {
+        self.recorded.folders_holding(git)
+    }
+
     fn for_repository(&self, judged: JudgedRepository<'_>, git: &Git) -> Option<&(Policy, MatcherSet)> {
         self.recorded.held_by(judged, git)?;
         let built = self.built.get_or_init(|| {

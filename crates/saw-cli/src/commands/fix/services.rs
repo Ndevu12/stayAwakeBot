@@ -17,7 +17,7 @@ use saw_platform::sandbox::scratch::Scratch;
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
-use saw_engine::planner::{TargetKind, bare_run_targets, no_repository_in};
+use saw_engine::planner::{TargetKind, no_repository_in};
 use saw_engine::scan::LocalRun;
 use saw_git::origin::origin_slug;
 use saw_platform::network::{NetworkError, Request, Response};
@@ -293,7 +293,7 @@ impl FixServices for LocalFix<'_, '_> {
     }
 
     fn bare_run_targets(&self) -> Vec<SurrogateText> {
-        bare_run_targets(&self.configured, &self.run.home)
+        self.run.bare_run_targets(&self.configured)
     }
 
     fn enclosing_repo_root(&self) -> PathBuf {

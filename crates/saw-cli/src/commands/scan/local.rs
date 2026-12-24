@@ -4,7 +4,7 @@
 use std::io::{self, Write};
 use std::panic::resume_unwind;
 
-use saw_engine::planner::{PlannedTarget, bare_run_targets};
+use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{Policy, signature_words};
 use saw_engine::scan::{ScanSession, deadline_before_targets};
 use saw_model::scan_report::{ScanReport, ScanResult};
@@ -71,7 +71,7 @@ fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &
                 return Ok(Scanned::Stopped(REFUSED));
             }
         };
-        patterns = bare_run_targets(configured, &home);
+        patterns = run.bare_run_targets(configured);
         if configured.is_empty() {
             writeln!(err, "No target named: scanning your home folder. `saw scan .` scans only the folder you are in.")?;
         }
