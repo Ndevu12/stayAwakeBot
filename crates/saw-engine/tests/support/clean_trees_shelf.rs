@@ -157,6 +157,7 @@ fn finding(confidence: Confidence) -> Finding {
         went_in: None,
         pre_existing: None,
         matched_text: None,
+        test: false,
         only_in_git: false,
     }
 }
