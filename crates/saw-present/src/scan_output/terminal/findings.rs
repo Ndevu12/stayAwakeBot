@@ -9,6 +9,7 @@ use saw_utils::safe_text::plain;
 
 use super::TerminalLayout;
 use crate::scan_output::allowlist::{accepted_lines, heading};
+use crate::scan_output::base::beside_the_base;
 use crate::scan_output::branches::{carried_by, discard_command};
 use crate::scan_output::evidence::shown_evidence;
 use crate::scan_output::location::location;
@@ -109,9 +110,9 @@ fn evidence_of(finding: &Finding) -> Option<String> {
     Some(shown_evidence(evidence, finding.composed_evidence))
 }
 
-/// Write the fix and the details lines a finding carries.
+/// Write the base, the fix and the details lines a finding carries.
 fn follow_ons(finding: &Finding) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out: Vec<String> = beside_the_base(finding).map(|standing| format!("        {standing}")).into_iter().collect();
     if let Some(advice) = finding.fix_advice.as_ref().filter(|advice| !advice.view().is_empty()) {
         out.push(format!("        {DETAIL} fix: {}", plain(advice, FIELD_LIMIT)));
     }

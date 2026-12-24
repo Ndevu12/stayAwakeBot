@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use saw_domains::host::mechanism::git_hooks::{hook_install_record, recorded_hook_install};
 use saw_engine::policy::{PolicyRequest, Switches, resolve};
-use saw_engine::scan::ScanSession;
+use saw_engine::scan::{BaseName, ScanSession};
 use saw_platform::deadline::Deadline;
 use saw_platform::env::Environment;
 use saw_platform::network::Fetch;
@@ -28,7 +28,7 @@ use super::database_gate::database_usable;
 use super::delivery::files_asked;
 use super::local::scan_in;
 use super::progress::RunProgress;
-use super::remote::{NO_REMOTE_HISTORY, remote_asked};
+use super::remote::{NO_REMOTE_BASE, NO_REMOTE_HISTORY, remote_asked};
 use crate::arguments::{Parsed, Value};
 
 pub(super) const INFECTED: u8 = 1;
@@ -85,6 +85,18 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream
         writeln!(err, "{NO_REMOTE_HISTORY}")?;
         return Ok(REFUSED);
     }
+    if remote_asked(parsed) && parsed.text("base").is_some() {
+        writeln!(err, "{NO_REMOTE_BASE}")?;
+        return Ok(REFUSED);
+    }
+    let base = match parsed.text("base").map(|name| BaseName::whole(name).ok_or(name)) {
+        None => None,
+        Some(Ok(base)) => Some(base),
+        Some(Err(short)) => {
+            writeln!(err, "error: --base takes a whole name, such as refs/remotes/origin/main, or a whole commit id. A short name can mean a branch or a tag that the change made: {}", plain(&short.into(), PLAIN_LIMIT))?;
+            return Ok(REFUSED);
+        }
+    };
     let working_folder = std::env::current_dir()?;
     let installed_with = recorded_hook_install(&hook_install_record(needs.environment)).and_then(|install| install.config).map(PathBuf::from);
     let resolution = resolve(&PolicyRequest {
@@ -119,7 +131,7 @@ fn scanned(parsed: &Parsed, needs: &ScanRun, events: &ProgressEvents<'_>, stream
         colour: supports_color(needs.environment, needs.error_is_terminal),
         environment: needs.environment,
     };
-    let scanned = scan_in(parsed, needs, &session, &policy, &files, &progress, (out, &mut *err));
+    let scanned = scan_in(parsed, needs, &session, &policy, base.as_ref(), &files, &progress, (out, &mut *err));
     for reason in session.release() {
         writeln!(err, "saw: left behind {}", plain(&SurrogateText::from(reason.as_str()), PLAIN_LIMIT))?;
     }
