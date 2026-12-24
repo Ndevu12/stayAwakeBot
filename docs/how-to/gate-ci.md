@@ -50,6 +50,18 @@ docker run --rm -v "$PWD:/repo:ro" ghcr.io/ndevu12/stayawakebot saw scan /repo
 The last line of the report is the verdict. Upload findings to code scanning with `--sarif`, and
 pass `--require-db` when the job must not lose advisory coverage silently.
 
+### Stop only what a pull request brings
+
+A payload that is already in your default branch makes every later pull request fail, even one that
+did not bring it. `--base` says which findings the change brings:
+
+```bash
+saw scan . --base refs/remotes/origin/main --json > report.json
+```
+
+A finding with `"pre_existing": false` is brought by the change. Fail the check for a result with an
+`error`, or with no `commit` in `base`, too. The verdict stays that of the whole repository. See [what a change brings](../reference/cli/scan.md#what-a-change-brings).
+
 ## Prove the gate is enforced
 
 A gate that neither branch protection nor a ruleset **requires** is decoration. `saw guard check` checks the

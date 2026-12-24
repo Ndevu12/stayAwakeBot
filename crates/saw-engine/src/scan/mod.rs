@@ -2,7 +2,9 @@
 //! that answer about a target of its shape, judges what they find, and adds what the target owes
 //! the operator.
 
+mod against_base;
 mod batches;
+mod commit_copy;
 mod commit_payloads;
 mod committed_files;
 mod concurrent;
@@ -34,6 +36,7 @@ use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+pub use against_base::{BaseName, compare_with_base};
 pub use batches::{PATHS_PER_BATCH, batches};
 pub use content_confirms::{ContentVerdict, WrittenAs};
 pub use disclosures::{anchored_segments, not_read_from_git, notes_for, read_from_git, unsure_reason};
