@@ -29,6 +29,32 @@ fn mode_of(path: &std::path::Path) -> u32 {
 }
 
 #[test]
+fn a_tree_deeper_than_a_whole_path_can_name_is_removed() {
+    let sandbox = Isolated::new("deep").unwrap();
+    let base = sandbox.folder("deep").unwrap();
+    let part = "d".repeat(200);
+    let steps = format!("cd \"$1\" && for step in $(seq 25); do mkdir {part} && cd {part} || exit 1; done && echo x > x.js");
+    assert!(std::process::Command::new("/bin/sh").args(["-c", &steps, "sh"]).arg(&base).status().unwrap().success());
+    assert_eq!(remove_tree(&base.join(&part)), "");
+    assert!(!base.join(&part).exists());
+}
+
+#[test]
+fn an_area_whose_removal_fails_is_held_for_the_runs_own_release() {
+    let sandbox = Isolated::new("held-on-failure").unwrap();
+    let run = sandbox.sandbox().scratch();
+    let area = run.new_dir("the files of a commit", None).unwrap();
+    let above = area.parent().unwrap().to_path_buf();
+    fs::set_permissions(&above, fs::Permissions::from_mode(0o555)).unwrap();
+    let why = run.release_path(&area);
+    fs::set_permissions(&above, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(!why.is_empty() && area.exists());
+    assert!(run.held().iter().any(|(path, _)| *path == area));
+    assert!(run.release().is_empty());
+    assert!(!area.exists());
+}
+
+#[test]
 fn a_removal_that_fails_leaves_the_folder_above_as_it_was() {
     let sandbox = Isolated::new("folder-above").unwrap();
     let above = sandbox.folder("temporary").unwrap();

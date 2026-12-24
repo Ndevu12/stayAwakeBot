@@ -126,6 +126,9 @@ reader, not the mechanism or the weakness it closed.
   command that removes the package.
 - `saw scan` on the Rust build leaves the `.git` folder of a sparse checkout with a staged file as it found it, where
   it added objects there.
+- `saw scan --base` and the other commands that work in folders of their own on the Rust build remove those folders
+  when a repository holds a very long path, where they stayed in the temporary folder, and name any of them still there
+  when the run ends.
 - On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles,
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
