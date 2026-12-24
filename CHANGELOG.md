@@ -101,6 +101,8 @@ reader, not the mechanism or the weakness it closed.
 - The guidance saw gives AI agents, in `AGENTS.md` and through `saw mcp`, now tells them to keep a
   merge commit to the merge and its conflict resolution, and to make any other change in its own
   commit after it, so their merges are not reported as forged.
+- On the Rust build, saw refuses a config you name with `-c` that holds a key it does not know, such as a misspelled or misplaced
+  one, and names the key and where it belongs. The hooks name such a key in the config you installed them with, and use the rest.
 
 ### Removed
 - The `stayawake-health-check` uptime monitor is no longer installed, and the scheduled workflow
@@ -130,6 +132,9 @@ reader, not the mechanism or the weakness it closed.
 - On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the
   hook does not scan the same commit again. After a checkout, merge or rebase it scans every file git wrote,
   in a folder your `exclude_dirs` setting leaves out too.
+- `saw scan` lists the findings your allowlist accepts, apart from the others and out of the verdict, and
+  names the entries that matched nothing. An entry can give a `reason`, which the report shows. `--json`
+  holds them as `accepted` and `unused_allowlist_rules`.
 - The container image holds git and curl, so `saw db update` works in it and `saw scan` reads a repository you mount to the
   end and gives a verdict.
 - Where git is not installed, saw says so.
@@ -181,8 +186,9 @@ reader, not the mechanism or the weakness it closed.
   your checkout, and does not call the checkout clean while a committed payload can be read through one. It names a
   payload it removes because a link led to it, and takes out a broken link you chose to remove.
 - When two names in your repository differ only in letter case, as `Guide.md` and `guide.md` do, and your disk takes them
-  for one, the Rust build checks both files and names the one your folder does not show. `saw fix` changes only the files it
-  names, and takes a payload out under its own name.
+  for one, the Rust build checks both files and names the one your folder does not show, also when you name one folder or one
+  file, and in a submodule or another repository inside yours. `saw fix` changes only the files it names, and takes a payload
+  out under its own name. When git cannot read the list of your files, `saw scan` says so there and checks those of your last commit.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix` on the Rust build prepares its fix on your default branch when that branch's name holds a slash, such as
   `release/2.0`, and when you run it in a linked worktree.
@@ -239,6 +245,9 @@ reader, not the mechanism or the weakness it closed.
   uncommitted work to. A merge in progress is saved with its changes to those files.
 - A scan of several repositories on the Rust build lists one that holds only files an earlier cleanup left as `RESIDUE`, no
   longer as `clean`.
+- `saw scan` names each manifest that gives no exact version for a dependency, with its path, also beside one with a
+  lockfile, and a `requirements.txt` with a range. It said nothing before once another project could be read.
+- `saw scan` checks the packages of a `requirements.txt` that lists hashes, as `pip-compile --generate-hashes` writes it.
 - On the Rust build, `saw scan` names a lockfile that cannot be read, such as one with a merge conflict left in it, and tells you
   to create it again. It no longer asks you to commit a lockfile that is already there.
 - On the Rust build, git run through saw's stand-in starts in exactly the folder saw checked and finds

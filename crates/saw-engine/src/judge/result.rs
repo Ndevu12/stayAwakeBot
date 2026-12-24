@@ -19,6 +19,7 @@ impl From<&Judgement> for ScanResult {
             findings: judgement.findings.clone(),
             error: judgement.error(),
             advisories: judgement.advisories.clone(),
+            accepted: judgement.accepted.clone(),
             notes: judgement.notes.clone(),
             informational: judgement.informational.clone(),
             stored_payload: judgement.stored_payload.clone(),

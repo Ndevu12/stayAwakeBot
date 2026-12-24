@@ -9,6 +9,7 @@ use saw_utils::data_value::Value;
 use saw_utils::yaml;
 
 use super::allowlist_shape::{ALLOWLIST_SHAPE, applicable};
+use super::config_keys::unknown_keys;
 use super::policy_bytes::FileBytes;
 
 const CONFIG_IN_A_FOLDER: &str = "config/security.yml";
@@ -17,6 +18,15 @@ const CONFIG_IN_A_FOLDER: &str = "config/security.yml";
 pub(super) struct ConfigRead {
     pub(super) path: Option<PathBuf>,
     pub(super) contents: Option<Value>,
+}
+
+/// What becomes of a config with keys saw does not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum UnknownKeys {
+    /// The run does not start.
+    Refused,
+    /// The rest of the config is in effect, with a notice.
+    Told,
 }
 
 /// Choose the config a run reads and read its bytes, each notice added to a list: None inside for
@@ -46,6 +56,23 @@ pub(super) fn chosen_config(named: Option<&Path>, installed_with: Option<&Path>,
         return None;
     };
     Some(Some(FileBytes { named: path.to_path_buf(), path: found, bytes }))
+}
+
+/// Tell of each key of a config that saw does not know, or None for a refusal. A config that cannot be read passes.
+pub(super) fn keys_known(config: Option<&FileBytes>, unknown: UnknownKeys, notices: &mut Vec<String>) -> Option<()> {
+    let read = config.and_then(|config| Some((config, contents_of(&config.bytes)??)));
+    let Some((config, said)) = read.and_then(|(config, contents)| Some((config, unknown_keys(&contents)?))) else { return Some(()) };
+    let named = config.named.display();
+    match unknown {
+        UnknownKeys::Refused => {
+            notices.push(format!("error: config '{named}' {said}, or pass another with --config <path>."));
+            None
+        }
+        UnknownKeys::Told => {
+            notices.push(format!("warning: config '{named}' {said}. Until then, saw leaves that part out."));
+            Some(())
+        }
+    }
 }
 
 /// Read the contents of the config a run chose from its bytes, each notice added to a list, or None

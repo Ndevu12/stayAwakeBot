@@ -16,6 +16,10 @@ saw uses the config you name with `-c`, or the one you installed its hooks with
 (`saw hook install -c`). Keep the installed one outside the repositories it judges: a repository that
 holds it is judged with saw's own settings, and saw says so.
 
+saw refuses a config you name with `-c` when it holds a key saw does not know, such as a misspelled one or
+one in the wrong place, and names the key. If the config you installed the hooks with holds one, the hooks
+name it at every check and use the rest of the config.
+
 Every `settings` key is optional, and the CLI equivalent wins when both are given:
 
 | Key | Default | Effect |
@@ -75,8 +79,22 @@ allowlist:
 An entry gives either `path_glob` or `commit`, never both. saw refuses a config whose allowlist
 breaks either rule.
 
+An entry may give a `reason`, any words of yours, which the report shows beside what the entry
+accepts:
+
+```yaml
+allowlist:
+  - signature: evil-merge
+    commit: "0123456789abcdef0123456789abcdef01234567"
+    reason: "Conflict resolved by hand, reviewed on 2 March"
+```
+
 An entry with any other key, such as a misspelled `commit`, accepts nothing, and the report names
 the key to correct.
+
+An accepted finding stays in the report, in a list of its own, and does not count in the verdict. A
+scan of a whole folder or repository also names the entries that matched nothing there. See
+[`saw scan`](cli/scan.md).
 
 The allowlist is yours, not the scanned repository's — see [trust
 model](../explanation/trust-model.md).

@@ -31,6 +31,10 @@ impl Resolver for PubResolver {
         &["pubspec.yaml"]
     }
 
+    fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
+        base == "pubspec.lock"
+    }
+
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| (base == "pubspec.lock").then_some(pubspec_lock_packages as LockfileReader))
     }
