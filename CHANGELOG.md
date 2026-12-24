@@ -114,6 +114,7 @@ reader, not the mechanism or the weakness it closed.
 ### Fixed
 - `saw fix` names a suspicious finding that only your checkout has, in a file you have not committed or in a
   submodule, and no longer calls the repository or your checkout clean.
+- On the Rust build, a checkout or pull whose scan runs out of time warns you once, after one wait. You waited and were warned twice.
 - `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
   repositories, where it said clean without reading them. A run with no folder named still scans every repository under
   your home folder.
