@@ -26,7 +26,7 @@ use saw_platform::sandbox::scratch::Scratch;
 use crate::examiner::folder::{Folder, GapsMark};
 use crate::examiner::history_notes::HistoryNotes;
 use crate::examiner::stored_tree::StoredTree;
-use crate::planner::{HeldApart, LedElsewhere, SettingsOf};
+use crate::planner::{HeldApart, SettingsOf};
 use crate::policy::ScanOptions;
 
 pub use held_in_git::HeldInGit;
@@ -65,7 +65,6 @@ pub struct LocalTarget<'a> {
     history_at: Option<RepositoryAt>,
     stands_in: Option<StandsIn>,
     held_apart: Vec<HeldApart>,
-    led_elsewhere: Vec<LedElsewhere>,
     held_in_git: OnceCell<Rc<HeldInGit<'a>>>,
     git_before_disk: bool,
 }
@@ -122,7 +121,6 @@ impl<'a> LocalTarget<'a> {
             history_at: None,
             stands_in: None,
             held_apart: Vec::new(),
-            led_elsewhere: Vec::new(),
             held_in_git: OnceCell::new(),
             git_before_disk: false,
         }
@@ -134,7 +132,7 @@ impl<'a> LocalTarget<'a> {
         let folder = if self.names_one_file || self.reads_named_files_only { self.folder.clone() } else { self.folder.unnarrowed() };
         let whole = LocalTarget::sharing(folder, &self.options, self.home.clone(), self.git, Rc::clone(&self.notes), Rc::clone(&self.set_aside));
         let held_in_git = if self.names_one_file { self.held_in_git.clone() } else { OnceCell::new() };
-        let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, held_in_git, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), led_elsewhere: self.led_elsewhere.clone(), git_before_disk: self.git_before_disk, ..whole };
+        let whole = LocalTarget { names_one_file: self.names_one_file, reads_named_files_only: self.reads_named_files_only, held_in_git, is_repo: self.is_repo, exec_surface: self.exec_surface.clone(), stored: self.stored.clone(), deadline: self.deadline, merge_scope: self.merge_scope.clone(), held_apart: self.held_apart.clone(), git_before_disk: self.git_before_disk, ..whole };
         match &self.history_at {
             Some(at) => whole.reading_history_of(at.repository.clone(), at.revision.clone(), at.settings_of.clone()),
             None => whole,

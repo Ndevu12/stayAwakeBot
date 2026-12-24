@@ -1,6 +1,6 @@
 //! The files a commit stores, in a folder of saw's, written there by git the way a checkout of the commit writes them.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
 use saw_git::working_tree::listed_entries::{Entries, index_entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
-use saw_platform::files::{StandsIn, path_of_text, path_text, walk_by_path};
+use saw_platform::files::{StandsIn, Tracked, path_of_text, path_text, walk_by_path};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
@@ -18,7 +18,7 @@ use saw_utils::git_paths::composed_path;
 
 use super::copied_links::{lead_links, restore_links};
 use crate::examiner::folder::exact_name;
-use crate::planner::{HeldApart, LedElsewhere, PlannedTarget, RepositoryRevision, SettingsOf, TargetKind};
+use crate::planner::{HeldApart, PlannedTarget, RepositoryRevision, SettingsOf, TargetKind};
 
 const ATTRIBUTES: &str = ".gitattributes";
 
@@ -59,7 +59,6 @@ pub(super) struct CommitCopy<'a> {
     folder: PathBuf,
     stands_in: StandsIn,
     held_apart: Vec<HeldApart>,
-    led_elsewhere: Vec<LedElsewhere>,
     versions: BTreeMap<SurrogateText, String>,
 }
 
@@ -92,16 +91,16 @@ impl<'a> CommitCopy<'a> {
         }
         let stands_in = StandsIn::new(repo, &folder, Arc::new(tracked)).with_submodules(stored.submodules.clone());
         let held_apart = held_apart(&folder, &stored.files);
-        Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, led_elsewhere: Vec::new(), versions: versions(&stored.files) })
+        Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, versions: versions(&stored.files) })
     }
 
     /// Lead each link where it leads in a checkout of the commit, None when one could not be written.
     fn with_links_led(self, scratch: &Scratch, stored: &Stored) -> Option<CommitCopy<'a>> {
-        let Ok(led_elsewhere) = lead_links(&self.stands_in, links_among(&stored.files)) else {
+        let Ok(stored_links) = lead_links(&self.stands_in, links_among(&stored.files)) else {
             scratch.release_path(&self.folder);
             return None;
         };
-        Some(CommitCopy { led_elsewhere, ..self })
+        Some(CommitCopy { stands_in: self.stands_in.with_stored_links(stored_links), ..self })
     }
 
     /// Give the same folder with another commit's files, None when it does not hold each of them under its own name and nothing else.
@@ -113,15 +112,15 @@ impl<'a> CommitCopy<'a> {
         let differs = |name: &&SurrogateText| self.versions.get(*name) != versions.get(*name);
         let names: BTreeSet<&SurrogateText> = self.versions.keys().chain(versions.keys()).filter(differs).collect();
         let names: Vec<Vec<u8>> = names.into_iter().map(encoded).collect::<Option<_>>()?;
-        restore_links(&self.folder, &self.led_elsewhere).ok()?;
+        restore_links(&self.folder, self.stands_in.stored_links()).ok()?;
         let written = names.is_empty() || write_files(self.git, scratch, &self.repo, &self.folder, commit, &names);
         if !written || !names_in(&self.folder).iter().eq(versions.keys()) {
             return None;
         }
         let folder = self.folder.clone();
-        let stands_in = self.stands_in.clone().with_submodules(stored.submodules.clone());
-        let led_elsewhere = lead_links(&stands_in, links_among(&stored.files)).ok()?;
-        Some(CommitCopy { git: self.git, repo: self.repo.clone(), commit: commit.to_string(), folder, stands_in, held_apart: Vec::new(), led_elsewhere, versions })
+        let stands_in = self.stands_in.clone().with_submodules(stored.submodules.clone()).with_stored_links(BTreeMap::new());
+        let stored_links = lead_links(&stands_in, links_among(&stored.files)).ok()?;
+        Some(CommitCopy { git: self.git, repo: self.repo.clone(), commit: commit.to_string(), folder, stands_in: stands_in.with_stored_links(stored_links), held_apart: Vec::new(), versions })
     }
 
     /// Give what tells one version of a file from every other: its mode and content, and the attribute files that decide how git writes it.
@@ -150,7 +149,7 @@ impl<'a> CommitCopy<'a> {
 
     /// Plan the copy in the place of a target of its repository, judged like a checkout of the commit. None when the commit has nothing where the target is.
     pub(super) fn in_place_of(&self, planned: &PlannedTarget) -> Option<PlannedTarget> {
-        let whole = PlannedTarget { root: self.folder.clone(), stands_for: Some(self.as_a_checkout()), held_apart: self.held_apart.clone(), led_elsewhere: self.led_elsewhere.clone(), also_read: Vec::new(), ..planned.clone() };
+        let whole = PlannedTarget { root: self.folder.clone(), stands_for: Some(self.as_a_checkout()), held_apart: self.held_apart.clone(), also_read: Vec::new(), ..planned.clone() };
         let one_file = planned.include_only.as_ref().filter(|_| planned.names_one_file()).and_then(|files| files.first());
         let Some(named) = planned.within.as_ref().or(one_file) else { return Some(whole) };
         let place = self.folder.join(named);
@@ -199,7 +198,7 @@ fn stored_in(git: &Git, repo: &Path, commit: &str) -> Option<Stored> {
 }
 
 /// List the files and links a repository's checkout tracks, None when git failed.
-fn tracked_files(git: &Git, repo: &Path) -> Option<HashSet<PathBuf>> {
+fn tracked_files(git: &Git, repo: &Path) -> Option<Tracked> {
     Some(index_entries(git, repo)?.iter().filter(|(_, listed)| is_a_file(listed)).filter_map(|(name, _)| path_of_text(name)).collect())
 }
 

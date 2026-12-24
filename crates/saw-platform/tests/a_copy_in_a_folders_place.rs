@@ -41,7 +41,7 @@ fn a_path_leads_where_it_leads_from_the_folder() {
             (PathBuf::from("e/../../../x"), "g", above.join("work/x"), above.join("work/x"), Way::Open),
             (PathBuf::from(".git/hooks/pre-push"), "i", folder.join(".git/hooks/pre-push"), folder.join(".git/hooks/pre-push"), Way::Open),
             (PathBuf::from("g"), "g", folder.join("g"), copy.join("g"), Way::Loops),
-            (PathBuf::from("none/../../shared"), "h", above.join("work/shared"), above.join("work/shared"), Way::Broken),
+            (PathBuf::from("none/../../shared"), "h", above.join("work/shared"), copy.join(".git/nowhere"), Way::Broken),
         ] {
             assert_eq!(leads(&target, from), (expected, on_disk, way), "{from} -> {} in {}", target.display(), given.display());
         }
@@ -55,7 +55,7 @@ fn a_file_the_checkout_does_not_track_stays_where_the_copy_leaves_room() {
     let sandbox = Isolated::new("stands-in-untracked").unwrap();
     let above = real_path(sandbox.root());
     let (folder, copy) = (above.join("repo"), above.join("copy"));
-    for (place, files) in [(&folder, ["tools/tracked", "tools/ignored", "both/ignored", "file/ignored", "led/x"]), (&copy, ["tools/own", "both/own", "file", "led/y", "z"])] {
+    for (place, files) in [(&folder, &["tools/tracked", "tools/ignored", "both/ignored", "file/ignored", "led/x", "gone/deep/tracked"]), (&copy, &["tools/own", "both/own", "file", "led/y"])] as [(&PathBuf, &[&str]); 2] {
         for file in files {
             fs::create_dir_all(place.join(file).parent().unwrap()).unwrap();
             fs::write(place.join(file), "x").unwrap();
@@ -63,7 +63,7 @@ fn a_file_the_checkout_does_not_track_stays_where_the_copy_leaves_room() {
     }
     put_link(Path::new("led"), &folder.join("way")).unwrap();
     fs::create_dir(copy.join("way")).unwrap();
-    let stands_in = StandsIn::new(&folder, &copy, Arc::new([PathBuf::from("tools/tracked")].into()));
+    let stands_in = StandsIn::new(&folder, &copy, Arc::new(["tools/tracked", "gone/deep/tracked"].map(PathBuf::from).into_iter().collect()));
     for (path, read_at) in [
         ("tools/tracked", copy.join("tools/tracked")),
         ("tools/ignored", folder.join("tools/ignored")),
@@ -71,6 +71,8 @@ fn a_file_the_checkout_does_not_track_stays_where_the_copy_leaves_room() {
         ("both/ignored", folder.join("both/ignored")),
         ("file/ignored", copy.join("file/ignored")),
         ("way/x", copy.join("way/x")),
+        ("gone", copy.join("gone")),
+        ("tools", copy.join("tools")),
         ("none", copy.join("none")),
     ] {
         assert_eq!(stands_in.on_disk(&folder.join(path)), read_at, "{path}");

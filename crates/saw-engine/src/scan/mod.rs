@@ -180,7 +180,7 @@ impl LocalScan<'_> {
             target = target.without_git_settings();
         }
         if let Some(stands_for) = &planned.stands_for {
-            target = target.reading_history_of(stands_for.repository.clone(), stands_for.revision.clone(), stands_for.settings_of.clone()).with_files_held_apart(planned.held_apart.clone()).with_links_led_elsewhere(planned.led_elsewhere.clone());
+            target = target.reading_history_of(stands_for.repository.clone(), stands_for.revision.clone(), stands_for.settings_of.clone()).with_files_held_apart(planned.held_apart.clone());
         }
         match (self.git, reading) {
             (Some(access), Reading::StoredTree | Reading::StoredTreeAndDisk) => {

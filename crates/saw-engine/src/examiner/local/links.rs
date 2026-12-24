@@ -9,7 +9,6 @@ use saw_git::exec_paths::exec_paths;
 use saw_platform::sandbox::paths::real_path;
 
 use super::LocalTarget;
-use crate::planner::LedElsewhere;
 use crate::policy::FolderReading;
 use saw_platform::files::relative_or_whole;
 
@@ -58,12 +57,11 @@ impl LocalTarget<'_> {
     /// Describe a link met on disk: the target it names, `?` when that cannot be read, and where it resolves to.
     fn on_disk(&self, link: LinkMet) -> LinkOnDisk {
         let place = self.folder.root().join(&link.path);
-        let path = path_text(&link.path);
-        let led = self.led_elsewhere.iter().find(|led| led.path == path);
+        let target = self.stands_in.as_ref().map_or_else(|| fs::read_link(&place).ok(), |stands_in| stands_in.link_target(&place));
         LinkOnDisk {
-            target: led.map_or_else(|| fs::read_link(&place).map_or_else(|_| "?".into(), |raw| path_text(&raw)), |led| led.stored.clone()),
-            resolved: led.map_or_else(|| path_text(&self.where_it_leads(&place)), |led| led.leads_to.clone()),
-            path,
+            path: path_text(&link.path),
+            target: target.map_or_else(|| "?".into(), |raw| path_text(&raw)),
+            resolved: path_text(&self.where_it_leads(&place)),
             names_folder: link.names_folder,
             name_left_out: link.left_out,
         }
@@ -72,10 +70,5 @@ impl LocalTarget<'_> {
     /// Follow every link of a path. A copy judged like a checkout is followed and named like the repository it stands for.
     pub(super) fn where_it_leads(&self, path: &Path) -> PathBuf {
         self.stands_in.as_ref().map_or_else(|| real_path(path), |stands_in| stands_in.real_path(path))
-    }
-
-    /// Read links that lead where the repository's own do, each with the target the repository stores.
-    pub fn with_links_led_elsewhere(self, led_elsewhere: Vec<LedElsewhere>) -> Self {
-        LocalTarget { led_elsewhere, ..self }
     }
 }

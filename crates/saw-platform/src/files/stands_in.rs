@@ -1,6 +1,6 @@
 //! Finds where a path leads with a copy of a folder's files at the folder's place, and where to read what lies there.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -12,6 +12,9 @@ use crate::sandbox::paths::real_path;
 /// The most links followed for one path.
 const MOST_LINKS: usize = 64;
 
+/// A place in the copy that is never there.
+const NOWHERE: &str = ".git/nowhere";
+
 /// A folder and a copy of other files that is read in its place, the way the folder would be with those files checked out there.
 /// What is in the folder stays, but for the files its checkout tracks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,8 +23,31 @@ pub struct StandsIn {
     folder_id: Option<FileId>,
     copy: PathBuf,
     as_made: PathBuf,
-    tracked: Arc<HashSet<PathBuf>>,
+    tracked: Arc<Tracked>,
     submodules: Vec<PathBuf>,
+    stored_links: BTreeMap<PathBuf, PathBuf>,
+}
+
+/// The files a folder's checkout tracks and the folders they are in, each by its path in the folder.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Tracked {
+    files: HashSet<PathBuf>,
+    folders: HashSet<PathBuf>,
+}
+
+impl FromIterator<PathBuf> for Tracked {
+    fn from_iter<I: IntoIterator<Item = PathBuf>>(files: I) -> Tracked {
+        let mut tracked = Tracked::default();
+        for file in files {
+            for above in file.ancestors().skip(1) {
+                if !tracked.folders.insert(above.to_path_buf()) {
+                    break;
+                }
+            }
+            tracked.files.insert(file);
+        }
+        tracked
+    }
 }
 
 /// Whether the system can go the way a path leads.
@@ -37,14 +63,30 @@ pub enum Way {
 
 impl StandsIn {
     /// Read a copy in the place of a folder whose checkout tracks these files.
-    pub fn new(folder: &Path, copy: &Path, tracked: Arc<HashSet<PathBuf>>) -> StandsIn {
+    pub fn new(folder: &Path, copy: &Path, tracked: Arc<Tracked>) -> StandsIn {
         let folder = real_path(folder);
-        StandsIn { folder_id: identity(&folder, Follow::Links).ok(), folder, copy: real_path(copy), as_made: copy.to_path_buf(), tracked, submodules: Vec::new() }
+        StandsIn { folder_id: identity(&folder, Follow::Links).ok(), folder, copy: real_path(copy), as_made: copy.to_path_buf(), tracked, submodules: Vec::new(), stored_links: BTreeMap::new() }
     }
 
     /// Name the places where the files of the copy have submodules.
     pub fn with_submodules(self, submodules: Vec<PathBuf>) -> StandsIn {
         StandsIn { submodules, ..self }
+    }
+
+    /// Name the links the copy holds with another target than the one stored, each with the stored one.
+    pub fn with_stored_links(self, stored_links: BTreeMap<PathBuf, PathBuf>) -> StandsIn {
+        StandsIn { stored_links, ..self }
+    }
+
+    /// List the links the copy holds with another target than the one stored.
+    pub fn stored_links(&self) -> &BTreeMap<PathBuf, PathBuf> {
+        &self.stored_links
+    }
+
+    /// Give the target of a link in the copy, the stored one when the copy holds another. None for no link.
+    pub fn link_target(&self, link: &Path) -> Option<PathBuf> {
+        let stored = [&self.as_made, &self.copy].into_iter().find_map(|above| self.stored_links.get(link.strip_prefix(above).ok()?));
+        stored.cloned().or_else(|| fs::read_link(link).ok())
     }
 
     /// Give the copy.
@@ -75,9 +117,12 @@ impl StandsIn {
         self.followed(path).0
     }
 
-    /// Follow a path as `real_path` does, and give the place to read what it leads to.
+    /// Follow a path as `real_path` does, and give the place to read what it leads to, one that is never there when the system cannot go that way.
     pub fn on_disk(&self, path: &Path) -> PathBuf {
-        self.read_at(&self.real_path(path))
+        match self.followed(path) {
+            (_, Way::Broken) => self.copy.join(NOWHERE),
+            (leads_to, Way::Open | Way::Loops) => self.read_at(&leads_to),
+        }
     }
 
     /// Follow a path as `real_path` does, and tell whether the system can go the same way.
@@ -95,7 +140,8 @@ impl StandsIn {
                 continue;
             }
             at.push(part);
-            if let Ok(target) = fs::read_link(self.read_at(&at)) {
+            let stored = at.strip_prefix(&self.folder).ok().and_then(|inside| self.stored_links.get(inside).cloned());
+            if let Some(target) = stored.or_else(|| fs::read_link(self.read_at(&at)).ok()) {
                 links += 1;
                 if links > MOST_LINKS {
                     return (at, Way::Loops);
@@ -125,18 +171,31 @@ impl StandsIn {
         }
     }
 
-    /// Tell whether something in the folder is still there with the copy's files checked out: the checkout does not track it, and the copy has nothing in its place.
+    /// Tell whether something in the folder is still there with the copy's files checked out: the copy has nothing in its place, and the checkout does not track it.
+    /// A folder of tracked files stays with what else it holds.
     fn stays(&self, inside: &Path) -> bool {
-        let is_there = |place: &Path| place.symlink_metadata().is_ok();
         let is_folder = |place: &Path| place.symlink_metadata().is_ok_and(|found| found.is_dir());
         let is_open = |above: &Path| is_folder(&self.folder.join(above)) && (is_folder(&self.copy.join(above)) || !is_there(&self.copy.join(above)));
-        !self.tracked.contains(inside) && !is_there(&self.copy.join(inside)) && is_there(&self.folder.join(inside)) && inside.ancestors().skip(1).all(is_open)
+        !is_there(&self.copy.join(inside)) && inside.ancestors().skip(1).all(is_open) && self.is_left(inside)
+    }
+
+    /// Tell whether git leaves something in the folder when it takes the files it tracks out.
+    fn is_left(&self, inside: &Path) -> bool {
+        if self.tracked.files.contains(inside) || !is_there(&self.folder.join(inside)) {
+            return false;
+        }
+        let holds_what_is_left = || fs::read_dir(self.folder.join(inside)).is_ok_and(|found| found.flatten().any(|entry| self.is_left(&inside.join(entry.file_name()))));
+        !self.tracked.folders.contains(inside) || holds_what_is_left()
     }
 
     fn is_the_folder(&self, path: &Path) -> bool {
         let is_it = |id: FileId| identity(path, Follow::Links).is_ok_and(|found| found == id);
         path == self.folder || path == self.copy || !path.starts_with(&self.folder) && self.folder_id.is_some_and(is_it)
     }
+}
+
+fn is_there(place: &Path) -> bool {
+    place.symlink_metadata().is_ok()
 }
 
 /// Put the parts of a path on a stack, its first part on top, and give the drive and root it starts from, None for a relative one.

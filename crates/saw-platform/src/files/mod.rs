@@ -52,7 +52,7 @@ pub use same_place::{same_file, same_place};
 pub use links::put_link;
 pub use spelling::{SpelledOnDisk, answers_in_other_letters};
 #[cfg(any(unix, windows))]
-pub use stands_in::{StandsIn, Way};
+pub use stands_in::{StandsIn, Tracked, Way};
 pub use top_down::{walk_folders, walk_tree};
 pub use walk::{relative_or_whole, walk, walk_by_path, LinkMet, Walk};
 pub use windows::{each_window, windows, Window};

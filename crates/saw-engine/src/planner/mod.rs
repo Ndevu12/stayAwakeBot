@@ -19,7 +19,7 @@ use crate::policy::ScanOptions;
 pub use bare_run::{bare_run_targets, no_repository_in};
 pub use discovery::Discovered;
 pub use resolve::LocalPlan;
-pub use target::{ChangesSince, HeldApart, LedElsewhere, PlannedTarget, RepositoryRevision, SettingsOf, TargetKey, TargetKind};
+pub use target::{ChangesSince, HeldApart, PlannedTarget, RepositoryRevision, SettingsOf, TargetKey, TargetKind};
 
 /// Plans the local targets of a request: asks git about folders, expands `~` to the home folder
 /// and decides what the reading of each target covers.
