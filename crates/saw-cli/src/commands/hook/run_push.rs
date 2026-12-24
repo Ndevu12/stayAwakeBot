@@ -23,7 +23,8 @@ use saw_present::push_messages::{Page, not_checked, report};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::home_shown;
 
-use super::run_event::{HookRun, folder_named, operator_policy, words_git_gave};
+use super::run_event::{HookRun, folder_named, unnamed_report, words_git_gave};
+use super::scan_policy::{HookPolicy, hook_policy};
 use crate::arguments::Parsed;
 
 /// The most characters the report shows of the repository's folder.
@@ -44,7 +45,13 @@ pub(super) fn lines_git_gave() -> io::Result<String> {
 /// moments ago, else check it and record the outcome.
 pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
-    let Some(policy) = operator_policy(parsed, needs.environment, &working_folder, err)? else { return Ok(2) };
+    let args = &words_git_gave(parsed);
+    let page = Page { colour: needs.colour, width: columns(needs.environment) };
+    let HookPolicy { policy, missing_config } = hook_policy(parsed, needs.environment, &working_folder, err)?;
+    let Some(policy) = policy else {
+        write!(err, "{}", not_checked(&page, args.first().map_or("", String::as_str), ""))?;
+        return Ok(2);
+    };
     let budget = needs.environment.hook_timeout(Some(EVENT));
     let deadline = if budget > 0.0 { Deadline::after_seconds(budget) } else { Deadline::none() };
     let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
@@ -55,7 +62,6 @@ pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>
     let fingerprint = BuildIdentity::of_this_build().and_then(|build| policy.fingerprint(&build, &AdvisoryDatabase::in_folder(&stores.advisories())));
     let root = top_level(&RepositoryQueries::new(git, None, &working_folder)).and_then(|named| folder_named(&named));
     let head = root.as_deref().and_then(|root| head_commit(&RepositoryQueries::new(git, None, root)));
-    let args = &words_git_gave(parsed);
     let operation = head.zip(git_command()).map(|(head, command)| {
         let commit_and_policy = CleanKey::of(&head, fingerprint.as_ref()).map_or_else(|| format!("{head}:"), |key| key.as_text().to_string());
         operation_key(&commit_and_policy, EVENT, args, refs_text, &command)
@@ -65,7 +71,9 @@ pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>
     if let Some(outcome) = once.and_then(|(root, operation)| outcome_already_found(&records, &stores, root, operation, now)) {
         return Ok(outcome);
     }
-    let page = Page { colour: needs.colour, width: columns(needs.environment) };
+    if let Some(config) = &missing_config {
+        write!(err, "{}", unnamed_report(needs).config_not_found(config))?;
+    }
     let checking = Checking { session: &session, policy: &policy, stores: &stores, records: &records, fingerprint: fingerprint.as_ref(), deadline };
     let status = checking.checked(&working_folder, args, refs_text, &page, err)?;
     if let Some((root, operation)) = once {
