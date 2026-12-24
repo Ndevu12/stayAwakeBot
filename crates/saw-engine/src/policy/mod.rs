@@ -13,6 +13,7 @@ mod fingerprint;
 mod github_accounts;
 mod options;
 mod policy_bytes;
+mod recorded_config;
 mod settings;
 mod words;
 
@@ -30,6 +31,7 @@ pub use fingerprint::PolicyFingerprint;
 pub use github_accounts::GithubAccounts;
 pub use options::{ScanOptions, Switches};
 pub use policy_bytes::PolicyBytes;
+pub use recorded_config::{ResolvedForFolders, resolve_for_folders};
 pub use words::signature_words;
 
 use policy_bytes::SignatureBytes;
@@ -146,9 +148,13 @@ pub fn resolve(request: &PolicyRequest) -> Resolution {
 }
 
 fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Policy> {
+    bytes_of(request, notices)?.built(notices, SignatureBytes::ReadFromDisk)
+}
+
+/// Read the config a run chose, each notice added to a list, or None for a refusal.
+fn bytes_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<PolicyBytes> {
     let config = config_file::chosen_config(request.named_config, request.installed_with, request.working_folder, request.acts_on, notices)?;
-    let bytes = PolicyBytes { working_folder: request.working_folder.to_path_buf(), switches: request.switches, config, signatures: None };
-    bytes.built(notices, SignatureBytes::ReadFromDisk)
+    Some(PolicyBytes { working_folder: request.working_folder.to_path_buf(), switches: request.switches, config, signatures: None })
 }
 
 fn unusable(config: &Option<PathBuf>, setting: &str) -> String {

@@ -46,6 +46,19 @@ impl PolicyBytes {
         self.clone().built(&mut Vec::new(), SignatureBytes::Kept)
     }
 
+    /// Name the signatures file the config names, None for a config that names none or cannot be read.
+    pub(super) fn signatures_named(&self) -> Option<PathBuf> {
+        let read = config_read(self.config.as_ref(), &mut Vec::new())?;
+        match read.contents.as_ref()?.get("settings")?.get("signatures_path").filter(Value::is_truthy)? {
+            Value::Text(named) => Some(self.beside_the_config(read.path.as_deref(), named)),
+            _ => None,
+        }
+    }
+
+    fn beside_the_config(&self, config: Option<&Path>, named: impl AsRef<Path>) -> PathBuf {
+        config.and_then(Path::parent).unwrap_or(&self.working_folder).join(named)
+    }
+
     /// Build the policy these bytes give, each notice added to a list, or None for a refusal.
     pub(super) fn built(mut self, notices: &mut Vec<String>, signature_bytes: SignatureBytes) -> Option<Policy> {
         let read = config_read(self.config.as_ref(), notices)?;
@@ -58,7 +71,7 @@ impl PolicyBytes {
         let setting = |name: &str| settings.as_ref().and_then(|settings| settings.get(name));
         let signatures_path = match setting("signatures_path").filter(Value::is_truthy) {
             None => None,
-            Some(Value::Text(path)) => Some(read.path.as_deref().and_then(Path::parent).unwrap_or(&self.working_folder).join(path)),
+            Some(Value::Text(path)) => Some(self.beside_the_config(read.path.as_deref(), path)),
             Some(_) => {
                 notices.push(unusable(&read.path, "signatures_path"));
                 return None;

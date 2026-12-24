@@ -79,7 +79,7 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
 
 fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
-    let HookPolicy { policy, missing_config } = hook_policy(parsed, needs.environment, &working_folder, err)?;
+    let HookPolicy { policy, left_out } = hook_policy(parsed, needs.environment, &working_folder, err)?;
     let Some(policy) = policy else {
         write!(err, "{}", unnamed_report(needs).did_not_finish())?;
         return Ok(2);
@@ -118,8 +118,8 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     if let Some(outcome) = operation.as_deref().and_then(|operation| outcome_already_found(&records, &stores, &root, operation, now)) {
         return Ok(outcome);
     }
-    if let Some(config) = &missing_config {
-        write!(err, "{}", unnamed_report(needs).config_not_found(config))?;
+    if let Some(left_out) = &left_out {
+        write!(err, "{}", left_out.said(&unnamed_report(needs)))?;
     }
     let status = 'judged: {
     let display = root.to_string_lossy().replace(&*session.home().to_string_lossy(), "~");

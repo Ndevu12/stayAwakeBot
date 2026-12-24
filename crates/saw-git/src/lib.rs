@@ -19,6 +19,7 @@ pub mod global_settings_writes;
 pub mod governed;
 pub mod history;
 pub mod history_tips;
+pub mod holds_a_file;
 pub mod hook_folders;
 pub mod hook_managers;
 pub mod hook_scripts;
