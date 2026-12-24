@@ -115,6 +115,8 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan` on the Rust build judges a folder-open task, Claude Code's settings and a package manifest whose names the
   repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
   the tool that opens them. `saw fix` acts on the name the repository has.
+- `saw scan` on the Rust build reports a malicious package installed in a folder whose name is `node_modules` in other
+  letter case, such as `Node_Modules/`, where it said clean.
 - On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles,
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
