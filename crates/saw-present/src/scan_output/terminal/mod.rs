@@ -11,6 +11,7 @@ use saw_ui::palette::status_colour;
 use saw_ui::{LINE, paint, rule};
 use saw_utils::safe_text::plain;
 
+use super::allowlist::unused_rules;
 use super::host_note::host_note;
 use super::notes::{coverage_notes, stored_payloads};
 use super::order::{label, report_order};
@@ -46,6 +47,7 @@ pub fn render_terminal(report: &ScanReport, words: &SignatureWords, layout: Term
     out.extend(table(&document, &ordered, layout));
     out.extend(findings::flagged(&ordered, words, layout));
     out.extend(findings::advised(&document, &ordered, words, layout));
+    out.extend(findings::accepted(&document, &ordered, words, layout));
     if document.summary.suspicious > 0 {
         out.extend([String::new(), "SUSPECT: something to review by hand; saw does not report it as malware.".to_string()]);
     }
@@ -56,6 +58,9 @@ pub fn render_terminal(report: &ScanReport, words: &SignatureWords, layout: Term
     if !stored.is_empty() {
         out.extend([String::new(), "Stored in history:".to_string()]);
         out.extend(stored.iter().map(|text| format!("  {WARNING} {}", plain_text(text, NOTE_LIMIT))));
+    }
+    if let Some(unused) = unused_rules(&document, plain) {
+        out.extend([String::new(), unused]);
     }
     let notes = coverage_notes(&document);
     if !notes.is_empty() {
@@ -74,6 +79,9 @@ fn header(document: &ScanDocument) -> String {
     );
     if s.advisories > 0 {
         header.push_str(&format!(" {META} {} advisories", s.advisories));
+    }
+    if document.accepted() > 0 {
+        header.push_str(&format!(" {META} {} accepted", document.accepted()));
     }
     header
 }

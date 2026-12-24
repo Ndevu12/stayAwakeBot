@@ -130,6 +130,9 @@ reader, not the mechanism or the weakness it closed.
 - saw has a harmless test marker, a line of text that every scan reports as an infection, for a team that rehearses its
   response. `--json` marks its finding with `"test": true`, and `saw fix` leaves it where it is. The new page
   "Rehearse your response" shows how to use it.
+- `saw scan` lists the findings your allowlist accepts, apart from the others and out of the verdict, and
+  names the entries that matched nothing. An entry can give a `reason`, which the report shows. `--json`
+  holds them as `accepted` and `unused_allowlist_rules`.
 - The container image holds git and curl, so `saw db update` works in it and `saw scan` reads a repository you mount to the
   end and gives a verdict.
 - Where git is not installed, saw says so.

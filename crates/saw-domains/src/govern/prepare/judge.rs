@@ -96,7 +96,7 @@ pub fn judge_replayed(checking: &Checking<'_>, result: &Replayed) -> Answer {
     };
     let mut document = arrived.report.to_document();
     for result in &mut document.results {
-        for item in result.findings.iter_mut().chain(result.advisories.iter_mut()) {
+        for item in result.every_finding_mut() {
             item.description = (checking.describe)(item);
         }
     }

@@ -22,7 +22,7 @@ fn finding(evidence: &str, description: &str) -> Finding {
 
 fn report(target: &str, findings: Vec<Finding>, error: Option<&str>) -> ScanReport {
     let empty: ScanResult = serde_json::from_value(serde_json::json!({"target": target, "source": "local"})).unwrap();
-    ScanReport { generated_at: "t".to_string(), results: vec![ScanResult { findings, error: error.map(str::to_string), ..empty }] }
+    ScanReport { generated_at: "t".to_string(), results: vec![ScanResult { findings, error: error.map(str::to_string), ..empty }], unused_allowlist_rules: Vec::new() }
 }
 
 fn words() -> SignatureWords {

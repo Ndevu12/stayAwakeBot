@@ -29,7 +29,7 @@ fn result(confidences: &[&str], error: Option<&str>) -> ScanResult {
 
 /// Give everything an operator reads about one result, each under the name of where it is read.
 fn read_about(result: &ScanResult) -> Vec<(&'static str, String)> {
-    let report = ScanReport { generated_at: "t".to_string(), results: vec![result.clone()] };
+    let report = ScanReport { generated_at: "t".to_string(), results: vec![result.clone()], unused_allowlist_rules: Vec::new() };
     let words = SignatureWords::default();
     let told = HOOK.told(result, &result.findings, &words).map_or_else(|| HOOK.scanned_clean(), |(_, text)| text);
     let mut read = vec![("line", finished_target_line(1, 1, result)), ("markdown", render_markdown(&report, &words)), ("hook", told)];
