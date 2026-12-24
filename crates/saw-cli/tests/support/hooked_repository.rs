@@ -7,6 +7,23 @@ use saw_platform::sandbox::Isolated;
 use super::Output;
 use super::payload_repository::{NO_COMMIT, git, repository, saw};
 
+/// The signatures the payload sample matches.
+const SAMPLE_SIGNATURES: [&str; 7] = [
+    "loader-decoder-fn",
+    "loader-fromcharcode-127",
+    "loader-global-bang",
+    "loader-require-escapes-esm",
+    "loader-require-hijack",
+    "loader-seed-var",
+    "obfuscated-source-file",
+];
+
+/// Give a config that allows the payload sample.
+pub fn allowing_the_sample() -> String {
+    let rules: Vec<String> = SAMPLE_SIGNATURES.iter().map(|id| format!("  - signature: {id}\n")).collect();
+    format!("allowlist:\n{}", rules.concat())
+}
+
 /// A repository whose hooks were installed with a config.
 pub struct Hooked {
     pub sandbox: Isolated,

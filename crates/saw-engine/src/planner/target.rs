@@ -136,6 +136,16 @@ impl PlannedTarget {
         PlannedTarget { also_read: files, ..self.clone() }
     }
 
+    /// Plan some of the files a repository tracks, where its working tree holds them and nothing there names the repository.
+    pub fn tracked_files(root: PathBuf, files: Vec<PathBuf>) -> PlannedTarget {
+        PlannedTarget { include_only: Some(files), rooted_at_a_repository: true, ..PlannedTarget::whole(root, TargetKind::Directory) }
+    }
+
+    /// Tell whether the target is some of the files a repository tracks, each named.
+    pub fn names_tracked_files(&self) -> bool {
+        self.kind == TargetKind::Directory && self.include_only.is_some()
+    }
+
     /// Plan a whole repository saw cloned.
     pub fn cloned_by_saw(root: PathBuf) -> PlannedTarget {
         PlannedTarget { cloned_by_saw: true, ..PlannedTarget::whole(root, TargetKind::Repository) }
