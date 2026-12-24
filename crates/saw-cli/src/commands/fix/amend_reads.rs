@@ -1,6 +1,7 @@
 //! How `saw fix amend` reads stored versions and committed files: through the engine's own scans,
 //! a version batch the engine leaves unscanned read as not read.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use saw_act::amend::history::{CommittedFiles, VersionScan, VersionsScanned};
@@ -8,6 +9,7 @@ use saw_act::fix::FolderScan;
 use saw_engine::policy::Policy;
 use saw_engine::scan::{HeldTogether, LocalRun, ScanSession};
 use saw_git::pushed::Introduced;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 
 /// Scans stored versions with the policy's payload matchers through the engine's session.
 pub struct EngineVersions<'a> {
@@ -35,8 +37,8 @@ impl VersionScan for EngineVersions<'_> {
         scanned
     }
 
-    fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &[Introduced]) -> HeldTogether {
-        self.session.held_together(self.policy, repo, versions, listed)
+    fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &BTreeSet<SurrogateText>, commits: &[String]) -> HeldTogether {
+        self.session.held_together(self.policy, repo, versions, listed, commits)
     }
 }
 

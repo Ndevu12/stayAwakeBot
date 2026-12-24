@@ -43,7 +43,7 @@ pub fn note_decided(objects: &GitRepo<'_>, treeish: &str, path: &SurrogateText, 
     }
 }
 
-/// Read every version the history from a boundary to some tips adds, except those `skip` leaves to another step.
+/// Read every version the history from a boundary to some tips adds, except those judged before and those `skip` leaves to another step.
 /// Gives each confirmed finding with its version.
 pub fn confirmed_versions(reading: &Reading<'_>, tips: &[String], boundary: &[String], skip: Skip<'_>, out: &mut HistoryPayloads<'_>, subject: &str, limit: Option<usize>) -> Vec<(Finding, Introduced)> {
     let commits = commits_reached(reading.git, None, reading.repo, tips, boundary);
@@ -52,6 +52,7 @@ pub fn confirmed_versions(reading: &Reading<'_>, tips: &[String], boundary: &[St
         out.unread.push(subject.to_string());
         return Vec::new();
     };
+    let read: Vec<String> = commits.iter().map(|(commit, _)| commit.clone()).collect();
     out.region.extend(commits);
     out.submodules += listed.submodules;
     match limit {
@@ -59,22 +60,21 @@ pub fn confirmed_versions(reading: &Reading<'_>, tips: &[String], boundary: &[St
         None if !listed.complete => out.unread.push(subject.to_string()),
         _ => {}
     }
-    scan_versions(reading, &listed.entries, skip, out)
+    scan_versions(reading, &listed.entries, &read, skip, out)
 }
 
-/// Scan stored versions for confirmed payloads, each also beside the file a commit holds with it, except those `skip` leaves
-/// to another step, noting in `out` what was judged, confirmed and not read. Gives each confirmed finding with its version.
-pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], skip: Skip<'_>, out: &mut HistoryPayloads<'_>) -> Vec<(Finding, Introduced)> {
-    let fresh: Vec<Introduced> = entries.iter().filter(|entry| !skip(&entry.path, &entry.oid)).cloned().collect();
-    out.judged.extend(fresh.iter().map(|entry| (entry.path.clone(), entry.oid.clone())));
+/// Scan the stored versions not judged before for confirmed payloads, and each one not confirmed beside the file one of the commits
+/// holds with it, except those `skip` leaves to another step, noting in `out` what was judged, confirmed and not read.
+pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], commits: &[String], skip: Skip<'_>, out: &mut HistoryPayloads<'_>) -> Vec<(Finding, Introduced)> {
     let mut confirmed = Vec::new();
-    if fresh.is_empty() {
-        return confirmed;
-    }
+    let to_judge: Vec<Introduced> = entries.iter().filter(|entry| !skip(&entry.path, &entry.oid) && !out.confirmed.contains(&version_of(entry))).cloned().collect();
+    let fresh: Vec<Introduced> = to_judge.iter().filter(|entry| !out.judged.contains(&version_of(entry))).cloned().collect();
+    out.judged.extend(fresh.iter().map(version_of));
     for batch in batches(&fresh) {
         keep_confirmed(&batch, reading.scan.scan(reading.repo, reading.display, &batch), out, &mut confirmed);
     }
-    let together = reading.scan.held_together(reading.repo, &fresh, entries);
+    let listed: BTreeSet<SurrogateText> = entries.iter().map(|entry| entry.path.clone()).collect();
+    let together = reading.scan.held_together(reading.repo, &to_judge, &listed, commits);
     out.unread.extend(together.unread.iter().map(every_copy));
     for pair in &together.pairs {
         let mut result = reading.scan.scan(reading.repo, reading.display, pair);
@@ -83,6 +83,10 @@ pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], skip: Skip<'
         keep_confirmed(pair, result, out, &mut confirmed);
     }
     confirmed
+}
+
+fn version_of(entry: &Introduced) -> Version {
+    (entry.path.clone(), entry.oid.clone())
 }
 
 fn is_known(known: &Finding, at: &Introduced, finding: &Finding, version: &Introduced) -> bool {
@@ -104,7 +108,7 @@ fn keep_confirmed(versions: &[Introduced], result: VersionsScanned, out: &mut Hi
             }
             Some(entry) => {
                 found_here.insert(entry.path.with_surrogates_replaced());
-                out.confirmed.insert((entry.path.clone(), entry.oid.clone()));
+                out.confirmed.insert(version_of(entry));
                 confirmed.push((finding, entry.clone()));
             }
         }

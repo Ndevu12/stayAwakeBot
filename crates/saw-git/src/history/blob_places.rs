@@ -1,19 +1,23 @@
-//! Where a blob is held: every path it was written or removed at, a commit and path holding it, and
-//! the objects some commits reach.
+//! Where a blob is held: every path it was written or removed at, a commit and path holding it, what
+//! some commits hold at some paths, and the objects some commits reach.
 
 use std::collections::{BTreeSet, VecDeque};
 
-use saw_utils::encodings::surrogate_escape::decoded;
+use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::calls::{LOG_BLOB_CHANGES_ON_EVERY_BRANCH, LOG_BLOB_CHANGES_REACHED, LOG_LATEST_BLOB_CHANGE, REV_LIST_OBJECTS_REACHED};
+use crate::calls::{CAT_FILE_BATCH_CHECK, LOG_BLOB_CHANGES_ON_EVERY_BRANCH, LOG_BLOB_CHANGES_REACHED, LOG_LATEST_BLOB_CHANGE, REV_LIST_OBJECTS_REACHED};
 use crate::history::GitRepo;
 use crate::history::reads::ObjectReads;
 use crate::merge::Unread;
+use crate::object_batch::batch_header;
 use crate::transfer::listing::revisions;
 
 /// The most commits a walk for a blob's paths reads.
 pub const MOST_BLOB_COMMITS: usize = 100_000;
+
+/// What one commit holds at each path asked, in that order.
+pub type HeldAt = Vec<Option<String>>;
 
 impl GitRepo<'_> {
     /// List every path a blob was written or removed at on every branch, with the other name of a file renamed then.
@@ -46,6 +50,21 @@ impl GitRepo<'_> {
             }
         }
         None
+    }
+
+    /// Name the file or folder each commit holds at each of the paths, by its id, None when git could not answer for every one.
+    pub fn held_at(&self, commits: &[String], paths: &[SurrogateText]) -> Option<Vec<HeldAt>> {
+        if commits.is_empty() || paths.is_empty() {
+            return Some(vec![Vec::new(); commits.len()]);
+        }
+        let named: Vec<Vec<u8>> = paths.iter().map(encoded).collect::<Option<_>>()?;
+        if named.iter().any(|path| path.contains(&b'\n')) {
+            return commits.iter().map(|commit| paths.iter().map(|path| Some(self.entry_at(commit, path)?.map(|entry| entry.oid))).collect()).collect();
+        }
+        let asked: Vec<Vec<u8>> = commits.iter().flat_map(|commit| named.iter().map(move |path| [commit.as_bytes(), b":", path].concat())).collect();
+        let answered = self.bytes_fed(CAT_FILE_BATCH_CHECK.call(), asked.join(&b'\n'))?;
+        let ids: Vec<Option<String>> = answered.strip_suffix(b"\n")?.split(|byte| *byte == b'\n').map(id_answered).collect();
+        (ids.len() == asked.len()).then(|| ids.chunks(paths.len()).map(<[_]>::to_vec).collect())
     }
 
     /// List the objects the tips reach that the excluded commits do not, None when git could not answer.
@@ -93,6 +112,11 @@ fn paths_named(oid: &str, logged: Option<Vec<u8>>) -> Result<Option<Vec<(Surroga
         }
     }
     Ok((commits.len() < MOST_BLOB_COMMITS).then_some(paths))
+}
+
+/// The object one line of a `cat-file --batch-check` answer names, None when git found none.
+fn id_answered(line: &[u8]) -> Option<String> {
+    batch_header(line).filter(|(oid, _, _)| !oid.contains(':')).map(|(oid, _, _)| oid)
 }
 
 /// The commit id a log header token names, None when the token is not one.

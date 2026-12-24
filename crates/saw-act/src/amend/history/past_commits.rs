@@ -78,7 +78,7 @@ pub fn read_other_refs(reading: &Reading<'_>, skip: Skip<'_>, out: &mut HistoryP
     let mut elsewhere = HistoryPayloads { submodules: held.submodules, cut_at: if cut { PAST_VERSIONS_READ } else { 0 }, ..HistoryPayloads::default() };
     let mut found =
         if commits.is_empty() { Vec::new() } else { confirmed_versions(reading, &commits, &tips, &left_alone, &mut elsewhere, PAST_VERSIONS, Some(PAST_VERSIONS_READ)) };
-    found.extend(scan_versions(reading, &entries[..entries.len().min(PAST_VERSIONS_READ)], &left_alone, &mut elsewhere));
+    found.extend(scan_versions(reading, &entries[..entries.len().min(PAST_VERSIONS_READ)], &[], &left_alone, &mut elsewhere));
     out.on_other_refs.extend(found.into_iter().map(|(_, entry)| entry.oid));
     out.unread.extend(elsewhere.unread);
     out.partly_read.extend(elsewhere.partly_read);

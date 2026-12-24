@@ -58,8 +58,8 @@ pub trait VersionScan {
     /// Scan the batch's versions of the repository at `repo`, its report naming it `display`.
     fn scan(&self, repo: &Path, display: &str, versions: &[Introduced]) -> VersionsScanned;
 
-    /// Pair each version with those a listed commit holds beside it, none for a scan that judges each file alone.
-    fn held_together(&self, _repo: &Path, _versions: &[Introduced], _listed: &[Introduced]) -> HeldTogether {
+    /// Pair each version with those one of the commits holds beside it, given the paths listed, none for a scan that judges each file alone.
+    fn held_together(&self, _repo: &Path, _versions: &[Introduced], _listed: &BTreeSet<SurrogateText>, _commits: &[String]) -> HeldTogether {
         HeldTogether::default()
     }
 }
