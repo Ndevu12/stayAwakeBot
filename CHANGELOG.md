@@ -122,8 +122,8 @@ reader, not the mechanism or the weakness it closed.
   repository spells in other letter case, such as `.VSCODE/tasks.json`, since a disk that ignores letter case hands them to
   the tool that opens them. `saw fix` acts on the name the repository has.
 - `saw scan` on the Rust build reports a known malicious package declared in a manifest or lockfile whose name is in
-  other letter case, such as `Package.json`, where it said clean. `saw fix` rewrites that manifest, and removes such a
-  lockfile with an infected install, under the name the repository has.
+  other letter case, such as `Package.json`, where it said clean. `saw fix` takes the package out of that manifest under
+  the name the repository has.
 - `saw scan` on the Rust build reports a malicious package installed in a folder whose name is `node_modules` in other
   letter case, such as `Node_Modules/`, where it said clean. `saw fix` then says the checkout is not clean and gives the
   command that removes the package.

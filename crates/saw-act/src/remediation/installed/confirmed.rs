@@ -4,7 +4,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use saw_detect::tool_names::is_named;
 use saw_engine::examiner::folder::Folder;
 use saw_engine::policy::ScanOptions;
 use saw_engine::policy::coverage::{Coverage, FolderReading};
@@ -137,8 +136,7 @@ pub fn lockfiles_under(root: &Path) -> Vec<PathBuf> {
         };
         let lockfile = path
             .file_name()
-            .and_then(|file| file.to_str())
-            .is_some_and(|file| LOCKFILES.iter().any(|known| is_named(file, known)));
+            .is_some_and(|file| LOCKFILES.iter().any(|known| file == *known));
         if !lockfile
             || is_link(&path)
             || !path.is_file()

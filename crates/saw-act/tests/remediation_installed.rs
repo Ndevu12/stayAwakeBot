@@ -83,18 +83,6 @@ fn a_kept_folder_inside_a_tree_stays_and_is_named() {
 }
 
 #[test]
-fn a_lockfile_in_other_capitals_goes_under_its_own_name() {
-    let sandbox = Isolated::new("installed-lockfile-capitals").unwrap();
-    let root = sandbox.folder("repo").unwrap();
-    for file in ["node_modules/evil/index.js", "Package-Lock.json", "src/app.js"] {
-        sandbox.file(&format!("repo/{file}"), b"{}").unwrap();
-    }
-    let report = remove_confirmed(&root, &[], true, &[]).unwrap();
-    assert_eq!(report.removed_lockfiles.len(), 1);
-    assert!(!root.join("Package-Lock.json").exists() && root.join("src/app.js").exists());
-}
-
-#[test]
 fn the_lockfile_stays_on_a_runner() {
     let sandbox = Isolated::new("installed-runner").unwrap();
     assert!(!lockfile_stays(sandbox.sandbox().env()));
