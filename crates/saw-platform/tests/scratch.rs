@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use saw_platform::sandbox::Isolated;
 use saw_platform::sandbox::scratch::*;
 use saw_platform::sandbox::scratch::disk_runs;
+use saw_platform::sandbox::write::hold;
 
 #[test]
 fn a_folder_that_denies_removal_is_reopened_and_removed() {
@@ -33,8 +34,11 @@ fn a_tree_deeper_than_a_whole_path_can_name_is_removed() {
     let sandbox = Isolated::new("deep").unwrap();
     let base = sandbox.folder("deep").unwrap();
     let part = "d".repeat(200);
-    let steps = format!("cd \"$1\" && for step in $(seq 25); do mkdir {part} && cd {part} || exit 1; done && echo x > x.js");
-    assert!(std::process::Command::new("/bin/sh").args(["-c", &steps, "sh"]).arg(&base).status().unwrap().success());
+    let mut deepest = hold(&base).unwrap();
+    for _ in 0..25 {
+        deepest.make_dir(part.as_ref(), 0o700).unwrap();
+        deepest = deepest.hold_child(part.as_ref()).unwrap();
+    }
     assert_eq!(remove_tree(&base.join(&part)), "");
     assert!(!base.join(&part).exists());
 }
