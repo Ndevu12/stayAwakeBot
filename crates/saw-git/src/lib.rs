@@ -87,7 +87,7 @@ pub enum GitError {
     Failed(Finished),
     /// git was not run: every git command in this repository would wait on its configuration.
     WouldWait(PathBuf),
-    /// git was not run: PATH holds no git apart from a git stand-in.
+    /// git was not run: PATH holds none, or only a git stand-in.
     NoGit,
 }
 
@@ -98,7 +98,7 @@ impl std::fmt::Display for GitError {
             GitError::NotRun(error) => write!(f, "git {error}"),
             GitError::Failed(done) => write!(f, "git exited with {:?}", done.code),
             GitError::WouldWait(repo) => write!(f, "every git command would wait on the configuration of {}", repo.display()),
-            GitError::NoGit => write!(f, "no git was found on PATH apart from a git stand-in, so saw ran no git command."),
+            GitError::NoGit => write!(f, "no git was found on PATH, so saw ran no git command. Install git, then run this again; a git stand-in does not count."),
         }
     }
 }

@@ -18,9 +18,11 @@ LABEL org.opencontainers.image.source="https://github.com/Ndevu12/stayAwakeBot" 
 
 # Debian security updates are applied at build time: the digest-pinned base lags upstream rebuilds,
 # and the release gate refuses to publish an image carrying a fixable CRITICAL or HIGH.
+# saw reads a repository through git, which the base does not hold.
 RUN set -eux; \
     apt-get update; \
     apt-get upgrade -y; \
+    apt-get install -y --no-install-recommends git; \
     rm -rf /var/lib/apt/lists/*
 
 # The scanner only ever reads code and never needs root; run as an unprivileged user, and install
@@ -60,8 +62,22 @@ RUN set -eux; \
     rm -rf "$venv_site/pip" "$venv_site"/pip-*.dist-info \
            /opt/venv/bin/pip /opt/venv/bin/pip3 /opt/venv/bin/pip3.*
 
-# Build-time proof the CLI still resolves and runs with pip gone.
-RUN saw --version
+# Build-time proof that the image scans: the CLI runs with pip gone, and saw reads a repository of
+# two commits to the end. A scan that is not complete and clean fails the build.
+RUN set -eux; \
+    saw --version; \
+    work="$(mktemp -d)"; \
+    export HOME="$work" STAYAWAKE_REPORTS_DIR="$work/reports"; \
+    git init -q -b main "$work/repository"; \
+    cd "$work/repository"; \
+    for number in 1 2; do \
+        echo "$number" > notes.txt; \
+        git add notes.txt; \
+        git -c user.name=build -c user.email=build@example.invalid commit -q -m "commit $number"; \
+    done; \
+    saw scan "$work/repository" --no-stream; \
+    cd /; \
+    rm -rf "$work"
 
 WORKDIR /repo
 
