@@ -110,6 +110,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- On the Rust build, `git config --list`, `git var -l` and the other commands that print settings, run through saw's git, no longer
+  start a pager the repository chose. Your own pager still runs, and `saw govern classify` names the pager to use.
 - On the Rust build, saw's git hooks leave out the config you named at `saw hook install` in the repository that holds it and
   in its submodules, and say so: what arrives there is judged with saw's own settings. `saw hook install` tells you when the config you name is inside
   a repository. A config kept outside, or in a repository of its own, applies everywhere else as before.
