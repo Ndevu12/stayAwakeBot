@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::holds_a_file::folder_or_its_repository_holds;
 
+use super::config_file::UnknownKeys;
 use super::policy_bytes::SignatureBytes;
 use super::{PolicyRequest, Resolution, bytes_of, resolve};
 
@@ -31,7 +32,7 @@ pub fn resolve_unless_held(request: &PolicyRequest, recorded: &Path, holds: &dyn
         return left_out(config);
     }
     let mut notices = Vec::new();
-    let bytes = bytes_of(request, &mut notices);
+    let bytes = bytes_of(request, UnknownKeys::Told, &mut notices);
     if let Some(signatures) = bytes.as_ref().and_then(|bytes| bytes.signatures_named()).filter(|file| holds(file)) {
         return left_out(signatures);
     }
