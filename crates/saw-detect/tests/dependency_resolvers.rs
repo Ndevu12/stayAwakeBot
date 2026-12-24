@@ -4,7 +4,7 @@ use std::path::Path;
 use std::collections::BTreeMap;
 
 use saw_detect::dependencies::ecosystems::canonical_ecosystem;
-use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, Resolver, normalized_pypi_name, read_whole, unaudited_ecosystems};
+use saw_detect::dependencies::resolvers::{LockfileError, NpmResolver, RESOLVERS, Resolver, normalized_pypi_name, read_whole, unaudited_manifests};
 use saw_detect::matchers::{FilePath, Target};
 use saw_detect::matchers::git_exec_surface::GitExecView;
 use saw_detect::matchers::git_history::{HistoryNote, HistoryView};
@@ -205,9 +205,70 @@ fn names_versions_and_text_are_read_as_main_reads_them() {
     assert_eq!(read_whole(&broken, &FilePath::of_text("x")), "a\u{fffd}b");
 }
 
+/// Name the manifests of a folder that give no exact version, one that was not read with a `?` after it.
+fn unaudited(files: &[(&str, &str)]) -> Vec<String> {
+    let folder = folder(files);
+    let named = |resolver: &&dyn Resolver| unaudited_manifests(&folder, &folder.files(), *resolver, &resolver.resolve(&folder).unwrap()).unwrap();
+    RESOLVERS.iter().flat_map(named).map(|manifest| if manifest.was_read { manifest.path } else { format!("{}?", manifest.path) }).collect()
+}
+
+const RANGE: &str = r#"{"name": "app", "dependencies": {"left-pad": "^1.3.0"}}"#;
+const LOCK: &str = r#"{"lockfileVersion": 3, "packages": {"node_modules/left-pad": {"version": "1.3.0"}}}"#;
+
 #[test]
-fn a_manifest_without_a_lockfile_names_its_ecosystem_once() {
-    let files = ["vendor/go.mod", "src/App.csproj", "Cargo.toml", "lib/Cargo.toml", "package.json"].map(FilePath::of_text);
-    let found = unaudited_ecosystems(&files, &["npm"], &RESOLVERS);
-    assert_eq!(found, [("nuget".to_string(), ".NET".to_string()), ("cargo".to_string(), "Rust".to_string())]);
+fn each_manifest_without_an_exact_version_is_named_beside_one_that_has_a_lockfile() {
+    assert_eq!(unaudited(&[("app/package.json", RANGE), ("web/package.json", RANGE), ("web/package-lock.json", LOCK)]), ["app/package.json"]);
+    assert_eq!(unaudited(&[("package.json", RANGE), ("packages/a/package.json", RANGE)]), ["package.json", "packages/a/package.json"]);
+}
+
+#[test]
+fn a_lockfile_above_covers_a_manifest_when_it_lists_what_the_manifest_asks_for() {
+    let other = r#"{"dependencies": {"react": "^18.0.0"}}"#;
+    let sibling = r#"{"name": "@acme/web", "dependencies": {"app": "^1.0.0", "left-pad": "~1.3.0", "@acme/tools": "workspace:*"}}"#;
+    let listed = [("package.json", "{}"), ("package-lock.json", LOCK), ("packages/app/package.json", RANGE), ("packages/web/package.json", sibling)];
+    assert!(unaudited(&listed).is_empty());
+    assert_eq!(unaudited(&[listed.as_slice(), &[("site/package.json", other)]].concat()), ["site/package.json"]);
+    assert!(unaudited(&[("package-lock.json", "{"), ("packages/app/package.json", RANGE)]).is_empty(), "the lockfile that does not parse has a note of its own");
+}
+
+#[test]
+fn a_manifest_that_asks_for_nothing_or_pins_everything_is_not_named() {
+    let pinned = r#"{"dependencies": {"left-pad": "1.3.0", "here": "file:../here"}}"#;
+    let files = [("package.json", "{}"), ("b/package.json", pinned), ("go.mod", "module x\nrequire example.test/y v1.2.0\n"), ("pyproject.toml", "[tool.ruff]\nline-length = 100\n")];
+    assert!(unaudited(&files).is_empty(), "{:?}", unaudited(&files));
+    assert_eq!(unaudited(&[("package.json", r#"{"dependencies": {"left-pad": "1.3.0", "pad": "npm:right-pad@^1"}}"#)]), ["package.json"]);
+}
+
+#[test]
+fn python_manifests_are_covered_by_the_requirements_that_pin_what_they_ask_for() {
+    let project = "[project]\nname = 'x'\ndependencies = ['Django[bcrypt] >= 2.0', 'my_lib']\n";
+    assert_eq!(unaudited(&[("requirements.txt", "django>=2.0,<2.1\n")]), ["requirements.txt"]);
+    assert_eq!(unaudited(&[("requirements.txt", "django==2.0\n"), ("pyproject.toml", project)]), ["pyproject.toml"]);
+    assert!(unaudited(&[("requirements.txt", "django==2.0\nmy-lib == 1.0\n-e .\n./here\n"), ("pyproject.toml", project), ("setup.py", "")]).is_empty());
+    assert!(unaudited(&[("uv.lock", "[[package]]\nname = 'django'\nversion = '2.0'\n"), ("pyproject.toml", project)]).is_empty());
+    let poetry = "[tool.poetry.dependencies]\npython = '^3.9'\n[tool.poetry.group.dev.dependencies]\npytest = '^8'\n";
+    assert_eq!(unaudited(&[("pyproject.toml", poetry), ("a/setup.py", "")]), ["a/setup.py?", "pyproject.toml"]);
+}
+
+#[test]
+fn a_requirement_with_its_hashes_on_the_next_lines_is_a_pin() {
+    let hashed = "jinja2==2.4.1 \\\n    --hash=sha256:aa \\\n    --hash=sha256:bb\nurllib3==1.24\\\n    --hash=sha256:cc\n";
+    let folder = folder(&[("requirements.txt", hashed)]);
+    assert_eq!(resolved(&folder), [entry("pypi", "jinja2", "2.4.1", "requirements.txt"), entry("pypi", "urllib3", "1.24", "requirements.txt")]);
+    assert!(unaudited(&[("requirements.txt", hashed)]).is_empty());
+}
+
+#[test]
+fn a_pom_is_covered_by_the_versions_the_pom_above_it_gives() {
+    let dependency = |version: &str| format!("<project><dependency><groupId>g</groupId><artifactId>a</artifactId>{version}</dependency></project>");
+    let (without, with) = (dependency(""), dependency("<version>1.0</version>"));
+    assert_eq!(unaudited(&[("a/pom.xml", &without), ("b/pom.xml", &with)]), ["a/pom.xml"]);
+    assert!(unaudited(&[("pom.xml", &with), ("a/pom.xml", &without), ("c/pom.xml", &dependency("<version>${project.version}</version>"))]).is_empty());
+}
+
+#[test]
+fn a_project_whose_manifest_is_not_read_is_marked_so_and_vendored_ones_are_left_out() {
+    let files = [("vendor/go.mod", ""), ("src/App.csproj", ""), ("packages/x/X.csproj", ""), ("Cargo.toml", ""), ("lib/Cargo.toml", ""), ("fixtures/package.json", RANGE)];
+    assert_eq!(unaudited(&files), ["Cargo.toml?", "lib/Cargo.toml?", "src/App.csproj?"]);
+    assert_eq!(unaudited(&[("Cargo.toml", ""), ("Cargo.lock", "[[package]]\nname = 'x'\nversion = '1.0.0'\n"), ("lib/Cargo.toml", "")]), Vec::<String>::new());
 }

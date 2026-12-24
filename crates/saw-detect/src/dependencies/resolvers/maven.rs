@@ -10,9 +10,12 @@ use crate::lines::split_lines;
 use crate::matchers::Target;
 
 use super::reading::{LockfileError, LockfileReader, Pinned, read_each};
-use super::{ResolveError, Resolved, Resolver};
+use super::{Declared, ResolveError, Resolved, Resolver};
 
 const GRADLE_LOCK_NAMES: [&str; 2] = ["gradle.lockfile", "buildscript-gradle.lockfile"];
+/// How a `pom.xml` writes the group and the version of its own modules.
+const OWN_PROJECT: &str = "${project.";
+const OWN_REVISION: &str = "${revision}";
 const RANGE_CHARACTERS: [char; 5] = ['[', ']', '(', ')', ','];
 
 static DEPENDENCY_BLOCK: LazyLock<Result<Pattern, PatternError>> =
@@ -37,6 +40,22 @@ impl Resolver for MavenResolver {
 
     fn manifests(&self) -> &'static [&'static str] {
         &["pom.xml", "build.gradle", "build.gradle.kts"]
+    }
+
+    fn is_lockfile(&self, folder: &str, base: &str) -> bool {
+        is_gradle_lock(&format!("{folder}/{base}"), base)
+    }
+
+    fn gives_versions_below(&self, folder: &str, base: &str) -> bool {
+        base == "pom.xml" || self.is_lockfile(folder, base)
+    }
+
+    fn declared(&self, base: &str, text: &str) -> Result<Declared, LockfileError> {
+        if base == "pom.xml" { Ok(Declared::packages(pom_dependencies(text)?.without_version)) } else { Ok(Declared::default()) }
+    }
+
+    fn how_to_give_versions(&self, base: &str) -> &'static str {
+        if base == "pom.xml" { "Give each one its version there" } else { "Commit a lockfile" }
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
@@ -77,20 +96,32 @@ fn tag_text<'b>(tag: &LazyLock<Result<Pattern, PatternError>>, block: &'b str) -
     Ok(span.map(|(start, end)| block[start..end].trim_matches(is_space)).filter(|text| !text.is_empty()))
 }
 
+/// The dependencies a `pom.xml` names.
+#[derive(Default)]
+struct PomDependencies {
+    pinned: Vec<Pinned>,
+    without_version: Vec<SurrogateText>,
+}
+
 /// Read each dependency of a `pom.xml` that names a literal version, not a property or a range.
-/// Takes its text. Returns the artifacts, or why a search stopped.
 fn pom_artifacts(text: &str) -> Result<Vec<Pinned>, LockfileError> {
+    Ok(pom_dependencies(text)?.pinned)
+}
+
+/// Read a `pom.xml`'s dependencies, those with a literal version and those without, its own modules left out.
+fn pom_dependencies(text: &str) -> Result<PomDependencies, LockfileError> {
     let pattern = DEPENDENCY_BLOCK.as_ref().map_err(Clone::clone)?;
-    let mut pinned = Vec::new();
-    for found in pattern.find_all(text)? {
-        let block = found.group(1).unwrap_or_default();
+    let mut found = PomDependencies::default();
+    for block in pattern.find_all(text)? {
+        let block = block.group(1).unwrap_or_default();
         let (group, artifact, version) = (tag_text(&GROUP_TAG, block)?, tag_text(&ARTIFACT_TAG, block)?, tag_text(&VERSION_TAG, block)?);
-        if let (Some(group), Some(artifact), Some(version)) = (group, artifact, version)
-            && !version.contains("${")
-            && !version.contains(RANGE_CHARACTERS)
-        {
-            pinned.push((SurrogateText::Text(format!("{group}:{artifact}")), SurrogateText::Text(version.to_string())));
+        let (Some(group), Some(artifact)) = (group, artifact) else { continue };
+        let name = SurrogateText::Text(format!("{group}:{artifact}"));
+        match version {
+            Some(version) if !version.contains("${") && !version.contains(RANGE_CHARACTERS) => found.pinned.push((name, SurrogateText::Text(version.to_string()))),
+            version if group.starts_with(OWN_PROJECT) || version.is_some_and(|version| version.starts_with(OWN_PROJECT) || version == OWN_REVISION) => {}
+            _ => found.without_version.push(name),
         }
     }
-    Ok(pinned)
+    Ok(found)
 }

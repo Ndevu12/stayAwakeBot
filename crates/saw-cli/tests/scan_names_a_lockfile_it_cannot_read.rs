@@ -5,26 +5,14 @@ mod support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use serde_json::Value;
 
 use saw_platform::sandbox::Isolated;
 
+use support::advisory_shelf::advisory_database;
 use support::payload_repository::{repository, saw};
 
 const LISTED: &str = r#"{"lockfileVersion": 3, "packages": {"node_modules/left-pad": {"version": "1.3.0"}}}"#;
-
-/// Keep an advisory database with one known-bad npm package where saw reads it.
-fn advisory_database(sandbox: &Isolated) {
-    let folder = sandbox.sandbox().stores().advisories();
-    let record = r#"{"id": "MAL-1", "malicious": true, "affected": [{"ecosystem": "npm", "name": "known-bad", "versions": ["1.0.0"]}]}"#;
-    let records = format!("{record}\n");
-    let digest: String = Sha256::digest(records.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect();
-    fs::create_dir_all(folder.join("records")).unwrap();
-    fs::write(folder.join("records/npm.jsonl"), records).unwrap();
-    let manifest = json!({"schema": 2, "generated_at": "2099-01-01T00:00:00+00:00", "ecosystems": {"npm": {"sha256": digest, "malicious": 1, "vulnerabilities": 0}}});
-    fs::write(folder.join("manifest.json"), manifest.to_string()).unwrap();
-}
 
 /// Make an npm project with a package installed and this lockfile.
 fn project(sandbox: &Isolated, lockfile: &str, text: &str) -> PathBuf {
