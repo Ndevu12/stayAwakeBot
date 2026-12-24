@@ -18,6 +18,7 @@ use tasks::{conceals_itself, task_findings};
 
 const PANELS_HIDDEN: [(&str, &[&str]); 2] = [("terminal.integrated.hideOnStartup", &["always", "whenempty"]), ("debug.openDebug", &["neveropen"])];
 const TASK_LIST: &str = "tasks";
+const TASKS_FILE: &str = "tasks.json";
 const ALLOW_AUTOMATIC_TASKS: &str = "task.allowAutomaticTasks";
 
 /// The signatures the matcher serves, found by their kind.
@@ -77,7 +78,7 @@ impl StructuralMatcher {
     /// that hides itself when the folder opens. Takes the target, the settings file's path and the
     /// signatures by kind. Returns the answer, or why the scan stopped.
     fn launcher_beside(&self, target: &dyn Target, path: &FilePath, by_kind: &ByKind<'_>) -> Result<bool, MatcherError> {
-        let tasks_path = path.beside("tasks.json");
+        let tasks_path = path.beside(TASKS_FILE);
         let tasks_text = target.read_text(&tasks_path).unwrap_or_default();
         let Some(task_file) = load_file(target, &tasks_path)?.filter(|data| data.as_map().is_some()) else { return Ok(false) };
         if tasks_of(&task_file).iter().any(|task| runs_when_the_folder_opens(task) && conceals_itself(task, &task_file)) {
@@ -118,6 +119,11 @@ impl Matcher for StructuralMatcher {
         true
     }
 
+    fn reads_beside(&self, path: &FilePath) -> Option<FilePath> {
+        let settings = format!("/{}", path.shown()).ends_with("/.vscode/settings.json");
+        settings.then(|| path.beside(TASKS_FILE))
+    }
+
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
         let by_kind = ByKind { signatures };
         let every = if self.all_signatures.is_empty() { signatures } else { &self.all_signatures };
@@ -126,7 +132,7 @@ impl Matcher for StructuralMatcher {
         for path in target.files() {
             let base = path.shown().rsplit('/').next().unwrap_or(path.shown()).to_string();
             let slashed = format!("/{}", path.shown());
-            if slashed.contains("/.vscode/") && (base == "tasks.json" || base == "settings.json") {
+            if slashed.contains("/.vscode/") && (base == TASKS_FILE || base == "settings.json") {
                 let text = target.read_text(&path).unwrap_or_default();
                 if let Some(data) = load_file(target, &path)?.filter(|data| data.as_map().is_some()) {
                     findings.extend(self.inspect(target, &path, &base, &data, &by_kind, &text)?);

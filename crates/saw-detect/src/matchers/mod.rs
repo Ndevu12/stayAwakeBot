@@ -143,6 +143,11 @@ pub trait Matcher {
     /// Tell whether the matcher may scan a folder in separate parts. Returns the answer.
     fn partitionable(&self) -> bool;
 
+    /// Name the file the matcher reads to judge another one, None for a file it judges alone.
+    fn reads_beside(&self, _path: &FilePath) -> Option<FilePath> {
+        None
+    }
+
     /// Scan a folder. Takes what to read and the signatures this matcher serves. Returns the
     /// findings in the order they were found, or why the scan stopped incomplete: a pattern that
     /// does not compile or ran past its step budget, or a file main's reader raises on.
