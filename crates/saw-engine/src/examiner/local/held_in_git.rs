@@ -1,7 +1,7 @@
 //! Reads the files git tracks that the disk shows under another name: from git where another file has their place, else from the disk by git's name.
 
 use std::cell::OnceCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
@@ -11,15 +11,15 @@ use saw_detect::matchers::symlink::LinkOnDisk;
 use saw_git::history::GitRepo;
 use saw_git::history::object_hash::names_blob;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
-use saw_git::working_tree::listed_entries::{Entries, index_entries};
 use saw_platform::files::{path_of_bytes, path_of_text, path_text};
 use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use super::git_listings::{GitListings, Listed};
 use super::{GitAccess, LocalTarget};
 use crate::examiner::folder::Misnamed;
-use crate::examiner::stored_tree::StoredTree;
+use crate::examiner::stored_tree::{StoredFile, StoredTree};
 use crate::planner::HeldApart;
 
 /// The most bytes read of one link git stores, and of all of them.
@@ -38,6 +38,7 @@ pub struct HeldInGit<'a> {
     behind_the_disk: Vec<FilePath>,
     respelled: Vec<(FilePath, FilePath)>,
     unread: Vec<FilePath>,
+    unlisted: Vec<PathBuf>,
     on_disk_too: Vec<(FilePath, FilePath)>,
     told_by_the_disk: Vec<(FilePath, FilePath)>,
 }
@@ -78,6 +79,11 @@ impl<'a> HeldInGit<'a> {
         &self.unread
     }
 
+    /// Name each repository whose index git could not read, on a disk that may take two names for one, by its place in the folder.
+    pub fn unlisted(&self) -> &[PathBuf] {
+        &self.unlisted
+    }
+
     /// Name the links git holds in such a place.
     pub fn links(&self) -> impl Iterator<Item = &FilePath> {
         self.links.iter().map(|(name, _)| name)
@@ -106,11 +112,11 @@ impl<'a> LocalTarget<'a> {
         LocalTarget { held_in_git: OnceCell::from(Rc::default()), ..self }
     }
 
-    /// Give the files git tracks whose place on disk another file has: none for a target that names one file, is no
-    /// repository, reads what a commit holds, or asks git nothing.
+    /// Give the files git tracks whose place on disk another file has: none for a target outside a repository, or one that
+    /// reads what a commit holds or asks git nothing.
     pub fn held_in_git(&self) -> &HeldInGit<'a> {
         self.held_in_git.get_or_init(|| Rc::new(match self.git {
-            Some(access) if self.is_repo && !self.names_one_file && self.stored.is_none() => self.find_held_in_git(access),
+            Some(access) if self.stored.is_none() => self.find_held_in_git(access),
             _ => HeldInGit::default(),
         }))
     }
@@ -133,14 +139,16 @@ impl<'a> LocalTarget<'a> {
     fn find_held_in_git(&self, access: GitAccess<'a>) -> HeldInGit<'a> {
         let root = self.repository();
         let copy = self.history_at.is_some();
-        let Misnamed { hidden, shared, respelled } = if copy { Misnamed::default() } else { self.folder.misnamed() };
+        let mut listings = if copy { GitListings::default() } else { self.git_listings(access) };
+        let Misnamed { hidden, shared, respelled } = self.folder.misnamed(&listings.tracked(), self.names_one_file);
         let hidden: Vec<(FilePath, Option<FilePath>)> = if copy { self.names_held_apart().into_iter().map(|name| (name, None)).collect() } else { hidden.into_iter().map(|(name, instead)| (name, Some(instead))).collect() };
-        let mut held = HeldInGit { respelled, ..HeldInGit::default() };
+        let mut held = HeldInGit { respelled, unlisted: std::mem::take(&mut listings.unlisted), ..HeldInGit::default() };
         if hidden.is_empty() && shared.is_empty() {
             return held;
         }
-        let entries: Option<Entries> = if copy { Some(self.held_apart.iter().map(HeldApart::entry).collect()) } else { index_entries(access.git, root) };
-        let stages = |name: &FilePath| entries.as_ref().and_then(|entries| entries.get(name.exact())).map(Vec::as_slice);
+        let entries = if copy { self.entries_held_apart() } else { listings.entries(access) };
+        let stages = |name: &FilePath| entries.get(name.exact()).map(|listed| listed.stages.as_slice());
+        let stored = |name: &FilePath, object: &str| StoredFile { name: name.clone(), object: object.to_string(), repository: entries.get(name.exact()).map_or(root, |listed| &listed.repository).to_path_buf() };
         let (mut files, mut links) = (Vec::new(), Vec::new());
         for (name, instead) in hidden {
             if let (Some(listed), Some([(mode, object)])) = (&instead, stages(&name)) && self.folder.path_of(&name).is_some_and(|place| holds_blob(&place, mode, object)) {
@@ -149,10 +157,10 @@ impl<'a> LocalTarget<'a> {
             }
             match stages(&name) {
                 Some([(mode, _)]) if mode == GITLINK_MODE => continue,
-                Some([(mode, object)]) if mode == SYMLINK_MODE => links.push((name.clone(), object.clone())),
+                Some([(mode, object)]) if mode == SYMLINK_MODE => links.push(stored(&name, object)),
                 Some([(_, object)]) => {
                     held.readable.insert(name.clone());
-                    files.push((name.clone(), object.clone()));
+                    files.push(stored(&name, object));
                 }
                 _ => held.unread.push(name.clone()),
             }
@@ -162,17 +170,19 @@ impl<'a> LocalTarget<'a> {
         for name in shared {
             match stages(&name) {
                 Some([(mode, object)]) if mode == GITLINK_MODE || self.folder.path_of(&name).is_some_and(|place| holds_blob(&place, mode, object)) => {}
-                Some([(mode, object)]) if mode == SYMLINK_MODE => links.push((name, object.clone())),
+                Some([(mode, object)]) if mode == SYMLINK_MODE => links.push(stored(&name, object)),
                 Some([(_, object)]) => {
-                    files.push((name.clone(), object.clone()));
+                    files.push(stored(&name, object));
                     held.behind_the_disk.push(name);
                 }
                 _ => held.unread.push(name),
             }
         }
-        let wanted: Vec<String> = links.iter().map(|(_, object)| object.clone()).collect();
-        let targets = if wanted.is_empty() { Default::default() } else { GitRepo::new(root, access.git, access.pass).read_blobs(&wanted, LONGEST_LINK, MOST_LINK_BYTES) };
-        for (name, object) in links {
+        let mut wanted: BTreeMap<&Path, Vec<String>> = BTreeMap::new();
+        links.iter().for_each(|link| wanted.entry(&link.repository).or_default().push(link.object.clone()));
+        let read = |(repository, objects): (&Path, Vec<String>)| GitRepo::new(repository, access.git, access.pass).read_blobs(&objects, LONGEST_LINK, MOST_LINK_BYTES);
+        let targets: BTreeMap<String, Vec<u8>> = wanted.into_iter().flat_map(read).collect();
+        for StoredFile { name, object, .. } in links {
             match targets.get(&object) {
                 Some(target) => held.links.push((name, target.clone())),
                 None => held.unread.push(name),
@@ -180,6 +190,12 @@ impl<'a> LocalTarget<'a> {
         }
         held.tree = Some(StoredTree::of_files(root, access.git, access.pass, files, &self.options));
         held
+    }
+
+    /// Give the entries of the files the copy could not hold.
+    fn entries_held_apart(&self) -> HashMap<SurrogateText, Listed> {
+        let listed = |stages| Listed { repository: self.repository().to_path_buf(), stages };
+        self.held_apart.iter().map(HeldApart::entry).map(|(name, stages)| (name, listed(stages))).collect()
     }
 
     /// Name the files the copy could not hold and this reading covers.

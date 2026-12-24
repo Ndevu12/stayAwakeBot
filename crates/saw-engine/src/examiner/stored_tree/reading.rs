@@ -140,7 +140,7 @@ impl StoredTree<'_> {
         if let Some(kept) = self.read_at_once().get(&oid) {
             return Some(Opened::Kept(io::Cursor::new(kept.clone())));
         }
-        let started = stream_blob(self.git, self.pass, &self.root, &oid).ok();
+        let started = stream_blob(self.git, self.pass, self.repository_of(name), &oid).ok();
         if started.is_none() {
             gaps.record_unread(unread(name));
         }
