@@ -1,0 +1,5 @@
+# The repository's own checks. Exact pins, CI-only: nothing here is installed with saw.
+#
+# PyYAML is the loader main's saw read YAML with; tests/test_rust_yaml.py holds the Rust reader to it,
+# and .github/scripts/short_links.py reads docs/short-links.yml with it.
+PyYAML==6.0.5

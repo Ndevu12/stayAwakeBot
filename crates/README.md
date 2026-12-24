@@ -18,8 +18,7 @@ branches, the merges) are in the `rust-rebuild` skill. This page covers the work
 | 7 | `saw-cli` | The programs: `saw` (with `saw mcp`) and the git stand-in `saw-git-standin` |
 
 A crate depends only on crates of a lower layer. `layers.toml` is the source; a new crate is placed
-there before it is used. The editor session crate under `src/stayawake/bots/mcp/session` still
-builds on its own until the rebuild promotes it.
+there before it is used.
 
 ## The one engine
 

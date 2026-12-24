@@ -8,7 +8,7 @@ Install `saw`, scan a repository, read the verdict, act on it. About five minute
 
 ## 1. Install
 
-You need **Python 3.11 or newer** (3.11–3.14 are tested, and newer releases keep working).
+You need **Python 3.11 or newer** for pip to install saw.
 
 ```bash
 pip install stayawakebot          # or: pipx install stayawakebot

@@ -1,5 +1,5 @@
 //! What `saw doctor` prints: whether `saw` runs this copy, the GitHub sign-in and what it may open,
-//! whether saw's CI health tools are installed, and whether saw keeps its records.
+//! and whether saw keeps its records.
 
 use saw_model::documents::doctor::DoctorDocument;
 use saw_model::identity::capabilities::sorted_names;
@@ -17,7 +17,6 @@ pub struct DoctorFindings<'a> {
     pub open_guard_pr: &'a Decision,
     pub app_configured: bool,
     pub app_config_path: String,
-    pub health_tools_installed: bool,
     pub records_not_kept: Option<&'a str>,
     pub version: &'a str,
 }
@@ -35,7 +34,6 @@ pub fn doctor_document(found: &DoctorFindings<'_>) -> String {
         app_configured: found.app_configured,
         open_fix_pr: found.open_fix_pr.allowed,
         open_guard_pr: found.open_guard_pr.allowed,
-        health_scripts_installed: found.health_tools_installed,
         records_kept: found.records_not_kept.is_none(),
         version: found.version.to_string(),
     };
@@ -65,11 +63,6 @@ fn doctor_lines(found: &DoctorFindings<'_>) -> Vec<String> {
     } else {
         lines.extend(signed_in_lines(found));
     }
-    lines.push(if found.health_tools_installed {
-        format!("{} saw's CI health tools are installed", mark(true))
-    } else {
-        format!("{} saw's CI health tools are not installed. Reinstall saw.", mark(false))
-    });
     lines.push(format!("• version: {}", found.version));
     lines.push("• `saw auth status` shows everything the credential can do".to_string());
     lines

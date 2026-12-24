@@ -102,6 +102,13 @@ reader, not the mechanism or the weakness it closed.
   merge commit to the merge and its conflict resolution, and to make any other change in its own
   commit after it, so their merges are not reported as forged.
 
+### Removed
+- The `stayawake-health-check` uptime monitor is no longer installed, and the scheduled workflow
+  that ran it is gone. `saw doctor` no longer checks for it, and its `--json` document no longer has
+  `health_scripts_installed`.
+- Installing saw no longer installs a Python package or any Python dependency. The `stayawake`
+  command is now the same program as `saw`.
+
 ### Fixed
 - `saw fix --pr` on the Rust build fetches the branch you name with `--branch`, and uses your sign-in for a private
   repository. When the fetch fails it says so and the run is not done. A local branch or tag of yours named like

@@ -34,11 +34,6 @@ def python_saw(name: str, source: Path) -> Side:
     return Side(name, (sys.executable, "-m", "stayawake"), {"PYTHONPATH": str(source)})
 
 
-def this_checkout() -> Side:
-    """Return the saw in this checkout."""
-    return python_saw("this checkout", REPO_ROOT / "src")
-
-
 def rust_build() -> Side:
     """Build the Rust saw in this checkout and return it."""
     return Side("the Rust saw", (str(built_program("saw-cli", "saw")),))
