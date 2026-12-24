@@ -151,3 +151,14 @@ fn a_note_on_a_file_of_other_branches_names_them() {
     let told = notes(&["--branches"]);
     assert!(told.contains("package-lock.json cannot be read") && told.contains("On: torn."), "{told}");
 }
+
+#[test]
+fn a_setting_that_cannot_be_read_is_told_once_and_no_branch_counts_as_judged() {
+    let sandbox = Isolated::new("branches-settings").unwrap();
+    let repo = repository(&sandbox);
+    branch(&sandbox, &repo, "z", &[("own.txt", "z\n")]);
+    git(&sandbox, &repo, &["config", "includeIf.onbranch:none.path", "refs"]);
+    let result = result_of(&sandbox, &repo, &["--branches"]);
+    assert_eq!(result["branches"], serde_json::json!({"judged": [], "unread": ["main", "z"]}));
+    assert_eq!(result["error"].as_str().unwrap().matches("not a regular file").count(), 1, "{result}");
+}

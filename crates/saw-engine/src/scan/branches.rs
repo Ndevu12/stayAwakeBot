@@ -28,6 +28,8 @@ use crate::planner::PlannedTarget;
 const NO_BRANCHES: &str = "This is not in a git repository, so it has no branches to judge.";
 const UNLISTED: &str = "the branches of the repository";
 const NOT_THE_HISTORY: &str = "Run `saw scan --history` to check earlier commits and tags too.";
+/// What a line on settings git reads begins with. The ones the checkout tells of are the same for every branch.
+const GIT_SETTINGS: &str = "git configuration ";
 const BEHIND_A_FILTER: &str = "Files behind a git filter, such as the ones in Git LFS, were read as git stores them.";
 
 /// A file of a branch and its version.
@@ -162,7 +164,9 @@ impl BranchReading<'_, '_> {
         let recorded: BTreeSet<String> = unread.iter().cloned().collect();
         unread.extend(stalls.outside_the_matchers(&recorded, &run.order));
         let whole_read = unread.is_empty();
-        self.unread.extend(unread.into_iter().map(|why| format!("{}: {}", first_of(branches), why.replace(&copied, &repository))));
+        let told_already = |why: &String| why.starts_with(GIT_SETTINGS) && checkout.tells_of(why);
+        let why = unread.into_iter().map(|why| why.replace(&copied, &repository)).filter(|why| !told_already(why));
+        self.unread.extend(why.map(|why| format!("{}: {why}", first_of(branches))));
         if run.out_of_time {
             self.scan.deadline.stop_if_passed();
         }

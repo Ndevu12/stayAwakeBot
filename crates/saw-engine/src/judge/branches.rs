@@ -53,6 +53,11 @@ impl Judgement {
         self.accepted.sort_by(|first, second| most_severe_first(&first.finding, &second.finding));
     }
 
+    /// Tell whether a line on something that could not be read is already told.
+    pub fn tells_of(&self, unread: &str) -> bool {
+        self.read_errors.iter().any(|told| told == unread)
+    }
+
     /// Record which branches were judged and which could not be read. One that could not leaves a gap.
     pub fn keep_branches(&mut self, branches: JudgedBranches) {
         if !branches.unread.is_empty() {

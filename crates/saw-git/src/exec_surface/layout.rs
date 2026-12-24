@@ -152,8 +152,7 @@ impl Reader<'_> {
         self.git_dir_of(tree).is_some_and(|found| self.identity(&found) == self.identity(git_dir))
     }
 
-    /// List the files in a hooks folder under a hook's name. Takes the folder, whether git runs hooks
-    /// from it and the reading. Returns them by name.
+    /// List the files in a hooks folder under a hook's name, each with whether git runs it.
     pub fn hooks_in(&self, hooks_dir: &Path, runs: bool, surface: &mut Reading) -> Vec<HookFile> {
         let on_disk = self.on_disk(hooks_dir);
         if !on_disk.is_dir() {

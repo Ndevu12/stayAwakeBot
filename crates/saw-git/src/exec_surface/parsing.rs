@@ -63,8 +63,8 @@ impl Reader<'_> {
         self.resolve(work_tree, value)
     }
 
-    /// Find every hooks folder a repository's settings name on any of its branches: the one git runs hooks from on this branch, the one the parsed settings
-    /// name, and each one named where a condition may hold on another branch. Takes also what git gives for the values only it can resolve.
+    /// Find every hooks folder a repository's settings name on any of its branches: git's own on this one, the parsed one, and each one a condition may choose.
+    /// What git gave stands for the values only it can resolve.
     pub fn every_hooks_dir(&self, work_tree: &Path, common_dir: &Path, entries: &[ConfigEntry], surface: &mut Reading, on_this_branch: Option<PathBuf>, given: &[PathBuf]) -> Vec<PathBuf> {
         let own = common_dir.join("config");
         let mut always_read: Vec<&Path> = entries.iter().map(|entry| entry.source.as_path()).filter(|source| *source == own || source.ends_with("config.worktree")).collect();
