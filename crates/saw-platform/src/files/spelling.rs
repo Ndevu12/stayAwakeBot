@@ -80,6 +80,14 @@ impl Listing {
     }
 }
 
+/// Tell whether a disk finds what lies at a place under its name in other letters too.
+pub fn answers_in_other_letters(place: &Path) -> bool {
+    let swapped = |letter: char| if letter.is_ascii_lowercase() { letter.to_ascii_uppercase() } else { letter.to_ascii_lowercase() };
+    let other = place.file_name().and_then(OsStr::to_str).map(|name| name.chars().map(swapped).collect::<String>());
+    let Some(other) = other.filter(|other| place.file_name() != Some(OsStr::new(other))) else { return false };
+    entry_at(place).is_some_and(|entry| entry_at(&place.with_file_name(other)) == Some(entry))
+}
+
 /// What tells one entry of a folder from another: the file it names, a link being itself and not where it leads.
 #[cfg(unix)]
 type Entry = (u64, u64);

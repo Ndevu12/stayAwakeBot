@@ -46,7 +46,7 @@ pub use path_glob::glob_under;
 pub use path_forms::{file_name_lossy, path_of_bytes, path_of_bytes_lossy};
 pub use permission_bits::permission_bits;
 pub use same_place::{same_file, same_place};
-pub use spelling::SpelledOnDisk;
+pub use spelling::{SpelledOnDisk, answers_in_other_letters};
 pub use top_down::{walk_folders, walk_tree};
 pub use walk::{relative_or_whole, walk, walk_by_path, LinkMet, Walk};
 pub use windows::{each_window, windows, Window};

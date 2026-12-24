@@ -181,8 +181,9 @@ reader, not the mechanism or the weakness it closed.
   your checkout, and does not call the checkout clean while a committed payload can be read through one. It names a
   payload it removes because a link led to it, and takes out a broken link you chose to remove.
 - When two names in your repository differ only in letter case, as `Guide.md` and `guide.md` do, and your disk takes them
-  for one, the Rust build checks both files and names the one your folder does not show. `saw fix` changes only the files it
-  names, and takes a payload out under its own name.
+  for one, the Rust build checks both files and names the one your folder does not show, also when you name one folder or one
+  file, and in a submodule or another repository inside yours. `saw fix` changes only the files it names, and takes a payload
+  out under its own name. When git cannot read the list of your files, `saw scan` says so there and checks those of your last commit.
 - `saw fix` on the Rust build leaves its fix branch as it is when you have it checked out, and keeps a commit you made on it while the fix ran.
 - `saw fix` on the Rust build prepares its fix on your default branch when that branch's name holds a slash, such as
   `release/2.0`, and when you run it in a linked worktree.
