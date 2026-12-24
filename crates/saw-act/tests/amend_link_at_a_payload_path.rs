@@ -66,6 +66,23 @@ fn settings_that_came_before_their_task_lose_the_line_when_a_link_took_their_pat
 }
 
 #[test]
+fn settings_put_back_over_a_link_keep_their_own_lines() {
+    let repository = Repository::new("amend-link-put-back");
+    repository.commit("start", &[("conf.json", "{}\n")]);
+    let merge = repository.merge_with(&[(SETTINGS, &infected_settings()), (TASKS, &task_file())]);
+    link(&repository, SETTINGS, "../conf.json");
+    let linked = held(&repository, "main", SETTINGS);
+    let link_commit = repository.git(&["rev-parse", "HEAD"]);
+    repository.git(&["rm", "-q", "-f", SETTINGS]);
+    repository.commit("my settings again", &[(SETTINGS, &infected_settings())]);
+    let ready = repository.rewritten();
+    for commit in [ready.mapping[&merge].as_str(), "main"] {
+        assert_eq!(settings_left(&repository, commit), OWN_SETTINGS, "{:?}", ready.leading_reasons);
+    }
+    assert_eq!(held(&repository, &ready.mapping[&link_commit], SETTINGS), linked);
+}
+
+#[test]
 fn a_payload_a_merge_brought_leaves_it_when_a_link_took_its_path_later() {
     let repository = Repository::new("amend-link-payload");
     repository.commit("start", &[("conf.js", "module.exports = 1;\n")]);

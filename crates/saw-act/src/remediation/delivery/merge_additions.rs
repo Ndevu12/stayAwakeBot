@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::{entries_at, parents};
-use saw_git::history::reads::{ObjectReads, SYMLINK_MODE};
+use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
 use saw_git::merge::Unread;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -49,14 +49,26 @@ fn stored_as_links(repo: &GitRepo<'_>, path: &SurrogateText, writers: &[String])
     Ok(true)
 }
 
-/// Find the one commit among those that wrote a path none of whose parents holds it, None when there are more.
+/// Find the one merge among the commits that put a file at a path. None when another commit put one there, in place of a link too, or when a parent held the path.
 fn only_commit_to_add(repo: &GitRepo<'_>, path: &SurrogateText, writers: &[String]) -> Result<Option<String>, Unread> {
-    let asked = BTreeSet::from([path.clone()]);
     let mut added = None;
     for commit in writers {
-        if !born_at_merge(repo, commit, &asked)?.is_empty() && added.replace(commit.clone()).is_some() {
+        if !follows_a_file(repo, path, commit)? && added.replace(commit.clone()).is_some() {
             return Ok(None);
         }
     }
-    Ok(added)
+    let Some(commit) = added else { return Ok(None) };
+    let born = born_at_merge(repo, &commit, &BTreeSet::from([path.clone()]))?;
+    Ok((!born.is_empty()).then_some(commit))
+}
+
+/// Tell whether a parent of a commit holds a file at a path. A link or a submodule is none.
+fn follows_a_file(repo: &GitRepo<'_>, path: &SurrogateText, commit: &str) -> Result<bool, Unread> {
+    for parent in parents(repo, commit).ok_or_else(|| Unread(format!("the parents of {}", short(commit))))? {
+        let entry = repo.entry_at(&parent, path).ok_or_else(|| Unread(format!("the files of {}", short(&parent))))?;
+        if entry.is_some_and(|entry| ![SYMLINK_MODE, GITLINK_MODE].contains(&entry.mode.as_str())) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
