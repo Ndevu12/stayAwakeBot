@@ -105,7 +105,7 @@ _COMPILED_IN = re.compile(r'\binclude(?:_str|_bytes)?!\s*\(\s*"([^"]+)"')
 
 class TestFreshness(unittest.TestCase):
     def _code(self, changed: str, diff: str, deferred: bool = False) -> int:
-        return pt.freshness(changed, diff, deferred)[0]
+        return pt.freshness(changed.splitlines(), diff, deferred)[0]
 
     def test_engine_changed_without_bump_fails(self):
         self.assertEqual(self._code(ENGINE, ""), 1)
@@ -148,6 +148,57 @@ class TestSynced(unittest.TestCase):
 
     def test_single_carrier_is_trivially_synced(self):
         self.assertEqual(pt.pins_synced({"a.yml": SHA_A})[0], 0)
+
+
+class TestFreshnessCommand(unittest.TestCase):
+    """The freshness command, which reads the pull request's changes from its merge commit, with git
+    mocked."""
+
+    MERGE, BASE, HEAD = "m" * 40, "b" * 40, "h" * 40
+
+    def _command(self, *, parents=None, names="crates/saw-detect/src/a.rs\0", diff="", deferred="no",
+                 failing=()):
+        calls = []
+
+        def fake_run(cmd):
+            calls.append(cmd)
+            failed = next((c for c in failing if cmd[:len(c)] == c), None)
+            if failed:
+                return CompletedProcess(args=cmd, returncode=128, stdout="", stderr="fatal: bad object")
+            if cmd[:2] == ["git", "rev-list"]:
+                listed = parents if parents is not None else [self.MERGE, self.BASE, self.HEAD]
+                return CompletedProcess(args=cmd, returncode=0, stdout=" ".join(listed) + "\n", stderr="")
+            if cmd[:3] == ["git", "diff", "--name-only"]:
+                return CompletedProcess(args=cmd, returncode=0, stdout=names, stderr="")
+            return CompletedProcess(args=cmd, returncode=0, stdout=diff, stderr="")
+        with mock.patch.object(pt, "_run", side_effect=fake_run), \
+             mock.patch.dict(pt.os.environ, {"DEFERRED": deferred}):
+            code = pt.main(["freshness", "HEAD"])
+        return code, calls
+
+    def test_an_engine_change_without_a_bump_fails(self):
+        self.assertEqual(self._command()[0], 1)
+
+    def test_an_engine_change_with_a_bump_passes(self):
+        self.assertEqual(self._command(diff=PIN_BUMP_DIFF)[0], 0)
+
+    def test_a_deferred_engine_change_passes(self):
+        self.assertEqual(self._command(deferred="yes")[0], 0)
+
+    def test_the_changes_are_read_from_the_base_to_the_merge(self):
+        _, calls = self._command()
+        diffs = [c for c in calls if c[:2] == ["git", "diff"]]
+        self.assertEqual([c[-2:] for c in diffs], [[self.BASE, self.MERGE]] * 2)
+        self.assertTrue(all("--no-renames" in c for c in diffs))
+        self.assertIn("-z", diffs[0])
+
+    def test_a_commit_that_is_not_a_merge_fails_closed(self):
+        for parents in ([self.HEAD, self.BASE], [self.HEAD], []):
+            self.assertEqual(self._command(parents=parents, deferred="yes")[0], 1, parents)
+
+    def test_a_git_failure_fails_closed(self):
+        for failing in (["git", "rev-list"], ["git", "diff", "--name-only"], ["git", "diff", "--no-renames"]):
+            self.assertEqual(self._command(failing=[failing], deferred="yes")[0], 1, failing)
 
 
 class TestDrift(unittest.TestCase):

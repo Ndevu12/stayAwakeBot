@@ -7,7 +7,7 @@ name: Scanner pin freshness
 # surfacing up to a week later as a human-closeable issue. Deliberate deferral (e.g. one bump at the
 # end of an epic) is allowed via the 'pin-bump-deferred' label. The decision lives in
 # .github/scripts/pin_tools.py (freshness) (unit-tested by tests/test_pin_tooling.py); this workflow
-# only feeds it the PR diff. (#1172)
+# only checks out the PR's merge commit. (#1172)
 
 on:
   pull_request:
@@ -16,27 +16,19 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   pin-freshness:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout (for the decision script)
+      - name: Checkout the pull request's merge commit and the base it merges into
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 2
       - name: Enforce a pin bump when the engine changes
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
           DEFERRED: ${{ contains(github.event.pull_request.labels.*.name, 'pin-bump-deferred') && 'yes' || 'no' }}
-        run: |
-          set -euo pipefail
-          changed="$RUNNER_TEMP/pin-changed.txt"
-          full="$RUNNER_TEMP/pin.diff"
-          gh pr diff "$PR" --name-only > "$changed"
-          gh pr diff "$PR"             > "$full"
-          python3 .github/scripts/pin_tools.py freshness "$changed" "$full"
+        run: python3 .github/scripts/pin_tools.py freshness HEAD
       # Freshness only requires *a* bump on engine changes — it does NOT check that the two pin
       # copies (SAW Guard gate + release self-scan) AGREE. This closes that gap: both must pin the
       # same SHA, so a bump can't land in one file and leave the other stranded (as #1138 vs #1193
