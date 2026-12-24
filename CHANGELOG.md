@@ -110,6 +110,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- On the Rust build, saw's git hooks judge what arrives in a repository you use through `git --git-dir`, as with dotfiles, or
+  through `core.worktree`, where they said nothing. A hook whose time limit ran out before it began also says so now.
 - On the Rust build, saw's git hooks, `saw scan` and `saw fix` leave out the config you named at `saw hook install` in the
   repository that holds it and in its submodules, also when you name that repository with `--remote`, and say so: it is judged
   with saw's own settings, and no `exclude_dirs` or `targets` in that config leaves it out. A config you name with `-c` is used

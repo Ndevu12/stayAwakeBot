@@ -1,11 +1,12 @@
 //! Asks git read-only questions about the repository a checkout belongs to.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_platform::programs::Finished;
 
 use crate::blob_ids::blob_ids;
-use crate::calls::{LOG_HEAD_MOVES, REV_PARSE_IS_SHALLOW};
+use crate::calls::{LOG_HEAD_MOVES, REV_PARSE_ABSOLUTE_GIT_DIR, REV_PARSE_IS_SHALLOW};
+use crate::governed::locate::place;
 use crate::{Call, Git, Pass, Request};
 
 /// How git's own record of HEAD starts for a clone.
@@ -17,12 +18,18 @@ pub struct RepositoryQueries<'a> {
     pass: Option<&'a Pass>,
     repo: &'a Path,
     revision: Option<&'a str>,
+    git_dir: Option<&'a Path>,
 }
 
 impl<'a> RepositoryQueries<'a> {
     /// Build the queries. Takes the git to ask, the pass or none, and the repository. Returns them.
     pub fn new(git: &'a Git, pass: Option<&'a Pass>, repo: &'a Path) -> RepositoryQueries<'a> {
-        RepositoryQueries { git, pass, repo, revision: None }
+        RepositoryQueries { git, pass, repo, revision: None, git_dir: None }
+    }
+
+    /// Ask the repository kept in a git folder, whatever repository git finds from the folder itself.
+    pub fn kept_in(self, git_dir: &'a Path) -> RepositoryQueries<'a> {
+        RepositoryQueries { git_dir: Some(git_dir), ..self }
     }
 
     /// Ask about the repository at a revision a copy of its files holds, in place of HEAD and its
@@ -46,6 +53,7 @@ impl<'a> RepositoryQueries<'a> {
         let mut request = Request::new(Some(self.repo), call);
         request.paths = paths;
         request.stdin = Some(fed);
+        request.git_dir = self.git_dir;
         let finished = match self.pass {
             Some(pass) => self.git.run_in(pass, &request),
             None => self.git.run(&request),
@@ -63,6 +71,12 @@ impl<'a> RepositoryQueries<'a> {
     pub fn blob_ids(&self, contents: &[&[u8]]) -> Option<Vec<String>> {
         blob_ids(self.git, self.pass, self.repo, contents)
     }
+}
+
+/// Find the git folder of the repository git finds from a folder, None when it finds none.
+pub fn git_folder_found(queries: &RepositoryQueries<'_>) -> Option<PathBuf> {
+    let named = queries.output(REV_PARSE_ABSOLUTE_GIT_DIR.call(), Vec::new(), Vec::new())?;
+    place(named.trim_ascii_end()).filter(|git_dir| !git_dir.as_os_str().is_empty())
 }
 
 /// Tell whether a repository holds only part of its history, yes when git could not say.

@@ -31,7 +31,7 @@ pub use fingerprint::PolicyFingerprint;
 pub use github_accounts::GithubAccounts;
 pub use options::{ScanOptions, Switches};
 pub use policy_bytes::PolicyBytes;
-pub use recorded_config::{JudgedRepository, RecordedFiles, ResolvedForFolders, left_out_notice, resolve_for_folders};
+pub use recorded_config::{JudgedRepository, RecordedFiles, ResolvedForFolders, left_out_notice, resolve_for_folders, resolve_unless_held};
 pub use words::signature_words;
 
 use policy_bytes::SignatureBytes;

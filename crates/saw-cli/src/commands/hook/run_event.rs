@@ -3,18 +3,19 @@
 
 use std::collections::BTreeSet;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use saw_engine::judge::Judgement;
 use super::arrival::{files_git_wrote, head_holds_what_arrived, is_the_first_checkout, names_no_commit};
 use saw_engine::ledger::clean_trees::{CleanKey, TreesRecord, recorded_clean_commit, remember_clean, remember_not_clean, scanned_clean};
-use saw_engine::ledger::hook_operations::{digest_of, findings_shown, git_command, git_started, operation_key, outcome_already_found, record_outcome, remember_shown, seconds_now};
-use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, signature_words};
+use saw_engine::ledger::hook_operations::{git_command, git_started, operation_key, outcome_already_found, record_outcome, seconds_now};
+use saw_engine::policy::{AdvisoryDatabase, BuildIdentity};
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::blob_copies::top_level;
 use saw_git::changes_since::changes_since;
+use saw_git::holds_a_file::{folder_or_its_repository_holds, repository_around};
 use saw_git::repository_queries::{RepositoryQueries, is_shallow};
 use saw_git::working_tree::written_since::files_written_since;
 use saw_git::working_tree::{head_commit, holds_its_commit};
@@ -23,7 +24,7 @@ use saw_model::scan_report::ScanResult;
 use saw_platform::deadline::{Deadline, finished_before_deadline};
 use saw_platform::env::Environment;
 use saw_platform::programs::auditors::AuditorPrograms;
-use saw_present::hook_messages::{HookReport, Told};
+use saw_present::hook_messages::HookReport;
 use saw_present::live_output::a_person_reads;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
@@ -31,8 +32,10 @@ use saw_utils::safe_text::plain;
 use saw_utils::shell_words::shell_quoted;
 
 use super::keep_current::bring_up_to_date;
+use super::kept_elsewhere::{ArrivalToJudge, KeptElsewhere};
 use super::run_push::{push_checked, lines_git_gave};
-use super::scan_policy::{HookPolicy, hook_policy};
+use super::scan_policy::hook_policy;
+use super::telling::Telling;
 use saw_domains::outbound::EVENT;
 use crate::arguments::Parsed;
 use saw_platform::files::path_of_bytes;
@@ -79,15 +82,20 @@ pub fn run(parsed: &Parsed, needs: &HookRun<'_>, err: &mut dyn Write) -> Option<
 
 fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
     let working_folder = std::env::current_dir()?;
-    let HookPolicy { policy, left_out } = hook_policy(parsed, needs.environment, &working_folder, err)?;
-    let Some(policy) = policy else {
+    let hook_policy = hook_policy(parsed, needs.environment, &working_folder, &|file| folder_or_its_repository_holds(&working_folder, file), err)?;
+    let Some(policy) = &hook_policy.policy else {
         write!(err, "{}", unnamed_report(needs).did_not_finish())?;
         return Ok(2);
     };
     let deadline = Deadline::after_seconds(needs.environment.hook_timeout(Some(event)));
-    let session = ScanSession::open(needs.environment.clone(), &policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
+    let session = ScanSession::open(needs.environment.clone(), policy, needs.now, deadline, Arc::clone(&needs.auditors))?;
     let git = session.git();
-    let Some(named) = top_level(&RepositoryQueries::new(git, None, &working_folder)).filter(|named| named.as_slice() != b"\n" && !named.is_empty()) else { return Ok(0) };
+    if let Some(kept) = KeptElsewhere::git_named(needs.environment, git, &working_folder) {
+        return kept.judged(ArrivalToJudge { session: &session, policy: &hook_policy, deadline, parsed, event, given, needs }, err);
+    }
+    let Some(named) = top_level(&RepositoryQueries::new(git, None, &working_folder)).filter(|named| named.as_slice() != b"\n" && !named.is_empty()) else {
+        return not_found(&session, &working_folder, needs, err);
+    };
     let root = folder_named(&named).ok_or_else(|| io::Error::other("git named a folder this system cannot open"))?;
     let queries = RepositoryQueries::new(git, None, &root);
     let head = head_commit(&queries);
@@ -118,15 +126,13 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     if let Some(outcome) = operation.as_deref().and_then(|operation| outcome_already_found(&records, &stores, &root, operation, now)) {
         return Ok(outcome);
     }
-    if let Some(left_out) = &left_out {
+    if let Some(left_out) = &hook_policy.left_out {
         write!(err, "{}", left_out.said(&unnamed_report(needs)))?;
     }
     let status = 'judged: {
-    let display = root.to_string_lossy().replace(&*session.home().to_string_lossy(), "~");
-    let shown = plain(&SurrogateText::from(display.as_str()), FOLDER_LIMIT);
-    let quoted_root = shell_quoted(&plain(&SurrogateText::from(root.to_string_lossy().as_ref()), FOLDER_LIMIT));
-    let report = HookReport { shown: &shown, quoted_root: &quoted_root, colour: needs.colour };
-    let run = session.local_run(&policy, false);
+    let named = NamedRepository::new(&root, &session.home());
+    let report = named.report(needs.colour);
+    let run = session.local_run(policy, false);
     let whole = run.planned_folder(&root);
     let since = fingerprint.as_ref().filter(|_| earlier_reading_counts).and_then(|fingerprint| recorded_clean_commit(&records, &stores, &root, fingerprint));
     let target = match since.and_then(|since| changes_since(&queries, &since, head.as_deref()?).map(|changes| (since, changes))) {
@@ -137,32 +143,17 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
         }
         None => whole.also_reading(written.iter().filter_map(|name| path_of_bytes(name)).collect()),
     };
-    let Some(judged) = finished_before_deadline(|| run.judged(&target, &display.as_str().into())).filter(|judged| !cut_short(judged) || infected(judged)) else {
+    let Some(judged) = finished_before_deadline(|| run.judged(&target, &named.display.as_str().into())).filter(|judged| !cut_short(judged) || infected(judged)) else {
         write!(err, "{}", report.not_fully_scanned())?;
         return Ok(2);
     };
     if key.is_some() && !from_settings {
         let _ = remember_not_clean(&records, &stores, TreesRecord::ScanCache, &root);
     }
-    let result = ScanResult::from(&judged);
-    if result.infected() {
-        let already = command.as_deref().map(|command| findings_shown(&records, &stores, &root, command, now)).unwrap_or_default();
-        let new: Vec<_> = result.findings.iter().filter(|finding| !already.contains(&digest_of(finding))).cloned().collect();
-        if result.findings.is_empty() || !new.is_empty() {
-            write!(err, "{}", report.infected(&new, &signature_words()))?;
-            if let Some(command) = &command {
-                remember_shown(&records, &stores, &root, command, &already, &new, now);
-            }
-        }
-        break 'judged 1;
-    }
     let a_person_is_reading = a_person_reads(parsed.flag("force_stream"), needs.environment, needs.error_is_terminal);
-    if let Some((told, text)) = report.told(&result, &result.findings, &signature_words()) {
-        let residue_unread = !a_person_is_reading && told == Told::ToReview && !result.suspicious();
-        if !residue_unread {
-            write!(err, "{text}")?;
-        }
-        break 'judged if told == Told::NotVerified { 2 } else { 0 };
+    let telling = Telling { report: &report, records: &records, stores: &stores, root: &root, command: command.as_deref(), now, a_person_is_reading, saw_fix_reaches_it: true };
+    if let Some(status) = telling.told(&ScanResult::from(&judged), err)? {
+        break 'judged status;
     }
     let Some(head) = head.as_deref() else { break 'judged 0 };
     if holds_its_commit(git, &root, head) == Some(true) {
@@ -182,6 +173,37 @@ fn judged_event(parsed: &Parsed, event: &str, given: &str, needs: &HookRun<'_>, 
     Ok(status)
 }
 
+/// Say that a repository git could not answer about was not judged, nothing in a folder of no repository.
+fn not_found(session: &ScanSession, working_folder: &Path, needs: &HookRun<'_>, err: &mut dyn Write) -> io::Result<u8> {
+    if git_started().is_none() && repository_around(working_folder).is_none() {
+        return Ok(0);
+    }
+    let named = NamedRepository::new(working_folder, &session.home());
+    let report = named.report(needs.colour);
+    write!(err, "{}", if session.deadline_passed() { report.not_fully_scanned() } else { report.did_not_finish() })?;
+    Ok(2)
+}
+
+/// The folder of a repository in the forms a hook shows: with the home folder written `~`, in plain text, and quoted for a shell.
+pub(super) struct NamedRepository {
+    pub(super) display: String,
+    shown: String,
+    quoted_root: String,
+}
+
+impl NamedRepository {
+    pub(super) fn new(root: &Path, home: &Path) -> NamedRepository {
+        let display = root.to_string_lossy().replace(&*home.to_string_lossy(), "~");
+        let shown = plain(&SurrogateText::from(display.as_str()), FOLDER_LIMIT);
+        let quoted_root = shell_quoted(&plain(&SurrogateText::from(root.to_string_lossy().as_ref()), FOLDER_LIMIT));
+        NamedRepository { display, shown, quoted_root }
+    }
+
+    pub(super) fn report(&self, colour: bool) -> HookReport<'_> {
+        HookReport { shown: &self.shown, quoted_root: &self.quoted_root, colour }
+    }
+}
+
 /// Give the report of a hook that names no repository.
 pub(super) fn unnamed_report(needs: &HookRun<'_>) -> HookReport<'static> {
     HookReport { shown: "", quoted_root: "", colour: needs.colour }
@@ -199,10 +221,10 @@ pub(super) fn folder_named(named: &[u8]) -> Option<PathBuf> {
     path_of_bytes(named).filter(|folder| !folder.as_os_str().is_empty())
 }
 
-fn cut_short(judged: &Judgement) -> bool {
+pub(super) fn cut_short(judged: &Judgement) -> bool {
     judged.coverage().gaps.iter().any(|gap| gap.kind == GapKind::OutOfTime)
 }
 
-fn infected(judged: &Judgement) -> bool {
+pub(super) fn infected(judged: &Judgement) -> bool {
     ScanResult::from(judged).infected()
 }

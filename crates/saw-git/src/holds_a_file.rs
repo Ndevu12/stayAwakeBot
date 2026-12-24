@@ -1,11 +1,11 @@
 //! Tells whether a folder, or the repository it belongs to, holds a file.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use saw_platform::files::same_place;
+use saw_platform::files::{path_of_bytes, same_place};
 use saw_platform::sandbox::paths::real_path;
 
 use crate::folder_guard::git_dir_of;
@@ -23,6 +23,13 @@ pub fn folder_or_its_repository_holds(folder: &Path, file: &Path) -> bool {
     let deciding = git_folders_deciding(folder);
     let holds = |above: &Path| shared_git_folders(above).any(|holding| deciding.iter().any(|own| same_place(&holding, own)));
     steps_to(file).iter().any(|step| step.ancestors().any(|at| same_place(at, folder)) || step.parent().is_some_and(holds))
+}
+
+/// Tell whether one of the files a repository tracks, by its name in the working tree, is a file or a link on the way to it.
+pub fn a_tracked_file_leads_to(root: &Path, tracked: &BTreeSet<Vec<u8>>, file: &Path) -> bool {
+    let steps = steps_to(file);
+    let last = |path: &Path| path.file_name().map(|name| name.to_string_lossy().to_lowercase());
+    tracked.iter().filter_map(|name| path_of_bytes(name)).any(|name| steps.iter().any(|step| last(step) == last(&name) && same_place(&root.join(&name), step)))
 }
 
 /// List the git folder of the repository around a folder, shared by its worktrees, then those of the

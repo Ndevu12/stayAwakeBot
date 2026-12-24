@@ -13,6 +13,7 @@ use saw_engine::policy::{AdvisoryDatabase, BuildIdentity, PolicyFingerprint};
 use saw_engine::records::Records;
 use saw_engine::scan::ScanSession;
 use saw_git::blob_copies::top_level;
+use saw_git::holds_a_file::folder_or_its_repository_holds;
 use saw_git::pushed::{pushing_repository, read_push_updates, remote_for_url};
 use saw_git::repository_queries::RepositoryQueries;
 use saw_git::working_tree::head_commit;
@@ -47,7 +48,7 @@ pub(super) fn push_checked(parsed: &Parsed, refs_text: &str, needs: &HookRun<'_>
     let working_folder = std::env::current_dir()?;
     let args = &words_git_gave(parsed);
     let page = Page { colour: needs.colour, width: columns(needs.environment) };
-    let HookPolicy { policy, left_out } = hook_policy(parsed, needs.environment, &working_folder, err)?;
+    let HookPolicy { policy, left_out } = hook_policy(parsed, needs.environment, &working_folder, &|file| folder_or_its_repository_holds(&working_folder, file), err)?;
     let Some(policy) = policy else {
         write!(err, "{}", not_checked(&page, args.first().map_or("", String::as_str), ""))?;
         return Ok(2);
