@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use super::layout::INSTALLED_DIR;
+use super::layout::is_installed_dir_name;
 use super::{MAX_TREE_DEPTH, ScanPlace};
 
 const SOURCE_EXTENSIONS: [&str; 8] = [".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".cts", ".mts"];
@@ -58,7 +58,7 @@ impl Iterator for SourceWalk<'_> {
             let Ok(kind) = entry.file_type() else { continue };
             let name = entry.file_name();
             if kind.is_dir() {
-                if name != INSTALLED_DIR {
+                if !is_installed_dir_name(&name) {
                     self.folders.push((entry.path(), self.depth + 1));
                 }
                 continue;
