@@ -32,7 +32,7 @@ pub use fingerprint::PolicyFingerprint;
 pub use github_accounts::GithubAccounts;
 pub use options::{ScanOptions, Switches};
 pub use policy_bytes::PolicyBytes;
-pub use recorded_config::{ResolvedForFolders, resolve_for_folders, resolve_unless_held};
+pub use recorded_config::{JudgedRepository, RecordedFiles, ResolvedForFolders, left_out_notice, resolve_for_folders, resolve_unless_held};
 pub use words::signature_words;
 
 use config_file::UnknownKeys;
@@ -158,7 +158,8 @@ fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Polic
 fn bytes_of(request: &PolicyRequest, unknown_keys: UnknownKeys, notices: &mut Vec<String>) -> Option<PolicyBytes> {
     let config = config_file::chosen_config(request.named_config, request.installed_with, request.working_folder, request.acts_on, notices)?;
     config_file::keys_known(config.as_ref(), unknown_keys, notices)?;
-    Some(PolicyBytes { working_folder: request.working_folder.to_path_buf(), switches: request.switches, config, signatures: None })
+    let recorded = request.named_config.is_none() && config.is_some();
+    Some(PolicyBytes { working_folder: request.working_folder.to_path_buf(), switches: request.switches, config, recorded, signatures: None })
 }
 
 fn unusable(config: &Option<PathBuf>, setting: &str) -> String {

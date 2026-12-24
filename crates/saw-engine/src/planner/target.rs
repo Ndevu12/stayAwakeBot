@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
+use crate::policy::JudgedRepository;
+
 const NAMED_FILE_SKIPS: &[&str] = &[
     "what its history still stores",
     "whether an installed package matches what was published",
@@ -52,7 +54,7 @@ pub struct PlannedTarget {
     pub within: Option<PathBuf>,
     pub unread_destination: Option<&'static str>,
     pub rooted_at_a_repository: bool,
-    pub cloned_by_saw: bool,
+    pub cloned_by_saw: Option<String>,
     pub changes_since: Option<ChangesSince>,
     pub stands_for: Option<RepositoryRevision>,
     pub held_apart: Vec<HeldApart>,
@@ -102,7 +104,7 @@ impl PlannedTarget {
     /// Plan a whole folder, read from its root. Takes the folder and what it is read as. Returns the
     /// target.
     pub fn whole(root: PathBuf, kind: TargetKind) -> PlannedTarget {
-        PlannedTarget { root, include_only: None, also_read: Vec::new(), kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: false, changes_since: None, stands_for: None, held_apart: Vec::new() }
+        PlannedTarget { root, include_only: None, also_read: Vec::new(), kind, within: None, unread_destination: None, rooted_at_a_repository: false, cloned_by_saw: None, changes_since: None, stands_for: None, held_apart: Vec::new() }
     }
 
     /// Plan a copy of a repository's files as that repository at a revision, its history read from
@@ -147,8 +149,8 @@ impl PlannedTarget {
     }
 
     /// Plan a whole repository saw cloned.
-    pub fn cloned_by_saw(root: PathBuf) -> PlannedTarget {
-        PlannedTarget { cloned_by_saw: true, ..PlannedTarget::whole(root, TargetKind::Repository) }
+    pub fn cloned_by_saw(root: PathBuf, slug: &str) -> PlannedTarget {
+        PlannedTarget { cloned_by_saw: Some(slug.to_string()), ..PlannedTarget::whole(root, TargetKind::Repository) }
     }
 
     /// Give the folder whose history the examination reads: the repository a copy stands for, else
@@ -189,6 +191,14 @@ impl PlannedTarget {
         match self.read_within() {
             Some(within) => self.root.join(within),
             None => self.root.clone(),
+        }
+    }
+
+    /// Give the repository judged: the one saw cloned, the one a copy stands for, else the one around the root.
+    pub fn repository_judged(&self) -> JudgedRepository<'_> {
+        match &self.cloned_by_saw {
+            Some(slug) => JudgedRepository::OnGithub(slug),
+            None => JudgedRepository::Around(self.stands_for.as_ref().map_or(&self.root, |revision| &revision.repository)),
         }
     }
 

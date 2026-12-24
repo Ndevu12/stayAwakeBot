@@ -1,5 +1,6 @@
 //! Keeps each choice the operator made, for the document `--json` prints.
 
+use saw_act::fix::arrival_questions::Asking;
 use saw_model::fix_report::questions::{Answer, Question, Resolver, UNANSWERED};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use serde_json::{Value, json};
@@ -33,5 +34,14 @@ impl Resolver for ChoicesMade<'_> {
         };
         self.made.extend(made);
         answer
+    }
+}
+
+/// Asks through the run's own questions, for fix parts built beside the run's.
+pub struct AskedThroughTheRun<'a>(pub Asking<'a>);
+
+impl Resolver for AskedThroughTheRun<'_> {
+    fn resolve(&mut self, question: &Question) -> Answer {
+        self.0.borrow_mut().resolve(question)
     }
 }
