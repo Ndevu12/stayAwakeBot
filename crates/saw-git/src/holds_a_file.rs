@@ -14,14 +14,37 @@ use crate::git_dir_pointers::{common_dir_as_git_reads, is_git_directory};
 /// The most links followed on the way to one file, the system's own limit.
 const MOST_LINKS: usize = 40;
 
-/// Tell whether a folder, or the repository it belongs to with each of its worktrees, holds a file, or
-/// a link on the way to it.
+/// The file in which a repository names its submodules.
+const SUBMODULES_FILE: &str = ".gitmodules";
+
+/// Tell whether a file, or a link on the way to it, lies in a folder, in any worktree of the repository around
+/// that folder, or in a repository it is a submodule of.
 pub fn folder_or_its_repository_holds(folder: &Path, file: &Path) -> bool {
-    let own = shared_git_folders(folder).next();
-    steps_to(file).iter().any(|step| {
-        step.ancestors().any(|at| same_place(at, folder))
-            || own.as_deref().is_some_and(|own| step.parent().is_some_and(|above| shared_git_folders(above).any(|holding| same_place(&holding, own))))
-    })
+    let deciding = git_folders_deciding(folder);
+    let holds = |above: &Path| shared_git_folders(above).any(|holding| deciding.iter().any(|own| same_place(&holding, own)));
+    steps_to(file).iter().any(|step| step.ancestors().any(|at| same_place(at, folder)) || step.parent().is_some_and(holds))
+}
+
+/// List the git folder of the repository around a folder, shared by its worktrees, then those of the
+/// repositories it is a submodule of.
+fn git_folders_deciding(folder: &Path) -> Vec<PathBuf> {
+    let Some((top, git_dir)) = nearest_repository(folder) else { return Vec::new() };
+    let Some(own) = common_dir_as_git_reads(&git_dir) else { return Vec::new() };
+    let mut deciding: Vec<PathBuf> = real_path(&own).ancestors().skip(1).filter(|at| is_git_directory(at)).filter_map(common_dir_as_git_reads).collect();
+    deciding.insert(0, own);
+    if let Some((above, _)) = top.parent().and_then(nearest_repository).filter(|(above, _)| names_as_a_submodule(above, &top)) {
+        deciding.extend(git_folders_deciding(&above));
+    }
+    deciding
+}
+
+/// Tell whether a repository's `.gitmodules` may name a folder inside it, the quoting of its text left out.
+fn names_as_a_submodule(repository: &Path, folder: &Path) -> bool {
+    let unquoted = |bytes: &[u8]| -> Vec<u8> { bytes.iter().copied().filter(|byte| !matches!(byte, b'"' | b'\\')).collect() };
+    let Ok(within) = folder.strip_prefix(repository) else { return false };
+    let names: Vec<&[u8]> = within.components().map(|part| part.as_os_str().as_encoded_bytes()).collect();
+    let named = unquoted(&names.join(&b'/'));
+    !named.is_empty() && fs::read(repository.join(SUBMODULES_FILE)).is_ok_and(|text| unquoted(&text).windows(named.len()).any(|part| part == named))
 }
 
 /// List where the name of a file lies, and where each link on the way to it lies.
@@ -57,11 +80,20 @@ fn parts(path: &Path) -> VecDeque<OsString> {
 
 /// List the git folders shared by the worktrees of each repository around a folder, the nearest first.
 fn shared_git_folders(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    repositories_around(folder).filter_map(|(_, git_dir)| common_dir_as_git_reads(&git_dir))
+}
+
+/// List each repository around a folder, its links followed, by its folder and git folder, the nearest first.
+fn repositories_around(folder: &Path) -> impl Iterator<Item = (PathBuf, PathBuf)> {
     let around: Vec<PathBuf> = real_path(folder).ancestors().map(Path::to_path_buf).collect();
-    around.into_iter().filter_map(|at| git_dir_of(&at).or_else(|| is_git_directory(&at).then_some(at))).filter_map(|git_dir| common_dir_as_git_reads(&git_dir))
+    around.into_iter().filter_map(|at| git_dir_of(&at).or_else(|| is_git_directory(&at).then(|| at.clone())).map(|git_dir| (at, git_dir)))
+}
+
+fn nearest_repository(folder: &Path) -> Option<(PathBuf, PathBuf)> {
+    repositories_around(folder).next()
 }
 
 /// Find the folder of the nearest repository around a folder, its links followed, None outside one.
 pub fn repository_around(folder: &Path) -> Option<PathBuf> {
-    real_path(folder).ancestors().find(|at| git_dir_of(at).is_some() || is_git_directory(at)).map(Path::to_path_buf)
+    nearest_repository(folder).map(|(repository, _)| repository)
 }

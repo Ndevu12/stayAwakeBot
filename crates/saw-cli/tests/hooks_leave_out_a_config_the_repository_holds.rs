@@ -9,11 +9,12 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
+use saw_platform::sandbox::Isolated;
 use support::Output;
 use support::hooked_repository::Hooked;
 use support::payload_repository::{NO_COMMIT, commit_the_payload, git, repository_named, saw};
 
-const INSIDE: &str = "the config your hooks scan with is inside this repository";
+const INSIDE: &str = "the config your hooks scan with is inside this repository or one it is a submodule of";
 const NAME_A_COPY: &str = "saw hook install -c <your config>";
 const INSIDE_A_REPOSITORY: &str = "that config is inside the repository";
 
@@ -36,7 +37,7 @@ fn allowing_the_sample() -> String {
 
 /// Make a repository holding the payload, whose hooks scan with a config that allows it.
 fn holding_an_allowed_payload(name: &str) -> Hooked {
-    let hooked = Hooked::with_config(name, &allowing_the_sample());
+    let hooked = Hooked::with_config(Isolated::new(name).unwrap(), &allowing_the_sample());
     commit_the_payload(&hooked.sandbox, &hooked.repo);
     hooked
 }
@@ -120,6 +121,59 @@ fn a_config_in_another_worktree_of_the_repository_is_left_out() {
     assert_the_config_is_left_out(&hooked);
 }
 
+/// Make the repository a submodule of a new one, its git folder kept in the new one's or in its own folder,
+/// and give the new repository's folder.
+fn made_a_submodule(hooked: &mut Hooked, git_folder_in_the_tree: bool) -> PathBuf {
+    let above = repository_named(&hooked.sandbox, "above".as_ref());
+    let source = hooked.repo.to_str().unwrap().to_string();
+    if git_folder_in_the_tree {
+        git(&hooked.sandbox, &above, &["clone", "-q", &source, "sub"]);
+    }
+    git(&hooked.sandbox, &above, &["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", &source, "sub"]);
+    git(&hooked.sandbox, &above, &["commit", "-q", "-m", "a submodule"]);
+    hooked.repo = above.join("sub");
+    assert_eq!(hooked.repo.join(".git").is_dir(), git_folder_in_the_tree);
+    above
+}
+
+#[test]
+fn a_config_in_the_repository_a_submodule_belongs_to_is_left_out() {
+    for (name, git_folder_in_the_tree) in [("config-above-a-submodule", false), ("config-above-a-submodule-in-the-tree", true)] {
+        let mut hooked = holding_an_allowed_payload(name);
+        let above = made_a_submodule(&mut hooked, git_folder_in_the_tree);
+        assert_the_config_applies(&hooked);
+        config_moved_to(&mut hooked, above.join("config/security.yml"));
+        assert_the_config_is_left_out(&hooked);
+    }
+}
+
+#[test]
+fn a_submodule_is_judged_alike_in_every_worktree_of_the_repository_it_belongs_to() {
+    let mut hooked = holding_an_allowed_payload("config-above-in-a-worktree");
+    let above = made_a_submodule(&mut hooked, false);
+    let second = above.with_file_name("second");
+    git(&hooked.sandbox, &above, &["worktree", "add", "-q", "--detach", second.to_str().unwrap()]);
+    git(&hooked.sandbox, &second, &["-c", "protocol.file.allow=always", "submodule", "--quiet", "update", "--init"]);
+    config_moved_to(&mut hooked, above.join("saw.yml"));
+    hooked.repo = second.join("sub");
+    assert_the_config_is_left_out(&hooked);
+    let outside = second.with_file_name("outside");
+    git(&hooked.sandbox, &hooked.repo, &["worktree", "add", "-q", "--detach", outside.to_str().unwrap()]);
+    hooked.repo = outside;
+    assert_the_config_is_left_out(&hooked);
+}
+
+#[test]
+fn a_clone_kept_inside_the_configs_repository_still_uses_it() {
+    let mut hooked = holding_an_allowed_payload("config-above-a-clone");
+    let above = repository_named(&hooked.sandbox, "above".as_ref());
+    git(&hooked.sandbox, &above, &["clone", "-q", hooked.repo.to_str().unwrap(), "own"]);
+    fs::write(above.join(".gitmodules"), "[submodule \"other\"]\n\tpath = other\n").unwrap();
+    hooked.repo = above.join("own");
+    config_moved_to(&mut hooked, above.join("saw.yml"));
+    assert_the_config_applies(&hooked);
+}
+
 #[test]
 fn a_config_in_a_repository_of_its_own_applies_in_every_other() {
     let mut hooked = holding_an_allowed_payload("config-in-its-own-repository");
@@ -138,9 +192,11 @@ fn a_signatures_file_the_repository_holds_is_left_out() {
     fs::write(&hooked.config, naming(&outside)).unwrap();
     assert_the_config_applies(&hooked);
     let inside = hooked.repo.join("signatures.yml");
-    fs::write(&inside, harmless).unwrap();
     fs::write(&hooked.config, naming(&inside)).unwrap();
-    assert_the_config_is_left_out(&hooked);
+    for held in [harmless, "not a signatures file"] {
+        fs::write(&inside, held).unwrap();
+        assert_the_config_is_left_out(&hooked);
+    }
 }
 
 #[test]
@@ -157,7 +213,7 @@ fn the_config_the_install_recorded_is_left_out_too() {
 
 #[test]
 fn installing_with_a_config_a_repository_holds_says_where_it_is_not_in_use() {
-    let hooked = Hooked::with_config("install-config-inside", "allowlist: []\n");
+    let hooked = Hooked::with_config(Isolated::new("install-config-inside").unwrap(), "allowlist: []\n");
     fs::copy(&hooked.config, hooked.repo.join("saw.yml")).unwrap();
     for (config, said) in [(hooked.config.clone(), false), (hooked.repo.join("saw.yml"), true)] {
         let installed = saw(&hooked.sandbox, &hooked.repo, &["hook", "install", "--config", config.to_str().unwrap()], None);

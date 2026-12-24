@@ -94,11 +94,6 @@ impl Policy {
         self.requires_advisory_db
     }
 
-    /// Return the path of the signatures file the config names.
-    pub fn signatures_file(&self) -> Option<&Path> {
-        self.bytes.signatures.as_ref().map(|file| file.path.as_path())
-    }
-
     /// Return the signatures.
     pub fn signatures(&self) -> &Signatures {
         &self.signatures
@@ -153,9 +148,13 @@ pub fn resolve(request: &PolicyRequest) -> Resolution {
 }
 
 fn policy_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<Policy> {
+    bytes_of(request, notices)?.built(notices, SignatureBytes::ReadFromDisk)
+}
+
+/// Read the config a run chose, each notice added to a list, or None for a refusal.
+fn bytes_of(request: &PolicyRequest, notices: &mut Vec<String>) -> Option<PolicyBytes> {
     let config = config_file::chosen_config(request.named_config, request.installed_with, request.working_folder, request.acts_on, notices)?;
-    let bytes = PolicyBytes { working_folder: request.working_folder.to_path_buf(), switches: request.switches, config, signatures: None };
-    bytes.built(notices, SignatureBytes::ReadFromDisk)
+    Some(PolicyBytes { working_folder: request.working_folder.to_path_buf(), switches: request.switches, config, signatures: None })
 }
 
 fn unusable(config: &Option<PathBuf>, setting: &str) -> String {

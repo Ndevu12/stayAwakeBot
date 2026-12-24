@@ -25,8 +25,8 @@ The hook warns and points at [`saw fix`](fix-findings.md). It modifies nothing a
 git command. It is scanned against *your* allowlist, never the cloned repository's own config — see
 [trust model](../explanation/trust-model.md).
 
-Keep that config outside the repositories it judges. In a repository that holds it, the hook uses saw's own settings
-and says so.
+Keep that config outside the repositories it judges. In a repository that holds it, and in that repository's
+submodules, the hook uses saw's own settings and says so.
 
 **What you are installing.** Hooks that git runs, unprompted, in your repositories. Each repository
 keeps them current on its own, and [`saw audit`](audit-a-machine.md) reports a hook saw did not

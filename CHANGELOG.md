@@ -110,8 +110,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
-- On the Rust build, saw's git hooks leave out the config you named at `saw hook install` in the repository that holds it, and
-  say so: what arrives there is judged with saw's own settings. `saw hook install` tells you when the config you name is inside
+- On the Rust build, saw's git hooks leave out the config you named at `saw hook install` in the repository that holds it and
+  in its submodules, and say so: what arrives there is judged with saw's own settings. `saw hook install` tells you when the config you name is inside
   a repository. A config kept outside, or in a repository of its own, applies everywhere else as before.
 - On the Rust build, the hooks scan with saw's own settings when the config you named at `saw hook install` is gone, and
   tell you so. With a config that cannot be read, they say the repository or the push is not known to be clean.

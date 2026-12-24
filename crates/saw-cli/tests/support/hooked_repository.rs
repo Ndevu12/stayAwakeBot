@@ -15,9 +15,8 @@ pub struct Hooked {
 }
 
 impl Hooked {
-    /// Make a repository, and a config with this text in a folder of its own.
-    pub fn with_config(name: &str, config: &str) -> Hooked {
-        let sandbox = Isolated::new(name).unwrap();
+    /// Make a repository in a sandbox, and a config with this text in a folder of its own.
+    pub fn with_config(sandbox: Isolated, config: &str) -> Hooked {
         let repo = repository(&sandbox);
         let config = sandbox.file("operator/saw.yml", config.as_bytes()).unwrap();
         Hooked { sandbox, repo, config }
