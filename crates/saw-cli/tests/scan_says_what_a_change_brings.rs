@@ -39,14 +39,16 @@ fn payload_merge(sandbox: &Isolated, repo: &Path) -> String {
 
 /// Scan a repository against a base, giving the base in the report and each finding's path with whether the base has it.
 fn compared(sandbox: &Isolated, repo: &Path, base: &str) -> (Value, Vec<(String, Option<bool>)>) {
-    compared_in(sandbox, repo, ".", base)
+    compared_in(sandbox, repo, ".", ".", base)
 }
 
-/// Scan a path in a repository against a base.
-fn compared_in(sandbox: &Isolated, repo: &Path, path: &str, base: &str) -> (Value, Vec<(String, Option<bool>)>) {
+/// Scan a path in a repository against a base, and read the result of the target judged at a place in it.
+fn compared_in(sandbox: &Isolated, repo: &Path, path: &str, target: &str, base: &str) -> (Value, Vec<(String, Option<bool>)>) {
     let done = saw(sandbox, repo, &["scan", path, "--json", "--base", base], None);
     let document: Value = serde_json::from_slice(&done.stdout).unwrap_or_else(|_| panic!("{}", done.said()));
-    let result = &document["results"][0];
+    let wanted = fs::canonicalize(repo.join(target)).unwrap();
+    let judged_at = |result: &&Value| result["target"].as_str().and_then(|judged| fs::canonicalize(judged).ok()).as_ref() == Some(&wanted);
+    let result = document["results"].as_array().unwrap().iter().find(judged_at).unwrap_or_else(|| panic!("no result for {target}: {}", done.said()));
     assert_eq!(result["verdict"], "infected");
     let mut findings: Vec<_> = result["findings"].as_array().unwrap().iter().map(|found| (found["path"].as_str().unwrap().to_string(), found["pre_existing"].as_bool())).collect();
     findings.sort();
@@ -156,9 +158,10 @@ fn a_repository_the_change_brings_never_supplies_the_base() {
     git(&sandbox, &repo, &["clone", "-q", "--bare", ".", "packages/nested"]);
     let nested = repo.join("packages/nested");
     git(&sandbox, &nested, &["update-ref", BASE, "refs/heads/told"]);
-    assert_eq!(compared_in(&sandbox, &repo, "packages", BASE).1, paths(&[("packages/app/tool.js", true)]), "before the change commits it");
+    assert_eq!(compared_in(&sandbox, &repo, "packages", "packages/nested", BASE).1, paths(&[("packages/app/tool.js", true)]), "before the change commits it");
+    assert_eq!(compared_in(&sandbox, &repo, "packages", "packages", BASE).1, paths(&[("packages/app/tool.js", false)]), "the folder's own files");
     commit(&sandbox, &repo, &[]);
-    let (told, findings) = compared_in(&sandbox, &repo, "packages", BASE);
+    let (told, findings) = compared_in(&sandbox, &repo, "packages", "packages/nested", BASE);
     assert_eq!((told["commit"].is_null(), findings), (true, paths(&[("packages/app/tool.js", false)])));
     assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("packages/app/tool.js", false)]));
 }
