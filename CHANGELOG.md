@@ -296,6 +296,8 @@ reader, not the mechanism or the weakness it closed.
   the folder saw scans.
 - When `saw scan --deadline` stops a target part way, the target is judged on what the scan had
   already found, beside the deadline error, so a finding made before the cut is no longer dropped.
+- `saw fix amend` on the Rust build takes an infected settings file out of a past merge also when you later put a link, or
+  another version of the file, at its path. The infected lines stayed in the merge, and the report did not name them.
 - `saw fix amend` on the Rust build repairs a settings file when a copy of it lies elsewhere in the history, and names the
   copy for you to review. It refused before.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
