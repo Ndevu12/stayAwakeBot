@@ -44,7 +44,9 @@ jobs:
         run: |
           status=0
           python3 "$RUNNER_TEMP/check.py" /dev/null --pr "$RUNNER_TEMP/body.md" || status=1
-          for commit in $(git rev-list --no-merges "$BASE..HEAD"); do
+          # A commit already on the rebuild branch was checked by the pull request that brought it there.
+          rebuild=$(git rev-parse --verify --quiet origin/rebuild/one-engine) || rebuild=$BASE
+          for commit in $(git rev-list --no-merges HEAD --not "$BASE" "$rebuild"); do
             git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message.txt"
             echo "commit $commit"
             python3 "$RUNNER_TEMP/check.py" /dev/null --commit "$RUNNER_TEMP/message.txt" || status=1
