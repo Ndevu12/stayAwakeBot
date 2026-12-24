@@ -68,6 +68,7 @@ impl<'s> FixKit<'s> {
             chooser: &self.chooser,
             resolver: resolver.map(|resolver| resolver as Asking<'_>),
             proven_copies: &proven_copies,
+            cloned_by_saw: false,
         };
         act(&parts)
     }

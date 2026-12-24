@@ -17,6 +17,9 @@ use support::run_in;
 
 const SAW: &str = env!("CARGO_BIN_EXE_saw");
 const PAYLOAD: &str = "lib/born.js";
+const CLEAN: &str = "your checkout is clean";
+const NONE_CONFIRMED: &str = "your checkout has no confirmed finding left";
+const LINK_TO_REVIEW: &str = "• lib  (symlink-escapes-repo)";
 
 /// Write a file, making its folder.
 fn write(place: PathBuf, content: &str) {
@@ -65,13 +68,13 @@ fn a_committed_payload_read_through_a_linked_folder_keeps_the_checkout_from_bein
 }
 
 #[test]
-fn a_linked_folder_that_holds_a_clean_file_there_leaves_the_checkout_clean() {
+fn a_linked_folder_that_holds_a_clean_file_there_leaves_no_confirmed_finding() {
     let (home, repo, outside) = infected("fix-link-clean");
     fs::remove_dir_all(repo.join("lib")).unwrap();
     write(outside.join("lib/born.js"), "module.exports = 1;\n");
     link("../outside/lib", repo.join("lib"));
     let said = fixed(&home, &repo);
-    assert!(said.contains("your checkout is clean") && !said.contains("reached through a link"), "{said}");
+    assert!(said.contains(NONE_CONFIRMED) && said.contains(LINK_TO_REVIEW) && !said.contains("reached through a link"), "{said}");
 }
 
 #[test]
@@ -86,7 +89,7 @@ fn a_payload_a_link_in_the_linked_folder_leads_to_is_named() {
 }
 
 #[test]
-fn a_linked_folder_that_leads_to_no_file_leaves_the_checkout_clean() {
+fn a_linked_folder_that_leads_to_no_file_leaves_no_confirmed_finding() {
     let place = |named: &str| -> (Home, PathBuf, PathBuf) {
         let (home, repo, outside) = infected(named);
         fs::remove_dir_all(repo.join("lib")).unwrap();
@@ -108,9 +111,9 @@ fn a_linked_folder_that_leads_to_no_file_leaves_the_checkout_clean() {
     let file = place("fix-link-file");
     write(file.2.join("lib"), "a file\n");
     link("../outside/lib", file.1.join("lib"));
-    for (home, repo, _) in [pipe, socket, too_long, looped, file] {
+    for ((home, repo, _), checkout) in [(pipe, NONE_CONFIRMED), (socket, NONE_CONFIRMED), (too_long, CLEAN), (looped, CLEAN), (file, CLEAN)] {
         let said = fixed(&home, &repo);
-        assert!(said.contains("your checkout is clean") && !said.contains("reached through a link"), "{said}");
+        assert!(said.contains(checkout) && !said.contains("reached through a link"), "{said}");
     }
 }
 
@@ -140,7 +143,7 @@ fn a_payload_anywhere_in_a_large_file_behind_a_link_is_named() {
         write(outside.join("lib/born.js"), &format!("{before}{sample}{after}"));
         link("../outside/lib", repo.join("lib"));
         let said = fixed(&home, &repo);
-        assert_eq!((said.contains("your checkout is clean"), said.contains("reached through a link: lib/born.js")), (clean, !clean), "{said}");
+        assert_eq!((said.contains(NONE_CONFIRMED), said.contains("reached through a link: lib/born.js")), (clean, !clean), "{said}");
     }
 }
 
@@ -155,7 +158,7 @@ fn a_large_picture_behind_a_link_is_not_called_a_payload() {
     fs::rename(repo.join("lib"), outside.join("lib")).unwrap();
     link("../outside/lib", repo.join("lib"));
     let said = fixed(&home, &repo);
-    assert!(said.contains("your checkout is clean") && !said.contains("photo.png"), "{said}");
+    assert!(said.contains(NONE_CONFIRMED) && said.contains(LINK_TO_REVIEW) && !said.contains("photo.png"), "{said}");
 }
 
 #[test]

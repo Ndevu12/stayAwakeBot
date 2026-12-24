@@ -31,7 +31,7 @@ use super::amend::{amend_header, amend_named, amend_option_refusal};
 use super::choices_made::ChoicesMade;
 use super::json_questions::JsonQuestions;
 use super::terminal_questions::TerminalQuestions;
-use super::pull_request::submitted;
+use super::pull_request::submitted_from_a_clone;
 use super::remote::fix_remote;
 use super::kit::FixKit;
 use super::services::{ErrorLines, LocalFix, WorkerSource, header};
@@ -122,7 +122,7 @@ fn fixed(parsed: &Parsed, needs: &FixRun<'_>) -> io::Result<u8> {
             let attended = io::stdin().is_terminal() && io::stderr().is_terminal() && !needs.environment.is_ci();
             let submit = |clone: &Path, slug: &str, token: Option<&str>, spin: bool| {
                 let own = workers_build_from.own_worker(JudgedRepository::OnGithub(slug))?;
-                let act = |parts: &FixParts<'_>| submitted(&transport, parts, clone, slug, token, None, spin);
+                let act = |parts: &FixParts<'_>| submitted_from_a_clone(&transport, parts, clone, slug, token, spin);
                 own.map_or_else(|| Ok(act(parts)), |own| workers_build_from.with_parts(&own, act))
             };
             return fix_remote(&reach, &named, &submit, &workers_build_from, &lines, workers, attended, &mut io::stderr());

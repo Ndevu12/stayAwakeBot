@@ -5,6 +5,7 @@ use saw_model::scan_report::dependency_actions::DependencyAction;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{PLAIN_LIMIT, code};
 
+use super::suspicious_in_checkout::SuspiciousInCheckout;
 use crate::remediation::preserve::Preserved;
 use crate::remediator::Grade;
 
@@ -135,6 +136,7 @@ pub struct CheckoutDetail {
     pub unread: Vec<SurrogateText>,
     pub reasons: Vec<String>,
     pub notes: Vec<String>,
+    pub suspicious: SuspiciousInCheckout,
 }
 
 /// Where in the history a confirmed file is still stored.
@@ -244,7 +246,15 @@ impl FixVerdict {
         if !self.history.holds.is_empty() || !self.arrivals.taken_out_held.is_empty() {
             return Grade::HistoryRemains;
         }
+        if self.leaves_something_suspicious() {
+            return Grade::Suspicious;
+        }
         Grade::Done
+    }
+
+    /// Tell whether the base or the checkout still has a suspicious finding.
+    fn leaves_something_suspicious(&self) -> bool {
+        self.base_fix.state == BaseState::SuspiciousOnly || !self.review.is_empty() || self.checkout_detail.suspicious.count > 0
     }
 
     /// Tell whether a person still has to look at this repository.

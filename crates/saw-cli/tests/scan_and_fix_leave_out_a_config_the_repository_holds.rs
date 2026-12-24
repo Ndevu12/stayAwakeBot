@@ -271,7 +271,7 @@ fn a_fix_of_github_repositories_acts_on_the_one_whose_checkout_holds_the_config(
     assert!(said.matches(NOT_IN_USE).count() == 1 && said.contains("is inside acme/holding"), "{said}");
     let summaries: Vec<&str> = outcomes.iter().map(|outcome| outcome.summary.as_str()).collect();
     assert!(summaries[0].contains("dist/index.js"), "{summaries:?}");
-    assert!(summaries[1].contains("already clean"), "{summaries:?}");
+    assert!(summaries[1].contains("already clean") && !summaries.concat().contains(".git/config"), "{summaries:?}");
     let asked = asked.into_inner().unwrap();
     assert!(!asked.is_empty() && asked.iter().all(|url| url.contains("/acme/holding/")), "{asked:?}");
 }

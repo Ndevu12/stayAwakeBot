@@ -29,6 +29,7 @@ mod recovery;
 pub(crate) mod record_files;
 mod remediation_record;
 mod submitted;
+mod suspicious_in_checkout;
 mod verdict;
 mod verdict_lines;
 
@@ -48,5 +49,6 @@ pub use checkout_grade::checkout_of;
 pub use held::{ExactVersions, StoredJudge, history_holds, versions_held};
 pub use remediation_record::remediation_record;
 pub use submitted::{PullRequestText, ShowStep, SubmitWords, submitted_verdict};
+pub use suspicious_in_checkout::SuspiciousInCheckout;
 pub use verdict::{Arrivals, BaseFix, BaseState, Checkout, CheckoutDetail, FixVerdict, History, HistoryHold, HoldPlace, Remedy, TakenOut};
 pub use verdict_lines::{KEPT_PACKAGES_SHOWN, checkout_clauses, checkout_sentence, render_fix_verdict};

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use saw_act::fix::{
-    ArrivalAnswers, BaseFix, BaseState, Checkout, FixVerdict, HistoryHold, HoldPlace, Remedy, checkout_of, history_holds, remediation_record,
+    ArrivalAnswers, BaseFix, BaseState, Checkout, CheckoutDetail, FixVerdict, HistoryHold, HoldPlace, Remedy, SuspiciousInCheckout, checkout_clauses, checkout_of, history_holds, remediation_record,
     render_fix_verdict, settled_arrivals, versions_held,
 };
 use saw_act::remediation::live::{CheckoutResult, StoredContent};
@@ -155,4 +155,24 @@ fn a_base_with_folders_left_out_is_never_said_to_be_free_of_what_is_in_them() {
     assert_eq!(told_of(base(), &["vendored/a.js"]), "the commit you are on is also on 'main' — 'main' no longer carries it; update from 'main'");
     let said = render_fix_verdict(&FixVerdict::new("acme/app", base(), Checkout::Clean), false);
     assert!(said.ends_with("'main' is not called clean, because your `exclude_dirs` setting leaves out vendor"), "{said}");
+}
+
+#[test]
+fn a_checkout_with_suspicious_findings_is_never_called_clean() {
+    let _isolated = Isolated::new("verdict-suspicious").unwrap();
+    let detail = |count, not_on_base| CheckoutDetail { suspicious: SuspiciousInCheckout { count, not_on_base, listed: String::new() }, ..CheckoutDetail::default() };
+    let told = |checkout, detail: CheckoutDetail| {
+        let verdict = FixVerdict { checkout_detail: detail, ..FixVerdict::new("acme/app", prepared(BaseState::NothingToFix), checkout) };
+        assert_eq!(verdict.grade(), Grade::Suspicious);
+        render_fix_verdict(&verdict, false).split_once('\n').unwrap().1.to_string()
+    };
+    let ours = "    your checkout has no confirmed finding left\n    ";
+    assert_eq!(told(Checkout::Clean, detail(1, Some(1))), format!("{ours}1 suspicious (heuristic) finding is in your checkout and not on 'main'"));
+    assert_eq!(told(Checkout::Clean, detail(2, Some(0))), format!("{ours}2 suspicious (heuristic) findings on 'main' are in your checkout too"));
+    assert_eq!(told(Checkout::Clean, detail(3, Some(1))), format!("{ours}3 suspicious (heuristic) findings are in your checkout, 1 of them not on 'main'"));
+    assert_eq!(told(Checkout::Clean, detail(1, None)), format!("{ours}1 suspicious (heuristic) finding is in your checkout"));
+    assert!(told(Checkout::Cleaned, CheckoutDetail { removed: 2, ..detail(1, None) }).starts_with("    removed 2 confirmed file(s) from your checkout; no confirmed finding is left in it\n"));
+    let clauses = checkout_clauses(Checkout::Clean, &detail(1, None));
+    assert_eq!(clauses, ["your checkout has no confirmed finding left", "1 suspicious (heuristic) finding is in your checkout — review with `saw scan`"]);
+    assert!(checkout_clauses(Checkout::Clean, &detail(0, None)).is_empty());
 }

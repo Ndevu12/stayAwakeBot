@@ -139,6 +139,7 @@ fn verdict(value: &Json) -> FixVerdict {
         unread: paths(&detail["unread"]),
         reasons: texts(&detail["reasons"]),
         notes: texts(&detail["notes"]),
+        ..CheckoutDetail::default()
     };
     let found = &value["arrivals"];
     verdict.arrivals = Arrivals {
