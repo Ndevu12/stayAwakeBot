@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
 
+use saw_engine::scan::HeldTogether;
 use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::pushed::Introduced;
@@ -56,6 +57,11 @@ pub struct VersionsScanned {
 pub trait VersionScan {
     /// Scan the batch's versions of the repository at `repo`, its report naming it `display`.
     fn scan(&self, repo: &Path, display: &str, versions: &[Introduced]) -> VersionsScanned;
+
+    /// Pair each version with those a listed commit holds beside it, none for a scan that judges each file alone.
+    fn held_together(&self, _repo: &Path, _versions: &[Introduced], _listed: &[Introduced]) -> HeldTogether {
+        HeldTogether::default()
+    }
 }
 
 /// The repository whose history is read, how it is shown and the scan that judges its versions.

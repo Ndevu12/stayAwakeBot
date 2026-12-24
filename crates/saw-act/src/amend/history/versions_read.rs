@@ -12,7 +12,8 @@ use saw_model::fix_report::cause::Cause;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
 use super::stored::stored_entry;
-use super::{HistoryPayloads, Reading, Skip, Version};
+use super::payload_versions::every_copy;
+use super::{HistoryPayloads, Reading, Skip, Version, VersionsScanned};
 
 pub const REWRITTEN_VERSIONS: &str = "the versions the rewritten history holds";
 pub const PAST_VERSIONS: &str = "the repository's past commits";
@@ -61,8 +62,8 @@ pub fn confirmed_versions(reading: &Reading<'_>, tips: &[String], boundary: &[St
     scan_versions(reading, &listed.entries, skip, out)
 }
 
-/// Scan stored versions for confirmed payloads, except those `skip` leaves to another step, filling
-/// `judged`, `confirmed`, `unread`, `partly_read` and `runnable`. Gives each confirmed finding with its version.
+/// Scan stored versions for confirmed payloads, each also beside the file a commit holds with it, except those `skip` leaves
+/// to another step, noting in `out` what was judged, confirmed and not read. Gives each confirmed finding with its version.
 pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], skip: Skip<'_>, out: &mut HistoryPayloads<'_>) -> Vec<(Finding, Introduced)> {
     let fresh: Vec<Introduced> = entries.iter().filter(|entry| !skip(&entry.path, &entry.oid)).cloned().collect();
     out.judged.extend(fresh.iter().map(|entry| (entry.path.clone(), entry.oid.clone())));
@@ -71,29 +72,45 @@ pub fn scan_versions(reading: &Reading<'_>, entries: &[Introduced], skip: Skip<'
         return confirmed;
     }
     for batch in batches(&fresh) {
-        let result = reading.scan.scan(reading.repo, reading.display, &batch);
-        out.unread.extend(result.unread.iter().map(|path| format!("every copy of {path}")));
-        let mut found_here: BTreeSet<String> = BTreeSet::new();
-        for (finding, place) in result.findings {
-            if finding.confidence != Confidence::Confirmed || finding.advisory_only {
-                continue;
-            }
-            match place.and_then(|at| batch.get(at)) {
-                None => {
-                    let path = finding.path.with_surrogates_replaced();
-                    out.unread.push(format!("every copy of {}", if path.is_empty() { "?" } else { &path }));
-                }
-                Some(entry) => {
-                    found_here.insert(entry.path.with_surrogates_replaced());
-                    out.confirmed.insert((entry.path.clone(), entry.oid.clone()));
-                    confirmed.push((finding, entry.clone()));
-                }
-            }
-        }
-        out.partly_read.extend(result.in_part.difference(&found_here).cloned().chain(result.outside_git.iter().cloned()));
-        out.runnable.extend(result.runnable.difference(&found_here).cloned());
+        keep_confirmed(&batch, reading.scan.scan(reading.repo, reading.display, &batch), out, &mut confirmed);
+    }
+    let together = reading.scan.held_together(reading.repo, &fresh, entries);
+    out.unread.extend(together.unread.iter().map(every_copy));
+    for pair in &together.pairs {
+        let mut result = reading.scan.scan(reading.repo, reading.display, pair);
+        result.unread.retain(|path| !out.unread.contains(&format!("every copy of {path}")));
+        result.findings.retain(|(finding, place)| *place == Some(0) && !confirmed.iter().any(|(known, at)| is_known(known, at, finding, &pair[0])));
+        keep_confirmed(pair, result, out, &mut confirmed);
     }
     confirmed
+}
+
+fn is_known(known: &Finding, at: &Introduced, finding: &Finding, version: &Introduced) -> bool {
+    known.signature_id == finding.signature_id && at.path == version.path && at.oid == version.oid
+}
+
+/// Keep the confirmed findings of one scan of some versions, noting what the scan did not read.
+fn keep_confirmed(versions: &[Introduced], result: VersionsScanned, out: &mut HistoryPayloads<'_>, confirmed: &mut Vec<(Finding, Introduced)>) {
+    out.unread.extend(result.unread.iter().map(|path| format!("every copy of {path}")));
+    let mut found_here: BTreeSet<String> = BTreeSet::new();
+    for (finding, place) in result.findings {
+        if finding.confidence != Confidence::Confirmed || finding.advisory_only {
+            continue;
+        }
+        match place.and_then(|at| versions.get(at)) {
+            None => {
+                let path = finding.path.with_surrogates_replaced();
+                out.unread.push(format!("every copy of {}", if path.is_empty() { "?" } else { &path }));
+            }
+            Some(entry) => {
+                found_here.insert(entry.path.with_surrogates_replaced());
+                out.confirmed.insert((entry.path.clone(), entry.oid.clone()));
+                confirmed.push((finding, entry.clone()));
+            }
+        }
+    }
+    out.partly_read.extend(result.in_part.difference(&found_here).cloned().chain(result.outside_git.iter().cloned()));
+    out.runnable.extend(result.runnable.difference(&found_here).cloned());
 }
 
 /// Name the past versions read only in part or not at all: one reason for those to review, one for
