@@ -21,7 +21,11 @@ impl Resolver for NuGetResolver {
     }
 
     fn manifests(&self) -> &'static [&'static str] {
-        &["*.csproj", "*.vbproj", "*.fsproj", "*.sln"]
+        &["*.csproj", "*.vbproj", "*.fsproj"]
+    }
+
+    fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
+        base == "packages.lock.json"
     }
 
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {

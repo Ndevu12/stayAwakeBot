@@ -22,6 +22,10 @@ impl Resolver for CargoResolver {
         &["Cargo.toml"]
     }
 
+    fn is_lockfile(&self, _folder: &str, base: &str) -> bool {
+        base == "Cargo.lock"
+    }
+
     fn resolve(&self, target: &dyn Target) -> Result<Resolved, ResolveError> {
         read_each(target, self.ecosystem(), &|_, base| (base == "Cargo.lock").then_some(toml_packages as LockfileReader))
     }
