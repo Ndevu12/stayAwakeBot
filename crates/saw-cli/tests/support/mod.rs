@@ -13,6 +13,7 @@ use saw_platform::programs::{Asker, FolderAsker};
 use saw_platform::sandbox::Isolated;
 
 pub mod advisory_shelf;
+pub mod branches;
 pub mod editor;
 pub mod hooked_repository;
 pub mod kept;

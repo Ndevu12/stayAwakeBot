@@ -16,6 +16,7 @@ pub fn options(max_file_bytes: i64) -> ScanOptions {
         scan_build_outputs: false,
         deep: false,
         history: false,
+        branches: false,
         dependency_advisories: false,
         external_audit: false,
     }

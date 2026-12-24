@@ -85,6 +85,8 @@ pub struct ExecSurface {
     pub commands: Vec<ConfiguredCommand>,
     pub hooks: Vec<Hook>,
     pub includes: Vec<Include>,
+    /// The folders git runs hooks from.
+    pub run_from: Vec<PathBuf>,
     pub unexamined: Vec<String>,
 }
 

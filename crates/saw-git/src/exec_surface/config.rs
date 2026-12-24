@@ -1,5 +1,6 @@
 //! Reads configuration files as data, following their includes, without running anything they name.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,11 +9,12 @@ use saw_platform::env::Environment;
 
 use saw_utils::characters::lowercase_text;
 
-use super::places::{self, normalised, parent, shown};
+use super::places::{self, Identity, file_identity, normalised, parent, shown};
 use super::reading::{ConfigEntry, Included, Reading};
 use crate::calls::CONFIG_FILE_LIST;
 use crate::{Git, GitError, Pass, Request, records};
-use saw_platform::sandbox::paths::real_path;
+use saw_platform::files::StandsIn;
+use saw_platform::sandbox::paths::{real_path, tidy};
 
 pub const MAX_INCLUDE_DEPTH: usize = 10;
 pub const MAX_CONFIG_BYTES: u64 = 4 << 20;
@@ -72,11 +74,12 @@ pub fn expanded_by_git(value: &str) -> bool {
 }
 
 /// Reads one working tree's settings: the git handle, the pass it runs within, the home folder `~`
-/// names and the files already read.
+/// names, the copy read in the place of a folder's files and the files already read.
 pub struct Reader<'g> {
     pub git: &'g Git,
     pub pass: Option<&'g Pass>,
     pub home: Option<PathBuf>,
+    pub(super) stands_in: Option<StandsIn>,
     files_read: HashMap<PathBuf, Listed>,
 }
 
@@ -85,7 +88,35 @@ impl<'g> Reader<'g> {
     /// the inherited environment names, else the account's.
     pub fn new(git: &'g Git, pass: Option<&'g Pass>) -> Reader<'g> {
         let home = Some(Environment::from_os_variables(git.inherited.clone()).home());
-        Reader { git, pass, home, files_read: HashMap::new() }
+        Reader { git, pass, home, stands_in: None, files_read: HashMap::new() }
+    }
+
+    /// Read a copy of a folder's files at that folder's place, with any of its branches checked out.
+    pub fn with_a_copy_in_place(self, stands_in: StandsIn) -> Reader<'g> {
+        Reader { stands_in: Some(stands_in), ..self }
+    }
+
+    /// Give the place to read what lies at a path.
+    pub(super) fn on_disk<'p>(&self, path: &'p Path) -> Cow<'p, Path> {
+        self.stands_in.as_ref().map_or(Cow::Borrowed(path), |stands_in| Cow::Owned(stands_in.on_disk(path)))
+    }
+
+    /// Follow every link and `..` of a path.
+    pub(super) fn real_path(&self, path: &Path) -> PathBuf {
+        self.stands_in.as_ref().map_or_else(|| real_path(path), |stands_in| stands_in.real_path(path))
+    }
+
+    /// Name the file or folder a path reaches.
+    pub(super) fn identity(&self, path: &Path) -> Identity {
+        file_identity(&self.on_disk(path))
+    }
+
+    /// Find the file the system opens for a path from configuration, if it differs from the one `resolve` names.
+    fn opened_instead(&self, base: &Path, value: &str) -> Option<PathBuf> {
+        let Some(stands_in) = &self.stands_in else { return places::opened_instead(base, Path::new(value), self.home.as_deref()) };
+        let named = places::joined_to(base, Path::new(value), self.home.as_deref());
+        let opened = stands_in.real_path(&named);
+        (stands_in.on_disk(&named).exists() && opened != stands_in.real_path(&normalised(&named))).then(|| tidy(opened))
     }
 
     /// Resolve a path git reads from configuration. Takes the folder it is relative to and the value.
@@ -99,7 +130,7 @@ impl<'g> Reader<'g> {
     fn listed(&mut self, path: &Path) -> Listed {
         let written = normalised(path);
         if !self.files_read.contains_key(&written) {
-            let listed = list_config_file(self.git, path);
+            let listed = list_config_file(self.git, &self.on_disk(path));
             self.files_read.insert(written.clone(), listed);
         }
         self.files_read[&written].clone()
@@ -128,7 +159,7 @@ impl<'g> Reader<'g> {
             }
         };
         let mut chain = seen.to_vec();
-        chain.push(real_path(path));
+        chain.push(self.real_path(path));
         let mut entries = Vec::new();
         for (key, value) in pairs {
             entries.push(ConfigEntry { key: key.clone(), value: value.clone(), source: path.to_path_buf() });
@@ -144,9 +175,9 @@ impl<'g> Reader<'g> {
                 surface.unexamined.push(format!("{}: includes nest deeper than {MAX_INCLUDE_DEPTH}", shown(&target)));
                 continue;
             }
-            let as_opened = opened.is_some().then(|| places::opened_instead(&folder, Path::new(&value), self.home.as_deref())).flatten();
+            let as_opened = opened.is_some().then(|| self.opened_instead(&folder, &value)).flatten();
             for (each, is_opened) in [(Some(target), false), (as_opened, true)] {
-                let Some(each) = each.filter(|each| !chain.contains(&real_path(each))) else { continue };
+                let Some(each) = each.filter(|each| !chain.contains(&self.real_path(each))) else { continue };
                 let read = self.read_config(&each, surface, depth + 1, &chain, unsure.as_deref_mut(), opened.as_deref_mut());
                 match opened.as_deref_mut() {
                     Some(collected) if is_opened => collected.extend(read),
