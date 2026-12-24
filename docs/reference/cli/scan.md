@@ -76,7 +76,7 @@ commits: do not use either to decide whether a finding is new. Use `--base` for 
 ## What a change brings
 
 ```bash
-saw scan --base refs/remotes/origin/main
+saw scan . --base refs/remotes/origin/main
 ```
 
 Each finding then says `already in the base` or `brought by this change`, and holds `pre_existing`,
@@ -85,13 +85,18 @@ Each result in `--json` also holds `base`: the `ref` you gave and the `commit` i
 
 | Finding | It is already in the base when |
 | --- | --- |
-| In a commit | The commit is in the history of the base. |
+| In a commit | The commit is in the history of the base, and the change does not put back a file it wrote. |
 | In a file | The base has the same finding, and the change does not edit that file or another one the finding reads. |
 | In a dependency | The base's lockfile names the same version of the package. |
 
 Every other finding counts as brought by this change. That includes each finding when the repository
 does not hold `REF`, and each finding in a commit when the clone is shallow: check out the full
-history (`fetch-depth: 0` on GitHub Actions).
+history (`fetch-depth: 0` on GitHub Actions). A repository inside yours that your own commits hold,
+such as a submodule, counts as brought too: its branches are not your base.
+
+A payload the base already has stays `already in the base` when the change starts to run it. Clean
+your default branch first, so that nothing there is left to run. In a check, treat a result with an
+`error`, or with no `commit` in `base`, as one that brings something.
 
 Give the whole name of your default branch, `refs/remotes/origin/main`, or a whole commit id. A short
 name such as `main` is refused, because a pull request can bring a branch or a tag of that name. A

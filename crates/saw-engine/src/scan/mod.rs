@@ -4,11 +4,11 @@
 
 mod against_base;
 mod batches;
+mod commit_copy;
 mod commit_payloads;
 mod committed_files;
 mod concurrent;
 mod content_confirms;
-pub mod copied_files;
 mod disclosures;
 mod one_place_two_names;
 mod git_not_run;

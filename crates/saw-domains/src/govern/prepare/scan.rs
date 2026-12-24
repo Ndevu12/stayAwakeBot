@@ -3,13 +3,15 @@
 
 use std::path::Path;
 
+use saw_engine::judge::unreadable;
 use saw_engine::policy::Policy;
-use saw_engine::scan::copied_files::{joined, scan_copies};
-use saw_engine::scan::ScanSession;
+use saw_engine::scan::{ScanSession, notes_for};
 use saw_git::Git;
-use saw_git::governed::written::{BlobCopies, copy_out, copy_out_files};
+use saw_git::governed::written::{BlobCopies, copy_out, copy_out_files, native};
 use saw_model::finding::Finding;
 use saw_model::scan_report::{ScanReport, ScanResult};
+use saw_platform::deadline::finished_before_deadline;
+use saw_platform::files::path_text;
 use saw_platform::sandbox::scratch::Scratch;
 
 use super::super::held::set_aside_already_there;
@@ -92,7 +94,81 @@ impl Scanning<'_> {
         result.ok_or(OutOfTime)
     }
 
+    /// Scan each folder of copies and join the results, errored when a file could not be copied.
     fn copies(&self, copies: &BlobCopies) -> Result<ScanResult, OutOfTime> {
-        scan_copies(self.session, self.policy, copies).ok_or(OutOfTime)
+        let mut result: Option<ScanResult> = None;
+        for (folder, names) in &copies.folders {
+            let found = self.files(folder, names)?;
+            result = Some(match result {
+                None => found,
+                Some(earlier) => joined(earlier, found),
+            });
+        }
+        let mut result = match result {
+            Some(result) => result,
+            None => {
+                let empty = self.scratch.new_dir("the files an update brought in", None).map_err(|_| OutOfTime)?;
+                nothing_found(&empty)
+            }
+        };
+        if !copies.not_copied.is_empty() {
+            let names: Vec<String> = copies.not_copied.iter().map(|name| String::from_utf8_lossy(name).into_owned()).collect();
+            result.keep_first_error(Some(&unreadable(&names)));
+        }
+        Ok(result)
+    }
+
+    /// Scan only the named files of a folder.
+    fn files(&self, folder: &Path, names: &[Vec<u8>]) -> Result<ScanResult, OutOfTime> {
+        let run = self.session.local_run(self.policy, false);
+        let mut target = run.planned_folder(folder);
+        target.include_only = Some(names.iter().filter_map(|name| native(name)).collect());
+        let judged = finished_before_deadline(|| run.judged(&target, &path_text(folder))).ok_or(OutOfTime)?;
+        let mut result = ScanResult::from(&judged);
+        let disclosed = notes_for(&target, &std::collections::BTreeSet::from([String::new()]));
+        result.notes.retain(|note| !disclosed.iter().any(|told| note.as_str() == Some(told.as_str())));
+        Ok(result)
+    }
+}
+
+/// Join a second scan of the same update into the first: each finding, advisory, note and error of
+/// both once, findings compared without when they went in.
+pub fn joined(mut first: ScanResult, second: ScanResult) -> ScanResult {
+    let undated = |finding: &Finding| Finding { went_in: None, ..finding.clone() };
+    for (kept, added) in [(&mut first.findings, second.findings), (&mut first.advisories, second.advisories), (&mut first.informational, second.informational)] {
+        let seen: Vec<Finding> = kept.iter().map(undated).collect();
+        kept.extend(added.into_iter().filter(|item| !seen.contains(&undated(item))));
+    }
+    for note in second.notes {
+        if !first.notes.contains(&note) {
+            first.notes.push(note);
+        }
+    }
+    for name in second.left_out {
+        if !first.left_out.contains(&name) {
+            first.left_out.push(name);
+        }
+    }
+    first.keep_first_error(second.error.as_deref());
+    if first.stored_payload.is_none() {
+        first.stored_payload = second.stored_payload;
+    }
+    first
+}
+
+/// Give the result of scanning a folder of no files: nothing found.
+fn nothing_found(folder: &Path) -> ScanResult {
+    ScanResult {
+        target: path_text(folder),
+        source: "local".into(),
+        findings: Vec::new(),
+        error: None,
+        advisories: Vec::new(),
+        notes: Vec::new(),
+        informational: Vec::new(),
+        stored_payload: None,
+        merges_left_unchecked: None,
+        base: None,
+        left_out: Vec::new(),
     }
 }

@@ -56,11 +56,11 @@ A payload that is already in your default branch makes every later pull request 
 did not bring it. `--base` says which findings the change brings:
 
 ```bash
-saw scan --base refs/remotes/origin/main --json > report.json
+saw scan . --base refs/remotes/origin/main --json > report.json
 ```
 
-A finding with `"pre_existing": false` is brought by the change. The verdict stays that of the whole
-repository. See [what a change brings](../reference/cli/scan.md#what-a-change-brings).
+A finding with `"pre_existing": false` is brought by the change. Fail the check for a result with an
+`error`, or with no `commit` in `base`, too. The verdict stays that of the whole repository. See [what a change brings](../reference/cli/scan.md#what-a-change-brings).
 
 ## Prove the gate is enforced
 

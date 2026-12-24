@@ -1,25 +1,30 @@
 //! Tells which findings of a repository its base already has, and which the change brings: a finding is in the base only
 //! where git and a scan of the base's own files show it there.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use saw_git::attributes::regular_file;
-use saw_git::governed::written::{BlobCopies, copy_out, native};
+use saw_git::Git;
 use saw_git::history::GitRepo;
 use saw_git::history::deliveries::{commit_at, commit_named, is_ancestor};
+use saw_git::history::reads::ObjectReads;
+use saw_git::inside_a_repository::is_bare_repository;
 use saw_git::repository_queries::{RepositoryQueries, is_shallow};
 use saw_git::waiting::is_git_directory;
 use saw_model::documents::scan::ComparedBase;
 use saw_model::finding::Finding;
 use saw_model::scan_report::ScanResult;
-use saw_utils::encodings::surrogate_escape::encoded;
+use saw_platform::deadline::finished_before_deadline;
+use saw_platform::files::{path_of_text, path_text};
+use saw_platform::sandbox::paths::real_path;
+use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::git_paths::composed_path;
 
 use super::ScanSession;
-use super::copied_files::scan_copies;
+use super::commit_copy::{CommitCopy, Held};
+use crate::examiner::folder::exact_name;
 use crate::planner::PlannedTarget;
 use crate::policy::Policy;
 
-const LARGEST_FILE_COMPARED: u64 = 16 << 20;
 const SHORT_ID: usize = 12;
 
 /// The base a run compares each repository with: a whole ref name or a whole commit id.
@@ -39,8 +44,8 @@ struct Base<'a> {
     repo: GitRepo<'a>,
     commit: String,
     whole_history: bool,
-    copies: BlobCopies,
-    bare: Option<BlobCopies>,
+    files: CommitCopy<'a>,
+    bare: Option<CommitCopy<'a>>,
     found: ScanResult,
 }
 
@@ -71,7 +76,7 @@ pub fn compare_with_base(session: &ScanSession, policy: &Policy, name: &BaseName
 
 /// Read what the base holds of the files a target's findings come from, or say why it could not be read.
 fn base_of<'a>(session: &'a ScanSession, policy: &Policy, name: &BaseName, planned: &PlannedTarget, result: &mut ScanResult) -> Result<Base<'a>, String> {
-    let reference = &name.0;
+    let (git, root, reference) = (session.git(), planned.root.as_path(), &name.0);
     if !planned.paths_are_project_relative() {
         return Err(format!("This is not a git repository, so there is no {reference} to compare with."));
     }
@@ -79,40 +84,69 @@ fn base_of<'a>(session: &'a ScanSession, policy: &Policy, name: &BaseName, plann
     if session.deadline_passed() {
         return Err(out_of_time());
     }
-    let repo = GitRepo::new(&planned.root, session.git(), None);
+    if let Some(around) = repository_that_brought(git, root) {
+        return Err(format!("This repository came with the one in {}, so its own {reference} is not the base. Scan that one to compare it.", around.display()));
+    }
+    let repo = GitRepo::new(root, git, None);
     let commit = commit_at(&repo, reference).ok_or_else(|| format!("This repository does not hold {reference}. Fetch it, then scan again."))?;
-    let whole_history = !is_shallow(&RepositoryQueries::new(session.git(), None, &planned.root));
-    let mut names: Vec<Vec<u8>> = every_finding(result).filter(|finding| names_a_commit(finding).is_none()).filter_map(|finding| files_read(finding)).flatten().collect();
+    let whole_history = !is_shallow(&RepositoryQueries::new(git, None, root));
+    let copied = |commit: &str| CommitCopy::written(git, session.scratch(), root, commit).ok_or_else(|| format!("The files of {reference} could not be read."));
+    let bare = if is_git_directory(root) { is_bare_repository(git, None, root) } else { Some(false) };
+    let bare = match bare {
+        Some(false) => None,
+        Some(true) => Some(copied(&commit_named(&repo, "HEAD"))?),
+        None => return Err("Git gives no answer about this repository.".to_string()),
+    };
+    let files = copied(&commit)?;
+    let mut names: Vec<PathBuf> = every_finding(result).filter(|finding| names_a_commit(finding).is_none()).flat_map(|finding| files_read(finding)).filter_map(|name| path_of_text(&name)).collect();
     names.sort();
     names.dedup();
-    let copied_at = |commit: &str| copy_out(session.git(), session.scratch(), &planned.root, commit, &names, "the files with findings, from git");
-    let copies = copied_at(&commit);
-    let bare = is_git_directory(&planned.root).then(|| copied_at(&commit_named(&repo, "HEAD")));
-    let found = scan_copies(session, policy, &copies).ok_or_else(out_of_time)?;
-    Ok(Base { repo, commit, whole_history, copies, bare, found })
+    let run = session.local_run(policy, false);
+    let judged = finished_before_deadline(|| run.judged(&files.planned(names), &path_text(root))).ok_or_else(out_of_time)?;
+    Ok(Base { repo, commit, whole_history, files, bare, found: ScanResult::from(&judged) })
+}
+
+/// Name a repository around this one whose last commit stores what stands here, None when nobody but the operator put it here.
+fn repository_that_brought(git: &Git, root: &Path) -> Option<PathBuf> {
+    let root = real_path(root);
+    let folded = |name: &SurrogateText| composed_path(&name.as_replaced_str(), true);
+    let stores = |around: &Path| {
+        let repo = GitRepo::new(around, git, None);
+        if repo.holds_a_commit() == Some(false) {
+            return false;
+        }
+        let Some(here) = root.strip_prefix(around).ok().map(|name| folded(&exact_name(name))) else { return true };
+        repo.entries_at("HEAD", None).is_none_or(|stored| stored.iter().any(|(name, _)| folded(name).strip_prefix(&here).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))))
+    };
+    root.ancestors().skip(1).filter(|around| around.join(".git").exists()).find(|around| stores(around)).map(Path::to_path_buf)
 }
 
 impl Base<'_> {
-    /// Tell whether the base has a finding: its commit in the base's history, or the same finding in the base's own files.
+    /// Tell whether the base has a finding: its commit in the base's history with no file the change brought back, or the same finding in the base's own files.
     fn has(&self, root: &Path, finding: &Finding) -> bool {
         if let Some(commit) = names_a_commit(finding) {
-            return self.whole_history && is_ancestor(&self.repo, commit, &self.commit) == Some(true);
+            let brought_back = files_read(finding).any(|name| self.holds_now(root, &name).is_some() && self.files.holds(&name).is_none());
+            return self.whole_history && !brought_back && is_ancestor(&self.repo, commit, &self.commit) == Some(true);
         }
         let same = |there: &Finding| there.signature_id == finding.signature_id && there.path == finding.path && there.evidence == finding.evidence && there.confidence == finding.confidence;
         let found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).any(same);
-        found && (finding.package.is_some() || self.has_the_same_files(root, finding))
+        found && (finding.package.is_some() || files_read(finding).all(|name| self.has_the_same(root, &name)))
     }
 
-    /// Tell whether each file a finding comes from has the same text in the base.
-    fn has_the_same_files(&self, root: &Path, finding: &Finding) -> bool {
-        let Some(names) = files_read(finding) else { return false };
-        names.iter().all(|name| {
-            let here = match &self.bare {
-                Some(files) => copied(files, name),
-                None => native(name).and_then(|path| regular_file(&root.join(path), LARGEST_FILE_COMPARED)),
-            };
-            here.zip(copied(&self.copies, name)).is_some_and(|(here, there)| without_carriage_returns(&here) == without_carriage_returns(&there))
-        })
+    /// Tell whether a name holds the same in the base as now, a file's text compared with each `\r\n` read as `\n`.
+    fn has_the_same(&self, root: &Path, name: &SurrogateText) -> bool {
+        match (self.holds_now(root, name), self.files.holds(name)) {
+            (Some(Held::File(here)), Some(Held::File(there))) => here == there || without_carriage_returns(&here) == without_carriage_returns(&there),
+            (Some(here), Some(there)) => here == there,
+            _ => false,
+        }
+    }
+
+    fn holds_now(&self, root: &Path, name: &SurrogateText) -> Option<Held> {
+        match &self.bare {
+            Some(files) => files.holds(name),
+            None => Held::at(&root.join(path_of_text(name)?)),
+        }
     }
 }
 
@@ -125,25 +159,14 @@ fn names_a_commit(finding: &Finding) -> Option<&str> {
     finding.commit_sha.as_deref().filter(|commit| !commit.is_empty())
 }
 
-/// Name every file a finding comes from in git's bytes, None when one has no such name.
-fn files_read(finding: &Finding) -> Option<Vec<Vec<u8>>> {
-    let related = finding.related_paths.iter().map(|path| Some(path.as_bytes().to_vec()));
-    std::iter::once(&finding.path).chain(&finding.payload_paths).chain(&finding.also_reads).map(encoded).chain(related).collect()
-}
-
-/// Read the copy of a file, None when it was not copied.
-fn copied(copies: &BlobCopies, name: &Vec<u8>) -> Option<Vec<u8>> {
-    let (folder, _) = copies.folders.iter().find(|(_, held)| held.contains(name))?;
-    regular_file(&folder.join(native(name)?), LARGEST_FILE_COMPARED)
+/// Name every file a finding comes from.
+fn files_read(finding: &Finding) -> impl Iterator<Item = SurrogateText> + use<> {
+    let related: Vec<SurrogateText> = finding.related_paths.iter().map(SurrogateText::from).collect();
+    let read: Vec<SurrogateText> = std::iter::once(&finding.path).chain(&finding.payload_paths).chain(&finding.also_reads).cloned().chain(related).collect();
+    read.into_iter()
 }
 
 /// Write each `\r\n` as `\n`, the way git stores a text file it checks out with `\r\n`.
 fn without_carriage_returns(text: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    for (at, byte) in text.iter().enumerate() {
-        if *byte != b'\r' || text.get(at + 1) != Some(&b'\n') {
-            out.push(*byte);
-        }
-    }
-    out
+    text.iter().enumerate().filter(|(at, byte)| **byte != b'\r' || text.get(at + 1) != Some(&b'\n')).map(|(_, byte)| *byte).collect()
 }

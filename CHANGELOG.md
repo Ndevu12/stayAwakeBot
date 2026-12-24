@@ -127,7 +127,7 @@ reader, not the mechanism or the weakness it closed.
 - On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the
   hook does not scan the same commit again. After a checkout, merge or rebase it scans every file git wrote,
   in a folder your `exclude_dirs` setting leaves out too.
-- `saw scan --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
+- `saw scan . --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
   in `--json` as `pre_existing`, so a pull request check can stop only what the pull request brings. The verdict stays that of
   the whole repository.
 - The container image holds git and curl, so `saw db update` works in it and `saw scan` reads a repository you mount to the

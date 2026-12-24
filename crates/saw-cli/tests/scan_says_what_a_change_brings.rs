@@ -37,9 +37,14 @@ fn payload_merge(sandbox: &Isolated, repo: &Path) -> String {
     before
 }
 
-/// Scan against a base, giving the base in the report and each finding's path with whether the base has it.
+/// Scan a repository against a base, giving the base in the report and each finding's path with whether the base has it.
 fn compared(sandbox: &Isolated, repo: &Path, base: &str) -> (Value, Vec<(String, Option<bool>)>) {
-    let done = saw(sandbox, repo, &["scan", ".", "--json", "--base", base], None);
+    compared_in(sandbox, repo, ".", base)
+}
+
+/// Scan a path in a repository against a base.
+fn compared_in(sandbox: &Isolated, repo: &Path, path: &str, base: &str) -> (Value, Vec<(String, Option<bool>)>) {
+    let done = saw(sandbox, repo, &["scan", path, "--json", "--base", base], None);
     let document: Value = serde_json::from_slice(&done.stdout).unwrap_or_else(|_| panic!("{}", done.said()));
     let result = &document["results"][0];
     assert_eq!(result["verdict"], "infected");
@@ -137,4 +142,64 @@ fn a_bad_package_is_in_the_base_when_its_lockfile_names_the_same_version() {
     commit(&sandbox, &repo, &[("package-lock.json", &lockfile(&["known-bad", "left-pad"]))]);
     assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("package-lock.json", true)]));
     assert_eq!(compared(&sandbox, &repo, &clean).1, paths(&[("package-lock.json", false)]));
+}
+
+#[test]
+fn a_repository_the_change_brings_never_supplies_the_base() {
+    let sandbox = Isolated::new("base-nested").unwrap();
+    let repo = repository(&sandbox);
+    fs::create_dir_all(repo.join("packages/app")).unwrap();
+    commit(&sandbox, &repo, &[("packages/app/index.js", "module.exports = 1;\n")]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("packages/app/tool.js", &loader_line())]);
+    git(&sandbox, &repo, &["update-ref", "refs/heads/told", "HEAD"]);
+    git(&sandbox, &repo, &["clone", "-q", "--bare", ".", "packages/nested"]);
+    let nested = repo.join("packages/nested");
+    git(&sandbox, &nested, &["update-ref", BASE, "refs/heads/told"]);
+    assert_eq!(compared_in(&sandbox, &repo, "packages", BASE).1, paths(&[("packages/app/tool.js", true)]), "before the change commits it");
+    commit(&sandbox, &repo, &[]);
+    let (told, findings) = compared_in(&sandbox, &repo, "packages", BASE);
+    assert_eq!((told["commit"].is_null(), findings), (true, paths(&[("packages/app/tool.js", false)])));
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("packages/app/tool.js", false)]));
+}
+
+#[test]
+fn a_file_an_old_merge_added_counts_as_brought_when_the_change_puts_it_back() {
+    let sandbox = Isolated::new("base-restored").unwrap();
+    let repo = repository(&sandbox);
+    payload_merge(&sandbox, &repo);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    assert!(compared(&sandbox, &repo, BASE).1.iter().all(|(_, there)| *there == Some(true)));
+    commit(&sandbox, &repo, &[("tool.js", &loader_line())]);
+    assert!(compared(&sandbox, &repo, BASE).1.iter().all(|(_, there)| *there == Some(false)));
+}
+
+#[test]
+fn an_untouched_file_checked_out_with_other_line_endings_and_an_untouched_link_are_in_the_base() {
+    let sandbox = Isolated::new("base-endings").unwrap();
+    let repo = repository(&sandbox);
+    std::os::unix::fs::symlink(".git/hooks/post-checkout", repo.join("way-out")).unwrap();
+    commit(&sandbox, &repo, &[(".gitattributes", "*.js text eol=crlf\n"), ("old.js", &format!("{}\n", loader_line()))]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    fs::remove_file(repo.join("old.js")).unwrap();
+    git(&sandbox, &repo, &["checkout", "-q", "--", "old.js"]);
+    assert!(fs::read_to_string(repo.join("old.js")).unwrap().contains("\r\n"));
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("old.js", true), ("way-out", true)]));
+    fs::remove_file(repo.join("way-out")).unwrap();
+    std::os::unix::fs::symlink(".git/hooks/post-merge", repo.join("way-out")).unwrap();
+    commit(&sandbox, &repo, &[]);
+    assert_eq!(compared(&sandbox, &repo, BASE).1, paths(&[("old.js", true), ("way-out", false)]));
+}
+
+#[test]
+fn a_package_left_out_of_a_lockfile_by_the_change_is_brought_by_it() {
+    let sandbox = Isolated::new("base-ghost").unwrap();
+    let repo = repository(&sandbox);
+    let locked = |names: &[&str]| names.iter().map(|name| format!("{name}@^1.0.0:\n  version \"1.0.0\"\n  resolved \"https://registry.yarnpkg.com/{name}/-/{name}-1.0.0.tgz\"\n\n")).collect::<String>();
+    fs::create_dir_all(repo.join("node_modules/foo")).unwrap();
+    commit(&sandbox, &repo, &[("node_modules/foo/package.json", "{\"name\": \"foo\", \"version\": \"1.0.0\"}\n"), ("yarn.lock", &locked(&["bar", "foo"])), ("old.js", &loader_line())]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("yarn.lock", &locked(&["bar"]))]);
+    let findings = compared(&sandbox, &repo, BASE).1;
+    assert!(findings.contains(&("node_modules/foo/package.json".to_string(), Some(false))), "{findings:?}");
 }
