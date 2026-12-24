@@ -203,3 +203,19 @@ fn a_package_left_out_of_a_lockfile_by_the_change_is_brought_by_it() {
     let findings = compared(&sandbox, &repo, BASE).1;
     assert!(findings.contains(&("node_modules/foo/package.json".to_string(), Some(false))), "{findings:?}");
 }
+
+#[test]
+fn a_finding_the_allowlist_accepts_says_whether_the_base_has_it() {
+    let sandbox = Isolated::new("base-accepted").unwrap();
+    let repo = repository(&sandbox);
+    commit(&sandbox, &repo, &[("old.js", &loader_line())]);
+    git(&sandbox, &repo, &["update-ref", BASE, "HEAD"]);
+    commit(&sandbox, &repo, &[("new.js", &loader_line())]);
+    let config = repo.with_file_name("operator.yml");
+    fs::write(&config, "allowlist:\n- signature: loader-global-bang\n").unwrap();
+    let done = saw(&sandbox, &repo, &["scan", ".", "--json", "--base", BASE, "-c", config.to_str().unwrap()], None);
+    let document: Value = serde_json::from_slice(&done.stdout).unwrap_or_else(|_| panic!("{}", done.said()));
+    let mut accepted: Vec<_> = document["results"][0]["accepted"].as_array().unwrap().iter().map(|found| (found["path"].as_str().unwrap().to_string(), found["pre_existing"].as_bool())).collect();
+    accepted.sort();
+    assert_eq!(accepted, paths(&[("new.js", false), ("old.js", true)]));
+}

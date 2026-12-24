@@ -129,7 +129,8 @@ impl Base<'_> {
             return self.whole_history && !brought_back && is_ancestor(&self.repo, commit, &self.commit) == Some(true);
         }
         let same = |there: &Finding| there.signature_id == finding.signature_id && there.path == finding.path && there.evidence == finding.evidence && there.confidence == finding.confidence;
-        let found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).any(same);
+        let accepted = self.found.accepted.iter().map(|accepted| &accepted.finding);
+        let found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).chain(accepted).any(same);
         found && (finding.package.is_some() || files_read(finding).all(|name| self.has_the_same(root, &name)))
     }
 
@@ -150,9 +151,9 @@ impl Base<'_> {
     }
 }
 
-/// Give each finding of a target, its advisories and informational findings included.
+/// Give each finding of a target, its advisories, its informational findings and those the allowlist accepts included.
 fn every_finding(result: &mut ScanResult) -> impl Iterator<Item = &mut Finding> {
-    result.findings.iter_mut().chain(&mut result.advisories).chain(&mut result.informational)
+    result.findings.iter_mut().chain(&mut result.advisories).chain(&mut result.informational).chain(result.accepted.iter_mut().map(|accepted| &mut accepted.finding))
 }
 
 fn names_a_commit(finding: &Finding) -> Option<&str> {
