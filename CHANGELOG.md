@@ -112,6 +112,8 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- The `alerts:` section is gone from the shipped `config/security.yml`: it never had an effect. The Rust build says so for a
+  config that still has it. `saw scan --alert` sends alerts, and the environment says where they go.
 - `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
   repositories, where it said clean without reading them. A run with no folder named still scans every repository under
   your home folder.
