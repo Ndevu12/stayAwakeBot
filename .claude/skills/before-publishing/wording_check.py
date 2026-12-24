@@ -58,7 +58,7 @@ RULES = [
         r"|\bnot fully protected\b|\bfailing closed\b", re.I)),
 ]
 USER_FACING = re.compile(
-    r"^(?:CHANGELOG\.md|README\.md|SUPPORT\.md|docs/.*|\.claude/skills/.*\.md|src/stayawake/.*\.(?:py|ya?ml)"
+    r"^(?:CHANGELOG\.md|README\.md|SUPPORT\.md|docs/.*|\.claude/skills/.*\.md|crates/saw-data/data/.*\.ya?ml"
     r"|tests/.*\.py|crates/.*\.rs)$")
 CODE = re.compile(r"^(?:src|crates)/")
 DETECTION_DATA = re.compile(r"\s*(?:pattern|prefilter):")

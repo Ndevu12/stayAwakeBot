@@ -11,7 +11,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-DATA_FILE = Path(__file__).resolve().parents[2] / "crates" / "saw-utils" / "data" / "character_names.txt"
+DATA_FILE = Path(__file__).resolve().parents[2] / "crates" / "saw-data" / "data" / "character_names.txt"
 ALIASES_FILE = Path(__file__).resolve().parent / "data" / "NameAliases-16.0.0.txt"
 CODE_POINTS = range(0x110000)
 DERIVED_PREFIXES = ("CJK UNIFIED IDEOGRAPH-", "CJK COMPATIBILITY IDEOGRAPH-", "EGYPTIAN HIEROGLYPH-",

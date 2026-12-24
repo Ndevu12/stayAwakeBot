@@ -163,6 +163,7 @@ name = "saw-cli"
 version = "0.0.0"
 dependencies = [
  "saw-act",
+ "saw-data",
  "saw-domains",
  "saw-engine",
  "saw-git",
@@ -177,9 +178,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "saw-data"
+version = "0.0.0"
+
+[[package]]
 name = "saw-detect"
 version = "0.0.0"
 dependencies = [
+ "saw-data",
  "saw-git",
  "saw-model",
  "saw-platform",
@@ -195,6 +201,7 @@ name = "saw-domains"
 version = "0.0.0"
 dependencies = [
  "roxmltree",
+ "saw-data",
  "saw-detect",
  "saw-engine",
  "saw-git",
@@ -224,6 +231,7 @@ name = "saw-git"
 version = "0.0.0"
 dependencies = [
  "flate2",
+ "saw-data",
  "saw-platform",
  "saw-utils",
  "serde_json",
@@ -277,6 +285,7 @@ version = "0.0.0"
 dependencies = [
  "flate2",
  "roxmltree",
+ "saw-data",
  "serde",
  "serde_json",
  "unicode-normalization",

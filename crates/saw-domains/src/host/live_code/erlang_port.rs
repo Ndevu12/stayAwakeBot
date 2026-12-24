@@ -8,7 +8,7 @@ use saw_platform::processes::Process;
 use saw_utils::data_value::Value;
 use saw_utils::yaml;
 
-const PACKAGED_PORT_PROGRAMS: &str = include_str!("../../../../../src/stayawake/bots/security/data/erlang_port_programs.yml");
+const PACKAGED_PORT_PROGRAMS: &str = saw_data::ERLANG_PORT_PROGRAMS;
 
 /// The port programs and the processes that start them.
 #[derive(Debug, Clone, PartialEq, Eq)]

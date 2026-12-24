@@ -6,7 +6,7 @@ use saw_utils::yaml;
 use super::constants::{CHECKOUT_ACTION, SAW_GUARD_ACTION, SETUP_PYTHON_ACTION};
 
 /// The workflow, each `<name>` filled in by `workflow_text`.
-const WORKFLOW: &str = include_str!("written_gate.yml");
+const WORKFLOW: &str = saw_data::WRITTEN_GATE_WORKFLOW;
 
 /// Write the workflow that pins the action to a commit and scans pushes to the branches.
 pub fn workflow_text(commit: &str, branches: &[String]) -> String {

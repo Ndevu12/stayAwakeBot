@@ -126,7 +126,7 @@ fn a_process_with_no_arguments_is_named_by_its_short_name_or_by_its_pid_alone() 
 #[test]
 fn the_shipped_port_programs_load_and_a_list_missing_a_part_is_refused() {
     assert!(port_programs().unwrap().helpers.contains("erl_child_setup"));
-    let shipped = include_str!("../../../src/stayawake/bots/security/data/erlang_port_programs.yml");
+    let shipped = saw_data::ERLANG_PORT_PROGRAMS;
     for part in ["helpers:", "vms:", "shells:", "spawned_as:"] {
         let broken: Vec<&str> = shipped.lines().filter(|line| !line.contains(part)).collect();
         assert!(port_programs_from_text(&broken.join("\n")).is_err(), "{part}");

@@ -9,7 +9,7 @@ use saw_utils::json::reading::loads;
 
 use super::tables::table;
 
-const OPTIONS: &str = include_str!("../../../../src/stayawake/lib/data/git_subcommand_options.json");
+const OPTIONS: &str = saw_data::GIT_SUBCOMMAND_OPTIONS;
 
 /// The options git takes for one subcommand, by the value each takes, with those whose value names
 /// a program to run and those that name a file git writes.

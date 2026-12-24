@@ -55,8 +55,8 @@ git_describe_command = ["git", "describe", "--dirty", "--tags", "--long", "--mat
 # README.md under tests/fixtures cannot leak in. README/LICENSE/pyproject are always added
 # by Hatchling as metadata; CHANGELOG is named explicitly.
 [tool.hatch.build.targets.sdist]
-only-include = ["src/stayawake", "agent-guidance", "CHANGELOG.md", "crates", "Cargo.toml", "Cargo.lock", ".cargo/config.toml"]
-exclude = ["target", "crates/*/tests", "crates/*/examples", "src/stayawake/bots/mcp/session"]
+only-include = ["agent-guidance", "CHANGELOG.md", "crates", "Cargo.toml", "Cargo.lock", ".cargo/config.toml"]
+exclude = ["target", "crates/*/tests", "crates/*/examples"]
 
 # The wheel holds no Python package: the build hook adds the Rust programs as its scripts.
 [tool.hatch.build.targets.wheel]
