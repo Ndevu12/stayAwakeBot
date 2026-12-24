@@ -6,7 +6,7 @@ use saw_model::gate::{DriftOutcome, DriftState, IssueAction};
 use saw_ui::icons::{INFO, OK, WARNING};
 use saw_utils::json::writing::{to_string, Style};
 
-use super::{plural, Painter};
+use super::{plural, shown, Painter};
 
 /// The schema version of the `guard-drift` document.
 const GUARD_DRIFT_SCHEMA_VERSION: u32 = 1;
@@ -14,13 +14,14 @@ const GUARD_DRIFT_SCHEMA_VERSION: u32 = 1;
 /// Write one repository's drift outcome, coloured when colour is on.
 pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
     let colours = Painter { on: colour };
+    let detail = shown(&outcome.detail);
     let number = outcome.issue.as_ref().and_then(|issue| issue.shown.as_ref()).map(|issue| format!(" #{issue}")).unwrap_or_default();
     let verb = match outcome.action {
         IssueAction::Opened => "opened",
         IssueAction::Refreshed => "updated",
         _ => "",
     };
-    let failed = if outcome.action == IssueAction::Failed { colours.warn(&format!(" \u{2014} {}{number}", outcome.detail)) } else { String::new() };
+    let failed = if outcome.action == IssueAction::Failed { colours.warn(&format!(" \u{2014} {detail}{number}")) } else { String::new() };
     let closed = || if outcome.action == IssueAction::Closed { colours.dim("  (closed the issue)") } else { failed.clone() };
     match outcome.state {
         DriftState::NoGate | DriftState::NoCi => {
@@ -29,8 +30,8 @@ pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
                 format!(" \u{2014} {verb} protection issue{number}")
             } else if !failed.is_empty() {
                 failed.clone()
-            } else if !outcome.detail.is_empty() {
-                format!(" ({})", outcome.detail)
+            } else if !detail.is_empty() {
+                format!(" ({detail})")
             } else {
                 String::new()
             };
@@ -39,13 +40,13 @@ pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
         DriftState::Behind => {
             let tail = if !verb.is_empty() {
                 format!(" \u{2014} {verb} drift issue{number}")
-            } else if !failed.is_empty() || outcome.detail.is_empty() {
+            } else if !failed.is_empty() || detail.is_empty() {
                 failed.clone()
             } else {
-                format!(" ({})", outcome.detail)
+                format!(" ({detail})")
             };
-            let compared = outcome.not_compared.as_ref().map(|why| colours.dim(&format!(" \u{b7} not compared in full: {why}"))).unwrap_or_default();
-            let unread = outcome.unread.as_ref().map(|why| colours.dim(&format!(" \u{b7} {why}"))).unwrap_or_default();
+            let compared = outcome.not_compared.as_ref().map(|why| colours.dim(&format!(" \u{b7} not compared in full: {}", shown(why)))).unwrap_or_default();
+            let unread = outcome.unread.as_ref().map(|why| colours.dim(&format!(" \u{b7} {}", shown(why)))).unwrap_or_default();
             colours.warn(&format!("{WARNING}  pin behind")) + &tail + &compared + &unread
         }
         DriftState::Fresh | DriftState::Floating => colours.ok(&format!("{OK} gated \u{b7} pin {}", outcome.state.as_str())) + &closed(),
@@ -53,11 +54,11 @@ pub fn render_drift(outcome: &DriftOutcome, colour: bool) -> String {
             colours.ok(&format!("{OK} gated")) + &colours.dim(" \u{2014} not the pinned SAW Guard action; release freshness not tracked") + &closed()
         }
         DriftState::Unknown => {
-            let detail = if outcome.detail.is_empty() { String::new() } else { format!(" \u{2014} {}", outcome.detail) };
+            let detail = if detail.is_empty() { String::new() } else { format!(" \u{2014} {detail}") };
             colours.dim(&format!("{INFO} freshness unknown")) + &detail
         }
         DriftState::Error => {
-            let detail = if outcome.detail.is_empty() { "drift check failed" } else { &outcome.detail };
+            let detail = if detail.is_empty() { "drift check failed" } else { &detail };
             colours.warn(&format!("{WARNING}  {detail}"))
         }
     }
