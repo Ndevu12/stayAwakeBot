@@ -8,15 +8,10 @@ use saw_ui::palette::severity_colour;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::safe_text::{code, on_one_line, PLAIN_LIMIT};
 
-use super::{plural, Painter, SAW_GUARD_ACTION, SAW_GUARD_NAME};
+use super::{plural, shown, Painter, SAW_GUARD_ACTION, SAW_GUARD_NAME};
 
 /// What to do about an outdated pin.
 const UPDATE_IT: &str = "     Run `saw guard setup` to update it.";
-
-/// Write untrusted text from a workflow as part of a line.
-fn shown(text: &str) -> String {
-    on_one_line(&SurrogateText::from(text)).with_surrogates_replaced()
-}
 
 /// Write the lines about a repository's other SAW Guard steps that are unpinned, outdated or not compared.
 fn other_step_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
@@ -32,7 +27,7 @@ fn other_step_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
             }
         }
         if let Some(why) = step.why_not_compared() {
-            lines.push(format!("  {}  \u{2014} {place}: {why}", colours.dim(&format!("{INFO} another step not compared"))));
+            lines.push(format!("  {}  \u{2014} {place}: {}", colours.dim(&format!("{INFO} another step not compared")), shown(why)));
         }
     }
     lines
@@ -41,7 +36,7 @@ fn other_step_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
 /// Write the report for a repository that has no SAW Guard gate of its own.
 fn without_saw_guard(status: &GuardStatus, colours: &Painter) -> SurrogateText {
     if let Some(error) = &status.error {
-        return SurrogateText::from(colours.warn(&format!("{WARNING}  {error}")));
+        return SurrogateText::from(colours.warn(&format!("{WARNING}  {}", shown(error))));
     }
     if status.no_ci {
         return SurrogateText::from(colours.dim(&format!("{INFO} no CI workflows")) + " \u{2014} nothing to gate here.");
@@ -74,7 +69,7 @@ fn no_change_line(status: &GuardStatus, colours: &Painter) -> Option<String> {
 /// Write a line for each workflow or action that could not be read or parsed.
 fn file_lines(status: &GuardStatus, colours: &Painter) -> Vec<String> {
     let named = |path: &SurrogateText| code(path, PLAIN_LIMIT);
-    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Once it can be read, run this again.", colours.warn(&format!("{WARNING} unreadable")), named(&file.path), file.why));
+    let unread = status.unread.iter().map(|file| format!("  {}  \u{2014} {}: {}. Once it can be read, run this again.", colours.warn(&format!("{WARNING} unreadable")), named(&file.path), shown(&file.why)));
     let not_parsed = status.not_parsed.iter().map(|path| format!("  {}  \u{2014} {}. Check it, then run this again.", colours.dim(&format!("{INFO} unreadable YAML")), named(path)));
     unread.chain(not_parsed).collect()
 }
@@ -120,12 +115,12 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
     lines.push(match fresh.state {
         FreshnessState::Fresh => format!("  {}  (latest {})", colours.ok(&format!("{OK} up to date")), shown(fresh.latest_tag.as_deref().unwrap_or("None"))),
         FreshnessState::Behind => format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} behind latest")), shown(&fresh.detail)),
-        FreshnessState::Floating => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} moving alias")), fresh.detail),
-        FreshnessState::Unknown => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} freshness unknown")), fresh.detail),
+        FreshnessState::Floating => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} moving alias")), shown(&fresh.detail)),
+        FreshnessState::Unknown => format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} freshness unknown")), shown(&fresh.detail)),
     });
     match scanner.state {
-        FreshnessState::Behind => lines.push(format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} saw version behind")), scanner.detail)),
-        FreshnessState::Unknown => lines.push(format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} saw version not compared")), scanner.detail)),
+        FreshnessState::Behind => lines.push(format!("  {}  \u{2014} {}", colours.warn(&format!("{WARNING} saw version behind")), shown(&scanner.detail))),
+        FreshnessState::Unknown => lines.push(format!("  {}  \u{2014} {}", colours.dim(&format!("{INFO} saw version not compared")), shown(&scanner.detail))),
         FreshnessState::Fresh | FreshnessState::Floating => {}
     }
     lines.extend(other_step_lines(status, &colours));
@@ -137,7 +132,7 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
     if let Some(branch) = &status.branch {
         match status.required {
             Some(true) => {
-                let by = if status.protected_by.is_empty() { "by branch protection" } else { &status.protected_by };
+                let by = if status.protected_by.is_empty() { "by branch protection".to_string() } else { shown(&status.protected_by) };
                 lines.push(format!("  {}  \u{2014} {branch} is protected {by}, which requires \u{201c}{}\u{201d}", colours.ok(&format!("{OK} required")), job));
             }
             Some(false) => lines.push(format!(
@@ -148,7 +143,7 @@ pub fn render_status(status: &GuardStatus, colour: bool) -> SurrogateText {
             None => {
                 let why = match &status.requirement_unread {
                     Some(RequirementUnread::NotSignedIn) => format!("run `gh auth login` to see whether {branch} requires it"),
-                    Some(RequirementUnread::Failed(why)) => format!("the protection of {branch} could not be read: {why}. Once it can be, run this again"),
+                    Some(RequirementUnread::Failed(why)) => format!("the protection of {branch} could not be read: {}. Once it can be, run this again", shown(why)),
                     None => String::new(),
                 };
                 if !why.is_empty() {
