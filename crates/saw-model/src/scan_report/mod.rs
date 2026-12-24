@@ -9,7 +9,7 @@ mod standing;
 
 use serde::{Deserialize, Serialize};
 
-use crate::documents::scan::{RunSummary, SCAN_SCHEMA_VERSION, ScanDocument, Severity};
+use crate::documents::scan::{AllowlistRule, RunSummary, SCAN_SCHEMA_VERSION, ScanDocument, Severity};
 
 pub use result::ScanResult;
 pub use standing::{Standing, folder_and_path};
@@ -21,6 +21,9 @@ pub struct ScanReport {
     pub generated_at: String,
     #[serde(default)]
     pub results: Vec<ScanResult>,
+    /// The rules of the operator's allowlist that accepted nothing, none for a scan that did not read every target whole.
+    #[serde(default)]
+    pub unused_allowlist_rules: Vec<AllowlistRule>,
 }
 
 impl ScanReport {
@@ -74,6 +77,7 @@ impl ScanReport {
             any_residue: self.any_residue(),
             any_error: self.any_error(),
             results: self.results.iter().map(ScanResult::to_document).collect(),
+            unused_allowlist_rules: self.unused_allowlist_rules.clone(),
         }
     }
 }

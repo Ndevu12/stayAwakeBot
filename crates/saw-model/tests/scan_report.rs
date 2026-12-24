@@ -43,7 +43,7 @@ fn the_first_reason_is_kept_and_unchecked_merges_are_named_after_it() {
 fn an_empty_error_is_no_error() {
     let mut scanned = result(vec![]);
     scanned.error = Some(String::new());
-    let report = ScanReport { generated_at: "now".to_string(), results: vec![scanned] };
+    let report = ScanReport { generated_at: "now".to_string(), results: vec![scanned], unused_allowlist_rules: Vec::new() };
     assert!(!report.any_error());
 }
 
@@ -52,7 +52,7 @@ fn findings_are_dated_and_advisories_are_not() {
     let mut scanned = result(vec![finding("confirmed", "critical")]);
     scanned.advisories = vec![finding("informational", "high")];
     scanned.stored_payload = Some(String::new());
-    let document = ScanReport { generated_at: "now".to_string(), results: vec![scanned] }.to_document();
+    let document = ScanReport { generated_at: "now".to_string(), results: vec![scanned], unused_allowlist_rules: Vec::new() }.to_document();
     assert_eq!((document.summary.critical, document.summary.high, document.summary.advisories), (1, 0, 1));
     let written = to_string(&document.results[0], Style::LINE).unwrap();
     assert_eq!(written.matches(r#""went_in": null"#).count(), 1, "{written}");

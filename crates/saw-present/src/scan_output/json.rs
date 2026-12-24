@@ -14,21 +14,21 @@ use super::words::described;
 pub fn render_json(report: &ScanReport, words: &SignatureWords) -> Result<String, String> {
     let mut document = report.to_document();
     for result in &mut document.results {
-        for item in result.findings.iter_mut().chain(result.advisories.iter_mut()) {
+        for item in result.every_finding_mut() {
             item.description = described(words, &item.signature_id, &item.category, &item.description).to_string();
         }
     }
     Ok(to_string(&document, Style::INDENTED).map_err(|error| error.to_string())? + "\n")
 }
 
-/// Write the scan document a kept report holds: each finding's and advisory's evidence
+/// Write the scan document a kept report holds: the evidence of each finding, accepted or not, and advisory
 /// fingerprinted, never quoted. Takes the report. Returns the text.
 pub fn render_kept_json(report: &ScanReport) -> Result<String, String> {
     let written = to_string(&report.to_document(), Style::LINE).map_err(|error| error.to_string())?;
     let document = loads(&written).map_err(|error| error.to_string())?;
     let kept = entries_changed(&document, &|key, value| match key {
         "results" => items_changed(value, &|result| entries_changed(result, &|key, value| match key {
-            "findings" | "advisories" => items_changed(value, &|item| entries_changed(item, &|key, value| if key == "evidence" { fingerprinted(value) } else { value.clone() })),
+            "findings" | "advisories" | "accepted" => items_changed(value, &|item| entries_changed(item, &|key, value| if key == "evidence" { fingerprinted(value) } else { value.clone() })),
             _ => value.clone(),
         })),
         _ => value.clone(),

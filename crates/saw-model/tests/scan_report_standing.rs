@@ -20,7 +20,7 @@ fn result(source: &str, error: Option<&str>, findings: Vec<Finding>) -> ScanResu
 
 #[test]
 fn a_target_that_could_not_be_read_outranks_residue_and_clean() {
-    let standing = |scanned: ScanResult| ScanReport { generated_at: String::new(), results: vec![scanned] }.to_document().results[0].standing();
+    let standing = |scanned: ScanResult| ScanReport { generated_at: String::new(), results: vec![scanned], unused_allowlist_rules: Vec::new() }.to_document().results[0].standing();
     assert_eq!(standing(result("local", Some("unread"), vec![finding("c", "residue")])), Standing::Unread);
     assert_eq!(standing(result("local", Some("unread"), vec![finding("c", "heuristic")])), Standing::Suspicious);
     assert_eq!(standing(result("local", Some(""), vec![])), Standing::Clean);
@@ -32,7 +32,7 @@ fn only_confirmed_code_that_runs_in_a_local_folder_is_named() {
         result("local", None, vec![finding("code-loader", "confirmed"), finding("code-loader", "confirmed"), finding("code-loader", "heuristic")]),
         result("remote", None, vec![finding("code-loader", "confirmed")]),
     ];
-    let document = ScanReport { generated_at: String::new(), results }.to_document();
+    let document = ScanReport { generated_at: String::new(), results, unused_allowlist_rules: Vec::new() }.to_document();
     let found = document.code_that_runs_here(&BTreeSet::new());
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].0, "t".into());

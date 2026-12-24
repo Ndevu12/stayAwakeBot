@@ -113,7 +113,7 @@ fn scan(checking: &Checking<'_>, result: &Replayed, arrived: &Arrived) -> Result
     let found = scanning.scanner().arrived_with(&arrived.root, &every, &let_in_commit, folder.as_deref(), checking.generated_at()).map_err(|OutOfTime| "the check did not finish before its deadline".to_string())?;
     let mut document = found.report.to_document();
     for result in &mut document.results {
-        for item in result.findings.iter_mut().chain(result.advisories.iter_mut()) {
+        for item in result.every_finding_mut() {
             item.description = (checking.describe)(item);
         }
     }

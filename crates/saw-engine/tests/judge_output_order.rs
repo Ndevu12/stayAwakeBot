@@ -67,12 +67,12 @@ fn notes_come_in_the_order_the_examination_and_the_judge_add_them() {
     let mut examined = evidence(vec![("git-history", vec![merged])]);
     examined.coverage_notes = vec!["first coverage note".to_string(), "second coverage note".to_string()];
     examined.checkout = Some(CheckoutEvidence { residue: None, repository: Some(RepositoryEvidence { kept_copies: Some(Vec::new()), history_note: Some("the history note".to_string()) }) });
-    let rules: Vec<Value> = loads("[{\"signature\": \"x\", \"reason\": \"y\"}]").unwrap().as_list().map(|items| items.iter().collect()).unwrap();
+    let rules: Vec<Value> = loads("[{\"signature\": \"x\", \"why\": \"y\"}]").unwrap().as_list().map(|items| items.iter().collect()).unwrap();
     let judged = judge(examined, &rules, &[]);
     let notes: Vec<String> = judged.notes().iter().map(|note| note.with_surrogates_replaced()).collect();
     assert_eq!(notes.len(), 5, "{notes:?}");
     assert_eq!(&notes[..2], ["first coverage note", "second coverage note"]);
-    assert!(notes[2].starts_with("An allowlist rule for x has an unknown key (reason)"), "{notes:?}");
+    assert!(notes[2].starts_with("An allowlist rule for x has an unknown key (why)"), "{notes:?}");
     assert!(notes[3].contains("0123456789"), "{notes:?}");
     assert_eq!(notes[4], "the history note");
 }
