@@ -98,14 +98,15 @@ impl Fingerprint {
     }
 }
 
-/// Tell whether a setting's value starts a program, by its rule and key.
+/// Tell whether a setting's value starts a program, by its rule and key. Git takes a yes or no word with a space beside it
+/// for a program.
 pub(super) fn runs_a_program(rule: &ExecKey, key: &str, value: &str, environ: &Environment) -> bool {
     let text = value.trim();
     let lowered = text.to_lowercase();
     match rule.runs {
         Runs::HooksDirectory => !text.is_empty(),
         Runs::EnablesTransport => !text.is_empty() && lowered != "never",
-        Runs::UnlessBoolean => !BOOLEAN_WORDS.contains(&lowered.as_str()),
+        Runs::UnlessBoolean => !BOOLEAN_WORDS.contains(&value.to_lowercase().as_str()),
         Runs::AfterBang if key.to_lowercase().starts_with(ALIAS_SECTION) => alias_starts_a_program(text),
         Runs::AfterBang => text.starts_with('!'),
         Runs::ExtTransport => subsection(key).is_some_and(|sub| sub.to_lowercase().starts_with(EXT_PREFIX)),
