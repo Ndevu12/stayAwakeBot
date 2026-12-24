@@ -13,6 +13,7 @@ use crate::matchers::content::Corroborators;
 use crate::matchers::editor_task::{named, runs_when_the_folder_opens, tasks_of};
 use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
+use crate::tool_names::{file_is_named, in_the_same_folder, is_below_folder_named, is_named};
 
 use tasks::{conceals_itself, task_findings};
 
@@ -78,21 +79,25 @@ impl StructuralMatcher {
     /// that hides itself when the folder opens. Takes the target, the settings file's path and the
     /// signatures by kind. Returns the answer, or why the scan stopped.
     fn launcher_beside(&self, target: &dyn Target, path: &FilePath, by_kind: &ByKind<'_>) -> Result<bool, MatcherError> {
-        let tasks_path = path.beside(TASKS_FILE);
-        let tasks_text = target.read_text(&tasks_path).unwrap_or_default();
-        let Some(task_file) = load_file(target, &tasks_path)?.filter(|data| data.as_map().is_some()) else { return Ok(false) };
-        if tasks_of(&task_file).iter().any(|task| runs_when_the_folder_opens(task) && conceals_itself(task, &task_file)) {
-            return Ok(true);
+        for tasks_path in tasks_beside(target, path) {
+            let tasks_text = target.read_text(&tasks_path).unwrap_or_default();
+            let Some(task_file) = load_file(target, &tasks_path)?.filter(|data| data.as_map().is_some()) else { continue };
+            if tasks_of(&task_file).iter().any(|task| runs_when_the_folder_opens(task) && conceals_itself(task, &task_file)) {
+                return Ok(true);
+            }
+            let confirmed = by_kind.confirmed_ids();
+            if task_findings(&tasks_path, &task_file, by_kind, &tasks_text)?.iter().any(|found| confirmed.contains(&found.finding.signature_id)) {
+                return Ok(true);
+            }
         }
-        let confirmed = by_kind.confirmed_ids();
-        Ok(task_findings(&tasks_path, &task_file, by_kind, &tasks_text)?.iter().any(|found| confirmed.contains(&found.finding.signature_id)))
+        Ok(false)
     }
 
     /// Inspect an editor tasks or settings file. Takes the target, its path, its name, its value, the
     /// signatures by kind and its text. Returns the findings, or why the scan stopped.
     fn inspect(&self, target: &dyn Target, path: &FilePath, base: &str, data: &Value, by_kind: &ByKind<'_>, text: &str) -> Result<Vec<MatchedFinding>, MatcherError> {
         let mut found = task_findings(path, data, by_kind, text)?;
-        if base != "settings.json" {
+        if !is_named(base, "settings.json") {
             return Ok(found);
         }
         let Some(value) = data.get(ALLOW_AUTOMATIC_TASKS) else { return Ok(found) };
@@ -110,6 +115,17 @@ impl StructuralMatcher {
     }
 }
 
+/// List the tasks files beside a settings file: the one of the editor's name, and each listed file
+/// in that folder of the same name in other letter case.
+fn tasks_beside(target: &dyn Target, settings: &FilePath) -> Vec<FilePath> {
+    let own = settings.beside(TASKS_FILE);
+    let mut found = vec![own.clone()];
+    found.extend(target.files().into_iter().filter(|path| {
+        *path != own && in_the_same_folder(path.shown(), settings.shown()) && is_named(path.shown().rsplit('/').next().unwrap_or_default(), TASKS_FILE)
+    }));
+    found
+}
+
 impl Matcher for StructuralMatcher {
     fn handles(&self) -> &'static str {
         "structural-json"
@@ -120,8 +136,7 @@ impl Matcher for StructuralMatcher {
     }
 
     fn reads_beside(&self, path: &FilePath) -> Option<FilePath> {
-        let slashed = format!("/{}", path.shown());
-        (slashed.contains("/.vscode/") && slashed.ends_with("/settings.json")).then(|| path.beside(TASKS_FILE))
+        (is_below_folder_named(path.shown(), ".vscode") && file_is_named(path.shown(), "settings.json")).then(|| path.beside(TASKS_FILE))
     }
 
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {
@@ -131,13 +146,12 @@ impl Matcher for StructuralMatcher {
         let mut findings = Vec::new();
         for path in target.files() {
             let base = path.shown().rsplit('/').next().unwrap_or(path.shown()).to_string();
-            let slashed = format!("/{}", path.shown());
-            if slashed.contains("/.vscode/") && (base == TASKS_FILE || base == "settings.json") {
+            if is_below_folder_named(path.shown(), ".vscode") && (is_named(&base, TASKS_FILE) || is_named(&base, "settings.json")) {
                 let text = target.read_text(&path).unwrap_or_default();
                 if let Some(data) = load_file(target, &path)?.filter(|data| data.as_map().is_some()) {
                     findings.extend(self.inspect(target, &path, &base, &data, &by_kind, &text)?);
                 }
-            } else if slashed.contains("/.claude/") && (base == "settings.json" || base == "settings.local.json")
+            } else if is_below_folder_named(path.shown(), ".claude") && (is_named(&base, "settings.json") || is_named(&base, "settings.local.json"))
                 && let Some(data) = load_file(target, &path)?.filter(|data| data.as_map().is_some())
             {
                 findings.extend(claude_hooks::hook_findings(&path, &data, &by_kind, (&loader_check, &self.corroborators))?);

@@ -12,6 +12,7 @@ use crate::matchers::editor_task::{runs_when_the_folder_opens, tasks_of, text};
 use crate::matchers::payload_command::{font_tools_of, runs_a_payload};
 use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
 use crate::signatures::Signature;
+use crate::tool_names::{file_is_named, is_below_folder_named};
 
 pub use script_names::{scripts_a_line_runs, task_scripts};
 
@@ -45,7 +46,7 @@ impl TaskPackageScriptMatcher {
 fn package_scripts(target: &dyn Target, files: &[FilePath]) -> Result<Vec<(FilePath, Value)>, MatcherError> {
     let mut found = Vec::new();
     for path in files {
-        if path.shown().rsplit('/').next() != Some("package.json") || format!("/{}", path.shown()).contains("node_modules/") {
+        if !file_is_named(path.shown(), "package.json") || format!("/{}", path.shown()).contains("node_modules/") {
             continue;
         }
         if let Some(scripts) = load_file(target, path)?.and_then(|data| data.get("scripts")).filter(|scripts| scripts.as_map().is_some()) {
@@ -113,7 +114,7 @@ impl Matcher for TaskPackageScriptMatcher {
         let files = target.files();
         let task_files: Vec<&FilePath> = files
             .iter()
-            .filter(|path| (format!("/{}", path.shown()).contains("/.vscode/") && path.shown().ends_with("/tasks.json")) || path.shown() == ".vscode/tasks.json")
+            .filter(|path| is_below_folder_named(path.shown(), ".vscode") && file_is_named(path.shown(), "tasks.json"))
             .collect();
         if task_files.is_empty() {
             return Ok(Vec::new());

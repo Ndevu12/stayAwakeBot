@@ -9,4 +9,5 @@ pub mod obfuscation;
 pub mod signatures;
 pub mod source_text;
 pub mod taint;
+pub mod tool_names;
 pub mod write_sinks;
