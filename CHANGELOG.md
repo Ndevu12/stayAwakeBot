@@ -103,6 +103,9 @@ reader, not the mechanism or the weakness it closed.
   commit after it, so their merges are not reported as forged.
 
 ### Fixed
+- The container image holds git and curl, so `saw db update` works in it and `saw scan` reads a repository you mount to the
+  end and gives a verdict.
+- Where git is not installed, saw says so.
 - `saw fix --pr` on the Rust build fetches the branch you name with `--branch`, and uses your sign-in for a private
   repository. When the fetch fails it says so and the run is not done. A local branch or tag of yours named like
   `origin/main` is no longer taken for the one on GitHub, so its commits are not pushed with the fix.
