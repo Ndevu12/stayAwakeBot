@@ -12,7 +12,7 @@ use crate::dependencies::installed::{InstalledTree, Installation};
 use crate::dependencies::purl::Purl;
 use crate::dependencies::resolvers::Resolver;
 use crate::matchers::dependency_audit::errors::{from_lockfile, from_raised, from_version};
-use crate::matchers::{MatcherError, Target};
+use crate::matchers::{MatcherError, Target, name_files_read};
 use crate::signatures::Signature;
 use saw_model::finding::Finding;
 
@@ -72,7 +72,11 @@ impl Checks<'_> {
                 && !locked.bundled_in(bundling_parent(package, &by_path), &package.name, &folder)
                 && let Some(signature) = self.ghost_signature
             {
-                findings.push(ghost(signature, package, locked.versions_of(package, &folder).as_ref(), place.as_ref(), self.home));
+                let mut found = ghost(signature, package, locked.versions_of(package, &folder).as_ref(), place.as_ref(), self.home);
+                if place.is_none() {
+                    name_files_read(&mut found, locked.in_or_above(&folder));
+                }
+                findings.push(found);
             }
             if let Some((signature, patterns)) = self.hook
                 && !patterns.is_empty()

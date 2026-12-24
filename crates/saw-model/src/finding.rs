@@ -131,6 +131,11 @@ pub struct Finding {
 }
 
 impl Finding {
+    /// Give the finding without the other files it was reached through.
+    pub fn without_files_read(&self) -> Finding {
+        Finding { also_reads: Vec::new(), ..self.clone() }
+    }
+
     /// Give the path to show, each lone surrogate written as U+FFFD. Returns it.
     pub fn shown_path(&self) -> Cow<'_, str> {
         self.path.as_replaced_str()

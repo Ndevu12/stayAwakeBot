@@ -130,8 +130,9 @@ impl Base<'_> {
         }
         let same = |there: &Finding| there.signature_id == finding.signature_id && there.path == finding.path && there.evidence == finding.evidence && there.confidence == finding.confidence;
         let accepted = self.found.accepted.iter().map(|accepted| &accepted.finding);
-        let found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).chain(accepted).any(same);
-        found && (finding.package.is_some() || files_read(finding).all(|name| self.has_the_same(root, &name)))
+        let mut found = self.found.findings.iter().chain(&self.found.advisories).chain(&self.found.informational).chain(accepted).filter(|there| same(there));
+        let unchanged = |finding: &Finding| files_read(finding).all(|name| self.has_the_same(root, &name));
+        found.any(|there| finding.package.is_some() || unchanged(finding) && unchanged(there))
     }
 
     /// Tell whether a name holds the same in the base as now, a link and the file it leads to together. A file's text is compared with each `\r\n` read as `\n`.

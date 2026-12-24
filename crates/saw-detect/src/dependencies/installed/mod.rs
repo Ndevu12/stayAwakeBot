@@ -50,6 +50,8 @@ pub struct TamperedFile {
     pub package: SurrogateText,
     /// The file, relative to the scanned folder.
     pub path: SurrogateText,
+    /// The RECORD file its package wrote, relative to the scanned folder.
+    pub record: Option<SurrogateText>,
     pub detail: &'static str,
 }
 

@@ -27,6 +27,7 @@ use std::path::Path;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_platform::deadline::Deadline;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
 
@@ -236,6 +237,15 @@ pub fn remediation_of(verb: &str) -> Remediation {
         "remove-git-exec-payload" => Remediation::RemoveGitExecPayload,
         "report" => Remediation::Report,
         _ => Remediation::Manual,
+    }
+}
+
+/// Name on a finding the other files it was reached through, each once.
+pub fn name_files_read(finding: &mut Finding, files: impl IntoIterator<Item = SurrogateText>) {
+    for file in files {
+        if file != finding.path && !finding.also_reads.contains(&file) {
+            finding.also_reads.push(file);
+        }
     }
 }
 
