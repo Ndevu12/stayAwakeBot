@@ -16,6 +16,21 @@ const GITHUB: &str = "github.com";
 /// The host of GitHub's gists.
 const GISTS: &str = "gist.github.com";
 
+/// List `owner/name` for each address the settings of a checkout give one of its remotes, whatever its host.
+pub fn names_of_remotes(git: &Git, repo: &Path) -> Vec<String> {
+    let read = git.run(&Request::new(Some(repo), CONFIG_MATCHING.with(&["^remote\\..*\\.(push)?url$"])));
+    let listed = read.ok().filter(Finished::succeeded).map(|done| decoded_text(&done.stdout)).unwrap_or_default();
+    listed.lines().filter_map(|line| line.split_once("url ")).filter_map(|(_, address)| name_at_the_end(address.trim_matches(is_space))).collect()
+}
+
+/// Read `owner/name` from the last two parts of an address.
+fn name_at_the_end(address: &str) -> Option<String> {
+    let address = address.trim_end_matches('/');
+    let mut parts = address.strip_suffix(".git").unwrap_or(address).rsplit(['/', ':']).filter(|part| !part.is_empty());
+    let (name, owner) = (parts.next()?, parts.next()?);
+    Some(format!("{owner}/{name}"))
+}
+
 /// Read `owner/name` from an address that leads git to GitHub, none for any other address or a folder.
 pub fn slug_from_url(url: &str) -> Option<String> {
     let (host, path) = host_and_path(url.trim_matches(is_space))?;

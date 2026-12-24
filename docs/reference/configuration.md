@@ -13,7 +13,8 @@ Targets (local globs and GitHub users/orgs), scan `settings`, the allowlist, and
 signature database ships inside the package.
 
 saw uses the config you name with `-c`, or the one you installed its hooks with
-(`saw hook install -c`).
+(`saw hook install -c`). Keep the installed one outside the repositories it judges: a repository that
+holds it is judged with saw's own settings, and saw says so.
 
 Every `settings` key is optional, and the CLI equivalent wins when both are given:
 
