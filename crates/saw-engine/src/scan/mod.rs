@@ -16,6 +16,7 @@ mod progress;
 mod pushed_versions;
 mod remote;
 mod run;
+mod saws_own;
 mod session;
 mod unknown_bareness;
 mod work;
@@ -41,6 +42,7 @@ pub use progress::{ScanProgress, TargetWork, Unheard};
 pub use pushed_versions::{BatchScan, PushedVersion};
 pub use remote::{CLONE_FAILED, REMOTE_SOURCE};
 pub use run::{DEADLINE_REASON, LocalRun, TargetScan, deadline_before_targets, unscanned};
+pub use saws_own::SawsOwn;
 pub use session::ScanSession;
 
 use crate::examiner::checkout::CHECKED_OUT_ONLY;
@@ -168,7 +170,7 @@ impl LocalScan<'_> {
         if !planned.is_repo() {
             target = target.not_a_repository();
         }
-        if planned.cloned_by_saw {
+        if planned.cloned_by_saw.is_some() {
             target = target.without_git_settings();
         }
         if let Some(stands_for) = &planned.stands_for {

@@ -40,12 +40,13 @@ pub fn a_tracked_file_leads_to(root: &Path, tracked: &BTreeSet<Vec<u8>>, file: &
 }
 
 /// List the git folder of the repository around a folder, shared by its worktrees, then those of the
-/// repositories it is a submodule of.
+/// repositories it is a submodule of, or lies in with no working tree.
 fn git_folders_deciding(folder: &Path) -> Vec<PathBuf> {
     let Some((top, git_dir)) = nearest_repository(folder) else { return Vec::new() };
     let Some(own) = common_dir_as_git_reads(&git_dir) else { return Vec::new() };
     let mut deciding = with_those_above(own);
-    if let Some((above, _)) = top.parent().and_then(nearest_repository).filter(|(above, _)| names_as_a_submodule(above, &top)) {
+    let part_of = |above: &Path| git_dir == top || names_as_a_submodule(above, &top);
+    if let Some((above, _)) = top.parent().and_then(nearest_repository).filter(|(above, _)| part_of(above)) {
         deciding.extend(git_folders_deciding(&above));
     }
     deciding
@@ -110,6 +111,17 @@ fn repositories_around(folder: &Path) -> impl Iterator<Item = (PathBuf, PathBuf)
 
 fn nearest_repository(folder: &Path) -> Option<(PathBuf, PathBuf)> {
     repositories_around(folder).next()
+}
+
+/// List the folder of each repository around a file, or around a link on the way to it, links followed.
+pub fn repositories_holding(file: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = Vec::new();
+    for (repository, _) in steps_to(file).iter().filter_map(|step| step.parent()).flat_map(repositories_around) {
+        if !found.contains(&repository) {
+            found.push(repository);
+        }
+    }
+    found
 }
 
 /// Find the folder of the nearest repository around a folder, its links followed, None outside one.

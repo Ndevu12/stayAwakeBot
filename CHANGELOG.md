@@ -114,8 +114,10 @@ reader, not the mechanism or the weakness it closed.
   through `core.worktree`, or in a folder you name with `--work-tree`, where they said nothing. The first arrival there has every
   file the repository tracks checked, so a payload that was there before is reported too. A hook whose time limit ran out before
   it began also says so now.
-- On the Rust build, saw's git hooks leave out the config you named at `saw hook install` in the repository that holds it and
-  in its submodules, and say so: what arrives there is judged with saw's own settings. `saw hook install` tells you when the config you name is inside
+- On the Rust build, saw's git hooks, `saw scan` and `saw fix` leave out the config you named at `saw hook install` in the
+  repository that holds it and in its submodules, also when you name that repository with `--remote`, and say so: it is judged
+  with saw's own settings, and no `exclude_dirs` or `targets` in that config leaves it out. A config you name with `-c` is used
+  wherever it lies. `saw hook install` tells you when the config you name is inside
   a repository. A config kept outside, or in a repository of its own, applies everywhere else as before.
 - On the Rust build, the hooks scan with saw's own settings when the config you named at `saw hook install` is gone, and
   tell you so. With a config that cannot be read, they say the repository or the push is not known to be clean.

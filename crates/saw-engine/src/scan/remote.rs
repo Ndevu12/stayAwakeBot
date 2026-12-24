@@ -1,6 +1,7 @@
 //! Scans GitHub repositories: each cloned into a folder of the run, scanned under its slug like a
 //! local repository, and its clone removed after the scan.
 
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
 use saw_git::remote::GithubCloner;
@@ -26,8 +27,8 @@ const CLONE_FOLDER: &str = "repo";
 pub struct RemoteRun<'a> {
     pub workers: ConcurrentRun<'a>,
     pub cloner: &'a GithubCloner<'a>,
-    /// How many commits each clone fetches.
-    pub depth: i64,
+    /// How many commits the clone of each repository fetches.
+    pub depths: HashMap<String, i64>,
 }
 
 impl Work<String> for RemoteRun<'_> {
@@ -45,8 +46,8 @@ impl Work<String> for RemoteRun<'_> {
             Err(error) => return self.stopped(slug, Some(error.to_string())),
         };
         let clone = folder.join(CLONE_FOLDER);
-        let scanned = if self.cloner.clone_into(slug, self.depth, &clone) {
-            let planned = PlannedTarget::cloned_by_saw(clone);
+        let scanned = if self.cloner.clone_into(slug, self.depths[slug], &clone) {
+            let planned = PlannedTarget::cloned_by_saw(clone, slug);
             catch_unwind(AssertUnwindSafe(|| self.workers.scan_as(worker, &planned, &slug.into())))
         } else {
             Ok(TargetScan { result: unscanned(slug.into(), CLONE_FAILED.to_string()), stopped: None, warnings: Vec::new() })

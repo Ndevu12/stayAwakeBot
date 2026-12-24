@@ -1,7 +1,7 @@
 //! Finds the repositories under the folders the paths and globs of a request name.
 
 use std::collections::HashSet;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use saw_platform::files::walk_folders;
@@ -23,31 +23,35 @@ pub struct Discovered {
 }
 
 impl LocalPlanner<'_> {
-    /// Find every repository under the folders some paths or globs name. Walks each named folder, or
-    /// the folder above a path that is not there, down to the first repository on each branch,
-    /// leaving out the scan's left-out folder names. Takes the patterns. Returns each repository
-    /// once, resolved, in walk order, with each folder the walk could not list.
+    /// Find every repository under the folders some paths or globs name, and each folder the walk could not list.
+    /// Folders the options leave out are entered only on the way to a repository always found.
     pub fn discover_local_repos(&self, patterns: &[SurrogateText]) -> Discovered {
         let mut found = Discovered::default();
         let mut seen = HashSet::new();
         for pattern in patterns {
             let Some(start) = self.walk_start(pattern) else { continue };
+            let by_name = Coverage::by_name(&self.options);
+            let left_out = |name: &OsStr| name.to_str().is_some_and(|name| by_name.folder(Path::new(name), name) != FolderReading::Read);
             let mut visit = |folder: &Path, folders: &mut Vec<OsString>| {
                 self.deadline.stop_if_passed();
-                if holds_git(folder) || self.is_a_repository(folder) {
+                let inside_a_left_out = !self.always_found.is_empty() && folder.strip_prefix(&start).is_ok_and(|within| within.iter().any(left_out));
+                if (holds_git(folder) || self.is_a_repository(folder)) && (!inside_a_left_out || self.always_found.contains(&real_path(folder))) {
                     let repository = real_path(folder);
                     if seen.insert(repository.clone()) {
                         found.repositories.push(repository);
                     }
                     folders.clear();
                 } else {
-                    let by_name = Coverage::by_name(&self.options);
-                    folders.retain(|name| !name.to_str().is_some_and(|name| by_name.folder(Path::new(name), name) != FolderReading::Read));
+                    folders.retain(|name| !(inside_a_left_out || left_out(name)) || self.leads_to_one_always_found(&folder.join(name)));
                 }
             };
             walk_folders(&start, &mut visit, &mut |folder, _| found.unreadable.push(tidy(folder.to_path_buf())));
         }
         found
+    }
+
+    fn leads_to_one_always_found(&self, folder: &Path) -> bool {
+        !self.always_found.is_empty() && { let folder = real_path(folder); self.always_found.iter().any(|found| found.starts_with(&folder)) }
     }
 
     /// Give the path a pattern spells, with its `~` expanded.

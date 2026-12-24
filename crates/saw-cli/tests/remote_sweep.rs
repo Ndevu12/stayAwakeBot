@@ -223,7 +223,7 @@ fn a_sweep_of_a_list_that_ended_early_acts_on_what_it_has_and_is_not_finished() 
     let unread = "GitHub's list of repositories could not be read to its end. Check the names you gave, your connection and your sign-in, then run this again.";
     for (listed, slugs) in [(vec![(200, Vec::new(), full_page(Some(SLUG))), (502, Vec::new(), "gateway".to_string())], vec![SLUG]), (vec![(401, Vec::new(), "Bad credentials".to_string())], Vec::new())] {
         let answers = || [listed.clone(), sign_in_accepted()].concat();
-        let submit = |_: &Path, slug: &str, _: Option<&str>, _: bool| Opened(format!("{slug}: opened"));
+        let submit = |_: &Path, slug: &str, _: Option<&str>, _: bool| Ok(Opened(format!("{slug}: opened")));
         let fixed = swept(&served, answers(), &accounts(&[]), |reach, err| fix_remote(reach, &named(), &submit, &Meeting::waiting(&served, Duration::ZERO), &Lines::default(), 1, false, err).unwrap().unwrap());
         let last = fixed.outcomes.last().unwrap();
         assert_eq!((last.repository.as_str(), last.summary.as_str(), last.grade), ("GitHub's list of repositories", unread, Grade::NeedsReview));
@@ -280,7 +280,7 @@ fn a_fix_sweep_opens_each_clone_it_could_make_and_sends_the_rest_for_review() {
     let handed: RefCell<Vec<(PathBuf, String, Option<String>, bool)>> = RefCell::default();
     let submit = |clone: &Path, slug: &str, token: Option<&str>, _spin: bool| {
         handed.borrow_mut().push((clone.to_path_buf(), slug.to_string(), token.map(str::to_string), clone.join("index.js").is_file()));
-        Opened(format!("{slug}: opened PR #7"))
+        Ok(Opened(format!("{slug}: opened PR #7")))
     };
     let lines = Lines::default();
     let done = swept(&served, sign_in_accepted(), &accounts(&[]), |reach, err| fix_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, &submit, &Meeting::waiting(&served, Duration::ZERO), &lines, 1, false, err).unwrap().unwrap());
@@ -340,6 +340,10 @@ impl RemoteFixWorkers for Meeting<'_> {
         (git, self.served.isolated.sandbox().scratch())
     }
 
+    fn say_config_left_out(&self, _slugs: &[String], _err: &mut dyn std::io::Write) -> std::io::Result<()> {
+        Ok(())
+    }
+
     fn submit(&self, _git: &Git, clone: &Path, slug: &str, _token: Option<&str>) -> Result<Opened, String> {
         assert!(clone.join("index.js").is_file());
         Ok(self.open(slug))
@@ -353,7 +357,7 @@ fn met(name: &str, workers: usize, wait: Duration) -> (usize, Vec<String>) {
     served.serve("your-org/other-repo", &[]);
     let slugs = [SLUG.to_string(), "your-org/other-repo".to_string()];
     let meeting = Meeting::waiting(&served, wait);
-    let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| meeting.open(slug);
+    let submit = |_clone: &Path, slug: &str, _token: Option<&str>, _spin: bool| Ok(meeting.open(slug));
     let done = swept(&served, sign_in_accepted(), &accounts(&[]), |reach, err| {
         fix_remote(reach, &NamedOnLine { slugs: &slugs, users: &[], orgs: &[] }, &submit, &meeting, &Lines::default(), workers, false, err).unwrap().unwrap()
     });
