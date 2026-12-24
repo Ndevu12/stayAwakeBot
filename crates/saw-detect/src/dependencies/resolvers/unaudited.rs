@@ -25,7 +25,7 @@ pub struct UnauditedManifest {
 }
 
 /// Split a path into its folder and its name.
-fn split(path: &str) -> (&str, &str) {
+pub(crate) fn split(path: &str) -> (&str, &str) {
     path.rsplit_once('/').unwrap_or(("", path))
 }
 

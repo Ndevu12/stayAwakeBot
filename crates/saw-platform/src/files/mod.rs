@@ -15,6 +15,8 @@ pub mod memory_backed;
 mod glob;
 mod links;
 #[cfg(any(unix, windows))]
+mod links_on_the_way;
+#[cfg(any(unix, windows))]
 mod marked_beside;
 mod path_glob;
 mod path_forms;
@@ -50,6 +52,8 @@ pub use path_forms::{file_name_lossy, path_of_bytes, path_of_bytes_lossy};
 pub use permission_bits::permission_bits;
 pub use same_place::{same_file, same_place};
 pub use links::put_link;
+#[cfg(any(unix, windows))]
+pub use links_on_the_way::links_on_the_way;
 pub use spelling::{SpelledOnDisk, answers_in_other_letters};
 #[cfg(any(unix, windows))]
 pub use stands_in::{StandsIn, Tracked, Way};

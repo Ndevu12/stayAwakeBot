@@ -10,7 +10,7 @@ use crate::dependencies::installed::{InstalledPackage, TamperedFile};
 use crate::dependencies::advisories::Advisory;
 use crate::dependencies::remediation::{advisory_reference, malware_fix};
 use crate::matchers::dependency_audit::errors::from_reference;
-use crate::matchers::{FilePath, MatcherError, finding_of};
+use crate::matchers::{FilePath, MatcherError, finding_of, name_files_read};
 use crate::signatures::Signature;
 
 use super::lockfiles::is_empty;
@@ -113,7 +113,9 @@ pub(super) fn ghost(signature: &Signature, package: &InstalledPackage, listed_at
 /// signature and the file. Returns the finding.
 pub(super) fn tampered(signature: &Signature, file: &TamperedFile) -> Finding {
     let evidence = joined([file.package.view(), format!(": {} — installed file modified after install", file.detail).as_str().into()], "");
-    composed(signature, &file.path, &evidence)
+    let mut finding = composed(signature, &file.path, &evidence);
+    name_files_read(&mut finding, file.record.clone());
+    finding
 }
 
 /// Report a loader fingerprint in an installed package's file. Takes the signature, the package,
@@ -128,5 +130,7 @@ pub(super) fn loader(signature: &Signature, package: &InstalledPackage, file: &S
         file.view(),
         format!(" carries loader fingerprint {hit}").as_str().into(),
     ], "");
-    composed(signature, file, &evidence)
+    let mut finding = composed(signature, file, &evidence);
+    name_files_read(&mut finding, [package.path.clone()]);
+    finding
 }

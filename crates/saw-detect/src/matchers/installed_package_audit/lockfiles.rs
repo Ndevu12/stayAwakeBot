@@ -7,8 +7,8 @@ use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::posix_paths::PurePosixPath;
 
 use crate::dependencies::installed::InstalledPackage;
-use crate::dependencies::resolvers::{ResolveError, Resolver};
-use crate::matchers::Target;
+use crate::dependencies::resolvers::{ResolveError, Resolver, split};
+use crate::matchers::{FilePath, Target};
 use crate::matchers::dependency_audit::lockfiles_not_parsed::note_not_parsed;
 
 /// A folder relative to the scanned folder, as code points.
@@ -21,6 +21,8 @@ pub(super) struct Lockfiles {
     listed: HashMap<Folder, HashMap<SurrogateText, HashSet<SurrogateText>>>,
     /// Each folder mapped to the locked packages that ship others inside their own tarball.
     bundled: HashMap<Folder, HashMap<(SurrogateText, SurrogateText), HashSet<SurrogateText>>>,
+    /// Each lockfile read, in the order the target lists them.
+    files: Vec<SurrogateText>,
 }
 
 impl Lockfiles {
@@ -30,6 +32,11 @@ impl Lockfiles {
     pub(super) fn read(resolvers: &[&dyn Resolver], ecosystem: &str, target: &dyn Target) -> Result<Lockfiles, ResolveError> {
         let mut lockfiles = Lockfiles::default();
         for resolver in resolvers.iter().filter(|resolver| resolver.ecosystem() == ecosystem) {
+            let is_lockfile = |path: &FilePath| {
+                let (folder, base) = split(path.shown());
+                resolver.is_lockfile(folder, base)
+            };
+            lockfiles.files.extend(target.files().iter().filter(|path| is_lockfile(path)).map(|path| path.exact().clone()));
             let resolved = resolver.resolve(target)?;
             note_not_parsed(target, &resolved.not_parsed);
             for dependency in resolved.dependencies {
@@ -49,6 +56,11 @@ impl Lockfiles {
     /// Tell whether any lockfile lists a package. Returns the answer.
     pub(super) fn lists_any(&self) -> bool {
         !self.listed.is_empty()
+    }
+
+    /// Name the lockfiles in a package's folder or above it.
+    pub(super) fn in_or_above<'l>(&'l self, folder: &'l [u32]) -> impl Iterator<Item = SurrogateText> + 'l {
+        self.files.iter().filter(|lockfile| at_or_above(&folder_of(lockfile), folder)).cloned()
     }
 
     /// Tell whether a lockfile in or above a package's folder lists it at the version installed.

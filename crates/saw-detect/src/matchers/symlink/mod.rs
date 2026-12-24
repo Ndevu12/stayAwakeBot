@@ -11,7 +11,7 @@ use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
 pub use landings::{landings, normalised};
 
-use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of, name_files_read};
 use crate::signatures::Signature;
 use crate::write_sinks::{CONTROL_EXEC_LABEL, control_exec_sink, sink_label};
 use saw_utils::patterns::PatternError;
@@ -25,6 +25,8 @@ pub struct LinkOnDisk {
     pub target: SurrogateText,
     /// Where the target resolves to.
     pub resolved: SurrogateText,
+    /// The other links of the scanned folder it leads through.
+    pub leads_through: Vec<SurrogateText>,
     /// Whether it names a folder.
     pub names_folder: bool,
     /// Whether its name is one the scan leaves out.
@@ -171,7 +173,9 @@ impl Matcher for SymlinkMatcher {
             }
             Links::OnDisk { root, runs_from, links } => {
                 for link in &links {
-                    findings.extend(self.graded(link, &root, redirect, escape, &runs_from)?);
+                    let Some(mut found) = self.graded(link, &root, redirect, escape, &runs_from)? else { continue };
+                    name_files_read(&mut found.finding, link.leads_through.iter().cloned());
+                    findings.push(found);
                 }
             }
         }

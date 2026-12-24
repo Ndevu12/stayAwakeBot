@@ -56,3 +56,14 @@ fn went_in_and_pre_existing_are_written_only_when_set() {
     let written = to_string(&finding, Style::LINE).unwrap();
     assert!(written.ends_with(r#""also_reads": [], "pre_existing": true}"#), "{written}");
 }
+
+#[test]
+fn findings_that_differ_in_the_files_read_alone_are_the_same_without_them() {
+    let one: Finding = serde_json::from_str(PLAIN).unwrap();
+    let mut other = one.clone();
+    other.also_reads.push("yarn.lock".into());
+    assert_ne!(one, other);
+    assert_eq!(one.without_files_read(), other.without_files_read());
+    other.line = Some(3);
+    assert_ne!(one.without_files_read(), other.without_files_read());
+}

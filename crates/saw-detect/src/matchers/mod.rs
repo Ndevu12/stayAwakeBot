@@ -27,6 +27,7 @@ use std::path::Path;
 
 use saw_model::finding::{Confidence, Finding, Remediation};
 use saw_platform::deadline::Deadline;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::json::reading::JsonError;
 use saw_utils::yaml::YamlError;
 
@@ -239,6 +240,15 @@ pub fn remediation_of(verb: &str) -> Remediation {
     }
 }
 
+/// Name on a finding the other files it was reached through, each once.
+pub fn name_files_read(finding: &mut Finding, files: impl IntoIterator<Item = SurrogateText>) {
+    for file in files {
+        if file != finding.path && !finding.also_reads.contains(&file) {
+            finding.also_reads.push(file);
+        }
+    }
+}
+
 /// Start a finding of a signature at a relative path, every other field at its default.
 pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
     Finding {
@@ -270,6 +280,7 @@ pub fn finding_of(signature: &Signature, path: &FilePath) -> Finding {
         pre_existing: None,
         matched_text: None,
         test: signature.is_a_test(),
+        dated_with: Vec::new(),
         only_in_git: false,
     }
 }

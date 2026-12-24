@@ -130,6 +130,7 @@ fn links(request: &Json) -> Links {
             path: link[0].as_str().unwrap_or_default().into(),
             target: link[1].as_str().unwrap_or_default().into(),
             resolved: link[2].as_str().unwrap_or_default().into(),
+            leads_through: Vec::new(),
             names_folder: link[3].as_bool() == Some(true),
             name_left_out: link[4].as_bool() == Some(true),
         })
