@@ -118,7 +118,7 @@ impl Check {
             self.budget -= size;
             if record_digest(&file).is_some_and(|digest| digest != *expected) {
                 let relative = place.relative_text_of(&file_text).ok_or_else(|| InstalledError::NotUnderRoot { path: text_of_code_points(&file_text) })?;
-                self.found.push(TamperedFile { ecosystem: "pypi", package: label.clone(), path: relative, detail: DIFFERS });
+                self.found.push(TamperedFile { ecosystem: "pypi", package: label.clone(), path: relative, record: place.relative_text(record), detail: DIFFERS });
             }
         }
         Ok(true)

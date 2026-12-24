@@ -6,12 +6,13 @@ mod ordinary;
 mod tasks;
 
 use saw_utils::data_value::Value;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::jsonc::line_of_key;
 
 use crate::matchers::base::{build_confirmed_loader_check, load_file};
 use crate::matchers::content::Corroborators;
 use crate::matchers::editor_task::{named, runs_when_the_folder_opens, tasks_of};
-use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of};
+use crate::matchers::{FilePath, MatchedFinding, Matcher, MatcherError, Target, finding_of, name_files_read};
 use crate::signatures::Signature;
 use crate::tool_names::{file_is_named, in_the_same_folder, is_below_folder_named, is_named};
 
@@ -100,19 +101,29 @@ impl StructuralMatcher {
         if !is_named(base, "settings.json") {
             return Ok(found);
         }
-        let Some(value) = data.get(ALLOW_AUTOMATIC_TASKS) else { return Ok(found) };
-        let allows = value == Value::Bool(true) || value.to_surrogate_text().is_some_and(|value| !value.view().is("off"));
-        if !allows {
-            return Ok(found);
-        }
-        let armed = hides_panels_or_holds_tasks(data) || self.launcher_beside(target, path, by_kind)?;
+        let Some(value) = data.get(ALLOW_AUTOMATIC_TASKS).filter(switches_tasks_on) else { return Ok(found) };
+        let arms_itself = hides_panels_or_holds_tasks(data);
+        let armed = arms_itself || self.launcher_beside(target, path, by_kind)?;
         let kind = if armed { "vscode-allow-automatic-tasks" } else { "vscode-allow-automatic-tasks-alone" };
         if let Some(signature) = by_kind.get(kind) {
             let line = line_of_key(text, ALLOW_AUTOMATIC_TASKS, Some((0, text.len())));
-            found.push(emit(signature, path, format!("{ALLOW_AUTOMATIC_TASKS}: {}", value.repr_text()), line));
+            let mut allowed = emit(signature, path, format!("{ALLOW_AUTOMATIC_TASKS}: {}", value.repr_text()), line);
+            if !arms_itself {
+                name_files_read(&mut allowed.finding, tasks_files_read(target, path));
+            }
+            found.push(allowed);
         }
         Ok(found)
     }
+}
+
+/// Tell whether editor settings let tasks run when the folder opens.
+pub fn lets_tasks_run(settings: &Value) -> bool {
+    settings.get(ALLOW_AUTOMATIC_TASKS).as_ref().is_some_and(switches_tasks_on)
+}
+
+fn switches_tasks_on(value: &Value) -> bool {
+    *value == Value::Bool(true) || value.to_surrogate_text().is_some_and(|value| !value.view().is("off"))
 }
 
 /// List the tasks files beside a settings file: the one of the editor's name, and each listed file
@@ -124,6 +135,14 @@ fn tasks_beside(target: &dyn Target, settings: &FilePath) -> Vec<FilePath> {
         *path != own && in_the_same_folder(path.shown(), settings.shown()) && is_named(path.shown().rsplit('/').next().unwrap_or_default(), TASKS_FILE)
     }));
     found
+}
+
+/// Name the tasks files a settings file is judged with, each the way the folder lists it.
+fn tasks_files_read(target: &dyn Target, settings: &FilePath) -> Vec<SurrogateText> {
+    let (listed, beside) = (target.files(), tasks_beside(target, settings));
+    let named: Vec<&FilePath> = beside.iter().filter(|path| listed.contains(path)).collect();
+    let unlisted = beside.first().filter(|own| named.is_empty() && target.read_text(own).is_some());
+    named.into_iter().chain(unlisted).map(|path| path.exact().clone()).collect()
 }
 
 impl Matcher for StructuralMatcher {

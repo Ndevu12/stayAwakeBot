@@ -112,6 +112,9 @@ reader, not the mechanism or the weakness it closed.
   command is now the same program as `saw`.
 
 ### Fixed
+- On the Rust build, saw's git hooks report a payload in a file that another one hides on a disk that ignores letter case, such as
+  `Tool.js` beside `tool.js`, also in a repository you use through `git --git-dir` or `core.worktree`.
+- On the Rust build, a checkout or pull whose scan runs out of time warns you once, after one wait. You waited and were warned twice.
 - `saw scan <folder>` on the Rust build judges the files in the folder that no repository in it holds, beside those
   repositories, where it said clean without reading them. A run with no folder named still scans every repository under
   your home folder.
@@ -148,6 +151,8 @@ reader, not the mechanism or the weakness it closed.
   the whole repository.
 - `saw scan <path>` on the Rust build says that a part of the path is a file and not a folder, where it said this account
   cannot open it.
+- In `--json`, a finding's `also_reads` names every other file the finding comes from, such as the tasks file beside an editor
+  setting. `saw scan --base` counts the finding as brought by the change when the change edits one of them.
 - saw has a harmless test marker, a line of text that every scan reports as an infection, for a team that rehearses its
   response. `--json` marks its finding with `"test": true`, and `saw fix` leaves it where it is. The new page
   "Rehearse your response" shows how to use it.
@@ -308,6 +313,9 @@ reader, not the mechanism or the weakness it closed.
   another version of the file, at its path. The infected lines stayed in the merge, and the report did not name them.
 - `saw fix amend` on the Rust build repairs a settings file when a copy of it lies elsewhere in the history, and names the
   copy for you to review. It refused before.
+- `saw fix amend` on the Rust build takes the line that lets tasks run out of a settings file in every commit that has it beside an
+  infected tasks file, also when the same file comes again later or is the one you have now. One such commit could keep the line.
+- `saw fix amend` on the Rust build keeps that line in your own settings, in the commits where your tasks file is clean.
 - The credential audit no longer advises removing a cached GitHub token that git may still use.
 - The live-code check reports a running process it could not examine on its own and still checks
   every other process, and it finds a program gone from disk that runs with no arguments or hides them.

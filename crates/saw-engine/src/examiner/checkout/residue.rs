@@ -5,7 +5,7 @@ use std::path::Path;
 
 use saw_model::finding::{Confidence, Finding, Remediation, Severity};
 use saw_platform::files::path_text;
-use saw_utils::encodings::surrogate_text::SurrogateText;
+use saw_utils::encodings::surrogate_text::{SurrogateText, joined};
 
 use super::ROLLBACK_FOLDER;
 use super::entries::{entries_under, posix_text};
@@ -28,6 +28,8 @@ pub(super) fn cleanup_residue(root: &Path) -> Option<Finding> {
         .map(|entry| posix_text(&entry.relative))
         .collect();
     let first = unchanged.first()?;
+    let stored = unchanged.iter().map(|live| joined([ROLLBACK_FOLDER.into(), live.view()], "/"));
+    let also_reads = unchanged.iter().skip(1).cloned().chain(stored).collect();
     let mut shown = unchanged.iter().take(SHOWN).map(SurrogateText::with_surrogates_replaced).collect::<Vec<_>>().join(", ");
     if unchanged.len() > SHOWN {
         shown.push_str(" …");
@@ -59,11 +61,12 @@ pub(super) fn cleanup_residue(root: &Path) -> Option<Finding> {
         package: None,
         package_name: None,
         reference: None,
-        also_reads: Vec::new(),
+        also_reads,
         went_in: Some(None),
         pre_existing: None,
         matched_text: None,
         test: false,
+        dated_with: Vec::new(),
         only_in_git: false,
     })
 }

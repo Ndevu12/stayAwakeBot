@@ -190,3 +190,21 @@ fn a_pointer_finds_its_object_only_when_the_store_holds_it_unchanged() {
     fs::write(&object, "THE OBJECT\n").unwrap();
     assert_eq!(local_object(&store, pointer.as_bytes()), None);
 }
+
+#[test]
+fn each_commit_names_the_file_and_the_folder_it_holds_at_each_path() {
+    let isolated = Isolated::new("history-store-held-at").unwrap();
+    let git = git_in(&isolated);
+    let repo = new_repo(&isolated, &git, "repo");
+    let first = commit(&git, &repo, &[("a b 7/c.txt", "one\n")]);
+    let second = commit(&git, &repo, &[("a b 7/c.txt", "two\n"), ("line\nbreak/c.txt", "one\n")]);
+    let objects = GitRepo::new(&repo, &git, None);
+    let id = |name: &str| Some(make(&git, &repo, &["rev-parse", name]));
+    let paths = ["a b 7/c.txt", "a b 7", "missing blob 3"].map(SurrogateText::from);
+    let commits = [first.clone(), second.clone()];
+    let expected = commits.iter().map(|commit| vec![id(&format!("{commit}:a b 7/c.txt")), id(&format!("{commit}:a b 7")), None]).collect::<Vec<_>>();
+    assert_eq!(objects.held_at(&commits, &paths), Some(expected));
+    let broken = [SurrogateText::from("line\nbreak/c.txt")];
+    assert_eq!(objects.held_at(&commits, &broken), Some(vec![vec![None], vec![id(&format!("{first}:a b 7/c.txt"))]]));
+    assert_eq!(objects.held_at(&["0".repeat(40)], &paths[..1]), Some(vec![vec![None]]));
+}

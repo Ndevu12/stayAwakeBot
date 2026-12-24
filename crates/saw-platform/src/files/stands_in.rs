@@ -199,7 +199,7 @@ fn is_there(place: &Path) -> bool {
 }
 
 /// Put the parts of a path on a stack, its first part on top, and give the drive and root it starts from, None for a relative one.
-fn walk_down(path: &Path, left: &mut Vec<OsString>) -> Option<PathBuf> {
+pub(super) fn walk_down(path: &Path, left: &mut Vec<OsString>) -> Option<PathBuf> {
     let parts = path.components().rev();
     left.extend(parts.filter(|part| matches!(part, Component::Normal(_) | Component::ParentDir)).map(|part| part.as_os_str().to_os_string()));
     path.has_root().then(|| path.components().take_while(|part| matches!(part, Component::Prefix(_) | Component::RootDir)).collect())
