@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use saw_git::calls::{ALL, Shape, Slot, registered_call};
 use saw_git::contexts::Where;
+use saw_git::objects_apart::ObjectFolders;
 use saw_git::{Call, Context, Folders, GitError, Request, prepare};
 
 const CONTEXTS: [Context; 4] = [Context::Untrusted, Context::SawOwned, Context::OperatorPush, Context::OperatorConfig];
@@ -45,6 +46,7 @@ fn request_for(shape: &'static Shape) -> Request<'static> {
     if shape.reads_a_settings_file() {
         request.settings_file = Some(Path::new("/nonexistent/config"));
     }
+    request.object_folders = shape.reads_the_index().then_some(ObjectFolders { own: Path::new("/saw/objects"), repository: Path::new("/nonexistent/repo/.git/objects") });
     request
 }
 

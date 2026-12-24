@@ -1,5 +1,5 @@
 //! Gives a call that reads a repository's index a folder of saw's own for the objects git makes to
-//! answer it, so the repository's object folder is left as it was.
+//! answer it.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -22,10 +22,17 @@ const ALTERNATES_SEPARATOR: &str = ":";
 #[cfg(not(unix))]
 const ALTERNATES_SEPARATOR: &str = ";";
 
+/// The folder git writes a call's new objects to, and the repository's object folder it reads beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectFolders<'a> {
+    pub own: &'a Path,
+    pub repository: &'a Path,
+}
+
 /// One call's own object folder, and the repository's object folder git reads beside it. The
 /// folder is removed when this is dropped.
 #[derive(Debug)]
-pub struct ObjectsApart {
+pub(crate) struct ObjectsApart {
     folder: PathBuf,
     repository_objects: PathBuf,
 }
@@ -59,14 +66,21 @@ impl ObjectsApart {
         Ok(Prepared::Apart(ObjectsApart { folder, repository_objects }))
     }
 
-    /// Point a call's environment at this folder, with the repository's objects and any alternates it already names read beside it.
-    pub(crate) fn add_to(&self, env: &mut BTreeMap<OsString, OsString>) {
-        let mut alternates = alternate_entry(&self.repository_objects);
+    /// Name the call's own object folder and the repository's.
+    pub(crate) fn folders(&self) -> ObjectFolders<'_> {
+        ObjectFolders { own: &self.folder, repository: &self.repository_objects }
+    }
+}
+
+impl ObjectFolders<'_> {
+    /// Point a call's environment at its own object folder, with the repository's objects and any alternates it already names read beside it.
+    pub(crate) fn add_to(self, env: &mut BTreeMap<OsString, OsString>) {
+        let mut alternates = alternate_entry(self.repository);
         if let Some(named) = env.get(OsStr::new(ALTERNATES_VARIABLE)).filter(|named| !named.is_empty()) {
             alternates.push(ALTERNATES_SEPARATOR);
             alternates.push(named);
         }
-        env.insert(OBJECT_FOLDER_VARIABLE.into(), self.folder.clone().into_os_string());
+        env.insert(OBJECT_FOLDER_VARIABLE.into(), self.own.as_os_str().to_os_string());
         env.insert(ALTERNATES_VARIABLE.into(), alternates);
     }
 }
@@ -83,7 +97,7 @@ fn trimmed_line(answer: &[u8]) -> &[u8] {
     line.strip_suffix(b"\r").unwrap_or(line)
 }
 
-/// Write one entry of git's alternates list, quoted as git reads a quoted entry when the path holds the separator or starts with a quote.
+/// Write one entry of git's alternates list, C-quoted for a path that holds the separator or starts with a quote.
 fn alternate_entry(path: &Path) -> OsString {
     let bytes = path.as_os_str().as_encoded_bytes();
     if !bytes.contains(&ALTERNATES_SEPARATOR.as_bytes()[0]) && bytes.first() != Some(&b'"') {
