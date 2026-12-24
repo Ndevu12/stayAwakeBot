@@ -3,6 +3,7 @@
 pub mod arrival;
 mod install;
 mod keep_current;
+mod kept_elsewhere;
 pub mod install_report;
 mod repair;
 pub mod repair_report;
@@ -12,6 +13,7 @@ mod run_push;
 mod scan_policy;
 pub mod show_status;
 mod status;
+mod telling;
 mod uninstall;
 pub mod uninstall_report;
 
