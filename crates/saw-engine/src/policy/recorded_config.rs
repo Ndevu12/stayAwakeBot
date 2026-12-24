@@ -17,7 +17,11 @@ pub struct ResolvedForFolders {
 /// Resolve the policy of a run that judges some folders under the config saw's hooks were installed with, `recorded`, which the
 /// request names. It is left out when a folder or its repository holds it or its signatures file.
 pub fn resolve_for_folders(request: &PolicyRequest, recorded: &Path, judged: &[PathBuf]) -> ResolvedForFolders {
-    let holds = |file: &PathBuf| judged.iter().any(|folder| folder_or_its_repository_holds(folder, file));
+    resolve_unless_held(request, recorded, &|file| judged.iter().any(|folder| folder_or_its_repository_holds(folder, file)))
+}
+
+/// Resolve the policy under a recorded config as `resolve_for_folders` does, `holds` telling whether the repository judged holds a file.
+pub fn resolve_unless_held(request: &PolicyRequest, recorded: &Path, holds: &dyn Fn(&Path) -> bool) -> ResolvedForFolders {
     let left_out = |file: PathBuf| {
         let defaults = resolve(&PolicyRequest { named_config: None, installed_with: None, ..request.clone() });
         ResolvedForFolders { resolution: Resolution { notices: Vec::new(), ..defaults }, held: Some(file) }
@@ -28,7 +32,7 @@ pub fn resolve_for_folders(request: &PolicyRequest, recorded: &Path, judged: &[P
     }
     let mut notices = Vec::new();
     let bytes = bytes_of(request, &mut notices);
-    if let Some(signatures) = bytes.as_ref().and_then(|bytes| bytes.signatures_named()).filter(holds) {
+    if let Some(signatures) = bytes.as_ref().and_then(|bytes| bytes.signatures_named()).filter(|file| holds(file)) {
         return left_out(signatures);
     }
     let policy = bytes.and_then(|bytes| bytes.built(&mut notices, SignatureBytes::ReadFromDisk));

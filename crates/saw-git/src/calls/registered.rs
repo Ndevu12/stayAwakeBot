@@ -128,7 +128,7 @@ registered! {
     /// Read why HEAD last moved, newest first.
     LOG_HEAD_MOVES = untrusted("log", &[Fixed("-g"), Fixed("-z"), Joined("--max-count=", Count), Fixed("--format=%gs"), Fixed("HEAD"), Fixed("--")]);
     /// Name the object a revision names.
-    REV_PARSE_REVISION = untrusted("rev-parse", &[Fixed("--verify"), Value(Revision)]);
+    REV_PARSE_REVISION = untrusted("rev-parse", &[Fixed("--verify"), Value(Revision)]).in_a_git_dir();
     /// Read a commit's author, email, date and subject.
     SHOW_AUTHOR = untrusted("show", &[Fixed("-s"), Fixed("--format=%an%x09%ae%x09%cI%x09%s"), Value(ObjectId), Fixed("--")]);
     /// Name the blob for the input's bytes, writing none.
@@ -161,7 +161,7 @@ registered! {
     /// Read the address the operator's own git settings give pushes to the remote named `origin`.
     REMOTE_ORIGIN_PUSH_URL_OF_THE_OPERATOR = untrusted("remote", &[Fixed("get-url"), Fixed("--push"), Fixed("--"), Fixed("origin")]).reading_settings();
     /// List the paths the index names.
-    LS_FILES = untrusted("ls-files", &[Fixed("-z")]);
+    LS_FILES = untrusted("ls-files", &[Fixed("-z")]).in_a_git_dir();
     /// Fail unless the index tracks the paths given.
     LS_FILES_TRACKS = untrusted("ls-files", &[Fixed("--error-unmatch"), Fixed("--")]).taking_paths();
     /// List the index's entries with their modes.
@@ -655,7 +655,7 @@ registered! {
     /// Apply the ref updates on the input to a repository in one transaction.
     UPDATE_REFS = untrusted("update-ref", &[Fixed("--stdin")]).fed(Feed::RefUpdates);
     /// List every path that differs between two commits, deletions included.
-    DIFF_NAMES_BETWEEN = untrusted("diff", &[Fixed("--no-renames"), Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]);
+    DIFF_NAMES_BETWEEN = untrusted("diff", &[Fixed("--no-renames"), Fixed("--name-only"), Fixed("-z"), Value(ObjectId), Value(ObjectId), Fixed("--")]).in_a_git_dir();
     /// Write the files on the input from a copy's index to temporary files, converted as checked out.
     CHECKOUT_INDEX_TEMPORARY_IN_A_COPY = saw_owned("checkout-index", &[Fixed("-f"), Fixed("-z"), Fixed("--temp"), Fixed("--stdin")]).fed(Feed::Paths).given_saw_settings();
     /// List the files of a tree in a copy, below the paths given.
