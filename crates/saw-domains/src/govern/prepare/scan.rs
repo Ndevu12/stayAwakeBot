@@ -61,7 +61,7 @@ impl Scanning<'_> {
             });
         }
         let found = result.ok_or(OutOfTime)?;
-        let report = ScanReport { generated_at, results: vec![found] };
+        let report = ScanReport { generated_at, results: vec![found], unused_allowlist_rules: Vec::new() };
         let code = if report.any_infected() { FINDINGS } else if report.any_error() { INCOMPLETE } else { CLEAN };
         let mut already_there: Vec<Finding> = Vec::new();
         for mut finding in already {
@@ -139,6 +139,11 @@ pub fn joined(mut first: ScanResult, second: ScanResult) -> ScanResult {
         let seen: Vec<Finding> = kept.iter().map(undated).collect();
         kept.extend(added.into_iter().filter(|item| !seen.contains(&undated(item))));
     }
+    for accepted in second.accepted {
+        if !first.accepted.contains(&accepted) {
+            first.accepted.push(accepted);
+        }
+    }
     for note in second.notes {
         if !first.notes.contains(&note) {
             first.notes.push(note);
@@ -164,6 +169,7 @@ fn nothing_found(folder: &Path) -> ScanResult {
         findings: Vec::new(),
         error: None,
         advisories: Vec::new(),
+        accepted: Vec::new(),
         notes: Vec::new(),
         informational: Vec::new(),
         stored_payload: None,

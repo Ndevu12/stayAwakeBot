@@ -17,7 +17,7 @@ fn finding(evidence: &str, composed: bool) -> Finding {
 }
 
 fn report(results: Vec<ScanResult>) -> ScanReport {
-    ScanReport { generated_at: "t".to_string(), results }
+    ScanReport { generated_at: "t".to_string(), results, unused_allowlist_rules: Vec::new() }
 }
 
 fn target(name: &str, findings: Vec<Finding>) -> ScanResult {

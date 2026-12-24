@@ -127,6 +127,9 @@ reader, not the mechanism or the weakness it closed.
 - On the Rust build, a clean `git clone` at a terminal says "scanned clean" whatever the size of the repository, and the
   hook does not scan the same commit again. After a checkout, merge or rebase it scans every file git wrote,
   in a folder your `exclude_dirs` setting leaves out too.
+- `saw scan` lists the findings your allowlist accepts, apart from the others and out of the verdict, and
+  names the entries that matched nothing. An entry can give a `reason`, which the report shows. `--json`
+  holds them as `accepted` and `unused_allowlist_rules`.
 - The container image holds git and curl, so `saw db update` works in it and `saw scan` reads a repository you mount to the
   end and gives a verdict.
 - Where git is not installed, saw says so.

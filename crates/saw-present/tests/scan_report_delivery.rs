@@ -18,7 +18,7 @@ fn result(target: &str) -> ScanResult {
 }
 
 fn report(targets: usize) -> ScanReport {
-    ScanReport { generated_at: "2026-12-15T12:00:00+00:00".to_string(), results: (0..targets).map(|n| result(&format!("t{n}"))).collect() }
+    ScanReport { generated_at: "2026-12-15T12:00:00+00:00".to_string(), results: (0..targets).map(|n| result(&format!("t{n}"))).collect(), unused_allowlist_rules: Vec::new() }
 }
 
 fn delivery<'a>(reports_dir: Option<&'a Path>, sarif: Option<&'a Path>) -> Delivery<'a> {
