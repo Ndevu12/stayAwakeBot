@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use saw_detect::dependencies::installed::layout::{INSTALLED_DIR, installed_trees, links_beside_installed_trees};
+use saw_detect::dependencies::installed::layout::{INSTALLED_DIR, InstalledDirName, installed_trees, links_beside_installed_trees};
 use saw_platform::files::{is_reached_directly, is_safe_write_target, path_of_text};
 use saw_platform::files::presence::is_link;
 use saw_platform::sandbox::paths::real_path_or_as_written;
@@ -79,7 +79,7 @@ pub fn remove_generated(
 
 /// List the installed trees, caches and resolver files under a checkout, deepest first, leaving the kept ones.
 pub fn derived_paths(root: &Path, unreadable: &mut Vec<PathBuf>, keep: &[SurrogateText]) -> Vec<PathBuf> {
-    let trees = installed_trees(root, Some(unreadable));
+    let trees = installed_trees(root, Some(unreadable), InstalledDirName::AsNpmWritesIt);
     let holders: BTreeSet<PathBuf> = std::iter::once(root.to_path_buf())
         .chain(
             trees
