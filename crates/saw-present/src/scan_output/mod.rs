@@ -3,6 +3,7 @@
 
 pub mod alerts;
 mod allowlist;
+mod base;
 mod branches;
 pub mod delivery;
 pub mod dependency_block;
