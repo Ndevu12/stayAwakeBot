@@ -1,6 +1,7 @@
 //! Removes the injected automatic-task settings from an editor settings file, every other setting
 //! and byte kept.
 
+use saw_detect::matchers::structural::lets_tasks_run;
 use saw_utils::data_value::Value;
 use saw_utils::json::writing::{Style, to_string};
 use saw_utils::jsonc::load_jsonc;
@@ -17,8 +18,11 @@ fn is_injected(key: &Value) -> bool {
     key.as_text().is_some_and(|key| key == ALLOW_AUTOMATIC_TASKS || key == TASK_LIST || PANEL_HIDING_SETTINGS.contains(&key))
 }
 
-/// The settings text without the injected settings, unchanged when there is nothing to remove.
+/// The settings text without the injected settings, unchanged when it holds no tasks and lets none run.
 pub fn strip_settings_autorun(text: &str) -> Result<String, ChangeError> {
+    if load_jsonc(text)?.is_some_and(|settings| settings.as_map().is_some() && settings.get(TASK_LIST).is_none() && !lets_tasks_run(&settings)) {
+        return Ok(text.into());
+    }
     let mut edited = text.to_string();
     if let Some((done, _)) = remove_key(&edited, ALLOW_AUTOMATIC_TASKS)? {
         edited = done;

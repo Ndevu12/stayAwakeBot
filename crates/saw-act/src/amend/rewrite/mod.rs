@@ -9,6 +9,7 @@ mod copies;
 mod delivery;
 mod git_repairs;
 mod moves;
+mod own_lines;
 mod past;
 mod plan_state;
 mod rebuilt;
@@ -141,6 +142,7 @@ fn history_outcome(run: &RewriteRun<'_>, scan: &FolderScan, resolver: Option<Ask
     if let Some(refusal) = history.refusal.take() {
         return Ok(Rewritten::Refused(refusal));
     }
+    own_lines::keep_the_operators_lines(&at, &mut plan, &history);
     let settled = arrivals::settle_arrivals(&at, &mut plan, &history);
     if let Some(refusal) = past::nothing_to_rewrite(&at, &plan, &history, &settled) {
         return Ok(Rewritten::Refused(refusal));

@@ -18,6 +18,7 @@ use saw_model::fix_report::amend_outcome::AmendOutcome;
 use saw_platform::deadline::Deadline;
 use saw_platform::programs::auditors::AuditorPrograms;
 use saw_platform::sandbox::Isolated;
+use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::local_time::Now;
 
 /// 2026-12-15T12:00:00Z.
@@ -52,8 +53,12 @@ impl VersionScan for Versions<'_> {
         scanned
     }
 
-    fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &[Introduced]) -> HeldTogether {
-        self.0.held_together(self.1, repo, versions, listed)
+    fn read_beside(&self, path: &SurrogateText, listed: &BTreeSet<SurrogateText>) -> BTreeSet<SurrogateText> {
+        self.0.read_beside(self.1, path, listed)
+    }
+
+    fn held_together(&self, repo: &Path, versions: &[Introduced], listed: &BTreeSet<SurrogateText>, commits: &[String]) -> HeldTogether {
+        self.0.held_together(self.1, repo, versions, listed, commits)
     }
 }
 
