@@ -120,8 +120,8 @@ impl Matcher for StructuralMatcher {
     }
 
     fn reads_beside(&self, path: &FilePath) -> Option<FilePath> {
-        let settings = format!("/{}", path.shown()).ends_with("/.vscode/settings.json");
-        settings.then(|| path.beside(TASKS_FILE))
+        let slashed = format!("/{}", path.shown());
+        (slashed.contains("/.vscode/") && slashed.ends_with("/settings.json")).then(|| path.beside(TASKS_FILE))
     }
 
     fn scan(&self, target: &dyn Target, signatures: &[Signature]) -> Result<Vec<MatchedFinding>, MatcherError> {

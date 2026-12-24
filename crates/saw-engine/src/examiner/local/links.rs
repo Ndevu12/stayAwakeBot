@@ -1,7 +1,7 @@
 //! Lists a local folder's symlinks as main's symlink matcher meets them.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use saw_detect::matchers::symlink::{LinkOnDisk, Links};
 use saw_platform::files::{LinkMet, path_text, walk_by_path};
@@ -9,6 +9,7 @@ use saw_git::exec_paths::exec_paths;
 use saw_platform::sandbox::paths::real_path;
 
 use super::LocalTarget;
+use crate::planner::LedElsewhere;
 use crate::policy::FolderReading;
 use saw_platform::files::relative_or_whole;
 
@@ -22,11 +23,11 @@ impl LocalTarget<'_> {
             return Links::RootUnresolved;
         }
         let runs_from = match self.git {
-            Some(access) => exec_paths(access.git, access.pass, root).iter().map(|path| path_text(path)).collect(),
+            Some(access) => exec_paths(access.git, access.pass, root, &|path| self.where_it_leads(path)).iter().map(|path| path_text(path)).collect(),
             None => Vec::new(),
         };
         let met = if self.names_one_file { self.named_links() } else { self.walked_links() };
-        let links = met.into_iter().map(|link| on_disk(root, link)).chain(self.links_in_git()).collect();
+        let links = met.into_iter().map(|link| self.on_disk(link)).chain(self.links_in_git()).collect();
         Links::OnDisk { root: path_text(&real_path(root)), runs_from, links }
     }
 
@@ -47,16 +48,28 @@ impl LocalTarget<'_> {
             })
             .collect()
     }
-}
 
-/// Describe a link met on disk: the target it names, `?` when that cannot be read, and where it resolves to.
-fn on_disk(root: &Path, link: LinkMet) -> LinkOnDisk {
-    let path = root.join(&link.path);
-    LinkOnDisk {
-        target: fs::read_link(&path).map_or_else(|_| "?".into(), |raw| path_text(&raw)),
-        resolved: path_text(&real_path(&path)),
-        path: path_text(&link.path),
-        names_folder: link.names_folder,
-        name_left_out: link.left_out,
+    /// Describe a link met on disk: the target it names, `?` when that cannot be read, and where it resolves to.
+    fn on_disk(&self, link: LinkMet) -> LinkOnDisk {
+        let place = self.folder.root().join(&link.path);
+        let path = path_text(&link.path);
+        let led = self.led_elsewhere.iter().find(|led| led.path == path);
+        LinkOnDisk {
+            target: led.map_or_else(|| fs::read_link(&place).map_or_else(|_| "?".into(), |raw| path_text(&raw)), |led| led.stored.clone()),
+            resolved: led.map_or_else(|| path_text(&self.where_it_leads(&place)), |led| led.leads_to.clone()),
+            path,
+            names_folder: link.names_folder,
+            name_left_out: link.left_out,
+        }
+    }
+
+    /// Follow every link of a path, as it leads in the repository for a copy that is judged as a checkout of it.
+    pub(super) fn where_it_leads(&self, path: &Path) -> PathBuf {
+        self.stands_in.as_ref().map_or_else(|| real_path(path), |stands_in| stands_in.real_path(path))
+    }
+
+    /// Read links that lead where the repository's own do, each with the target the repository stores.
+    pub fn with_links_led_elsewhere(self, led_elsewhere: Vec<LedElsewhere>) -> Self {
+        LocalTarget { led_elsewhere, ..self }
     }
 }

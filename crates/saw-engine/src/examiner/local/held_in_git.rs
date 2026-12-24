@@ -12,7 +12,6 @@ use saw_git::history::GitRepo;
 use saw_git::history::object_hash::names_blob;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
 use saw_platform::files::{path_of_bytes, path_of_text, path_text};
-use saw_platform::sandbox::paths::real_path;
 use saw_utils::encodings::surrogate_escape::encoded;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
@@ -211,7 +210,20 @@ impl<'a> LocalTarget<'a> {
 
     /// Describe each link git tracks whose place on disk another file has, as if it lay in the folder.
     pub(super) fn links_in_git(&self) -> Vec<LinkOnDisk> {
-        self.held_in_git().links.iter().filter_map(|(name, target)| Some(described(name, self.folder.root(), &self.folder.path_of(name)?, target))).collect()
+        self.held_in_git().links.iter().filter_map(|(name, target)| Some(self.described(name, &self.folder.path_of(name)?, target))).collect()
+    }
+
+    /// Describe a link from its place and the target git stores for it, `?` for a target no path can have.
+    fn described(&self, name: &FilePath, place: &Path, stored: &[u8]) -> LinkOnDisk {
+        let target = path_of_bytes(stored);
+        let resolved = self.where_it_leads(&named_place(self.folder.root(), place, target.as_deref().unwrap_or("?".as_ref())));
+        LinkOnDisk {
+            path: name.exact().clone(),
+            target: target.as_ref().map_or_else(|| "?".into(), |target| path_text(target)),
+            names_folder: resolved.is_dir(),
+            resolved: path_text(&resolved),
+            name_left_out: false,
+        }
     }
 }
 
@@ -226,21 +238,8 @@ fn with_plain_line_endings(content: &[u8]) -> Vec<u8> {
     content.iter().enumerate().filter(|(at, byte)| **byte != b'\r' || content.get(at + 1) != Some(&b'\n')).map(|(_, byte)| *byte).collect()
 }
 
-/// Describe a link from its place and the target git stores for it, `?` for a target no path can have.
-fn described(name: &FilePath, root: &Path, place: &Path, stored: &[u8]) -> LinkOnDisk {
-    let target = path_of_bytes(stored);
-    let leads_to = where_it_leads(root, place, target.as_deref().unwrap_or("?".as_ref()));
-    LinkOnDisk {
-        path: name.exact().clone(),
-        target: target.as_ref().map_or_else(|| "?".into(), |target| path_text(target)),
-        resolved: path_text(&real_path(&leads_to)),
-        names_folder: leads_to.is_dir(),
-        name_left_out: false,
-    }
-}
-
 /// Give the place a link's target names, each `..` taken from the path's own text where a file or a link has the place of a folder above it.
-fn where_it_leads(root: &Path, place: &Path, target: &Path) -> PathBuf {
+fn named_place(root: &Path, place: &Path, target: &Path) -> PathBuf {
     let joined = place.with_file_name(target);
     let mut folders = place.ancestors().skip(1).take_while(|folder| *folder != root);
     if folders.all(|folder| fs::symlink_metadata(folder).is_ok_and(|found| found.is_dir())) {

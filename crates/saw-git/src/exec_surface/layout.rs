@@ -10,12 +10,21 @@ use saw_utils::characters::lowercase_text;
 use super::config::{Reader, list_config_file};
 use super::places::{exception_name, file_identity, parent, read_regular_text, shown};
 use super::reading::{ConfigEntry, HookFile, Reading};
+use crate::Git;
 use crate::contexts::HOOK_NAMES;
 use saw_platform::files::path_text;
 use saw_platform::system_programs::is_runnable;
 use saw_platform::files::presence::{anything_at, is_link};
 
 pub const MAX_GIT_DIRS: usize = 256;
+
+/// Find a repository's git folder and the folder it shares with its other worktrees, the repository's own folder for a bare one.
+pub fn git_folders(git: &Git, repository: &Path) -> (PathBuf, PathBuf) {
+    let reader = Reader::new(git, None);
+    let git_dir = reader.git_dir_of(repository).unwrap_or_else(|| repository.to_path_buf());
+    let common_dir = reader.common_dir_of(&git_dir);
+    (git_dir, common_dir)
+}
 
 /// List a folder's entries sorted by the code points of each name.
 fn sorted_entries(folder: &Path) -> std::io::Result<Vec<PathBuf>> {

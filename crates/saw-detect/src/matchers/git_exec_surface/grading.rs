@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use std::path::{Path, PathBuf};
 
-use saw_platform::files::exact_paths::{normalised, starts_at_root};
+use saw_platform::files::exact_paths::starts_at_root;
 use saw_platform::files::{Disk, path_text};
 use saw_utils::characters::is_space;
 use saw_utils::encodings::surrogate_text::{SurrogateStr, SurrogateText};
@@ -142,7 +142,7 @@ impl Grader<'_> {
         if configured.runs == Runs::HooksDirectory {
             let Some(folder) = value.as_deref().filter(|folder| !folder.is_empty()) else { return Ok(None) };
             let expanded = self.disk.expand_user(Path::new(folder));
-            let directory = normalised(&if starts_at_root(&expanded) { expanded } else { joined(base, Path::new(folder)) });
+            let directory = self.disk.place_written(&if starts_at_root(&expanded) { expanded } else { joined(base, Path::new(folder)) });
             return Ok(match unsafe_location(&directory, self.surface, self.disk) {
                 Some(why) => judged(Tier::Heuristic, &format!("runs hooks from a directory {why}")),
                 None => judged(Tier::Informational, "runs hooks from this directory"),

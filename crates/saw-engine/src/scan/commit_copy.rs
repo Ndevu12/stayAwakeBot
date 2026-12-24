@@ -5,26 +5,28 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_git::Git;
+use saw_git::exec_surface::copy_settings;
 use saw_git::history::GitRepo;
 use saw_git::history::reads::{GITLINK_MODE, ObjectReads, SYMLINK_MODE};
 use saw_git::working_tree::listed_entries::{Entries, tree_entries};
 use saw_git::working_tree::write_files::write_files;
-use saw_platform::files::{path_of_text, path_text, walk_by_path};
+use saw_platform::files::{StandsIn, path_of_text, path_text, walk_by_path};
 use saw_platform::sandbox::scratch::Scratch;
 use saw_utils::encodings::surrogate_escape::{decoded, encoded};
 use saw_utils::encodings::surrogate_text::SurrogateText;
 use saw_utils::git_paths::composed_path;
 
+use super::copied_links::{lead_links, restore_links};
 use crate::examiner::folder::exact_name;
-use crate::planner::{HeldApart, PlannedTarget, RepositoryRevision, SettingsOf};
+use crate::planner::{HeldApart, LedElsewhere, PlannedTarget, RepositoryRevision, SettingsOf, TargetKind};
 
 const ATTRIBUTES: &str = ".gitattributes";
 
-/// What a name in a checkout holds: a file's bytes, or the place a link names.
+/// What a name in a checkout holds: a file's bytes, or the place a link names and the bytes of the file it leads to.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Held {
     File(Vec<u8>),
-    Link(SurrogateText),
+    Link(SurrogateText, Option<Vec<u8>>),
 }
 
 impl Held {
@@ -32,19 +34,26 @@ impl Held {
     pub(super) fn at(place: &Path) -> Option<Held> {
         let kind = fs::symlink_metadata(place).ok()?.file_type();
         if kind.is_symlink() {
-            return fs::read_link(place).ok().map(|target| Held::Link(path_text(&target)));
+            return fs::read_link(place).ok().map(|target| Held::Link(path_text(&target), file_led_to(place)));
         }
         if kind.is_file() { fs::read(place).ok().map(Held::File) } else { None }
     }
 }
 
-/// A commit's files in a folder of saw's, and the ones the folder cannot hold under their own names.
+/// Read the file a link leads to, None for a folder or a place that cannot be read.
+fn file_led_to(link: &Path) -> Option<Vec<u8>> {
+    fs::metadata(link).ok().filter(fs::Metadata::is_file).and_then(|_| fs::read(link).ok())
+}
+
+/// A commit's files in a folder of saw's with the repository's settings and hooks, and the files the folder cannot hold under their own names.
 pub(super) struct CommitCopy<'a> {
     git: &'a Git,
     repo: PathBuf,
     commit: String,
     folder: PathBuf,
+    stands_in: StandsIn,
     held_apart: Vec<HeldApart>,
+    led_elsewhere: Vec<LedElsewhere>,
     versions: BTreeMap<SurrogateText, String>,
 }
 
@@ -69,12 +78,15 @@ impl<'a> CommitCopy<'a> {
     fn holding(git: &'a Git, scratch: &Scratch, repo: &Path, commit: &str, stored: &Entries) -> Option<CommitCopy<'a>> {
         let names: Vec<Vec<u8>> = stored.keys().map(encoded).collect::<Option<_>>()?;
         let folder = scratch.new_dir("the files of a commit", None).ok()?;
-        if !names.is_empty() && !write_files(git, scratch, repo, &folder, commit, &names) {
+        let stands_in = StandsIn::new(repo, &folder);
+        let written = (names.is_empty() || write_files(git, scratch, repo, &folder, commit, &names)) && copy_settings(git, repo, &stands_in).is_ok();
+        let led_elsewhere = if written { lead_links(&stands_in, links_among(stored)).ok() } else { None };
+        let Some(led_elsewhere) = led_elsewhere else {
             scratch.release_path(&folder);
             return None;
-        }
+        };
         let held_apart = held_apart(&folder, stored);
-        Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, held_apart, versions: versions(stored) })
+        Some(CommitCopy { git, repo: repo.to_path_buf(), commit: commit.to_string(), folder, stands_in, held_apart, led_elsewhere, versions: versions(stored) })
     }
 
     /// Give the same folder with another commit's files, None when it does not hold each of them under its own name and nothing else.
@@ -86,9 +98,14 @@ impl<'a> CommitCopy<'a> {
         let differs = |name: &&SurrogateText| self.versions.get(*name) != versions.get(*name);
         let names: BTreeSet<&SurrogateText> = self.versions.keys().chain(versions.keys()).filter(differs).collect();
         let names: Vec<Vec<u8>> = names.into_iter().map(encoded).collect::<Option<_>>()?;
+        restore_links(&self.folder, &self.led_elsewhere).ok()?;
         let written = names.is_empty() || write_files(self.git, scratch, &self.repo, &self.folder, commit, &names);
-        let whole = written && names_in(&self.folder).iter().eq(versions.keys());
-        whole.then(|| CommitCopy { git: self.git, repo: self.repo.clone(), commit: commit.to_string(), folder: self.folder.clone(), held_apart: Vec::new(), versions })
+        if !written || !names_in(&self.folder).iter().eq(versions.keys()) {
+            return None;
+        }
+        let led_elsewhere = lead_links(&self.stands_in, links_among(stored)).ok()?;
+        let (folder, stands_in) = (self.folder.clone(), self.stands_in.clone());
+        Some(CommitCopy { git: self.git, repo: self.repo.clone(), commit: commit.to_string(), folder, stands_in, held_apart: Vec::new(), led_elsewhere, versions })
     }
 
     /// Give what tells one version of a file from every other: its mode and content, and the attribute files that decide how git writes it.
@@ -98,15 +115,41 @@ impl<'a> CommitCopy<'a> {
         version.filter(|_| !self.held_apart.iter().any(|file| file.path == *name)).map(String::as_str)
     }
 
-    /// Tell whether the commit stores a file or a link of this name.
-    pub(super) fn has(&self, name: &SurrogateText) -> bool {
-        self.versions.contains_key(name)
+    /// Give what tells the versions of each file of this name in any letter case, empty for none. None when one of them has no version.
+    pub(super) fn versions_in_any_case(&self, name: &SurrogateText) -> Option<String> {
+        let length = name.as_replaced_str().chars().count();
+        let folded = |name: &SurrogateText| composed_path(&name.as_replaced_str(), true);
+        let wanted = folded(name);
+        let alike = self.versions.keys().filter(|other| other.as_replaced_str().chars().count() == length && folded(other) == wanted);
+        alike.map(|other| self.version(other).map(|version| format!(" {version}"))).collect()
     }
 
-    /// Plan the copy in the place of a target of its repository, judged with the repository's own git settings.
-    pub(super) fn in_place_of(&self, planned: &PlannedTarget) -> PlannedTarget {
-        let stands_for = Some(RepositoryRevision { repository: self.repo.clone(), revision: self.commit.clone(), settings_of: SettingsOf::TheRepository });
-        PlannedTarget { root: self.folder.clone(), stands_for, held_apart: self.held_apart.clone(), also_read: Vec::new(), ..planned.clone() }
+    /// Tell whether an attributes file of the commit names a filter, which git runs on a checkout and saw does not.
+    pub(super) fn names_a_filter(&self) -> bool {
+        let is_filter = |word: &str| word.strip_prefix("filter=").is_some_and(|name| !name.is_empty());
+        let names_one = |text: &str| text.lines().filter(|line| !line.trim_start().starts_with('#')).any(|line| line.split_whitespace().skip(1).any(is_filter));
+        let files = self.versions.keys().filter(|name| name.as_replaced_str().to_lowercase().ends_with(ATTRIBUTES)).filter_map(path_of_text);
+        files.filter_map(|path| fs::read(self.folder.join(path)).ok()).any(|text| names_one(&String::from_utf8_lossy(&text)))
+    }
+
+    /// Plan the copy in the place of a target of its repository, judged as a checkout of the commit. None when the commit has nothing where the target is.
+    pub(super) fn in_place_of(&self, planned: &PlannedTarget) -> Option<PlannedTarget> {
+        let whole = PlannedTarget { root: self.folder.clone(), stands_for: Some(self.as_a_checkout()), held_apart: self.held_apart.clone(), led_elsewhere: self.led_elsewhere.clone(), also_read: Vec::new(), ..planned.clone() };
+        let one_file = planned.include_only.as_ref().filter(|_| planned.names_one_file()).and_then(|files| files.first());
+        let Some(named) = planned.within.as_ref().or(one_file) else { return Some(whole) };
+        let place = self.folder.join(named);
+        let below = |path: &Path| path.strip_prefix(&self.folder).ok().map(Path::to_path_buf);
+        let leads_to = self.stands_in.real_path(&place);
+        if let Some(folder) = below(&leads_to).filter(|_| leads_to.is_dir()) {
+            return Some(PlannedTarget { within: Some(folder).filter(|folder| !folder.as_os_str().is_empty()), include_only: None, kind: TargetKind::Directory, ..whole });
+        }
+        let file = below(&self.stands_in.real_path(place.parent()?).join(place.file_name()?))?;
+        let is_there = self.folder.join(&file).symlink_metadata().is_ok() || self.held_apart.iter().any(|apart| apart.path == exact_name(&file));
+        is_there.then(|| PlannedTarget { within: None, include_only: Some(vec![file]), kind: TargetKind::OneFile, ..whole })
+    }
+
+    fn as_a_checkout(&self) -> RepositoryRevision {
+        RepositoryRevision { repository: self.repo.clone(), revision: self.commit.clone(), settings_of: SettingsOf::ACheckout }
     }
 
     /// Delete the copy's folder.
@@ -114,16 +157,23 @@ impl<'a> CommitCopy<'a> {
         scratch.release_path(&self.folder);
     }
 
-    /// Plan some of the copy's files, judged with the repository's own git settings and none of its merges.
+    /// Plan some of the copy's files, judged as a checkout of the commit with none of its merges.
     pub(super) fn planned(&self, files: Vec<PathBuf>) -> PlannedTarget {
-        PlannedTarget::fix_copy(self.folder.clone(), self.repo.clone(), self.commit.clone()).with_files_held_apart(self.held_apart.clone()).changes_since(self.commit.clone(), files, Vec::new())
+        let copy = PlannedTarget::fix_copy(self.folder.clone(), self.repo.clone(), self.commit.clone()).changes_since(self.commit.clone(), files, Vec::new());
+        PlannedTarget { stands_for: Some(self.as_a_checkout()), held_apart: self.held_apart.clone(), led_elsewhere: self.led_elsewhere.clone(), ..copy }
     }
 
-    /// Read what the commit has under a name, None for nothing or what cannot be read.
+    /// Read what the commit has under a name, None for nothing, what cannot be read and what git keeps for the repository itself.
     pub(super) fn holds(&self, name: &SurrogateText) -> Option<Held> {
+        if name.as_replaced_str().split('/').next() == Some(".git") {
+            return None;
+        }
+        if let Some(link) = self.led_elsewhere.iter().find(|link| link.path == *name) {
+            return Some(Held::Link(link.stored.clone(), file_led_to(&self.folder.join(path_of_text(name)?))));
+        }
         let Some(apart) = self.held_apart.iter().find(|file| file.path == *name) else { return Held::at(&self.folder.join(path_of_text(name)?)) };
         let bytes = GitRepo::new(&self.repo, self.git, None).read_blobs(std::slice::from_ref(&apart.object), u64::MAX, u64::MAX).remove(&apart.object)?;
-        Some(if apart.mode.starts_with("100") { Held::File(bytes) } else { Held::Link(decoded(&bytes)) })
+        Some(if apart.mode.starts_with("100") { Held::File(bytes) } else { Held::Link(decoded(&bytes), None) })
     }
 }
 
@@ -136,7 +186,7 @@ fn stored_files(git: &Git, repo: &Path, commit: &str) -> Option<Entries> {
 
 /// Name the version of each stored file.
 fn versions(stored: &Entries) -> BTreeMap<SurrogateText, String> {
-    let object = |name: &SurrogateText| stored.get(name).and_then(|listed| listed.first()).map(|(mode, object)| format!("{mode} {object}"));
+    let object = |name: &SurrogateText| stored.get(name).map(|listed| listed.iter().map(|(mode, object)| format!("{mode} {object}")).collect::<Vec<_>>().join(" "));
     let folded = |name: &SurrogateText| name.as_replaced_str().to_lowercase();
     let folder_of = |name: &str| name.strip_suffix(ATTRIBUTES).filter(|folder| folder.is_empty() || folder.ends_with('/')).map(str::to_string);
     let attributes: Vec<(String, String)> = stored.keys().filter_map(|name| Some((folder_of(&folded(name))?, object(name)?))).collect();
@@ -144,9 +194,14 @@ fn versions(stored: &Entries) -> BTreeMap<SurrogateText, String> {
     stored.keys().filter_map(|name| Some((name.clone(), object(name)? + &deciding(name)))).collect()
 }
 
-/// Name every file and link in a folder.
+/// Name each stored link.
+fn links_among(stored: &Entries) -> impl Iterator<Item = &SurrogateText> {
+    stored.iter().filter(|(_, listed)| listed.iter().any(|(mode, _)| mode == SYMLINK_MODE)).map(|(name, _)| name)
+}
+
+/// Name every file and link in the folder of a copy.
 fn names_in(folder: &Path) -> BTreeSet<SurrogateText> {
-    let found = walk_by_path(folder, folder, &|_, _| false);
+    let found = walk_by_path(folder, folder, &|path, _| path == Path::new(".git"));
     found.files.iter().chain(found.links.iter().map(|link| &link.path)).map(|path| exact_name(path)).collect()
 }
 
@@ -159,5 +214,5 @@ fn held_apart(folder: &Path, stored: &Entries) -> Vec<HeldApart> {
         return Vec::new();
     }
     let apart = stored.iter().filter(|(name, _)| shared.contains(&folded(name)));
-    apart.filter_map(|(name, listed)| listed.first().map(|(mode, object)| HeldApart { path: name.clone(), mode: mode.clone(), object: object.clone() })).collect()
+    apart.filter_map(|(name, listed)| listed.last().map(|(mode, object)| HeldApart { path: name.clone(), mode: mode.clone(), object: object.clone() })).collect()
 }

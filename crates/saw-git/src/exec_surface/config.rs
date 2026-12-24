@@ -12,7 +12,8 @@ use super::places::{self, normalised, parent, shown};
 use super::reading::{ConfigEntry, Included, Reading};
 use crate::calls::CONFIG_FILE_LIST;
 use crate::{Git, GitError, Pass, Request, records};
-use saw_platform::sandbox::paths::real_path;
+use saw_platform::files::StandsIn;
+use saw_platform::sandbox::paths::{real_path, tidy};
 
 pub const MAX_INCLUDE_DEPTH: usize = 10;
 pub const MAX_CONFIG_BYTES: u64 = 4 << 20;
@@ -72,11 +73,12 @@ pub fn expanded_by_git(value: &str) -> bool {
 }
 
 /// Reads one working tree's settings: the git handle, the pass it runs within, the home folder `~`
-/// names and the files already read.
+/// names, the folder a copy stands in for and the files already read.
 pub struct Reader<'g> {
     pub git: &'g Git,
     pub pass: Option<&'g Pass>,
     pub home: Option<PathBuf>,
+    stands_in: Option<StandsIn>,
     files_read: HashMap<PathBuf, Listed>,
 }
 
@@ -85,13 +87,32 @@ impl<'g> Reader<'g> {
     /// the inherited environment names, else the account's.
     pub fn new(git: &'g Git, pass: Option<&'g Pass>) -> Reader<'g> {
         let home = Some(Environment::from_os_variables(git.inherited.clone()).home());
-        Reader { git, pass, home, files_read: HashMap::new() }
+        Reader { git, pass, home, stands_in: None, files_read: HashMap::new() }
     }
 
-    /// Resolve a path git reads from configuration. Takes the folder it is relative to and the value.
-    /// Returns the path.
+    /// Resolve every path as it leads with a copy of a folder at that folder's place.
+    pub fn with_a_copy_in_place(self, stands_in: StandsIn) -> Reader<'g> {
+        Reader { stands_in: Some(stands_in), ..self }
+    }
+
+    /// Resolve a path git reads from configuration, from the folder it is relative to.
     pub fn resolve(&self, base: &Path, value: impl AsRef<Path>) -> PathBuf {
-        places::resolve(base, value.as_ref(), self.home.as_deref())
+        match &self.stands_in {
+            Some(stands_in) => tidy(stands_in.place_written(&places::joined_to(base, value.as_ref(), self.home.as_deref()))),
+            None => places::resolve(base, value.as_ref(), self.home.as_deref()),
+        }
+    }
+
+    /// Give the place of a file git named, the copy's own for one in the folder a copy stands in for.
+    pub(super) fn placed(&self, file: PathBuf) -> PathBuf {
+        self.stands_in.as_ref().map_or(file.clone(), |stands_in| tidy(stands_in.place_written(&file)))
+    }
+
+    /// Find the file the system opens for a path from configuration, if it differs from the one `resolve` names.
+    fn opened_instead(&self, base: &Path, value: &str) -> Option<PathBuf> {
+        let Some(stands_in) = &self.stands_in else { return places::opened_instead(base, Path::new(value), self.home.as_deref()) };
+        let opened = stands_in.real_path(&places::joined_to(base, Path::new(value), self.home.as_deref()));
+        (opened.exists() && opened != stands_in.real_path(&self.resolve(base, value))).then(|| tidy(opened))
     }
 
     /// List one configuration file once in this reading. Takes the file. Returns its pairs, or the
@@ -144,7 +165,7 @@ impl<'g> Reader<'g> {
                 surface.unexamined.push(format!("{}: includes nest deeper than {MAX_INCLUDE_DEPTH}", shown(&target)));
                 continue;
             }
-            let as_opened = opened.is_some().then(|| places::opened_instead(&folder, Path::new(&value), self.home.as_deref())).flatten();
+            let as_opened = opened.is_some().then(|| self.opened_instead(&folder, &value)).flatten();
             for (each, is_opened) in [(Some(target), false), (as_opened, true)] {
                 let Some(each) = each.filter(|each| !chain.contains(&real_path(each))) else { continue };
                 let read = self.read_config(&each, surface, depth + 1, &chain, unsure.as_deref_mut(), opened.as_deref_mut());
