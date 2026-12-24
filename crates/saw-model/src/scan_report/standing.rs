@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use saw_utils::encodings::surrogate_text::{SurrogateText, SurrogateTextBuilder};
 
-use crate::documents::scan::{Confidence, ScanDocument, TargetResult};
+use crate::documents::scan::{Confidence, Finding, ScanDocument, TargetResult};
 
 /// How a target stands, worst first: the order a report lists targets in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -33,6 +33,11 @@ impl TargetResult {
             Standing::Clean
         }
     }
+
+    /// Give each finding, advisory and accepted finding, to change its words.
+    pub fn every_finding_mut(&mut self) -> impl Iterator<Item = &mut Finding> {
+        self.findings.iter_mut().chain(self.advisories.iter_mut()).chain(self.accepted.iter_mut().map(|accepted| &mut accepted.finding))
+    }
 }
 
 impl ScanDocument {
@@ -40,6 +45,11 @@ impl ScanDocument {
     /// Returns the answer.
     pub fn fully_clean(&self) -> bool {
         !self.results.is_empty() && self.results.iter().all(|result| result.standing() == Standing::Clean)
+    }
+
+    /// Count the findings the operator's allowlist accepts.
+    pub fn accepted(&self) -> usize {
+        self.results.iter().map(|result| result.accepted.len()).sum()
     }
 
     /// Count the targets that could not be fully scanned. Returns the count.

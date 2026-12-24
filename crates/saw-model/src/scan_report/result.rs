@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-use crate::documents::scan::{ComparedBase, Confidence, Finding, TargetResult, Verdict};
+use crate::documents::scan::{AcceptedFinding, ComparedBase, Confidence, Finding, TargetResult, Verdict};
 
 /// Everything a scan found in one target, as main's `ScanResult` holds it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18,6 +18,9 @@ pub struct ScanResult {
     pub error: Option<String>,
     #[serde(default)]
     pub advisories: Vec<Finding>,
+    /// The findings the operator's allowlist accepts.
+    #[serde(default)]
+    pub accepted: Vec<AcceptedFinding>,
     #[serde(default)]
     pub notes: Vec<SurrogateText>,
     #[serde(default)]
@@ -107,6 +110,7 @@ impl ScanResult {
             summary: self.summary(),
             findings: self.findings.iter().map(|finding| Finding { went_in: Some(finding.went_in.clone().flatten()), ..finding.clone() }).collect(),
             advisories: undated(&self.advisories),
+            accepted: self.accepted.clone(),
             notes: self.notes.clone(),
             informational: undated(&self.informational),
             stored_payload: self.stored_payload.clone().filter(|stored| !stored.is_empty()),

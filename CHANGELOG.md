@@ -130,6 +130,9 @@ reader, not the mechanism or the weakness it closed.
 - `saw scan . --base refs/remotes/origin/main` says of each finding whether the base already has it or the change brings it, also
   in `--json` as `pre_existing`, so a pull request check can stop only what the pull request brings. The verdict stays that of
   the whole repository.
+- `saw scan` lists the findings your allowlist accepts, apart from the others and out of the verdict, and
+  names the entries that matched nothing. An entry can give a `reason`, which the report shows. `--json`
+  holds them as `accepted` and `unused_allowlist_rules`.
 - The container image holds git and curl, so `saw db update` works in it and `saw scan` reads a repository you mount to the
   end and gives a verdict.
 - Where git is not installed, saw says so.

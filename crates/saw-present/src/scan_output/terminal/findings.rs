@@ -1,4 +1,4 @@
-//! The terminal's sections on what was found: each flagged target's findings, then the advisories.
+//! The terminal's sections on what was found: each flagged target's findings, then the advisories and what the allowlist accepts.
 
 use saw_model::documents::scan::{Finding, ScanDocument, TargetResult};
 use saw_model::signature_words::SignatureWords;
@@ -8,6 +8,7 @@ use saw_ui::{LINE, paint, rule};
 use saw_utils::safe_text::plain;
 
 use super::TerminalLayout;
+use crate::scan_output::allowlist::{accepted_lines, heading};
 use crate::scan_output::base::beside_the_base;
 use crate::scan_output::branches::{carried_by, discard_command};
 use crate::scan_output::evidence::shown_evidence;
@@ -78,6 +79,21 @@ pub fn advised(document: &ScanDocument, ordered: &[&TargetResult], words: &Signa
             }
             out.extend(follow_ons(advisory));
         }
+    }
+    out
+}
+
+/// Write the findings the allowlist accepts, each target's in turn, or a pointer to the full report without detail.
+pub fn accepted(document: &ScanDocument, ordered: &[&TargetResult], words: &SignatureWords, layout: TerminalLayout) -> Vec<String> {
+    let Some(heading) = heading(document) else { return Vec::new() };
+    let mut out = vec![String::new(), heading];
+    if !layout.detail {
+        out.push("Each one is in the full report (path below).".to_string());
+        return out;
+    }
+    for result in ordered.iter().filter(|result| !result.accepted.is_empty()) {
+        out.extend([String::new(), format!("  {}", plain(&result.target, FIELD_LIMIT))]);
+        out.extend(accepted_lines(result, words, plain).iter().map(|line| format!("    {INFO} {line}")));
     }
     out
 }

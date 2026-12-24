@@ -4,6 +4,7 @@
 use std::io::{self, Write};
 use std::panic::resume_unwind;
 
+use saw_engine::judge::unused_rules;
 use saw_engine::planner::PlannedTarget;
 use saw_engine::policy::{Policy, signature_words};
 use saw_engine::scan::{BaseName, ScanSession, compare_with_base, deadline_before_targets};
@@ -32,6 +33,8 @@ use crate::commands::config_left_out::say_config_left_out;
 /// stopped first.
 pub(super) enum Scanned {
     Results(Vec<ScanResult>),
+    /// The results of targets that are each a part of a folder or a repository.
+    OfParts(Vec<ScanResult>),
     Stopped(u8),
 }
 
@@ -39,11 +42,15 @@ pub(super) enum Scanned {
 pub(super) fn scan_in(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &Policy, base: Option<&BaseName>, files: &FilesAsked, progress: &RunProgress<'_, '_, '_>, streams: (&mut dyn Write, &mut dyn Write)) -> io::Result<u8> {
     let (out, err) = streams;
     let scanned = with_heartbeat(progress.events, progress.pace, HEARTBEAT, || results_of(parsed, needs, session, policy, base, progress, err))?;
-    let results = match scanned {
-        Scanned::Results(results) => results,
+    let (results, whole) = match scanned {
+        Scanned::Results(results) => (results, true),
+        Scanned::OfParts(results) => (results, false),
         Scanned::Stopped(code) => return Ok(code),
     };
-    let report = ScanReport { generated_at: iso_text(&(needs.clock)()?), results };
+    let mut report = ScanReport { generated_at: iso_text(&(needs.clock)()?), results, unused_allowlist_rules: Vec::new() };
+    if whole && !report.any_error() {
+        report.unused_allowlist_rules = unused_rules(policy.allowlist(), &report.results);
+    }
     let settings = if parsed.flag("alert") { Some(alert_settings(needs.environment, (needs.clock)()?)) } else { None };
     let alerts = settings.as_ref().map(|settings| Alerting { settings, fetch: needs.transport });
     deliver(&report, &signature_words(), &delivery(parsed, needs, files, alerts), session.scratch(), out, err)?;
@@ -100,13 +107,14 @@ fn results_of(parsed: &Parsed, needs: &ScanRun, session: &ScanSession, policy: &
     }
     say_found(&plan, progress, err)?;
     say_config_left_out(&policy.bytes().recorded_files(), plan.targets.iter().map(PlannedTarget::repository_judged), session.git(), &home, err)?;
+    let of_parts = plan.targets.iter().any(|target| target.within.is_some() || target.include_only.is_some());
     let mut results = scanned_targets(session, policy, parsed.flag("json"), &plan.targets, progress, err)?;
     if let Some(base) = base {
         for (target, result) in plan.targets.iter().zip(&mut results) {
             compare_with_base(session, policy, base, target, result);
         }
     }
-    Ok(Scanned::Results(results))
+    Ok(if of_parts { Scanned::OfParts(results) } else { Scanned::Results(results) })
 }
 
 /// Give the run's verdict, naming each target that could not be scanned: the exit status.

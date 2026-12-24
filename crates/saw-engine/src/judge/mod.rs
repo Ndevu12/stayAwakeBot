@@ -1,4 +1,4 @@
-//! Judges what an examination of one subject found: leaves out what the allowlist accepts, grades
+//! Judges what an examination of one subject found: sets apart what the allowlist accepts, grades
 //! and routes each finding, orders them, and says what the examination did not cover.
 
 mod allowlist;
@@ -13,12 +13,13 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use saw_detect::signatures::Signature;
+use saw_model::documents::scan::AcceptedFinding;
 use saw_model::finding::Finding;
 use saw_model::judgement::{Gap, GapKind, Source};
 use saw_utils::data_value::Value;
 use saw_utils::encodings::surrogate_text::SurrogateText;
 
-pub use allowlist::unread_rule_notes;
+pub use allowlist::{unread_rule_notes, unused_rules};
 pub use checkout::{CheckoutEvidence, KeptCopy, RepositoryEvidence};
 pub use judgement::Judgement;
 pub use scope_gaps::{NOTHING_TO_READ, OUT_OF_TIME};
@@ -82,10 +83,14 @@ pub struct Later {
 pub fn judge_later(judgement: &mut Judgement, later: Later, allowlist: &[Value], signatures: &[&Signature]) {
     let grades = grading::Grades::of(signatures);
     for finding in later.findings {
-        if !allowlist::allowed(&finding, allowlist) {
+        let (rules, reason) = allowlist::accepting(&finding, allowlist);
+        if rules.is_empty() {
             grades.route(finding, judgement);
+        } else {
+            judgement.accepted.push(AcceptedFinding { finding: grades.graded(finding), reason, rules });
         }
     }
+    judgement.accepted.sort_by(|first, second| most_severe_first(&first.finding, &second.finding));
     judgement.findings.sort_by(most_severe_first);
     judgement.advisories.sort_by(most_severe_first);
     if !later.read_errors.is_empty() {

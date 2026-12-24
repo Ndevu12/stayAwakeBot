@@ -32,6 +32,32 @@ pub struct TargetSummary {
     pub advisories: u64,
 }
 
+/// A finding that a rule of the operator's allowlist accepts, with the reason the rule gives.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AcceptedFinding {
+    #[serde(flatten)]
+    pub finding: Finding,
+    pub reason: Option<String>,
+    /// The place in the allowlist of each rule that accepts it, never written out.
+    #[serde(skip)]
+    pub rules: Vec<usize>,
+}
+
+/// A rule of the operator's allowlist, by what it gives.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AllowlistRule {
+    pub signature: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_glob: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
 /// What saw found in one target.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,6 +72,9 @@ pub struct TargetResult {
     pub summary: TargetSummary,
     pub findings: Vec<Finding>,
     pub advisories: Vec<Finding>,
+    /// The findings the operator's allowlist accepts, which do not count in the verdict.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accepted: Vec<AcceptedFinding>,
     /// The notes, every byte of each path a note names kept.
     pub notes: Vec<SurrogateText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -91,4 +120,7 @@ pub struct ScanDocument {
     pub any_residue: bool,
     pub any_error: bool,
     pub results: Vec<TargetResult>,
+    /// The rules of the operator's allowlist that accepted nothing in a scan that read every target whole.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unused_allowlist_rules: Vec<AllowlistRule>,
 }
