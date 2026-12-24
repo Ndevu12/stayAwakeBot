@@ -144,6 +144,7 @@ jobs:
         env:
           SAW_ADVISORY_CACHE_DIR: ${{ runner.temp }}/saw-advisories
         run: |
+          git fetch --no-tags --depth=1 origin "$(cat tests/parity/main.pin)"
           cargo fetch --locked
           pip install -r requirements-tests.txt
           saw db update -e cargo --no-stream
