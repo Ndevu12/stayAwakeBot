@@ -75,7 +75,7 @@ RUN set -eux; \
         git add notes.txt; \
         git -c user.name=build -c user.email=build@example.invalid commit -q -m "commit $number"; \
     done; \
-    saw db update; \
+    saw db update --ecosystem pypi; \
     saw scan "$work/repository" --require-db --no-stream; \
     cd /; \
     rm -rf "$work"
